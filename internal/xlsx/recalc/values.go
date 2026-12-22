@@ -73,7 +73,11 @@ func Values(xlsx []byte) ([]Value, error) {
 		}
 		var problem error
 		_, err = sheet.Scan(src, sheet.ScanOptions{From: 1, To: formula.MaxRows,
-			Problem: func(_ sheet.Problem, _, _ int, detail string) { problem = errors.New(detail) },
+			Problem: func(p sheet.Problem, _, _ int, detail string) {
+				if p != sheet.ProblemMerge { // a merge holds no value
+					problem = errors.New(detail)
+				}
+			},
 			Row: func(row *sheet.Row) error {
 				for _, c := range row.Cells {
 					if !c.F.Present || !c.HasV {

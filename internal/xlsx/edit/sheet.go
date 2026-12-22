@@ -159,8 +159,8 @@ func openSheet(w *Workspace, ref SheetRef) (*Sheet, error) {
 func (s *Sheet) index(text string) error {
 	target := model.SheetID(s.ref.Name)
 	skipped := ""
-	ix, err := sheet.Scan(text, sheet.ScanOptions{Problem: func(_ sheet.Problem, row, _ int, detail string) {
-		if skipped == "" {
+	ix, err := sheet.Scan(text, sheet.ScanOptions{Problem: func(p sheet.Problem, row, _ int, detail string) {
+		if skipped == "" && p != sheet.ProblemMerge { // mergeCells is read by the ops that need it
 			skipped = detail
 			if row > 0 {
 				skipped = "row " + strconv.Itoa(row) + ": " + detail

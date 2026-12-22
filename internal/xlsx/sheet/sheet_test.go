@@ -116,7 +116,7 @@ func TestScanProblems(t *testing.T) {
 	if ix.Ordered {
 		t.Error("Ordered after a row out of order")
 	}
-	wantProbs := []string{"1@2,1", "2@2,2", "2@2,0", "1@1,0", "2@0,0", "2@0,0", "2@3,0", "2@0,0"}
+	wantProbs := []string{"1@2,1", "2@2,2", "2@2,0", "1@1,0", "2@0,0", "2@0,0", "2@3,0", "3@0,0"}
 	if !reflect.DeepEqual(probs, wantProbs) {
 		t.Errorf("problems %v, want %v", probs, wantProbs)
 	}
