@@ -347,6 +347,19 @@ impl Node {
         }
     }
 
+    /// local_is reports whether the local part of an element's name is local:
+    /// Local compared, without cutting it out.
+    #[inline]
+    pub fn local_is(self, local: &str) -> bool {
+        let (len, at) = (usize::from(self.0.name_len.get()), self.0.local.get());
+        if len == 0 || at == LOCAL_FAR {
+            return self.local() == local;
+        }
+        let at = usize::from(at);
+        let start = self.0.start.get() as usize + 1;
+        len - at == local.len() && self.source().as_bytes().get(start + at..start + len) == Some(local.as_bytes())
+    }
+
     /// Local returns the local part of an element's name.
     pub fn local(self) -> &'static str {
         &self.qname()[self.local_at()..]
