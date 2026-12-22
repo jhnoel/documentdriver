@@ -88,7 +88,7 @@ pub(crate) struct SmallPart {
 
 impl Book {
     /// comments is Comments of the open book.
-    fn comments(&self, sheet_name: &str) -> Result<CommentsResult> {
+    pub(crate) fn comments(&self, sheet_name: &str) -> Result<CommentsResult> {
         if !sheet_name.is_empty() && self.sheet(sheet_name).is_none() {
             return Err(not_found("--sheet", &format!("sheet {sheet_name}")));
         }

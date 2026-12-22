@@ -88,6 +88,10 @@ pub struct Workspace {
     /// whole holds the units declared with every unit inside them while
     /// nothing in them had changed (declare_all).
     pub(crate) whole: RefCell<HashSet<Node, BuildHasherDefault<NodeHasher>>>,
+    /// originals holds the copies original has parsed, by the element they
+    /// are the input form of: a tree stays for the life of the process, so
+    /// asking again must not make another.
+    pub(crate) originals: RefCell<NodeMap<Node>>,
 }
 
 impl plan::Workspace for Workspace {
@@ -117,6 +121,7 @@ impl Workspace {
             replaced: RefCell::default(),
             placed: RefCell::default(),
             whole: RefCell::default(),
+            originals: RefCell::default(),
         }
     }
 

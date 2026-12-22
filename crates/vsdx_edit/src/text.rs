@@ -98,7 +98,8 @@ impl Workspace {
     /// stored it: an element parsed from its input bytes, detached, and
     /// false when the plan made it or it is not of the input. The shapes a
     /// group still holds are left out: parsed with every group above them,
-    /// they would cost a page of nested groups its depth over.
+    /// they would cost a page of nested groups its depth over. The element
+    /// is for reading only: every call for el gives the same one.
     pub fn input_sheet(&self, part: &str, el: Node) -> Result<Option<Node>> {
         if self.core.created(el) {
             return Ok(None);
@@ -110,12 +111,18 @@ impl Workspace {
         let Some(parent) = el.parent() else {
             return Ok(None);
         };
+        if let Some(&n) = self.inputs.borrow().get(&el) {
+            return Ok(Some(n));
+        }
         let nodes = self
             .core
             .parse(parent, self.without_shapes(part, el, b).as_bytes(), &BTreeMap::new())
             .map_err(|err| errorf!(wrap err; "vsdx edit: {}: its input bytes do not parse: {err}", el.local()))?;
         match nodes[..] {
-            [n] if n.local() == el.local() => Ok(Some(n)),
+            [n] if n.local() == el.local() => {
+                self.inputs.borrow_mut().insert(el, n);
+                Ok(Some(n))
+            }
             _ => Err(errorf!(
                 "vsdx edit: {}: its input bytes are not one element",
                 el.local()

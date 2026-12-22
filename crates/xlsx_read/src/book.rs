@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::{Error, Result};
 use ooxml_tree::{Document, Node};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -164,13 +164,77 @@ pub struct Book {
 /// failing to parse is invalid_document (no sheet can be found).
 pub(crate) fn open_book(input: &Rc<Vec<u8>>, opt: &Options) -> Result<Rc<Book>> {
     let pkg = opc::open_shared(input, opt.limits).map_err(|err| cannot_open(&err))?;
-    match read_book(input, &pkg, opt) {
+    book_of(input, &pkg, opt)
+}
+
+/// book_of is open_book on the opened package, which it closes when it
+/// fails.
+fn book_of(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Rc<Book>> {
+    match read_book(input, pkg, opt) {
         Ok(b) => Ok(Rc::new(b)),
         Err(err) => {
             // An in-memory package holds nothing to release.
             drop(pkg.close());
             Err(err)
         }
+    }
+}
+
+/// BookReader makes several reads of one package. Each gives what the
+/// function of its name gives, notes and limits included, but they share the
+/// trees of the parts, which stay for the life of the process.
+pub struct BookReader<'a> {
+    input: &'a Rc<Vec<u8>>,
+    opt: &'a Options,
+    pkg: OnceCell<Rc<opc::Package>>,
+}
+
+impl<'a> BookReader<'a> {
+    /// new returns the reader of input; nothing is opened yet.
+    pub fn new(input: &'a Rc<Vec<u8>>, opt: &'a Options) -> BookReader<'a> {
+        BookReader {
+            input,
+            opt,
+            pkg: OnceCell::new(),
+        }
+    }
+
+    /// open is open_book on a package that shares its trees with the others
+    /// open gives.
+    pub(crate) fn open(&self) -> Result<Rc<Book>> {
+        let pkg = match self.pkg.get() {
+            Some(pkg) => pkg,
+            None => {
+                let pkg =
+                    opc::open_shared(self.input, self.opt.limits).map_err(|e| cannot_open(&e))?;
+                self.pkg.get_or_init(|| pkg)
+            }
+        };
+        book_of(self.input, &pkg.read_again(), self.opt)
+    }
+
+    /// workbook is the function workbook.
+    pub fn workbook(&self) -> Result<WorkbookResult> {
+        let b = self.open()?;
+        let res = summary(&b);
+        b.close();
+        res
+    }
+
+    /// cells is the function cells.
+    pub fn cells(&self, req: &CellsRequest) -> Result<CellsResult> {
+        let b = self.open()?;
+        let res = read_cells(&b, req, self.opt);
+        b.close();
+        res
+    }
+
+    /// comments is the function comments.
+    pub fn comments(&self, sheet_name: &str) -> Result<CommentsResult> {
+        let b = self.open()?;
+        let res = b.comments(sheet_name);
+        b.close();
+        res
     }
 }
 

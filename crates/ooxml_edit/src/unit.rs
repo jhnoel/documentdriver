@@ -196,16 +196,23 @@ impl Workspace {
     /// in n since. ok is false when n was not parsed from the part (the plan
     /// made it, or copied it from elsewhere). Nodes keep their span when
     /// they are modified or moved, so the copy is n's own input form; it is
-    /// for reading and for ReplaceWith, never attached as it is to the part.
+    /// for reading, and the same one each time while nobody changes it.
     pub fn original(&self, part: &str, n: Node) -> Result<Option<Node>> {
         let doc = self.tree(part)?;
         if n.span_in(doc).is_none() {
             return Ok(None);
         }
+        if let Some(&o) = self.originals.borrow().get(&n)
+            && !o.modified()
+            && o.parent().is_none()
+        {
+            return Ok(Some(o));
+        }
         let nodes = ooxml_tree::parse_fragment(input_bytes(doc, n).as_bytes(), &in_scope(n))?;
         let &[o] = nodes.as_slice() else {
             return Err(errorf!("edit: original did not parse as one element"));
         };
+        self.originals.borrow_mut().insert(n, o);
         Ok(Some(o))
     }
 }

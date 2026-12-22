@@ -33,7 +33,7 @@ pub fn workbook(input: &(impl opc::Input + ?Sized), opt: &Options) -> Result<Wor
 }
 
 /// summary is workbook on the open Book.
-fn summary(b: &Book) -> Result<WorkbookResult> {
+pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
     let mut res = WorkbookResult {
         base: b.base.clone(),
         values_stale: b.full_calc_on_load,

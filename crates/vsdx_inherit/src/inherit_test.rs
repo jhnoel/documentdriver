@@ -244,7 +244,12 @@ fn own_rows_outlive_a_deletion_below() {
             master_rows: below.rows("Property"),
             ..Default::default()
         };
-        m.add(&m.master_rows.clone(), MASTER, &below, &[own.clone()]);
+        m.add(
+            &m.master_rows.clone(),
+            MASTER,
+            &below,
+            std::slice::from_ref(&own),
+        );
         assert!(m.rows.is_empty() && m.blocked.is_empty());
         m.add(&m.own_rows.clone(), LOCAL, &own, &[]);
         assert_eq!(m.rows.len(), n);
