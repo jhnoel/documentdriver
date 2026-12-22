@@ -164,9 +164,9 @@ impl Op for SlideAdd {
             // where CT_Presentation places it.
             None => ooxml_edit::into(h.ensure_in(root, &pptx_ops_edit::p("sldIdLst"))?),
         };
-        insert_entry(&cw, &pres, at, &id, &rid)?;
+        insert_entry(cw, &pres, at, &id, &rid)?;
         if has_sections {
-            self.section(&cw, &pres, root, &secs, &id)?;
+            self.section(cw, &pres, root, &secs, &id)?;
         }
         t.ws.slides_changed();
         t.created_slides.borrow_mut().push(slide_name(&name));

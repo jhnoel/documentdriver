@@ -20,7 +20,7 @@ impl Units for Blocks {
         true
     }
     fn is_unit(&self, e: Node) -> bool {
-        &*e.name() == "w:body" || &*e.name() == "w:p"
+        e.name() == "w:body" || e.name() == "w:p"
     }
 }
 
@@ -91,7 +91,7 @@ fn align_suite(owner: usize) -> Suite<'static, String, Op> {
         units: Rc::new(Blocks),
         owns: Box::new(move |t, e| {
             let ps = e.parent().unwrap().children_seq().filter(|c| c.name() == "w:p");
-            &*e.name() == "w:p" && ps.take_while(|&c| c != e).count() == index(t) + owner
+            e.name() == "w:p" && ps.take_while(|&c| c != e).count() == index(t) + owner
         }),
         fail: Box::new(|| None),
         undo: Some(Box::new(move |_, t| (Some((index(t), "both".into())), Some((index(t), "left".into()))))),
@@ -143,7 +143,7 @@ fn untargeted_catches_neighbours() {
     let (one, two) = (para("left", "one"), para("left", "two"));
     let a = docx(&[&one, &two]);
     let b = docx(&[&para("left", "ONE"), &two]);
-    let has = |s: &'static str| move |e: Node| &*e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s);
+    let has = |s: &'static str| move |e: Node| e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s);
     assert_eq!(untargeted(&a.1, &b.1, DOC, &Blocks, &has("one")), Ok(()));
     let err = untargeted(&a.1, &b.1, DOC, &Blocks, &has("two")).unwrap_err();
     assert!(err.contains("untargeted w:p changed"), "{err}");
@@ -155,7 +155,7 @@ fn untargeted_catches_neighbours() {
 fn kept_allows_owned_units_to_go() {
     let p = |t: &str| para("left", t);
     let a = docx(&[&p("one"), &p("two"), &p("three")]);
-    let has = |s: &'static str| move |e: Node| &*e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s);
+    let has = |s: &'static str| move |e: Node| e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s);
     let merged = docx(&[&p("onetwo"), "", &p("three")]);
     assert_eq!(kept(&a.1, &merged.1, DOC, &Blocks, &|e| has("one")(e) || has("two")(e)), Ok(()));
     let gone = docx(&["", &p("two"), &p("three")]);

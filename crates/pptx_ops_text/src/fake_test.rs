@@ -64,7 +64,7 @@ impl Object for Fake {
     /// Supports what set asks for: p:txBody on a p:sp and a:bodyPr in it.
     fn ensure(&self, parent: &Path, c: &Name) -> Result<()> {
         for i in 0..self.branches() {
-            match (parent.0.len(), c.local().as_ref()) {
+            match (parent.0.len(), c.local()) {
                 (0, "txBody") => {
                     if self.text_body(i).is_none() {
                         let end = self.xml(i).rfind("</p:sp>").unwrap();

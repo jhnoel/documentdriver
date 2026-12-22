@@ -244,12 +244,12 @@ impl Workspace {
                 let doc = self.tree(part)?;
                 let mut max_id = 0i64;
                 let mut visit = |n: Node| {
-                    if n.kind() == Kind::ElementNode && matches!(n.local(), "cNvPr" | "stCxn" | "endCxn") {
-                        if let Some(s) = n.attr("id") {
-                            if let Ok(v) = gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64) {
-                                max_id = max_id.max(v);
-                            }
-                        }
+                    if n.kind() == Kind::ElementNode
+                        && matches!(n.local(), "cNvPr" | "stCxn" | "endCxn")
+                        && let Some(s) = n.attr("id")
+                        && let Ok(v) = gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64)
+                    {
+                        max_id = max_id.max(v);
                     }
                     true
                 };
@@ -308,10 +308,10 @@ pub(crate) fn object_id(e: Node) -> String {
 pub(crate) fn walk_projected(container: Node, fn_: &mut dyn FnMut(Node) -> bool) -> bool {
     for e in container.elements_seq() {
         if is_ac(e) {
-            if let Some(b) = pptx_derive::select_branch(e).node {
-                if !walk_projected(b, fn_) {
-                    return false;
-                }
+            if let Some(b) = pptx_derive::select_branch(e).node
+                && !walk_projected(b, fn_)
+            {
+                return false;
             }
             continue;
         }
