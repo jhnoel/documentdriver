@@ -47,7 +47,6 @@ func (s *settler) removeContent(n *tree.Node) error {
 	markers := model.Descendants(n, func(d *tree.Node) bool {
 		return isRangeMarker(d) && inOwnStory(d) && !below(d, n, func(a *tree.Node) bool { return model.IsW(a, "r") })
 	})
-	refs := model.Descendants(n, func(d *tree.Node) bool { return model.IsW(d, "commentReference") && inOwnStory(d) })
 	orphans := brokenFieldParts(n)
 	parent := n.Parent()
 	if parent == nil {
@@ -58,13 +57,8 @@ func (s *settler) removeContent(n *tree.Node) error {
 			return wrap(err)
 		}
 	}
-	for _, ref := range refs {
-		if err := s.h.PutBefore(ref, n); err != nil {
-			return wrap(err)
-		}
-		if _, err := s.h.Wrap(ref, ref, docxedit.W("r"), nil); err != nil {
-			return wrap(err)
-		}
+	if err := keepReferences(s.h, n); err != nil {
+		return err
 	}
 	if err := s.remove(n); err != nil {
 		return err
@@ -81,6 +75,23 @@ func (s *settler) removeContent(n *tree.Node) error {
 			if err := s.remove(run); err != nil {
 				return err
 			}
+		}
+	}
+	return nil
+}
+
+// keepReferences moves the comment references in n, which is about to go,
+// just before it, each in a bare run: a comment stays until it is deleted
+// itself. References in a text box go with it.
+func keepReferences(h *edit.Handle, n *tree.Node) error {
+	for _, ref := range model.Descendants(n, func(d *tree.Node) bool {
+		return model.IsW(d, "commentReference") && !below(d, n, otherStory)
+	}) {
+		if err := h.PutBefore(ref, n); err != nil {
+			return wrap(err)
+		}
+		if _, err := h.Wrap(ref, ref, docxedit.W("r"), nil); err != nil {
+			return wrap(err)
 		}
 	}
 	return nil

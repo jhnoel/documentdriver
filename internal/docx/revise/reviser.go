@@ -213,7 +213,8 @@ func contiguous(nodes []*tree.Node) error {
 // paragraph: they go into one w:del (several when the author's own
 // insertions split them), and their text and field code become deleted
 // text. Content inside the author's own pending insertion is removed
-// instead, and an insertion it empties goes too. A hyperlink the deleted
+// instead, and an insertion it empties goes too; a comment's reference in
+// it stays. A hyperlink the deleted
 // nodes lie in is noted: Finish removes it if the operation leaves it
 // without content.
 func (r *Reviser) Delete(h *edit.Handle, nodes []*tree.Node) error {
@@ -240,6 +241,9 @@ func (r *Reviser) Delete(h *edit.Handle, nodes []*tree.Node) error {
 			continue
 		}
 		if err := flush(); err != nil {
+			return err
+		}
+		if err := keepReferences(h, n); err != nil {
 			return err
 		}
 		if err := h.RemoveNode(n); err != nil {
