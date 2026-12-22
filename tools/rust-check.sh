@@ -9,7 +9,7 @@
 #   clippy   no warning in any target
 #   test     every unit and integration test
 #   recycle  tests and committed cases, with every use of a recycled tree
-#            node refused (ooxml_tree's feature recycle-check)
+#            node refused (documentdriver's feature recycle-check)
 #   parity   the release program replays every committed case
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
@@ -37,12 +37,18 @@ step_clippy() { cargo clippy --workspace --all-targets --locked --keep-going -- 
 # The integration test of parity runs the debug program, so build it first.
 step_test() { cargo build --locked -p documentdriver && cargo test --workspace --locked --no-fail-fast; }
 
+# A program built without the check would pass everything here.
+has_recycle_check() {
+  grep -qaF "use of a recycled node" "$1" || { echo "$1 does not check for recycled nodes"; return 1; }
+}
+
 # In a target directory of its own: the feature changes every crate above
 # ooxml_tree.
 step_recycle() (
   export CARGO_TARGET_DIR="$target/recycle"
-  check=(--release --locked --features ooxml_tree/recycle-check)
+  check=(--release --locked --features documentdriver/recycle-check)
   cargo build "${check[@]}" --workspace --bins &&
+    has_recycle_check "$CARGO_TARGET_DIR/release/documentdriver" &&
     cargo test "${check[@]}" --workspace --no-fail-fast &&
     "$CARGO_TARGET_DIR/release/parity" --bin "$CARGO_TARGET_DIR/release/documentdriver" --cases crates/parity/cases
 )
