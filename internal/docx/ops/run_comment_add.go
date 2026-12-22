@@ -192,7 +192,8 @@ func (o *CommentAdd) Run(env *Env) error {
 // placeAnchor puts comment cid's range markers at the edges of units
 // (an isolated span of paragraph p; none for an empty paragraph, whose
 // markers go at its end), beside the first and last unit wherever they
-// stand, inside hyperlinks and revision wrappers too, and its reference
+// stand, inside hyperlinks and revision wrappers too (a span at the edges
+// of a complex field's result: outside the field, rangeEdges), and its reference
 // run after the range end at the paragraph's level: a reference inside a
 // hyperlink or a revision wrapper would be linked or revised with it.
 func placeAnchor(h *core.Handle, p *tree.Node, units []*tree.Node, cid string) error {
@@ -225,7 +226,7 @@ func placeAnchor(h *core.Handle, p *tree.Node, units []*tree.Node, cid string) e
 	id := `w:id="` + cid + `"`
 	var first, last *tree.Node
 	if len(units) > 0 {
-		first, last = units[0], units[len(units)-1]
+		first, last = rangeEdges(p, units[0], units[len(units)-1])
 	}
 	if _, err := place(`<w:commentRangeStart `+id+`/>`, first, false); err != nil {
 		return err

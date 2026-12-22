@@ -52,6 +52,9 @@ type textTarget struct {
 	h    *core.Handle
 	// ids allocates the part's revision ids, for split format records.
 	ids func() (string, error)
+	// beside: what is added next to a complex field's result goes beside
+	// the field, not into the result (text.insert).
+	beside bool
 }
 
 // textTargetOf resolves at and opens a region over the paragraph.
@@ -495,7 +498,9 @@ func isAlternate(n *tree.Node) bool {
 // edited in place); another author's revision wrapper the point falls
 // inside is split there, the second half taking a fresh id, so the new
 // insertion never nests in it; mc:AlternateContent and unknown elements
-// are kept whole. para is the reading of the paragraph as it stands.
+// are kept whole. For t.beside the point at the edge of a complex
+// field's result is climbed out of the field too (besideField). para is
+// the reading of the paragraph as it stands.
 func (env *Env) placement(t *textTarget, para *span.Para, off int, stay *tree.Node) (parent, before *tree.Node, err error) {
 	var left, right *model.Segment
 	for i := range para.Segs {
@@ -522,6 +527,9 @@ func (env *Env) placement(t *textTarget, para *span.Para, off int, stay *tree.No
 		n = seg.Run
 	}
 	for n.Parent() != t.p {
+		if t.beside {
+			n = besideField(t.p, n, after)
+		}
 		w := n.Parent()
 		if w == nil {
 			return nil, nil, errors.New("text: the anchor is detached")
@@ -550,6 +558,9 @@ func (env *Env) placement(t *textTarget, para *span.Para, off int, stay *tree.No
 			continue
 		}
 		break
+	}
+	if t.beside {
+		n = besideField(t.p, n, after)
 	}
 	if after {
 		return n.Parent(), model.NextElement(n), nil

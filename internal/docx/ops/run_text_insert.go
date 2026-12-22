@@ -36,6 +36,7 @@ func (o *InsertText) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
+	t.beside = true
 	if o.With != nil {
 		if err := checkWith("with", *o.With); err != nil {
 			return err
