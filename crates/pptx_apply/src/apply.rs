@@ -158,7 +158,7 @@ fn run_steps(
             // a no-op writes nothing
             res.saved = String::new();
             res.new_base = res.base.clone();
-        } else {
+        } else if res.new_base.is_empty() {
             res.new_base = hash_file(&res.saved).map_err(|err| io_error("read the saved deck", err))?;
         }
     }
