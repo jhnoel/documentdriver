@@ -16,7 +16,7 @@ impl Env {
     /// a private copy); once those are used up it is next's (the allocator
     /// of the paragraph's part). owns reports whether a target is one of p's
     /// own links not yet used (build.Options.OwnLink).
-    pub(crate) fn reusing_links(&self, part: &str, p: Node, next: &mut dyn FnMut(&str) -> std::result::Result<String, gostd::Error>, declare: bool) -> std::result::Result<(Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>, Rc<dyn Fn(&str) -> bool>), gostd::Error> {
+    pub(crate) fn reusing_links(self: &Rc<Self>, part: &str, p: Node, next: Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>, declare: bool) -> std::result::Result<(Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>, Rc<dyn Fn(&str) -> bool>), gostd::Error> {
         todo!()
     }
 }
