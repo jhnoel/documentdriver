@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::Result;
 use gostd::strings::bytes;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::borrow::Cow;
 use std::collections::HashSet;
 
@@ -36,8 +36,8 @@ impl Patch {
             return Ok(());
         }
         let parent = vec![0; edits.len()];
-        let mut c = Checker { p: self, edits: &edits, frames: Vec::new(), next_id: 0, i: 0, j: 0, parent, err: None };
-        if let Err(err) = ooxml_tree::scan_string(self.orig, &mut c)
+        let mut c = Checker { src: &self.orig, p: self, edits: &edits, frames: Vec::new(), next_id: 0, i: 0, j: 0, parent, err: None };
+        if let Err(err) = ooxml_tree::scan_borrowed(&self.orig, &mut c)
             && !err.is(&err_placed())
         {
             return Err(c.err.unwrap_or_else(|| gostd::errorf!(wrap err; "splice: original: {err}")));
@@ -98,9 +98,10 @@ gostd::sentinel! {
 /// one element's content (its start, its end, or between children), and
 /// a span is valid when both its ends are boundaries of the same element.
 pub(crate) struct Checker<'a> {
+    pub(crate) src: &'a str,
     pub(crate) p: &'a Patch,
     pub(crate) edits: &'a [Edit],
-    pub(crate) frames: Vec<Frame>,
+    pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) next_id: i64,
     /// i is the next edit whose start has not been reached, j the next
     /// whose end has not; parent holds, for each edit whose start was
@@ -113,21 +114,19 @@ pub(crate) struct Checker<'a> {
 
 /// frame is an open element: its id and the namespace declarations on
 /// its start tag (attribute and value).
-pub(crate) struct Frame {
+pub(crate) struct Frame<'a> {
     pub(crate) id: i64,
-    pub(crate) decls: Vec<(&'static str, Cow<'static, str>)>,
+    pub(crate) decls: Vec<(&'a str, Cow<'a, str>)>,
 }
 
-impl ooxml_tree::Visitor for Checker<'_> {
+impl<'a> ooxml_tree::ScanVisitor<'a> for Checker<'a> {
     /// Start records the element start tag as a boundary and opens its frame for span checking.
-    fn start(&mut self, n: Node) -> Result<()> {
-        let src = self.p.orig;
-        let (s, _) = n.span().unwrap_or_default();
-        let end = ooxml_xmlscan::next(src, s)?.end; // the scan accepted this start tag, so next reads it
+    fn start(&mut self, n: ScanNode<'a>) -> Result<()> {
+        let (s, end) = n.span(); // the start tag's
         if !self.frames.is_empty() {
             self.boundary(s)?;
         }
-        let tag = &src.as_bytes()[s as usize..end as usize];
+        let tag = &self.src.as_bytes()[s as usize..end as usize];
         if tag.ends_with(b"/>") {
             return Ok(()); // self-closing: no content, End follows
         }
@@ -141,9 +140,9 @@ impl ooxml_tree::Visitor for Checker<'_> {
     }
 
     /// End records the element end tag as a boundary and closes its frame.
-    fn end(&mut self, n: Node) -> Result<()> {
-        let (s, e) = n.span().unwrap_or_default();
-        let text = &self.p.orig.as_bytes()[s as usize..e as usize];
+    fn end(&mut self, n: ScanNode<'a>) -> Result<()> {
+        let (s, e) = n.span();
+        let text = &self.src.as_bytes()[s as usize..e as usize];
         if !text.ends_with(b"/>") {
             // Not self-closing: the content ends where the end tag starts.
             let close = text.iter().rposition(|&c| c == b'<').unwrap_or_default();
@@ -157,11 +156,11 @@ impl ooxml_tree::Visitor for Checker<'_> {
     }
 
     /// Leaf records a leaf node's start and end as boundaries of the innermost element.
-    fn leaf(&mut self, n: Node) -> Result<()> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> Result<()> {
         if self.frames.is_empty() {
             return Ok(()); // prolog, or after the document element
         }
-        let (s, e) = n.span().unwrap_or_default();
+        let (s, e) = n.span();
         self.boundary(s)?;
         self.boundary(e)
     }

@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::strings::{equal_fold, trim, trim_space};
 use gostd::Result;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use ooxml_xmlscan::{AttrEdit, Edit, Kind};
 use std::borrow::Cow;
 use std::collections::HashMap;
@@ -38,7 +38,7 @@ pub fn duplicate_sheet_xml(src: &str, guid: &mut dyn FnMut() -> String) -> Resul
         guids: GuidMap { next: guid, m: HashMap::new() },
         edits: Vec::new(),
     };
-    ooxml_tree::scan(skel.as_bytes(), &mut v)?;
+    ooxml_tree::scan_borrowed(&skel, &mut v)?;
     let mut edits = v.edits;
     if let Some((start, end)) = span {
         for e in edits.iter_mut().filter(|e| e.start >= start) {
@@ -86,25 +86,25 @@ pub(crate) struct DupVisitor<'a> {
     pub(crate) src: &'a str,
     /// where sheetData was: views and sheetPr only before it
     pub(crate) data_at: i64,
-    pub(crate) ns: ooxml_tree::NSStack,
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
     /// local names of the open elements
-    pub(crate) path: Vec<&'static str>,
+    pub(crate) path: Vec<&'a str>,
     /// inside an x14:id
     pub(crate) in_id: bool,
     pub(crate) guids: GuidMap<'a>,
     pub(crate) edits: Vec<Edit>,
 }
 
-impl ooxml_tree::Visitor for DupVisitor<'_> {
+impl<'a> ooxml_tree::ScanVisitor<'a> for DupVisitor<'a> {
     /// Start edits element n's start tag when it carries a codeName or
     /// tabSelected to drop or a GUID to replace, and notes an x14:id.
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'a>) -> Result<()> {
         self.ns.push(n);
         let local = n.local();
         let x14 = self.ns.space(n) == xlsx_sml::NSX14;
         let depth = self.path.len();
         self.path.push(local);
-        let at = n.span().map_or(0, |s| s.0);
+        let at = n.span().0;
         let mut edits = Vec::new();
         if at < self.data_at {
             let mut remove = |name: &str| edits.push(AttrEdit { name: name.into(), remove: true, ..Default::default() });
@@ -115,18 +115,18 @@ impl ooxml_tree::Visitor for DupVisitor<'_> {
                 remove("tabSelected");
             }
         }
-        for a in n.attrs() {
-            let object_id = match a.name.split_once(':') {
+        for (attr, was) in n.attrs_seq() {
+            let object_id = match attr.split_once(':') {
                 Some(("xmlns", _)) => false,
                 Some((prefix, "uid")) => self.ns.lookup(prefix).is_some_and(xlsx_sml::is_revision),
                 Some(_) => false,
-                None => x14 && local == "cfRule" && a.name == "id",
+                None => x14 && local == "cfRule" && attr == "id",
             };
             if !object_id {
                 continue;
             }
-            if let Some(value) = self.guids.fresh(&a.value) {
-                edits.push(AttrEdit { name: a.name.to_string(), value, remove: false });
+            if let Some(value) = self.guids.fresh(&was) {
+                edits.push(AttrEdit { name: attr.to_string(), value, remove: false });
             }
         }
         self.in_id = x14 && local == "id";
@@ -140,7 +140,7 @@ impl ooxml_tree::Visitor for DupVisitor<'_> {
     }
 
     /// End closes element n.
-    fn end(&mut self, _: Node) -> Result<()> {
+    fn end(&mut self, _: ScanNode<'a>) -> Result<()> {
         self.ns.pop();
         self.path.pop();
         self.in_id = false;
@@ -149,11 +149,11 @@ impl ooxml_tree::Visitor for DupVisitor<'_> {
 
     /// Leaf replaces the GUID an x14:id holds (its text, spaces around it
     /// kept).
-    fn leaf(&mut self, n: Node) -> Result<()> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> Result<()> {
         if !self.in_id || n.kind() != ooxml_tree::Kind::TextNode {
             return Ok(());
         }
-        let Some((start, end)) = n.span() else { return Ok(()) };
+        let (start, end) = n.span();
         let raw = &self.src[start as usize..end as usize];
         let core = trim_space(raw);
         let Some(text) = self.guids.fresh(core) else { return Ok(()) };

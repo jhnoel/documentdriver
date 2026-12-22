@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{Error, Result};
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -84,16 +84,19 @@ impl Workspace {
             if r.part.is_empty() || r.kind != SheetKind::KindWorksheet {
                 continue;
             }
-            let mut v = XfScan { sheet: r.name, from, ..Default::default() };
+            let mut scan = |src: &str| {
+                let mut v = XfScan { sheet: r.name.clone(), from, ..Default::default() };
+                v.scan(src);
+                for (id, place) in v.named {
+                    named.entry(id).or_insert(place);
+                }
+            };
             let open = self.open.borrow().get(&opc::part_key(&r.part)).cloned();
             match open {
-                Some(s) => v.scan(s.text()?),
+                Some(s) => scan(&s.text()?),
                 None => {
-                    self.part_text_(&r.part, &mut |src| v.scan(src))?;
+                    self.part_text_(&r.part, &mut scan)?;
                 }
-            }
-            for (id, place) in v.named {
-                named.entry(id).or_insert(place);
             }
         }
         Ok(named)
@@ -105,17 +108,17 @@ impl Workspace {
 /// col style, of the SpreadsheetML main namespace names, with the first
 /// place naming it, in the integrity check's words.
 #[derive(Default)]
-pub(crate) struct XfScan {
-    pub(crate) ns: ooxml_tree::NSStack,
+pub(crate) struct XfScan<'a> {
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
     pub(crate) sheet: String,
     pub(crate) from: i64,
     pub(crate) row: i64,
     pub(crate) named: BTreeMap<i64, String>,
 }
 
-impl ooxml_tree::Visitor for XfScan {
+impl<'a> ooxml_tree::ScanVisitor<'a> for XfScan<'a> {
     /// Start records the style an element names.
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'a>) -> Result<()> {
         self.ns.push(n);
         if !xlsx_sml::is_main(self.ns.space(n)) {
             return Ok(());
@@ -153,21 +156,21 @@ impl ooxml_tree::Visitor for XfScan {
     }
 
     /// End pops the element's namespace declarations.
-    fn end(&mut self, _n: Node) -> Result<()> {
+    fn end(&mut self, _n: ScanNode<'a>) -> Result<()> {
         self.ns.pop();
         Ok(())
     }
 
     /// Leaf ignores text and other leaves.
-    fn leaf(&mut self, _n: Node) -> Result<()> {
+    fn leaf(&mut self, _n: ScanNode<'a>) -> Result<()> {
         Ok(())
     }
 }
 
-impl XfScan {
+impl<'a> XfScan<'a> {
     /// scan scans src, keeping what it found only when src is well formed.
-    pub(crate) fn scan(&mut self, src: &'static str) {
-        if ooxml_tree::scan_string(src, self).is_err() {
+    pub(crate) fn scan(&mut self, src: &'a str) {
+        if ooxml_tree::scan_borrowed(src, self).is_err() {
             self.named.clear();
         }
     }
@@ -195,7 +198,8 @@ mod tests {
         );
         // A worksheet that is not well formed names nothing.
         let mut v = XfScan { from: 5, ..Default::default() };
-        v.scan(held_text(src.replace("</sheetData>", "")));
+        let src = src.replace("</sheetData>", "");
+        v.scan(&src);
         assert!(v.named.is_empty());
     }
 }

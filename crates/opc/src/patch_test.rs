@@ -128,7 +128,7 @@ fn refusals() {
     let path = workbook(&big_sheet(5), DEFLATE);
     let p = must_open(&path);
     let (pt, orig) = sheet(&p);
-    let over = |s: String| ooxml_splice::new(s.leak());
+    let over = |s: String| ooxml_splice::new(s);
     assert!(pt.set_patch(&over(format!("{orig} "))).is_err(), "a patch over other bytes accepted");
     let added = p.add_part("/xl/new.xml", b"<n/>", "").unwrap();
     assert!(added.set_patch(&ooxml_splice::new("<n/>")).is_err(), "a patch on an added part accepted");
