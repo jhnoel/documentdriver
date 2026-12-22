@@ -94,6 +94,6 @@ pub(crate) struct CatalogEntry {
 /// RenderAgent renders the document in view v as the markup agents read:
 /// Render's markup as AgentHTML leaves it, emitted directly. StyleIDs of
 /// the result are the style ids its markup names (StyleIDs).
-pub fn render_agent(d: &Rc<docx_model::Document>, v: View, opt: &Options) -> std::result::Result<Option<Rc<Rendered>>, gostd::Error> {
+pub fn render_agent(d: &Rc<docx_model::Document>, v: View, opt: &Options) -> std::result::Result<Rc<Rendered>, gostd::Error> {
     todo!()
 }

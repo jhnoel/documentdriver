@@ -12,7 +12,7 @@ use std::sync::LazyLock;
 /// story positions, and the returned regions and blocks name the source's
 /// paragraphs. It reports false when the copy cannot be settled; the caller
 /// then renders the view from the unsettled document.
-pub(crate) fn render_settled(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Option<Option<Rc<Rendered>>>, gostd::Error> {
+pub(crate) fn render_settled(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Option<Rendered>, gostd::Error> {
     todo!()
 }
 
