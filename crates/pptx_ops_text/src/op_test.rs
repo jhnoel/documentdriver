@@ -276,3 +276,30 @@ fn set_new_paragraph_takes_nearest() {
         .collect();
     assert_eq!(got.join(" "), "t t t t ctr ctr ctr b b");
 }
+
+/// Matches that share runs, one after another.
+#[test]
+fn replace_all_across_runs() {
+    for (runs, find, with, want) in [
+        ("abab", "ab", "x", "xx"),
+        ("-ab-ab-", "ab", "xyz", "-xyz-xyz-"),
+        ("a|b", "ab", "x", "x"),
+        ("1a|b2a|b3", "ab", "x", "1x2x3"),
+        ("1a|b2|3a|b4", "ab", "x", "1x2|3x4"),
+        ("ab|ab", "ab", "", "|"),
+        ("1a|bc|2abc3a||b|c4|abc", "abc", "<&>", "1<&>|2<&>3<&>4|<&>"),
+        ("aa|aa|a", "aaa", "b", "ba|a"),
+    ] {
+        let texts = runs.replace('|', "</a:t></a:r><a:r><a:t>");
+        let f = Fake::new(&[&sp(&format!(
+            "<p:txBody><a:bodyPr/><a:p><a:r><a:t>{texts}</a:t></a:r></a:p></p:txBody>"
+        ))]);
+        replace_text(&f, find, with, true, 0).unwrap();
+        let p = pptx_derive::child(f.body(0), DML, "p").unwrap();
+        let got: Vec<String> = p
+            .elements_seq()
+            .map(|r| pptx_derive::child(r, DML, "t").unwrap().text().into_owned())
+            .collect();
+        assert_eq!(got.join("|"), want, "{runs}");
+    }
+}

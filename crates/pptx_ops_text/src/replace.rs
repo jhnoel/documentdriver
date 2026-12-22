@@ -277,8 +277,8 @@ pub(crate) fn locate(
     Ok(m)
 }
 
-/// replacePara writes paragraph p with the matches replaced, processing
-/// them from last to first so that earlier offsets stay valid.
+/// replacePara writes paragraph p with the matches ms, in document order,
+/// replaced.
 pub(crate) fn replace_para(out: &mut Vec<u8>, p: Node, its: &[Item], ms: &[Match], with: &str) {
     let mut texts: Vec<String> = its
         .iter()
@@ -286,16 +286,22 @@ pub(crate) fn replace_para(out: &mut Vec<u8>, p: Node, its: &[Item], ms: &[Match
         .collect();
     let mut changed = vec![false; its.len()];
     let mut removed = vec![false; its.len()];
-    for m in ms.iter().rev() {
-        let (ks, ke) = (m.ks as usize, m.ke as usize);
-        texts[ks] = [
-            &texts[ks][..m.os as usize],
-            with,
-            &texts[ke][m.oe as usize..],
-        ]
-        .concat();
-        changed[ks] = true;
-        removed[ks + 1..=ke].fill(true);
+    // The run a match starts in takes the text up to the next match that
+    // starts in another run than this one ends in.
+    for ms in ms.chunk_by(|m, next| m.ke == next.ks) {
+        let run = ms[0].ks as usize;
+        let mut text = texts[run][..ms[0].os as usize].to_string();
+        for (j, m) in ms.iter().enumerate() {
+            let (ke, oe) = (m.ke as usize, m.oe as usize);
+            text += with;
+            text += match ms.get(j + 1) {
+                Some(next) => &texts[ke][oe..next.os as usize],
+                None => &texts[ke][oe..],
+            };
+            removed[m.ks as usize + 1..=ke].fill(true);
+        }
+        texts[run] = text;
+        changed[run] = true;
     }
     let idx: HashMap<Node, usize> = its.iter().enumerate().map(|(i, it)| (it.el, i)).collect();
     out.extend_from_slice(&p.start_tag());

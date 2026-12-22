@@ -409,3 +409,15 @@ fn new_text(test: &str, name: &str, html: &str) {
 fn new_paragraphs() {
     new_text("new_paragraphs", "paragraphs", "<p>a N</p>");
 }
+
+/// The n matches in one run replaced.
+#[test]
+fn replace_all() {
+    check_both("replace_all", "apply text.replace all", &|n| {
+        applying(
+            decks::deck(&decks::slide(&[decks::shape(3, &"one two ".repeat(n))])),
+            r#"{"op":"text.replace","at":"slide1/s3","select":"two","with":"three","all":true}"#
+                .into(),
+        )
+    });
+}
