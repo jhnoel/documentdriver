@@ -36,7 +36,7 @@ fn workbook(sheet: &str, method: u16) -> String {
 }
 
 fn replace(p: &Rc<Patch>, start: usize, end: usize, with: &str) {
-    p.replace(start as i64, end as i64, with).unwrap();
+    p.replace(start as i64, end as i64, with.to_string()).unwrap();
 }
 
 /// Values replaced, a row deleted, a row inserted.

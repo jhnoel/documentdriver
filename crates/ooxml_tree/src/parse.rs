@@ -63,6 +63,15 @@ pub fn check(b: &[u8]) -> Result<()> {
     Parser::new(utf8(b)?, Mode::Check).run(false)
 }
 
+/// Reports what [`parse_string`] would say of src's tokens: the same fault,
+/// or Ok where it succeeds or finds only a namespace fault. Unlike
+/// [`check`] it does not look at namespaces, so a namespace fault cannot
+/// come before a later fault that parsing reports first. It keeps nothing.
+pub fn check_tokens(src: &str) -> Result<()> {
+    too_large(src.len(), "document")?;
+    Parser::new(src, Mode::Tokens).run(false)
+}
+
 /// Visitor receives the nodes Scan reads, in document order. A node it is
 /// given is not attached to a tree (parent is None and it has no children)
 /// and is used again: it is valid until end returns for an element, and
@@ -221,6 +230,8 @@ enum Mode<'v> {
     Scan { source: &'static Source, v: &'v mut dyn Visitor },
     /// Makes none.
     Check,
+    /// Makes none, and leaves namespaces unchecked.
+    Tokens,
 }
 
 /// An open element.
@@ -289,7 +300,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                 give_back(n);
                 res
             }
-            Mode::Check => Ok(()),
+            Mode::Check | Mode::Tokens => Ok(()),
         }
     }
 
@@ -620,6 +631,7 @@ impl<'a, 'v> Parser<'a, 'v> {
         };
         let outer = self.scopes.len();
         if self.ns_err.is_none()
+            && !matches!(self.mode, Mode::Tokens)
             && let Err(e) = self.scopes.check_element(name, &self.tag_attrs, fragment)
         {
             if !matches!(self.mode, Mode::Tree { .. }) {
@@ -676,7 +688,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                 res?;
                 Some(n)
             }
-            Mode::Check => None,
+            Mode::Check | Mode::Tokens => None,
         };
         if self_close {
             self.scopes.unwind(outer);

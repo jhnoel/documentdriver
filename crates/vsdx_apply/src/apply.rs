@@ -33,7 +33,7 @@ pub fn run(path: &str, p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<Plan
     if !errs.is_empty() {
         return Err(errs.into());
     }
-    let input = read_file(path).map_err(|e| cli::err!(cli::CODE_IO, "", "read the drawing: {e}"))?;
+    let input = gostd::os::read_file(path).map_err(|e| cli::err!(cli::CODE_IO, "", "read the drawing: {e}"))?;
     if let Some(e) = cli::check_base(&p.base, &input) {
         return Err(e.into());
     }

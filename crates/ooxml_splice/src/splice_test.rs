@@ -310,7 +310,7 @@ fn random_patches() {
             } else {
                 clean = false;
             }
-            let got = p.replace(a.min(b), a.max(b), &repl[..]);
+            let got = p.replace(a.min(b), a.max(b), repl.clone());
             assert_eq!(got.is_ok(), q.replace(a.min(b), a.max(b), repl).is_ok());
         }
         let ok = p.check();

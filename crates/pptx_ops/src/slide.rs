@@ -427,8 +427,12 @@ impl Op for SlideReorder {
 /// of the one that goes there (an entry is one empty element, p:sldId or
 /// p14:sldId, so the copy is its bytes), and moves that end where they
 /// started leave the list's bytes as they were. Entries of two lists (a
-/// slide joining another section) move as put moves them.
+/// slide joining another section) move as put moves them. An entry placed
+/// beside itself stays where it is.
 pub(crate) fn reslot(h: &ooxml_edit::Handle, n: Node, ref_: Node, position: &str) -> gostd::Result<()> {
+    if n == ref_ {
+        return Ok(());
+    }
     let Some(list) = n.parent().filter(|l| Some(*l) == ref_.parent()) else {
         return put(h, n, ref_, position);
     };

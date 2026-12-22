@@ -16,6 +16,7 @@ pub mod math;
 pub mod os;
 pub mod path;
 pub mod rand;
+pub mod sort;
 pub mod strconv;
 pub mod strings;
 pub mod time;
