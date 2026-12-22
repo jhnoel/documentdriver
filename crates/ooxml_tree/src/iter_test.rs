@@ -118,7 +118,7 @@ fn attr_agrees_with_attrs() {
         assert!(r.local_is(r.local()) && !r.local_is("") && !r.local_is("rr") && !r.local_is("x:r"), "{tag}");
         for own in [false, true] {
             if own {
-                r.set_attr("new", "n");
+                r.set_attr("new", "n").unwrap();
             }
             let all = r.attrs();
             for a in &all {
