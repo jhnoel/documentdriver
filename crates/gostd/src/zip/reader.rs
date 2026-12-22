@@ -249,7 +249,7 @@ impl Archive {
         if off < 0 {
             return Err(match self {
                 Archive::File { path, .. } => {
-                    errors::new(format!("readat {path}: negative offset"))
+                    errors::path_error("readat", path, io::Error::other("negative offset"))
                 }
                 Archive::Memory(_) => errors::new("bytes.Reader.ReadAt: negative offset"),
             });

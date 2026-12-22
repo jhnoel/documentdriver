@@ -307,6 +307,20 @@ fn output_is_deterministic() {
     assert!(edited() == edited());
 }
 
+/// The text of a part that is not UTF-8 fails to parse as its bytes do.
+#[test]
+fn original_string_masks_bad_bytes() {
+    let body = b"<a>\n<b c=\"\xff\xc3\">\xe9</b></a>";
+    let p = crate::open(&crate::limits_test::zip_file(&[("a.xml", body, gostd::zip::DEFLATE)])).unwrap();
+    let pt = p.part("a.xml").unwrap();
+    let s = pt.original_string().unwrap().unwrap();
+    assert_eq!(s, "<a>\n<b c=\"\u{1}\u{1}\">\u{1}</b></a>");
+    let message = |r: gostd::Result<()>| r.unwrap_err().to_string();
+    assert_eq!(message(ooxml_tree::check(s.as_bytes())), message(ooxml_tree::check(body)));
+    assert_eq!(pt.original().unwrap(), body);
+    assert!(std::ptr::eq(pt.original_string().unwrap().unwrap(), s));
+}
+
 /// A package is freed once its last user drops it, after its parts and
 /// relationships were read and edited and it was saved, and a Rels keeps
 /// its package open.
@@ -364,14 +378,14 @@ fn original_rc_is_shared_and_freed() {
     let pt = p.part(SLIDE1).unwrap();
     pt.tree().unwrap();
     assert!(matches!(pt.original_rc().unwrap(), Some(ooxml_splice::Text::Static(_))));
-    // An added part has none, and bytes that are not text give the error
+    // An added part has none, and bytes that are not text give what
     // OriginalString gives.
     let added = p.add_part("/x.xml", b"<x/>", "").unwrap();
     assert!(added.original_rc().unwrap().is_none());
     let p = open_mem(&plain_zip(&[("[Content_Types].xml", b"<Types/>", gostd::zip::STORE), ("bad.xml", b"<x>\xff</x>", gostd::zip::STORE)]));
     let bad = p.part("/bad.xml").unwrap();
-    let want = bad.original_string().unwrap_err().to_string();
-    assert_eq!(bad.original_rc().unwrap_err().to_string(), want);
+    let want = bad.original_string().unwrap().unwrap();
+    assert!(matches!(bad.original_rc().unwrap(), Some(ooxml_splice::Text::Static(s)) if std::ptr::eq(s, want)));
 }
 
 /// A file that shrinks while the package is open gives errors, or what was
