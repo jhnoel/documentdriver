@@ -4,10 +4,7 @@
 //! write where it applies. It never decides a position, route, size or style;
 //! when a fact cannot be derived faithfully it is omitted, never defaulted.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
-// PORT: not generated: gen_presets.go (build constraints exclude it).
 mod body;
 mod color;
 mod custgeom;
@@ -40,10 +37,13 @@ pub use notes::*;
 pub use ns::*;
 pub use paint::*;
 pub use picture::*;
-pub use presets_table::*;
-pub use prstcolors_table::*;
+pub(crate) use presets_table::*;
+pub(crate) use prstcolors_table::*;
 pub use table::*;
 pub use units::*;
 pub use val::*;
 pub use xform::*;
 pub use xfrm_read::*;
+
+#[cfg(test)]
+mod tests;

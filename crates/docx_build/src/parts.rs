@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::{path, strconv};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::collections::HashSet;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// emptyNumbering is a numbering part without definitions.
 pub(crate) const EMPTY_NUMBERING: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"/>";
@@ -12,7 +12,65 @@ pub(crate) const EMPTY_NUMBERING: &str = "<?xml version=\"1.0\" encoding=\"UTF-8
 /// one (word/numbering.xml beside the main part) when it has none, a
 /// region over its root, and its root.
 pub fn numbering(ws: &docx_edit::Workspace) -> std::result::Result<(String, Rc<ooxml_edit::Handle>, Option<Node>), gostd::Error> {
-    todo!()
+    let part = match ws.numbering_part()? {
+        Some(part) => part,
+        None => {
+            let dir = path::dir(&ws.document_part());
+            let part = format!("/{}", path::join(&[dir.strip_prefix('/').unwrap_or(&dir), "numbering.xml"]));
+            ws.add_part(ooxml_ctypes::REL_NUMBERING, ooxml_ctypes::CT_WORDPROCESSINGML_NUMBERING, &part, EMPTY_NUMBERING)?;
+            part
+        }
+    };
+    let h = ws.core().part(&part)?;
+    let root = ws.tree(&part)?.root();
+    Ok((part, h, root))
+}
+
+/// NumberingState is what NewListIn keeps between lists.
+struct NumberingState {
+    h: Rc<ooxml_edit::Handle>,
+    root: Node,
+    first_num: Option<Node>,
+    cleanup: Option<Node>,
+    num: u64,
+    abs: u64,
+    floor: u64,
+    taken: HashSet<u64>,
+}
+
+impl NumberingState {
+    /// open reads the numbering part's ids and slots.
+    fn open(ws: &docx_edit::Workspace) -> std::result::Result<NumberingState, gostd::Error> {
+        let (part, h, root) = numbering(ws)?;
+        let n = ws.num_id(&part)?;
+        let a = ws.abstract_num_id(&part)?;
+        let num = strconv::parse_uint(&n, 10, 64)?;
+        let abs = strconv::parse_uint(&a, 10, 64)?;
+        let root = root.ok_or_else(|| gostd::errors::new("build: the numbering part has no root element"))?;
+        let (first_num, cleanup) = numbering_slots(root);
+        Ok(NumberingState { h, root, first_num, cleanup, num, abs, floor: num, taken: HashSet::new() })
+    }
+
+    /// add writes a definition of levels, with w:numId want when that is
+    /// given and free, and returns its w:numId.
+    fn add(&mut self, want: &str, levels: &[ListLevel]) -> std::result::Result<String, gostd::Error> {
+        let id = match num_id_value(want) {
+            Some(id) if id >= self.floor && !self.taken.contains(&id) => id,
+            _ => {
+                while self.taken.contains(&self.num) {
+                    self.num += 1;
+                }
+                self.num += 1;
+                self.num - 1
+            }
+        };
+        self.taken.insert(id);
+        let num_id = id.to_string();
+        let (abs, num) = list_nodes(&self.h, self.root, &num_id, &self.abs.to_string(), levels)?;
+        self.first_num = Some(place_list(&self.h, self.root, abs, num, self.first_num, self.cleanup)?);
+        self.abs += 1;
+        Ok(num_id)
+    }
 }
 
 /// NewListIn is Lists.New over the workspace's numbering part: a fresh
@@ -21,12 +79,37 @@ pub fn numbering(ws: &docx_edit::Workspace) -> std::result::Result<(String, Rc<o
 /// part's next id, and not given before), and otherwise the next free id.
 /// The part's ids and slots are read once, on the first list, and kept:
 /// the lists of one lowering cost the same however many came before.
-pub fn new_list_in(ws: &docx_edit::Workspace) -> Rc<dyn Fn(&str, &[ListLevel]) -> std::result::Result<String, gostd::Error>> {
-    todo!()
+pub fn new_list_in(ws: &Rc<docx_edit::Workspace>) -> Rc<dyn Fn(&str, &[ListLevel]) -> std::result::Result<String, gostd::Error>> {
+    let ws = ws.clone();
+    let state: RefCell<Option<NumberingState>> = RefCell::new(None);
+    Rc::new(move |want, levels| {
+        // Taken out while it works, so no borrow is held across the edits.
+        let mut st = match state.take() {
+            Some(st) => st,
+            None => NumberingState::open(&ws)?,
+        };
+        let id = st.add(want, levels);
+        *state.borrow_mut() = Some(st);
+        id
+    })
 }
 
 /// numIDValue is s as a w:numId a definition can take: a decimal from 1
 /// to 2147483647 written as Word writes one (no sign, no leading zero).
 pub(crate) fn num_id_value(s: &str) -> Option<u64> {
-    todo!()
+    strconv::parse_uint(s, 10, 31).ok().filter(|&n| n != 0 && n.to_string() == s)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn num_ids_are_written_as_word_writes_them() {
+        assert_eq!(num_id_value("1"), Some(1));
+        assert_eq!(num_id_value("2147483647"), Some(2147483647));
+        for s in ["", "0", "01", "+1", "-1", "1 ", "2147483648", "x"] {
+            assert_eq!(num_id_value(s), None, "{s:?}");
+        }
+    }
 }

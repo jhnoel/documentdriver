@@ -1,0 +1,559 @@
+== 0 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "pt",
+ "size": [960,540],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"roundRect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":{"hex":"#FF0000"},"line":{"w":1,"color":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","head":"triangle w=sm","tail":"none"},"html":"<p>x &amp; y</p>"},
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill"}},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
+  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"gradFill"}}},
+  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
+  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},
+  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
+  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},
+  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},
+  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},
+  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <defs>
+    <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+    <marker id="triangle-sm-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+  </defs>
+  <g id="slide1/s2" data-kind="shape" data-name="A &quot;b&quot;&#9;&#13;&#10;&lt;c&gt;" data-descr="d" data-title="t" data-hidden="1" visibility="hidden" data-tx-box="1" data-ph="title:" data-geom="roundRect" data-adj="adj=16667;adj2=*/ w 1 2">
+    <rect x="10" y="20" width="100" height="50" transform="rotate(30 60 45) matrix(-1 0 0 1 120 0)" fill="#FF0000" fill-opacity="0.5" stroke="#2F5597" data-stroke="accent1 lumMod=75000 inv tint=50% #2F5597" stroke-width="1" data-dash="dash" stroke-dasharray="4 2" stroke-linecap="round" data-cap="rnd" marker-start="url(#triangle-sm-x)" data-head="triangle w=sm" data-tail="none"/>
+    <foreignObject x="10" y="20" width="100" height="50" transform="rotate(30 60 45)"><p>x &amp; y</p></foreignObject>
+  </g>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="gradFill">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
+    <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="100" height="100" transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 1 0 1 2 2 2" data-from="0 0" data-to="2 2" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <polyline points="0,0 1,0 1,2 2,2" id="slide1/s6" data-kind="connector" data-first="v" fill="none" stroke="none" data-stroke="gradFill"/>
+  <g id="slide1/s7" data-kind="connector" data-to-glue="#9:-2" stroke="none" data-stroke="?">
+  </g>
+  <g id="slide1/s8" data-kind="shape" data-geom="line">
+    <line x1="0" y1="0" x2="1" y2="0" data-box="0 0 1 0" data-rot="10" data-flip="h" fill="none" data-fill="solid" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse">
+    <ellipse cx="2" cy="2.5" rx="1" ry="1.5" data-box="1 1 2 3" transform="matrix(-1 0 0 -1 4 5)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s10" data-kind="shape" data-geom="custom">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z M 0 0" data-paths="[{&quot;d&quot;:&quot;M 0 0 L 1 0.5 Z&quot;,&quot;fill&quot;:&quot;none&quot;},{&quot;d&quot;:&quot;M 0 0&quot;,&quot;stroke&quot;:false}]" transform="matrix(-1 0 0 -1 2 3)" fill="#2F5597" data-fill="accent1 lumMod=75000 inv tint=50% #2F5597" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s11" data-kind="shape" data-geom="custom">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z" fill="none" data-fill="?" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s12" data-kind="shape" data-geom="custom">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <foreignObject><p></p></foreignObject>
+  </g>
+  <g id="slide1/s13" data-kind="other" data-type="table" data-cols="1 2" data-rows="1 1">
+    <rect x="1" y="2" width="3" height="2" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <g id="slide1/s13/row:1">
+      <foreignObject id="slide1/s13/row:1/cell:1" x="1" y="2" width="3" height="1" data-column-span="2"><p>W</p></foreignObject>
+      <foreignObject id="slide1/s13/row:1/cell:2" data-merged="1"/>
+    </g>
+    <g id="slide1/s13/row:2">
+      <foreignObject id="slide1/s13/row:2/cell:1" x="1" y="3" width="1" height="1"></foreignObject>
+      <foreignObject id="slide1/s13/row:2/cell:2" data-row-span="5"></foreignObject>
+    </g>
+  </g>
+  <g id="slide1/s14" data-kind="other" data-type="table" data-cols="">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+</svg>
+== 1 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "pt",
+ "size": [960,540],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"roundRect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":{"hex":"#FF0000"},"line":{"w":1,"color":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","head":"triangle w=sm","tail":"none"},"html":"<p>x &amp; y</p>","sites":[[10,0],[0.5,20]]},
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill"}},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
+  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"gradFill"}}},
+  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
+  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},
+  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
+  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},
+  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},
+  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},
+  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <defs>
+    <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+    <marker id="triangle-sm-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+  </defs>
+  <g id="slide1/s2" data-kind="shape" data-name="A &quot;b&quot;&#9;&#13;&#10;&lt;c&gt;" data-descr="d" data-title="t" data-hidden="1" visibility="hidden" data-tx-box="1" data-ph="title:" data-geom="roundRect" data-adj="adj=16667;adj2=*/ w 1 2">
+    <rect x="10" y="20" width="100" height="50" transform="rotate(30 60 45) matrix(-1 0 0 1 120 0)" fill="#FF0000" fill-opacity="0.5" stroke="#2F5597" data-stroke="accent1 lumMod=75000 inv tint=50% #2F5597" stroke-width="1" data-dash="dash" stroke-dasharray="4 2" stroke-linecap="round" data-cap="rnd" marker-start="url(#triangle-sm-x)" data-head="triangle w=sm" data-tail="none"/>
+    <circle data-site="0" cx="10" cy="0" r="1.5" fill="red"/>
+    <circle data-site="1" cx="0.5" cy="20" r="1.5" fill="red"/>
+    <foreignObject x="10" y="20" width="100" height="50" transform="rotate(30 60 45)"><p>x &amp; y</p></foreignObject>
+  </g>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="gradFill">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
+    <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="100" height="100" transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 1 0 1 2 2 2" data-from="0 0" data-to="2 2" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <polyline points="0,0 1,0 1,2 2,2" id="slide1/s6" data-kind="connector" data-first="v" fill="none" stroke="none" data-stroke="gradFill"/>
+  <g id="slide1/s7" data-kind="connector" data-to-glue="#9:-2" stroke="none" data-stroke="?">
+  </g>
+  <g id="slide1/s8" data-kind="shape" data-geom="line">
+    <line x1="0" y1="0" x2="1" y2="0" data-box="0 0 1 0" data-rot="10" data-flip="h" fill="none" data-fill="solid" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse">
+    <ellipse cx="2" cy="2.5" rx="1" ry="1.5" data-box="1 1 2 3" transform="matrix(-1 0 0 -1 4 5)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s10" data-kind="shape" data-geom="custom">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z M 0 0" data-paths="[{&quot;d&quot;:&quot;M 0 0 L 1 0.5 Z&quot;,&quot;fill&quot;:&quot;none&quot;},{&quot;d&quot;:&quot;M 0 0&quot;,&quot;stroke&quot;:false}]" transform="matrix(-1 0 0 -1 2 3)" fill="#2F5597" data-fill="accent1 lumMod=75000 inv tint=50% #2F5597" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s11" data-kind="shape" data-geom="custom">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z" fill="none" data-fill="?" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s12" data-kind="shape" data-geom="custom">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <foreignObject><p></p></foreignObject>
+  </g>
+  <g id="slide1/s13" data-kind="other" data-type="table" data-cols="1 2" data-rows="1 1">
+    <rect x="1" y="2" width="3" height="2" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <g id="slide1/s13/row:1">
+      <foreignObject id="slide1/s13/row:1/cell:1" x="1" y="2" width="3" height="1" data-column-span="2"><p>W</p></foreignObject>
+      <foreignObject id="slide1/s13/row:1/cell:2" data-merged="1"/>
+    </g>
+    <g id="slide1/s13/row:2">
+      <foreignObject id="slide1/s13/row:2/cell:1" x="1" y="3" width="1" height="1"></foreignObject>
+      <foreignObject id="slide1/s13/row:2/cell:2" data-row-span="5"></foreignObject>
+    </g>
+  </g>
+  <g id="slide1/s14" data-kind="other" data-type="table" data-cols="">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+</svg>
+== 2 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "pt",
+ "size": [960,540],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"roundRect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":{"hex":"#FF0000"},"line":{"w":1,"color":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","head":"triangle w=sm","tail":"none"},"html":"<p>x &amp; y</p>","sites":[[10,0],[0.5,20]],"z":0,"text":{"anchor":"ctr","wrap":"square","insets":[7.2,3.6,7.2,3.6],"autofit":"shrink","font_scale":62.5,"ln_spc_reduction":10,"vert":"horz","rot":90,"num_col":2,"spc_col":10,"rtl_col":true,"force_aa":false},"origins":{"box":"slide","text.insets.l_ins":"master"},"props":{"text.lvl1.size":{"value":"18","origin":"presentation"}},"omitted":[{"prop":"geom","reason":"why <not>"}]},
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill","xml":"<a:gradFill/>"},"z":1},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true},"z":2},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","box":[0,0,2,2],"rot":10,"flip_v":true,"from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}},"z":3},
+  {"id":"slide1/s6","kind":"connector","box":[0,0,2,2],"rot":10,"flip_h":true,"flip_v":true,"from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"gradFill","xml":"<a:gradFill rot=\"1\"/>"}},"z":4},
+  {"id":"slide1/s7","kind":"connector","box":[0,0,2,2],"rot":10,"flip_h":true,"flip_v":true,"to_glue":"#9:-2","z":5},
+  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"},"z":6},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true,"z":7},
+  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"custom":{"av":[],"gd":[["x1","*/ w 1 2"]],"ah":[{"ahXY":{"gdRefX":"adj"},"pos":["x1","0"]}],"cxn":[[90,"hc",1]],"rect":["l",0,1,"b"]},"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"z":8},
+  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3],"z":9},
+  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>","z":10,"text":{}},
+  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]],"z":11},
+  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <defs>
+    <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+    <marker id="triangle-sm-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+  </defs>
+  <g id="slide1/s2" data-kind="shape" data-name="A &quot;b&quot;&#9;&#13;&#10;&lt;c&gt;" data-descr="d" data-title="t" data-hidden="1" visibility="hidden" data-tx-box="1" data-ph="title:" data-geom="roundRect" data-adj="adj=16667;adj2=*/ w 1 2" data-z="0" data-origins="{&quot;box&quot;:&quot;slide&quot;,&quot;text.insets.l_ins&quot;:&quot;master&quot;}" data-props="{&quot;text.lvl1.size&quot;:{&quot;value&quot;:&quot;18&quot;,&quot;origin&quot;:&quot;presentation&quot;}}" data-omitted="[{&quot;prop&quot;:&quot;geom&quot;,&quot;reason&quot;:&quot;why &lt;not&gt;&quot;}]">
+    <rect x="10" y="20" width="100" height="50" transform="rotate(30 60 45) matrix(-1 0 0 1 120 0)" fill="#FF0000" fill-opacity="0.5" stroke="#2F5597" data-stroke="accent1 lumMod=75000 inv tint=50% #2F5597" stroke-width="1" data-dash="dash" stroke-dasharray="4 2" stroke-linecap="round" data-cap="rnd" marker-start="url(#triangle-sm-x)" data-head="triangle w=sm" data-tail="none"/>
+    <circle data-site="0" cx="10" cy="0" r="1.5" fill="red"/>
+    <circle data-site="1" cx="0.5" cy="20" r="1.5" fill="red"/>
+    <foreignObject x="10" y="20" width="100" height="50" transform="rotate(30 60 45)" data-anchor="ctr" data-wrap="square" data-insets="7.2 3.6 7.2 3.6" data-body="{&quot;autofit&quot;:&quot;shrink&quot;,&quot;font_scale&quot;:62.5,&quot;ln_spc_reduction&quot;:10,&quot;vert&quot;:&quot;horz&quot;,&quot;rot&quot;:90,&quot;num_col&quot;:2,&quot;spc_col&quot;:10,&quot;rtl_col&quot;:true,&quot;force_aa&quot;:false}"><p>x &amp; y</p></foreignObject>
+  </g>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-z="1" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="gradFill" data-fill-xml="&lt;a:gradFill/&gt;">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}" data-z="2">
+    <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="100" height="100" transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 1 0 1 2 2 2" data-from="0 0" data-to="2 2" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" data-z="3" data-box="0 0 2 2" data-rot="10" data-flip="v" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <polyline points="0,0 1,0 1,2 2,2" id="slide1/s6" data-kind="connector" data-first="v" data-z="4" data-box="0 0 2 2" data-rot="10" data-flip="hv" fill="none" stroke="none" data-stroke="gradFill" data-stroke-xml="&lt;a:gradFill rot=&quot;1&quot;/&gt;"/>
+  <g id="slide1/s7" data-kind="connector" data-to-glue="#9:-2" data-z="5" data-rot="10" data-box="0 0 2 2" data-flip="hv" stroke="none" data-stroke="?">
+  </g>
+  <g id="slide1/s8" data-kind="shape" data-geom="line" data-z="6">
+    <line x1="0" y1="0" x2="1" y2="0" data-box="0 0 1 0" data-rot="10" data-flip="h" fill="none" data-fill="solid" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse" data-z="7">
+    <ellipse cx="2" cy="2.5" rx="1" ry="1.5" data-box="1 1 2 3" transform="matrix(-1 0 0 -1 4 5)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s10" data-kind="shape" data-geom="custom" data-z="8">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z M 0 0" data-paths="[{&quot;d&quot;:&quot;M 0 0 L 1 0.5 Z&quot;,&quot;fill&quot;:&quot;none&quot;},{&quot;d&quot;:&quot;M 0 0&quot;,&quot;stroke&quot;:false}]" data-custom="{&quot;av&quot;:[],&quot;gd&quot;:[[&quot;x1&quot;,&quot;*/ w 1 2&quot;]],&quot;ah&quot;:[{&quot;ahXY&quot;:{&quot;gdRefX&quot;:&quot;adj&quot;},&quot;pos&quot;:[&quot;x1&quot;,&quot;0&quot;]}],&quot;cxn&quot;:[[90,&quot;hc&quot;,1]],&quot;rect&quot;:[&quot;l&quot;,0,1,&quot;b&quot;]}" transform="matrix(-1 0 0 -1 2 3)" fill="#2F5597" data-fill="accent1 lumMod=75000 inv tint=50% #2F5597" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s11" data-kind="shape" data-geom="custom" data-z="9">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z" fill="none" data-fill="?" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s12" data-kind="shape" data-geom="custom" data-z="10">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <foreignObject data-body="{}"><p></p></foreignObject>
+  </g>
+  <g id="slide1/s13" data-kind="other" data-type="table" data-cols="1 2" data-rows="1 1" data-z="11">
+    <rect x="1" y="2" width="3" height="2" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <g id="slide1/s13/row:1">
+      <foreignObject id="slide1/s13/row:1/cell:1" x="1" y="2" width="3" height="1" data-column-span="2"><p>W</p></foreignObject>
+      <foreignObject id="slide1/s13/row:1/cell:2" data-merged="1"/>
+    </g>
+    <g id="slide1/s13/row:2">
+      <foreignObject id="slide1/s13/row:2/cell:1" x="1" y="3" width="1" height="1"></foreignObject>
+      <foreignObject id="slide1/s13/row:2/cell:2" data-row-span="5"></foreignObject>
+    </g>
+  </g>
+  <g id="slide1/s14" data-kind="other" data-type="table" data-cols="" data-z="12">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+</svg>
+== 3 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "emu",
+ "size": [12192000,6858000],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"roundRect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[127000,254000,1270001,635000],"rot":30,"flip_h":true,"fill":{"hex":"#FF0000"},"line":{"w":12700,"color":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","head":"triangle w=sm","tail":"none"},"html":"<p>x &amp; y</p>"},
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,2540000,2540000],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill"}},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,1270000,1270000],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","from":[0,0],"to":[25400,25400],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
+  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[25400,25400],"first":"v","elbows":[[12700,0],[12700,25400]],"fill":"none","line":{"color":{"type":"gradFill"}}},
+  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
+  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,12700,0],"rot":10,"flip_h":true,"from":[0,0],"to":[12700,0],"fill":{"type":"solid"}},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true},
+  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 12700 6350 Z","fill":"none"},{"d":"M 1 1","stroke":false}],"box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
+  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 12700 6350 Z","box":[12700,12700,25400,38100]},
+  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>"},
+  {"id":"slide1/s13","kind":"other","type":"table","box":[12700,25400,38100,25400],"cols":[12700,25400],"rows":[12700,12700],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]},
+  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <defs>
+    <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+    <marker id="triangle-sm-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+  </defs>
+  <g id="slide1/s2" data-kind="shape" data-name="A &quot;b&quot;&#9;&#13;&#10;&lt;c&gt;" data-descr="d" data-title="t" data-hidden="1" visibility="hidden" data-tx-box="1" data-ph="title:" data-geom="roundRect" data-adj="adj=16667;adj2=*/ w 1 2">
+    <rect x="127000" y="254000" width="1270001" height="635000" transform="rotate(30 762000.5 571500) matrix(-1 0 0 1 1524001 0)" fill="#FF0000" fill-opacity="0.5" stroke="#2F5597" data-stroke="accent1 lumMod=75000 inv tint=50% #2F5597" stroke-width="12700" data-dash="dash" stroke-dasharray="4 2" stroke-linecap="round" data-cap="rnd" marker-start="url(#triangle-sm-x)" data-head="triangle w=sm" data-tail="none"/>
+    <foreignObject x="127000" y="254000" width="1270001" height="635000" transform="rotate(30 762000.5 571500)"><p>x &amp; y</p></foreignObject>
+  </g>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 2540000 2540000" data-flip="hv" fill="none" data-fill="gradFill">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
+    <g transform="rotate(90 635000 635000) matrix(1 0 0 -1 0 1270000)"><svg x="12700" y="25400" width="1219200" height="1193800" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="1270000" height="1270000" transform="rotate(90 635000 635000) matrix(1 0 0 -1 0 1270000)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 12700 0 12700 25400 25400 25400" data-from="0 0" data-to="25400 25400" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <polyline points="0,0 12700,0 12700,25400 25400,25400" id="slide1/s6" data-kind="connector" data-first="v" fill="none" stroke="none" data-stroke="gradFill"/>
+  <g id="slide1/s7" data-kind="connector" data-to-glue="#9:-2" stroke="none" data-stroke="?">
+  </g>
+  <g id="slide1/s8" data-kind="shape" data-geom="line">
+    <line x1="0" y1="0" x2="12700" y2="0" data-box="0 0 12700 0" data-rot="10" data-flip="h" fill="none" data-fill="solid" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse">
+    <ellipse cx="25400" cy="31750" rx="12700" ry="19050" data-box="12700 12700 25400 38100" transform="matrix(-1 0 0 -1 50800 63500)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s10" data-kind="shape" data-geom="custom">
+    <g><svg x="12700" y="12700" width="25400" height="38100" viewBox="0 0 25400 38100" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 12700 6350 Z M 1 1" data-paths="[{&quot;d&quot;:&quot;M 0 0 L 12700 6350 Z&quot;,&quot;fill&quot;:&quot;none&quot;},{&quot;d&quot;:&quot;M 1 1&quot;,&quot;stroke&quot;:false}]" transform="matrix(-1 0 0 -1 25400 38100)" fill="#2F5597" data-fill="accent1 lumMod=75000 inv tint=50% #2F5597" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s11" data-kind="shape" data-geom="custom">
+    <g><svg x="12700" y="12700" width="25400" height="38100" viewBox="0 0 25400 38100" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 12700 6350 Z" fill="none" data-fill="?" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s12" data-kind="shape" data-geom="custom">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <foreignObject><p></p></foreignObject>
+  </g>
+  <g id="slide1/s13" data-kind="other" data-type="table" data-cols="12700 25400" data-rows="12700 12700">
+    <rect x="12700" y="25400" width="38100" height="25400" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <g id="slide1/s13/row:1">
+      <foreignObject id="slide1/s13/row:1/cell:1" x="12700" y="25400" width="38100" height="12700" data-column-span="2"><p>W</p></foreignObject>
+      <foreignObject id="slide1/s13/row:1/cell:2" data-merged="1"/>
+    </g>
+    <g id="slide1/s13/row:2">
+      <foreignObject id="slide1/s13/row:2/cell:1" x="12700" y="38100" width="12700" height="12700"></foreignObject>
+      <foreignObject id="slide1/s13/row:2/cell:2" data-row-span="5"></foreignObject>
+    </g>
+  </g>
+  <g id="slide1/s14" data-kind="other" data-type="table" data-cols="">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+</svg>
+== 4 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "emu",
+ "size": [12192000,6858000],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"roundRect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[127000,254000,1270001,635000],"rot":30,"flip_h":true,"fill":{"hex":"#FF0000"},"line":{"w":12700,"color":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","head":"triangle w=sm","tail":"none"},"html":"<p>x &amp; y</p>","sites":[[127000,1],[6350,254000]],"z":0,"text":{"anchor":"ctr","wrap":"square","insets":[91440,45720,91440,45720],"autofit":"shrink","font_scale":62.5,"ln_spc_reduction":10,"vert":"horz","rot":90,"num_col":2,"spc_col":127000,"rtl_col":true,"force_aa":false},"origins":{"box":"slide","text.insets.l_ins":"master"},"props":{"text.lvl1.size":{"value":"18","origin":"presentation"}},"omitted":[{"prop":"geom","reason":"why <not>"}]},
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,2540000,2540000],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill","xml":"<a:gradFill/>"},"z":1},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,1270000,1270000],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true},"z":2},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","box":[0,0,25400,25400],"rot":10,"flip_v":true,"from":[0,0],"to":[25400,25400],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}},"z":3},
+  {"id":"slide1/s6","kind":"connector","box":[0,0,25400,25400],"rot":10,"flip_h":true,"flip_v":true,"from":[0,0],"to":[25400,25400],"first":"v","elbows":[[12700,0],[12700,25400]],"fill":"none","line":{"color":{"type":"gradFill","xml":"<a:gradFill rot=\"1\"/>"}},"z":4},
+  {"id":"slide1/s7","kind":"connector","box":[0,0,25400,25400],"rot":10,"flip_h":true,"flip_v":true,"to_glue":"#9:-2","z":5},
+  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,12700,0],"rot":10,"flip_h":true,"from":[0,0],"to":[12700,0],"fill":{"type":"solid"},"z":6},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"z":7},
+  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 12700 6350 Z","fill":"none"},{"d":"M 1 1","stroke":false}],"custom":{"av":[],"gd":[["x1","*/ w 1 2"]],"ah":[{"ahXY":{"gdRefX":"adj"},"pos":["x1","0"]}],"cxn":[[90,"hc",12700]],"rect":["l",1,12700,"b"]},"box":[12700,12700,25400,38100],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"z":8},
+  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 12700 6350 Z","box":[12700,12700,25400,38100],"z":9},
+  {"id":"slide1/s12","kind":"shape","geom":"custom","html":"<p></p>","z":10,"text":{}},
+  {"id":"slide1/s13","kind":"other","type":"table","box":[12700,25400,38100,25400],"cols":[12700,25400],"rows":[12700,12700],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]],"z":11},
+  {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <defs>
+    <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+    <marker id="triangle-sm-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+  </defs>
+  <g id="slide1/s2" data-kind="shape" data-name="A &quot;b&quot;&#9;&#13;&#10;&lt;c&gt;" data-descr="d" data-title="t" data-hidden="1" visibility="hidden" data-tx-box="1" data-ph="title:" data-geom="roundRect" data-adj="adj=16667;adj2=*/ w 1 2" data-z="0" data-origins="{&quot;box&quot;:&quot;slide&quot;,&quot;text.insets.l_ins&quot;:&quot;master&quot;}" data-props="{&quot;text.lvl1.size&quot;:{&quot;value&quot;:&quot;18&quot;,&quot;origin&quot;:&quot;presentation&quot;}}" data-omitted="[{&quot;prop&quot;:&quot;geom&quot;,&quot;reason&quot;:&quot;why &lt;not&gt;&quot;}]">
+    <rect x="127000" y="254000" width="1270001" height="635000" transform="rotate(30 762000.5 571500) matrix(-1 0 0 1 1524001 0)" fill="#FF0000" fill-opacity="0.5" stroke="#2F5597" data-stroke="accent1 lumMod=75000 inv tint=50% #2F5597" stroke-width="12700" data-dash="dash" stroke-dasharray="4 2" stroke-linecap="round" data-cap="rnd" marker-start="url(#triangle-sm-x)" data-head="triangle w=sm" data-tail="none"/>
+    <circle data-site="0" cx="127000" cy="1" r="1.5" fill="red"/>
+    <circle data-site="1" cx="6350" cy="254000" r="1.5" fill="red"/>
+    <foreignObject x="127000" y="254000" width="1270001" height="635000" transform="rotate(30 762000.5 571500)" data-anchor="ctr" data-wrap="square" data-insets="91440 45720 91440 45720" data-body="{&quot;autofit&quot;:&quot;shrink&quot;,&quot;font_scale&quot;:62.5,&quot;ln_spc_reduction&quot;:10,&quot;vert&quot;:&quot;horz&quot;,&quot;rot&quot;:90,&quot;num_col&quot;:2,&quot;spc_col&quot;:127000,&quot;rtl_col&quot;:true,&quot;force_aa&quot;:false}"><p>x &amp; y</p></foreignObject>
+  </g>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-z="1" data-rot="45" data-box="0 0 2540000 2540000" data-flip="hv" fill="none" data-fill="gradFill" data-fill-xml="&lt;a:gradFill/&gt;">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}" data-z="2">
+    <g transform="rotate(90 635000 635000) matrix(1 0 0 -1 0 1270000)"><svg x="12700" y="25400" width="1219200" height="1193800" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="1270000" height="1270000" transform="rotate(90 635000 635000) matrix(1 0 0 -1 0 1270000)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 12700 0 12700 25400 25400 25400" data-from="0 0" data-to="25400 25400" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" data-z="3" data-box="0 0 25400 25400" data-rot="10" data-flip="v" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <polyline points="0,0 12700,0 12700,25400 25400,25400" id="slide1/s6" data-kind="connector" data-first="v" data-z="4" data-box="0 0 25400 25400" data-rot="10" data-flip="hv" fill="none" stroke="none" data-stroke="gradFill" data-stroke-xml="&lt;a:gradFill rot=&quot;1&quot;/&gt;"/>
+  <g id="slide1/s7" data-kind="connector" data-to-glue="#9:-2" data-z="5" data-rot="10" data-box="0 0 25400 25400" data-flip="hv" stroke="none" data-stroke="?">
+  </g>
+  <g id="slide1/s8" data-kind="shape" data-geom="line" data-z="6">
+    <line x1="0" y1="0" x2="12700" y2="0" data-box="0 0 12700 0" data-rot="10" data-flip="h" fill="none" data-fill="solid" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse" data-z="7">
+    <ellipse cx="25400" cy="31750" rx="12700" ry="19050" data-box="12700 12700 25400 38100" transform="matrix(-1 0 0 -1 50800 63500)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s10" data-kind="shape" data-geom="custom" data-z="8">
+    <g><svg x="12700" y="12700" width="25400" height="38100" viewBox="0 0 25400 38100" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 12700 6350 Z M 1 1" data-paths="[{&quot;d&quot;:&quot;M 0 0 L 12700 6350 Z&quot;,&quot;fill&quot;:&quot;none&quot;},{&quot;d&quot;:&quot;M 1 1&quot;,&quot;stroke&quot;:false}]" data-custom="{&quot;av&quot;:[],&quot;gd&quot;:[[&quot;x1&quot;,&quot;*/ w 1 2&quot;]],&quot;ah&quot;:[{&quot;ahXY&quot;:{&quot;gdRefX&quot;:&quot;adj&quot;},&quot;pos&quot;:[&quot;x1&quot;,&quot;0&quot;]}],&quot;cxn&quot;:[[90,&quot;hc&quot;,12700]],&quot;rect&quot;:[&quot;l&quot;,1,12700,&quot;b&quot;]}" transform="matrix(-1 0 0 -1 25400 38100)" fill="#2F5597" data-fill="accent1 lumMod=75000 inv tint=50% #2F5597" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s11" data-kind="shape" data-geom="custom" data-z="9">
+    <g><svg x="12700" y="12700" width="25400" height="38100" viewBox="0 0 25400 38100" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 12700 6350 Z" fill="none" data-fill="?" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s12" data-kind="shape" data-geom="custom" data-z="10">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <foreignObject data-body="{}"><p></p></foreignObject>
+  </g>
+  <g id="slide1/s13" data-kind="other" data-type="table" data-cols="12700 25400" data-rows="12700 12700" data-z="11">
+    <rect x="12700" y="25400" width="38100" height="25400" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <g id="slide1/s13/row:1">
+      <foreignObject id="slide1/s13/row:1/cell:1" x="12700" y="25400" width="38100" height="12700" data-column-span="2"><p>W</p></foreignObject>
+      <foreignObject id="slide1/s13/row:1/cell:2" data-merged="1"/>
+    </g>
+    <g id="slide1/s13/row:2">
+      <foreignObject id="slide1/s13/row:2/cell:1" x="12700" y="38100" width="12700" height="12700"></foreignObject>
+      <foreignObject id="slide1/s13/row:2/cell:2" data-row-span="5"></foreignObject>
+    </g>
+  </g>
+  <g id="slide1/s14" data-kind="other" data-type="table" data-cols="" data-z="12">
+    <rect data-nobox="1" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+</svg>
+== 5 <nil> <nil>
+{
+ "base": "sha256:ab",
+ "slide": "slide1",
+ "units": "pt",
+ "size": [960,540],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill"}},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-base="sha256:ab" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="gradFill">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
+    <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="100" height="100" transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 1 0 1 2 2 2" data-from="0 0" data-to="2 2" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse">
+    <ellipse cx="2" cy="2.5" rx="1" ry="1.5" data-box="1 1 2 3" transform="matrix(-1 0 0 -1 4 5)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+</svg>
+== 6 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "pt",
+ "size": [960,540],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <g id="slide1/s4" data-kind="picture" data-parent="slide1/s3" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
+    <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="100" height="100" transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)" fill="none" stroke="none"/>
+  </g>
+</svg>
+== 7 <nil> <nil>
+{
+ "slide": "slide1",
+ "units": "pt",
+ "size": [960,540],
+ "colors": {"a\u003cb\u0026":"#1","accent1":"#4472C4","dk1":"#000000"},
+ "fonts": {"+mj-lt":"O'Neil & <Co>","+mn-lt":"Calibri"},
+ "objects": [
+  {"id":"slide1/s2","kind":"shape","name":"A \"b\"\t\r\n<c>","descr":"d","title":"t","hidden":true,"tx_box":true,"ph":{"type":"title"},"geom":"roundRect","adj":{"adj":16667,"adj2":"*/ w 1 2"},"box":[10,20,100,50],"rot":30,"flip_h":true,"fill":{"hex":"#FF0000"},"line":{"w":1,"color":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"},"dash":"dash","cap":"rnd","head":"triangle w=sm","tail":"none"},"html":"<p>x &amp; y</p>"},
+  {"id":"slide1/s3","kind":"group","name":"G","box":[0,0,200,200],"rot":45,"flip_h":true,"flip_v":true,"fill":{"type":"gradFill"}},
+  {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}},
+  {"id":"slide1/s5","kind":"connector","parent":"slide1/s3","geom":"curvedConnector3","from":[0,0],"to":[2,2],"first":"h","from_glue":"s2:3","to_glue":"#17:1","line":{"color":{"hsl":[1,2,3]}}},
+  {"id":"slide1/s6","kind":"connector","from":[0,0],"to":[2,2],"first":"v","elbows":[[1,0],[1,2]],"fill":"none","line":{"color":{"type":"gradFill"}}},
+  {"id":"slide1/s7","kind":"connector","to_glue":"#9:-2"},
+  {"id":"slide1/s8","kind":"shape","geom":"line","box":[0,0,1,0],"rot":10,"flip_h":true,"from":[0,0],"to":[1,0],"fill":{"type":"solid"}},
+  {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true},
+  {"id":"slide1/s10","kind":"shape","geom":"custom","path":[{"d":"M 0 0 L 1 0.5 Z","fill":"none"},{"d":"M 0 0","stroke":false}],"box":[1,1,2,3],"flip_h":true,"flip_v":true,"fill":{"scheme":"accent1","mods":[{"lumMod":75000},"inv",{"tint":"50%"}],"hex":"#2F5597"}},
+  {"id":"slide1/s11","kind":"shape","geom":"custom","path":"M 0 0 L 1 0.5 Z","box":[1,1,2,3]},
+  {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]}
+ ],
+ "hazards": [
+  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+ ],
+ "notes": [
+  {"at":"slide1","reason":"theme: none\u2028x"}
+ ]
+}
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+  <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
+  <defs>
+    <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+    <marker id="triangle-sm-x" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
+  </defs>
+  <g id="slide1/s2" data-kind="shape" data-name="A &quot;b&quot;&#9;&#13;&#10;&lt;c&gt;" data-descr="d" data-title="t" data-hidden="1" visibility="hidden" data-tx-box="1" data-ph="title:" data-geom="roundRect" data-adj="adj=16667;adj2=*/ w 1 2">
+    <rect x="10" y="20" width="100" height="50" transform="rotate(30 60 45) matrix(-1 0 0 1 120 0)" fill="#FF0000" fill-opacity="0.5" stroke="#2F5597" data-stroke="accent1 lumMod=75000 inv tint=50% #2F5597" stroke-width="1" data-dash="dash" stroke-dasharray="4 2" stroke-linecap="round" data-cap="rnd" marker-start="url(#triangle-sm-x)" data-head="triangle w=sm" data-tail="none"/>
+    <foreignObject x="10" y="20" width="100" height="50" transform="rotate(30 60 45)"><p>x &amp; y</p></foreignObject>
+  </g>
+  <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="gradFill">
+  <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
+    <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
+    <rect x="0" y="0" width="100" height="100" transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)" fill="none" stroke="none"/>
+  </g>
+  <path d="M 0 0 C 1 0 1 2 2 2" data-from="0 0" data-to="2 2" id="slide1/s5" data-kind="connector" data-geom="curvedConnector3" data-from-glue="s2:3" data-to-glue="#17:1" data-first="h" fill="none" stroke="none" data-stroke="hsl:1,2,3 #?"/>
+  </g>
+  <polyline points="0,0 1,0 1,2 2,2" id="slide1/s6" data-kind="connector" data-first="v" fill="none" stroke="none" data-stroke="gradFill"/>
+  <g id="slide1/s7" data-kind="connector" data-to-glue="#9:-2" stroke="none" data-stroke="?">
+  </g>
+  <g id="slide1/s8" data-kind="shape" data-geom="line">
+    <line x1="0" y1="0" x2="1" y2="0" data-box="0 0 1 0" data-rot="10" data-flip="h" fill="none" data-fill="solid" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s9" data-kind="shape" data-geom="ellipse">
+    <ellipse cx="2" cy="2.5" rx="1" ry="1.5" data-box="1 1 2 3" transform="matrix(-1 0 0 -1 4 5)" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+  </g>
+  <g id="slide1/s10" data-kind="shape" data-geom="custom">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z M 0 0" data-paths="[{&quot;d&quot;:&quot;M 0 0 L 1 0.5 Z&quot;,&quot;fill&quot;:&quot;none&quot;},{&quot;d&quot;:&quot;M 0 0&quot;,&quot;stroke&quot;:false}]" transform="matrix(-1 0 0 -1 2 3)" fill="#2F5597" data-fill="accent1 lumMod=75000 inv tint=50% #2F5597" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s11" data-kind="shape" data-geom="custom">
+    <g><svg x="1" y="1" width="2" height="3" viewBox="0 0 2 3" preserveAspectRatio="none" overflow="visible"><path d="M 0 0 L 1 0.5 Z" fill="none" data-fill="?" stroke="none" data-stroke="?"/></svg></g>
+  </g>
+  <g id="slide1/s13" data-kind="other" data-type="table" data-cols="1 2" data-rows="1 1">
+    <rect x="1" y="2" width="3" height="2" fill="none" data-fill="?" stroke="none" data-stroke="?"/>
+    <g id="slide1/s13/row:1">
+      <foreignObject id="slide1/s13/row:1/cell:1" x="1" y="2" width="3" height="1" data-column-span="2"><p>W</p></foreignObject>
+      <foreignObject id="slide1/s13/row:1/cell:2" data-merged="1"/>
+    </g>
+    <g id="slide1/s13/row:2">
+      <foreignObject id="slide1/s13/row:2/cell:1" x="1" y="3" width="1" height="1"></foreignObject>
+      <foreignObject id="slide1/s13/row:2/cell:2" data-row-span="5"></foreignObject>
+    </g>
+  </g>
+</svg>
+== err json: error calling MarshalJSON for type *view.obj: json: error calling MarshalJSON for type *jsontext.Value: invalid character 'x' after object key:value pair
+{
+ "base": "sha256:00",
+ "slides": [
+  {"index":1,"slide":"slide1","part":"/ppt/slides/slide1.xml","title":"T","objects":3,"speaker_notes":"<p>n</p>"},
+  {"index":2,"slide":"slide2","part":""},
+  {"index":3,"slide":"slide3","part":"","title":"","objects":0}
+ ],
+ "layouts": [
+  {"layout":"slideLayout2","part":"/ppt/slideLayouts/slideLayout2.xml","name":"","type":"title","master":"m","placeholders":[{"type":"title"},{"idx":"1"},{}]},
+  {"layout":"x","part":"x","master":"","placeholders":[]}
+ ],
+ "properties": {"creator":"z","title":"x<y"},
+ "notes": [
+  {"at":"slide3","reason":"notes: r"},
+  {"at":"/docProps/core.xml","reason":"bad"}
+ ]
+}
+{
+ "slides": [],
+ "layouts": [],
+ "properties": {},
+ "notes": []
+}

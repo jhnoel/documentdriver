@@ -21,21 +21,21 @@ pub(crate) enum VertAlign {
 
 impl VertAlign {
     /// tag returns the HTML tag for a vertical alignment, sup or sub.
-    pub(crate) fn tag(self) -> String {
+    pub(crate) fn tag(self) -> &'static str {
         todo!()
     }
 }
 
 /// The reset bits of fmtState.resets: an explicitly disabled property.
-pub(crate) const RESET_BOLD: i64 = 1;
+pub(crate) const RESET_BOLD: u8 = 1;
 
-pub(crate) const RESET_ITALIC: i64 = 2;
+pub(crate) const RESET_ITALIC: u8 = 2;
 
-pub(crate) const RESET_UNDERLINE: i64 = 4;
+pub(crate) const RESET_UNDERLINE: u8 = 4;
 
-pub(crate) const RESET_STRIKE: i64 = 8;
+pub(crate) const RESET_STRIKE: u8 = 8;
 
-pub(crate) const RESET_BASELINE: i64 = 16;
+pub(crate) const RESET_BASELINE: u8 = 16;
 
 /// fmtState is a character's formatting as the projection renders it
 /// (docxdriver's html::Fmt). It is comparable.
@@ -98,7 +98,7 @@ pub(crate) fn format_float(f: f64) -> String {
 }
 
 /// rustTrim trims Unicode white space, as Rust's str::trim.
-pub(crate) fn rust_trim(s: &str) -> String {
+pub(crate) fn rust_trim(s: &str) -> &str {
     todo!()
 }
 
@@ -132,7 +132,7 @@ pub(crate) fn hex6(v: u32) -> String {
 
 /// withoutInheritedCSS drops the run properties the paragraph already gives
 /// its content; a font size stays on super- and subscript text.
-pub(crate) fn without_inherited_css(f: &mut FmtState, in_: &InheritFmt) -> FmtState {
+pub(crate) fn without_inherited_css(mut f: FmtState, in_: &InheritFmt) -> FmtState {
     todo!()
 }
 

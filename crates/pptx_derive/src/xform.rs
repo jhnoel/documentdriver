@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// Pt is a point. Coordinates are in EMU unless stated otherwise.
 pub type Pt = geom::Pt;
 
@@ -14,9 +7,8 @@ pub type Pt = geom::Pt;
 pub type Affine = geom::Affine;
 
 /// Identity is the identity map.
-// PORT: the Go variable Identity (xform.go:18); use a LazyLock or thread_local if building it per call costs.
 pub fn identity() -> geom::Affine {
-    todo!()
+    geom::identity()
 }
 
 /// Xfrm is a DrawingML transform (a:xfrm): offset and extent in EMU,
@@ -47,13 +39,19 @@ impl GroupXfrm {
     /// rotation about its centre. A zero child extent with a zero extent scales
     /// by 1 on that axis, which is what an empty group frame implies.
     pub fn child_matrix(self) -> std::result::Result<geom::Affine, gostd::Error> {
-        todo!()
+        let sx = axis_scale(self.xfrm.w, self.ch_w)?;
+        let sy = axis_scale(self.xfrm.h, self.ch_h)?;
+        let to_local = geom::translate(-self.ch_x, -self.ch_y).then(geom::scale(sx, sy));
+        Ok(to_local.then(self.xfrm.matrix()))
     }
 }
 
 /// axisScale returns the scale factor from child to extent, erroring on degenerate extents.
 pub(crate) fn axis_scale(ext: f64, ch: f64) -> std::result::Result<f64, gostd::Error> {
-    todo!()
+    if ch == 0.0 {
+        return if ext == 0.0 { Ok(1.0) } else { Err(err_degenerate_group()) };
+    }
+    Ok(ext / ch)
 }
 
 /// Placed is an object's transform resolved into slide space.
@@ -74,9 +72,8 @@ pub struct Placed {
 /// ErrSkew is returned when an object's image under its groups is not a
 /// rectangle (a rotated child under a non-uniformly scaled group), so it
 /// has no faithful box, rotation and flips.
-// PORT: the Go variable ErrSkew (xform.go:81); use a LazyLock or thread_local if building it per call costs.
 pub fn err_skew() -> gostd::Error {
-    todo!()
+    geom::err_skew()
 }
 
 /// SkewTolerance is the largest corner displacement, in EMU, between an
@@ -98,15 +95,15 @@ pub struct Parent {
 }
 
 /// Root is the slide's own coordinate space.
-// PORT: the Go variable Root (xform.go:100); use a LazyLock or thread_local if building it per call costs.
 pub fn root() -> Parent {
-    todo!()
+    Parent { m: identity(), flip_h: false, flip_v: false }
 }
 
 impl Parent {
     /// Child returns the parent map for the children of group g placed under p.
     pub fn child(self, g: GroupXfrm) -> std::result::Result<Parent, gostd::Error> {
-        todo!()
+        let m = g.child_matrix()?;
+        Ok(Parent { m: m.then(self.m), flip_h: self.flip_h != g.xfrm.flip_h, flip_v: self.flip_v != g.xfrm.flip_v })
     }
 }
 
@@ -114,7 +111,9 @@ impl Parent {
 /// slide-space flips are the parity of the object's and its groups' flips
 /// on each axis; the rotation is then unique.
 pub fn place(x: geom::GeomBox, p: Parent) -> std::result::Result<Placed, gostd::Error> {
-    todo!()
+    let m = x.matrix().then(p.m);
+    let (box_, skew) = geom::decompose(m, x.w, x.h, x.flip_v != p.flip_v, SKEW_TOLERANCE)?;
+    Ok(Placed { box_, m, skew })
 }
 
 gostd::sentinel! {
@@ -130,5 +129,17 @@ gostd::sentinel! {
 /// happens for a rotated object under a non-uniformly scaled rotated
 /// group, and when the parent map is singular.
 pub fn unplace(want: geom::GeomBox, p: Parent) -> std::result::Result<geom::GeomBox, gostd::Error> {
-    todo!()
+    let Some(inv) = p.m.invert() else {
+        return Err(err_inexpressible());
+    };
+    let m = want.matrix().then(inv);
+    // m maps want's local box (0..W, 0..H) into child space. The stored
+    // local box has extent (w, h) with m = Matrix(local) * diag(w/W, h/H)
+    // in local coordinates, so decompose with the requested extent.
+    let (x, _) = geom::decompose(m, want.w, want.h, want.flip_v != p.flip_v, SKEW_TOLERANCE)
+        .map_err(|_| err_inexpressible())?;
+    // Decompose measured any skew in the child space, whose units the
+    // group's scale distorts; measure it where it is shown, in slide space.
+    place(x, p).map_err(|_| err_inexpressible())?;
+    Ok(x)
 }

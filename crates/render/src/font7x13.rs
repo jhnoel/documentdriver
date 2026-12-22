@@ -1,7 +1,39 @@
+// The glyph table in this file is derived from basicfont.Face7x13 in
+// golang.org/x/image/font/basicfont (v0.48.0, data.go), whose bitmaps come
+// from the Plan 9 Port font/fixed files based on the public-domain X11
+// misc-fixed 7x13 font. It was extracted once; the generator is not kept.
+// The basicfont source carries this licence:
+//
+// Copyright 2009 The Go Authors.
+//
+// Redistribution and use in source and binary forms, with or without
+// modification, are permitted provided that the following conditions are
+// met:
+//
+//    * Redistributions of source code must retain the above copyright
+// notice, this list of conditions and the following disclaimer.
+//    * Redistributions in binary form must reproduce the above
+// copyright notice, this list of conditions and the following disclaimer
+// in the documentation and/or other materials provided with the
+// distribution.
+//    * Neither the name of Google LLC nor the names of its
+// contributors may be used to endorse or promote products derived from
+// this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+// "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+// LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+// A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+// OWNER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+// LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+// DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+// THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+// (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+// OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::image::{Rgba, color::RGBA};
 
 /// The 7x13 fixed font the overlay labels use: every glyph cell is 7 pixels
 /// wide (6 drawn columns and one blank) and 13 high, with the baseline 11
@@ -12,12 +44,23 @@ pub(crate) const FONT_WIDTH: i64 = 6;
 
 pub(crate) const FONT_HEIGHT: i64 = 13;
 
-pub(crate) const FONT_ASCENT: i64 = 11;
-
 /// drawText draws s with its first cell's top-left corner at (x, y) in c.
 /// Characters outside printable ASCII draw as U+FFFD, as basicfont did.
-pub(crate) fn draw_text(img: &mut gostd::image::Rgba, x: i64, y: i64, s: &str, c: gostd::image::color::RGBA) {
-    todo!()
+pub(crate) fn draw_text(img: &mut Rgba, mut x: i64, y: i64, s: &str, c: RGBA) {
+    for r in s.chars() {
+        let g = match r {
+            ' '..='~' => &GLYPH7X13[r as usize - 0x20],
+            _ => &GLYPH7X13[95],
+        };
+        for (row, bits) in (0..).zip(g) {
+            for col in 0..FONT_WIDTH {
+                if bits & (0x80 >> col) != 0 {
+                    set(img, x.wrapping_add(col), y.wrapping_add(row), c);
+                }
+            }
+        }
+        x = x.wrapping_add(FONT_ADVANCE);
+    }
 }
 
 /// glyph7x13 holds the printable ASCII glyphs (0x20 to 0x7e) and then

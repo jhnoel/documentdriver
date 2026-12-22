@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// runHoldsContent reports whether run holds content: something read's
 /// markup shows for it (rulings B17, B24). That is text that is not
@@ -16,7 +12,14 @@ use std::sync::LazyLock;
 /// the paragraph, as the paragraph mark's is not; a paragraph none of
 /// whose runs holds content shows no run CSS.
 pub(crate) fn run_holds_content(run: Node) -> bool {
-    todo!()
+    run.children_seq().any(|ch| {
+        docx_model::is_element(ch)
+            && match docx_model::classify(ch) {
+                docx_model::LeafKind::KindMarker | docx_model::LeafKind::KindProps => false,
+                docx_model::LeafKind::KindText => !docx_model::text_content(ch).is_empty(),
+                _ => true,
+            }
+    })
 }
 
 /// hiddenIn reports whether view v hides the content of n, a revision
@@ -25,5 +28,9 @@ pub(crate) fn run_holds_content(run: Node) -> bool {
 /// views are rendered settled, with no such wrapper left; notes, and a
 /// document whose copy cannot be settled, are rendered as stored.
 pub(crate) fn hidden_in(n: impl Into<Option<Node>>, v: View) -> bool {
-    todo!()
+    match v {
+        View::Final => docx_model::is_rev_del(n),
+        View::Original => docx_model::is_rev_ins(n),
+        View::Markup => false,
+    }
 }

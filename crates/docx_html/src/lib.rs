@@ -6,6 +6,8 @@
 //! Errors are written for the agent that reads them; most keep
 //! docxdriver's wording.
 #![forbid(unsafe_code)]
+// Nodes are arena handles compared and hashed by identity.
+#![allow(clippy::mutable_key_type)]
 
 mod api_types;
 mod document;

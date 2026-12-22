@@ -234,7 +234,10 @@ pub(crate) fn paint_line(o: &Object, r: &Resolver, s: &Shape) {
 /// "Themed" and an index no table holds report false. A nil resolver
 /// resolves only a stored hex.
 pub(crate) fn paint_color(r: &Resolver, v: &str) -> Option<String> {
-    r.doc()?.color(v)
+    match r.doc() {
+        Some(d) => d.color(v),
+        None => vsdx_doc::Document::default().color(v),
+    }
 }
 
 /// paintLineEnds sets a connector's line ends (docs/contract.md §8):

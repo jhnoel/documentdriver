@@ -3,8 +3,6 @@
 //! revision_settle and direct mode), and the Reviser, which authors an
 //! operation's revisions and keeps the ledger direct mode accepts.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod content;
 mod convert;
@@ -19,15 +17,13 @@ mod select;
 mod settle;
 mod text;
 
-pub use content::*;
+pub(crate) use content::*;
 pub use convert::*;
 pub use find::*;
-pub use links::*;
 pub use lists::*;
-pub use math::*;
+pub(crate) use math::*;
 pub use paragraphs::*;
-pub use props::*;
+pub(crate) use props::*;
 pub use reviser::*;
 pub use select::*;
 pub use settle::*;
-pub use text::*;

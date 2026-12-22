@@ -18,13 +18,12 @@ pub(crate) struct Placed {
     pub(crate) has_master: bool,
 }
 
-/// linker carries one linkConnects pass: the page, the resolver, the
+/// linker carries one linkConnects pass: the resolver, the
 /// page height, memo, which holds a re-indexed sheet per named shape,
 /// each indexed at most once for the pass, and left, which counts how
 /// many remaining Connect rows still name a shape, so a memoised sheet is
 /// released as soon as its last use is done.
 pub(crate) struct Linker<'a> {
-    pub(crate) p: &'a Page,
     pub(crate) r: &'a Resolver,
     pub(crate) page_h: f64,
     pub(crate) memo: HashMap<u32, Rc<Shape>>,
@@ -98,7 +97,7 @@ pub(crate) fn link_connects(
     let Some(connects) = connects else {
         return;
     };
-    let mut l = Linker { p, r, page_h, memo: HashMap::new(), left: count_names(connects) };
+    let mut l = Linker { r, page_h, memo: HashMap::new(), left: count_names(connects) };
     let mut index: HashMap<u32, usize> = HashMap::new();
     for c in connects.elements_seq() {
         if c.local() != vsdx_vsd::ELEM_CONNECT || glued_of(p, c, by_id) {

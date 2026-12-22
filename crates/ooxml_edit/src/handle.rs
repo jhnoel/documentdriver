@@ -138,27 +138,27 @@ impl Handle {
 /// Locator finds, for reading or an attribute edit, an element inside a
 /// branch element, or nil. It lets a format address elements a fixed path
 /// cannot (a child whose name varies by object kind).
-pub type Locator = Rc<dyn Fn(Node) -> Node>;
+pub type Locator = Rc<dyn Fn(Node) -> Option<Node>>;
 
 impl Handle {
     /// located runs loc in every branch, failing unless every branch has the
     /// element and it lies inside the branch element (and inside no element
     /// the format bounds below it). what names it in errors.
-    pub(crate) fn located(&self, loc: &mut dyn FnMut(Node) -> Node, what: &str) -> std::result::Result<Vec<Node>, gostd::Error> {
+    pub(crate) fn located(&self, loc: &mut dyn FnMut(Node) -> Option<Node>, what: &str) -> std::result::Result<Vec<Node>, gostd::Error> {
         todo!()
     }
 
     /// SetAttrAt sets attribute name to value on the element loc finds in
     /// every branch (what names it in errors). It fails, changing nothing,
     /// unless every branch has it.
-    pub fn set_attr_at(&self, loc: &mut dyn FnMut(Node) -> Node, what: &str, name: &str, value: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn set_attr_at(&self, loc: &mut dyn FnMut(Node) -> Option<Node>, what: &str, name: &str, value: &str) -> std::result::Result<(), gostd::Error> {
         todo!()
     }
 
     /// RemoveAttrAt removes attribute name, where present, from the element
     /// loc finds in every branch (what names it in errors). It fails, changing
     /// nothing, unless every branch has the element.
-    pub fn remove_attr_at(&self, loc: &mut dyn FnMut(Node) -> Node, what: &str, name: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn remove_attr_at(&self, loc: &mut dyn FnMut(Node) -> Option<Node>, what: &str, name: &str) -> std::result::Result<(), gostd::Error> {
         todo!()
     }
 

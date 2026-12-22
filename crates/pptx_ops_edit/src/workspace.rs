@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
+use ooxml_tree::{Document, Kind, Node};
 use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Workspace is a plan's editing view of a deck: the edit core's
 /// workspace (which records the write set Verify checks at commit, hands
@@ -24,7 +23,7 @@ pub struct Workspace {
 
 impl plan::Workspace for Workspace {
     fn verify(&self) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        Workspace::verify(self)
     }
 }
 
@@ -32,72 +31,145 @@ impl plan::Workspace for Workspace {
 /// the slide units, the complex type of an object element (where Ensure
 /// and the placed inserts start their walk) and the objects a path must
 /// not step into.
-// PORT: the Go variable pptx (workspace.go:37); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn pptx() -> ooxml_edit::Format {
-    todo!()
+    ooxml_edit::Format {
+        vocab: vocab(),
+        units: units(),
+        type_: Some(Rc::new(|e| object_type(e))),
+        bound: Some(Rc::new(|e| is_object(e) || is_ac(e))),
+        property_choices: Default::default(),
+    }
 }
 
 /// New returns a workspace over pkg.
 pub fn new(pkg: &Rc<opc::Package>) -> Rc<Workspace> {
-    todo!()
+    Rc::new(Workspace {
+        pkg: pkg.clone(),
+        core: ooxml_edit::new(pkg, &pptx()),
+        slides: RefCell::default(),
+        listed: Cell::new(false),
+        aliases: RefCell::default(),
+        next_id: RefCell::default(),
+    })
 }
 
 /// partKey returns the canonical key for a part name.
 pub(crate) fn part_key(name: &str) -> String {
-    todo!()
+    plan::part_key(name)
 }
 
 impl Workspace {
     /// Slides returns the slide part names in presentation order.
     pub fn slides(&self) -> std::result::Result<Vec<String>, gostd::Error> {
-        todo!()
+        if self.listed.get() {
+            return Ok(self.slides.borrow().clone());
+        }
+        let pres = self.presentation()?;
+        let doc = self.tree(&pres)?;
+        let prels = self.pkg.rels(&pres)?;
+        let mut slides = Vec::new();
+        if let Some(lst) = pptx_derive::child(doc.root(), pptx_derive::PML, "sldIdLst") {
+            for id in lst.elements_seq() {
+                let Some(rid) = pptx_derive::attr_ns(id, pptx_derive::REL, "id") else {
+                    continue;
+                };
+                let Some(r) = prels.get(&rid) else {
+                    continue;
+                };
+                match prels.target_part(&r) {
+                    Ok(name) if self.pkg.has(&name) => slides.push(name),
+                    _ => {}
+                }
+            }
+        }
+        self.slides.replace(slides.clone());
+        self.listed.set(true);
+        Ok(slides)
     }
 
     /// Presentation returns the presentation part's name: the target of the
     /// package's one officeDocument relationship (opc's MainPart).
     pub fn presentation(&self) -> std::result::Result<String, gostd::Error> {
-        todo!()
+        self.pkg.main_part("presentation", &[ooxml_ctypes::REL_OFFICE_DOCUMENT])
     }
 
     /// SlidePart maps a slide argument (slide3, slide3.xml, or the part name
     /// with or without its leading slash) to a slide part in the slide list.
     pub fn slide_part(&self, arg: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+        use gostd::strings::equal_fold;
+        let key = part_key(arg);
+        for s in self.slides()? {
+            let short = slide_name(&s);
+            if equal_fold(arg, &short) || equal_fold(arg, &format!("{short}.xml")) || key == part_key(&s) {
+                return Ok(s);
+            }
+        }
+        gostd::bail!(wrap err_bad_address(); "{}: no slide {} in the presentation's slide list", err_bad_address(), gostd::fmt::q(arg))
     }
 
     /// tree returns the parsed document for a package part.
     pub(crate) fn tree(&self, part: &str) -> std::result::Result<Document, gostd::Error> {
-        todo!()
+        self.core.tree(part)
     }
 
     /// spTree returns a slide's shape tree.
-    pub(crate) fn sp_tree(&self, part: &str) -> std::result::Result<(Option<Document>, Node), gostd::Error> {
-        todo!()
+    pub(crate) fn sp_tree(&self, part: &str) -> std::result::Result<(Document, Node), gostd::Error> {
+        let doc = self.tree(part)?;
+        match pptx_derive::path(doc.root(), pptx_derive::PML, &["cSld", "spTree"]) {
+            Some(st) => Ok((doc, st)),
+            None => gostd::bail!("{part} has no p:cSld/p:spTree"),
+        }
     }
 
     /// Resolve resolves a full address (slide3#17, slide3#17~2) against the
     /// current working state.
     pub fn resolve(&self, addr: &str) -> std::result::Result<Ref, gostd::Error> {
-        todo!()
+        let Some((slide, id)) = addr.split_once('#') else {
+            gostd::bail!(wrap err_bad_address(); "{}: {} has no #", err_bad_address(), gostd::fmt::q(addr));
+        };
+        let part = self.slide_part(slide)?;
+        self.resolve_in(&part, id)
     }
 
     /// ResolveIn resolves an object id as the views show it (s17, s17~2; the
     /// s is optional) on the slide part, or an alias ($cache) bound earlier.
     pub fn resolve_in(&self, part: &str, id: &str) -> std::result::Result<Ref, gostd::Error> {
-        todo!()
+        if let Some(a) = parse_alias(id) {
+            return self.lookup(&a);
+        }
+        let (raw, ord) = parse_id(id)?;
+        self.find(part, &raw, ord)?;
+        Ok(Ref { part: part.to_string(), id: raw, ord })
     }
 
     /// Kind returns the local name of the projected element ref addresses
     /// (sp, cxnSp, grpSp, pic, graphicFrame, contentPart), without declaring
     /// anything.
     pub fn kind(&self, ref_: &Ref) -> std::result::Result<String, gostd::Error> {
-        todo!()
+        let e = self.find(&ref_.part, &ref_.id, ref_.ord)?;
+        Ok(e.local().to_string())
     }
 
     /// find returns the projected element of the ord-th object with cNvPr id
     /// raw on the slide.
     pub(crate) fn find(&self, part: &str, raw: &str, ord: i64) -> std::result::Result<Node, gostd::Error> {
-        todo!()
+        let (_, st) = self.sp_tree(part)?;
+        let mut n = 0;
+        let mut found = None;
+        walk_projected(st, &mut |e| {
+            if object_id(e) == raw {
+                n += 1;
+                if n == ord {
+                    found = Some(e);
+                    return false;
+                }
+            }
+            true
+        });
+        found.ok_or_else(|| {
+            let ref_ = Ref { part: part.to_string(), id: raw.to_string(), ord };
+            gostd::errorf!(wrap err_no_object(); "{}: {} has no object {}", err_no_object(), slide_name(part), ref_.short())
+        })
     }
 }
 
@@ -112,23 +184,49 @@ impl Workspace {
     /// never resolved to the first: it fails with ErrAmbiguous naming every
     /// candidate, so the caller must choose an explicit address.
     pub fn resolve_glue(&self, part: &str, raw: &str) -> std::result::Result<Ref, gostd::Error> {
-        todo!()
+        let (_, st) = self.sp_tree(part)?;
+        let mut n = 0;
+        walk_projected(st, &mut |e| {
+            if object_id(e) == raw {
+                n += 1;
+            }
+            true
+        });
+        let nth = |ord| Ref { part: part.to_string(), id: raw.to_string(), ord };
+        match n {
+            0 => gostd::bail!(wrap err_no_object(); "{}: {} has no object with id {raw} (dangling glue)", err_no_object(), slide_name(part)),
+            1 => Ok(nth(1)),
+            _ => {
+                let c: Vec<String> = (1..=n).map(|k| nth(k).short()).collect();
+                gostd::bail!(wrap err_ambiguous(); "{}: id {raw} is shared by {}", err_ambiguous(), c.join(", "))
+            }
+        }
     }
 
     /// Bind names ref with alias a for the rest of the plan. An alias is bound
     /// once.
     pub fn bind(&self, a: &str, ref_: &Ref) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if self.aliases.borrow().contains_key(a) {
+            gostd::bail!("alias ${a} is already bound");
+        }
+        if ref_.is_zero() {
+            gostd::bail!("alias ${a} bound to nothing");
+        }
+        self.aliases.borrow_mut().insert(a.to_string(), ref_.clone());
+        Ok(())
     }
 
     /// Aliases returns a copy of the aliases bound so far.
     pub fn aliases(&self) -> std::collections::BTreeMap<Alias, Ref> {
-        todo!()
+        self.aliases.borrow().clone()
     }
 
     /// Lookup returns the Ref bound to alias a.
     pub fn lookup(&self, a: &str) -> std::result::Result<Ref, gostd::Error> {
-        todo!()
+        match self.aliases.borrow().get(a) {
+            Some(r) => Ok(r.clone()),
+            None => gostd::bail!(wrap err_no_object(); "{}: alias ${a} is not bound (yet)", err_no_object()),
+        }
     }
 
     /// NextID allocates a new object id on the slide: one more than the
@@ -138,46 +236,96 @@ impl Workspace {
     /// allocated earlier in the plan. Existing ids are never reused or
     /// renumbered.
     pub fn next_id(&self, part: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+        let k = part_key(part);
+        let known = self.next_id.borrow().get(&k).copied();
+        let next = match known {
+            Some(next) => next,
+            None => {
+                let doc = self.tree(part)?;
+                let mut max_id = 0i64;
+                let mut visit = |n: Node| {
+                    if n.kind() == Kind::ElementNode && matches!(n.local(), "cNvPr" | "stCxn" | "endCxn") {
+                        if let Some(s) = n.attr("id") {
+                            if let Ok(v) = gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64) {
+                                max_id = max_id.max(v);
+                            }
+                        }
+                    }
+                    true
+                };
+                if let Some(root) = doc.root() {
+                    root.walk(&mut visit);
+                }
+                max_id.wrapping_add(1)
+            }
+        };
+        if next > u32::MAX as i64 {
+            // ST_DrawingElementId is xsd:unsignedInt
+            gostd::bail!("{part}: no free object id");
+        }
+        self.next_id.borrow_mut().insert(k, next + 1);
+        Ok(next.to_string())
     }
 }
 
-/// objectKinds are the local names of slide objects; all but contentPart
+/// isObjectKind reports whether local names a slide object; all but contentPart
 /// must be in the PresentationML namespace.
-pub(crate) static OBJECT_KINDS: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("contentPart", true),
-    ("cxnSp", true),
-    ("graphicFrame", true),
-    ("grpSp", true),
-    ("pic", true),
-    ("sp", true),
-]));
+pub(crate) fn is_object_kind(local: &str) -> bool {
+    matches!(local, "sp" | "cxnSp" | "grpSp" | "pic" | "graphicFrame" | "contentPart")
+}
 
 /// isObject reports whether e is a slide object element.
 pub(crate) fn is_object(e: impl Into<Option<Node>>) -> bool {
-    todo!()
+    e.into().is_some_and(|e| e.kind() == Kind::ElementNode && is_object_kind(e.local()) && (e.local() == "contentPart" || pptx_derive::in_(e, pptx_derive::PML)))
 }
 
 /// isGroup reports whether e is a PresentationML group element.
 pub(crate) fn is_group(e: impl Into<Option<Node>>) -> bool {
-    todo!()
+    pptx_derive::is(e, pptx_derive::PML, "grpSp")
 }
 
 /// isAC reports whether e is an mc:AlternateContent element.
 pub(crate) fn is_ac(e: impl Into<Option<Node>>) -> bool {
-    todo!()
+    pptx_derive::is(e, pptx_derive::MC, "AlternateContent")
 }
 
 /// objectID returns the cNvPr id of an object element as written.
 pub(crate) fn object_id(e: Node) -> String {
-    todo!()
+    for c in e.elements_seq() {
+        if c.local().starts_with("nv") {
+            return match c.elements_seq().find(|cc| cc.local() == "cNvPr") {
+                Some(cc) => cc.attr("id").unwrap_or_default().into_owned(),
+                None => String::new(),
+            };
+        }
+    }
+    String::new()
 }
 
 /// walkProjected visits the objects under container in document order,
 /// descending into groups and into the projected branch of each
 /// mc:AlternateContent, as the read model does. fn returns false to stop.
 pub(crate) fn walk_projected(container: Node, fn_: &mut dyn FnMut(Node) -> bool) -> bool {
-    todo!()
+    for e in container.elements_seq() {
+        if is_ac(e) {
+            if let Some(b) = pptx_derive::select_branch(e).node {
+                if !walk_projected(b, fn_) {
+                    return false;
+                }
+            }
+            continue;
+        }
+        if !is_object(e) {
+            continue;
+        }
+        if !fn_(e) {
+            return false;
+        }
+        if is_group(e) && !walk_projected(e, fn_) {
+            return false;
+        }
+    }
+    true
 }
 
 impl Workspace {
@@ -186,13 +334,42 @@ impl Workspace {
     /// Verify. Operations use it to read objects they do not write (the
     /// children whose boxes a new group frame encloses).
     pub fn peek(self: &Rc<Self>, ref_: &Ref) -> std::result::Result<Rc<Handle>, gostd::Error> {
-        todo!()
+        let e = self.find(&ref_.part, &ref_.id, ref_.ord)?;
+        let br = counterparts(e).map_err(|err| gostd::errorf!(wrap err; "{ref_}: {err}"))?;
+        let handle = self.core.peek(&ref_.part, &ref_.string(), &br);
+        Ok(Rc::new(Handle { handle, w: self.clone(), ref_: ref_.clone(), cell: false }))
     }
 
     /// Children returns the addresses of the group's direct child objects in
     /// paint order (the projected branch of a child mc:AlternateContent), as
     /// the read model lists them.
     pub fn children(&self, ref_: &Ref) -> std::result::Result<Vec<Ref>, gostd::Error> {
-        todo!()
+        let g = self.find(&ref_.part, &ref_.id, ref_.ord)?;
+        if !is_group(g) {
+            gostd::bail!("{ref_} is not a group");
+        }
+        let mut direct: HashSet<Node> = HashSet::new();
+        for e in g.elements_seq() {
+            if is_ac(e) {
+                if let Some(b) = pptx_derive::select_branch(e).node {
+                    direct.extend(b.elements_seq().filter(|&c| is_object(c)));
+                }
+            } else if is_object(e) {
+                direct.insert(e);
+            }
+        }
+        let (_, st) = self.sp_tree(&ref_.part)?;
+        let mut out = Vec::new();
+        let mut ords: HashMap<String, i64> = HashMap::new();
+        walk_projected(st, &mut |e| {
+            let id = object_id(e);
+            let ord = ords.entry(id.clone()).or_insert(0);
+            *ord += 1;
+            if direct.contains(&e) {
+                out.push(Ref { part: ref_.part.clone(), id, ord: *ord });
+            }
+            true
+        });
+        Ok(out)
     }
 }

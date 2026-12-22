@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// Origin labels where a value came from.
 pub type Origin = String;
 
@@ -33,43 +26,64 @@ pub const FROM_SPEC_DFLT: &str = "spec";
 /// from, or absent with the reason it could not be derived. Readers return
 /// a Val instead of substituting a default; the caller records the reason
 /// as an omission. The zero Val is absent.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Val<T> {
-    pub(crate) v: T,
-    pub(crate) ok: bool,
+    /// None when absent.
+    pub(crate) v: Option<T>,
     pub(crate) origin: Origin,
     pub(crate) reason: String,
 }
 
+impl<T> Default for Val<T> {
+    fn default() -> Self {
+        Val { v: None, origin: Origin::new(), reason: String::new() }
+    }
+}
+
 /// Got returns a present value.
 pub fn got<T: Clone + 'static>(v: &T, origin: &str) -> Val<T> {
-    todo!()
+    Val { v: Some(v.clone()), origin: origin.to_string(), reason: String::new() }
 }
 
 /// Missing returns an absent value with the reason.
 pub fn missing<T: Clone + 'static>(reason: &str) -> Val<T> {
-    todo!()
+    Val { v: None, origin: Origin::new(), reason: reason.to_string() }
 }
 
 impl<T: Clone + 'static> Val<T> {
     /// OK reports whether the value is present.
     pub fn ok(&self) -> bool {
-        todo!()
+        self.v.is_some()
     }
 
     /// Get returns the value and whether it is present. An absent value
     /// returns T's zero value, which must not be shown.
     pub fn get(&self) -> Option<T> {
-        todo!()
+        self.v.clone()
     }
 
     /// Origin returns where a present value came from, "" if absent.
     pub fn origin(&self) -> Origin {
-        todo!()
+        self.origin.clone()
     }
 
     /// Reason returns why the value is absent, "" if present.
     pub fn reason(&self) -> String {
-        todo!()
+        if self.v.is_some() {
+            return String::new();
+        }
+        if self.reason.is_empty() {
+            return "not derived".to_string();
+        }
+        self.reason.clone()
+    }
+}
+
+impl<T: Clone + 'static> ooxml_edit::Reading<T> for Val<T> {
+    fn get(&self) -> Option<T> {
+        Val::get(self)
+    }
+    fn reason(&self) -> String {
+        Val::reason(self)
     }
 }
