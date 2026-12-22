@@ -32,8 +32,12 @@ pub struct Document {
 /// document part), worded by cli.Explain as in the other tools (rule R7).
 pub fn open_document(b: &(impl opc::Input + ?Sized)) -> std::result::Result<Rc<Document>, gostd::Error> {
     let b = b.shared();
-    let pkg = open(&b)?;
-    new_document(&pkg, gostd::hash::sha256(&b))
+    open_hashed(&b, gostd::hash::sha256(&b))
+}
+
+/// open_hashed is open_document for bytes whose SHA-256 the caller has.
+pub fn open_hashed(b: &(impl opc::Input + ?Sized), source: [u8; 32]) -> std::result::Result<Rc<Document>, gostd::Error> {
+    new_document(&open(b)?, source)
 }
 
 /// recycle_document ends the use of d, a model open_document gave, and

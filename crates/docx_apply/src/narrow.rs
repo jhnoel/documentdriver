@@ -431,10 +431,10 @@ pub(crate) fn compare_candidates(in_: &Rc<docx_model::Document>, out: &Rc<docx_m
     Ok(Some(Narrowed { changed, deleted: gone_from(before, after), rendered: a.rendered }))
 }
 
-/// Input is the input package's bytes and its read model, opened when it
+/// Input is the input package and its read model, opened when it
 /// is first needed.
 pub(crate) struct Input<'a> {
-    bytes: &'a [u8],
+    known: &'a Known,
     model: Option<Rc<docx_model::Document>>,
 }
 
@@ -444,7 +444,7 @@ impl Input<'_> {
         if let Some(d) = &self.model {
             return Ok(d.clone());
         }
-        let d = docx_model::open_document(self.bytes)?;
+        let d = docx_model::open_hashed(&self.known.bytes, self.known.sum)?;
         self.model = Some(d.clone());
         Ok(d)
     }
@@ -460,8 +460,8 @@ impl Folded {
     /// whole (paragraphsByID). The input's read model is opened again only
     /// here, after the working copy is gone, so the run never holds two of
     /// them while the operations run.
-    pub(crate) fn judge(&mut self, input: &[u8], output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &Options) -> gostd::Result<()> {
-        let mut input = Input { bytes: input, model: None };
+    pub(crate) fn judge(&mut self, input: &Known, output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &Options) -> gostd::Result<()> {
+        let mut input = Input { known: input, model: None };
         let judged = self.judge_with(&mut input, output, before, after, opt);
         if let Some(d) = input.model {
             // Nodes of the input were in the renders and in the reads by

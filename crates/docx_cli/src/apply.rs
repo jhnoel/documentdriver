@@ -309,11 +309,11 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
         _ => return Err(errs.into()),
     };
     let path = &p.args[0];
-    let input = read_file(path)?;
-    if let Some(e) = cli::check_base(&plan.base.0, &input) {
+    let input = docx_apply::Known::of(read_file(path)?);
+    let base = input.hash();
+    if let Some(e) = cli::check_hash(&plan.base.0, &base) {
         return Err(e.into());
     }
-    let base = cli::hash(&input);
     plan.base.0 = base.clone(); // no base means the file as it is
     let dry_run = p.has("dry-run");
     let units_before = Rc::new(RefCell::new(docx_read::Object::new()));
@@ -326,6 +326,7 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
     opt.now = p.get("clock").into();
     opt.preview_clock = dry_run; // a dry run stamps the real clock
     opt.view.equation = ropt.equation.clone();
+    opt.known = Some(input.clone());
     opt.input = Some(Rc::new(move |d| {
         let read = docx_read::units(d);
         *units.borrow_mut() = read;
@@ -340,12 +341,19 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
             out.new_base = out.base.clone(); // a plan that changes nothing writes nothing
         } else {
             out.saved = if opt.out.is_empty() { path.clone() } else { opt.out.clone() };
-            out.new_base = cli::hash(&read_file(&out.saved)?);
+            // The hash of the file as it is now, which is the output's
+            // unless something else wrote it.
+            let saved = read_file(&out.saved)?;
+            let output = res.snapshot.clone().zip(res.output.as_ref()).map(|(bytes, d)| docx_apply::Known { bytes, sum: d.source });
+            out.new_base = match output {
+                Some(output) => output.again(saved).hash(),
+                None => cli::hash(&saved),
+            };
         }
     }
     // unchanged: every part of the output not in parts is checked against
     // the input, on a dry run too (contract section 4).
-    check_parts(&input, res.snapshot.as_deref(), &res.parts, &mut out.unchanged)?;
+    check_parts(&input.bytes, res.snapshot.as_ref(), &res.parts, &mut out.unchanged)?;
     // The paragraphs apply compared (of the output, or of the input when
     // nothing changed), counted there once.
     out.unchanged.paragraphs = res.paragraphs - res.changed.len() as i64;
