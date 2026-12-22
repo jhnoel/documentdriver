@@ -20,12 +20,11 @@ impl Workspace {
             if r.external() || !ooxml_ctypes::is(&r.type_, rel) {
                 continue;
             }
-            if let Ok(name) = rels.target_part(&r) {
-                if !self.pkg.has(&name) {
+            if let Ok(name) = rels.target_part(&r)
+                && !self.pkg.has(&name) {
                     let why = "is missing, though the main document's relationships name it".into();
                     return Err(gostd::Error::of(UnreadablePartError { part: name, why }));
                 }
-            }
         }
         Ok(())
     }

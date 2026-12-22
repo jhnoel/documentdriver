@@ -47,7 +47,7 @@ pub struct Reviser {
     pub(crate) ledger: RefCell<Vec<Authored>>,
     /// join is called before a join the reviser makes moves content
     /// (SetJoin).
-    pub(crate) join: RefCell<Option<Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>>>,
+    pub(crate) join: RefCell<Option<JoinFn>>,
     /// shells are the property containers the reviser created to hold a
     /// mark (w:pPr, its w:rPr, w:trPr), innermost first: direct mode
     /// removes those the accepted mark leaves empty. Containers that were
@@ -451,7 +451,7 @@ pub(crate) fn drop_reverted(h: &ooxml_edit::Handle, bag: Node, rec: Node, keep: 
     if concat(&snap.elements()) != base_bytes(bag, keep) {
         return Ok(());
     }
-    let doc = h.workspace().tree(&h.part())?;
+    let doc = h.workspace().tree(h.part())?;
     if rec.span_in(doc).is_some() {
         return Ok(());
     }
@@ -491,8 +491,10 @@ impl Reviser {
                 // order the handles were first used.
                 let scope = docx_model::child_w(root, "body").unwrap_or(root);
                 for (h, nodes) in by_handle(entries.into_iter().map(|a| (a.h, a.n))) {
-                    let sel: HashSet<Node> = nodes.into_iter().collect();
+                    let among: Rc<[Node]> = nodes.into();
+                    let sel: HashSet<Node> = among.iter().copied().collect();
                     let o = Options {
+                        among: Some(among),
                         accept: true,
                         select: Some(Rc::new(move |n| sel.contains(&n))),
                         join: self.join.borrow().clone(),
@@ -583,7 +585,10 @@ pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec
     let mut seen = 0;
     root.walk(&mut |n| {
         seen += 1;
-        if mine(n) {
+        if !n.has_attrs() {
+            // Every revision counted or numbered has attributes: an
+            // authored one its placeholder id at least.
+        } else if mine(n) {
             ordered.push(n);
         } else if is_revision_id_tag(n)
             && let Some(v) = docx_model::parse_u64(&docx_model::attr_or(n, "id"))

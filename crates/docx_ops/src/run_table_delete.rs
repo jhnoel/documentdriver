@@ -52,11 +52,10 @@ impl DeleteTable {
         } else {
             // The story keeps a closing paragraph once the table goes: a tracked
             // inserted one, which rejecting removes with the deletion.
-            if let Some(c) = container {
-                if !docx_model::is_w(c, "body") && last_block(c) == Some(table) {
+            if let Some(c) = container
+                && !docx_model::is_w(c, "body") && last_block(c) == Some(table) {
                     close_story(env, &h, c, true)?;
                 }
-            }
             for tr in rows {
                 env.delete_row_tracked(&h, tr)?;
             }

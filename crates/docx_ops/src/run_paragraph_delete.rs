@@ -122,15 +122,14 @@ impl DeleteParagraphs {
             let mut ps = Vec::with_capacity(targets.len());
             for t in &targets {
                 ps.push(t.p);
-                if rev.mode() == docx_revise::Mode::Direct && plan_made(&env.work().core(), t.p) {
+                if rev.mode() == docx_revise::Mode::Direct && plan_made(env.work().core(), t.p) {
                     mark_plan_made(rev, &h, t.p)?;
                 }
-                if let Err(err) = docx_revise::content_blocker(t.p) {
-                    if !rev.own_paragraph(t.p) {
+                if let Err(err) = docx_revise::content_blocker(t.p)
+                    && !rev.own_paragraph(t.p) {
                         let msg = format!("blocked in paragraph {}: its content cannot be deleted", t.id);
-                        return Err(refuse_at("operation_failed", &t.field, &msg, &deletion_fault(&err)).into());
+                        return Err(refuse_at("operation_failed", &t.field, &msg, deletion_fault(&err)));
                     }
-                }
             }
             let d = rev.delete_paragraphs(&h, &ps)?;
             for a in &d.adopted {
@@ -143,7 +142,7 @@ impl DeleteParagraphs {
 
 /// markRevisions are the children of a paragraph mark's w:rPr that are
 /// not its formatting: the mark's own revision and its property record.
-pub(crate) static MARK_REVISIONS: &'static [&'static str] = &["ins", "del", "moveFrom", "moveTo", "rPrChange"];
+pub(crate) static MARK_REVISIONS: &[&str] = &["ins", "del", "moveFrom", "moveTo", "rPrChange"];
 
 /// markFormatting returns the formatting children of paragraph p's mark
 /// run properties (w:pPr/w:rPr), its revisions left out (markRevisions).

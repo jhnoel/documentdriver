@@ -59,9 +59,15 @@ pub(crate) fn parse_replacement_html(s: &str) -> std::result::Result<ParagraphHT
     parse_notes_form(s, &mut docx_build::paragraph_atoms)
 }
 
+/// InlineFn turns a fragment's items into a paragraph's atoms.
+pub(crate) type InlineFn<'a> = dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error> + 'a;
+
+/// FragmentFn parses an html fragment into its items.
+pub(crate) type FragmentFn<'a> = dyn Fn(&str, docx_html::LatexToOMML) -> std::result::Result<Vec<docx_html::Item>, gostd::Error> + 'a;
+
 /// parseParagraph parses html s into a paragraph's atoms and attributes,
 /// its content lowered by fragment.
-pub(crate) fn parse_paragraph(s: &str, inline: &mut dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>, fragment: &dyn Fn(&str, docx_html::LatexToOMML) -> std::result::Result<Vec<docx_html::Item>, gostd::Error>) -> std::result::Result<ParagraphHTML, gostd::Error> {
+pub(crate) fn parse_paragraph(s: &str, inline: &mut InlineFn<'_>, fragment: &FragmentFn<'_>) -> std::result::Result<ParagraphHTML, gostd::Error> {
     let parse = |s: &str| {
         fragment(s, Some(&docx_math::la_te_x_to_omml)).map_err(|err| if is_stray_paragraph_end(&err) { gostd::errors::new(ERR_MIXED_PARAGRAPH) } else { err })
     };

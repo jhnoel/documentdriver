@@ -87,7 +87,7 @@ impl InsertParagraph {
         let styles = styles.as_deref();
         if let Some(style) = &self.style {
             if !fault.is_empty() {
-                return Err(style_unreadable("style", style, &fault).into());
+                return Err(style_unreadable("style", style, &fault));
             }
             if !paragraph_style_declared(styles, style) {
                 return Err(reject("not_found", "style", format!("style {} is not a declared paragraph style — paragraph.insert requires an existing paragraph style", gostd::fmt::q(style))));
@@ -102,7 +102,7 @@ impl InsertParagraph {
                     continue;
                 }
                 if !fault.is_empty() {
-                    return Err(style_unreadable(field, &id, &fault).into());
+                    return Err(style_unreadable(field, &id, &fault));
                 }
                 if !paragraph_style_declared(styles, &id) {
                     return Err(reject("not_found", field, format!("style {} (from <{}>) is not a declared paragraph style of the document", gostd::fmt::q(&id), attrs.tag)));
@@ -110,7 +110,7 @@ impl InsertParagraph {
             }
         }
         if !fault.is_empty() && self.needs_next_style(&contents, is_table) {
-            return Err(unreadable("", "the new paragraph's style cannot be chosen: the document's styles, which give the style that follows the anchor's, cannot be read", &fault).into());
+            return Err(unreadable("", "the new paragraph's style cannot be chosen: the document's styles, which give the style that follows the anchor's, cannot be read", &fault));
         }
         let c = match anchor.parent() {
             Some(c) if docx_edit::type_(c).is_some() => c,
@@ -141,7 +141,7 @@ impl InsertParagraph {
         }
         let region = ws.core().range(&part, &label, ps[0], ps[ps.len() - 1])?;
         let w14 = docx_edit::w14();
-        ws.core().ensure_root_namespace(&part, &w14.prefix, &w14.uris[0], true)?;
+        ws.core().ensure_root_namespace(&part, w14.prefix, w14.uris[0], true)?;
         let (notes, no_note) = env.notes_in(&part, anchor, &address);
         let styler = env.clone();
         let mut opt = docx_build::Options {
@@ -283,7 +283,7 @@ impl Env {
     /// stylesPart is the styles part beside the main document part.
     pub(crate) fn styles_part(&self) -> String {
         let main = self.work().document_part();
-        let dir = gostd::path::dir(main.strip_prefix('/').unwrap_or(&main));
+        let dir = gostd::path::dir(main.strip_prefix('/').unwrap_or(main));
         gostd::path::join(&[&dir, "styles.xml"])
     }
 }
@@ -401,16 +401,16 @@ impl Env {
     pub(crate) fn hyperlink(&self, target: &str) -> std::result::Result<String, gostd::Error> {
         let ws = self.work();
         let part = ws.document_part();
-        let rels = ws.package().rels(&part)?;
+        let rels = ws.package().rels(part)?;
         for rel in rels.all() {
             if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external() && rel.target == target {
-                self.declare_rel_prefix(&part)?;
+                self.declare_rel_prefix(part)?;
                 return Ok(rel.id);
             }
         }
         ws.core().declare_part(&rels.name());
         let id = rels.add(&ws.rel_type(ooxml_ctypes::REL_HYPERLINK), target, true)?;
-        self.declare_rel_prefix(&part)?;
+        self.declare_rel_prefix(part)?;
         Ok(id)
     }
 
@@ -429,6 +429,6 @@ impl Env {
                 uri = &rel.uris[1];
             }
         }
-        self.work().core().ensure_root_namespace(part, &rel.prefix, uri, false)
+        self.work().core().ensure_root_namespace(part, rel.prefix, uri, false)
     }
 }

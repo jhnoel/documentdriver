@@ -56,7 +56,7 @@ impl SetFirstPageMode {
             if let Some(t) = docx_model::child_w(sect, "titlePg").filter(|_| !self.enabled) {
                 // A w:titlePg this plan made goes again, rather than
                 // staying as w:val 0: turning it on and off is a no-op.
-                if !env.in_input(&env.work().document_part(), t)? {
+                if !env.in_input(env.work().document_part(), t)? {
                     return h.remove_node(t);
                 }
             }

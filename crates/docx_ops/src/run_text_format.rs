@@ -158,11 +158,10 @@ impl FormatText {
     /// whose snapshot holds the properties before any pending change (Word's
     /// rule; docxdriver refuses the operation).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        if let Some(style) = &self.style {
-            if !self.clear.iter().any(|c| c == "style") && !env.character_style(style) {
+        if let Some(style) = &self.style
+            && !self.clear.iter().any(|c| c == "style") && !env.character_style(style) {
                 return Err(reject("not_found", "style", format!("unknown character style {}", gostd::fmt::q(style))));
             }
-        }
         let t = env.text_target_of(&self.at)?;
         let (cs, ce, _) = select_one(t.p, &t.id, &self.select, self.occurrence.as_ref())?;
         let s = docx_span::read(t.p).select(docx_model::View::Current, cs, ce)?;

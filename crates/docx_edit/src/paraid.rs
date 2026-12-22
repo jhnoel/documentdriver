@@ -71,7 +71,7 @@ impl Workspace {
             all.iter().copied().filter(|p| repaired.get(p).copied().unwrap_or(false) && para_id_attr(*p).is_empty()).collect();
         if !missing.is_empty() {
             let w14 = w14();
-            self.core.ensure_root_namespace(&self.doc, &w14.prefix, &w14.uris[0], true)?;
+            self.core.ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
             let qname = format!("{}:paraId", w14.prefix);
             for p in missing {
                 let id = self.para_id(p).unwrap_or_default().id;

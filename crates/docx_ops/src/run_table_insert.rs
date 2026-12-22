@@ -120,13 +120,13 @@ impl InsertTable {
             append_paragraph(env, &anchor, c)?;
         }
         let w14 = docx_edit::w14();
-        core.ensure_root_namespace(&part, &w14.prefix, &w14.uris[0], true)?;
+        core.ensure_root_namespace(&part, w14.prefix, w14.uris[0], true)?;
         let ids = ws.para_ids(&part, env.index, 1, paras.len() as i64)?;
         let (style_env, link_env) = (env.clone(), env.clone());
         let opt = docx_build::Options {
             character_style: Some(Rc::new(move |id: &str| style_env.character_style(id))),
             link: Some(Rc::new(move |target: &str| link_env.hyperlink(target))),
-            link_anchor: Some(docx_build::link_splitter(ws, &ws.document_part())),
+            link_anchor: Some(docx_build::link_splitter(ws, ws.document_part())),
             ..Default::default()
         };
         let mut groups: Vec<Vec<Node>> = Vec::new();
@@ -136,11 +136,10 @@ impl InsertTable {
             reg.bind_paragraph(&ids[i], cp);
             let ct = &contents[i];
             let field = || cell_field(i as i64 / cols, i as i64 % cols);
-            if let Some(attrs) = &ct.attrs {
-                if let Err(err) = docx_build::properties(&h, cp, attrs) {
+            if let Some(attrs) = &ct.attrs
+                && let Err(err) = docx_build::properties(&h, cp, attrs) {
                     return Err(build_rejection(&err, &field()));
                 }
-            }
             if ct.atoms.is_empty() && ct.attrs.is_none() {
                 continue;
             }

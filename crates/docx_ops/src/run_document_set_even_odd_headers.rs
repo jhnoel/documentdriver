@@ -48,7 +48,7 @@ impl SetEvenAndOddHeaders {
                 Err(e) => (None, Some(e)),
             };
             let Some(root) = root else {
-                return Err(unreadable("", "even and odd headers cannot be set: the document's settings cannot be read", &root_fault(&name, err.as_ref(), "w:settings")).into());
+                return Err(unreadable("", "even and odd headers cannot be set: the document's settings cannot be read", root_fault(&name, err.as_ref(), "w:settings")));
             };
             if let Some(n) = docx_model::child_w(root, "evenAndOddHeaders") {
                 let v = docx_model::attr_or(n, "val");
@@ -64,7 +64,7 @@ impl SetEvenAndOddHeaders {
             name = match ws.ensure_settings_part() {
                 Ok(name) => name,
                 Err(err) if err.is(&opc::err_content_types()) => {
-                    return Err(unreadable("", "even and odd headers need a settings part, but the package's content types cannot register it", &fault_text(&err)).into());
+                    return Err(unreadable("", "even and odd headers need a settings part, but the package's content types cannot register it", fault_text(&err)));
                 }
                 Err(err) => return Err(err),
             };

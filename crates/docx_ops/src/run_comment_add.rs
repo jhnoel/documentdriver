@@ -65,14 +65,14 @@ impl Env {
                 Ok(_) => root_fault(name, None, "root element"),
                 Err(err) => root_fault(name, Some(&err), "root element"),
             };
-            return Err(unreadable("", "no comment can be added: the document's comments cannot be read", &fault).into());
+            return Err(unreadable("", "no comment can be added: the document's comments cannot be read", &fault));
         }
         if missing {
             ws.package().registers_types().map_err(|err| {
                 unreadable(
                     "",
                     "a comments part must be added, but the package's content types cannot register it",
-                    &fault_text(&err),
+                    fault_text(&err),
                 )
             })?;
         }
@@ -155,20 +155,18 @@ impl CommentAdd {
             refuse_at(
                 "operation_failed",
                 &anchor_field(self.select.as_ref()),
-                &format!("blocked in paragraph {id}: the anchor cannot be isolated"),
-                &isolation_fault(&err),
+                format!("blocked in paragraph {id}: the anchor cannot be isolated"),
+                isolation_fault(&err),
             )
-            .into()
         })?;
-        if self.select.is_some() {
-            if let Some((label, _)) = iso.blocker() {
+        if self.select.is_some()
+            && let Some((label, _)) = iso.blocker() {
                 return Err(reject(
                     "operation_failed",
                     "select",
                     format!("blocked in paragraph {id}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before commenting on this content"),
                 ));
             }
-        }
         let cid = ws.comment_id()?;
         if pristine && p.modified() {
             let split = gostd::unicode::utf8::lossy(&p.bytes());
@@ -192,9 +190,8 @@ impl CommentAdd {
                 return unreadable(
                     "",
                     "a comments part must be added, but the package's content types cannot register it",
-                    &fault_text(&err),
-                )
-                .into();
+                    fault_text(&err),
+                );
             }
             err
         })

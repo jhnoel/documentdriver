@@ -7,9 +7,9 @@ use ooxml_tree::Node;
 #[repr(u8)]
 pub(crate) enum Vmerge {
     #[default]
-    VmNone = 0,
-    VmRestart = 1,
-    VmContinue = 2,
+    None = 0,
+    Restart = 1,
+    Continue = 2,
 }
 
 /// gridCell is one cell placed on the grid.
@@ -81,13 +81,13 @@ pub(crate) fn grid_value(c: impl Into<Option<Node>>, local: &str, def: i64) -> i
 
 /// cellOf places one cell starting at grid column col.
 pub(crate) fn cell_of(tc: Node, col: i64) -> GridCell {
-    let mut c = GridCell { tc, col, span: 1, merge: Vmerge::VmNone, hmerge: false };
+    let mut c = GridCell { tc, col, span: 1, merge: Vmerge::None, hmerge: false };
     let Some(tcpr) = model::child_w(tc, "tcPr") else {
         return c;
     };
     c.span = grid_value(tcpr, "gridSpan", 1).max(1);
     if let Some(vm) = model::child_w(tcpr, "vMerge") {
-        c.merge = if model::attr_or(vm, "val") == "restart" { Vmerge::VmRestart } else { Vmerge::VmContinue };
+        c.merge = if model::attr_or(vm, "val") == "restart" { Vmerge::Restart } else { Vmerge::Continue };
     }
     c.hmerge = model::child_w(tcpr, "hMerge").is_some();
     c
@@ -130,12 +130,12 @@ impl TableGrid {
     pub(crate) fn vertical_run(&self, ri: i64, ci: i64) -> Option<(Vec<Node>, i64)> {
         let top = self.rows[ri as usize].cells[ci as usize];
         let mut cells = vec![top.tc];
-        if top.merge != Vmerge::VmRestart {
+        if top.merge != Vmerge::Restart {
             return Some((cells, 1));
         }
         for row in &self.rows[ri as usize + 1..] {
             let i = row.starting(top.col);
-            if i < 0 || row.cells[i as usize].merge != Vmerge::VmContinue {
+            if i < 0 || row.cells[i as usize].merge != Vmerge::Continue {
                 break;
             }
             let c = row.cells[i as usize];
@@ -164,7 +164,7 @@ impl TableGrid {
             if model::child_w(r.tr, "trPr").is_some_and(|trpr| model::child_w(trpr, "gridBefore").is_some() || model::child_w(trpr, "gridAfter").is_some()) {
                 return None;
             }
-            if r.cells.iter().any(|c| c.span != 1 || c.merge != Vmerge::VmNone || c.hmerge || has_span_element(c.tc)) {
+            if r.cells.iter().any(|c| c.span != 1 || c.merge != Vmerge::None || c.hmerge || has_span_element(c.tc)) {
                 return None;
             }
         }

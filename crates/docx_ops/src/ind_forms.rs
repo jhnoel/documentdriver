@@ -33,8 +33,8 @@ pub(crate) static OTHER_INDENT_FORMS: LazyLock<std::collections::BTreeMap<&'stat
 pub(crate) fn remove_other_indent_forms(h: &ooxml_edit::Handle, ind: Node, local: &str) -> std::result::Result<(), gostd::Error> {
     for other in OTHER_INDENT_FORMS.get(local).copied().unwrap_or_default() {
         let named = |name: &str| name == *other || name.strip_suffix(other).is_some_and(|p| p.ends_with(':'));
-        if let Some(a) = ind.attrs().into_iter().find(|a| named(&a.name)) {
-            h.remove_node_attr(ind, &a.name)?;
+        if let Some(a) = ind.attrs().into_iter().find(|a| named(a.name)) {
+            h.remove_node_attr(ind, a.name)?;
         }
     }
     Ok(())

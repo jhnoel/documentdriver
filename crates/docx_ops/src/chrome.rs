@@ -146,7 +146,7 @@ impl Env {
     /// header.set and footer.set take back.
     pub(crate) fn read_story(&self, part: &str) -> gostd::Result<docx_view::Story> {
         let d = model::new_document(&self.read_model(), self.source)?;
-        let opt = docx_view::Options { equation: Some(Rc::new(|n| docx_math::omml_to_la_te_x(n))), ..Default::default() };
+        let opt = docx_view::Options { equation: Some(Rc::new(docx_math::omml_to_la_te_x)), ..Default::default() };
         docx_view::read_story(&d, part.strip_prefix('/').unwrap_or(part), &opt)
     }
 
