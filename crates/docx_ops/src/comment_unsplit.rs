@@ -1,16 +1,15 @@
 use crate::*;
+use docx_model as model;
 use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Env {
     /// inputUnchanged reports whether paragraph p is an element of part as
     /// the plan opened it that no operation has changed yet: the only kind
     /// of paragraph whose input bytes a later restore can put back.
-    pub(crate) fn input_unchanged(&self, part: &str, p: Node) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub(crate) fn input_unchanged(&self, part: &str, p: Node) -> gostd::Result<bool> {
+        let doc = self.work().tree(part)?;
+        Ok(p.span_in(doc).is_some() && !p.modified())
     }
 
     /// unsplit puts back the input's runs of the paragraph an earlier
@@ -22,17 +21,57 @@ impl Env {
     /// (core.Handle.Restore). A paragraph changed since, or a child holding a
     /// paragraph or table (a text box, whose paragraphs other operations
     /// address by node), is left as it is.
-    pub(crate) fn unsplit(&self, id: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn unsplit(&self, id: &str) -> gostd::Result<()> {
+        let ws = self.work();
+        let Some(s) = ws.take_comment_split(id) else { return Ok(()) };
+        let (main, _) = self.main()?;
+        let doc = ws.tree(&main)?;
+        let p = s.para;
+        if !attached_to(doc, p) || p.bytes() != s.split.as_bytes() {
+            return Ok(());
+        }
+        let (mut drop, mut restore) = (Vec::new(), Vec::new());
+        for c in p.elements_seq() {
+            if ws.core().created(c) {
+                drop.push(c);
+            } else if c.modified() {
+                restore.push(c);
+            } else {
+                continue;
+            }
+            if holds_block(c) {
+                return Ok(());
+            }
+        }
+        let h = ws.target(&main, "the comment's paragraph", p);
+        for c in drop {
+            h.remove_node(c)?;
+        }
+        for c in restore {
+            h.restore(c)?;
+        }
+        Ok(())
     }
 }
 
 /// attachedTo reports whether n is in doc's tree.
-pub(crate) fn attached_to(doc: Document, n: impl Into<Option<Node>>) -> bool {
-    todo!()
+pub(crate) fn attached_to(doc: Document, n: Node) -> bool {
+    let mut n = Some(n);
+    while let Some(e) = n {
+        if e == doc.node() {
+            return true;
+        }
+        n = e.parent();
+    }
+    false
 }
 
 /// holdsBlock reports whether element n holds a paragraph or a table.
 pub(crate) fn holds_block(n: Node) -> bool {
-    todo!()
+    let mut found = false;
+    n.walk(&mut |e| {
+        found = found || model::is_w(e, "p") || model::is_w(e, "tbl");
+        !found
+    });
+    found
 }

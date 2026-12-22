@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"operation_failed","path":"-o","message":"render: LibreOffice could not convert in.vsdx: exec: \"/nonexistent/soffice\": stat /nonexistent/soffice: no such file or directory"}]}

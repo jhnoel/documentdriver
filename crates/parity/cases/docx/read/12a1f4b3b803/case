@@ -1,0 +1,11 @@
+arg docx
+arg read
+arg in.docx
+arg --kind
+arg styles
+arg --view
+arg final
+in 2597345e5b6d1249eaf51ba20c1213a10d9d18c5ee9847030944ead101fdf3b3 in.docx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 667933ad72ffa159602bcb0e000880e73b80a45c7d837fd384d570644343377c

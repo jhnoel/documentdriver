@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// partReads are the reads an operation that replaces paragraphs of one
 /// part makes for every paragraph, each made once, when first asked for:
@@ -18,28 +16,27 @@ use std::sync::LazyLock;
 pub(crate) struct PartReads {
     pub(crate) env: Rc<Env>,
     pub(crate) part: String,
-    pub(crate) loaded: RefCell<Option<Rc<docx_view::Styles>>>,
-    pub(crate) targets: RefCell<std::collections::BTreeMap<String, String>>,
-    pub(crate) hrefs_err: RefCell<Option<gostd::Error>>,
-    pub(crate) hrefs_ok: Cell<bool>,
+    pub(crate) loaded: OnceCell<Rc<docx_view::Styles>>,
+    /// targets are the relationship targets, or the error reading them.
+    pub(crate) targets: OnceCell<std::result::Result<BTreeMap<String, String>, gostd::Error>>,
 }
 
 impl Env {
     /// partReads returns the reads of part, none made yet.
     pub(crate) fn part_reads(self: &Rc<Self>, part: &str) -> Rc<PartReads> {
-        todo!()
+        Rc::new(PartReads { env: self.clone(), part: part.into(), loaded: OnceCell::new(), targets: OnceCell::new() })
     }
 }
 
 impl PartReads {
     /// styles returns the document's styles, loaded on the first call.
-    pub(crate) fn styles(&self) -> Option<Rc<docx_view::Styles>> {
-        todo!()
+    pub(crate) fn styles(&self) -> Rc<docx_view::Styles> {
+        self.loaded.get_or_init(|| docx_view::load_styles(&self.env.read_model())).clone()
     }
 
     /// hrefs returns the part's relationship targets by id (linkHrefs), read
     /// on the first call.
-    pub(crate) fn hrefs(&self) -> std::result::Result<std::collections::BTreeMap<String, String>, gostd::Error> {
-        todo!()
+    pub(crate) fn hrefs(&self) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
+        self.targets.get_or_init(|| self.env.link_hrefs(&self.part)).clone()
     }
 }

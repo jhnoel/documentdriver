@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","path":"--out","message":"vsdx apply: --out is given twice","hint":"run `documentdriver vsdx help apply`"}]}

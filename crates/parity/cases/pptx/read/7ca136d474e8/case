@@ -1,0 +1,8 @@
+arg pptx
+arg read
+arg in.pptx
+arg --json
+in 7a11bf1afa905caaeed09026aa998d01653ab85212a3b1f9d6c89a74f73d18b8 in.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr d18ab69003d7a3f68414741948697e26f308047a40a232190ac8bebff774ff9f

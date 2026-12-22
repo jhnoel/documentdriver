@@ -1,0 +1,6 @@
+arg docx
+arg diff
+arg --help
+exit 0
+stdout 76becaa47d1bf1a00e62ccfb2e210a1f37d98a06d7afe8b6ca238526673e0dbf
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

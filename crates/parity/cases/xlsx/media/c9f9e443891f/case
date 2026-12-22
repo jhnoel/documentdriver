@@ -1,0 +1,7 @@
+arg xlsx
+arg media
+arg -h
+arg --bogus
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 941e8216d31b46bdd9980912bf74f3ab4a11b7ee360037e8fe4e12706cc4ca73

@@ -1,0 +1,6 @@
+arg read
+arg bb.x
+arg --pretty
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 7fea7a8f4c94da1d35e6946de0c9909952f3ea40fa1397b5fa2aed7ad5e7809e

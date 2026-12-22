@@ -1,0 +1,9 @@
+arg vsdx
+arg read
+arg in.vsdx
+arg --ids
+arg page0/s1
+in 05d363b33e0b959a5473d96ae3a1d479332f7a3242bca4cd6c22011428d55378 in.vsdx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 3c8f33b07df8fcfea52c6c320a7392aecc912440cc1e9cce8436352bbd8df08b

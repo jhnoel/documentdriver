@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:46022d9cf26a61e340647ab2d211dbbc69e65bc7dff3a91c53907ba310e02c48","new_base":"sha256:b827d42527925304b8ba4eb23c090d6bc7491acc18c8021c98e0dbd688521cd3","dry_run":false,"saved":"out.xlsx","aliases":{},"changed":[{"id":"Budget!G1:G5","cells":{}}],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"]}

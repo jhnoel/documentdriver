@@ -1,0 +1,15 @@
+{
+  "format": "docx",
+  "base": "sha256:9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902",
+  "other": "sha256:9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902",
+  "changed": [],
+  "deleted": [],
+  "parts": [],
+  "unchanged": {
+    "paragraphs": 38,
+    "tables": 1,
+    "sections": 1,
+    "comments": 2,
+    "parts": 9
+  }
+}

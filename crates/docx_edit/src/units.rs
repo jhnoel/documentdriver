@@ -135,7 +135,7 @@ mod tests {
 
     #[test]
     fn units_of_a_document_in_both_classes() {
-        for uri in &wml().uris {
+        for uri in wml().uris {
             let doc = document(uri);
             assert!(units().has_units(doc));
             let mut count = BTreeMap::new();

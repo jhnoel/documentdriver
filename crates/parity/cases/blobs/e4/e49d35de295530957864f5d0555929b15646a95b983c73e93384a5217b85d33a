@@ -1,0 +1,14 @@
+usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--view markup|final|original] [--pretty]
+
+Prints {"base", "matches", "notes"}: one entry per paragraph whose text
+contains the query, with its address (id), its text in the view and, only when different,
+selectable_text. Use selectable_text when present (even if empty), otherwise
+text, for select. The empty query matches
+every paragraph. Body matches come first, then those of headers and
+footers, then footnotes and endnotes; those have "story" (header, footer,
+footnote, endnote) and no index.
+
+flags:
+  --ignore-case                match letters of either case
+  --view markup|final|original the text to search (default markup)
+  --pretty                     indent the JSON

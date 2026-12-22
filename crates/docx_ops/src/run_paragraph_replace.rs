@@ -361,7 +361,7 @@ impl ReplaceParagraph {
             }
         }
         if let Some(attrs) = &c.attrs {
-            replace_paragraph_properties(env, &h, p, attrs, &style, &reads.styles().unwrap_or_default())?;
+            replace_paragraph_properties(env, &h, p, attrs, &style, &reads.styles())?;
         }
         for d in &self.delete {
             let ref_ = canonical_content_ref(d);
