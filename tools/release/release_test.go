@@ -329,14 +329,38 @@ func TestReadProgram(t *testing.T) {
 		{targets[0], "documentdriver-1.2.3-linux-amd64"},
 		{wasmTarget, "documentdriver-1.2.3-wasip1-wasm.wasm"},
 	} {
-		if _, err := readProgram(dir, "1.2.3", c.target); err == nil {
+		if _, err := readProgram(dir, "1.2.3", c.target, nil); err == nil {
 			t.Errorf("%s: want an error without the file", c.name)
 		}
 		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.name), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if got, err := readProgram(dir, "1.2.3", c.target); err != nil || string(got) != c.name {
+		if got, err := readProgram(dir, "1.2.3", c.target, nil); err != nil || string(got) != c.name {
 			t.Errorf("%s: got %q, %v", c.name, got, err)
 		}
+	}
+}
+
+// TestProgramNamesNoPrivatePath checks that a program that names a file of
+// its builder is refused, and that only a path below a directory counts.
+func TestProgramNamesNoPrivatePath(t *testing.T) {
+	dir := t.TempDir()
+	content := []byte("panicked at /builder/a b/.cargo/registry/lib.rs, /cargo/lib.rs, /roots.rs")
+	if err := os.WriteFile(filepath.Join(dir, programName("1.2.3", targets[0])), content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for private, ok := range map[string]bool{
+		"/builder/a b": false, "/builder/a b/": false, "/builder/a b/.cargo": false,
+		"/builder/a": true, "/root": true, "/": true, "": true,
+	} {
+		if _, err := readProgram(dir, "1.2.3", targets[0], []string{private}); (err == nil) != ok {
+			t.Errorf("%q: got %v", private, err)
+		}
+	}
+	t.Setenv("HOME", "/builder/a b")
+	t.Setenv("CARGO_HOME", "/elsewhere/cargo")
+	private, err := privateDirs("/src/checkout")
+	if err != nil || !slices.Equal(private, []string{"/builder/a b", "/elsewhere/cargo", "/src/checkout"}) {
+		t.Errorf("got %q, %v", private, err)
 	}
 }

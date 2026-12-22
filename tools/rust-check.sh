@@ -14,8 +14,8 @@
 #   sdkgen   the generated files of the SDKs are what the tables give
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
-#   repro    two clean release builds of HEAD, in two directories, are equal,
-#            and so are two WebAssembly builds that ship
+#   repro    two clean release builds of HEAD, native and WebAssembly, in two
+#            directories and with two cargo homes, are equal
 #   wasip1   the program builds for wasm32-wasip1, with no warning
 #   wasm     the WebAssembly build that ships (small, its fonts in files)
 #            replays every committed case, in Node
@@ -69,17 +69,27 @@ step_hygiene() { tools/hygiene.sh; }
 
 # Each build has its own sources and its own empty target directory, so a
 # path that reaches the program shows as a difference.
+# The directories have a space in their names, and no program may name them.
 step_repro() (
   work="$(mktemp -d)" || exit 1
   trap 'rm -rf "$work"' EXIT
+  case "$(uname -sm)" in
+    "Linux x86_64") native=linux-amd64 ;;
+    "Linux aarch64") native=linux-arm64 ;;
+    "Darwin arm64") native=darwin-arm64 ;;
+    *) echo "no release is built for $(uname -sm)"; exit 1 ;;
+  esac
+  cargo fetch --locked || exit 1
   for i in one two; do
-    mkdir "$work/$i" && git archive HEAD | tar -x -C "$work/$i" || exit 1
-    (cd "$work/$i" && CARGO_TARGET_DIR="$work/$i/target" cargo build --release --locked -p documentdriver) || exit 1
-    (cd "$work/$i" && CARGO_TARGET_DIR="$work/$i/target" tools/build-wasm.sh "$work/$i.wasm") || exit 1
-    cp "$work/$i/target/release/documentdriver" "$work/$i.bin" && rm -rf "${work:?}/$i" || exit 1
+    src="$work/$i src" home="$work/$i cargo"
+    mkdir "$src" "$home" && git archive HEAD | tar -x -C "$src" || exit 1
+    cp -R "${CARGO_HOME:-$HOME/.cargo}/registry" "$home/" || exit 1
+    (cd "$src" && CARGO_HOME="$home" CARGO_TARGET_DIR="$src/target" tools/rust-release.sh 0.0.0 "$work/$i" "$native" wasip1-wasm) || exit 1
+    rm -rf "$src" "$home"
   done
-  sha256sum "$work"/*.bin "$work"/*.wasm
-  cmp "$work/one.bin" "$work/two.bin" && cmp "$work/one.wasm" "$work/two.wasm"
+  sha256sum "$work"/one/* "$work"/two/*
+  diff -r "$work/one" "$work/two" || exit 1
+  if grep -rqaF "$work" "$work/one"; then echo "a program names the directory it was built in"; exit 1; fi
 )
 
 step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1 --config 'build.warnings="deny"'; }
