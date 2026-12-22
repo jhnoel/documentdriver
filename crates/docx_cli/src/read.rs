@@ -101,7 +101,7 @@ pub(crate) fn read_file(path: &str) -> gostd::Result<Vec<u8>> {
 pub(crate) fn write_result(
     p: &cli::Parsed,
     stdout: &mut dyn Write,
-    res: &docx_read::ReadResult,
+    res: docx_read::ReadResult,
 ) -> gostd::Result<()> {
     let out = docx_read::encode_result(res, p.has("pretty"))?;
     // encode_result lays the result out, so it is not indented again.
@@ -131,7 +131,7 @@ pub(crate) fn run_read(
     write_result(
         p,
         stdout,
-        &docx_read::read(&input, kind, p.get("view"), opt)?,
+        docx_read::read(&input, kind, p.get("view"), opt)?,
     )
 }
 
@@ -150,6 +150,6 @@ pub(crate) fn run_find(
     write_result(
         p,
         stdout,
-        &docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?,
+        docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?,
     )
 }

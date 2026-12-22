@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
+use gostd::strings::same;
 use gostd::{Result, bail};
 use ooxml_xmlscan::{decode_attr, escape_attr};
 use std::borrow::Cow;
@@ -68,7 +69,7 @@ impl<'a> Scopes<'a> {
                 .binds
                 .iter()
                 .rev()
-                .find(|b| b.prefix == prefix)
+                .find(|b| same(b.prefix, prefix))
                 .map(|b| &*b.uri);
         }
         self.heads
@@ -150,7 +151,7 @@ impl<'a> Scopes<'a> {
                 bail!(wrap e; "xml: <{qname}>: attribute {}: {e} {}", a.name, q(p));
             };
             let dup = if prefixed <= few.len() {
-                let dup = few[..n].contains(&(uri, local));
+                let dup = few[..n].iter().any(|(u, l)| same(l, local) && same(u, uri));
                 few[n] = (uri, local);
                 n += 1;
                 dup
@@ -213,7 +214,7 @@ impl Node {
             .ns
             .borrow()
             .iter()
-            .find(|d| d.prefix == prefix)
+            .find(|d| same(d.prefix, prefix))
             .map(|d| d.uri)
     }
 

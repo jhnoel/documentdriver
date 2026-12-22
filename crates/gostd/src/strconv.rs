@@ -465,6 +465,11 @@ fn digits_of(e: &str) -> Digits {
 /// The shortest digits that read back as `a`, and as Go the even ones of
 /// two that are equally near, where Rust takes the larger.
 fn shortest(a: f64, bits: i64) -> Digits {
+    if bits == 64
+        && let Some(d) = few_decimals(a)
+    {
+        return d;
+    }
     let mut d = digits_of(&if bits == 32 {
         format!("{:e}", a as f32)
     } else {
@@ -488,6 +493,28 @@ fn shortest(a: f64, bits: i64) -> Digits {
         d.d = text.trim_end_matches('0').to_string();
     }
     d
+}
+
+/// The digits of `a` when it has at most three decimals, as lengths do.
+/// Decimals of up to 15 digits all read as different numbers, so one that
+/// reads as `a` is the shortest that does: any shorter one would have the
+/// same value. A quotient of two exact numbers is the number nearest to
+/// it, as a decimal reads.
+fn few_decimals(a: f64) -> Option<Digits> {
+    if !(0.001..1e12).contains(&a) {
+        return None;
+    }
+    let unit = [(0, 1.0), (1, 10.0), (2, 100.0), (3, 1000.0)];
+    unit.into_iter().find_map(|(decimals, unit)| {
+        let n = (a * unit).round();
+        (n / unit == a).then(|| {
+            let mut d = String::with_capacity(20);
+            push_uint(&mut d, n as u64);
+            let dp = d.len() as i64 - decimals;
+            d.truncate(d.trim_end_matches('0').len());
+            Digits { d, dp }
+        })
+    })
 }
 
 /// All significant digits of `a`, when they are few and end in 5: only
@@ -530,6 +557,7 @@ fn exponent_form(out: &mut String, d: &Digits, prec: i64, letter: char) {
 
 /// Appends ddd.ddd with `prec` digits after the point.
 fn plain_form(out: &mut String, d: &Digits, prec: i64) {
+    out.reserve((d.dp.max(1) + 1).saturating_add(prec.max(0)).clamp(0, 400) as usize);
     let digit = |i: i64| {
         if i < 0 {
             '0'
@@ -699,6 +727,15 @@ pub fn format_uint(mut n: u64, base: i64) -> String {
 pub fn format_int(n: i64, base: i64) -> String {
     let s = format_uint(n.unsigned_abs(), base);
     if n < 0 { format!("-{s}") } else { s }
+}
+
+/// Appends n in decimal, as `write!` does, without a formatter.
+pub fn push_uint(out: &mut String, n: u64) {
+    let mut unit = 10u64.pow(n.checked_ilog10().unwrap_or(0));
+    while unit > 0 {
+        out.push(char::from(b'0' + (n / unit % 10) as u8));
+        unit /= 10;
+    }
 }
 
 /// `strconv.Itoa`.
@@ -889,6 +926,40 @@ mod tests {
 
     /// The integer path prints what std's exact formatting prints: ties go
     /// to even, and the limits of the path hold.
+    /// few_decimals gives the digits the general way gives, for every
+    /// number it takes.
+    #[test]
+    fn few_decimals_are_the_shortest() {
+        let mut x = 88172645463325252u64;
+        let mut taken = 0;
+        for i in 0..200_000u64 {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            let near = (x % 1_000_000_007) as f64 / [1.0, 8.0, 10.0, 20.0, 100.0, 1000.0][i as usize % 6];
+            for a in [near, near * 1.1, f64::from_bits(near.to_bits() + 1), i as f64 / 1000.0, f64::from_bits(x >> 1), near * 1e6] {
+                if a.is_finite()
+                    && let Some(d) = few_decimals(a)
+                {
+                    let want = digits_of(&format!("{a:e}"));
+                    assert_eq!((d.d, d.dp), (want.d, want.dp), "{a}");
+                    taken += 1;
+                }
+            }
+        }
+        assert!(taken > 400_000, "{taken}");
+    }
+
+    #[test]
+    fn push_uint_is_display() {
+        let powers = (0..20).map(|e| 10u64.pow(e));
+        for n in powers.flat_map(|p| [p - 1, p, p + 1]).chain([u64::MAX]) {
+            let mut s = String::from("n");
+            push_uint(&mut s, n);
+            assert_eq!(s, format!("n{n}"));
+        }
+    }
+
     #[test]
     fn fixed_matches_std() {
         let mut values = vec![

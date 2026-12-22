@@ -1,3 +1,4 @@
+use gostd::strings::same;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
 use std::borrow::Cow;
@@ -179,6 +180,7 @@ impl XML {
 }
 
 /// IsElement reports whether n is an element.
+#[inline]
 pub fn is_element(n: impl Into<Option<Node>>) -> bool {
     n.into().is_some_and(|n| n.kind() == Kind::ElementNode)
 }
@@ -186,18 +188,21 @@ pub fn is_element(n: impl Into<Option<Node>>) -> bool {
 /// IsW reports whether n is the WordprocessingML element local: its local
 /// name is local and it is in the WordML family (transitional or Strict)
 /// or in no namespace.
+#[inline]
 pub fn is_w(n: impl Into<Option<Node>>, local: &str) -> bool {
-    let Some(n) = n.into() else { return false };
-    if !is_element(n) || !n.local_is(local) {
-        return false;
-    }
-    // The family of word_ml, spelled out: this runs per node.
+    n.into().is_some_and(|n| is_element(n) && n.local_is(local) && in_word_space(n))
+}
+
+/// in_word_space reports whether element n is in the WordML family of
+/// word_ml, spelled out since this runs per node, or in no namespace.
+pub(crate) fn in_word_space(n: Node) -> bool {
     let space = n.space();
-    space.is_empty() || space == NSW || space == NS_STRICT_W
+    space.is_empty() || same(space, NSW) || same(space, NS_STRICT_W)
 }
 
 /// IsLocal reports whether n is an element with local name local, in any
 /// namespace.
+#[inline]
 pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
     n.into().is_some_and(|n| is_element(n) && n.local_is(local))
 }
@@ -208,7 +213,7 @@ pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
 pub fn attr(n: impl Into<Option<Node>>, local: &str) -> Option<Cow<'static, str>> {
     let n = n.into().filter(|&n| is_element(n))?;
     n.attrs_seq()
-        .find(|(name, _)| attr_local(name) == local)
+        .find(|(name, _)| same(attr_local(name), local))
         .map(|(_, value)| value)
 }
 
@@ -219,7 +224,9 @@ pub fn attr_or(n: impl Into<Option<Node>>, local: &str) -> Cow<'static, str> {
 
 /// attrLocal returns the local part of qualified name q after its last colon.
 pub(crate) fn attr_local(q: &str) -> &str {
-    q.rsplit_once(':').map_or(q, |(_, local)| local)
+    // A name is a few bytes: looking at each beats a search.
+    let colon = q.bytes().rposition(|c| c == b':');
+    colon.and_then(|i| q.get(i + 1..)).unwrap_or(q)
 }
 
 /// ChildW returns the first element child of n that IsW local, or nil.

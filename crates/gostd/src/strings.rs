@@ -8,6 +8,46 @@ use std::cmp::Ordering;
 /// Byte slice variants: Go's `bytes` package.
 pub mod bytes;
 
+/// Reports `a == b` for the short strings the program compares by the
+/// million: element names, prefixes and namespaces. `==` calls the C
+/// library's memcmp, and musl's, in the Linux program we ship, compares
+/// byte by byte; here it is sixteen bytes at a time, without a call.
+#[inline(always)]
+pub fn same(a: &str, b: &str) -> bool {
+    bytes::same(a.as_bytes(), b.as_bytes())
+}
+
+/// `out.push_str(s)` for the short pieces markup and JSON are made of, in
+/// moves of a fixed size. push_str calls the C library's memcpy, and musl's
+/// takes as long over a few bytes as over a hundred.
+#[inline]
+pub fn push(out: &mut String, s: &str) {
+    let mut rest = s;
+    if s.len() <= 32 {
+        out.reserve(s.len());
+        push_sized::<16>(out, &mut rest);
+        push_sized::<16>(out, &mut rest);
+        push_sized::<8>(out, &mut rest);
+        push_sized::<4>(out, &mut rest);
+        push_sized::<2>(out, &mut rest);
+        push_sized::<1>(out, &mut rest);
+        if rest.is_empty() {
+            return;
+        }
+    }
+    out.push_str(rest);
+}
+
+/// Moves the first N bytes of rest to out, if they are there and end at a
+/// character boundary.
+#[inline(always)]
+fn push_sized<const N: usize>(out: &mut String, rest: &mut &str) {
+    if let Some((a, b)) = rest.split_at_checked(N) {
+        out.push_str(a);
+        *rest = b;
+    }
+}
+
 /// `strings.TrimSpace`.
 pub fn trim_space(s: &str) -> &str {
     s.trim_matches(unicode::is_space)
@@ -329,6 +369,37 @@ impl Replacer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// push is push_str at every length, whatever characters it cuts at.
+    #[test]
+    fn push_is_push_str() {
+        let texts = ["abcdefghijklmnopqrstuvwxyz0123456789ABCDEF", "é😀aé€bcdé😀😀x€y€zabé", "€€€€€€€€€€€€€€€"];
+        for text in texts {
+            for (from, _) in text.char_indices() {
+                for (to, _) in text.char_indices().filter(|&(to, _)| to >= from) {
+                    let mut got = String::from("<");
+                    push(&mut got, &text[from..to]);
+                    assert_eq!(got[1..], text[from..to]);
+                }
+            }
+        }
+    }
+
+    /// same is ==, wherever two strings of any length differ.
+    #[test]
+    fn same_is_equality() {
+        let text = "abcdefghijklmnopqrstuvwxyz".repeat(3);
+        for n in 0..text.len() {
+            let a = &text[..n];
+            assert!(same(a, &String::from(a)));
+            assert!(!same(a, &text[..n + 1]) && !same(&text[..n + 1], a));
+            for i in 0..n {
+                let mut b = a.to_string();
+                b.replace_range(i..=i, "-");
+                assert!(!same(a, &b), "{n} {i}");
+            }
+        }
+    }
 
     #[test]
     fn case() {

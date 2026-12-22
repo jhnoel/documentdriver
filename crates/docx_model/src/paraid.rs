@@ -1,3 +1,4 @@
+use gostd::strings::same;
 use crate::*;
 use ooxml_tree::Node;
 use std::cell::RefCell;
@@ -28,7 +29,8 @@ pub(crate) fn is_hex(c: u8) -> bool {
 
 /// FormatParaID is the canonical address form: eight uppercase hex digits.
 pub fn format_para_id(v: u32) -> String {
-    format!("{v:08X}")
+    let digit = |i: u32| b"0123456789ABCDEF"[(v >> (28 - 4 * i) & 0xf) as usize];
+    (0..8).map(|i| char::from(digit(i))).collect()
 }
 
 gostd::sentinel! {
@@ -111,7 +113,7 @@ thread_local!(static LAST: RefCell<StoryIDs> = RefCell::default());
 fn first_story_id(source: [u8; 32], part: &str, ord: i64, count: usize) -> u32 {
     let made = || para_id_candidate(&paragraph_id_seed(source, part, &format!("story/{ord}")), 0);
     LAST.with_borrow_mut(|last| {
-        if last.source != source || last.part != part {
+        if last.source != source || !same(&last.part, part) {
             *last = StoryIDs {
                 source,
                 part: part.to_string(),
@@ -183,9 +185,10 @@ impl XML {
     /// ("story/<ord>" or "nested/<n>"), never one a stored id holds.
     pub fn resolve_paragraph_ids(&self, part: &str, source: [u8; 32]) -> Rc<ParaIDIndex> {
         let mut idx = ParaIDIndex::default();
-        let mut ids = HashMap::new();
-        let mut alloc = new_para_id_allocator();
         let all = self.all_paragraphs();
+        let mut ids = HashMap::with_capacity(all.len());
+        let mut alloc = new_para_id_allocator();
+        alloc.occupied.reserve(all.len());
         let scope = self
             .body()
             .or_else(|| self.root())
@@ -219,6 +222,7 @@ impl XML {
             );
         }
         let mut nested = 0;
+        idx.repaired.reserve(all.len() - ids.len());
         for &n in &all {
             if ids.contains_key(&n) {
                 continue;
