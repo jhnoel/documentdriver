@@ -161,7 +161,8 @@ impl Reader<'_> {
             "size",
             &|ppr| {
                 let f = strconv::parse_float(&def_attr(ppr, "sz")?, 64).ok()?;
-                Some(pptx_derive::format_num(f / 100.0).into())
+                f.is_finite()
+                    .then(|| pptx_derive::format_num(f / 100.0).into())
             },
             None,
         );

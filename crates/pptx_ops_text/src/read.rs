@@ -351,6 +351,7 @@ pub(crate) fn rpr_shown(rpr: Option<Node>, ctx: Option<&dyn Ctx>) -> Fmt {
     if let Some(x) = rpr
         .attr("sz")
         .and_then(|v| strconv::parse_float(&v, 64).ok())
+        .filter(|x| x.is_finite())
     {
         f.size = format_num(x / 100.0);
     }

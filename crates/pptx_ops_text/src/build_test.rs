@@ -264,3 +264,24 @@ fn links_are_added_reused_and_removed() {
     let err = crate::set(&f, r#"<p><a href="https://x.test/">x</a></p>"#).unwrap_err();
     assert!(err.is(&err_inexpressible()), "{err}");
 }
+
+/// A run size that is not a finite number is not shown, and sending the
+/// shown text back writes nothing.
+#[test]
+fn size_not_finite_is_not_shown() {
+    let plain = "<p>t</p>";
+    for (sz, want) in [
+        ("NaN", plain),
+        ("Inf", plain),
+        ("-inf", plain),
+        ("big", plain),
+        ("1250", r#"<p><span style="font-size:12.5pt">t</span></p>"#),
+    ] {
+        let f = Fake::new(&[&sp(&format!(
+            r#"<p:txBody><a:bodyPr/><a:p><a:r><a:rPr sz="{sz}"/><a:t>t</a:t></a:r></a:p></p:txBody>"#
+        ))]);
+        assert_eq!(f.html(0), want, "{sz}");
+        set(&f, want).unwrap();
+        assert_eq!(f.replaces.get(), 0, "{sz}");
+    }
+}
