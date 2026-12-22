@@ -95,7 +95,7 @@ mod tests {
         let (got, n) = rename_ext_lst(&src, "Old", "New 1").unwrap();
         assert_eq!((&*got, n), (want.as_str(), 1));
         assert!(rename_ext_lst(&sparkline("Old!A1+("), "Old", "New").is_err());
-        let table = "<table><tableColumn><calculatedColumnFormula>Old!A1</calculatedColumnFormula></tableColumn></table>";
+        let table = "<table><tableColumns><tableColumn><calculatedColumnFormula>Old!A1</calculatedColumnFormula></tableColumn></tableColumns></table>";
         let (got, n) = rename_table(table, "Old", "New").unwrap();
         assert_eq!((&*got, n), (table.replace("Old!", "New!").as_str(), 1));
     }
