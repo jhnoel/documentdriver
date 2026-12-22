@@ -567,6 +567,7 @@ dependencies = [
  "gostd",
  "ooxml_edit",
  "ooxml_tree",
+ "opc",
  "pptx_derive",
  "pptx_ops_edit",
  "pptx_show",
@@ -592,7 +593,6 @@ dependencies = [
 name = "pptx_render"
 version = "0.0.0"
 dependencies = [
- "godrive",
  "gostd",
  "ooxml_ctypes",
  "opc",
@@ -627,7 +627,6 @@ name = "render"
 version = "0.0.0"
 dependencies = [
  "ascii",
- "cli",
  "geom",
  "godrive",
  "gostd",
