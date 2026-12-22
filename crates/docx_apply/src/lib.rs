@@ -55,6 +55,8 @@ mod laws_list_test;
 #[cfg(test)]
 mod laws_properties_test;
 #[cfg(test)]
+mod laws_replace_place_test;
+#[cfg(test)]
 mod laws_replace_test;
 #[cfg(test)]
 mod laws_section_test;

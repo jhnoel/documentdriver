@@ -620,13 +620,23 @@ impl ReplaceParagraph {
         // Each new segment goes just before the kept piece after it, the
         // last after the paragraph's old content; the part of a segment
         // next to a piece kept in a hyperlink that links where it does
-        // goes into that hyperlink.
+        // goes into that hyperlink. Where the wrapper that holds the
+        // piece holds kept content on the segment's other side too, the
+        // segment goes into the wrapper, right beside the piece.
+        // firsts holds the first kept node of each wrapper asked about.
+        let mut firsts: HashMap<Node, Option<Node>> = HashMap::new();
+        let mut kept_before = |w: Node, n: Node| {
+            *firsts
+                .entry(w)
+                .or_insert_with(|| first_kept(w, &keep_nodes))
+                != Some(n)
+        };
         for (i, k) in keep_list.iter().enumerate() {
             let first = k.nodes[0];
             let (mut container, mut before) = (p, top_child(p, first));
-            if i > 0
-                && top_child(p, keep_list[i - 1].nodes[0]) == before
-                && before != Some(first)
+            if let Some(top) = before.filter(|&top| top != first)
+                && (i > 0 && top_child(p, keep_list[i - 1].nodes[0]) == before
+                    || kept_before(top, first))
                 && let Some(parent) = first.parent()
             {
                 (container, before) = (parent, Some(first));
@@ -654,6 +664,15 @@ impl ReplaceParagraph {
             }
         }
         let mut last = segs[keep_list.len()].clone();
+        if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
+            && ru.before.is_some_and(|b| b != end && within(end, b))
+            && let Some(parent) = end.parent()
+        {
+            if let Some(hl) = enclosing_link(p, end) {
+                last = unlinked(&last, &docx_view::hyperlink_href(hl, &hrefs));
+            }
+            return place(parent, docx_model::next_element(end), &last);
+        }
         if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
             && let Some(hl) = end
                 .parent()
@@ -823,6 +842,19 @@ pub(crate) fn top_child(p: Node, n: impl Into<Option<Node>>) -> Option<Node> {
         n = parent;
     }
     n
+}
+
+/// firstKept returns the first kept node (keep) in wrapper w, w itself
+/// left out, if any.
+fn first_kept(w: Node, keep: &HashMap<Node, bool>) -> Option<Node> {
+    let mut first = None;
+    w.walk(&mut |c| {
+        if first.is_none() && c != w && keep.get(&c) == Some(&true) {
+            first = Some(c);
+        }
+        first.is_none()
+    });
+    first
 }
 
 /// contentEnd is where content added after a paragraph's old content goes:
