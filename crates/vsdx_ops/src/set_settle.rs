@@ -81,11 +81,12 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
     let r = vsdx_inherit::new(&ws.doc());
     let mut shapes: HashMap<Option<Node>, Rc<vsdx_inherit::Shape>> = HashMap::new();
     let places: RefCell<HashMap<Option<Node>, PlaceVerdict>> = RefCell::default();
+    let groups: RefCell<GroupPlaces> = RefCell::default();
     let verdict = |c: &WrittenCell| -> PlaceVerdict {
         if let Some(v) = places.borrow().get(&c.sheet) {
             return *v;
         }
-        let v = place_back(ws, &r, &c.part, c.sheet, inches);
+        let v = place_back(ws, &r, &mut groups.borrow_mut(), &c.part, c.sheet, inches);
         places.borrow_mut().insert(c.sheet, v);
         v
     };
@@ -121,7 +122,16 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
         let v = verdict(c);
         TEXT_CELLS.contains_key(&*c.key.cell) && v.shape && v.text
     };
+    let mut judged = None;
     ws.settle_cells(&mut |c| {
+        // The sheet judged before this one is settled by now: its cells may
+        // have changed.
+        if judged != c.sheet {
+            if let Some(group) = judged {
+                groups.borrow_mut().remove(&group);
+            }
+            judged = c.sheet;
+        }
         if c.page_sheet {
             if !c.made && c.had_v && settle_formula_kept(&c.f, &c.orig_f) && shown_same(&r, &c.key, &c.orig_v, &c.v, inches) {
                 return Settlement::Restore;
