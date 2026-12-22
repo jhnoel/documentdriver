@@ -391,7 +391,7 @@ mod tests {
         let text = "abcdefghijklmnopqrstuvwxyz".repeat(3);
         for n in 0..text.len() {
             let a = &text[..n];
-            assert!(same(a, &a.to_string()));
+            assert!(same(a, &String::from(a)));
             assert!(!same(a, &text[..n + 1]) && !same(&text[..n + 1], a));
             for i in 0..n {
                 let mut b = a.to_string();
