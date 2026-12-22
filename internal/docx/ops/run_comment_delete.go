@@ -1,5 +1,10 @@
 package ops
 
+import (
+	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
+
 // CommentDelete is comment.delete (docxdriver's comment_delete).
 type CommentDelete struct {
 	At CommentAddress `json:"at" doc:"The comment (comment:N): it goes with every reply in its thread."`
@@ -39,8 +44,11 @@ func (o *CommentDelete) Run(env *Env) error {
 		return err
 	}
 	for _, a := range anchors {
-		if err := env.editor(a.part, a.n).RemoveNode(a.n); err != nil {
-			return err
+		h := env.editor(a.part, a.n)
+		for _, n := range anchorNodes(a.n, ids) {
+			if err := h.RemoveNode(n); err != nil {
+				return err
+			}
 		}
 	}
 	if err := env.WS.RemoveComments(thread); err != nil {
@@ -52,4 +60,28 @@ func (o *CommentDelete) Run(env *Env) error {
 		}
 	}
 	return nil
+}
+
+// anchorNodes returns the nodes to remove for anchor n of the comments
+// whose ids are listed: n itself, a range marker or a run that holds
+// nothing else than its properties and their references; of a run with
+// other content (text, another comment's reference) the references alone.
+func anchorNodes(n *tree.Node, ids map[string]bool) []*tree.Node {
+	if !model.IsW(n, "r") {
+		return []*tree.Node{n}
+	}
+	var refs []*tree.Node
+	other := false
+	for c := range n.ElementsSeq() {
+		switch {
+		case model.IsW(c, "commentReference") && ids[model.AttrOr(c, "id")]:
+			refs = append(refs, c)
+		case !model.IsW(c, "rPr"):
+			other = true
+		}
+	}
+	if other {
+		return refs
+	}
+	return []*tree.Node{n}
 }
