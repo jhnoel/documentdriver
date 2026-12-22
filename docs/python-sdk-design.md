@@ -373,8 +373,10 @@ Per format, in this order: header, imports, `__all__`, the TypedDicts,
   which takes reserved words as keys); optional keys in a class-syntax
   subclass with `total=False`. A dict with only optional keys is the one
   class; one with only required keys is the functional form under the
-  public name. An optional key that is a reserved word fails generation
-  (none today).
+  public name. Optional keys that are reserved words (xlsx
+  `range.set_auto_filter` `columns[].and`) go in a private functional
+  `TypedDict` with `total=False`, `_<Class>Reserved`, that the public
+  class also inherits; it is emitted only where such a key exists.
 - **`Plan.__init__`**: keyword-only; the settings in `tables` order, then
   `base: Optional[str] = None`, `contract: Optional[int] = None`. A
   required setting has no default (`change_mode: Literal["track",
