@@ -496,7 +496,7 @@ pub(crate) static OBJECT_ADD_REFUSES: &[&str] = &[
     "whole-shape glue on a connector without the dynamic glue cells",
     "hyperlinks on an instance of a master that stores Hyperlink rows (only the master's list, a no-op, is taken)",
     "layers naming a layer of another page (layers[i]); a layer the page lacks is not_found",
-    "a page with no free shape ID: the highest ID it holds or names (a Connect row, a Sheet.N! formula reference) is 4294967295, and new IDs are above every ID the page holds or names",
+    NO_FREE_SHAPE_ID,
 ];
 
 /// objectSetRules are object.set's document-independent checks, in the

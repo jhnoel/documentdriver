@@ -3,21 +3,10 @@ use cli::PlanStruct;
 use gostd::fmt::{V, q};
 use std::rc::Rc;
 
-/// planField is one plan field of a spec, for decodeFields: its wire
-/// name, whether a rule of the operation's grammar requires it, the
-/// decode of a present value, and whether its strings reach the
-/// drawing's XML as they are (XML: decodeFields refuses a character XML
-/// cannot store, cli.Decoder.XMLText).
-#[derive(Clone)]
-pub(crate) struct PlanField {
-    pub(crate) name: String,
-    pub(crate) required: bool,
-    pub(crate) decode: Rc<dyn Fn(&cli::Value, &str, &mut cli::Decoder)>,
-    pub(crate) xml: bool,
-}
-
-/// A plan field as decode_members takes it: a PlanField whose decode is
-/// the one closure of all the fields, which can borrow the spec.
+/// planField is one plan field of a spec, for decode_members: its wire
+/// name, whether a rule of the operation's grammar requires it, and
+/// whether its strings reach the drawing's XML as they are (then a
+/// character XML cannot store is refused, cli.Decoder.XMLText).
 #[derive(Clone, Copy)]
 pub(crate) struct MemberSpec<'a> {
     name: &'a str,
@@ -77,17 +66,6 @@ macro_rules! own {
         x.decode_plan($v, $path, $d);
         Some(x)
     }};
-}
-
-/// decode_members with each field's own decode.
-pub(crate) fn decode_fields(v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder, fields: &[PlanField]) {
-    let members: Vec<MemberSpec> = fields.iter().map(|f| MemberSpec { name: &f.name, required: f.required, xml: f.xml }).collect();
-    let null = cli::Value::default();
-    decode_members(v.unwrap_or(&null), path, d, &members, &mut |name, v, path, d| {
-        if let Some(f) = fields.iter().find(|f| f.name == name) {
-            (f.decode)(v, path, d);
-        }
-    });
 }
 
 /// decodeFields decodes the object v into the handlers fields at path:
