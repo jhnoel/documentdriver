@@ -7,8 +7,6 @@
 //! It is pure: it imports only the standard library and knows nothing of
 //! packages, parts or the engine (docs/design.md, xlsx).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod check;
 mod numfmt;
