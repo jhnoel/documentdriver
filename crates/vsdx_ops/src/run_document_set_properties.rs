@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DocumentSetPropertiesSpec is document.set_properties: the drawing's
 /// core properties.
@@ -28,17 +24,22 @@ pub struct DocumentSetPropertiesSpec {
 
 impl Runner for DocumentSetPropertiesSpec {
     fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        Self::run(self, ws, aliases, units, ids)
     }
 }
-
-// PORT: Go func init here.
 
 /// setPropertiesRules are document.set_properties's document-independent
 /// checks (coreprops.Check's messages): at least one property, and per
 /// field a value XML can store.
 pub(crate) fn set_properties_rules() -> Vec<String> {
-    todo!()
+    let mut out = vec!["document.set_properties takes at least one property".to_string()];
+    for f in ooxml_coreprops::fields() {
+        if f.writable {
+            let bad = ooxml_coreprops::Values::from([(f.key, "\x01".to_string())]);
+            out.push(ooxml_coreprops::check(&bad).0);
+        }
+    }
+    out
 }
 
 /// setPropertiesRefuses are document.set_properties's document-dependent
@@ -52,7 +53,15 @@ pub(crate) static SET_PROPERTIES_REFUSES: &'static [&'static str] = &[
 impl DocumentSetPropertiesSpec {
     /// values returns the properties the operation sets, by key.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
-        todo!()
+        ooxml_coreprops::of(
+            self.title.as_ref(),
+            self.subject.as_ref(),
+            self.creator.as_ref(),
+            self.keywords.as_ref(),
+            self.description.as_ref(),
+            self.category.as_ref(),
+            self.content_status.as_ref(),
+        )
     }
 }
 
@@ -76,6 +85,11 @@ impl DocumentSetPropertiesSpec {
     /// unreadable_target when the part cannot be read. It reports no changed
     /// page or shape.
     pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, _arg1: &std::collections::BTreeMap<String, String>, _arg2: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!()
+        ooxml_coreprops::set(&ws.package(), &ws.core(), &self.values(), &mut |name, data, ct, rel| {
+            ws.add_part(name, data, ct)?;
+            ws.add_rel("/", rel, name.get(1..).unwrap_or(""))?;
+            Ok(())
+        })?;
+        Ok(Default::default())
     }
 }
