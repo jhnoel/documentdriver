@@ -1,6 +1,7 @@
 package model
 
 import (
+	"math"
 	"sort"
 	"strconv"
 	"strings"
@@ -156,7 +157,7 @@ func (r *reader) levelProps(o *Object, lvl int, srcs []textSrc) {
 			return "", false
 		}
 		f, err := strconv.ParseFloat(v, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
 			return "", false
 		}
 		return derive.FormatNum(f / 100), true

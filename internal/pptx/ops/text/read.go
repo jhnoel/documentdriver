@@ -1,6 +1,7 @@
 package text
 
 import (
+	"math"
 	"strconv"
 	"strings"
 
@@ -330,7 +331,7 @@ func rprShown(rpr *tree.Node, ctx Ctx) Fmt {
 	f.U, _ = rpr.Attr("u")
 	f.Strike, _ = rpr.Attr("strike")
 	if v, ok := rpr.Attr("sz"); ok {
-		if x, err := strconv.ParseFloat(v, 64); err == nil {
+		if x, err := strconv.ParseFloat(v, 64); err == nil && !math.IsNaN(x) && !math.IsInf(x, 0) {
 			f.Size = derive.FormatNum(x / 100)
 		}
 	}
