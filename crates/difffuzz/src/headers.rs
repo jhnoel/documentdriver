@@ -184,22 +184,24 @@ pub fn damage(r: &mut Rng, mut b: Vec<u8>) -> Vec<u8> {
 }
 
 /// A member of a written package that does not open although the inputs hold
-/// one of its name that does; None when there is none.
+/// one of its name that does, and none that does not: a damaged one is copied
+/// as it is, whatever an older output beside it holds. None when there is none.
 pub fn lost(inputs: &BTreeMap<String, Vec<u8>>, written: &[u8]) -> Option<String> {
     let z = match Reader::new(Rc::new(written.to_vec())) {
         Ok(z) => z,
         Err(e) => return Some(format!("the package written is no archive: {e}")),
     };
+    let packages: Vec<Reader> = inputs
+        .values()
+        .filter_map(|b| Reader::new(Rc::new(b.clone())).ok())
+        .collect();
     let bad = z.file.iter().find(|f| {
-        f.read_all().is_err()
-            && inputs
-                .values()
-                .filter_map(|b| Reader::new(Rc::new(b.clone())).ok())
-                .any(|z| {
-                    z.file
-                        .iter()
-                        .any(|g| g.header.name == f.header.name && g.read_all().is_ok())
-                })
+        let mut before = packages
+            .iter()
+            .flat_map(|z| &z.file)
+            .filter(|g| g.header.name == f.header.name)
+            .peekable();
+        f.read_all().is_err() && before.peek().is_some() && before.all(|g| g.read_all().is_ok())
     })?;
     Some(format!(
         "a member written does not open: {}",
@@ -227,6 +229,27 @@ mod headers_test {
         }
         w.close().unwrap();
         w.into_inner()
+    }
+
+    /// A member that was whole in every input is lost when it no longer
+    /// opens; one that was damaged in an input is not.
+    #[test]
+    fn lost_members() {
+        let whole = archive();
+        let mut hurt = whole.clone();
+        let (local, _) = places(&hurt).unwrap().members[0];
+        hurt[local + 30 + "a.xml".len()] ^= 0xff;
+        let of = |all: &[&Vec<u8>]| {
+            let names = ["in", "out"].map(String::from);
+            names
+                .into_iter()
+                .zip(all.iter().map(|b| (*b).clone()))
+                .collect()
+        };
+        let what = Some("a member written does not open: a.xml".to_string());
+        assert_eq!(lost(&of(&[&whole]), &hurt), what);
+        assert_eq!(lost(&of(&[&hurt, &whole]), &hurt), None);
+        assert_eq!(lost(&of(&[&whole]), &whole), None);
     }
 
     /// Every member still opens after an extra field was added.
