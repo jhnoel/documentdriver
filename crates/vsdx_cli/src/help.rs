@@ -28,7 +28,7 @@ plan sets units.",
 }
 
 /// opDocs returns documentation for every implemented vsdx plan operation.
-fn op_docs() -> Vec<cli::OpDoc> {
+pub fn op_docs() -> Vec<cli::OpDoc> {
     let examples = doc_examples();
     let mut out = Vec::new();
     for d in vsdx_ops::OPS.iter().filter(|d| d.implemented()) {

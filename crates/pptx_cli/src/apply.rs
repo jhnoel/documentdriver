@@ -95,7 +95,7 @@ state) is kept from the paragraph or run it replaces.
 }
 
 /// opDocs returns documentation for every implemented pptx plan operation.
-pub(crate) fn op_docs() -> Vec<cli::OpDoc> {
+pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &pptx_ops::OpDef| cli::OpDoc {
         name: d.name.into(),
         summary: d.summary.to_string(),

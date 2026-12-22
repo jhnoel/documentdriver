@@ -18,6 +18,7 @@ mod render_;
 mod xml;
 
 pub use app::*;
+pub use help::op_docs;
 pub(crate) use apply::*;
 pub(crate) use compact::*;
 pub(crate) use create::*;

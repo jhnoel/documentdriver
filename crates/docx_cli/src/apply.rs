@@ -87,7 +87,7 @@ is plain text. Lengths are points.",
 }
 
 /// opDocs returns documentation for every docx plan operation.
-pub(crate) fn op_docs() -> Vec<cli::OpDoc> {
+pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &docx_ops::OpDef| {
         let mut rules: Vec<String> = Vec::new();
         for r in &d.rules {

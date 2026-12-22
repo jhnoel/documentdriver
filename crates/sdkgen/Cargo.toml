@@ -1,0 +1,13 @@
+[package]
+name = "sdkgen"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docx_cli = { path = "../docx_cli" }
+docx_ops = { path = "../docx_ops" }
+gostd = { path = "../gostd" }
+pptx_cli = { path = "../pptx_cli" }
+vsdx_cli = { path = "../vsdx_cli" }
+xlsx_cli = { path = "../xlsx_cli" }
