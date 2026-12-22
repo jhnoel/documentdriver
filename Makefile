@@ -148,13 +148,18 @@ lint:
 
 # vuln runs govulncheck over the module. With no dependencies it reports
 # Go toolchain and standard-library issues, so it needs a current Go.
+# VULNDB is another address of the Go vulnerability database, for a
+# network that does not allow the default: the database's own bucket is
+# https://storage.googleapis.com/go-vulndb.
+VULNDB ?= https://vuln.go.dev
+
 vuln:
 	@v="$$(if [ -x $(BIN)/govulncheck ]; then echo $(BIN)/govulncheck; else command -v govulncheck; fi)"; \
 	if [ -z "$$v" ]; then \
 		echo "govulncheck not found. Install the pinned $(GOVULNCHECK_VERSION) into bin/ with: make tools"; \
 		exit 1; \
 	fi; \
-	"$$v" ./... || { rc=$$?; echo "govulncheck failed ($$rc). A standard-library finding means the local Go toolchain ($$(go env GOVERSION)) is older than the fixed release: update Go."; exit $$rc; }
+	"$$v" -db "$(VULNDB)" ./... || { rc=$$?; echo "govulncheck failed ($$rc). A standard-library finding means the local Go toolchain ($$(go env GOVERSION)) is older than the fixed release: update Go."; exit $$rc; }
 
 # race is the one documented exception to CGO_ENABLED=0: the race detector
 # needs cgo on macOS and Linux (a C toolchain must be installed). Nothing
