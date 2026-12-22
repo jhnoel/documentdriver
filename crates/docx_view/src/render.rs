@@ -389,12 +389,14 @@ impl PartCtx {
         while *cursor < end {
             let b = &in_.blocks[*cursor];
             let Some(info) = self.info(b).filter(|info| info.level == level && info.id == first.id) else { break };
-            if info.marker_unknown() {
-                // A level text no source says how Word numbers (ruling B26):
+            let marker = lead(b).and_then(|l| self.markers.get(&l));
+            if info.marker_unknown() || marker.is_some_and(|m| m.is_empty()) {
+                // A level text no source says how Word numbers (ruling B26)
+                // or a label that is not built (docx_model's list_markers):
                 // the marker is left out, not guessed.
                 out.push_str("<li>");
             } else {
-                let marker = lead(b).and_then(|l| self.markers.get(&l)).map_or("", |m| m.as_str());
+                let marker = marker.map_or("", |m| m.as_str());
                 put(out, &["<li data-marker=\"", &escape_attr(marker), "\">"]);
             }
             let item = span_of(&in_.html, b);
