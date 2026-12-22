@@ -51,11 +51,10 @@ fn reads_back(path: &str, lp: &LawPage, keep: &[usize]) {
 fn untargeted(src: &str, dst: &str, lp: &LawPage, moved: &HashSet<String>) {
     let mut parts = laws::parts(src).unwrap();
     parts.insert(lp.pages_part.clone(), laws::parts(dst).unwrap()[&lp.pages_part].clone());
-    let member = |(name, body): (String, Vec<u8>)| opc::ZipMember { name: name.trim_start_matches('/').into(), body };
     let dir = TempDir::new();
     let mid = dir.file("mid.vsdx");
-    let members: Vec<_> = parts.into_iter().map(member).collect();
-    std::fs::write(&mid, opc::build_zip(&members).unwrap()).unwrap();
+    let members = parts.iter().map(|(name, body)| (name.trim_start_matches('/'), &**body));
+    std::fs::write(&mid, opc::build_zip_of(members).unwrap()).unwrap();
     let units = vsdx_edit::units();
     laws::untargeted(src, &mid, &lp.pages_part, &*units, &|_| true).unwrap();
     let owns = |e: Node| e.local() == vsdx_vsd::ELEM_SHAPE && moved.contains(&attr(e, "ID"));

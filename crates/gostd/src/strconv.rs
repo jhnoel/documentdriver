@@ -837,6 +837,33 @@ mod tests {
         assert!(taken > 150_000);
     }
 
+    /// format_float prints what std prints, whichever path it takes, where
+    /// a shortcut is easiest to get wrong: signed zeros, subnormals, exact
+    /// ties at the last decimal, and from 2^53, where the integer path
+    /// ends, to 1e21.
+    #[test]
+    fn float_edges_match_std() {
+        let subnormal = f64::from_bits((1 << 52) - 1);
+        let mut values = vec![0.0, 5e-324, 1e-320, subnormal, f64::MIN_POSITIVE, 0.004, 0.005, 0.995, 0.9999999999999999, f64::MAX];
+        // An odd m over 2^(prec+1) lies halfway between two texts of prec
+        // decimals.
+        for prec in 0..=17 {
+            values.extend([1u64, 3, 5, 7, 1023, 1025, (1 << 40) + 1, (1 << 53) - 1].map(|m| m as f64 / (2u64 << prec) as f64));
+        }
+        for near in [2f64.powi(52), 2f64.powi(53), 2f64.powi(54), 2f64.powi(63), 2f64.powi(64)].into_iter().chain((15..=22).map(|e| 10f64.powi(e))) {
+            values.extend([near.next_down(), near, near.next_up(), near + 2048.0, near / 3.0, near * 1.1]);
+        }
+        for v in values.iter().flat_map(|&v| [v, -v]) {
+            for prec in 0..=17 {
+                assert_eq!(format_float(v, 'f', prec, 64), format!("{v:.*}", prec as usize), "{v:e} {prec}");
+            }
+            // The shortest text reads back, and is as short as std's.
+            let text = format_float(v, 'f', -1, 64);
+            assert_eq!(text.parse::<f64>().unwrap().to_bits(), v.to_bits(), "{text}");
+            assert_eq!(text.len(), format!("{v}").len(), "{text}");
+        }
+    }
+
     #[test]
     fn quoting() {
         assert_eq!(quote("a\"\\\n\x07\x01\x7f\u{a0}é\u{200b}\u{e0001}'"), r#""a\"\\\n\a\x01\x7f\u00a0é\u200b\U000e0001'""#);

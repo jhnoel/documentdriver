@@ -42,13 +42,13 @@ fn many_pages(n: usize) -> Drawing {
     members.insert("visio/pages/_rels/pages.xml.rels".into(), (rels + "</Relationships>").into());
     let ct = members.get_mut("[Content_Types].xml").unwrap();
     *ct = std::str::from_utf8(ct).unwrap().replace("</Types>", &(types + "</Types>")).into();
-    write(members)
+    write(&members)
 }
 
 #[test]
 fn read_a_page() {
     check("read_a_page", "vsdx page", &|n| {
-        let data = bytes(&write(generated_members(n)));
+        let data = bytes(&write(&generated_members(n)));
         Ok(Box::new(move || {
             let page = vsdx_read::page_model(&data, "page0", &Default::default())?;
             assert_eq!(page.objects.borrow().len(), n + n / 2);
@@ -72,7 +72,7 @@ fn find_over_pages() {
 #[test]
 fn apply_to_a_page() {
     check("apply_to_a_page", "vsdx apply", &|n| {
-        let d = write(generated_members(n));
+        let d = write(&generated_members(n));
         Ok(Box::new(move || law_apply(&d.path, &d.dir.file("out.vsdx"), &[set_op("page0/s1", |s| s.name = Some("Scaled".into()))])))
     });
 }
