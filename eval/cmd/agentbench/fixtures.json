@@ -1,0 +1,23 @@
+{
+  "agreement.docx": {"html": "<header><p>Northwind Ltd</p></header><h1>Supply agreement</h1><p>This agreement is between Northwind Ltd and Contoso GmbH.</p><h2>Payment</h2><p>Invoices are due within 30 days. After 30 days interest is charged.</p><ul><li>By bank transfer</li><li>In euros</li></ul><h2>Prices</h2><table><tr><td><b>Item</b></td><td><b>Price</b></td></tr><tr><td>Paper</td><td>12.00</td></tr><tr><td>Ink</td><td>30.00</td></tr></table><p>Prices hold until 31 March 2027.</p>"},
+  "review.docx": {"from": "agreement.docx", "plan": {"author": "Ben", "change_mode": "track", "ops": [
+    {"op": "text.replace", "at": "@Prices hold until", "select": "31 March", "with": "30 June"},
+    {"op": "text.replace", "at": "@This agreement is", "select": "Contoso GmbH", "with": "Contoso AG"},
+    {"op": "comment.add", "at": "@In euros", "text": "Or in dollars?"}]}},
+  "orders.xlsx": {"plan": {"ops": [
+    {"op": "sheet.rename", "at": "sheet:Sheet1", "name": "Orders"},
+    {"op": "range.set", "at": "Orders!A1:E5", "values": [["Item", "Region", "Price", "Quantity", "Total"], ["Paper", "North", 12, 3, "=C2*D2"], ["Ink", "South", 30, 2, "=C3*D3"], ["Toner", "North", 80, 1, "=C4*D4"], ["Sum", null, null, null, "=SUM(E2:E4)"]]},
+    {"op": "range.format", "at": "Orders!A1:E1", "bold": true},
+    {"op": "range.format", "at": "Orders!C2:C4", "number_format": "0.00"},
+    {"op": "sheet.add", "name": "Notes"},
+    {"op": "cell.set", "at": "Notes!A1", "value": "Prices without tax"},
+    {"op": "name.add", "name": "TaxRate", "refers_to": "=0.2"}]}},
+  "flow.vsdx": {"plan": {"ops": [
+    {"op": "object.add", "at": "page0", "as": "a", "geom": "rect", "box": [72, 100, 120, 48], "html": "<p>Order</p>", "fill": {"hex": "#DDEBF7"}},
+    {"op": "object.add", "at": "page0", "as": "b", "geom": "rect", "box": [260, 100, 120, 48], "html": "<p>Check stock</p>", "fill": {"hex": "#DDEBF7"}},
+    {"op": "object.add", "at": "page0", "as": "c", "geom": "ellipse", "box": [448, 100, 120, 48], "html": "<p>Ship</p>", "fill": {"hex": "#DDEBF7"}},
+    {"op": "object.add", "at": "page0", "kind": "connector", "from": [192, 124], "to": [260, 124], "from_glue": "$a:2", "to_glue": "$b:4", "line": {"end": "triangle"}},
+    {"op": "object.add", "at": "page0", "kind": "connector", "from": [380, 124], "to": [448, 124], "from_glue": "$b:2", "to_glue": "$c:4", "line": {"end": "triangle"}},
+    {"op": "prop.add", "at": "$b", "name": "Owner", "label": "Owner", "type": "string", "value": "Ada"}]}},
+  "diagram.pptx": {"copy": "testdata/soffice/diagram.pptx"}
+}
