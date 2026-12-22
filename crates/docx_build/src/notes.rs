@@ -3,6 +3,7 @@ use docx_html::{Atom, AtomKind, AtomObject};
 use docx_model::{attr_or, child_w, is_w, next_element, prev_element};
 use gostd::{path, strconv};
 use ooxml_tree::Node;
+use ooxml_xmlscan::escape_attr;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -390,7 +391,7 @@ impl Notes {
         if !s.text_style.is_empty() && !shown {
             ppr = format!(
                 r#"<w:pPr><w:pStyle w:val="{}"/></w:pPr>"#,
-                escape(&s.text_style)
+                escape_attr(&s.text_style, b'"')
             );
         }
         if shown
@@ -489,11 +490,6 @@ pub(crate) fn cut_space(body: &mut Vec<Atom>) -> bool {
         body.remove(0);
     }
     true
-}
-
-/// escape is s as character data, for a fragment.
-fn escape(s: &str) -> String {
-    String::from_utf8_lossy(&ooxml_tree::escape_text(s)).into_owned()
 }
 
 impl Notes {
@@ -612,7 +608,7 @@ impl Notes {
         if !reference.is_empty() {
             ref_r_pr = format!(
                 r#"<w:rPr><w:rStyle w:val="{}"/></w:rPr>"#,
-                escape(&reference)
+                escape_attr(&reference, b'"')
             );
         }
         let link = linker(ws, &want);

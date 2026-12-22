@@ -1,6 +1,7 @@
 //! What single operations write or refuse, on small documents made for the
 //! purpose.
-use crate::laws_test::{main_xml, refusal, run_plan, write_docx};
+use crate::laws_test::{main_xml, read_file, refusal, run_plan, run_text, view_opt, write_docx};
+use crate::*;
 use laws::{DIRECT, TempDir};
 
 /// after commits ops (a JSON array) in mode on a new document holding body,
@@ -53,4 +54,60 @@ fn cell_split_limits() {
     }
     let (_dir, path) = split(table(1000, 1)).unwrap();
     assert_eq!(main_xml(&path).matches("<w:tc>").count(), 1000);
+}
+
+/// A property-change record holds the plan's author as its value, whatever
+/// characters it has, on a paragraph an operation formats and on one that
+/// takes the properties of the paragraph after it.
+#[test]
+fn author_in_records() {
+    const AUTHOR: &str = r#"An"n" w:date="<x>&'"#;
+    let body = r#"<w:p w14:paraId="0000000A"><w:pPr><w:jc w:val="left"/></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p w14:paraId="0000000B"><w:pPr><w:jc w:val="right"/></w:pPr><w:r><w:t>b</w:t></w:r></w:p>"#;
+    for op in [
+        r#"{"op":"paragraph.format","at":["0000000A"],"alignment":"center"}"#,
+        r#"{"op":"paragraph.delete","at":["0000000B"]}"#,
+    ] {
+        let (_dir, path) = write_docx(body);
+        let plan = format!(
+            r#"{{"base":"{}","author":{},"change_mode":"track","ops":[{op}]}}"#,
+            docx_read::source_hash(&read_file(&path)),
+            gostd::fmt::q(AUTHOR)
+        );
+        let r = run_text(
+            &path,
+            &plan,
+            Options {
+                commit: true,
+                now: "2026-01-01T00:00:00Z".into(),
+                view: view_opt(),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(r.outcome, COMMITTED, "{op}: {:?}", r.diagnostic);
+        let doc = docx_model::open_document(&read_file(&path)).unwrap();
+        let mut authors = Vec::new();
+        doc.xml.root().unwrap().walk(&mut |n| {
+            if docx_model::is_w(n, "pPrChange") {
+                authors.push(docx_model::attr_or(n, "author").into_owned());
+            }
+            true
+        });
+        assert_eq!(authors, [AUTHOR], "{op}: {}", main_xml(&path));
+    }
+}
+
+/// A bookmark keeps the name the document gives it when it moves, a name
+/// with a quote included.
+#[test]
+fn move_quoted_bookmark() {
+    let (_dir, path) = after(
+        r#"<w:p w14:paraId="0000000A"><w:bookmarkStart w:id="4" w:name="a&quot;b"/><w:r><w:t>a</w:t></w:r><w:bookmarkEnd w:id="4"/></w:p><w:p w14:paraId="0000000B"><w:r><w:t>b</w:t></w:r></w:p>"#,
+        DIRECT,
+        r#"[{"op":"bookmark.move","at":"bookmark:a\"b","to":"0000000B"}]"#,
+    )
+    .unwrap();
+    let got = main_xml(&path);
+    let want = r#"<w:p w14:paraId="0000000B"><w:bookmarkStart w:id="4" w:name="a&quot;b"/>"#;
+    assert!(got.contains(want), "the bookmark did not move whole: {got}");
 }

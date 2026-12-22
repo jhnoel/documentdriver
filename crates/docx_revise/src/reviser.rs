@@ -142,7 +142,7 @@ pub(crate) fn revise_failed(err: gostd::Error) -> gostd::Error {
 pub(crate) fn push_attrs(frag: &mut Vec<u8>, attrs: &[[String; 2]]) {
     for [name, value] in attrs {
         frag.extend_from_slice(format!(" {name}=\"").as_bytes());
-        frag.extend_from_slice(&ooxml_tree::escape_text(value));
+        frag.extend_from_slice(ooxml_xmlscan::escape_attr(value, b'"').as_bytes());
         frag.push(b'"');
     }
 }

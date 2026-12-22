@@ -117,6 +117,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_edit",
  "ooxml_tree",
+ "ooxml_xmlscan",
  "opc",
 ]
 
@@ -283,6 +284,7 @@ dependencies = [
  "ooxml_edit",
  "ooxml_schema",
  "ooxml_tree",
+ "ooxml_xmlscan",
 ]
 
 [[package]]

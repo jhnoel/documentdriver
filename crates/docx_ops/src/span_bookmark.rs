@@ -2,6 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings;
 use ooxml_tree::{Kind, Node};
+use ooxml_xmlscan::escape_attr;
 use std::rc::Rc;
 
 /// knownBookmark is one w:bookmarkStart of some story.
@@ -284,18 +285,14 @@ impl Env {
             .core()
             .range(part, &format!("paragraph {pid}"), p, p)?;
         let marker = |at: Node, start: bool| {
-            let mut s = if start {
-                b"<w:bookmarkStart w:id=\"".to_vec()
+            let id = escape_attr(id, b'"');
+            let s = if start {
+                let name = escape_attr(name, b'"');
+                format!(r#"<w:bookmarkStart w:id="{id}" w:name="{name}"/>"#)
             } else {
-                b"<w:bookmarkEnd w:id=\"".to_vec()
+                format!(r#"<w:bookmarkEnd w:id="{id}"/>"#)
             };
-            s.extend(ooxml_tree::escape_text(id));
-            if start {
-                s.extend(b"\" w:name=\"");
-                s.extend(ooxml_tree::escape_text(name));
-            }
-            s.extend(b"\"/>");
-            parse_element(&h, at, &s, "bookmark: a marker does not parse")
+            parse_element(&h, at, s.as_bytes(), "bookmark: a marker does not parse")
         };
         let Some(sel) = sel else {
             let first = p.elements_seq().find(|c| !docx_model::is_w(*c, "pPr"));
