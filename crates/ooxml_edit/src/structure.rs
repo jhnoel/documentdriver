@@ -32,7 +32,7 @@ pub(crate) fn parent_of(e: Node) -> Result<Node> {
 }
 
 /// given returns the element a caller passed, failing for none.
-fn given(n: impl Into<Option<Node>>) -> Result<Node> {
+pub(crate) fn given(n: impl Into<Option<Node>>) -> Result<Node> {
     n.into()
         .ok_or_else(|| wrapf!(err_outside(), "not an element"))
 }

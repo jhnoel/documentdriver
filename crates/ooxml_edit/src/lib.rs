@@ -53,6 +53,7 @@ mod repair;
 mod roots;
 mod structure;
 mod unit;
+mod unlisted;
 mod workspace;
 
 #[cfg(test)]
@@ -73,6 +74,8 @@ mod repair_test;
 mod roots_test;
 #[cfg(test)]
 mod structure_test;
+#[cfg(test)]
+mod unlisted_test;
 #[cfg(test)]
 mod verbs_test;
 
