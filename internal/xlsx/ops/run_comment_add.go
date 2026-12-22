@@ -142,7 +142,9 @@ func (o *CommentAdd) Run(env *Env) error {
 }
 
 // addToComments puts the comment into the sheet's comments part,
-// appending its author when the part does not list it.
+// appending its author when the part does not list it: unreadable_target
+// at at when a comment there names an author past the end of the list,
+// since it would take the new author's name.
 func addToComments(env *Env, st *commentState, ref string, o *CommentAdd) error {
 	id, author := -1, ""
 	for k, name := range st.List.Authors {
@@ -153,6 +155,11 @@ func addToComments(env *Env, st *commentState, ref string, o *CommentAdd) error 
 	}
 	if id < 0 {
 		id = len(st.List.Authors)
+		for _, c := range st.List.Comments {
+			if c.AuthorOK && c.AuthorID >= id {
+				return unreadableComments(st.s, "the comment on "+c.Ref+" names an author the comments part does not list")
+			}
+		}
 		var err error
 		if author, err = AuthorElement(st.List.Prefix, o.Author); err != nil {
 			return err
