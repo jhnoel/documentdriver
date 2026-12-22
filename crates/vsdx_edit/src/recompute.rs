@@ -36,7 +36,11 @@ impl Workspace {
     /// Geometry1.X2): the caller falls back to S for this shape.
     ///
     /// A missing shape is an ErrNotFound error.
-    pub fn recompute_shape(self: &Rc<Self>, shape: &str, changed: &[String]) -> Result<Vec<String>> {
+    pub fn recompute_shape(
+        self: &Rc<Self>,
+        shape: &str,
+        changed: &[String],
+    ) -> Result<Vec<String>> {
         self.recompute_shape_fixed(shape, changed, &[])
     }
 
@@ -48,10 +52,17 @@ impl Workspace {
     /// and, not being changed, its own dependents are not recomputed for
     /// it, so a stale cached value of the input that only depends on it
     /// keeps its bytes. A name in both lists counts as changed.
-    pub fn recompute_shape_fixed(self: &Rc<Self>, shape: &str, changed: &[String], fixed: &[String]) -> Result<Vec<String>> {
+    pub fn recompute_shape_fixed(
+        self: &Rc<Self>,
+        shape: &str,
+        changed: &[String],
+        fixed: &[String],
+    ) -> Result<Vec<String>> {
         let a = vsd::parse(shape).map_err(wrap_edit)?;
         if a.kind != vsd::KIND_SHAPE || a.in_master {
-            return Err(errorf!("vsdx edit: {shape}: want a page shape address (page0/s5)"));
+            return Err(errorf!(
+                "vsdx edit: {shape}: want a page shape address (page0/s5)"
+            ));
         }
         if changed.iter().any(|name| trim_space(name).is_empty()) {
             return Err(errorf!("vsdx edit: a changed cell has no name"));
@@ -63,7 +74,9 @@ impl Workspace {
         let Some(shape_node) = self.shape_in(&part, root, a.shape, a.dup) else {
             return Err(not_found_at(shape));
         };
-        let master_sheet = self.recompute_master_shape(shape_node).and_then(|ms| ms.sheet.borrow().clone());
+        let master_sheet = self
+            .recompute_master_shape(shape_node)
+            .and_then(|ms| ms.sheet.borrow().clone());
         let master_node = master_sheet.and_then(|s| s.node);
         let (local, local_del) = recompute_stored(shape_node);
         let (master, _) = recompute_stored(master_node);
@@ -76,7 +89,10 @@ impl Workspace {
             ref_index.insert(low_refs[i].clone(), i);
             key_index.insert(c.key.clone(), i);
         }
-        let mut changed_idx: HashSet<usize> = fixed.iter().filter_map(|name| recompute_index(&ref_index, &key_index, trim_space(name))).collect();
+        let mut changed_idx: HashSet<usize> = fixed
+            .iter()
+            .filter_map(|name| recompute_index(&ref_index, &key_index, trim_space(name)))
+            .collect();
         let mut closure: HashSet<String> = HashSet::new();
         let mut queue: VecDeque<String> = VecDeque::with_capacity(changed.len());
         for name in changed {
@@ -85,7 +101,9 @@ impl Workspace {
             if closure.insert(low.clone()) {
                 queue.push_back(low);
             }
-            let Some(i) = recompute_index(&ref_index, &key_index, name) else { continue };
+            let Some(i) = recompute_index(&ref_index, &key_index, name) else {
+                continue;
+            };
             changed_idx.insert(i);
             if closure.insert(low_refs[i].clone()) {
                 queue.push_back(low_refs[i].clone());
@@ -105,7 +123,9 @@ impl Workspace {
                     continue;
                 }
                 if let Some(j) = tok.text.rfind('!') {
-                    rev.entry(ascii::lower(&tok.text[j + 1..])).or_default().push(i);
+                    rev.entry(ascii::lower(&tok.text[j + 1..]))
+                        .or_default()
+                        .push(i);
                     continue;
                 }
                 let low = ascii::lower(tok.text);
@@ -128,11 +148,25 @@ impl Workspace {
             }
         }
         let n = cells.len();
-        let mut ev = RecomputeEval { cells, fwd, dependent, ref_index, values: vec![0.0; n], done: vec![false; n] };
+        let mut ev = RecomputeEval {
+            cells,
+            fwd,
+            dependent,
+            ref_index,
+            values: vec![0.0; n],
+            done: vec![false; n],
+        };
         let evaluated = ev.run();
-        let dependents = || ev.cells.iter().enumerate().filter(|(i, _)| ev.dependent[*i]);
+        let dependents = || {
+            ev.cells
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| ev.dependent[*i])
+        };
         if !evaluated {
-            return Ok(dependents().map(|(_, c)| format!("{shape} {}", c.ref_)).collect());
+            return Ok(dependents()
+                .map(|(_, c)| format!("{shape} {}", c.ref_))
+                .collect());
         }
         let mut rw = new_recompute_writer(self, &part, shape, shape_node);
         for (i, c) in dependents() {
@@ -150,7 +184,11 @@ impl Workspace {
 /// cells of the cell name (trimmed): by its reference name (refIndex,
 /// lower-cased keys), else by the sheet key it parses to (keyIndex).
 /// It reports false for a cell the shape does not have.
-pub(crate) fn recompute_index(ref_index: &BTreeMap<String, usize>, key_index: &BTreeMap<Key, usize>, name: &str) -> Option<usize> {
+pub(crate) fn recompute_index(
+    ref_index: &BTreeMap<String, usize>,
+    key_index: &BTreeMap<Key, usize>,
+    name: &str,
+) -> Option<usize> {
     if let Some(&i) = ref_index.get(&ascii::lower(name)) {
         return Some(i);
     }
@@ -162,7 +200,10 @@ impl Workspace {
     /// inherit: its own Master and MasterShape, and for a group child the
     /// Master of the nearest ancestor shape that stores one. It returns
     /// nil when the shape has no master or the master cannot be read.
-    pub(crate) fn recompute_master_shape(&self, shape_node: Node) -> Option<Rc<vsdx_inherit::Shape>> {
+    pub(crate) fn recompute_master_shape(
+        &self,
+        shape_node: Node,
+    ) -> Option<Rc<vsdx_inherit::Shape>> {
         let is = vsdx_inherit::Shape::default();
         set_master_ids(&is, shape_node);
         if !is.has_master.get() {
@@ -208,7 +249,9 @@ pub(crate) struct RecomputeCell {
 /// with Del="1" (keyed as sheet.Sheet keys them, with Cell ""). Cells
 /// of a deleted section or row are not returned, and a repeated key
 /// keeps its first cell, as sheet.Index does.
-pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<RecomputeStoredCell>>, BTreeMap<Key, bool>) {
+pub(crate) fn recompute_stored(
+    el: impl Into<Option<Node>>,
+) -> (Vec<Rc<RecomputeStoredCell>>, BTreeMap<Key, bool>) {
     let mut out = Vec::new();
     let mut del = BTreeMap::new();
     let Some(el) = el.into() else {
@@ -245,7 +288,12 @@ pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<Recompute
                 if section_ix == -2 {
                     continue;
                 }
-                let sec_key = Key { section: name, section_ix, row_ix: -1, ..Key::default() };
+                let sec_key = Key {
+                    section: name,
+                    section_ix,
+                    row_ix: -1,
+                    ..Key::default()
+                };
                 if deleted(c) {
                     del.insert(sec_key, true);
                     continue;
@@ -258,8 +306,14 @@ pub(crate) fn recompute_stored(el: impl Into<Option<Node>>) -> (Vec<Rc<Recompute
                             }
                         }
                         vsd::ELEM_ROW => {
-                            let Some((row, row_ix)) = recompute_row_id(sub) else { continue };
-                            let row_key = Key { row, row_ix, ..sec_key.clone() };
+                            let Some((row, row_ix)) = recompute_row_id(sub) else {
+                                continue;
+                            };
+                            let row_key = Key {
+                                row,
+                                row_ix,
+                                ..sec_key.clone()
+                            };
                             if deleted(sub) {
                                 del.insert(row_key, true);
                                 continue;
@@ -302,12 +356,19 @@ pub(crate) fn recompute_row_id(row: Node) -> Option<(vsdx_sheet::Text, i64)> {
 
 /// recomputeDeleted reports whether the section or row of k is deleted
 /// in del (the deleted keys of recomputeStored).
-pub(crate) fn recompute_deleted(del: &std::collections::BTreeMap<vsdx_sheet::Key, bool>, k: &vsdx_sheet::Key) -> bool {
+pub(crate) fn recompute_deleted(
+    del: &std::collections::BTreeMap<vsdx_sheet::Key, bool>,
+    k: &vsdx_sheet::Key,
+) -> bool {
     if del.is_empty() {
         return false;
     }
     let row = k.with_cell("");
-    del.contains_key(&Key { row: Default::default(), row_ix: -1, ..row.clone() }) || del.contains_key(&row)
+    del.contains_key(&Key {
+        row: Default::default(),
+        row_ix: -1,
+        ..row.clone()
+    }) || del.contains_key(&row)
 }
 
 /// recomputeEffective merges the local and master stored cells of a
@@ -316,12 +377,20 @@ pub(crate) fn recompute_deleted(del: &std::collections::BTreeMap<vsdx_sheet::Key
 /// and a key both store is one cell, the local one winning. A cell
 /// stored locally with F="Inh" takes its master's formula; a master
 /// cell takes its own formula.
-pub(crate) fn recompute_effective(local: &[Rc<RecomputeStoredCell>], master: &[Rc<RecomputeStoredCell>], local_del: &BTreeMap<Key, bool>) -> Vec<RecomputeCell> {
+pub(crate) fn recompute_effective(
+    local: &[Rc<RecomputeStoredCell>],
+    master: &[Rc<RecomputeStoredCell>],
+    local_del: &BTreeMap<Key, bool>,
+) -> Vec<RecomputeCell> {
     let mut cells: Vec<RecomputeCell> = Vec::with_capacity(local.len() + master.len());
     let mut index: HashMap<&Key, usize> = HashMap::with_capacity(local.len() + master.len());
     for l in local {
         index.insert(&l.key, cells.len());
-        cells.push(RecomputeCell { key: l.key.clone(), local: Some(l.clone()), ..RecomputeCell::default() });
+        cells.push(RecomputeCell {
+            key: l.key.clone(),
+            local: Some(l.clone()),
+            ..RecomputeCell::default()
+        });
     }
     for m in master {
         if recompute_deleted(local_del, &m.key) {
@@ -332,7 +401,11 @@ pub(crate) fn recompute_effective(local: &[Rc<RecomputeStoredCell>], master: &[R
             continue;
         }
         index.insert(&m.key, cells.len());
-        cells.push(RecomputeCell { key: m.key.clone(), master: Some(m.clone()), ..RecomputeCell::default() });
+        cells.push(RecomputeCell {
+            key: m.key.clone(),
+            master: Some(m.clone()),
+            ..RecomputeCell::default()
+        });
     }
     for c in &mut cells {
         recompute_finish(c);
@@ -347,7 +420,11 @@ pub(crate) fn recompute_effective(local: &[Rc<RecomputeStoredCell>], master: &[R
 /// formulas Inh and No Formula are markers, never evaluated.
 pub(crate) fn recompute_finish(c: &mut RecomputeCell) {
     c.ref_ = recompute_ref_name(&c.key);
-    let real = |s: &Option<Rc<RecomputeStoredCell>>| s.as_ref().filter(|s| s.has_f && recompute_real_formula(&s.f)).map(|s| s.f.clone());
+    let real = |s: &Option<Rc<RecomputeStoredCell>>| {
+        s.as_ref()
+            .filter(|s| s.has_f && recompute_real_formula(&s.f))
+            .map(|s| s.f.clone())
+    };
     let formula = match &c.local {
         Some(l) if l.has_f && l.f == vsd::FORMULA_INHERITED => real(&c.master),
         Some(_) => real(&c.local),
@@ -435,7 +512,12 @@ pub(crate) fn recompute_parse_ref(s: &str) -> Option<vsdx_sheet::Key> {
     let index = |n: &str| atoi(n).ok().filter(|n| *n >= 1);
     if let Some(rest) = s.strip_prefix("Layer[") {
         let (n, cell) = rest.split_once(']')?;
-        return Some(vsdx_sheet::indexed_row_cell(vsd::SECTION_LAYER, -1, index(n)? - 1, cell.strip_prefix('.').unwrap_or(cell).to_string()));
+        return Some(vsdx_sheet::indexed_row_cell(
+            vsd::SECTION_LAYER,
+            -1,
+            index(n)? - 1,
+            cell.strip_prefix('.').unwrap_or(cell).to_string(),
+        ));
     }
     if let Some(rest) = s.strip_suffix(']') {
         let (name, n) = rest.split_once('[')?;
@@ -450,23 +532,50 @@ pub(crate) fn recompute_parse_ref(s: &str) -> Option<vsdx_sheet::Key> {
             "Fields" => vsd::SECTION_FIELD,
             _ => sec,
         };
-        return Some(vsdx_sheet::indexed_row_cell(sec.to_string(), -1, n - 1, cell.to_string()));
+        return Some(vsdx_sheet::indexed_row_cell(
+            sec.to_string(),
+            -1,
+            n - 1,
+            cell.to_string(),
+        ));
     }
     let parts: Vec<&str> = s.split('.').collect();
     match parts[..] {
         [sec, name] => {
             if let Some(n) = sec.strip_prefix(vsd::SECTION_GEOMETRY).and_then(index) {
                 if let Some((cell, row)) = recompute_split_num(name) {
-                    return Some(vsdx_sheet::indexed_row_cell(vsd::SECTION_GEOMETRY, n - 1, row, cell));
+                    return Some(vsdx_sheet::indexed_row_cell(
+                        vsd::SECTION_GEOMETRY,
+                        n - 1,
+                        row,
+                        cell,
+                    ));
                 }
-                return Some(Key { section: vsd::SECTION_GEOMETRY.into(), section_ix: n - 1, row_ix: -1, cell: name.to_string().into(), ..Key::default() });
+                return Some(Key {
+                    section: vsd::SECTION_GEOMETRY.into(),
+                    section_ix: n - 1,
+                    row_ix: -1,
+                    cell: name.to_string().into(),
+                    ..Key::default()
+                });
             }
             if (sec == "Connections" || sec == "Scratch")
-                && let Some((cell, row)) = recompute_split_num(name) {
-                    let sec = if sec == "Connections" { vsd::SECTION_CONNECTION } else { "Scratch" };
-                    return Some(vsdx_sheet::indexed_row_cell(sec, -1, row - 1, cell));
-                }
-            Some(Key { section: sec.to_string().into(), section_ix: -1, row_ix: -1, cell: name.to_string().into(), ..Key::default() })
+                && let Some((cell, row)) = recompute_split_num(name)
+            {
+                let sec = if sec == "Connections" {
+                    vsd::SECTION_CONNECTION
+                } else {
+                    "Scratch"
+                };
+                return Some(vsdx_sheet::indexed_row_cell(sec, -1, row - 1, cell));
+            }
+            Some(Key {
+                section: sec.to_string().into(),
+                section_ix: -1,
+                row_ix: -1,
+                cell: name.to_string().into(),
+                ..Key::default()
+            })
         }
         [sec, row, cell] => {
             let sec = match sec {
@@ -474,7 +583,11 @@ pub(crate) fn recompute_parse_ref(s: &str) -> Option<vsdx_sheet::Key> {
                 "Controls" => "Control",
                 _ => sec,
             };
-            Some(vsdx_sheet::named_row_cell(sec.to_string(), row.to_string(), cell.to_string()))
+            Some(vsdx_sheet::named_row_cell(
+                sec.to_string(),
+                row.to_string(),
+                cell.to_string(),
+            ))
         }
         _ => None,
     }
@@ -532,7 +645,10 @@ impl RecomputeEval {
                 stack.push((dep, 0));
                 continue;
             }
-            let Ok(v) = vsdx_formula::eval(&self.cells[idx].formula, Some(&|ref_: &str| self.cell_value(ref_))) else {
+            let Ok(v) = vsdx_formula::eval(
+                &self.cells[idx].formula,
+                Some(&|ref_: &str| self.cell_value(ref_)),
+            ) else {
                 return false;
             };
             self.values[idx] = v;
@@ -593,7 +709,12 @@ pub(crate) struct RecomputeWriter {
 
 /// newRecomputeWriter returns the writer for the shape at label in
 /// part, with its write handle.
-pub(crate) fn new_recompute_writer(w: &Rc<Workspace>, part: &str, label: &str, shape: Node) -> RecomputeWriter {
+pub(crate) fn new_recompute_writer(
+    w: &Rc<Workspace>,
+    part: &str,
+    label: &str,
+    shape: Node,
+) -> RecomputeWriter {
     RecomputeWriter {
         w: w.clone(),
         part: part.to_string(),
@@ -615,26 +736,36 @@ impl RecomputeWriter {
             let sec = self.section_for(&c.key)?;
             (container, typ) = (sec, "v:Section");
             if !c.key.row.is_empty() || c.key.row_ix >= 0 {
-                let row_type = c.master.as_ref().and_then(|m| m.node.parent()).and_then(|row| row.attr("T")).unwrap_or_default();
+                let row_type = c
+                    .master
+                    .as_ref()
+                    .and_then(|m| m.node.parent())
+                    .and_then(|row| row.attr("T"))
+                    .unwrap_or_default();
                 (container, typ) = (self.row_for(sec, &c.key, &row_type)?, "v:Row");
             }
         }
         let frag = recompute_cell_fragment(&c.key.cell, v, &c.u);
-        self.insert(container, typ, vsd::ELEM_CELL, &frag).map_err(|err| errorf!(wrap err; "vsdx edit: cell {}: {err}", c.ref_))?;
+        self.insert(container, typ, vsd::ELEM_CELL, &frag)
+            .map_err(|err| errorf!(wrap err; "vsdx edit: cell {}: {err}", c.ref_))?;
         Ok(())
     }
 
     /// sectionFor returns the shape's Section of the cell's key, creating
     /// it in child order when the shape stores none.
     pub(crate) fn section_for(&mut self, k: &vsdx_sheet::Key) -> Result<Node> {
-        let sk = RecomputeSection { name: k.section.clone().into_owned(), ix: k.section_ix };
+        let sk = RecomputeSection {
+            name: k.section.clone().into_owned(),
+            ix: k.section_ix,
+        };
         if let Some(&sec) = self.sections.get(&sk) {
             return Ok(sec);
         }
-        let stored = self
-            .shape
-            .elements_seq()
-            .find(|c| is_elem(*c, vsd::ELEM_SECTION) && c.attr("N").unwrap_or_default() == k.section && recompute_ix(*c) == k.section_ix);
+        let stored = self.shape.elements_seq().find(|c| {
+            is_elem(*c, vsd::ELEM_SECTION)
+                && c.attr("N").unwrap_or_default() == k.section
+                && recompute_ix(*c) == k.section_ix
+        });
         if let Some(c) = stored {
             self.sections.insert(sk, c);
             return Ok(c);
@@ -653,13 +784,21 @@ impl RecomputeWriter {
     /// rowFor returns the section's Row of the cell's key, creating it
     /// when the section stores none, with the master's row type typ.
     pub(crate) fn row_for(&mut self, sec: Node, k: &vsdx_sheet::Key, typ: &str) -> Result<Node> {
-        let rk = RecomputeRow { section: RecomputeSection { name: k.section.clone().into_owned(), ix: k.section_ix }, row: k.row.clone().into_owned(), row_ix: k.row_ix };
+        let rk = RecomputeRow {
+            section: RecomputeSection {
+                name: k.section.clone().into_owned(),
+                ix: k.section_ix,
+            },
+            row: k.row.clone().into_owned(),
+            row_ix: k.row_ix,
+        };
         if let Some(&row) = self.rows.get(&rk) {
             return Ok(row);
         }
-        let stored = sec
-            .elements_seq()
-            .find(|c| is_elem(*c, vsd::ELEM_ROW) && recompute_row_id(*c).is_some_and(|(name, ix)| name == k.row && ix == k.row_ix));
+        let stored = sec.elements_seq().find(|c| {
+            is_elem(*c, vsd::ELEM_ROW)
+                && recompute_row_id(*c).is_some_and(|(name, ix)| name == k.row && ix == k.row_ix)
+        });
         if let Some(c) = stored {
             self.rows.insert(rk, c);
             return Ok(c);
@@ -679,15 +818,34 @@ impl RecomputeWriter {
     /// insert parses frag under container and inserts the element at the
     /// end of its slot in container (chaining after the previous insert
     /// into the same container), returning the inserted element.
-    pub(crate) fn insert(&mut self, container: Node, typ: &str, local: &str, frag: &str) -> Result<Node> {
+    pub(crate) fn insert(
+        &mut self,
+        container: Node,
+        typ: &str,
+        local: &str,
+        frag: &str,
+    ) -> Result<Node> {
         let core = &self.w.core;
-        let nodes = core.parse(container, frag.as_bytes(), &BTreeMap::new()).map_err(|err| errorf!(wrap err; "vsdx edit: {local}: {err}"))?;
+        let nodes = core
+            .parse(container, frag.as_bytes(), &BTreeMap::new())
+            .map_err(|err| errorf!(wrap err; "vsdx edit: {local}: {err}"))?;
         let Some(n) = single_elem(&nodes, local) else {
-            return Err(errorf!("vsdx edit: {local} fragment is not a single {local} element"));
+            return Err(errorf!(
+                "vsdx edit: {local} fragment is not a single {local} element"
+            ));
         };
         let pos = match self.last.get(&container) {
             Some(&last) => ooxml_edit::after(last, None),
-            None => core.slot_end(container, typ, &vsdx_ns().name(local.to_string()), true, None, None).map_err(wrap_edit)?,
+            None => core
+                .slot_end(
+                    container,
+                    typ,
+                    &vsdx_ns().name(local.to_string()),
+                    true,
+                    None,
+                    None,
+                )
+                .map_err(wrap_edit)?,
         };
         core.insert(&self.part, pos, n, &[]).map_err(wrap_edit)?;
         self.last.insert(container, n);
@@ -698,7 +856,11 @@ impl RecomputeWriter {
 /// recomputeCellFragment returns the materialised Cell of name with
 /// value v, its unit u (when it has one) and F="Inh" as XML.
 pub(crate) fn recompute_cell_fragment(name: &str, v: &str, u: &str) -> String {
-    let mut b = format!("<Cell N='{}' V='{}'", escape_attr(name, b'\''), escape_attr(v, b'\''));
+    let mut b = format!(
+        "<Cell N='{}' V='{}'",
+        escape_attr(name, b'\''),
+        escape_attr(v, b'\'')
+    );
     if !u.is_empty() {
         b.push_str(&format!(" U='{}'", escape_attr(u, b'\'')));
     }

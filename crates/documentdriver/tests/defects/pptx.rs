@@ -21,13 +21,25 @@ fn read(what: &str, deck: &str) -> (String, Vec<(String, String)>) {
     let text = ok(what, &["pptx", "read", deck]);
     let v = json::parse(text.as_bytes()).unwrap();
     let list = v.get("slides").and_then(Value::as_array).unwrap();
-    let list: Vec<String> = list.iter().map(|s| format!("{}@{}", field(s, "slide"), s.get("index").and_then(Value::as_f64).unwrap())).collect();
+    let list: Vec<String> = list
+        .iter()
+        .map(|s| {
+            format!(
+                "{}@{}",
+                field(s, "slide"),
+                s.get("index").and_then(Value::as_f64).unwrap()
+            )
+        })
+        .collect();
     (list.join(","), notes(&text))
 }
 
 /// noted fails unless a note at says text.
 fn noted(what: &str, notes: &[(String, String)], at: &str, text: &str) {
-    assert!(notes.iter().any(|n| n.0 == at && n.1.contains(text)), "{what}: no note at {at} says {text:?}: {notes:?}");
+    assert!(
+        notes.iter().any(|n| n.0 == at && n.1.contains(text)),
+        "{what}: no note at {at} says {text:?}: {notes:?}"
+    );
 }
 
 /// A deck with a damaged slide member is read with its other slides, at
@@ -44,12 +56,26 @@ fn damaged_slide_member() {
         noted(&what, &notes, "slide2", &unreadable);
 
         let e = fails(&what, &["pptx", "read", &deck, "--slide", "slide2"]);
-        assert!(e.code == "unreadable_target" && e.path == "--slide" && e.detail.contains(SLIDE), "{what}: {e:?}");
+        assert!(
+            e.code == "unreadable_target" && e.path == "--slide" && e.detail.contains(SLIDE),
+            "{what}: {e:?}"
+        );
         let e = fails(&what, &["pptx", "apply", &deck, &plan(MOVE), "--dry-run"]);
-        assert!(e.code == "unreadable_target" && e.path == "ops[0].at" && (e.message + &e.detail).contains(SLIDE), "{what}");
+        assert!(
+            e.code == "unreadable_target"
+                && e.path == "ops[0].at"
+                && (e.message + &e.detail).contains(SLIDE),
+            "{what}"
+        );
         if how == Damage::Checksum {
-            let done = ok(&what, &["pptx", "apply", &deck, &plan(REORDER), "--dry-run"]);
-            assert!(done.contains(r#"{"index":4,"slide":"slide2","part":"/ppt/slides/slide2.xml"}"#), "{what}: {done}");
+            let done = ok(
+                &what,
+                &["pptx", "apply", &deck, &plan(REORDER), "--dry-run"],
+            );
+            assert!(
+                done.contains(r#"{"index":4,"slide":"slide2","part":"/ppt/slides/slide2.xml"}"#),
+                "{what}: {done}"
+            );
             let out = temp_file("out.pptx", b"");
             ok(&what, &["pptx", "apply", &deck, &plan(TITLE), "-o", &out]);
             noted(&what, &read(&what, &out).1, "slide2", &unreadable);
@@ -63,7 +89,12 @@ fn damaged_slide_member() {
 fn missing_slide_part() {
     let (list, notes) = read("missing", &changed(&slides(), &[(SLIDE, None)]));
     assert_eq!(list, "slide1@1,slide3@2,slide4@3");
-    noted("missing", &notes, "slide2", &format!("{SLIDE} is not in the package"));
+    noted(
+        "missing",
+        &notes,
+        "slide2",
+        &format!("{SLIDE} is not in the package"),
+    );
 }
 
 /// A slide whose notes cannot be copied is refused at the operation, not at
@@ -72,9 +103,24 @@ fn missing_slide_part() {
 fn duplicate_with_malformed_notes() {
     const NOTES: &str = "ppt/notesSlides/notesSlide1.xml";
     let deck = changed(&slides(), &[(NOTES, Some("<p:notes>\n<p:cSld"))]);
-    let e = fails("notes", &["pptx", "apply", &deck, &plan(r#"{"op":"slide.duplicate","at":"slide2"}"#), "--dry-run"]);
-    assert!(e.code == "unreadable_target" && e.path == "ops[0].at", "{e:?}");
-    assert!(format!("{} {}", e.message, e.detail).contains(&format!("{NOTES} is not well-formed XML")), "{e:?}");
+    let e = fails(
+        "notes",
+        &[
+            "pptx",
+            "apply",
+            &deck,
+            &plan(r#"{"op":"slide.duplicate","at":"slide2"}"#),
+            "--dry-run",
+        ],
+    );
+    assert!(
+        e.code == "unreadable_target" && e.path == "ops[0].at",
+        "{e:?}"
+    );
+    assert!(
+        format!("{} {}", e.message, e.detail).contains(&format!("{NOTES} is not well-formed XML")),
+        "{e:?}"
+    );
 }
 
 /// Reordering a slide that is not well formed needs none of its XML and
@@ -82,10 +128,20 @@ fn duplicate_with_malformed_notes() {
 #[test]
 fn malformed_slide() {
     let deck = changed(&slides(), &[(SLIDE, Some("<p:sld>\n<p:cSld"))]);
-    ok("reorder", &["pptx", "apply", &deck, &plan(REORDER), "--dry-run"]);
+    ok(
+        "reorder",
+        &["pptx", "apply", &deck, &plan(REORDER), "--dry-run"],
+    );
     let e = fails("move", &["pptx", "apply", &deck, &plan(MOVE), "--dry-run"]);
-    assert!(e.code == "unreadable_target" && e.path == "ops[0].at", "{e:?}");
-    assert!(e.detail.contains(&format!("{SLIDE} is not well-formed XML (line 2: ")), "{e:?}");
+    assert!(
+        e.code == "unreadable_target" && e.path == "ops[0].at",
+        "{e:?}"
+    );
+    assert!(
+        e.detail
+            .contains(&format!("{SLIDE} is not well-formed XML (line 2: ")),
+        "{e:?}"
+    );
 }
 
 /// Without a content types stream, only the operations that must register a
@@ -95,13 +151,24 @@ fn no_content_types() {
     let deck = changed(&slides(), &[("[Content_Types].xml", None)]);
     let (list, notes) = read("no types", &deck);
     assert_eq!(list.split(',').count(), 4, "{list}");
-    noted("no types", &notes, "[Content_Types].xml", "no content types stream");
+    noted(
+        "no types",
+        &notes,
+        "[Content_Types].xml",
+        "no content types stream",
+    );
     for op in [MOVE, REORDER] {
         ok(op, &["pptx", "apply", &deck, &plan(op), "--dry-run"]);
     }
-    for (op, path) in [(r#"{"op":"slide.duplicate","at":"slide3"}"#, "ops[0].at"), (TITLE, "ops[0]")] {
+    for (op, path) in [
+        (r#"{"op":"slide.duplicate","at":"slide3"}"#, "ops[0].at"),
+        (TITLE, "ops[0]"),
+    ] {
         let e = fails(op, &["pptx", "apply", &deck, &plan(op), "--dry-run"]);
-        assert!(e.code == "unreadable_target" && e.path == path && e.detail.contains("content types"), "{op}: {e:?}");
+        assert!(
+            e.code == "unreadable_target" && e.path == path && e.detail.contains("content types"),
+            "{op}: {e:?}"
+        );
     }
 }
 
@@ -113,12 +180,26 @@ fn no_content_types() {
 fn notes_of_a_malformed_slide() {
     const CUT: Option<&str> = Some("<p:sld>\n<p:cSld");
     let apply = |slide: &str, deck: &str, out: &str| {
-        let op = plan(&format!(r#"{{"op":"slide.set_speaker_notes","at":"{slide}","html":"<p>Said aloud</p>"}}"#));
+        let op = plan(&format!(
+            r#"{{"op":"slide.set_speaker_notes","at":"{slide}","html":"<p>Said aloud</p>"}}"#
+        ));
         ["pptx", "apply", deck, &op, "-o", out, "--changed", "full"].map(String::from)
     };
-    let made = ["/[Content_Types].xml", "/ppt/notesSlides/_rels/notesSlide4.xml.rels", "/ppt/notesSlides/notesSlide4.xml", "/ppt/slides/_rels/slide1.xml.rels"];
-    for (n, wrote, notes) in [(2, &["/ppt/notesSlides/notesSlide1.xml"][..], 0), (1, &made[..], 2)] {
-        let (slide, part, out) = (format!("slide{n}"), format!("ppt/slides/slide{n}.xml"), temp_file("out.pptx", b""));
+    let made = [
+        "/[Content_Types].xml",
+        "/ppt/notesSlides/_rels/notesSlide4.xml.rels",
+        "/ppt/notesSlides/notesSlide4.xml",
+        "/ppt/slides/_rels/slide1.xml.rels",
+    ];
+    for (n, wrote, notes) in [
+        (2, &["/ppt/notesSlides/notesSlide1.xml"][..], 0),
+        (1, &made[..], 2),
+    ] {
+        let (slide, part, out) = (
+            format!("slide{n}"),
+            format!("ppt/slides/slide{n}.xml"),
+            temp_file("out.pptx", b""),
+        );
         let args = apply(&slide, &changed(&notes_deck(), &[(&part, CUT)]), &out);
         let done = ok(&slide, &args.each_ref().map(|a| a.as_str()));
         let members = json::raw_object(&json::compact(done.as_bytes()).unwrap()).unwrap();
@@ -128,21 +209,44 @@ fn notes_of_a_malformed_slide() {
         let text = String::from_utf8(parts(&out).remove(&wrote[notes][1..]).unwrap()).unwrap();
         assert!(text.contains("Said aloud"), "{slide}: {text}");
     }
-    let deck = changed(&notes_deck(), &[(SLIDE, CUT), ("ppt/slides/_rels/slide2.xml.rels", Some("<Relationships>\n<Rel"))]);
+    let deck = changed(
+        &notes_deck(),
+        &[
+            (SLIDE, CUT),
+            (
+                "ppt/slides/_rels/slide2.xml.rels",
+                Some("<Relationships>\n<Rel"),
+            ),
+        ],
+    );
     let args = apply("slide2", &deck, "never.pptx");
     let e = fails("no relationships", &args.each_ref().map(|a| a.as_str()));
-    assert!(e.code == "unreadable_target" && e.path == "ops[0].at" && e.detail.contains("slide2.xml.rels"), "{e:?}");
+    assert!(
+        e.code == "unreadable_target"
+            && e.path == "ops[0].at"
+            && e.detail.contains("slide2.xml.rels"),
+        "{e:?}"
+    );
 }
 
 /// A deck whose master or layout is not well formed is read with notes that
 /// name the part and the line.
 #[test]
 fn unreadable_master_and_layout() {
-    for part in ["ppt/slideMasters/slideMaster1.xml", "ppt/slideLayouts/slideLayout1.xml"] {
+    for part in [
+        "ppt/slideMasters/slideMaster1.xml",
+        "ppt/slideLayouts/slideLayout1.xml",
+    ] {
         let deck = minimal_with(&[(part, b"<a>\n&bad;</a>")]);
-        for args in [&["pptx", "read", &deck][..], &["pptx", "read", &deck, "--slide", "slide1"]] {
+        for args in [
+            &["pptx", "read", &deck][..],
+            &["pptx", "read", &deck, "--slide", "slide1"],
+        ] {
             let text = ok(part, args);
-            assert!(text.contains(&format!("{part} is not well-formed XML (line 2: ")), "{args:?}: {text}");
+            assert!(
+                text.contains(&format!("{part} is not well-formed XML (line 2: ")),
+                "{args:?}: {text}"
+            );
         }
     }
 }

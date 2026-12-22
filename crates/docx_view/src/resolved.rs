@@ -66,8 +66,17 @@ impl Styles {
 
     /// cascade_of is paragraphCascade for a paragraph of style id, or of the
     /// default paragraph style when it names none (has false).
-    fn cascade_of(&self, id: &str, has: bool, ppr: Option<Node>) -> (BTreeMap<String, String>, IndentState) {
-        let (id, has) = if has { (id, true) } else { (&*self.def, self.has_def) };
+    fn cascade_of(
+        &self,
+        id: &str,
+        has: bool,
+        ppr: Option<Node>,
+    ) -> (BTreeMap<String, String>, IndentState) {
+        let (id, has) = if has {
+            (id, true)
+        } else {
+            (&*self.def, self.has_def)
+        };
         let mut m = BTreeMap::new();
         let st = self.paragraph_cascade(id, has, ppr, &mut m);
         (m, st)
@@ -86,7 +95,12 @@ impl Styles {
     /// of style id (has as for InheritedParagraph) whose own properties are
     /// ppr (a w:pPr, nil for none): InheritedParagraph's, then ppr's, the
     /// indents resolved attribute by attribute. The map is the caller's.
-    pub fn resolved_paragraph(&self, id: &str, has: bool, ppr: impl Into<Option<Node>>) -> BTreeMap<String, String> {
+    pub fn resolved_paragraph(
+        &self,
+        id: &str,
+        has: bool,
+        ppr: impl Into<Option<Node>>,
+    ) -> BTreeMap<String, String> {
         self.cascade_of(id, has, ppr.into()).0
     }
 
@@ -94,7 +108,12 @@ impl Styles {
     /// paragraph of style id (has as for InheritedParagraph) whose own
     /// properties are ppr (nil for none): the character-unit indents in
     /// effect, "" for none (indentState.charsAttr).
-    pub fn resolved_indent_chars(&self, id: &str, has: bool, ppr: impl Into<Option<Node>>) -> String {
+    pub fn resolved_indent_chars(
+        &self,
+        id: &str,
+        has: bool,
+        ppr: impl Into<Option<Node>>,
+    ) -> String {
         self.cascade_of(id, has, ppr.into()).1.chars_attr()
     }
 
@@ -106,6 +125,11 @@ impl Styles {
     /// the paragraph's own w:ind sets it to zero.
     pub fn inherited_indent_chars(&self, id: &str, has: bool) -> Vec<String> {
         let st = self.cascade_of(id, has, None).1;
-        INDENT_CHARS_NAMES.iter().zip(st.chars).filter(|(_, v)| *v != 0).map(|(names, _)| names[0].to_string()).collect()
+        INDENT_CHARS_NAMES
+            .iter()
+            .zip(st.chars)
+            .filter(|(_, v)| *v != 0)
+            .map(|(names, _)| names[0].to_string())
+            .collect()
     }
 }

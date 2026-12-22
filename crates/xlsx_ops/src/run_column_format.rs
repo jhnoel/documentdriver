@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// ColumnFormat is column.format.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct ColumnFormat {
     #[tag(json = "at", doc = "The columns: Budget!C:E.")]
     pub at: ColsAddress,
@@ -25,7 +24,10 @@ pub(crate) fn op_column_format() -> OpDef {
         "column.format",
         "Sets the width of columns (Excel character widths, as read shows them) or hides or shows them.",
     );
-    OpDef { rules: column_format_rules(), ..op }
+    OpDef {
+        rules: column_format_rules(),
+        ..op
+    }
 }
 
 impl ColumnFormat {
@@ -39,7 +41,15 @@ impl ColumnFormat {
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let s = env.sheet(&self.at.sheet, "at")?;
         let orig = s.element("cols")?.unwrap_or_default();
-        let cols = set_columns(&orig, &s.prefix(), self.at.from, self.at.to, self.width, self.hidden, None)?;
+        let cols = set_columns(
+            &orig,
+            &s.prefix(),
+            self.at.from,
+            self.at.to,
+            self.width,
+            self.hidden,
+            None,
+        )?;
         if cols == orig {
             return Ok(()); // unchanged: the columns already have the values
         }

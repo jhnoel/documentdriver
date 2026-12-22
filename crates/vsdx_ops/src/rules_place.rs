@@ -19,17 +19,35 @@ pub(crate) fn placeable(v: &[f64]) -> bool {
 /// object.move and object.duplicate (dx, dy) is within maxPlace.
 pub(crate) fn check_place_range(s: &dyn Spec) -> Option<(String, String)> {
     let fields: Vec<(&str, &[f64])> = if let Some(v) = spec_as::<ObjectAddSpec>(s) {
-        vec![("box", v.box_.as_deref().unwrap_or_default()), ("pin", v.pin.as_deref().unwrap_or_default()), ("from", v.from.as_deref().unwrap_or_default()), ("to", v.to.as_deref().unwrap_or_default())]
+        vec![
+            ("box", v.box_.as_deref().unwrap_or_default()),
+            ("pin", v.pin.as_deref().unwrap_or_default()),
+            ("from", v.from.as_deref().unwrap_or_default()),
+            ("to", v.to.as_deref().unwrap_or_default()),
+        ]
     } else if let Some(v) = spec_as::<ObjectSetSpec>(s) {
-        vec![("box", v.box_.as_deref().unwrap_or_default()), ("from", v.from.as_deref().unwrap_or_default()), ("to", v.to.as_deref().unwrap_or_default())]
+        vec![
+            ("box", v.box_.as_deref().unwrap_or_default()),
+            ("from", v.from.as_deref().unwrap_or_default()),
+            ("to", v.to.as_deref().unwrap_or_default()),
+        ]
     } else if let Some(v) = spec_as::<ObjectMoveSpec>(s) {
-        vec![("dx", std::slice::from_ref(&v.dx)), ("dy", std::slice::from_ref(&v.dy))]
+        vec![
+            ("dx", std::slice::from_ref(&v.dx)),
+            ("dy", std::slice::from_ref(&v.dy)),
+        ]
     } else {
         let v = spec_as::<ObjectDuplicateSpec>(s)?;
-        vec![("dx", std::slice::from_ref(&v.dx)), ("dy", std::slice::from_ref(&v.dy))]
+        vec![
+            ("dx", std::slice::from_ref(&v.dx)),
+            ("dy", std::slice::from_ref(&v.dy)),
+        ]
     };
     let (name, _) = fields.into_iter().find(|f| !placeable(f.1))?;
-    broken(&format!("{name} is beyond the range a drawing can hold (at most 1e300 in magnitude)"), name)
+    broken(
+        &format!("{name} is beyond the range a drawing can hold (at most 1e300 in magnitude)"),
+        name,
+    )
 }
 
 /// moveField is the plan field a moved cell answers to: dy for a y

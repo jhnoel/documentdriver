@@ -75,15 +75,24 @@ pub fn hatch(area: &[Poly], angle: f64, spacing: f64) -> (Path, bool) {
         }
         sort::sort_func(&mut xs, |a, b| a.0 < b.0);
         let (mut wind, mut t0) = (0, 0.0);
-        let base = Pt { x: n.x * off, y: n.y * off };
+        let base = Pt {
+            x: n.x * off,
+            y: n.y * off,
+        };
         for &(t, w) in &xs {
             let before = wind;
             wind += w;
             if before == 0 && wind != 0 {
                 t0 = t;
             } else if before != 0 && wind == 0 && t - t0 > 1e-9 {
-                p = p.move_to(Pt { x: base.x + d.x * t0, y: base.y + d.y * t0 });
-                p = p.line_to(Pt { x: base.x + d.x * t, y: base.y + d.y * t });
+                p = p.move_to(Pt {
+                    x: base.x + d.x * t0,
+                    y: base.y + d.y * t0,
+                });
+                p = p.line_to(Pt {
+                    x: base.x + d.x * t,
+                    y: base.y + d.y * t,
+                });
             }
         }
     }
@@ -119,7 +128,12 @@ pub fn dots(area: &[Poly], spacing: f64, size: f64) -> (Path, bool) {
     if !(spacing > 0.0) || !(size > 0.0) {
         return (p, false);
     }
-    let (mut x0, mut y0, mut x1, mut y1) = (f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY);
+    let (mut x0, mut y0, mut x1, mut y1) = (
+        f64::INFINITY,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NEG_INFINITY,
+    );
     for pt in area.iter().flat_map(|pl| &pl.pts) {
         (x0, y0) = (min(x0, pt.x), min(y0, pt.y));
         (x1, y1) = (max(x1, pt.x), max(y1, pt.y));
@@ -135,10 +149,17 @@ pub fn dots(area: &[Poly], spacing: f64, size: f64) -> (Path, bool) {
     let mut j = (y0 / spacing).floor();
     while j * spacing <= y1 {
         let row = count;
-        let shift = if to_int(j) % 2 != 0 { spacing / 2.0 } else { 0.0 };
+        let shift = if to_int(j) % 2 != 0 {
+            spacing / 2.0
+        } else {
+            0.0
+        };
         let mut i = (x0 / spacing).floor() - 1.0;
         while i * spacing + shift <= x1 {
-            let c = Pt { x: i * spacing + shift, y: j * spacing };
+            let c = Pt {
+                x: i * spacing + shift,
+                y: j * spacing,
+            };
             if !(c.x < x0) && inside(area, c) {
                 if count == MAX_HATCH_MARKS {
                     return (p, true);
@@ -146,10 +167,22 @@ pub fn dots(area: &[Poly], spacing: f64, size: f64) -> (Path, bool) {
                 count += 1;
                 p.0.extend(
                     polygon(&[
-                        Pt { x: c.x - h, y: c.y - h },
-                        Pt { x: c.x + h, y: c.y - h },
-                        Pt { x: c.x + h, y: c.y + h },
-                        Pt { x: c.x - h, y: c.y + h },
+                        Pt {
+                            x: c.x - h,
+                            y: c.y - h,
+                        },
+                        Pt {
+                            x: c.x + h,
+                            y: c.y - h,
+                        },
+                        Pt {
+                            x: c.x + h,
+                            y: c.y + h,
+                        },
+                        Pt {
+                            x: c.x - h,
+                            y: c.y + h,
+                        },
                     ])
                     .0,
                 );

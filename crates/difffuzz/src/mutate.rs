@@ -20,7 +20,11 @@ impl Rng {
     }
     /// A number below `n` (0 when `n` is 0).
     pub fn below(&mut self, n: usize) -> usize {
-        if n == 0 { 0 } else { (self.next() % n as u64) as usize }
+        if n == 0 {
+            0
+        } else {
+            (self.next() % n as u64) as usize
+        }
     }
     /// One of `v`, which is not empty.
     pub fn pick<'a, T>(&mut self, v: &'a [T]) -> &'a T {
@@ -44,9 +48,21 @@ pub fn mutate(r: &mut Rng, mut b: Vec<u8>, seeds: &[Vec<u8>], dict: &[&[u8]]) ->
         };
         match r.below(10) {
             0 if at < b.len() => b[at] ^= 1 << r.below(8),
-            1 if at < b.len() => b[at] = *r.pick(&[0, 1, 0x7f, 0x80, 0xff, b'<', b'>', b'&', b'"', b'\'', b'\r', b'\n', b' ']),
+            1 if at < b.len() => {
+                b[at] = *r.pick(&[
+                    0, 1, 0x7f, 0x80, 0xff, b'<', b'>', b'&', b'"', b'\'', b'\r', b'\n', b' ',
+                ])
+            }
             2 if at + 4 <= b.len() => {
-                let v: u32 = *r.pick(&[0, 1, 0xffff, 0x7fff_ffff, 0x8000_0000, 0xffff_ffff, 0x0001_0000]);
+                let v: u32 = *r.pick(&[
+                    0,
+                    1,
+                    0xffff,
+                    0x7fff_ffff,
+                    0x8000_0000,
+                    0xffff_ffff,
+                    0x0001_0000,
+                ]);
                 let n = *r.pick(&[2, 4]);
                 b[at..at + n].copy_from_slice(&v.to_le_bytes()[..n]);
             }
@@ -67,7 +83,11 @@ pub fn mutate(r: &mut Rng, mut b: Vec<u8>, seeds: &[Vec<u8>], dict: &[&[u8]]) ->
             6 if r.below(4) == 0 => b.truncate(at),
             _ if !dict.is_empty() => {
                 let token = *r.pick(dict);
-                let to = if r.below(2) == 0 { at } else { (at + token.len()).min(b.len()) };
+                let to = if r.below(2) == 0 {
+                    at
+                } else {
+                    (at + token.len()).min(b.len())
+                };
                 b.splice(at..to, token.iter().copied());
             }
             _ => b.insert(at, r.next() as u8),
@@ -193,40 +213,233 @@ pub const CELL: &[&[u8]] = &[
 
 /// Tokens of XML.
 pub const XML: &[&[u8]] = &[
-    b"<a>", b"</a>", b"<a/>", b"<a b='1'/>", b" xmlns=\"u\"", b" xmlns:p=\"u\"", b" xmlns:p=\"\"", b"p:", b"xml:space=\"preserve\"", b"<!--", b"-->",
-    b"<![CDATA[", b"]]>", b"<?p q?>", b"<?xml version=\"1.0\"?>", b"<!DOCTYPE a [<!ENTITY x \"y\">]>", b"&amp;", b"&lt;", b"&x;", b"&#0;", b"&#x41;",
-    b"&#1114112;", b"&#xD800;", b"&#xFFFE;", b"&", b"\xc3\xa9", b"\xef\xbf\xbf", b"\xed\xa0\x80", b"\xf0\x9f\x98\x80", b"\xef\xbb\xbf", b"\xff\xfe", b"=", b"\r\n", b"\x0b",
+    b"<a>",
+    b"</a>",
+    b"<a/>",
+    b"<a b='1'/>",
+    b" xmlns=\"u\"",
+    b" xmlns:p=\"u\"",
+    b" xmlns:p=\"\"",
+    b"p:",
+    b"xml:space=\"preserve\"",
+    b"<!--",
+    b"-->",
+    b"<![CDATA[",
+    b"]]>",
+    b"<?p q?>",
+    b"<?xml version=\"1.0\"?>",
+    b"<!DOCTYPE a [<!ENTITY x \"y\">]>",
+    b"&amp;",
+    b"&lt;",
+    b"&x;",
+    b"&#0;",
+    b"&#x41;",
+    b"&#1114112;",
+    b"&#xD800;",
+    b"&#xFFFE;",
+    b"&",
+    b"\xc3\xa9",
+    b"\xef\xbf\xbf",
+    b"\xed\xa0\x80",
+    b"\xf0\x9f\x98\x80",
+    b"\xef\xbb\xbf",
+    b"\xff\xfe",
+    b"=",
+    b"\r\n",
+    b"\x0b",
 ];
 
 /// Tokens of HTML.
 pub const HTML: &[&[u8]] = &[
-    b"<p>", b"</p>", b"<table>", b"</table>", b"<tr>", b"<td colspan=2>", b"</td>", b"<tbody>", b"<li>", b"<ul>", b"</ul>", b"<br/>", b"</br>", b"<b>", b"</b>",
-    b"<i>", b"</i>", b"<a href=x>", b"</a>", b"<script>", b"</script>", b"<style>", b"<title>", b"<textarea>", b"<math><mi>x</mi></math>", b"<svg>", b"<img src=a>",
-    b"<h1>", b"</h2>", b"<select>", b"<option>", b"<head>", b"<body>", b"</body>", b"</html>", b"<!doctype html>", b"<!--", b"--!>", b"&notit;", b"&amp", b"&#x80;",
-    b"&nbsp;", b"&#xD800;", b"&copy=", b" a=1 A=2", b"\0", b"\r\n", b"\x0c", b"\xc3\xa9", b"\xf0\x9f\x98\x80", b"</", b"<?x>", b"<![CDATA[x]]>", b"<x-y>", b"<aside>", b"/>",
+    b"<p>",
+    b"</p>",
+    b"<table>",
+    b"</table>",
+    b"<tr>",
+    b"<td colspan=2>",
+    b"</td>",
+    b"<tbody>",
+    b"<li>",
+    b"<ul>",
+    b"</ul>",
+    b"<br/>",
+    b"</br>",
+    b"<b>",
+    b"</b>",
+    b"<i>",
+    b"</i>",
+    b"<a href=x>",
+    b"</a>",
+    b"<script>",
+    b"</script>",
+    b"<style>",
+    b"<title>",
+    b"<textarea>",
+    b"<math><mi>x</mi></math>",
+    b"<svg>",
+    b"<img src=a>",
+    b"<h1>",
+    b"</h2>",
+    b"<select>",
+    b"<option>",
+    b"<head>",
+    b"<body>",
+    b"</body>",
+    b"</html>",
+    b"<!doctype html>",
+    b"<!--",
+    b"--!>",
+    b"&notit;",
+    b"&amp",
+    b"&#x80;",
+    b"&nbsp;",
+    b"&#xD800;",
+    b"&copy=",
+    b" a=1 A=2",
+    b"\0",
+    b"\r\n",
+    b"\x0c",
+    b"\xc3\xa9",
+    b"\xf0\x9f\x98\x80",
+    b"</",
+    b"<?x>",
+    b"<![CDATA[x]]>",
+    b"<x-y>",
+    b"<aside>",
+    b"/>",
 ];
 
 /// Tokens of zip files.
-pub const ZIP: &[&[u8]] = &[b"PK\x01\x02", b"PK\x03\x04", b"PK\x05\x06", b"PK\x06\x06", b"PK\x06\x07", b"PK\x07\x08", b"\x01\x00\x10\x00", b"../", b"[Content_Types].xml", b".rels", b"/", b"\\"];
+pub const ZIP: &[&[u8]] = &[
+    b"PK\x01\x02",
+    b"PK\x03\x04",
+    b"PK\x05\x06",
+    b"PK\x06\x06",
+    b"PK\x06\x07",
+    b"PK\x07\x08",
+    b"\x01\x00\x10\x00",
+    b"../",
+    b"[Content_Types].xml",
+    b".rels",
+    b"/",
+    b"\\",
+];
 
 /// Tokens of plans.
 pub const JSON: &[&[u8]] = &[
-    b"{", b"}", b"[", b"]", b",", b":", b"\"", b"null", b"true", b"-1", b"1e400", b"0.5", b"9223372036854775808", b"\\u0000", b"\\ud800", b"\\ud83d\\ude00", b"\"op\":", b"\"at\":",
-    b"\xc3\xa9", b"\xff", b"//", b"\xef\xbb\xbf",
+    b"{",
+    b"}",
+    b"[",
+    b"]",
+    b",",
+    b":",
+    b"\"",
+    b"null",
+    b"true",
+    b"-1",
+    b"1e400",
+    b"0.5",
+    b"9223372036854775808",
+    b"\\u0000",
+    b"\\ud800",
+    b"\\ud83d\\ude00",
+    b"\"op\":",
+    b"\"at\":",
+    b"\xc3\xa9",
+    b"\xff",
+    b"//",
+    b"\xef\xbb\xbf",
 ];
 
 /// Values at and past the edges of the types a document's numbers become.
 const NUMBERS: &[&str] = &[
-    "", "0", "-1", "1", "2", "-0", "+1", "01", " 1 ", "0.5", "1e3", "1e308", "-1e308", "1e400", "NaN", "Inf", "127", "128", "255", "256", "32767", "32768", "65535", "65536", "1048576", "1048577",
-    "16384", "16385", "2147483647", "2147483648", "-2147483648", "-2147483649", "4294967295", "4294967296", "9223372036854775807", "9223372036854775808", "-9223372036854775808",
-    "18446744073709551615", "99999999999999999999999", "100%", "12pt", "0x10", "FFFFFFFF", "\u{661}",
+    "",
+    "0",
+    "-1",
+    "1",
+    "2",
+    "-0",
+    "+1",
+    "01",
+    " 1 ",
+    "0.5",
+    "1e3",
+    "1e308",
+    "-1e308",
+    "1e400",
+    "NaN",
+    "Inf",
+    "127",
+    "128",
+    "255",
+    "256",
+    "32767",
+    "32768",
+    "65535",
+    "65536",
+    "1048576",
+    "1048577",
+    "16384",
+    "16385",
+    "2147483647",
+    "2147483648",
+    "-2147483648",
+    "-2147483649",
+    "4294967295",
+    "4294967296",
+    "9223372036854775807",
+    "9223372036854775808",
+    "-9223372036854775808",
+    "18446744073709551615",
+    "99999999999999999999999",
+    "100%",
+    "12pt",
+    "0x10",
+    "FFFFFFFF",
+    "\u{661}",
 ];
 
 /// Text whose characters take several bytes, change length with their case
 /// or combine with their neighbours.
 const TEXTS: &[&str] = &[
-    "\u{e9}", "\u{130}", "\u{1e9e}\u{df}", "\u{1f600}", "\u{1f468}\u{200d}\u{1f469}", "a\u{301}", "\u{fb01}", "\u{a0}", "\u{2028}", "\u{fffd}", "\u{feff}", "\u{5d0}\u{5d1}", "\u{4e2d}\u{6587}", "_x000D_", "_x", "&amp;",
-    "&#x10FFFF;", "&#13;", "  ", "\t", "$", "{", "}", "\\", "'", "%", "#", "!", ":", "/", "..", "A1", "XFD1048576", "Sheet1!A1:B2", "#REF!", "rId1", "rId999", "x\u{308}\u{308}",
+    "\u{e9}",
+    "\u{130}",
+    "\u{1e9e}\u{df}",
+    "\u{1f600}",
+    "\u{1f468}\u{200d}\u{1f469}",
+    "a\u{301}",
+    "\u{fb01}",
+    "\u{a0}",
+    "\u{2028}",
+    "\u{fffd}",
+    "\u{feff}",
+    "\u{5d0}\u{5d1}",
+    "\u{4e2d}\u{6587}",
+    "_x000D_",
+    "_x",
+    "&amp;",
+    "&#x10FFFF;",
+    "&#13;",
+    "  ",
+    "\t",
+    "$",
+    "{",
+    "}",
+    "\\",
+    "'",
+    "%",
+    "#",
+    "!",
+    ":",
+    "/",
+    "..",
+    "A1",
+    "XFD1048576",
+    "Sheet1!A1:B2",
+    "#REF!",
+    "rId1",
+    "rId999",
+    "x\u{308}\u{308}",
 ];
 
 /// The spans of `b` between a pair of double quotes that follow `before`.
@@ -234,7 +447,13 @@ fn quoted(b: &[u8], before: u8) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(i) = b[at..].iter().position(|&c| c == b'"').map(|i| at + i) {
-        let Some(e) = b[i + 1..].iter().position(|&c| c == b'"').map(|e| i + 1 + e) else { break };
+        let Some(e) = b[i + 1..]
+            .iter()
+            .position(|&c| c == b'"')
+            .map(|e| i + 1 + e)
+        else {
+            break;
+        };
         // Not a namespace or a relationship type: those end most cases early.
         if i > 0 && b[i - 1] == before && !b[i + 1..e].starts_with(b"http") {
             out.push((i + 1, e));
@@ -249,7 +468,9 @@ fn tags(b: &[u8]) -> Vec<(usize, usize)> {
     let mut out = Vec::new();
     let mut at = 0;
     while let Some(i) = b[at..].iter().position(|&c| c == b'<').map(|i| at + i) {
-        let Some(e) = b[i..].iter().position(|&c| c == b'>').map(|e| i + e + 1) else { break };
+        let Some(e) = b[i..].iter().position(|&c| c == b'>').map(|e| i + e + 1) else {
+            break;
+        };
         if b.get(i + 1) != Some(&b'?') {
             out.push((i, e));
         }
@@ -278,9 +499,19 @@ fn element_end(b: &[u8], tags: &[(usize, usize)], i: usize) -> usize {
 /// A number or a text to put in place of a value.
 fn value(r: &mut Rng) -> &'static [u8] {
     if r.below(32) == 0 {
-        return r.pick(&[b"\xff" as &[u8], b"\xc3", b"\x01", b"\xed\xa0\x80", b"\xef\xbf\xbf"]);
+        return r.pick(&[
+            b"\xff" as &[u8],
+            b"\xc3",
+            b"\x01",
+            b"\xed\xa0\x80",
+            b"\xef\xbf\xbf",
+        ]);
     }
-    if r.below(3) == 0 { r.pick(TEXTS).as_bytes() } else { r.pick(NUMBERS).as_bytes() }
+    if r.below(3) == 0 {
+        r.pick(TEXTS).as_bytes()
+    } else {
+        r.pick(NUMBERS).as_bytes()
+    }
 }
 
 /// Changes markup in one place so that it mostly stays well formed: an
@@ -324,7 +555,10 @@ pub fn markup(r: &mut Rng, mut b: Vec<u8>) -> Vec<u8> {
             let inside: Vec<_> = quoted(&b[s..e], b'=');
             if !inside.is_empty() {
                 let (from, to) = *r.pick(&inside);
-                let name = b[s..s + from].iter().rposition(|&c| matches!(c, b' ' | b'\n' | b'\t')).unwrap_or(from);
+                let name = b[s..s + from]
+                    .iter()
+                    .rposition(|&c| matches!(c, b' ' | b'\n' | b'\t'))
+                    .unwrap_or(from);
                 b.drain(s + name..s + to + 1);
             }
         }
@@ -354,11 +588,32 @@ pub fn json_value(r: &mut Rng, mut b: Vec<u8>) -> Vec<u8> {
     let mut spots = quoted(&b, b' ');
     spots.extend(quoted(&b, b':'));
     spots.extend(quoted(&b, b'['));
-    let digits: Vec<usize> = (1..b.len()).filter(|&i| b[i].is_ascii_digit() && !b[i - 1].is_ascii_digit()).collect();
+    let digits: Vec<usize> = (1..b.len())
+        .filter(|&i| b[i].is_ascii_digit() && !b[i - 1].is_ascii_digit())
+        .collect();
     if !digits.is_empty() && r.below(2) == 0 {
         let s = *r.pick(&digits);
-        let e = b[s..].iter().position(|c| !c.is_ascii_digit()).map_or(b.len(), |n| s + n);
-        let v = *r.pick(&["0", "1", "-1", "2", "7", "40", "1000", "0.5", "1e30", "2147483648", "4294967296", "9223372036854775807", "9223372036854775808", "\"x\"", "null"]);
+        let e = b[s..]
+            .iter()
+            .position(|c| !c.is_ascii_digit())
+            .map_or(b.len(), |n| s + n);
+        let v = *r.pick(&[
+            "0",
+            "1",
+            "-1",
+            "2",
+            "7",
+            "40",
+            "1000",
+            "0.5",
+            "1e30",
+            "2147483648",
+            "4294967296",
+            "9223372036854775807",
+            "9223372036854775808",
+            "\"x\"",
+            "null",
+        ]);
         b.splice(s..e, v.bytes());
     } else if !spots.is_empty() {
         let (s, e) = *r.pick(&spots);

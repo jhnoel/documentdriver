@@ -29,7 +29,10 @@ impl CopySources {
     /// slide the plan made whole need no entry: the input has no hazards
     /// there to match.
     pub(crate) fn created(&self) -> BTreeMap<String, bool> {
-        self.objects.keys().map(|addr| (addr.clone(), true)).collect()
+        self.objects
+            .keys()
+            .map(|addr| (addr.clone(), true))
+            .collect()
     }
 }
 
@@ -37,7 +40,11 @@ impl CopySources {
 /// copies on each of slides (the slides that are still in the deck) and
 /// the slides slide.duplicate made, each resolved to its source in the
 /// input deck in.
-pub(crate) fn copies_of(in_: &DeckFile, tx: &pptx_ops::Tx, slides: &[String]) -> Result<CopySources> {
+pub(crate) fn copies_of(
+    in_: &DeckFile,
+    tx: &pptx_ops::Tx,
+    slides: &[String],
+) -> Result<CopySources> {
     let mut c = CopySources::default();
     for s in slides {
         c.objects.extend(tx.object_copies(s)?);
@@ -65,17 +72,25 @@ pub(crate) fn input_slide_ids(d: &Deck, rels: &opc::Rels) -> BTreeMap<String, St
     let mut out = BTreeMap::new();
     let mut dup = BTreeSet::new();
     let root = d.pres.root();
-    let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") else { return out };
+    let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") else {
+        return out;
+    };
     for e in lst.elements_seq() {
-        let Some(id) = e.attr("id").filter(|_| is(e, PML, "sldId")) else { continue };
+        let Some(id) = e.attr("id").filter(|_| is(e, PML, "sldId")) else {
+            continue;
+        };
         let id = id.into_owned();
         if out.contains_key(&id) || dup.contains(&id) {
             out.remove(&id);
             dup.insert(id);
             continue;
         }
-        let Some(rid) = pptx_derive::attr_ns(e, REL, "id") else { continue };
-        let Some(r) = rels.get(&rid).filter(|r| !r.external()) else { continue };
+        let Some(rid) = pptx_derive::attr_ns(e, REL, "id") else {
+            continue;
+        };
+        let Some(r) = rels.get(&rid).filter(|r| !r.external()) else {
+            continue;
+        };
         if let Ok(part) = rels.target_part(&r) {
             out.insert(id, part);
         }
@@ -139,7 +154,10 @@ pub(crate) fn name_sources(in_: &DeckFile, c: &CopySources, hz: &mut [Hazard]) -
                 had.insert(key.clone(), slide_hazards(d, slide)?);
             }
         }
-        if had.get(&key).is_some_and(|set| set.contains(&format!("{} {src}", h.kind))) {
+        if had
+            .get(&key)
+            .is_some_and(|set| set.contains(&format!("{} {src}", h.kind)))
+        {
             h.detail += &format!("; copied from {src}, which has it in the input");
         }
     }
@@ -156,7 +174,11 @@ pub(crate) fn slide_hazards(d: &Deck, slide: &str) -> Result<BTreeSet<String>> {
     let s = d.read_slide(&part)?;
     let objects = s.objects.borrow().clone();
     let insets = objects.iter().filter_map(|o| inset_hazards(&s.name, o));
-    Ok(hazards(&s).into_iter().chain(insets).map(|x| format!("{} {}", x.kind, x.id)).collect())
+    Ok(hazards(&s)
+        .into_iter()
+        .chain(insets)
+        .map(|x| format!("{} {}", x.kind, x.id))
+        .collect())
 }
 
 #[cfg(test)]
@@ -165,9 +187,17 @@ mod tests {
 
     #[test]
     fn sources_follow_copies_of_copies() {
-        let map = |kv: &[(&str, &str)]| kv.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+        let map = |kv: &[(&str, &str)]| {
+            kv.iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
         let c = CopySources {
-            objects: map(&[("slide1/s9", "slide1/s4"), ("slide5/s12", "slide5/s9"), ("slide1/s10", "")]),
+            objects: map(&[
+                ("slide1/s9", "slide1/s4"),
+                ("slide5/s12", "slide5/s9"),
+                ("slide1/s10", ""),
+            ]),
             slides: map(&[("slide5", "slide1")]),
         };
         assert_eq!(c.source("slide5/s12").as_deref(), Some("slide1/s4"));

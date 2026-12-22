@@ -17,6 +17,7 @@ mod notes;
 mod ns;
 mod paint;
 mod picture;
+#[rustfmt::skip] // a generated table, one entry a line
 mod presets_table;
 mod prstcolors_table;
 mod table;

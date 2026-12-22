@@ -23,18 +23,39 @@ impl Visitor for Log {
             n.attr_names_seq().collect::<Vec<_>>(),
             n.has_attrs(),
             decls,
-            (self.st.space(n), n.attr("a"), self.st.attr_ns(n, "u1", "b"), self.st.attr_ns(n, "", "a")),
+            (
+                self.st.space(n),
+                n.attr("a"),
+                self.st.attr_ns(n, "u1", "b"),
+                self.st.attr_ns(n, "", "a")
+            ),
         ));
         Ok(())
     }
     fn end(&mut self, n: Node) -> Result<()> {
         let tag = String::from_utf8(n.end_tag().into_owned()).unwrap();
-        self.out.push(format!("end {} {:?} {tag:?} {}", n.name(), n.span().unwrap(), self.st.space(n)));
+        self.out.push(format!(
+            "end {} {:?} {tag:?} {}",
+            n.name(),
+            n.span().unwrap(),
+            self.st.space(n)
+        ));
         self.st.pop();
-        if n.name() == "stop" { Err(gostd::errors::new("stopped")) } else { Ok(()) }
+        if n.name() == "stop" {
+            Err(gostd::errors::new("stopped"))
+        } else {
+            Ok(())
+        }
     }
     fn leaf(&mut self, n: Node) -> Result<()> {
-        self.out.push(format!("leaf {:?} {} {:?} {:?} {:?}", n.kind(), n.name(), n.span().unwrap(), n.data(), n.raw_string()));
+        self.out.push(format!(
+            "leaf {:?} {} {:?} {:?} {:?}",
+            n.kind(),
+            n.name(),
+            n.span().unwrap(),
+            n.data(),
+            n.raw_string()
+        ));
         Ok(())
     }
 }
@@ -59,18 +80,40 @@ impl<'a> ScanVisitor<'a> for BorrowedLog<'a> {
             n.attr_names_seq().collect::<Vec<_>>(),
             n.has_attrs(),
             n.declarations().collect::<Vec<_>>(),
-            (self.st.space(n), n.attr("a"), self.st.attr_ns(n, "u1", "b"), self.st.attr_ns(n, "", "a")),
+            (
+                self.st.space(n),
+                n.attr("a"),
+                self.st.attr_ns(n, "u1", "b"),
+                self.st.attr_ns(n, "", "a")
+            ),
         ));
         assert_eq!(n.end_tag(), "");
         Ok(())
     }
     fn end(&mut self, n: ScanNode<'a>) -> Result<()> {
-        self.out.push(format!("end {} {:?} {:?} {}", n.name(), n.span(), n.end_tag(), self.st.space(n)));
+        self.out.push(format!(
+            "end {} {:?} {:?} {}",
+            n.name(),
+            n.span(),
+            n.end_tag(),
+            self.st.space(n)
+        ));
         self.st.pop();
-        if n.name() == "stop" { Err(gostd::errors::new("stopped")) } else { Ok(()) }
+        if n.name() == "stop" {
+            Err(gostd::errors::new("stopped"))
+        } else {
+            Ok(())
+        }
     }
     fn leaf(&mut self, n: ScanNode<'a>) -> Result<()> {
-        self.out.push(format!("leaf {:?} {} {:?} {:?} {:?}", n.kind(), n.name(), n.span(), n.data(), n.raw()));
+        self.out.push(format!(
+            "leaf {:?} {} {:?} {:?} {:?}",
+            n.kind(),
+            n.name(),
+            n.span(),
+            n.data(),
+            n.raw()
+        ));
         Ok(())
     }
 }
@@ -96,8 +139,15 @@ fn agrees_with_scan() {
         &deep,
     ] {
         let (mut want, mut got) = (Log::default(), BorrowedLog::default());
-        let (a, b) = (scan(src.as_bytes(), &mut want), scan_borrowed(src, &mut got));
+        let (a, b) = (
+            scan(src.as_bytes(), &mut want),
+            scan_borrowed(src, &mut got),
+        );
         assert_eq!(got.out, want.out, "{src}");
-        assert_eq!(b.map_err(|e| e.to_string()), a.map_err(|e| e.to_string()), "{src}");
+        assert_eq!(
+            b.map_err(|e| e.to_string()),
+            a.map_err(|e| e.to_string()),
+            "{src}"
+        );
     }
 }

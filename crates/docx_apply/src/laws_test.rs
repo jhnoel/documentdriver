@@ -12,7 +12,10 @@ pub(crate) const LAW_AUTHOR: &str = "Law Author";
 
 /// view_opt renders the reports' markup with the CLI's equation converter.
 pub(crate) fn view_opt() -> docx_view::Options {
-    docx_view::Options { equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))), ..Default::default() }
+    docx_view::Options {
+        equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))),
+        ..Default::default()
+    }
 }
 
 /// Refusal is a plan the pipeline rejected.
@@ -27,7 +30,8 @@ impl gostd::ErrorValue for Refusal {
 
 /// refusal is the diagnostic of a plan the pipeline rejected.
 pub(crate) fn refusal(e: &gostd::Error) -> Option<Diagnostic> {
-    e.find::<Refusal>().map(|r| r.downcast_ref::<Refusal>().expect("a Refusal").0.clone())
+    e.find::<Refusal>()
+        .map(|r| r.downcast_ref::<Refusal>().expect("a Refusal").0.clone())
 }
 
 /// run_text runs the plan text on the document at path, checking on the
@@ -37,10 +41,27 @@ pub(crate) fn run_text(path: &str, text: &str, opt: Options) -> Result<ApplyResu
     let (plan, errs) = docx_ops::parse_plan(text.as_bytes());
     let Some(plan) = plan.filter(|_| errs.0.is_empty()) else {
         let e = &errs.0[0];
-        let diagnostic = Diagnostic { code: e.code.to_string(), message: e.message.to_string(), path: e.path.to_string(), ..Default::default() };
-        return Ok(ApplyResult { outcome: REJECTED, diagnostic: Some(diagnostic), ..Default::default() });
+        let diagnostic = Diagnostic {
+            code: e.code.to_string(),
+            message: e.message.to_string(),
+            path: e.path.to_string(),
+            ..Default::default()
+        };
+        return Ok(ApplyResult {
+            outcome: REJECTED,
+            diagnostic: Some(diagnostic),
+            ..Default::default()
+        });
     };
-    run(path, plan, &Options { gate: Some(Rc::new(lazy_is_eager)), cross_check: true, ..opt })
+    run(
+        path,
+        plan,
+        &Options {
+            gate: Some(Rc::new(lazy_is_eager)),
+            cross_check: true,
+            ..opt
+        },
+    )
 }
 
 /// lazy_is_eager is the commit gate that also runs the reference one, eager
@@ -56,20 +77,45 @@ fn lazy_is_eager(
     o: &docx_integrity::GateOptions,
 ) -> Result<Rc<docx_integrity::Findings>> {
     let lazy = docx_integrity::gate_edit_with(before, after, ws, log, o);
-    let eager = docx_integrity::gate_edit_with(before, after, ws, log, &docx_integrity::GateOptions { eager: true, sealed: false, mark: None, limits: o.limits });
+    let eager = docx_integrity::gate_edit_with(
+        before,
+        after,
+        ws,
+        log,
+        &docx_integrity::GateOptions {
+            eager: true,
+            sealed: false,
+            mark: None,
+            limits: o.limits,
+        },
+    );
     match (&lazy, &eager) {
         (Ok(a), Ok(b)) => {
             let sorted = |f: &docx_integrity::Findings| {
-                let mut out: Vec<String> = f.instances().iter().map(|i| format!("{} {} {:?}", i.finding.part, i.finding.message, i.nodes)).collect();
+                let mut out: Vec<String> = f
+                    .instances()
+                    .iter()
+                    .map(|i| format!("{} {} {:?}", i.finding.part, i.finding.message, i.nodes))
+                    .collect();
                 out.sort();
                 out
             };
             if sorted(a) != sorted(b) {
-                return Err(gostd::errorf!("lazy gate findings {:?}, eager {:?}", sorted(a), sorted(b)));
+                return Err(gostd::errorf!(
+                    "lazy gate findings {:?}, eager {:?}",
+                    sorted(a),
+                    sorted(b)
+                ));
             }
         }
         (Err(a), Err(b)) if a.to_string() == b.to_string() => {}
-        _ => return Err(gostd::errorf!("lazy gate {:?}, eager {:?}", lazy.as_ref().err(), eager.as_ref().err())),
+        _ => {
+            return Err(gostd::errorf!(
+                "lazy gate {:?}, eager {:?}",
+                lazy.as_ref().err(),
+                eager.as_ref().err()
+            ));
+        }
     }
     lazy
 }
@@ -78,14 +124,41 @@ fn lazy_is_eager(
 /// snapshot, and its markup (same_affected).
 pub(crate) fn same_hazards(r: &ApplyResult) -> Result<()> {
     same_affected(r)?;
-    let Some(snapshot) = &r.snapshot else { return Ok(()) };
-    let changed = |part: &str| r.parts.iter().any(|p| plan::part_key(p) == plan::part_key(part));
-    let hazard = |k: docx_integrity::Finding| {
-        let (kind, detail) = k.message.split_once(": ").unwrap_or((&k.message, &k.message));
-        Hazard { kind: kind.into(), id: k.part.clone(), detail: detail.into(), new: false }
+    let Some(snapshot) = &r.snapshot else {
+        return Ok(());
     };
-    let want: Vec<Hazard> = docx_integrity::check(snapshot).kinds().into_iter().filter(|k| changed(&k.part)).map(hazard).collect();
-    if r.hazards == want { Ok(()) } else { Err(gostd::errorf!("hazards {:?}, a full check gives {:?}", r.hazards, want)) }
+    let changed = |part: &str| {
+        r.parts
+            .iter()
+            .any(|p| plan::part_key(p) == plan::part_key(part))
+    };
+    let hazard = |k: docx_integrity::Finding| {
+        let (kind, detail) = k
+            .message
+            .split_once(": ")
+            .unwrap_or((&k.message, &k.message));
+        Hazard {
+            kind: kind.into(),
+            id: k.part.clone(),
+            detail: detail.into(),
+            new: false,
+        }
+    };
+    let want: Vec<Hazard> = docx_integrity::check(snapshot)
+        .kinds()
+        .into_iter()
+        .filter(|k| changed(&k.part))
+        .map(hazard)
+        .collect();
+    if r.hazards == want {
+        Ok(())
+    } else {
+        Err(gostd::errorf!(
+            "hazards {:?}, a full check gives {:?}",
+            r.hazards,
+            want
+        ))
+    }
 }
 
 /// read_file is the bytes of the file at path.
@@ -99,12 +172,26 @@ pub(crate) fn run_plan(src: &str, dst: &str, mode: &str, ops: &str) -> Result<()
     if src != dst {
         laws::copy_file(src, dst)?;
     }
-    let text = format!(r#"{{"base":"{}","author":"{LAW_AUTHOR}","change_mode":"{mode}","ops":{ops}}}"#, docx_read::source_hash(&read_file(dst)));
+    let text = format!(
+        r#"{{"base":"{}","author":"{LAW_AUTHOR}","change_mode":"{mode}","ops":{ops}}}"#,
+        docx_read::source_hash(&read_file(dst))
+    );
     for commit in [false, true] {
         let now = if commit { "2026-01-01T00:00:00Z" } else { "" };
-        let r = run_text(dst, &text, Options { commit, now: now.into(), view: view_opt(), ..Default::default() })?;
+        let r = run_text(
+            dst,
+            &text,
+            Options {
+                commit,
+                now: now.into(),
+                view: view_opt(),
+                ..Default::default()
+            },
+        )?;
         if r.outcome == REJECTED {
-            return Err(gostd::Error::of(Refusal(r.diagnostic.expect("a rejection has a diagnostic"))));
+            return Err(gostd::Error::of(Refusal(
+                r.diagnostic.expect("a rejection has a diagnostic"),
+            )));
         }
         if commit {
             same_hazards(&r)?;
@@ -119,8 +206,18 @@ pub(crate) fn run_plan(src: &str, dst: &str, mode: &str, ops: &str) -> Result<()
 pub(crate) fn project(path: &str) -> Result<String> {
     let b = read_file(path);
     let mut out = String::new();
-    for (kind, view) in [("document", ""), ("document", "final"), ("document", "original"), ("revisions", ""), ("comments", ""), ("bookmarks", "")] {
-        let opt = docx_read::Options { equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))), ..Default::default() };
+    for (kind, view) in [
+        ("document", ""),
+        ("document", "final"),
+        ("document", "original"),
+        ("revisions", ""),
+        ("comments", ""),
+        ("bookmarks", ""),
+    ] {
+        let opt = docx_read::Options {
+            equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))),
+            ..Default::default()
+        };
         let mut o = docx_read::read(&b, kind, view, &opt)?.object();
         o.remove("base");
         o.remove("id_repairs_needed");
@@ -134,7 +231,12 @@ pub(crate) fn project(path: &str) -> Result<String> {
 /// pipeline; a refusal leaves dst a copy.
 pub(crate) fn settle_file(src: &str, dst: &str, accept: bool) -> Result<()> {
     let action = if accept { "accept" } else { "reject" };
-    match run_plan(src, dst, laws::DIRECT, &format!(r#"[{{"op":"revision.{action}","all":true}}]"#)) {
+    match run_plan(
+        src,
+        dst,
+        laws::DIRECT,
+        &format!(r#"[{{"op":"revision.{action}","all":true}}]"#),
+    ) {
         Err(e) if refusal(&e).is_some() => Ok(()),
         r => r,
     }
@@ -144,12 +246,23 @@ pub(crate) fn settle_file(src: &str, dst: &str, accept: bool) -> Result<()> {
 /// parts, writing dst.
 pub(crate) fn accept_authored(src: &str, dst: &str) -> Result<()> {
     let authored = |n: Node| model::attr(n, "author").as_deref() == Some(LAW_AUTHOR);
-    settle_stories(src, dst, &docx_revise::Options { accept: true, select: Some(Rc::new(authored)), ..Default::default() })
+    settle_stories(
+        src,
+        dst,
+        &docx_revise::Options {
+            accept: true,
+            select: Some(Rc::new(authored)),
+            ..Default::default()
+        },
+    )
 }
 
 /// authored_story reports whether a part is a story operations write in.
 fn authored_story(doc: Document) -> bool {
-    docx_edit::units().has_units(doc) || doc.root().is_some_and(|r| model::is_w(r, "footnotes") || model::is_w(r, "endnotes"))
+    docx_edit::units().has_units(doc)
+        || doc
+            .root()
+            .is_some_and(|r| model::is_w(r, "footnotes") || model::is_w(r, "endnotes"))
 }
 
 /// settle_stories settles the revisions opt selects in every story part of
@@ -160,7 +273,8 @@ pub(crate) fn settle_stories(src: &str, dst: &str, opt: &docx_revise::Options) -
     let tx = plan::begin(
         dst,
         &mut |pkg| {
-            let ws = docx_edit::new(pkg, docx_edit::Options::default()).expect("the law inputs open");
+            let ws =
+                docx_edit::new(pkg, docx_edit::Options::default()).expect("the law inputs open");
             opened = Some(ws.clone());
             ws
         },
@@ -184,7 +298,11 @@ pub(crate) fn settle_stories(src: &str, dst: &str, opt: &docx_revise::Options) -
 }
 
 /// mode_suite is the change-mode suite of the plan ops, of class class.
-pub(crate) fn mode_suite<'a>(name: impl Into<String>, class: ModeClass, ops: impl Into<String>) -> ModeSuite<'a> {
+pub(crate) fn mode_suite<'a>(
+    name: impl Into<String>,
+    class: ModeClass,
+    ops: impl Into<String>,
+) -> ModeSuite<'a> {
     let ops = ops.into();
     ModeSuite {
         name: name.into(),
@@ -213,7 +331,13 @@ pub(crate) fn stored_ids(input: &str) -> laws::Private {
     if !d.para_ids().repaired.is_empty()
         && let Some(id) = body_paragraph_ids(input).first()
     {
-        run_plan(&doc.path, &doc.path, laws::DIRECT, &format!(r#"[{{"op":"paragraph.format","at":"{id}","alignment":"center"}}]"#)).unwrap_or_else(|e| panic!("{input}: ids not stored: {e}"));
+        run_plan(
+            &doc.path,
+            &doc.path,
+            laws::DIRECT,
+            &format!(r#"[{{"op":"paragraph.format","at":"{id}","alignment":"center"}}]"#),
+        )
+        .unwrap_or_else(|e| panic!("{input}: ids not stored: {e}"));
     }
     doc
 }
@@ -222,8 +346,17 @@ pub(crate) fn stored_ids(input: &str) -> laws::Private {
 /// rich.docx and the write fixtures (revisions of several authors,
 /// sections, tables, comments).
 pub(crate) fn law_inputs() -> [String; 3] {
-    let source = |name: &str| format!("{}/../../tools/conformance/docx/sources/{name}", env!("CARGO_MANIFEST_DIR"));
-    [fixture("rich.docx"), source("mixed.docx"), source("sections.docx")]
+    let source = |name: &str| {
+        format!(
+            "{}/../../tools/conformance/docx/sources/{name}",
+            env!("CARGO_MANIFEST_DIR")
+        )
+    };
+    [
+        fixture("rich.docx"),
+        source("mixed.docx"),
+        source("sections.docx"),
+    ]
 }
 
 /// project_no_source is project without any input hash: two files that mean
@@ -249,7 +382,8 @@ pub(crate) fn accept_authored_joined(src: &str, dst: &str) -> Result<()> {
     let tx = plan::begin(
         dst,
         &mut |pkg| {
-            let ws = docx_edit::new(pkg, docx_edit::Options::default()).expect("the law inputs open");
+            let ws =
+                docx_edit::new(pkg, docx_edit::Options::default()).expect("the law inputs open");
             opened = Some(ws.clone());
             ws
         },
@@ -260,8 +394,14 @@ pub(crate) fn accept_authored_joined(src: &str, dst: &str) -> Result<()> {
     let opt = docx_revise::Options {
         accept: true,
         drop_emptied_links: true,
-        select: Some(Rc::new(|n: Node| model::attr(n, "author").as_deref() == Some(LAW_AUTHOR))),
-        join: Some(Rc::new(move |h: &ooxml_edit::Handle, survivor: Node, absorbed: Node| joining.join_paragraphs(h, survivor, absorbed).map(drop))),
+        select: Some(Rc::new(|n: Node| {
+            model::attr(n, "author").as_deref() == Some(LAW_AUTHOR)
+        })),
+        join: Some(Rc::new(
+            move |h: &ooxml_edit::Handle, survivor: Node, absorbed: Node| {
+                joining.join_paragraphs(h, survivor, absorbed).map(drop)
+            },
+        )),
         ..Default::default()
     };
     for name in ws.package().names() {
@@ -292,7 +432,10 @@ pub(crate) fn body_paragraph_ids(path: &str) -> Vec<String> {
     let d = model::open_document(&read_file(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
     let ids = d.para_ids().ids.clone();
     let body = d.xml.body().expect("a law input has a body");
-    body.elements_seq().filter(|&c| model::is_w(c, "p")).filter_map(|c| Some(ids.get(&c)?.id.clone())).collect()
+    body.elements_seq()
+        .filter(|&c| model::is_w(c, "p"))
+        .filter_map(|c| Some(ids.get(&c)?.id.clone()))
+        .collect()
 }
 
 /// write_docx writes a one-part package whose body is body to doc.docx in
@@ -323,15 +466,24 @@ pub(crate) fn write_docx(body: &str) -> (TempDir, String) {
 
 /// listing is the list key of a read of kind of the document at path.
 pub(crate) fn listing(path: &str, kind: &str, key: &str) -> Result<Vec<gostd::json::Value>> {
-    let opt = docx_read::Options { equation: view_opt().equation, ..Default::default() };
+    let opt = docx_read::Options {
+        equation: view_opt().equation,
+        ..Default::default()
+    };
     let o = docx_read::read(&read_file(path), kind, "", &opt)?.object();
-    Ok(o.get(key).and_then(|v| v.as_array()).map(<[_]>::to_vec).unwrap_or_default())
+    Ok(o.get(key)
+        .and_then(|v| v.as_array())
+        .map(<[_]>::to_vec)
+        .unwrap_or_default())
 }
 
 /// same_modes is mode_suite for an operation that writes no revision:
 /// both modes give one result.
 pub(crate) fn same_modes<'a>(name: impl Into<String>, ops: impl Into<String>) -> ModeSuite<'a> {
-    ModeSuite { project: Box::new(project_no_source), ..mode_suite(name, ModeClass::Same, ops) }
+    ModeSuite {
+        project: Box::new(project_no_source),
+        ..mode_suite(name, ModeClass::Same, ops)
+    }
 }
 
 /// unique_word returns a word of at least three letters that occurs once in
@@ -343,7 +495,9 @@ pub(crate) fn unique_word(path: &str) -> Option<(String, String)> {
     d.xml.paragraphs().iter().find_map(|p| {
         let text = model::paragraph_text(p.node, model::View::Current);
         let id = ids.get(&p.node)?.id.clone();
-        let word = text.split_whitespace().find(|w| w.len() >= 3 && text.matches(w).count() == 1 && !w.contains(['<', '"', '\\']))?;
+        let word = text.split_whitespace().find(|w| {
+            w.len() >= 3 && text.matches(w).count() == 1 && !w.contains(['<', '"', '\\'])
+        })?;
         Some((id, word.to_string()))
     })
 }
@@ -351,7 +505,11 @@ pub(crate) fn unique_word(path: &str) -> Option<(String, String)> {
 /// first_id is the id of the first revision of the document at path.
 fn first_id(path: &str) -> Option<String> {
     let d = model::open_document(&read_file(path)).ok()?;
-    docx_revise::revisions(d.xml.body()?).into_iter().filter_map(|n| model::attr(n, "id")).map(|id| id.to_string()).find(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
+    docx_revise::revisions(d.xml.body()?)
+        .into_iter()
+        .filter_map(|n| model::attr(n, "id"))
+        .map(|id| id.to_string())
+        .find(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// revision.accept and revision.reject write no revision, so both modes
@@ -361,7 +519,10 @@ fn settle_laws() {
     let input = fixture("rich.docx");
     let id = first_id(&input).expect("the fixture has a revision");
     for action in ["accept", "reject"] {
-        for target in [r#""all":true"#.to_string(), format!(r#""at":"revision:{id}""#)] {
+        for target in [
+            r#""all":true"#.to_string(),
+            format!(r#""at":"revision:{id}""#),
+        ] {
             let ops = format!(r#"[{{"op":"revision.{action}",{target}}}]"#);
             mode_suite(&ops, ModeClass::Same, &ops).check(&input);
         }
@@ -371,7 +532,15 @@ fn settle_laws() {
         let (once, twice) = (dir.file("once.docx"), dir.file("twice.docx"));
         settle_file(&input, &once, accept).unwrap();
         settle_file(&once, &twice, accept).unwrap();
-        assert_ne!(read_file(&input), read_file(&once), "settling wrote nothing");
-        assert_eq!(read_file(&once), read_file(&twice), "settling all (accept {accept}) again wrote changes");
+        assert_ne!(
+            read_file(&input),
+            read_file(&once),
+            "settling wrote nothing"
+        );
+        assert_eq!(
+            read_file(&once),
+            read_file(&twice),
+            "settling all (accept {accept}) again wrote changes"
+        );
     }
 }

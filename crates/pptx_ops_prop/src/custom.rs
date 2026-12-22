@@ -29,7 +29,11 @@ pub fn custom(u: &Units) -> Codec<CustomVal> {
         name: "custom".into(),
         read: Rc::new(read_custom),
         write: Rc::new(write_custom),
-        show: Rc::new(move |v: &CustomVal| show::custom(v, &mut |emu| u.length(emu)).as_str().to_string()),
+        show: Rc::new(move |v: &CustomVal| {
+            show::custom(v, &mut |emu| u.length(emu))
+                .as_str()
+                .to_string()
+        }),
     }
 }
 
@@ -53,7 +57,9 @@ pub(crate) fn formulas(c: &CustomVal) -> String {
         has_ah: c.has_ah,
         ..Default::default()
     };
-    show::custom(&r, &mut pptx_derive::format_num).as_str().to_string()
+    show::custom(&r, &mut pptx_derive::format_num)
+        .as_str()
+        .to_string()
 }
 
 /// emptyLists returns c with formula-list presence kept only for nonempty lists.
@@ -88,9 +94,11 @@ pub(crate) fn write_custom(h: &Handle, want: &CustomVal) -> Result<()> {
         let e = err_read_only();
         gostd::bail!(wrap e; "{e}: custom av, gd and ah (adjust values, guides and handles) are formulas; write them back as shown");
     }
-    for (name, have, set) in
-        [("avLst", cur.has_av, want.has_av), ("gdLst", cur.has_gd, want.has_gd), ("ahLst", cur.has_ah, want.has_ah)]
-    {
+    for (name, have, set) in [
+        ("avLst", cur.has_av, want.has_av),
+        ("gdLst", cur.has_gd, want.has_gd),
+        ("ahLst", cur.has_ah, want.has_ah),
+    ] {
         presence(h, name, have, set)?;
     }
     // Sites.
@@ -99,13 +107,18 @@ pub(crate) fn write_custom(h: &Handle, want: &CustomVal) -> Result<()> {
         let mut frags = Vec::new();
         for i in 0..n {
             let f = read_cust_frame(h, i)?;
-            let lst = h.find_in(i, &PATH_CXN_LST).expect("the site list was ensured");
+            let lst = h
+                .find_in(i, &PATH_CXN_LST)
+                .expect("the site list was ensured");
             let (cxn, pos) = (prefixed(lst.prefix(), "cxn"), prefixed(lst.prefix(), "pos"));
             let mut b = String::new();
             for (k, s) in want.cxn.iter().enumerate() {
-                let ang = stored_angle(&s[0]).map_err(|err| gostd::errorf!(wrap err; "custom cxn {k}: {err}"))?;
-                let x = stored_coord(&s[1], f.kx).map_err(|err| gostd::errorf!(wrap err; "custom cxn {k} x: {err}"))?;
-                let y = stored_coord(&s[2], f.ky).map_err(|err| gostd::errorf!(wrap err; "custom cxn {k} y: {err}"))?;
+                let ang = stored_angle(&s[0])
+                    .map_err(|err| gostd::errorf!(wrap err; "custom cxn {k}: {err}"))?;
+                let x = stored_coord(&s[1], f.kx)
+                    .map_err(|err| gostd::errorf!(wrap err; "custom cxn {k} x: {err}"))?;
+                let y = stored_coord(&s[2], f.ky)
+                    .map_err(|err| gostd::errorf!(wrap err; "custom cxn {k} y: {err}"))?;
                 b += &format!(
                     r#"<{cxn} ang="{}"><{pos} x="{}" y="{}"/></{cxn}>"#,
                     esc_attr(&ang),
@@ -128,11 +141,14 @@ pub(crate) fn write_custom(h: &Handle, want: &CustomVal) -> Result<()> {
     let mut edits = Vec::new();
     for i in 0..n {
         let f = read_cust_frame(h, i)?;
-        let r = h.find_in(i, &PATH_RECT).expect("the text rectangle was ensured");
+        let r = h
+            .find_in(i, &PATH_RECT)
+            .expect("the text rectangle was ensured");
         let mut es = Vec::new();
         for (k, a) in ["l", "t", "r", "b"].into_iter().enumerate() {
             let kk = if k % 2 == 1 { f.ky } else { f.kx };
-            let v = stored_coord(&rect[k], kk).map_err(|err| gostd::errorf!(wrap err; "custom rect {a}: {err}"))?;
+            let v = stored_coord(&rect[k], kk)
+                .map_err(|err| gostd::errorf!(wrap err; "custom rect {a}: {err}"))?;
             if r.attr(a).as_deref() != Some(v.as_str()) {
                 es.push(attr_edit(&PATH_RECT, a, v));
             }
@@ -164,14 +180,19 @@ pub(crate) fn stored_coord(r: &pptx_derive::ShownRef, k: f64) -> Result<String> 
         gostd::bail!(wrap e; "{e}: the shape's groups collapse an axis");
     }
     let v = to_int((r.v / k).round()).to_string();
-    edit::check_attr("a:CT_GeomRect", "l", &v).map_err(|err| gostd::errorf!(wrap e, err; "{e}: {err}"))?;
+    edit::check_attr("a:CT_GeomRect", "l", &v)
+        .map_err(|err| gostd::errorf!(wrap e, err; "{e}: {err}"))?;
     Ok(v)
 }
 
 /// storedAngle turns a shown site angle into its stored form: a guide name
 /// as given, or degrees as whole 60000ths.
 pub(crate) fn stored_angle(r: &pptx_derive::ShownRef) -> Result<String> {
-    let v = if r.name.is_empty() { pptx_derive::round_angle(r.v).0.to_string() } else { r.name.clone() };
+    let v = if r.name.is_empty() {
+        pptx_derive::round_angle(r.v).0.to_string()
+    } else {
+        r.name.clone()
+    };
     edit::check_attr("a:CT_ConnectionSite", "ang", &v)?;
     Ok(v)
 }

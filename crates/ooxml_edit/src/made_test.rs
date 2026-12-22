@@ -10,7 +10,9 @@ fn made() {
     let ps = paras(body);
     let (in_run1, in_run2) = (ps[0].elements()[0], ps[1].elements()[1]);
     let fresh = parse_at(&ws, body, "<w:p><w:r><w:t>new</w:t></w:r></w:p>");
-    let pos = ws.slot_end(body, "w:CT_Body", &w("p"), true, None, None).unwrap();
+    let pos = ws
+        .slot_end(body, "w:CT_Body", &w("p"), true, None, None)
+        .unwrap();
     ws.insert(DOC_PART, pos, fresh, &[]).unwrap();
     let fresh_run = fresh.elements()[0];
     // An input run moved into the new paragraph, and the new paragraph's
@@ -23,9 +25,19 @@ fn made() {
     for (name, n, made, created) in [
         ("input paragraph", ps[0], false, false),
         ("new paragraph", fresh, true, true),
-        ("input run moved into the new paragraph", in_run1, false, true),
+        (
+            "input run moved into the new paragraph",
+            in_run1,
+            false,
+            true,
+        ),
         ("its text", in_run1.elements()[0], false, true),
-        ("new run moved into an input paragraph", fresh_run, true, false),
+        (
+            "new run moved into an input paragraph",
+            fresh_run,
+            true,
+            false,
+        ),
         ("its text", fresh_run.elements()[0], true, false),
         ("new wrapper", wrap, true, true),
         ("input run wrapped", in_run2, false, true),

@@ -7,9 +7,19 @@ impl Env {
     /// operation_failed at "at" with the construct as detail, and the report
     /// into the result (changed sheets, then the tables and names the shift
     /// rewrote, deleted address, ref errors).
-    pub(crate) fn structural(&self, sheet_name: &str, mut ed: xlsx_formula::Edit, deleted: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn structural(
+        &self,
+        sheet_name: &str,
+        mut ed: xlsx_formula::Edit,
+        deleted: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         let Some(sheet) = self.ws.sheet_ref(sheet_name) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("the workbook has no sheet {sheet_name}")).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!("the workbook has no sheet {sheet_name}"),
+            )
+            .into());
         };
         ed.sheet = sheet.name.clone();
         let rep = xlsx_shift::apply(&self.ws, &ed).map_err(|e| {
@@ -22,7 +32,10 @@ impl Env {
             });
             refused.map_or_else(|| from_edit(e, "at"), Rejection::into)
         })?;
-        self.changed_sheet(&sheet.name, rep.adjusted.get(&sheet.name).copied().unwrap_or(0));
+        self.changed_sheet(
+            &sheet.name,
+            rep.adjusted.get(&sheet.name).copied().unwrap_or(0),
+        );
         for (n, adjusted) in &rep.adjusted {
             if *n != sheet.name {
                 self.changed_sheet(n, *adjusted);

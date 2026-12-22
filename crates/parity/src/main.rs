@@ -9,14 +9,16 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
-const USAGE: &str = "usage: parity --bin <path> --cases <dir> [--filter substr]... [--jobs N] [--limit N]
-              [--shard i/n] [--show K] [--soffice] [--failed file] [--list]
+const USAGE: &str =
+    "usage: parity --bin <path> --cases <dir> [--filter substr]... [--jobs N] [--limit N]
+              [--shard i/n] [--show K] [--soffice] [--skip id]... [--failed file] [--list]
        parity --cases <dir> --extract <case id> --to <dir>
 
 --filter   run the cases whose id, command line or op names hold the text (all given must match)
 --limit    run at most N cases, spread evenly over the selection
 --show     explain the first K failures (default 10)
 --soffice  also run the cases that start LibreOffice
+--skip     leave out the case with this id
 --failed   write the failing case ids to this file
 --list     print the selected cases instead of running them
 --extract  write a case's inputs, streams and expected files into a directory
@@ -32,6 +34,7 @@ struct Options {
     shard: (usize, usize),
     show: usize,
     soffice: bool,
+    skip: Vec<String>,
     failed: Option<PathBuf>,
     list: bool,
     extract: Option<String>,
@@ -39,11 +42,19 @@ struct Options {
 }
 
 fn parse() -> Result<Options, String> {
-    let mut o = Options { jobs: std::thread::available_parallelism().map_or(1, |n| n.get()), shard: (1, 1), show: 10, ..Options::default() };
+    let mut o = Options {
+        jobs: std::thread::available_parallelism().map_or(1, |n| n.get()),
+        shard: (1, 1),
+        show: 10,
+        ..Options::default()
+    };
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{a} needs a value"));
-        let number = |s: String| s.parse::<usize>().map_err(|_| format!("{s:?} is not a number"));
+        let number = |s: String| {
+            s.parse::<usize>()
+                .map_err(|_| format!("{s:?} is not a number"))
+        };
         match a.as_str() {
             "--bin" => o.bin = Some(value()?.into()),
             "--cases" => o.cases = Some(value()?.into()),
@@ -60,6 +71,7 @@ fn parse() -> Result<Options, String> {
                 }
             }
             "--soffice" => o.soffice = true,
+            "--skip" => o.skip.push(value()?),
             "--failed" => o.failed = Some(value()?.into()),
             "--list" => o.list = true,
             "--extract" => o.extract = Some(value()?),
@@ -73,14 +85,22 @@ fn parse() -> Result<Options, String> {
 /// Writes everything about one case into a directory.
 fn extract(store: &Store, id: &str, to: &Path) -> Result<(), String> {
     let cases = store.load()?;
-    let c = cases.iter().find(|c| c.id == id || c.id.ends_with(&format!("/{id}"))).ok_or_else(|| format!("no case {id}"))?;
+    let c = cases
+        .iter()
+        .find(|c| c.id == id || c.id.ends_with(&format!("/{id}")))
+        .ok_or_else(|| format!("no case {id}"))?;
     let io = |e: std::io::Error| e.to_string();
     std::fs::create_dir_all(to.join("want")).map_err(io)?;
     store.stage(c, to).map_err(io)?;
     if let Some(h) = &c.stdin {
         std::fs::write(to.join("stdin"), store.blob(h).map_err(io)?).map_err(io)?;
     }
-    for (name, h) in c.outputs.iter().map(|(n, h)| (n.as_str(), h)).chain([("stdout", &c.stdout), ("stderr", &c.stderr)]) {
+    for (name, h) in c
+        .outputs
+        .iter()
+        .map(|(n, h)| (n.as_str(), h))
+        .chain([("stdout", &c.stdout), ("stderr", &c.stderr)])
+    {
         let path = to.join("want").join(name);
         std::fs::create_dir_all(path.parent().unwrap_or(to)).map_err(io)?;
         match store.blob(h) {
@@ -88,14 +108,24 @@ fn extract(store: &Store, id: &str, to: &Path) -> Result<(), String> {
             Err(_) => println!("{name}: only its hash is recorded: {h}"),
         }
     }
-    println!("cd {} && {}\nexit {}", to.display(), c.command_line(), c.exit);
+    println!(
+        "cd {} && {}\nexit {}",
+        to.display(),
+        c.command_line(),
+        c.exit
+    );
     Ok(())
 }
 
 fn run() -> Result<bool, String> {
     let o = parse().map_err(|e| format!("{e}\n{USAGE}"))?;
-    let root = o.cases.clone().ok_or_else(|| format!("--cases is required\n{USAGE}"))?;
-    let store = Store { root: std::path::absolute(root).map_err(|e| e.to_string())? };
+    let root = o
+        .cases
+        .clone()
+        .ok_or_else(|| format!("--cases is required\n{USAGE}"))?;
+    let store = Store {
+        root: std::path::absolute(root).map_err(|e| e.to_string())?,
+    };
     if let Some(id) = &o.extract {
         return extract(&store, id, o.to.as_deref().ok_or("--extract needs --to")?).map(|()| true);
     }
@@ -116,10 +146,13 @@ fn run() -> Result<bool, String> {
         cases = (0..n).map(|k| cases[k * total / n].clone()).collect();
     }
     if o.list {
-        cases.iter().for_each(|c| println!("{}  [{}]  {}", c.id, c.ops.join(" "), c.command_line()));
+        cases
+            .iter()
+            .for_each(|c| println!("{}  [{}]  {}", c.id, c.ops.join(" "), c.command_line()));
         return Ok(true);
     }
-    let bin = std::path::absolute(o.bin.ok_or_else(|| format!("--bin is required\n{USAGE}"))?).map_err(|e| e.to_string())?;
+    let bin = std::path::absolute(o.bin.ok_or_else(|| format!("--bin is required\n{USAGE}"))?)
+        .map_err(|e| e.to_string())?;
     if !bin.is_file() {
         return Err(format!("{}: no such binary", bin.display()));
     }
@@ -127,7 +160,28 @@ fn run() -> Result<bool, String> {
     let soffice = o.soffice && find_soffice().is_some();
     cases.retain(|c| soffice || !c.soffice);
     if cases.len() < all {
-        println!("skipped {} LibreOffice cases ({})", all - cases.len(), if o.soffice { "it is not installed" } else { "no --soffice" });
+        println!(
+            "skipped {} LibreOffice cases ({})",
+            all - cases.len(),
+            if o.soffice {
+                "it is not installed"
+            } else {
+                "no --soffice"
+            }
+        );
+    }
+
+    for id in &o.skip {
+        let before = cases.len();
+        cases.retain(|c| c.id != *id);
+        println!(
+            "{} {id}, as asked",
+            if cases.len() < before {
+                "skipped"
+            } else {
+                "not selected, so not skipped:"
+            }
+        );
     }
 
     let next = AtomicUsize::new(0);
@@ -135,13 +189,24 @@ fn run() -> Result<bool, String> {
     let scratch = std::env::temp_dir().join(format!("parity-{}", std::process::id()));
     std::thread::scope(|s| {
         for w in 0..o.jobs.min(cases.len().max(1)) {
-            let (next, results, cases, store, bin, dir) = (&next, &results, &cases, &store, &bin, scratch.join(w.to_string()));
+            let (next, results, cases, store, bin, dir) = (
+                &next,
+                &results,
+                &cases,
+                &store,
+                &bin,
+                scratch.join(w.to_string()),
+            );
             s.spawn(move || {
                 loop {
                     let i = next.fetch_add(1, Ordering::Relaxed);
                     let Some(c) = cases.get(i) else { return };
-                    let diffs = run_case(bin, store, c, &dir).unwrap_or_else(|e| vec![format!("harness: {e}")]);
-                    results.lock().unwrap_or_else(|p| p.into_inner()).push((i, diffs));
+                    let diffs = run_case(bin, store, c, &dir)
+                        .unwrap_or_else(|e| vec![format!("harness: {e}")]);
+                    results
+                        .lock()
+                        .unwrap_or_else(|p| p.into_inner())
+                        .push((i, diffs));
                 }
             });
         }
@@ -157,7 +222,12 @@ fn run() -> Result<bool, String> {
     for (i, diffs) in &results {
         let c = &cases[*i];
         let mut names = vec![c.group().to_string()];
-        let mut ops: Vec<_> = c.ops.iter().filter(|o| !o.is_empty()).map(|o| format!("  {} {o}", c.group())).collect();
+        let mut ops: Vec<_> = c
+            .ops
+            .iter()
+            .filter(|o| !o.is_empty())
+            .map(|o| format!("  {} {o}", c.group()))
+            .collect();
         ops.sort();
         ops.dedup();
         names.extend(ops);
@@ -178,12 +248,23 @@ fn run() -> Result<bool, String> {
     for pass in [false, true] {
         // Commands first, then their operations.
         for (n, (ok, total)) in groups.iter().filter(|(n, _)| n.starts_with(' ') == pass) {
-            println!("{n:<52} {ok:>7} {total:>7}{}", if ok < total { "  <" } else { "" });
+            println!(
+                "{n:<52} {ok:>7} {total:>7}{}",
+                if ok < total { "  <" } else { "" }
+            );
         }
     }
-    println!("{} of {} cases pass", results.len() - failed.len(), results.len());
+    println!(
+        "{} of {} cases pass",
+        results.len() - failed.len(),
+        results.len()
+    );
     if let Some(p) = &o.failed {
-        std::fs::write(p, failed.iter().map(|f| format!("{f}\n")).collect::<String>()).map_err(|e| e.to_string())?;
+        std::fs::write(
+            p,
+            failed.iter().map(|f| format!("{f}\n")).collect::<String>(),
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(failed.is_empty())
 }

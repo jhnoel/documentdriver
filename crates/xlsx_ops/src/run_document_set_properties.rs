@@ -3,22 +3,33 @@ use std::rc::Rc;
 
 /// DocumentSetProperties is document.set_properties: the workbook's core
 /// properties.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DocumentSetProperties {
-    #[tag(json = "title", doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one.")]
+    #[tag(
+        json = "title",
+        doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one."
+    )]
     pub title: Option<String>,
     #[tag(json = "subject", doc = "The subject (dc:subject).")]
     pub subject: Option<String>,
     #[tag(json = "creator", doc = "The author (dc:creator).")]
     pub creator: Option<String>,
-    #[tag(json = "keywords", doc = "The keywords (cp:keywords), one string as read shows it.")]
+    #[tag(
+        json = "keywords",
+        doc = "The keywords (cp:keywords), one string as read shows it."
+    )]
     pub keywords: Option<String>,
-    #[tag(json = "description", doc = "The description, Excel's Comments (dc:description).")]
+    #[tag(
+        json = "description",
+        doc = "The description, Excel's Comments (dc:description)."
+    )]
     pub description: Option<String>,
     #[tag(json = "category", doc = "The category (cp:category).")]
     pub category: Option<String>,
-    #[tag(json = "content_status", doc = "The content status (cp:contentStatus).")]
+    #[tag(
+        json = "content_status",
+        doc = "The content status (cp:contentStatus)."
+    )]
     pub content_status: Option<String>,
 }
 
@@ -98,7 +109,10 @@ impl DocumentSetProperties {
         match ooxml_coreprops::set(&pkg, &core, &self.values(), &mut add_part) {
             Ok(_) => Ok(()),
             Err(e) => {
-                let r = e.with_as(|ce: &cli::Error| Rejection { detail: ce.detail.clone(), ..refuse(&ce.code, &ce.path, ce.message.as_str()) });
+                let r = e.with_as(|ce: &cli::Error| Rejection {
+                    detail: ce.detail.clone(),
+                    ..refuse(&ce.code, &ce.path, ce.message.as_str())
+                });
                 Err(r.map_or(e, Rejection::into))
             }
         }

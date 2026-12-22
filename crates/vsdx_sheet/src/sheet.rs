@@ -76,7 +76,10 @@ pub struct Sheet {
 /// slice. Chunk H1, MF5.
 pub fn index(el: impl Into<Option<Node>>) -> (Rc<Sheet>, Vec<String>) {
     let mut skipped = Vec::new();
-    let mut s = Sheet { node: el.into(), ..Default::default() };
+    let mut s = Sheet {
+        node: el.into(),
+        ..Default::default()
+    };
     let Some(el) = s.node else {
         return (Rc::new(s), skipped);
     };
@@ -108,7 +111,12 @@ impl Sheet {
     /// indexSection indexes one Section element of s and returns the updated
     /// skipped list. A Section without a name, or with an IX that is not a
     /// non-negative integer, is skipped with its contents.
-    fn index_section(&mut self, section: Node, seen: &mut Option<HashSet<Key>>, skipped: &mut Vec<String>) {
+    fn index_section(
+        &mut self,
+        section: Node,
+        seen: &mut Option<HashSet<Key>>,
+        skipped: &mut Vec<String>,
+    ) {
         let Some(name) = section.attr("N").filter(|n| !n.is_empty()) else {
             skipped.push("section without N".to_string());
             return;
@@ -122,7 +130,8 @@ impl Sheet {
             sec_ix = ix;
         }
         if section.attr("Del").is_some_and(|v| v == "1") {
-            self.deleted.insert(indexed_row_cell(name.clone(), sec_ix, -1, ""));
+            self.deleted
+                .insert(indexed_row_cell(name.clone(), sec_ix, -1, ""));
         }
         for child in section.elements_seq() {
             match child.local() {
@@ -154,8 +163,13 @@ impl Sheet {
             skipped.push(format!("row without N or IX in section {section}"));
             return;
         };
-        let row_key =
-            Key { section: section.clone(), section_ix: sec_ix, row: row_name, row_ix, cell: Text::default() };
+        let row_key = Key {
+            section: section.clone(),
+            section_ix: sec_ix,
+            row: row_name,
+            row_ix,
+            cell: Text::default(),
+        };
         if row.attr("Del").is_some_and(|v| v == "1") {
             self.deleted.insert(row_key.clone());
         }
@@ -178,8 +192,16 @@ impl Sheet {
     /// a key and reporting a repeated key in skipped.
     fn add_cell(&mut self, cell: SheetCell, key: Key, skipped: &mut Vec<String>) {
         if self.position(&key).is_some() {
-            let Key { section, section_ix, row, row_ix, cell } = key;
-            skipped.push(format!("duplicate cell {section}/{section_ix}/{row}/{row_ix}/{cell}"));
+            let Key {
+                section,
+                section_ix,
+                row,
+                row_ix,
+                cell,
+            } = key;
+            skipped.push(format!(
+                "duplicate cell {section}/{section_ix}/{row}/{row_ix}/{cell}"
+            ));
             return;
         }
         if let Some(cells) = &mut self.cells {
@@ -210,7 +232,9 @@ impl Sheet {
         }
         match &self.cells {
             Some(cells) => cells.get(k).copied(),
-            None => (0..self.tags.len()).find(|&i| self.tags[i] == tag && self.entries[i].key == *k),
+            None => {
+                (0..self.tags.len()).find(|&i| self.tags[i] == tag && self.entries[i].key == *k)
+            }
         }
     }
 
@@ -228,7 +252,10 @@ impl Sheet {
                     group.keys.push(row_key.clone());
                 }
             }
-            None => self.rows.push(RowGroup { section: section.clone(), keys: vec![row_key.clone()] }),
+            None => self.rows.push(RowGroup {
+                section: section.clone(),
+                keys: vec![row_key.clone()],
+            }),
         }
     }
 }
@@ -247,7 +274,8 @@ fn tag_bit(tag: u32) -> (usize, u64) {
 /// children.
 pub(crate) fn count_sheet(el: Node) -> (usize, usize) {
     let elements = |n: Node| {
-        std::iter::successors(n.first_child(), |c| c.next_sibling()).filter(|c| c.kind() == Kind::ElementNode)
+        std::iter::successors(n.first_child(), |c| c.next_sibling())
+            .filter(|c| c.kind() == Kind::ElementNode)
     };
     let (mut cells, mut rows) = (0, 0);
     for child in elements(el) {
@@ -326,7 +354,8 @@ impl Sheet {
     /// find is cell of a key whose tag is known, for one key looked up in
     /// many sheets.
     pub fn find(&self, k: &Lookup) -> Option<SheetCell> {
-        self.position_of(k.key, k.tag).map(|i| self.entries[i].cell.clone())
+        self.position_of(k.key, k.tag)
+            .map(|i| self.entries[i].cell.clone())
     }
 
     /// Deleted reports whether the section or row of k is stored with
@@ -335,7 +364,9 @@ impl Sheet {
     /// row zero.
     pub fn deleted(&self, k: &Key) -> bool {
         !self.deleted.is_empty()
-            && (self.deleted.contains(&indexed_row_cell(k.section.clone(), k.section_ix, -1, ""))
+            && (self
+                .deleted
+                .contains(&indexed_row_cell(k.section.clone(), k.section_ix, -1, ""))
                 || self.deleted.contains(&k.with_cell("")))
     }
 
@@ -343,7 +374,11 @@ impl Sheet {
     /// stored order, so Geometry rows of different section IX are mixed; each
     /// key carries its SectionIX.
     pub fn rows(&self, section: &str) -> Vec<Key> {
-        self.rows.iter().find(|g| g.section == section).map(|g| g.keys.clone()).unwrap_or_default()
+        self.rows
+            .iter()
+            .find(|g| g.section == section)
+            .map(|g| g.keys.clone())
+            .unwrap_or_default()
     }
 }
 

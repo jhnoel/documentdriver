@@ -56,7 +56,10 @@ impl CommentsPart {
     /// Find returns the index of the comment on cell (row, col), or -1. A
     /// comment whose ref does not parse is never found.
     pub fn find(&self, row: i64, col: i64) -> i64 {
-        self.comments.iter().position(|c| c.cell_ok && c.row == row && c.col == col).map_or(-1, |i| i as i64)
+        self.comments
+            .iter()
+            .position(|c| c.cell_ok && c.row == row && c.col == col)
+            .map_or(-1, |i| i as i64)
     }
 }
 
@@ -65,7 +68,11 @@ impl CommentsPart {
 /// authors or commentList child, or two of either: the part cannot be
 /// edited safely (a reader notes it and leaves its comments out).
 pub fn read_comments(xml: &str) -> std::result::Result<CommentsPart, gostd::Error> {
-    let mut v = CommentsVisitor { authors_at: -1, list_at: -1, ..Default::default() };
+    let mut v = CommentsVisitor {
+        authors_at: -1,
+        list_at: -1,
+        ..Default::default()
+    };
     ooxml_tree::scan_borrowed(xml, &mut v)?;
     if let Some(err) = v.err {
         return Err(err);
@@ -74,7 +81,9 @@ pub fn read_comments(xml: &str) -> std::result::Result<CommentsPart, gostd::Erro
         return Err(new_error("sheet: the comments part has no comments root"));
     }
     if v.authors_at < 0 || v.list_at < 0 {
-        return Err(new_error("sheet: the comments part lacks authors or commentList"));
+        return Err(new_error(
+            "sheet: the comments part lacks authors or commentList",
+        ));
     }
     (v.part.authors_at, v.part.list_at) = (v.authors_at, v.list_at);
     Ok(v.part)
@@ -117,7 +126,11 @@ impl<'a> CommentsVisitor<'a> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
-        self.stack.push(Frame { local, main, ..Default::default() });
+        self.stack.push(Frame {
+            local,
+            main,
+            ..Default::default()
+        });
         if !main {
             // Another namespace (extLst content, markup compatibility): not a
             // comment.
@@ -152,7 +165,10 @@ impl<'a> CommentsVisitor<'a> {
                 self.text.clear();
             }
             (3, "comment") if parent == "commentList" => {
-                self.cur = Comment { ref_: attr(n, "ref").into_owned(), ..Default::default() };
+                self.cur = Comment {
+                    ref_: attr(n, "ref").into_owned(),
+                    ..Default::default()
+                };
                 if let Some(c) = xlsx_formula::parse_cell(&self.cur.ref_) {
                     (self.cur.row, self.cur.col, self.cur.cell_ok) = (c.row, c.col, true);
                 }
@@ -190,13 +206,19 @@ impl<'a> CommentsVisitor<'a> {
             let empty = et.is_empty();
             let at = if empty { start } else { end - et.len() as i64 };
             if f.local == "authors" {
-                (self.authors_at, self.part.authors_end, self.part.authors_empty) = (at, end, empty);
+                (
+                    self.authors_at,
+                    self.part.authors_end,
+                    self.part.authors_empty,
+                ) = (at, end, empty);
             } else {
                 (self.list_at, self.part.list_end, self.part.list_empty) = (at, end, empty);
             }
         } else if d == 3 && self.author {
             (self.author, self.in_t) = (false, false);
-            self.part.authors.push(xlsx_sml::unescape_x(&self.text).into_owned());
+            self.part
+                .authors
+                .push(xlsx_sml::unescape_x(&self.text).into_owned());
             self.part.author_spans.push([start, end]);
         } else if d == 3 && f.local == "comment" {
             (self.cur.start, self.cur.end) = (start, end);
@@ -340,7 +362,8 @@ pub fn read_persons(xml: &str) -> std::result::Result<BTreeMap<String, String>, 
                 depth.set(depth.get() + 1);
                 if depth.get() == 1 && n.local() != "personList" {
                     err = Some(errorf!("sheet: {} is not a personList root", n.local()));
-                } else if depth.get() == 2 && n.local() == "person"
+                } else if depth.get() == 2
+                    && n.local() == "person"
                     && let (Some(id), Some(name)) = (n.attr("id"), n.attr("displayName"))
                 {
                     out.insert(id.into_owned(), name.into_owned());
@@ -394,12 +417,20 @@ note &amp; more</t></r><rPh sb="0" eb="1"><t>phonetic</t></rPh></text></comment>
     fn read() {
         let p = read_comments(COMMENTS).unwrap();
         assert_eq!(p.authors, ["Ada", "Bob\r"]);
-        let [a, b, c] = &p.comments[..] else { panic!("{} comments", p.comments.len()) };
+        let [a, b, c] = &p.comments[..] else {
+            panic!("{} comments", p.comments.len())
+        };
         assert!(a.cell_ok && a.author_ok);
-        assert_eq!((a.row, a.col, a.author_id, a.text.as_str()), (2, 1, 0, "Ada:\nnote & more"));
+        assert_eq!(
+            (a.row, a.col, a.author_id, a.text.as_str()),
+            (2, 1, 0, "Ada:\nnote & more")
+        );
         let span = &COMMENTS[a.start as usize..a.end as usize];
         assert!(span.starts_with(r#"<comment ref="A2""#) && span.ends_with("</comment>"));
-        assert_eq!((b.row, b.col, b.author_id, b.text.as_str()), (3, 3, 1, "plain"));
+        assert_eq!(
+            (b.row, b.col, b.author_id, b.text.as_str()),
+            (3, 3, 1, "plain")
+        );
         assert!(!c.cell_ok && !c.author_ok);
         assert!(COMMENTS[p.authors_at as usize..].starts_with("</authors>"));
         assert!(COMMENTS[p.list_at as usize..].starts_with("</commentList>"));
@@ -418,7 +449,8 @@ note &amp; more</t></r><rPh sb="0" eb="1"><t>phonetic</t></rPh></text></comment>
             let x = format!(r#"<{root} xmlns="{NS_MAIN}">{inner}"#);
             assert!(read_comments(&x).is_err(), "read {x}");
         }
-        let x = format!(r#"<x:comments xmlns:x="{NS_MAIN}"><x:authors/><x:commentList/></x:comments>"#);
+        let x =
+            format!(r#"<x:comments xmlns:x="{NS_MAIN}"><x:authors/><x:commentList/></x:comments>"#);
         let p = read_comments(&x).unwrap();
         assert!(p.prefix == "x:" && p.authors_empty && p.list_empty);
     }
@@ -431,11 +463,15 @@ note &amp; more</t></r><rPh sb="0" eb="1"><t>phonetic</t></rPh></text></comment>
         ))
         .unwrap();
         assert_eq!(list.len(), 2);
-        assert_eq!((list[0].text.as_str(), list[0].row, list[0].col), ("a comment", 2, 1));
+        assert_eq!(
+            (list[0].text.as_str(), list[0].row, list[0].col),
+            ("a comment", 2, 1)
+        );
         assert!(list[1].parent_id == "{1}" && list[1].cell_ok);
         assert!(read_threaded("<comments/>").is_err());
-        let persons =
-            read_persons(&format!(r#"<personList xmlns="{NS}"><person displayName="Ada" id="{{P}}"/></personList>"#));
+        let persons = read_persons(&format!(
+            r#"<personList xmlns="{NS}"><person displayName="Ada" id="{{P}}"/></personList>"#
+        ));
         assert_eq!(persons.unwrap()["{P}"], "Ada");
     }
 }

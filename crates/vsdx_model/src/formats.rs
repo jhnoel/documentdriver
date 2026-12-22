@@ -19,7 +19,8 @@ pub(crate) fn formats_into(r: &Resolver, s: &Shape, out: &mut vsdx_text::Formats
             have.char.push(row.key.row_ix);
             continue;
         }
-        out.char.insert(row.key.row_ix, formats_char(r, s, &below, &row.key));
+        out.char
+            .insert(row.key.row_ix, formats_char(r, s, &below, &row.key));
     }
     for row in r.rows(Some(s), vsdx_vsd::SECTION_PARAGRAPH) {
         if row.key.row_ix < 0 {
@@ -29,7 +30,8 @@ pub(crate) fn formats_into(r: &Resolver, s: &Shape, out: &mut vsdx_text::Formats
             have.para.push(row.key.row_ix);
             continue;
         }
-        out.para.insert(row.key.row_ix, formats_para(r, s, &below, &row.key));
+        out.para
+            .insert(row.key.row_ix, formats_para(r, s, &below, &row.key));
     }
     have
 }
@@ -48,7 +50,12 @@ pub(crate) struct FormatRows {
 /// shown only when the owner stores it and it differs from the
 /// inherited value. A stored value that does not parse, a Themed
 /// colour or font, and a font name holding ';' show nothing.
-pub(crate) fn formats_char(r: &Resolver, owner: &Shape, below: &Shape, row: &Key) -> vsdx_text::CharFormat {
+pub(crate) fn formats_char(
+    r: &Resolver,
+    owner: &Shape,
+    below: &Shape,
+    row: &Key,
+) -> vsdx_text::CharFormat {
     let cells = |name| formats_cells(r, owner, below, &row.with_cell(name));
     let mut f = vsdx_text::CharFormat::default();
     if let Some((own, inh)) = cells("Style")
@@ -81,7 +88,12 @@ pub(crate) fn formats_char(r: &Resolver, owner: &Shape, below: &Shape, row: &Key
 /// Bullet and BulletStr, the indents and spacings in points, and
 /// SpLine, shown only when the owner stores the cell and it differs
 /// from the inherited value.
-pub(crate) fn formats_para(r: &Resolver, owner: &Shape, below: &Shape, row: &Key) -> vsdx_text::ParaFormat {
+pub(crate) fn formats_para(
+    r: &Resolver,
+    owner: &Shape,
+    below: &Shape,
+    row: &Key,
+) -> vsdx_text::ParaFormat {
     let cells = |name| formats_cells(r, owner, below, &row.with_cell(name));
     let mut f = vsdx_text::ParaFormat::default();
     if let Some((own, inh)) = cells("HorzAlign") {
@@ -156,14 +168,22 @@ pub(crate) fn formats_bool(v: &str) -> Option<bool> {
 /// cell.
 pub(crate) fn formats_inches(own: &SheetCell, inh: Option<&SheetCell>) -> Option<f64> {
     let own = vsdx_vsd::number(&own.v)?;
-    if inh.and_then(|c| vsdx_vsd::number(&c.v)) == Some(own) { None } else { Some(own) }
+    if inh.and_then(|c| vsdx_vsd::number(&c.v)) == Some(own) {
+        None
+    } else {
+        Some(own)
+    }
 }
 
 /// formatsShown returns own's value as show spells it, or "" when own
 /// is not a number or show spells the inherited value the same way (so
 /// Visio's two spellings of 12 pt, 0.16666666666666666 and
 /// 0.1666666666666667, count as the same stored value).
-pub(crate) fn formats_shown(own: &SheetCell, inh: Option<&SheetCell>, show: fn(f64) -> String) -> String {
+pub(crate) fn formats_shown(
+    own: &SheetCell,
+    inh: Option<&SheetCell>,
+    show: fn(f64) -> String,
+) -> String {
     let Some(own) = vsdx_vsd::number(&own.v) else {
         return String::new();
     };

@@ -121,7 +121,8 @@ pub(crate) fn load_json<T: FromJson>(path: &str) -> gostd::Result<T> {
 pub(crate) fn read_file(path: &str) -> gostd::Result<Vec<u8>> {
     let mut f = std::fs::File::open(path).map_err(|e| path_error("open", path, e))?;
     let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|e| path_error("read", path, e))?;
+    f.read_to_end(&mut b)
+        .map_err(|e| path_error("read", path, e))?;
     Ok(b)
 }
 
@@ -213,6 +214,9 @@ mod tests {
             e: vec![],
         };
         let want = "{\n\"s\":\"a<b\",\n\"n\":3,\n\"l\":[\n\"x\",\n\"[y,\\\"\"\n],\n\"m\":{\n\"j\":[],\n\"k&\":[1,2]\n},\n\"e\":[\n]\n}\n";
-        assert_eq!(String::from_utf8(marshal_stable(&v).unwrap()).unwrap(), want);
+        assert_eq!(
+            String::from_utf8(marshal_stable(&v).unwrap()).unwrap(),
+            want
+        );
     }
 }

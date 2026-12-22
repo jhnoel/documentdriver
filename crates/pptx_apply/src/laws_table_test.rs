@@ -14,10 +14,23 @@ fn cells(path: &str) -> Result<Texts> {
     let mut out = Vec::new();
     for (t, o) in objects(path)? {
         let table = o.table.borrow();
-        let rows = table.iter().flat_map(|t| t.cells.iter().flatten()).enumerate();
-        for (r, c, cell) in rows.flat_map(|(r, row)| row.iter().enumerate().map(move |(c, cell)| (r + 1, c + 1, cell))) {
+        let rows = table
+            .iter()
+            .flat_map(|t| t.cells.iter().flatten())
+            .enumerate();
+        for (r, c, cell) in rows.flat_map(|(r, row)| {
+            row.iter()
+                .enumerate()
+                .map(move |(c, cell)| (r + 1, c + 1, cell))
+        }) {
             if !cell.merged && cell.has_text {
-                out.push((Target { part: t.part.clone(), addr: format!("{}/row:{r}/cell:{c}", t.addr) }, cell.html.clone()));
+                out.push((
+                    Target {
+                        part: t.part.clone(),
+                        addr: format!("{}/row:{r}/cell:{c}", t.addr),
+                    },
+                    cell.html.clone(),
+                ));
             }
         }
     }
@@ -26,7 +39,9 @@ fn cells(path: &str) -> Result<Texts> {
 
 /// raw_id is the cNvPr id of an object's element.
 fn raw_id(e: Node) -> Option<String> {
-    let nv = e.elements_seq().find(|&c| in_(c, PML) && c.local().starts_with("nv") && c.local().ends_with("Pr"));
+    let nv = e
+        .elements_seq()
+        .find(|&c| in_(c, PML) && c.local().starts_with("nv") && c.local().ends_with("Pr"));
     child(nv, PML, "cNvPr")?.attr("id").map(String::from)
 }
 
@@ -37,9 +52,17 @@ pub(crate) fn owns_frame(t: &Target, e: Node) -> bool {
     if !is(e, PML, "graphicFrame") {
         return false;
     }
-    let id = id_of(&t.addr).split('/').next().unwrap_or_default().trim_start_matches('s');
-    let (id, nth) = id.split_once('~').map_or((id, 1), |(id, n)| (id, n.parse().unwrap()));
-    let root = std::iter::successors(Some(e), |n| n.parent()).last().unwrap();
+    let id = id_of(&t.addr)
+        .split('/')
+        .next()
+        .unwrap_or_default()
+        .trim_start_matches('s');
+    let (id, nth) = id
+        .split_once('~')
+        .map_or((id, 1), |(id, n)| (id, n.parse().unwrap()));
+    let root = std::iter::successors(Some(e), |n| n.parent())
+        .last()
+        .unwrap();
     let (mut seen, mut found) = (0, None);
     root.walk(&mut |n| {
         if n.kind() == ooxml_tree::Kind::ElementNode && raw_id(n).as_deref() == Some(id) {
@@ -53,7 +76,13 @@ pub(crate) fn owns_frame(t: &Target, e: Node) -> bool {
 
 /// cell_suite is the text suite of table cells.
 fn cell_suite(budget: usize) -> Suite<'static, String, String> {
-    text_suite("table cells", budget, cells, owns_frame, "slide1/s999999/row:1/cell:1")
+    text_suite(
+        "table cells",
+        budget,
+        cells,
+        owns_frame,
+        "slide1/s999999/row:1/cell:1",
+    )
 }
 
 /// first_cells sets new text in the first cell of each table that shows
@@ -71,7 +100,11 @@ fn first_cells(path: &str, c: &mut Counts) {
             Err(e) => panic!("{path} {}: {e}", t.addr),
             Ok(_) => {
                 let after = cells(&dst).unwrap();
-                assert!(after.contains(&(t.clone(), want)), "{path} {}: the text does not read back", t.addr);
+                assert!(
+                    after.contains(&(t.clone(), want)),
+                    "{path} {}: the text does not read back",
+                    t.addr
+                );
                 c.add("first cell set", 1);
             }
         }

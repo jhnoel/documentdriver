@@ -19,7 +19,11 @@ pub fn app(version: &str) -> Rc<cli::App> {
         ("create", run_create),
         ("render", run_render),
     ];
-    let topics: [(&str, Topic); 3] = [("ops", ops_help), ("html", html_help), ("fonts", fonts_help)];
+    let topics: [(&str, Topic); 3] = [
+        ("ops", ops_help),
+        ("html", html_help),
+        ("fonts", fonts_help),
+    ];
     Rc::new(cli::App {
         tool: "vsdx".into(),
         version: version.into(),

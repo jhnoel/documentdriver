@@ -204,7 +204,15 @@ pub(crate) fn scan_row(s: &str, i: i64) -> Option<(i64, bool, i64)> {
 pub(crate) fn scan_cell(s: &str, i: i64) -> Option<(FormulaCell, i64)> {
     let (col, col_abs, j) = scan_col(s, i)?;
     let (row, row_abs, k) = scan_row(s, j)?;
-    Some((FormulaCell { row, col, row_abs, col_abs }, k))
+    Some((
+        FormulaCell {
+            row,
+            col,
+            row_abs,
+            col_abs,
+        },
+        k,
+    ))
 }
 
 /// scanRange reads the longest range at s[i:]: an area, a cell, whole
@@ -215,25 +223,73 @@ pub(crate) fn scan_range(s: &str, i: i64) -> Option<(Range, i64)> {
         if colon(j)
             && let Some((d, k)) = scan_cell(s, j + 1)
         {
-            return Some((Range { kind: RangeKind::Cells, from: c, to: d, single: false }, k));
+            return Some((
+                Range {
+                    kind: RangeKind::Cells,
+                    from: c,
+                    to: d,
+                    single: false,
+                },
+                k,
+            ));
         }
-        return Some((Range { kind: RangeKind::Cells, from: c, to: c, single: true }, j));
+        return Some((
+            Range {
+                kind: RangeKind::Cells,
+                from: c,
+                to: c,
+                single: true,
+            },
+            j,
+        ));
     }
     if let Some((col, col_abs, j)) = scan_col(s, i)
         && colon(j)
         && let Some((to, to_abs, k)) = scan_col(s, j + 1)
     {
-        let from = FormulaCell { col, col_abs, ..Default::default() };
-        let to = FormulaCell { col: to, col_abs: to_abs, ..Default::default() };
-        return Some((Range { kind: RangeKind::Cols, from, to, single: false }, k));
+        let from = FormulaCell {
+            col,
+            col_abs,
+            ..Default::default()
+        };
+        let to = FormulaCell {
+            col: to,
+            col_abs: to_abs,
+            ..Default::default()
+        };
+        return Some((
+            Range {
+                kind: RangeKind::Cols,
+                from,
+                to,
+                single: false,
+            },
+            k,
+        ));
     }
     if let Some((row, row_abs, j)) = scan_row(s, i)
         && colon(j)
         && let Some((to, to_abs, k)) = scan_row(s, j + 1)
     {
-        let from = FormulaCell { row, row_abs, ..Default::default() };
-        let to = FormulaCell { row: to, row_abs: to_abs, ..Default::default() };
-        return Some((Range { kind: RangeKind::Rows, from, to, single: false }, k));
+        let from = FormulaCell {
+            row,
+            row_abs,
+            ..Default::default()
+        };
+        let to = FormulaCell {
+            row: to,
+            row_abs: to_abs,
+            ..Default::default()
+        };
+        return Some((
+            Range {
+                kind: RangeKind::Rows,
+                from,
+                to,
+                single: false,
+            },
+            k,
+        ));
     }
     None
 }
@@ -256,7 +312,9 @@ pub fn parse_range(s: &str) -> Option<Range> {
 /// mergeCell, conditional formatting or data validation sqref. Runs of
 /// spaces between ranges are accepted; an empty list is not.
 pub fn parse_sqref(s: &str) -> Option<Vec<Range>> {
-    let out = strings::fields_seq(s).map(parse_range).collect::<Option<Vec<_>>>()?;
+    let out = strings::fields_seq(s)
+        .map(parse_range)
+        .collect::<Option<Vec<_>>>()?;
     (!out.is_empty()).then_some(out)
 }
 
@@ -325,7 +383,12 @@ pub(crate) fn is_digit(c: u8) -> bool {
 mod tests {
     use super::*;
     fn cell(row: i64, col: i64, abs: bool) -> FormulaCell {
-        FormulaCell { row, col, row_abs: abs, col_abs: abs }
+        FormulaCell {
+            row,
+            col,
+            row_abs: abs,
+            col_abs: abs,
+        }
     }
 
     #[test]
@@ -344,7 +407,17 @@ mod tests {
 
     #[test]
     fn ranges_round_trip() {
-        for s in ["A1", "A1:B2", "$A$1:$B$2", "A:C", "$A:$C", "1:3", "$1:$3", "B2:A1", "XFD1048576"] {
+        for s in [
+            "A1",
+            "A1:B2",
+            "$A$1:$B$2",
+            "A:C",
+            "$A:$C",
+            "1:3",
+            "$1:$3",
+            "B2:A1",
+            "XFD1048576",
+        ] {
             assert_eq!(parse_range(s).map(|r| r.string()).as_deref(), Some(s));
         }
         for s in ["A1:", ":A1", "A1:B", "A:1", "0:1", "A1:B2:C3", "Sheet1!A1"] {
@@ -364,7 +437,14 @@ mod tests {
 
     #[test]
     fn names_columns() {
-        for (n, s) in [(1, "A"), (26, "Z"), (27, "AA"), (702, "ZZ"), (703, "AAA"), (MAX_COLS, "XFD")] {
+        for (n, s) in [
+            (1, "A"),
+            (26, "Z"),
+            (27, "AA"),
+            (702, "ZZ"),
+            (703, "AAA"),
+            (MAX_COLS, "XFD"),
+        ] {
             assert_eq!(column_name(n), s);
             assert_eq!(column_index(s), Some(n));
         }
@@ -373,7 +453,18 @@ mod tests {
 
     #[test]
     fn sees_cell_like_names() {
-        for s in ["A1", "$A$1", "xfd1", "R", "c", "RC", "R1C1", "R[-1]C[2]", "r12", "C3"] {
+        for s in [
+            "A1",
+            "$A$1",
+            "xfd1",
+            "R",
+            "c",
+            "RC",
+            "R1C1",
+            "R[-1]C[2]",
+            "r12",
+            "C3",
+        ] {
             assert!(looks_like_cell_ref(s), "{s:?}");
         }
         for s in ["XFE1", "Sheet1", "Rate", "RC1x", "R[1", "", "Total"] {

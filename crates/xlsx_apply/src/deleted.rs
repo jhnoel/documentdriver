@@ -79,7 +79,10 @@ impl Origins {
     /// its error, so no result is built from such a sheet.
     pub(crate) fn sheet_tables(&self, ws: &xlsx_edit::Workspace, name: &str) -> Vec<String> {
         let refs = ws.tables(name).unwrap_or_default();
-        refs.iter().filter(|t| !self.new_tables.contains(&casefold::simple(&t.name))).map(|t| xlsx_model::table_id(&t.name)).collect()
+        refs.iter()
+            .filter(|t| !self.new_tables.contains(&casefold::simple(&t.name)))
+            .map(|t| xlsx_model::table_id(&t.name))
+            .collect()
     }
 
     /// step takes what op name reported in env and returns its deleted
@@ -91,9 +94,18 @@ impl Origins {
     /// address and those of its scoped names, in read's order (ruling C14):
     /// they no longer resolve unless a later op makes them again
     /// (outputLacks).
-    pub(crate) fn step(&mut self, name: &str, env: &Reported, ws: &xlsx_edit::Workspace, mut tables: Vec<String>) -> Result<Vec<String>> {
+    pub(crate) fn step(
+        &mut self,
+        name: &str,
+        env: &Reported,
+        ws: &xlsx_edit::Workspace,
+        mut tables: Vec<String>,
+    ) -> Result<Vec<String>> {
         let mut out = Vec::new();
-        let mut deletes = env.shifted.iter().filter(|e| matches!(e.kind, EditKind::DeleteRows | EditKind::DeleteCols));
+        let mut deletes = env
+            .shifted
+            .iter()
+            .filter(|e| matches!(e.kind, EditKind::DeleteRows | EditKind::DeleteCols));
         for d in &env.deleted {
             let Ok(r) = parse_ref(d) else {
                 out.push(d.clone()); // not a form this tracker models: as reported
@@ -125,14 +137,18 @@ impl Origins {
         }
         for e in &env.shifted {
             if let Some(input) = self.sheet(&e.sheet) {
-                self.edits.entry(casefold::simple(&input)).or_default().push(e.clone());
+                self.edits
+                    .entry(casefold::simple(&input))
+                    .or_default()
+                    .push(e.clone());
             }
         }
         if !env.created.is_empty()
             && let Ok(r) = parse_ref(&env.created)
             && r.kind == REF_SHEET
         {
-            self.sheets.insert(casefold::simple(&r.sheet), String::new());
+            self.sheets
+                .insert(casefold::simple(&r.sheet), String::new());
         }
         for u in &env.changed {
             // table.add reports a table unit only for a table it made (an
@@ -160,14 +176,20 @@ impl Origins {
             }
             let folded = casefold::simple(old);
             self.sheets.remove(&folded);
-            self.sheets.insert(casefold::simple(now), input.unwrap_or_default());
-            let names = std::mem::take(&mut self.new_names).into_iter().map(|k| match parse_ref(&k) {
-                Ok(mut r) if !r.sheet.is_empty() && casefold::simple(&r.sheet) == folded => {
-                    r.sheet.clone_from(now);
-                    new_name_key(&r)
-                }
-                _ => k,
-            });
+            self.sheets
+                .insert(casefold::simple(now), input.unwrap_or_default());
+            let names =
+                std::mem::take(&mut self.new_names)
+                    .into_iter()
+                    .map(|k| match parse_ref(&k) {
+                        Ok(mut r)
+                            if !r.sheet.is_empty() && casefold::simple(&r.sheet) == folded =>
+                        {
+                            r.sheet.clone_from(now);
+                            new_name_key(&r)
+                        }
+                        _ => k,
+                    });
             self.new_names = names.collect();
         }
         Ok(out)
@@ -190,7 +212,10 @@ impl Origins {
 /// remade are the unitKeys of the addresses it leaves out: made again
 /// after their delete, they are in changed only if they read differently
 /// (dropUnread).
-pub(crate) fn output_lacks(ws: &xlsx_edit::Workspace, deleted: Vec<String>) -> Result<(Vec<String>, BTreeSet<String>)> {
+pub(crate) fn output_lacks(
+    ws: &xlsx_edit::Workspace,
+    deleted: Vec<String>,
+) -> Result<(Vec<String>, BTreeSet<String>)> {
     let deleted = last_once(deleted);
     let (mut sheets, mut tables, mut names) = (false, false, false);
     let mut keys = Vec::with_capacity(deleted.len());
@@ -251,7 +276,12 @@ pub(crate) fn output_lacks(ws: &xlsx_edit::Workspace, deleted: Vec<String>) -> R
 /// spelling for the other, since casefold.Simple folds are equal exactly
 /// when strings.EqualFold, their comparison, is.
 pub(crate) fn unit_key(kind: xlsx_model::RefKind, sheet: &str, name: &str) -> String {
-    format!("{}\0{}\0{}", kind.0, casefold::simple(sheet), casefold::simple(name))
+    format!(
+        "{}\0{}\0{}",
+        kind.0,
+        casefold::simple(sheet),
+        casefold::simple(name)
+    )
 }
 
 /// newNameKey is the key of the defined name ref in origins.newNames: its
@@ -271,7 +301,11 @@ impl Origins {
             return Vec::new();
         };
         let rows = e.kind == EditKind::DeleteRows;
-        let address = if rows { xlsx_model::rows } else { xlsx_model::cols };
+        let address = if rows {
+            xlsx_model::rows
+        } else {
+            xlsx_model::cols
+        };
         let runs = self.input_runs(&input, rows, [e.at, e.at + e.count - 1]);
         runs.iter().map(|r| address(&input, r[0], r[1])).collect()
     }
@@ -281,7 +315,10 @@ impl Origins {
     /// input's numbering, without the lines the plan inserted.
     pub(crate) fn input_runs(&self, input: &str, rows: bool, run: [i64; 2]) -> Vec<[i64; 2]> {
         let mut runs = vec![run];
-        let prior = self.edits.get(&casefold::simple(input)).map_or(&[][..], Vec::as_slice);
+        let prior = self
+            .edits
+            .get(&casefold::simple(input))
+            .map_or(&[][..], Vec::as_slice);
         for p in prior.iter().rev().filter(|p| is_row_edit(p) == rows) {
             if runs.is_empty() {
                 break;
@@ -326,10 +363,21 @@ impl Origins {
     /// names scoped to it that the plan did not make, in read's order, under
     /// the input name. outputLacks drops those that still resolve (a
     /// case-only rename, ruling C20).
-    pub(crate) fn renamed_away(&self, ws: &xlsx_edit::Workspace, in_: &str, old: &str, now: &str) -> Result<Vec<String>> {
+    pub(crate) fn renamed_away(
+        &self,
+        ws: &xlsx_edit::Workspace,
+        in_: &str,
+        old: &str,
+        now: &str,
+    ) -> Result<Vec<String>> {
         let mut out = vec![xlsx_model::sheet_id(in_)];
         for n in ws.defined_names()? {
-            if n.sheet.is_empty() || !gostd::strings::equal_fold(&n.sheet, now) || self.new_names.contains(&casefold::simple(&xlsx_model::name_id(old, &n.name))) {
+            if n.sheet.is_empty()
+                || !gostd::strings::equal_fold(&n.sheet, now)
+                || self
+                    .new_names
+                    .contains(&casefold::simple(&xlsx_model::name_id(old, &n.name)))
+            {
                 continue;
             }
             out.push(xlsx_model::name_id(in_, &n.name));
@@ -342,11 +390,20 @@ impl Origins {
 /// a sheet renamed and then deleted is listed by both ops, and the
 /// delete's entry (the sheet, then its tables and names) is kept.
 pub(crate) fn last_once(addresses: Vec<String>) -> Vec<String> {
-    let last: HashMap<&str, usize> = addresses.iter().enumerate().map(|(i, a)| (a.as_str(), i)).collect();
+    let last: HashMap<&str, usize> = addresses
+        .iter()
+        .enumerate()
+        .map(|(i, a)| (a.as_str(), i))
+        .collect();
     if last.len() == addresses.len() {
         return addresses;
     }
-    addresses.iter().enumerate().filter(|(i, a)| last[a.as_str()] == *i).map(|(_, a)| a.clone()).collect()
+    addresses
+        .iter()
+        .enumerate()
+        .filter(|(i, a)| last[a.as_str()] == *i)
+        .map(|(_, a)| a.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -354,7 +411,12 @@ mod tests {
     use super::*;
 
     fn edit(kind: EditKind, at: i64, count: i64) -> Edit {
-        Edit { sheet: "Budget".into(), kind, at, count }
+        Edit {
+            sheet: "Budget".into(),
+            kind,
+            at,
+            count,
+        }
     }
 
     #[test]
@@ -378,7 +440,10 @@ mod tests {
 
     #[test]
     fn unit_keys_ignore_case_and_tell_kinds_apart() {
-        assert_eq!(unit_key(REF_NAME, "Side", "Loc"), unit_key(REF_NAME, "SIDE", "loc"));
+        assert_eq!(
+            unit_key(REF_NAME, "Side", "Loc"),
+            unit_key(REF_NAME, "SIDE", "loc")
+        );
         assert_ne!(unit_key(REF_NAME, "", "T3"), unit_key(REF_TABLE, "", "T3"));
         assert!(unit_key(REF_SHEET, "a", "").starts_with("1\0"));
     }
@@ -386,12 +451,31 @@ mod tests {
     #[test]
     fn deleted_rows_take_their_input_numbers() {
         let mut o = Origins::default();
-        o.edits.insert(casefold::simple("Budget"), vec![edit(EditKind::DeleteRows, 3, 1), edit(EditKind::DeleteCols, 1, 1), edit(EditKind::InsertRows, 6, 1)]);
+        o.edits.insert(
+            casefold::simple("Budget"),
+            vec![
+                edit(EditKind::DeleteRows, 3, 1),
+                edit(EditKind::DeleteCols, 1, 1),
+                edit(EditKind::InsertRows, 6, 1),
+            ],
+        );
         // Rows 2..7 now are input rows 2, 4..6, the inserted one and 7.
-        assert_eq!(o.input_lines(&edit(EditKind::DeleteRows, 2, 6)), ["Budget!2:2", "Budget!4:7"]);
-        assert_eq!(o.input_lines(&edit(EditKind::DeleteRows, 6, 1)), Vec::<String>::new());
-        assert_eq!(o.input_lines(&edit(EditKind::DeleteCols, 1, 2)), ["Budget!B:C"]);
+        assert_eq!(
+            o.input_lines(&edit(EditKind::DeleteRows, 2, 6)),
+            ["Budget!2:2", "Budget!4:7"]
+        );
+        assert_eq!(
+            o.input_lines(&edit(EditKind::DeleteRows, 6, 1)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            o.input_lines(&edit(EditKind::DeleteCols, 1, 2)),
+            ["Budget!B:C"]
+        );
         o.sheets.insert(casefold::simple("Budget"), String::new());
-        assert_eq!(o.input_lines(&edit(EditKind::DeleteRows, 2, 6)), Vec::<String>::new());
+        assert_eq!(
+            o.input_lines(&edit(EditKind::DeleteRows, 2, 6)),
+            Vec::<String>::new()
+        );
     }
 }

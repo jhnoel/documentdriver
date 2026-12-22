@@ -26,10 +26,14 @@ pub struct PathItem {
 /// PathVal is a custom geometry's paths, one item per a:path.
 pub type PathVal = Vec<PathItem>;
 
-pub(crate) static PATH_CUST: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::Path(vec![edit::p("spPr"), edit::a("custGeom")]));
-pub(crate) static PATH_PATH_LST: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_CUST, edit::a("pathLst")));
-pub(crate) static PATH_CXN_LST: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_CUST, edit::a("cxnLst")));
-pub(crate) static PATH_RECT: LazyLock<edit::Path> = LazyLock::new(|| sub(&PATH_CUST, edit::a("rect")));
+pub(crate) static PATH_CUST: LazyLock<edit::Path> =
+    LazyLock::new(|| ooxml_edit::Path(vec![edit::p("spPr"), edit::a("custGeom")]));
+pub(crate) static PATH_PATH_LST: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_CUST, edit::a("pathLst")));
+pub(crate) static PATH_CXN_LST: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_CUST, edit::a("cxnLst")));
+pub(crate) static PATH_RECT: LazyLock<edit::Path> =
+    LazyLock::new(|| sub(&PATH_CUST, edit::a("rect")));
 
 /// custLists are a new custom geometry's lists, in schema order, before
 /// a:pathLst: written empty, as PowerPoint writes them.
@@ -63,12 +67,20 @@ pub fn path(u: &Units) -> Codec<PathVal> {
 
 /// ShowPath shows paths as the views' "path" value in units u.
 pub fn show_path(v: &[PathItem], u: &Units) -> String {
-    show::paths(&shown_paths(v), &mut |emu| u.length(emu)).as_str().to_string()
+    show::paths(&shown_paths(v), &mut |emu| u.length(emu))
+        .as_str()
+        .to_string()
 }
 
 /// shownPaths converts path items into the shown form used by the views.
 pub(crate) fn shown_paths(v: &[PathItem]) -> Vec<pptx_derive::ShownPath> {
-    v.iter().map(|p| pptx_derive::ShownPath { d: reformat(&p.cmds), fill: p.fill.clone(), no_stroke: p.no_stroke }).collect()
+    v.iter()
+        .map(|p| pptx_derive::ShownPath {
+            d: reformat(&p.cmds),
+            fill: p.fill.clone(),
+            no_stroke: p.no_stroke,
+        })
+        .collect()
 }
 
 /// custFrame is what reading a custom geometry of branch i needs: the
@@ -95,15 +107,25 @@ pub(crate) fn read_cust_frame(h: &Handle, i: i64) -> Result<CustFrame> {
         gostd::bail!("no transform: path extent unknown ({err})");
     }
     let s = tr.stored.float();
-    let (kx, ky) = if tr.place_err.is_none() { pptx_derive::axis_scales(tr.placed.m) } else { (1.0, 1.0) };
-    Ok(CustFrame { cg: pptx_derive::read_custom_geom(g.elem), w: s.w, h: s.h, kx, ky })
+    let (kx, ky) = if tr.place_err.is_none() {
+        pptx_derive::axis_scales(tr.placed.m)
+    } else {
+        (1.0, 1.0)
+    };
+    Ok(CustFrame {
+        cg: pptx_derive::read_custom_geom(g.elem),
+        w: s.w,
+        h: s.h,
+        kx,
+        ky,
+    })
 }
 
 /// readPath reads branch i's custom geometry paths as shown.
 pub(crate) fn read_path(h: &Handle, i: i64) -> Val<PathVal> {
-    let paths = match read_cust_frame(h, i)
-        .and_then(|f| pptx_derive::custom_paths(&f.cg, f.w, f.h, f.kx, f.ky, &mut pptx_derive::format_num))
-    {
+    let paths = match read_cust_frame(h, i).and_then(|f| {
+        pptx_derive::custom_paths(&f.cg, f.w, f.h, f.kx, f.ky, &mut pptx_derive::format_num)
+    }) {
         Ok(paths) => paths,
         Err(err) => return pptx_derive::missing(&err.to_string()),
     };
@@ -120,7 +142,11 @@ pub(crate) fn read_path(h: &Handle, i: i64) -> Val<PathVal> {
                 Err(err) => return pptx_derive::missing(&err.to_string()),
             }
         };
-        out.push(PathItem { cmds, fill: p.fill, no_stroke: p.no_stroke });
+        out.push(PathItem {
+            cmds,
+            fill: p.fill,
+            no_stroke: p.no_stroke,
+        });
     }
     pptx_derive::got(&out, pptx_derive::FROM_SLIDE)
 }
@@ -140,7 +166,9 @@ pub fn ensure_custom(h: &Handle) -> Result<()> {
     if !fresh.contains(&true) {
         return Ok(());
     }
-    let each = |p: &edit::Path| -> Vec<Option<edit::Path>> { fresh.iter().map(|f| f.then(|| p.clone())).collect() };
+    let each = |p: &edit::Path| -> Vec<Option<edit::Path>> {
+        fresh.iter().map(|f| f.then(|| p.clone())).collect()
+    };
     h.ensure_each(&each(&PATH_SP_PR), &edit::a("custGeom"))?;
     let custs = each(&PATH_CUST);
     for l in CUST_LISTS.into_iter().chain(["rect", "pathLst"]) {
@@ -152,7 +180,11 @@ pub fn ensure_custom(h: &Handle) -> Result<()> {
             if !f {
                 return Vec::new();
             }
-            ["l", "t", "r", "b"].into_iter().zip(NEW_RECT).map(|(a, v)| attr_edit(&PATH_RECT, a, v.to_string())).collect()
+            ["l", "t", "r", "b"]
+                .into_iter()
+                .zip(NEW_RECT)
+                .map(|(a, v)| attr_edit(&PATH_RECT, a, v.to_string()))
+                .collect()
         })
         .collect();
     h.apply_each(&edits)
@@ -170,19 +202,29 @@ pub(crate) fn write_path(h: &Handle, want: &[PathItem], u: &Units) -> Result<()>
     }
     for (k, p) in want.iter().enumerate() {
         if !p.fill.is_empty() {
-            edit::check_attr("a:CT_Path2D", "fill", &p.fill).map_err(|err| gostd::errorf!(wrap err; "path {k} fill: {err}"))?;
+            edit::check_attr("a:CT_Path2D", "fill", &p.fill)
+                .map_err(|err| gostd::errorf!(wrap err; "path {k} fill: {err}"))?;
         }
     }
     ensure_custom(h)?;
     h.ensure(&PATH_CUST, &edit::a("pathLst"))?;
-    let frags = (0..h.branches()).map(|i| build_path_list(h, i, want, u)).collect::<Result<Vec<_>>>()?;
+    let frags = (0..h.branches())
+        .map(|i| build_path_list(h, i, want, u))
+        .collect::<Result<Vec<_>>>()?;
     h.replace_children(&PATH_PATH_LST, &frags)
 }
 
 /// buildPathList returns the new content of branch i's a:pathLst for
 /// want, or nil when it already holds exactly that.
-pub(crate) fn build_path_list(h: &Handle, i: i64, want: &[PathItem], u: &Units) -> Result<Option<Vec<u8>>> {
-    let pl = h.find_in(i, &PATH_PATH_LST).expect("the path list was ensured");
+pub(crate) fn build_path_list(
+    h: &Handle,
+    i: i64,
+    want: &[PathItem],
+    u: &Units,
+) -> Result<Option<Vec<u8>>> {
+    let pl = h
+        .find_in(i, &PATH_PATH_LST)
+        .expect("the path list was ensured");
     let tr = transform_read(h, i);
     if let Some(err) = tr.stored_err {
         let e = err_not_derived();
@@ -200,8 +242,12 @@ pub(crate) fn build_path_list(h: &Handle, i: i64, want: &[PathItem], u: &Units) 
     let old = pl.elements();
     let mut b = Vec::new();
     for (k, p) in want.iter().enumerate() {
-        let prev = old.get(k).copied().filter(|&n| pptx_derive::is(n, pptx_derive::DML, "path"));
-        let x = build_path(prev, pl.prefix(), p, s.w, s.h, kx, ky, u).map_err(|err| gostd::errorf!(wrap err; "path {k}: {err}"))?;
+        let prev = old
+            .get(k)
+            .copied()
+            .filter(|&n| pptx_derive::is(n, pptx_derive::DML, "path"));
+        let x = build_path(prev, pl.prefix(), p, s.w, s.h, kx, ky, u)
+            .map_err(|err| gostd::errorf!(wrap err; "path {k}: {err}"))?;
         b.extend(x);
     }
     let cur: Vec<u8> = pl.children().into_iter().flat_map(|c| c.bytes()).collect();
@@ -216,7 +262,16 @@ pub(crate) fn build_path_list(h: &Handle, i: i64, want: &[PathItem], u: &Units) 
 /// points are unchanged. Otherwise the path's space is the stored extent,
 /// in which points are whole EMU of the shape's own coordinates.
 #[allow(clippy::too_many_arguments)]
-pub fn build_path(prev: Option<Node>, pfx: &str, p: &PathItem, w: f64, h: f64, kx: f64, ky: f64, u: &Units) -> Result<Vec<u8>> {
+pub fn build_path(
+    prev: Option<Node>,
+    pfx: &str,
+    p: &PathItem,
+    w: f64,
+    h: f64,
+    kx: f64,
+    ky: f64,
+    u: &Units,
+) -> Result<Vec<u8>> {
     let want_shown = show::path_units(&reformat(&p.cmds), &mut |emu| u.length(emu));
     // Candidate coordinate spaces: the previous path's own (its w and h
     // stay as written), then the extent.
@@ -224,7 +279,13 @@ pub fn build_path(prev: Option<Node>, pfx: &str, p: &PathItem, w: f64, h: f64, k
     let whole = |ext: f64| to_int(ext.round());
     if let Some(prev) = prev {
         // An absent w or h is the extent itself (derive's scale 1).
-        let lit = |name: &str, ext: f64| if prev.attr(name).is_none() { Some(whole(ext)) } else { literal_attr(prev, name) };
+        let lit = |name: &str, ext: f64| {
+            if prev.attr(name).is_none() {
+                Some(whole(ext))
+            } else {
+                literal_attr(prev, name)
+            }
+        };
         if let (Some(pw), Some(ph)) = (lit("w", w), lit("h", h)) {
             spaces.push((pw, ph, true));
         }
@@ -232,27 +293,39 @@ pub fn build_path(prev: Option<Node>, pfx: &str, p: &PathItem, w: f64, h: f64, k
     spaces.push((whole(w), whole(h), false));
     let found = spaces.into_iter().find_map(|(pw, ph, keep)| {
         let (got, shown) = place_points(&p.cmds, pw, ph, w, h, kx, ky);
-        (show::path_units(&shown, &mut |emu| u.length(emu)) == want_shown).then_some((got, pw, ph, keep))
+        (show::path_units(&shown, &mut |emu| u.length(emu)) == want_shown)
+            .then_some((got, pw, ph, keep))
     });
     let e = err_inexpressible();
     let Some((pts, pw, ph, keep)) = found else {
         gostd::bail!(wrap e; "{e}: the points do not round to whole EMU of the shape's coordinates as given");
     };
     for v in pts.iter().flatten() {
-        edit::check_attr("a:CT_AdjPoint2D", "x", &v.to_string()).map_err(|err| gostd::errorf!(wrap e, err; "{e}: {err}"))?;
+        edit::check_attr("a:CT_AdjPoint2D", "x", &v.to_string())
+            .map_err(|err| gostd::errorf!(wrap e, err; "{e}: {err}"))?;
     }
     // Start tag: the previous path's attributes in their order, with w,
     // h, fill and stroke set as wanted; new attributes in schema order.
-    let olda: Vec<(String, String)> = prev.map(|n| n.attrs().into_iter().map(|a| (a.name.to_string(), a.value.into_owned())).collect()).unwrap_or_default();
+    let olda: Vec<(String, String)> = prev
+        .map(|n| {
+            n.attrs()
+                .into_iter()
+                .map(|a| (a.name.to_string(), a.value.into_owned()))
+                .collect()
+        })
+        .unwrap_or_default();
     let mut attrs = olda.clone();
     if !keep {
         set_pair(&mut attrs, "w", &pw.to_string());
         set_pair(&mut attrs, "h", &ph.to_string());
     }
-    let get = |attrs: &[(String, String)], k: &str| attrs.iter().find(|a| a.0 == k).map(|a| a.1.clone());
+    let get =
+        |attrs: &[(String, String)], k: &str| attrs.iter().find(|a| a.0 == k).map(|a| a.1.clone());
     match get(&attrs, "fill") {
         Some(cur) if p.fill.is_empty() && cur != "norm" => unset_pair(&mut attrs, "fill"),
-        cur if !p.fill.is_empty() && cur.as_deref() != Some(p.fill.as_str()) => set_pair(&mut attrs, "fill", &p.fill),
+        cur if !p.fill.is_empty() && cur.as_deref() != Some(p.fill.as_str()) => {
+            set_pair(&mut attrs, "fill", &p.fill)
+        }
         _ => {}
     }
     let stroked = get(&attrs, "stroke").is_none_or(|cur| cur == "1" || cur == "true");
@@ -277,7 +350,9 @@ pub fn build_path(prev: Option<Node>, pfx: &str, p: &PathItem, w: f64, h: f64, k
         }
         body.extend(format!("<{op}>").into_bytes());
         for xy in pts[k].chunks_exact(2) {
-            body.extend(format!(r#"<{} x="{}" y="{}"/>"#, prefixed(pfx, "pt"), xy[0], xy[1]).into_bytes());
+            body.extend(
+                format!(r#"<{} x="{}" y="{}"/>"#, prefixed(pfx, "pt"), xy[0], xy[1]).into_bytes(),
+            );
         }
         body.extend(format!("</{op}>").into_bytes());
     }
@@ -339,7 +414,8 @@ fn cmd_elem(op: u8) -> &'static str {
     }
 }
 
-static ATTR_ESC: LazyLock<Replacer> = LazyLock::new(|| Replacer::new(&[("&", "&amp;"), ("<", "&lt;"), ("\"", "&quot;")]));
+static ATTR_ESC: LazyLock<Replacer> =
+    LazyLock::new(|| Replacer::new(&[("&", "&amp;"), ("<", "&lt;"), ("\"", "&quot;")]));
 
 /// escAttr escapes s for use inside a double-quoted attribute value.
 pub(crate) fn esc_attr(s: &str) -> String {
@@ -355,7 +431,15 @@ pub(crate) fn literal_attr(n: Node, name: &str) -> Option<i64> {
 /// pw x ph over a stored extent w x h shown at scale kx, ky, rounding to
 /// whole units, and returns the points (x, y pairs per command) and the
 /// path they show, computed as derive.CustomPaths computes it.
-pub(crate) fn place_points(cmds: &[PathCmd], pw: i64, ph: i64, w: f64, h: f64, kx: f64, ky: f64) -> (Vec<Vec<i64>>, String) {
+pub(crate) fn place_points(
+    cmds: &[PathCmd],
+    pw: i64,
+    ph: i64,
+    w: f64,
+    h: f64,
+    kx: f64,
+    ky: f64,
+) -> (Vec<Vec<i64>>, String) {
     // derive.pathScale: the path's space onto the extent (1 for a zero
     // path extent).
     let sx = if pw != 0 { w / pw as f64 } else { 1.0 };
@@ -368,7 +452,10 @@ pub(crate) fn place_points(cmds: &[PathCmd], pw: i64, ph: i64, w: f64, h: f64, k
             let x = to_int((p.x / kx / sx).round());
             let y = to_int((p.y / ky / sy).round());
             xs.extend([x, y]);
-            pts.push(Pt { x: x as f64 * sx * kx, y: y as f64 * sy * ky });
+            pts.push(Pt {
+                x: x as f64 * sx * kx,
+                y: y as f64 * sy * ky,
+            });
         }
         out.push(xs);
         back.push(PathCmd { op: c.op, pts });

@@ -16,7 +16,9 @@ use std::rc::Rc;
 impl Workspace {
     /// resolveParaIDs resolves the main document part's paragraph ids.
     pub(crate) fn resolve_para_ids(&self) -> gostd::Result<()> {
-        let x = docx_model::XML { doc: self.tree(&self.doc)? };
+        let x = docx_model::XML {
+            doc: self.tree(&self.doc)?,
+        };
         let part = self.doc.strip_prefix('/').unwrap_or(&self.doc);
         let idx = Rc::unwrap_or_clone(x.resolve_paragraph_ids(part, self.opt.source));
         if let Some(err) = idx.allocation_err {
@@ -67,17 +69,21 @@ impl Workspace {
         let doc = self.tree(&self.doc)?;
         let all = (docx_model::XML { doc }).all_paragraphs();
         let repaired = self.repaired.borrow().clone();
-        let missing: Vec<Node> =
-            all.iter().copied().filter(|p| repaired.get(p).copied().unwrap_or(false) && para_id_attr(*p).is_empty()).collect();
+        let missing: Vec<Node> = all
+            .iter()
+            .copied()
+            .filter(|p| repaired.get(p).copied().unwrap_or(false) && para_id_attr(*p).is_empty())
+            .collect();
         if !missing.is_empty() {
             let w14 = w14();
-            self.core.ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
+            self.core
+                .ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
             let qname = format!("{}:paraId", w14.prefix);
             for p in missing {
                 let id = self.para_id(p).unwrap_or_default().id;
-                self.core
-                    .repair(&self.doc, p, &qname, &id)
-                    .map_err(|err| gostd::errorf!(wrap err; "edit: writing the paragraph id {id}: {err}"))?;
+                self.core.repair(&self.doc, p, &qname, &id).map_err(
+                    |err| gostd::errorf!(wrap err; "edit: writing the paragraph id {id}: {err}"),
+                )?;
             }
         }
         self.fix_created_para_ids(&all)

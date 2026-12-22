@@ -18,7 +18,11 @@ impl Workspace {
     /// into the group's space. It returns the group's address. A shape
     /// named twice, shapes of different containers or pages, and a missing
     /// shape are errors.
-    pub fn group_shapes(&self, addrs: &[String], frag: &[u8]) -> std::result::Result<String, gostd::Error> {
+    pub fn group_shapes(
+        &self,
+        addrs: &[String],
+        frag: &[u8],
+    ) -> std::result::Result<String, gostd::Error> {
         if addrs.is_empty() {
             return Err(gostd::errorf!("vsdx edit: no shapes to group"));
         }
@@ -30,7 +34,10 @@ impl Workspace {
             if i == 0 {
                 page = pa;
             } else if pa != page {
-                return Err(gostd::errorf!("vsdx edit: {at} is on another page than {}", addrs[0]));
+                return Err(gostd::errorf!(
+                    "vsdx edit: {at} is on another page than {}",
+                    addrs[0]
+                ));
             }
             let (part, root) = self.page_root(&page)?;
             let Some(n) = self.shape_in(&part, root, a.shape, a.dup) else {
@@ -39,7 +46,10 @@ impl Workspace {
             if nodes.contains(&n) {
                 return Err(gostd::errorf!("vsdx edit: {at} is named twice"));
             }
-            if nodes.first().is_some_and(|first| n.parent() != first.parent()) {
+            if nodes
+                .first()
+                .is_some_and(|first| n.parent() != first.parent())
+            {
                 return Err(gostd::errorf!(
                     "vsdx edit: {at} is not in the same container as {}; group shapes of one container (the page or one group)",
                     addrs[0]
@@ -54,7 +64,11 @@ impl Workspace {
             return Err(gostd::errorf!("vsdx edit: {} has no container", addrs[0]));
         };
         // Paint order: document order within the container.
-        let pos: std::collections::HashMap<Node, usize> = container.elements_seq().enumerate().map(|(k, c)| (c, k)).collect();
+        let pos: std::collections::HashMap<Node, usize> = container
+            .elements_seq()
+            .enumerate()
+            .map(|(k, c)| (c, k))
+            .collect();
         nodes.sort_by_key(|n| pos.get(n).copied());
         let id = idx.next(&page_addr, 1)?;
         let parsed = self
@@ -63,18 +77,36 @@ impl Workspace {
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: group fragment: {e}"))?;
         let g = match parsed[..] {
             [g] if is_elem(g, vsdx_vsd::ELEM_SHAPE) => g,
-            _ => return Err(gostd::errorf!("vsdx edit: group fragment is not a single Shape element")),
+            _ => {
+                return Err(gostd::errorf!(
+                    "vsdx edit: group fragment is not a single Shape element"
+                ));
+            }
         };
         let Some(shapes) = child(g, vsdx_vsd::ELEM_SHAPES) else {
-            return Err(gostd::errorf!("vsdx edit: group fragment has no Shapes element"));
+            return Err(gostd::errorf!(
+                "vsdx edit: group fragment has no Shapes element"
+            ));
         };
         self.note_grouped(g, &nodes);
         let front = nodes[nodes.len() - 1];
-        self.core.insert(&part, ooxml_edit::just_after(front), g, &[node_attr(g, "ID", id.to_string())])?;
+        self.core.insert(
+            &part,
+            ooxml_edit::just_after(front),
+            g,
+            &[node_attr(g, "ID", id.to_string())],
+        )?;
         for &n in &nodes {
             let at = self
                 .core
-                .slot_end(shapes, "v:Shapes", &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE), true, None, None)
+                .slot_end(
+                    shapes,
+                    "v:Shapes",
+                    &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE),
+                    true,
+                    None,
+                    None,
+                )
                 .map_err(wrap_edit)?;
             self.core.move_(&part, n, at)?;
         }
@@ -93,13 +125,24 @@ impl Workspace {
     /// order. A group that a Connect row names (ErrGlued), a shape that is
     /// not a group and a missing shape are errors.
     pub fn ungroup(&self, shape: &str) -> std::result::Result<Vec<String>, gostd::Error> {
-        let PageShape { a, part, root, idx, node: g } = self.page_shape(shape)?;
+        let PageShape {
+            a,
+            part,
+            root,
+            idx,
+            node: g,
+        } = self.page_shape(shape)?;
         if g.attr("Type").as_deref() != Some(vsdx_vsd::SHAPE_TYPE_GROUP) {
             return Err(gostd::errorf!("vsdx edit: {shape} is not a group"));
         }
-        for cs in root.elements_seq().filter(|&cs| is_elem(cs, vsdx_vsd::ELEM_CONNECTS)) {
+        for cs in root
+            .elements_seq()
+            .filter(|&cs| is_elem(cs, vsdx_vsd::ELEM_CONNECTS))
+        {
             for c in cs.elements_seq() {
-                if connect_id(c, "FromSheet") == Some(a.shape) || connect_id(c, "ToSheet") == Some(a.shape) {
+                if connect_id(c, "FromSheet") == Some(a.shape)
+                    || connect_id(c, "ToSheet") == Some(a.shape)
+                {
                     let e = err_glued();
                     return Err(gostd::errorf!(wrap e; "{e}: {shape}"));
                 }
@@ -124,7 +167,8 @@ impl Workspace {
         // made took it in, else before the one after it (groupanchor.rs).
         let same = self.same_grouped(g, &kids);
         for i in (0..kids.len()).rev() {
-            self.core.move_(&part, kids[i], self.ungroup_pos(g, &kids, i as i64, same))?;
+            self.core
+                .move_(&part, kids[i], self.ungroup_pos(g, &kids, i as i64, same))?;
         }
         self.core.delete(&part, g)?;
         self.drop_index(&part);

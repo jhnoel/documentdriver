@@ -28,6 +28,8 @@ impl Builder {
         let Some(ctx) = &self.ctx else {
             return false;
         };
-        link_ids(self.body).iter().any(|id| matches!(ctx.link(id), Some((target, true)) if target == href))
+        link_ids(self.body)
+            .iter()
+            .any(|id| matches!(ctx.link(id), Some((target, true)) if target == href))
     }
 }

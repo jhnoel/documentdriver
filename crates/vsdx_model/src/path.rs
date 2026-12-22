@@ -31,10 +31,15 @@ pub(crate) fn path_of(o: &Object, s: &Shape, t: &ShapeTransform, f: Frame, page_
     };
     o.geom.replace(g.kind);
     let view = |pts: &[Pt]| -> Vec<Pt> {
-        pts.iter().map(|p| vsdx_place::site(f, t, p.x * t.width, p.y * t.height, page_h)).collect()
+        pts.iter()
+            .map(|p| vsdx_place::site(f, t, p.x * t.width, p.y * t.height, page_h))
+            .collect()
     };
     if g.paths.len() > 1 {
-        let paths = g.paths.iter().map(|sp| PathInfo { points: view(&sp.points), closed: sp.closed });
+        let paths = g.paths.iter().map(|sp| PathInfo {
+            points: view(&sp.points),
+            closed: sp.closed,
+        });
         o.paths.replace(Some(paths.collect()));
         return;
     }

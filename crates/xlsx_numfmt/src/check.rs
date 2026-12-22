@@ -32,18 +32,27 @@ pub fn check(format: &str) -> std::result::Result<(), gostd::Error> {
             b'\\' | b'_' | b'*' => {
                 let w = rune_len(rest);
                 if w == 0 {
-                    return Err(gostd::errorf!("{} is the last character: it needs a character after it", c as char));
+                    return Err(gostd::errorf!(
+                        "{} is the last character: it needs a character after it",
+                        c as char
+                    ));
                 }
                 i += w;
             }
             b'[' => match rest.iter().position(|&x| x == b']' || x == b';') {
                 Some(j) if rest[j] == b']' => i += j + 1,
-                _ => return Err(gostd::errors::new("a [ group is not closed with ] in its section")),
+                _ => {
+                    return Err(gostd::errors::new(
+                        "a [ group is not closed with ] in its section",
+                    ));
+                }
             },
             b';' => {
                 sections += 1;
                 if sections > MAX_SECTIONS {
-                    return Err(gostd::errors::new("a format code has at most four sections"));
+                    return Err(gostd::errors::new(
+                        "a format code has at most four sections",
+                    ));
                 }
             }
             _ => {}
@@ -66,17 +75,50 @@ mod tests {
 
     #[test]
     fn check_codes() {
-        for bad in ["", "[Red", "[", "0\"", "\"", "0\\", "0_", "0*", "[$-409", "0;0;0;@;@", "[Red;0]0"] {
+        for bad in [
+            "",
+            "[Red",
+            "[",
+            "0\"",
+            "\"",
+            "0\\",
+            "0_",
+            "0*",
+            "[$-409",
+            "0;0;0;@;@",
+            "[Red;0]0",
+        ] {
             assert!(check(bad).is_err(), "check({bad:?}) passes, want an error");
         }
         for good in [
-            "General", "general", "0", "0.00", "#,##0", "yyyy-mm-dd", "@", "0.0\" kg\"", "\\€0", "_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-",
-            "[Red]0;[Blue]-0", "[$-409]mmmm d, yyyy", "[h]:mm:ss", "\"a;b\"0", "0\\;", "[$€-2] #,##0.00", "0;0;0;@", "**0", "__0", "\"[\"0",
+            "General",
+            "general",
+            "0",
+            "0.00",
+            "#,##0",
+            "yyyy-mm-dd",
+            "@",
+            "0.0\" kg\"",
+            "\\€0",
+            "_-* #,##0_-;-* #,##0_-;_-* \"-\"_-;_-@_-",
+            "[Red]0;[Blue]-0",
+            "[$-409]mmmm d, yyyy",
+            "[h]:mm:ss",
+            "\"a;b\"0",
+            "0\\;",
+            "[$€-2] #,##0.00",
+            "0;0;0;@",
+            "**0",
+            "__0",
+            "\"[\"0",
         ] {
             assert!(check(good).is_ok(), "check({good:?}) = {:?}", check(good));
         }
         assert!(is_general("gENERAL") && !is_general("General "));
-        assert_eq!(check("0\\").unwrap_err().to_string(), "\\ is the last character: it needs a character after it");
+        assert_eq!(
+            check("0\\").unwrap_err().to_string(),
+            "\\ is the last character: it needs a character after it"
+        );
     }
 
     #[test]

@@ -23,7 +23,11 @@ pub(crate) struct Matcher<'a> {
 impl Matcher<'_> {
     /// The form of s the search compares.
     fn fold<'s>(&self, s: &'s str) -> Cow<'s, str> {
-        if self.ignore_case { casefold::simple(s).into() } else { s.into() }
+        if self.ignore_case {
+            casefold::simple(s).into()
+        } else {
+            s.into()
+        }
     }
 
     /// match returns the text read shows under paragraph p's address and
@@ -31,13 +35,21 @@ impl Matcher<'_> {
     /// its own address is never listed.
     pub(crate) fn match_(&self, p: Node) -> Option<String> {
         let r = self.shown.rendered(p)?;
-        let (text, parts) = if self.all_parts { shown_text(&r, self.view) } else { (text_of(&r, self.view), None) };
+        let (text, parts) = if self.all_parts {
+            shown_text(&r, self.view)
+        } else {
+            (text_of(&r, self.view), None)
+        };
         let needle = self.fold(self.query);
         if !self.fold(&text).contains(&*needle) {
             return None;
         }
         // Most paragraphs are no hit, and most hits have one part.
-        let parts = if self.all_parts || r.parts.len() < 2 { parts } else { shown_text(&r, self.view).1 };
+        let parts = if self.all_parts || r.parts.len() < 2 {
+            parts
+        } else {
+            shown_text(&r, self.view).1
+        };
         self.note_joined(p, &r, parts.as_deref(), &needle);
         Some(text)
     }
@@ -48,7 +60,13 @@ impl Matcher<'_> {
     /// p. parts is nil when the joined texts do not make up the shown text;
     /// then every other paragraph with text is named. An empty query matches
     /// no text, so it is never noted.
-    pub(crate) fn note_joined(&self, p: Node, r: &docx_view::Rendering, parts: Option<&[String]>, needle: &str) {
+    pub(crate) fn note_joined(
+        &self,
+        p: Node,
+        r: &docx_view::Rendering,
+        parts: Option<&[String]>,
+        needle: &str,
+    ) {
         if r.parts.len() < 2 || needle.is_empty() {
             return;
         }
@@ -80,7 +98,11 @@ impl Matcher<'_> {
                 continue;
             }
             let Some(id) = ids.get(&q) else { continue };
-            let mark = if self.view == View::Baseline { "insertion" } else { "deletion" };
+            let mark = if self.view == View::Baseline {
+                "insertion"
+            } else {
+                "deletion"
+            };
             self.pkg.note(
                 at,
                 &format!("part of this text is in paragraph {id} in the document as plans address it (its paragraph mark is a tracked {mark})"),
@@ -92,9 +114,15 @@ impl Matcher<'_> {
 /// text_of is the text of shown_text alone.
 fn text_of(r: &docx_view::Rendering, v: View) -> String {
     if r.joined {
-        return r.parts.iter().map(|&q| docx_model::paragraph_text(q, v)).collect();
+        return r
+            .parts
+            .iter()
+            .map(|&q| docx_model::paragraph_text(q, v))
+            .collect();
     }
-    r.node.map(|n| docx_model::paragraph_text(n, v)).unwrap_or_default()
+    r.node
+        .map(|n| docx_model::paragraph_text(n, v))
+        .unwrap_or_default()
 }
 
 /// shownText returns the text read shows for rendering r in view v
@@ -104,12 +132,19 @@ fn text_of(r: &docx_view::Rendering, v: View) -> String {
 /// returns the view texts of r.Parts when they make up that text, else
 /// nil.
 pub(crate) fn shown_text(r: &docx_view::Rendering, v: View) -> (String, Option<Vec<String>>) {
-    let parts: Vec<String> = r.parts.iter().map(|&q| docx_model::paragraph_text(q, v)).collect();
+    let parts: Vec<String> = r
+        .parts
+        .iter()
+        .map(|&q| docx_model::paragraph_text(q, v))
+        .collect();
     let joined = parts.concat();
     if r.joined {
         return (joined, Some(parts));
     }
-    let text = r.node.map(|n| docx_model::paragraph_text(n, v)).unwrap_or_default();
+    let text = r
+        .node
+        .map(|n| docx_model::paragraph_text(n, v))
+        .unwrap_or_default();
     if text != joined {
         return (text, None);
     }

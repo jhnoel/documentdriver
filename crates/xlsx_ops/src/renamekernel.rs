@@ -30,16 +30,32 @@ pub fn rename_in_sheet(src: &str, old: &str, name: &str) -> Result<Vec<FormulaRe
                 continue;
             }
             let Some(text) = rename_checked(&cell.f.text, old, name) else {
-                let at = xlsx_formula::FormulaCell { row: cell.row, col: cell.col, ..Default::default() };
+                let at = xlsx_formula::FormulaCell {
+                    row: cell.row,
+                    col: cell.col,
+                    ..Default::default()
+                };
                 return Err(Error::of(InvalidFormula { at: at.string() }));
             };
             if text != cell.f.text {
-                edits.borrow_mut().push(FormulaRename { row: cell.row, col: cell.col, text });
+                edits.borrow_mut().push(FormulaRename {
+                    row: cell.row,
+                    col: cell.col,
+                    text,
+                });
             }
         }
         Ok(())
     };
-    xlsx_sheet::scan(src, &xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() })?;
+    xlsx_sheet::scan(
+        src,
+        &xlsx_sheet::ScanOptions {
+            from: 1,
+            to: xlsx_formula::MAX_ROWS,
+            row: Some(Rc::new(row)),
+            ..Default::default()
+        },
+    )?;
     Ok(edits.into_inner())
 }
 
@@ -60,7 +76,10 @@ pub struct InvalidFormula {
 
 impl gostd::ErrorValue for InvalidFormula {
     fn message(&self) -> String {
-        format!("a formula that does not lex cleanly names the sheet {}", self.at)
+        format!(
+            "a formula that does not lex cleanly names the sheet {}",
+            self.at
+        )
     }
 }
 
@@ -107,18 +126,35 @@ mod tests {
     fn renames_cells() {
         let src = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="2"><c r="B2"><f>'B&#117;dget'!A1&amp;"x"</f></c><c r="C2"><f t="shared" si="0"/></c></row></sheetData></worksheet>"#;
         let got = rename_in_sheet(src, "Budget", "New Name").unwrap();
-        assert_eq!(got, [FormulaRename { row: 2, col: 2, text: r#"'New Name'!A1&"x""#.into() }]);
+        assert_eq!(
+            got,
+            [FormulaRename {
+                row: 2,
+                col: 2,
+                text: r#"'New Name'!A1&"x""#.into()
+            }]
+        );
         assert!(rename_in_sheet("<worksheet>Budget", "Budget", "New").is_err());
         // The prefilter: a sheet that cannot name old is not scanned.
-        assert!(rename_in_sheet("<worksheet>", "Budget", "New").unwrap().is_empty());
+        assert!(
+            rename_in_sheet("<worksheet>", "Budget", "New")
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
     fn renames_text() {
-        assert_eq!(rename_text(r#""Budget!A1"+Budget!A1"#, "Budget", "New"), r#""Budget!A1"+New!A1"#);
+        assert_eq!(
+            rename_text(r#""Budget!A1"+Budget!A1"#, "Budget", "New"),
+            r#""Budget!A1"+New!A1"#
+        );
         assert_eq!(rename_text("Budget!A1", "Budget", "Q1"), "'Q1'!A1"); // Q1 looks like a cell
         assert_eq!(rename_checked("Budget!A1+(", "Budget", "New"), None);
-        assert_eq!(rename_checked("Other!A1+(", "Budget", "New").as_deref(), Some("Other!A1+("));
+        assert_eq!(
+            rename_checked("Other!A1+(", "Budget", "New").as_deref(),
+            Some("Other!A1+(")
+        );
         assert!(name_in_bytes("'BOB''S'!A1", "Bob's") && !name_in_bytes("Other", "Budget"));
     }
 
@@ -126,6 +162,9 @@ mod tests {
     fn names_the_unlexable_cell() {
         let bad = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="C1"><f>Budget!A1+(</f></c></row></sheetData></worksheet>"#;
         let err = rename_in_sheet(bad, "Budget", "New").unwrap_err();
-        assert_eq!(err.with_as(|e: &InvalidFormula| e.at.clone()).as_deref(), Some("C1"));
+        assert_eq!(
+            err.with_as(|e: &InvalidFormula| e.at.clone()).as_deref(),
+            Some("C1")
+        );
     }
 }

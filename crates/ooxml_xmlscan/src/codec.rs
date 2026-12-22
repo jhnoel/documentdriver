@@ -19,7 +19,9 @@ pub fn decode_text(raw: &str) -> Cow<'_, str> {
 /// returns raw itself when there is nothing to decode; otherwise it
 /// allocates the result once.
 pub fn decode_attr(raw: &str) -> Cow<'_, str> {
-    if !any_byte(raw.as_bytes(), |c| c == b'&' || c == b'\r' || c == b'\n' || c == b'\t') {
+    if !any_byte(raw.as_bytes(), |c| {
+        c == b'&' || c == b'\r' || c == b'\n' || c == b'\t'
+    }) {
         return Cow::Borrowed(raw);
     }
     Cow::Owned(decode(raw, true))
@@ -47,7 +49,10 @@ pub(crate) fn decode(raw: &str, attr: bool) -> String {
                     continue;
                 }
             },
-            b'\r' => (if b.get(i + 1) == Some(&b'\n') { 2 } else { 1 }, if attr { ' ' } else { '\n' }),
+            b'\r' => (
+                if b.get(i + 1) == Some(&b'\n') { 2 } else { 1 },
+                if attr { ' ' } else { '\n' },
+            ),
             _ => (1, ' '),
         };
         out.push_str(&raw[copied..i]);
@@ -129,7 +134,9 @@ pub fn escape_attr_minimal(s: &str, quote: u8) -> Cow<'_, str> {
 /// entity only when gt is set. It returns s itself when nothing needs
 /// escaping.
 pub(crate) fn escape_attr_(s: &str, quote: u8, gt: bool) -> Cow<'_, str> {
-    if !any_byte(s.as_bytes(), |c| matches!(c, b'&' | b'<' | b'\t' | b'\n' | b'\r') || c == quote || gt && c == b'>') {
+    if !any_byte(s.as_bytes(), |c| {
+        matches!(c, b'&' | b'<' | b'\t' | b'\n' | b'\r') || c == quote || gt && c == b'>'
+    }) {
         return Cow::Borrowed(s);
     }
     Cow::Owned(escape_with(s, |c| match c {
@@ -150,7 +157,9 @@ pub(crate) fn escape_attr_(s: &str, quote: u8, gt: bool) -> Cow<'_, str> {
 fn char_ref(d: &[u8], base: u32) -> Option<char> {
     let mut v = 0u32;
     for &c in d {
-        v = v.checked_mul(base)?.checked_add((c as char).to_digit(base)?)?;
+        v = v
+            .checked_mul(base)?
+            .checked_add((c as char).to_digit(base)?)?;
     }
     char::from_u32(v).filter(|&r| is_xml_char(r))
 }
@@ -177,5 +186,8 @@ fn escape_with(s: &str, of: impl Fn(u8) -> &'static str) -> String {
 #[inline(always)]
 pub fn any_byte(b: &[u8], is: impl Fn(u8) -> bool) -> bool {
     let (blocks, rest) = b.as_chunks::<16>();
-    blocks.iter().any(|k| k.iter().fold(false, |a, &c| a | is(c))) || rest.iter().any(|&c| is(c))
+    blocks
+        .iter()
+        .any(|k| k.iter().fold(false, |a, &c| a | is(c)))
+        || rest.iter().any(|&c| is(c))
 }

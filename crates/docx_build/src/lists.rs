@@ -68,7 +68,13 @@ pub(crate) fn template_label(format: &str, i: i64) -> String {
 /// NewList writes a numbering definition with levels into root, the
 /// numbering part's root (held by h): a w:abstractNum with id abstractID
 /// and a w:num with id numID naming it.
-pub fn new_list(h: &ooxml_edit::Handle, root: Node, num_id: &str, abstract_id: &str, levels: &[ListLevel]) -> std::result::Result<(), gostd::Error> {
+pub fn new_list(
+    h: &ooxml_edit::Handle,
+    root: Node,
+    num_id: &str,
+    abstract_id: &str,
+    levels: &[ListLevel],
+) -> std::result::Result<(), gostd::Error> {
     let (abs, num) = list_nodes(h, root, num_id, abstract_id, levels)?;
     let (first_num, cleanup) = numbering_slots(root);
     place_list(h, root, abs, num, first_num, cleanup)?;
@@ -78,11 +84,26 @@ pub fn new_list(h: &ooxml_edit::Handle, root: Node, num_id: &str, abstract_id: &
 /// listNodes parses a definition's abstractNum and num, detached, for
 /// placement in root, its level indents named as root's conformance
 /// class spells them (model.Side: w:start and w:end in a Strict part).
-pub(crate) fn list_nodes(h: &ooxml_edit::Handle, root: Node, num_id: &str, abstract_id: &str, levels: &[ListLevel]) -> std::result::Result<(Node, Node), gostd::Error> {
-    let mut b = format!(r#"<w:abstractNum w:abstractNumId="{abstract_id}"><w:multiLevelType w:val="multilevel"/>"#);
+pub(crate) fn list_nodes(
+    h: &ooxml_edit::Handle,
+    root: Node,
+    num_id: &str,
+    abstract_id: &str,
+    levels: &[ListLevel],
+) -> std::result::Result<(Node, Node), gostd::Error> {
+    let mut b = format!(
+        r#"<w:abstractNum w:abstractNumId="{abstract_id}"><w:multiLevelType w:val="multilevel"/>"#
+    );
     for (i, l) in levels.iter().enumerate() {
-        let start = if l.start == 0 && !l.starts_at_zero { 1 } else { l.start };
-        b += &format!(r#"<w:lvl w:ilvl="{i}"><w:start w:val="{start}"/><w:numFmt w:val="{}"/>"#, escape_attr(&l.format));
+        let start = if l.start == 0 && !l.starts_at_zero {
+            1
+        } else {
+            l.start
+        };
+        b += &format!(
+            r#"<w:lvl w:ilvl="{i}"><w:start w:val="{start}"/><w:numFmt w:val="{}"/>"#,
+            escape_attr(&l.format)
+        );
         if l.restart_after >= 0 {
             b += &format!(r#"<w:lvlRestart w:val="{}"/>"#, l.restart_after + 1);
         }
@@ -91,19 +112,30 @@ pub(crate) fn list_nodes(h: &ooxml_edit::Handle, root: Node, num_id: &str, abstr
             b += "<w:pPr><w:ind";
             for (side, v) in [("left", l.indent_left), ("right", l.indent_right)] {
                 if let Some(v) = v {
-                    b += &format!(r#" w:{}="{}""#, docx_model::side(root, side), docx_model::new_twips(root, v));
+                    b += &format!(
+                        r#" w:{}="{}""#,
+                        docx_model::side(root, side),
+                        docx_model::new_twips(root, v)
+                    );
                 }
             }
             if let Some(v) = l.first_line {
                 if v < 0 {
-                    b += &format!(r#" w:hanging="{}""#, docx_model::new_twips(root, v.wrapping_neg()));
+                    b += &format!(
+                        r#" w:hanging="{}""#,
+                        docx_model::new_twips(root, v.wrapping_neg())
+                    );
                 } else {
                     b += &format!(r#" w:firstLine="{}""#, docx_model::new_twips(root, v));
                 }
             }
             b += "/></w:pPr>";
         }
-        if l.marker_bold.is_some() || l.marker_italic.is_some() || !l.marker_font.is_empty() || !l.marker_color.is_empty() {
+        if l.marker_bold.is_some()
+            || l.marker_italic.is_some()
+            || !l.marker_font.is_empty()
+            || !l.marker_color.is_empty()
+        {
             b += "<w:rPr>";
             if !l.marker_font.is_empty() {
                 let f = escape_attr(&l.marker_font);
@@ -151,7 +183,14 @@ pub(crate) fn numbering_slots(root: Node) -> (Option<Node>, Option<Node>) {
 /// placeList places a definition's abstractNum and num in root at the
 /// slots numberingSlots found, and returns the first num as it then
 /// stands (num, when there was none).
-pub(crate) fn place_list(h: &ooxml_edit::Handle, root: Node, abs: Node, num: Node, first_num: Option<Node>, cleanup: Option<Node>) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn place_list(
+    h: &ooxml_edit::Handle,
+    root: Node,
+    abs: Node,
+    num: Node,
+    first_num: Option<Node>,
+    cleanup: Option<Node>,
+) -> std::result::Result<Node, gostd::Error> {
     h.place_at(root, abs, first_num.or(cleanup))?;
     h.place_at(root, num, cleanup)?;
     Ok(first_num.unwrap_or(num))
@@ -159,7 +198,12 @@ pub(crate) fn place_list(h: &ooxml_edit::Handle, root: Node, abs: Node, num: Nod
 
 /// Membership gives paragraph p (held by h) list membership: w:numPr with
 /// w:ilvl level and w:numId numID, where the schema puts them.
-pub fn membership(h: &ooxml_edit::Handle, p: Node, num_id: &str, level: u32) -> std::result::Result<(), gostd::Error> {
+pub fn membership(
+    h: &ooxml_edit::Handle,
+    p: Node,
+    num_id: &str,
+    level: u32,
+) -> std::result::Result<(), gostd::Error> {
     let ppr = h.ensure_in(p, &w("pPr"))?;
     let np = h.ensure_in(ppr, &w("numPr"))?;
     for (local, v) in [("ilvl", &level.to_string()[..]), ("numId", num_id)] {
@@ -204,7 +248,12 @@ pub struct Lists {
 impl Lists {
     /// Apply gives paragraph p the membership a's list asks for; nothing for a
     /// paragraph outside a list.
-    pub fn apply(&mut self, h: &ooxml_edit::Handle, p: Node, a: &docx_html::ParaAttrs) -> std::result::Result<(), gostd::Error> {
+    pub fn apply(
+        &mut self,
+        h: &ooxml_edit::Handle,
+        p: Node,
+        a: &docx_html::ParaAttrs,
+    ) -> std::result::Result<(), gostd::Error> {
         if !a.list.ok {
             return Ok(());
         }
@@ -214,7 +263,9 @@ impl Lists {
         let list = &a.list.v;
         if list.key.ok && self.join.contains(&list.key.v) {
             let s = style_of(a);
-            if !s.is_empty() && self.styled.get(&s) == Some(&membership_key(&list.key.v, list.level)) {
+            if !s.is_empty()
+                && self.styled.get(&s) == Some(&membership_key(&list.key.v, list.level))
+            {
                 return Ok(()); // the style gives it, as read showed
             }
             return membership(h, p, &list.key.v, list.level);
@@ -223,7 +274,11 @@ impl Lists {
             self.ids = Some(HashMap::new());
             self.write_plan(&*new)?;
         }
-        let key = if self.plan.is_some() { plan_key(list) } else { own_key(list) };
+        let key = if self.plan.is_some() {
+            plan_key(list)
+        } else {
+            own_key(list)
+        };
         let id = match self.ids.as_ref().and_then(|ids| ids.get(&key)) {
             Some(id) => id.clone(),
             None => {
@@ -251,7 +306,11 @@ impl Lists {
                 if num_id_value(want).is_some() != keep {
                     continue;
                 }
-                let levels = self.plan.as_ref().and_then(|p| p.get(key)).map_or(&[][..], |l| l);
+                let levels = self
+                    .plan
+                    .as_ref()
+                    .and_then(|p| p.get(key))
+                    .map_or(&[][..], |l| l);
                 let id = new(want, levels)?;
                 self.ids.get_or_insert_default().insert(key.clone(), id);
             }

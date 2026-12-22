@@ -9,7 +9,13 @@ impl Workspace {
     /// object, container or slide root whose own bytes change), so the
     /// verifier holds it to the elements it matched (core.Workspace.RawSetAttr
     /// over the slide units). It returns the number of elements changed.
-    pub fn raw_set_attr(&self, part: &str, selector: &str, attr: &str, value: &str) -> std::result::Result<i64, gostd::Error> {
+    pub fn raw_set_attr(
+        &self,
+        part: &str,
+        selector: &str,
+        attr: &str,
+        value: &str,
+    ) -> std::result::Result<i64, gostd::Error> {
         self.core.raw_set_attr(part, selector, attr, value)
     }
 }

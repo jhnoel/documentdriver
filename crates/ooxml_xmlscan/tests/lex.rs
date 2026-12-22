@@ -27,7 +27,11 @@ fn next_kinds() {
     let want = [
         (Kind::PI, "<?xml version=\"1.0\"?>", ""),
         (Kind::Text, "\n", ""),
-        (Kind::Doctype, "<!DOCTYPE r [<!ENTITY a \"x>y\"><!-- ] > -->]>", ""),
+        (
+            Kind::Doctype,
+            "<!DOCTYPE r [<!ENTITY a \"x>y\"><!-- ] > -->]>",
+            "",
+        ),
         (Kind::StartTag, "<x:r a=\"1\" b='>/' >", "x:r"),
         (Kind::Text, "text&amp;", ""),
         (Kind::CData, "<![CDATA[<c>]]>", ""),
@@ -38,7 +42,10 @@ fn next_kinds() {
         (Kind::EndTag, "</x:r >", "x:r"),
     ];
     let got = tokens(src);
-    let rows: Vec<_> = got.iter().map(|t| (t.kind, text(src, t.start, t.end), t.name(src))).collect();
+    let rows: Vec<_> = got
+        .iter()
+        .map(|t| (t.kind, text(src, t.start, t.end), t.name(src)))
+        .collect();
     assert_eq!(rows, want);
     assert_eq!((got[3].local(src), got[1].local(src)), ("r", ""));
 }
@@ -79,7 +86,10 @@ fn next_syntax() {
 fn element_ends() {
     let src = "<a x=\"/a>\"><a><b/></a><!-- </a> --><![CDATA[</a>]]>t</a><z/>";
     let (content_end, end) = element_end(src, next(src, 0).unwrap()).unwrap();
-    assert_eq!((text(src, content_end, end), &src[end as usize..]), ("</a>", "<z/>"));
+    assert_eq!(
+        (text(src, content_end, end), &src[end as usize..]),
+        ("</a>", "<z/>")
+    );
     let z = next(src, end).unwrap();
     assert_eq!(element_end(src, z).unwrap(), (z.end, z.end));
     for bad in ["<a><b></a>", "<a>", "<a><b>"] {
@@ -92,25 +102,46 @@ fn element_ends() {
 fn attributes() {
     let src = "<c r=\"A1\"  s = '2'\n\tt=\"a&amp;b&#10;c\" xmlns:x=\"u\"/>";
     let tok = next(src, 0).unwrap();
-    let got: Vec<_> =
-        attrs(src, tok).map(|a| (text(src, a.start, a.end()), a.name(src), a.raw(src), a.value(src).into_owned())).collect();
+    let got: Vec<_> = attrs(src, tok)
+        .map(|a| {
+            (
+                text(src, a.start, a.end()),
+                a.name(src),
+                a.raw(src),
+                a.value(src).into_owned(),
+            )
+        })
+        .collect();
     let want = [
         (" r=\"A1\"", "r", "A1", "A1"),
         ("  s = '2'", "s", "2", "2"),
         ("\n\tt=\"a&amp;b&#10;c\"", "t", "a&amp;b&#10;c", "a&b\nc"),
         (" xmlns:x=\"u\"", "xmlns:x", "u", "u"),
     ];
-    assert_eq!(got, want.map(|(whole, name, raw, value)| (whole, name, raw, value.to_string())));
+    assert_eq!(
+        got,
+        want.map(|(whole, name, raw, value)| (whole, name, raw, value.to_string()))
+    );
     let a = find_attr(src, tok, "s").unwrap();
     assert_eq!((a.quote(src), a.raw(src)), (b'\'', "2"));
     assert_eq!(find_attr(src, tok, "x"), None);
     let end = next("</c>", 0).unwrap();
-    assert_eq!((attrs("</c>", end).count(), find_attr("</c>", end, "r")), (0, None));
+    assert_eq!(
+        (attrs("</c>", end).count(), find_attr("</c>", end, "r")),
+        (0, None)
+    );
     // A token from another source never panics.
     assert_eq!(attrs("<c", tok).count(), 0);
 }
 
 #[test]
 fn kinds_have_names() {
-    assert_eq!((Kind::Text.string(), Kind::PI.string(), Kind::Doctype.string()), ("text", "processing instruction", "doctype"));
+    assert_eq!(
+        (
+            Kind::Text.string(),
+            Kind::PI.string(),
+            Kind::Doctype.string()
+        ),
+        ("text", "processing instruction", "doctype")
+    );
 }

@@ -2,12 +2,14 @@ use crate::*;
 use std::rc::Rc;
 
 /// CommentSet is comment.set.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentSet {
     #[tag(json = "at", doc = "The cell whose comment changes: Budget!B2.")]
     pub at: CellAddress,
-    #[tag(json = "text", doc = "The comment's new text, as read --kind comments shows it.")]
+    #[tag(
+        json = "text",
+        doc = "The comment's new text, as read --kind comments shows it."
+    )]
     pub text: String,
 }
 
@@ -37,12 +39,21 @@ impl Spec for CommentSet {
         let st = load_comments(env, &s)?;
         st.refuse_threaded(a.row, a.col)?;
         let Some(i) = st.find(a.row, a.col)? else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("{} has no comment", xlsx_model::cell(&s.name(), a.row, a.col))).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!(
+                    "{} has no comment",
+                    xlsx_model::cell(&s.name(), a.row, a.col)
+                ),
+            )
+            .into());
         };
         if st.list.comments[i as usize].text == self.text {
             return Ok(());
         }
-        let out = comments_set_text(&st.xml, &st.list, i, &self.text).map_err(|err| unreadable_comments(&s, err.to_string()))?;
+        let out = comments_set_text(&st.xml, &st.list, i, &self.text)
+            .map_err(|err| unreadable_comments(&s, err.to_string()))?;
         env.ws.set_part_text(&st.part, &out)?;
         env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
         Ok(())

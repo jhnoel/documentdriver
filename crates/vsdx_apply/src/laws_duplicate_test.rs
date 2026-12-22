@@ -27,7 +27,10 @@ struct DupUnits {
 impl DupUnits {
     /// old reports whether e is a Shape the source already had.
     fn old(&self, e: Node) -> bool {
-        e.local() == vsdx_vsd::ELEM_SHAPE && attr(e, "ID").parse::<u32>().is_ok_and(|id| id <= self.max_id)
+        e.local() == vsdx_vsd::ELEM_SHAPE
+            && attr(e, "ID")
+                .parse::<u32>()
+                .is_ok_and(|id| id <= self.max_id)
     }
 }
 
@@ -44,7 +47,10 @@ impl plan::Units for DupUnits {
         GlueUnits.is_unit(e)
             && match e.local() {
                 vsdx_vsd::ELEM_SHAPE => self.old(e),
-                vsdx_vsd::ELEM_SHAPES => e.parent().is_some_and(|p| p.kind() == Kind::ElementNode && (p.local() != vsdx_vsd::ELEM_SHAPE || self.old(p))),
+                vsdx_vsd::ELEM_SHAPES => e.parent().is_some_and(|p| {
+                    p.kind() == Kind::ElementNode
+                        && (p.local() != vsdx_vsd::ELEM_SHAPE || self.old(p))
+                }),
                 _ => true,
             }
     }
@@ -53,7 +59,9 @@ impl plan::Units for DupUnits {
 /// owns_copy reports whether unit e takes part of a copy of t: the Shapes
 /// that holds t, and the Connects.
 fn owns_copy(t: &Target, e: Node) -> bool {
-    e.kind() == Kind::ElementNode && (e.local() == vsdx_vsd::ELEM_CONNECTS || e.local() == vsdx_vsd::ELEM_SHAPES && e.elements_seq().any(|c| owns_shape(t, c)))
+    e.kind() == Kind::ElementNode
+        && (e.local() == vsdx_vsd::ELEM_CONNECTS
+            || e.local() == vsdx_vsd::ELEM_SHAPES && e.elements_seq().any(|c| owns_shape(t, c)))
 }
 
 /// duplicate_suite is the suite for the drawing at src: every object of
@@ -62,11 +70,23 @@ fn owns_copy(t: &Target, e: Node) -> bool {
 /// documented refusal when the source already has a finding of its kind: a
 /// copy does not carry its source's defects.
 pub(crate) fn duplicate_suite(src: &str) -> LawSuite<DupValue> {
-    let largest = |lp: &LawPage| lp.objects().iter().map(|o| shape_id_of(&o.id)).max().unwrap_or_default();
+    let largest = |lp: &LawPage| {
+        lp.objects()
+            .iter()
+            .map(|o| shape_id_of(&o.id))
+            .max()
+            .unwrap_or_default()
+    };
     // A stencil has no pages and v10 parts that do not open.
-    let page_max: HashMap<String, u32> = law_pages(src).unwrap_or_default().iter().map(|lp| (lp.id(), largest(lp))).collect();
+    let page_max: HashMap<String, u32> = law_pages(src)
+        .unwrap_or_default()
+        .iter()
+        .map(|lp| (lp.id(), largest(lp)))
+        .collect();
     let max_id = page_max.values().copied().max().unwrap_or_default();
-    let findings = opc::open(src).and_then(|p| vsdx_integrity::check(Some(&p))).unwrap_or_default();
+    let findings = opc::open(src)
+        .and_then(|p| vsdx_integrity::check(Some(&p)))
+        .unwrap_or_default();
     let kinds: HashSet<String> = findings.into_iter().map(|f| f.kind).collect();
     let read = move |lp: &LawPage| {
         if max_id == 0 || page_max.get(&lp.id()) != Some(&max_id) {
@@ -74,27 +94,71 @@ pub(crate) fn duplicate_suite(src: &str) -> LawSuite<DupValue> {
         }
         let objects = lp.objects();
         let count = |parent: &str| objects.iter().filter(|o| o.parent == parent).count();
-        objects.iter().map(|o| (lp.target(o), DupValue { count: count(&o.parent), copy: None })).collect()
+        objects
+            .iter()
+            .map(|o| {
+                (
+                    lp.target(o),
+                    DupValue {
+                        count: count(&o.parent),
+                        copy: None,
+                    },
+                )
+            })
+            .collect()
     };
     let set = |t: &Target, v: &DupValue| -> LawOp {
         match v.copy {
-            None => Rc::new(ObjectMoveSpec { at: t.addr.clone(), ..Default::default() }),
-            Some((dx, dy)) => Rc::new(ObjectDuplicateSpec { at: t.addr.clone(), dx, dy, ..Default::default() }),
+            None => Rc::new(ObjectMoveSpec {
+                at: t.addr.clone(),
+                ..Default::default()
+            }),
+            Some((dx, dy)) => Rc::new(ObjectDuplicateSpec {
+                at: t.addr.clone(),
+                dx,
+                dy,
+                ..Default::default()
+            }),
         }
     };
-    let mut s = suite("duplicate", read, |v| v.count.to_string(), set, |rng, _, cur| {
-        let [dx, dy] = [(); 2].map(|()| (9 * rng.int_n(4)) as f64);
-        DupValue { count: cur.count + 1, copy: Some((dx, dy)) }
-    });
+    let mut s = suite(
+        "duplicate",
+        read,
+        |v| v.count.to_string(),
+        set,
+        |rng, _, cur| {
+            let [dx, dy] = [(); 2].map(|()| (9 * rng.int_n(4)) as f64);
+            DupValue {
+                count: cur.count + 1,
+                copy: Some((dx, dy)),
+            }
+        },
+    );
     s.refused = Box::new(move |err| {
-        let defect = err.with_as::<cli::Error, _>(|e| e.code == cli::CODE_INVALID_OUTPUT && e.detail.split(' ').next().is_some_and(|k| kinds.contains(k)));
+        let defect = err.with_as::<cli::Error, _>(|e| {
+            e.code == cli::CODE_INVALID_OUTPUT
+                && e.detail
+                    .split(' ')
+                    .next()
+                    .is_some_and(|k| kinds.contains(k))
+        });
         law_refused(err) || defect.unwrap_or(false)
     });
     s.units = Rc::new(DupUnits { max_id });
     s.owns = Box::new(owns_copy);
     s.undo = Some(Box::new(|rng, t| {
-        let copy = ObjectDuplicateSpec { at: t.addr.clone(), as_: "lawcopy".into(), dx: (9 * (1 + rng.int_n(3))) as f64, dy: 0.0 };
-        (Rc::new(copy), Rc::new(ObjectDeleteSpec { at: "$lawcopy".into() }))
+        let copy = ObjectDuplicateSpec {
+            at: t.addr.clone(),
+            as_: "lawcopy".into(),
+            dx: (9 * (1 + rng.int_n(3))) as f64,
+            dy: 0.0,
+        };
+        (
+            Rc::new(copy),
+            Rc::new(ObjectDeleteSpec {
+                at: "$lawcopy".into(),
+            }),
+        )
     }));
     s.budget = 4;
     s

@@ -7,12 +7,18 @@ use xlsx_edit::{AttrEdit, EditCell};
 use xlsx_formula::RangeKind;
 
 /// RangeFormat is range.format.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeFormat {
-    #[tag(json = "at", doc = "The range: Budget!A1:D10 (whole rows or columns format their row or column style).")]
+    #[tag(
+        json = "at",
+        doc = "The range: Budget!A1:D10 (whole rows or columns format their row or column style)."
+    )]
     pub at: RangeAddress,
-    #[tag(json = "number_format", doc = "An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General.", chars = "xml")]
+    #[tag(
+        json = "number_format",
+        doc = "An Excel format code: 0.00, #,##0, yyyy-mm-dd, @; General in any case is the built-in General.",
+        chars = "xml"
+    )]
     pub number_format: Option<String>,
     #[tag(json = "bold")]
     pub bold: Option<bool>,
@@ -24,15 +30,24 @@ pub struct RangeFormat {
     pub color: Option<String>,
     #[tag(json = "fill", doc = "Solid fill colour, RRGGBB.")]
     pub fill: Option<String>,
-    #[tag(json = "align", enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed")]
+    #[tag(
+        json = "align",
+        enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed"
+    )]
     pub align: Option<String>,
     #[tag(json = "valign", enum_ = "top,center,bottom,justify,distributed")]
     pub valign: Option<String>,
     #[tag(json = "wrap", doc = "Wrap text.")]
     pub wrap: Option<bool>,
-    #[tag(json = "border", doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.")]
+    #[tag(
+        json = "border",
+        doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them."
+    )]
     pub border: Option<String>,
-    #[tag(json = "border_color", doc = "The border colour, RRGGBB; with border (default: automatic).")]
+    #[tag(
+        json = "border_color",
+        doc = "The border colour, RRGGBB; with border (default: automatic)."
+    )]
     pub border_color: Option<String>,
 }
 
@@ -42,7 +57,10 @@ pub(crate) fn op_range_format() -> OpDef {
         "range.format",
         "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.",
     );
-    OpDef { rules: range_format_rules(), ..op }
+    OpDef {
+        rules: range_format_rules(),
+        ..op
+    }
 }
 
 impl Spec for RangeFormat {
@@ -62,7 +80,12 @@ impl Spec for RangeFormat {
     fn run(&self, env: &Rc<Env>) -> gostd::Result<()> {
         let a = &self.at;
         if a.kind == RangeKind::Cells && (a.r2 - a.r1 + 1) * (a.c2 - a.c1 + 1) > 100_000 {
-            return Err(refuse(cli::CODE_OPERATION_FAILED, "at", "range exceeds 100,000 cells; use whole rows or columns").into());
+            return Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                "at",
+                "range exceeds 100,000 cells; use whole rows or columns",
+            )
+            .into());
         }
         let at = |err| from_edit(err, "at");
         let s = env.sheet(&a.sheet, "at")?;
@@ -87,9 +110,16 @@ impl Spec for RangeFormat {
         };
         let mut cell = |c: &EditCell| -> gostd::Result<()> {
             if c.exists && !c.raw.sok {
-                return Err(unreadable_style("cell style cannot be read", "invalid cell style"));
+                return Err(unreadable_style(
+                    "cell style cannot be read",
+                    "invalid cell style",
+                ));
             }
-            let base = if c.exists { c.raw.s } else { s.default_style(c.row, c.col)? };
+            let base = if c.exists {
+                c.raw.s
+            } else {
+                s.default_style(c.row, c.col)?
+            };
             let n = format(base)?;
             if c.exists && n == base {
                 return Ok(()); // the cell has this format: its bytes stay as they are
@@ -117,7 +147,12 @@ impl Spec for RangeFormat {
                         match v.name.as_str() {
                             "s" => {
                                 let style = atoi(&v.value).ok().filter(|n| *n >= 0);
-                                base = style.ok_or_else(|| unreadable_style("row style cannot be read", "invalid row style"))?;
+                                base = style.ok_or_else(|| {
+                                    unreadable_style(
+                                        "row style cannot be read",
+                                        "invalid row style",
+                                    )
+                                })?;
                             }
                             "customFormat" => custom = xlsx_sml::is_true(&v.value),
                             _ => {}
@@ -139,8 +174,16 @@ impl Spec for RangeFormat {
                     if custom && n == base {
                         continue; // the row has this format: its tag stays as it is
                     }
-                    let set = |name: &str, value: String| AttrEdit { name: name.into(), value, ..AttrEdit::default() };
-                    s.set_row_attrs(r, &[set("s", n.to_string()), set("customFormat", "1".into())]).map_err(at)?;
+                    let set = |name: &str, value: String| AttrEdit {
+                        name: name.into(),
+                        value,
+                        ..AttrEdit::default()
+                    };
+                    s.set_row_attrs(
+                        r,
+                        &[set("s", n.to_string()), set("customFormat", "1".into())],
+                    )
+                    .map_err(at)?;
                 }
             }
             RangeKind::Cols => {
@@ -149,23 +192,34 @@ impl Spec for RangeFormat {
                 let mut row = 1;
                 while row <= xlsx_formula::MAX_ROWS {
                     let attrs = s.row_attrs(row).map_err(at)?.unwrap_or_default();
-                    if !attrs.iter().any(|v| v.name == "customFormat" && matches!(v.value.as_str(), "1" | "true")) {
+                    if !attrs.iter().any(|v| {
+                        v.name == "customFormat" && matches!(v.value.as_str(), "1" | "true")
+                    }) {
                         break;
                     }
                     row += 1;
                 }
                 if row > xlsx_formula::MAX_ROWS {
-                    return Err(refuse(cli::CODE_OPERATION_FAILED, "at", "cannot determine column styles beneath row overrides").into());
+                    return Err(refuse(
+                        cli::CODE_OPERATION_FAILED,
+                        "at",
+                        "cannot determine column styles beneath row overrides",
+                    )
+                    .into());
                 }
                 let orig = s.element("cols").map_err(at)?.unwrap_or_default();
                 let mut cols = orig.clone();
                 // Compute all defaults against the original cols, then apply runs.
-                let bases = (a.c1..=a.c2).map(|c| s.default_style(row, c)).collect::<gostd::Result<Vec<i64>>>().map_err(at)?;
+                let bases = (a.c1..=a.c2)
+                    .map(|c| s.default_style(row, c))
+                    .collect::<gostd::Result<Vec<i64>>>()
+                    .map_err(at)?;
                 let mut c = a.c1;
                 for run in bases.chunk_by(|x, y| x == y) {
                     let end = c + run.len() as i64 - 1;
                     let n = format(run[0]).map_err(at)?;
-                    cols = set_columns(&cols, &s.prefix(), c, end, None, None, Some(n)).map_err(at)?;
+                    cols =
+                        set_columns(&cols, &s.prefix(), c, end, None, None, Some(n)).map_err(at)?;
                     c = end + 1;
                 }
                 if cols != orig {
@@ -205,7 +259,11 @@ impl RangeFormat {
 /// unreadable_style is the unreadable_target at at for a style the
 /// operation cannot build on.
 fn unreadable_style(msg: &str, detail: &str) -> gostd::Error {
-    Rejection { detail: detail.into(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }.into()
+    Rejection {
+        detail: detail.into(),
+        ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+    }
+    .into()
 }
 
 /// columnsHold reports whether a row without a format of its own already
@@ -213,7 +271,11 @@ fn unreadable_style(msg: &str, detail: &str) -> gostd::Error {
 /// every styled col run hold them (Styles.Holds, which adds nothing to
 /// the styles part). The sheet's cols are read as the plan has left
 /// them; a run whose style does not parse does not hold.
-pub(crate) fn columns_hold(s: &xlsx_edit::Sheet, st: &xlsx_edit::Styles, f: &xlsx_edit::CellFormat) -> gostd::Result<bool> {
+pub(crate) fn columns_hold(
+    s: &xlsx_edit::Sheet,
+    st: &xlsx_edit::Styles,
+    f: &xlsx_edit::CellFormat,
+) -> gostd::Result<bool> {
     if !st.holds(0, f) {
         return Ok(false);
     }
@@ -223,11 +285,13 @@ pub(crate) fn columns_hold(s: &xlsx_edit::Sheet, st: &xlsx_edit::Styles, f: &xls
     let Ok((_, runs)) = xlsx_sheet::col_runs(&cols) else {
         return Ok(false); // unreadable cols do not hold: the row is written as before
     };
-    Ok(runs.iter().all(|run| match ooxml_xmlscan::find_attr(&cols, run.tag, "style") {
-        None => st.holds(0, f),
-        // A style that does not parse does not hold.
-        Some(a) => atoi(&a.value(&cols)).is_ok_and(|n| st.holds(n, f)),
-    }))
+    Ok(runs.iter().all(
+        |run| match ooxml_xmlscan::find_attr(&cols, run.tag, "style") {
+            None => st.holds(0, f),
+            // A style that does not parse does not hold.
+            Some(a) => atoi(&a.value(&cols)).is_ok_and(|n| st.holds(n, f)),
+        },
+    ))
 }
 
 #[cfg(test)]
@@ -236,8 +300,15 @@ mod tests {
 
     #[test]
     fn general_in_any_case_is_the_built_in() {
-        for (code, want) in [("general", "General"), ("GENERAL", "General"), ("0.00", "0.00")] {
-            let o = RangeFormat { number_format: Some(code.into()), ..Default::default() };
+        for (code, want) in [
+            ("general", "General"),
+            ("GENERAL", "General"),
+            ("0.00", "0.00"),
+        ] {
+            let o = RangeFormat {
+                number_format: Some(code.into()),
+                ..Default::default()
+            };
             assert_eq!(o.format().number_format.as_deref(), Some(want));
         }
         assert_eq!(RangeFormat::default().format(), Default::default());

@@ -44,7 +44,9 @@ impl Node {
                     n = next;
                     break;
                 }
-                let Some(parent) = n.0.parent.get() else { return };
+                let Some(parent) = n.0.parent.get() else {
+                    return;
+                };
                 n = parent;
                 n.write_close(buf);
             }
@@ -100,7 +102,8 @@ impl Node {
     /// kept_start_tag returns the start tag as parsed when it is still what
     /// is written, given whether the empty form is.
     fn kept_start_tag(self, empty: bool) -> Option<&'static str> {
-        let kept = !self.has(F_TAG_DIRTY) && self.0.src.get().is_some() && empty == self.has(F_SELF_CLOSE);
+        let kept =
+            !self.has(F_TAG_DIRTY) && self.0.src.get().is_some() && empty == self.has(F_SELF_CLOSE);
         kept.then(|| self.start_tag_text())
     }
 

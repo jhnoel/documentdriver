@@ -1,6 +1,5 @@
 use crate::*;
 
-
 impl Document {
     /// Color resolves a stored colour V: "#RRGGBB" through vsd.Color; a
     /// decimal index through the document's Colors, then vsd.BuiltinColor for

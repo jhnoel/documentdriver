@@ -15,7 +15,14 @@ impl Workspace {
     /// noteGrouped records, before GroupShapes moves them, where the shapes
     /// nodes stand in their container, for the group g it makes.
     pub(crate) fn note_grouped(&self, g: Node, nodes: &[Node]) {
-        let anchors = nodes.iter().map(|&n| GroupAnchor { shape: n, next: n.next_sibling(), prev: n.prev_sibling() }).collect();
+        let anchors = nodes
+            .iter()
+            .map(|&n| GroupAnchor {
+                shape: n,
+                next: n.next_sibling(),
+                prev: n.prev_sibling(),
+            })
+            .collect();
         self.grouped.borrow_mut().insert(g, anchors);
     }
 
@@ -33,11 +40,21 @@ impl Workspace {
     /// that followed it or else just after the node that preceded it, when
     /// that node is in g's container now; otherwise before the child
     /// placed just before it in this loop, or before g for the last.
-    pub(crate) fn ungroup_pos(&self, g: Node, kids: &[Node], i: i64, same: bool) -> ooxml_edit::Position {
+    pub(crate) fn ungroup_pos(
+        &self,
+        g: Node,
+        kids: &[Node],
+        i: i64,
+        same: bool,
+    ) -> ooxml_edit::Position {
         let container = g.parent();
         let i = i as usize;
         if same {
-            let anchor = self.grouped.borrow().get(&g).and_then(|a| a.get(i).copied());
+            let anchor = self
+                .grouped
+                .borrow()
+                .get(&g)
+                .and_then(|a| a.get(i).copied());
             if let Some(a) = anchor {
                 if let Some(next) = a.next.filter(|n| n.parent() == container) {
                     return ooxml_edit::before(next);

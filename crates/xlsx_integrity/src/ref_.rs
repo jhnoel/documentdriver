@@ -24,7 +24,9 @@ pub(crate) fn parse_cell(s: &str) -> Option<(i64, i64)> {
     if i == 0 || i > 4 {
         return None;
     }
-    let col = s.bytes().take(i).fold(0, |col, c| col * 26 + i64::from(c.to_ascii_uppercase() - b'A') + 1);
+    let col = s.bytes().take(i).fold(0, |col, c| {
+        col * 26 + i64::from(c.to_ascii_uppercase() - b'A') + 1
+    });
     match xlsx_sml::parse_index(&s[i..]) {
         None | Some(0) => None,
         Some(row) => Some((col, row)),
@@ -58,7 +60,12 @@ pub(crate) fn parse_range(s: &str) -> Option<Rect> {
         Some(b) => parse_cell(b)?,
         None => (c1, r1),
     };
-    Some(Rect { c1: c1.min(c2), r1: r1.min(r2), c2: c1.max(c2), r2: r1.max(r2) })
+    Some(Rect {
+        c1: c1.min(c2),
+        r1: r1.min(r2),
+        c2: c1.max(c2),
+        r2: r1.max(r2),
+    })
 }
 
 impl Rect {

@@ -1,13 +1,15 @@
 use crate::*;
 use gostd::{bail, errorf};
 
-
 impl Document {
     /// PageContents parses the page's part and returns its tree; it is not
     /// kept, and the part's cached bytes are dropped (Part.Forget) once
     /// parsed. A missing or malformed part is an error the caller turns into
     /// unreadable_target. Chunk D2.
-    pub fn page_contents(&self, e: Option<&PageEntry>) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
+    pub fn page_contents(
+        &self,
+        e: Option<&PageEntry>,
+    ) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
         let (Some(pkg), Some(e)) = (&self.pkg, e) else {
             bail!("vsdx: no page contents");
         };
@@ -23,11 +25,19 @@ impl Document {
 
     /// MasterContents returns the master's parsed contents, parsing on first
     /// use and keeping the tree for later pages. Chunk D2.
-    pub fn master_contents(&self, id: u32) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
+    pub fn master_contents(
+        &self,
+        id: u32,
+    ) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
         if let Some(doc) = self.masters_.borrow().get(&id) {
             return Ok(*doc);
         }
-        let part = self.masters.borrow().iter().find(|m| m.id == id).map(|m| m.part.clone());
+        let part = self
+            .masters
+            .borrow()
+            .iter()
+            .find(|m| m.id == id)
+            .map(|m| m.part.clone());
         let Some(part) = part.filter(|_| self.pkg.is_some()) else {
             bail!("vsdx: {}: no such master", vsdx_vsd::master_id(id));
         };
@@ -41,8 +51,13 @@ impl Document {
 
     /// loadContents parses the part at part with partTree and reports an
     /// error when its root is not local in a Visio main namespace.
-    pub(crate) fn load_contents(&self, part: &str, local: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-        let doc = part_tree(self.package()?, part).map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))?;
+    pub(crate) fn load_contents(
+        &self,
+        part: &str,
+        local: &str,
+    ) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
+        let doc = part_tree(self.package()?, part)
+            .map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))?;
         if !is_main(doc.root(), local) {
             bail!("vsdx: {part} is not a {local} part");
         }

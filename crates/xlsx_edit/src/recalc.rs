@@ -25,7 +25,13 @@ impl Workspace {
             let h = self.workbook_handle()?;
             let calc_pr = ooxml_edit::Path(vec![sml().name("calcPr")]);
             if h.find(&calc_pr).is_none() {
-                self.insert_small(&self.wb, h.elem(0), "x:CT_Workbook", "calcPr", r#"<calcPr fullCalcOnLoad="1"/>"#)?;
+                self.insert_small(
+                    &self.wb,
+                    h.elem(0),
+                    "x:CT_Workbook",
+                    "calcPr",
+                    r#"<calcPr fullCalcOnLoad="1"/>"#,
+                )?;
             } else {
                 h.set_attr(&calc_pr, "fullCalcOnLoad", "1")?;
             }
@@ -38,7 +44,11 @@ impl Workspace {
         let mut chains = rels.all();
         chains.retain(|r| ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_CALC_CHAIN));
         for r in &chains {
-            let target = if r.external() { String::new() } else { rels.target_part(r).unwrap_or_default() };
+            let target = if r.external() {
+                String::new()
+            } else {
+                rels.target_part(r).unwrap_or_default()
+            };
             self.core.declare_part(&rels.name());
             rels.remove(&r.id);
             if target.is_empty() || !self.pkg.has(&target) {
@@ -61,7 +71,11 @@ mod tests {
 
     const CHAIN: &str = r#"<c r="B1" i="1"/>"#;
 
-    fn finished(calc_pr: &str, chain: &str, edit: fn(&Sheet) -> gostd::Result<()>) -> Rc<Workspace> {
+    fn finished(
+        calc_pr: &str,
+        chain: &str,
+        edit: fn(&Sheet) -> gostd::Result<()>,
+    ) -> Rc<Workspace> {
         let data = r#"<sheetData><row r="1"><c r="A1"><v>2</v></c><c r="B1"><f>A1*2</f><v>4</v></c></row></sheetData>"#;
         let w = open_book("", data, calc_pr, chain);
         edit(&w.sheet("S").unwrap()).unwrap();
@@ -76,25 +90,46 @@ mod tests {
     #[test]
     fn recalc_policy() {
         // A value edit: fullCalcOnLoad, the calcChain kept.
-        let w = finished(r#"<calcPr calcId="191029"/>"#, CHAIN, |s| s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#));
+        let w = finished(r#"<calcPr calcId="191029"/>"#, CHAIN, |s| {
+            s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#)
+        });
         assert!(workbook(&w).contains(r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#));
         assert!(w.package().has("/xl/calcChain.xml"));
         // A formula edit: the calcChain, its relationship and override go;
         // a missing calcPr is made.
-        let w = finished("", CHAIN, |s| s.set_cell(1, 3, r#"<c r="C1"><f>A1+1</f></c>"#));
+        let w = finished("", CHAIN, |s| {
+            s.set_cell(1, 3, r#"<c r="C1"><f>A1+1</f></c>"#)
+        });
         assert!(!w.package().has("/xl/calcChain.xml"));
-        assert!(w.package().rels(&w.workbook_part()).unwrap().all().iter().all(|r| !r.type_.ends_with("/calcChain")));
-        assert!(w.package().content_types().unwrap().override_("/xl/calcChain.xml").is_none());
+        assert!(
+            w.package()
+                .rels(&w.workbook_part())
+                .unwrap()
+                .all()
+                .iter()
+                .all(|r| !r.type_.ends_with("/calcChain"))
+        );
+        assert!(
+            w.package()
+                .content_types()
+                .unwrap()
+                .override_("/xl/calcChain.xml")
+                .is_none()
+        );
         assert!(workbook(&w).contains(r#"<calcPr fullCalcOnLoad="1"/></workbook>"#));
     }
 
     #[test]
     fn recalc_policy_no_op() {
         // An edit that changes no value marks nothing.
-        let w = finished(r#"<calcPr calcId="191029"/>"#, CHAIN, |s| s.set_cell_style(1, 1, 0));
+        let w = finished(r#"<calcPr calcId="191029"/>"#, CHAIN, |s| {
+            s.set_cell_style(1, 1, 0)
+        });
         assert!(w.package().changed_parts().unwrap().is_empty());
         // fullCalcOnLoad already set: nothing written to the workbook.
-        let w = finished(r#"<calcPr fullCalcOnLoad="1"/>"#, "", |s| s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#));
+        let w = finished(r#"<calcPr fullCalcOnLoad="1"/>"#, "", |s| {
+            s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#)
+        });
         assert_eq!(w.package().changed_parts().unwrap().len(), 1);
     }
 }

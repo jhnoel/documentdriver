@@ -96,7 +96,17 @@ impl Env {
     /// push_range reports the unit of ChangedRange and ChangedLink.
     fn push_range(&self, sheet: &str, r1: i64, c1: i64, r2: i64, c2: i64, link: bool) {
         let id = xlsx_model::area(sheet, r1, c1, r2, c2);
-        self.changed.borrow_mut().push(Unit { kind: UnitKind::UnitRange, id, sheet: sheet.into(), r1, c1, r2, c2, link, ..Unit::default() });
+        self.changed.borrow_mut().push(Unit {
+            kind: UnitKind::UnitRange,
+            id,
+            sheet: sheet.into(),
+            r1,
+            c1,
+            r2,
+            c2,
+            link,
+            ..Unit::default()
+        });
     }
 
     /// ChangedLink reports rows r1..r2, columns c1..c2 of sheet, the range
@@ -107,29 +117,53 @@ impl Env {
 
     /// ChangedSheet reports sheet as restructured or adjusted.
     pub fn changed_sheet(&self, sheet: &str, adjusted: i64) {
-        if let Some(u) = self.changed.borrow_mut().iter_mut().find(|u| u.kind == UnitKind::UnitSheet && u.sheet == sheet) {
+        if let Some(u) = self
+            .changed
+            .borrow_mut()
+            .iter_mut()
+            .find(|u| u.kind == UnitKind::UnitSheet && u.sheet == sheet)
+        {
             u.formulas_adjusted += adjusted;
             return;
         }
         let id = xlsx_model::sheet_id(sheet);
-        self.changed.borrow_mut().push(Unit { kind: UnitKind::UnitSheet, id, sheet: sheet.into(), formulas_adjusted: adjusted, ..Unit::default() });
+        self.changed.borrow_mut().push(Unit {
+            kind: UnitKind::UnitSheet,
+            id,
+            sheet: sheet.into(),
+            formulas_adjusted: adjusted,
+            ..Unit::default()
+        });
     }
 
     /// ChangedName reports a defined name (its address) as changed.
     pub fn changed_name(&self, id: &str) {
-        self.changed.borrow_mut().push(Unit { kind: UnitKind::UnitName, id: id.into(), ..Unit::default() });
+        self.changed.borrow_mut().push(Unit {
+            kind: UnitKind::UnitName,
+            id: id.into(),
+            ..Unit::default()
+        });
     }
 
     /// ChangedTable reports table name on sheet as changed (added).
     pub fn changed_table(&self, sheet: &str, name: &str) {
         let id = xlsx_model::table_id(name);
-        self.changed.borrow_mut().push(Unit { kind: UnitKind::UnitTable, id, sheet: sheet.into(), ..Unit::default() });
+        self.changed.borrow_mut().push(Unit {
+            kind: UnitKind::UnitTable,
+            id,
+            sheet: sheet.into(),
+            ..Unit::default()
+        });
     }
 
     /// Sheet opens the sheet named name for the operation, mapping the edit
     /// layer's errors onto the contract's: not_found and unreadable_target
     /// at field.
-    pub fn sheet(&self, name: &str, field: &str) -> std::result::Result<Rc<xlsx_edit::Sheet>, gostd::Error> {
+    pub fn sheet(
+        &self,
+        name: &str,
+        field: &str,
+    ) -> std::result::Result<Rc<xlsx_edit::Sheet>, gostd::Error> {
         self.ws.sheet(name).map_err(|e| from_edit(e, field))
     }
 }
@@ -163,7 +197,12 @@ impl From<Rejection> for gostd::Error {
 
 /// Refuse returns a Rejection with code, field and a formatted message.
 pub fn refuse(code: &str, field: &str, msg: impl Into<String>) -> Rejection {
-    Rejection { code: code.into(), field: field.into(), msg: msg.into(), ..Rejection::default() }
+    Rejection {
+        code: code.into(),
+        field: field.into(),
+        msg: msg.into(),
+        ..Rejection::default()
+    }
 }
 
 /// FromEdit maps an error of the edit layer onto a Rejection at field:
@@ -176,8 +215,19 @@ pub fn from_edit(err: gostd::Error, field: &str) -> gostd::Error {
     if let Some(r) = err.find::<Rejection>() {
         return r;
     }
-    let unreadable = |msg: String, detail: String| Rejection { code: cli::CODE_UNREADABLE_TARGET.into(), field: field.into(), msg, detail, matches: 0 };
-    if let Some(r) = err.with_as(|u: &xlsx_edit::Unreadable| unreadable(format!("{} cannot be edited safely", u.target), agent_text(&u.detail))) {
+    let unreadable = |msg: String, detail: String| Rejection {
+        code: cli::CODE_UNREADABLE_TARGET.into(),
+        field: field.into(),
+        msg,
+        detail,
+        matches: 0,
+    };
+    if let Some(r) = err.with_as(|u: &xlsx_edit::Unreadable| {
+        unreadable(
+            format!("{} cannot be edited safely", u.target),
+            agent_text(&u.detail),
+        )
+    }) {
         return r.into();
     }
     let not_found = xlsx_edit::err_not_found();
@@ -185,13 +235,25 @@ pub fn from_edit(err: gostd::Error, field: &str) -> gostd::Error {
         // The edit layer names what is missing after its sentinel
         // ("edit: not in the workbook: sheet Nope").
         let what = err.to_string();
-        let what = what.split_once(&format!("{not_found}: ")).map_or(what.as_str(), |(_, rest)| rest);
-        return refuse(cli::CODE_NOT_FOUND, field, format!("the workbook has no {}", agent_text(what))).into();
+        let what = what
+            .split_once(&format!("{not_found}: "))
+            .map_or(what.as_str(), |(_, rest)| rest);
+        return refuse(
+            cli::CODE_NOT_FOUND,
+            field,
+            format!("the workbook has no {}", agent_text(what)),
+        )
+        .into();
     }
     // A defect of the input's content types stream: the op that must
     // register or drop a part's type refuses up front (contract
     // section 10).
-    if let Some(r) = err.with_as(|ct: &opc::ContentTypesError| unreadable("the package's content types cannot be edited safely".into(), ct.detail())) {
+    if let Some(r) = err.with_as(|ct: &opc::ContentTypesError| {
+        unreadable(
+            "the package's content types cannot be edited safely".into(),
+            ct.detail(),
+        )
+    }) {
         return r.into();
     }
     err
@@ -209,13 +271,34 @@ mod tests {
     use super::*;
     #[test]
     fn edit_errors_become_rejections() {
-        let get = |e: gostd::Error| from_edit(e, "at").downcast_ref::<Rejection>().cloned().unwrap();
+        let get = |e: gostd::Error| {
+            from_edit(e, "at")
+                .downcast_ref::<Rejection>()
+                .cloned()
+                .unwrap()
+        };
         let missing = xlsx_edit::err_not_found();
         let r = get(gostd::errorf!(wrap missing; "{missing}: sheet Nope"));
-        assert_eq!((r.code.as_str(), r.field.as_str(), r.msg.as_str()), ("not_found", "at", "the workbook has no sheet Nope"));
-        let r = get(gostd::Error::of(xlsx_edit::Unreadable { target: "sheet:A".into(), detail: "edit: bad row".into() }));
-        assert_eq!((r.code.as_str(), r.msg.as_str(), r.detail.as_str()), ("unreadable_target", "sheet:A cannot be edited safely", "bad row"));
-        assert_eq!(get(refuse("ambiguous", "select", "m").into()).field, "select");
+        assert_eq!(
+            (r.code.as_str(), r.field.as_str(), r.msg.as_str()),
+            ("not_found", "at", "the workbook has no sheet Nope")
+        );
+        let r = get(gostd::Error::of(xlsx_edit::Unreadable {
+            target: "sheet:A".into(),
+            detail: "edit: bad row".into(),
+        }));
+        assert_eq!(
+            (r.code.as_str(), r.msg.as_str(), r.detail.as_str()),
+            (
+                "unreadable_target",
+                "sheet:A cannot be edited safely",
+                "bad row"
+            )
+        );
+        assert_eq!(
+            get(refuse("ambiguous", "select", "m").into()).field,
+            "select"
+        );
         let other = gostd::errorf!("disk");
         assert!(from_edit(other.clone(), "at").same(&other));
     }

@@ -46,9 +46,9 @@ const MAX_TQ: u8 = 3;
 
 /// Zig-zag to natural order.
 const UNZIG: [usize; BLOCK_SIZE] = [
-    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13, 6, 7, 14, 21,
-    28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54,
-    47, 55, 62, 63,
+    0, 1, 8, 16, 9, 2, 3, 10, 17, 24, 32, 25, 18, 11, 4, 5, 12, 19, 26, 33, 40, 48, 41, 34, 27, 20,
+    13, 6, 7, 14, 21, 28, 35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51, 58, 59,
+    52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
 ];
 
 #[derive(Clone, Copy, Default)]
@@ -76,8 +76,14 @@ struct Huffman {
     vals_indices: [i32; 16],
 }
 
-const NO_HUFFMAN: Huffman =
-    Huffman { n_codes: 0, lut: [0; 256], vals: [0; 256], min_codes: [0; 16], max_codes: [0; 16], vals_indices: [0; 16] };
+const NO_HUFFMAN: Huffman = Huffman {
+    n_codes: 0,
+    lut: [0; 256],
+    vals: [0; 256],
+    min_codes: [0; 16],
+    max_codes: [0; 16],
+    vals_indices: [0; 16],
+};
 
 /// The unread bits: the `n` low bits of `a`; `m` masks the highest of them.
 #[derive(Clone, Copy, Default)]
@@ -217,7 +223,11 @@ impl<'a> Decoder<'a> {
             };
             self.bits.a = self.bits.a << 8 | c as u32;
             self.bits.n += 8;
-            self.bits.m = if self.bits.m == 0 { 1 << 7 } else { self.bits.m << 8 };
+            self.bits.m = if self.bits.m == 0 {
+                1 << 7
+            } else {
+                self.bits.m << 8
+            };
             if self.bits.n >= n {
                 return Ok(());
             }
@@ -230,7 +240,11 @@ impl<'a> Decoder<'a> {
         if t == 0 {
             return Ok(0);
         }
-        Ok(if x < 1 << (t - 1) { x + (-1 << t) + 1 } else { x })
+        Ok(if x < 1 << (t - 1) {
+            x + (-1 << t) + 1
+        } else {
+            x
+        })
     }
 
     fn decode_huffman(&mut self, tc: usize, th: u8) -> Read<u8> {
@@ -253,7 +267,8 @@ impl<'a> Decoder<'a> {
             }
         }
         if fast {
-            let v = self.huff[tc][th as usize].lut[(self.bits.a >> (self.bits.n - 8) & 0xff) as usize];
+            let v =
+                self.huff[tc][th as usize].lut[(self.bits.a >> (self.bits.n - 8) & 0xff) as usize];
             if v != 0 {
                 let n = (v & 0xff) - 1;
                 self.bits.n -= n as i32;
@@ -482,8 +497,18 @@ impl<'a> Decoder<'a> {
     fn make_img(&mut self, mxx: usize, myy: usize) -> Result<()> {
         let bounds = rect(0, 0, self.width as i64, self.height as i64);
         // Go's SubImage of an empty rectangle has the zero one.
-        let rect = if bounds.empty() { Default::default() } else { bounds };
-        let image = |format, pix, stride| Image { format, pix, stride, rect, palette: Vec::new() };
+        let rect = if bounds.empty() {
+            Default::default()
+        } else {
+            bounds
+        };
+        let image = |format, pix, stride| Image {
+            format,
+            pix,
+            stride,
+            rect,
+            palette: Vec::new(),
+        };
         if self.n_comp == 1 {
             self.img = Some(image(Format::Gray, zeroed(64 * mxx * myy)?, 8 * mxx));
             return Ok(());
@@ -499,7 +524,17 @@ impl<'a> Decoder<'a> {
         let (w, ht) = (8 * self.max_h * mxx, 8 * self.max_v * myy);
         let (cw, ch) = (w.div_ceil(h), ht.div_ceil(v));
         let (cb, cr) = (w * ht, w * ht + cw * ch);
-        self.img = Some(image(Format::YCbCr { cb, cr, cstride: cw, h, v }, zeroed(cr + cw * ch)?, w));
+        self.img = Some(image(
+            Format::YCbCr {
+                cb,
+                cr,
+                cstride: cw,
+                h,
+                v,
+            },
+            zeroed(cr + cw * ch)?,
+            w,
+        ));
         if self.n_comp == 4 {
             let (h3, v3) = (c[3].h, c[3].v);
             self.black = Some((zeroed(8 * h3 * mxx * 8 * v3 * myy)?, 8 * h3 * mxx));
@@ -517,7 +552,9 @@ impl<'a> Decoder<'a> {
         let b = self.read_full(n)?;
         let n_comp = b[0] as usize;
         if n != 4 + 2 * n_comp {
-            return Err(format_error("SOS length inconsistent with number of components"));
+            return Err(format_error(
+                "SOS length inconsistent with number of components",
+            ));
         }
         // Each scan component: its index and its DC and AC tables.
         let mut scan: Vec<(usize, u8, u8)> = Vec::with_capacity(n_comp);
@@ -554,7 +591,9 @@ impl<'a> Decoder<'a> {
                 return Err(format_error("bad spectral selection bounds"));
             }
             if zig_start != 0 && n_comp != 1 {
-                return Err(format_error("progressive AC coefficients for more than one component"));
+                return Err(format_error(
+                    "progressive AC coefficients for more than one component",
+                ));
             }
             if ah != 0 && ah != al + 1 {
                 return Err(format_error("bad successive approximation values"));
@@ -621,7 +660,11 @@ impl<'a> Decoder<'a> {
                     if t != [0xff, expected_rst] {
                         self.find_rst(t, expected_rst)?;
                     }
-                    expected_rst = if expected_rst == 0xd7 { 0xd0 } else { expected_rst + 1 };
+                    expected_rst = if expected_rst == 0xd7 {
+                        0xd0
+                    } else {
+                        expected_rst + 1
+                    };
                     self.bits = Bits::default();
                     dc = [0; 4];
                     self.eob_run = 0;
@@ -633,7 +676,16 @@ impl<'a> Decoder<'a> {
 
     /// Decodes a block of a sequential or first progressive scan.
     #[allow(clippy::too_many_arguments)]
-    fn decode_block(&mut self, b: &mut Block, dc: &mut i32, td: u8, ta: u8, start: i32, end: i32, al: u32) -> Read<()> {
+    fn decode_block(
+        &mut self,
+        b: &mut Block,
+        dc: &mut i32,
+        td: u8,
+        ta: u8,
+        start: i32,
+        end: i32,
+        al: u32,
+    ) -> Read<()> {
         let mut zig = start;
         if zig == 0 {
             zig += 1;
@@ -720,7 +772,14 @@ impl<'a> Decoder<'a> {
     }
 
     /// Refines non-zero entries in zig-zag order, skipping nz zero ones if nz >= 0.
-    fn refine_non_zeroes(&mut self, b: &mut Block, mut zig: i32, end: i32, mut nz: i32, delta: i32) -> Read<i32> {
+    fn refine_non_zeroes(
+        &mut self,
+        b: &mut Block,
+        mut zig: i32,
+        end: i32,
+        mut nz: i32,
+        delta: i32,
+    ) -> Read<i32> {
         while zig <= end {
             let u = UNZIG[zig as usize];
             if b[u] == 0 {
@@ -729,7 +788,11 @@ impl<'a> Decoder<'a> {
                 }
                 nz -= 1;
             } else if self.decode_bit()? {
-                b[u] = if b[u] >= 0 { b[u].wrapping_add(delta) } else { b[u].wrapping_sub(delta) };
+                b[u] = if b[u] >= 0 {
+                    b[u].wrapping_add(delta)
+                } else {
+                    b[u].wrapping_sub(delta)
+                };
             }
             zig += 1;
         }
@@ -739,7 +802,9 @@ impl<'a> Decoder<'a> {
     fn reconstruct_progressive_image(&mut self) {
         let mxx = self.width.div_ceil(8 * self.max_h);
         for i in 0..self.n_comp {
-            let Some(coeffs) = self.prog_coeffs[i].take() else { continue };
+            let Some(coeffs) = self.prog_coeffs[i].take() else {
+                continue;
+            };
             let v = 8 * self.max_v / self.comp[i].v;
             let h = 8 * self.max_h / self.comp[i].h;
             let stride = mxx * self.comp[i].h;
@@ -758,7 +823,11 @@ impl<'a> Decoder<'a> {
             b[u] = b[u].wrapping_mul(q);
         }
         idct(&mut b);
-        let (h, v) = if self.flex { (c.expand_h, c.expand_v) } else { (1, 1) };
+        let (h, v) = if self.flex {
+            (c.expand_h, c.expand_v)
+        } else {
+            (1, 1)
+        };
         let Some(img) = &mut self.img else { return };
         let (dst, stride) = match (ci, img.format, &mut self.black) {
             (1, Format::YCbCr { cb, cstride, .. }, _) => (&mut img.pix[cb..], cstride),
@@ -792,7 +861,11 @@ impl<'a> Decoder<'a> {
             } else {
                 t[1] == 0xff
             };
-            t = if keep_ff { [0xff, self.read_full(1)?[0]] } else { self.read_two()? };
+            t = if keep_ff {
+                [0xff, self.read_full(1)?[0]]
+            } else {
+                self.read_two()?
+            };
         }
     }
 
@@ -858,29 +931,53 @@ impl<'a> Decoder<'a> {
     }
 
     fn is_rgb(&self) -> bool {
-        !self.jfif && (self.adobe_transform == Some(0) || [0, 1, 2].map(|i| self.comp[i].c) == *b"RGB")
+        !self.jfif
+            && (self.adobe_transform == Some(0) || [0, 1, 2].map(|i| self.comp[i].c) == *b"RGB")
     }
 
     /// The decoded image in its final colour type.
     fn finish(mut self) -> Result<Image> {
-        let Some(img) = self.img.take() else { return Err(format_error("missing SOS marker")) };
-        let Format::YCbCr { cb, cr, cstride, h, v } = img.format else { return Ok(img) };
+        let Some(img) = self.img.take() else {
+            return Err(format_error("missing SOS marker"));
+        };
+        let Format::YCbCr {
+            cb,
+            cr,
+            cstride,
+            h,
+            v,
+        } = img.format
+        else {
+            return Ok(img);
+        };
         let (w, ht) = (img.rect.dx() as usize, img.rect.dy() as usize);
         let interleave = |f: &dyn Fn(usize, usize) -> [u8; 4], format| -> Result<Image> {
             let mut pix = zeroed(4 * w * ht)?;
             for (i, p) in pix.chunks_exact_mut(4).enumerate() {
                 p.copy_from_slice(&f(i % w, i / w));
             }
-            Ok(Image { format, pix, stride: 4 * w, rect: img.rect, palette: Vec::new() })
+            Ok(Image {
+                format,
+                pix,
+                stride: 4 * w,
+                rect: img.rect,
+                palette: Vec::new(),
+            })
         };
         let ycc = |x: usize, y: usize| {
             let c = y / v * cstride + x / h;
-            [img.pix[y * img.stride + x], img.pix[cb + c], img.pix[cr + c]]
+            [
+                img.pix[y * img.stride + x],
+                img.pix[cb + c],
+                img.pix[cr + c],
+            ]
         };
         if let Some((black, stride)) = &self.black {
             // Adobe CMYK is inverted: 255 means no ink.
             let Some(transform) = self.adobe_transform else {
-                return Err(unsupported("unknown color model: 4-component JPEG doesn't have Adobe APP14 metadata"));
+                return Err(unsupported(
+                    "unknown color model: 4-component JPEG doesn't have Adobe APP14 metadata",
+                ));
             };
             let at = |x: usize, y: usize| {
                 let [a, b, c] = ycc(x, y);
@@ -903,7 +1000,12 @@ impl<'a> Decoder<'a> {
             let scale = c0.h / c1.h;
             let at = |x: usize, y: usize| {
                 let c = y / v * cstride + x / scale;
-                [img.pix[y * img.stride + x], img.pix[cb + c], img.pix[cr + c], 255]
+                [
+                    img.pix[y * img.stride + x],
+                    img.pix[cb + c],
+                    img.pix[cr + c],
+                    255,
+                ]
             };
             return interleave(&at, Format::RGBA);
         }
@@ -951,7 +1053,16 @@ fn idct(b: &mut Block) {
         let (x4, x7) = dct_box(x4 >> 2, x7 >> 2, c(COS3, 12), -c(SIN3, 12));
         let (x5, x6) = dct_box(x5 >> 2, x6 >> 2, c(COS1, 12), -c(SIN1, 12));
 
-        let out = [x0 + x7, x1 + x6, x2 + x5, x3 + x4, x3 - x4, x2 - x5, x1 - x6, x0 - x7];
+        let out = [
+            x0 + x7,
+            x1 + x6,
+            x2 + x5,
+            x3 + x4,
+            x3 - x4,
+            x2 - x5,
+            x1 - x6,
+            x0 - x7,
+        ];
         for (x, o) in x.iter_mut().zip(out) {
             *x = o.0;
         }
@@ -962,7 +1073,12 @@ fn idct(b: &mut Block) {
         // The half that makes the final shifts round.
         let x0 = x0 + Wrapping(1 << 19);
         let (x0, x1) = ((x0 + x1) >> 2, (x0 - x1) >> 2);
-        let (x2, x3) = dct_box(x2 >> 13, x3 >> 13, c(SQRT2INV_COS6, 12), -c(SQRT2INV_SIN6, 12));
+        let (x2, x3) = dct_box(
+            x2 >> 13,
+            x3 >> 13,
+            c(SQRT2INV_COS6, 12),
+            -c(SQRT2INV_SIN6, 12),
+        );
         let (x1, x2) = (x1 + x2, x1 - x2);
         let (x0, x3) = (x0 + x3, x0 - x3);
 
@@ -973,7 +1089,16 @@ fn idct(b: &mut Block) {
         let (x4, x7) = dct_box(x4 >> 14, x7 >> 14, c(COS3, 12), -c(SIN3, 12));
         let (x5, x6) = dct_box(x5 >> 14, x6 >> 14, c(COS1, 12), -c(SIN1, 12));
 
-        let out = [x0 + x7, x1 + x6, x2 + x5, x3 + x4, x3 - x4, x2 - x5, x1 - x6, x0 - x7];
+        let out = [
+            x0 + x7,
+            x1 + x6,
+            x2 + x5,
+            x3 + x4,
+            x3 - x4,
+            x2 - x5,
+            x1 - x6,
+            x0 - x7,
+        ];
         for (r, o) in out.into_iter().enumerate() {
             b[r * 8 + i] = (o >> 18).0;
         }
@@ -994,5 +1119,8 @@ pub fn decode_config(data: &[u8]) -> Result<Config> {
     if d.n_comp == 0 {
         return Err(format_error("missing SOF marker"));
     }
-    Ok(Config { width: d.width as i64, height: d.height as i64 })
+    Ok(Config {
+        width: d.width as i64,
+        height: d.height as i64,
+    })
 }

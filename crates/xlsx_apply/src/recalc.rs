@@ -1,9 +1,9 @@
-use std::rc::Rc;
 use crate::*;
 use gostd::Result;
 use gostd::errors::path_error;
 use plan::part_key;
 use std::collections::{BTreeMap, HashSet};
+use std::rc::Rc;
 use xlsx_integrity::{GateFailure, Scope};
 
 /// recalcCommit is the --recalc step (chunk G18), run after the gate
@@ -34,12 +34,26 @@ use xlsx_integrity::{GateFailure, Scope};
 /// with the hint "install LibreOffice or set DD_SOFFICE"; LibreOffice
 /// failing or timing out is operation_failed at --recalc with its
 /// message; nothing is written in any failure.
-pub(crate) fn recalc_commit(input: &Rc<Vec<u8>>, sealed: &Rc<Vec<u8>>, path: &str, target: &str, mut scope: Scope, opt: &Options) -> Result<(Rc<Vec<u8>>, Vec<String>)> {
+pub(crate) fn recalc_commit(
+    input: &Rc<Vec<u8>>,
+    sealed: &Rc<Vec<u8>>,
+    path: &str,
+    target: &str,
+    mut scope: Scope,
+    opt: &Options,
+) -> Result<(Rc<Vec<u8>>, Vec<String>)> {
     let asked = opt.recalc.as_deref().cloned().unwrap_or_default();
-    let ropts = xlsx_recalc::Options { soffice: asked.soffice, timeout: asked.timeout };
+    let ropts = xlsx_recalc::Options {
+        soffice: asked.soffice,
+        timeout: asked.timeout,
+    };
     let values = xlsx_recalc::compute(sealed, &ropts).map_err(|err| {
         let e = cli::err!(cli::CODE_OPERATION_FAILED, "--recalc", "{err}");
-        if err.is(&xlsx_recalc::err_unavailable()) { e.with_hint("install LibreOffice or set DD_SOFFICE") } else { e }
+        if err.is(&xlsx_recalc::err_unavailable()) {
+            e.with_hint("install LibreOffice or set DD_SOFFICE")
+        } else {
+            e
+        }
     })?;
     let target = if target.is_empty() { path } else { target };
     let f = TempWorkbook::write(sealed)?;
@@ -50,10 +64,18 @@ pub(crate) fn recalc_commit(input: &Rc<Vec<u8>>, sealed: &Rc<Vec<u8>>, path: &st
         let s = match ws.sheet(&v.sheet) {
             Ok(s) => s,
             // A sheet sealed does not have (as a worksheet) is skipped.
-            Err(err) if err.is(&xlsx_edit::err_not_found()) || err.find::<xlsx_edit::Unreadable>().is_some() => continue,
+            Err(err)
+                if err.is(&xlsx_edit::err_not_found())
+                    || err.find::<xlsx_edit::Unreadable>().is_some() =>
+            {
+                continue;
+            }
             Err(err) => return Err(failed(err)),
         };
-        if !s.cell(v.row, v.col).is_ok_and(|c| c.exists && c.raw.f.present) {
+        if !s
+            .cell(v.row, v.col)
+            .is_ok_and(|c| c.exists && c.raw.f.present)
+        {
             continue; // only formula cells are spliced
         }
         // LibreOffice writes t="n" for numbers; the spliced form omits it.
@@ -69,15 +91,27 @@ pub(crate) fn recalc_commit(input: &Rc<Vec<u8>>, sealed: &Rc<Vec<u8>>, path: &st
     }
     scope.parts.sort();
     let mut second = Rc::default();
-    let popts = plan::Options { dry_run: opt.dry_run, out: target.into(), ..Default::default() };
+    let popts = plan::Options {
+        dry_run: opt.dry_run,
+        out: target.into(),
+        ..Default::default()
+    };
     let finished = tx.0.finish_sealed(&popts, &mut |out| {
         if let Err(err) = xlsx_integrity::gate_scoped(input, out, &scope) {
-            return Err(err.with_as(|g: &GateFailure| invalid_output(g, &BTreeMap::new()).into()).unwrap_or(err));
+            return Err(err
+                .with_as(|g: &GateFailure| invalid_output(g, &BTreeMap::new()).into())
+                .unwrap_or(err));
         }
         if !opt.dry_run && target == path {
-            let cur = read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
+            let cur = read_file(path)
+                .map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
             if cur != **input {
-                return Err(cli::err!(cli::CODE_IO, "", "the workbook changed on disk while the plan ran").into());
+                return Err(cli::err!(
+                    cli::CODE_IO,
+                    "",
+                    "the workbook changed on disk while the plan ran"
+                )
+                .into());
             }
         }
         second = out.clone();
@@ -99,7 +133,9 @@ impl TempWorkbook {
     /// temporary directory, readable by its owner only, holding data.
     pub(crate) fn write(data: &[u8]) -> Result<TempWorkbook> {
         use std::io::Write;
-        let failed = |what: &str, err: gostd::Error| cli::err!(cli::CODE_IO, "", "{what} temporary workbook: {err}");
+        let failed = |what: &str, err: gostd::Error| {
+            cli::err!(cli::CODE_IO, "", "{what} temporary workbook: {err}")
+        };
         let mut open = std::fs::OpenOptions::new();
         open.read(true).write(true).create_new(true);
         #[cfg(unix)]
@@ -113,12 +149,15 @@ impl TempWorkbook {
             let path = gostd::os::text(path.as_ref());
             match open.open(gostd::os::path(&path)) {
                 Ok(file) => break (file, path),
-                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && tries < 10000 => tries += 1,
+                Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists && tries < 10000 => {
+                    tries += 1
+                }
                 Err(err) => return Err(failed("create", path_error("open", &path, err)).into()),
             }
         };
         let f = TempWorkbook { path };
-        file.write_all(data).map_err(|err| failed("write", path_error("write", &f.path, err)))?;
+        file.write_all(data)
+            .map_err(|err| failed("write", path_error("write", &f.path, err)))?;
         Ok(f)
     }
 }

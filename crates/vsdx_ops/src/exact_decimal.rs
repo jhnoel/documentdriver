@@ -13,7 +13,13 @@ pub(crate) const MAX_EXACT_DIGITS: usize = 40;
 /// translation go through it, so moving a member into a group and back
 /// out gives its stored value back byte for byte (hunt3 finding 10).
 pub(crate) fn exact_shift(v: &str, plus: &str, minus: &str) -> Option<String> {
-    let rat = |s: &str| if plain_decimal(s) { Rat::set_string(s) } else { None };
+    let rat = |s: &str| {
+        if plain_decimal(s) {
+            Rat::set_string(s)
+        } else {
+            None
+        }
+    };
     let sum = rat(v)?.add(&rat(plus)?).add(&rat(minus)?.neg());
     decimal_string(&sum)
 }
@@ -56,11 +62,20 @@ pub(crate) fn decimal_string(r: &Rat) -> Option<String> {
 /// stored values pin and loc, when the group is neither turned nor
 /// flipped (its transform t is then that translation alone); ok is
 /// false otherwise or when a value is not a plain decimal.
-pub(crate) fn group_origin(t: &vsdx_place::Transform, pin_x: &str, pin_y: &str, loc_x: &str, loc_y: &str) -> Option<[String; 2]> {
+pub(crate) fn group_origin(
+    t: &vsdx_place::Transform,
+    pin_x: &str,
+    pin_y: &str,
+    loc_x: &str,
+    loc_y: &str,
+) -> Option<[String; 2]> {
     if t.angle != 0.0 || t.flip_x || t.flip_y {
         return None;
     }
-    Some([exact_shift(pin_x, "0", loc_x)?, exact_shift(pin_y, "0", loc_y)?])
+    Some([
+        exact_shift(pin_x, "0", loc_x)?,
+        exact_shift(pin_y, "0", loc_y)?,
+    ])
 }
 
 #[cfg(test)]
@@ -84,9 +99,18 @@ mod tests {
             ("", "0", "0", None),
             ("-", "0", "0", None),
             ("1.2.3", "0", "0", None),
-            ("0.12345678901234567890123456789012345678901", "0", "0", None),
+            (
+                "0.12345678901234567890123456789012345678901",
+                "0",
+                "0",
+                None,
+            ),
         ] {
-            assert_eq!(exact_shift(v, plus, minus).as_deref(), want, "{v} + {plus} - {minus}");
+            assert_eq!(
+                exact_shift(v, plus, minus).as_deref(),
+                want,
+                "{v} + {plus} - {minus}"
+            );
         }
         let mut x = 0.1f64;
         for i in 0..500 {

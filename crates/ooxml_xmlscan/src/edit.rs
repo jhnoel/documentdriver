@@ -84,12 +84,21 @@ pub struct AttrEdit {
 /// copied. With nothing to change it returns the tag as it is. A token
 /// that is not a start or empty tag of src is
 /// ErrSyntax.
-pub fn edit_tag(src: &str, t: Token, edits: &[AttrEdit]) -> std::result::Result<String, gostd::Error> {
+pub fn edit_tag(
+    src: &str,
+    t: Token,
+    edits: &[AttrEdit],
+) -> std::result::Result<String, gostd::Error> {
     if !t.is_element() || t.start < 0 || t.end > src.len() as i64 || t.name_end > t.end {
         return Err(err_syntax());
     }
-    let Some(tag) = src.get(t.start as usize..t.end as usize) else { return Err(err_syntax()) };
-    if edits.iter().any(|e| !valid_q_name(&e.name) || !e.remove && !valid_chars(&e.value)) {
+    let Some(tag) = src.get(t.start as usize..t.end as usize) else {
+        return Err(err_syntax());
+    };
+    if edits
+        .iter()
+        .any(|e| !valid_q_name(&e.name) || !e.remove && !valid_chars(&e.value))
+    {
         return Err(err_value());
     }
     let ins = attrs(src, t).last().map_or(t.name_end, Attr::end) - t.start;
@@ -99,16 +108,28 @@ pub fn edit_tag(src: &str, t: Token, edits: &[AttrEdit]) -> std::result::Result<
             continue;
         }
         match find_attr(src, t, &e.name) {
-            Some(a) if e.remove => out.push(Edit { start: a.start - t.start, end: a.end() - t.start, text: String::new() }),
+            Some(a) if e.remove => out.push(Edit {
+                start: a.start - t.start,
+                end: a.end() - t.start,
+                text: String::new(),
+            }),
             Some(a) => {
                 if a.value(src) != e.value {
                     let text = escape_attr(&e.value, a.quote(src)).into_owned();
-                    out.push(Edit { start: a.value_start - t.start, end: a.value_end - t.start, text });
+                    out.push(Edit {
+                        start: a.value_start - t.start,
+                        end: a.value_end - t.start,
+                        text,
+                    });
                 }
             }
             None if !e.remove => {
                 let text = format!(" {}=\"{}\"", e.name, escape_attr(&e.value, b'"'));
-                out.push(Edit { start: ins, end: ins, text });
+                out.push(Edit {
+                    start: ins,
+                    end: ins,
+                    text,
+                });
             }
             None => {}
         }

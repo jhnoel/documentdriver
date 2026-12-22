@@ -2,10 +2,12 @@ use crate::*;
 use std::rc::Rc;
 
 /// RangeClear is range.clear.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeClear {
-    #[tag(json = "at", doc = "The range: Budget!A1:D10, whole rows Budget!5:7 or columns Budget!C:E.")]
+    #[tag(
+        json = "at",
+        doc = "The range: Budget!A1:D10, whole rows Budget!5:7 or columns Budget!C:E."
+    )]
     pub at: RangeAddress,
 }
 
@@ -32,21 +34,38 @@ impl RangeClear {
     /// range, clipped to the sheet's used range.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let at = |e| from_edit(e, "at");
-        let refused = |msg, detail| Err(Rejection { detail, ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+        let refused = |msg, detail| {
+            Err(Rejection {
+                detail,
+                ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+            }
+            .into())
+        };
         let a = &self.at;
         let s = env.sheet(&a.sheet, "at")?;
         for anchor in s.index().map(|ix| ix.anchors()).unwrap_or_default().iter() {
             let (r1, c1, r2, c2) = anchor.ref_.bounds();
             let meets = a.r1 <= r2 && a.r2 >= r1 && a.c1 <= c2 && a.c2 >= c1;
             if meets && (a.r1 > r1 || a.r2 < r2 || a.c1 > c1 || a.c2 < c2) {
-                let detail = format!("an array formula at {}", xlsx_model::area(&s.name(), r1, c1, r2, c2));
+                let detail = format!(
+                    "an array formula at {}",
+                    xlsx_model::area(&s.name(), r1, c1, r2, c2)
+                );
                 return refused("the range cuts an array formula or data table", detail);
             }
         }
         for table in env.ws.tables(&s.name()).map_err(at)?.iter() {
             let (r1, c1, _, c2) = table.ref_.bounds();
-            if table.header_rows > 0 && a.r1 < r1 + table.header_rows && a.r2 >= r1 && a.c1 <= c2 && a.c2 >= c1 {
-                return refused("the range includes a table header", format!("the header of table {}", table.name));
+            if table.header_rows > 0
+                && a.r1 < r1 + table.header_rows
+                && a.r2 >= r1
+                && a.c1 <= c2
+                && a.c2 >= c1
+            {
+                return refused(
+                    "the range includes a table header",
+                    format!("the header of table {}", table.name),
+                );
             }
         }
         // Collect coordinates before mutation: each walks the overlay as well.
@@ -57,7 +76,8 @@ impl RangeClear {
         })
         .map_err(at)?;
         for &(row, col) in &cells {
-            env.unshare(&s, row, col).map_err(|e| at(env.qualify(e, &s.name(), "at")))?;
+            env.unshare(&s, row, col)
+                .map_err(|e| at(env.qualify(e, &s.name(), "at")))?;
             s.clear_cell(row, col).map_err(at)?;
         }
         // The base index does not include cells written by earlier operations.

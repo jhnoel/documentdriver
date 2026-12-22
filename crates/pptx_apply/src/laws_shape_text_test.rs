@@ -18,7 +18,15 @@ pub(crate) fn objects(path: &str) -> Result<Vec<(Target, Rc<Object>)>> {
     for part in &d.slides {
         let Ok(s) = d.read_slide(part) else { continue };
         let objects = s.objects.borrow();
-        out.extend(objects.iter().map(|o| (Target { part: part.to_string(), addr: format!("{}/{}", s.name, o.id) }, o.clone())));
+        out.extend(objects.iter().map(|o| {
+            (
+                Target {
+                    part: part.to_string(),
+                    addr: format!("{}/{}", s.name, o.id),
+                },
+                o.clone(),
+            )
+        }));
     }
     Ok(out)
 }
@@ -40,15 +48,24 @@ pub(crate) fn text_set(at: &str, html: &str) -> String {
 /// run_ops applies operations as one plan through run, writing dst (in
 /// place when dst is src).
 pub(crate) fn run_ops(src: &str, dst: &str, ops: &[String], opt: &Options) -> Result<ApplyResult> {
-    let out = if src == dst { String::new() } else { dst.to_string() };
-    run(src, format!(r#"{{"ops":[{}]}}"#, ops.join(",")).as_bytes(), &Options { out, ..opt.clone() })
+    let out = if src == dst {
+        String::new()
+    } else {
+        dst.to_string()
+    };
+    run(
+        src,
+        format!(r#"{{"ops":[{}]}}"#, ops.join(",")).as_bytes(),
+        &Options { out, ..opt.clone() },
+    )
 }
 
 /// text_refused reports whether e is the documented refusal of a text write:
 /// operation_failed (text the grammar cannot store so that it reads back).
 /// Any other code breaks the law.
 pub(crate) fn text_refused(e: &gostd::Error) -> bool {
-    e.with_as(|e: &cli::Error| e.code == cli::CODE_OPERATION_FAILED).unwrap_or(false)
+    e.with_as(|e: &cli::Error| e.code == cli::CODE_OPERATION_FAILED)
+        .unwrap_or(false)
 }
 
 /// text_suite is text.set over the targets read returns, their value the
@@ -101,7 +118,10 @@ pub(crate) fn damaged(name: &str, path: &str, c: &mut Counts) -> bool {
 pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let mut c = Counts::default();
     if !damaged("shape text", path, &mut c) {
-        c.report("shape text", shape_suite("shape text", budget).check(path, seed(path)));
+        c.report(
+            "shape text",
+            shape_suite("shape text", budget).check(path, seed(path)),
+        );
     }
     c
 }
@@ -137,7 +157,8 @@ pub(crate) fn text_box(id: usize, sp_pr: &str, paragraphs: &str) -> String {
 /// PICTURE_TEXT is the paragraph of a fallback whose picture fill shows an
 /// equation: one transparent space. The fixtures leave the picture fill out,
 /// as they hold no image for it.
-pub(crate) const PICTURE_TEXT: &str = r#"<a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p>"#;
+pub(crate) const PICTURE_TEXT: &str =
+    r#"<a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p>"#;
 
 /// branches is a slide with a plain shape s2 and the two classes of shapes
 /// whose mc:AlternateContent branches show different text, reduced from
@@ -145,7 +166,11 @@ pub(crate) const PICTURE_TEXT: &str = r#"<a:p><a:r><a:rPr lang="en-US"><a:noFill
 /// the choice and PICTURE_TEXT in the fallback; s4 (pandoc's equations.pptx
 /// slide2 s3), different text in each.
 fn branches() -> String {
-    let run = |text: &str| format!(r#"<m:r><a:rPr lang="en-US" i="1"><a:latin typeface="Cambria Math"/></a:rPr><m:t>{text}</m:t></m:r>"#);
+    let run = |text: &str| {
+        format!(
+            r#"<m:r><a:rPr lang="en-US" i="1"><a:latin typeface="Cambria Math"/></a:rPr><m:t>{text}</m:t></m:r>"#
+        )
+    };
     let math = format!(
         concat!(
             r#"<a:p><a:pPr/><a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathParaPr><m:jc m:val="centerGroup"/></m:oMathParaPr>"#,
@@ -154,12 +179,26 @@ fn branches() -> String {
         run("𝑥"),
         run("+1")
     );
-    let text = |s: &str| text_box(4, "", &format!(r#"<a:p><a:pPr lvl="0" indent="0" marL="0"><a:buNone/></a:pPr><a:r><a:rPr/><a:t>{s}</a:t></a:r></a:p>"#));
+    let text = |s: &str| {
+        text_box(
+            4,
+            "",
+            &format!(
+                r#"<a:p><a:pPr lvl="0" indent="0" marL="0"><a:buNone/></a:pPr><a:r><a:rPr/><a:t>{s}</a:t></a:r></a:p>"#
+            ),
+        )
+    };
     let body = r#"<a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" rtlCol="0"><a:spAutoFit/></a:bodyPr>"#;
     decks::slide(&[
         decks::shape(2, "Title"),
-        mc_shape(&text_box(3, "<a:noFill/>", &math).replace("<a:bodyPr/>", body), &text_box(3, "<a:noFill/>", PICTURE_TEXT)),
-        mc_shape(&text("From the unsupported choice"), &text("From the fallback")),
+        mc_shape(
+            &text_box(3, "<a:noFill/>", &math).replace("<a:bodyPr/>", body),
+            &text_box(3, "<a:noFill/>", PICTURE_TEXT),
+        ),
+        mc_shape(
+            &text("From the unsupported choice"),
+            &text("From the fallback"),
+        ),
     ])
 }
 
@@ -168,6 +207,15 @@ fn branches() -> String {
 #[test]
 fn shape_text_branches() {
     let c = deck(&decks::deck(&branches()), 1000);
-    c.want(&["shape text identity_plans", "shape text atomic_plans", "shape text atomic_stages", "shape text sequence_pairs"]);
-    assert_eq!((c.0["shape text targets"], c.0["shape text inverse_ok"]), (3, 3), "{c:?}");
+    c.want(&[
+        "shape text identity_plans",
+        "shape text atomic_plans",
+        "shape text atomic_stages",
+        "shape text sequence_pairs",
+    ]);
+    assert_eq!(
+        (c.0["shape text targets"], c.0["shape text inverse_ok"]),
+        (3, 3),
+        "{c:?}"
+    );
 }

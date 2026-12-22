@@ -30,18 +30,31 @@ pub struct Affine {
 
 /// Identity is the identity map.
 pub fn identity() -> Affine {
-    Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
+    Affine {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: 0.0,
+        f: 0.0,
+    }
 }
 
 impl Affine {
     /// Apply maps p.
     pub fn apply(self, p: Pt) -> Pt {
-        Pt { x: self.a * p.x + self.c * p.y + self.e, y: self.b * p.x + self.d * p.y + self.f }
+        Pt {
+            x: self.a * p.x + self.c * p.y + self.e,
+            y: self.b * p.x + self.d * p.y + self.f,
+        }
     }
 
     /// Vec maps the vector v (no translation).
     pub fn vec(self, v: Pt) -> Pt {
-        Pt { x: self.a * v.x + self.c * v.y, y: self.b * v.x + self.d * v.y }
+        Pt {
+            x: self.a * v.x + self.c * v.y,
+            y: self.b * v.x + self.d * v.y,
+        }
     }
 
     /// Then returns the map that applies m, then n.
@@ -65,24 +78,52 @@ impl Affine {
             return None;
         }
         let (a, b, c, d) = (m.d / det, -m.b / det, -m.c / det, m.a / det);
-        Some(Affine { a, b, c, d, e: -(a * m.e + c * m.f), f: -(b * m.e + d * m.f) })
+        Some(Affine {
+            a,
+            b,
+            c,
+            d,
+            e: -(a * m.e + c * m.f),
+            f: -(b * m.e + d * m.f),
+        })
     }
 }
 
 /// Translate returns a translation affine map.
 pub fn translate(x: f64, y: f64) -> Affine {
-    Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: x, f: y }
+    Affine {
+        a: 1.0,
+        b: 0.0,
+        c: 0.0,
+        d: 1.0,
+        e: x,
+        f: y,
+    }
 }
 
 /// Scale returns a scaling affine map.
 pub fn scale(x: f64, y: f64) -> Affine {
-    Affine { a: x, b: 0.0, c: 0.0, d: y, e: 0.0, f: 0.0 }
+    Affine {
+        a: x,
+        b: 0.0,
+        c: 0.0,
+        d: y,
+        e: 0.0,
+        f: 0.0,
+    }
 }
 
 /// Rotate returns a rotation affine map in degrees, clockwise on screen.
 pub fn rotate(deg: f64) -> Affine {
     let (s, c) = sin_cos_deg(deg);
-    Affine { a: c, b: s, c: -s, d: c, e: 0.0, f: 0.0 }
+    Affine {
+        a: c,
+        b: s,
+        c: -s,
+        d: c,
+        e: 0.0,
+        f: 0.0,
+    }
 }
 
 /// SinCosDeg returns the sine and cosine of deg degrees, exact at
@@ -157,7 +198,10 @@ impl GeomBox {
         let fx = if self.flip_h { -1.0 } else { 1.0 };
         let fy = if self.flip_v { -1.0 } else { 1.0 };
         let (cx, cy) = (self.x + self.w / 2.0, self.y + self.h / 2.0);
-        translate(-self.w / 2.0, -self.h / 2.0).then(scale(fx, fy)).then(rotate(self.rot)).then(translate(cx, cy))
+        translate(-self.w / 2.0, -self.h / 2.0)
+            .then(scale(fx, fy))
+            .then(rotate(self.rot))
+            .then(translate(cx, cy))
     }
 }
 
@@ -175,8 +219,17 @@ gostd::sentinel! {
 /// also returns how far, in degrees, the mapped axes are from
 /// perpendicular; when the far corner of the box moves by more than tol
 /// (in the target space's unit) because of that, it fails with ErrSkew.
-pub fn decompose(m: Affine, w: f64, h: f64, flip_v: bool, tol: f64) -> std::result::Result<(GeomBox, f64), gostd::Error> {
-    let c = m.apply(Pt { x: w / 2.0, y: h / 2.0 });
+pub fn decompose(
+    m: Affine,
+    w: f64,
+    h: f64,
+    flip_v: bool,
+    tol: f64,
+) -> std::result::Result<(GeomBox, f64), gostd::Error> {
+    let c = m.apply(Pt {
+        x: w / 2.0,
+        y: h / 2.0,
+    });
     // Unit axes of the local frame mapped through m.
     let ax = m.vec(Pt { x: 1.0, y: 0.0 });
     let ay = m.vec(Pt { x: 0.0, y: 1.0 });
@@ -190,7 +243,11 @@ pub fn decompose(m: Affine, w: f64, h: f64, flip_v: bool, tol: f64) -> std::resu
         dev = (90.0 - math::acos(dot.clamp(-1.0, 1.0)) * 180.0 / PI).abs();
         // Keeping the x axis, the far corner moves by H sin(dev).
         if h * syl * dot.abs() > tol {
-            let msg = format!("{}: axes {} degrees from perpendicular", err_skew(), Gp(dev, 3));
+            let msg = format!(
+                "{}: axes {} degrees from perpendicular",
+                err_skew(),
+                Gp(dev, 3)
+            );
             return Err(gostd::errors::wrapping(msg, vec![err_skew()]));
         }
     }
@@ -201,5 +258,16 @@ pub fn decompose(m: Affine, w: f64, h: f64, flip_v: bool, tol: f64) -> std::resu
     let fhs = if flip_h { -1.0 } else { 1.0 };
     let rot = norm_deg(math::atan2(ax.y * fhs, ax.x * fhs) * 180.0 / PI);
     let (w, h) = (w * sxl, h * syl);
-    Ok((GeomBox { x: c.x - w / 2.0, y: c.y - h / 2.0, w, h, rot, flip_h, flip_v }, dev))
+    Ok((
+        GeomBox {
+            x: c.x - w / 2.0,
+            y: c.y - h / 2.0,
+            w,
+            h,
+            rot,
+            flip_h,
+            flip_v,
+        },
+        dev,
+    ))
 }

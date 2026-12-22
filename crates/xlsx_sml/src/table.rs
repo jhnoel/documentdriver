@@ -29,12 +29,17 @@ pub fn parse_table(root: impl Into<Option<Node>>) -> std::result::Result<Table, 
         Some(root) if is_main(root.space()) && root.local() == "table" => root,
         _ => bail!("table: the part has no table root"),
     };
-    let mut t = Table { header_rows: 1, ..Default::default() };
+    let mut t = Table {
+        header_rows: 1,
+        ..Default::default()
+    };
     if let Some(v) = root.attr("displayName").or_else(|| root.attr("name")) {
         t.name = v.into_owned();
     }
     let ref_ = root.attr("ref").unwrap_or_default();
-    let Some(r) = xlsx_formula::parse_area(&ref_) else { bail!("table: ref {} does not parse", q(&ref_)) };
+    let Some(r) = xlsx_formula::parse_area(&ref_) else {
+        bail!("table: ref {} does not parse", q(&ref_))
+    };
     t.ref_ = r;
     if let Some(n) = root.attr("headerRowCount").and_then(|v| parse_index(&v)) {
         t.header_rows = n;
@@ -72,8 +77,16 @@ mod tests {
             name: "Sales".into(),
             ref_: Range {
                 kind: RangeKind::Cells,
-                from: FormulaCell { row: 1, col: 1, ..Default::default() },
-                to: FormulaCell { row: 5, col: 3, ..Default::default() },
+                from: FormulaCell {
+                    row: 1,
+                    col: 1,
+                    ..Default::default()
+                },
+                to: FormulaCell {
+                    row: 5,
+                    col: 3,
+                    ..Default::default()
+                },
                 ..Default::default()
             },
             header_rows: 2,
@@ -81,8 +94,14 @@ mod tests {
             columns: vec!["Q".into(), "R".into()],
         };
         assert_eq!(tbl, want);
-        let tbl = parse_table(parse(&format!(r#"<table xmlns="{NS_STRICT}" name="T1" ref="$B$2" headerRowCount="-1"/>"#))).unwrap();
-        assert!(tbl.name == "T1" && tbl.ref_.single && tbl.header_rows == 1, "fallbacks: {tbl:?}");
+        let tbl = parse_table(parse(&format!(
+            r#"<table xmlns="{NS_STRICT}" name="T1" ref="$B$2" headerRowCount="-1"/>"#
+        )))
+        .unwrap();
+        assert!(
+            tbl.name == "T1" && tbl.ref_.single && tbl.header_rows == 1,
+            "fallbacks: {tbl:?}"
+        );
         for bad in [
             r#"<table ref="A1"/>"#.to_string(),
             format!(r#"<x xmlns="{NS_MAIN}" ref="A1"/>"#),

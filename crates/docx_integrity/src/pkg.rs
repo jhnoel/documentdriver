@@ -43,7 +43,8 @@ impl Pkg {
     /// add records an "integrity: " finding located at els (none: the part
     /// as a whole).
     pub(crate) fn add(&self, part: &str, message: &str, els: &[Rc<Element>]) {
-        self.findings.add_at(part, &format!("integrity: {message}"), els);
+        self.findings
+            .add_at(part, &format!("integrity: {message}"), els);
     }
 }
 
@@ -56,7 +57,10 @@ pub(crate) struct Fault {
 
 /// at returns a fault with message and located elements.
 pub(crate) fn at(message: impl Into<String>, els: &[Rc<Element>]) -> Fault {
-    Fault { message: message.into(), els: els.to_vec() }
+    Fault {
+        message: message.into(),
+        els: els.to_vec(),
+    }
 }
 
 impl Pkg {
@@ -79,7 +83,9 @@ impl Pkg {
             return Some(ct.clone());
         }
         let file = part.rsplit('/').next().unwrap_or("");
-        let ext = file.rfind('.').map_or(String::new(), |i| strings::to_lower(&file[i + 1..]));
+        let ext = file
+            .rfind('.')
+            .map_or(String::new(), |i| strings::to_lower(&file[i + 1..]));
         self.defaults.get(&ext).cloned()
     }
 
@@ -101,12 +107,24 @@ impl Pkg {
                     continue;
                 }
                 let external = n.attr("", "TargetMode").is_some_and(|m| m == "External");
-                let target = if external { String::new() } else { resolve_target(source, n.attr_or("", "Target")) };
-                found.push(Relationship { id, rel_type: n.attr_or("", "Type").to_string(), target, external, el: n });
+                let target = if external {
+                    String::new()
+                } else {
+                    resolve_target(source, n.attr_or("", "Target"))
+                };
+                found.push(Relationship {
+                    id,
+                    rel_type: n.attr_or("", "Type").to_string(),
+                    target,
+                    external,
+                    el: n,
+                });
             }
         }
         let found = Rc::new(found);
-        self.rels.borrow_mut().insert(source.to_string(), found.clone());
+        self.rels
+            .borrow_mut()
+            .insert(source.to_string(), found.clone());
         found
     }
 
@@ -114,7 +132,10 @@ impl Pkg {
     /// source whose type matches.
     pub(crate) fn targets(&self, source: &str, match_: &dyn Fn(&str) -> bool) -> Vec<String> {
         let rels = self.relationships(source);
-        rels.iter().filter(|r| match_(&r.rel_type) && !r.external && !r.target.is_empty()).map(|r| r.target.clone()).collect()
+        rels.iter()
+            .filter(|r| match_(&r.rel_type) && !r.external && !r.target.is_empty())
+            .map(|r| r.target.clone())
+            .collect()
     }
 }
 
@@ -132,7 +153,11 @@ impl Pkg {
 
     /// firstTarget returns the stored name of the first target of source's
     /// relationships of a type.
-    pub(crate) fn first_target(&self, source: &str, match_: &dyn Fn(&str) -> bool) -> Option<String> {
+    pub(crate) fn first_target(
+        &self,
+        source: &str,
+        match_: &dyn Fn(&str) -> bool,
+    ) -> Option<String> {
         self.actual(self.targets(source, match_).first()?)
     }
 
@@ -141,7 +166,12 @@ impl Pkg {
     /// the part at the name the engine adopts (word/comments.xml). Faults
     /// already latent in an unlinked part are then pre-existing, not
     /// introduced by the edit that links it.
-    pub(crate) fn adopted_part(&self, main: &str, match_: &dyn Fn(&str) -> bool, file: &str) -> Option<String> {
+    pub(crate) fn adopted_part(
+        &self,
+        main: &str,
+        match_: &dyn Fn(&str) -> bool,
+        file: &str,
+    ) -> Option<String> {
         if let Some(target) = self.targets(main, match_).first() {
             return self.actual(target);
         }
@@ -165,7 +195,9 @@ pub(crate) fn part_name_fault(name: &str) -> bool {
         return true;
     }
     // A segment that is empty, "." or ".." is empty or ends in a dot.
-    name.trim_end_matches('/').split('/').any(|seg| seg.is_empty() || seg.ends_with('.'))
+    name.trim_end_matches('/')
+        .split('/')
+        .any(|seg| seg.is_empty() || seg.ends_with('.'))
 }
 
 /// percentDecode decodes %XX escapes; a result that is not UTF-8 leaves the
@@ -175,12 +207,14 @@ pub(crate) fn percent_decode(v: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len()
-            && let Some(c) = hex_byte(&b[i + 1..i + 3]) {
-                out.push(c);
-                i += 3;
-                continue;
-            }
+        if b[i] == b'%'
+            && i + 2 < b.len()
+            && let Some(c) = hex_byte(&b[i + 1..i + 3])
+        {
+            out.push(c);
+            i += 3;
+            continue;
+        }
         out.push(b[i]);
         i += 1;
     }
@@ -245,8 +279,12 @@ impl Pkg {
     /// namesMain reports whether the package relationships have an
     /// officeDocument relationship, Transitional or Strict.
     pub(crate) fn names_main(&self) -> bool {
-        !self.targets("", &type_is(ctypes::REL_OFFICE_DOCUMENT)).is_empty()
-            || !self.targets("", &type_is(&strict_rel(ctypes::REL_OFFICE_DOCUMENT))).is_empty()
+        !self
+            .targets("", &type_is(ctypes::REL_OFFICE_DOCUMENT))
+            .is_empty()
+            || !self
+                .targets("", &type_is(&strict_rel(ctypes::REL_OFFICE_DOCUMENT)))
+                .is_empty()
     }
 
     /// mainPart returns the stored name of the main document part the checks
@@ -256,7 +294,10 @@ impl Pkg {
     /// (model.DocumentPart), so that validate and the apply gate check the
     /// part an edit changes. It reports false when that part is missing.
     pub(crate) fn main_part(&self) -> Option<String> {
-        if let Some(main) = self.targets("", &type_is(ctypes::REL_OFFICE_DOCUMENT)).first() {
+        if let Some(main) = self
+            .targets("", &type_is(ctypes::REL_OFFICE_DOCUMENT))
+            .first()
+        {
             return self.actual(main);
         }
         if self.names_main() {
@@ -299,13 +340,21 @@ mod tests {
             ("", "a%é", "a%é"),
             ("", "%FFx%20", "%FFx%20"),
         ] {
-            assert_eq!(resolve_target(source, target), want, "{source:?} {target:?}");
+            assert_eq!(
+                resolve_target(source, target),
+                want,
+                "{source:?} {target:?}"
+            );
         }
     }
 
     #[test]
     fn rels_names_round_trip() {
-        for (part, rels) in [("", "_rels/.rels"), ("a.xml", "_rels/a.xml.rels"), ("word/a.xml", "word/_rels/a.xml.rels")] {
+        for (part, rels) in [
+            ("", "_rels/.rels"),
+            ("a.xml", "_rels/a.xml.rels"),
+            ("word/a.xml", "word/_rels/a.xml.rels"),
+        ] {
             assert_eq!(rels_name(part), rels);
             assert_eq!(rels_source(rels).as_deref(), Some(part));
         }

@@ -4,8 +4,10 @@ use gostd::errors::PathError;
 use gostd::{Error, ErrorValue};
 use ooxml_ctypes as ctypes;
 
-const RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
-const TYPES: &str = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"#;
+const RELS: &str =
+    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
+const TYPES: &str =
+    r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">"#;
 const STRICT_MAIN: &str = "http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument";
 const DOCM: &str = "application/vnd.ms-word.document.macroEnabled.main+xml";
 
@@ -52,8 +54,16 @@ fn table() {
     ];
     assert_eq!(ctypes::main_formats().len(), want.len());
     for (ct, format) in want {
-        let r = if format == "vsdx" { ctypes::REL_DOCUMENT } else { ctypes::REL_OFFICE_DOCUMENT };
-        let by_override = pkg_file("named.docx", &rel("rId1", r, "main/part.xml", ""), &over("/main/part.xml", ct));
+        let r = if format == "vsdx" {
+            ctypes::REL_DOCUMENT
+        } else {
+            ctypes::REL_OFFICE_DOCUMENT
+        };
+        let by_override = pkg_file(
+            "named.docx",
+            &rel("rId1", r, "main/part.xml", ""),
+            &over("/main/part.xml", ct),
+        );
         let default = format!(r#"<Default Extension="xml" ContentType="{ct}"/>"#);
         let by_default = pkg_file("named.txt", &rel("rId1", r, "/main/part.xml", ""), &default);
         for path in [by_override, by_default] {
@@ -61,7 +71,11 @@ fn table() {
         }
     }
     let docx = over("/main/part.xml", ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN);
-    let strict = pkg_file("s.docx", &rel("rId1", STRICT_MAIN, "main/part.xml", ""), &docx);
+    let strict = pkg_file(
+        "s.docx",
+        &rel("rId1", STRICT_MAIN, "main/part.xml", ""),
+        &docx,
+    );
     assert_eq!(recognise(&strict).unwrap(), "docx");
 }
 
@@ -84,12 +98,31 @@ fn refusals() {
     let office = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, main, "");
     let typed = over("/main/part.xml", ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN);
     let rels = format!("{RELS}{office}</Relationships>");
-    let with_types = |types: &str| file("in.docx", &[("[Content_Types].xml", types), ("_rels/.rels", &rels), (main, "<a/>")]);
+    let with_types = |types: &str| {
+        file(
+            "in.docx",
+            &[
+                ("[Content_Types].xml", types),
+                ("_rels/.rels", &rels),
+                (main, "<a/>"),
+            ],
+        )
+    };
     let twice = |typ| format!("{office}{}", rel("rId2", typ, main, ""));
-    let external = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "http://example.com/a", r#" TargetMode="External""#);
+    let external = rel(
+        "rId1",
+        ctypes::REL_OFFICE_DOCUMENT,
+        "http://example.com/a",
+        r#" TargetMode="External""#,
+    );
     let mut compound = COMPOUND_MAGIC.to_vec();
     compound.resize(512, 0);
-    let many: Vec<_> = (0..20001).map(|i| ZipMember { name: format!("x/{i}.xml"), body: "<a/>".into() }).collect();
+    let many: Vec<_> = (0..20001)
+        .map(|i| ZipMember {
+            name: format!("x/{i}.xml"),
+            body: "<a/>".into(),
+        })
+        .collect();
     let unrecognised = [
         (
             pkg_file("in.docm", &office, &over("/main/part.xml", DOCM)),
@@ -111,23 +144,49 @@ fn refusals() {
     ];
     for (path, want) in unrecognised {
         let why = explained::<UnrecognisedError>(&recognise(&path).unwrap_err());
-        assert!(why.starts_with(&format!("cannot recognise the format of {path}: {want}")), "{why}");
+        assert!(
+            why.starts_with(&format!("cannot recognise the format of {path}: {want}")),
+            "{why}"
+        );
         assert!(why.ends_with("; name the format"), "{why}");
     }
     let unusable = [
-        (file("in.docx", &[("word/document.xml", "<a/>")]), "the package names no main document"),
-        (pkg_file("in.docx", &rel("rId1", ctypes::REL_STYLES, main, ""), &typed), "the package names no main document"),
-        (pkg_file("in.docx", &external, &typed), "the package names no main document"),
+        (
+            file("in.docx", &[("word/document.xml", "<a/>")]),
+            "the package names no main document",
+        ),
+        (
+            pkg_file(
+                "in.docx",
+                &rel("rId1", ctypes::REL_STYLES, main, ""),
+                &typed,
+            ),
+            "the package names no main document",
+        ),
+        (
+            pkg_file("in.docx", &external, &typed),
+            "the package names no main document",
+        ),
         (
             pkg_file("in.docx", &twice(ctypes::REL_OFFICE_DOCUMENT), &typed),
             "the package has 2 main-document relationships; it may have one",
         ),
-        (pkg_file("in.docx", &twice(ctypes::REL_DOCUMENT), &typed), "the package has 2 main-document relationships; it may have one"),
         (
-            pkg_file("in.docx", &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/gone.xml", ""), &typed),
+            pkg_file("in.docx", &twice(ctypes::REL_DOCUMENT), &typed),
+            "the package has 2 main-document relationships; it may have one",
+        ),
+        (
+            pkg_file(
+                "in.docx",
+                &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/gone.xml", ""),
+                &typed,
+            ),
             "the package has no main document part: its relationship names main/gone.xml, which is not in the package",
         ),
-        (temp_file("text.docx", b"not a package, just text\n"), "the file is not a zip package"),
+        (
+            temp_file("text.docx", b"not a package, just text\n"),
+            "the file is not a zip package",
+        ),
         (
             temp_file("compound.docx", &compound),
             "the file is not a zip package but an OLE compound file: a legacy binary Office file, or an encrypted or password-protected one",
@@ -144,7 +203,10 @@ fn refusals() {
     }
     for path in [temp_dir() + "/absent.docx", temp_dir()] {
         let err = recognise(&path).unwrap_err();
-        assert!(err.downcast_ref::<PathError>().is_some(), "{path}: {err}, want the file system's error");
+        assert!(
+            err.downcast_ref::<PathError>().is_some(),
+            "{path}: {err}, want the file system's error"
+        );
     }
 }
 
@@ -153,9 +215,17 @@ fn refusals() {
 #[test]
 fn long_type() {
     let typed = over("/main/part.xml", &"é".repeat(1 << 16));
-    let path = pkg_file("in.docx", &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/part.xml", ""), &typed);
+    let path = pkg_file(
+        "in.docx",
+        &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/part.xml", ""),
+        &typed,
+    );
     let why = explained::<UnrecognisedError>(&recognise(&path).unwrap_err());
-    assert!(why.len() <= 1000 + path.len() && !why.contains('\u{fffd}'), "{} bytes", why.len());
+    assert!(
+        why.len() <= 1000 + path.len() && !why.contains('\u{fffd}'),
+        "{} bytes",
+        why.len()
+    );
 }
 
 /// StatesOther names the format the package states when it is not the one
@@ -163,9 +233,17 @@ fn long_type() {
 #[test]
 fn agrees_with_states() {
     for (ct, kind, want) in [
-        (ctypes::CT_SPREADSHEETML_SHEET_MAIN, "document", "the package states its main part is a spreadsheet workbook (xlsx)"),
+        (
+            ctypes::CT_SPREADSHEETML_SHEET_MAIN,
+            "document",
+            "the package states its main part is a spreadsheet workbook (xlsx)",
+        ),
         (ctypes::CT_SPREADSHEETML_SHEET_MAIN, "workbook", ""),
-        (ctypes::CT_PRESENTATIONML_PRESENTATION_MAIN, "workbook", "the package states its main part is a presentation (pptx)"),
+        (
+            ctypes::CT_PRESENTATIONML_PRESENTATION_MAIN,
+            "workbook",
+            "the package states its main part is a presentation (pptx)",
+        ),
         (
             ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN,
             "presentation",
@@ -173,8 +251,16 @@ fn agrees_with_states() {
         ),
         (DOCM, "workbook", ""),
     ] {
-        let path = pkg_file("in.docx", &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/part.xml", ""), &over("/main/part.xml", ct));
-        assert_eq!(must_open(&path).states_other(kind), want, "{ct} for a {kind}");
+        let path = pkg_file(
+            "in.docx",
+            &rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/part.xml", ""),
+            &over("/main/part.xml", ct),
+        );
+        assert_eq!(
+            must_open(&path).states_other(kind),
+            want,
+            "{ct} for a {kind}"
+        );
     }
 }
 
@@ -182,22 +268,45 @@ fn agrees_with_states() {
 /// main-part resolver finds one part.
 #[test]
 fn fuzz_seeds() {
-    let rels = format!("{RELS}{}</Relationships>", rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/part.xml", ""));
-    let types = format!("{TYPES}{}</Types>", over("/main/part.xml", ctypes::CT_SPREADSHEETML_SHEET_MAIN));
+    let rels = format!(
+        "{RELS}{}</Relationships>",
+        rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "main/part.xml", "")
+    );
+    let types = format!(
+        "{TYPES}{}</Types>",
+        over("/main/part.xml", ctypes::CT_SPREADSHEETML_SHEET_MAIN)
+    );
     let two = rel("rId2", ctypes::REL_DOCUMENT, "", "") + "</Relationships>";
     for (rels, types, want) in [
         (rels.clone(), types.as_str(), Some("xlsx")),
-        (rels.replacen("\"main/part.xml\"", "\"../../main/PART.xml#x\"", 1), &types, Some("xlsx")),
+        (
+            rels.replacen("\"main/part.xml\"", "\"../../main/PART.xml#x\"", 1),
+            &types,
+            Some("xlsx"),
+        ),
         (rels.replacen("</Relationships>", &two, 1), &types, None),
         (rels.clone(), "<x/>", None),
         ("PK\x05\x06".into(), "", None),
     ] {
-        let zip = zip_of(&[("[Content_Types].xml", types), ("_rels/.rels", &rels), ("main/part.xml", "x")]);
-        assert_eq!(recognise(&temp_file("in.docx", &zip)).ok().as_deref(), want, "{rels}");
+        let zip = zip_of(&[
+            ("[Content_Types].xml", types),
+            ("_rels/.rels", &rels),
+            ("main/part.xml", "x"),
+        ]);
+        assert_eq!(
+            recognise(&temp_file("in.docx", &zip)).ok().as_deref(),
+            want,
+            "{rels}"
+        );
         assert!(recognise(&temp_file("in.docx", rels.as_bytes())).is_err());
         if want.is_some() {
             let p = open_mem(&zip);
-            let name = p.main_part(MAIN_DOCUMENT, &[ctypes::REL_OFFICE_DOCUMENT, ctypes::REL_DOCUMENT]).unwrap();
+            let name = p
+                .main_part(
+                    MAIN_DOCUMENT,
+                    &[ctypes::REL_OFFICE_DOCUMENT, ctypes::REL_DOCUMENT],
+                )
+                .unwrap();
             assert!(p.has(&name));
         }
     }

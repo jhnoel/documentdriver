@@ -47,7 +47,9 @@ impl Writer {
         } else if !valid_q_name(qname) {
             self.err = Some(errorf!("splice: invalid attribute name {}", Q(qname)));
         } else if !valid_chars(value) {
-            self.err = Some(errorf!("splice: attribute {qname}: value is not XML characters"));
+            self.err = Some(errorf!(
+                "splice: attribute {qname}: value is not XML characters"
+            ));
         } else {
             self.b.push(' ');
             self.b.push_str(qname);

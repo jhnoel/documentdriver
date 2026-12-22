@@ -29,6 +29,7 @@ mod display;
 mod dropsheet;
 mod functions;
 mod functions_future;
+#[rustfmt::skip] // a generated table, one entry a line
 mod functions_table;
 mod lex;
 mod ref_;

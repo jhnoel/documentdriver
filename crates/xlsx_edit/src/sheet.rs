@@ -136,9 +136,20 @@ pub struct EditCell {
 /// part forgets it (Release, Drop) and the sheet does or is given a new text.
 pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc<Sheet>> {
     let target = xlsx_model::sheet_id(&ref_.name);
-    let unreadable = |e: gostd::Error| gostd::Error::of(Unreadable { target: target.clone(), detail: e.to_string() });
+    let unreadable = |e: gostd::Error| {
+        gostd::Error::of(Unreadable {
+            target: target.clone(),
+            detail: e.to_string(),
+        })
+    };
     let part = w.pkg.part(&ref_.part).map_err(unreadable)?;
-    let original = part.original_shared().map_err(|e| if e.is(&opc::err_limit()) { e } else { unreadable(e) })?;
+    let original = part.original_shared().map_err(|e| {
+        if e.is(&opc::err_limit()) {
+            e
+        } else {
+            unreadable(e)
+        }
+    })?;
     let added = original.is_none();
     let src: Text = match original {
         Some(src) => {
@@ -148,7 +159,9 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc
         }
         // A part this plan added (sheet.add): edited in memory and saved
         // whole at Finish.
-        None => String::from_utf8(part.bytes().map_err(unreadable)?).map_err(|e| unreadable(gostd::errorf!("{e}")))?.into(),
+        None => String::from_utf8(part.bytes().map_err(unreadable)?)
+            .map_err(|e| unreadable(gostd::errorf!("{e}")))?
+            .into(),
     };
     let mut s = Sheet {
         w: w.clone(),
@@ -184,7 +197,9 @@ fn not_utf8(part: &opc::Part, err: gostd::Error) -> gostd::Error {
     let bytes = part.original().unwrap_or_default();
     let valid = bytes.utf8_chunks().next().map_or("", |c| c.valid());
     match xlsx_sheet::scan(valid, &Default::default()) {
-        Err(e) if e.is(&xlsx_sheet::err_not_worksheet()) => gostd::errors::new("the part is not a worksheet"),
+        Err(e) if e.is(&xlsx_sheet::err_not_worksheet()) => {
+            gostd::errors::new("the part is not a worksheet")
+        }
         _ => gostd::errorf!("the worksheet is not well-formed XML: {err}"),
     }
 }
@@ -212,7 +227,9 @@ impl Sheet {
 
     /// pending reports whether the overlay holds edits over the base.
     pub(crate) fn pending(&self) -> bool {
-        !self.cells.borrow().is_empty() || !self.rows.borrow().is_empty() || !self.elems.borrow().is_empty()
+        !self.cells.borrow().is_empty()
+            || !self.rows.borrow().is_empty()
+            || !self.elems.borrow().is_empty()
     }
 
     /// edited drops the text built for the overlay, which changes now.
@@ -229,12 +246,21 @@ impl Sheet {
             problem: Some(Rc::new(|_, row, _, detail: &str| {
                 let mut first = skipped.borrow_mut();
                 if first.is_empty() {
-                    *first = if row > 0 { format!("row {row}: {detail}") } else { detail.to_string() };
+                    *first = if row > 0 {
+                        format!("row {row}: {detail}")
+                    } else {
+                        detail.to_string()
+                    };
                 }
             })),
             ..Default::default()
         };
-        let unreadable = |detail: String| gostd::Error::of(Unreadable { target: target.clone(), detail });
+        let unreadable = |detail: String| {
+            gostd::Error::of(Unreadable {
+                target: target.clone(),
+                detail,
+            })
+        };
         let ix = xlsx_sheet::scan(&text, &opt).map_err(|e| {
             unreadable(if e.is(&xlsx_sheet::err_not_worksheet()) {
                 "the part is not a worksheet".to_string()
@@ -243,7 +269,10 @@ impl Sheet {
             })
         })?;
         if !skipped.borrow().is_empty() {
-            return Err(unreadable(format!("rows or cells are out of order or outside the grid ({})", skipped.borrow())));
+            return Err(unreadable(format!(
+                "rows or cells are out of order or outside the grid ({})",
+                skipped.borrow()
+            )));
         }
         let lay = locate_layout(&text, &ix).map_err(|e| unreadable(e.to_string()))?;
         self.base.replace(text);
@@ -316,7 +345,10 @@ impl Sheet {
         if let Some(c) = self.cache.borrow().as_ref().filter(|c| c.num == num) {
             return Ok(c.clone());
         }
-        let mut c = RowCache { num, ..Default::default() };
+        let mut c = RowCache {
+            num,
+            ..Default::default()
+        };
         let ix = self.base_index();
         let (i, found) = find_row(&ix, num);
         if found {
@@ -334,8 +366,16 @@ impl Sheet {
     /// note_split remembers the operation that first edits row num when the
     /// row, which its caller has just read, is damaged.
     fn note_split(&self, num: i64) {
-        if self.cache.borrow().as_ref().is_some_and(|c| c.num == num && c.split()) {
-            self.split.borrow_mut().entry(num).or_insert(self.w.op.get());
+        if self
+            .cache
+            .borrow()
+            .as_ref()
+            .is_some_and(|c| c.num == num && c.split())
+        {
+            self.split
+                .borrow_mut()
+                .entry(num)
+                .or_insert(self.w.op.get());
         }
     }
 
@@ -343,12 +383,17 @@ impl Sheet {
     /// for: writing them would drop or repeat some of its content.
     fn split_row(&self, num: i64) -> gostd::Error {
         self.w.at_fault.set(self.split.borrow().get(&num).copied());
-        self.unreadable(&gostd::errorf!("row {num}: a cell follows content that is not a cell"))
+        self.unreadable(&gostd::errorf!(
+            "row {num}: a cell follows content that is not a cell"
+        ))
     }
 
     /// unreadable wraps err as an Unreadable for this sheet and returns it.
     pub(crate) fn unreadable(&self, err: &gostd::Error) -> gostd::Error {
-        gostd::Error::of(Unreadable { target: xlsx_model::sheet_id(&self.name()), detail: err.to_string() })
+        gostd::Error::of(Unreadable {
+            target: xlsx_model::sheet_id(&self.name()),
+            detail: err.to_string(),
+        })
     }
 
     /// Cell returns cell (row, col) as the overlay over the base leaves it.
@@ -357,7 +402,9 @@ impl Sheet {
     pub fn cell(&self, row: i64, col: i64) -> gostd::Result<EditCell> {
         let mut out = self.lookup(row, col)?;
         if out.exists {
-            out.raw = self.parse_cell(row, col, &out.xml).map_err(|e| self.unreadable(&e))?;
+            out.raw = self
+                .parse_cell(row, col, &out.xml)
+                .map_err(|e| self.unreadable(&e))?;
         }
         Ok(out)
     }
@@ -370,8 +417,17 @@ impl Sheet {
         if !in_grid(row, col) {
             bail!("edit: cell {row},{col} is outside the grid");
         }
-        if let Some(p) = self.cells.borrow().get(&CellKey { row: row as i32, col: col as i32 }) {
-            return Ok(EditCell { row, col, exists: !p.del, xml: p.xml.to_string(), ..Default::default() });
+        if let Some(p) = self.cells.borrow().get(&CellKey {
+            row: row as i32,
+            col: col as i32,
+        }) {
+            return Ok(EditCell {
+                row,
+                col,
+                exists: !p.del,
+                xml: p.xml.to_string(),
+                ..Default::default()
+            });
         }
         self.base_cell(row, col)
     }
@@ -379,8 +435,16 @@ impl Sheet {
     /// baseCell is lookup in the base alone, under the overlay's edits.
     pub(crate) fn base_cell(&self, row: i64, col: i64) -> gostd::Result<EditCell> {
         let rc = self.locate(row)?;
-        let at = if rc.sorted { rc.cells.binary_search_by_key(&col, |c| c.col).ok() } else { rc.cells.iter().position(|c| c.col == col) };
-        let mut out = EditCell { row, col, ..Default::default() };
+        let at = if rc.sorted {
+            rc.cells.binary_search_by_key(&col, |c| c.col).ok()
+        } else {
+            rc.cells.iter().position(|c| c.col == col)
+        };
+        let mut out = EditCell {
+            row,
+            col,
+            ..Default::default()
+        };
         if let Some(i) = at {
             out.exists = true;
             out.xml = slice(&self.base_text(), rc.cells[i].start, rc.cells[i].end).to_string();
@@ -392,7 +456,12 @@ impl Sheet {
     /// scanning it inside a minimal worksheet in the sheet's namespace and
     /// prefix. It fails when xml is not exactly one well-formed cell at (row,
     /// col).
-    pub(crate) fn parse_cell(&self, row: i64, col: i64, xml: &str) -> gostd::Result<xlsx_sheet::RawCell> {
+    pub(crate) fn parse_cell(
+        &self,
+        row: i64,
+        col: i64,
+        xml: &str,
+    ) -> gostd::Result<xlsx_sheet::RawCell> {
         let lay = self.layout();
         let p = &lay.prefix;
         let doc = format!(
@@ -409,10 +478,13 @@ impl Sheet {
                 got.borrow_mut().extend_from_slice(&r.cells);
                 Ok(())
             })),
-            problem: Some(Rc::new(|_, _, _, d: &str| *problem.borrow_mut() = d.to_string())),
+            problem: Some(Rc::new(|_, _, _, d: &str| {
+                *problem.borrow_mut() = d.to_string()
+            })),
             ..Default::default()
         };
-        xlsx_sheet::scan_small(&doc, &opt).map_err(|e| gostd::errorf!(wrap e; "edit: cell XML: {e}"))?;
+        xlsx_sheet::scan_small(&doc, &opt)
+            .map_err(|e| gostd::errorf!(wrap e; "edit: cell XML: {e}"))?;
         if !problem.borrow().is_empty() {
             bail!("edit: cell XML: {}", problem.borrow());
         }
@@ -430,7 +502,10 @@ impl Sheet {
                 return Ok(c);
             }
         }
-        bail!("edit: cell XML is not one cell at {}{row}", column_name(col))
+        bail!(
+            "edit: cell XML is not one cell at {}{row}",
+            column_name(col)
+        )
     }
 }
 
@@ -447,12 +522,31 @@ impl Sheet {
     /// exists as the overlay over the base leaves it, in row-major order. It
     /// scans the base once (sheet.Scan with that band); Cell.XML is empty.
     /// fn's error stops the walk and is returned.
-    pub fn each(&self, r1: i64, c1: i64, r2: i64, c2: i64, fn_: &mut dyn FnMut(&EditCell) -> gostd::Result<()>) -> gostd::Result<()> {
+    pub fn each(
+        &self,
+        r1: i64,
+        c1: i64,
+        r2: i64,
+        c2: i64,
+        fn_: &mut dyn FnMut(&EditCell) -> gostd::Result<()>,
+    ) -> gostd::Result<()> {
         let mut pend = Vec::new();
         let clamp = |x: i64| x.clamp(0, i64::from(i32::MAX)) as i32;
         if r1 <= r2 {
-            let band = CellKey { row: clamp(r1), col: 0 }..=CellKey { row: clamp(r2), col: i32::MAX };
-            pend.extend(self.cells.borrow().range(band).map(|(k, _)| *k).filter(|k| (c1..=c2).contains(&i64::from(k.col))));
+            let band = CellKey {
+                row: clamp(r1),
+                col: 0,
+            }..=CellKey {
+                row: clamp(r2),
+                col: i32::MAX,
+            };
+            pend.extend(
+                self.cells
+                    .borrow()
+                    .range(band)
+                    .map(|(k, _)| *k)
+                    .filter(|k| (c1..=c2).contains(&i64::from(k.col))),
+            );
         }
         // The position in pend and fn_: used by the scan's callback, then after it.
         let state = RefCell::new((0, fn_));
@@ -465,8 +559,16 @@ impl Sheet {
                     continue;
                 }
                 let (row, col) = (i64::from(k.row), i64::from(k.col));
-                let raw = self.parse_cell(row, col, &p.xml).map_err(|e| self.unreadable(&e))?;
-                fn_(&EditCell { row, col, exists: true, raw, xml: String::new() })?;
+                let raw = self
+                    .parse_cell(row, col, &p.xml)
+                    .map_err(|e| self.unreadable(&e))?;
+                fn_(&EditCell {
+                    row,
+                    col,
+                    exists: true,
+                    raw,
+                    xml: String::new(),
+                })?;
             }
             Ok(())
         };
@@ -477,21 +579,37 @@ impl Sheet {
             col_to: c2,
             row: Some(Rc::new(|r: &xlsx_sheet::Row| {
                 for rc in &r.cells {
-                    let k = CellKey { row: rc.row as i32, col: rc.col as i32 };
+                    let k = CellKey {
+                        row: rc.row as i32,
+                        col: rc.col as i32,
+                    };
                     emit_pending(k)?;
                     let (next, fn_) = &mut *state.borrow_mut();
                     if pend.get(*next) == Some(&k) {
                         continue; // the overlay's version is emitted by emit_pending
                     }
-                    let raw = xlsx_sheet::RawCell { master: 0, in_: 0, ..rc.clone() };
-                    fn_(&EditCell { row: rc.row, col: rc.col, exists: true, raw, xml: String::new() })?;
+                    let raw = xlsx_sheet::RawCell {
+                        master: 0,
+                        in_: 0,
+                        ..rc.clone()
+                    };
+                    fn_(&EditCell {
+                        row: rc.row,
+                        col: rc.col,
+                        exists: true,
+                        raw,
+                        xml: String::new(),
+                    })?;
                 }
                 Ok(())
             })),
             ..Default::default()
         };
         xlsx_sheet::scan(&self.base_text(), &opt)?;
-        emit_pending(CellKey { row: MAX_ROWS as i32 + 1, col: 0 })
+        emit_pending(CellKey {
+            row: MAX_ROWS as i32 + 1,
+            col: 0,
+        })
     }
 
     /// SetCell makes xml, one <c> element in this sheet's prefix whose r is
@@ -507,7 +625,13 @@ impl Sheet {
 
     /// setCell is SetCell; values false leaves the recalculation state alone
     /// (a style or a cached value changed, not a value).
-    pub(crate) fn set_cell_(&self, row: i64, col: i64, xml: &str, values: bool) -> gostd::Result<()> {
+    pub(crate) fn set_cell_(
+        &self,
+        row: i64,
+        col: i64,
+        xml: &str,
+        values: bool,
+    ) -> gostd::Result<()> {
         if !in_grid(row, col) {
             bail!("edit: cell {row},{col} is outside the grid");
         }
@@ -518,19 +642,33 @@ impl Sheet {
     /// read with Cell, or with lookup when values is false (old.Raw is read
     /// only to mark the recalculation state), and not changed since: the
     /// cell is not looked up and parsed a second time.
-    pub(crate) fn set_cell_over(&self, old: &EditCell, xml: &str, values: bool) -> gostd::Result<()> {
+    pub(crate) fn set_cell_over(
+        &self,
+        old: &EditCell,
+        xml: &str,
+        values: bool,
+    ) -> gostd::Result<()> {
         let (row, col) = (old.row, old.col);
         if !in_grid(row, col) {
             bail!("edit: cell {row},{col} is outside the grid");
         }
-        let k = CellKey { row: row as i32, col: col as i32 };
+        let k = CellKey {
+            row: row as i32,
+            col: col as i32,
+        };
         if xml.is_empty() {
             if !old.exists || self.restores(k, "")? {
                 return Ok(());
             }
             self.edited();
             self.note_split(row);
-            self.cells.borrow_mut().insert(k, PendingCell { del: true, ..Default::default() });
+            self.cells.borrow_mut().insert(
+                k,
+                PendingCell {
+                    del: true,
+                    ..Default::default()
+                },
+            );
             if values {
                 self.mark(old.raw.f.present);
             }
@@ -543,7 +681,14 @@ impl Sheet {
         if !self.restores(k, xml)? {
             self.edited();
             self.note_split(row);
-            self.cells.borrow_mut().insert(k, PendingCell { xml: xml.into(), del: false, fills: !raw.empty() });
+            self.cells.borrow_mut().insert(
+                k,
+                PendingCell {
+                    xml: xml.into(),
+                    del: false,
+                    fills: !raw.empty(),
+                },
+            );
         }
         if values {
             self.mark(old.raw.f.present || raw.f.present);
@@ -587,8 +732,13 @@ impl Sheet {
         let mut out = Vec::new();
         if rc.found {
             let base = self.base_text();
-            let n = ooxml_xmlscan::next(&base, rc.span.start).map_err(|_| self.unreadable(&err_lex()))?;
-            out.extend(ooxml_xmlscan::attrs(&base, n).map(|a| AttrEdit { name: a.name(&base).to_string(), value: a.value(&base).into_owned(), remove: false }));
+            let n = ooxml_xmlscan::next(&base, rc.span.start)
+                .map_err(|_| self.unreadable(&err_lex()))?;
+            out.extend(ooxml_xmlscan::attrs(&base, n).map(|a| AttrEdit {
+                name: a.name(&base).to_string(),
+                value: a.value(&base).into_owned(),
+                remove: false,
+            }));
         }
         let edits = self.rows.borrow().get(&num).cloned().unwrap_or_default();
         if !rc.found && edits.is_empty() {
@@ -608,7 +758,11 @@ pub(crate) fn apply_attr_edits(as_: &[AttrEdit], edits: &[AttrEdit]) -> Vec<Attr
             }
             None if e.remove => {}
             Some(i) => out[i].value = e.value.clone(),
-            None => out.push(AttrEdit { name: e.name.clone(), value: e.value.clone(), remove: false }),
+            None => out.push(AttrEdit {
+                name: e.name.clone(),
+                value: e.value.clone(),
+                remove: false,
+            }),
         }
     }
     out
@@ -629,7 +783,11 @@ impl Sheet {
         }
         self.edited();
         self.note_split(num);
-        self.rows.borrow_mut().entry(num).or_default().extend_from_slice(edits);
+        self.rows
+            .borrow_mut()
+            .entry(num)
+            .or_default()
+            .extend_from_slice(edits);
         Ok(())
     }
 
@@ -650,7 +808,9 @@ impl Sheet {
             return Ok(None);
         }
         let base = self.base_text();
-        Ok(Some(occ.iter().map(|c| slice(&base, c.start, c.end)).collect()))
+        Ok(Some(
+            occ.iter().map(|c| slice(&base, c.start, c.end)).collect(),
+        ))
     }
 
     /// SetElement replaces every occurrence of the top-level element local
@@ -670,7 +830,8 @@ impl Sheet {
             let lay = self.layout();
             let p = &lay.prefix;
             let doc = format!("<{p}worksheet{}>{xml}</{p}worksheet>", lay.decls);
-            ooxml_tree::check(doc.as_bytes()).map_err(|e| gostd::errorf!(wrap e; "edit: {local}: {e}"))?;
+            ooxml_tree::check(doc.as_bytes())
+                .map_err(|e| gostd::errorf!(wrap e; "edit: {local}: {e}"))?;
         }
         self.edited();
         if self.base_element(local).unwrap_or_default() == xml {
@@ -679,7 +840,9 @@ impl Sheet {
             // whitespace between occurrences included (rulings R2(b)).
             self.elems.borrow_mut().remove(local);
         } else {
-            self.elems.borrow_mut().insert(local.to_string(), xml.to_string());
+            self.elems
+                .borrow_mut()
+                .insert(local.to_string(), xml.to_string());
         }
         Ok(())
     }
@@ -699,7 +862,8 @@ impl Sheet {
         let text = if p.empty() {
             self.base_text()
         } else {
-            p.check().map_err(|e| gostd::errorf!(wrap e; "edit: {}: {e}", self.part_name()))?;
+            p.check()
+                .map_err(|e| gostd::errorf!(wrap e; "edit: {}: {e}", self.part_name()))?;
             Text::from(p.string()).shared()
         };
         self.current.replace(Some(text.clone()));
@@ -713,10 +877,13 @@ impl Sheet {
     /// values and formulas (the structure changed).
     pub fn set_text(&self, text: impl Into<Text>) -> gostd::Result<()> {
         let was = self.base_text();
-        self.index_(text).map_err(|e| gostd::errorf!(wrap e; "edit: rewritten {}: {e}", self.part_name()))?;
+        self.index_(text)
+            .map_err(|e| gostd::errorf!(wrap e; "edit: rewritten {}: {e}", self.part_name()))?;
         if self.gen_.get() == 0 && !self.added {
-            self.orig_head.replace(slice(&was, 0, self.orig_start).to_string());
-            self.orig_tail.replace(slice(&was, self.orig_end, was.len() as i64).to_string());
+            self.orig_head
+                .replace(slice(&was, 0, self.orig_start).to_string());
+            self.orig_tail
+                .replace(slice(&was, self.orig_end, was.len() as i64).to_string());
             self.part.forget();
         }
         self.gen_.set(self.gen_.get() + 1);
@@ -749,9 +916,14 @@ impl Sheet {
             if !n.is_element() || n.local(&cols) != "col" {
                 continue;
             }
-            let attr = |name: &str| ooxml_xmlscan::find_attr(&cols, n, name).map_or(Cow::Borrowed(""), |a| a.value(&cols));
-            if let (Ok(lo), Ok(hi)) = (gostd::strconv::atoi(&attr("min")), gostd::strconv::atoi(&attr("max")))
-                && (lo..=hi).contains(&col)
+            let attr = |name: &str| {
+                ooxml_xmlscan::find_attr(&cols, n, name)
+                    .map_or(Cow::Borrowed(""), |a| a.value(&cols))
+            };
+            if let (Ok(lo), Ok(hi)) = (
+                gostd::strconv::atoi(&attr("min")),
+                gostd::strconv::atoi(&attr("max")),
+            ) && (lo..=hi).contains(&col)
             {
                 return Ok(gostd::strconv::atoi_value(&attr("style")).0);
             }
@@ -776,13 +948,18 @@ impl Sheet {
         let mut p = self.build_patch(final_)?;
         let part = self.part_name();
         if self.added {
-            p.check().map_err(|e| gostd::errorf!(wrap e; "edit: {part}: {e}"))?;
+            p.check()
+                .map_err(|e| gostd::errorf!(wrap e; "edit: {part}: {e}"))?;
             self.w.core.declare_part(&part);
             self.part.set_bytes(p.string().as_bytes());
             return Ok(());
         }
         if self.gen_.get() > 0 {
-            let text = if p.empty() { self.base_text() } else { Text::from(p.string()).shared() };
+            let text = if p.empty() {
+                self.base_text()
+            } else {
+                Text::from(p.string()).shared()
+            };
             p = self.over_original(&text)?;
             if p.empty() {
                 // The rewrite reads as the original does: the original's
@@ -818,8 +995,15 @@ impl Sheet {
         let (start, stop) = (self.orig_start as usize, self.orig_end as usize);
         let was_head = self.orig_head.borrow().clone();
         let was_tail = self.orig_tail.borrow().clone();
-        if slice(text, 0, root.end) != was_head || tail != was_tail || orig.get(..start) != Some(&*was_head) || orig.get(stop..) != Some(&*was_tail) {
-            bail!("edit: {}: a rewrite changed the worksheet outside its root's content", self.part_name());
+        if slice(text, 0, root.end) != was_head
+            || tail != was_tail
+            || orig.get(..start) != Some(&*was_head)
+            || orig.get(stop..) != Some(&*was_tail)
+        {
+            bail!(
+                "edit: {}: a rewrite changed the worksheet outside its root's content",
+                self.part_name()
+            );
         }
         // The original was scanned in full when the sheet was opened.
         let p = ooxml_splice::new_well_formed(orig.clone());
@@ -869,14 +1053,25 @@ impl Sheet {
         };
         let base = self.base_text();
         let n = ooxml_xmlscan::next(&base, first.start).map_err(|_| self.unreadable(&err_lex()))?;
-        let ref_ = ooxml_xmlscan::find_attr(&base, n, "ref").map_or(Cow::Borrowed(""), |a| a.value(&base));
+        let ref_ =
+            ooxml_xmlscan::find_attr(&base, n, "ref").map_or(Cow::Borrowed(""), |a| a.value(&base));
         if let Some(r) = xlsx_formula::parse_range(&ref_).filter(|r| r.kind == RangeKind::Cells) {
             let (r1, c1, r2, c2) = r.bounds();
             b.add(r1, c1);
             b.add(r2, c2);
         }
-        let corner = |row, col| xlsx_formula::FormulaCell { row, col, ..Default::default() };
-        let area = xlsx_formula::Range { kind: RangeKind::Cells, from: corner(b.r1, b.c1), to: corner(b.r2, b.c2), single: b.r1 == b.r2 && b.c1 == b.c2 }.string();
+        let corner = |row, col| xlsx_formula::FormulaCell {
+            row,
+            col,
+            ..Default::default()
+        };
+        let area = xlsx_formula::Range {
+            kind: RangeKind::Cells,
+            from: corner(b.r1, b.c1),
+            to: corner(b.r2, b.c2),
+            single: b.r1 == b.r2 && b.c1 == b.c2,
+        }
+        .string();
         if area == ref_ {
             return Ok(None);
         }
@@ -889,9 +1084,17 @@ impl Sheet {
 
     /// patchElements writes the element edits, in schema order so that
     /// insertions at one point land in order.
-    pub(crate) fn patch_elements(&self, p: &ooxml_splice::Patch, elems: &BTreeMap<String, String>, dim: Option<&str>) -> gostd::Result<()> {
+    pub(crate) fn patch_elements(
+        &self,
+        p: &ooxml_splice::Patch,
+        elems: &BTreeMap<String, String>,
+        dim: Option<&str>,
+    ) -> gostd::Result<()> {
         let lay = self.layout();
-        let mut edits: Vec<(&str, &str)> = elems.iter().map(|(l, x)| (l.as_str(), x.as_str())).collect();
+        let mut edits: Vec<(&str, &str)> = elems
+            .iter()
+            .map(|(l, x)| (l.as_str(), x.as_str()))
+            .collect();
         edits.extend(dim.map(|x| ("dimension", x)));
         edits.sort_by_key(|(l, _)| worksheet_rank(l).unwrap_or_default());
         for (l, x) in edits {
@@ -954,7 +1157,11 @@ impl Sheet {
 
     /// patch_rows_of is patch_rows for the overlay's cells, in row and
     /// column order: the merge of their rows and the attribute edits' rows.
-    fn patch_rows_of<'a>(&self, p: &ooxml_splice::Patch, cells: &mut dyn Iterator<Item = (CellKey, Cow<'a, PendingCell>)>) -> gostd::Result<()> {
+    fn patch_rows_of<'a>(
+        &self,
+        p: &ooxml_splice::Patch,
+        cells: &mut dyn Iterator<Item = (CellKey, Cow<'a, PendingCell>)>,
+    ) -> gostd::Result<()> {
         let lay = self.layout();
         let ix = self.base_index();
         // With an empty sheetData the rows gather in b; otherwise tail is
@@ -965,7 +1172,9 @@ impl Sheet {
         if lay.sd_empty {
             b = format!("<{}sheetData>", lay.prefix);
         } else if ix.rows() > 0 {
-            tail = locate_row(&self.base_text(), &ix, ix.rows() - 1).map_err(|e| self.unreadable(&e))?.end;
+            tail = locate_row(&self.base_text(), &ix, ix.rows() - 1)
+                .map_err(|e| self.unreadable(&e))?
+                .end;
         }
         let nums: Vec<i64> = self.rows.borrow().keys().copied().collect();
         let mut nums = nums.into_iter().peekable();
@@ -981,7 +1190,10 @@ impl Sheet {
             r.cells.clear();
             r.attrs.clear();
             while let Some((k, p)) = cells.next_if(|(k, _)| i64::from(k.row) == r.num) {
-                r.cells.push(ColEdit { col: i64::from(k.col), p });
+                r.cells.push(ColEdit {
+                    col: i64::from(k.col),
+                    p,
+                });
             }
             if nums.next_if_eq(&r.num).is_some() {
                 r.attrs = self.rows.borrow().get(&r.num).cloned().unwrap_or_default();
@@ -1019,7 +1231,11 @@ impl Sheet {
         if cells.is_empty() && attrs.is_empty() {
             return Ok(String::new());
         }
-        let mut all = vec![AttrEdit { name: "r".to_string(), value: r.num.to_string(), remove: false }];
+        let mut all = vec![AttrEdit {
+            name: "r".to_string(),
+            value: r.num.to_string(),
+            remove: false,
+        }];
         all.extend(attrs);
         self.row_element(&all, &cells)
     }
@@ -1094,7 +1310,12 @@ impl Sheet {
     /// is the same, and the patch (and the integrity check of it) holds one
     /// span a row rather than one a cell (range.format over whole columns
     /// edits every cell of every row).
-    pub(crate) fn splice_cells(&self, p: &ooxml_splice::Patch, rc: &RowCache, edits: &[ColEdit]) -> gostd::Result<()> {
+    pub(crate) fn splice_cells(
+        &self,
+        p: &ooxml_splice::Patch,
+        rc: &RowCache,
+        edits: &[ColEdit],
+    ) -> gostd::Result<()> {
         let (cells, other) = (&rc.cells, rc.other);
         // Every edit's span and replacement, in order.
         let mut spans: Vec<(i64, i64, &str)> = Vec::with_capacity(edits.len());
@@ -1156,7 +1377,10 @@ impl Sheet {
         }
         let lay = self.layout();
         let base = self.base_text();
-        let piece = |local: &str, start, end| Piece { local: local.to_string(), xml: base.slice(start, end) };
+        let piece = |local: &str, start, end| Piece {
+            local: local.to_string(),
+            xml: base.slice(start, end),
+        };
         let mut out = Vec::with_capacity(2 * lay.children.len() + 1);
         let mut at = lay.content_start;
         for c in &lay.children {
@@ -1197,23 +1421,52 @@ pub(crate) mod tests {
 
     /// open_book opens a workbook of one sheet S whose root's content is
     /// content, with the given calcPr and calculation chain ("" for none).
-    pub(crate) fn open_book(prefix: &str, content: &str, calc_pr: &str, chain: &str) -> Rc<Workspace> {
+    pub(crate) fn open_book(
+        prefix: &str,
+        content: &str,
+        calc_pr: &str,
+        chain: &str,
+    ) -> Rc<Workspace> {
         const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         const PKG: &str = "http://schemas.openxmlformats.org/package/2006";
         let ns = xlsx_sml::NS_MAIN;
-        let member = |name: &str, body: String| opc::ZipMember { name: name.to_string(), body };
-        let over = |part: &str, ct: &str| format!(r#"<Override PartName="{part}" ContentType="{ct}"/>"#);
-        let rel = |id: &str, typ: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{typ}" Target="{target}"/>"#);
-        let rels = |body: String| format!(r#"<Relationships xmlns="{PKG}/relationships">{body}</Relationships>"#);
-        let mut types = over("/xl/workbook.xml", ooxml_ctypes::CT_SPREADSHEETML_SHEET_MAIN) + &over("/xl/worksheets/sheet1.xml", ooxml_ctypes::CT_SPREADSHEETML_WORKSHEET);
+        let member = |name: &str, body: String| opc::ZipMember {
+            name: name.to_string(),
+            body,
+        };
+        let over =
+            |part: &str, ct: &str| format!(r#"<Override PartName="{part}" ContentType="{ct}"/>"#);
+        let rel = |id: &str, typ: &str, target: &str| {
+            format!(r#"<Relationship Id="{id}" Type="{typ}" Target="{target}"/>"#)
+        };
+        let rels = |body: String| {
+            format!(r#"<Relationships xmlns="{PKG}/relationships">{body}</Relationships>"#)
+        };
+        let mut types = over(
+            "/xl/workbook.xml",
+            ooxml_ctypes::CT_SPREADSHEETML_SHEET_MAIN,
+        ) + &over(
+            "/xl/worksheets/sheet1.xml",
+            ooxml_ctypes::CT_SPREADSHEETML_WORKSHEET,
+        );
         let mut book_rels = rel("rId1", ooxml_ctypes::REL_WORKSHEET, "worksheets/sheet1.xml");
         let mut members = Vec::new();
         if !chain.is_empty() {
-            types += &over("/xl/calcChain.xml", ooxml_ctypes::CT_SPREADSHEETML_CALC_CHAIN);
+            types += &over(
+                "/xl/calcChain.xml",
+                ooxml_ctypes::CT_SPREADSHEETML_CALC_CHAIN,
+            );
             book_rels += &rel("rIdCalc", ooxml_ctypes::REL_CALC_CHAIN, "calcChain.xml");
-            members.push(member("xl/calcChain.xml", format!(r#"<calcChain xmlns="{ns}">{chain}</calcChain>"#)));
+            members.push(member(
+                "xl/calcChain.xml",
+                format!(r#"<calcChain xmlns="{ns}">{chain}</calcChain>"#),
+            ));
         }
-        let (p, decl) = if prefix.is_empty() { (String::new(), "xmlns".to_string()) } else { (format!("{prefix}:"), format!("xmlns:{prefix}")) };
+        let (p, decl) = if prefix.is_empty() {
+            (String::new(), "xmlns".to_string())
+        } else {
+            (format!("{prefix}:"), format!("xmlns:{prefix}"))
+        };
         let mut all = vec![
             member(
                 "[Content_Types].xml",
@@ -1222,10 +1475,25 @@ pub(crate) mod tests {
                     ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS
                 ),
             ),
-            member("_rels/.rels", rels(rel("rId1", ooxml_ctypes::REL_OFFICE_DOCUMENT, "xl/workbook.xml"))),
-            member("xl/workbook.xml", format!(r#"<workbook xmlns="{ns}" xmlns:r="{REL}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{calc_pr}</workbook>"#)),
+            member(
+                "_rels/.rels",
+                rels(rel(
+                    "rId1",
+                    ooxml_ctypes::REL_OFFICE_DOCUMENT,
+                    "xl/workbook.xml",
+                )),
+            ),
+            member(
+                "xl/workbook.xml",
+                format!(
+                    r#"<workbook xmlns="{ns}" xmlns:r="{REL}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{calc_pr}</workbook>"#
+                ),
+            ),
             member("xl/_rels/workbook.xml.rels", rels(book_rels)),
-            member("xl/worksheets/sheet1.xml", format!(r#"<{p}worksheet {decl}="{ns}" xmlns:r="{REL}">{content}</{p}worksheet>"#)),
+            member(
+                "xl/worksheets/sheet1.xml",
+                format!(r#"<{p}worksheet {decl}="{ns}" xmlns:r="{REL}">{content}</{p}worksheet>"#),
+            ),
         ];
         all.append(&mut members);
         let pkg = opc::open_bytes(&opc::build_zip(&all).unwrap(), opc::default_limits()).unwrap();
@@ -1237,7 +1505,9 @@ pub(crate) mod tests {
     }
 
     fn rows(rows: &str) -> Rc<Sheet> {
-        open(&format!(r#"<dimension ref="A1:C3"/><sheetData>{rows}</sheetData>"#))
+        open(&format!(
+            r#"<dimension ref="A1:C3"/><sheetData>{rows}</sheetData>"#
+        ))
     }
 
     /// flushed flushes s and returns its patched part, checking the patch.
@@ -1265,23 +1535,37 @@ pub(crate) mod tests {
     }
 
     fn attr(name: &str, value: &str) -> AttrEdit {
-        AttrEdit { name: name.to_string(), value: value.to_string(), remove: false }
+        AttrEdit {
+            name: name.to_string(),
+            value: value.to_string(),
+            remove: false,
+        }
     }
 
     #[test]
     fn overlay_cells() {
         type Edit = fn(&Sheet) -> gostd::Result<()>;
         let cases: [(&str, Edit, String); 8] = [
-            ("replace", |s| s.set_cell(1, 1, r#"<c r="A1"><v>9</v></c>"#), format!("{}<!-- between -->{ROW3}", ROW1.replace("<v>1<", "<v>9<"))),
+            (
+                "replace",
+                |s| s.set_cell(1, 1, r#"<c r="A1"><v>9</v></c>"#),
+                format!("{}<!-- between -->{ROW3}", ROW1.replace("<v>1<", "<v>9<")),
+            ),
             (
                 "insert middle",
                 |s| s.set_cell(1, 2, r#"<c r="B1"><v>2</v></c>"#),
-                format!("{}<!-- between -->{ROW3}", ROW1.replace(r#"<c r="C1">"#, r#"<c r="B1"><v>2</v></c><c r="C1">"#)),
+                format!(
+                    "{}<!-- between -->{ROW3}",
+                    ROW1.replace(r#"<c r="C1">"#, r#"<c r="B1"><v>2</v></c><c r="C1">"#)
+                ),
             ),
             (
                 "insert end",
                 |s| s.set_cell(1, 5, r#"<c r="E1"><v>2</v></c>"#),
-                format!("{}<!-- between -->{ROW3}", ROW1.replace("</row>", r#"<c r="E1"><v>2</v></c></row>"#)),
+                format!(
+                    "{}<!-- between -->{ROW3}",
+                    ROW1.replace("</row>", r#"<c r="E1"><v>2</v></c></row>"#)
+                ),
             ),
             (
                 "new row between",
@@ -1293,14 +1577,20 @@ pub(crate) mod tests {
                 |s| s.set_cell(9, 1, r#"<c r="A9"><v>2</v></c>"#),
                 format!(r#"{ROW1}<!-- between -->{ROW3}<row r="9"><c r="A9"><v>2</v></c></row>"#),
             ),
-            ("delete", |s| s.set_cell(1, 3, ""), format!(r#"<row r="1"><c r="A1"><v>1</v></c></row><!-- between -->{ROW3}"#)),
+            (
+                "delete",
+                |s| s.set_cell(1, 3, ""),
+                format!(r#"<row r="1"><c r="A1"><v>1</v></c></row><!-- between -->{ROW3}"#),
+            ),
             (
                 "row attrs",
                 |s| {
                     s.set_row_attrs(3, &[attr("ht", "30"), attr("hidden", "1")])?;
                     s.set_cell(3, 1, r#"<c r="A3"><v>4</v></c>"#)
                 },
-                format!(r#"{ROW1}<!-- between --><row r="3" ht="30" customHeight="1" hidden="1"><c r="A3"><v>4</v></c><c r="B3" s="0"><v>5</v></c></row>"#),
+                format!(
+                    r#"{ROW1}<!-- between --><row r="3" ht="30" customHeight="1" hidden="1"><c r="A3"><v>4</v></c><c r="B3" s="0"><v>5</v></c></row>"#
+                ),
             ),
             (
                 "new row with attrs",
@@ -1308,13 +1598,19 @@ pub(crate) mod tests {
                     s.set_cell(2, 2, r#"<c r="B2"><v>2</v></c>"#)?;
                     s.set_row_attrs(2, &[attr("ht", "5")])
                 },
-                format!(r#"{ROW1}<!-- between --><row r="2" ht="5"><c r="B2"><v>2</v></c></row>{ROW3}"#),
+                format!(
+                    r#"{ROW1}<!-- between --><row r="2" ht="5"><c r="B2"><v>2</v></c></row>{ROW3}"#
+                ),
             ),
         ];
         for (name, edit, want) in cases {
             let s = three_rows();
             edit(&s).unwrap();
-            assert_eq!(sheet_data(&flushed(&s)), format!("<sheetData>{want}</sheetData>"), "{name}");
+            assert_eq!(
+                sheet_data(&flushed(&s)),
+                format!("<sheetData>{want}</sheetData>"),
+                "{name}"
+            );
         }
     }
 
@@ -1334,10 +1630,14 @@ pub(crate) mod tests {
         let content = r#"<x:dimension ref="A1"/><x:sheetData><x:row r="1"><x:c r="A1"><x:v>1</x:v></x:c></x:row><x:row r="4"/></x:sheetData>"#;
         let s = open_book("x", content, "", "").sheet("S").unwrap();
         assert_eq!(s.prefix(), "x:");
-        s.set_cell(4, 2, r#"<x:c r="B4"><x:v>2</x:v></x:c>"#).unwrap();
+        s.set_cell(4, 2, r#"<x:c r="B4"><x:v>2</x:v></x:c>"#)
+            .unwrap();
         assert!(s.set_cell(1, 1, r#"<c r="A1"><v>1</v></c>"#).is_err());
         let got = flushed(&s);
-        assert!(got.contains(r#"<x:row r="4"><x:c r="B4"><x:v>2</x:v></x:c></x:row>"#), "{got}");
+        assert!(
+            got.contains(r#"<x:row r="4"><x:c r="B4"><x:v>2</x:v></x:c></x:row>"#),
+            "{got}"
+        );
         assert!(got.contains(r#"<x:dimension ref="A1:B4"/>"#), "{got}");
     }
 
@@ -1345,9 +1645,13 @@ pub(crate) mod tests {
     fn overlay_reads() {
         let s = three_rows();
         let c = s.cell(1, 3).unwrap();
-        assert_eq!((c.exists, &*c.raw.v, &*c.xml), (true, "3", r#"<c r="C1"><v>3</v></c>"#));
+        assert_eq!(
+            (c.exists, &*c.raw.v, &*c.xml),
+            (true, "3", r#"<c r="C1"><v>3</v></c>"#)
+        );
         s.set_cell(1, 3, "").unwrap();
-        s.set_cell(2, 2, r#"<c r="B2" t="inlineStr"><is><t>x</t></is></c>"#).unwrap();
+        s.set_cell(2, 2, r#"<c r="B2" t="inlineStr"><is><t>x</t></is></c>"#)
+            .unwrap();
         assert!(!s.cell(1, 3).unwrap().exists);
         let mut seen = Vec::new();
         s.each(1, 1, 3, 3, &mut |c| {
@@ -1362,26 +1666,58 @@ pub(crate) mod tests {
     /// A row's edits are one span, the bytes between them kept.
     #[test]
     fn overlay_row_one_span() {
-        let s = rows(r#"<row r="1"><c r="A1"><v>1</v></c> <c r="C1"><v>3</v></c><!-- x --><c r="E1"><v>5</v></c></row>"#);
-        for (col, xml) in [(2, r#"<c r="B1"><v>2</v></c>"#), (3, ""), (5, r#"<c r="E1"><v>9</v></c>"#), (6, r#"<c r="F1" s="0"><v>6</v></c>"#)] {
+        let s = rows(
+            r#"<row r="1"><c r="A1"><v>1</v></c> <c r="C1"><v>3</v></c><!-- x --><c r="E1"><v>5</v></c></row>"#,
+        );
+        for (col, xml) in [
+            (2, r#"<c r="B1"><v>2</v></c>"#),
+            (3, ""),
+            (5, r#"<c r="E1"><v>9</v></c>"#),
+            (6, r#"<c r="F1" s="0"><v>6</v></c>"#),
+        ] {
             s.set_cell(1, col, xml).unwrap();
         }
         let start = s.base_text().find("<sheetData").unwrap() as i64;
         let want = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c> <c r="B1"><v>2</v></c><!-- x --><c r="E1"><v>9</v></c><c r="F1" s="0"><v>6</v></c></row></sheetData>"#;
         assert_eq!(sheet_data(&flushed(&s)), want);
-        assert_eq!(s.part.patch().unwrap().spans().iter().filter(|p| p.start >= start).count(), 1);
+        assert_eq!(
+            s.part
+                .patch()
+                .unwrap()
+                .spans()
+                .iter()
+                .filter(|p| p.start >= start)
+                .count(),
+            1
+        );
     }
 
     #[test]
     fn overlay_formula_and_cache() {
-        let s = rows(r#"<row r="1"><c r="A1" s="1"><f t="shared" ref="A1:A2" si="0" ca="1">B1+1</f><v>3</v></c><c r="B1"><v>1</v></c></row>"#);
+        let s = rows(
+            r#"<row r="1"><c r="A1" s="1"><f t="shared" ref="A1:A2" si="0" ca="1">B1+1</f><v>3</v></c><c r="B1"><v>1</v></c></row>"#,
+        );
         let xml = |s: &Sheet| s.cell(1, 1).unwrap().xml;
         s.set_formula_text(1, 1, "Other!B1").unwrap();
-        assert_eq!(xml(&s), r#"<c r="A1" s="1"><f t="shared" ref="A1:A2" si="0" ca="1">Other!B1</f><v>3</v></c>"#);
-        s.set_formula(1, 1, Some(&Formula { text: "B1+2".to_string(), ..Default::default() })).unwrap();
+        assert_eq!(
+            xml(&s),
+            r#"<c r="A1" s="1"><f t="shared" ref="A1:A2" si="0" ca="1">Other!B1</f><v>3</v></c>"#
+        );
+        s.set_formula(
+            1,
+            1,
+            Some(&Formula {
+                text: "B1+2".to_string(),
+                ..Default::default()
+            }),
+        )
+        .unwrap();
         assert_eq!(xml(&s), r#"<c r="A1" s="1"><f ca="1">B1+2</f><v>3</v></c>"#);
         s.set_cached_value(1, 1, "str", "a<b").unwrap();
-        assert_eq!(xml(&s), r#"<c r="A1" s="1" t="str"><f ca="1">B1+2</f><v>a&lt;b</v></c>"#);
+        assert_eq!(
+            xml(&s),
+            r#"<c r="A1" s="1" t="str"><f ca="1">B1+2</f><v>a&lt;b</v></c>"#
+        );
         s.clear_cell(1, 1).unwrap();
         assert_eq!(xml(&s), r#"<c r="A1" s="1"/>"#);
         assert!(s.set_cached_value(1, 1, "", "1").is_err());
@@ -1390,15 +1726,21 @@ pub(crate) mod tests {
 
     #[test]
     fn overlay_styles() {
-        let s = open(&format!(r#"<cols><col min="2" max="4" style="7" width="9"/></cols><sheetData>{ROW1}{ROW3}</sheetData>"#));
+        let s = open(&format!(
+            r#"<cols><col min="2" max="4" style="7" width="9"/></cols><sheetData>{ROW1}{ROW3}</sheetData>"#
+        ));
         assert_eq!(s.default_style(1, 3).unwrap(), 7);
-        s.set_row_attrs(1, &[attr("s", "4"), attr("customFormat", "1")]).unwrap();
+        s.set_row_attrs(1, &[attr("s", "4"), attr("customFormat", "1")])
+            .unwrap();
         assert_eq!(s.default_style(1, 3).unwrap(), 4);
         s.set_cell_style(3, 2, 2).unwrap();
         s.set_cell_style(2, 1, 3).unwrap();
         let got = flushed(&s);
         assert!(got.contains(r#"<c r="B3" s="2"><v>5</v></c>"#), "{got}");
-        assert!(got.contains(r#"<row r="2"><c r="A2" s="3"/></row>"#), "{got}");
+        assert!(
+            got.contains(r#"<row r="2"><c r="A2" s="3"/></row>"#),
+            "{got}"
+        );
     }
 
     #[test]
@@ -1406,10 +1748,18 @@ pub(crate) mod tests {
         let s = three_rows();
         s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#).unwrap();
         let text = s.text().unwrap();
-        assert!(std::ptr::eq(&*text, &*s.text().unwrap()), "the text is built once per state");
-        let text = text.replace(r#"<row r="3""#, r#"<row r="4""#).replace(r#"r="B3""#, r#"r="B4""#);
+        assert!(
+            std::ptr::eq(&*text, &*s.text().unwrap()),
+            "the text is built once per state"
+        );
+        let text = text
+            .replace(r#"<row r="3""#, r#"<row r="4""#)
+            .replace(r#"r="B3""#, r#"r="B4""#);
         s.set_text(text.clone()).unwrap();
-        assert!(s.set_text(text.replace(r#"<row r="4""#, r#"<row r="0""#)).is_err());
+        assert!(
+            s.set_text(text.replace(r#"<row r="4""#, r#"<row r="0""#))
+                .is_err()
+        );
         s.set_cell(4, 3, r#"<c r="C4"><v>8</v></c>"#).unwrap();
         let want = r#"<sheetData><row r="1"><c r="A1"><v>7</v></c><c r="C1"><v>3</v></c></row><!-- between --><row r="4" ht="20" customHeight="1"><c r="B4" s="0"><v>5</v></c><c r="C4"><v>8</v></c></row></sheetData>"#;
         assert_eq!(sheet_data(&flushed(&s)), want);
@@ -1418,8 +1768,11 @@ pub(crate) mod tests {
 
     #[test]
     fn overlay_elements_and_pieces() {
-        let s = open(&format!(r#"<sheetFormatPr defaultRowHeight="15"/><sheetData>{ROW1}</sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>"#));
-        s.set_element("cols", r#"<cols><col min="1" max="1" width="20"/></cols>"#).unwrap();
+        let s = open(&format!(
+            r#"<sheetFormatPr defaultRowHeight="15"/><sheetData>{ROW1}</sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>"#
+        ));
+        s.set_element("cols", r#"<cols><col min="1" max="1" width="20"/></cols>"#)
+            .unwrap();
         assert!(s.set_element("cols", "<cols><col").is_err());
         let mut pieces = s.pieces().unwrap();
         let locals: Vec<&str> = pieces.iter().map(|p| &*p.local).collect();
@@ -1427,7 +1780,10 @@ pub(crate) mod tests {
         pieces[3].xml = "".into();
         s.set_pieces(pieces).unwrap();
         let got = flushed(&s);
-        assert!(!got.contains("mergeCells") && got.contains("</cols><sheetData>"), "{got}");
+        assert!(
+            !got.contains("mergeCells") && got.contains("</cols><sheetData>"),
+            "{got}"
+        );
     }
 
     /// Dimension growth is computed at each flush.
@@ -1455,19 +1811,27 @@ pub(crate) mod tests {
     /// have a place, and refuses the others at the operation that made them.
     #[test]
     fn a_split_row_refuses_what_has_no_place() {
-        let split = || rows(r#"<row r="1"><c r="A1"/></row><row r="2"><c r="A2"/><v>1</v><c r="G2"/></row>"#);
+        let split = || {
+            rows(r#"<row r="1"><c r="A1"/></row><row r="2"><c r="A2"/><v>1</v><c r="G2"/></row>"#)
+        };
         let (g, h) = (r#"<c r="G2"><v>7</v></c>"#, r#"<c r="H2"><v>8</v></c>"#);
         let refused = |s: &Sheet| {
             let err = s.w.flush().unwrap_err();
             let detail = err.with_as(|u: &Unreadable| u.detail.clone());
-            assert_eq!(detail.as_deref(), Some("row 2: a cell follows content that is not a cell"));
+            assert_eq!(
+                detail.as_deref(),
+                Some("row 2: a cell follows content that is not a cell")
+            );
             s.w.at_fault()
         };
 
         let s = split();
         s.set_cell(2, 7, g).unwrap();
         s.set_cell(2, 1, r#"<c r="A2"><v>6</v></c>"#).unwrap();
-        assert_eq!(sheet_data(&flushed(&s)), r#"<sheetData><row r="1"><c r="A1"/></row><row r="2"><c r="A2"><v>6</v></c><v>1</v><c r="G2"><v>7</v></c></row></sheetData>"#);
+        assert_eq!(
+            sheet_data(&flushed(&s)),
+            r#"<sheetData><row r="1"><c r="A1"/></row><row r="2"><c r="A2"><v>6</v></c><v>1</v><c r="G2"><v>7</v></c></row></sheetData>"#
+        );
 
         let s = split();
         s.set_cell(1, 1, r#"<c r="A1"><v>1</v></c>"#).unwrap();
@@ -1493,13 +1857,26 @@ pub(crate) mod tests {
 
     #[test]
     fn refusals() {
-        for data in [r#"<row r="2"/><row r="1"/>"#, r#"<row r="1"><c r="B1"/><c r="A1"/></row>"#, r#"<row r="1"><c r="A2"/></row>"#] {
+        for data in [
+            r#"<row r="2"/><row r="1"/>"#,
+            r#"<row r="1"><c r="B1"/><c r="A1"/></row>"#,
+            r#"<row r="1"><c r="A2"/></row>"#,
+        ] {
             let w = open_book("", &format!("<sheetData>{data}</sheetData>"), "", "");
-            assert!(w.sheet("S").is_err_and(|e| e.find::<Unreadable>().is_some()), "{data}");
+            assert!(
+                w.sheet("S")
+                    .is_err_and(|e| e.find::<Unreadable>().is_some()),
+                "{data}"
+            );
         }
         let s = three_rows();
         assert!(s.w.sheet("Nope").is_err_and(|e| e.is(&err_not_found())));
-        for xml in [r#"<c r="B1"><v>1</v></c>"#, r#"<c r="A1"><v>1</v>"#, r#"<c r="A1"/><c r="A1"/>"#, "<v>1</v>"] {
+        for xml in [
+            r#"<c r="B1"><v>1</v></c>"#,
+            r#"<c r="A1"><v>1</v>"#,
+            r#"<c r="A1"/><c r="A1"/>"#,
+            "<v>1</v>",
+        ] {
             assert!(s.set_cell(1, 1, xml).is_err(), "{xml}");
         }
         assert!(!s.dirty());
@@ -1508,8 +1885,19 @@ pub(crate) mod tests {
     #[test]
     fn attr_edits_apply_in_order() {
         let was = [attr("r", "1"), attr("ht", "5")];
-        let gone = AttrEdit { remove: true, ..attr("ht", "") };
-        let got = apply_attr_edits(&was, &[gone.clone(), attr("s", "1"), attr("ht", "7"), attr("s", "2")]);
+        let gone = AttrEdit {
+            remove: true,
+            ..attr("ht", "")
+        };
+        let got = apply_attr_edits(
+            &was,
+            &[
+                gone.clone(),
+                attr("s", "1"),
+                attr("ht", "7"),
+                attr("s", "2"),
+            ],
+        );
         assert_eq!(got, [attr("r", "1"), attr("s", "2"), attr("ht", "7")]);
         assert_eq!(apply_attr_edits(&[], &[gone]), []);
     }

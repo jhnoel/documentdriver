@@ -67,16 +67,31 @@ impl Builder<'_> {
     /// and an object of a run in a new run of its own that carries a copy of
     /// the original run's properties. Its text must be the content's as read
     /// shows it: a placeholder is not edited through its rendering.
-    pub(crate) fn placeholder(&mut self, container: Node, at: Option<Node>, a: &Atom) -> std::result::Result<Vec<Node>, gostd::Error> {
+    pub(crate) fn placeholder(
+        &mut self,
+        container: Node,
+        at: Option<Node>,
+        a: &Atom,
+    ) -> std::result::Result<Vec<Node>, gostd::Error> {
         let ref_ = object_of(a).ref_.clone();
-        let Some(ph) = self.opt.identity.as_ref().and_then(|id| id.placeholder(&ref_)) else {
+        let Some(ph) = self
+            .opt
+            .identity
+            .as_ref()
+            .and_then(|id| id.placeholder(&ref_))
+        else {
             return Err(RefError { ref_ }.into());
         };
         if self.moved.contains(&ph.key) {
-            return Err(content_err(format!("placeholder {ref_} appears twice: existing content is moved, never copied")));
+            return Err(content_err(format!(
+                "placeholder {ref_} appears twice: existing content is moved, never copied"
+            )));
         }
         if a.text != docx_model::placeholder_text(&ph) && !textless(&ph.kind) {
-            return Err(content_err(format!("placeholder {ref_}: its text differs from the document's; the content of a {} is not editable through html", ph.kind)));
+            return Err(content_err(format!(
+                "placeholder {ref_}: its text differs from the document's; the content of a {} is not editable through html",
+                ph.kind
+            )));
         }
         self.moved.insert(ph.key);
         if !ph.in_run {
@@ -89,9 +104,15 @@ impl Builder<'_> {
         let r = self.elem(container, "<w:r/>")?;
         self.h.place_at(container, r, at)?;
         let object = one_node(Ok(ph.nodes), "build: a placeholder in a run is one element")?;
-        if let Some(rpr) = object.parent().and_then(|orig| docx_model::child_w(orig, "rPr")) {
+        if let Some(rpr) = object
+            .parent()
+            .and_then(|orig| docx_model::child_w(orig, "rPr"))
+        {
             let ws = self.h.workspace();
-            let copy = one_node(ws.parse(r, &rpr.bytes(), &BTreeMap::new()), "build: copying a placeholder's run properties")?;
+            let copy = one_node(
+                ws.parse(r, &rpr.bytes(), &BTreeMap::new()),
+                "build: copying a placeholder's run properties",
+            )?;
             ws.record_copy(copy, rpr);
             self.h.place_new(r, copy)?;
         }
@@ -102,7 +123,12 @@ impl Builder<'_> {
 
     /// put moves n, an element of the handle's content, into container before
     /// at (at its end when at is nil).
-    pub(crate) fn put(&self, container: Node, at: Option<Node>, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn put(
+        &self,
+        container: Node,
+        at: Option<Node>,
+        n: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         match at {
             Some(at) => self.h.put_before(n, at),
             None => self.h.append(container, n),
@@ -114,7 +140,10 @@ impl Builder<'_> {
 /// without the content's text (a picture, a note reference's label, an
 /// empty <opaque>), whose text content is not compared.
 pub fn textless(kind: &str) -> bool {
-    !matches!(kind, "field" | "content-control" | "ruby" | "alternate-content" | "unknown")
+    !matches!(
+        kind,
+        "field" | "content-control" | "ruby" | "alternate-content" | "unknown"
+    )
 }
 
 impl Builder<'_> {
@@ -123,11 +152,23 @@ impl Builder<'_> {
     /// data-ref (its LaTeX must be the original's, as read shows it: the text
     /// of a placeholder is not an edit), else the LaTeX converted with the
     /// formatting template.
-    pub(crate) fn equation(&self, container: Node, a: &Atom) -> std::result::Result<Node, gostd::Error> {
+    pub(crate) fn equation(
+        &self,
+        container: Node,
+        a: &Atom,
+    ) -> std::result::Result<Node, gostd::Error> {
         let o = object_of(a);
         if !o.ref_.is_empty() {
-            let Some((orig, latex)) = self.opt.identity.as_ref().and_then(|id| id.equation(&o.ref_)) else {
-                return Err(RefError { ref_: o.ref_.clone() }.into());
+            let Some((orig, latex)) = self
+                .opt
+                .identity
+                .as_ref()
+                .and_then(|id| id.equation(&o.ref_))
+            else {
+                return Err(RefError {
+                    ref_: o.ref_.clone(),
+                }
+                .into());
             };
             if !same_la_te_x(&latex, &a.text, o.display) {
                 return Err(content_err(format!(
@@ -140,8 +181,11 @@ impl Builder<'_> {
         if self.p.space() == docx_model::NS_STRICT_W {
             return Err(err_strict());
         }
-        let opt = docx_math::Options { run_properties: self.opt.equation_run_properties.clone() };
-        let omml = docx_math::la_te_x_to_omml_with(&a.text, o.display, &opt).map_err(|err| content_err(format!("invalid LaTeX equation: {err}")))?;
+        let opt = docx_math::Options {
+            run_properties: self.opt.equation_run_properties.clone(),
+        };
+        let omml = docx_math::la_te_x_to_omml_with(&a.text, o.display, &opt)
+            .map_err(|err| content_err(format!("invalid LaTeX equation: {err}")))?;
         self.elem(container, &omml)
     }
 }
@@ -164,7 +208,10 @@ mod tests {
 
     /// Options resolving identities through id.
     fn resolving(id: impl Resolver + 'static) -> Options {
-        Options { identity: Some(Rc::new(id)), ..Default::default() }
+        Options {
+            identity: Some(Rc::new(id)),
+            ..Default::default()
+        }
     }
 
     /// An equation sent back with its data-ref keeps its original bytes (its
@@ -175,21 +222,63 @@ mod tests {
     fn equation_identity() {
         let (h, p, old) = fixture_of(DOC);
         let orig = old.elements()[1];
-        let opt = resolving(Equations(BTreeMap::from([("0000000A/equation:1".to_string(), Equation { node: orig, la_te_x: "y".into() })])));
-        inline(&h, p, None, &atoms(r#"<equation display="inline" data-ref="0000000A/equation:1">y</equation>"#), &opt).unwrap();
+        let opt = resolving(Equations(BTreeMap::from([(
+            "0000000A/equation:1".to_string(),
+            Equation {
+                node: orig,
+                la_te_x: "y".into(),
+            },
+        )])));
+        inline(
+            &h,
+            p,
+            None,
+            &atoms(r#"<equation display="inline" data-ref="0000000A/equation:1">y</equation>"#),
+            &opt,
+        )
+        .unwrap();
         assert_eq!(bytes(p.elements()[0]), bytes(orig));
 
         let (h, p, _) = fixture_of(DOC);
-        let err = inline(&h, p, None, &atoms(r#"<equation display="inline" data-ref="0000000A/equation:1">z</equation>"#), &opt).err().unwrap();
+        let err = inline(
+            &h,
+            p,
+            None,
+            &atoms(r#"<equation display="inline" data-ref="0000000A/equation:1">z</equation>"#),
+            &opt,
+        )
+        .err()
+        .unwrap();
         assert!(err.is(&err_content()), "{err}");
-        let err = inline(&h, p, None, &atoms(r#"<equation display="inline" data-ref="0000000A/equation:2">y</equation>"#), &opt).err().unwrap();
+        let err = inline(
+            &h,
+            p,
+            None,
+            &atoms(r#"<equation display="inline" data-ref="0000000A/equation:2">y</equation>"#),
+            &opt,
+        )
+        .err()
+        .unwrap();
         assert!(err.find::<RefError>().is_some(), "{err}");
 
         let (h, p, _) = fixture_of(DOC);
-        let opt = Options { equation_run_properties: docx_math::run_properties(orig), ..Default::default() };
-        inline(&h, p, None, &atoms(r#"<equation display="inline">z</equation>"#), &opt).unwrap();
+        let opt = Options {
+            equation_run_properties: docx_math::run_properties(orig),
+            ..Default::default()
+        };
+        inline(
+            &h,
+            p,
+            None,
+            &atoms(r#"<equation display="inline">z</equation>"#),
+            &opt,
+        )
+        .unwrap();
         let got = bytes(p);
-        assert!(got.contains(r#"<m:r><w:rPr><w:sz w:val="30"/></w:rPr><m:t>z</m:t></m:r>"#), "{got}");
+        assert!(
+            got.contains(r#"<m:r><w:rPr><w:sz w:val="30"/></w:rPr><m:t>z</m:t></m:r>"#),
+            "{got}"
+        );
     }
 
     const PH_DOC: &str = concat!(
@@ -206,8 +295,20 @@ mod tests {
         let (h, p, old) = fixture_of(PH_DOC);
         let (list, blocked) = docx_model::placeholders(old);
         assert_eq!((list.len(), blocked.is_empty()), (2, true));
-        let placeholders = list.into_iter().zip(1..).map(|(ph, i)| (format!("0000000A/opaque:{i}"), ph)).collect();
-        (h, old, p, resolving(Existing { placeholders, ..Default::default() }))
+        let placeholders = list
+            .into_iter()
+            .zip(1..)
+            .map(|(ph, i)| (format!("0000000A/opaque:{i}"), ph))
+            .collect();
+        (
+            h,
+            old,
+            p,
+            resolving(Existing {
+                placeholders,
+                ..Default::default()
+            }),
+        )
     }
 
     /// A placeholder sent back moves the original nodes (an object of a run
@@ -232,10 +333,20 @@ mod tests {
         };
         let one = r#"<opaque data-ref="0000000A/opaque:1"></opaque>"#;
         assert!(refused(&one.repeat(2)).is(&err_content()));
-        assert!(refused(r#"<span data-field="AUTHOR" data-ref="0000000A/opaque:2">Bob</span>"#).to_string().contains("not editable"));
-        assert!(refused(r#"<opaque data-ref="0000000A/opaque:3"></opaque>"#).find::<RefError>().is_some());
+        assert!(
+            refused(r#"<span data-field="AUTHOR" data-ref="0000000A/opaque:2">Bob</span>"#)
+                .to_string()
+                .contains("not editable")
+        );
+        assert!(
+            refused(r#"<opaque data-ref="0000000A/opaque:3"></opaque>"#)
+                .find::<RefError>()
+                .is_some()
+        );
         let (h, _, p, _) = placeholders();
-        let err = inline(&h, p, None, &atoms(one), &Options::default()).err().unwrap();
+        let err = inline(&h, p, None, &atoms(one), &Options::default())
+            .err()
+            .unwrap();
         assert!(err.find::<RefError>().is_some());
     }
 }

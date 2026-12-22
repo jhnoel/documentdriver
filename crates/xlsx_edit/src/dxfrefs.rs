@@ -84,7 +84,11 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for DxfScan<'a> {
                     element: local.to_string(),
                     attr: name.to_string(),
                     value: value.into_owned(),
-                    sqref: if local == "cfRule" { self.sqref.clone() } else { String::new() },
+                    sqref: if local == "cfRule" {
+                        self.sqref.clone()
+                    } else {
+                        String::new()
+                    },
                 });
             }
         }
@@ -113,7 +117,10 @@ pub(crate) fn scan_dxf_refs(part: &str, src: &str) -> Option<Vec<DxfRef>> {
     if !src.contains("xfId") {
         return Some(Vec::new());
     }
-    let mut v = DxfScan { part: part.to_string(), ..Default::default() };
+    let mut v = DxfScan {
+        part: part.to_string(),
+        ..Default::default()
+    };
     ooxml_tree::scan_borrowed(src, &mut v).ok()?;
     Some(v.refs)
 }
@@ -278,7 +285,11 @@ impl Styles {
     pub(crate) fn dxf_named_at(&self, id: i64) -> Result<()> {
         if !self.named.borrow().done {
             let ids = self.w.dxf_scan_from(id)?;
-            *self.named.borrow_mut() = DxfNamedSet { done: true, from: id, ids };
+            *self.named.borrow_mut() = DxfNamedSet {
+                done: true,
+                from: id,
+                ids,
+            };
         }
         if !self.named.borrow().ids.contains_key(&id) {
             return Ok(());
@@ -312,7 +323,11 @@ mod tests {
     fn found(src: &str) -> Option<Vec<[String; 4]>> {
         let refs = scan_dxf_refs("/s.xml", src)?;
         assert!(refs.iter().all(|r| r.part == "/s.xml"));
-        Some(refs.into_iter().map(|r| [r.element, r.attr, r.value, r.sqref]).collect())
+        Some(
+            refs.into_iter()
+                .map(|r| [r.element, r.attr, r.value, r.sqref])
+                .collect(),
+        )
     }
 
     /// Every ST_DxfId attribute of a SpreadsheetML element (Transitional or
@@ -324,11 +339,20 @@ mod tests {
         let src = format!(
             r#"<worksheet {main} xmlns:x14="http://schemas.microsoft.com/office/spreadsheetml/2009/9/main"><sheetData><row r="1"><c r="A1" s="1"/></row></sheetData><autoFilter ref="A1:A2"><filterColumn colId="0"><colorFilter dxfId="4"/></filterColumn></autoFilter><conditionalFormatting sqref="A1:A5 C1"><cfRule type="uniqueValues" dxfId="&#55;" priority="1"/></conditionalFormatting><extLst><ext uri="{{X}}"><x14:cfRule dxfId="9"/></ext></extLst></worksheet>"#
         );
-        let want = [["colorFilter", "dxfId", "4", ""], ["cfRule", "dxfId", "7", "A1:A5 C1"]];
+        let want = [
+            ["colorFilter", "dxfId", "4", ""],
+            ["cfRule", "dxfId", "7", "A1:A5 C1"],
+        ];
         assert_eq!(found(&src).unwrap(), want);
         let strict = r#"<s:table xmlns:s="http://purl.oclc.org/ooxml/spreadsheetml/main" id="1" dataDxfId="2" headerRowCellStyle="x"><s:tableColumns><s:tableColumn id="1" totalsRowDxfId="3"/></s:tableColumns></s:table>"#;
-        let want = [["table", "dataDxfId", "2", ""], ["tableColumn", "totalsRowDxfId", "3", ""]];
+        let want = [
+            ["table", "dataDxfId", "2", ""],
+            ["tableColumn", "totalsRowDxfId", "3", ""],
+        ];
         assert_eq!(found(strict).unwrap(), want);
-        assert_eq!(found(&format!(r#"<worksheet {main}><cfRule dxfId="1">"#)), None);
+        assert_eq!(
+            found(&format!(r#"<worksheet {main}><cfRule dxfId="1">"#)),
+            None
+        );
     }
 }

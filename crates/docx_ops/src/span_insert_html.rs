@@ -17,19 +17,33 @@ pub(crate) struct HtmlPiece {
 pub(crate) fn insert_pieces(s: &str) -> std::result::Result<Vec<HtmlPiece>, gostd::Error> {
     let c = parse_paragraph_html(s).map_err(|err| parse_rejection(&err, "html"))?;
     if let Some(attrs) = &c.attrs {
-        return Err(reject("invalid_operation", "html", format!("text.insert html is inline content: text, <footnote> and <endnote>, not a <{}>; paragraph.insert adds a paragraph", attrs.tag)));
+        return Err(reject(
+            "invalid_operation",
+            "html",
+            format!(
+                "text.insert html is inline content: text, <footnote> and <endnote>, not a <{}>; paragraph.insert adds a paragraph",
+                attrs.tag
+            ),
+        ));
     }
     let mut out = Vec::new();
     let mut text = String::new();
     let flush = |text: &mut String, out: &mut Vec<HtmlPiece>| {
         if !text.is_empty() {
-            out.push(HtmlPiece { text: std::mem::take(text), ..Default::default() });
+            out.push(HtmlPiece {
+                text: std::mem::take(text),
+                ..Default::default()
+            });
         }
     };
     for a in &c.atoms {
         match a.kind {
             _ if a.link.ok => {
-                return Err(reject("invalid_operation", "html<a>", "text.insert html holds text, <footnote> and <endnote> only; write a link with paragraph.replace"));
+                return Err(reject(
+                    "invalid_operation",
+                    "html<a>",
+                    "text.insert html holds text, <footnote> and <endnote> only; write a link with paragraph.replace",
+                ));
             }
             AtomKind::AtomChar if a.fmt == docx_html::Fmt::default() => text.push_str(&a.text),
             AtomKind::AtomChar => {
@@ -73,23 +87,44 @@ impl Env {
     /// point (else after it), as insertText gives them, and each new note's
     /// reference, as one insertion. No pieces write nothing. A point that
     /// cannot be isolated is refused at field, the field that placed it.
-    pub(crate) fn insert_pieces(&self, t: &TextTarget, point: i64, pieces: &[HtmlPiece], field: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn insert_pieces(
+        &self,
+        t: &TextTarget,
+        point: i64,
+        pieces: &[HtmlPiece],
+        field: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         if pieces.is_empty() {
             return Ok(());
         }
         let para = docx_span::read(t.p);
         let like = typing_r_pr(&para, point, false);
         let off = para.point(docx_model::View::Current, point)?;
-        ruby_guard(t.p, &t.id, docx_span::Span { para: t.p, start: off, end: off }, field)?;
+        ruby_guard(
+            t.p,
+            &t.id,
+            docx_span::Span {
+                para: t.p,
+                start: off,
+                end: off,
+            },
+            field,
+        )?;
         let write = self.note_writer(&t.part, t.p, &t.id);
         let mut runs = Vec::with_capacity(pieces.len());
         for p in pieces {
             if !p.is_note {
-                runs.push(RunPiece { text: p.text.clone(), note: None });
+                runs.push(RunPiece {
+                    text: p.text.clone(),
+                    note: None,
+                });
                 continue;
             }
             let note = write(p.kind, &p.note).map_err(|err| build_rejection(&err, "html"))?;
-            runs.push(RunPiece { text: String::new(), note: Some(note) });
+            runs.push(RunPiece {
+                text: String::new(),
+                note: Some(note),
+            });
         }
         self.insert_runs(t, off, None, &runs, like, true, field)
     }

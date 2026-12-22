@@ -96,14 +96,20 @@ impl HighlightColor {
 pub fn parse_highlight_color(value: &str) -> gostd::Result<HighlightColor> {
     match (0u8..).zip(HIGHLIGHT_NAMES).find(|(_, n)| *n == value) {
         Some((i, _)) => Ok(HighlightColor(i)),
-        None => Err(gostd::errorf!("unknown highlight palette value {}", rust_debug_string(value))),
+        None => Err(gostd::errorf!(
+            "unknown highlight palette value {}",
+            rust_debug_string(value)
+        )),
     }
 }
 
 /// HighlightFromCSS returns the palette entry whose CSS color is value,
 /// compared ASCII case-insensitively, as reads write it.
 pub fn highlight_from_css(value: &str) -> gostd::Result<HighlightColor> {
-    match (0u8..).zip(HIGHLIGHT_CSS).find(|(_, c)| ascii::equal_fold(c, value)) {
+    match (0u8..)
+        .zip(HIGHLIGHT_CSS)
+        .find(|(_, c)| ascii::equal_fold(c, value))
+    {
         Some((i, _)) => Ok(HighlightColor(i)),
         None => Err(gostd::errorf!(
             "background-color {} is not a Word highlight color; use one of the highlight palette's colors",

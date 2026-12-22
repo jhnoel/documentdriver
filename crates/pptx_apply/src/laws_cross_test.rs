@@ -23,17 +23,28 @@ impl Read {
     fn of(path: &str) -> Read {
         let mut slides = read_raw_only(path, "slide1").unwrap();
         assert_eq!(slides.len(), 1);
-        Read { slide: slides.remove(0), parts: parts(path).unwrap() }
+        Read {
+            slide: slides.remove(0),
+            parts: parts(path).unwrap(),
+        }
     }
 
     /// at is the object at an address.
     fn at(&self, at: &str) -> &RawObj {
-        self.slide.objects.iter().find(|o| addr(o) == at).unwrap_or_else(|| panic!("no {at}"))
+        self.slide
+            .objects
+            .iter()
+            .find(|o| addr(o) == at)
+            .unwrap_or_else(|| panic!("no {at}"))
     }
 
     /// having are the objects whose field key is v, in document order.
     fn having(&self, key: &str, v: &str) -> Vec<&RawObj> {
-        self.slide.objects.iter().filter(|o| text(o, key) == v).collect()
+        self.slide
+            .objects
+            .iter()
+            .filter(|o| text(o, key) == v)
+            .collect()
     }
 
     /// parent is the address of the group the object is in, "" for none.
@@ -53,7 +64,9 @@ impl Read {
 
     /// links counts the slide's hyperlink relationships.
     fn links(&self) -> usize {
-        self.part(RELS).matches(r#"relationships/hyperlink""#).count()
+        self.part(RELS)
+            .matches(r#"relationships/hyperlink""#)
+            .count()
     }
 }
 
@@ -68,7 +81,13 @@ fn step(dir: &TempDir, src: &str, name: &str, ops: &[String]) -> (String, Read) 
 
 /// drawn fails unless o has a path of its own.
 fn drawn(o: &RawObj) {
-    assert!(text(o, "geom") == "custom" && !text(o, "path").is_empty(), "{}: geom {:?} path {:?}", addr(o), text(o, "geom"), text(o, "path"));
+    assert!(
+        text(o, "geom") == "custom" && !text(o, "path").is_empty(),
+        "{}: geom {:?} path {:?}",
+        addr(o),
+        text(o, "geom"),
+        text(o, "path")
+    );
 }
 
 /// normal is html as the views show it.
@@ -78,12 +97,19 @@ fn normal(html: &str) -> String {
 
 /// add is an object.add of kind into at, named name.
 fn add(kind: &str, at: &str, name: &str, fields: &[(&str, Value)]) -> String {
-    op("object.add", at, &[&[("kind", kind.into()), ("name", name.into())], fields].concat())
+    op(
+        "object.add",
+        at,
+        &[&[("kind", kind.into()), ("name", name.into())], fields].concat(),
+    )
 }
 
 /// group is a group.create of the objects at the addresses.
 fn group(at: &[&str], name: &str, alias: &str) -> String {
-    format!(r#"{{"op":"group.create","at":["{}"],"name":"{name}","as":"{alias}"}}"#, at.join(r#"",""#))
+    format!(
+        r#"{{"op":"group.create","at":["{}"],"name":"{name}","as":"{alias}"}}"#,
+        at.join(r#"",""#)
+    )
 }
 
 /// Text on a freeform, text.set on a shape inside a group the same plan
@@ -105,15 +131,32 @@ fn cross_feature() {
         ("html", free.as_str().into()),
         ("text", raw(r#"{"anchor":"b","wrap":"none"}"#)),
     ];
-    let inside = [("geom", "rect".into()), ("box", raw("[80,150,50,20]")), ("html", "<p>in group</p>".into()), ("descr", "inner".into())];
+    let inside = [
+        ("geom", "rect".into()),
+        ("box", raw("[80,150,50,20]")),
+        ("html", "<p>in group</p>".into()),
+        ("descr", "inner".into()),
+    ];
     let ops = [
         op("text.set", "slide1/s2", &[("html", linked.as_str().into())]),
         add("shape", "slide1", "FF", &freeform),
-        op("object.set", "slide1/s5", &[("path", "M0 0 L36 0 L18 36 Z".into())]),
+        op(
+            "object.set",
+            "slide1/s5",
+            &[("path", "M0 0 L36 0 L18 36 Z".into())],
+        ),
         group(&["slide1/s2", "slide1/s5"], "G", "g"),
-        op("text.set", "slide1/s2", &[("html", linked2.as_str().into())]),
+        op(
+            "text.set",
+            "slide1/s2",
+            &[("html", linked2.as_str().into())],
+        ),
         add("shape", "$g", "In", &inside),
-        op("object.duplicate", "$g", &[("as", "g2".into()), ("dy", 200.into())]),
+        op(
+            "object.duplicate",
+            "$g",
+            &[("as", "g2".into()), ("dy", 200.into())],
+        ),
     ];
     let (out, after) = step(&dir, &src, "cross.pptx", &ops);
 
@@ -122,7 +165,11 @@ fn cross_feature() {
     for at in ["slide1/s3", "slide1/s4"] {
         assert_eq!(before.xml(at), after.xml(at), "untargeted {at}");
     }
-    for (name, b) in before.parts.iter().filter(|(name, _)| ![SLIDE, RELS].contains(&name.as_str())) {
+    for (name, b) in before
+        .parts
+        .iter()
+        .filter(|(name, _)| ![SLIDE, RELS].contains(&name.as_str()))
+    {
         assert!(after.parts.get(name) == Some(b), "part {name} changed");
     }
     // Two links, two relationships: the second text.set shares the first's.
@@ -133,15 +180,29 @@ fn cross_feature() {
     drawn(ff);
     assert_eq!(text(ff, "html"), normal(&free));
     let xml = String::from_utf8(after.xml(&addr(ff))).unwrap();
-    let body = xml.split_once("<a:custGeom>").and_then(|(_, rest)| rest.split_once("<a:bodyPr")).and_then(|(_, rest)| rest.split_once('>')).unwrap().0;
-    assert!(body.contains(r#" anchor="b""#) && body.contains(r#" wrap="none""#), "{body}");
+    let body = xml
+        .split_once("<a:custGeom>")
+        .and_then(|(_, rest)| rest.split_once("<a:bodyPr"))
+        .and_then(|(_, rest)| rest.split_once('>'))
+        .unwrap()
+        .0;
+    assert!(
+        body.contains(r#" anchor="b""#) && body.contains(r#" wrap="none""#),
+        "{body}"
+    );
 
     // The group, its children and the text set inside it.
     let (g, inner) = (after.parent("slide1/s2"), after.having("name", "In")[0]);
     assert_eq!(text(after.at(&g), "kind"), "group");
-    assert_eq!((after.parent("slide1/s5"), text(inner, "parent")), (g.clone(), g.clone()));
+    assert_eq!(
+        (after.parent("slide1/s5"), text(inner, "parent")),
+        (g.clone(), g.clone())
+    );
     assert_eq!(text(after.at("slide1/s2"), "html"), normal(&linked2));
-    assert_eq!((text(inner, "html").as_str(), text(inner, "descr").as_str()), ("<p>in group</p>", "inner"));
+    assert_eq!(
+        (text(inner, "html").as_str(), text(inner, "descr").as_str()),
+        ("<p>in group</p>", "inner")
+    );
     // A path on a picture keeps its image.
     let logo = after.at("slide1/s5");
     drawn(logo);
@@ -150,13 +211,29 @@ fn cross_feature() {
     // The duplicate: the same children, the picture sharing its media and
     // the text keeping its link.
     let groups = after.having("kind", "group");
-    let copy = addr(groups.iter().find(|o| addr(o) != g).expect("a duplicated group"));
+    let copy = addr(
+        groups
+            .iter()
+            .find(|o| addr(o) != g)
+            .expect("a duplicated group"),
+    );
     let kids = after.having("parent", &copy);
     assert_eq!(kids.len(), 3);
-    let kid = |kind: &str, name: &str| *kids.iter().find(|o| text(o, "kind") == kind && text(o, "name") == name).unwrap_or_else(|| panic!("no copy of {name}"));
+    let kid = |kind: &str, name: &str| {
+        *kids
+            .iter()
+            .find(|o| text(o, "kind") == kind && text(o, "name") == name)
+            .unwrap_or_else(|| panic!("no copy of {name}"))
+    };
     let logo_copy = kid("picture", "Logo");
-    assert_eq!(["image", "path"].map(|k| text(logo_copy, k)), ["image", "path"].map(|k| text(logo, k)));
-    assert_eq!(text(kid("shape", "API"), "html"), text(after.at("slide1/s2"), "html"));
+    assert_eq!(
+        ["image", "path"].map(|k| text(logo_copy, k)),
+        ["image", "path"].map(|k| text(logo, k))
+    );
+    assert_eq!(
+        text(kid("shape", "API"), "html"),
+        text(after.at("slide1/s2"), "html")
+    );
 
     // Links survive ungroup, and group and ungroup of the freeform with
     // another shape; a path set on the linked shape keeps its text.
@@ -164,11 +241,18 @@ fn cross_feature() {
         op("group.ungroup", &g, &[]),
         group(&[&addr(ff), "slide1/s3"], "H", "h"),
         op("group.ungroup", "$h", &[]),
-        op("object.set", "slide1/s2", &[("path", "M0 0 L180 0 L180 90 L0 90 Z".into())]),
+        op(
+            "object.set",
+            "slide1/s2",
+            &[("path", "M0 0 L180 0 L180 90 L0 90 Z".into())],
+        ),
     ];
     let (_, ungrouped) = step(&dir, &out, "ungrouped.pptx", &ops);
     assert_eq!(ungrouped.parent("slide1/s2"), "");
-    assert_eq!(text(ungrouped.at("slide1/s2"), "html"), text(after.at("slide1/s2"), "html"));
+    assert_eq!(
+        text(ungrouped.at("slide1/s2"), "html"),
+        text(after.at("slide1/s2"), "html")
+    );
     assert_eq!(text(ungrouped.at("slide1/s2"), "geom"), "custom");
     assert_eq!(text(ungrouped.at(&addr(ff)), "html"), text(ff, "html"));
     assert_eq!(ungrouped.part(RELS), after.part(RELS));
@@ -177,34 +261,68 @@ fn cross_feature() {
     // group duplicated: the copies share the media.
     let png = dir.file("logo.png");
     std::fs::write(&png, &after.parts[LOGO]).unwrap();
-    let picture = [("as", "p".into()), ("box", raw("[150,40,40,40]")), ("image", png.into()), ("crop", raw("[10,0,10,0]")), ("descr", "logo".into())];
+    let picture = [
+        ("as", "p".into()),
+        ("box", raw("[150,40,40,40]")),
+        ("image", png.into()),
+        ("crop", raw("[10,0,10,0]")),
+        ("descr", "logo".into()),
+    ];
     let ops = [
         add("picture", &g, "Pic2", &picture),
-        op("object.set", "$p", &[("path", "M0 0 L40 0 L20 40 Z".into())]),
-        op("object.duplicate", &g, &[("as", "g3".into()), ("dy", 100.into())]),
+        op(
+            "object.set",
+            "$p",
+            &[("path", "M0 0 L40 0 L20 40 Z".into())],
+        ),
+        op(
+            "object.duplicate",
+            &g,
+            &[("as", "g3".into()), ("dy", 100.into())],
+        ),
     ];
     let (_, pictured) = step(&dir, &out, "pictured.pptx", &ops);
     let pics = pictured.having("name", "Pic2");
     assert_eq!(pics.len(), 2);
     for &p in &pics {
         drawn(p);
-        assert_eq!((text(p, "descr").as_str(), text(p, "image")), ("logo", text(logo, "image")));
+        assert_eq!(
+            (text(p, "descr").as_str(), text(p, "image")),
+            ("logo", text(logo, "image"))
+        );
         assert_eq!(p["crop"].as_str(), "[10,0,10,0]");
     }
     let [own, copied] = [0, 1].map(|i: usize| text(pics[i], "parent"));
-    assert!(own == g && copied != g && !copied.is_empty(), "picture parents {own:?}, {copied:?}");
+    assert!(
+        own == g && copied != g && !copied.is_empty(),
+        "picture parents {own:?}, {copied:?}"
+    );
 
     // Deleting both groups releases the media and keeps the freeform's link.
     let ops = [&g, &copy].map(|at| op("object.delete", at, &[]));
     let (_, deleted) = step(&dir, &out, "deleted.pptx", &ops);
-    assert!(!deleted.parts.contains_key(LOGO), "media kept after its last pictures were deleted");
-    assert!(!deleted.part(RELS).contains("media/image1.png") && deleted.links() >= 1, "{}", deleted.part(RELS));
+    assert!(
+        !deleted.parts.contains_key(LOGO),
+        "media kept after its last pictures were deleted"
+    );
+    assert!(
+        !deleted.part(RELS).contains("media/image1.png") && deleted.links() >= 1,
+        "{}",
+        deleted.part(RELS)
+    );
     assert_eq!(text(deleted.at(&addr(ff)), "html"), text(ff, "html"));
 
     // Atomicity.
     let deck = laws::private(&out);
     let state = snapshot(&deck.path);
-    let ops = [op("group.ungroup", &g, &[]), op("text.set", "slide1/s2", &[("html", linked.into())]), op("object.delete", "slide1/s999", &[])];
-    assert!(apply_plan(&deck.path, &deck.path, &ops).is_err(), "failing plan succeeded");
+    let ops = [
+        op("group.ungroup", &g, &[]),
+        op("text.set", "slide1/s2", &[("html", linked.into())]),
+        op("object.delete", "slide1/s999", &[]),
+    ];
+    assert!(
+        apply_plan(&deck.path, &deck.path, &ops).is_err(),
+        "failing plan succeeded"
+    );
     state.same(&deck.path).unwrap();
 }

@@ -26,12 +26,20 @@ pub struct Hazard {
 /// that address, since a created unit can take the address of one the
 /// plan deleted; otherwise one whose kind and id are not in before. It
 /// never fixes a hazard; it only says which ones the plan introduced.
-pub fn mark_new(before: &[Hazard], after: &[Hazard], created: &BTreeMap<String, bool>) -> Vec<Hazard> {
-    let had: HashSet<(&str, &str)> = before.iter().map(|h| (h.kind.as_str(), h.id.as_str())).collect();
+pub fn mark_new(
+    before: &[Hazard],
+    after: &[Hazard],
+    created: &BTreeMap<String, bool>,
+) -> Vec<Hazard> {
+    let had: HashSet<(&str, &str)> = before
+        .iter()
+        .map(|h| (h.kind.as_str(), h.id.as_str()))
+        .collect();
     after
         .iter()
         .map(|h| {
-            let new = created.get(&h.id).copied().unwrap_or(false) || !had.contains(&(h.kind.as_str(), h.id.as_str()));
+            let new = created.get(&h.id).copied().unwrap_or(false)
+                || !had.contains(&(h.kind.as_str(), h.id.as_str()));
             Hazard { new, ..h.clone() }
         })
         .collect()
@@ -79,7 +87,10 @@ pub struct Field {
 impl Field {
     /// Returns the field of key and value.
     pub fn new(key: &str, value: impl ToJson + 'static) -> Field {
-        Field { key: key.to_string(), value: Rc::new(value) }
+        Field {
+            key: key.to_string(),
+            value: Rc::new(value),
+        }
     }
 }
 
@@ -136,7 +147,11 @@ impl PlanResult {
         b.extend_from_slice(b",\n \"deleted\": ");
         enc(&mut b, &self.deleted)?;
         b.extend_from_slice(b",\n \"hazards\": ");
-        let hazards = self.hazards.iter().map(|h| marshal_with(h, false)).collect::<Result<Vec<_>>>()?;
+        let hazards = self
+            .hazards
+            .iter()
+            .map(|h| marshal_with(h, false))
+            .collect::<Result<Vec<_>>>()?;
         list(&mut b, hazards);
         b.extend_from_slice(b",\n \"parts\": ");
         enc(&mut b, &self.parts)?;

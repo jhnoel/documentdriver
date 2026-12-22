@@ -14,6 +14,9 @@ mod tests {
     #[test]
     fn schema_is_json() {
         let v = gostd::json::parse(crate::DOCX_PLAN_SCHEMA.as_bytes()).unwrap();
-        assert_eq!(v.get("$schema").and_then(|s| s.as_str()), Some("http://json-schema.org/draft-07/schema#"));
+        assert_eq!(
+            v.get("$schema").and_then(|s| s.as_str()),
+            Some("http://json-schema.org/draft-07/schema#")
+        );
     }
 }

@@ -11,8 +11,14 @@ fn theme_val_formulas() {
     for (f, want) in [
         ("THEMEVAL()", Some(("", None))),
         (r#"THEMEVAL("FillColor")"#, Some(("FillColor", None))),
-        (r#"THEMEVAL("LineColor",RGB(0,0,0))"#, Some(("LineColor", Some("RGB(0,0,0)")))),
-        (r#"THEMEVAL("LineWeight",0.24PT)"#, Some(("LineWeight", Some("0.24PT")))),
+        (
+            r#"THEMEVAL("LineColor",RGB(0,0,0))"#,
+            Some(("LineColor", Some("RGB(0,0,0)"))),
+        ),
+        (
+            r#"THEMEVAL("LineWeight",0.24PT)"#,
+            Some(("LineWeight", Some("0.24PT"))),
+        ),
         ("THEMEVAL(,\"é)\")", Some(("", Some("\"é)\"")))),
         ("THEMEVAL(3)", None),
         (r#"THEMEVAL("A",1)+THEMEVAL("B",2)"#, None),
@@ -24,7 +30,11 @@ fn theme_val_formulas() {
         (r#"THEMEGUARD(THEMEVAL("BackgroundColor")+1)"#, None),
         ("Inh", None),
     ] {
-        let want = want.map(|(name, def)| ThemeVal { name: name.into(), def: def.unwrap_or_default().into(), has_default: def.is_some() });
+        let want = want.map(|(name, def)| ThemeVal {
+            name: name.into(),
+            def: def.unwrap_or_default().into(),
+            has_default: def.is_some(),
+        });
         assert_eq!(parse_theme_val(f), want, "{f}");
     }
 }
@@ -58,16 +68,30 @@ fn theme_defaults() {
 /// Theme index values are integers of 16 bits.
 #[test]
 fn index_values() {
-    for (v, want) in [("0", Some(0)), ("65535", Some(65535)), ("65536", None), ("-1", None), ("1.5", None), ("1e300", None), ("", None)] {
+    for (v, want) in [
+        ("0", Some(0)),
+        ("65535", Some(65535)),
+        ("65536", None),
+        ("-1", None),
+        ("1.5", None),
+        ("1e300", None),
+        ("", None),
+    ] {
         assert_eq!(index_value("ThemeIndex", v).ok(), want, "{v}");
     }
-    assert_eq!(index_value("ThemeIndex", "x\"").unwrap_err().to_string(), r#"ThemeIndex "x\"" not derived"#);
+    assert_eq!(
+        index_value("ThemeIndex", "x\"").unwrap_err().to_string(),
+        r#"ThemeIndex "x\"" not derived"#
+    );
 }
 
 /// The layer indexes of a LayerMember value.
 #[test]
 fn layer_members() {
-    assert_eq!(member_tokens(" 0;2 ;;x").collect::<Vec<_>>(), ["0", "2", "x"]);
+    assert_eq!(
+        member_tokens(" 0;2 ;;x").collect::<Vec<_>>(),
+        ["0", "2", "x"]
+    );
     assert_eq!((member_index("2"), member_index("x")), (Some(2), None));
 }
 
@@ -82,7 +106,11 @@ fn resolver(styles: &[(u32, Option<u32>, &str)]) -> Rc<Resolver> {
     let doc = vsdx_doc::Document::default();
     doc.part.replace("/visio/document.xml".into());
     for &(id, parent, xml) in styles {
-        let node = ooxml_tree::parse(format!("<StyleSheet ID='{id}'>{xml}</StyleSheet>").as_bytes()).unwrap().root().unwrap();
+        let node =
+            ooxml_tree::parse(format!("<StyleSheet ID='{id}'>{xml}</StyleSheet>").as_bytes())
+                .unwrap()
+                .root()
+                .unwrap();
         let (up, has) = (parent.unwrap_or_default(), parent.is_some());
         let ss = vsdx_doc::StyleSheet {
             id,
@@ -115,9 +143,20 @@ fn shape(xml: &str, style: u32) -> Shape {
 /// too long are one note each, and the cell is absent.
 #[test]
 fn style_chains() {
-    let r = resolver(&[(0, None, "<Cell N='LineWeight' V='9'/>"), (3, Some(0), "<Cell N='LineColor' V='24'/>"), (5, Some(6), ""), (6, Some(5), "")]);
-    let s = shape("<Cell N='LinePattern' V='2'/><Cell N='PinX' V='1' F='Inh'/>", 3);
-    let got = |s: &Shape, name: &'static str| r.cell(Some(s), &shape_cell(name)).map(|(c, o)| (c.v.into_owned(), o));
+    let r = resolver(&[
+        (0, None, "<Cell N='LineWeight' V='9'/>"),
+        (3, Some(0), "<Cell N='LineColor' V='24'/>"),
+        (5, Some(6), ""),
+        (6, Some(5), ""),
+    ]);
+    let s = shape(
+        "<Cell N='LinePattern' V='2'/><Cell N='PinX' V='1' F='Inh'/>",
+        3,
+    );
+    let got = |s: &Shape, name: &'static str| {
+        r.cell(Some(s), &shape_cell(name))
+            .map(|(c, o)| (c.v.into_owned(), o))
+    };
     let pair = |v: &str, o: &'static str| Some((v.to_string(), o));
     assert_eq!(got(&s, "LinePattern"), pair("2", LOCAL));
     assert_eq!(got(&s, "PinX"), pair("1", INHERITED));
@@ -125,23 +164,62 @@ fn style_chains() {
     assert_eq!(got(&s, "LineWeight"), pair("9", STYLE));
     assert_eq!(got(&s, "Width"), None);
     let cycle = shape("", 5);
-    assert_eq!((got(&cycle, "LineWeight"), got(&cycle, "LineColor")), (None, None));
+    assert_eq!(
+        (got(&cycle, "LineWeight"), got(&cycle, "LineColor")),
+        (None, None)
+    );
     let notes = r.notes();
-    assert_eq!((notes.len(), notes[0].reason.as_str()), (1, "style cycle 5 -> 6 -> 5"));
+    assert_eq!(
+        (notes.len(), notes[0].reason.as_str()),
+        (1, "style cycle 5 -> 6 -> 5")
+    );
 
-    let deep: Vec<_> = (0..40).map(|i| (i, (i < 39).then_some(i + 1), if i == 39 { "<Cell N='LineWeight' V='9'/>" } else { "" })).collect();
+    let deep: Vec<_> = (0..40)
+        .map(|i| {
+            (
+                i,
+                (i < 39).then_some(i + 1),
+                if i == 39 {
+                    "<Cell N='LineWeight' V='9'/>"
+                } else {
+                    ""
+                },
+            )
+        })
+        .collect();
     let r = resolver(&deep);
-    assert!(r.cell(Some(&shape("", 0)), &shape_cell("LineWeight")).is_none());
-    assert!(r.notes().len() == 1 && r.notes()[0].reason.starts_with("style chain too deep 0 -> 1 "));
+    assert!(
+        r.cell(Some(&shape("", 0)), &shape_cell("LineWeight"))
+            .is_none()
+    );
+    assert!(
+        r.notes().len() == 1
+            && r.notes()[0]
+                .reason
+                .starts_with("style chain too deep 0 -> 1 ")
+    );
 }
 
 /// A shape's rows merge with its text style's, and a deleted row goes.
 #[test]
 fn merged_rows() {
-    let r = resolver(&[(0, None, "<Section N='Character'><Row IX='0'><Cell N='Size' V='1'/></Row><Row IX='1'><Cell N='Size' V='2'/></Row></Section>")]);
-    let s = shape("<Section N='Character'><Row IX='1' Del='1'/><Row IX='2'><Cell N='Size' V='3'/></Row></Section>", 0);
-    let row = |ix, origin| Row { key: indexed_row_cell("Character", -1, ix, ""), origin };
-    assert_eq!(r.rows(Some(&s), "Character"), [row(0, STYLE), row(2, LOCAL)]);
+    let r = resolver(&[(
+        0,
+        None,
+        "<Section N='Character'><Row IX='0'><Cell N='Size' V='1'/></Row><Row IX='1'><Cell N='Size' V='2'/></Row></Section>",
+    )]);
+    let s = shape(
+        "<Section N='Character'><Row IX='1' Del='1'/><Row IX='2'><Cell N='Size' V='3'/></Row></Section>",
+        0,
+    );
+    let row = |ix, origin| Row {
+        key: indexed_row_cell("Character", -1, ix, ""),
+        origin,
+    };
+    assert_eq!(
+        r.rows(Some(&s), "Character"),
+        [row(0, STYLE), row(2, LOCAL)]
+    );
     assert!(r.rows(None, "Character").is_empty() && r.rows(Some(&s), "").is_empty());
 }
 
@@ -149,16 +227,37 @@ fn merged_rows() {
 #[test]
 fn long_merges() {
     let rows = |from: i64, to: i64| -> Rc<vsdx_sheet::Sheet> {
-        let body: String = (from..to).map(|i| format!("<Row N='R{i}'{}><Cell N='Value' V='{i}'/></Row>", if i % 3 == 0 { " Del='1'" } else { "" })).collect();
-        sheet_of(&format!("<Shape><Section N='Property'>{body}</Section></Shape>"))
+        let body: String = (from..to)
+            .map(|i| {
+                format!(
+                    "<Row N='R{i}'{}><Cell N='Value' V='{i}'/></Row>",
+                    if i % 3 == 0 { " Del='1'" } else { "" }
+                )
+            })
+            .collect();
+        sheet_of(&format!(
+            "<Shape><Section N='Property'>{body}</Section></Shape>"
+        ))
     };
     let (own, below) = (rows(100, 300), rows(0, 200));
-    let mut m = RowMerger { own_rows: own.rows("Property"), master_rows: below.rows("Property"), ..Default::default() };
-    m.add(&below.rows("Property"), MASTER, &below, std::slice::from_ref(&own));
+    let mut m = RowMerger {
+        own_rows: own.rows("Property"),
+        master_rows: below.rows("Property"),
+        ..Default::default()
+    };
+    m.add(
+        &below.rows("Property"),
+        MASTER,
+        &below,
+        std::slice::from_ref(&own),
+    );
     m.add(&own.rows("Property"), LOCAL, &own, &[]);
     let want: Vec<Row> = (0..300)
         .filter(|i| i % 3 != 0)
-        .map(|i| Row { key: named_row_cell("Property", format!("R{i}"), ""), origin: if i < 100 { MASTER } else { LOCAL } })
+        .map(|i| Row {
+            key: named_row_cell("Property", format!("R{i}"), ""),
+            origin: if i < 100 { MASTER } else { LOCAL },
+        })
         .collect();
     assert_eq!(m.rows, want);
     assert!(m.maps.is_some());

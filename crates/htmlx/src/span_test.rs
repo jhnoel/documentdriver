@@ -13,7 +13,11 @@ fn spans() {
     /// Records the spans of the first element at each path of tags.
     fn walk(got: &mut HashMap<String, Span>, n: &Node, path: &str) {
         for k in n.kids.iter().filter(|k| !k.tag.is_empty()) {
-            let p = if path.is_empty() { k.tag.to_string() } else { format!("{path}/{}", k.tag) };
+            let p = if path.is_empty() {
+                k.tag.to_string()
+            } else {
+                format!("{path}/{}", k.tag)
+            };
             got.entry(p.clone()).or_insert((k.start, k.off, k.end));
             walk(got, k, &p);
         }
@@ -22,12 +26,21 @@ fn spans() {
         (
             r#"<ol><li><p id="a">x<b>y</b></p></li></ol>"#,
             Options::default(),
-            &[("ol", (0, 4, 41)), ("ol/li", (4, 8, 36)), ("ol/li/p", (8, 18, 31)), ("ol/li/p/b", (19, 22, 27))],
+            &[
+                ("ol", (0, 4, 41)),
+                ("ol/li", (4, 8, 36)),
+                ("ol/li/p", (8, 18, 31)),
+                ("ol/li/p/b", (19, 22, 27)),
+            ],
         ),
         (
             r#"<p>a<br>b<img src="x"></p>"#,
             Options::default(),
-            &[("p", (0, 3, 26)), ("p/br", (4, 8, 8)), ("p/img", (9, 22, 22))],
+            &[
+                ("p", (0, 3, 26)),
+                ("p/br", (4, 8, 8)),
+                ("p/img", (9, 22, 22)),
+            ],
         ),
         (
             r#"<p><span data-c="0" hidden></span>z</p>"#,
@@ -45,8 +58,16 @@ fn spans() {
             ],
         ),
         ("<p>a<p>b", Options::default(), &[("p", (0, 3, -1))]),
-        ("<p>a\r\nb</p>\r\n<p>c</p>", Options::default(), &[("p", (0, 3, 10))]),
-        ("<marker/>", self_closing(&["marker"]), &[("marker", (0, 9, 9))]),
+        (
+            "<p>a\r\nb</p>\r\n<p>c</p>",
+            Options::default(),
+            &[("p", (0, 3, 10))],
+        ),
+        (
+            "<marker/>",
+            self_closing(&["marker"]),
+            &[("marker", (0, 9, 9))],
+        ),
     ];
     for (input, opts, want) in cases {
         let root = parse_html(input, opts).unwrap();
@@ -68,7 +89,11 @@ pub(crate) fn check_spans(norm: &str, n: &Node) {
     for k in n.kids.iter().filter(|k| !k.tag.is_empty()) {
         if k.start != -1 {
             let ok = k.start >= 0 && k.start < k.off && k.off <= len && b[k.start as usize] == b'<';
-            assert!(ok, "<{}> start {} off {} in {norm:?}", k.tag, k.start, k.off);
+            assert!(
+                ok,
+                "<{}> start {} off {} in {norm:?}",
+                k.tag, k.start, k.off
+            );
         }
         if k.end != -1 {
             let ok = k.end >= k.off && k.end <= len && k.end >= 1 && b[k.end as usize - 1] == b'>';

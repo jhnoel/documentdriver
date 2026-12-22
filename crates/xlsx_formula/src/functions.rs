@@ -39,7 +39,12 @@ pub fn lookup_function(name: &str) -> Option<Function> {
         return Some(*f);
     }
     let (name, prefix) = FUTURE_FUNCTIONS.iter().find(|f| f.0 == base)?;
-    Some(Function { name, prefix, seen: "microsoft-future-functions", ..Default::default() })
+    Some(Function {
+        name,
+        prefix,
+        seen: "microsoft-future-functions",
+        ..Default::default()
+    })
 }
 
 /// IsDynamicArray reports whether the function spills on its own: the
@@ -69,11 +74,36 @@ pub fn is_dynamic_array(name: &str) -> bool {
 /// Microsoft's function reference by the coordinator, not from a fetched
 /// list; the corpus table (Function.Spill) adds any it shows spilling.
 pub(crate) static SPILL_FUNCTIONS: &[&str] = &[
-    "FILTER", "RANDARRAY", "SEQUENCE", "SORT", "SORTBY", "UNIQUE",
-    "TEXTSPLIT", "VSTACK", "HSTACK", "TOROW", "TOCOL",
-    "WRAPROWS", "WRAPCOLS", "TAKE", "DROP", "EXPAND",
-    "CHOOSEROWS", "CHOOSECOLS", "MAKEARRAY", "MAP", "SCAN",
-    "BYROW", "BYCOL",
-    "TRANSPOSE", "MMULT", "MINVERSE", "MUNIT", "FREQUENCY",
-    "LINEST", "LOGEST", "TREND", "GROWTH",
+    "FILTER",
+    "RANDARRAY",
+    "SEQUENCE",
+    "SORT",
+    "SORTBY",
+    "UNIQUE",
+    "TEXTSPLIT",
+    "VSTACK",
+    "HSTACK",
+    "TOROW",
+    "TOCOL",
+    "WRAPROWS",
+    "WRAPCOLS",
+    "TAKE",
+    "DROP",
+    "EXPAND",
+    "CHOOSEROWS",
+    "CHOOSECOLS",
+    "MAKEARRAY",
+    "MAP",
+    "SCAN",
+    "BYROW",
+    "BYCOL",
+    "TRANSPOSE",
+    "MMULT",
+    "MINVERSE",
+    "MUNIT",
+    "FREQUENCY",
+    "LINEST",
+    "LOGEST",
+    "TREND",
+    "GROWTH",
 ];

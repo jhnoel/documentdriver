@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// NameDelete is name.delete.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct NameDelete {
     #[tag(json = "at", doc = "The name: name:Tax_Rate or name:Budget!Local.")]
     pub at: NameAddress,
@@ -28,7 +27,9 @@ impl NameDelete {
     /// (and an emptied definedNames, R7) and marks values. Deleted: the
     /// name.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        env.ws.delete_defined_name(&self.at.name, &self.at.sheet).map_err(|e| from_edit(e, "at"))?;
+        env.ws
+            .delete_defined_name(&self.at.name, &self.at.sheet)
+            .map_err(|e| from_edit(e, "at"))?;
         env.ws.mark_values();
         env.deleted.borrow_mut().push(self.at.raw.clone());
         Ok(())

@@ -7,13 +7,24 @@ use xlsx_sheet::{ShownColumn, ShownCustom};
 /// leaves it, and read (sheet.ReadAutoFilter); None when there is none. An
 /// element that cannot be read (two of them, a missing ref, markup that
 /// does not lex) is unreadable_target at at.
-pub(crate) fn sheet_auto_filter(s: &xlsx_edit::Sheet) -> std::result::Result<Option<(String, xlsx_sheet::AutoFilter)>, gostd::Error> {
-    let Some(xml) = s.element("autoFilter").map_err(|err| from_edit(err, "at"))? else {
+pub(crate) fn sheet_auto_filter(
+    s: &xlsx_edit::Sheet,
+) -> std::result::Result<Option<(String, xlsx_sheet::AutoFilter)>, gostd::Error> {
+    let Some(xml) = s
+        .element("autoFilter")
+        .map_err(|err| from_edit(err, "at"))?
+    else {
         return Ok(None);
     };
     let f = xlsx_sheet::read_auto_filter(&xml).map_err(|err| {
-        let msg = format!("{} cannot be edited safely", xlsx_model::sheet_id(&s.name()));
-        Rejection { detail: format!("its autoFilter cannot be read: {err}"), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }
+        let msg = format!(
+            "{} cannot be edited safely",
+            xlsx_model::sheet_id(&s.name())
+        );
+        Rejection {
+            detail: format!("its autoFilter cannot be read: {err}"),
+            ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+        }
     })?;
     Ok(Some((xml, f)))
 }
@@ -31,10 +42,19 @@ pub(crate) fn filter_at(sheet_name: &str, f: &xlsx_sheet::AutoFilter) -> String 
 /// "auto_filter Budget!A1:C10") for a filter with criteria that would be
 /// moved or removed (verb): the rows they hide stay hidden and cannot
 /// be told from rows hidden by hand.
-pub(crate) fn filter_criteria_refusal(sheet_name: &str, f: &xlsx_sheet::AutoFilter, verb: &str) -> Rejection {
+pub(crate) fn filter_criteria_refusal(
+    sheet_name: &str,
+    f: &xlsx_sheet::AutoFilter,
+    verb: &str,
+) -> Rejection {
     let at = filter_at(sheet_name, f);
-    let msg = format!("the sheet's filter at {at} has criteria, which hide rows; a filter with criteria is not {verb} (clear its criteria in Excel first)");
-    Rejection { detail: format!("auto_filter {at}"), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }
+    let msg = format!(
+        "the sheet's filter at {at} has criteria, which hide rows; a filter with criteria is not {verb} (clear its criteria in Excel first)"
+    );
+    Rejection {
+        detail: format!("auto_filter {at}"),
+        ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+    }
 }
 
 /// planFilterColumns converts a plan's columns to the form
@@ -47,7 +67,15 @@ pub(crate) fn plan_filter_columns(cols: &[FilterColumn]) -> Vec<xlsx_sheet::Show
             values: c.values.clone().unwrap_or_default(),
             blank: deref_bool(c.blank),
             and: deref_bool(c.and),
-            custom: c.custom.iter().flatten().map(|cf| ShownCustom { operator: cf.operator.clone(), value: cf.value.clone() }).collect(),
+            custom: c
+                .custom
+                .iter()
+                .flatten()
+                .map(|cf| ShownCustom {
+                    operator: cf.operator.clone(),
+                    value: cf.value.clone(),
+                })
+                .collect(),
         })
         .collect()
 }
@@ -64,7 +92,12 @@ pub fn same_filter_columns(a: &[xlsx_sheet::ShownColumn], b: &[xlsx_sheet::Shown
 /// sheet-qualified, an area even for one cell (Budget!$A$1:$C$10).
 pub fn filter_database_text(sheet_name: &str, box_: xlsx_sheet::SheetBox) -> String {
     let abs = |r: i64, c: i64| format!("${}${r}", column_name(c));
-    format!("{}{}:{}", xlsx_formula::sheet_prefix(sheet_name, ""), abs(box_.r1, box_.c1), abs(box_.r2, box_.c2))
+    format!(
+        "{}{}:{}",
+        xlsx_formula::sheet_prefix(sheet_name, ""),
+        abs(box_.r1, box_.c1),
+        abs(box_.r2, box_.c2)
+    )
 }
 
 /// MovedAutoFilter returns the autoFilter element for a filter at box:
@@ -73,7 +106,13 @@ pub fn filter_database_text(sheet_name: &str, box_: xlsx_sheet::SheetBox) -> Str
 /// ref replaced and its other attributes kept (an xr:uid), and no
 /// children: button settings and the sort state are of the old range.
 /// cur is the current filter read from xml.
-pub fn moved_auto_filter(xml: &str, present: bool, cur: &xlsx_sheet::AutoFilter, prefix: &str, box_: xlsx_sheet::SheetBox) -> std::result::Result<String, gostd::Error> {
+pub fn moved_auto_filter(
+    xml: &str,
+    present: bool,
+    cur: &xlsx_sheet::AutoFilter,
+    prefix: &str,
+    box_: xlsx_sheet::SheetBox,
+) -> std::result::Result<String, gostd::Error> {
     let value = xlsx_sheet::sqref_text(&[box_]);
     if !present {
         let mut w = ooxml_splice::Writer::default();
@@ -83,11 +122,27 @@ pub fn moved_auto_filter(xml: &str, present: bool, cur: &xlsx_sheet::AutoFilter,
         return w.string();
     }
     let root = cur.root;
-    let tag = ooxml_xmlscan::edit_tag(xml, root, &[AttrEdit { name: "ref".into(), value, remove: false }])?;
-    let mut edits = vec![Edit { start: root.start, end: root.end, text: tag }];
+    let tag = ooxml_xmlscan::edit_tag(
+        xml,
+        root,
+        &[AttrEdit {
+            name: "ref".into(),
+            value,
+            remove: false,
+        }],
+    )?;
+    let mut edits = vec![Edit {
+        start: root.start,
+        end: root.end,
+        text: tag,
+    }];
     if root.kind == Kind::StartTag {
         let (content_end, _) = ooxml_xmlscan::element_end(xml, root)?;
-        edits.push(Edit { start: root.end, end: content_end, text: String::new() });
+        edits.push(Edit {
+            start: root.end,
+            end: content_end,
+            text: String::new(),
+        });
     }
     ooxml_xmlscan::apply(xml, &mut edits)
 }

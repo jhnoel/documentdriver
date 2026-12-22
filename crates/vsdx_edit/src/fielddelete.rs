@@ -8,12 +8,21 @@ impl Workspace {
     /// touches only the shape's own Field section and leaves every other
     /// row. A missing shape is an ErrNotFound error; a shape without a
     /// Field section has nothing to delete. Chunk CC11.
-    pub fn delete_field_rows(&self, shape: &str, ixs: &[i64]) -> std::result::Result<(), gostd::Error> {
+    pub fn delete_field_rows(
+        &self,
+        shape: &str,
+        ixs: &[i64],
+    ) -> std::result::Result<(), gostd::Error> {
         if ixs.is_empty() {
             return Ok(());
         }
-        let PageShape { part, node: shape_node, .. } = self.page_shape(shape)?;
-        let Some(section) = find_child(shape_node, vsdx_vsd::ELEM_SECTION, vsdx_vsd::SECTION_FIELD) else {
+        let PageShape {
+            part,
+            node: shape_node,
+            ..
+        } = self.page_shape(shape)?;
+        let Some(section) = find_child(shape_node, vsdx_vsd::ELEM_SECTION, vsdx_vsd::SECTION_FIELD)
+        else {
             return Ok(());
         };
         let want: std::collections::HashSet<i64> = ixs.iter().copied().collect();
@@ -26,7 +35,10 @@ impl Workspace {
             gostd::strconv::atoi(&v).is_ok_and(|n| want.contains(&n))
         })
         .map_err(wrap_edit)?;
-        if !section.elements_seq().any(|c| is_elem(c, vsdx_vsd::ELEM_ROW)) {
+        if !section
+            .elements_seq()
+            .any(|c| is_elem(c, vsdx_vsd::ELEM_ROW))
+        {
             let h = self.core.target(&part, shape, &[shape_node]);
             h.remove_node(section).map_err(wrap_edit)?;
         }

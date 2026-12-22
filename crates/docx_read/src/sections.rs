@@ -5,7 +5,9 @@ use std::collections::HashMap;
 
 /// boundaryParagraph is the paragraph whose w:pPr holds sect, or nil.
 pub(crate) fn boundary_paragraph(sect: Node) -> Option<Node> {
-    sect.parent()?.parent().filter(|&p| docx_model::is_w(p, "p"))
+    sect.parent()?
+        .parent()
+        .filter(|&p| docx_model::is_w(p, "p"))
 }
 
 /// sectionInventory lists the body's sections (commands/sections.rs
@@ -19,7 +21,11 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
     let ids = st.para_ids();
     let chrome = docx_view::chrome_map(&st.pkg, x);
     let paragraphs = x.paragraphs();
-    let position: HashMap<Node, usize> = paragraphs.iter().enumerate().map(|(i, p)| (p.node, i)).collect();
+    let position: HashMap<Node, usize> = paragraphs
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (p.node, i))
+        .collect();
     // The stories of a section, all inherited ones when implicit.
     let stories = |s: Option<&docx_view::ChromeSection>, implicit: bool| -> Vec<Object> {
         let slot = |s: &docx_view::ChromeSlot| {
@@ -34,14 +40,26 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
     let mut start = 0;
     for (i, direct) in docx_view::sect_pr_nodes(x).into_iter().enumerate() {
         let anchor = boundary_paragraph(direct);
-        let id = anchor.and_then(|a| ids.ids.get(&a)).map(|id| id.id.as_str());
+        let id = anchor
+            .and_then(|a| ids.ids.get(&a))
+            .map(|id| id.id.as_str());
         let handle = format!("section:{}", id.unwrap_or("final"));
-        let end = anchor.and_then(|a| position.get(&a)).map_or(paragraphs.len(), |pos| pos + 1);
-        let snapshot =
-            || docx_model::child_w(direct, "sectPrChange").and_then(|ch| docx_model::child_w(ch, "sectPr"));
-        let sect = if original { snapshot().unwrap_or(direct) } else { direct };
+        let end = anchor
+            .and_then(|a| position.get(&a))
+            .map_or(paragraphs.len(), |pos| pos + 1);
+        let snapshot = || {
+            docx_model::child_w(direct, "sectPrChange")
+                .and_then(|ch| docx_model::child_w(ch, "sectPr"))
+        };
+        let sect = if original {
+            snapshot().unwrap_or(direct)
+        } else {
+            direct
+        };
         let attrs = |name: &str| -> Value {
-            let Some(n) = docx_model::child_w(sect, name) else { return Value::Null };
+            let Some(n) = docx_model::child_w(sect, name) else {
+                return Value::Null;
+            };
             let mut o = docx_view::attr_map(n);
             point_lengths(&mut o, section_lengths(name));
             if name == "cols" {
@@ -55,8 +73,9 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
             o.into()
         };
         let break_type = docx_model::child_w(sect, "type").and_then(|t| docx_model::attr(t, "val"));
-        let first_page = docx_model::child_w(sect, "titlePg")
-            .is_some_and(|tp| docx_model::attr(tp, "val").is_none_or(|v| v != "0" && v != "false" && v != "off"));
+        let first_page = docx_model::child_w(sect, "titlePg").is_some_and(|tp| {
+            docx_model::attr(tp, "val").is_none_or(|v| v != "0" && v != "false" && v != "off")
+        });
         values.push(Value::Object(object! {
             "id" => handle, "index" => i as i64 + 1, "boundary_after" => opt_value(id), "paragraph_start" => start as i64,
             "paragraph_end" => end as i64, "final" => anchor.is_none(), "page_size" => attrs("pgSz"),
@@ -65,7 +84,10 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
         }));
         start = end;
     }
-    if x.body().and_then(|b| docx_model::child_w(b, "sectPr")).is_none() {
+    if x.body()
+        .and_then(|b| docx_model::child_w(b, "sectPr"))
+        .is_none()
+    {
         values.push(Value::Object(object! {
             "id" => "section:final", "index" => values.len() as i64 + 1, "boundary_after" => Value::Null,
             "paragraph_start" => start as i64, "paragraph_end" => paragraphs.len() as i64, "final" => true, "implicit" => true,
@@ -83,7 +105,9 @@ pub(crate) fn section_inventory(st: &docx_model::Document, original: bool) -> Ve
 pub(crate) fn section_lengths(name: &str) -> &'static [&'static str] {
     match name {
         "pgSz" => &["w", "h"],
-        "pgMar" => &["top", "right", "bottom", "left", "header", "footer", "gutter"],
+        "pgMar" => &[
+            "top", "right", "bottom", "left", "header", "footer", "gutter",
+        ],
         "cols" => &["space"],
         _ => &[],
     }
@@ -107,7 +131,9 @@ pub(crate) fn point_lengths(o: &mut Object, lengths: &[&str]) {
 /// pointsAttr returns n's length attribute local in points, or null when
 /// it is absent or not a twips measure.
 pub(crate) fn points_attr(n: Node, local: &str) -> Value {
-    docx_model::attr(n, local).and_then(|v| docx_model::twips_measure(&v)).map_or(Value::Null, points)
+    docx_model::attr(n, local)
+        .and_then(|v| docx_model::twips_measure(&v))
+        .map_or(Value::Null, points)
 }
 
 /// points is a length in twips as points: a whole number when it is one,
@@ -129,7 +155,15 @@ mod tests {
     #[test]
     fn twips_as_points() {
         let text = |t| encode(&points(t), false).unwrap();
-        for (twips, want) in [(0, "0"), (240, "12"), (-20, "-1"), (12345, "617.25"), (-1, "-0.05"), (10, "0.5"), (i64::MIN, "-461168601842738790.4")] {
+        for (twips, want) in [
+            (0, "0"),
+            (240, "12"),
+            (-20, "-1"),
+            (12345, "617.25"),
+            (-1, "-0.05"),
+            (10, "0.5"),
+            (i64::MIN, "-461168601842738790.4"),
+        ] {
             assert_eq!(text(twips), want);
         }
     }
@@ -138,7 +172,10 @@ mod tests {
     fn lengths_that_do_not_read_are_left_out() {
         let mut o = object! { "w" => "12345", "h" => "tall", "orient" => "landscape" };
         point_lengths(&mut o, section_lengths("pgSz"));
-        assert_eq!(encode(&o.into(), false).unwrap(), r#"{"orient":"landscape","w":617.25}"#);
+        assert_eq!(
+            encode(&o.into(), false).unwrap(),
+            r#"{"orient":"landscape","w":617.25}"#
+        );
     }
 
     /// A wrapped break and the empty final section.
@@ -150,7 +187,10 @@ mod tests {
         let sections = section_inventory(&docx_model::open_document(&b).unwrap(), false);
         assert_eq!(sections.len(), 2);
         assert_eq!(sections[0].get("id"), Some(&"section:0000000A".into()));
-        assert_eq!(sections[0].get("page_size").and_then(|p| p.get("w")), Some(&Number::from("617.25").into()));
+        assert_eq!(
+            sections[0].get("page_size").and_then(|p| p.get("w")),
+            Some(&Number::from("617.25").into())
+        );
         assert_eq!(sections[0].get("first_page"), Some(&true.into()));
         assert_eq!(sections[1].get("id"), Some(&"section:final".into()));
     }

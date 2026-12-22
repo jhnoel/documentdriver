@@ -35,19 +35,26 @@ pub struct Color {
     pub invalid: String,
 }
 
-pub(crate) static COLOR_KINDS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("hslClr", "hsl"),
-    ("prstClr", "prst"),
-    ("schemeClr", "scheme"),
-    ("scrgbClr", "scrgb"),
-    ("srgbClr", "srgb"),
-    ("sysClr", "sys"),
-]));
+pub(crate) static COLOR_KINDS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("hslClr", "hsl"),
+            ("prstClr", "prst"),
+            ("schemeClr", "scheme"),
+            ("scrgbClr", "scrgb"),
+            ("srgbClr", "srgb"),
+            ("sysClr", "sys"),
+        ])
+    });
 
 /// ColorElement returns the local name of the element of a colour kind
 /// (srgb is srgbClr), "" for an unknown kind.
 pub fn color_element(kind: &str) -> String {
-    COLOR_KINDS.iter().find(|(_, k)| **k == kind).map(|(el, _)| el.to_string()).unwrap_or_default()
+    COLOR_KINDS
+        .iter()
+        .find(|(_, k)| **k == kind)
+        .map(|(el, _)| el.to_string())
+        .unwrap_or_default()
 }
 
 /// ColorComponents returns the component attributes of an hsl or scrgb
@@ -63,7 +70,9 @@ pub fn color_components(kind: &str) -> ([String; 3], bool) {
 /// ColorElem returns the first colour element child of n (as in a:solidFill
 /// or a fillRef), or nil.
 pub fn color_elem(n: impl Into<Option<Node>>) -> Option<Node> {
-    n.into()?.elements_seq().find(|&c| COLOR_KINDS.contains_key(c.local()) && in_(c, DML))
+    n.into()?
+        .elements_seq()
+        .find(|&c| COLOR_KINDS.contains_key(c.local()) && in_(c, DML))
 }
 
 /// ParseColor reads a colour element. It returns false for elements that
@@ -74,7 +83,10 @@ pub fn parse_color(n: impl Into<Option<Node>>) -> Option<Color> {
         return None;
     }
     let kind = *COLOR_KINDS.get(n.local())?;
-    let mut c = Color { kind: kind.to_string(), ..Default::default() };
+    let mut c = Color {
+        kind: kind.to_string(),
+        ..Default::default()
+    };
     match kind {
         "srgb" | "scheme" | "sys" | "prst" => {
             c.val = attr_or_empty(n, "val");
@@ -97,7 +109,13 @@ pub fn parse_color(n: impl Into<Option<Node>>) -> Option<Color> {
             }
         }
     }
-    c.mods = n.elements_seq().map(|m| Mod { name: m.local().to_string(), val: attr_or_empty(m, "val") }).collect();
+    c.mods = n
+        .elements_seq()
+        .map(|m| Mod {
+            name: m.local().to_string(),
+            val: attr_or_empty(m, "val"),
+        })
+        .collect();
     Some(c)
 }
 
@@ -106,14 +124,23 @@ pub(crate) fn attr_pct(n: Node, name: &str) -> std::result::Result<i64, gostd::E
     let Some(s) = n.attr(name) else {
         return Err(AttrError::new(n.name(), name, "", err_absent()));
     };
-    parse_pct(&s).map_err(|_| AttrError::new(n.name(), name, &s, gostd::errors::new("not an integer or percentage")))
+    parse_pct(&s).map_err(|_| {
+        AttrError::new(
+            n.name(),
+            name,
+            &s,
+            gostd::errors::new("not an integer or percentage"),
+        )
+    })
 }
 
 /// parsePct parses an integer value, accepting the "50%" form of the
 /// transitional schema as 50000.
 pub(crate) fn parse_pct(s: &str) -> std::result::Result<i64, gostd::Error> {
     if let Some(p) = s.strip_suffix('%') {
-        return Ok(math::to_int((strconv::parse_float(p, 64)? * 1000.0).round()));
+        return Ok(math::to_int(
+            (strconv::parse_float(p, 64)? * 1000.0).round(),
+        ));
     }
     strconv::parse_int(s, 10, 64)
 }
@@ -173,7 +200,10 @@ impl ClrMap {
     /// Slot maps a scheme colour name through the colour map to a theme slot:
     /// bg1 -> lt1 and so on. Names the map does not mention are slots already.
     pub fn slot(&self, name: &str) -> String {
-        self.0.get(name).cloned().unwrap_or_else(|| name.to_string())
+        self.0
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| name.to_string())
     }
 }
 
@@ -193,19 +223,37 @@ impl Scheme {
     /// LibreOffice's oox import (color.cxx): luminance and saturation in HSL,
     /// tint and shade in linear RGB with gamma 2.3. PowerPoint's own arithmetic
     /// is not documented, so the hex is approximate.
-    pub fn resolve(&self, c: &Color, m: &ClrMap, ph_clr: Option<&Color>) -> std::result::Result<Resolved, gostd::Error> {
+    pub fn resolve(
+        &self,
+        c: &Color,
+        m: &ClrMap,
+        ph_clr: Option<&Color>,
+    ) -> std::result::Result<Resolved, gostd::Error> {
         let (base, mods) = self.base(c, m, ph_clr, 0)?;
-        let mut st = ColorState { mode: ColorMode::ModeRGB, c: base, alpha: 100000 };
+        let mut st = ColorState {
+            mode: ColorMode::ModeRGB,
+            c: base,
+            alpha: 100000,
+        };
         for md in &mods {
             st.apply(md);
         }
         st.to_rgb();
-        Ok(Resolved { hex: format!("{:02X}{:02X}{:02X}", st.c[0], st.c[1], st.c[2]), alpha: st.alpha as f64 / 100000.0 })
+        Ok(Resolved {
+            hex: format!("{:02X}{:02X}{:02X}", st.c[0], st.c[1], st.c[2]),
+            alpha: st.alpha as f64 / 100000.0,
+        })
     }
 
     /// base returns c's base colour as RGB components and the modifiers to
     /// apply, following scheme and placeholder references.
-    pub(crate) fn base(&self, c: &Color, m: &ClrMap, ph_clr: Option<&Color>, depth: i64) -> std::result::Result<([i64; 3], Vec<Mod>), gostd::Error> {
+    pub(crate) fn base(
+        &self,
+        c: &Color,
+        m: &ClrMap,
+        ph_clr: Option<&Color>,
+        depth: i64,
+    ) -> std::result::Result<([i64; 3], Vec<Mod>), gostd::Error> {
         if depth > 4 {
             return Err(err_unresolved_scheme());
         }
@@ -213,7 +261,11 @@ impl Scheme {
             return Err(gostd::errors::new(c.invalid.as_str()));
         }
         let shown = |mode| {
-            let mut st = ColorState { mode, c: c.comp, alpha: 0 };
+            let mut st = ColorState {
+                mode,
+                c: c.comp,
+                alpha: 0,
+            };
             st.to_rgb();
             st.c
         };
@@ -338,14 +390,22 @@ impl ColorState {
                         (r, b) = (1.0, 6.0 - hue);
                     }
                     let fs = sat as f64 / PERCENT;
-                    (r, g, b) = ((r - 0.5) * fs + 0.5, (g - 0.5) * fs + 0.5, (b - 0.5) * fs + 0.5);
+                    (r, g, b) = (
+                        (r - 0.5) * fs + 0.5,
+                        (g - 0.5) * fs + 0.5,
+                        (b - 0.5) * fs + 0.5,
+                    );
                     let fl = 2.0 * lum as f64 / PERCENT - 1.0;
                     if fl < 0.0 {
                         let k = fl + 1.0;
                         (r, g, b) = (r * k, g * k, b * k);
                     } else if fl > 0.0 {
                         let k = 1.0 - fl;
-                        (r, g, b) = (1.0 - (1.0 - r) * k, 1.0 - (1.0 - g) * k, 1.0 - (1.0 - b) * k);
+                        (r, g, b) = (
+                            1.0 - (1.0 - r) * k,
+                            1.0 - (1.0 - g) * k,
+                            1.0 - (1.0 - b) * k,
+                        );
                     }
                 }
                 self.c = [r, g, b].map(|v| math::to_int(v * 255.0 + 0.5));
@@ -432,7 +492,8 @@ impl ColorState {
         let v = parse_pct(&m.val).ok();
         let percent = v.filter(|v| (0..=MAX_PERCENT).contains(v));
         match m.name.as_str() {
-            "red" | "green" | "blue" | "redMod" | "greenMod" | "blueMod" | "redOff" | "greenOff" | "blueOff" => {
+            "red" | "green" | "blue" | "redMod" | "greenMod" | "blueMod" | "redOff"
+            | "greenOff" | "blueOff" => {
                 self.to_crgb();
                 let i = match m.name.as_bytes()[0] {
                     b'r' => 0,
@@ -497,7 +558,9 @@ impl ColorState {
                 self.to_crgb();
                 if let Some(v) = percent {
                     let f = v as f64 / PERCENT;
-                    self.c = self.c.map(|c| (PERCENT - (MAX_PERCENT - c) as f64 * f) as i64);
+                    self.c = self
+                        .c
+                        .map(|c| (PERCENT - (MAX_PERCENT - c) as f64 * f) as i64);
                 }
             }
             "gray" => {

@@ -13,9 +13,16 @@ pub(crate) const PROJECTION_VERSION: i64 = 6;
 /// the agent markup of the view, with the style catalog, tables, sections,
 /// equations, selections, assets and comment threads it refers to.
 /// viewName is the --view value ("" for none).
-pub(crate) fn read_document(st: &Rc<docx_model::Document>, view_name: &str, opt: &Options) -> gostd::Result<Object> {
+pub(crate) fn read_document(
+    st: &Rc<docx_model::Document>,
+    view_name: &str,
+    opt: &Options,
+) -> gostd::Result<Object> {
     let v = docx_view::named(view_name).map_err(|err| cli::wrap(cli::CODE_USAGE, "--view", err))?;
-    let view_opt = docx_view::Options { equation: opt.equation.clone(), section_inventory: true };
+    let view_opt = docx_view::Options {
+        equation: opt.equation.clone(),
+        section_inventory: true,
+    };
     let rendered = docx_view::render_agent(st, v, &view_opt).map_err(math_err)?;
     note_measure_faults(st);
     note_outside_runs(st);
@@ -49,7 +56,10 @@ pub(crate) fn read_document(st: &Rc<docx_model::Document>, view_name: &str, opt:
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
     };
-    set("sections", docx_view::prune_empty(section_inventory(st, v == docx_view::View::Original).into()));
+    set(
+        "sections",
+        docx_view::prune_empty(section_inventory(st, v == docx_view::View::Original).into()),
+    );
     set("styles", kept.into());
     if let Some(def) = def {
         set("default_style", def.into());
@@ -76,9 +86,17 @@ pub(crate) fn read_document(st: &Rc<docx_model::Document>, view_name: &str, opt:
         }
         set("assets", asset_manifest(&assets, true, false).into());
     }
-    set("markup", markup.unwrap_or_else(|| Rc::unwrap_or_clone(rendered).html).into());
+    set(
+        "markup",
+        markup
+            .unwrap_or_else(|| Rc::unwrap_or_clone(rendered).html)
+            .into(),
+    );
     match comment_threads(st) {
-        Err(msg) => st.pkg.note(&comment_part_name(&st.pkg, ooxml_ctypes::REL_COMMENTS), &msg),
+        Err(msg) => st.pkg.note(
+            &comment_part_name(&st.pkg, ooxml_ctypes::REL_COMMENTS),
+            &msg,
+        ),
         Ok(threads) if !threads.is_empty() => {
             set("selection_space", selection_space().into());
             set("comments", threads.into());
@@ -90,7 +108,11 @@ pub(crate) fn read_document(st: &Rc<docx_model::Document>, view_name: &str, opt:
 
 /// mathErr maps the view's missing-converter error to the read side's.
 pub(crate) fn math_err(err: gostd::Error) -> gostd::Error {
-    if err.is(&docx_view::err_no_equation()) { err_no_equation() } else { err }
+    if err.is(&docx_view::err_no_equation()) {
+        err_no_equation()
+    } else {
+        err
+    }
 }
 
 /// viewOr returns view v, or markup when v is empty.
@@ -116,7 +138,10 @@ pub(crate) fn equation_descriptors(st: &docx_model::Document) -> Vec<Value> {
     let mut out = Vec::new();
     for p in st.xml.paragraphs() {
         let id = ids.ids.get(&p.node).map(|id| id.id.as_str());
-        for (i, eq) in docx_model::current_equations(p.node).into_iter().enumerate() {
+        for (i, eq) in docx_model::current_equations(p.node)
+            .into_iter()
+            .enumerate()
+        {
             let mut e = object! {
                 "display" => docx_model::is_local(eq, "oMathPara"),
                 "editable" => eq.parent() == Some(p.node),
@@ -178,7 +203,9 @@ pub(crate) static COMPLEX_LOCALS: &[&str] = &[
 /// (shownStoryParagraphs in view v); docxdriver lists the body's alone.
 pub(crate) fn selections(st: &Rc<docx_model::Document>, v: View) -> Vec<Value> {
     let ids = st.para_ids();
-    let pair = |id: &str, p: Node| -> Value { vec![id.to_string(), current_text(&docx_model::build_segments(p))].into() };
+    let pair = |id: &str, p: Node| -> Value {
+        vec![id.to_string(), current_text(&docx_model::build_segments(p))].into()
+    };
     let mut out = Vec::new();
     for p in st.xml.paragraphs() {
         if !ambiguous_text(p.node) {
@@ -192,7 +219,10 @@ pub(crate) fn selections(st: &Rc<docx_model::Document>, v: View) -> Vec<Value> {
     if stories.is_empty() {
         return out;
     }
-    let addr: HashMap<Node, String> = docx_view::story_paragraphs(st).into_iter().map(|p| (p.node, p.id)).collect();
+    let addr: HashMap<Node, String> = docx_view::story_paragraphs(st)
+        .into_iter()
+        .map(|p| (p.node, p.id))
+        .collect();
     for p in stories {
         if let Some(id) = addr.get(&p.node)
             && ambiguous_text(p.node)
@@ -213,7 +243,9 @@ pub(crate) fn ambiguous_text(p: Node) -> bool {
         }
         ambiguous = n != p
             && docx_model::is_element(n)
-            && (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n) || COMPLEX_LOCALS.iter().any(|l| docx_model::is_local(n, l)));
+            && (docx_model::is_rev_ins(n)
+                || docx_model::is_rev_del(n)
+                || COMPLEX_LOCALS.iter().any(|l| docx_model::is_local(n, l)));
         !ambiguous
     });
     ambiguous
@@ -231,7 +263,10 @@ pub(crate) fn model_view(name: &str) -> View {
 
 /// currentText returns the segments' text excluding deleted segments.
 pub(crate) fn current_text(segs: &[docx_model::Segment]) -> String {
-    segs.iter().filter(|s| s.wrap != RevWrap::WrapDel).map(|s| &*s.text).collect()
+    segs.iter()
+        .filter(|s| s.wrap != RevWrap::WrapDel)
+        .map(|s| &*s.text)
+        .collect()
 }
 
 #[cfg(test)]

@@ -1,6 +1,6 @@
 use crate::*;
-use gostd::errorf;
 use gostd::Result;
+use gostd::errorf;
 use ooxml_xmlscan as xmlscan;
 use xlsx_formula::EditKind;
 
@@ -54,7 +54,11 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
             if removing > 0 {
                 removing -= 1;
                 if f.remove {
-                    patches.push(xmlscan::Edit { start: f.tag.start, end: t.end, text: String::new() });
+                    patches.push(xmlscan::Edit {
+                        start: f.tag.start,
+                        end: t.end,
+                        text: String::new(),
+                    });
                 }
             }
             continue;
@@ -71,7 +75,10 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
         }
         if removing > 0 {
             if t.kind == xmlscan::Kind::StartTag {
-                stack.push(FilterFrame { tag: t, remove: false });
+                stack.push(FilterFrame {
+                    tag: t,
+                    remove: false,
+                });
                 removing += 1;
             }
             continue;
@@ -91,7 +98,10 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
                 if !bad {
                     let shifted = shift_sqref(&value, e)?;
                     if shifted.is_empty() {
-                        return Err(Refused { construct: "autoFilter reference".into() }.into());
+                        return Err(Refused {
+                            construct: "autoFilter reference".into(),
+                        }
+                        .into());
                     }
                     (_, old_c0, _, old_c2) = r.bounds();
                     let Some((n, _)) = xlsx_formula::parse_ref_body(&shifted) else {
@@ -100,7 +110,11 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
                     (_, new_c0, _, new_c2) = n.bounds();
                     if shifted != value {
                         let text = xmlscan::escape_attr(&shifted, a.quote(src)).into_owned();
-                        patches.push(xmlscan::Edit { start: a.value_start, end: a.value_end, text });
+                        patches.push(xmlscan::Edit {
+                            start: a.value_start,
+                            end: a.value_end,
+                            text,
+                        });
                     }
                 }
             }
@@ -124,12 +138,22 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
             }
             if !remove && col - new_c0 != id {
                 if col < new_c0 || col > new_c2 {
-                    return Err(Refused { construct: "autoFilter column".into() }.into());
+                    return Err(Refused {
+                        construct: "autoFilter column".into(),
+                    }
+                    .into());
                 }
-                patches.push(xmlscan::Edit { start: a.value_start, end: a.value_end, text: (col - new_c0).to_string() });
+                patches.push(xmlscan::Edit {
+                    start: a.value_start,
+                    end: a.value_end,
+                    text: (col - new_c0).to_string(),
+                });
             }
         } else if in_filter && name == "extLst" && cols && old_c0 > 0 && e.at <= old_c2 {
-            return Err(Refused { construct: "autoFilter extension list".into() }.into());
+            return Err(Refused {
+                construct: "autoFilter extension list".into(),
+            }
+            .into());
         } else if name == "sortState" || name == "sortCondition" {
             // Without a ref, a defect the input has, kept as it is.
             if let Some(a) = xmlscan::find_attr(src, t, "ref") {
@@ -143,13 +167,21 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
                     }
                 } else if shifted != value {
                     let text = xmlscan::escape_attr(&shifted, a.quote(src)).into_owned();
-                    patches.push(xmlscan::Edit { start: a.value_start, end: a.value_end, text });
+                    patches.push(xmlscan::Edit {
+                        start: a.value_start,
+                        end: a.value_end,
+                        text,
+                    });
                 }
             }
         }
         if remove {
             if t.kind == xmlscan::Kind::EmptyTag {
-                patches.push(xmlscan::Edit { start: t.start, end: t.end, text: String::new() });
+                patches.push(xmlscan::Edit {
+                    start: t.start,
+                    end: t.end,
+                    text: String::new(),
+                });
                 continue;
             }
             removing = 1;
@@ -175,21 +207,85 @@ mod tests {
 
     #[test]
     fn filters_follow_their_columns() {
-        let (ins_b, ins_a, del_b) = (edit(InsertCols, 2, 1), edit(InsertCols, 1, 2), edit(DeleteCols, 2, 1));
+        let (ins_b, ins_a, del_b) = (
+            edit(InsertCols, 2, 1),
+            edit(InsertCols, 1, 2),
+            edit(DeleteCols, 2, 1),
+        );
         let (ins_r, del_r) = (edit(InsertRows, 5, 2), edit(DeleteRows, 3, 1));
         let cols = r#"<autoFilter ref="A1:C9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#;
         let sorted = r#"<autoFilter ref="A1:C9"><sortState ref="A2:C9"><sortCondition ref="B2:B9"/><sortCondition ref="C2:C9"/></sortState></autoFilter>"#;
         for (name, local, xml, want, e) in [
-            ("insert inside", "autoFilter", cols, r#"<autoFilter ref="A1:D9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="2"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="3"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#, &ins_b),
-            ("insert before", "autoFilter", cols, r#"<autoFilter ref="C1:E9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#, &ins_a),
-            ("delete a filtered column", "autoFilter", cols, r#"<autoFilter ref="A1:B9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#, &del_b),
-            ("rows keep columns", "autoFilter", cols, r#"<autoFilter ref="A1:C11"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#, &ins_r),
-            ("filter sort grows", "autoFilter", sorted, r#"<autoFilter ref="A1:C11"><sortState ref="A2:C11"><sortCondition ref="B2:B11"/><sortCondition ref="C2:C11"/></sortState></autoFilter>"#, &ins_r),
-            ("filter sort column deleted", "autoFilter", sorted, r#"<autoFilter ref="A1:B9"><sortState ref="A2:B9"><sortCondition ref="B2:B9"/></sortState></autoFilter>"#, &del_b),
-            ("filter sort row deleted", "autoFilter", sorted, r#"<autoFilter ref="A1:C8"><sortState ref="A2:C8"><sortCondition ref="B2:B8"/><sortCondition ref="C2:C8"/></sortState></autoFilter>"#, &del_r),
-            ("sheet sort", "sortState", r#"<sortState ref="A2:C9"><sortCondition ref="B2:B9"/></sortState>"#, r#"<sortState ref="A2:D9"><sortCondition ref="C2:C9"/></sortState>"#, &ins_b),
-            ("sheet sort gone", "sortState", r#"<sortState ref="B2:B9"><sortCondition ref="B2:B9"/></sortState>"#, "", &del_b),
-            ("stale ref kept", "autoFilter", r##"<autoFilter ref="#REF!"><filterColumn colId="1"/></autoFilter>"##, r##"<autoFilter ref="#REF!"><filterColumn colId="1"/></autoFilter>"##, &del_b),
+            (
+                "insert inside",
+                "autoFilter",
+                cols,
+                r#"<autoFilter ref="A1:D9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="2"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="3"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#,
+                &ins_b,
+            ),
+            (
+                "insert before",
+                "autoFilter",
+                cols,
+                r#"<autoFilter ref="C1:E9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#,
+                &ins_a,
+            ),
+            (
+                "delete a filtered column",
+                "autoFilter",
+                cols,
+                r#"<autoFilter ref="A1:B9"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#,
+                &del_b,
+            ),
+            (
+                "rows keep columns",
+                "autoFilter",
+                cols,
+                r#"<autoFilter ref="A1:C11"><filterColumn colId="0"><filters><filter val="a"/></filters></filterColumn><filterColumn colId="1"><filters><filter val="b"/></filters></filterColumn><filterColumn colId="2"><customFilters><customFilter operator="greaterThan" val="3"/></customFilters></filterColumn></autoFilter>"#,
+                &ins_r,
+            ),
+            (
+                "filter sort grows",
+                "autoFilter",
+                sorted,
+                r#"<autoFilter ref="A1:C11"><sortState ref="A2:C11"><sortCondition ref="B2:B11"/><sortCondition ref="C2:C11"/></sortState></autoFilter>"#,
+                &ins_r,
+            ),
+            (
+                "filter sort column deleted",
+                "autoFilter",
+                sorted,
+                r#"<autoFilter ref="A1:B9"><sortState ref="A2:B9"><sortCondition ref="B2:B9"/></sortState></autoFilter>"#,
+                &del_b,
+            ),
+            (
+                "filter sort row deleted",
+                "autoFilter",
+                sorted,
+                r#"<autoFilter ref="A1:C8"><sortState ref="A2:C8"><sortCondition ref="B2:B8"/><sortCondition ref="C2:C8"/></sortState></autoFilter>"#,
+                &del_r,
+            ),
+            (
+                "sheet sort",
+                "sortState",
+                r#"<sortState ref="A2:C9"><sortCondition ref="B2:B9"/></sortState>"#,
+                r#"<sortState ref="A2:D9"><sortCondition ref="C2:C9"/></sortState>"#,
+                &ins_b,
+            ),
+            (
+                "sheet sort gone",
+                "sortState",
+                r#"<sortState ref="B2:B9"><sortCondition ref="B2:B9"/></sortState>"#,
+                "",
+                &del_b,
+            ),
+            (
+                "stale ref kept",
+                "autoFilter",
+                r##"<autoFilter ref="#REF!"><filterColumn colId="1"/></autoFilter>"##,
+                r##"<autoFilter ref="#REF!"><filterColumn colId="1"/></autoFilter>"##,
+                &del_b,
+            ),
         ] {
             assert_eq!(element(local, xml, &own(), e).unwrap().0, want, "{name}");
         }
@@ -200,7 +296,12 @@ mod tests {
     #[test]
     fn extension_list_refused() {
         let x = r#"<autoFilter ref="A1:C9"><extLst><ext uri="{x}"/></extLst></autoFilter>"#;
-        assert!(is_refused(element("autoFilter", x, &own(), &edit(InsertCols, 2, 1))));
+        assert!(is_refused(element(
+            "autoFilter",
+            x,
+            &own(),
+            &edit(InsertCols, 2, 1)
+        )));
         for e in [edit(InsertRows, 2, 1), edit(InsertCols, 4, 1)] {
             assert!(element("autoFilter", x, &own(), &e).is_ok());
         }

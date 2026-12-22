@@ -235,12 +235,22 @@ impl<'a> Walker<'a> {
         let mut obj = Object {
             id: addr.clone(),
             shape_id: id,
-            kind: kind_of(&head.typ, shapes, foreign, sheet_cell(s, vsdx_vsd::CELL_BEGIN_X)).into(),
+            kind: kind_of(
+                &head.typ,
+                shapes,
+                foreign,
+                sheet_cell(s, vsdx_vsd::CELL_BEGIN_X),
+            )
+            .into(),
             type_: head.typ,
             name: head.name,
             name_u: head.name_u,
             parent: fr.parent,
-            z: if self.visit.is_some() { self.count } else { self.p.objects.borrow().len() as i64 },
+            z: if self.visit.is_some() {
+                self.count
+            } else {
+                self.p.objects.borrow().len() as i64
+            },
             node: Cell::new(Some(node)),
             ..Object::default()
         };
@@ -252,12 +262,33 @@ impl<'a> Walker<'a> {
             obj.stored_master = vsdx_vsd::master_id(stored);
         }
         let transform = transform_of(self.r, s);
-        fill_object(&obj, self.r, s, &transform, fr.f, self.p.h.get(), self.o, &mut self.form);
+        fill_object(
+            &obj,
+            self.r,
+            s,
+            &transform,
+            fr.f,
+            self.p.h.get(),
+            self.o,
+            &mut self.form,
+        );
         self.share_origins(&obj);
         if obj.kind == PICTURE {
-            picture_of(&obj, self.p, self.d, self.r, s, &self.part, foreign, &mut self.media);
+            picture_of(
+                &obj,
+                self.p,
+                self.d,
+                self.r,
+                s,
+                &self.part,
+                foreign,
+                &mut self.media,
+            );
         }
-        if let Some((cell, _)) = self.r.cell(Some(s), &vsdx_sheet::shape_cell(vsdx_vsd::CELL_LAYER_MEMBER)) {
+        if let Some((cell, _)) = self.r.cell(
+            Some(s),
+            &vsdx_sheet::shape_cell(vsdx_vsd::CELL_LAYER_MEMBER),
+        ) {
             obj.layers = layer_members(self.p, &cell.v);
         }
         if self.o.full {
@@ -267,8 +298,11 @@ impl<'a> Walker<'a> {
             Ok(t) => fr.f.child(t),
             Err(_) => fr.f,
         };
-        let (master, has_master) =
-            if s.has_master.get() { (s.master.get(), true) } else { (fr.master, fr.has_master) };
+        let (master, has_master) = if s.has_master.get() {
+            (s.master.get(), true)
+        } else {
+            (fr.master, fr.has_master)
+        };
         if let Some(visit) = &mut self.visit {
             self.ids.insert(id);
             self.count += 1;
@@ -284,9 +318,10 @@ impl<'a> Walker<'a> {
             // node, with the effective master carried here).
             self.placed.entry(id).or_insert_with(|| Placed {
                 glued: match (self.glue.get(&id), &transform) {
-                    (Some(want), Ok(t)) => {
-                        want.iter().map(|&n| (n, site_at(self.r, s, fr.f, t, self.p.h.get(), n))).collect()
-                    }
+                    (Some(want), Ok(t)) => want
+                        .iter()
+                        .map(|&n| (n, site_at(self.r, s, fr.f, t, self.p.h.get(), n)))
+                        .collect(),
                     _ => BTreeMap::new(),
                 },
                 obj: obj.clone(),
@@ -296,7 +331,14 @@ impl<'a> Walker<'a> {
             });
             self.p.objects.borrow_mut().push(obj);
         }
-        push_shapes(&mut self.stack, shapes, &addr, child_frame, master, has_master);
+        push_shapes(
+            &mut self.stack,
+            shapes,
+            &addr,
+            child_frame,
+            master,
+            has_master,
+        );
     }
 }
 
@@ -397,7 +439,13 @@ pub(crate) fn push_shapes(
     let mut next = shapes.and_then(Node::last_child);
     while let Some(n) = next {
         if n.kind() == ooxml_tree::Kind::ElementNode && n.local() == vsdx_vsd::ELEM_SHAPE {
-            stack.push(WalkFrame { node: n, parent: parent.into(), f, master, has_master });
+            stack.push(WalkFrame {
+                node: n,
+                parent: parent.into(),
+                f,
+                master,
+                has_master,
+            });
         }
         next = n.prev_sibling();
     }
@@ -409,7 +457,12 @@ pub(crate) fn push_shapes(
 /// holds shapes, a picture when it is a Foreign image, other when it is
 /// a guide or a non-image Foreign, a connector when it stores BeginX,
 /// and a shape otherwise.
-pub(crate) fn kind_of(typ: &str, shapes: Option<Node>, foreign: Option<Node>, begin: bool) -> &'static str {
+pub(crate) fn kind_of(
+    typ: &str,
+    shapes: Option<Node>,
+    foreign: Option<Node>,
+    begin: bool,
+) -> &'static str {
     if typ == vsdx_vsd::SHAPE_TYPE_GROUP || shapes.is_some() {
         return GROUP;
     }
@@ -429,20 +482,32 @@ pub(crate) fn is_picture(foreign: Option<Node>) -> bool {
     let Some(foreign) = foreign else {
         return false;
     };
-    matches!(foreign.attr("ForeignType").as_deref(), Some("Bitmap" | "Metafile" | "EnhMetaFile"))
-        && foreign.elements_seq().any(|c| c.local() == vsdx_vsd::ELEM_REL)
+    matches!(
+        foreign.attr("ForeignType").as_deref(),
+        Some("Bitmap" | "Metafile" | "EnhMetaFile")
+    ) && foreign
+        .elements_seq()
+        .any(|c| c.local() == vsdx_vsd::ELEM_REL)
 }
 
 /// sheetCell returns the cell at k of s's sheet, or false when s or
 /// its sheet is nil.
 pub(crate) fn sheet_cell(s: &Shape, name: &'static str) -> bool {
-    s.sheet.borrow().as_ref().is_some_and(|sheet| sheet.cell(&vsdx_sheet::shape_cell(name)).is_some())
+    s.sheet
+        .borrow()
+        .as_ref()
+        .is_some_and(|sheet| sheet.cell(&vsdx_sheet::shape_cell(name)).is_some())
 }
 
 /// masterName returns the name of master id in d, "" when d or the
 /// master is absent.
 pub(crate) fn master_name(d: &Document, id: u32) -> String {
-    d.masters.borrow().iter().find(|m| m.id == id).map(|m| m.name.clone()).unwrap_or_default()
+    d.masters
+        .borrow()
+        .iter()
+        .find(|m| m.id == id)
+        .map(|m| m.name.clone())
+        .unwrap_or_default()
 }
 
 /// pageDup returns the 1-based occurrence of e among d.Pages with its
@@ -451,7 +516,10 @@ pub(crate) fn master_name(d: &Document, id: u32) -> String {
 /// d.Pages, as its clone is, counts as that entry.
 pub(crate) fn page_dup(d: &Document, e: &PageEntry) -> i64 {
     let pages = d.pages.borrow();
-    let at = pages.iter().position(|have| std::ptr::eq(have, e)).or_else(|| pages.iter().position(|have| have == e));
+    let at = pages
+        .iter()
+        .position(|have| std::ptr::eq(have, e))
+        .or_else(|| pages.iter().position(|have| have == e));
     match at {
         Some(at) => 1 + pages[..at].iter().filter(|have| have.id == e.id).count() as i64,
         None => 1,

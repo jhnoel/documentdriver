@@ -1,7 +1,7 @@
 use crate::*;
+use gostd::Result;
 use gostd::errorf;
 use gostd::strings;
-use gostd::Result;
 use ooxml_xmlscan as xmlscan;
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -25,7 +25,11 @@ pub struct FormulaEdit {
 /// cells (A1, no sheet) that gained #REF!. A formula that does not lex
 /// cleanly (formula.Validate fails) and mentions the sheet's name is an
 /// *Unlexed naming the cell (unreadable_target, ruling C2).
-pub fn other_sheet(src: &str, sh: &Rc<xlsx_formula::Sheets>, e: &xlsx_formula::Edit) -> Result<(Vec<FormulaEdit>, Stats)> {
+pub fn other_sheet(
+    src: &str,
+    sh: &Rc<xlsx_formula::Sheets>,
+    e: &xlsx_formula::Edit,
+) -> Result<(Vec<FormulaEdit>, Stats)> {
     if !may_name(src, &e.sheet) {
         return Ok(Default::default());
     }
@@ -41,18 +45,31 @@ pub fn other_sheet(src: &str, sh: &Rc<xlsx_formula::Sheets>, e: &xlsx_formula::E
                 if text.is_empty() {
                     continue;
                 }
-                let at = FormulaCell { row: cell.row, col: cell.col, ..Default::default() };
+                let at = FormulaCell {
+                    row: cell.row,
+                    col: cell.col,
+                    ..Default::default()
+                };
                 if xlsx_formula::validate(text).is_err() {
                     let lower_text = strings::to_lower(text);
-                    if name.is_empty() || lower_text.contains(&name) || lower_text.contains(&quoted) {
-                        return Err(gostd::Error::of(Unlexed { text: text.clone(), ..cell_formula(&sh.own, at) }));
+                    if name.is_empty() || lower_text.contains(&name) || lower_text.contains(&quoted)
+                    {
+                        return Err(gostd::Error::of(Unlexed {
+                            text: text.clone(),
+                            ..cell_formula(&sh.own, at)
+                        }));
                     }
                     continue;
                 }
-                let (out, ref_error) =
-                    defined_name(text, &sh, &e).map_err(|err| errorf!(wrap err; "formula at {}!{}: {err}", sh.own, at.string()))?;
+                let (out, ref_error) = defined_name(text, &sh, &e).map_err(
+                    |err| errorf!(wrap err; "formula at {}!{}: {err}", sh.own, at.string()),
+                )?;
                 if out != *text {
-                    edits.borrow_mut().push(FormulaEdit { row: cell.row, col: cell.col, text: out });
+                    edits.borrow_mut().push(FormulaEdit {
+                        row: cell.row,
+                        col: cell.col,
+                        text: out,
+                    });
                 }
                 if ref_error {
                     ref_errors.borrow_mut().push(at.string());
@@ -61,17 +78,29 @@ pub fn other_sheet(src: &str, sh: &Rc<xlsx_formula::Sheets>, e: &xlsx_formula::E
             Ok(())
         }
     };
-    let opt = xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() };
+    let opt = xlsx_sheet::ScanOptions {
+        from: 1,
+        to: xlsx_formula::MAX_ROWS,
+        row: Some(Rc::new(row)),
+        ..Default::default()
+    };
     xlsx_sheet::scan(src, &opt)?;
     let edits = edits.take();
-    let stats = Stats { adjusted: (edits.len() as i64).into(), ref_errors: ref_errors.take().into() };
+    let stats = Stats {
+        adjusted: (edits.len() as i64).into(),
+        ref_errors: ref_errors.take().into(),
+    };
     Ok((edits, stats))
 }
 
 /// DefinedName rewrites one definedName's stored formula for e (sh.Own
 /// the name's localSheetId sheet, "" for workbook scope): formula.Shift,
 /// and whether it gained #REF!.
-pub fn defined_name(text: &str, sh: &xlsx_formula::Sheets, e: &xlsx_formula::Edit) -> Result<(String, bool)> {
+pub fn defined_name(
+    text: &str,
+    sh: &xlsx_formula::Sheets,
+    e: &xlsx_formula::Edit,
+) -> Result<(String, bool)> {
     let out = xlsx_formula::shift(text, sh, e)?;
     let ref_error = strings::count(&out, "#REF!") > strings::count(text, "#REF!");
     Ok((out, ref_error))
@@ -95,7 +124,12 @@ pub(crate) fn may_name(src: &str, sheet: &str) -> bool {
 /// them) for e: on another sheet no cell moves, so the sqrefs stay and
 /// each formula text is shifted with sh (sh.Own the other sheet's name),
 /// which moves only its references to e.Sheet (RewriteFormulas).
-pub fn other_elements(local: &str, xml: &str, sh: &xlsx_formula::Sheets, e: &xlsx_formula::Edit) -> Result<(String, Stats)> {
+pub fn other_elements(
+    local: &str,
+    xml: &str,
+    sh: &xlsx_formula::Sheets,
+    e: &xlsx_formula::Edit,
+) -> Result<(String, Stats)> {
     if !may_name(xml, &e.sheet) {
         return Ok((xml.to_string(), Stats::default()));
     }
@@ -116,7 +150,11 @@ pub fn other_elements(local: &str, xml: &str, sh: &xlsx_formula::Sheets, e: &xls
 /// (a conditionalFormatting element, a dataValidation) whose formula
 /// gained #REF!, once per block. It returns xml itself when nothing
 /// changes; the bytes between the elements are kept.
-pub fn rewrite_formulas(local: &str, xml: &str, fn_: &mut dyn FnMut(&str) -> Result<String>) -> Result<(String, Stats)> {
+pub fn rewrite_formulas(
+    local: &str,
+    xml: &str,
+    fn_: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<(String, Stats)> {
     let mut patches = Vec::new();
     let mut adjusted = 0i64;
     let mut ref_errors = Vec::new();
@@ -129,17 +167,37 @@ pub fn rewrite_formulas(local: &str, xml: &str, fn_: &mut dyn FnMut(&str) -> Res
         }
         if t.is_element() && t.local(xml) == local {
             let element = &xml[t.start as usize..end as usize];
-            let (out, st) = rewrite_sq_xml(element, &Default::default(), local == "dataValidations", false, &mut |text, _| fn_(text))?;
+            let (out, st) = rewrite_sq_xml(
+                element,
+                &Default::default(),
+                local == "dataValidations",
+                false,
+                &mut |text, _| fn_(text),
+            )?;
             if out != element {
-                patches.push(xmlscan::Edit { start: t.start, end, text: out });
+                patches.push(xmlscan::Edit {
+                    start: t.start,
+                    end,
+                    text: out,
+                });
             }
             adjusted += st.adjusted.get();
             ref_errors.append(&mut st.ref_errors.take());
         }
         pos = end;
     }
-    let out = if patches.is_empty() { xml.to_string() } else { xmlscan::apply(xml, &mut patches)? };
-    Ok((out, Stats { adjusted: adjusted.into(), ref_errors: ref_errors.into() }))
+    let out = if patches.is_empty() {
+        xml.to_string()
+    } else {
+        xmlscan::apply(xml, &mut patches)?
+    };
+    Ok((
+        out,
+        Stats {
+            adjusted: adjusted.into(),
+            ref_errors: ref_errors.into(),
+        },
+    ))
 }
 
 /// ExtLst refuses the edited sheet's extension list (xml, its extLst
@@ -158,12 +216,18 @@ pub fn ext_lst(xml: &str, sh: &xlsx_formula::Sheets, e: &xlsx_formula::Edit) -> 
     xlsx_sheet::ext_lst_formulas(xml, &mut |text| {
         if xlsx_formula::validate(text).is_err() {
             if own || may_name(text, &e.sheet) {
-                return Err(gostd::Error::of(Unlexed { text: text.to_string(), ..block_formula("extLst", &sh.own) }));
+                return Err(gostd::Error::of(Unlexed {
+                    text: text.to_string(),
+                    ..block_formula("extLst", &sh.own)
+                }));
             }
             return Ok(text.to_string());
         }
         if xlsx_formula::shift(text, sh, e)? != text {
-            return Err(Refused { construct: format!("an x14 extension reference on {}", sh.own) }.into());
+            return Err(Refused {
+                construct: format!("an x14 extension reference on {}", sh.own),
+            }
+            .into());
         }
         Ok(text.to_string())
     })?;
@@ -179,7 +243,11 @@ pub(crate) fn block_formula(local: &str, sheet: &str) -> Unlexed {
         "extLst" => "an x14 extension formula",
         _ => "",
     };
-    Unlexed { target: xlsx_model::sheet_id(sheet), where_: format!("{what} on {sheet}"), ..Default::default() }
+    Unlexed {
+        target: xlsx_model::sheet_id(sheet),
+        where_: format!("{what} on {sheet}"),
+        ..Default::default()
+    }
 }
 
 #[cfg(test)]
@@ -189,7 +257,10 @@ mod tests {
     use xlsx_formula::EditKind::*;
 
     fn sheets(own: &str) -> Rc<xlsx_formula::Sheets> {
-        Rc::new(xlsx_formula::Sheets { own: own.into(), order: vec!["Budget".into(), "Other".into()] })
+        Rc::new(xlsx_formula::Sheets {
+            own: own.into(),
+            order: vec!["Budget".into(), "Other".into()],
+        })
     }
 
     macro_rules! doc {
@@ -201,12 +272,23 @@ mod tests {
     #[test]
     fn other_sheets() {
         let ins = edit(InsertRows, 2, 1);
-        let src = doc!(r#"<row r="1"><c r="A1"><f>Budget!A3*2</f><v>1</v></c><c r="B1"><f>A3</f></c><c r="C1"><f>'budget'!A1</f></c></row>"#);
+        let src = doc!(
+            r#"<row r="1"><c r="A1"><f>Budget!A3*2</f><v>1</v></c><c r="B1"><f>A3</f></c><c r="C1"><f>'budget'!A1</f></c></row>"#
+        );
         let (edits, stats) = other_sheet(src, &sheets("Other"), &ins).unwrap();
-        assert_eq!(edits, [FormulaEdit { row: 1, col: 1, text: "Budget!A4*2".into() }]);
+        assert_eq!(
+            edits,
+            [FormulaEdit {
+                row: 1,
+                col: 1,
+                text: "Budget!A4*2".into()
+            }]
+        );
         assert_eq!(stats.adjusted.get(), 1);
 
-        let src = doc!(r#"<row r="1"><c r="A1"><f>Budget!A2</f></c><c r="B1"><f>#REF!+Budget!A2</f></c></row>"#);
+        let src = doc!(
+            r#"<row r="1"><c r="A1"><f>Budget!A2</f></c><c r="B1"><f>#REF!+Budget!A2</f></c></row>"#
+        );
         let (edits, stats) = other_sheet(src, &sheets("Other"), &ins.inverse()).unwrap();
         assert_eq!((edits.len(), stats.adjusted.get()), (2, 2));
         assert_eq!(stats.ref_errors.take(), ["A1", "B1"]);
@@ -218,9 +300,14 @@ mod tests {
     fn unlexed_formula() {
         let src = doc!(r#"<row r="1"><c r="A1"><f>Budget!A2&amp;?</f></c></row>"#);
         let err = other_sheet(src, &sheets("Other"), &edit(InsertRows, 2, 1)).unwrap_err();
-        let want = Unlexed { target: "sheet:Other".into(), where_: "Other!A1".into(), text: "Budget!A2&?".into() };
+        let want = Unlexed {
+            target: "sheet:Other".into(),
+            where_: "Other!A1".into(),
+            text: "Budget!A2&?".into(),
+        };
         assert_eq!(err.with_as(|u: &Unlexed| u.clone()), Some(want));
-        let got = shift_error(&err, "Budget").with_as(|u: &xlsx_edit::Unreadable| (u.target.clone(), u.detail.clone()));
+        let got = shift_error(&err, "Budget")
+            .with_as(|u: &xlsx_edit::Unreadable| (u.target.clone(), u.detail.clone()));
         let detail = r#"the formula at Other!A1 ("Budget!A2&?") does not lex cleanly, so the shift cannot rewrite it faithfully"#;
         assert_eq!(got, Some(("sheet:Other".into(), detail.into())));
     }
@@ -243,13 +330,19 @@ mod tests {
     #[test]
     fn other_sheet_formats() {
         let cf = |a: &str, b: &str| {
-            format!(r#"<conditionalFormatting sqref="A1:C3 E1"><cfRule><formula>A1&gt;{a}</formula><formula>{a}</formula></cfRule></conditionalFormatting> <conditionalFormatting sqref="B1"><cfRule><formula>{b}=1</formula></cfRule></conditionalFormatting>"#)
+            format!(
+                r#"<conditionalFormatting sqref="A1:C3 E1"><cfRule><formula>A1&gt;{a}</formula><formula>{a}</formula></cfRule></conditionalFormatting> <conditionalFormatting sqref="B1"><cfRule><formula>{b}=1</formula></cfRule></conditionalFormatting>"#
+            )
         };
         let xml = cf("Other!$B$1", "Other!$A$2");
         let mut e = edit(DeleteRows, 1, 1);
         e.sheet = "Other".into();
-        let (got, stats) = other_elements("conditionalFormatting", &xml, &sheets("Budget"), &e).unwrap();
+        let (got, stats) =
+            other_elements("conditionalFormatting", &xml, &sheets("Budget"), &e).unwrap();
         assert_eq!(got, cf("Other!#REF!", "Other!$A$1"));
-        assert_eq!((stats.adjusted.get(), stats.ref_errors.take()), (3, vec!["A1:C3".to_string()]));
+        assert_eq!(
+            (stats.adjusted.get(), stats.ref_errors.take()),
+            (3, vec!["A1:C3".to_string()])
+        );
     }
 }

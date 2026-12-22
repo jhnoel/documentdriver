@@ -26,7 +26,13 @@ fn large_inputs() {
 fn attrs(n: usize) -> String {
     let mut b = String::new();
     for i in 0..n {
-        write!(b, " x{}{}{i}", "y".repeat(i % 7), (b'a' + (i % 26) as u8) as char).unwrap();
+        write!(
+            b,
+            " x{}{}{i}",
+            "y".repeat(i % 7),
+            (b'a' + (i % 26) as u8) as char
+        )
+        .unwrap();
     }
     b
 }
@@ -37,7 +43,11 @@ fn duplicate_among_many() {
     for n in [1, 15, 16, 17, 18, 40] {
         let input = format!("<p{} x{}>", attrs(n), "a0");
         let err = parse_html(&input, &Options::default()).unwrap_err();
-        assert_eq!(err.to_string(), "duplicate HTML attribute xa0; write it once", "{n} attributes");
+        assert_eq!(
+            err.to_string(),
+            "duplicate HTML attribute xa0; write it once",
+            "{n} attributes"
+        );
     }
 }
 
@@ -47,5 +57,8 @@ fn duplicate_among_many() {
 #[test]
 fn longest_reference() {
     let input = "<p>&CounterClockwiseContourIntegral;x";
-    assert_eq!(parse_dump(input, &Options::default()), "<p>\n  \"\u{2233}x\"\n");
+    assert_eq!(
+        parse_dump(input, &Options::default()),
+        "<p>\n  \"\u{2233}x\"\n"
+    );
 }

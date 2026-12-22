@@ -17,13 +17,21 @@ gostd::sentinel! {
 
 /// lastOmission returns the reason of the last omission of prop in n.
 pub(crate) fn last_omission(n: &pptx_derive::Notes, prop: &str, def: &str) -> String {
-    n.omitted.iter().rev().find(|v| v.prop == prop).map_or_else(|| def.to_string(), |v| v.reason.clone())
+    n.omitted
+        .iter()
+        .rev()
+        .find(|v| v.prop == prop)
+        .map_or_else(|| def.to_string(), |v| v.reason.clone())
 }
 
 /// propsPath returns the path of branch i's shape properties: p:spPr, or
 /// p:grpSpPr for a group.
 pub(crate) fn props_path(h: &Handle, i: i64) -> edit::Path {
-    ooxml_edit::Path(vec![edit::p(if h.elem(i).local() == "grpSp" { "grpSpPr" } else { "spPr" })])
+    ooxml_edit::Path(vec![edit::p(if h.elem(i).local() == "grpSp" {
+        "grpSpPr"
+    } else {
+        "spPr"
+    })])
 }
 
 /// Fill returns the fill codec of shapes and groups. Its read half is
@@ -45,7 +53,10 @@ pub fn fill() -> Codec<Fill> {
 /// own_props returns the chain that holds only the shape properties named
 /// local of the slide's element e.
 fn own_props(e: Node, local: &str) -> [Link; 1] {
-    [Link { elem: pptx_derive::child(e, pptx_derive::PML, local), origin: pptx_derive::FROM_SLIDE.into() }]
+    [Link {
+        elem: pptx_derive::child(e, pptx_derive::PML, local),
+        origin: pptx_derive::FROM_SLIDE.into(),
+    }]
 }
 
 /// origin_of returns the origin noted for key, "" when there is none.
@@ -78,16 +89,34 @@ pub(crate) fn read_fill(h: &Handle, i: i64) -> Val<Fill> {
         // The enclosing groups' fills, outermost first, for a:grpFill.
         let mut gfill: Option<Rc<Fill>> = None;
         for group in h.groups(i).into_iter().rev() {
-            gfill = cc.read_fill(&own_props(group, "grpSpPr"), None::<Node>, gfill.as_deref(), true, None);
+            gfill = cc.read_fill(
+                &own_props(group, "grpSpPr"),
+                None::<Node>,
+                gfill.as_deref(),
+                true,
+                None,
+            );
         }
         if kind == "grpSp" {
-            cc.read_fill(&own_props(elem, "grpSpPr"), None::<Node>, gfill.as_deref(), true, Some(&mut n))
+            cc.read_fill(
+                &own_props(elem, "grpSpPr"),
+                None::<Node>,
+                gfill.as_deref(),
+                true,
+                Some(&mut n),
+            )
         } else {
             let chain = match h.chain(i) {
                 Ok(chain) => chain,
                 Err(err) => return pptx_derive::missing(&err.to_string()),
             };
-            cc.read_fill(&pptx_derive::sp_pr_chain(&chain), pptx_derive::object_style(&chain), gfill.as_deref(), false, Some(&mut n))
+            cc.read_fill(
+                &pptx_derive::sp_pr_chain(&chain),
+                pptx_derive::object_style(&chain),
+                gfill.as_deref(),
+                false,
+                Some(&mut n),
+            )
         }
     };
     match f {
@@ -151,11 +180,19 @@ pub(crate) fn color_elem(kind: &str) -> Option<&'static str> {
 /// displayed value PowerPoint caches there, removed when c has none), or
 /// the hsl and scRGB components.
 pub(crate) fn color_attrs(c: &Color) -> (Vec<(&'static str, String)>, &'static [&'static str]) {
-    let comps = |names: [&'static str; 3]| names.into_iter().zip(c.comp.map(|v| v.to_string())).collect();
+    let comps = |names: [&'static str; 3]| {
+        names
+            .into_iter()
+            .zip(c.comp.map(|v| v.to_string()))
+            .collect()
+    };
     match c.kind.as_str() {
         "hsl" => (comps(["hue", "sat", "lum"]), &[]),
         "scrgb" => (comps(["r", "g", "b"]), &[]),
-        "sys" if !c.last_clr.is_empty() => (vec![("val", c.val.clone()), ("lastClr", c.last_clr.clone())], &[]),
+        "sys" if !c.last_clr.is_empty() => (
+            vec![("val", c.val.clone()), ("lastClr", c.last_clr.clone())],
+            &[],
+        ),
         "sys" => (vec![("val", c.val.clone())], &["lastClr"]),
         _ => (vec![("val", c.val.clone())], &[]),
     }
@@ -189,7 +226,11 @@ pub(crate) fn write_color(h: &Handle, parent: &edit::Path, c: &Color) -> Result<
         }
         h.remove_children(&el, &mut |_| true)?;
         for m in &c.mods {
-            let attrs = if m.val.is_empty() { vec![] } else { vec![["val".to_string(), m.val.clone()]] };
+            let attrs = if m.val.is_empty() {
+                vec![]
+            } else {
+                vec![["val".to_string(), m.val.clone()]]
+            };
             h.append_each(&el, &edit::a(m.name.to_string()), &attrs)?;
         }
         break;
@@ -201,7 +242,11 @@ pub(crate) fn write_color(h: &Handle, parent: &edit::Path, c: &Color) -> Result<
 /// views would show for it on the handle's slide ("" when the slide has no
 /// theme or the colour does not resolve, as on read).
 pub fn show_color(h: &Handle, c: &Color) -> Result<pptx_derive::ShownColor> {
-    let mut out = pptx_derive::ShownColor { color: c.clone(), hex: String::new(), alpha: 1.0 };
+    let mut out = pptx_derive::ShownColor {
+        color: c.clone(),
+        hex: String::new(),
+        alpha: 1.0,
+    };
     let cc = h.color_ctx()?;
     let Some(scheme) = &cc.scheme else {
         return Ok(out);
@@ -225,7 +270,11 @@ pub fn line(u: &Units) -> Codec<Line> {
         name: "line".into(),
         read: Rc::new(read_line),
         write: Rc::new(move |h: &Handle, l: &Line| write_line(h, l, &mut |emu| wu.length(emu))),
-        show: Rc::new(move |l: &Line| show::line(l, &mut |emu| su.length(emu), false).as_str().to_string()),
+        show: Rc::new(move |l: &Line| {
+            show::line(l, &mut |emu| su.length(emu), false)
+                .as_str()
+                .to_string()
+        }),
     }
 }
 
@@ -244,13 +293,18 @@ pub(crate) fn read_line(h: &Handle, i: i64) -> Val<Line> {
         Err(err) => return pptx_derive::missing(&err.to_string()),
     };
     let mut n = pptx_derive::Notes::default();
-    match cc.read_line(&pptx_derive::sp_pr_chain(&chain), pptx_derive::object_style(&chain), &mut n) {
+    match cc.read_line(
+        &pptx_derive::sp_pr_chain(&chain),
+        pptx_derive::object_style(&chain),
+        &mut n,
+    ) {
         Some(l) => pptx_derive::got(&*l, origin_of(&n, "line.color")),
         None => pptx_derive::missing(&last_omission(&n, "line", "no outline")),
     }
 }
 
-pub(crate) static PATH_LN: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::Path(vec![edit::p("spPr"), edit::a("ln")]));
+pub(crate) static PATH_LN: LazyLock<edit::Path> =
+    LazyLock::new(|| ooxml_edit::Path(vec![edit::p("spPr"), edit::a("ln")]));
 
 /// lnChild returns the path to the named child of a:ln.
 pub(crate) fn ln_child(local: &str) -> edit::Path {
@@ -271,7 +325,11 @@ pub(crate) fn color_show(l: &Line) -> String {
 }
 
 /// writeLine writes the wanted outline properties onto the object.
-pub(crate) fn write_line(h: &Handle, want: &Line, num: &mut dyn FnMut(f64) -> String) -> Result<()> {
+pub(crate) fn write_line(
+    h: &Handle,
+    want: &Line,
+    num: &mut dyn FnMut(f64) -> String,
+) -> Result<()> {
     if !matches!(h.kind().as_str(), "sp" | "cxnSp" | "pic") {
         let e = err_no_property();
         gostd::bail!(wrap e; "{e}: a {} has no outline", edit::kind_name(&h.kind()));
@@ -298,14 +356,16 @@ pub(crate) fn write_line(h: &Handle, want: &Line, num: &mut dyn FnMut(f64) -> St
         && !cur.w.is_some_and(|cw| num(cw) == num(ww))
     {
         let w = pptx_derive::round_emu(ww).0.to_string();
-        edit::check_attr("a:CT_LineProperties", "w", &w).map_err(|err| gostd::errorf!(wrap err; "line width {}: {err}", num(ww)))?;
+        edit::check_attr("a:CT_LineProperties", "w", &w)
+            .map_err(|err| gostd::errorf!(wrap err; "line width {}: {err}", num(ww)))?;
         h.set_attr(&PATH_LN, "w", &w)?;
     }
     if want.cap != cur.cap {
         if want.cap.is_empty() {
             gostd::bail!("line cap: cannot unset an inherited value");
         }
-        edit::check_attr("a:CT_LineProperties", "cap", &want.cap).map_err(|err| gostd::errorf!(wrap err; "line cap: {err}"))?;
+        edit::check_attr("a:CT_LineProperties", "cap", &want.cap)
+            .map_err(|err| gostd::errorf!(wrap err; "line cap: {err}"))?;
         h.set_attr(&PATH_LN, "cap", &want.cap)?;
     }
     if want.dash != cur.dash {
@@ -321,21 +381,28 @@ pub(crate) fn write_line(h: &Handle, want: &Line, num: &mut dyn FnMut(f64) -> St
         h.ensure(&PATH_LN, &edit::a("prstDash"))?;
         h.set_attr(&ln_child("prstDash"), "val", &want.dash)?;
     }
-    for (el, want, cur) in [("headEnd", &want.head, &cur.head), ("tailEnd", &want.tail, &cur.tail)] {
+    for (el, want, cur) in [
+        ("headEnd", &want.head, &cur.head),
+        ("tailEnd", &want.tail, &cur.tail),
+    ] {
         let Some(want) = want else {
             if cur.is_some() {
                 gostd::bail!("line {el}: cannot unset an inherited value");
             }
             continue;
         };
-        if cur.as_ref().is_some_and(|cur| show::arrow(want) == show::arrow(cur)) {
+        if cur
+            .as_ref()
+            .is_some_and(|cur| show::arrow(want) == show::arrow(cur))
+        {
             continue;
         }
         for (name, v) in [("type", &want.type_), ("w", &want.w), ("len", &want.len)] {
             if v.is_empty() && name != "type" {
                 continue;
             }
-            edit::check_attr("a:CT_LineEndProperties", name, v).map_err(|err| gostd::errorf!(wrap err; "line {el} {name}: {err}"))?;
+            edit::check_attr("a:CT_LineEndProperties", name, v)
+                .map_err(|err| gostd::errorf!(wrap err; "line {el} {name}: {err}"))?;
         }
         h.ensure(&PATH_LN, &edit::a(el))?;
         let p = ln_child(el);

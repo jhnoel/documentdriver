@@ -9,7 +9,10 @@ use std::rc::Rc;
 /// author, when not nil, keeps those whose w:author is *author (and a
 /// table's grid change with that author's table changes). With
 /// neither it returns nil, which selects every revision.
-pub fn selection(paragraphs: Option<HashMap<Node, bool>>, author: Option<&str>) -> Option<Rc<dyn Fn(Node) -> bool>> {
+pub fn selection(
+    paragraphs: Option<HashMap<Node, bool>>,
+    author: Option<&str>,
+) -> Option<Rc<dyn Fn(Node) -> bool>> {
     if paragraphs.is_none() && author.is_none() {
         return None;
     }
@@ -50,7 +53,14 @@ pub fn owners(n: Node) -> Vec<Node> {
 
 /// tableRecords are the table, row and cell revisions a table's
 /// w:tblGridChange goes with.
-pub(crate) static TABLE_RECORDS: &[&str] = &["cellDel", "cellIns", "cellMerge", "tblPrChange", "tcPrChange", "trPrChange"];
+pub(crate) static TABLE_RECORDS: &[&str] = &[
+    "cellDel",
+    "cellIns",
+    "cellMerge",
+    "tblPrChange",
+    "tcPrChange",
+    "trPrChange",
+];
 
 /// byAuthor reports whether revision n is author's. A w:tblGridChange
 /// has no author (CT_Markup): it is the author's when its table has a
@@ -64,7 +74,9 @@ pub(crate) fn by_author(n: Node, author: &str) -> bool {
         return false;
     };
     first_descendant(table, &mut |d| {
-        is_any_w(d, TABLE_RECORDS) && docx_model::attr_or(d, "author") == author && ancestor(d, "tbl") == Some(table)
+        is_any_w(d, TABLE_RECORDS)
+            && docx_model::attr_or(d, "author") == author
+            && ancestor(d, "tbl") == Some(table)
     })
     .is_some()
 }
@@ -81,8 +93,21 @@ mod tests {
         let x = parse(body);
         let all = docx_model::paragraphs_in(scope(&x).unwrap());
         let paras = paras.map(|at| at.iter().map(|&i| (all[i].node, true)).collect());
-        settle(&private(&x), scope(&x), &Options { accept, select: selection(paras, author), ..Options::default() }).unwrap();
-        x.revision_elements().iter().map(|&n| docx_model::attr_or(n, "id").to_string()).collect::<Vec<_>>().join(",")
+        settle(
+            &private(&x),
+            scope(&x),
+            &Options {
+                accept,
+                select: selection(paras, author),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        x.revision_elements()
+            .iter()
+            .map(|&n| docx_model::attr_or(n, "id").to_string())
+            .collect::<Vec<_>>()
+            .join(",")
     }
 
     // Only the selected paragraphs' revisions go, never a row or cell
@@ -104,8 +129,19 @@ mod tests {
         let x = parse(
             r#"<w:p><w:pPr><w:rPr><w:moveTo w:id="5" w:author="A"/><w:noProof/><w:rPrChange w:id="6" w:author="B"><w:rPr><w:moveTo w:id="7" w:author="A"/><w:b/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p>"#,
         );
-        settle(&private(&x), scope(&x), &Options { select: selection(None, Some("B")), ..Options::default() }).unwrap();
-        assert_eq!(body_of(&x), r#"<w:p><w:pPr><w:rPr><w:moveTo w:id="5" w:author="A"/><w:b/></w:rPr></w:pPr></w:p>"#);
+        settle(
+            &private(&x),
+            scope(&x),
+            &Options {
+                select: selection(None, Some("B")),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:pPr><w:rPr><w:moveTo w:id="5" w:author="A"/><w:b/></w:rPr></w:pPr></w:p>"#
+        );
     }
 
     // A w:tblGridChange has no author: it is settled with the author's cell

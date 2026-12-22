@@ -24,7 +24,10 @@ const GIF: &str = "\
      47494638396104000300810000000000ff000000ff0000000021f90401000000002c00000000040003000002054464a18252003b";
 
 fn unhex(s: &str) -> Vec<u8> {
-    s.as_bytes().chunks(2).map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap()).collect()
+    s.as_bytes()
+        .chunks(2)
+        .map(|p| u8::from_str_radix(std::str::from_utf8(p).unwrap(), 16).unwrap())
+        .collect()
 }
 
 fn text<T>(r: Result<T>) -> String {
@@ -36,7 +39,12 @@ fn sample() -> RGBA {
     let mut m = RGBA::new(rect(0, 0, 9, 5));
     for y in 0..5 {
         for x in 0..9 {
-            let c = NRGBA { r: (x * 28) as u8, g: (y * 60) as u8, b: (x * y * 7) as u8, a: (255 - x * y * 3) as u8 };
+            let c = NRGBA {
+                r: (x * 28) as u8,
+                g: (y * 60) as u8,
+                b: (x * y * 7) as u8,
+                a: (255 - x * y * 3) as u8,
+            };
             m.set(x, y, c);
         }
     }
@@ -51,9 +59,26 @@ fn png_round_trip() {
     let (d, name) = decode(&b).unwrap();
     assert_eq!((name, d.bounds()), ("png", m.bounds()));
     // Not premultiplied in the file, so this differs from m.at(1, 1).
-    assert_eq!(d.at(1, 1).to_rgba(), C { r: 26, g: 58, b: 5, a: 252 });
-    assert_eq!(decode_config(&b).unwrap().0, Config { width: 9, height: 5 });
-    assert_eq!(text(png::encode(&RGBA::default())), "png: invalid format: invalid image size: 0x0");
+    assert_eq!(
+        d.at(1, 1).to_rgba(),
+        C {
+            r: 26,
+            g: 58,
+            b: 5,
+            a: 252
+        }
+    );
+    assert_eq!(
+        decode_config(&b).unwrap().0,
+        Config {
+            width: 9,
+            height: 5
+        }
+    );
+    assert_eq!(
+        text(png::encode(&RGBA::default())),
+        "png: invalid format: invalid image size: 0x0"
+    );
 }
 
 /// A stored block is written past the 32 KiB buffer, into a longer IDAT.
@@ -66,7 +91,10 @@ fn png_noise() {
         *p = if i % 4 == 3 { 255 } else { (s >> 24) as u8 };
     }
     let b = png::encode(&m).unwrap();
-    assert_eq!((b.len(), crate::hash::fnv64a(&b)), (90249, 0xb8c9f56cbbc76abe));
+    assert_eq!(
+        (b.len(), crate::hash::fnv64a(&b)),
+        (90249, 0xb8c9f56cbbc76abe)
+    );
     let d = png::decode(&b).unwrap();
     assert_eq!(d.pix, m.pix);
 }
@@ -87,25 +115,56 @@ fn gif_pixels() {
     assert_eq!((name, d.bounds()), ("gif", rect(0, 0, 4, 3)));
     assert_eq!(d.pix, [0, 1, 2, 0, 1, 1, 1, 1, 2, 2, 0, 2]);
     assert_eq!(d.at(0, 0).to_rgba(), C::default());
-    assert_eq!(d.at(2, 0).to_rgba(), C { g: 255, a: 255, ..C::default() });
+    assert_eq!(
+        d.at(2, 0).to_rgba(),
+        C {
+            g: 255,
+            a: 255,
+            ..C::default()
+        }
+    );
 }
 
 #[test]
 fn errors() {
     let (p, j, g) = (unhex(PNG), unhex(JPEG), unhex(GIF));
     assert!(decode(b"nothing").err().unwrap().is(&err_format()));
-    assert_eq!(text(decode(&p[..60])), "png: invalid format: not enough pixel data");
+    assert_eq!(
+        text(decode(&p[..60])),
+        "png: invalid format: not enough pixel data"
+    );
     assert_eq!(text(decode(&p[..20])), "unexpected EOF");
     let mut bad = p.clone();
     bad[29] ^= 1;
-    assert_eq!(text(decode_config(&bad)), "png: invalid format: invalid checksum");
-    assert_eq!(text(png::decode_config(&j)), "png: invalid format: not a PNG file");
+    assert_eq!(
+        text(decode_config(&bad)),
+        "png: invalid format: invalid checksum"
+    );
+    assert_eq!(
+        text(png::decode_config(&j)),
+        "png: invalid format: not a PNG file"
+    );
     assert_eq!(text(decode(&j[..j.len() - 2])), "unexpected EOF");
-    assert_eq!(text(decode(&j[..j.len() - 12])), "invalid JPEG format: short Huffman data");
-    assert_eq!(text(jpeg::decode_config(&p)), "invalid JPEG format: missing SOI marker");
-    assert_eq!(text(decode(&g[..g.len() - 4])), "gif: not enough image data");
-    assert_eq!(text(gif::decode_config(&j)), r#"gif: can't recognize format "\xff\xd8\xff\xdb\x00\x84""#);
-    assert_eq!(text(gif::decode(&g[..13])), "gif: reading color table: unexpected EOF");
+    assert_eq!(
+        text(decode(&j[..j.len() - 12])),
+        "invalid JPEG format: short Huffman data"
+    );
+    assert_eq!(
+        text(jpeg::decode_config(&p)),
+        "invalid JPEG format: missing SOI marker"
+    );
+    assert_eq!(
+        text(decode(&g[..g.len() - 4])),
+        "gif: not enough image data"
+    );
+    assert_eq!(
+        text(gif::decode_config(&j)),
+        r#"gif: can't recognize format "\xff\xd8\xff\xdb\x00\x84""#
+    );
+    assert_eq!(
+        text(gif::decode(&g[..13])),
+        "gif: reading color table: unexpected EOF"
+    );
 }
 
 /// Every truncation and many single-byte changes end without a panic.

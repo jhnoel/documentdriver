@@ -61,7 +61,12 @@ impl NSStack {
                 return false;
             }
             let (p, l) = split_q_name(a.name);
-            l == local && if p.is_empty() { uri.is_empty() } else { self.lookup(p) == Some(uri) }
+            l == local
+                && if p.is_empty() {
+                    uri.is_empty()
+                } else {
+                    self.lookup(p) == Some(uri)
+                }
         })?;
         Some(decode_attr(a.raw))
     }

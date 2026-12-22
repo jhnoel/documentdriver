@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// BookmarkDelete is bookmark.delete (docxdriver's bookmark_delete).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct BookmarkDelete {
     #[tag(json = "at")]
     pub at: BookmarkAddress,

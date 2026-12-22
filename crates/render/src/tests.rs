@@ -9,7 +9,10 @@ fn pt(x: f64, y: f64) -> Pt {
 }
 
 fn closed(pts: &[(f64, f64)]) -> Vec<Poly> {
-    vec![Poly { pts: pts.iter().map(|p| pt(p.0, p.1)).collect(), closed: true }]
+    vec![Poly {
+        pts: pts.iter().map(|p| pt(p.0, p.1)).collect(),
+        closed: true,
+    }]
 }
 
 /// The closed polyline of a rectangle at the origin.
@@ -19,8 +22,18 @@ fn rectangle(w: f64, h: f64) -> Vec<Poly> {
 
 /// A scene of one group.
 fn scene(w: f64, h: f64, items: Vec<Item>) -> Scene {
-    let groups = vec![Group { id: "g".into(), items, ..Default::default() }];
-    Scene { w, h, background: "#FFFFFF".into(), groups, ..Default::default() }
+    let groups = vec![Group {
+        id: "g".into(),
+        items,
+        ..Default::default()
+    }];
+    Scene {
+        w,
+        h,
+        background: "#FFFFFF".into(),
+        groups,
+        ..Default::default()
+    }
 }
 
 /// A cubic quarter circle of radius 100 flattens to points within the
@@ -28,7 +41,11 @@ fn scene(w: f64, h: f64, items: Vec<Item>) -> Scene {
 #[test]
 fn flatten_quarter_circle() {
     let k = 4.0 / 3.0 * gostd::math::tan(std::f64::consts::PI / 8.0) * 100.0;
-    let p = Path::default().move_to(pt(100.0, 0.0)).cubic_to(pt(100.0, k), pt(k, 100.0), pt(0.0, 100.0));
+    let p = Path::default().move_to(pt(100.0, 0.0)).cubic_to(
+        pt(100.0, k),
+        pt(k, 100.0),
+        pt(0.0, 100.0),
+    );
     let polys = flatten(&p, 0.1);
     assert_eq!(polys.len(), 1);
     assert!(polys[0].pts.len() >= 8);
@@ -41,13 +58,20 @@ fn flatten_quarter_circle() {
 /// except the last (100 - 11*9 = 1).
 #[test]
 fn dash_lengths() {
-    let line = [Poly { pts: vec![pt(0.0, 0.0), pt(100.0, 0.0)], closed: false }];
+    let line = [Poly {
+        pts: vec![pt(0.0, 0.0), pt(100.0, 0.0)],
+        closed: false,
+    }];
     let p = dash(&line, &[6.0, 3.0]);
     assert_eq!(p.0.len(), 24);
     for (i, d) in p.0.chunks(2).enumerate() {
         assert_eq!((d[0].op, d[1].op), (b'M', b'L'));
         let start = i as f64 * 9.0;
-        assert!((d[0].p[0].x - start).abs() < 1e-9 && (d[1].p[0].x - (start + 6.0).min(100.0)).abs() < 1e-9, "{i}");
+        assert!(
+            (d[0].p[0].x - start).abs() < 1e-9
+                && (d[1].p[0].x - (start + 6.0).min(100.0)).abs() < 1e-9,
+            "{i}"
+        );
     }
     assert_eq!(dash(&line, &[]).0.len(), 2);
 }
@@ -62,7 +86,10 @@ fn hatch_rect() {
     for (i, l) in p.0.chunks(2).enumerate() {
         let (a, b, y) = (l[0].p[0], l[1].p[0], 7.2 * (i + 1) as f64);
         assert!((a.y - y).abs() < 1e-9 && (b.y - y).abs() < 1e-9, "{i}");
-        assert!(a.x.min(b.x).abs() < 1e-9 && (a.x.max(b.x) - 90.0).abs() < 1e-9, "{i}");
+        assert!(
+            a.x.min(b.x).abs() < 1e-9 && (a.x.max(b.x) - 90.0).abs() < 1e-9,
+            "{i}"
+        );
     }
 }
 
@@ -70,18 +97,34 @@ fn hatch_rect() {
 /// across the gap, and diagonal hatch ends lie on the outline.
 #[test]
 fn hatch_concave() {
-    let u =
-        closed(&[(0.0, 0.0), (30.0, 0.0), (30.0, 60.0), (60.0, 60.0), (60.0, 0.0), (90.0, 0.0), (90.0, 90.0), (0.0, 90.0)]);
+    let u = closed(&[
+        (0.0, 0.0),
+        (30.0, 0.0),
+        (30.0, 60.0),
+        (60.0, 60.0),
+        (60.0, 0.0),
+        (90.0, 0.0),
+        (90.0, 90.0),
+        (0.0, 90.0),
+    ]);
     for l in hatch(&u, 0.0, 10.0).0.0.chunks(2) {
         let (a, b) = (l[0].p[0], l[1].p[0]);
         assert!(inside(&u, lerp_pt(a, b, 0.5)), "{a:?} {b:?}");
-        assert!(a.y >= 60.0 || (b.x - a.x).abs() <= 30.0 + 1e-9, "{a:?} {b:?}");
+        assert!(
+            a.y >= 60.0 || (b.x - a.x).abs() <= 30.0 + 1e-9,
+            "{a:?} {b:?}"
+        );
     }
     let (d, _) = hatch(&rectangle(50.0, 50.0), -45.0, 5.0);
     assert!(!d.0.is_empty());
     for s in &d.0 {
         let p = s.p[0];
-        assert!([p.x, p.y, p.x - 50.0, p.y - 50.0].iter().any(|v| v.abs() < 1e-9), "{p:?}");
+        assert!(
+            [p.x, p.y, p.x - 50.0, p.y - 50.0]
+                .iter()
+                .any(|v| v.abs() < 1e-9),
+            "{p:?}"
+        );
     }
 }
 
@@ -110,13 +153,21 @@ fn far_fills_end() {
 #[test]
 fn layout_wrap_and_align() {
     let text = "The quick brown fox jumps over the lazy dog and keeps on running far away";
-    let run = TextRun { text: text.into(), size: 12.0, ..Default::default() };
+    let run = TextRun {
+        text: text.into(),
+        size: 12.0,
+        ..Default::default()
+    };
     let mut b = TextBox {
         frame: geom::identity(),
         w: 120.0,
         h: 200.0,
         margin: [4.0; 4],
-        paras: vec![TextPara { align: "center".into(), runs: vec![run], ..Default::default() }],
+        paras: vec![TextPara {
+            align: "center".into(),
+            runs: vec![run],
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let firsts = ["top", "middle", "bottom"].map(|va| {
@@ -127,7 +178,11 @@ fn layout_wrap_and_align() {
         let mut words = Vec::new();
         for l in &lines {
             assert_eq!((l.anchor.as_str(), l.x), ("middle", 60.0));
-            let w: f64 = l.spans.iter().map(|s| text_width(&s.family, s.bold, s.italic, s.size, &s.text)).sum();
+            let w: f64 = l
+                .spans
+                .iter()
+                .map(|s| text_width(&s.family, s.bold, s.italic, s.size, &s.text))
+                .sum();
             assert!(w <= 112.0 + 1e-9);
             words.extend(l.spans.iter().flat_map(|s| s.text.split_whitespace()));
         }
@@ -142,18 +197,27 @@ fn layout_wrap_and_align() {
 /// A word wider than the box is cut between characters.
 #[test]
 fn layout_long_word() {
-    let run = TextRun { text: "W".repeat(20), ..Default::default() };
+    let run = TextRun {
+        text: "W".repeat(20),
+        ..Default::default()
+    };
     let b = TextBox {
         frame: geom::identity(),
         w: 40.0,
         h: 100.0,
-        paras: vec![TextPara { align: "left".into(), runs: vec![run], ..Default::default() }],
+        paras: vec![TextPara {
+            align: "left".into(),
+            runs: vec![run],
+            ..Default::default()
+        }],
         ..Default::default()
     };
     let (items, _) = layout_text(&b);
     assert!(items.len() >= 5);
     for l in items.iter().filter_map(|it| it.text.as_ref()) {
-        assert!(text_width(&l.spans[0].family, false, false, 12.0, &l.spans[0].text) <= 40.0 + 1e-9);
+        assert!(
+            text_width(&l.spans[0].family, false, false, 12.0, &l.spans[0].text) <= 40.0 + 1e-9
+        );
     }
 }
 
@@ -163,11 +227,27 @@ fn layout_long_word() {
 fn layout_bullet_without_text() {
     for runs in [
         vec![],
-        vec![TextRun { br: true, ..Default::default() }],
-        vec![TextRun { text: "\na".into(), ..Default::default() }],
+        vec![TextRun {
+            br: true,
+            ..Default::default()
+        }],
+        vec![TextRun {
+            text: "\na".into(),
+            ..Default::default()
+        }],
     ] {
-        let paras = vec![TextPara { bullet: "•".into(), runs, ..Default::default() }];
-        let b = TextBox { frame: geom::identity(), w: 40.0, h: 40.0, paras, ..Default::default() };
+        let paras = vec![TextPara {
+            bullet: "•".into(),
+            runs,
+            ..Default::default()
+        }];
+        let b = TextBox {
+            frame: geom::identity(),
+            w: 40.0,
+            h: 40.0,
+            paras,
+            ..Default::default()
+        };
         for it in layout_text(&b).0 {
             assert_eq!(it.text.unwrap().spans[0].text, "a");
         }
@@ -184,41 +264,92 @@ fn rasterise_fill_and_stroke() {
         for &x in &xs[1..] {
             path = path.line_to(pt(x, y));
         }
-        Item { kind: STROKE_ITEM, path, color: "#000000".into(), width, ..Default::default() }
+        Item {
+            kind: STROKE_ITEM,
+            path,
+            color: "#000000".into(),
+            width,
+            ..Default::default()
+        }
     };
-    let square = polygon(&[pt(10.25, 10.25), pt(20.25, 10.25), pt(20.25, 20.25), pt(10.25, 20.25)]);
-    let fill = Item { kind: FILL_ITEM, path: square, color: "#000000".into(), ..Default::default() };
-    let (img, notes) = rasterise(&scene(40.0, 40.0, vec![fill, stroke(30.0, &[5.0, 35.0], 2.0)]), 2.0).unwrap();
+    let square = polygon(&[
+        pt(10.25, 10.25),
+        pt(20.25, 10.25),
+        pt(20.25, 20.25),
+        pt(10.25, 20.25),
+    ]);
+    let fill = Item {
+        kind: FILL_ITEM,
+        path: square,
+        color: "#000000".into(),
+        ..Default::default()
+    };
+    let (img, notes) = rasterise(
+        &scene(40.0, 40.0, vec![fill, stroke(30.0, &[5.0, 35.0], 2.0)]),
+        2.0,
+    )
+    .unwrap();
     assert!(notes.is_empty());
     let gray = |x, y| img.at(x, y).r;
     assert_eq!((gray(30, 30), gray(5, 5)), (0, 255));
     assert!((120..=135).contains(&gray(20, 30)));
     for y in 56..64 {
-        assert_eq!(gray(40, y), if (58..62).contains(&y) { 0 } else { 255 }, "{y}");
+        assert_eq!(
+            gray(40, y),
+            if (58..62).contains(&y) { 0 } else { 255 },
+            "{y}"
+        );
     }
-    let (img, _) = rasterise(&scene(20.0, 20.0, vec![stroke(10.0, &[2.0, 18.0, 4.0], 4.0)]), 1.0).unwrap();
+    let (img, _) = rasterise(
+        &scene(20.0, 20.0, vec![stroke(10.0, &[2.0, 18.0, 4.0], 4.0)]),
+        1.0,
+    )
+    .unwrap();
     assert_eq!(img.at(10, 10).r, 0);
 }
 
 /// Shapes at no place, or beyond every picture, draw nothing.
 #[test]
 fn rasterise_far_shapes() {
-    for v in [1e19, -1e19, 1e300, f64::INFINITY, f64::NEG_INFINITY, f64::NAN] {
+    for v in [
+        1e19,
+        -1e19,
+        1e300,
+        f64::INFINITY,
+        f64::NEG_INFINITY,
+        f64::NAN,
+    ] {
         let path = polygon(&[pt(v, 1.0), pt(5.0, v), pt(v, v), pt(1.0, 5.0)]);
-        let fill = Item { kind: FILL_ITEM, path: path.clone(), ..Default::default() };
-        let stroke = Item { kind: STROKE_ITEM, path, width: 1.0, ..Default::default() };
+        let fill = Item {
+            kind: FILL_ITEM,
+            path: path.clone(),
+            ..Default::default()
+        };
+        let stroke = Item {
+            kind: STROKE_ITEM,
+            path,
+            width: 1.0,
+            ..Default::default()
+        };
         rasterise(&scene(10.0, 10.0, vec![fill, stroke]), 1.0).unwrap();
     }
 }
 
 #[test]
 fn rasterise_refuses_sizes() {
-    let err = |w, h, scale| rasterise(&scene(w, h, vec![]), scale).err().unwrap().to_string();
+    let err = |w, h, scale| {
+        rasterise(&scene(w, h, vec![]), scale)
+            .err()
+            .unwrap()
+            .to_string()
+    };
     assert_eq!(err(1.0, 1.0, 0.0), "render: scale 0 is not positive");
     assert_eq!(err(1.0, 1.0, f64::NAN), "render: scale NaN is not positive");
     assert_eq!(
         err(1e6, 1e6, 1.0),
-        format!("render: a 1000000 by 1000000 pixel picture is out of bounds (at most {MAX_RASTER_PIXELS} pixels)")
+        format!(
+            "render: a 1000000 by 1000000 pixel picture is out of bounds (at most {MAX_RASTER_PIXELS} pixels)"
+        )
     );
 }
 
@@ -235,10 +366,21 @@ fn ascii_widths() {
         ("Times New Roman", true, WIDTHS[5]),
     ] {
         for (r, want) in (' '..='~').zip(table) {
-            assert_eq!((rune_width(face, bold, false, r) * 1000.0).round(), want as f64, "{face} {bold} {r:?}");
+            assert_eq!(
+                (rune_width(face, bold, false, r) * 1000.0).round(),
+                want as f64,
+                "{face} {bold} {r:?}"
+            );
         }
     }
-    assert!(FACES.fonts.iter().flatten().chain([&FACES.fallback]).all(Option::is_some));
+    assert!(
+        FACES
+            .fonts
+            .iter()
+            .flatten()
+            .chain([&FACES.fallback])
+            .all(Option::is_some)
+    );
 }
 
 /// Calibri, Arial and Times New Roman, regular and bold of each.
@@ -268,21 +410,45 @@ const COVERAGE_TEXT: &str = concat!(
 #[test]
 fn glyph_coverage() {
     let draw = |face: &str, bold, italic, s: String| {
-        let spans = vec![Span { text: s, family: family(face), size: 20.0, color: "#000000".into(), bold, italic }];
-        let line = TextLine { frame: geom::identity(), x: 4.0, y: 20.0, anchor: "start".into(), spans };
-        let item = Item { kind: TEXT_ITEM, text: Some(Rc::new(line)), ..Default::default() };
+        let spans = vec![Span {
+            text: s,
+            family: family(face),
+            size: 20.0,
+            color: "#000000".into(),
+            bold,
+            italic,
+        }];
+        let line = TextLine {
+            frame: geom::identity(),
+            x: 4.0,
+            y: 20.0,
+            anchor: "start".into(),
+            spans,
+        };
+        let item = Item {
+            kind: TEXT_ITEM,
+            text: Some(Rc::new(line)),
+            ..Default::default()
+        };
         let (img, notes) = rasterise(&scene(40.0, 28.0, vec![item]), 1.0).unwrap();
         (img.pix.iter().any(|&p| p < 250), notes)
     };
     for face in ["Calibri", "Arial", "Times New Roman"] {
         for (bold, italic) in [(false, false), (true, false), (false, true), (true, true)] {
             for r in COVERAGE_TEXT.chars() {
-                assert_eq!(draw(face, bold, italic, r.into()), (true, vec![]), "{face} {bold} {italic} {r}");
+                assert_eq!(
+                    draw(face, bold, italic, r.into()),
+                    (true, vec![]),
+                    "{face} {bold} {italic} {r}"
+                );
             }
         }
     }
     let note = "g: text: no embedded font has U+E000 (left out)".to_string();
-    assert_eq!(draw("", false, false, "\u{e000}".into()), (false, vec![note]));
+    assert_eq!(
+        draw("", false, false, "\u{e000}".into()),
+        (false, vec![note])
+    );
 }
 
 /// SVG text drops the characters XML cannot store, and writes tab, line
@@ -290,7 +456,11 @@ fn glyph_coverage() {
 #[test]
 fn svg_characters() {
     for r in ('\0'..' ').chain(['\u{fffe}', '\u{ffff}']) {
-        let want = if matches!(r, '\t' | '\n' | '\r') { "a b" } else { "ab" };
+        let want = if matches!(r, '\t' | '\n' | '\r') {
+            "a b"
+        } else {
+            "ab"
+        };
         assert_eq!(svg_text(&format!("a{r}b")), want, "{r:?}");
     }
     let kept = " \u{7f}\u{85}\u{d7ff}\u{e000}\u{fffd}\u{10000}\u{1f600}\u{10ffff}";
@@ -349,7 +519,13 @@ const TEXTS: [&str; 7] = [
     "The quick brown fox jumps\r\n over Ωmega→x",
 ];
 
-const FACES_USED: [&str; 5] = ["Odd 'Face'", "", "Arial", "Times New Roman, serif", "calibri light"];
+const FACES_USED: [&str; 5] = [
+    "Odd 'Face'",
+    "",
+    "Arial",
+    "Times New Roman, serif",
+    "calibri light",
+];
 
 const GO_HASHES: [&str; 3] = ["4a3724fdaa1a35e3", "14e1718711cee311", "200cca15288337a4"];
 
@@ -362,32 +538,68 @@ fn scenes_as_go() {
     let mut hashes = [Fnv64a::new(), Fnv64a::new(), Fnv64a::new()];
     let mut picture = Rgba::new(rect(0, 0, 5, 4));
     for i in 0..20 {
-        let (r, g, b, a) = (i as u8 * 12, 255 - i as u8 * 9, i as u8 * 5, 255 - i as u8 * 10);
+        let (r, g, b, a) = (
+            i as u8 * 12,
+            255 - i as u8 * 9,
+            i as u8 * 5,
+            255 - i as u8 * 10,
+        );
         let dim = |v: u8| (v as u32 * a as u32 / 255) as u8;
-        picture.set(i % 5, i / 5, RGBA { r: dim(r), g: dim(g), b: dim(b), a });
+        picture.set(
+            i % 5,
+            i / 5,
+            RGBA {
+                r: dim(r),
+                g: dim(g),
+                b: dim(b),
+                a,
+            },
+        );
     }
     let picture = png::encode(&picture).unwrap();
     for n in 0..200 {
         let attr = |k: &str, v: &str| vec![[k.to_string(), v.to_string()]];
-        let mut s = Scene { w: r.float(1.0, 300.0), ..Default::default() };
+        let mut s = Scene {
+            w: r.float(1.0, 300.0),
+            ..Default::default()
+        };
         s.h = r.float(1.0, 300.0);
         s.background = "#FFFFFF".into();
         s.attrs = attr("data-x", r#"<"&'>"#);
         for g in 0..1 + r.next() % 4 {
-            let mut grp = Group { id: format!("page0/s{g}"), attrs: attr("data-kind", "a\"b"), items: vec![] };
+            let mut grp = Group {
+                id: format!("page0/s{g}"),
+                attrs: attr("data-kind", "a\"b"),
+                items: vec![],
+            };
             for _ in 0..1 + r.next() % 5 {
                 let path = r.path();
                 match r.next() % 7 {
                     0 => {
                         let opacity = r.float(0.0, 1.0);
-                        grp.items.push(Item { kind: FILL_ITEM, path, color: "#123456".into(), opacity, ..Default::default() });
+                        grp.items.push(Item {
+                            kind: FILL_ITEM,
+                            path,
+                            color: "#123456".into(),
+                            opacity,
+                            ..Default::default()
+                        });
                     }
                     1 => {
                         let width = r.float(0.0, 5.0);
-                        grp.items.push(Item { kind: STROKE_ITEM, path, color: "#ABCDEF".into(), width, ..Default::default() });
+                        grp.items.push(Item {
+                            kind: STROKE_ITEM,
+                            path,
+                            color: "#ABCDEF".into(),
+                            width,
+                            ..Default::default()
+                        });
                     }
                     2 => {
-                        let mut line = TextLine { frame: geom::rotate(r.float(0.0, 360.0)), ..Default::default() };
+                        let mut line = TextLine {
+                            frame: geom::rotate(r.float(0.0, 360.0)),
+                            ..Default::default()
+                        };
                         line.x = r.float(0.0, 100.0);
                         line.y = r.float(0.0, 100.0);
                         line.anchor = r.one(&["start", "middle", "end"]).into();
@@ -397,9 +609,20 @@ fn scenes_as_go() {
                             let size = r.float(1.0, 30.0);
                             let bold = r.next().is_multiple_of(2);
                             let italic = r.next().is_multiple_of(2);
-                            line.spans.push(Span { text, family, size, color: color.into(), bold, italic });
+                            line.spans.push(Span {
+                                text,
+                                family,
+                                size,
+                                color: color.into(),
+                                bold,
+                                italic,
+                            });
                         }
-                        grp.items.push(Item { kind: TEXT_ITEM, text: Some(Rc::new(line)), ..Default::default() });
+                        grp.items.push(Item {
+                            kind: TEXT_ITEM,
+                            text: Some(Rc::new(line)),
+                            ..Default::default()
+                        });
                     }
                     3 => {
                         let turn = geom::rotate(r.float(0.0, 360.0));
@@ -417,25 +640,49 @@ fn scenes_as_go() {
                             1 => im.data = b"not a png".to_vec(),
                             _ => {}
                         }
-                        grp.items.push(Item { kind: IMAGE_ITEM, image: Some(Rc::new(im)), ..Default::default() });
+                        grp.items.push(Item {
+                            kind: IMAGE_ITEM,
+                            image: Some(Rc::new(im)),
+                            ..Default::default()
+                        });
                     }
                     4 => {
                         let area = flatten(&path, 0.3);
                         let angle = r.float(-90.0, 90.0).round();
                         let (path, _) = hatch(&area, angle, r.float(1.0, 20.0));
-                        grp.items.push(Item { kind: STROKE_ITEM, path, color: "#008000".into(), width: 0.5, ..Default::default() });
+                        grp.items.push(Item {
+                            kind: STROKE_ITEM,
+                            path,
+                            color: "#008000".into(),
+                            width: 0.5,
+                            ..Default::default()
+                        });
                         let spacing = r.float(3.0, 20.0);
                         let (path, _) = dots(&area, spacing, r.float(0.5, 2.0));
-                        grp.items.push(Item { kind: FILL_ITEM, path, color: "#800000".into(), ..Default::default() });
+                        grp.items.push(Item {
+                            kind: FILL_ITEM,
+                            path,
+                            color: "#800000".into(),
+                            ..Default::default()
+                        });
                     }
                     5 => {
                         let polys = flatten(&path, 0.3);
                         let pattern = [r.float(0.5, 9.0), r.float(0.5, 9.0), r.float(0.5, 9.0)];
                         let path = dash(&polys, &pattern);
-                        grp.items.push(Item { kind: STROKE_ITEM, path, color: "#0000FF".into(), width: 1.5, ..Default::default() });
+                        grp.items.push(Item {
+                            kind: STROKE_ITEM,
+                            path,
+                            color: "#0000FF".into(),
+                            width: 1.5,
+                            ..Default::default()
+                        });
                     }
                     _ => {
-                        let mut b = TextBox { frame: geom::rotate(r.float(0.0, 360.0)), ..Default::default() };
+                        let mut b = TextBox {
+                            frame: geom::rotate(r.float(0.0, 360.0)),
+                            ..Default::default()
+                        };
                         b.w = r.float(20.0, 200.0);
                         b.h = r.float(20.0, 200.0);
                         b.margin = [2.0, 3.0, 4.0, 5.0];
@@ -443,8 +690,14 @@ fn scenes_as_go() {
                         b.background = r.one(&["", "#FFFF00"]).into();
                         b.bg_opacity = 0.4;
                         for _ in 0..1 + r.next() % 3 {
-                            let mut p = TextPara { align: r.one(&["left", "center", "right"]).into(), ..Default::default() };
-                            p.runs.push(TextRun { text: "x".into(), ..Default::default() });
+                            let mut p = TextPara {
+                                align: r.one(&["left", "center", "right"]).into(),
+                                ..Default::default()
+                            };
+                            p.runs.push(TextRun {
+                                text: "x".into(),
+                                ..Default::default()
+                            });
                             for _ in 0..r.next() % 4 {
                                 let text = r.one(&TEXTS).to_string();
                                 let font = r.one(&FACES_USED).to_string();
@@ -481,8 +734,16 @@ fn scenes_as_go() {
         let mut marks = Vec::new();
         for i in 0..1 + n % 30 {
             let (a, b) = (r.point(), r.point());
-            let mut m = Mark { id: format!("s{i}"), box_: [a.x, a.y, b.x, b.y], ..Default::default() };
-            m.rot = if i % 3 == 0 { r.float(-180.0, 180.0) } else { 0.0 };
+            let mut m = Mark {
+                id: format!("s{i}"),
+                box_: [a.x, a.y, b.x, b.y],
+                ..Default::default()
+            };
+            m.rot = if i % 3 == 0 {
+                r.float(-180.0, 180.0)
+            } else {
+                0.0
+            };
             m.sites = vec![[b.x, a.y]];
             m.ends = vec![[b.y, a.x]];
             if i % 4 == 3 {
@@ -490,7 +751,17 @@ fn scenes_as_go() {
             }
             marks.push(m);
         }
-        let key = draw(&mut img, s.w, s.h, &marks, Overlay { ids: true, sites: n % 2 == 0, glue: n % 3 == 0 });
+        let key = draw(
+            &mut img,
+            s.w,
+            s.h,
+            &marks,
+            Overlay {
+                ids: true,
+                sites: n % 2 == 0,
+                glue: n % 3 == 0,
+            },
+        );
         for k in key {
             hashes[2].write(format!("{} {}\n", k.n, k.id).as_bytes());
         }

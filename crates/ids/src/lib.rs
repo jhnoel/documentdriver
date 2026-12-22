@@ -43,7 +43,11 @@ impl Source for System {
 /// Returns a deterministic source: its GUIDs are a pure function of seed
 /// and call order, and now always returns clock.
 pub fn fixed(seed: i64, clock: Time) -> Rc<dyn Source> {
-    Rc::new(Fixed { seed, n: Cell::new(0), clock: clock.utc() })
+    Rc::new(Fixed {
+        seed,
+        n: Cell::new(0),
+        clock: clock.utc(),
+    })
 }
 
 struct Fixed {
@@ -77,7 +81,14 @@ fn format(mut b: [u8; 16]) -> String {
     b[6] = b[6] & 0x0f | 0x40;
     b[8] = b[8] & 0x3f | 0x80;
     let h = gostd::hex::encode_to_string(&b).to_ascii_uppercase();
-    format!("{{{}-{}-{}-{}-{}}}", &h[0..8], &h[8..12], &h[12..16], &h[16..20], &h[20..32])
+    format!(
+        "{{{}-{}-{}-{}-{}}}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    )
 }
 
 #[cfg(test)]

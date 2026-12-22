@@ -27,16 +27,30 @@ pub fn run_in(dir: &str, args: &[&str]) -> Done {
     if !dir.is_empty() {
         c.current_dir(dir);
     }
-    let out = c.args(args).env("DD_SOFFICE", "/nonexistent").env("PPTX_SOFFICE", "/nonexistent").output().unwrap();
+    let out = c
+        .args(args)
+        .env("DD_SOFFICE", "/nonexistent")
+        .env("PPTX_SOFFICE", "/nonexistent")
+        .output()
+        .unwrap();
     let text = |b: Vec<u8>| String::from_utf8(b).unwrap();
-    Done { code: out.status.code().unwrap_or(-1), stdout: text(out.stdout), stderr: text(out.stderr) }
+    Done {
+        code: out.status.code().unwrap_or(-1),
+        stdout: text(out.stdout),
+        stderr: text(out.stderr),
+    }
 }
 
 /// ok runs the program with args, which must succeed, and returns its
 /// stdout, which holds no internal error prefix.
 pub fn ok(what: &str, args: &[&str]) -> String {
     let d = run_in("", args);
-    assert!(d.code == 0 && d.stderr.is_empty(), "{what}: {args:?}: exit {} {}", d.code, d.stderr);
+    assert!(
+        d.code == 0 && d.stderr.is_empty(),
+        "{what}: {args:?}: exit {} {}",
+        d.code,
+        d.stderr
+    );
     explained(what, &d.stdout);
     d.stdout
 }
@@ -50,23 +64,42 @@ pub fn fails(what: &str, args: &[&str]) -> Fault {
 /// fails_in is fails in the directory dir.
 pub fn fails_in(what: &str, dir: &str, args: &[&str]) -> Fault {
     let d = run_in(dir, args);
-    assert!(d.code == 1 && d.stdout.is_empty(), "{what}: {args:?}: exit {} {}{}", d.code, d.stdout, d.stderr);
+    assert!(
+        d.code == 1 && d.stdout.is_empty(),
+        "{what}: {args:?}: exit {} {}{}",
+        d.code,
+        d.stdout,
+        d.stderr
+    );
     explained(what, &d.stderr);
     let v = json::parse(d.stderr.as_bytes()).unwrap();
-    let [e] = v.get("errors").and_then(Value::as_array).unwrap() else { panic!("{what}: {args:?}: {}", d.stderr) };
-    Fault { code: field(e, "code"), path: field(e, "path"), message: field(e, "message"), detail: field(e, "detail") }
+    let [e] = v.get("errors").and_then(Value::as_array).unwrap() else {
+        panic!("{what}: {args:?}: {}", d.stderr)
+    };
+    Fault {
+        code: field(e, "code"),
+        path: field(e, "path"),
+        message: field(e, "message"),
+        detail: field(e, "detail"),
+    }
 }
 
 /// field is the string v has at key, "" for none.
 pub fn field(v: &Value, key: &str) -> String {
-    v.get(key).and_then(Value::as_str).unwrap_or_default().to_string()
+    v.get(key)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_string()
 }
 
 /// notes are the notes of a read, each as its place and reason.
 pub fn notes(read: &str) -> Vec<(String, String)> {
     let v = json::parse(read.as_bytes()).unwrap();
     let notes = v.get("notes").and_then(Value::as_array).unwrap_or_default();
-    notes.iter().map(|n| (field(n, "at"), field(n, "reason"))).collect()
+    notes
+        .iter()
+        .map(|n| (field(n, "at"), field(n, "reason")))
+        .collect()
 }
 
 /// explained fails when s holds the start of one of the engine's error
@@ -98,12 +131,20 @@ pub struct Format {
 pub const FORMATS: [Format; 4] = [
     Format {
         name: "docx",
-        base: || created("docx", &["create", &temp_file("body.html", b"<p>Hello body</p>")]),
+        base: || {
+            created(
+                "docx",
+                &["create", &temp_file("body.html", b"<p>Hello body</p>")],
+            )
+        },
         main: ("word/document.xml", "document", "document"),
         edit: |base| {
             let read = ok("base", &["docx", "read", base]);
             let (_, id) = read.split_once(r#"<p id=\""#).expect("a paragraph's id");
-            format!(r#"{{"change_mode":"direct","ops":[{{"op":"text.replace","at":"{}","select":"Hello","with":"Howdy"}}]}}"#, &id[..8])
+            format!(
+                r#"{{"change_mode":"direct","ops":[{{"op":"text.replace","at":"{}","select":"Hello","with":"Howdy"}}]}}"#,
+                &id[..8]
+            )
         },
         other: r#"{"change_mode":"direct","ops":[{"op":"document.set_even_odd_headers","even_and_odd":true}]}"#,
         shows: "Hello body",
@@ -146,16 +187,36 @@ impl Format {
 
     /// set_title is the path of a plan that sets the document's title.
     pub fn set_title(&self, title: &str) -> String {
-        let mode = if self.name == "docx" { r#""change_mode":"direct","# } else { "" };
-        self.plan(&format!(r#"{{{mode}"ops":[{{"op":"document.set_properties","title":"{title}"}}]}}"#))
+        let mode = if self.name == "docx" {
+            r#""change_mode":"direct","#
+        } else {
+            ""
+        };
+        self.plan(&format!(
+            r#"{{{mode}"ops":[{{"op":"document.set_properties","title":"{title}"}}]}}"#
+        ))
     }
 
     /// titled is a document of the format with core properties.
     pub fn titled(&self) -> String {
         // The drawing's own fixture names no page Page-1.
-        let base = if self.name == "vsdx" { created("vsdx", &["create"]) } else { (self.base)() };
+        let base = if self.name == "vsdx" {
+            created("vsdx", &["create"])
+        } else {
+            (self.base)()
+        };
         let out = self.out();
-        ok("a title", &[self.name, "apply", &base, &self.set_title("Old"), "-o", &out]);
+        ok(
+            "a title",
+            &[
+                self.name,
+                "apply",
+                &base,
+                &self.set_title("Old"),
+                "-o",
+                &out,
+            ],
+        );
         out
     }
 
@@ -177,8 +238,14 @@ fn created(format: &str, args: &[&str]) -> String {
 pub fn drawing() -> String {
     let root = testdata().join("vsdx");
     let mut members = BTreeMap::new();
-    for (file, name) in [("document.xml", "visio/document.xml"), ("app.xml", "docProps/app.xml")] {
-        members.insert(name.to_string(), std::fs::read(root.join("common").join(file)).unwrap());
+    for (file, name) in [
+        ("document.xml", "visio/document.xml"),
+        ("app.xml", "docProps/app.xml"),
+    ] {
+        members.insert(
+            name.to_string(),
+            std::fs::read(root.join("common").join(file)).unwrap(),
+        );
     }
     collect(&root.join("v1-minimal"), "", &mut members);
     written("drawing.vsdx", &members)
@@ -206,7 +273,9 @@ fn written(name: &str, members: &BTreeMap<String, Vec<u8>>) -> String {
 /// parts are the parts of the package at path, by their zip names.
 pub fn parts(path: &str) -> BTreeMap<String, Vec<u8>> {
     let all = laws::parts(path).unwrap();
-    all.into_iter().map(|(n, b)| (n.trim_start_matches('/').to_string(), b)).collect()
+    all.into_iter()
+        .map(|(n, b)| (n.trim_start_matches('/').to_string(), b))
+        .collect()
 }
 
 /// changed is a copy of the package at src with the parts named (zip names)
@@ -217,10 +286,17 @@ pub fn changed(src: &str, over: &[(&str, Option<&str>)]) -> String {
     for (name, body) in over {
         match body {
             Some(b) => drop(members.insert(name.to_string(), b.as_bytes().to_vec())),
-            None => drop(members.remove(*name).unwrap_or_else(|| panic!("{src} has no {name}"))),
+            None => drop(
+                members
+                    .remove(*name)
+                    .unwrap_or_else(|| panic!("{src} has no {name}")),
+            ),
         }
     }
-    written(Path::new(src).file_name().unwrap().to_str().unwrap(), &members)
+    written(
+        Path::new(src).file_name().unwrap().to_str().unwrap(),
+        &members,
+    )
 }
 
 /// Damage is how damaged breaks a zip member.
@@ -238,8 +314,14 @@ pub enum Damage {
 pub fn damaged(src: &str, name: &str, how: Damage) -> String {
     let mut b = std::fs::read(src).unwrap();
     let u32_at = |b: &[u8], i: usize| u32::from_le_bytes(b[i..i + 4].try_into().unwrap());
-    let is_entry = |i: &usize| b[*i..].starts_with(b"PK\x01\x02") && b[*i + 46..].starts_with(name.as_bytes()) && usize::from(b[*i + 28]) == name.len();
-    let i = (0..b.len() - 46).find(is_entry).unwrap_or_else(|| panic!("{src} has no member {name}"));
+    let is_entry = |i: &usize| {
+        b[*i..].starts_with(b"PK\x01\x02")
+            && b[*i + 46..].starts_with(name.as_bytes())
+            && usize::from(b[*i + 28]) == name.len()
+    };
+    let i = (0..b.len() - 46)
+        .find(is_entry)
+        .unwrap_or_else(|| panic!("{src} has no member {name}"));
     match how {
         Damage::Checksum => {
             let sum = !u32_at(&b, i + 16);

@@ -43,21 +43,41 @@ use vsdx_vsd as vsd;
 /// a cell the changed components do not move is not written whatever
 /// it stores, and a write with no changed component writes nothing
 /// (ruling D12).
-pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, aliases: &std::collections::BTreeMap<String, String>, units: &str) -> std::result::Result<(Vec<String>, String), gostd::Error> {
+pub(crate) fn set_transform(
+    ws: &Rc<vsdx_edit::Workspace>,
+    s: &ObjectSetSpec,
+    aliases: &std::collections::BTreeMap<String, String>,
+    units: &str,
+) -> std::result::Result<(Vec<String>, String), gostd::Error> {
     if s.box_.is_none() && s.rot.is_none() && s.flip_h.is_none() && s.flip_v.is_none() {
         return Ok(Default::default());
     }
     if s.box_.as_ref().is_some_and(|b| !add_finite(b)) {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "box", "box must hold finite numbers").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "box",
+            "box must hold finite numbers"
+        )
+        .into());
     }
     if s.rot.is_some_and(|rot| !rot.is_finite()) {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "rot", "rot must hold finite numbers").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "rot",
+            "rot must hold finite numbers"
+        )
+        .into());
     }
     let shape_addr = resolve_shape(&s.at, aliases)?;
     let a = vsd::parse(&shape_addr).map_err(|err| cli::err!(cli::CODE_NOT_FOUND, "at", "{err}"))?;
     let d = vsdx_doc::open(&ws.package())?;
     if d.kind.get() == vsdx_doc::STENCIL {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} is in a stencil: stencils cannot be edited").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{shape_addr} is in a stencil: stencils cannot be edited"
+        )
+        .into());
     }
     let r = vsdx_inherit::new(&d);
     let pg = add_load_page(ws, &r, a.container, a.page_dup)?;
@@ -65,14 +85,30 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     let wanted = BTreeMap::from([(shape_addr.clone(), true)]);
     let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
     let Some(loc) = located.get(&shape_addr) else {
-        return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no shape {shape_addr}: not found").into());
+        return Err(cli::err!(
+            cli::CODE_NOT_FOUND,
+            "at",
+            "no shape {shape_addr}: not found"
+        )
+        .into());
     };
-    let no_transform = || cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} has no readable transform");
+    let no_transform = || {
+        cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{shape_addr} has no readable transform"
+        )
+    };
     if !loc.ok {
         return Err(no_transform().into());
     }
     let Some(node) = pg.shape(ws, &a) else {
-        return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no shape {shape_addr}: not found").into());
+        return Err(cli::err!(
+            cli::CODE_NOT_FOUND,
+            "at",
+            "no shape {shape_addr}: not found"
+        )
+        .into());
     };
     node_refusal(&r, node, &shape_addr, "at", true)?;
     // The box, rot and flips read shows sent back write nothing
@@ -81,9 +117,10 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     // that is not positive (a connector drawn right to left, a
     // shape of zero height).
     if let Ok(shown) = vsdx_place::box_(loc.f, &loc.t, pg.height)
-        && transform_want_box(shown, s, units).is_none() {
-            return Ok(Default::default());
-        }
+        && transform_want_box(shown, s, units).is_none()
+    {
+        return Ok(Default::default());
+    }
     if s.box_.as_ref().is_some_and(|b| !box_ok(b)) {
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "box", "{BOX_RULE}").into());
     }
@@ -94,16 +131,33 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     scaled_refusal(&r, Some(&d), a.container, a.page_dup, &page_addr, &field)?;
     let h = text_shape_of(node);
     if r.cell(Some(&h), &shape_cell(vsd::CELL_BEGIN_X)).is_some() {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} is a 1-D shape: box, rot and flips apply to a 2-D shape").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{shape_addr} is a 1-D shape: box, rot and flips apply to a 2-D shape"
+        )
+        .into());
     }
     if !move_ancestors_ok(&r, node) {
         return Err(no_transform().into());
     }
-    let cur_box = vsdx_place::box_(loc.f, &loc.t, pg.height).map_err(|err| cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} cannot be placed: {err}"))?;
+    let cur_box = vsdx_place::box_(loc.f, &loc.t, pg.height).map_err(|err| {
+        cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{shape_addr} cannot be placed: {err}"
+        )
+    })?;
     let want = transform_want_box(cur_box, s, units).unwrap_or(cur_box);
     let loc_x = loc.t.loc_pin_x / loc.t.width;
     let loc_y = loc.t.loc_pin_y / loc.t.height;
-    let desired = vsdx_place::unplace(loc.f, want, pg.height, loc_x, loc_y).map_err(|err| cli::err!(cli::CODE_OPERATION_FAILED, field, "the box cannot be placed: {err}"))?;
+    let desired = vsdx_place::unplace(loc.f, want, pg.height, loc_x, loc_y).map_err(|err| {
+        cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            field,
+            "the box cannot be placed: {err}"
+        )
+    })?;
     // A cell whose value the changed components do not move (the
     // same box unplaced gives the same value) keeps what it stores,
     // whatever that is: more digits, a formula, a formula outside
@@ -123,7 +177,10 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     // directly below.
     let mut held = Vec::new();
     for want in wants {
-        if unmoved.get(&want.name).is_some_and(|&base| base == want.value) {
+        if unmoved
+            .get(&want.name)
+            .is_some_and(|&base| base == want.value)
+        {
             continue;
         }
         if !placeable(&[want.value]) {
@@ -136,22 +193,37 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
             }
             if (want.name == vsd::CELL_FLIP_X || want.name == vsd::CELL_FLIP_Y)
                 && let Some(old) = vsd::bool(&want.cell.v)
-                    && vsd::format_inches(if old { 1.0 } else { 0.0 }) == formatted {
-                        continue;
-                    }
+                && vsd::format_inches(if old { 1.0 } else { 0.0 }) == formatted
+            {
+                continue;
+            }
         }
         if want.materialise {
             if !vsdx_formula::evaluable(&want.formula) {
-                return formula_refusal(&shape_addr, &field, &[FormulaCell { name: want.name, formula: want.formula }]).map(|()| Default::default());
+                return formula_refusal(
+                    &shape_addr,
+                    &field,
+                    &[FormulaCell {
+                        name: want.name,
+                        formula: want.formula,
+                    }],
+                )
+                .map(|()| Default::default());
             }
             held.push(want);
             continue;
         }
         if let Some(c) = transform_refused(&want)
-            && !group_size_bound(&r, node, &want.name) {
-                return placement_refusal(&r, node, &shape_addr, &field, &c).map(|()| Default::default());
-            }
-        cells.push(EditCell { n: want.name.clone(), v: formatted, ..Default::default() });
+            && !group_size_bound(&r, node, &want.name)
+        {
+            return placement_refusal(&r, node, &shape_addr, &field, &c)
+                .map(|()| Default::default());
+        }
+        cells.push(EditCell {
+            n: want.name.clone(),
+            v: formatted,
+            ..Default::default()
+        });
         changed_names.push(want.name);
     }
     if cells.is_empty() && held.is_empty() {
@@ -159,7 +231,14 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     }
     // An Angle or flip equal to the one the shape inherits removes a
     // cell an earlier op of the plan made (mark_inherits).
-    let style = StyleShape { addr: String::new(), part: String::new(), node: None, res: r.clone(), shape: Some(h.clone()), in_: Cell::new(units == "in") };
+    let style = StyleShape {
+        addr: String::new(),
+        part: String::new(),
+        node: None,
+        res: r.clone(),
+        shape: Some(h.clone()),
+        in_: Cell::new(units == "in"),
+    };
     let cells = mark_inherits(&style, &cells);
     let stale_ends = match ws.move_shape(&shape_addr, &cells) {
         Ok(ends) => ends,
@@ -177,18 +256,30 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     // its new value, whatever its unit, so the box reads back
     // as written and the LocPin is not stale.
     if !held.is_empty() {
-        let stale: BTreeSet<&str> = stale_re.iter().filter_map(|entry| entry.rsplit_once(' ')).map(|(_, name)| name).collect();
+        let stale: BTreeSet<&str> = stale_re
+            .iter()
+            .filter_map(|entry| entry.rsplit_once(' '))
+            .map(|(_, name)| name)
+            .collect();
         let fallback: Vec<EditCell> = held
             .iter()
             .filter(|want| cells.is_empty() || stale.contains(want.name.as_str()))
-            .map(|want| EditCell { n: want.name.clone(), v: vsd::format_inches(want.value), u: want.cell.u.clone().into_owned(), f: "Inh".to_string(), ..Default::default() })
+            .map(|want| EditCell {
+                n: want.name.clone(),
+                v: vsd::format_inches(want.value),
+                u: want.cell.u.clone().into_owned(),
+                f: "Inh".to_string(),
+                ..Default::default()
+            })
             .collect();
         if !fallback.is_empty() {
             if let Err(err) = ws.set_cells(&shape_addr, &fallback) {
                 return move_edit_error(&err).map(|()| Default::default());
             }
             stale_re.retain(|entry| {
-                let name = entry.rsplit_once(' ').map_or(entry.as_str(), |(_, name)| name);
+                let name = entry
+                    .rsplit_once(' ')
+                    .map_or(entry.as_str(), |(_, name)| name);
                 !fallback.iter().any(|c| c.n == name)
             });
         }
@@ -203,7 +294,10 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     // Only a write that changes the group's size scales them: a box
     // that moves the group leaves their cells (and bytes) alone.
     let mut changed = vec![shape_addr];
-    if changed_names.iter().any(|n| n == vsd::CELL_WIDTH || n == vsd::CELL_HEIGHT) {
+    if changed_names
+        .iter()
+        .any(|n| n == vsd::CELL_WIDTH || n == vsd::CELL_HEIGHT)
+    {
         changed.extend(scale_group_children(ws, s, aliases, &changed_names)?);
     }
     let (followed, stale_follow) = follow_glue(ws, &page_addr, &stale_ends, &stale_re)?;
@@ -220,9 +314,22 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
 /// value equals its baseline is not moved by the components that
 /// changed, and is not written. It is empty when cur cannot be
 /// unplaced, so every cell is judged by its new value alone.
-pub(crate) fn transform_unmoved(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, f: vsdx_place::Frame, cur: geom::GeomBox, page_height: f64, loc_x: f64, loc_y: f64) -> std::collections::BTreeMap<String, f64> {
-    let Ok(base) = vsdx_place::unplace(f, cur, page_height, loc_x, loc_y) else { return BTreeMap::new() };
-    transform_wants(r, h, &base).into_iter().map(|w| (w.name, w.value)).collect()
+pub(crate) fn transform_unmoved(
+    r: &vsdx_inherit::Resolver,
+    h: Option<&vsdx_inherit::Shape>,
+    f: vsdx_place::Frame,
+    cur: geom::GeomBox,
+    page_height: f64,
+    loc_x: f64,
+    loc_y: f64,
+) -> std::collections::BTreeMap<String, f64> {
+    let Ok(base) = vsdx_place::unplace(f, cur, page_height, loc_x, loc_y) else {
+        return BTreeMap::new();
+    };
+    transform_wants(r, h, &base)
+        .into_iter()
+        .map(|w| (w.name, w.value))
+        .collect()
 }
 
 /// transformField returns the plan field a placement failure is
@@ -250,11 +357,24 @@ pub(crate) fn transform_field(s: &ObjectSetSpec) -> String {
 /// (ruling D12). Rot reads the same when the given number or its
 /// normalisation formats as cur's (read shows 360 for a rotation just
 /// under it).
-pub(crate) fn transform_want_box(cur: geom::GeomBox, s: &ObjectSetSpec, units: &str) -> Option<geom::GeomBox> {
-    let scale = if units == "in" { vsd::POINTS_PER_INCH as f64 } else { 1.0 };
+pub(crate) fn transform_want_box(
+    cur: geom::GeomBox,
+    s: &ObjectSetSpec,
+    units: &str,
+) -> Option<geom::GeomBox> {
+    let scale = if units == "in" {
+        vsd::POINTS_PER_INCH as f64
+    } else {
+        1.0
+    };
     let mut want = cur;
     let mut changes = false;
-    for (&given, p) in s.box_.iter().flatten().zip([&mut want.x, &mut want.y, &mut want.w, &mut want.h]) {
+    for (&given, p) in
+        s.box_
+            .iter()
+            .flatten()
+            .zip([&mut want.x, &mut want.y, &mut want.w, &mut want.h])
+    {
         if !shown_length(given, scale, *p) {
             *p = given * scale;
             changes = true;
@@ -307,7 +427,11 @@ pub(crate) struct TransformWant {
 /// is refused in the formula form rather than left stale. A locally
 /// held LocPin with a dependent formula is left to RecomputeShape,
 /// which rewrites it keeping its formula or reports it stale.
-pub(crate) fn transform_wants(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, desired: &vsdx_place::Transform) -> Vec<TransformWant> {
+pub(crate) fn transform_wants(
+    r: &vsdx_inherit::Resolver,
+    h: Option<&vsdx_inherit::Shape>,
+    desired: &vsdx_place::Transform,
+) -> Vec<TransformWant> {
     let flip = |on: bool| if on { 1.0 } else { 0.0 };
     let mut wants = Vec::new();
     for (name, value) in [
@@ -322,13 +446,24 @@ pub(crate) fn transform_wants(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inheri
         let cell = r.cell(h, &shape_cell(name.to_string()));
         let present = cell.is_some();
         let (cell, _) = cell.unwrap_or_default();
-        wants.push(TransformWant { name: name.to_string(), value, cell, present, ..Default::default() });
+        wants.push(TransformWant {
+            name: name.to_string(),
+            value,
+            cell,
+            present,
+            ..Default::default()
+        });
     }
-    for (name, value) in [(vsd::CELL_LOC_PIN_X, desired.loc_pin_x), (vsd::CELL_LOC_PIN_Y, desired.loc_pin_y)] {
+    for (name, value) in [
+        (vsd::CELL_LOC_PIN_X, desired.loc_pin_x),
+        (vsd::CELL_LOC_PIN_Y, desired.loc_pin_y),
+    ] {
         let cell = r.cell(h, &shape_cell(name.to_string()));
         let present = cell.is_some();
         let (cell, origin) = cell.unwrap_or_default();
-        wants.extend(transform_loc_want(r, h, name, value, &cell, origin, present));
+        wants.extend(transform_loc_want(
+            r, h, name, value, &cell, origin, present,
+        ));
     }
     wants
 }
@@ -343,14 +478,30 @@ pub(crate) fn transform_wants(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inheri
 /// evaluable and refuses when it is not. A locally held dependent
 /// LocPin is not a want: RecomputeShape rewrites it keeping its
 /// formula or reports it stale.
-pub(crate) fn transform_loc_want(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, name: &str, value: f64, cell: &vsdx_sheet::SheetCell, origin: &str, present: bool) -> Option<TransformWant> {
+pub(crate) fn transform_loc_want(
+    r: &vsdx_inherit::Resolver,
+    h: Option<&vsdx_inherit::Shape>,
+    name: &str,
+    value: f64,
+    cell: &vsdx_sheet::SheetCell,
+    origin: &str,
+    present: bool,
+) -> Option<TransformWant> {
     if !present {
         return None;
     }
-    let mut want = TransformWant { name: name.to_string(), value, cell: cell.clone(), present, ..Default::default() };
+    let mut want = TransformWant {
+        name: name.to_string(),
+        value,
+        cell: cell.clone(),
+        present,
+        ..Default::default()
+    };
     let mut f = cell.f.clone();
     if origin == vsdx_inherit::INHERITED {
-        let sheet = r.master_shape(h).and_then(|master| master.sheet.borrow().clone());
+        let sheet = r
+            .master_shape(h)
+            .and_then(|master| master.sheet.borrow().clone());
         let Some(mc) = sheet.and_then(|sheet| sheet.cell(&shape_cell(name.to_string()))) else {
             return Some(want);
         };
@@ -375,5 +526,8 @@ pub(crate) fn transform_refused(want: &TransformWant) -> Option<FormulaCell> {
     if !want.present || vsdx_formula::allowed(&want.cell.f) {
         return None;
     }
-    Some(FormulaCell { name: want.name.clone(), formula: want.cell.f.clone().into_owned() })
+    Some(FormulaCell {
+        name: want.name.clone(),
+        formula: want.cell.f.clone().into_owned(),
+    })
 }

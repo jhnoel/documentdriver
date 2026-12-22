@@ -18,13 +18,21 @@ pub(crate) const STRICT_EDGES: &[&str] = &["start", "end", "top", "bottom"];
 /// children; its edges are replaced, named start and end when the base
 /// names them so, or names neither and the part is Strict. A workbook
 /// with no borders gets its first one.
-pub(crate) fn format_border(t: &StyleTable, e: &mut StyleElement<'_>, p: &mut StylePlan, style: &str, color: Option<&str>) -> Result<()> {
+pub(crate) fn format_border(
+    t: &StyleTable,
+    e: &mut StyleElement<'_>,
+    p: &mut StylePlan,
+    style: &str,
+    color: Option<&str>,
+) -> Result<()> {
     ooxml_schema::check_attr("x:CT_BorderPr", "style", style)?;
     let count = t.borders.len() as i64;
     let mut base = "<border/>";
     match e.get("borderId") {
         Some(s) => {
-            let id = strconv::atoi(&s).ok().filter(|&id| id >= 0 && (id < count || count == 0));
+            let id = strconv::atoi(&s)
+                .ok()
+                .filter(|&id| id >= 0 && (id < count || count == 0));
             let Some(id) = id else {
                 gostd::bail!("border index {s} out of range");
             };
@@ -72,7 +80,12 @@ pub(crate) fn format_border(t: &StyleTable, e: &mut StyleElement<'_>, p: &mut St
 /// borderEdges writes the four edges named names with style (empty
 /// elements for none) in color (RRGGBB) or the automatic colour, then an
 /// empty diagonal when diagonal is set.
-pub(crate) fn border_edges(names: &[&str], style: &str, color: Option<&str>, diagonal: bool) -> Result<String> {
+pub(crate) fn border_edges(
+    names: &[&str],
+    style: &str,
+    color: Option<&str>,
+    diagonal: bool,
+) -> Result<String> {
     let mut w = ooxml_splice::Writer::default();
     for n in names {
         w.start(n);
@@ -99,19 +112,38 @@ mod tests {
     use super::*;
 
     const XF: &str = r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>"#;
-    const PLANNED: &str = r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>"#;
+    const PLANNED: &str =
+        r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1"/>"#;
 
     /// plan plans style and color over a table of one xf.
-    fn plan(strict: bool, xf: &str, borders: &[&str], style: &str, color: Option<&str>) -> Result<StylePlan> {
+    fn plan(
+        strict: bool,
+        xf: &str,
+        borders: &[&str],
+        style: &str,
+        color: Option<&str>,
+    ) -> Result<StylePlan> {
         let borders = borders.iter().map(|s| s.to_string()).collect();
-        let t = StyleTable { strict, borders, xfs: vec![xf.to_string()], ..Default::default() };
-        let f = CellFormat { border: Some(style.into()), border_color: color.map(Into::into), ..Default::default() };
+        let t = StyleTable {
+            strict,
+            borders,
+            xfs: vec![xf.to_string()],
+            ..Default::default()
+        };
+        let f = CellFormat {
+            border: Some(style.into()),
+            border_color: color.map(Into::into),
+            ..Default::default()
+        };
         plan_format(&t, 0, &f)
     }
 
     /// edges are four thin edges of the given names and colour attribute.
     fn edges(names: &[&str], color: &str) -> String {
-        names.iter().map(|n| format!(r#"<{n} style="thin"><color {color}/></{n}>"#)).collect()
+        names
+            .iter()
+            .map(|n| format!(r#"<{n} style="thin"><color {color}/></{n}>"#))
+            .collect()
     }
 
     // The expected borders are the forms the corpus's Excel-written styles
@@ -124,25 +156,82 @@ mod tests {
         let empty = "<border><left/><right/><top/><bottom/><diagonal/></border>";
         let start = "<border><start/><end/><top/><bottom/><diagonal/></border>";
         let diagonal = r#"<diagonal style="thin"><color indexed="64"/></diagonal>"#;
-        let up = format!(r#"<border diagonalUp="1"><left/><right/><top/><bottom/>{diagonal}</border>"#);
+        let up =
+            format!(r#"<border diagonalUp="1"><left/><right/><top/><bottom/>{diagonal}</border>"#);
         for (strict, base, color, want) in [
-            (false, empty, None, format!("<border>{transitional}<diagonal/></border>")),
-            (false, empty, Some("ff0000"), format!("<border>{}<diagonal/></border>", edges(EDGE_NAMES, r#"rgb="FFFF0000""#))),
-            (false, &up, None, format!(r#"<border diagonalUp="1">{transitional}{diagonal}</border>"#)),
-            (false, start, None, format!("<border>{iso}<diagonal/></border>")),
-            (true, "<border/>", None, format!("<border>{iso}<diagonal/></border>")),
-            (true, empty, None, format!("<border>{transitional}<diagonal/></border>")),
+            (
+                false,
+                empty,
+                None,
+                format!("<border>{transitional}<diagonal/></border>"),
+            ),
+            (
+                false,
+                empty,
+                Some("ff0000"),
+                format!(
+                    "<border>{}<diagonal/></border>",
+                    edges(EDGE_NAMES, r#"rgb="FFFF0000""#)
+                ),
+            ),
+            (
+                false,
+                &up,
+                None,
+                format!(r#"<border diagonalUp="1">{transitional}{diagonal}</border>"#),
+            ),
+            (
+                false,
+                start,
+                None,
+                format!("<border>{iso}<diagonal/></border>"),
+            ),
+            (
+                true,
+                "<border/>",
+                None,
+                format!("<border>{iso}<diagonal/></border>"),
+            ),
+            (
+                true,
+                empty,
+                None,
+                format!("<border>{transitional}<diagonal/></border>"),
+            ),
         ] {
             let p = plan(strict, XF, &[base], "thin", color).unwrap();
             assert_eq!((p.new_border, p.new_xf.as_str()), (want, PLANNED));
         }
-        let p = plan(false, r#"<xf numFmtId="0" fontId="0" fillId="0" xfId="0"/>"#, &[], "thin", None).unwrap();
-        assert_eq!(p.new_border, format!("<border>{transitional}<diagonal/></border>"));
-        assert_eq!(p.new_xf, r#"<xf numFmtId="0" fontId="0" fillId="0" xfId="0" borderId="0" applyBorder="1"/>"#);
+        let p = plan(
+            false,
+            r#"<xf numFmtId="0" fontId="0" fillId="0" xfId="0"/>"#,
+            &[],
+            "thin",
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            p.new_border,
+            format!("<border>{transitional}<diagonal/></border>")
+        );
+        assert_eq!(
+            p.new_xf,
+            r#"<xf numFmtId="0" fontId="0" fillId="0" xfId="0" borderId="0" applyBorder="1"/>"#
+        );
         // A cell with no border already has none.
-        assert_eq!(plan(false, XF, &[empty], "none", None).unwrap(), StylePlan::default());
+        assert_eq!(
+            plan(false, XF, &[empty], "none", None).unwrap(),
+            StylePlan::default()
+        );
         assert!(plan(false, XF, &[empty], "solid", None).is_err());
-        let err = plan(false, &XF.replace(r#"borderId="0""#, r#"borderId="5""#), &[empty], "thin", None).unwrap_err();
+        let err = plan(
+            false,
+            &XF.replace(r#"borderId="0""#, r#"borderId="5""#),
+            &[empty],
+            "thin",
+            None,
+        )
+        .unwrap_err();
         assert_eq!(err.to_string(), "border index 5 out of range");
     }
 }

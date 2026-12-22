@@ -55,9 +55,16 @@ pub(crate) fn write_omml_list(b: &mut String, l: &List) {
             Node::Run(n) if all_default(n) => {
                 // Runs whose characters all have their default style go into
                 // one m:r without m:sty.
-                let mut r = Run { sty: "", ..n.clone() };
+                let mut r = Run {
+                    sty: "",
+                    ..n.clone()
+                };
                 while let Some(Node::Run(next)) = l.get(i) {
-                    if !all_default(next) || next.scr != n.scr || next.plain != n.plain || next.lit != n.lit {
+                    if !all_default(next)
+                        || next.scr != n.scr
+                        || next.plain != n.plain
+                        || next.lit != n.lit
+                    {
                         break;
                     }
                     r.text.push_str(&next.text);
@@ -109,7 +116,11 @@ pub(crate) fn write_omml_run(b: &mut String, r: &Run, pr: RunProps) {
     }
     b.push_str("<m:r>");
     push_props(b, "rPr", &rp);
-    b.push_str(if needs_preserve(&r.text) { "<m:t xml:space=\"preserve\">" } else { "<m:t>" });
+    b.push_str(if needs_preserve(&r.text) {
+        "<m:t xml:space=\"preserve\">"
+    } else {
+        "<m:t>"
+    });
     b.push_str(&escape_mt(&r.text));
     b.push_str("</m:t></m:r>");
 }
@@ -160,7 +171,11 @@ pub(crate) fn val(name: &str, v: &str) -> String {
 
 /// onIf returns an m:name element when on is true, otherwise the empty string.
 pub(crate) fn on_if(name: &str, on: bool) -> String {
-    if on { format!("<m:{name}/>") } else { String::new() }
+    if on {
+        format!("<m:{name}/>")
+    } else {
+        String::new()
+    }
 }
 
 /// node_props returns the element name of node n (not a run or a mark), the
@@ -168,7 +183,15 @@ pub(crate) fn on_if(name: &str, on: bool) -> String {
 fn node_props(n: &Node) -> (&'static str, &'static str, String) {
     match n {
         Node::Run(_) | Node::LineBreak(_) | Node::AlignPoint => ("", "", String::new()),
-        Node::Frac(n) => ("f", "fPr", if n.kind != FRAC_BAR { val("type", n.kind) } else { String::new() }),
+        Node::Frac(n) => (
+            "f",
+            "fPr",
+            if n.kind != FRAC_BAR {
+                val("type", n.kind)
+            } else {
+                String::new()
+            },
+        ),
         Node::Script(n) => (
             match (n.has_sub, n.has_sup) {
                 (_, false) => "sSub",
@@ -192,10 +215,22 @@ fn node_props(n: &Node) -> (&'static str, &'static str, String) {
             }
             ("nary", "naryPr", pr)
         }
-        Node::Radical(n) => ("rad", "radPr", if n.has_deg { String::new() } else { val("degHide", "1") }),
+        Node::Radical(n) => (
+            "rad",
+            "radPr",
+            if n.has_deg {
+                String::new()
+            } else {
+                val("degHide", "1")
+            },
+        ),
         Node::Delim(n) => {
             let mut pr = String::new();
-            for (name, v, def) in [("begChr", &n.beg, "("), ("sepChr", &n.sep, "|"), ("endChr", &n.end, ")")] {
+            for (name, v, def) in [
+                ("begChr", &n.beg, "("),
+                ("sepChr", &n.sep, "|"),
+                ("endChr", &n.end, ")"),
+            ] {
                 if v != def {
                     pr += &val(name, v);
                 }
@@ -205,22 +240,53 @@ fn node_props(n: &Node) -> (&'static str, &'static str, String) {
         Node::Matrix(_) => ("m", "", String::new()),
         Node::EqArr(_) => ("eqArr", "", String::new()),
         Node::Accent(n) => ("acc", "accPr", val("chr", &n.chr)),
-        Node::Bar(n) => ("bar", "barPr", val("pos", if n.top { "top" } else { "bot" })),
+        Node::Bar(n) => (
+            "bar",
+            "barPr",
+            val("pos", if n.top { "top" } else { "bot" }),
+        ),
         Node::Group(n) => {
-            let (pos, jc) = if n.top { ("top", "bot") } else { ("bot", "top") };
-            ("groupChr", "groupChrPr", val("chr", &n.chr) + &val("pos", pos) + &val("vertJc", jc))
+            let (pos, jc) = if n.top {
+                ("top", "bot")
+            } else {
+                ("bot", "top")
+            };
+            (
+                "groupChr",
+                "groupChrPr",
+                val("chr", &n.chr) + &val("pos", pos) + &val("vertJc", jc),
+            )
         }
         Node::Limit(n) => (if n.upper { "limUpp" } else { "limLow" }, "", String::new()),
         Node::Function(_) => ("func", "", String::new()),
         Node::Phantom(n) => {
-            let show = if n.show { String::new() } else { val("show", "0") };
-            let flags = [("zeroWid", n.zero_wid), ("zeroAsc", n.zero_asc), ("zeroDesc", n.zero_desc), ("transp", n.transp)];
-            ("phant", "phantPr", show + &flags.map(|(name, on)| on_if(name, on)).concat())
+            let show = if n.show {
+                String::new()
+            } else {
+                val("show", "0")
+            };
+            let flags = [
+                ("zeroWid", n.zero_wid),
+                ("zeroAsc", n.zero_asc),
+                ("zeroDesc", n.zero_desc),
+                ("transp", n.transp),
+            ];
+            (
+                "phant",
+                "phantPr",
+                show + &flags.map(|(name, on)| on_if(name, on)).concat(),
+            )
         }
-        Node::BorderBox(n) => ("borderBox", "borderBoxPr", n.flags().map(|(name, on)| on_if(name, on)).collect()),
-        Node::Box(n) => {
-            ("box", "boxPr", on_if("opEmu", n.op_emu) + &on_if("noBreak", n.no_break) + &on_if("diff", n.diff))
-        }
+        Node::BorderBox(n) => (
+            "borderBox",
+            "borderBoxPr",
+            n.flags().map(|(name, on)| on_if(name, on)).collect(),
+        ),
+        Node::Box(n) => (
+            "box",
+            "boxPr",
+            on_if("opEmu", n.op_emu) + &on_if("noBreak", n.no_break) + &on_if("diff", n.diff),
+        ),
     }
 }
 
@@ -247,7 +313,13 @@ pub(crate) fn write_omml_node(b: &mut String, n: &Node) {
                 write_omml_arg(b, "sup", &n.sup);
             }
         }
-        Node::Prescript(Prescript { sub, sup, base }) | Node::Nary(Nary { sub, sup, body: base, .. }) => {
+        Node::Prescript(Prescript { sub, sup, base })
+        | Node::Nary(Nary {
+            sub,
+            sup,
+            body: base,
+            ..
+        }) => {
             write_omml_arg(b, "sub", sub);
             write_omml_arg(b, "sup", sup);
             write_omml_arg(b, "e", base);

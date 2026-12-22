@@ -32,8 +32,15 @@ pub(crate) struct CommentState {
 /// unreadableComments is the sheet's comments failing to read: the op's
 /// target cannot be edited safely (unreadable_target at at, detail why).
 pub(crate) fn unreadable_comments(s: &xlsx_edit::Sheet, detail: impl Into<String>) -> gostd::Error {
-    let msg = format!("{} comments cannot be edited safely", xlsx_model::sheet_id(&s.name()));
-    Rejection { detail: detail.into(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }.into()
+    let msg = format!(
+        "{} comments cannot be edited safely",
+        xlsx_model::sheet_id(&s.name())
+    );
+    Rejection {
+        detail: detail.into(),
+        ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+    }
+    .into()
 }
 
 /// loadComments reads sheet s's comments. unreadable_target at at: the
@@ -41,7 +48,10 @@ pub(crate) fn unreadable_comments(s: &xlsx_edit::Sheet, detail: impl Into<String
 /// a missing or malformed part) or a threaded comments part cannot be
 /// read, or its legacyDrawing names no VML drawing of the sheet. A VML
 /// drawing that does not read is VMLErr, for the op that must edit it.
-pub(crate) fn load_comments(env: &Env, s: &Rc<xlsx_edit::Sheet>) -> std::result::Result<CommentState, gostd::Error> {
+pub(crate) fn load_comments(
+    env: &Env,
+    s: &Rc<xlsx_edit::Sheet>,
+) -> std::result::Result<CommentState, gostd::Error> {
     let mut st = CommentState {
         s: s.clone(),
         rid: String::new(),
@@ -62,17 +72,29 @@ pub(crate) fn load_comments(env: &Env, s: &Rc<xlsx_edit::Sheet>) -> std::result:
     }
     if let Some(r) = rels.into_iter().next() {
         (st.rid, st.part) = (r.rid, r.part);
-        let cannot = |err: gostd::Error| unreadable_comments(s, format!("the comments part {} cannot be read: {err}", st.part));
+        let cannot = |err: gostd::Error| {
+            unreadable_comments(
+                s,
+                format!("the comments part {} cannot be read: {err}", st.part),
+            )
+        };
         st.xml = part_text(env, &st.part).map_err(cannot)?;
         st.list = xlsx_sheet::read_comments(&st.xml).map_err(cannot)?;
     }
-    for t in s.rel_type_suffix("/threadedComment").map_err(link_rels_err)? {
+    for t in s
+        .rel_type_suffix("/threadedComment")
+        .map_err(link_rels_err)?
+    {
         let list = part_text(env, &t.part).and_then(|x| xlsx_sheet::read_threaded(&x)).map_err(|err| {
             unreadable_comments(s, format!("the threaded comments part {} cannot be read, so which comments are threaded is unknown: {err}", t.part))
         })?;
-        st.threaded.extend(list.iter().filter(|c| c.cell_ok).map(|c| [c.row, c.col]));
+        st.threaded
+            .extend(list.iter().filter(|c| c.cell_ok).map(|c| [c.row, c.col]));
     }
-    let legacy = s.element("legacyDrawing").map_err(|err| from_edit(err, "at"))?.unwrap_or_default();
+    let legacy = s
+        .element("legacyDrawing")
+        .map_err(|err| from_edit(err, "at"))?
+        .unwrap_or_default();
     if legacy.is_empty() {
         return Ok(st);
     }
@@ -84,7 +106,10 @@ pub(crate) fn load_comments(env: &Env, s: &Rc<xlsx_edit::Sheet>) -> std::result:
         }
     }
     if st.vml_part.is_empty() {
-        return Err(unreadable_comments(s, "the sheet's legacyDrawing names no VML drawing of the sheet"));
+        return Err(unreadable_comments(
+            s,
+            "the sheet's legacyDrawing names no VML drawing of the sheet",
+        ));
     }
     match part_text(env, &st.vml_part) {
         Ok(x) => {
@@ -121,39 +146,71 @@ pub(crate) fn legacy_rid(s: &xlsx_edit::Sheet, legacy: &str) -> String {
         Ok(t) if t.is_element() => t,
         _ => return String::new(),
     };
-    let (prefix, _) = rel_prefix(&[&format!("<w{}>", s.root_declarations()), &legacy[t.start as usize..t.end as usize]]);
+    let (prefix, _) = rel_prefix(&[
+        &format!("<w{}>", s.root_declarations()),
+        &legacy[t.start as usize..t.end as usize],
+    ]);
     if prefix.is_empty() {
         return String::new();
     }
-    ooxml_xmlscan::find_attr(legacy, t, &format!("{prefix}:id")).map_or(String::new(), |a| a.value(legacy).into_owned())
+    ooxml_xmlscan::find_attr(legacy, t, &format!("{prefix}:id"))
+        .map_or(String::new(), |a| a.value(legacy).into_owned())
 }
 
 impl CommentState {
     /// vmlUnreadable is the VML drawing an op must edit failing to read
     /// (unreadable_target at at).
     pub(crate) fn vml_unreadable(&self, err: &gostd::Error) -> gostd::Error {
-        unreadable_comments(&self.s, format!("the VML drawing {} cannot be edited safely: {err}", self.vml_part))
+        unreadable_comments(
+            &self.s,
+            format!(
+                "the VML drawing {} cannot be edited safely: {err}",
+                self.vml_part
+            ),
+        )
     }
 
     /// find returns the index of the comment on cell (row, col) of the
     /// comments part; two comments on the cell are unreadable_target.
-    pub(crate) fn find(&self, row: i64, col: i64) -> std::result::Result<Option<i64>, gostd::Error> {
-        let mut on = self.list.comments.iter().enumerate().filter(|(_, c)| c.cell_ok && c.row == row && c.col == col);
+    pub(crate) fn find(
+        &self,
+        row: i64,
+        col: i64,
+    ) -> std::result::Result<Option<i64>, gostd::Error> {
+        let mut on = self
+            .list
+            .comments
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.cell_ok && c.row == row && c.col == col);
         let first = on.next().map(|(k, _)| k as i64);
         if on.next().is_some() {
-            return Err(unreadable_comments(&self.s, format!("two comments are on {}", comment_ref(row, col))));
+            return Err(unreadable_comments(
+                &self.s,
+                format!("two comments are on {}", comment_ref(row, col)),
+            ));
         }
         Ok(first)
     }
 
     /// refuseThreaded is operation_failed at at for a cell whose comment is
     /// threaded: the tool writes legacy comments (notes) only.
-    pub(crate) fn refuse_threaded(&self, row: i64, col: i64) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn refuse_threaded(
+        &self,
+        row: i64,
+        col: i64,
+    ) -> std::result::Result<(), gostd::Error> {
         if !self.threaded.contains(&[row, col]) {
             return Ok(());
         }
         let at = xlsx_model::cell(&self.s.name(), row, col);
-        let msg = format!("the comment on {at} is a threaded comment; the tool writes notes (legacy comments) only");
-        Err(Rejection { detail: format!("threaded comment {at}"), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into())
+        let msg = format!(
+            "the comment on {at} is a threaded comment; the tool writes notes (legacy comments) only"
+        );
+        Err(Rejection {
+            detail: format!("threaded comment {at}"),
+            ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+        }
+        .into())
     }
 }

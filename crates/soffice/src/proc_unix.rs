@@ -12,8 +12,15 @@ pub(crate) fn set_process_group(cmd: &mut Command) {
 /// this kills it.
 pub(crate) fn kill_group(child: &mut Child) {
     let mut kill = Command::new("/bin/sh");
-    kill.args(["-c", "kill -s KILL -- \"-$1\"", "kill", &child.id().to_string()]);
-    kill.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    kill.args([
+        "-c",
+        "kill -s KILL -- \"-$1\"",
+        "kill",
+        &child.id().to_string(),
+    ]);
+    kill.stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     if kill.status().is_err() {
         // No shell could be started. The command itself dies here (an error
         // says it has exited), and the watcher kills the rest of the group

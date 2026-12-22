@@ -7,7 +7,12 @@ use std::borrow::Cow;
 /// CommentElement returns a <comment> in prefix p ("" or "x:") on cell
 /// ref by author authorID, its text one <t> (xml:space preserve; the
 /// _xHHHH_ escape for characters XML cannot carry, sml.EscapeX).
-pub fn comment_element(p: &str, ref_: &str, author_id: i64, text: &str) -> std::result::Result<String, gostd::Error> {
+pub fn comment_element(
+    p: &str,
+    ref_: &str,
+    author_id: i64,
+    text: &str,
+) -> std::result::Result<String, gostd::Error> {
     let mut w = Writer::default();
     w.start(&format!("{p}comment"));
     w.attr("ref", ref_);
@@ -29,7 +34,12 @@ pub(crate) fn text_element(w: &mut ooxml_splice::Writer, p: &str, text: &str) {
 
 /// NewComments returns a comments part in namespace ns with one author
 /// and one comment (CommentElement), as Excel lays one out.
-pub fn new_comments(ns: &str, author: &str, ref_: &str, text: &str) -> std::result::Result<String, gostd::Error> {
+pub fn new_comments(
+    ns: &str,
+    author: &str,
+    ref_: &str,
+    text: &str,
+) -> std::result::Result<String, gostd::Error> {
     let c = comment_element("", ref_, 0, text)?;
     let a = author_element("", author)?;
     Ok(format!(
@@ -52,19 +62,38 @@ pub fn author_element(p: &str, name: &str) -> std::result::Result<String, gostd:
 /// before the first comment on a later cell (row, col), or last. When
 /// author is not "", that <author> is appended to the authors list.
 /// Self-closing lists are replaced by lists with content.
-pub fn comments_add(xml: &str, part: &xlsx_sheet::CommentsPart, row: i64, col: i64, comment: &str, author: &str) -> std::result::Result<String, gostd::Error> {
+pub fn comments_add(
+    xml: &str,
+    part: &xlsx_sheet::CommentsPart,
+    row: i64,
+    col: i64,
+    comment: &str,
+    author: &str,
+) -> std::result::Result<String, gostd::Error> {
     let mut edits = Vec::new();
     if !author.is_empty() {
         if part.authors_empty {
             let (open, closing) = tag_pair(&format!("{}authors", part.prefix))?;
-            edits.push(Edit { start: part.authors_at, end: part.authors_end, text: open + author + &closing });
+            edits.push(Edit {
+                start: part.authors_at,
+                end: part.authors_end,
+                text: open + author + &closing,
+            });
         } else {
-            edits.push(Edit { start: part.authors_at, end: part.authors_at, text: author.to_string() });
+            edits.push(Edit {
+                start: part.authors_at,
+                end: part.authors_at,
+                text: author.to_string(),
+            });
         }
     }
     if part.list_empty {
         let (open, closing) = tag_pair(&format!("{}commentList", part.prefix))?;
-        edits.push(Edit { start: part.list_at, end: part.list_end, text: open + comment + &closing });
+        edits.push(Edit {
+            start: part.list_at,
+            end: part.list_end,
+            text: open + comment + &closing,
+        });
         return ooxml_xmlscan::apply(xml, &mut edits);
     }
     let at = part
@@ -72,7 +101,11 @@ pub fn comments_add(xml: &str, part: &xlsx_sheet::CommentsPart, row: i64, col: i
         .iter()
         .find(|c| c.cell_ok && (c.row > row || c.row == row && c.col > col))
         .map_or(part.list_at, |c| c.start);
-    edits.push(Edit { start: at, end: at, text: comment.to_string() });
+    edits.push(Edit {
+        start: at,
+        end: at,
+        text: comment.to_string(),
+    });
     ooxml_xmlscan::apply(xml, &mut edits)
 }
 
@@ -81,7 +114,12 @@ pub fn comments_add(xml: &str, part: &xlsx_sheet::CommentsPart, row: i64, col: i
 /// element's prefix; the comment's attributes and its other children
 /// (commentPr) are kept. A comment without a text child gets one, in the
 /// comment's prefix, as its first child.
-pub fn comments_set_text(xml: &str, part: &xlsx_sheet::CommentsPart, i: i64, text: &str) -> std::result::Result<String, gostd::Error> {
+pub fn comments_set_text(
+    xml: &str,
+    part: &xlsx_sheet::CommentsPart,
+    i: i64,
+    text: &str,
+) -> std::result::Result<String, gostd::Error> {
     let c = &part.comments[i as usize];
     let (start, end) = (c.start as usize, c.end as usize);
     let src = &xml[start..end];
@@ -109,7 +147,12 @@ pub fn comments_set_text(xml: &str, part: &xlsx_sheet::CommentsPart, i: i64, tex
         if child.local(src) == "text" {
             let q = child.name(src);
             let repl = text_string(&q[..q.len() - "text".len()], text)?;
-            return Ok([&xml[..start + child.start as usize], &repl, &xml[start + child_end as usize..]].concat());
+            return Ok([
+                &xml[..start + child.start as usize],
+                &repl,
+                &xml[start + child_end as usize..],
+            ]
+            .concat());
         }
         k = child_end;
     }
@@ -141,14 +184,26 @@ pub(crate) fn text_string(p: &str, text: &str) -> std::result::Result<String, go
 /// CommentsDelete returns the comments part xml with comment i taken
 /// out; with dropAuthor, the last <author> too (the deleted comment's,
 /// which no other comment names: no authorId shifts).
-pub fn comments_delete(xml: &str, part: &xlsx_sheet::CommentsPart, i: i64, drop_author: bool) -> std::result::Result<String, gostd::Error> {
+pub fn comments_delete(
+    xml: &str,
+    part: &xlsx_sheet::CommentsPart,
+    i: i64,
+    drop_author: bool,
+) -> std::result::Result<String, gostd::Error> {
     let c = &part.comments[i as usize];
     let mut edits = Vec::new();
-    if drop_author
-        && let Some(a) = part.author_spans.last() {
-        edits.push(Edit { start: a[0], end: a[1], text: String::new() });
+    if drop_author && let Some(a) = part.author_spans.last() {
+        edits.push(Edit {
+            start: a[0],
+            end: a[1],
+            text: String::new(),
+        });
     }
-    edits.push(Edit { start: c.start, end: c.end, text: String::new() });
+    edits.push(Edit {
+        start: c.start,
+        end: c.end,
+        text: String::new(),
+    });
     ooxml_xmlscan::apply(xml, &mut edits)
 }
 
@@ -160,7 +215,11 @@ pub fn author_unused(part: &xlsx_sheet::CommentsPart, i: i64) -> bool {
     if !c.author_ok || c.author_id != part.authors.len() as i64 - 1 {
         return false;
     }
-    !part.comments.iter().enumerate().any(|(j, o)| j as i64 != i && (!o.author_ok || o.author_id == c.author_id))
+    !part
+        .comments
+        .iter()
+        .enumerate()
+        .any(|(j, o)| j as i64 != i && (!o.author_ok || o.author_id == c.author_id))
 }
 
 /// The note shape's geometry. Excel anchors a new note one column to the
@@ -253,7 +312,14 @@ pub(crate) fn note_shape_type(w: &mut ooxml_splice::Writer, p: &VmlPrefixes) {
     w.text("\n  ");
     leaf(w, &format!("{v}:stroke"), &[("joinstyle", "miter")]);
     w.text("\n  ");
-    leaf(w, &format!("{v}:path"), &[("gradientshapeok", "t"), (&format!("{o}:connecttype"), "rect")]);
+    leaf(
+        w,
+        &format!("{v}:path"),
+        &[
+            ("gradientshapeok", "t"),
+            (&format!("{o}:connecttype"), "rect"),
+        ],
+    );
     w.text("\n ");
     w.end();
 }
@@ -264,7 +330,14 @@ pub(crate) fn note_shape_type(w: &mut ooxml_splice::Writer, p: &VmlPrefixes) {
 /// derives from column widths the tool does not compute (x:Anchor
 /// places the note). The empty text box div is written self-closed (as
 /// openpyxl's vba-comments-saved.xlsm has it).
-pub(crate) fn note_shape(w: &mut ooxml_splice::Writer, p: &VmlPrefixes, id: i64, z: i64, row: i64, col: i64) {
+pub(crate) fn note_shape(
+    w: &mut ooxml_splice::Writer,
+    p: &VmlPrefixes,
+    id: i64,
+    z: i64,
+    row: i64,
+    col: i64,
+) {
     let VmlPrefixes { v, o, x, .. } = *p;
     w.start(&format!("{v}:shape"));
     p.decls(w);
@@ -276,9 +349,17 @@ pub(crate) fn note_shape(w: &mut ooxml_splice::Writer, p: &VmlPrefixes, id: i64,
     w.text("\n  ");
     leaf(w, &format!("{v}:fill"), &[("color2", "#ffffe1")]);
     w.text("\n  ");
-    leaf(w, &format!("{v}:shadow"), &[("on", "t"), ("color", "black"), ("obscured", "t")]);
+    leaf(
+        w,
+        &format!("{v}:shadow"),
+        &[("on", "t"), ("color", "black"), ("obscured", "t")],
+    );
     w.text("\n  ");
-    leaf(w, &format!("{v}:path"), &[(&format!("{o}:connecttype"), "none")]);
+    leaf(
+        w,
+        &format!("{v}:path"),
+        &[(&format!("{o}:connecttype"), "none")],
+    );
     w.text("\n  ");
     w.start(&format!("{v}:textbox"));
     w.attr("style", "mso-direction-alt:auto");
@@ -294,7 +375,11 @@ pub(crate) fn note_shape(w: &mut ooxml_splice::Writer, p: &VmlPrefixes, id: i64,
     w.text("\n   ");
     leaf(w, &format!("{x}:SizeWithCells"), &[]);
     w.text("\n   ");
-    text_leaf(w, &format!("{x}:Anchor"), &format!("\n    {}", note_anchor(row, col)));
+    text_leaf(
+        w,
+        &format!("{x}:Anchor"),
+        &format!("\n    {}", note_anchor(row, col)),
+    );
     w.text("\n   ");
     text_leaf(w, &format!("{x}:AutoFill"), "False");
     w.text("\n   ");
@@ -310,7 +395,12 @@ pub(crate) fn note_shape(w: &mut ooxml_splice::Writer, p: &VmlPrefixes, id: i64,
 /// NewVML returns a VML drawing with id block idmap holding the note
 /// shape of cell (row, col), as Excel lays one out (45544.xlsx).
 pub fn new_vml(idmap: i64, row: i64, col: i64) -> std::result::Result<String, gostd::Error> {
-    let mut p = VmlPrefixes { v: "v", o: "o", x: "x", declare: true };
+    let mut p = VmlPrefixes {
+        v: "v",
+        o: "o",
+        x: "x",
+        declare: true,
+    };
     let mut w = Writer::default();
     w.start("xml");
     p.decls(&mut w);
@@ -318,12 +408,23 @@ pub fn new_vml(idmap: i64, row: i64, col: i64) -> std::result::Result<String, go
     w.start("o:shapelayout");
     w.attr("v:ext", "edit");
     w.text("\n  ");
-    leaf(&mut w, "o:idmap", &[("v:ext", "edit"), ("data", &itoa(idmap))]);
+    leaf(
+        &mut w,
+        "o:idmap",
+        &[("v:ext", "edit"), ("data", &itoa(idmap))],
+    );
     w.text("\n ");
     w.end();
     p.declare = false;
     note_shape_type(&mut w, &p);
-    note_shape(&mut w, &p, idmap.wrapping_mul(1024).wrapping_add(1), 1, row, col);
+    note_shape(
+        &mut w,
+        &p,
+        idmap.wrapping_mul(1024).wrapping_add(1),
+        1,
+        row,
+        col,
+    );
     w.end();
     w.string()
 }
@@ -337,10 +438,26 @@ pub fn new_vml(idmap: i64, row: i64, col: i64) -> std::result::Result<String, go
 /// Excel namespaces (ClosedXML declares them on each shape: corpus
 /// closedxml AddingComments.xlsx) gets them declared on the new
 /// elements, as that drawing does.
-pub fn vml_add_note(xml: &str, m: &xlsx_sheet::VML, row: i64, col: i64, fresh: i64) -> std::result::Result<String, gostd::Error> {
-    let mut p = VmlPrefixes { v: &m.v, o: &m.o, x: &m.x, declare: false };
+pub fn vml_add_note(
+    xml: &str,
+    m: &xlsx_sheet::VML,
+    row: i64,
+    col: i64,
+    fresh: i64,
+) -> std::result::Result<String, gostd::Error> {
+    let mut p = VmlPrefixes {
+        v: &m.v,
+        o: &m.o,
+        x: &m.x,
+        declare: false,
+    };
     if p.v.is_empty() || p.o.is_empty() || p.x.is_empty() {
-        p = VmlPrefixes { v: "v", o: "o", x: "x", declare: true };
+        p = VmlPrefixes {
+            v: "v",
+            o: "o",
+            x: "x",
+            declare: true,
+        };
     }
     let mut id = m.max_shape_id.wrapping_add(1);
     if m.id_map.is_empty() {
@@ -350,7 +467,9 @@ pub fn vml_add_note(xml: &str, m: &xlsx_sheet::VML, row: i64, col: i64, fresh: i
     }
     let in_block = |b: i64| id >= b.wrapping_mul(1024) && id < b.wrapping_add(1).wrapping_mul(1024);
     if !m.id_map.is_empty() && !m.id_map.iter().any(|&b| in_block(b)) {
-        return Err(errors::new("the VML drawing has no free shape id in its id blocks"));
+        return Err(errors::new(
+            "the VML drawing has no free shape id in its id blocks",
+        ));
     }
     let mut w = Writer::default();
     if !m.note_type {
@@ -366,12 +485,21 @@ pub fn vml_add_note(xml: &str, m: &xlsx_sheet::VML, row: i64, col: i64, fresh: i
 /// note shape on cell (row, col) taken out, and how many went. When no
 /// shape left is of the note type (#_x0000_t202), its v:shapetype goes
 /// too, so that a note added and deleted leaves the drawing as it was.
-pub fn vml_delete_notes<'a>(xml: &'a str, m: &xlsx_sheet::VML, row: i64, col: i64) -> std::result::Result<(Cow<'a, str>, i64), gostd::Error> {
+pub fn vml_delete_notes<'a>(
+    xml: &'a str,
+    m: &xlsx_sheet::VML,
+    row: i64,
+    col: i64,
+) -> std::result::Result<(Cow<'a, str>, i64), gostd::Error> {
     let mut edits = Vec::new();
     let mut typed = 0;
     for s in &m.shapes {
         if s.note && s.cell_ok && s.row == row && s.col == col {
-            edits.push(Edit { start: s.start, end: s.end, text: String::new() });
+            edits.push(Edit {
+                start: s.start,
+                end: s.end,
+                text: String::new(),
+            });
         } else if s.type_ == "#_x0000_t202" {
             typed += 1;
         }
@@ -381,7 +509,11 @@ pub fn vml_delete_notes<'a>(xml: &'a str, m: &xlsx_sheet::VML, row: i64, col: i6
     }
     let n = edits.len() as i64;
     if m.note_type && typed == 0 {
-        edits.push(Edit { start: m.note_type_start, end: m.note_type_end, text: String::new() });
+        edits.push(Edit {
+            start: m.note_type_start,
+            end: m.note_type_end,
+            text: String::new(),
+        });
     }
     Ok((Cow::Owned(ooxml_xmlscan::apply(xml, &mut edits)?), n))
 }
@@ -395,13 +527,20 @@ pub fn vmlid_blocks(xml: &str) -> std::result::Result<Vec<i64>, gostd::Error> {
     let mut i = 0;
     while i < xml.len() as i64 {
         let t = ooxml_xmlscan::next(xml, i)?;
-        if t.is_element() && t.local(xml) == "idmap"
-            && let Some(a) = ooxml_xmlscan::find_attr(xml, t, "data") {
+        if t.is_element()
+            && t.local(xml) == "idmap"
+            && let Some(a) = ooxml_xmlscan::find_attr(xml, t, "data")
+        {
             let data = a.value(xml);
             for f in data.split([',', ' ']).filter(|f| !f.is_empty()) {
                 match gostd::strconv::atoi(f) {
                     Ok(k) if k >= 0 => out.push(k),
-                    _ => return Err(errors::new(format!("ops: VML idmap data {}", gostd::strconv::quote(&data)))),
+                    _ => {
+                        return Err(errors::new(format!(
+                            "ops: VML idmap data {}",
+                            gostd::strconv::quote(&data)
+                        )));
+                    }
                 }
             }
         }
@@ -412,7 +551,12 @@ pub fn vmlid_blocks(xml: &str) -> std::result::Result<Vec<i64>, gostd::Error> {
 
 /// CommentRef is the ref a comment on cell (row, col) stores ("B2").
 pub fn comment_ref(row: i64, col: i64) -> String {
-    xlsx_formula::FormulaCell { row, col, ..Default::default() }.string()
+    xlsx_formula::FormulaCell {
+        row,
+        col,
+        ..Default::default()
+    }
+    .string()
 }
 
 #[cfg(test)]
@@ -426,8 +570,16 @@ mod tests {
             (1, 1, "1, 15, 0, 2, 3, 15, 4, 5"),
             (2, 2, "2, 15, 0, 10, 4, 15, 4, 4"),
             (10, 3, "3, 15, 8, 10, 5, 15, 12, 4"),
-            (1048576, 16384, "16380, 15, 1048571, 10, 16382, 15, 1048575, 4"),
-            (1048574, 16382, "16378, 15, 1048569, 10, 16380, 15, 1048573, 4"),
+            (
+                1048576,
+                16384,
+                "16380, 15, 1048571, 10, 16382, 15, 1048575, 4",
+            ),
+            (
+                1048574,
+                16382,
+                "16378, 15, 1048569, 10, 16380, 15, 1048573, 4",
+            ),
         ] {
             assert_eq!(note_anchor(row, col), want, "({row}, {col})");
         }
@@ -441,7 +593,11 @@ mod tests {
 
     fn refs(x: &str) -> String {
         let p = xlsx_sheet::read_comments(x).unwrap();
-        let shown: Vec<_> = p.comments.iter().map(|c| format!("{}:{}:{}", c.ref_, p.authors[c.author_id as usize], c.text)).collect();
+        let shown: Vec<_> = p
+            .comments
+            .iter()
+            .map(|c| format!("{}:{}:{}", c.ref_, p.authors[c.author_id as usize], c.text))
+            .collect();
         shown.join(" ")
     }
 
@@ -457,7 +613,11 @@ mod tests {
             (4, 3, "", "B2:Ada:b C4:Ada:n D4:Bob:d"),
             (9, 1, "Cy", "B2:Ada:b D4:Bob:d A9:Cy:n"),
         ] {
-            let (id, auth) = if author.is_empty() { (0, String::new()) } else { (2, author_element("", author).unwrap()) };
+            let (id, auth) = if author.is_empty() {
+                (0, String::new())
+            } else {
+                (2, author_element("", author).unwrap())
+            };
             let el = comment_element("", &comment_ref(row, col), id, "n").unwrap();
             let out = comments_add(COMMENTS, &part, row, col, &el, &auth).unwrap();
             assert_eq!(refs(&out), want);
@@ -477,7 +637,15 @@ mod tests {
         let xml = r#"<x:comments xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:authors/><x:commentList/></x:comments>"#;
         let part = xlsx_sheet::read_comments(xml).unwrap();
         let el = comment_element(&part.prefix, "A1", 0, "n").unwrap();
-        let out = comments_add(xml, &part, 1, 1, &el, &author_element(&part.prefix, "Ada").unwrap()).unwrap();
+        let out = comments_add(
+            xml,
+            &part,
+            1,
+            1,
+            &el,
+            &author_element(&part.prefix, "Ada").unwrap(),
+        )
+        .unwrap();
         assert_eq!(refs(&out), "A1:Ada:n");
         let xml = out.replace(&el, r#"<x:comment ref="A1" authorId="0" />"#);
         let part = xlsx_sheet::read_comments(&xml).unwrap();
@@ -501,21 +669,31 @@ mod tests {
     fn vml_kernel() {
         let read = |x: &str| xlsx_sheet::read_vml(x).unwrap();
         let out = vml_add_note(DRAWING, &read(DRAWING), 3, 3, 9999).unwrap();
-        assert!(out.contains(r#"id="_x0000_s2050""#) && out.matches("<v:shapetype").count() == 1, "{out}");
+        assert!(
+            out.contains(r#"id="_x0000_s2050""#) && out.matches("<v:shapetype").count() == 1,
+            "{out}"
+        );
         let (back, n) = vml_delete_notes(&out, &read(&out), 3, 3).unwrap();
         assert_eq!((back.as_ref(), n), (DRAWING, 1));
         let (none, n) = vml_delete_notes(DRAWING, &read(DRAWING), 5, 5).unwrap();
         assert_eq!((none.as_ref(), n), (DRAWING, 0));
         let (b2, n) = vml_delete_notes(DRAWING, &read(DRAWING), 2, 2).unwrap();
-        assert!(n == 1 && !b2.contains("_x0000_t202") && !b2.contains("v:shape "), "{b2}");
+        assert!(
+            n == 1 && !b2.contains("_x0000_t202") && !b2.contains("v:shape "),
+            "{b2}"
+        );
         let full = DRAWING.replace(r#"id="_x0000_s2049""#, r#"id="_x0000_s3071""#);
         assert!(vml_add_note(&full, &read(&full), 3, 3, 0).is_err());
-        let bare = r#"<xml><v:shape xmlns:v="urn:schemas-microsoft-com:vml" id="_x0000_s7"/></xml>"#;
+        let bare =
+            r#"<xml><v:shape xmlns:v="urn:schemas-microsoft-com:vml" id="_x0000_s7"/></xml>"#;
         let out = vml_add_note(bare, &read(bare), 1, 1, 3073).unwrap();
         let want = r#"<v:shape xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" id="_x0000_s3073""#;
         assert!(out.contains(want), "{out}");
         read(&out);
-        assert_eq!(vmlid_blocks(r#"<xml><o:idmap data="1, 3,7"/><br></xml>"#).unwrap(), [1, 3, 7]);
+        assert_eq!(
+            vmlid_blocks(r#"<xml><o:idmap data="1, 3,7"/><br></xml>"#).unwrap(),
+            [1, 3, 7]
+        );
         assert!(vmlid_blocks(r#"<xml><o:idmap data="x"/></xml>"#).is_err());
     }
 }

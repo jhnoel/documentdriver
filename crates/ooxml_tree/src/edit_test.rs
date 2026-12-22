@@ -33,7 +33,10 @@ pub(crate) fn must_select1(d: Document, sel: &str) -> Node {
 }
 
 fn ns(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    pairs.iter().map(|(p, u)| (p.to_string(), u.to_string())).collect()
+    pairs
+        .iter()
+        .map(|(p, u)| (p.to_string(), u.to_string()))
+        .collect()
 }
 
 /// Applies f to a fresh parse of input and checks the serialisation against
@@ -58,18 +61,36 @@ fn set_attr_changes_only_its_bytes() {
         ("//a:ext", "cx", "999", r#"cx="10""#, r#"cx="999""#),
         ("//a:off", "y", "it's", "y='200'", "y='it&apos;s'"),
         ("//a:off", "x", "5", r#"x="100"  y"#, r#"x="5"  y"#),
-        ("//p:cNvPr[@id='3']", "name", r#"a<b&"c""#, r#"name="Other""#, r#"name="a&lt;b&amp;&quot;c&quot;""#),
-        ("//a:xfrm", "flipH", "1", r#"<a:xfrm rot="0">"#, r#"<a:xfrm rot="0" flipH="1">"#),
+        (
+            "//p:cNvPr[@id='3']",
+            "name",
+            r#"a<b&"c""#,
+            r#"name="Other""#,
+            r#"name="a&lt;b&amp;&quot;c&quot;""#,
+        ),
+        (
+            "//a:xfrm",
+            "flipH",
+            "1",
+            r#"<a:xfrm rot="0">"#,
+            r#"<a:xfrm rot="0" flipH="1">"#,
+        ),
     ];
     for (sel, attr, val, from, to) in cases {
-        edit(&slide(), |d| must_select1(d, sel).set_attr(attr, val), &replaced(from, to));
+        edit(
+            &slide(),
+            |d| must_select1(d, sel).set_attr(attr, val),
+            &replaced(from, to),
+        );
     }
 }
 
 #[test]
 fn set_attr_same_value_is_no_op() {
     let d = must_parse(&slide());
-    must_select1(d, "//p:cNvPr[@id='2']").set_attr("name", "Box & co").unwrap();
+    must_select1(d, "//p:cNvPr[@id='2']")
+        .set_attr("name", "Box & co")
+        .unwrap();
     assert!(!d.modified());
 }
 
@@ -87,9 +108,14 @@ fn remove_attr() {
 
 #[test]
 fn set_attr_undeclared_prefix() {
-    let err = must_select1(must_parse(&slide()), "//a:off").set_attr("zz:q", "1").unwrap_err();
+    let err = must_select1(must_parse(&slide()), "//a:off")
+        .set_attr("zz:q", "1")
+        .unwrap_err();
     assert!(err.is(&err_undeclared_prefix()));
-    assert_eq!(err.to_string(), r#"tree: attribute zz:q on <a:off>: undeclared namespace prefix "zz""#);
+    assert_eq!(
+        err.to_string(),
+        r#"tree: attribute zz:q on <a:off>: undeclared namespace prefix "zz""#
+    );
 }
 
 #[test]
@@ -104,7 +130,10 @@ fn set_attr_ns() {
     edit(
         &slide(),
         |d| must_select1(d, "//p:cNvPr[@id='3']").set_attr_ns("urn:x", "x", "y", "1"),
-        &replaced(r#"name="Other"/>"#, r#"name="Other" xmlns:x="urn:x" x:y="1"/>"#),
+        &replaced(
+            r#"name="Other"/>"#,
+            r#"name="Other" xmlns:x="urn:x" x:y="1"/>"#,
+        ),
     );
 }
 
@@ -114,7 +143,10 @@ fn insert_new_element_reuses_prefix() {
     edit(
         &slide(),
         |d| must_select1(d, "//p:sp[2]/p:spPr").append_child(new_element(NS_A, "dm", "solidFill")?),
-        &replaced("<p:spPr/></p:sp></p:spTree>", "<p:spPr><a:solidFill/></p:spPr></p:sp></p:spTree>"),
+        &replaced(
+            "<p:spPr/></p:sp></p:spTree>",
+            "<p:spPr><a:solidFill/></p:spPr></p:sp></p:spTree>",
+        ),
     );
 }
 
@@ -134,7 +166,11 @@ fn insert_new_element_declares_missing_namespace_locally() {
 fn insert_fragment() {
     let cases = [
         // prefix in scope
-        (r#"<a:ln w="12700"><a:noFill/></a:ln>"#, ns(&[]), r#"<p:spPr><a:ln w="12700"><a:noFill/></a:ln></p:spPr>"#),
+        (
+            r#"<a:ln w="12700"><a:noFill/></a:ln>"#,
+            ns(&[]),
+            r#"<p:spPr><a:ln w="12700"><a:noFill/></a:ln></p:spPr>"#,
+        ),
         // hinted prefix renamed to in-scope prefix
         (
             r#"<d:ln d:x="1"><d:noFill/></d:ln>"#,
@@ -142,17 +178,36 @@ fn insert_fragment() {
             r#"<p:spPr><a:ln a:x="1"><a:noFill/></a:ln></p:spPr>"#,
         ),
         // hinted prefix not in scope declared on new element
-        ("<q:a><q:b/></q:a>", ns(&[("q", "urn:q")]), r#"<p:spPr><q:a xmlns:q="urn:q"><q:b/></q:a></p:spPr>"#),
+        (
+            "<q:a><q:b/></q:a>",
+            ns(&[("q", "urn:q")]),
+            r#"<p:spPr><q:a xmlns:q="urn:q"><q:b/></q:a></p:spPr>"#,
+        ),
         // fragment declares its own namespace
-        (r#"<z:a xmlns:z="urn:z"/>"#, ns(&[]), r#"<p:spPr><z:a xmlns:z="urn:z"/></p:spPr>"#),
+        (
+            r#"<z:a xmlns:z="urn:z"/>"#,
+            ns(&[]),
+            r#"<p:spPr><z:a xmlns:z="urn:z"/></p:spPr>"#,
+        ),
         // text and comment
-        ("x<!--c--><a:b/>", ns(&[]), "<p:spPr>x<!--c--><a:b/></p:spPr>"),
+        (
+            "x<!--c--><a:b/>",
+            ns(&[]),
+            "<p:spPr>x<!--c--><a:b/></p:spPr>",
+        ),
     ];
     for (frag, ns, want) in cases {
         edit(
             &slide(),
-            |d| must_select1(d, "//p:sp[2]/p:spPr").insert_fragment(0, frag.as_bytes(), &ns).map(|_| ()),
-            &replaced("<p:spPr/></p:sp></p:spTree>", &format!("{want}</p:sp></p:spTree>")),
+            |d| {
+                must_select1(d, "//p:sp[2]/p:spPr")
+                    .insert_fragment(0, frag.as_bytes(), &ns)
+                    .map(|_| ())
+            },
+            &replaced(
+                "<p:spPr/></p:sp></p:spTree>",
+                &format!("{want}</p:sp></p:spTree>"),
+            ),
         );
     }
 }
@@ -172,16 +227,33 @@ fn insert_fragment_errors() {
 fn default_namespace_fragment() {
     let ct = r#"<?xml version="1.0"?><Types xmlns="urn:ct"><Default Extension="xml" ContentType="application/xml"/></Types>"#;
     let insert = |i, frag: &'static str, ns: BTreeMap<String, String>| {
-        move |d: Document| d.root().unwrap().insert_fragment(i, frag.as_bytes(), &ns).map(|_| ())
+        move |d: Document| {
+            d.root()
+                .unwrap()
+                .insert_fragment(i, frag.as_bytes(), &ns)
+                .map(|_| ())
+        }
     };
     edit(
         ct,
-        insert(1, r#"<Override PartName="/x.xml" ContentType="t"/>"#, ns(&[])),
-        &ct.replacen("</Types>", r#"<Override PartName="/x.xml" ContentType="t"/></Types>"#, 1),
+        insert(
+            1,
+            r#"<Override PartName="/x.xml" ContentType="t"/>"#,
+            ns(&[]),
+        ),
+        &ct.replacen(
+            "</Types>",
+            r#"<Override PartName="/x.xml" ContentType="t"/></Types>"#,
+            1,
+        ),
     );
     // An element meant to be in no namespace under a default namespace gets
     // xmlns="".
-    edit(ct, insert(1, "<x/>", ns(&[("", "")])), &ct.replacen("</Types>", r#"<x xmlns=""/></Types>"#, 1));
+    edit(
+        ct,
+        insert(1, "<x/>", ns(&[("", "")])),
+        &ct.replacen("</Types>", r#"<x xmlns=""/></Types>"#, 1),
+    );
     // Unprefixed fragment for a namespace bound to a prefix in scope.
     edit(
         r#"<p:r xmlns:p="urn:p"/>"#,
@@ -195,15 +267,24 @@ fn remove_and_replace() {
     edit(
         &slide(),
         |d| must_select1(d, "//p:sp[2]").remove(),
-        &replaced(r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name="Other"/></p:nvSpPr><p:spPr/></p:sp>"#, ""),
+        &replaced(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name="Other"/></p:nvSpPr><p:spPr/></p:sp>"#,
+            "",
+        ),
     );
     edit(
         &slide(),
         |d| {
             let ext = must_select1(d, "//a:ext");
-            ext.parent().unwrap().replace_with_fragment(ext, br#"<a:ext cx="1" cy="2"/>"#, &ns(&[])).map(|_| ())
+            ext.parent()
+                .unwrap()
+                .replace_with_fragment(ext, br#"<a:ext cx="1" cy="2"/>"#, &ns(&[]))
+                .map(|_| ())
         },
-        &replaced(r#"<a:ext cx="10" cy="20"></a:ext>"#, r#"<a:ext cx="1" cy="2"/>"#),
+        &replaced(
+            r#"<a:ext cx="10" cy="20"></a:ext>"#,
+            r#"<a:ext cx="1" cy="2"/>"#,
+        ),
     );
 }
 
@@ -278,7 +359,10 @@ fn lookup() {
 
 #[test]
 fn data() {
-    let kids = must_parse("<r>a&amp;b\r\nc<x/><![CDATA[<d>]]></r>").root().unwrap().children();
+    let kids = must_parse("<r>a&amp;b\r\nc<x/><![CDATA[<d>]]></r>")
+        .root()
+        .unwrap()
+        .children();
     assert_eq!(kids[0].data(), "a&b\nc");
     assert_eq!(kids[1].data(), "");
     assert_eq!(kids[2].data(), "<d>");
@@ -302,8 +386,13 @@ fn rename() {
 
 #[test]
 fn start_tag_without() {
-    let p = must_parse(r#"<w:p xmlns:w="u" xmlns:x="v" a='1'  x:id="bad" b="2" ><w:r/></w:p>"#).root().unwrap();
-    assert_eq!(*p.start_tag_without(&mut |_| false), *br#"<w:p xmlns:w="u" xmlns:x="v" a='1'  x:id="bad" b="2" >"#);
+    let p = must_parse(r#"<w:p xmlns:w="u" xmlns:x="v" a='1'  x:id="bad" b="2" ><w:r/></w:p>"#)
+        .root()
+        .unwrap();
+    assert_eq!(
+        *p.start_tag_without(&mut |_| false),
+        *br#"<w:p xmlns:w="u" xmlns:x="v" a='1'  x:id="bad" b="2" >"#
+    );
     let mut skip_id = |q: &str| q == "x:id";
     let before = p.start_tag_without(&mut skip_id);
     assert_eq!(*before, *br#"<w:p xmlns:w="u" xmlns:x="v" a='1' b="2" >"#);
@@ -333,16 +422,28 @@ fn raw_nodes() {
         // CDATA stands outside an element here, as in Go.
         match new_raw(kind, raw.as_bytes()) {
             Ok(n) => r.append_child(n).unwrap(),
-            Err(e) => assert_eq!((kind, e.to_string().contains("CDATA section outside")), (Kind::CDataNode, true)),
+            Err(e) => assert_eq!(
+                (kind, e.to_string().contains("CDATA section outside")),
+                (Kind::CDataNode, true)
+            ),
         }
     }
     assert_eq!(r.bytes(), b"<r>t &amp; u<!--x--><?p q?></r>");
     assert_eq!(r.children()[0].span(), None);
     assert_eq!(r.children()[2].name(), "p");
     let err = |kind, raw: &str| new_raw(kind, raw.as_bytes()).unwrap_err().to_string();
-    assert_eq!(err(Kind::TextNode, "<a/>"), r#"tree: "<a/>" is not a single text node"#);
-    assert_eq!(err(Kind::TextNode, ""), r#"tree: "" is not a single text node"#);
-    assert_eq!(err(Kind::ElementNode, "<a/>"), "tree: NewRaw cannot build a element node");
+    assert_eq!(
+        err(Kind::TextNode, "<a/>"),
+        r#"tree: "<a/>" is not a single text node"#
+    );
+    assert_eq!(
+        err(Kind::TextNode, ""),
+        r#"tree: "" is not a single text node"#
+    );
+    assert_eq!(
+        err(Kind::ElementNode, "<a/>"),
+        "tree: NewRaw cannot build a element node"
+    );
 }
 
 /// Nodes know the document they were parsed with, of the same text or not.

@@ -62,8 +62,17 @@ pub struct Content {
 ///
 /// Every byte comes from one splice.Writer, so the result is well formed
 /// by construction; SetCell scans it again.
-pub fn render_cell(prefix: &str, row: i64, col: i64, style: i64, c: &Content) -> gostd::Result<String> {
-    if !(1..=xlsx_formula::MAX_ROWS).contains(&row) || !(1..=xlsx_formula::MAX_COLS).contains(&col) || style < 0 {
+pub fn render_cell(
+    prefix: &str,
+    row: i64,
+    col: i64,
+    style: i64,
+    c: &Content,
+) -> gostd::Result<String> {
+    if !(1..=xlsx_formula::MAX_ROWS).contains(&row)
+        || !(1..=xlsx_formula::MAX_COLS).contains(&col)
+        || style < 0
+    {
         bail!("invalid cell coordinates or style");
     }
     let mut w = ooxml_splice::Writer::default();
@@ -109,7 +118,17 @@ pub fn render_cell(prefix: &str, row: i64, col: i64, style: i64, c: &Content) ->
             w.end();
         }
         ContentKind::ContentError => {
-            if !matches!(c.text.as_str(), "#NULL!" | "#DIV/0!" | "#VALUE!" | "#REF!" | "#NAME?" | "#NUM!" | "#N/A" | "#GETTING_DATA") {
+            if !matches!(
+                c.text.as_str(),
+                "#NULL!"
+                    | "#DIV/0!"
+                    | "#VALUE!"
+                    | "#REF!"
+                    | "#NAME?"
+                    | "#NUM!"
+                    | "#N/A"
+                    | "#GETTING_DATA"
+            ) {
                 bail!("invalid cell error {}", gostd::fmt::q(&c.text));
             }
             w.attr("t", "e");
@@ -136,32 +155,118 @@ mod tests {
     use ContentKind::*;
 
     fn text(kind: ContentKind, text: &str) -> Content {
-        Content { kind, text: text.to_string(), ..Default::default() }
+        Content {
+            kind,
+            text: text.to_string(),
+            ..Default::default()
+        }
     }
 
     fn number(num: f64) -> Content {
-        Content { kind: ContentNumber, num, ..Default::default() }
+        Content {
+            kind: ContentNumber,
+            num,
+            ..Default::default()
+        }
     }
 
     fn formula(formula: &str) -> Content {
-        Content { kind: ContentFormula, formula: formula.to_string(), ..Default::default() }
+        Content {
+            kind: ContentFormula,
+            formula: formula.to_string(),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn renders() {
-        let yes = Content { kind: ContentBool, bool: true, ..Default::default() };
+        let yes = Content {
+            kind: ContentBool,
+            bool: true,
+            ..Default::default()
+        };
         for (prefix, row, col, style, c, want) in [
             ("", 2, 2, 0, number(1200.0), r#"<c r="B2"><v>1200</v></c>"#),
-            ("", 1, 1, 3, number(0.1), r#"<c r="A1" s="3"><v>0.1</v></c>"#),
-            ("", 1, 1, 0, text(ContentString, "a<b"), r#"<c r="A1" t="inlineStr"><is><t>a&lt;b</t></is></c>"#),
-            ("", 1, 1, 0, text(ContentString, ""), r#"<c r="A1" t="inlineStr"><is><t/></is></c>"#),
-            ("", 1, 1, 0, text(ContentString, " pad "), r#"<c r="A1" t="inlineStr"><is><t xml:space="preserve"> pad </t></is></c>"#),
-            ("", 1, 1, 0, text(ContentString, "a\nb"), "<c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a\nb</t></is></c>"),
-            ("", 1, 1, 0, text(ContentString, "a\rb"), r#"<c r="A1" t="inlineStr"><is><t>a_x000D_b</t></is></c>"#),
-            ("", 1, 1, 0, text(ContentString, "a\x01b"), r#"<c r="A1" t="inlineStr"><is><t>a_x0001_b</t></is></c>"#),
-            ("", 1, 1, 0, text(ContentString, "_x0041_"), r#"<c r="A1" t="inlineStr"><is><t>_x005F_x0041_</t></is></c>"#),
-            ("x:", 1, 1, 0, yes, r#"<x:c r="A1" t="b"><x:v>1</x:v></x:c>"#),
-            ("", 1, 1, 0, text(ContentError, "#N/A"), r#"<c r="A1" t="e"><v>#N/A</v></c>"#),
+            (
+                "",
+                1,
+                1,
+                3,
+                number(0.1),
+                r#"<c r="A1" s="3"><v>0.1</v></c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, "a<b"),
+                r#"<c r="A1" t="inlineStr"><is><t>a&lt;b</t></is></c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, ""),
+                r#"<c r="A1" t="inlineStr"><is><t/></is></c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, " pad "),
+                r#"<c r="A1" t="inlineStr"><is><t xml:space="preserve"> pad </t></is></c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, "a\nb"),
+                "<c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a\nb</t></is></c>",
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, "a\rb"),
+                r#"<c r="A1" t="inlineStr"><is><t>a_x000D_b</t></is></c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, "a\x01b"),
+                r#"<c r="A1" t="inlineStr"><is><t>a_x0001_b</t></is></c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentString, "_x0041_"),
+                r#"<c r="A1" t="inlineStr"><is><t>_x005F_x0041_</t></is></c>"#,
+            ),
+            (
+                "x:",
+                1,
+                1,
+                0,
+                yes,
+                r#"<x:c r="A1" t="b"><x:v>1</x:v></x:c>"#,
+            ),
+            (
+                "",
+                1,
+                1,
+                0,
+                text(ContentError, "#N/A"),
+                r#"<c r="A1" t="e"><v>#N/A</v></c>"#,
+            ),
             ("", 1, 1, 0, formula("B1+1"), r#"<c r="A1"><f>B1+1</f></c>"#),
             ("", 1, 1, 2, Content::default(), r#"<c r="A1" s="2"/>"#),
         ] {
@@ -190,7 +295,11 @@ mod tests {
             (1, 1, 0, formula(&("1+".repeat(4096) + "1"))),
             (1, 1, 0, formula("\x01")),
         ] {
-            assert!(render_cell("", row, col, style, &c).is_err(), "{row} {col} {style} {:?}", c.kind);
+            assert!(
+                render_cell("", row, col, style, &c).is_err(),
+                "{row} {col} {style} {:?}",
+                c.kind
+            );
         }
     }
 }

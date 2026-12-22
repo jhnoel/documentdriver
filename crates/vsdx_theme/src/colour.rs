@@ -74,7 +74,9 @@ impl Theme {
                         None => bail!("phClr outside a style not derived"),
                     }
                 } else {
-                    let Some(&slot) = self.colors.get(&*v) else { bail!("scheme colour {v} not derived") };
+                    let Some(&slot) = self.colors.get(&*v) else {
+                        bail!("scheme colour {v} not derived")
+                    };
                     if slot.local() == "schemeClr" {
                         bail!("scheme colour {v} names a scheme colour");
                     }

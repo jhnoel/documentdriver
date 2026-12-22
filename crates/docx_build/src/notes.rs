@@ -17,7 +17,11 @@ pub enum NoteKind {
 
 /// KindOf returns the kind of an html note (html.AtomObject's Endnote).
 pub fn kind_of(endnote: bool) -> NoteKind {
-    if endnote { NoteKind::EndnoteKind } else { NoteKind::FootnoteKind }
+    if endnote {
+        NoteKind::EndnoteKind
+    } else {
+        NoteKind::FootnoteKind
+    }
 }
 
 impl NoteKind {
@@ -69,11 +73,16 @@ impl NoteKind {
     /// Word's Strict notes parts hold it; model.FormatTwips).
     pub(crate) fn empty_part(self, strict: bool) -> String {
         let n = self.name();
-        let (after, line) = (docx_model::format_twips("", false, strict, 0), docx_model::format_twips("", false, strict, 240));
+        let (after, line) = (
+            docx_model::format_twips("", false, strict, 0),
+            docx_model::format_twips("", false, strict, 240),
+        );
         let sep = |typ: &str, id: &str| {
             [
                 &format!(r#"<w:{n} w:type="{typ}" w:id="{id}"><w:p><w:pPr>"#)[..],
-                &format!(r#"<w:spacing w:after="{after}" w:line="{line}" w:lineRule="auto"/></w:pPr>"#),
+                &format!(
+                    r#"<w:spacing w:after="{after}" w:line="{line}" w:lineRule="auto"/></w:pPr>"#
+                ),
                 &format!("<w:r><w:{typ}/></w:r></w:p></w:{n}>"),
             ]
             .concat()
@@ -104,12 +113,18 @@ impl NoteKind {
     /// "text" paragraph style and "reference" character style.
     pub fn style_names(self) -> StyleNames {
         match self {
-            NoteKind::FootnoteKind => {
-                StyleNames { text_name: "footnote text", text_id: "FootnoteText", ref_name: "footnote reference", ref_id: "FootnoteReference" }
-            }
-            NoteKind::EndnoteKind => {
-                StyleNames { text_name: "endnote text", text_id: "EndnoteText", ref_name: "endnote reference", ref_id: "EndnoteReference" }
-            }
+            NoteKind::FootnoteKind => StyleNames {
+                text_name: "footnote text",
+                text_id: "FootnoteText",
+                ref_name: "footnote reference",
+                ref_id: "FootnoteReference",
+            },
+            NoteKind::EndnoteKind => StyleNames {
+                text_name: "endnote text",
+                text_id: "EndnoteText",
+                ref_name: "endnote reference",
+                ref_id: "EndnoteReference",
+            },
         }
     }
 }
@@ -144,7 +159,8 @@ impl Note {
 }
 
 /// TrackFn records a group of a new note's content as an insertion.
-pub type TrackFn = Rc<dyn Fn(&Rc<ooxml_edit::Handle>, &[Node]) -> std::result::Result<(), gostd::Error>>;
+pub type TrackFn =
+    Rc<dyn Fn(&Rc<ooxml_edit::Handle>, &[Node]) -> std::result::Result<(), gostd::Error>>;
 
 /// NoteStylesFn adds the styles the notes of a kind use.
 pub type NoteStylesFn = Rc<dyn Fn(NoteKind) -> std::result::Result<(), gostd::Error>>;
@@ -197,7 +213,12 @@ pub(crate) struct NoteStory {
 /// NewNotes returns a note writer over the workspace's main document.
 /// Its Add is Options.Note.
 pub fn new_notes(ws: &Rc<docx_edit::Workspace>, opt: &NoteOptions) -> Rc<Notes> {
-    Rc::new(Notes { ws: ws.clone(), opt: opt.clone(), para_id: RefCell::new(None), kinds: Default::default() })
+    Rc::new(Notes {
+        ws: ws.clone(),
+        opt: opt.clone(),
+        para_id: RefCell::new(None),
+        kinds: Default::default(),
+    })
 }
 
 impl Notes {
@@ -206,8 +227,19 @@ impl Notes {
     /// endnote), an image and a placeholder are refused (ErrContent); a
     /// document whose notes part of the kind read cannot show (not
     /// word/footnotes.xml, word/endnotes.xml) is refused as well.
-    pub fn add(&self, kind: NoteKind, body: &[docx_html::Atom]) -> std::result::Result<Note, gostd::Error> {
-        self.add_(kind, false, &[NoteBlock { body: body.to_vec(), ..Default::default() }])
+    pub fn add(
+        &self,
+        kind: NoteKind,
+        body: &[docx_html::Atom],
+    ) -> std::result::Result<Note, gostd::Error> {
+        self.add_(
+            kind,
+            false,
+            &[NoteBlock {
+                body: body.to_vec(),
+                ..Default::default()
+            }],
+        )
     }
 }
 
@@ -235,16 +267,35 @@ impl Notes {
     /// following the mark with no space added. A list paragraph (in a table
     /// cell too) is refused, and so is a table when the writer records
     /// insertions (Track).
-    pub fn add_blocks(&self, kind: NoteKind, blocks: &[NoteBlock]) -> std::result::Result<Note, gostd::Error> {
+    pub fn add_blocks(
+        &self,
+        kind: NoteKind,
+        blocks: &[NoteBlock],
+    ) -> std::result::Result<Note, gostd::Error> {
         if blocks.first().is_none_or(|b| b.table.is_some()) {
-            return Err(element_err(kind.name(), format!("{} opens with a paragraph, which holds its note mark", kind.article())));
+            return Err(element_err(
+                kind.name(),
+                format!(
+                    "{} opens with a paragraph, which holds its note mark",
+                    kind.article()
+                ),
+            ));
         }
         for b in blocks {
             if b.table.is_some() && self.opt.track.is_some() {
-                return Err(element_err(kind.name(), format!("{}'s table cannot be recorded as an insertion", kind.article())));
+                return Err(element_err(
+                    kind.name(),
+                    format!(
+                        "{}'s table cannot be recorded as an insertion",
+                        kind.article()
+                    ),
+                ));
             }
             if b.attrs.list.ok || b.attrs.num.ok {
-                return Err(element_err(kind.name(), "a note's paragraph cannot be a list item"));
+                return Err(element_err(
+                    kind.name(),
+                    "a note's paragraph cannot be a list item",
+                ));
             }
         }
         self.add_(kind, true, blocks)
@@ -254,16 +305,27 @@ impl Notes {
 /// checkNoteBody returns a copy of a new note's body with copied
 /// equations' addresses dropped, refusing a note inside it (at the inner
 /// note's element), an image and a placeholder.
-pub(crate) fn check_note_body(kind: NoteKind, body: &[Atom]) -> std::result::Result<Vec<Atom>, gostd::Error> {
+pub(crate) fn check_note_body(
+    kind: NoteKind,
+    body: &[Atom],
+) -> std::result::Result<Vec<Atom>, gostd::Error> {
     let mut body = body.to_vec();
     let article = kind.article();
     for a in &mut body {
         match a.kind {
             AtomKind::AtomNote => {
                 let inner = kind_of(object_of(a).endnote);
-                return Err(element_err(inner.name(), format!("{article}'s body cannot hold a footnote or an endnote")));
+                return Err(element_err(
+                    inner.name(),
+                    format!("{article}'s body cannot hold a footnote or an endnote"),
+                ));
             }
-            AtomKind::AtomImage => return Err(element_err("img", format!("{article}'s body holds no image"))),
+            AtomKind::AtomImage => {
+                return Err(element_err(
+                    "img",
+                    format!("{article}'s body holds no image"),
+                ));
+            }
             AtomKind::AtomOpaque => {
                 let addr = &object_of(a).ref_;
                 return Err(content_err(format!(
@@ -274,7 +336,10 @@ pub(crate) fn check_note_body(kind: NoteKind, body: &[Atom]) -> std::result::Res
                 // A copied equation's address names nothing in a new note:
                 // it is built from its LaTeX.
                 if let Some(obj) = a.atom_object.as_ref().filter(|o| !o.ref_.is_empty()) {
-                    a.atom_object = Some(Rc::new(AtomObject { ref_: String::new(), ..(**obj).clone() }));
+                    a.atom_object = Some(Rc::new(AtomObject {
+                        ref_: String::new(),
+                        ..(**obj).clone()
+                    }));
                 }
             }
             _ => {}
@@ -289,7 +354,12 @@ impl Notes {
     /// note text style and holds the mark, a space and its body; when shown
     /// (a note read showed), every paragraph is in its own entry's properties
     /// and the first holds the mark and its body.
-    pub(crate) fn add_(&self, kind: NoteKind, shown: bool, paras: &[NoteBlock]) -> std::result::Result<Note, gostd::Error> {
+    pub(crate) fn add_(
+        &self,
+        kind: NoteKind,
+        shown: bool,
+        paras: &[NoteBlock],
+    ) -> std::result::Result<Note, gostd::Error> {
         let mut bodies = Vec::with_capacity(paras.len());
         let mut nparas = 0;
         for p in paras {
@@ -313,9 +383,15 @@ impl Notes {
         let name = kind.name();
         let id = s.next.get().to_string();
         s.next.set(s.next.get().wrapping_add(1));
-        let (mut ppr, mut space) = (String::new(), r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#);
+        let (mut ppr, mut space) = (
+            String::new(),
+            r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#,
+        );
         if !s.text_style.is_empty() && !shown {
-            ppr = format!(r#"<w:pPr><w:pStyle w:val="{}"/></w:pPr>"#, escape(&s.text_style));
+            ppr = format!(
+                r#"<w:pPr><w:pStyle w:val="{}"/></w:pPr>"#,
+                escape(&s.text_style)
+            );
         }
         if shown
             && let Some(first) = bodies.first_mut()
@@ -329,7 +405,10 @@ impl Notes {
             "<w:p/>".repeat(nparas - 1)
         );
         let core = self.ws.core();
-        let note = one_node(core.parse(s.root, frag.as_bytes(), ns_w()), format!("build: a new {name} did not parse"))?;
+        let note = one_node(
+            core.parse(s.root, frag.as_bytes(), ns_w()),
+            format!("build: a new {name} did not parse"),
+        )?;
         s.h.place_at(s.root, note, None)?;
         if !s.declared_para_prefix.get() {
             let w14 = docx_edit::w14();
@@ -344,7 +423,8 @@ impl Notes {
                 place_table(&s.h, note, next, t, &mut self.cell_paragraph(&s))?;
                 continue;
             }
-            let p = next.ok_or_else(|| gostd::errorf!("build: a new {name} has too few paragraphs"))?;
+            let p =
+                next.ok_or_else(|| gostd::errorf!("build: a new {name} has too few paragraphs"))?;
             self.set_para_id(&s, p)?;
             let mut mark = Vec::new();
             if i == 0 {
@@ -376,7 +456,11 @@ impl Notes {
                 track(&s.h, g)?;
             }
         }
-        Ok(Note { kind, id, run_properties: s.ref_r_pr.clone() })
+        Ok(Note {
+            kind,
+            id,
+            run_properties: s.ref_r_pr.clone(),
+        })
     }
 }
 
@@ -390,7 +474,13 @@ pub(crate) fn cut_space(body: &mut Vec<Atom>) -> bool {
     let Some(a) = body.first_mut() else {
         return false;
     };
-    let plain = a.fmt == docx_html::Fmt::default() && !a.fmt_pending.ok && !a.link.ok && !a.field.ok && !a.ins.ok && !a.del.ok && a.seed.is_none();
+    let plain = a.fmt == docx_html::Fmt::default()
+        && !a.fmt_pending.ok
+        && !a.link.ok
+        && !a.field.ok
+        && !a.ins.ok
+        && !a.del.ok
+        && a.seed.is_none();
     if a.kind != AtomKind::AtomChar || !a.text.starts_with(' ') || !plain {
         return false;
     }
@@ -409,7 +499,11 @@ fn escape(s: &str) -> String {
 impl Notes {
     /// setParaID gives p, a new paragraph of the note story s, the next
     /// paragraph id.
-    pub(crate) fn set_para_id(&self, s: &NoteStory, p: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn set_para_id(
+        &self,
+        s: &NoteStory,
+        p: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         let known = self.para_id.borrow().clone();
         let next = known.unwrap_or_else(|| {
             let next = self.ws.package_para_ids();
@@ -421,17 +515,33 @@ impl Notes {
 
     /// inline_options are the settings of the notes' content in story s.
     fn inline_options(&self, s: &NoteStory) -> Options {
-        Options { link: Some(s.link.clone()), complex_fields: self.opt.complex_fields, ..Default::default() }
+        Options {
+            link: Some(s.link.clone()),
+            complex_fields: self.opt.complex_fields,
+            ..Default::default()
+        }
     }
 
     /// cellParagraph returns the PlaceParagraph that builds a paragraph of a
     /// table in a note of story s: a new paragraph with its id, its
     /// properties and its content, checked as a note paragraph's body is (no
     /// note, image or placeholder in it, no list).
-    pub(crate) fn cell_paragraph<'a>(&'a self, s: &'a NoteStory) -> impl FnMut(&ooxml_edit::Handle, Node, Option<Node>, &Para) -> std::result::Result<(), gostd::Error> + 'a {
+    pub(crate) fn cell_paragraph<'a>(
+        &'a self,
+        s: &'a NoteStory,
+    ) -> impl FnMut(
+        &ooxml_edit::Handle,
+        Node,
+        Option<Node>,
+        &Para,
+    ) -> std::result::Result<(), gostd::Error>
+    + 'a {
         move |h, container, at, para| {
             if para.attrs.list.ok || para.attrs.num.ok {
-                return Err(element_err(s.kind.name(), "a note's paragraph cannot be a list item"));
+                return Err(element_err(
+                    s.kind.name(),
+                    "a note's paragraph cannot be a list item",
+                ));
             }
             let body = check_note_body(s.kind, &para.atoms)?;
             let p = parse_one(h, container, "<w:p/>")?;
@@ -451,7 +561,9 @@ impl Notes {
         let (ws, name, want) = (&self.ws, kind.name(), kind.part());
         match ws.notes_part(kind.rel())? {
             Some(part) if part != want => {
-                let msg = format!("the document's {name}s part is {part}; {name}s are written only to {want}, the part read shows them from");
+                let msg = format!(
+                    "the document's {name}s part is {part}; {name}s are written only to {want}, the part read shows them from"
+                );
                 return Err(element_err(name, msg));
             }
             Some(_) => {}
@@ -459,16 +571,30 @@ impl Notes {
                 ws.missing_notes_part(kind.rel())?;
                 if self.beside_document(path::base(&want)) != want {
                     let doc = ws.document_part();
-                    let msg = format!("the main document is {doc}; {name}s are written only to {want}, the part read shows them from");
+                    let msg = format!(
+                        "the main document is {doc}; {name}s are written only to {want}, the part read shows them from"
+                    );
                     return Err(element_err(name, msg));
                 }
-                ws.add_part(kind.rel(), kind.content_type(), &want, &kind.empty_part(ws.strict()))?;
+                ws.add_part(
+                    kind.rel(),
+                    kind.content_type(),
+                    &want,
+                    &kind.empty_part(ws.strict()),
+                )?;
                 self.separator_settings(kind)?;
             }
         }
         let h = ws.core().part(&want)?;
-        let Some(root) = ws.tree(&want)?.root().filter(|&r| is_w(r, &format!("{name}s"))) else {
-            return Err(gostd::Error::of(docx_edit::UnreadablePartError { part: want, why: format!("has no w:{name}s root") }));
+        let Some(root) = ws
+            .tree(&want)?
+            .root()
+            .filter(|&r| is_w(r, &format!("{name}s")))
+        else {
+            return Err(gostd::Error::of(docx_edit::UnreadablePartError {
+                part: want,
+                why: format!("has no w:{name}s root"),
+            }));
         };
         let mut next = 1i64;
         for c in root.elements_seq() {
@@ -484,7 +610,10 @@ impl Notes {
         let (text_style, reference) = self.styles(kind)?;
         let mut ref_r_pr = String::from(r#"<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>"#);
         if !reference.is_empty() {
-            ref_r_pr = format!(r#"<w:rPr><w:rStyle w:val="{}"/></w:rPr>"#, escape(&reference));
+            ref_r_pr = format!(
+                r#"<w:rPr><w:rStyle w:val="{}"/></w:rPr>"#,
+                escape(&reference)
+            );
         }
         let link = linker(ws, &want);
         let declared = Cell::new(false);
@@ -492,25 +621,45 @@ impl Notes {
         let link = Rc::new(move |href: &str| {
             if !declared.get() {
                 let rel = ooxml_edit::REL;
-                ws.core().ensure_root_namespace(&want, rel.prefix, rel.uris[usize::from(ws.strict())], false)?;
+                ws.core().ensure_root_namespace(
+                    &want,
+                    rel.prefix,
+                    rel.uris[usize::from(ws.strict())],
+                    false,
+                )?;
                 declared.set(true);
             }
             link(href)
         });
-        Ok(Rc::new(NoteStory { kind, h, root, next: Cell::new(next), text_style, ref_r_pr, link, declared_para_prefix: Cell::new(false) }))
+        Ok(Rc::new(NoteStory {
+            kind,
+            h,
+            root,
+            next: Cell::new(next),
+            text_style,
+            ref_r_pr,
+            link,
+            declared_para_prefix: Cell::new(false),
+        }))
     }
 
     /// beside_document is the name of part base in the main document
     /// part's directory.
     fn beside_document(&self, base: &str) -> String {
         let dir = path::dir(self.ws.document_part());
-        format!("/{}", path::join(&[dir.strip_prefix('/').unwrap_or(&dir), base]))
+        format!(
+            "/{}",
+            path::join(&[dir.strip_prefix('/').unwrap_or(&dir), base])
+        )
     }
 
     /// separatorSettings adds the settings' w:footnotePr (w:endnotePr) naming
     /// the new part's separators, as Word writes it, when the document has a
     /// settings part without one.
-    pub(crate) fn separator_settings(&self, kind: NoteKind) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn separator_settings(
+        &self,
+        kind: NoteKind,
+    ) -> std::result::Result<(), gostd::Error> {
         let ws = &self.ws;
         let settings = ws.settings_part()?;
         if settings.is_empty() {
@@ -523,8 +672,13 @@ impl Notes {
             return Ok(());
         }
         let h = ws.core().part(&settings)?;
-        let parsed = ws.core().parse(root, kind.separator_props().as_bytes(), ns_w());
-        let props = one_node(parsed, format!("build: the {} properties did not parse", kind.name()))?;
+        let parsed = ws
+            .core()
+            .parse(root, kind.separator_props().as_bytes(), ns_w());
+        let props = one_node(
+            parsed,
+            format!("build: the {} properties did not parse", kind.name()),
+        )?;
         h.place_new(root, props)?;
         // Made for the new part: it goes with the part when the plan
         // removes every note again (docxedit.Workspace.DropUnused).
@@ -538,7 +692,10 @@ impl Notes {
     /// declare. A style is found by its name (Word's built-in names are
     /// English in every language's documents) or else by Word's English
     /// style id.
-    pub(crate) fn styles(&self, kind: NoteKind) -> std::result::Result<(String, String), gostd::Error> {
+    pub(crate) fn styles(
+        &self,
+        kind: NoteKind,
+    ) -> std::result::Result<(String, String), gostd::Error> {
         let part = self.beside_document("styles.xml");
         let (mut text, mut reference) = (String::new(), String::new());
         if !self.ws.package().has(&part) {
@@ -551,7 +708,9 @@ impl Notes {
         let (mut text_by_id, mut ref_by_id) = (String::new(), String::new());
         for s in root.elements_seq().filter(|&s| is_w(s, "style")) {
             let id = attr_or(s, "styleId");
-            let name = child_w(s, "name").map(|nm| ascii::lower(&attr_or(nm, "val"))).unwrap_or_default();
+            let name = child_w(s, "name")
+                .map(|nm| ascii::lower(&attr_or(nm, "val")))
+                .unwrap_or_default();
             let (by_name, by_id, want_name, want_id) = match &attr_or(s, "type")[..] {
                 "paragraph" | "" => (&mut text, &mut text_by_id, names.text_name, names.text_id),
                 "character" => (&mut reference, &mut ref_by_id, names.ref_name, names.ref_id),
@@ -573,7 +732,11 @@ impl Builder<'_> {
     /// note returns the reference run of a new note for atom a, to be placed
     /// under container: the note is written through Options.Note, or, for a
     /// reference to a note read showed (NoteID), Options.ReadNote.
-    pub(crate) fn note(&self, container: Node, a: &docx_html::Atom) -> std::result::Result<Node, gostd::Error> {
+    pub(crate) fn note(
+        &self,
+        container: Node,
+        a: &docx_html::Atom,
+    ) -> std::result::Result<Node, gostd::Error> {
         let obj = object_of(a);
         let kind = kind_of(obj.endnote);
         let n = if obj.note_id.ok {
@@ -585,11 +748,17 @@ impl Builder<'_> {
         } else {
             let Some(note) = &self.opt.note else {
                 let msg = "can be written only in a paragraph of the document's body (create, paragraph.insert, paragraph.replace, text.insert), not in a header, footer, table cell an operation writes, or a note";
-                return Err(element_err(kind.name(), format!("{} {msg}", kind.article())));
+                return Err(element_err(
+                    kind.name(),
+                    format!("{} {msg}", kind.article()),
+                ));
             };
             note(kind, &obj.body)?
         };
-        self.elem(container, &format!("<w:r>{}{}</w:r>", n.run_properties, n.reference()))
+        self.elem(
+            container,
+            &format!("<w:r>{}{}</w:r>", n.run_properties, n.reference()),
+        )
     }
 }
 
@@ -599,7 +768,11 @@ mod tests {
 
     /// A plain text atom.
     fn text(s: &str) -> Atom {
-        Atom { kind: AtomKind::AtomChar, text: s.into(), ..Default::default() }
+        Atom {
+            kind: AtomKind::AtomChar,
+            text: s.into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -621,23 +794,52 @@ mod tests {
 
     #[test]
     fn note_bodies_hold_new_text() {
-        let atom = |kind, obj| Atom { kind, atom_object: Some(Rc::new(obj)), ..Default::default() };
-        let refused = |a: Atom| check_note_body(NoteKind::EndnoteKind, &[a]).err().unwrap().to_string();
-        let named = || AtomObject { ref_: "b1/i2".into(), ..Default::default() };
-        assert_eq!(refused(atom(AtomKind::AtomNote, named())), "<footnote>: an endnote's body cannot hold a footnote or an endnote");
-        assert_eq!(refused(atom(AtomKind::AtomImage, named())), "<img>: an endnote's body holds no image");
+        let atom = |kind, obj| Atom {
+            kind,
+            atom_object: Some(Rc::new(obj)),
+            ..Default::default()
+        };
+        let refused = |a: Atom| {
+            check_note_body(NoteKind::EndnoteKind, &[a])
+                .err()
+                .unwrap()
+                .to_string()
+        };
+        let named = || AtomObject {
+            ref_: "b1/i2".into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            refused(atom(AtomKind::AtomNote, named())),
+            "<footnote>: an endnote's body cannot hold a footnote or an endnote"
+        );
+        assert_eq!(
+            refused(atom(AtomKind::AtomImage, named())),
+            "<img>: an endnote's body holds no image"
+        );
         assert_eq!(
             refused(atom(AtomKind::AtomOpaque, named())),
             "data-ref b1/i2 in an endnote: a placeholder names existing content, and a new note's body is new content"
         );
-        let body = check_note_body(NoteKind::EndnoteKind, &[atom(AtomKind::AtomEquation, named())]).unwrap();
+        let body = check_note_body(
+            NoteKind::EndnoteKind,
+            &[atom(AtomKind::AtomEquation, named())],
+        )
+        .unwrap();
         assert_eq!(object_of(&body[0]).ref_, "");
     }
 
     #[test]
     fn references_name_kind_and_id() {
-        let n = Note { kind: NoteKind::FootnoteKind, id: "3".into(), run_properties: String::new() };
+        let n = Note {
+            kind: NoteKind::FootnoteKind,
+            id: "3".into(),
+            run_properties: String::new(),
+        };
         assert_eq!(n.reference(), r#"<w:footnoteReference w:id="3"/>"#);
-        assert_eq!(NoteKind::EndnoteKind.separator_props(), r#"<w:endnotePr><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"#);
+        assert_eq!(
+            NoteKind::EndnoteKind.separator_props(),
+            r#"<w:endnotePr><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"#
+        );
     }
 }

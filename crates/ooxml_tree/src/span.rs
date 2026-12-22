@@ -10,7 +10,10 @@ impl Node {
     /// It derives the span from the eq1 offset scanAttr already records (the
     /// opening quote); no field is added to attr or Node.
     pub fn attr_span(self, qname: &str) -> Option<(i64, i64)> {
-        if self.0.kind.get() != Kind::ElementNode || self.0.src.get().is_none() || self.has(F_OWN_ATTRS) {
+        if self.0.kind.get() != Kind::ElementNode
+            || self.0.src.get().is_none()
+            || self.has(F_OWN_ATTRS)
+        {
             return None;
         }
         let (a, _) = self.find_attr(qname)?;

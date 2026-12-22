@@ -8,8 +8,7 @@ use xlsx_sheet::SheetBox;
 /// area, whole rows or whole columns; Areas holds each one's bounds, in
 /// the order written (whole rows and columns as the grid's: Budget!A:A
 /// is A1:A1048576, the form Excel stores).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SqrefAddress {
     #[tag(go = "Raw")]
     pub raw: String,
@@ -60,17 +59,29 @@ pub fn parse_sqref_address(s: &str) -> std::result::Result<SqrefAddress, gostd::
         return Err(fault.unwrap_or_else(|| address_error(s, "not a range")));
     };
     let (r1, c1, r2, c2) = first.range.bounds();
-    let mut out = SqrefAddress { raw: s.into(), sheet: first.sheet, areas: vec![SheetBox { r1, c1, r2, c2 }] };
+    let mut out = SqrefAddress {
+        raw: s.into(),
+        sheet: first.sheet,
+        areas: vec![SheetBox { r1, c1, r2, c2 }],
+    };
     if !rest.is_empty() && gostd::strings::trim_space(rest).is_empty() {
         return Err(address_error(s, "trailing spaces are not accepted"));
     }
     for f in gostd::strings::fields_seq(rest) {
         if f.contains(['!', '$', '\'']) {
-            return Err(address_error(s, "give the sheet once, before the first range, and no $: Budget!A1:A10 C1"));
+            return Err(address_error(
+                s,
+                "give the sheet once, before the first range, and no $: Budget!A1:A10 C1",
+            ));
         }
         match xlsx_sheet::sqref_boxes(f) {
             Some(boxes) => out.areas.extend(boxes),
-            None => return Err(address_error(s, format!("the range {f} is not an A1 range"))),
+            None => {
+                return Err(address_error(
+                    s,
+                    format!("the range {f} is not an A1 range"),
+                ));
+            }
         }
     }
     Ok(out)
@@ -90,14 +101,44 @@ mod tests {
         let bx = |r1, c1, r2, c2| SheetBox { r1, c1, r2, c2 };
         for (s, sheet, areas) in [
             ("Budget!A1", "Budget", vec![bx(1, 1, 1, 1)]),
-            ("Budget!B2:A1 C3", "Budget", vec![bx(1, 1, 2, 2), bx(3, 3, 3, 3)]),
-            ("'My Sheet'!A1 B2:C3  D4", "My Sheet", vec![bx(1, 1, 1, 1), bx(2, 2, 3, 3), bx(4, 4, 4, 4)]),
-            ("Budget!C:C 2:2", "Budget", vec![bx(1, 3, 1048576, 3), bx(2, 1, 2, 16384)]),
+            (
+                "Budget!B2:A1 C3",
+                "Budget",
+                vec![bx(1, 1, 2, 2), bx(3, 3, 3, 3)],
+            ),
+            (
+                "'My Sheet'!A1 B2:C3  D4",
+                "My Sheet",
+                vec![bx(1, 1, 1, 1), bx(2, 2, 3, 3), bx(4, 4, 4, 4)],
+            ),
+            (
+                "Budget!C:C 2:2",
+                "Budget",
+                vec![bx(1, 3, 1048576, 3), bx(2, 1, 2, 16384)],
+            ),
             ("'A1 B2'!C3", "A1 B2", vec![bx(3, 3, 3, 3)]),
         ] {
-            assert_eq!(parse_sqref_address(s).unwrap(), SqrefAddress { raw: s.into(), sheet: sheet.into(), areas }, "{s}");
+            assert_eq!(
+                parse_sqref_address(s).unwrap(),
+                SqrefAddress {
+                    raw: s.into(),
+                    sheet: sheet.into(),
+                    areas
+                },
+                "{s}"
+            );
         }
-        for bad in ["", "A1", "Budget!A1 ", "Budget!A1 Other!B2", "Budget!A1 $B$2", "Budget!A1 B", "Budget!$A$1", "sheet:Budget", "Budget!A1 'x'"] {
+        for bad in [
+            "",
+            "A1",
+            "Budget!A1 ",
+            "Budget!A1 Other!B2",
+            "Budget!A1 $B$2",
+            "Budget!A1 B",
+            "Budget!$A$1",
+            "sheet:Budget",
+            "Budget!A1 'x'",
+        ] {
             assert!(parse_sqref_address(bad).is_err(), "{bad}");
         }
     }

@@ -56,7 +56,8 @@ pub fn visit_page(
         return Ok(p.notes.take());
     }
     if !connects.is_empty() {
-        let parsed = parse_span(connects, &root_decls).map_err(|err| page_err(&e.part, src, err))?;
+        let parsed =
+            parse_span(connects, &root_decls).map_err(|err| page_err(&e.part, src, err))?;
         if let Some(root) = parsed.root() {
             connect_notes(&p, root, |id| w.ids.contains(&id));
         }
@@ -82,7 +83,11 @@ impl Walker<'_> {
     /// reaches it. It returns the span of the root's first Connects
     /// element ("" when there is none) and the root's namespace
     /// declarations. w.stop is set when visit stops the walk.
-    pub(crate) fn scan(&mut self, src: &'static str, part: &str) -> Result<(&'static str, Decls), gostd::Error> {
+    pub(crate) fn scan(
+        &mut self,
+        src: &'static str,
+        part: &str,
+    ) -> Result<(&'static str, Decls), gostd::Error> {
         let syntax = || page_err(part, src, ooxml_xmlscan::err_syntax());
         let mut stack: Vec<&str> = Vec::new();
         let mut in_shapes = false;
@@ -110,7 +115,8 @@ impl Walker<'_> {
                         continue;
                     }
                     let local = t.local(src);
-                    let is_connects = stack.len() == 1 && local == vsdx_vsd::ELEM_CONNECTS && !connects_seen;
+                    let is_connects =
+                        stack.len() == 1 && local == vsdx_vsd::ELEM_CONNECTS && !connects_seen;
                     let is_shape = in_shapes && stack.len() == 2 && local == vsdx_vsd::ELEM_SHAPE;
                     if stack.len() == 1 && local == vsdx_vsd::ELEM_SHAPES && !shapes_seen {
                         shapes_seen = true;
@@ -121,7 +127,9 @@ impl Walker<'_> {
                     } else if is_connects || is_shape {
                         // An element taken as a span of its own.
                         let end = if open {
-                            ooxml_xmlscan::element_end(src, t).map_err(|err| page_err(part, src, err))?.1
+                            ooxml_xmlscan::element_end(src, t)
+                                .map_err(|err| page_err(part, src, err))?
+                                .1
                         } else {
                             t.end
                         };
@@ -191,7 +199,10 @@ pub(crate) fn check_root(src: &str, t: Token, part: &str) -> Result<(), gostd::E
         }
     }
     if t.local(src) != vsdx_vsd::ELEM_PAGE_CONTENTS || !vsdx_vsd::is_main(&uri) {
-        gostd::bail!("vsdx: {part} is not a {} part", vsdx_vsd::ELEM_PAGE_CONTENTS);
+        gostd::bail!(
+            "vsdx: {part} is not a {} part",
+            vsdx_vsd::ELEM_PAGE_CONTENTS
+        );
     }
     Ok(())
 }
@@ -222,10 +233,16 @@ pub(crate) fn merge_decls(outer: &Decls, inner: &Decls) -> Decls {
 /// shape's Rel with r:id in V15) is otherwise an undeclared-prefix
 /// parse error; an unprefixed span needs no declaration and is
 /// parsed as it stands.
-pub(crate) fn parse_span(span: &'static str, decls: &Decls) -> Result<ooxml_tree::Document, gostd::Error> {
+pub(crate) fn parse_span(
+    span: &'static str,
+    decls: &Decls,
+) -> Result<ooxml_tree::Document, gostd::Error> {
     let mut needed: Decls = decls
         .iter()
-        .filter(|(name, _)| name.strip_prefix("xmlns:").is_some_and(|prefix| span.contains(&format!("{prefix}:"))))
+        .filter(|(name, _)| {
+            name.strip_prefix("xmlns:")
+                .is_some_and(|prefix| span.contains(&format!("{prefix}:")))
+        })
         .map(|(name, raw)| (*name, *raw))
         .collect();
     if needed.is_empty() {

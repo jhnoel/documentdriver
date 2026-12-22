@@ -1,6 +1,6 @@
 use crate::*;
-use gostd::strings::{equal_fold, trim, trim_space};
 use gostd::Result;
+use gostd::strings::{equal_fold, trim, trim_space};
 use ooxml_tree::ScanNode;
 use ooxml_xmlscan::{AttrEdit, Edit, Kind};
 use std::borrow::Cow;
@@ -35,7 +35,10 @@ pub fn duplicate_sheet_xml(src: &str, guid: &mut dyn FnMut() -> String) -> Resul
         ns: Default::default(),
         path: Vec::new(),
         in_id: false,
-        guids: GuidMap { next: guid, m: HashMap::new() },
+        guids: GuidMap {
+            next: guid,
+            m: HashMap::new(),
+        },
         edits: Vec::new(),
     };
     ooxml_tree::scan_borrowed(&skel, &mut v)?;
@@ -107,11 +110,21 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for DupVisitor<'a> {
         let at = n.span().0;
         let mut edits = Vec::new();
         if at < self.data_at {
-            let mut remove = |name: &str| edits.push(AttrEdit { name: name.into(), remove: true, ..Default::default() });
+            let mut remove = |name: &str| {
+                edits.push(AttrEdit {
+                    name: name.into(),
+                    remove: true,
+                    ..Default::default()
+                })
+            };
             if depth == 1 && local == "sheetPr" && n.attr("codeName").is_some() {
                 remove("codeName");
             }
-            if depth == 2 && local == "sheetView" && self.path[1] == "sheetViews" && n.attr("tabSelected").is_some() {
+            if depth == 2
+                && local == "sheetView"
+                && self.path[1] == "sheetViews"
+                && n.attr("tabSelected").is_some()
+            {
                 remove("tabSelected");
             }
         }
@@ -126,7 +139,11 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for DupVisitor<'a> {
                 continue;
             }
             if let Some(value) = self.guids.fresh(&was) {
-                edits.push(AttrEdit { name: attr.to_string(), value, remove: false });
+                edits.push(AttrEdit {
+                    name: attr.to_string(),
+                    value,
+                    remove: false,
+                });
             }
         }
         self.in_id = x14 && local == "id";
@@ -135,7 +152,11 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for DupVisitor<'a> {
         }
         let t = ooxml_xmlscan::next(self.src, at)?;
         let text = ooxml_xmlscan::edit_tag(self.src, t, &edits)?;
-        self.edits.push(Edit { start: t.start, end: t.end, text });
+        self.edits.push(Edit {
+            start: t.start,
+            end: t.end,
+            text,
+        });
         Ok(())
     }
 
@@ -156,9 +177,15 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for DupVisitor<'a> {
         let (start, end) = n.span();
         let raw = &self.src[start as usize..end as usize];
         let core = trim_space(raw);
-        let Some(text) = self.guids.fresh(core) else { return Ok(()) };
+        let Some(text) = self.guids.fresh(core) else {
+            return Ok(());
+        };
         let start = start + raw.find(core).unwrap_or(0) as i64;
-        self.edits.push(Edit { start, end: start + core.len() as i64, text });
+        self.edits.push(Edit {
+            start,
+            end: start + core.len() as i64,
+            text,
+        });
         Ok(())
     }
 }
@@ -175,14 +202,24 @@ impl GuidMap<'_> {
     /// and false when old is not a GUID (8-4-4-4-12 hex digits, optionally
     /// in braces), which stays as it is. Case does not tell GUIDs apart.
     pub(crate) fn fresh(&mut self, old: &str) -> Option<String> {
-        let braced = old.strip_prefix('{').and_then(|s| s.strip_suffix('}')).filter(|s| s.len() == 36);
+        let braced = old
+            .strip_prefix('{')
+            .and_then(|s| s.strip_suffix('}'))
+            .filter(|s| s.len() == 36);
         let core = braced.unwrap_or(old);
         if !is_guid(core) {
             return None;
         }
         let next = &mut self.next;
-        let n = self.m.entry(ascii::lower(core)).or_insert_with(|| trim(&next(), "{}").to_string());
-        Some(if braced.is_some() { format!("{{{n}}}") } else { n.clone() })
+        let n = self
+            .m
+            .entry(ascii::lower(core))
+            .or_insert_with(|| trim(&next(), "{}").to_string());
+        Some(if braced.is_some() {
+            format!("{{{n}}}")
+        } else {
+            n.clone()
+        })
     }
 }
 
@@ -209,7 +246,11 @@ pub(crate) fn is_guid(s: &str) -> bool {
 pub fn duplicate_name_text(text: &str, from: &str, to: &str) -> Option<String> {
     use xlsx_formula::Kind;
     if xlsx_formula::validate(text).is_err() {
-        return if name_in_bytes(text, from) { None } else { Some(text.to_string()) };
+        return if name_in_bytes(text, from) {
+            None
+        } else {
+            Some(text.to_string())
+        };
     }
     let toks = xlsx_formula::lex(text);
     let mut out = String::with_capacity(text.len());
@@ -234,7 +275,11 @@ pub fn duplicate_name_text(text: &str, from: &str, to: &str) -> Option<String> {
     }
     // The rewrite must lex into the same tokens, the renamed ones now
     // qualified by to alone.
-    let same = xlsx_formula::validate(&out).is_ok() && xlsx_formula::lex(&out).iter().map(|t| t.kind).eq(toks.iter().map(|t| t.kind));
+    let same = xlsx_formula::validate(&out).is_ok()
+        && xlsx_formula::lex(&out)
+            .iter()
+            .map(|t| t.kind)
+            .eq(toks.iter().map(|t| t.kind));
     same.then_some(out)
 }
 
@@ -276,9 +321,16 @@ mod tests {
             ),
         ];
         for (src, want) in &cases {
-            assert_eq!(&duplicate_sheet_xml(src, &mut seq_guids()).unwrap(), want, "{src}");
+            assert_eq!(
+                &duplicate_sheet_xml(src, &mut seq_guids()).unwrap(),
+                want,
+                "{src}"
+            );
         }
-        for bad in ["<worksheet><sheetViews><sheetView></worksheet>", "<worksheet><sheetPr"] {
+        for bad in [
+            "<worksheet><sheetViews><sheetView></worksheet>",
+            "<worksheet><sheetPr",
+        ] {
             assert!(duplicate_sheet_xml(bad, &mut seq_guids()).is_err(), "{bad}");
         }
     }
@@ -300,22 +352,43 @@ mod tests {
         ]
         .concat();
         let want = src
-            .replace(r#"xr:uid="{AAAAAAAA-0000-0000-0000-000000000001}""#, r#"xr:uid="{00000000-0000-0000-0000-000000000001}""#)
+            .replace(
+                r#"xr:uid="{AAAAAAAA-0000-0000-0000-000000000001}""#,
+                r#"xr:uid="{00000000-0000-0000-0000-000000000001}""#,
+            )
             .replace(r#" tabSelected="1""#, "")
-            .replace("DDDDDDDD-0000-0000-0000-000000000004", "00000000-0000-0000-0000-000000000002")
+            .replace(
+                "DDDDDDDD-0000-0000-0000-000000000004",
+                "00000000-0000-0000-0000-000000000002",
+            )
             .replace(cf, "{00000000-0000-0000-0000-000000000003}")
-            .replace("{bbbbbbbb-0000-0000-0000-000000000002}", "{00000000-0000-0000-0000-000000000003}")
-            .replace("{99999999-0000-0000-0000-000000000008}", "{00000000-0000-0000-0000-000000000004}");
+            .replace(
+                "{bbbbbbbb-0000-0000-0000-000000000002}",
+                "{00000000-0000-0000-0000-000000000003}",
+            )
+            .replace(
+                "{99999999-0000-0000-0000-000000000008}",
+                "{00000000-0000-0000-0000-000000000004}",
+            );
         assert_eq!(duplicate_sheet_xml(&src, &mut seq_guids()).unwrap(), want);
     }
 
     #[test]
     fn guid_forms() {
         let mut next = seq_guids();
-        let mut m = GuidMap { next: &mut next, m: HashMap::new() };
+        let mut m = GuidMap {
+            next: &mut next,
+            m: HashMap::new(),
+        };
         let one = "00000000-0000-0000-0000-000000000001";
-        assert_eq!(m.fresh("ABCDEF01-0000-0000-0000-000000000001").as_deref(), Some(one));
-        assert_eq!(m.fresh("{abcdef01-0000-0000-0000-000000000001}"), Some(format!("{{{one}}}")));
+        assert_eq!(
+            m.fresh("ABCDEF01-0000-0000-0000-000000000001").as_deref(),
+            Some(one)
+        );
+        assert_eq!(
+            m.fresh("{abcdef01-0000-0000-0000-000000000001}"),
+            Some(format!("{{{one}}}"))
+        );
         for bad in [
             "",
             "{}",
@@ -336,18 +409,34 @@ mod tests {
             ("budget!$A$1", "Copy", Some("Copy!$A$1")),
             ("Budget!$A$1", "My Copy", Some("'My Copy'!$A$1")),
             ("Budget!$A$1", "O'Neil", Some("'O''Neil'!$A$1")),
-            ("Budget!$A:$A,Budget!$1:$1", "Copy", Some("Copy!$A:$A,Copy!$1:$1")),
-            ("SUM(Budget!A1,Other!B2)", "Copy", Some("SUM(Copy!A1,Other!B2)")),
+            (
+                "Budget!$A:$A,Budget!$1:$1",
+                "Copy",
+                Some("Copy!$A:$A,Copy!$1:$1"),
+            ),
+            (
+                "SUM(Budget!A1,Other!B2)",
+                "Copy",
+                Some("SUM(Copy!A1,Other!B2)"),
+            ),
             ("Budget!Local*2", "Copy", Some("Copy!Local*2")),
             ("SUM(Jan:Budget!A1)", "Copy", Some("SUM(Jan:Budget!A1)")),
             ("[1]Budget!A1", "Copy", Some("[1]Budget!A1")),
-            (r#""Budget!A1"&Other!A1"#, "Copy", Some(r#""Budget!A1"&Other!A1"#)),
+            (
+                r#""Budget!A1"&Other!A1"#,
+                "Copy",
+                Some(r#""Budget!A1"&Other!A1"#),
+            ),
             ("0.2", "Copy", Some("0.2")),
             ("Budget!#REF!", "Copy", Some("Copy!#REF!")),
             ("Other!A1+(", "Copy", Some("Other!A1+(")), // invalid, does not name it
             ("Budget!A1+(", "Copy", None),
         ] {
-            assert_eq!(duplicate_name_text(text, "Budget", to).as_deref(), want, "{text} to {to}");
+            assert_eq!(
+                duplicate_name_text(text, "Budget", to).as_deref(),
+                want,
+                "{text} to {to}"
+            );
         }
     }
 }

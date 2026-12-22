@@ -19,7 +19,12 @@ gostd::sentinel! {
 /// parsed for placement under element at (a body or a cell), and its cell
 /// paragraphs in row-major order. The caller places it (Handle.PlaceAt)
 /// and fills the paragraphs.
-pub fn new_table(h: &ooxml_edit::Handle, at: Node, rows: i64, columns: i64) -> std::result::Result<(Node, Vec<Node>), gostd::Error> {
+pub fn new_table(
+    h: &ooxml_edit::Handle,
+    at: Node,
+    rows: i64,
+    columns: i64,
+) -> std::result::Result<(Node, Vec<Node>), gostd::Error> {
     let size = 1..=MAX_TABLE_SIZE;
     if !size.contains(&rows) || !size.contains(&columns) {
         return Err(err_table_size());
@@ -28,12 +33,18 @@ pub fn new_table(h: &ooxml_edit::Handle, at: Node, rows: i64, columns: i64) -> s
     let frag = format!(
         r#"<w:tbl><w:tblPr><w:tblW w:w="{}" w:type="auto"/></w:tblPr><w:tblGrid>{}</w:tblGrid>{}</w:tbl>"#,
         new_twips(at, 0),
-        format!(r#"<w:gridCol w:w="{}"/>"#, new_twips(at, DEFAULT_COLUMN_WIDTH)).repeat(columns),
+        format!(
+            r#"<w:gridCol w:w="{}"/>"#,
+            new_twips(at, DEFAULT_COLUMN_WIDTH)
+        )
+        .repeat(columns),
         format!("<w:tr>{}</w:tr>", "<w:tc><w:p/></w:tc>".repeat(columns)).repeat(rows)
     );
     let nodes = h.workspace().parse(at, frag.as_bytes(), ns_w())?;
     let [t] = nodes[..] else {
-        return Err(gostd::errors::new("build: a new table did not parse as one element"));
+        return Err(gostd::errors::new(
+            "build: a new table did not parse as one element",
+        ));
     };
     let mut paras = Vec::with_capacity(rows * columns);
     for tr in t.elements_seq().filter(|&tr| is_w(tr, "tr")) {

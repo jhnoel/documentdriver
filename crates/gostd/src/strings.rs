@@ -54,7 +54,8 @@ pub fn cut_suffix<'a>(s: &'a str, suffix: &str) -> (&'a str, bool) {
 }
 /// `strings.Cut`: the text before and after the first `sep`; without one, `(s, "", false)`.
 pub fn cut<'a>(s: &'a str, sep: &str) -> (&'a str, &'a str, bool) {
-    s.split_once(sep).map_or((s, "", false), |(a, b)| (a, b, true))
+    s.split_once(sep)
+        .map_or((s, "", false), |(a, b)| (a, b, true))
 }
 
 /// `strings.Fields`.
@@ -85,7 +86,11 @@ pub fn split_n<'a>(s: &'a str, sep: &str, n: i64) -> Vec<&'a str> {
     let mut out = Vec::new();
     let mut rest = s;
     while let Some(c) = rest.chars().next() {
-        let w = if out.len() + 1 == max { rest.len() } else { c.len_utf8() };
+        let w = if out.len() + 1 == max {
+            rest.len()
+        } else {
+            c.len_utf8()
+        };
         out.push(&rest[..w]);
         rest = &rest[w..];
     }
@@ -161,7 +166,11 @@ pub fn repeat(s: &str, n: i64) -> String {
 }
 /// `strings.Replace`: the first `n` matches, all when `n` is negative.
 pub fn replace(s: &str, old: &str, new: &str, n: i64) -> String {
-    if n < 0 { s.replace(old, new) } else { s.replacen(old, new, n as usize) }
+    if n < 0 {
+        s.replace(old, new)
+    } else {
+        s.replacen(old, new, n as usize)
+    }
 }
 /// `strings.ReplaceAll`.
 pub fn replace_all(s: &str, old: &str, new: &str) -> String {
@@ -174,11 +183,19 @@ pub fn map(s: &str, f: impl FnMut(char) -> Option<char>) -> String {
 }
 /// `strings.ToLower`: character by character, unlike `str::to_lowercase`.
 pub fn to_lower(s: &str) -> String {
-    if s.is_ascii() { s.to_ascii_lowercase() } else { s.chars().map(unicode::to_lower).collect() }
+    if s.is_ascii() {
+        s.to_ascii_lowercase()
+    } else {
+        s.chars().map(unicode::to_lower).collect()
+    }
 }
 /// `strings.ToUpper`: character by character, unlike `str::to_uppercase`.
 pub fn to_upper(s: &str) -> String {
-    if s.is_ascii() { s.to_ascii_uppercase() } else { s.chars().map(unicode::to_upper).collect() }
+    if s.is_ascii() {
+        s.to_ascii_uppercase()
+    } else {
+        s.chars().map(unicode::to_upper).collect()
+    }
 }
 /// `strings.Title`: the first letter of each word in title case.
 pub fn title(s: &str) -> String {
@@ -258,11 +275,21 @@ pub struct Replacer {
 impl Replacer {
     /// `strings.NewReplacer`, with the arguments as pairs of old and new.
     pub fn new(pairs: &[(&'static str, &'static str)]) -> Replacer {
-        Replacer::build(pairs.iter().map(|&(a, b)| (Cow::Borrowed(a), Cow::Borrowed(b))).collect())
+        Replacer::build(
+            pairs
+                .iter()
+                .map(|&(a, b)| (Cow::Borrowed(a), Cow::Borrowed(b)))
+                .collect(),
+        )
     }
     /// `strings.NewReplacer` with texts made at run time.
     pub fn from_strings(pairs: Vec<(String, String)>) -> Replacer {
-        Replacer::build(pairs.into_iter().map(|(a, b)| (Cow::Owned(a), Cow::Owned(b))).collect())
+        Replacer::build(
+            pairs
+                .into_iter()
+                .map(|(a, b)| (Cow::Owned(a), Cow::Owned(b)))
+                .collect(),
+        )
     }
     fn build(pairs: Vec<(Cow<'static, str>, Cow<'static, str>)>) -> Replacer {
         let mut first = [false; 256];
@@ -278,7 +305,11 @@ impl Replacer {
         let (mut i, mut done) = (0, 0);
         while i < b.len() {
             let hit = self.first[b[i] as usize]
-                .then(|| self.pairs.iter().find(|(old, _)| !old.is_empty() && b[i..].starts_with(old.as_bytes())))
+                .then(|| {
+                    self.pairs
+                        .iter()
+                        .find(|(old, _)| !old.is_empty() && b[i..].starts_with(old.as_bytes()))
+                })
                 .flatten();
             match hit {
                 Some((old, new)) => {
@@ -301,9 +332,14 @@ mod tests {
 
     #[test]
     fn case() {
-        assert_eq!((to_upper("straße ŉ"), to_lower("İΣ")), ("STRAßE ŉ".into(), "iσ".into()));
+        assert_eq!(
+            (to_upper("straße ŉ"), to_lower("İΣ")),
+            ("STRAßE ŉ".into(), "iσ".into())
+        );
         assert_eq!(title("o'neil ǆx a_b"), "O'Neil ǅx A_b");
-        assert!(equal_fold("Kelvin", "\u{212a}ELVIN") && equal_fold("ſ", "S") && !equal_fold("ß", "ss"));
+        assert!(
+            equal_fold("Kelvin", "\u{212a}ELVIN") && equal_fold("ſ", "S") && !equal_fold("ß", "ss")
+        );
         assert!(!equal_fold("a", "ab") && !equal_fold("[", "{") && equal_fold("ΣΑΣ", "ςας"));
     }
 
@@ -318,15 +354,28 @@ mod tests {
         assert_eq!(cut("k=v=w", "="), ("k", "v=w", true));
         assert_eq!(cut("k", "="), ("k", "", false));
         assert_eq!((count("aaaa", "aa"), count("né", "")), (2, 3));
-        assert_eq!((index_any("abc", "xcb"), last_index_any("abc", "ab"), index_any("a", "")), (Some(1), Some(1), None));
-        assert_eq!((trim("  x ", " "), trim_space("\u{feff} x\u{2028}")), ("x", "\u{feff} x"));
+        assert_eq!(
+            (
+                index_any("abc", "xcb"),
+                last_index_any("abc", "ab"),
+                index_any("a", "")
+            ),
+            (Some(1), Some(1), None)
+        );
+        assert_eq!(
+            (trim("  x ", " "), trim_space("\u{feff} x\u{2028}")),
+            ("x", "\u{feff} x")
+        );
     }
 
     #[test]
     fn rewriting() {
         let r = Replacer::new(&[("&", "&amp;"), ("<", "&lt;"), ("ab", "1"), ("a", "2")]);
         assert_eq!(r.replace("é<aab&"), "é&lt;21&amp;");
-        assert_eq!(to_valid_utf8(b"a\xff\xfeb\xe2\x82", "\u{fffd}"), "a\u{fffd}b\u{fffd}");
+        assert_eq!(
+            to_valid_utf8(b"a\xff\xfeb\xe2\x82", "\u{fffd}"),
+            "a\u{fffd}b\u{fffd}"
+        );
         assert_eq!(replace("aaa", "a", "b", 2), "bba");
         assert_eq!(map("abc", |c| if c == 'b' { None } else { Some(c) }), "ac");
     }

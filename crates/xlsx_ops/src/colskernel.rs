@@ -3,7 +3,11 @@ use ooxml_xmlscan::{AttrEdit, Kind, Token};
 
 /// set is the edit that gives attribute name a value.
 fn set(name: &str, value: impl Into<String>) -> AttrEdit {
-    AttrEdit { name: name.into(), value: value.into(), remove: false }
+    AttrEdit {
+        name: name.into(),
+        value: value.into(),
+        remove: false,
+    }
 }
 
 /// SetColumns returns cols (the sheet's <cols> element as Sheet.Element
@@ -21,7 +25,15 @@ fn set(name: &str, value: impl Into<String>) -> AttrEdit {
 /// without one has (no width, shown, style 0): when nothing changes, cols
 /// is returned as it was ("" stays "").
 /// Errors: from > to, a run that does not parse.
-pub fn set_columns(cols: &str, prefix: &str, from: i64, to: i64, width: Option<f64>, hidden: Option<bool>, style: Option<i64>) -> std::result::Result<String, gostd::Error> {
+pub fn set_columns(
+    cols: &str,
+    prefix: &str,
+    from: i64,
+    to: i64,
+    width: Option<f64>,
+    hidden: Option<bool>,
+    style: Option<i64>,
+) -> std::result::Result<String, gostd::Error> {
     if from > to {
         gostd::bail!("invalid column range");
     }
@@ -68,7 +80,11 @@ pub fn set_columns(cols: &str, prefix: &str, from: i64, to: i64, width: Option<f
             changed = true;
             let rest = text(run.tag.end, run.end);
             if run.min < from {
-                out.push_str(&ooxml_xmlscan::edit_tag(cols, run.tag, &[set("max", strconv::itoa(from - 1))])?);
+                out.push_str(&ooxml_xmlscan::edit_tag(
+                    cols,
+                    run.tag,
+                    &[set("max", strconv::itoa(from - 1))],
+                )?);
                 out.push_str(rest);
             }
             let lo = run.min.max(from);
@@ -85,7 +101,11 @@ pub fn set_columns(cols: &str, prefix: &str, from: i64, to: i64, width: Option<f
             out.push_str(rest);
             next = next.max(hi + 1);
             if run.max > to {
-                out.push_str(&ooxml_xmlscan::edit_tag(cols, run.tag, &[set("min", strconv::itoa(to + 1))])?);
+                out.push_str(&ooxml_xmlscan::edit_tag(
+                    cols,
+                    run.tag,
+                    &[set("min", strconv::itoa(to + 1))],
+                )?);
                 out.push_str(rest);
             }
         }
@@ -108,7 +128,13 @@ pub fn set_columns(cols: &str, prefix: &str, from: i64, to: i64, width: Option<f
 /// equal as a number with customWidth true, hidden as hidden says it
 /// (absent is shown), style equal (absent is 0). An attribute that does
 /// not parse does not hold.
-pub(crate) fn col_holds(cols: &str, t: Token, w: Option<f64>, h: Option<bool>, s: Option<i64>) -> bool {
+pub(crate) fn col_holds(
+    cols: &str,
+    t: Token,
+    w: Option<f64>,
+    h: Option<bool>,
+    s: Option<i64>,
+) -> bool {
     let val = |name| ooxml_xmlscan::find_attr(cols, t, name).map(|a| a.value(cols));
     let is_true = |name| val(name).is_some_and(|v| xlsx_sml::is_true(&v));
     if let Some(w) = w {
@@ -128,17 +154,29 @@ pub(crate) fn col_holds(cols: &str, t: Token, w: Option<f64>, h: Option<bool>, s
 /// style, removing a nil-guarded hidden and style when their value
 /// removes them. It is the attribute half of SetColumns.
 pub(crate) fn col_attr_edits(w: Option<f64>, h: Option<bool>, s: Option<i64>) -> Vec<AttrEdit> {
-    let remove = |name: &str| AttrEdit { name: name.into(), remove: true, ..AttrEdit::default() };
+    let remove = |name: &str| AttrEdit {
+        name: name.into(),
+        remove: true,
+        ..AttrEdit::default()
+    };
     let mut edits = Vec::new();
     if let Some(w) = w {
         edits.push(set("width", strconv::format_float(w, 'f', -1, 64)));
         edits.push(set("customWidth", "1"));
     }
     if let Some(h) = h {
-        edits.push(if h { set("hidden", "1") } else { remove("hidden") });
+        edits.push(if h {
+            set("hidden", "1")
+        } else {
+            remove("hidden")
+        });
     }
     if let Some(s) = s {
-        edits.push(if s != 0 { set("style", strconv::itoa(s)) } else { remove("style") });
+        edits.push(if s != 0 {
+            set("style", strconv::itoa(s))
+        } else {
+            remove("style")
+        });
     }
     edits
 }
@@ -147,7 +185,14 @@ pub(crate) fn col_attr_edits(w: Option<f64>, h: Option<bool>, s: Option<i64>) ->
 /// as xmlscan.EditTag on a bare <col/> of the sheet's prefix; new
 /// attributes appear in the fixed order min, max, width, customWidth,
 /// hidden, style.
-pub(crate) fn new_col(prefix: &str, a: i64, b: i64, w: Option<f64>, h: Option<bool>, s: Option<i64>) -> std::result::Result<String, gostd::Error> {
+pub(crate) fn new_col(
+    prefix: &str,
+    a: i64,
+    b: i64,
+    w: Option<f64>,
+    h: Option<bool>,
+    s: Option<i64>,
+) -> std::result::Result<String, gostd::Error> {
     let src = format!("<{prefix}col/>");
     let t = ooxml_xmlscan::next(&src, 0)?;
     let mut edits = vec![set("min", strconv::itoa(a)), set("max", strconv::itoa(b))];
@@ -158,12 +203,21 @@ pub(crate) fn new_col(prefix: &str, a: i64, b: i64, w: Option<f64>, h: Option<bo
 #[cfg(test)]
 mod tests {
     use super::*;
-    const RUN: &str = r#"<cols><col min="1" max="5" width="12.50" customWidth="true" style="3"/></cols>"#;
+    const RUN: &str =
+        r#"<cols><col min="1" max="5" width="12.50" customWidth="true" style="3"/></cols>"#;
 
     #[test]
     fn splits_and_adds_runs() {
         for (cols, from, to, w, h, s, want) in [
-            ("", 3, 4, Some(20.0), None, None, r#"<cols><col min="3" max="4" width="20" customWidth="1"/></cols>"#),
+            (
+                "",
+                3,
+                4,
+                Some(20.0),
+                None,
+                None,
+                r#"<cols><col min="3" max="4" width="20" customWidth="1"/></cols>"#,
+            ),
             (
                 r#"<cols><col min="1" max="5" width="9" customWidth="1"/></cols>"#,
                 3,
@@ -173,8 +227,24 @@ mod tests {
                 None,
                 r#"<cols><col min="1" max="2" width="9" customWidth="1"/><col min="3" max="4" width="20" customWidth="1"/><col min="5" max="5" width="9" customWidth="1"/></cols>"#,
             ),
-            (r#"<cols><col min="2" max="2" width="9" style="4"/></cols>"#, 2, 2, None, Some(true), None, r#"<cols><col min="2" max="2" width="9" style="4" hidden="1"/></cols>"#),
-            (r#"<cols><col min="2" max="2" width="9"/></cols>"#, 4, 4, None, Some(true), None, r#"<cols><col min="2" max="2" width="9"/><col min="4" max="4" hidden="1"/></cols>"#),
+            (
+                r#"<cols><col min="2" max="2" width="9" style="4"/></cols>"#,
+                2,
+                2,
+                None,
+                Some(true),
+                None,
+                r#"<cols><col min="2" max="2" width="9" style="4" hidden="1"/></cols>"#,
+            ),
+            (
+                r#"<cols><col min="2" max="2" width="9"/></cols>"#,
+                4,
+                4,
+                None,
+                Some(true),
+                None,
+                r#"<cols><col min="2" max="2" width="9"/><col min="4" max="4" hidden="1"/></cols>"#,
+            ),
             (
                 r#"<cols><col min="1" max="3" width="9"/></cols>"#,
                 2,
@@ -185,7 +255,11 @@ mod tests {
                 r#"<cols><col min="1" max="1" width="9"/><col min="2" max="2" width="9" style="5"/><col min="3" max="3" width="9"/></cols>"#,
             ),
         ] {
-            assert_eq!(set_columns(cols, "", from, to, w, h, s).unwrap(), want, "{cols}");
+            assert_eq!(
+                set_columns(cols, "", from, to, w, h, s).unwrap(),
+                want,
+                "{cols}"
+            );
         }
     }
 
@@ -193,17 +267,33 @@ mod tests {
     /// right after the last.
     #[test]
     fn keeps_the_bytes_of_a_tag() {
-        let src = r#"<x:cols><x:col min='1' max='4' hidden="1" style="3" extra="a&gt;b"/></x:cols>"#;
+        let src =
+            r#"<x:cols><x:col min='1' max='4' hidden="1" style="3" extra="a&gt;b"/></x:cols>"#;
         let want = r#"<x:cols><x:col min='1' max='1' hidden="1" style="3" extra="a&gt;b"/><x:col min='2' max='3' extra="a&gt;b"/><x:col min='4' max='4' hidden="1" style="3" extra="a&gt;b"/></x:cols>"#;
-        assert_eq!(set_columns(src, "x:", 2, 3, None, Some(false), Some(0)).unwrap(), want);
+        assert_eq!(
+            set_columns(src, "x:", 2, 3, None, Some(false), Some(0)).unwrap(),
+            want
+        );
         let src = "<cols><col  min='1'   max = \"3\"  width='9'/></cols>";
         let want = "<cols><col  min='1'   max = \"1\"  width='9'/><col  min='2'   max = \"2\"  width='20' customWidth=\"1\"/><col  min='3'   max = \"3\"  width='9'/></cols>";
-        assert_eq!(set_columns(src, "", 2, 2, Some(20.0), None, None).unwrap(), want);
+        assert_eq!(
+            set_columns(src, "", 2, 2, Some(20.0), None, None).unwrap(),
+            want
+        );
         let src = r#"<cols><col min="1" max="4"  /></cols>"#;
         let want = r#"<cols><col min="1" max="1"  /><col min="2" max="2" width="20" customWidth="1"  /><col min="3" max="4"  /></cols>"#;
-        assert_eq!(set_columns(src, "", 2, 2, Some(20.0), None, None).unwrap(), want);
-        for bad in [r#"<cols><col min="x" max="2"/></cols>"#, r#"<cols><col min="2" max="3"/><col min="3" max="4"/></cols>"#] {
-            assert!(set_columns(bad, "", 1, 2, None, None, None).is_err(), "{bad}");
+        assert_eq!(
+            set_columns(src, "", 2, 2, Some(20.0), None, None).unwrap(),
+            want
+        );
+        for bad in [
+            r#"<cols><col min="x" max="2"/></cols>"#,
+            r#"<cols><col min="2" max="3"/><col min="3" max="4"/></cols>"#,
+        ] {
+            assert!(
+                set_columns(bad, "", 1, 2, None, None, None).is_err(),
+                "{bad}"
+            );
         }
     }
 
@@ -219,12 +309,33 @@ mod tests {
             ("", 2, 2, None, Some(false), Some(0)),
             ("<cols/>", 2, 2, None, Some(false), None),
         ] {
-            assert_eq!(set_columns(cols, "", from, to, w, h, s).unwrap(), cols, "{from}..{to} {w:?} {h:?} {s:?}");
+            assert_eq!(
+                set_columns(cols, "", from, to, w, h, s).unwrap(),
+                cols,
+                "{from}..{to} {w:?} {h:?} {s:?}"
+            );
         }
-        let got = set_columns(r#"<cols><col min="1" max="1" width="9"/></cols>"#, "", 1, 1, Some(9.0), None, None);
-        assert_eq!(got.unwrap(), r#"<cols><col min="1" max="1" width="9" customWidth="1"/></cols>"#);
+        let got = set_columns(
+            r#"<cols><col min="1" max="1" width="9"/></cols>"#,
+            "",
+            1,
+            1,
+            Some(9.0),
+            None,
+            None,
+        );
+        assert_eq!(
+            got.unwrap(),
+            r#"<cols><col min="1" max="1" width="9" customWidth="1"/></cols>"#
+        );
         let got = set_columns(RUN, "", 6, 6, None, Some(true), None).unwrap();
-        assert_eq!(got, RUN.replace("</cols>", r#"<col min="6" max="6" hidden="1"/></cols>"#));
-        assert_eq!(set_columns("<cols/>", "", 2, 2, None, Some(true), None).unwrap(), r#"<cols><col min="2" max="2" hidden="1"/></cols>"#);
+        assert_eq!(
+            got,
+            RUN.replace("</cols>", r#"<col min="6" max="6" hidden="1"/></cols>"#)
+        );
+        assert_eq!(
+            set_columns("<cols/>", "", 2, 2, None, Some(true), None).unwrap(),
+            r#"<cols><col min="2" max="2" hidden="1"/></cols>"#
+        );
     }
 }

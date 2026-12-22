@@ -13,14 +13,33 @@ pub const REPORT_FILE: &str = "coverage.json";
 pub const MARKDOWN_FILE: &str = "coverage.md";
 
 /// statusOrder ranks overall statuses, strongest first.
-pub(crate) static STATUS_ORDER: &[Status] =
-    &[ROUND_TRIP_LAW, WRITE_CODEC, READ_MODELLED, PRESERVED_RAW, OMITTED_WITH_REASON, NON_GOAL, UNKNOWN];
+pub(crate) static STATUS_ORDER: &[Status] = &[
+    ROUND_TRIP_LAW,
+    WRITE_CODEC,
+    READ_MODELLED,
+    PRESERVED_RAW,
+    OMITTED_WITH_REASON,
+    NON_GOAL,
+    UNKNOWN,
+];
 
 /// readOrder and writeOrder list each dimension's statuses, strongest
 /// first.
-pub(crate) static READ_ORDER: &[Status] = &[READ_MODELLED, PRESERVED_RAW, OMITTED_WITH_REASON, NON_GOAL, UNKNOWN];
+pub(crate) static READ_ORDER: &[Status] = &[
+    READ_MODELLED,
+    PRESERVED_RAW,
+    OMITTED_WITH_REASON,
+    NON_GOAL,
+    UNKNOWN,
+];
 
-pub(crate) static WRITE_ORDER: &[Status] = &[ROUND_TRIP_LAW, WRITE_CODEC, PRESERVED_RAW, NON_GOAL, UNKNOWN];
+pub(crate) static WRITE_ORDER: &[Status] = &[
+    ROUND_TRIP_LAW,
+    WRITE_CODEC,
+    PRESERVED_RAW,
+    NON_GOAL,
+    UNKNOWN,
+];
 
 /// rankIn returns the rank of s in order, or len(order) when absent.
 pub(crate) fn rank_in(order: &[Status], s: &str) -> usize {
@@ -202,7 +221,12 @@ pub struct ReportClaim {
 
 /// kindOf names the table an item is reported under.
 pub(crate) fn kind_of<'a>(it: &Item, u: &'a Universe) -> &'a str {
-    match u.roots.iter().find(|r| r.path == it.root).map(|r| r.kind.as_str()) {
+    match u
+        .roots
+        .iter()
+        .find(|r| r.path == it.root)
+        .map(|r| r.kind.as_str())
+    {
         None => "slide",
         Some("factored") => "shared",
         Some(kind) => kind,
@@ -238,7 +262,16 @@ pub fn build(u: &Universe, c: &Counts) -> gostd::Result<Report> {
     };
 
     let roots: HashSet<&str> = u.roots.iter().map(|rt| rt.path.as_str()).collect();
-    let is_probed_root = |p: &str| probed(&Item { path: p.to_string(), node: "element".to_string(), ..Item::default() }, u);
+    let is_probed_root = |p: &str| {
+        probed(
+            &Item {
+                path: p.to_string(),
+                node: "element".to_string(),
+                ..Item::default()
+            },
+            u,
+        )
+    };
     let mut items = Vec::with_capacity(u.items.len());
     let mut idx: HashMap<&str, usize> = HashMap::new();
     for (i, it) in u.items.iter().enumerate() {
@@ -286,21 +319,32 @@ pub fn build(u: &Universe, c: &Counts) -> gostd::Result<Report> {
             continue;
         }
         if let Some(&j) = idx.get(last_step_of(&it.path)) {
-            (items[i].read, items[i].write, items[i].derived) = (items[j].read, items[j].write, true);
+            (items[i].read, items[i].write, items[i].derived) =
+                (items[j].read, items[j].write, true);
         }
     }
     for (it, ri) in u.items.iter().zip(&mut items) {
         ri.status = overall(ri.read, ri.write);
-        ri.facets = facets(&it.path).iter().filter(|f| f.has.is_none()).map(|f| f.facet).collect();
+        ri.facets = facets(&it.path)
+            .iter()
+            .filter(|f| f.has.is_none())
+            .map(|f| f.facet)
+            .collect();
         if !it.enum_.is_empty() {
             ri.values = values(u, it, ri, c);
         }
         r.read.add(ri.read, ri);
         r.write.add(ri.write, ri);
         r.overall.add(ri.status, ri);
-        r.kinds.entry(ri.kind.clone()).or_default().add(ri.status, ri);
+        r.kinds
+            .entry(ri.kind.clone())
+            .or_default()
+            .add(ri.status, ri);
         for v in &ri.values {
-            let vi = ReportItem { count: v.count, ..ReportItem::default() };
+            let vi = ReportItem {
+                count: v.count,
+                ..ReportItem::default()
+            };
             r.values.entry("read").or_default().add(v.read, &vi);
             r.values.entry("write").or_default().add(v.write, &vi);
         }
@@ -309,7 +353,13 @@ pub fn build(u: &Universe, c: &Counts) -> gostd::Result<Report> {
         for &kind in KINDS {
             if let Some(&status) = row.cells.get(kind) {
                 let note = row.notes.get(kind).cloned().unwrap_or_default();
-                r.operations.push(ReportOp { op: row.op, field: row.field, kind, status, note });
+                r.operations.push(ReportOp {
+                    op: row.op,
+                    field: row.field,
+                    kind,
+                    status,
+                    note,
+                });
             }
         }
     }
@@ -318,11 +368,22 @@ pub fn build(u: &Universe, c: &Counts) -> gostd::Result<Report> {
             if !cl.facet.is_empty() {
                 return cl.matches(&it.path);
             }
-            let by = if cl.dim == WRITE { it.write_by } else { it.read_by };
+            let by = if cl.dim == WRITE {
+                it.write_by
+            } else {
+                it.read_by
+            };
             by == cl.by && decide(cl.dim, &it.path).is_some_and(|d| std::ptr::eq(d, cl))
         };
         let n = items.iter().filter(decides).count() as i64;
-        r.claims.push(ReportClaim { by: cl.by, dim: cl.dim, status: cl.status, facet: cl.facet, items: n, note: cl.note });
+        r.claims.push(ReportClaim {
+            by: cl.by,
+            dim: cl.dim,
+            status: cl.status,
+            facet: cl.facet,
+            items: n,
+            note: cl.note,
+        });
     }
     r.items = items;
     Ok(r)
@@ -389,7 +450,11 @@ pub(crate) fn values(u: &Universe, it: &Item, ri: &ReportItem, c: &Counts) -> Ve
             value: v.clone(),
             read: status(ri.read, rc),
             write: status(ri.write, wc),
-            facets: facets.iter().filter(|f| f.has.is_some_and(|has| has(v))).map(|f| f.facet).collect(),
+            facets: facets
+                .iter()
+                .filter(|f| f.has.is_some_and(|has| has(v)))
+                .map(|f| f.facet)
+                .collect(),
             count: counts.and_then(|m| m.get(v)).copied().unwrap_or_default(),
         });
     }
@@ -411,8 +476,14 @@ impl Report {
     pub fn markdown(&self) -> Vec<u8> {
         let mut b = String::new();
         w!(b, "# Coverage\n\n");
-        w!(b, "Generated by `go run ./tools/coverage`; do not edit. The registry is `internal/pptx/coverage/registry.go`, ");
-        w!(b, "checked against the read model and the plan operations by `go test ./internal/pptx/coverage`.\n\n");
+        w!(
+            b,
+            "Generated by `go run ./tools/coverage`; do not edit. The registry is `internal/pptx/coverage/registry.go`, "
+        );
+        w!(
+            b,
+            "checked against the read model and the plan operations by `go test ./internal/pptx/coverage`.\n\n"
+        );
         let u = &self.universe;
         w!(
             b,
@@ -453,7 +524,10 @@ impl Report {
 
         w!(b, "## Headline\n\n");
         let (all, obj) = self.total_weight();
-        w!(b, "| | by item count | by corpus weight | by object weight |\n| --- | ---: | ---: | ---: |\n");
+        w!(
+            b,
+            "| | by item count | by corpus weight | by object weight |\n| --- | ---: | ---: | ---: |\n"
+        );
         let mut row = |name: &str, s: &Summary, sts: &[Status]| {
             let mut sum = Tally::default();
             for t in sts.iter().filter_map(|st| s.0.get(st)) {
@@ -461,12 +535,34 @@ impl Report {
                 sum.weight += t.weight;
                 sum.obj_weight += t.obj_weight;
             }
-            w!(b, "| {name} | {:.1}% | {:.1}% | {:.1}% |\n", pct(sum.items, u.items), pct(sum.weight, all), pct(sum.obj_weight, obj));
+            w!(
+                b,
+                "| {name} | {:.1}% | {:.1}% | {:.1}% |\n",
+                pct(sum.items, u.items),
+                pct(sum.weight, all),
+                pct(sum.obj_weight, obj)
+            );
         };
-        row("Read: shown in the views (read-modelled)", &self.read, &[READ_MODELLED]);
-        row("Read: shown, or shown as raw XML", &self.read, &[READ_MODELLED, PRESERVED_RAW]);
-        row("Write: settable by plans (round-trip-law, write-codec)", &self.write, &[ROUND_TRIP_LAW, WRITE_CODEC]);
-        row("Write: settable, or carried by the codec rewriting it", &self.write, &[ROUND_TRIP_LAW, WRITE_CODEC, PRESERVED_RAW]);
+        row(
+            "Read: shown in the views (read-modelled)",
+            &self.read,
+            &[READ_MODELLED],
+        );
+        row(
+            "Read: shown, or shown as raw XML",
+            &self.read,
+            &[READ_MODELLED, PRESERVED_RAW],
+        );
+        row(
+            "Write: settable by plans (round-trip-law, write-codec)",
+            &self.write,
+            &[ROUND_TRIP_LAW, WRITE_CODEC],
+        );
+        row(
+            "Write: settable, or carried by the codec rewriting it",
+            &self.write,
+            &[ROUND_TRIP_LAW, WRITE_CODEC, PRESERVED_RAW],
+        );
         row("Unknown overall (the gap)", &self.overall, &[UNKNOWN]);
         w!(b, "\n");
 
@@ -495,7 +591,10 @@ impl Report {
             w!(b, "\n");
         }
 
-        w!(b, "## Enumerated values\n\n| dimension | status | values | weight |\n| --- | --- | ---: | ---: |\n");
+        w!(
+            b,
+            "## Enumerated values\n\n| dimension | status | values | weight |\n| --- | --- | ---: | ---: |\n"
+        );
         for (name, order) in [("read", READ_ORDER), ("write", WRITE_ORDER)] {
             for &st in order {
                 if let Some(t) = self.values.get(name).and_then(|s| s.0.get(st)) {
@@ -511,12 +610,23 @@ impl Report {
         for st in STATUS_ORDER {
             w!(b, "{st} | ");
         }
-        w!(b, "weight | % weight settable | % weight shown or settable |\n| --- | ---: |");
+        w!(
+            b,
+            "weight | % weight settable | % weight shown or settable |\n| --- | ---: |"
+        );
         for _ in STATUS_ORDER {
             w!(b, " ---: |");
         }
         w!(b, " ---: | ---: | ---: |\n");
-        for k in ["shape", "connector", "group", "picture", "other", "slide", "shared"] {
+        for k in [
+            "shape",
+            "connector",
+            "group",
+            "picture",
+            "other",
+            "slide",
+            "shared",
+        ] {
             let none = Summary::default();
             let s = self.kinds.get(k).unwrap_or(&none);
             let (mut n, mut wt, mut set, mut shown) = (0, 0, 0, 0);
@@ -534,7 +644,12 @@ impl Report {
             for st in STATUS_ORDER {
                 w!(b, "{} | ", s.0.get(st).map_or(0, |t| t.items));
             }
-            w!(b, "{wt} | {:.1}% | {:.1}% |\n", pct(set, wt), pct(shown, wt));
+            w!(
+                b,
+                "{wt} | {:.1}% | {:.1}% |\n",
+                pct(set, wt),
+                pct(shown, wt)
+            );
         }
         w!(
             b,
@@ -568,10 +683,28 @@ impl Report {
         w!(b, "\n");
 
         let gap = |it: &ReportItem| it.status == UNKNOWN || it.status == OMITTED_WITH_REASON;
-        self.gaps(&mut b, "Gaps: the 50 paths with overall status unknown or omitted most frequent in objects", 50, true, &gap);
-        w!(b, "This is the prioritised gap list: occurrences inside shapes, connectors, groups, pictures and graphic frames. ");
-        w!(b, "Factored content (colours, list-style levels...) counts only where an object holds it.\n\n");
-        self.gaps(&mut b, "Gaps by total weight (themes, masters and layouts included)", 50, false, &gap);
+        self.gaps(
+            &mut b,
+            "Gaps: the 50 paths with overall status unknown or omitted most frequent in objects",
+            50,
+            true,
+            &gap,
+        );
+        w!(
+            b,
+            "This is the prioritised gap list: occurrences inside shapes, connectors, groups, pictures and graphic frames. "
+        );
+        w!(
+            b,
+            "Factored content (colours, list-style levels...) counts only where an object holds it.\n\n"
+        );
+        self.gaps(
+            &mut b,
+            "Gaps by total weight (themes, masters and layouts included)",
+            50,
+            false,
+            &gap,
+        );
         self.gaps(
             &mut b,
             "Not shown: the 30 paths most frequent in objects that the read model neither shows nor omits with a reason",
@@ -580,24 +713,60 @@ impl Report {
             &|it| it.read == UNKNOWN,
         );
 
-        w!(b, "## Registry\n\n| reader or codec | dimension | status | items | note |\n| --- | --- | --- | ---: | --- |\n");
+        w!(
+            b,
+            "## Registry\n\n| reader or codec | dimension | status | items | note |\n| --- | --- | --- | ---: | --- |\n"
+        );
         for c in &self.claims {
-            let (dim, st) = if c.facet.is_empty() { (c.dim, c.status) } else { ("facet", c.facet) };
-            w!(b, "| {} | {dim} | {st} | {} | {} |\n", c.by, c.items, c.note);
+            let (dim, st) = if c.facet.is_empty() {
+                (c.dim, c.status)
+            } else {
+                ("facet", c.facet)
+            };
+            w!(
+                b,
+                "| {} | {dim} | {st} | {} | {} |\n",
+                c.by,
+                c.items,
+                c.note
+            );
         }
         b.into_bytes()
     }
 
     /// Lists the n items keep chooses that weigh the most, by the weight in
     /// objects or by the total.
-    fn gaps(&self, b: &mut String, title: &str, n: usize, by_obj: bool, keep: &dyn Fn(&ReportItem) -> bool) {
+    fn gaps(
+        &self,
+        b: &mut String,
+        title: &str,
+        n: usize,
+        by_obj: bool,
+        keep: &dyn Fn(&ReportItem) -> bool,
+    ) {
         let weight = |it: &ReportItem| if by_obj { it.in_obj } else { it.count };
-        let mut list: Vec<&ReportItem> = self.items.iter().filter(|it| keep(it) && weight(it) > 0).collect();
+        let mut list: Vec<&ReportItem> = self
+            .items
+            .iter()
+            .filter(|it| keep(it) && weight(it) > 0)
+            .collect();
         list.sort_by_key(|it| Reverse(weight(it)));
         list.truncate(n);
-        w!(b, "## {title}\n\n| # | path | weight | object weight | read | write |\n| ---: | --- | ---: | ---: | --- | --- |\n");
+        w!(
+            b,
+            "## {title}\n\n| # | path | weight | object weight | read | write |\n| ---: | --- | ---: | ---: | --- | --- |\n"
+        );
         for (i, it) in list.iter().enumerate() {
-            w!(b, "| {} | `{}` | {} | {} | {} | {} |\n", i + 1, it.path, it.count, it.in_obj, it.read, it.write);
+            w!(
+                b,
+                "| {} | `{}` | {} | {} | {} | {} |\n",
+                i + 1,
+                it.path,
+                it.count,
+                it.in_obj,
+                it.read,
+                it.write
+            );
         }
         w!(b, "\n");
     }
@@ -623,9 +792,15 @@ impl Report {
             if it.values.is_empty() || it.read != READ_MODELLED && !settable(it.write) {
                 continue;
             }
-            let key = format!("{}/{}", last_step_of(parent_of(&it.path)), last_step_of(&it.path));
-            let a =
-                by_enum.entry(key).or_insert_with(|| Agg { order: it.values.iter().map(|v| v.value.as_str()).collect(), ..Agg::default() });
+            let key = format!(
+                "{}/{}",
+                last_step_of(parent_of(&it.path)),
+                last_step_of(&it.path)
+            );
+            let a = by_enum.entry(key).or_insert_with(|| Agg {
+                order: it.values.iter().map(|v| v.value.as_str()).collect(),
+                ..Agg::default()
+            });
             a.paths += 1;
             if settable(it.write) {
                 a.settable += 1;
@@ -663,7 +838,11 @@ impl Report {
             "| attribute | positions | values | shown | settable | validated | facets | values in corpus not settable |\n| --- | ---: | ---: | ---: | ---: | --- | --- | --- |\n"
         );
         for (n, a) in &by_enum {
-            let fs: Vec<String> = a.facets.iter().map(|(f, vs)| format!("{f}: {} ({})", vs.len(), vs.join(" "))).collect();
+            let fs: Vec<String> = a
+                .facets
+                .iter()
+                .map(|(f, vs)| format!("{f}: {} ({})", vs.len(), vs.join(" ")))
+                .collect();
             let mut missing: Vec<String> = Vec::new();
             for v in &a.order {
                 let count = a.count.get(v).copied().unwrap_or_default();
@@ -701,13 +880,20 @@ impl Report {
 
     /// totalWeight sums overall weight and object weight.
     pub(crate) fn total_weight(&self) -> (i64, i64) {
-        self.overall.0.values().fold((0, 0), |(all, obj), t| (all + t.weight, obj + t.obj_weight))
+        self.overall
+            .0
+            .values()
+            .fold((0, 0), |(all, obj), t| (all + t.weight, obj + t.obj_weight))
     }
 }
 
 /// pct returns n as a percentage of d, or 0 when d is 0.
 pub(crate) fn pct(n: i64, d: i64) -> f64 {
-    if d == 0 { 0.0 } else { 100.0 * n as f64 / d as f64 }
+    if d == 0 {
+        0.0
+    } else {
+        100.0 * n as f64 / d as f64
+    }
 }
 
 /// The first n bytes of s, or all of it when it is shorter.
@@ -739,9 +925,15 @@ mod tests {
         let u = load_universe(&file(UNIVERSE_FILE)).unwrap();
         let c = load_counts(&file(COUNTS_FILE)).unwrap();
         let r = build(&u, &c).unwrap();
-        for (name, got) in [(REPORT_FILE, marshal_stable(&r).unwrap()), (MARKDOWN_FILE, r.markdown())] {
+        for (name, got) in [
+            (REPORT_FILE, marshal_stable(&r).unwrap()),
+            (MARKDOWN_FILE, r.markdown()),
+        ] {
             let want = std::fs::read(file(name)).unwrap();
-            let (got, want) = (String::from_utf8(got).unwrap(), String::from_utf8(want).unwrap());
+            let (got, want) = (
+                String::from_utf8(got).unwrap(),
+                String::from_utf8(want).unwrap(),
+            );
             for (i, (g, w)) in got.lines().zip(want.lines()).enumerate() {
                 assert_eq!(g, w, "{name} line {}", i + 1);
             }
@@ -757,9 +949,15 @@ mod tests {
         assert!(marshal_stable(&c).unwrap() == std::fs::read(file(COUNTS_FILE)).unwrap());
         let by = u.by_path();
         for p in c.paths.keys() {
-            assert!(by.contains_key(p.as_str()), "{COUNTS_FILE} counts {p}, which is not in {UNIVERSE_FILE}");
+            assert!(
+                by.contains_key(p.as_str()),
+                "{COUNTS_FILE} counts {p}, which is not in {UNIVERSE_FILE}"
+            );
         }
-        assert_eq!(load_counts(&file("absent.json")).unwrap(), Counts::default());
+        assert_eq!(
+            load_counts(&file("absent.json")).unwrap(),
+            Counts::default()
+        );
         let e = load_universe("absent.json").unwrap_err();
         assert_eq!(e.to_string(), "open absent.json: no such file or directory");
     }

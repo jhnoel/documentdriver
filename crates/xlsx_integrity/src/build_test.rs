@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 // (the package layout follows testdata/xlsx/experiments).
 pub(crate) const HDR: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 pub(crate) const XMLNS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
-pub(crate) const REL_NS: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
+pub(crate) const REL_NS: &str =
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/";
 pub(crate) const TYPES: &str = "[Content_Types].xml";
 pub(crate) const SHEET1: &str = "xl/worksheets/sheet1.xml";
 pub(crate) const STYLES: &str = "xl/styles.xml";
@@ -19,7 +20,9 @@ pub(crate) struct Parts(pub(crate) BTreeMap<String, String>);
 
 /// relationships is a relationships part of (id, type, target) entries.
 pub(crate) fn relationships(list: &[(&str, &str, &str)]) -> String {
-    let mut out = format!(r#"{HDR}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+    let mut out = format!(
+        r#"{HDR}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#
+    );
     for (id, typ, target) in list {
         out += &format!(r#"<Relationship Id="{id}" Type="{REL_NS}{typ}" Target="{target}"/>"#);
     }
@@ -87,7 +90,9 @@ pub(crate) fn worksheet(children: &str) -> String {
 
 /// sheet wraps rows and the elements after sheetData in a worksheet.
 pub(crate) fn sheet(rows: &str, tail: &str) -> String {
-    worksheet(&format!(r#"<dimension ref="A1:B2"/><sheetData>{rows}</sheetData>{tail}"#))
+    worksheet(&format!(
+        r#"<dimension ref="A1:B2"/><sheetData>{rows}</sheetData>{tail}"#
+    ))
 }
 
 impl Parts {
@@ -121,11 +126,18 @@ impl Parts {
     /// without the empty parts.
     pub(crate) fn zip(&self) -> Vec<u8> {
         let first = [TYPES, "_rels/.rels"];
-        let rest = self.0.keys().map(String::as_str).filter(|name| !first.contains(name));
+        let rest = self
+            .0
+            .keys()
+            .map(String::as_str)
+            .filter(|name| !first.contains(name));
         let members: Vec<opc::ZipMember> = first
             .into_iter()
             .chain(rest)
-            .map(|name| opc::ZipMember { name: name.into(), body: self.0[name].clone() })
+            .map(|name| opc::ZipMember {
+                name: name.into(),
+                body: self.0[name].clone(),
+            })
             .filter(|m| !m.body.is_empty())
             .collect();
         opc::build_zip(&members).unwrap()
@@ -139,13 +151,21 @@ impl Parts {
 
 impl Findings {
     pub(crate) fn dump(&self) -> String {
-        self.kinds().iter().map(|k| format!("{} x{}\n", k.string(), self.count(k))).collect()
+        self.kinds()
+            .iter()
+            .map(|k| format!("{} x{}\n", k.string(), self.count(k)))
+            .collect()
     }
 }
 
 /// finding is the finding of kind in part with key.
 pub(crate) fn finding(kind: &str, part: &str, key: &str) -> Finding {
-    Finding { kind: kind.into(), part: part.into(), key: key.into(), ..Finding::default() }
+    Finding {
+        kind: kind.into(),
+        part: part.into(),
+        key: key.into(),
+        ..Finding::default()
+    }
 }
 
 /// refused is the kinds a gate's refusal introduces.
@@ -153,7 +173,8 @@ pub(crate) fn refused<T>(res: gostd::Result<T>) -> Vec<Kind> {
     let Err(err) = res else {
         panic!("the gate let it pass");
     };
-    let kinds = err.with_as::<GateFailure, _>(|g| g.introduced.iter().map(|f| f.kind.clone()).collect());
+    let kinds =
+        err.with_as::<GateFailure, _>(|g| g.introduced.iter().map(|f| f.kind.clone()).collect());
     kinds.unwrap_or_else(|| panic!("not a GateFailure: {err}"))
 }
 
@@ -181,16 +202,33 @@ pub(crate) fn book(tabs: &[Tab], dxfs: Option<&[&str]>) -> Vec<u8> {
         let n = i + 1;
         let part = format!("xl/worksheets/sheet{n}.xml");
         types += &override_(&part, "worksheet");
-        sheets += &format!(r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#, tab.name);
-        rels.push((format!("rId{n}"), "worksheet", format!("worksheets/sheet{n}.xml")));
+        sheets += &format!(
+            r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#,
+            tab.name
+        );
+        rels.push((
+            format!("rId{n}"),
+            "worksheet",
+            format!("worksheets/sheet{n}.xml"),
+        ));
         let mut table_parts = "";
         if !tab.table.is_empty() {
             let table = format!("xl/tables/table{n}.xml");
             types += &override_(&table, "table");
             table_parts = r#"<tableParts count="1"><tablePart r:id="rId1"/></tableParts>"#;
             parts = parts
-                .set(&format!("xl/worksheets/_rels/sheet{n}.xml.rels"), relationships(&[("rId1", "table", &format!("../tables/table{n}.xml"))]))
-                .set(&table, format!("{HDR}{}", tab.table.replacen("<table ", &format!("<table {XMLNS} "), 1)));
+                .set(
+                    &format!("xl/worksheets/_rels/sheet{n}.xml.rels"),
+                    relationships(&[("rId1", "table", &format!("../tables/table{n}.xml"))]),
+                )
+                .set(
+                    &table,
+                    format!(
+                        "{HDR}{}",
+                        tab.table
+                            .replacen("<table ", &format!("<table {XMLNS} "), 1)
+                    ),
+                );
         }
         let body = format!(
             r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><sheetData>{}</sheetData>{}<pageMargins left="0.7" right="0.7" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>{}{table_parts}"#,
@@ -208,13 +246,19 @@ pub(crate) fn book(tabs: &[Tab], dxfs: Option<&[&str]>) -> Vec<u8> {
         );
         parts = parts.set(STYLES, styles);
     }
-    let rels: Vec<_> = rels.iter().map(|(id, typ, target)| (id.as_str(), *typ, target.as_str())).collect();
+    let rels: Vec<_> = rels
+        .iter()
+        .map(|(id, typ, target)| (id.as_str(), *typ, target.as_str()))
+        .collect();
     let base = base_parts();
     let (head, _) = base.0[TYPES].split_once("<Override").unwrap();
     parts
         .set(TYPES, format!("{head}{types}</Types>"))
         .set("_rels/.rels", base.0["_rels/.rels"].clone())
-        .set("xl/workbook.xml", workbook(&format!("<sheets>{sheets}</sheets>")))
+        .set(
+            "xl/workbook.xml",
+            workbook(&format!("<sheets>{sheets}</sheets>")),
+        )
         .set("xl/_rels/workbook.xml.rels", relationships(&rels))
         .zip()
 }

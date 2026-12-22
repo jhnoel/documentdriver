@@ -2,12 +2,14 @@ use crate::*;
 use std::rc::Rc;
 
 /// CellSet is cell.set.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct CellSet {
     #[tag(json = "at", doc = "The cell, sheet-qualified: Budget!B2.")]
     pub at: CellAddress,
-    #[tag(json = "value", doc = "The value, in the form read shows (help values).")]
+    #[tag(
+        json = "value",
+        doc = "The value, in the form read shows (help values)."
+    )]
     pub value: CellValue,
 }
 

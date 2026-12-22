@@ -12,8 +12,8 @@ const SLIDE1: &str = "/ppt/slides/slide1.xml";
 const P: f64 = 12700.0;
 
 const DIAGRAM_IDS: [&str; 22] = [
-    "10", "11", "12", "13", "14", "20", "21", "22", "23", "24", "25", "26", "30", "31", "40", "40~2", "50", "51", "60", "61", "70",
-    "71",
+    "10", "11", "12", "13", "14", "20", "21", "22", "23", "24", "25", "26", "30", "31", "40",
+    "40~2", "50", "51", "60", "61", "70", "71",
 ];
 
 /// walk collects the files under dir by their name relative to root.
@@ -23,7 +23,14 @@ fn walk(dir: &FsPath, root: &FsPath, out: &mut BTreeMap<String, PathBuf>) {
         if path.is_dir() {
             walk(&path, root, out);
         } else {
-            out.insert(path.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/"), path);
+            out.insert(
+                path.strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .replace('\\', "/"),
+                path,
+            );
         }
     }
 }
@@ -51,7 +58,8 @@ fn diagram() -> (Rc<opc::Package>, Rc<Workspace>) {
 }
 
 fn handle(w: &Rc<Workspace>, id: &str) -> Rc<Handle> {
-    w.target(&w.resolve(&format!("slide1#{id}")).unwrap()).unwrap()
+    w.target(&w.resolve(&format!("slide1#{id}")).unwrap())
+        .unwrap()
 }
 
 fn pt() -> Units {
@@ -60,7 +68,13 @@ fn pt() -> Units {
 
 /// at_pt is a box given in points.
 fn at_pt(x: f64, y: f64, w: f64, h: f64) -> Xfrm {
-    Xfrm { x: x * P, y: y * P, w: w * P, h: h * P, ..Default::default() }
+    Xfrm {
+        x: x * P,
+        y: y * P,
+        w: w * P,
+        h: h * P,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -86,18 +100,47 @@ fn identity_write_touches_nothing() {
 fn set_reads_back() {
     for (id, want) in [
         ("10", at_pt(72.0, 36.0, 100.0, 50.0)),
-        ("10", Xfrm { rot: 33.33, flip_h: true, ..at_pt(72.0, 36.0, 100.0, 50.0) }),
-        ("21", Xfrm { rot: 12.5, ..at_pt(500.0, 300.0, 40.0, 20.0) }), // under a flipped, scaled group
-        ("26", Xfrm { flip_v: true, ..at_pt(100.0, 300.0, 40.0, 20.0) }), // under a rotated group
-        ("30", at_pt(700.0, 50.0, 30.0, 30.0)),                        // both mc branches
-        ("20", Xfrm { flip_h: true, ..at_pt(400.0, 250.0, 300.0, 100.0) }),
+        (
+            "10",
+            Xfrm {
+                rot: 33.33,
+                flip_h: true,
+                ..at_pt(72.0, 36.0, 100.0, 50.0)
+            },
+        ),
+        (
+            "21",
+            Xfrm {
+                rot: 12.5,
+                ..at_pt(500.0, 300.0, 40.0, 20.0)
+            },
+        ), // under a flipped, scaled group
+        (
+            "26",
+            Xfrm {
+                flip_v: true,
+                ..at_pt(100.0, 300.0, 40.0, 20.0)
+            },
+        ), // under a rotated group
+        ("30", at_pt(700.0, 50.0, 30.0, 30.0)), // both mc branches
+        (
+            "20",
+            Xfrm {
+                flip_h: true,
+                ..at_pt(400.0, 250.0, 300.0, 100.0)
+            },
+        ),
     ] {
         let (p, w) = diagram();
         let c = transform(&pt());
         let h = handle(&w, id);
         set(&h, &c, &want).unwrap_or_else(|err| panic!("s{id}: {err}"));
         for i in 0..h.branches() {
-            assert_eq!((c.show)(&(c.read)(&h, i).get().unwrap()), (c.show)(&want), "s{id} branch {i}");
+            assert_eq!(
+                (c.show)(&(c.read)(&h, i).get().unwrap()),
+                (c.show)(&want),
+                "s{id} branch {i}"
+            );
         }
         w.verify().unwrap();
         assert_eq!(p.changed_parts().unwrap(), [SLIDE1], "s{id}");
@@ -108,8 +151,15 @@ fn set_reads_back() {
 fn set_inexpressible_fails() {
     let (_, w) = diagram();
     // Make group s20 scale its children non-uniformly (1 x 0.5).
-    w.raw_set_attr(SLIDE1, "//p:cNvPr[@id='20']", "name", "x").unwrap();
-    w.raw_set_attr(SLIDE1, "/p:sld/p:cSld/p:spTree/p:grpSp[1]/p:grpSpPr/a:xfrm/a:chExt", "cx", "2540000").unwrap();
+    w.raw_set_attr(SLIDE1, "//p:cNvPr[@id='20']", "name", "x")
+        .unwrap();
+    w.raw_set_attr(
+        SLIDE1,
+        "/p:sld/p:cSld/p:spTree/p:grpSp[1]/p:grpSpPr/a:xfrm/a:chExt",
+        "cx",
+        "2540000",
+    )
+    .unwrap();
     let c = transform(&pt());
     let h = handle(&w, "21");
     let mut cur = (c.read)(&h, 0).get().unwrap();
@@ -146,7 +196,10 @@ fn placeholder_without_transform() {
     w.verify().unwrap();
     // The transform is inserted first in p:spPr, as the schema orders it.
     let first = h.find_in(0, &PATH_SP_PR).unwrap().elements()[0];
-    assert_eq!((first.name().to_string().as_str(), first.elements().len()), ("a:xfrm", 2));
+    assert_eq!(
+        (first.name().to_string().as_str(), first.elements().len()),
+        ("a:xfrm", 2)
+    );
     // Moving the other placeholder inserts its transform too, moved.
     let h3 = handle(&w, "3");
     let before = (c.read)(&h3, 0).get().unwrap();
@@ -159,8 +212,18 @@ fn placeholder_without_transform() {
 /// previous path is prev: the bytes the Go BuildPath writes, one row per
 /// previous path, commands and frame.
 fn build_path_case(prev: usize, node: Option<ooxml_tree::Node>) {
-    let ds = ["M 0 0 L 12700 6350 Z", "M 0 0 L 12700.5 6350 Z", "", "M 1 2 C 3 4 5 6 7 8 Q 9 10 11 12", "M 0 0 L 1e300 0"];
-    let frames = [(12700.0, 6350.0, 1.0, 1.0), (0.0, 6350.0, 1.0, 1.0), (25400.0, 6350.0, 0.5, 2.0)];
+    let ds = [
+        "M 0 0 L 12700 6350 Z",
+        "M 0 0 L 12700.5 6350 Z",
+        "",
+        "M 1 2 C 3 4 5 6 7 8 Q 9 10 11 12",
+        "M 0 0 L 1e300 0",
+    ];
+    let frames = [
+        (12700.0, 6350.0, 1.0, 1.0),
+        (0.0, 6350.0, 1.0, 1.0),
+        (25400.0, 6350.0, 0.5, 2.0),
+    ];
     let units = Units([PT, EMU][prev % 2].into());
     let mut n = 0;
     for row in include_str!("../testdata/build_path.txt").lines() {
@@ -170,10 +233,18 @@ fn build_path_case(prev: usize, node: Option<ooxml_tree::Node>) {
             continue;
         }
         n += 1;
-        let cmds = if ds[key[1]].is_empty() { vec![] } else { pptx_derive::parse_path(ds[key[1]]).unwrap() };
+        let cmds = if ds[key[1]].is_empty() {
+            vec![]
+        } else {
+            pptx_derive::parse_path(ds[key[1]]).unwrap()
+        };
         let (w, h, kx, ky) = frames[key[2]];
         let odd = (key[1] + key[2]) % 2 == 1;
-        let item = PathItem { cmds, fill: if odd { "none".into() } else { String::new() }, no_stroke: odd };
+        let item = PathItem {
+            cmds,
+            fill: if odd { "none".into() } else { String::new() },
+            no_stroke: odd,
+        };
         let got = match build_path(node, ["a", ""][prev / 3], &item, w, h, kx, ky, &units) {
             Ok(b) => String::from_utf8(b).unwrap(),
             Err(err) => format!("ERR {err}"),
@@ -209,29 +280,87 @@ fn build_path_over_previous() {
 #[test]
 fn shown_forms() {
     assert_eq!(show_glue(None), "none");
-    let mut g = GlueEnd { raw_id: "17".into(), site: 3, short: String::new() };
+    let mut g = GlueEnd {
+        raw_id: "17".into(),
+        site: 3,
+        short: String::new(),
+    };
     assert_eq!(show_glue(Some(&g)), "#17:3");
     g.short = "s12".into();
     assert_eq!(show_glue(Some(&g)), "s12:3");
-    assert_eq!((pt().length(6350.0), Units(EMU.into()).length(6350.0)), ("0.5".into(), "6350".into()));
-    assert_eq!((pt().to_emu(2.0), Units(EMU.into()).to_emu(2.0)), (25400.0, 2.0));
-    assert_eq!((show_rot(359.9999), show_rot(12.5)), ("0".into(), "12.5".into()));
-    assert_eq!(show_pic_fill(&PicFill { fit: "stretch".into(), ..Default::default() }), "crop=none fit=stretch fillRect=none");
+    assert_eq!(
+        (pt().length(6350.0), Units(EMU.into()).length(6350.0)),
+        ("0.5".into(), "6350".into())
+    );
+    assert_eq!(
+        (pt().to_emu(2.0), Units(EMU.into()).to_emu(2.0)),
+        (25400.0, 2.0)
+    );
+    assert_eq!(
+        (show_rot(359.9999), show_rot(12.5)),
+        ("0".into(), "12.5".into())
+    );
+    assert_eq!(
+        show_pic_fill(&PicFill {
+            fit: "stretch".into(),
+            ..Default::default()
+        }),
+        "crop=none fit=stretch fillRect=none"
+    );
     assert_eq!(esc_attr(r#"a&<>"'"#), "a&amp;&lt;>&quot;'");
 }
 
 #[test]
 fn round_wraps_the_rotation() {
-    let s = round(Xfrm { x: -0.5, rot: -90.0, ..Default::default() });
+    let s = round(Xfrm {
+        x: -0.5,
+        rot: -90.0,
+        ..Default::default()
+    });
     assert_eq!((s.x.0, s.rot.0), (-1, 270 * 60000));
-    assert_eq!(round(Xfrm { rot: 360.0, ..Default::default() }), StoredXfrm::default());
+    assert_eq!(
+        round(Xfrm {
+            rot: 360.0,
+            ..Default::default()
+        }),
+        StoredXfrm::default()
+    );
 }
 
 #[test]
 fn bounds_widen_to_whole_emu_and_turn_with_the_box() {
     assert!(bounds_of(&[]).is_err());
-    let a = Xfrm { x: 0.5, y: 0.0, w: 10.2, h: 4.0, ..Default::default() };
-    let b = Xfrm { x: 0.0, y: 0.0, w: 20.0, h: 10.0, rot: 90.0, ..Default::default() };
-    assert_eq!(bounds_of(&[a]).unwrap(), Bounds { x0: 0, y0: 0, x1: 11, y1: 4 });
-    assert_eq!(bounds_of(&[a, b]).unwrap(), Bounds { x0: 0, y0: -5, x1: 15, y1: 15 });
+    let a = Xfrm {
+        x: 0.5,
+        y: 0.0,
+        w: 10.2,
+        h: 4.0,
+        ..Default::default()
+    };
+    let b = Xfrm {
+        x: 0.0,
+        y: 0.0,
+        w: 20.0,
+        h: 10.0,
+        rot: 90.0,
+        ..Default::default()
+    };
+    assert_eq!(
+        bounds_of(&[a]).unwrap(),
+        Bounds {
+            x0: 0,
+            y0: 0,
+            x1: 11,
+            y1: 4
+        }
+    );
+    assert_eq!(
+        bounds_of(&[a, b]).unwrap(),
+        Bounds {
+            x0: 0,
+            y0: -5,
+            x1: 15,
+            y1: 15
+        }
+    );
 }

@@ -1,7 +1,10 @@
 use crate::*;
 use gostd::strconv;
 use ooxml_tree::Node;
-use pptx_derive::{A14, DML, EMU_PER_POINT, MC, REL, attr_ns, child, color_elem, fill_elem, format_num, in_, is, parse_color, select_branch};
+use pptx_derive::{
+    A14, DML, EMU_PER_POINT, MC, REL, attr_ns, child, color_elem, fill_elem, format_num, in_, is,
+    parse_color, select_branch,
+};
 use std::collections::HashMap;
 
 /// Ctx resolves what a text body refers to outside itself: displayed
@@ -40,7 +43,9 @@ pub fn read_body(body: Node) -> Body {
 pub fn read_body_with(body: Node, ctx: Option<&dyn Ctx>) -> Body {
     let eqs = equations(body);
     let paras = body.elements_seq().filter(|&p| is(p, DML, "p"));
-    Body { paras: paras.map(|p| read_para(p, ctx, &eqs)).collect() }
+    Body {
+        paras: paras.map(|p| read_para(p, ctx, &eqs)).collect(),
+    }
 }
 
 /// equations numbers the equations of a text body (or any element
@@ -65,7 +70,10 @@ pub(crate) fn is_equation(n: Node) -> bool {
 /// readPara projects one a:p element as a paragraph, numbering its
 /// equations by eqs (equations of its body).
 pub(crate) fn read_para(p: Node, ctx: Option<&dyn Ctx>, eqs: &HashMap<Node, i64>) -> Para {
-    let mut out = Para { lvl: 1, ..Para::default() };
+    let mut out = Para {
+        lvl: 1,
+        ..Para::default()
+    };
     if let Some(ppr) = child(p, DML, "pPr") {
         (out.algn, out.lvl, out.bullet) = ppr_shown(ppr);
         out.pf = pfmt_shown(ppr, ctx);
@@ -95,14 +103,19 @@ fn attr_or_empty(n: Node, name: &str) -> String {
 /// hundredths_pt shows an attribute in 100ths of a point in points, ""
 /// when it is absent or not an integer.
 fn hundredths_pt(n: Node, attr: &str) -> String {
-    let x = n.attr(attr).and_then(|v| strconv::parse_int(&v, 10, 64).ok());
+    let x = n
+        .attr(attr)
+        .and_then(|v| strconv::parse_int(&v, 10, 64).ok());
     x.map(|x| decimal(x, 2) + "pt").unwrap_or_default()
 }
 
 /// emuPt shows an EMU length attribute in points, "" when absent or not
 /// an integer.
 pub(crate) fn emu_pt(n: Node, attr: &str) -> String {
-    match n.attr(attr).and_then(|v| strconv::parse_int(&v, 10, 64).ok()) {
+    match n
+        .attr(attr)
+        .and_then(|v| strconv::parse_int(&v, 10, 64).ok())
+    {
         Some(x) => format_num(x as f64 / EMU_PER_POINT as f64) + "pt",
         None => String::new(),
     }
@@ -118,7 +131,9 @@ pub(crate) fn spacing_shown(el: Option<Node>) -> String {
     if let Some(c) = child(el, DML, "spcPct") {
         return pct_shown(c, "val");
     }
-    child(el, DML, "spcPts").map(|c| hundredths_pt(c, "val")).unwrap_or_default()
+    child(el, DML, "spcPts")
+        .map(|c| hundredths_pt(c, "val"))
+        .unwrap_or_default()
 }
 
 /// pctShown reads a percentage attribute in 1000ths of a percent (or a
@@ -184,10 +199,18 @@ pub(crate) fn pfmt_shown(ppr: Node, ctx: Option<&dyn Ctx>) -> PFmt {
                     f.bu_size = size;
                 }
             }
-            "buClrTx" => f.bu_clr = Fill { kind: "text".into(), ..Fill::default() },
+            "buClrTx" => {
+                f.bu_clr = Fill {
+                    kind: "text".into(),
+                    ..Fill::default()
+                }
+            }
             "buClr" => {
                 if let Some(color) = color_shown("text.buColor", color_elem(c), ctx) {
-                    f.bu_clr = Fill { kind: "solid".into(), color };
+                    f.bu_clr = Fill {
+                        kind: "solid".into(),
+                        color,
+                    };
                 }
             }
             _ => {}
@@ -208,7 +231,12 @@ pub(crate) fn color_shown(prop: &str, el: Option<Node>, ctx: Option<&dyn Ctx>) -
     let hex = match shown {
         Some(hex) => hex,
         // Shown without a theme.
-        None if color.kind == "srgb" && color.mods.is_empty() && re_hex(&format!("#{}", color.val)) => color.val.clone(),
+        None if color.kind == "srgb"
+            && color.mods.is_empty()
+            && re_hex(&format!("#{}", color.val)) =>
+        {
+            color.val.clone()
+        }
         None => String::new(),
     };
     Some(Color { color, hex })
@@ -253,7 +281,13 @@ pub(crate) fn items(p: Node, ctx: Option<&dyn Ctx>, eqs: &HashMap<Node, i64>) ->
 
 /// walk_items adds the items of n to out; mc is the enclosing
 /// mc:AlternateContent child of the paragraph.
-fn walk_items(n: Node, mc: Option<Node>, ctx: Option<&dyn Ctx>, eqs: &HashMap<Node, i64>, out: &mut Vec<Item>) {
+fn walk_items(
+    n: Node,
+    mc: Option<Node>,
+    ctx: Option<&dyn Ctx>,
+    eqs: &HashMap<Node, i64>,
+    out: &mut Vec<Item>,
+) {
     for c in n.elements_seq() {
         if is(c, MC, "AlternateContent") {
             if let Some(b) = select_branch(c).node {
@@ -263,12 +297,37 @@ fn walk_items(n: Node, mc: Option<Node>, ctx: Option<&dyn Ctx>, eqs: &HashMap<No
             let t = child(c, DML, "t");
             let text = t.map(|t| shown_text(&t.text())).unwrap_or_default();
             let fmt = rpr_shown(child(c, DML, "rPr"), ctx);
-            out.push(Item { run: Run { text, fmt, ..Run::default() }, el: c, mc, text: t });
+            out.push(Item {
+                run: Run {
+                    text,
+                    fmt,
+                    ..Run::default()
+                },
+                el: c,
+                mc,
+                text: t,
+            });
         } else if is(c, DML, "br") {
-            out.push(Item { run: Run { br: true, ..Run::default() }, el: c, mc, text: None });
+            out.push(Item {
+                run: Run {
+                    br: true,
+                    ..Run::default()
+                },
+                el: c,
+                mc,
+                text: None,
+            });
         } else if mc.is_none() && is_equation(c) {
             let eq = eqs.get(&c).copied().unwrap_or(-1);
-            out.push(Item { run: Run { eq, ..Run::default() }, el: c, mc: None, text: None });
+            out.push(Item {
+                run: Run {
+                    eq,
+                    ..Run::default()
+                },
+                el: c,
+                mc: None,
+                text: None,
+            });
         }
     }
 }
@@ -289,7 +348,10 @@ pub(crate) fn rpr_shown(rpr: Option<Node>, ctx: Option<&dyn Ctx>) -> Fmt {
     f.i = tri("i");
     f.u = attr_or_empty(rpr, "u");
     f.strike = attr_or_empty(rpr, "strike");
-    if let Some(x) = rpr.attr("sz").and_then(|v| strconv::parse_float(&v, 64).ok()) {
+    if let Some(x) = rpr
+        .attr("sz")
+        .and_then(|v| strconv::parse_float(&v, 64).ok())
+    {
         f.size = format_num(x / 100.0);
     }
     f.fill = fill_shown(fill_elem(rpr), ctx);
@@ -303,7 +365,10 @@ pub(crate) fn rpr_shown(rpr: Option<Node>, ctx: Option<&dyn Ctx>) -> Fmt {
     if let Some(h) = child(rpr, DML, "highlight")
         && let Some(color) = color_shown("text.highlight", color_elem(h), ctx)
     {
-        f.highlight = Fill { kind: "solid".into(), color };
+        f.highlight = Fill {
+            kind: "solid".into(),
+            color,
+        };
     }
     f.lang = attr_or_empty(rpr, "lang");
     if let Some(h) = child(rpr, DML, "hlinkClick") {
@@ -316,14 +381,20 @@ pub(crate) fn rpr_shown(rpr: Option<Node>, ctx: Option<&dyn Ctx>) -> Fmt {
 /// when it has no action, else the action ("internal" for a relationship
 /// to a part, "unresolved" when there is none to read).
 pub(crate) fn link_shown(h: Node, ctx: Option<&dyn Ctx>) -> Link {
-    let mut l = Link { title: attr_or_empty(h, "tooltip"), ..Link::default() };
+    let mut l = Link {
+        title: attr_or_empty(h, "tooltip"),
+        ..Link::default()
+    };
     let action = attr_or_empty(h, "action");
     if !action.is_empty() {
         l.other = action;
         return l;
     }
     let rid = attr_ns(h, REL, "id").unwrap_or_default();
-    match ctx.filter(|_| !rid.is_empty()).and_then(|ctx| ctx.link(&rid)) {
+    match ctx
+        .filter(|_| !rid.is_empty())
+        .and_then(|ctx| ctx.link(&rid))
+    {
         None => l.other = "unresolved".into(),
         Some((_, false)) => l.other = "internal".into(),
         Some((target, true)) if target.is_empty() => l.other = "unresolved".into(),
@@ -339,10 +410,19 @@ pub(crate) fn fill_shown(f: Option<Node>, ctx: Option<&dyn Ctx>) -> Fill {
     };
     match f.local() {
         "solidFill" => match color_shown("text.color", color_elem(f), ctx) {
-            Some(color) => Fill { kind: "solid".into(), color },
+            Some(color) => Fill {
+                kind: "solid".into(),
+                color,
+            },
             None => Fill::default(), // shown as nothing
         },
-        "noFill" => Fill { kind: "none".into(), ..Fill::default() },
-        kind => Fill { kind: kind.into(), ..Fill::default() },
+        "noFill" => Fill {
+            kind: "none".into(),
+            ..Fill::default()
+        },
+        kind => Fill {
+            kind: kind.into(),
+            ..Fill::default()
+        },
     }
 }

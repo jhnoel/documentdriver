@@ -83,7 +83,11 @@ impl OpLog {
             }
             at = p.parent();
         }
-        self.parts.borrow().get(&plan::part_key(part)).copied().unwrap_or(-1)
+        self.parts
+            .borrow()
+            .get(&plan::part_key(part))
+            .copied()
+            .unwrap_or(-1)
     }
 }
 
@@ -102,7 +106,11 @@ pub struct Introduction {
 impl Introduction {
     /// String names the introduction in one line.
     pub fn string(&self) -> String {
-        let part = if self.finding.part.is_empty() { "package" } else { &self.finding.part };
+        let part = if self.finding.part.is_empty() {
+            "package"
+        } else {
+            &self.finding.part
+        };
         let message = &self.finding.message;
         if self.node.is_empty() {
             return format!("{part}: {message}");
@@ -116,8 +124,16 @@ impl Introduction {
     /// it, never as a prefix ("word/document.xml, w:p: w:p has unexpected
     /// attribute w:x (schema)").
     pub fn detail(&self) -> String {
-        let part = self.finding.part.strip_prefix('/').unwrap_or(&self.finding.part);
-        let mut at = if part.is_empty() { "the package".to_string() } else { part.to_string() };
+        let part = self
+            .finding
+            .part
+            .strip_prefix('/')
+            .unwrap_or(&self.finding.part);
+        let mut at = if part.is_empty() {
+            "the package".to_string()
+        } else {
+            part.to_string()
+        };
         if !self.node.is_empty() {
             at.push_str(", ");
             at.push_str(&self.node);
@@ -167,7 +183,13 @@ pub fn gate_edit(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog) -
 /// part whose bytes differ between the packages, and for a part added or
 /// removed (the gate then checks whole packages); a part outside that is
 /// listed only as far as the scoped check read it.
-pub fn gate_edit_report(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog, l: opc::Limits) -> Result<Rc<Findings>> {
+pub fn gate_edit_report(
+    before: &[u8],
+    after: &[u8],
+    ws: &dyn Workspace,
+    log: &OpLog,
+    l: opc::Limits,
+) -> Result<Rc<Findings>> {
     gate_edit_report_at(before, after, ws, log, l, None)
 }
 
@@ -195,8 +217,25 @@ pub struct GateOptions {
 
 /// GateEditReportAt is GateEditReport that calls mark (when not nil) once
 /// each package's check is done (GateOptions.Mark).
-pub fn gate_edit_report_at(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog, l: opc::Limits, mark: Option<Mark>) -> Result<Rc<Findings>> {
-    gate_edit_with(before, after, ws, log, &GateOptions { limits: l, mark, ..Default::default() })
+pub fn gate_edit_report_at(
+    before: &[u8],
+    after: &[u8],
+    ws: &dyn Workspace,
+    log: &OpLog,
+    l: opc::Limits,
+    mark: Option<Mark>,
+) -> Result<Rc<Findings>> {
+    gate_edit_with(
+        before,
+        after,
+        ws,
+        log,
+        &GateOptions {
+            limits: l,
+            mark,
+            ..Default::default()
+        },
+    )
 }
 
 /// GateEditWith is GateEditReport with options.
@@ -207,7 +246,13 @@ pub fn gate_edit_report_at(before: &[u8], after: &[u8], ws: &dyn Workspace, log:
 /// excuse, so an output without findings is accepted without reading the
 /// input. The answer is the eager one (a law of the apply tests and of
 /// the attribution tests).
-pub fn gate_edit_with(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog, o: &GateOptions) -> Result<Rc<Findings>> {
+pub fn gate_edit_with(
+    before: &[u8],
+    after: &[u8],
+    ws: &dyn Workspace,
+    log: &OpLog,
+    o: &GateOptions,
+) -> Result<Rc<Findings>> {
     let mark = |at: &str| {
         if let Some(mark) = &o.mark {
             mark(at);
@@ -271,7 +316,10 @@ pub fn gate_edit_with(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpL
         return Ok(found);
     }
     let introduced: BTreeSet<Finding> = located.iter().map(|i| i.finding.clone()).collect();
-    Err(Error::of(GateFailure { introduced: introduced.into_iter().collect(), located }))
+    Err(Error::of(GateFailure {
+        introduced: introduced.into_iter().collect(),
+        located,
+    }))
 }
 
 /// entryMap returns a package's entries by name (the last of duplicates;
@@ -285,7 +333,11 @@ pub(crate) type NodeCounts = HashMap<Finding, HashMap<i64, i64>>;
 
 /// count_at returns how often counts has the error kind k at element node.
 fn count_at(counts: &NodeCounts, k: &Finding, node: i64) -> i64 {
-    counts.get(k).and_then(|nodes| nodes.get(&node)).copied().unwrap_or(0)
+    counts
+        .get(k)
+        .and_then(|nodes| nodes.get(&node))
+        .copied()
+        .unwrap_or(0)
 }
 
 /// count_instance counts inst once at each of its elements.
@@ -398,14 +450,20 @@ impl Attribution<'_> {
             if inst.nodes.is_empty() {
                 continue;
             }
-            let Some(c) = self.located(part) else { continue };
-            let Some(doc) = self.out.docs.borrow().get(part).cloned() else { continue };
+            let Some(c) = self.located(part) else {
+                continue;
+            };
+            let Some(doc) = self.out.docs.borrow().get(part).cloned() else {
+                continue;
+            };
             // The elements that make the instance new. When created elements do
             // (a new paragraph repeating an existing id), they alone are named:
             // the existing ones are only what they collided with.
             let mut news = Vec::new();
             for &n in &inst.nodes {
-                let Some(&origin) = usize::try_from(n).ok().and_then(|n| c.origin.get(n)) else { continue };
+                let Some(&origin) = usize::try_from(n).ok().and_then(|n| c.origin.get(n)) else {
+                    continue;
+                };
                 if n < doc.size() && self.contributes(inst, &c, n) {
                     news.push((n, origin < 0));
                 }
@@ -421,12 +479,16 @@ impl Attribution<'_> {
                 out.push(Introduction {
                     finding: inst.finding.clone(),
                     node: describe(&e, created),
-                    op: self.log.op_of(part, c.nodes.get(n as usize).copied().flatten()),
+                    op: self
+                        .log
+                        .op_of(part, c.nodes.get(n as usize).copied().flatten()),
                 });
             }
         }
         out.extend(self.counted());
-        out.sort_by(|a, b| compare_findings(&a.finding, &b.finding).then_with(|| a.node.cmp(&b.node)));
+        out.sort_by(|a, b| {
+            compare_findings(&a.finding, &b.finding).then_with(|| a.node.cmp(&b.node))
+        });
         out
     }
 
@@ -455,7 +517,13 @@ impl Attribution<'_> {
                 break;
             }
             if let Some((part, o)) = self.input_origin(&k.part, s) {
-                return !self.input_has(&Finding { part, message: k.message.clone() }, o);
+                return !self.input_has(
+                    &Finding {
+                        part,
+                        message: k.message.clone(),
+                    },
+                    o,
+                );
             }
             source = self.ws.source_of(s);
         }
@@ -470,9 +538,20 @@ impl Attribution<'_> {
             return Some((part.to_string(), o));
         }
         let mut names: BTreeSet<String> = self.index.keys().cloned().collect();
-        names.extend(self.ws.declared().parts().iter().map(|key| key.strip_prefix('/').unwrap_or(key).to_string()));
+        names.extend(
+            self.ws
+                .declared()
+                .parts()
+                .iter()
+                .map(|key| key.strip_prefix('/').unwrap_or(key).to_string()),
+        );
         for p in names {
-            let same: Vec<String> = self.in_parts.keys().filter(|name| **name != part && gostd::strings::equal_fold(name, &p)).map(|name| name.to_string()).collect();
+            let same: Vec<String> = self
+                .in_parts
+                .keys()
+                .filter(|name| **name != part && gostd::strings::equal_fold(name, &p))
+                .map(|name| name.to_string())
+                .collect();
             for name in same {
                 if let Some(o) = self.origin_in(&name, s) {
                     return Some((name, o));
@@ -547,7 +626,9 @@ impl Attribution<'_> {
         if self.full_all.is_none() {
             self.full_all = Some(count_all(&self.full_input()));
         }
-        self.full_all.as_ref().is_some_and(|all| count_at(all, k, node) > 0)
+        self.full_all
+            .as_ref()
+            .is_some_and(|all| count_at(all, k, node) > 0)
     }
 }
 
@@ -571,15 +652,27 @@ impl Attribution<'_> {
             }
             if k.message.starts_with(SCHEMA) {
                 if self.known_schema.is_none() {
-                    let full = if self.scoped { self.full_input() } else { self.in_.clone() };
+                    let full = if self.scoped {
+                        self.full_input()
+                    } else {
+                        self.in_.clone()
+                    };
                     self.known_schema = Some(full.messages().into_iter().collect());
                 }
-                if self.known_schema.as_ref().is_some_and(|known| known.contains(&k.message)) {
+                if self
+                    .known_schema
+                    .as_ref()
+                    .is_some_and(|known| known.contains(&k.message))
+                {
                     continue;
                 }
             }
             let op = self.log.op_of(&k.part, None);
-            out.push(Introduction { finding: k, node: String::new(), op });
+            out.push(Introduction {
+                finding: k,
+                node: String::new(),
+                op,
+            });
         }
         out
     }
@@ -595,17 +688,26 @@ impl Attribution<'_> {
         let existed = self.in_parts.get(part).copied();
         if existed.is_some_and(|e| *e.data() == *out) {
             // Unchanged: every element is its own counterpart.
-            return Some(Rc::new(Correspondence { origin: (0..size).collect(), nodes: vec![None; size as usize] }));
+            return Some(Rc::new(Correspondence {
+                origin: (0..size).collect(),
+                nodes: vec![None; size as usize],
+            }));
         }
         let cur = self.ws.tree(part).ok()?;
         if !self.sealed && cur.bytes() != *out {
             return None;
         }
         // A part replaced wholesale has no index: no identity.
-        let ix = if existed.is_some() { Some(self.part_index(part)?) } else { None };
+        let ix = if existed.is_some() {
+            Some(self.part_index(part)?)
+        } else {
+            None
+        };
         let mut c = Correspondence::default();
         walk_elements(cur, &mut |n| {
-            let origin = ix.as_ref().and_then(|ix| ix.offsets.get(&n.span_in(cur)?.0).copied());
+            let origin = ix
+                .as_ref()
+                .and_then(|ix| ix.offsets.get(&n.span_in(cur)?.0).copied());
             c.origin.push(origin.unwrap_or(-1));
             c.nodes.push(Some(n));
         });
@@ -653,16 +755,36 @@ mod tests {
     use super::*;
 
     fn introduction(part: &str, node: &str, message: &str) -> Introduction {
-        Introduction { finding: Finding { part: part.to_string(), message: message.to_string() }, node: node.to_string(), op: -1 }
+        Introduction {
+            finding: Finding {
+                part: part.to_string(),
+                message: message.to_string(),
+            },
+            node: node.to_string(),
+            op: -1,
+        }
     }
 
     #[test]
     fn introductions_read_as_one_line() {
-        let i = introduction("/word/document.xml", "w:p", "schema: w:p has unexpected attribute w:x");
-        assert_eq!(i.string(), "/word/document.xml: w:p: schema: w:p has unexpected attribute w:x");
-        assert_eq!(i.detail(), "word/document.xml, w:p: w:p has unexpected attribute w:x (schema)");
+        let i = introduction(
+            "/word/document.xml",
+            "w:p",
+            "schema: w:p has unexpected attribute w:x",
+        );
+        assert_eq!(
+            i.string(),
+            "/word/document.xml: w:p: schema: w:p has unexpected attribute w:x"
+        );
+        assert_eq!(
+            i.detail(),
+            "word/document.xml, w:p: w:p has unexpected attribute w:x (schema)"
+        );
         let i = introduction("", "", "not a zip");
-        assert_eq!((i.string().as_str(), i.detail().as_str()), ("package: not a zip", "the package: not a zip"));
+        assert_eq!(
+            (i.string().as_str(), i.detail().as_str()),
+            ("package: not a zip", "the package: not a zip")
+        );
     }
 
     #[test]
@@ -672,7 +794,10 @@ mod tests {
         f.add("a", "m", &[2]);
         f.add("a", "m", &[]);
         let all = count_all(&f);
-        let k = |part: &str| Finding { part: part.to_string(), message: "m".to_string() };
+        let k = |part: &str| Finding {
+            part: part.to_string(),
+            message: "m".to_string(),
+        };
         assert_eq!([1, 2, 3].map(|n| count_at(&all, &k("a"), n)), [1, 2, 0]);
         assert_eq!(count_at(&all, &k("b"), 1), 0);
     }

@@ -28,7 +28,10 @@ pub fn blocker_label(n: Node) -> Option<&'static str> {
         return None;
     }
     let local = n.local();
-    BLOCKER_LABELS.iter().find(|(name, _)| *name == local).map(|&(_, label)| label)
+    BLOCKER_LABELS
+        .iter()
+        .find(|(name, _)| *name == local)
+        .map(|&(_, label)| label)
 }
 
 /// Blocker returns the first of docxdriver's blocking structures in nodes
@@ -66,7 +69,11 @@ fn collect_unknown(n: Node, out: &mut Vec<Node>) {
     match docx_model::classify(n) {
         LeafKind::KindUnknown => out.push(n),
         LeafKind::KindWrapper => {
-            let content = if docx_model::is_local(n, "AlternateContent") { docx_model::alternate_content_branch(n) } else { Some(n) };
+            let content = if docx_model::is_local(n, "AlternateContent") {
+                docx_model::alternate_content_branch(n)
+            } else {
+                Some(n)
+            };
             for c in content.into_iter().flat_map(|b| b.elements()) {
                 collect_unknown(c, out);
             }
@@ -118,14 +125,32 @@ mod tests {
         for (content, want) in [
             (r#"<w:commentRangeStart w:id="0"/>"#, Some("comment")),
             ("<w:r><w:drawing/></w:r>", Some("drawing")),
-            (r#"<w:r><w:footnoteReference w:id="1"/></w:r>"#, Some("note")),
-            (r#"<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple>"#, Some("field")),
-            ("<w:sdt><w:sdtContent><w:r><w:t>x</w:t></w:r></w:sdtContent></w:sdt>", Some("structured document tag")),
+            (
+                r#"<w:r><w:footnoteReference w:id="1"/></w:r>"#,
+                Some("note"),
+            ),
+            (
+                r#"<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple>"#,
+                Some("field"),
+            ),
+            (
+                "<w:sdt><w:sdtContent><w:r><w:t>x</w:t></w:r></w:sdtContent></w:sdt>",
+                Some("structured document tag"),
+            ),
             ("<w14:foo/>", None),
-            (r#"<w:r><w:tab/><w:sym w:char="F0B7"/></w:r><m:oMath/>"#, None),
+            (
+                r#"<w:r><w:tab/><w:sym w:char="F0B7"/></w:r><m:oMath/>"#,
+                None,
+            ),
         ] {
-            let (_x, p) = one(&format!("<w:p><w:r><w:t>a</w:t></w:r>{content}<w:r><w:t>b</w:t></w:r></w:p>"));
-            assert_eq!(super::blocker(&p.elements()).map(|(label, _)| label), want, "{content}");
+            let (_x, p) = one(&format!(
+                "<w:p><w:r><w:t>a</w:t></w:r>{content}<w:r><w:t>b</w:t></w:r></w:p>"
+            ));
+            assert_eq!(
+                super::blocker(&p.elements()).map(|(label, _)| label),
+                want,
+                "{content}"
+            );
         }
     }
 }

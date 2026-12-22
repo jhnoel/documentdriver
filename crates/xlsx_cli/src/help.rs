@@ -8,7 +8,11 @@ use std::any::TypeId;
 /// structural ops and sheet.rename the Adjusts and Refuses lists as two
 /// more paragraphs). Never a hand-written list.
 pub(crate) fn ops_help() -> String {
-    cli::ops_help("xlsx", "Operations of an xlsx plan. Required fields first, optional in brackets.", &op_docs())
+    cli::ops_help(
+        "xlsx",
+        "Operations of an xlsx plan. Required fields first, optional in brackets.",
+        &op_docs(),
+    )
 }
 
 /// opDocs returns the reference of every operation `xlsx help ops` lists, as
@@ -58,7 +62,9 @@ pub(crate) fn xlsx_type_name(t: &cli::Type) -> String {
         return "workbook|sheet:Name".into();
     }
     match t.elem() {
-        Some(elem) if t.kind == cli::TypeKind::Slice => format!("list of {}", xlsx_type_name(&elem)),
+        Some(elem) if t.kind == cli::TypeKind::Slice => {
+            format!("list of {}", xlsx_type_name(&elem))
+        }
         _ => cli::type_name(&t),
     }
 }

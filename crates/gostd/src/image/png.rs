@@ -20,8 +20,15 @@ const GRAYSCALE_ALPHA: u8 = 4;
 const TRUE_COLOR_ALPHA: u8 = 6;
 
 /// The Adam7 passes: x factor, y factor, x offset, y offset.
-const INTERLACING: [[usize; 4]; 7] =
-    [[8, 8, 0, 0], [8, 8, 4, 0], [4, 8, 0, 4], [4, 4, 2, 0], [2, 4, 0, 2], [2, 2, 1, 0], [1, 2, 0, 1]];
+const INTERLACING: [[usize; 4]; 7] = [
+    [8, 8, 0, 0],
+    [8, 8, 4, 0],
+    [4, 8, 0, 4],
+    [4, 4, 2, 0],
+    [2, 4, 0, 2],
+    [2, 2, 1, 0],
+    [1, 2, 0, 1],
+];
 
 /// How far the decoder is in the chunk order the specification requires.
 #[derive(Clone, Copy, Debug, PartialEq, PartialOrd)]
@@ -129,8 +136,15 @@ impl<'a> Chunks<'a> {
     /// The content of the current and the following IDAT chunks as one
     /// stream, and what reading past its end fails with. Reads nothing.
     fn idat_stream(&self) -> (Cow<'a, [u8]>, ReadError) {
-        let r = Input { data: self.r.data, buffered: None };
-        let mut ahead = Chunks { r, crc: self.crc.clone(), idat_length: 0 };
+        let r = Input {
+            data: self.r.data,
+            buffered: None,
+        };
+        let mut ahead = Chunks {
+            r,
+            crc: self.crc.clone(),
+            idat_length: 0,
+        };
         let mut length = self.idat_length as usize;
         let mut stream = Cow::Borrowed(&[][..]);
         loop {
@@ -176,7 +190,9 @@ impl<'a> Chunks<'a> {
             while self.idat_length == 0 {
                 self.next_idat()?;
             }
-            let k = self.r.read(&mut buf[..BUF_SIZE.min(self.idat_length as usize)]);
+            let k = self
+                .r
+                .read(&mut buf[..BUF_SIZE.min(self.idat_length as usize)]);
             if k == 0 {
                 return Err(ReadError::Eof);
             }
@@ -209,7 +225,11 @@ impl<'a> Decoder<'a> {
     fn new(data: &'a [u8], buffered: bool) -> Result<Decoder<'a>> {
         // image.Decode's sniffing has filled the buffer once.
         let buffered = buffered.then_some(BUF_SIZE.min(data.len()));
-        let mut chunks = Chunks { r: Input { data, buffered }, crc: Crc32::new(), idat_length: 0 };
+        let mut chunks = Chunks {
+            r: Input { data, buffered },
+            crc: Crc32::new(),
+            idat_length: 0,
+        };
         let mut t = [0; 8];
         chunks.r.read_full(&mut t)?;
         if t != HEADER {
@@ -258,8 +278,14 @@ impl<'a> Decoder<'a> {
         (self.depth, self.color_type) = (t[8], t[9]);
         let ok = match self.depth {
             1 | 2 | 4 => matches!(self.color_type, GRAYSCALE | PALETTED),
-            8 => matches!(self.color_type, GRAYSCALE | TRUE_COLOR | PALETTED | GRAYSCALE_ALPHA | TRUE_COLOR_ALPHA),
-            16 => matches!(self.color_type, GRAYSCALE | TRUE_COLOR | GRAYSCALE_ALPHA | TRUE_COLOR_ALPHA),
+            8 => matches!(
+                self.color_type,
+                GRAYSCALE | TRUE_COLOR | PALETTED | GRAYSCALE_ALPHA | TRUE_COLOR_ALPHA
+            ),
+            16 => matches!(
+                self.color_type,
+                GRAYSCALE | TRUE_COLOR | GRAYSCALE_ALPHA | TRUE_COLOR_ALPHA
+            ),
             _ => false,
         };
         if !ok {
@@ -279,10 +305,28 @@ impl<'a> Decoder<'a> {
         self.chunks.read_data(t)?;
         match self.color_type {
             PALETTED => {
-                self.palette = t.chunks_exact(3).map(|c| RGBA { r: c[0], g: c[1], b: c[2], a: 0xff }.into()).collect();
+                self.palette = t
+                    .chunks_exact(3)
+                    .map(|c| {
+                        RGBA {
+                            r: c[0],
+                            g: c[1],
+                            b: c[2],
+                            a: 0xff,
+                        }
+                        .into()
+                    })
+                    .collect();
                 // The rest is opaque black, as in libpng, for the images
                 // whose pixels are out of range.
-                self.palette.resize(256, RGBA { a: 0xff, ..RGBA::default() }.into());
+                self.palette.resize(
+                    256,
+                    RGBA {
+                        a: 0xff,
+                        ..RGBA::default()
+                    }
+                    .into(),
+                );
                 self.palette_len = np;
             }
             TRUE_COLOR | TRUE_COLOR_ALPHA => {}
@@ -347,7 +391,12 @@ impl<'a> Decoder<'a> {
             TRUE_COLOR => 3,
             _ => 4,
         };
-        let layout = Layout { format, depth, channels, transparent: self.transparent };
+        let layout = Layout {
+            format,
+            depth,
+            channels,
+            transparent: self.transparent,
+        };
         let bpp = format.bytes();
         let stride = width * bpp;
         let (stream, end) = self.chunks.idat_stream();
@@ -393,7 +442,13 @@ impl<'a> Decoder<'a> {
         }
         let mut palette = std::mem::take(&mut self.palette);
         palette.truncate(palette_len);
-        Ok(Image { format, pix, stride, rect: rect(0, 0, width as i64, height as i64), palette })
+        Ok(Image {
+            format,
+            pix,
+            stride,
+            rect: rect(0, 0, width as i64, height as i64),
+            palette,
+        })
     }
 
     fn parse_chunk(&mut self, config_only: bool) -> Result<(), ReadError> {
@@ -529,7 +584,11 @@ impl Layout {
                 }
                 4 => {
                     for i in 0..cdat.len() {
-                        let (a, c) = if i < bpp { (0, 0) } else { (cdat[i - bpp], pdat[i - bpp]) };
+                        let (a, c) = if i < bpp {
+                            (0, 0)
+                        } else {
+                            (cdat[i - bpp], pdat[i - bpp])
+                        };
                         cdat[i] = cdat[i].wrapping_add(paeth(a, pdat[i], c));
                     }
                 }
@@ -581,7 +640,11 @@ impl Layout {
                     for _ in 0..if n == 1 { 3 } else { 1 } {
                         pix.extend_from_slice(p);
                     }
-                    let a = if self.transparent.is_some() && *p == key[..key_len] { [0; 2] } else { opaque };
+                    let a = if self.transparent.is_some() && *p == key[..key_len] {
+                        [0; 2]
+                    } else {
+                        opaque
+                    };
                     pix.extend_from_slice(&a[..bytes]);
                 }
             }
@@ -641,8 +704,17 @@ pub fn decode_config(data: &[u8]) -> Result<Config> {
     loop {
         d.parse_chunk(true)?;
         // A paletted image's palette is part of Go's config.
-        if d.stage >= if d.color_type == PALETTED { Stage::SeentRNS } else { Stage::SeenIHDR } {
-            return Ok(Config { width: d.width as i64, height: d.height as i64 });
+        if d.stage
+            >= if d.color_type == PALETTED {
+                Stage::SeentRNS
+            } else {
+                Stage::SeenIHDR
+            }
+        {
+            return Ok(Config {
+                width: d.width as i64,
+                height: d.height as i64,
+            });
         }
     }
 }
@@ -698,11 +770,17 @@ fn filter(cr: &mut [Vec<u8>; 5], pr: &[u8], bpp: usize) -> usize {
     };
     attempt(2, Some(cr2), &|i| c0[i].wrapping_sub(pdat[i]));
     attempt(4, Some(cr4), &|i| {
-        c0[i].wrapping_sub(paeth(left(i), pdat[i], if i < bpp { 0 } else { pdat[i - bpp] }))
+        c0[i].wrapping_sub(paeth(
+            left(i),
+            pdat[i],
+            if i < bpp { 0 } else { pdat[i - bpp] },
+        ))
     });
     attempt(0, None, &|_| 0);
     attempt(1, Some(cr1), &|i| c0[i].wrapping_sub(left(i)));
-    attempt(3, Some(cr3), &|i| c0[i].wrapping_sub(((left(i) as u16 + pdat[i] as u16) / 2) as u8));
+    attempt(3, Some(cr3), &|i| {
+        c0[i].wrapping_sub(((left(i) as u16 + pdat[i] as u16) / 2) as u8)
+    });
     choice
 }
 
@@ -717,7 +795,17 @@ pub fn encode(m: &super::RGBA) -> Result<Vec<u8>> {
     let mut ihdr = Vec::with_capacity(13);
     ihdr.extend_from_slice(&(mw as u32).to_be_bytes());
     ihdr.extend_from_slice(&(mh as u32).to_be_bytes());
-    ihdr.extend_from_slice(&[8, if bpp == 3 { TRUE_COLOR } else { TRUE_COLOR_ALPHA }, 0, 0, 0]);
+    ihdr.extend_from_slice(&[
+        8,
+        if bpp == 3 {
+            TRUE_COLOR
+        } else {
+            TRUE_COLOR_ALPHA
+        },
+        0,
+        0,
+        0,
+    ]);
     write_chunk(&mut out, b"IHDR", &ihdr);
 
     let size = 1 + bpp * mw as usize;

@@ -6,7 +6,10 @@ pub(crate) fn filter_operators() -> Vec<String> {
 }
 
 /// anyFilterColumn reports whether bad holds for one of o's columns.
-pub(crate) fn any_filter_column(o: &RangeSetAutoFilter, bad: &mut dyn FnMut(&FilterColumn) -> bool) -> bool {
+pub(crate) fn any_filter_column(
+    o: &RangeSetAutoFilter,
+    bad: &mut dyn FnMut(&FilterColumn) -> bool,
+) -> bool {
     o.columns.iter().flatten().any(bad)
 }
 
@@ -55,13 +58,29 @@ pub(crate) fn set_auto_filter_rules() -> Vec<Rule> {
         rule(
             "custom has one or two conditions",
             "columns",
-            |o: &RangeSetAutoFilter| any_filter_column(o, &mut |c| c.custom.as_ref().is_some_and(|l| l.is_empty() || l.len() > 2)),
+            |o: &RangeSetAutoFilter| {
+                any_filter_column(o, &mut |c| {
+                    c.custom
+                        .as_ref()
+                        .is_some_and(|l| l.is_empty() || l.len() > 2)
+                })
+            },
             r#"{"op":"range.set_auto_filter","at":"Budget!A1:C10","columns":[{"column":"B","custom":[]}]}"#,
         ),
         rule(
-            &format!("a condition's operator must be one of {}", operators.join(", ")),
+            &format!(
+                "a condition's operator must be one of {}",
+                operators.join(", ")
+            ),
             "columns",
-            move |o: &RangeSetAutoFilter| any_filter_column(o, &mut |c| c.custom.iter().flatten().any(|cf| !operators.contains(&cf.operator))),
+            move |o: &RangeSetAutoFilter| {
+                any_filter_column(o, &mut |c| {
+                    c.custom
+                        .iter()
+                        .flatten()
+                        .any(|cf| !operators.contains(&cf.operator))
+                })
+            },
             r#"{"op":"range.set_auto_filter","at":"Budget!A1:C10","columns":[{"column":"B","custom":[{"operator":"lessThan","value":"5"}]}]}"#,
         ),
     ]

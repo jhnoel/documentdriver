@@ -37,8 +37,7 @@ pub struct Package {
 /// part (At) and why (Reason). A damaged auxiliary part disables only its
 /// own facet (styles, list numbering, comments, a header, an image); the
 /// rest of the document reads, and the note says what was left out.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Note {
     #[tag(json = "at")]
     pub at: String,
@@ -49,7 +48,10 @@ pub struct Note {
 impl Package {
     /// Note records a note once.
     pub fn note(&self, at: &str, reason: &str) {
-        let note = Note { at: at.to_string(), reason: reason.to_string() };
+        let note = Note {
+            at: at.to_string(),
+            reason: reason.to_string(),
+        };
         if self.noted.borrow_mut().insert(note.clone()) {
             self.notes.borrow_mut().push(note);
         }
@@ -59,7 +61,10 @@ impl Package {
     /// "package") and then the notes recorded so far, in the order first
     /// recorded.
     pub fn notes(&self) -> Vec<Note> {
-        let opened = self.opc.notes().into_iter().map(|reason| Note { at: "package".to_string(), reason });
+        let opened = self.opc.notes().into_iter().map(|reason| Note {
+            at: "package".to_string(),
+            reason,
+        });
         let mut out: Vec<Note> = opened.collect();
         out.extend_from_slice(&self.notes.borrow());
         out
@@ -90,7 +95,10 @@ pub fn open(b: &(impl opc::Input + ?Sized)) -> std::result::Result<Rc<Package>, 
         let Some(detail) = err.with_as(|cte: &opc::ContentTypesError| cte.detail()) else {
             return Err(err);
         };
-        pkg.note(&opc::CONTENT_TYPES_NAME[1..], &format!("{detail}: no content type is read from it"));
+        pkg.note(
+            &opc::CONTENT_TYPES_NAME[1..],
+            &format!("{detail}: no content type is read from it"),
+        );
     }
     Ok(pkg)
 }
@@ -129,7 +137,10 @@ pub(crate) fn zip_error(err: &gostd::Error) -> gostd::Error {
     } else {
         format!("not a DOCX package: {err}")
     };
-    gostd::Error::of(PackageError { msg, err: err.clone() })
+    gostd::Error::of(PackageError {
+        msg,
+        err: err.clone(),
+    })
 }
 
 /// packageError is a package read failure: its message as docxdriver words
@@ -152,7 +163,10 @@ impl gostd::ErrorValue for PackageError {
 impl Package {
     /// Parts returns the parts in zip order.
     pub fn parts(&self) -> Vec<Part> {
-        self.names.iter().map(|n| Part { name: n.clone() }).collect()
+        self.names
+            .iter()
+            .map(|n| Part { name: n.clone() })
+            .collect()
     }
 
     /// Get returns the bytes of the part called name (no leading slash, exact
@@ -164,14 +178,21 @@ impl Package {
 
     /// readable returns what read makes of the part called name; None where
     /// there is no such part or, with a Note, where it cannot be read.
-    pub(crate) fn readable<T>(&self, name: &str, read: impl FnOnce(&opc::Part) -> gostd::Result<T>) -> Option<T> {
+    pub(crate) fn readable<T>(
+        &self,
+        name: &str,
+        read: impl FnOnce(&opc::Part) -> gostd::Result<T>,
+    ) -> Option<T> {
         if !self.has(name) {
             return None;
         }
         match self.opc.part(name).and_then(|p| read(&p)) {
             Ok(v) => Some(v),
             Err(err) => {
-                self.note(name, &format!("the part could not be read: {}", zip_error(&err)));
+                self.note(
+                    name,
+                    &format!("the part could not be read: {}", zip_error(&err)),
+                );
                 None
             }
         }
@@ -187,13 +208,17 @@ impl Package {
     /// the part is absent or damaged; a damaged part gets a Note.
     pub fn parse_part(&self, name: &str) -> Option<Rc<XML>> {
         let b = self.get(name)?;
-        parse_xml(&b).map_err(|err| self.note_malformed(name, &err)).ok()
+        parse_xml(&b)
+            .map_err(|err| self.note_malformed(name, &err))
+            .ok()
     }
 
     /// noteMalformed notes that the part called name does not parse.
     fn note_malformed(&self, name: &str, err: &gostd::Error) {
         let msg = err.to_string();
-        let why = msg.strip_prefix("document.xml parse failed: ").unwrap_or(&msg);
+        let why = msg
+            .strip_prefix("document.xml parse failed: ")
+            .unwrap_or(&msg);
         self.note(name, &format!("the part is not well formed: {why}"));
     }
 
@@ -203,7 +228,9 @@ impl Package {
         if !self.has(name) {
             return None;
         }
-        self.xml(name).map_err(|err| self.note_malformed(name, &err)).ok()
+        self.xml(name)
+            .map_err(|err| self.note_malformed(name, &err))
+            .ok()
     }
 
     /// XML returns the parsed part called name: the opc package's tree of it,
@@ -228,7 +255,9 @@ impl Package {
                 Ok(doc) => doc.into(),
                 Err(_) => None,
             };
-            Rc::new(XML { doc: doc.ok_or_else(|| parse_failure(&b))? })
+            Rc::new(XML {
+                doc: doc.ok_or_else(|| parse_failure(&b))?,
+            })
         };
         self.xml.borrow_mut().insert(name.to_string(), x.clone());
         Ok(x)
@@ -251,16 +280,19 @@ impl Package {
         let name = match self.main_part() {
             Ok(name) => name,
             // A relationship naming a missing part.
-            Err(err) => err.with_as(|me: &opc::MainPartError| me.name.clone()).unwrap_or_default(),
+            Err(err) => err
+                .with_as(|me: &opc::MainPartError| me.name.clone())
+                .unwrap_or_default(),
         };
         let name = name.strip_prefix('/').unwrap_or(&name);
         if name.is_empty() {
             return DOCUMENT_PART.to_string();
         }
         if !self.has(name)
-            && let Some(n) = self.names.iter().find(|n| ascii::equal_fold(n, name)) {
-                return n.clone();
-            }
+            && let Some(n) = self.names.iter().find(|n| ascii::equal_fold(n, name))
+        {
+            return n.clone();
+        }
         name.to_string()
     }
 
@@ -269,12 +301,21 @@ impl Package {
     /// the engine does not read, are read here through the model's private
     /// transcoded tree (XML) and resolved by the same rule.
     pub(crate) fn main_part(&self) -> std::result::Result<String, gostd::Error> {
-        let main = self.opc.main_part(MAIN_KIND, &[ooxml_ctypes::REL_OFFICE_DOCUMENT]);
-        if main.as_ref().is_err_and(|err| err.find::<opc::PartError>().is_some())
+        let main = self
+            .opc
+            .main_part(MAIN_KIND, &[ooxml_ctypes::REL_OFFICE_DOCUMENT]);
+        if main
+            .as_ref()
+            .is_err_and(|err| err.find::<opc::PartError>().is_some())
             && self.read(PACKAGE_RELS_PART).is_ok_and(|b| is_utf16(&b))
-            && let Some(x) = self.part(PACKAGE_RELS_PART) {
-                return self.opc.main_part_of(MAIN_KIND, &package_rels(&x), &[ooxml_ctypes::REL_OFFICE_DOCUMENT]);
-            }
+            && let Some(x) = self.part(PACKAGE_RELS_PART)
+        {
+            return self.opc.main_part_of(
+                MAIN_KIND,
+                &package_rels(&x),
+                &[ooxml_ctypes::REL_OFFICE_DOCUMENT],
+            );
+        }
         main
     }
 }
@@ -325,12 +366,17 @@ impl Package {
             gostd::Error::of(opc::MainPartError {
                 kind: MAIN_KIND.to_string(),
                 name: part.clone(),
-                err: Some(gostd::Error::of(opc::PartError { name: part.clone(), err })),
+                err: Some(gostd::Error::of(opc::PartError {
+                    name: part.clone(),
+                    err,
+                })),
                 ..Default::default()
             })
         })?;
         if !is_w(x.root(), "document") {
-            return Err(gostd::Error::of(self.opc.wrong_root(MAIN_KIND, &part, "document")));
+            return Err(gostd::Error::of(
+                self.opc.wrong_root(MAIN_KIND, &part, "document"),
+            ));
         }
         Ok((name, x))
     }
@@ -345,7 +391,10 @@ gostd::sentinel! {
 /// noDocument is the failure of a package that lacks name, its main
 /// document part.
 pub(crate) fn no_document(name: &str) -> gostd::Error {
-    gostd::Error::of(PackageError { msg: format!("package has no {name}"), err: err_no_document() })
+    gostd::Error::of(PackageError {
+        msg: format!("package has no {name}"),
+        err: err_no_document(),
+    })
 }
 
 impl Package {
@@ -383,7 +432,9 @@ pub fn resolve_rel_target(source_part: &str, target: &str) -> String {
     if let Some(abs) = target.strip_prefix('/') {
         return abs.to_string();
     }
-    let mut segs: Vec<&str> = source_part.rsplit_once('/').map_or(Vec::new(), |(dir, _)| dir.split('/').collect());
+    let mut segs: Vec<&str> = source_part
+        .rsplit_once('/')
+        .map_or(Vec::new(), |(dir, _)| dir.split('/').collect());
     for s in target.split('/') {
         match s {
             "" | "." => {}
@@ -428,7 +479,9 @@ impl Package {
             return rels;
         }
         let rels = Rc::new(self.parse_rels(part));
-        self.rels.borrow_mut().insert(part.to_string(), rels.clone());
+        self.rels
+            .borrow_mut()
+            .insert(part.to_string(), rels.clone());
         rels
     }
 
@@ -480,8 +533,16 @@ impl Package {
     /// view's).
     pub fn part_of(&self, n: Node) -> Option<String> {
         let root = std::iter::successors(Some(n), |a| a.parent()).last()?;
-        let parsed: Vec<(String, Rc<XML>)> = self.xml.borrow().iter().map(|(k, x)| (k.clone(), x.clone())).collect();
-        parsed.into_iter().find(|(_, x)| x.doc.node() == root).map(|(name, _)| name)
+        let parsed: Vec<(String, Rc<XML>)> = self
+            .xml
+            .borrow()
+            .iter()
+            .map(|(k, x)| (k.clone(), x.clone()))
+            .collect();
+        parsed
+            .into_iter()
+            .find(|(_, x)| x.doc.node() == root)
+            .map(|(name, _)| name)
     }
 }
 
@@ -498,9 +559,16 @@ mod tests {
             ("document.xml", "./a//b.xml", "a/b.xml"),
             ("word/document.xml", "../../x", "x"),
         ] {
-            assert_eq!(resolve_rel_target(source, target), want, "{source} {target}");
+            assert_eq!(
+                resolve_rel_target(source, target),
+                want,
+                "{source} {target}"
+            );
         }
-        assert_eq!(rels_part_for("word/document.xml"), "word/_rels/document.xml.rels");
+        assert_eq!(
+            rels_part_for("word/document.xml"),
+            "word/_rels/document.xml.rels"
+        );
         assert_eq!(rels_part_for("doc.xml"), "_rels/doc.xml.rels");
     }
 
@@ -510,7 +578,10 @@ mod tests {
         let got = zip_error(&gostd::errorf!(wrap err; "x: {}", err));
         assert_eq!(got.to_string(), "package I/O failed: Invalid checksum");
         assert!(got.is(&err));
-        assert_eq!(zip_error(&gostd::errorf!("boom")).to_string(), "not a DOCX package: boom");
+        assert_eq!(
+            zip_error(&gostd::errorf!("boom")).to_string(),
+            "not a DOCX package: boom"
+        );
         assert!(no_document("a.xml").is(&err_no_document()));
     }
 }

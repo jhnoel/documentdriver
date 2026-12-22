@@ -4,21 +4,18 @@ use std::sync::LazyLock;
 /// Points is a non-negative length in twentieths of a point (twips). The
 /// wire form is points, a multiple of 0.05; it is written back as an
 /// integer when whole and as a float otherwise.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct Points(pub i64);
 
 /// SignedPoints is a paragraph indentation in twentieths of a point; the
 /// rules bound it (indentMsg). It is always written as a float.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SignedPoints(pub i64);
 
 /// Whole is a whole number a plan gives: a count, a position, a level, a
 /// start. Its size is bounded by its field's rule, and by what a JSON
 /// number holds exactly (maxWhole).
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct Whole(pub u64);
 
 /// maxWhole is the largest whole number up to which every one is exact as
@@ -77,8 +74,7 @@ impl SignedPoints {
 /// is still the paragraph's address, as read shows it; with "~N" for the
 /// Nth paragraph sharing a duplicated stored id) or an alias ("$name") an
 /// earlier operation defined.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ParagraphAddress(pub String);
 
 impl ParagraphAddress {
@@ -90,14 +86,12 @@ impl ParagraphAddress {
 
 /// InsertAnchor is where insert_paragraph inserts: a paragraph address or
 /// "table:N" (N >= 1, written back without sign or leading zeros).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertAnchor(pub String);
 
 /// ParagraphContent is paragraph.insert's html: one paragraph's inline
 /// content, or a list of them (List set).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ParagraphContent {
     #[tag(go = "Items")]
     pub items: Vec<String>,
@@ -116,13 +110,11 @@ impl ParagraphContent {
 }
 
 /// SourceHash is the plan's base: "sha256:" and 64 lowercase hex digits.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SourceHash(pub String);
 
 /// ChangeMode is how a plan's edits are recorded.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ChangeMode(pub String);
 
 /// The change modes.
@@ -131,47 +123,51 @@ pub const MODE_TRACK: &str = "track";
 pub const MODE_DIRECT: &str = "direct";
 
 /// InsertPosition is before or after an anchor.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertPosition(pub String);
 
 /// CommentStatus is a comment's open or resolved state.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentStatus(pub String);
 
 /// ChromeKind is a header or footer slot: default, first or even.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ChromeKind(pub String);
 
 /// unitEnums are the plan's unit enums by type name, each in the order the
 /// reference lists them.
-pub(crate) static UNIT_ENUMS: LazyLock<std::collections::BTreeMap<&'static str, &'static [&'static str]>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("ChangeMode", &["track", "direct"][..]),
-    ("ChromeKind", &["default", "first", "even"][..]),
-    ("CommentStatus", &["open", "resolved"][..]),
-    ("HighlightColor", &[
-    "black",
-    "blue",
-    "cyan",
-    "green",
-    "magenta",
-    "red",
-    "yellow",
-    "white",
-    "darkBlue",
-    "darkCyan",
-    "darkGreen",
-    "darkMagenta",
-    "darkRed",
-    "darkYellow",
-    "darkGray",
-    "lightGray",
-    "none",
-][..]),
-    ("InsertPosition", &["before", "after"][..]),
-]));
+pub(crate) static UNIT_ENUMS: LazyLock<
+    std::collections::BTreeMap<&'static str, &'static [&'static str]>,
+> = LazyLock::new(|| {
+    std::collections::BTreeMap::from([
+        ("ChangeMode", &["track", "direct"][..]),
+        ("ChromeKind", &["default", "first", "even"][..]),
+        ("CommentStatus", &["open", "resolved"][..]),
+        (
+            "HighlightColor",
+            &[
+                "black",
+                "blue",
+                "cyan",
+                "green",
+                "magenta",
+                "red",
+                "yellow",
+                "white",
+                "darkBlue",
+                "darkCyan",
+                "darkGreen",
+                "darkMagenta",
+                "darkRed",
+                "darkYellow",
+                "darkGray",
+                "lightGray",
+                "none",
+            ][..],
+        ),
+        ("InsertPosition", &["before", "after"][..]),
+    ])
+});
 
 /// UnitEnum returns the values of the plan's unit enum named by its
 /// type name ("ChangeMode", "HighlightColor"), or nil.
@@ -181,13 +177,11 @@ pub fn unit_enum(name: &str) -> &'static [&'static str] {
 
 /// HighlightColor is an ST_HighlightColor palette entry; none is an
 /// explicit off override.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct HighlightColor(pub String);
 
 /// TableWidth is a table or cell width: auto, points, or a percentage.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct TableWidth {
     /// auto, points or percent
     #[tag(go = "Unit")]
@@ -213,8 +207,7 @@ impl TableWidth {
 
 /// LineSpacing is a paragraph's line spacing: a multiple of single
 /// spacing, or an exact or minimum height in points.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct LineSpacing {
     /// multiple, exact or at_least
     #[tag(go = "Mode")]
@@ -228,16 +221,26 @@ pub struct LineSpacing {
 impl LineSpacing {
     /// encodeJSON returns the line spacing with its mode and value.
     pub fn encode_plan(&self) -> Encoded {
-        let val = if self.mode == "multiple" { Encoded::F64(self.multiple) } else { self.points.encode_plan() };
-        Encoded::Object(vec![("mode".to_string(), Encoded::String(self.mode.clone())), ("value".to_string(), val)])
+        let val = if self.mode == "multiple" {
+            Encoded::F64(self.multiple)
+        } else {
+            self.points.encode_plan()
+        };
+        Encoded::Object(vec![
+            ("mode".to_string(), Encoded::String(self.mode.clone())),
+            ("value".to_string(), val),
+        ])
     }
 }
 
 /// TableBorder is one border of a table or cell.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TableBorder {
-    #[tag(json = "style", enum_ = "nil,none,single,double,dotted,dashed,dotDash,dotDotDash,triple,wave,doubleWave", schema = "w:ST_Border")]
+    #[tag(
+        json = "style",
+        enum_ = "nil,none,single,double,dotted,dashed,dotDash,dotDotDash,triple,wave,doubleWave",
+        schema = "w:ST_Border"
+    )]
     pub style: String,
     #[tag(json = "color", default_ = "null")]
     pub color: Option<String>,
@@ -246,8 +249,7 @@ pub struct TableBorder {
 }
 
 /// TableBorders are the borders of a table or cell.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct TableBorders {
     #[tag(json = "top", default_ = "null")]
     pub top: Option<TableBorder>,
@@ -264,8 +266,7 @@ pub struct TableBorders {
 }
 
 /// CellPadding is the space between a cell's border and its content.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CellPadding {
     #[tag(json = "top", default_ = "null")]
     pub top: Option<Points>,
@@ -278,16 +279,25 @@ pub struct CellPadding {
 }
 
 /// TableFormat is format_table's properties.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct TableFormat {
     #[tag(json = "width", default_ = "null")]
     pub width: Option<TableWidth>,
     #[tag(json = "column_widths", default_ = "null")]
     pub column_widths: Option<Vec<Points>>,
-    #[tag(json = "layout", default_ = "null", enum_ = "autofit,fixed", schema = "w:ST_TblLayoutType")]
+    #[tag(
+        json = "layout",
+        default_ = "null",
+        enum_ = "autofit,fixed",
+        schema = "w:ST_TblLayoutType"
+    )]
     pub layout: Option<String>,
-    #[tag(json = "alignment", default_ = "null", enum_ = "left,center,right", schema = "w:ST_JcTable")]
+    #[tag(
+        json = "alignment",
+        default_ = "null",
+        enum_ = "left,center,right",
+        schema = "w:ST_JcTable"
+    )]
     pub alignment: Option<String>,
     #[tag(json = "borders", default_ = "null")]
     pub borders: Option<TableBorders>,
@@ -297,13 +307,16 @@ pub struct TableFormat {
     pub padding: Option<CellPadding>,
     #[tag(json = "style", default_ = "null")]
     pub style: Option<String>,
-    #[tag(json = "clear", default_ = "[]", enum_ = "width,column_widths,layout,alignment,borders,cell_spacing,padding,style")]
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "width,column_widths,layout,alignment,borders,cell_spacing,padding,style"
+    )]
     pub clear: Vec<String>,
 }
 
 /// CellFormat is format_cell's properties.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct CellFormat {
     #[tag(json = "width", default_ = "null")]
     pub width: Option<TableWidth>,
@@ -313,40 +326,64 @@ pub struct CellFormat {
     pub fill: Option<String>,
     #[tag(json = "padding", default_ = "null")]
     pub padding: Option<CellPadding>,
-    #[tag(json = "vertical_alignment", default_ = "null", enum_ = "top,center,bottom", schema = "w:ST_VerticalJc")]
+    #[tag(
+        json = "vertical_alignment",
+        default_ = "null",
+        enum_ = "top,center,bottom",
+        schema = "w:ST_VerticalJc"
+    )]
     pub vertical_alignment: Option<String>,
-    #[tag(json = "clear", default_ = "[]", enum_ = "width,borders,fill,padding,vertical_alignment")]
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "width,borders,fill,padding,vertical_alignment"
+    )]
     pub clear: Vec<String>,
 }
 
 /// RowFormat is format_row's properties.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RowFormat {
     #[tag(json = "height", default_ = "null")]
     pub height: Option<Points>,
-    #[tag(json = "height_rule", default_ = "null", enum_ = "auto,at_least=atLeast,exact", schema = "w:ST_HeightRule")]
+    #[tag(
+        json = "height_rule",
+        default_ = "null",
+        enum_ = "auto,at_least=atLeast,exact",
+        schema = "w:ST_HeightRule"
+    )]
     pub height_rule: Option<String>,
     #[tag(json = "repeating_header", default_ = "null")]
     pub repeating_header: Option<bool>,
     #[tag(json = "allow_split", default_ = "null")]
     pub allow_split: Option<bool>,
-    #[tag(json = "clear", default_ = "[]", enum_ = "height,height_rule,repeating_header,allow_split")]
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "height,height_rule,repeating_header,allow_split"
+    )]
     pub clear: Vec<String>,
 }
 
 /// ListLevel is one level of a new multilevel list; its array position is
 /// the level (0..8).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ListLevel {
-    #[tag(json = "format", enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman", schema = "w:ST_NumberFormat")]
+    #[tag(
+        json = "format",
+        enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman",
+        schema = "w:ST_NumberFormat"
+    )]
     pub format: String,
     #[tag(json = "label")]
     pub label: String,
     #[tag(json = "start", default_ = "null")]
     pub start: Option<Whole>,
-    #[tag(json = "restart_after", doc = "Restart after this zero-based ancestor level; omitted uses Word's default.", default_ = "null")]
+    #[tag(
+        json = "restart_after",
+        doc = "Restart after this zero-based ancestor level; omitted uses Word's default.",
+        default_ = "null"
+    )]
     pub restart_after: Option<Whole>,
     #[tag(json = "indent_left", default_ = "null")]
     pub indent_left: Option<SignedPoints>,
@@ -365,15 +402,22 @@ pub struct ListLevel {
 }
 
 /// TextEdit is one replacement inside a revise_text scope.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextEdit {
     #[tag(json = "select")]
     pub select: String,
     #[tag(json = "with")]
     pub with: String,
-    #[tag(json = "occurrence", doc = "1-based match within the scope; omit when `select` is unique there.", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        doc = "1-based match within the scope; omit when `select` is unique there.",
+        default_ = "null"
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "all,omitzero", doc = "Replace every match within the scope.", default_ = "false")]
+    #[tag(
+        json = "all,omitzero",
+        doc = "Replace every match within the scope.",
+        default_ = "false"
+    )]
     pub all: bool,
 }

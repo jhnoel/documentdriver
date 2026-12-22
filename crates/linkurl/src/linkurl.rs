@@ -18,7 +18,8 @@ pub fn schemes() -> Vec<String> {
 pub fn scheme(target: &str) -> Option<String> {
     let (s, _) = target.split_once(':')?;
     let mut c = s.chars();
-    let ok = c.next().is_some_and(ascii::is_alpha) && c.all(|c| ascii::is_alnum(c) || matches!(c, '+' | '-' | '.'));
+    let ok = c.next().is_some_and(ascii::is_alpha)
+        && c.all(|c| ascii::is_alnum(c) || matches!(c, '+' | '-' | '.'));
     ok.then(|| s.to_string())
 }
 
@@ -31,5 +32,6 @@ pub fn allowed(target: &str) -> bool {
     if target.chars().any(unicode::is_control) {
         return false;
     }
-    scheme(target.trim_matches(' ')).is_some_and(|s| SCHEMES.iter().any(|w| ascii::equal_fold(&s, w)))
+    scheme(target.trim_matches(' '))
+        .is_some_and(|s| SCHEMES.iter().any(|w| ascii::equal_fold(&s, w)))
 }

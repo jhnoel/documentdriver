@@ -23,8 +23,18 @@ use std::rc::Rc;
 
 /// solid is the solid fill of one colour.
 fn solid(kind: &str, val: &str, hex: &str) -> Fill {
-    let color = Paint { kind: kind.into(), val: val.into(), ..Default::default() };
-    Fill { kind: "solid".into(), color: Color { color, hex: hex.into() } }
+    let color = Paint {
+        kind: kind.into(),
+        val: val.into(),
+        ..Default::default()
+    };
+    Fill {
+        kind: "solid".into(),
+        color: Color {
+            color,
+            hex: hex.into(),
+        },
+    }
 }
 
 /// agent_edit changes a body the way an agent might.
@@ -43,9 +53,17 @@ pub(crate) fn agent_edit(b: &Body) -> Body {
                 q.runs[second].fmt.fill = solid("scheme", "accent3", "");
             }
             let l = &mut q.runs[last].fmt;
-            l.strike = if l.strike == "sngStrike" { "" } else { "sngStrike" }.into();
+            l.strike = if l.strike == "sngStrike" {
+                ""
+            } else {
+                "sngStrike"
+            }
+            .into();
         } else {
-            q.runs.push(Run { text: "x".into(), ..Default::default() });
+            q.runs.push(Run {
+                text: "x".into(),
+                ..Default::default()
+            });
         }
         if i == 0 {
             q.algn = "r".into();
@@ -63,9 +81,21 @@ pub(crate) fn agent_edit(b: &Body) -> Body {
             };
             out.paras.push(Para {
                 lvl: p.lvl,
-                bullet: if p.bullet == "picture" { String::new() } else { p.bullet.clone() },
-                pf: PFmt { mar_l: "18pt".into(), indent: "-9pt".into(), ..Default::default() },
-                runs: vec![Run { text: "new".into(), fmt, ..Default::default() }],
+                bullet: if p.bullet == "picture" {
+                    String::new()
+                } else {
+                    p.bullet.clone()
+                },
+                pf: PFmt {
+                    mar_l: "18pt".into(),
+                    indent: "-9pt".into(),
+                    ..Default::default()
+                },
+                runs: vec![Run {
+                    text: "new".into(),
+                    fmt,
+                    ..Default::default()
+                }],
                 ..Default::default()
             });
         }
@@ -76,9 +106,18 @@ pub(crate) fn agent_edit(b: &Body) -> Body {
 /// parsed is the body of the HTML read shows for the object at an address.
 /// Every equation placeholder in it must be under that address.
 pub(crate) fn parsed(html: &str, at: &str) -> Body {
-    let b = text::parse_at(html, at).unwrap_or_else(|e| panic!("{at}: the shown html does not parse: {e}\n{html}"));
-    let foreign = b.paras.iter().flat_map(|p| &p.runs).find(|r| !r.ref_.is_empty());
-    assert!(foreign.is_none(), "{at}: data-ref {:?} is not an equation of the object\n{html}", foreign.map(|r| &r.ref_));
+    let b = text::parse_at(html, at)
+        .unwrap_or_else(|e| panic!("{at}: the shown html does not parse: {e}\n{html}"));
+    let foreign = b
+        .paras
+        .iter()
+        .flat_map(|p| &p.runs)
+        .find(|r| !r.ref_.is_empty());
+    assert!(
+        foreign.is_none(),
+        "{at}: data-ref {:?} is not an equation of the object\n{html}",
+        foreign.map(|r| &r.ref_)
+    );
     b
 }
 
@@ -115,18 +154,28 @@ impl text::Rels for LawRels {
 /// separately.
 fn shown_bodies(s: &Slide, src: &[u8]) -> Vec<(String, String, Node)> {
     let mut by_bytes: HashMap<Vec<u8>, Vec<Node>> = HashMap::new();
-    ooxml_tree::parse(src).unwrap().root().unwrap().walk(&mut |n| {
-        if child(n, PML, "txBody").is_some() {
-            by_bytes.entry(n.bytes()).or_default().push(n);
-        }
-        true
-    });
+    ooxml_tree::parse(src)
+        .unwrap()
+        .root()
+        .unwrap()
+        .walk(&mut |n| {
+            if child(n, PML, "txBody").is_some() {
+                by_bytes.entry(n.bytes()).or_default().push(n);
+            }
+            true
+        });
     let mut out = Vec::new();
     for o in s.objects.borrow().iter() {
-        let Some(t) = o.text.borrow().clone() else { continue };
+        let Some(t) = o.text.borrow().clone() else {
+            continue;
+        };
         let at = format!("{}/{}", s.name, o.id);
-        let same = by_bytes.get_mut(&o.element_xml()).filter(|same| !same.is_empty());
-        let e = same.unwrap_or_else(|| panic!("{at}: element not found in the part")).remove(0);
+        let same = by_bytes
+            .get_mut(&o.element_xml())
+            .filter(|same| !same.is_empty());
+        let e = same
+            .unwrap_or_else(|| panic!("{at}: element not found in the part"))
+            .remove(0);
         out.push((at, t.html.clone(), child(e, PML, "txBody").unwrap()));
     }
     out
@@ -135,7 +184,12 @@ fn shown_bodies(s: &Slide, src: &[u8]) -> Vec<(String, String, Node)> {
 /// paragraph_span is the byte range of a body that writing its paragraphs
 /// replaces: from the first to the last, or the place where they go.
 fn paragraph_span(body: Node) -> (usize, usize) {
-    let spans: Vec<_> = body.elements().into_iter().filter(|&c| is(c, DML, "p")).map(|p| p.span().unwrap()).collect();
+    let spans: Vec<_> = body
+        .elements()
+        .into_iter()
+        .filter(|&c| is(c, DML, "p"))
+        .map(|p| p.span().unwrap())
+        .collect();
     let (start, end) = match (spans.first(), spans.last()) {
         (Some(first), Some(last)) => (first.0, last.1),
         _ => {
@@ -150,14 +204,27 @@ fn paragraph_span(body: Node) -> (usize, usize) {
 /// edit_slide checks the agreement law on every text body of a slide whose
 /// part is src, and returns the part with every body edited, with the HTML
 /// each object must then show, by address.
-fn edit_slide(s: &Slide, src: &[u8], rels: Rc<opc::Rels>, c: &mut Counts) -> (Vec<u8>, BTreeMap<String, String>) {
+fn edit_slide(
+    s: &Slide,
+    src: &[u8],
+    rels: Rc<opc::Rels>,
+    c: &mut Counts,
+) -> (Vec<u8>, BTreeMap<String, String>) {
     let rels = Rc::new(LawRels(rels));
     let (mut spans, mut want) = (Vec::new(), BTreeMap::new());
     for (at, html, body) in shown_bodies(s, src) {
         let b = parsed(&html, &at);
-        assert_eq!(text::render_at(&b, &at), html, "{at}: the model's html is not a fixed point");
+        assert_eq!(
+            text::render_at(&b, &at),
+            html,
+            "{at}: the model's html is not a fixed point"
+        );
         let read = text::read_body_with(body, Some(&*rels));
-        assert!(text::equal(&b, &read), "{at}: the model shows {html}, the text reader {}", text::render(&read));
+        assert!(
+            text::equal(&b, &read),
+            "{at}: the model shows {html}, the text reader {}",
+            text::render(&read)
+        );
         c.add("text agree", 1);
         let edited = agent_edit(&b);
         match text::build_with(body, &edited, Some(rels.clone())) {
@@ -210,14 +277,24 @@ pub(crate) fn deck(path: &str, _: usize) -> Counts {
     }
     let dir = laws::TempDir::new();
     let dst = dir.file("edited.pptx");
-    edited.iter().for_each(|(slide, out, _, _)| slide.set_bytes(out));
+    edited
+        .iter()
+        .for_each(|(slide, out, _, _)| slide.set_bytes(out));
     p.0.save_as(&dst).unwrap();
-    let (q, d) = pptx_model::open(&dst).unwrap_or_else(|e| panic!("{path}: edited deck unreadable: {e}"));
+    let (q, d) =
+        pptx_model::open(&dst).unwrap_or_else(|e| panic!("{path}: edited deck unreadable: {e}"));
     let _q = Opened(q);
     for (_, _, part, want) in &edited {
-        let s = d.read_slide(part).unwrap_or_else(|e| panic!("{path} {part}: edited slide unreadable: {e}"));
+        let s = d
+            .read_slide(part)
+            .unwrap_or_else(|e| panic!("{path} {part}: edited slide unreadable: {e}"));
         let objects = s.objects.borrow();
-        let shown = objects.iter().filter_map(|o| Some((format!("{}/{}", s.name, o.id), o.text.borrow().as_ref()?.html.clone())));
+        let shown = objects.iter().filter_map(|o| {
+            Some((
+                format!("{}/{}", s.name, o.id),
+                o.text.borrow().as_ref()?.html.clone(),
+            ))
+        });
         let shown: BTreeMap<_, _> = shown.collect();
         for (at, html) in want {
             assert_eq!(shown.get(at), Some(html), "{path} {at}: read back");

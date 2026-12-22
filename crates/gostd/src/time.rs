@@ -89,7 +89,11 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
     let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     let mp = (5 * doy + 2) / 153;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
-    (yoe + era * 400 + (m <= 2) as i64, m, doy - (153 * mp + 2) / 5 + 1)
+    (
+        yoe + era * 400 + (m <= 2) as i64,
+        m,
+        doy - (153 * mp + 2) / 5 + 1,
+    )
 }
 
 fn is_leap(y: i64) -> bool {
@@ -115,21 +119,30 @@ pub fn date(year: i64, month: i64, day: i64, hour: i64, min: i64, sec: i64, nsec
         + min as i128 * 60
         + sec as i128
         + nsec.div_euclid(SECOND) as i128;
-    Time { sec: secs as i64, nsec: nsec.rem_euclid(SECOND) as u32, offset: 0 }
+    Time {
+        sec: secs as i64,
+        nsec: nsec.rem_euclid(SECOND) as u32,
+        offset: 0,
+    }
 }
 
 /// `time.Now().UTC()`.
 pub fn now() -> Time {
     match std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) {
         Ok(d) => unix(d.as_secs() as i64, d.subsec_nanos() as i64),
-        Err(e) => unix(-(e.duration().as_secs() as i64), -(e.duration().subsec_nanos() as i64)),
+        Err(e) => unix(
+            -(e.duration().as_secs() as i64),
+            -(e.duration().subsec_nanos() as i64),
+        ),
     }
 }
 
 /// `time.Unix(sec, nsec).UTC()`.
 pub fn unix(sec: i64, nsec: i64) -> Time {
     Time {
-        sec: sec.wrapping_add(UNIX_EPOCH).wrapping_add(nsec.div_euclid(SECOND)),
+        sec: sec
+            .wrapping_add(UNIX_EPOCH)
+            .wrapping_add(nsec.div_euclid(SECOND)),
         nsec: nsec.rem_euclid(SECOND) as u32,
         offset: 0,
     }
@@ -192,7 +205,9 @@ impl Time {
     }
     /// `Time.UnixNano`.
     pub fn unix_nano(&self) -> i64 {
-        self.unix().wrapping_mul(SECOND).wrapping_add(self.nsec as i64)
+        self.unix()
+            .wrapping_mul(SECOND)
+            .wrapping_add(self.nsec as i64)
     }
     /// `Time.UTC`: the same instant with offset 0.
     pub fn utc(self) -> Time {
@@ -219,7 +234,10 @@ impl Time {
     pub fn add(self, d: Duration) -> Time {
         let n = self.nsec as i64 + d.rem_euclid(SECOND);
         Time {
-            sec: self.sec.wrapping_add(d.div_euclid(SECOND)).wrapping_add(n / SECOND),
+            sec: self
+                .sec
+                .wrapping_add(d.div_euclid(SECOND))
+                .wrapping_add(n / SECOND),
             nsec: (n % SECOND) as u32,
             offset: self.offset,
         }
@@ -227,15 +245,28 @@ impl Time {
     /// `Time.Sub`, held within the limits of a duration.
     #[allow(clippy::should_implement_trait)]
     pub fn sub(self, u: Time) -> Duration {
-        let d = (self.sec as i128 - u.sec as i128) * SECOND as i128 + self.nsec as i128 - u.nsec as i128;
+        let d = (self.sec as i128 - u.sec as i128) * SECOND as i128 + self.nsec as i128
+            - u.nsec as i128;
         d.clamp(i64::MIN as i128, i64::MAX as i128) as i64
     }
     /// `Time.AddDate`; days out of range carry over.
     pub fn add_date(self, years: i64, months: i64, days: i64) -> Time {
         let (y, m, d) = self.date();
         let (hh, mm, ss) = self.clock();
-        let t = date(y.wrapping_add(years), m.wrapping_add(months), d.wrapping_add(days), hh, mm, ss, self.nsec as i64);
-        Time { sec: t.sec.wrapping_sub(self.offset as i64), nsec: t.nsec, offset: self.offset }
+        let t = date(
+            y.wrapping_add(years),
+            m.wrapping_add(months),
+            d.wrapping_add(days),
+            hh,
+            mm,
+            ss,
+            self.nsec as i64,
+        );
+        Time {
+            sec: t.sec.wrapping_sub(self.offset as i64),
+            nsec: t.nsec,
+            offset: self.offset,
+        }
     }
     /// The time since the last multiple of `d` since the zero time.
     fn past(&self, d: Duration) -> Duration {
@@ -243,7 +274,11 @@ impl Time {
     }
     /// `Time.Truncate`: down to a multiple of `d` since the zero time.
     pub fn truncate(self, d: Duration) -> Time {
-        if d <= 0 { self } else { self.add(-self.past(d)) }
+        if d <= 0 {
+            self
+        } else {
+            self.add(-self.past(d))
+        }
     }
     /// `Time.Round`: to the nearest multiple of `d`, halfway values up.
     pub fn round(self, d: Duration) -> Time {
@@ -251,7 +286,11 @@ impl Time {
             return self;
         }
         let r = self.past(d);
-        self.add(if (r as i128) * 2 < d as i128 { -r } else { d - r })
+        self.add(if (r as i128) * 2 < d as i128 {
+            -r
+        } else {
+            d - r
+        })
     }
 
     /// `Time.Format`.
@@ -289,7 +328,12 @@ impl Time {
                 Std::LowerPm => if hour >= 12 { "pm" } else { "am" }.to_string(),
                 Std::Zone(z) => self.zone_text(z),
                 Std::ZoneName if self.offset == 0 => "UTC".to_string(),
-                Std::ZoneName => self.zone_text(Zone { iso: false, colon: false, minutes: true, seconds: false }),
+                Std::ZoneName => self.zone_text(Zone {
+                    iso: false,
+                    colon: false,
+                    minutes: true,
+                    seconds: false,
+                }),
                 Std::Frac { digits, trim, sep } => self.fraction(digits, trim, sep),
             };
         }
@@ -302,7 +346,11 @@ impl Time {
             return "Z".to_string();
         }
         let zone = self.offset as i64 / 60;
-        let abs = if zone < 0 { -(self.offset as i64) } else { self.offset as i64 };
+        let abs = if zone < 0 {
+            -(self.offset as i64)
+        } else {
+            self.offset as i64
+        };
         let colon = if z.colon { ":" } else { "" };
         let mut s = format!("{}{:02}", if zone < 0 { '-' } else { '+' }, zone.abs() / 60);
         if z.minutes {
@@ -365,13 +413,36 @@ impl fmt::Debug for Time {
 
 /// `n` with zeros up to `width` digits, the sign not counted.
 fn pad(n: i64, width: usize) -> String {
-    format!("{}{:0width$}", if n < 0 { "-" } else { "" }, n.unsigned_abs())
+    format!(
+        "{}{:0width$}",
+        if n < 0 { "-" } else { "" },
+        n.unsigned_abs()
+    )
 }
 
 const MONTHS: [&str; 12] = [
-    "January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December",
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
 ];
-const DAYS: [&str; 7] = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const DAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
 
 /// The form of a numeric zone.
 #[derive(Clone, Copy, PartialEq)]
@@ -410,7 +481,11 @@ enum Std {
     LowerPm,
     Zone(Zone),
     ZoneName,
-    Frac { digits: usize, trim: bool, sep: char },
+    Frac {
+        digits: usize,
+        trim: bool,
+        sep: char,
+    },
 }
 
 /// The zone forms after their sign or Z, longest match first.
@@ -429,7 +504,8 @@ const ZONES: [(&[u8], bool, bool, bool); 5] = [
 fn next_chunk(layout: &[u8]) -> (&[u8], Option<(Std, &[u8], &[u8])>) {
     for i in 0..layout.len() {
         let s = &layout[i..];
-        let word = |w: &[u8]| s.starts_with(w) && !s.get(w.len()).is_some_and(u8::is_ascii_lowercase);
+        let word =
+            |w: &[u8]| s.starts_with(w) && !s.get(w.len()).is_some_and(u8::is_ascii_lowercase);
         let (std, n) = match s[0] {
             b'J' if s.starts_with(b"January") => (Std::LongMonth, 7),
             b'J' if word(b"Jan") => (Std::Month, 3),
@@ -437,7 +513,14 @@ fn next_chunk(layout: &[u8]) -> (&[u8], Option<(Std, &[u8], &[u8])>) {
             b'M' if word(b"Mon") => (Std::WeekDay, 3),
             b'M' if s.starts_with(b"MST") => (Std::ZoneName, 3),
             b'0' if matches!(s.get(1), Some(b'1'..=b'6')) => {
-                let all = [Std::ZeroMonth, Std::ZeroDay, Std::ZeroHour12, Std::ZeroMinute, Std::ZeroSecond, Std::Year];
+                let all = [
+                    Std::ZeroMonth,
+                    Std::ZeroDay,
+                    Std::ZeroHour12,
+                    Std::ZeroMinute,
+                    Std::ZeroSecond,
+                    Std::Year,
+                ];
                 (all[(s[1] - b'1') as usize], 2)
             }
             b'0' if s.starts_with(b"002") => (Std::ZeroYearDay, 3),
@@ -456,9 +539,15 @@ fn next_chunk(layout: &[u8]) -> (&[u8], Option<(Std, &[u8], &[u8])>) {
             b'P' if s.starts_with(b"PM") => (Std::Pm, 2),
             b'p' if s.starts_with(b"pm") => (Std::LowerPm, 2),
             b'-' | b'Z' => match ZONES.iter().find(|z| s[1..].starts_with(z.0)) {
-                Some(&(t, colon, minutes, seconds)) => {
-                    (Std::Zone(Zone { iso: s[0] == b'Z', colon, minutes, seconds }), 1 + t.len())
-                }
+                Some(&(t, colon, minutes, seconds)) => (
+                    Std::Zone(Zone {
+                        iso: s[0] == b'Z',
+                        colon,
+                        minutes,
+                        seconds,
+                    }),
+                    1 + t.len(),
+                ),
                 None => continue,
             },
             b'.' | b',' if matches!(s.get(1), Some(b'0' | b'9')) => {
@@ -466,7 +555,14 @@ fn next_chunk(layout: &[u8]) -> (&[u8], Option<(Std, &[u8], &[u8])>) {
                 if s.get(1 + digits).is_some_and(u8::is_ascii_digit) {
                     continue;
                 }
-                (Std::Frac { digits, trim: s[1] == b'9', sep: s[0] as char }, 1 + digits)
+                (
+                    Std::Frac {
+                        digits,
+                        trim: s[1] == b'9',
+                        sep: s[0] as char,
+                    },
+                    1 + digits,
+                )
             }
             _ => continue,
         };
@@ -546,7 +642,11 @@ fn number(s: &[u8], fixed: bool) -> Part<'_, i64> {
 /// A number up to `max`, else the range error `name`.
 fn within<'a>(s: &'a [u8], fixed: bool, max: i64, name: &'static str) -> Part<'a, i64> {
     let (n, rest) = number(s, fixed)?;
-    if n > max { Err(Bad::Range(name)) } else { Ok((n, rest)) }
+    if n > max {
+        Err(Bad::Range(name))
+    } else {
+        Ok((n, rest))
+    }
 }
 
 /// The index of the name `s` starts with, in any case.
@@ -614,10 +714,19 @@ fn zone_offset(z: Zone, s: &[u8]) -> Part<'_, i64> {
     if s.len() < len || z.colon && (s[3] != b':' || z.seconds && s[6] != b':') {
         return Err(Bad::Form);
     }
-    let field = |on: bool, at: usize| if on { number(&s[at..at + 2], true).map(|n| n.0) } else { Ok(0) };
+    let field = |on: bool, at: usize| {
+        if on {
+            number(&s[at..at + 2], true).map(|n| n.0)
+        } else {
+            Ok(0)
+        }
+    };
     // Go checks the ranges of the fields read before one that is malformed.
     let (mut n, mut bad) = ([0; 3], false);
-    for (i, (on, at)) in [(true, 1), (z.minutes, 3 + sep), (z.seconds, 5 + 2 * sep)].into_iter().enumerate() {
+    for (i, (on, at)) in [(true, 1), (z.minutes, 3 + sep), (z.seconds, 5 + 2 * sep)]
+        .into_iter()
+        .enumerate()
+    {
         match field(on, at) {
             Ok(v) => n[i] = v,
             Err(_) => {
@@ -694,7 +803,10 @@ pub fn parse(layout: &str, value: &str) -> Result<Time> {
                     &v[2..]
                 }
                 Std::LongYear => {
-                    let y = v.get(..4).filter(|y| y.iter().all(u8::is_ascii_digit)).ok_or(Bad::Form)?;
+                    let y = v
+                        .get(..4)
+                        .filter(|y| y.iter().all(u8::is_ascii_digit))
+                        .ok_or(Bad::Form)?;
                     year = y.iter().fold(0, |n, &c| n * 10 + (c - b'0') as i64);
                     &v[4..]
                 }
@@ -714,7 +826,11 @@ pub fn parse(layout: &str, value: &str) -> Result<Time> {
                 Std::WeekDay => lookup(&DAYS, Some(3), v)?.1,
                 Std::LongWeekDay => lookup(&DAYS, None, v)?.1,
                 Std::Day | Std::UnderDay | Std::ZeroDay => {
-                    let s = if std == Std::UnderDay { v.strip_prefix(b" ").unwrap_or(v) } else { v };
+                    let s = if std == Std::UnderDay {
+                        v.strip_prefix(b" ").unwrap_or(v)
+                    } else {
+                        v
+                    };
                     let (n, after) = number(s, std == Std::ZeroDay)?;
                     day = Some(n);
                     after
@@ -734,8 +850,12 @@ pub fn parse(layout: &str, value: &str) -> Result<Time> {
                     &s[n..]
                 }
                 Std::Hour => set!(hour, within(v, false, 23, "hour")),
-                Std::Hour12 | Std::ZeroHour12 => set!(hour, within(v, std == Std::ZeroHour12, 12, "hour")),
-                Std::Minute | Std::ZeroMinute => set!(min, within(v, std == Std::ZeroMinute, 59, "minute")),
+                Std::Hour12 | Std::ZeroHour12 => {
+                    set!(hour, within(v, std == Std::ZeroHour12, 12, "hour"))
+                }
+                Std::Minute | Std::ZeroMinute => {
+                    set!(min, within(v, std == Std::ZeroMinute, 59, "minute"))
+                }
                 Std::Second | Std::ZeroSecond => {
                     let s = set!(sec, within(v, std == Std::ZeroSecond, 59, "second"));
                     let fraction = matches!(s.first(), Some(b'.' | b',')) && digit(s, 1);
@@ -749,7 +869,11 @@ pub fn parse(layout: &str, value: &str) -> Result<Time> {
                     }
                 }
                 Std::Pm | Std::LowerPm => {
-                    let names: [&[u8]; 2] = if std == Std::Pm { [b"PM", b"AM"] } else { [b"pm", b"am"] };
+                    let names: [&[u8]; 2] = if std == Std::Pm {
+                        [b"PM", b"AM"]
+                    } else {
+                        [b"pm", b"am"]
+                    };
                     match v.get(..2) {
                         Some(t) if t == names[0] => pm = true,
                         Some(t) if t == names[1] => am = true,
@@ -770,7 +894,11 @@ pub fn parse(layout: &str, value: &str) -> Result<Time> {
                     offset = Some(0);
                     v.strip_prefix(b"UTC").ok_or(Bad::Form)?
                 }
-                Std::Frac { digits, trim: false, .. } => {
+                Std::Frac {
+                    digits,
+                    trim: false,
+                    ..
+                } => {
                     nsec = nanoseconds(v.get(..1 + digits).ok_or(Bad::Form)?)?;
                     &v[1 + digits..]
                 }
@@ -831,28 +959,76 @@ mod tests {
     #[test]
     fn calendar() {
         let epoch = date(1899, 12, 30, 0, 0, 0, 0);
-        assert_eq!(epoch.add_date(0, 0, 45_000).format("2006-01-02"), "2023-03-15");
-        assert_eq!((epoch.unix(), date(1970, 1, 1, 0, 0, 0, 0).unix()), (-2_209_161_600, 0));
-        assert_eq!(date(2024, 14, 31, 25, -1, 0, -1).format(RFC3339_NANO), "2025-03-04T00:58:59.999999999Z");
+        assert_eq!(
+            epoch.add_date(0, 0, 45_000).format("2006-01-02"),
+            "2023-03-15"
+        );
+        assert_eq!(
+            (epoch.unix(), date(1970, 1, 1, 0, 0, 0, 0).unix()),
+            (-2_209_161_600, 0)
+        );
+        assert_eq!(
+            date(2024, 14, 31, 25, -1, 0, -1).format(RFC3339_NANO),
+            "2025-03-04T00:58:59.999999999Z"
+        );
         assert!(Time::default().is_zero() && Time::default().format("2006-01-02") == "0001-01-01");
-        assert_eq!((date(2024, 12, 31, 0, 0, 0, 0).year_day(), date(2026, 12, 22, 0, 0, 0, 0).weekday()), (366, 2));
+        assert_eq!(
+            (
+                date(2024, 12, 31, 0, 0, 0, 0).year_day(),
+                date(2026, 12, 22, 0, 0, 0, 0).weekday()
+            ),
+            (366, 2)
+        );
         let t = date(2000, 1, 1, 0, 0, 0, 1_500_000_000);
-        assert_eq!((t.truncate(SECOND).second(), t.round(SECOND).second()), (1, 2));
-        assert_eq!((t.sub(date(2000, 1, 1, 0, 0, 0, 0)), t.after(epoch)), (1_500_000_000, true));
+        assert_eq!(
+            (t.truncate(SECOND).second(), t.round(SECOND).second()),
+            (1, 2)
+        );
+        assert_eq!(
+            (t.sub(date(2000, 1, 1, 0, 0, 0, 0)), t.after(epoch)),
+            (1_500_000_000, true)
+        );
     }
 
     #[test]
     fn parsing() {
         let t = parse(RFC3339, "2024-02-29T23:30:00.25-07:00").unwrap();
-        assert_eq!((t.hour(), t.utc().format(RFC3339)), (23, "2024-03-01T06:30:00Z".into()));
+        assert_eq!(
+            (t.hour(), t.utc().format(RFC3339)),
+            (23, "2024-03-01T06:30:00Z".into())
+        );
         assert_eq!(t.format(RFC3339_NANO), "2024-02-29T23:30:00.25-07:00");
         for (layout, value, want) in [
-            ("2006-01-02", "2023-02-29", "parsing time \"2023-02-29\": day out of range"),
-            ("2006-01-02", "2023-13-01", "parsing time \"2023-13-01\": month out of range"),
-            ("2006-01-02", "2023-1-01", "parsing time \"2023-1-01\" as \"2006-01-02\": cannot parse \"1-01\" as \"01\""),
-            ("2006-01-02", "2023-01-01x", "parsing time \"2023-01-01x\": extra text: \"x\""),
-            ("15:04:05", "24:00:00", "parsing time \"24:00:00\": hour out of range"),
-            ("2006-01-02T15:04:05Z", "2023-01-01T00:00:00é", "parsing time \"2023-01-01T00:00:00\\xc3\\xa9\" as \"2006-01-02T15:04:05Z\": cannot parse \"\\xc3\\xa9\" as \"Z\""),
+            (
+                "2006-01-02",
+                "2023-02-29",
+                "parsing time \"2023-02-29\": day out of range",
+            ),
+            (
+                "2006-01-02",
+                "2023-13-01",
+                "parsing time \"2023-13-01\": month out of range",
+            ),
+            (
+                "2006-01-02",
+                "2023-1-01",
+                "parsing time \"2023-1-01\" as \"2006-01-02\": cannot parse \"1-01\" as \"01\"",
+            ),
+            (
+                "2006-01-02",
+                "2023-01-01x",
+                "parsing time \"2023-01-01x\": extra text: \"x\"",
+            ),
+            (
+                "15:04:05",
+                "24:00:00",
+                "parsing time \"24:00:00\": hour out of range",
+            ),
+            (
+                "2006-01-02T15:04:05Z",
+                "2023-01-01T00:00:00é",
+                "parsing time \"2023-01-01T00:00:00\\xc3\\xa9\" as \"2006-01-02T15:04:05Z\": cannot parse \"\\xc3\\xa9\" as \"Z\"",
+            ),
         ] {
             assert_eq!(parse(layout, value).unwrap_err().to_string(), want);
         }

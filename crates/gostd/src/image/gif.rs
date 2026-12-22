@@ -63,7 +63,9 @@ impl<'a> Decoder<'a> {
     }
 
     fn read_header_and_screen_descriptor(&mut self) -> Result<()> {
-        let b = self.read_full(13).map_err(|e| errorf!("gif: reading header: {e}"))?;
+        let b = self
+            .read_full(13)
+            .map_err(|e| errorf!("gif: reading header: {e}"))?;
         if &b[..6] != b"GIF87a" && &b[..6] != b"GIF89a" {
             bail!("gif: can't recognize format {}", quote_bytes(&b[..6]));
         }
@@ -77,8 +79,19 @@ impl<'a> Decoder<'a> {
 
     fn read_color_table(&mut self, fields: u8) -> Result<Vec<Color>> {
         let n = 1usize << (1 + (fields & 7));
-        let b = self.read_full(3 * n).map_err(|e| errorf!("gif: reading color table: {e}"))?;
-        Ok(b.chunks_exact(3).map(|c| Color::RGBA(RGBA { r: c[0], g: c[1], b: c[2], a: 0xff })).collect())
+        let b = self
+            .read_full(3 * n)
+            .map_err(|e| errorf!("gif: reading color table: {e}"))?;
+        Ok(b.chunks_exact(3)
+            .map(|c| {
+                Color::RGBA(RGBA {
+                    r: c[0],
+                    g: c[1],
+                    b: c[2],
+                    a: 0xff,
+                })
+            })
+            .collect())
     }
 
     fn read_extension(&mut self) -> Result<()> {
@@ -102,21 +115,31 @@ impl<'a> Decoder<'a> {
     }
 
     fn read_graphic_control(&mut self) -> Result<()> {
-        let b = self.read_full(6).map_err(|e| errorf!("gif: can't read graphic control: {e}"))?;
+        let b = self
+            .read_full(6)
+            .map_err(|e| errorf!("gif: can't read graphic control: {e}"))?;
         if b[0] != 4 {
-            bail!("gif: invalid graphic control extension block size: {}", b[0]);
+            bail!(
+                "gif: invalid graphic control extension block size: {}",
+                b[0]
+            );
         }
         if b[1] & 1 != 0 {
             self.transparent = Some(b[4]);
         }
         if b[5] != 0 {
-            bail!("gif: invalid graphic control extension block terminator: {}", b[5]);
+            bail!(
+                "gif: invalid graphic control extension block terminator: {}",
+                b[5]
+            );
         }
         Ok(())
     }
 
     fn read_image(&mut self) -> Result<Image> {
-        let b = self.read_full(9).map_err(|e| errorf!("gif: can't read image descriptor: {e}"))?;
+        let b = self
+            .read_full(9)
+            .map_err(|e| errorf!("gif: can't read image descriptor: {e}"))?;
         let word = |i: usize| b[i] as i64 | (b[i + 1] as i64) << 8;
         let (left, top, width, height, fields) = (word(0), word(2), word(4), word(6), b[8]);
         if left + width > self.width || top + height > self.height {
@@ -125,7 +148,9 @@ impl<'a> Decoder<'a> {
         let mut palette = if fields & 0x80 != 0 {
             self.read_color_table(fields)?
         } else {
-            self.global_color_table.clone().ok_or_else(|| errors::new("gif: no color table"))?
+            self.global_color_table
+                .clone()
+                .ok_or_else(|| errors::new("gif: no color table"))?
         };
         if let Some(ti) = self.transparent {
             // An index past the palette enlarges it with transparent colours.
@@ -142,7 +167,15 @@ impl<'a> Decoder<'a> {
         }
         let (dx, dy) = (width as usize, height as usize);
         let n = dx * dy;
-        let mut lzw = Lzw::new(BlockReader { d: self, i: 0, block: &[], err: None }, lit_width as u32);
+        let mut lzw = Lzw::new(
+            BlockReader {
+                d: self,
+                i: 0,
+                block: &[],
+                err: None,
+            },
+            lit_width as u32,
+        );
         // The pixels grow with the data, never ahead of it.
         let mut pix = Vec::new();
         while pix.len() < n {
@@ -172,7 +205,10 @@ impl<'a> Decoder<'a> {
             format: Format::Paletted,
             pix,
             stride: dx,
-            rect: Rectangle { min: pt(left, top), max: pt(left + width, top + height) },
+            rect: Rectangle {
+                min: pt(left, top),
+                max: pt(left + width, top + height),
+            },
             palette,
         })
     }
@@ -405,7 +441,13 @@ impl<'d, 'a> Lzw<'d, 'a> {
 }
 
 fn start(data: &[u8]) -> Result<Decoder<'_>> {
-    let mut d = Decoder { r: data, width: 0, height: 0, transparent: None, global_color_table: None };
+    let mut d = Decoder {
+        r: data,
+        width: 0,
+        height: 0,
+        transparent: None,
+        global_color_table: None,
+    };
     d.read_header_and_screen_descriptor()?;
     Ok(d)
 }
@@ -414,7 +456,10 @@ fn start(data: &[u8]) -> Result<Decoder<'_>> {
 pub fn decode(data: &[u8]) -> Result<Image> {
     let mut d = start(data)?;
     loop {
-        match d.read_byte().map_err(|e| errorf!("gif: reading frames: {e}"))? {
+        match d
+            .read_byte()
+            .map_err(|e| errorf!("gif: reading frames: {e}"))?
+        {
             0x21 => d.read_extension()?,
             0x2c => return d.read_image(),
             0x3b => bail!("gif: missing image data"),
@@ -426,5 +471,8 @@ pub fn decode(data: &[u8]) -> Result<Image> {
 /// Go's `gif.DecodeConfig`.
 pub fn decode_config(data: &[u8]) -> Result<Config> {
     let d = start(data)?;
-    Ok(Config { width: d.width, height: d.height })
+    Ok(Config {
+        width: d.width,
+        height: d.height,
+    })
 }

@@ -3,7 +3,12 @@ use super::*;
 
 /// Asserts that `got` has the bits `want`.
 fn same(name: &str, x: u64, got: f64, want: u64) {
-    assert_eq!(got.to_bits(), want, "{name} of {:e}: {got:e}", f64::from_bits(x));
+    assert_eq!(
+        got.to_bits(),
+        want,
+        "{name} of {:e}: {got:e}",
+        f64::from_bits(x)
+    );
 }
 
 #[test]
@@ -38,7 +43,12 @@ fn pairs() {
 #[test]
 fn powers() {
     for v in POWERS {
-        same("pow", v[0], pow(f64::from_bits(v[0]), f64::from_bits(v[1])), v[2]);
+        same(
+            "pow",
+            v[0],
+            pow(f64::from_bits(v[0]), f64::from_bits(v[1])),
+            v[2],
+        );
     }
     assert!(pow(-8.0, 0.3).is_nan() && pow(f64::NAN, 2.0).is_nan());
     assert_eq!(pow(f64::NAN, 0.0), 1.0);
@@ -73,18 +83,84 @@ fn int_conversion() {
 
 /// x, Sin(x), Cos(x), Tan(x), Atan(x).
 const TRIG: &[[u64; 5]] = &[
-    [0x3fd3333333333333, 0x3fd2e9cd95baba33, 0x3fee921dd42f09ba, 0x3fd3cc2a44e29998, 0x3fd2a73a661eaf06],
-    [0xbff0000000000000, 0xbfeaed548f090cee, 0x3fe14a280fb5068c, 0xbff8eb245cbee3a5, 0xbfe921fb54442d18],
-    [0x3ff921fb54442d18, 0x3ff0000000000000, 0x3c91a62633145c00, 0x434d02967c31cdc0, 0x3ff00fe987ed02ff],
-    [0x400921fb54442d18, 0x3ca1a62633145c00, 0xbff0000000000000, 0xbca1a62633145c00, 0x3ff433b8a322ddd2],
-    [0x4004000000000000, 0x3fe326af0dcfcab0, 0xbfe9a2f7ef858b7d, 0xbfe7e79b4e00bb15, 0x3ff30b6d796a4da8],
-    [0xc01d000000000000, 0xbfea56adb62a27b8, 0x3fe22c6f50dc3fbf, 0xbff7303fbb8a82ea, 0xbff6f08f07435fec],
-    [0x3e112e0be826d695, 0x3e112e0be826d695, 0x3ff0000000000000, 0x3e112e0be826d695, 0x3e112e0be826d695],
+    [
+        0x3fd3333333333333,
+        0x3fd2e9cd95baba33,
+        0x3fee921dd42f09ba,
+        0x3fd3cc2a44e29998,
+        0x3fd2a73a661eaf06,
+    ],
+    [
+        0xbff0000000000000,
+        0xbfeaed548f090cee,
+        0x3fe14a280fb5068c,
+        0xbff8eb245cbee3a5,
+        0xbfe921fb54442d18,
+    ],
+    [
+        0x3ff921fb54442d18,
+        0x3ff0000000000000,
+        0x3c91a62633145c00,
+        0x434d02967c31cdc0,
+        0x3ff00fe987ed02ff,
+    ],
+    [
+        0x400921fb54442d18,
+        0x3ca1a62633145c00,
+        0xbff0000000000000,
+        0xbca1a62633145c00,
+        0x3ff433b8a322ddd2,
+    ],
+    [
+        0x4004000000000000,
+        0x3fe326af0dcfcab0,
+        0xbfe9a2f7ef858b7d,
+        0xbfe7e79b4e00bb15,
+        0x3ff30b6d796a4da8,
+    ],
+    [
+        0xc01d000000000000,
+        0xbfea56adb62a27b8,
+        0x3fe22c6f50dc3fbf,
+        0xbff7303fbb8a82ea,
+        0xbff6f08f07435fec,
+    ],
+    [
+        0x3e112e0be826d695,
+        0x3e112e0be826d695,
+        0x3ff0000000000000,
+        0x3e112e0be826d695,
+        0x3e112e0be826d695,
+    ],
     [0x1, 0x1, 0x3ff0000000000000, 0x1, 0x1],
-    [0x41c0000000000000, 0x3fd4e67c0e2622df, 0xbfee3edd2dfeef90, 0xbfd61cd8e0ffa035, 0x3ff921fb53c42d18],
-    [0x41e65a0bc0000000, 0x3fef958b458cc91a, 0xbfc4917f746fa4f0, 0xc01891b289d24f04, 0x3ff921fb542d4508],
-    [0x4480f0cf064dd592, 0xbfeb453ab76bf398, 0x3fe0be2cef01c8f3, 0xbffa0f79c1b6b259, 0x3ff921fb54442d18],
-    [0xfe37e43c8800759c, 0x3fea2c16b010e386, 0xbfe2699022adc4c1, 0xbff6be411f37ac76, 0xbff921fb54442d18],
+    [
+        0x41c0000000000000,
+        0x3fd4e67c0e2622df,
+        0xbfee3edd2dfeef90,
+        0xbfd61cd8e0ffa035,
+        0x3ff921fb53c42d18,
+    ],
+    [
+        0x41e65a0bc0000000,
+        0x3fef958b458cc91a,
+        0xbfc4917f746fa4f0,
+        0xc01891b289d24f04,
+        0x3ff921fb542d4508,
+    ],
+    [
+        0x4480f0cf064dd592,
+        0xbfeb453ab76bf398,
+        0x3fe0be2cef01c8f3,
+        0xbffa0f79c1b6b259,
+        0x3ff921fb54442d18,
+    ],
+    [
+        0xfe37e43c8800759c,
+        0x3fea2c16b010e386,
+        0xbfe2699022adc4c1,
+        0xbff6be411f37ac76,
+        0xbff921fb54442d18,
+    ],
 ];
 
 /// x, Asin(x), Acos(x).
@@ -102,19 +178,74 @@ const ARC: &[[u64; 3]] = &[
 
 /// x, y, Atan2(x, y), Hypot(x, y).
 const PAIRS: &[[u64; 4]] = &[
-    [0x3ff0000000000000, 0xc008000000000000, 0x40068f095fdf593c, 0x40094c583ada5b53],
-    [0xc000000000000000, 0x3fe6666666666666, 0xbff3bef63199bba2, 0x4000f3a25ab4c3b7],
-    [0x3fb999999999999a, 0x3f50624dd2f1a9fc, 0x3ff8f905eb2def21, 0x3fb999ed7be64e8a],
-    [0x0, 0xbff0000000000000, 0x400921fb54442d18, 0x3ff0000000000000],
-    [0x8000000000000000, 0x4000000000000000, 0x8000000000000000, 0x4000000000000000],
+    [
+        0x3ff0000000000000,
+        0xc008000000000000,
+        0x40068f095fdf593c,
+        0x40094c583ada5b53,
+    ],
+    [
+        0xc000000000000000,
+        0x3fe6666666666666,
+        0xbff3bef63199bba2,
+        0x4000f3a25ab4c3b7,
+    ],
+    [
+        0x3fb999999999999a,
+        0x3f50624dd2f1a9fc,
+        0x3ff8f905eb2def21,
+        0x3fb999ed7be64e8a,
+    ],
+    [
+        0x0,
+        0xbff0000000000000,
+        0x400921fb54442d18,
+        0x3ff0000000000000,
+    ],
+    [
+        0x8000000000000000,
+        0x4000000000000000,
+        0x8000000000000000,
+        0x4000000000000000,
+    ],
     [0x0, 0x0, 0x0, 0x0],
-    [0x7ff0000000000000, 0xfff0000000000000, 0x4002d97c7f3321d2, 0x7ff0000000000000],
-    [0xfff0000000000000, 0x4008000000000000, 0xbff921fb54442d18, 0x7ff0000000000000],
-    [0x4008000000000000, 0xfff0000000000000, 0x400921fb54442d18, 0x7ff0000000000000],
+    [
+        0x7ff0000000000000,
+        0xfff0000000000000,
+        0x4002d97c7f3321d2,
+        0x7ff0000000000000,
+    ],
+    [
+        0xfff0000000000000,
+        0x4008000000000000,
+        0xbff921fb54442d18,
+        0x7ff0000000000000,
+    ],
+    [
+        0x4008000000000000,
+        0xfff0000000000000,
+        0x400921fb54442d18,
+        0x7ff0000000000000,
+    ],
     [0x1, 0x1, 0x3fe921fb54442d18, 0x1],
-    [0x12688b70e62b, 0x80000000000017b8, 0x3ff921fb5458cab1, 0x12688b70e62b],
-    [0x7fc55c576d815726, 0x7fcc7b1f3cac7433, 0x3fe4978fa3269ee1, 0x7fd1ccf385ebc8a0],
-    [0x7fee42d130773b76, 0x7fee42d130773b76, 0x3fe921fb54442d18, 0x7ff0000000000000],
+    [
+        0x12688b70e62b,
+        0x80000000000017b8,
+        0x3ff921fb5458cab1,
+        0x12688b70e62b,
+    ],
+    [
+        0x7fc55c576d815726,
+        0x7fcc7b1f3cac7433,
+        0x3fe4978fa3269ee1,
+        0x7fd1ccf385ebc8a0,
+    ],
+    [
+        0x7fee42d130773b76,
+        0x7fee42d130773b76,
+        0x3fe921fb54442d18,
+        0x7ff0000000000000,
+    ],
 ];
 
 /// x, y, Pow(x, y).

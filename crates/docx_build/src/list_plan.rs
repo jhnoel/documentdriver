@@ -48,7 +48,10 @@ impl Lists {
     /// paragraphs of each story (the body, then each header and footer) in
     /// document order, for Apply. A list attribute it cannot build is an
     /// AttributeError naming it.
-    pub fn plan(&mut self, stories: &[Vec<docx_html::ListAttrs>]) -> std::result::Result<(), gostd::Error> {
+    pub fn plan(
+        &mut self,
+        stories: &[Vec<docx_html::ListAttrs>],
+    ) -> std::result::Result<(), gostd::Error> {
         let mut defs: BTreeMap<String, PlanDef> = BTreeMap::new();
         let mut order: Vec<String> = Vec::new();
         for a in stories.iter().flatten() {
@@ -60,7 +63,10 @@ impl Lists {
             }
             let d = defs.entry(plan_key(a)).or_insert_with_key(|key| {
                 order.push(key.clone());
-                PlanDef { kind: a.format.clone(), ..Default::default() }
+                PlanDef {
+                    kind: a.format.clone(),
+                    ..Default::default()
+                }
             });
             let lv = &mut d.levels[a.level as usize];
             if !lv.set {
@@ -73,7 +79,12 @@ impl Lists {
                     lv.format,
                     a.format
                 );
-                return Err(AttributeError { attr: "data-list".into(), msg, source: String::new() }.into());
+                return Err(AttributeError {
+                    attr: "data-list".into(),
+                    msg,
+                    source: String::new(),
+                }
+                .into());
             }
             if !a.level_text.ok {
                 continue;
@@ -88,7 +99,12 @@ impl Lists {
                     q(&a.key.v),
                     q(&lv.text.v)
                 );
-                return Err(AttributeError { attr: "data-level-text".into(), msg, source: String::new() }.into());
+                return Err(AttributeError {
+                    attr: "data-level-text".into(),
+                    msg,
+                    source: String::new(),
+                }
+                .into());
             }
         }
         for d in defs.values_mut() {
@@ -99,7 +115,11 @@ impl Lists {
         for story in stories {
             count(story, &defs)?;
         }
-        self.plan = Some(defs.iter().map(|(key, d)| (key.clone(), definition_levels(d))).collect());
+        self.plan = Some(
+            defs.iter()
+                .map(|(key, d)| (key.clone(), definition_levels(d)))
+                .collect(),
+        );
         self.order = order;
         Ok(())
     }
@@ -107,7 +127,10 @@ impl Lists {
 
 /// count counts the items of one story as read will, checking each list's
 /// start against the number its definition continues with.
-pub(crate) fn count(story: &[docx_html::ListAttrs], defs: &BTreeMap<String, PlanDef>) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn count(
+    story: &[docx_html::ListAttrs],
+    defs: &BTreeMap<String, PlanDef>,
+) -> std::result::Result<(), gostd::Error> {
     // The number last counted at each level of a definition, none where
     // the level is to start again.
     let mut counters: HashMap<String, [Option<i64>; MAX_LEVELS as usize]> = HashMap::new();
@@ -118,7 +141,10 @@ pub(crate) fn count(story: &[docx_html::ListAttrs], defs: &BTreeMap<String, Plan
         }
         let key = plan_key(a);
         let level = a.level as usize;
-        let start = defs.get(&key).and_then(|d| d.levels.get(level)).map_or(0, |lv| i64::from(lv.start));
+        let start = defs
+            .get(&key)
+            .and_then(|d| d.levels.get(level))
+            .map_or(0, |lv| i64::from(lv.start));
         let c = counters.entry(key).or_default();
         let next = c[level].map_or(start, |n| n + 1);
         if seen.insert(a.id) && a.start_set && i64::from(a.start) != next {
@@ -128,7 +154,12 @@ pub(crate) fn count(story: &[docx_html::ListAttrs], defs: &BTreeMap<String, Plan
                 q(&a.key.v),
                 a.level
             );
-            return Err(AttributeError { attr: "start".into(), msg, source: String::new() }.into());
+            return Err(AttributeError {
+                attr: "start".into(),
+                msg,
+                source: String::new(),
+            }
+            .into());
         }
         c[level] = Some(next);
         c[level + 1..].fill(None);
@@ -142,7 +173,11 @@ pub(crate) fn count(story: &[docx_html::ListAttrs], defs: &BTreeMap<String, Plan
 pub(crate) fn definition_levels(d: &PlanDef) -> Vec<ListLevel> {
     let mut out = template_levels("decimal", 1);
     for (i, (l, lv)) in out.iter_mut().zip(&d.levels).enumerate() {
-        l.label = if lv.text.ok { lv.text.v.clone() } else { template_label(&lv.format, i as i64) };
+        l.label = if lv.text.ok {
+            lv.text.v.clone()
+        } else {
+            template_label(&lv.format, i as i64)
+        };
         (l.format, l.start) = (lv.format.clone(), lv.start);
     }
     out

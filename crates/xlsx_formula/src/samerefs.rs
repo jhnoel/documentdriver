@@ -19,7 +19,8 @@ pub fn same_references(a: &str, b: &str, fold: bool) -> bool {
         && ta.iter().zip(&tb).all(|(x, y)| {
             x.kind == y.kind
                 && (x.text == y.text
-                    || matches!(x.kind, Kind::Ref | Kind::Name | Kind::Func) && same_prefixed(x.text, y.text, fold))
+                    || matches!(x.kind, Kind::Ref | Kind::Name | Kind::Func)
+                        && same_prefixed(x.text, y.text, fold))
         })
 }
 
@@ -49,7 +50,12 @@ mod tests {
     #[test]
     fn compares_references() {
         for (a, b, fold, want) in [
-            ("'Sheet1'!A1+'Other'!B1", "Sheet1!A1+'Other'!B1", false, true),
+            (
+                "'Sheet1'!A1+'Other'!B1",
+                "Sheet1!A1+'Other'!B1",
+                false,
+                true,
+            ),
             ("'Sheet1:Sheet3'!A1", "Sheet1:Sheet3!A1", false, true),
             ("'Sheet1':'Sheet3'!A1", "'Sheet1:Sheet3'!A1", false, true),
             ("SUM('Sheet1'!A1:B2)", "SUM(Sheet1!A1:B2)", false, true),

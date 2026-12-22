@@ -19,17 +19,23 @@ pub struct NS {
 impl NS {
     /// Name returns the element name local in the family.
     pub fn name(&self, local: impl Into<Cow<'static, str>>) -> Name {
-        Name { ns: *self, local: local.into() }
+        Name {
+            ns: *self,
+            local: local.into(),
+        }
     }
 
     /// Has reports whether n is an element in one of the family's URIs.
     pub fn has(&self, n: impl Into<Option<Node>>) -> bool {
-        n.into().is_some_and(|n| n.kind() == Kind::ElementNode && self.uris.contains(&n.space()))
+        n.into()
+            .is_some_and(|n| n.kind() == Kind::ElementNode && self.uris.contains(&n.space()))
     }
 
     /// Is reports whether n is the element local in the family.
     pub fn is(&self, n: impl Into<Option<Node>>, local: &str) -> bool {
-        n.into().is_some_and(|n| n.kind() == Kind::ElementNode && n.local_is(local) && self.uris.contains(&n.space()))
+        n.into().is_some_and(|n| {
+            n.kind() == Kind::ElementNode && n.local_is(local) && self.uris.contains(&n.space())
+        })
     }
 
     /// uri_at returns the family's first URI with a prefix in scope at e,
@@ -43,7 +49,10 @@ impl NS {
 /// REL is the relationships namespace of r:id, r:embed and r:link
 /// attributes, shared by every OOXML vocabulary.
 pub const REL: NS = NS {
-    uris: &["http://schemas.openxmlformats.org/officeDocument/2006/relationships", "http://purl.oclc.org/ooxml/officeDocument/relationships"],
+    uris: &[
+        "http://schemas.openxmlformats.org/officeDocument/2006/relationships",
+        "http://purl.oclc.org/ooxml/officeDocument/relationships",
+    ],
     prefix: "r",
     table: "",
 };
@@ -58,7 +67,12 @@ pub struct Name {
 /// Q returns an element name in a single namespace uri, which no schema
 /// table covers. Its one-URI family lives as long as the process, like the tree's nodes.
 pub fn q(uri: &'static str, prefix: &'static str, local: impl Into<Cow<'static, str>>) -> Name {
-    NS { uris: Box::leak(Box::new([uri])), prefix, table: "" }.name(local)
+    NS {
+        uris: Box::leak(Box::new([uri])),
+        prefix,
+        table: "",
+    }
+    .name(local)
 }
 
 impl Name {
@@ -129,7 +143,10 @@ impl Vocab {
     /// table returns the schema table prefix of element e, "" when e is in no
     /// tabulated family.
     pub(crate) fn table(&self, e: Node) -> &'static str {
-        self.0.iter().find(|ns| !ns.table.is_empty() && ns.has(e)).map_or("", |ns| ns.table)
+        self.0
+            .iter()
+            .find(|ns| !ns.table.is_empty() && ns.has(e))
+            .map_or("", |ns| ns.table)
     }
 
     /// Remap maps each namespace URI in ns (prefix to URI, as for
@@ -141,8 +158,16 @@ impl Vocab {
         for uri in out.values_mut() {
             let was = std::mem::take(uri);
             let mut now = None;
-            for fam in self.0.iter().filter(|fam| fam.uris.first().is_some_and(|u| *u == was)) {
-                now = fam.uris.iter().find(|u| c.lookup_namespace(u).is_some()).or(now);
+            for fam in self
+                .0
+                .iter()
+                .filter(|fam| fam.uris.first().is_some_and(|u| *u == was))
+            {
+                now = fam
+                    .uris
+                    .iter()
+                    .find(|u| c.lookup_namespace(u).is_some())
+                    .or(now);
             }
             *uri = now.map_or(was, |u| u.to_string());
         }

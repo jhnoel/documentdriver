@@ -12,7 +12,12 @@ pub(crate) const PICTURE_PIXEL_PT: f64 = 0.75;
 
 /// not_checked refuses an image CheckImages did not read.
 fn not_checked() -> Error {
-    cli::err!(cli::CODE_INVALID_OPERATION, "image", "the image was not checked (CheckImages)").into()
+    cli::err!(
+        cli::CODE_INVALID_OPERATION,
+        "image",
+        "the image was not checked (CheckImages)"
+    )
+    .into()
 }
 
 /// crop_sides are a crop's four sides, 0 for one it does not give.
@@ -37,11 +42,22 @@ impl ObjectAddSpec {
         let box_ = match (&self.box_, self.pin.as_deref()) {
             (Some(b), _) => b.clone(),
             (None, Some(&[x, y, ..])) => {
-                let scale = if units == "in" { vsdx_vsd::POINTS_PER_INCH as f64 } else { 1.0 };
+                let scale = if units == "in" {
+                    vsdx_vsd::POINTS_PER_INCH as f64
+                } else {
+                    1.0
+                };
                 let [w, h] = input.px.map(|px| px as f64 * PICTURE_PIXEL_PT / scale);
                 vec![x - w / 2.0, y - h / 2.0, w, h]
             }
-            _ => return Err(cli::err!(cli::CODE_OPERATION_FAILED, "pin", "pin must hold finite numbers").into()),
+            _ => {
+                return Err(cli::err!(
+                    cli::CODE_OPERATION_FAILED,
+                    "pin",
+                    "pin must hold finite numbers"
+                )
+                .into());
+            }
         };
         let rect = ObjectAddSpec {
             at: self.at.clone(),
@@ -61,12 +77,18 @@ impl ObjectAddSpec {
 
 /// shape_node is the element of a loaded shape.
 fn shape_node(st: &StyleShape, addr: &str) -> Result<Node> {
-    st.node.ok_or_else(|| cli::err!(cli::CODE_NOT_FOUND, "at", "no {addr}: not found").into())
+    st.node
+        .ok_or_else(|| cli::err!(cli::CODE_NOT_FOUND, "at", "no {addr}: not found").into())
 }
 
 /// makePicture turns the new rect at addr into a picture of in with
 /// crop.
-pub(crate) fn make_picture(ws: &vsdx_edit::Workspace, addr: &str, in_: &ImageInput, crop: &[f64]) -> Result<()> {
+pub(crate) fn make_picture(
+    ws: &vsdx_edit::Workspace,
+    addr: &str,
+    in_: &ImageInput,
+    crop: &[f64],
+) -> Result<()> {
     let a = vsdx_vsd::parse(addr)?;
     let st = load_style_shape(ws, &a, addr)?;
     let node = shape_node(&st, addr)?;
@@ -90,12 +112,21 @@ pub(crate) fn make_picture(ws: &vsdx_edit::Workspace, addr: &str, in_: &ImageInp
     // A picture has no connection points: nothing in MS-VSDX needs a
     // Connection section on a Foreign shape, and glue to a picture is
     // not a contract operation.
-    let connection = node.elements_seq().find(|c| c.local() == vsdx_vsd::ELEM_SECTION && attr_of(*c, "N") == vsdx_vsd::SECTION_CONNECTION);
+    let connection = node.elements_seq().find(|c| {
+        c.local() == vsdx_vsd::ELEM_SECTION && attr_of(*c, "N") == vsdx_vsd::SECTION_CONNECTION
+    });
     if let Some(c) = connection {
         hd.remove_node(c)?;
     }
-    let none = |n: &str| EditCell { n: n.to_string(), v: "0".to_string(), ..Default::default() };
-    let mut cells = vec![none(vsdx_vsd::CELL_LINE_PATTERN), none(vsdx_vsd::CELL_FILL_PATTERN)];
+    let none = |n: &str| EditCell {
+        n: n.to_string(),
+        v: "0".to_string(),
+        ..Default::default()
+    };
+    let mut cells = vec![
+        none(vsdx_vsd::CELL_LINE_PATTERN),
+        none(vsdx_vsd::CELL_FILL_PATTERN),
+    ];
     cells.extend(crop_cells(&crop_sides(crop), w, h));
     // The Img cells and the ForeignData are written as one fragment
     // in the page's single-quote style.
@@ -121,51 +152,104 @@ pub(crate) struct PictureNode {
 /// earlier operations added (hunt7 #1); "" when the page has none.
 fn page_part_of(ws: &vsdx_edit::Workspace, a: &vsdx_vsd::Address) -> String {
     let nth = usize::try_from(a.page_dup.saturating_sub(1)).unwrap_or(usize::MAX);
-    ws.doc().pages.borrow().iter().filter(|p| p.id == a.container).nth(nth).map(|p| p.part.clone()).unwrap_or_default()
+    ws.doc()
+        .pages
+        .borrow()
+        .iter()
+        .filter(|p| p.id == a.container)
+        .nth(nth)
+        .map(|p| p.part.clone())
+        .unwrap_or_default()
 }
 
 /// loadPicture finds the picture at addr for image and crop, refusing
 /// (operation_failed at field) a shape that is not a picture and a
 /// picture a master instance inherits.
-pub(crate) fn load_picture(ws: &vsdx_edit::Workspace, addr: &str, field: &str) -> Result<PictureNode> {
+pub(crate) fn load_picture(
+    ws: &vsdx_edit::Workspace,
+    addr: &str,
+    field: &str,
+) -> Result<PictureNode> {
     let a = match vsdx_vsd::parse(addr) {
         Ok(a) if a.kind == vsdx_vsd::KIND_SHAPE && !a.in_master => a,
-        _ => return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr} is not a page shape").into()),
+        _ => {
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "at",
+                "{addr} is not a page shape"
+            )
+            .into());
+        }
     };
-    let missing = || -> Error { cli::err!(cli::CODE_NOT_FOUND, "at", "no {addr}: not found").into() };
+    let missing =
+        || -> Error { cli::err!(cli::CODE_NOT_FOUND, "at", "no {addr}: not found").into() };
     let part = page_part_of(ws, &a);
     if part.is_empty() {
         return Err(missing());
     }
-    let t = ws.core().tree(&part).map_err(|e| Error::of(vsdx_edit::Unreadable { target: addr.to_string(), detail: e.to_string() }))?;
+    let t = ws.core().tree(&part).map_err(|e| {
+        Error::of(vsdx_edit::Unreadable {
+            target: addr.to_string(),
+            detail: e.to_string(),
+        })
+    })?;
     let root = t.root().ok_or_else(missing)?;
-    let node = ws.shape_in(&part, root, a.shape, a.dup).ok_or_else(missing)?;
+    let node = ws
+        .shape_in(&part, root, a.shape, a.dup)
+        .ok_or_else(missing)?;
     let foreign = node
         .elements_seq()
         .filter(|c| c.local() == vsdx_vsd::ELEM_FOREIGN_DATA)
         .last()
-        .filter(|f| attr_of(node, "Type") == vsdx_vsd::SHAPE_TYPE_FOREIGN && !foreign_rel_id(*f).is_empty());
+        .filter(|f| {
+            attr_of(node, "Type") == vsdx_vsd::SHAPE_TYPE_FOREIGN && !foreign_rel_id(*f).is_empty()
+        });
     let Some(foreign) = foreign else {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, field, "{addr} is not a picture: image and crop apply to pictures").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            field,
+            "{addr} is not a picture: image and crop apply to pictures"
+        )
+        .into());
     };
     if node.attr("MasterShape").is_some() {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, field, "{addr} is a picture a master instance inherits").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            field,
+            "{addr} is a picture a master instance inherits"
+        )
+        .into());
     }
-    Ok(PictureNode { part, node: Some(node), foreign: Some(foreign), root: Some(root) })
+    Ok(PictureNode {
+        part,
+        node: Some(node),
+        foreign: Some(foreign),
+        root: Some(root),
+    })
 }
 
 /// setPicture applies object.set image and crop: a new image relates
 /// the picture to its media part (reused by hash), keeping every cell,
 /// and releases the old one; a crop writes the Img cells. A value equal
 /// to what read shows writes nothing.
-pub(crate) fn set_picture(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, aliases: &BTreeMap<String, String>) -> Result<(Vec<String>, String)> {
+pub(crate) fn set_picture(
+    ws: &vsdx_edit::Workspace,
+    s: &ObjectSetSpec,
+    aliases: &BTreeMap<String, String>,
+) -> Result<(Vec<String>, String)> {
     if s.image.is_none() && s.crop.is_none() {
         return Ok((Vec::new(), String::new()));
     }
     let addr = resolve_shape(&s.at, aliases)?;
     let field = if s.image.is_none() { "crop" } else { "image" };
     let pn = load_picture(ws, &addr, field)?;
-    let PictureNode { part, node: Some(node), foreign: Some(foreign), root: Some(root) } = &pn else {
+    let PictureNode {
+        part,
+        node: Some(node),
+        foreign: Some(foreign),
+        root: Some(root),
+    } = &pn
+    else {
         return Ok((Vec::new(), String::new()));
     };
     let (node, foreign, root) = (*node, *foreign, *root);
@@ -177,7 +261,10 @@ pub(crate) fn set_picture(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, aliases:
         let old_id = foreign_rel_id(foreign);
         let rel_id = page_image_rel(ws, part, &media)?;
         if rel_id != old_id {
-            let rel = foreign.elements_seq().filter(|c| c.local() == vsdx_vsd::ELEM_REL).last();
+            let rel = foreign
+                .elements_seq()
+                .filter(|c| c.local() == vsdx_vsd::ELEM_REL)
+                .last();
             let hd = ws.core().target(part, &addr, &[node]);
             hd.set_node_attr(rel, "r:id", &rel_id)?;
             hd.set_node_attr(foreign, "CompressionType", input.compression)?;
@@ -201,12 +288,16 @@ pub(crate) fn set_picture(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, aliases:
 /// stored on its node.
 pub(crate) fn load_cells_only(pn: &PictureNode) -> Option<[f64; 2]> {
     let number = |n: &str| vsdx_vsd::number(&attr_of(cell_of(pn.node?, n)?, "V"));
-    Some([number(vsdx_vsd::CELL_WIDTH)?, number(vsdx_vsd::CELL_HEIGHT)?])
+    Some([
+        number(vsdx_vsd::CELL_WIDTH)?,
+        number(vsdx_vsd::CELL_HEIGHT)?,
+    ])
 }
 
 /// cellOf returns the direct Cell child of n named name.
 pub(crate) fn cell_of(n: Node, name: &str) -> Option<Node> {
-    n.elements_seq().find(|c| c.local() == vsdx_vsd::ELEM_CELL && attr_of(*c, "N") == name)
+    n.elements_seq()
+        .find(|c| c.local() == vsdx_vsd::ELEM_CELL && attr_of(*c, "N") == name)
 }
 
 /// attrOf returns attribute name of n, "" when absent.
@@ -215,14 +306,22 @@ pub(crate) fn attr_of(n: Node, name: &str) -> String {
 }
 
 /// picturePage returns the page part and working root of a's page.
-pub(crate) fn picture_page(ws: &vsdx_edit::Workspace, a: &vsdx_vsd::Address) -> Result<PictureNode> {
+pub(crate) fn picture_page(
+    ws: &vsdx_edit::Workspace,
+    a: &vsdx_vsd::Address,
+) -> Result<PictureNode> {
     let no_page = || -> Error { cli::err!(cli::CODE_NOT_FOUND, "at", "no page").into() };
     let part = page_part_of(ws, a);
     if part.is_empty() {
         return Err(no_page());
     }
     let root = ws.core().tree(&part)?.root().ok_or_else(no_page)?;
-    Ok(PictureNode { part, node: None, foreign: None, root: Some(root) })
+    Ok(PictureNode {
+        part,
+        node: None,
+        foreign: None,
+        root: Some(root),
+    })
 }
 
 /// cellsXML writes cells as Cell elements with single-quoted attributes.

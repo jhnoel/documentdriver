@@ -170,7 +170,12 @@ fn all(r: crate::Result<Reader>) -> Vec<String> {
     };
     let mut copy = Vec::new();
     r.copy_to(&mut copy).unwrap();
-    let mut out = vec![format!("{} {} {:?}", r.size(), hash::crc32(&copy), r.comment)];
+    let mut out = vec![format!(
+        "{} {} {:?}",
+        r.size(),
+        hash::crc32(&copy),
+        r.comment
+    )];
     for f in &r.file {
         let pieces = f.raw().and_then(|raw| {
             let mut b = Vec::new();
@@ -191,7 +196,9 @@ fn file_reads_as_memory() {
     let name = path.to_str().unwrap();
     let from_file = |b: &[u8]| {
         std::fs::write(&path, b).unwrap();
-        all(Reader::open_file(name)).join("\n").replace(&format!("readat {name}"), "bytes.Reader.ReadAt")
+        all(Reader::open_file(name))
+            .join("\n")
+            .replace(&format!("readat {name}"), "bytes.Reader.ReadAt")
     };
     let o = archive();
     for i in 0..o.len() {
@@ -199,7 +206,11 @@ fn file_reads_as_memory() {
         m[i] ^= if i % 2 == 0 { 0xff } else { 1 };
         assert_eq!(from_file(&m), all(open(&m)).join("\n"), "byte {i}");
         if i % 16 == 0 {
-            assert_eq!(from_file(&o[i..]), all(open(&o[i..])).join("\n"), "from {i}");
+            assert_eq!(
+                from_file(&o[i..]),
+                all(open(&o[i..])).join("\n"),
+                "from {i}"
+            );
         }
     }
     assert_eq!(from_file(&o), all(open(&o)).join("\n"));

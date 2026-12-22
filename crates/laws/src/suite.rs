@@ -91,7 +91,14 @@ pub struct Report {
 
 /// STAGES are the save stages before the rename, where a fault must leave
 /// the file untouched.
-const STAGES: [&str; 6] = [opc::STAGE_CREATE, opc::STAGE_WRITE, opc::STAGE_CHMOD, opc::STAGE_SYNC, opc::STAGE_CLOSE, opc::STAGE_RENAME];
+const STAGES: [&str; 6] = [
+    opc::STAGE_CREATE,
+    opc::STAGE_WRITE,
+    opc::STAGE_CHMOD,
+    opc::STAGE_SYNC,
+    opc::STAGE_CLOSE,
+    opc::STAGE_RENAME,
+];
 
 /// Run is one check: its failures and what it exercised.
 struct Run {
@@ -125,7 +132,11 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
 
     /// run is check, returning the broken laws.
     pub fn run(&self, src: &str, seed: u64) -> (Report, Vec<String>) {
-        let mut r = Run { name: self.name.clone(), errs: Vec::new(), rep: Report::default() };
+        let mut r = Run {
+            name: self.name.clone(),
+            errs: Vec::new(),
+            rep: Report::default(),
+        };
         let doc = private(src);
         let Ok(vals) = (self.read)(&doc.path) else {
             r.rep.unreadable = 1;
@@ -163,9 +174,20 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
     /// inverse sets a varied value on targets one plan each (up to the
     /// budget), checks that it reads back and that nothing untargeted
     /// changed, and returns the changes that were accepted.
-    fn inverse(&self, path: &str, vals: &[(Target, V)], rng: &mut Rand, r: &mut Run) -> Vec<(Target, V)> {
+    fn inverse(
+        &self,
+        path: &str,
+        vals: &[(Target, V)],
+        rng: &mut Rand,
+        r: &mut Run,
+    ) -> Vec<(Target, V)> {
         let mut accepted = Vec::new();
-        for (_, k) in rng.perm(vals.len()).into_iter().enumerate().take_while(|(n, _)| self.within(*n)) {
+        for (_, k) in rng
+            .perm(vals.len())
+            .into_iter()
+            .enumerate()
+            .take_while(|(n, _)| self.within(*n))
+        {
             let (t, cur) = &vals[k];
             let want = (self.vary)(rng, t, cur);
             let dir = TempDir::new();
@@ -191,7 +213,12 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
             match find(&after, t) {
                 None => r.fail(format!("{}: target gone after a set", t.addr)),
                 Some(got) if (self.show)(got) != (self.show)(&want) => {
-                    r.fail(format!("{}: set {}, reads back {}", t.addr, (self.show)(&want), (self.show)(got)));
+                    r.fail(format!(
+                        "{}: set {}, reads back {}",
+                        t.addr,
+                        (self.show)(&want),
+                        (self.show)(got)
+                    ));
                 }
                 Some(_) => {
                     r.rep.inverse_ok += 1;
@@ -203,7 +230,10 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
                     }
                 }
             }
-            r.want(&t.addr, untargeted(path, &dst, &t.part, &*self.units, &|e| (self.owns)(t, e)));
+            r.want(
+                &t.addr,
+                untargeted(path, &dst, &t.part, &*self.units, &|e| (self.owns)(t, e)),
+            );
         }
         accepted
     }
@@ -213,9 +243,15 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
     /// conflict: a group's new box under which a child's new box is no
     /// longer expressible), else the first alone.
     fn atomic_plan(&self, src: &str, accepted: &[(Target, V)]) -> Vec<O> {
-        let mut ops: Vec<O> = accepted.iter().take(5).map(|(t, v)| (self.set)(t, v)).collect();
+        let mut ops: Vec<O> = accepted
+            .iter()
+            .take(5)
+            .map(|(t, v)| (self.set)(t, v))
+            .collect();
         let dir = TempDir::new();
-        if ops.len() > 1 && (self.apply)(src, &dir.file(&format!("together{}", ext(src))), &ops).is_err() {
+        if ops.len() > 1
+            && (self.apply)(src, &dir.file(&format!("together{}", ext(src))), &ops).is_err()
+        {
             ops.truncate(1);
         }
         ops
@@ -236,7 +272,10 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
             if (self.apply)(&doc.path, &doc.path, &failing).is_ok() {
                 r.fail(format!("a plan failing at operation {k} succeeded"));
             }
-            r.want(format!("a plan failing at operation {k}"), before.same(&doc.path));
+            r.want(
+                format!("a plan failing at operation {k}"),
+                before.same(&doc.path),
+            );
             r.rep.atomic_plans += 1;
         }
         for stage in STAGES {
@@ -264,7 +303,9 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
         }
         match entries(&doc.path) {
             Ok(1) => {}
-            n => r.fail(format!("after a fault past the rename the directory holds {n:?} entries")),
+            n => r.fail(format!(
+                "after a fault past the rename the directory holds {n:?} entries"
+            )),
         }
     }
 
@@ -319,7 +360,11 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
                 Ok(after) => {
                     let got = find(&after, t).map(&self.show);
                     if got.as_deref() != Some(&(self.show)(v)) {
-                        r.fail(format!("{}: undo pair shows {got:?}, was {}", t.addr, (self.show)(v)));
+                        r.fail(format!(
+                            "{}: undo pair shows {got:?}, was {}",
+                            t.addr,
+                            (self.show)(v)
+                        ));
                     }
                 }
             }
@@ -329,10 +374,17 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
 
     /// sequencing checks [a, b] against [a] then [b].
     fn sequencing(&self, path: &str, accepted: &[(Target, V)], r: &mut Run) {
-        for (_, pair) in accepted.chunks_exact(2).enumerate().take_while(|(n, _)| self.within(2 * n)) {
+        for (_, pair) in accepted
+            .chunks_exact(2)
+            .enumerate()
+            .take_while(|(n, _)| self.within(2 * n))
+        {
             let [a, b] = [0, 1].map(|i: usize| (self.set)(&pair[i].0, &pair[i].1));
             let dir = TempDir::new();
-            let (one, two) = (dir.file(&format!("one{}", ext(path))), dir.file(&format!("two{}", ext(path))));
+            let (one, two) = (
+                dir.file(&format!("one{}", ext(path))),
+                dir.file(&format!("two{}", ext(path))),
+            );
             let both = (self.apply)(path, &one, &[a.clone(), b.clone()]).err();
             let first = (self.apply)(path, &two, &[a]).err();
             let errs: Vec<&Error> = [&both, &first].into_iter().flatten().collect();
@@ -346,7 +398,10 @@ impl<V: Clone, O: Clone> Suite<'_, V, O> {
                 r.fail(format!("sequencing [b]: {e}"));
                 continue;
             }
-            r.want("sequencing: [a, b] and [a] then [b]", same_parts(&one, &two, ""));
+            r.want(
+                "sequencing: [a, b] and [a] then [b]",
+                same_parts(&one, &two, ""),
+            );
             r.rep.sequence_pairs += 1;
         }
     }

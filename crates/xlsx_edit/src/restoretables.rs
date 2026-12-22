@@ -6,7 +6,6 @@ use ooxml_tree::Node;
 use ooxml_xmlscan as xmlscan;
 use std::collections::{HashMap, HashSet};
 
-
 /// tableKey is what read and table.add say about a table: read's name,
 /// range, header and totals rows and column names, and the style
 /// table.add sets (tableStyleInfo@name), plus table@id, which must stay
@@ -92,10 +91,17 @@ impl Workspace {
     /// findChild returns the first child element of part's root named local
     /// whose attribute attr matches, with its previous and next element
     /// siblings; nil when there is none.
-    pub(crate) fn find_child(&self, part: &str, local: &str, attr: &str, match_: &mut dyn FnMut(&str) -> bool) -> (Option<Node>, Option<Node>, Option<Node>) {
+    pub(crate) fn find_child(
+        &self,
+        part: &str,
+        local: &str,
+        attr: &str,
+        match_: &mut dyn FnMut(&str) -> bool,
+    ) -> (Option<Node>, Option<Node>, Option<Node>) {
         let root = self.core.tree(part).ok().and_then(|doc| doc.root());
         let found = root.and_then(|root| {
-            root.elements_seq().find(|c| c.local() == local && c.attr(attr).is_some_and(|v| match_(&v)))
+            root.elements_seq()
+                .find(|c| c.local() == local && c.attr(attr).is_some_and(|v| match_(&v)))
         });
         match found {
             Some(c) => (Some(c), elem_prev(c), elem_next(c)),
@@ -151,7 +157,12 @@ impl Workspace {
     /// part is sheetPart, when the sheet's tableParts then lists what the
     /// input's did and no other table of the output has a revived table's
     /// id.
-    pub(crate) fn revive_on(&self, sheet_part: &str, dropped: &mut [TableDrop], pairs: &[TablePair]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn revive_on(
+        &self,
+        sheet_part: &str,
+        dropped: &mut [TableDrop],
+        pairs: &[TablePair],
+    ) -> std::result::Result<(), gostd::Error> {
         let key = opc::part_key(sheet_part);
         let Some(s) = self.open.borrow().get(&key).cloned() else {
             return Ok(());
@@ -160,8 +171,10 @@ impl Workspace {
         let Some(base) = s.base_element("tableParts") else {
             return Ok(());
         };
-        let swap: HashMap<&str, &str> =
-            pairs.iter().map(|p| (p.made.rid.as_str(), dropped[p.drop].rid.as_str())).collect();
+        let swap: HashMap<&str, &str> = pairs
+            .iter()
+            .map(|p| (p.made.rid.as_str(), dropped[p.drop].rid.as_str()))
+            .collect();
         let (Some(mut now), Some(mut was)) = (table_part_ids(&cur), table_part_ids(&base)) else {
             return Ok(());
         };
@@ -205,14 +218,24 @@ impl Workspace {
     /// neighbours; otherwise after the root's last element. e's bytes are
     /// the input's, so a part whose other children are as they were is
     /// written as it was.
-    pub(crate) fn put_back(&self, part: &str, e: Node, prev: Option<Node>, next: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn put_back(
+        &self,
+        part: &str,
+        e: Node,
+        prev: Option<Node>,
+        next: Option<Node>,
+    ) -> std::result::Result<(), gostd::Error> {
         let Some(root) = self.core.tree(part)?.root() else {
             gostd::bail!("edit: {part} has no root element");
         };
         self.core.declare_part(part);
         let at = match (prev, next) {
-            (Some(p), _) if p.parent() == Some(root) && elem_next(p) == next => ooxml_edit::just_after(p),
-            (_, Some(n)) if n.parent() == Some(root) && elem_prev(n) == prev => ooxml_edit::before(n),
+            (Some(p), _) if p.parent() == Some(root) && elem_next(p) == next => {
+                ooxml_edit::just_after(p)
+            }
+            (_, Some(n)) if n.parent() == Some(root) && elem_prev(n) == prev => {
+                ooxml_edit::before(n)
+            }
             _ => ooxml_edit::into(root),
         };
         self.core.insert(part, at, e, &[])
@@ -220,14 +243,24 @@ impl Workspace {
 
     /// tableIDClash reports whether a table part of the output other than the
     /// made tables of pairs has the id of one of the dropped tables.
-    pub(crate) fn table_id_clash(&self, dropped: &[TableDrop], pairs: &[TablePair]) -> std::result::Result<bool, gostd::Error> {
-        let ids: HashSet<&str> = pairs.iter().map(|p| dropped[p.drop].key.id.as_str()).collect();
+    pub(crate) fn table_id_clash(
+        &self,
+        dropped: &[TableDrop],
+        pairs: &[TablePair],
+    ) -> std::result::Result<bool, gostd::Error> {
+        let ids: HashSet<&str> = pairs
+            .iter()
+            .map(|p| dropped[p.drop].key.id.as_str())
+            .collect();
         let skip: HashSet<String> = pairs.iter().map(|p| opc::part_key(&p.made.part)).collect();
         let parts = self.parts_of_type(ctypes::CT_SPREADSHEETML_TABLE)?;
         Ok(parts
             .iter()
             .filter(|p| !skip.contains(&opc::part_key(p)))
-            .any(|p| self.table_key_of(p).is_some_and(|k| ids.contains(k.id.as_str()))))
+            .any(|p| {
+                self.table_key_of(p)
+                    .is_some_and(|k| ids.contains(k.id.as_str()))
+            }))
     }
 }
 
@@ -323,10 +356,13 @@ impl Sheet {
             return None;
         }
         let key = w.table_key_of(part)?;
-        let (rel, rel_prev, rel_next) = w.find_child(&rels.name(), "Relationship", "Id", &mut |v| v == rid);
+        let (rel, rel_prev, rel_next) =
+            w.find_child(&rels.name(), "Relationship", "Id", &mut |v| v == rid);
         let part_key = opc::part_key(part);
         let (ct, ct_prev, ct_next) =
-            w.find_child(opc::CONTENT_TYPES_NAME, "Override", "PartName", &mut |v| opc::part_key(v) == part_key);
+            w.find_child(opc::CONTENT_TYPES_NAME, "Override", "PartName", &mut |v| {
+                opc::part_key(v) == part_key
+            });
         rel?;
         Some(TableDrop {
             sheet,
@@ -372,7 +408,10 @@ impl Workspace {
                 by_sheet.push((&m.sheet, Vec::new()));
                 by_sheet.len() - 1
             });
-            by_sheet[at].1.push(TablePair { made: m.clone(), drop });
+            by_sheet[at].1.push(TablePair {
+                made: m.clone(),
+                drop,
+            });
         }
         for (sheet, pairs) in &by_sheet {
             self.revive_on(sheet, dropped, pairs)?;
@@ -398,8 +437,16 @@ mod tests {
     #[test]
     fn table_part_ids_need_a_prefix() {
         let ids = |s| table_part_ids(s);
-        assert_eq!(ids(r#"<tableParts count="2"><tablePart r:id="rId2"/><x:tablePart q:id="a&amp;b"/></tableParts>"#), Some(vec!["rId2".into(), "a&b".into()]));
-        assert_eq!(ids(r#"<tableParts><tablePart id="rId2"/></tableParts>"#), None);
+        assert_eq!(
+            ids(
+                r#"<tableParts count="2"><tablePart r:id="rId2"/><x:tablePart q:id="a&amp;b"/></tableParts>"#
+            ),
+            Some(vec!["rId2".into(), "a&b".into()])
+        );
+        assert_eq!(
+            ids(r#"<tableParts><tablePart id="rId2"/></tableParts>"#),
+            None
+        );
         assert_eq!(ids(""), Some(vec![]));
     }
 }

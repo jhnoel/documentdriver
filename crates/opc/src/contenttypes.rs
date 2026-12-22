@@ -48,7 +48,9 @@ impl Package {
     /// that does not parse). An operation that would add a part calls it first
     /// and refuses up front.
     pub fn registers_types(&self) -> Result<()> {
-        let ct = self.content_types().map_err(|e| gostd::errorf!(wrap err_content_types(), e; "{}: {e}", err_content_types()))?;
+        let ct = self.content_types().map_err(
+            |e| gostd::errorf!(wrap err_content_types(), e; "{}: {e}", err_content_types()),
+        )?;
         ct.types_root().map(drop)
     }
 }
@@ -68,7 +70,10 @@ pub struct ContentTypesError {
 
 impl ErrorValue for ContentTypesError {
     fn message(&self) -> String {
-        self.err.as_ref().unwrap_or(&err_content_types()).to_string()
+        self.err
+            .as_ref()
+            .unwrap_or(&err_content_types())
+            .to_string()
     }
     fn unwrap_errors(&self) -> Vec<Error> {
         self.err.iter().cloned().collect()
@@ -86,14 +91,22 @@ impl ContentTypesError {
     /// the contract's errors: no package prefix, no file path.
     pub fn detail(&self) -> String {
         let Some(err) = &self.err else {
-            return format!("the content types stream [Content_Types].xml has the root {}, not Types", self.root);
+            return format!(
+                "the content types stream [Content_Types].xml has the root {}, not Types",
+                self.root
+            );
         };
         let syntax = err.with_as(|se: &SyntaxError| {
-            format!("the content types stream [Content_Types].xml is not well-formed XML (line {}: {})", se.line, se.msg)
+            format!(
+                "the content types stream [Content_Types].xml is not well-formed XML (line {}: {})",
+                se.line, se.msg
+            )
         });
         match syntax {
             Some(why) => why,
-            None if err.is(&err_no_part()) => "the package has no content types stream [Content_Types].xml".to_string(),
+            None if err.is(&err_no_part()) => {
+                "the package has no content types stream [Content_Types].xml".to_string()
+            }
             None => "the content types stream [Content_Types].xml cannot be read".to_string(),
         }
     }
@@ -108,19 +121,36 @@ impl Package {
         if let Some(ct) = &*self.ct.borrow() {
             return Ok(ct.clone());
         }
-        let fail = |e: Error| Error::of(ContentTypesError { err: Some(e), ..Default::default() });
+        let fail = |e: Error| {
+            Error::of(ContentTypesError {
+                err: Some(e),
+                ..Default::default()
+            })
+        };
         let m = self.present(CONTENT_TYPES_NAME).map_err(fail)?;
-        let doc = m.tree().map_err(|e| if e.is(&err_limit()) { e } else { fail(e) })?;
+        let doc = m
+            .tree()
+            .map_err(|e| if e.is(&err_limit()) { e } else { fail(e) })?;
         let root = doc.root().filter(|r| r.local() == "Types");
         let mut bad_root = String::new();
         if root.is_none() {
             // A pre-existing defect: the stream reads as declaring nothing, and
             // writing into it is refused (ErrContentTypes).
-            bad_root = doc.root().map_or("(none)".to_string(), |r| format!("<{}>", r.name()));
-            self.notes.borrow_mut().push(format!("content types root is {bad_root}, not Types: no content types are read from it"));
+            bad_root = doc
+                .root()
+                .map_or("(none)".to_string(), |r| format!("<{}>", r.name()));
+            self.notes.borrow_mut().push(format!(
+                "content types root is {bad_root}, not Types: no content types are read from it"
+            ));
         }
         let ns = root.map_or("", |r| r.space());
-        let ct = Rc::new(ContentTypes { doc, root, ns, bad_root, idx: RefCell::default() });
+        let ct = Rc::new(ContentTypes {
+            doc,
+            root,
+            ns,
+            bad_root,
+            idx: RefCell::default(),
+        });
         *self.ct.borrow_mut() = Some(ct.clone());
         Ok(ct)
     }
@@ -130,7 +160,12 @@ impl ContentTypes {
     /// types_root returns the stream's Types element, or the error for a
     /// stream without one.
     fn types_root(&self) -> Result<Node> {
-        self.root.ok_or_else(|| Error::of(ContentTypesError { root: self.bad_root.clone(), err: None }))
+        self.root.ok_or_else(|| {
+            Error::of(ContentTypesError {
+                root: self.bad_root.clone(),
+                err: None,
+            })
+        })
     }
 
     /// index returns the stream's index, building it on the first call, while
@@ -152,9 +187,13 @@ impl ContentTypes {
         let mut x = CtIndex::default();
         for e in root.elements_seq() {
             if e.is(self.ns, "Override") {
-                x.overrides.entry(part_key(&e.attr("PartName").unwrap_or_default())).or_insert(e);
+                x.overrides
+                    .entry(part_key(&e.attr("PartName").unwrap_or_default()))
+                    .or_insert(e);
             } else if e.is(self.ns, "Default") {
-                x.defaults.entry(casefold::simple(&e.attr("Extension").unwrap_or_default())).or_insert(e);
+                x.defaults
+                    .entry(casefold::simple(&e.attr("Extension").unwrap_or_default()))
+                    .or_insert(e);
             }
         }
         let x = Rc::new(x);
@@ -165,8 +204,16 @@ impl ContentTypes {
     /// find returns the first child of the root named local whose attribute
     /// key matches val under eq, walking the children without building a list
     /// of them.
-    pub(crate) fn find(&self, local: &str, key: &str, val: &str, eq: fn(&str, &str) -> bool) -> Option<Node> {
-        self.root?.elements_seq().find(|e| e.is(self.ns, local) && eq(&e.attr(key).unwrap_or_default(), val))
+    pub(crate) fn find(
+        &self,
+        local: &str,
+        key: &str,
+        val: &str,
+        eq: fn(&str, &str) -> bool,
+    ) -> Option<Node> {
+        self.root?
+            .elements_seq()
+            .find(|e| e.is(self.ns, local) && eq(&e.attr(key).unwrap_or_default(), val))
     }
 }
 
@@ -178,7 +225,9 @@ pub(crate) fn same_key(attr: &str, key: &str) -> bool {
         return part_key(attr) == key;
     }
     if !attr.starts_with('/') {
-        return key.strip_prefix('/').is_some_and(|key| ascii::equal_fold(attr, key));
+        return key
+            .strip_prefix('/')
+            .is_some_and(|key| ascii::equal_fold(attr, key));
     }
     ascii::equal_fold(attr, key)
 }
@@ -196,7 +245,8 @@ impl ContentTypes {
     /// Default returns the content type registered for a file extension
     /// (compared case-insensitively).
     pub fn default(&self, ext: &str) -> Option<Cow<'static, str>> {
-        self.default_el(ext).map(|e| e.attr("ContentType").unwrap_or_default())
+        self.default_el(ext)
+            .map(|e| e.attr("ContentType").unwrap_or_default())
     }
 
     /// overrideEl returns the Override element for name, or nil when absent or the stream is bad.
@@ -216,7 +266,8 @@ impl ContentTypes {
     /// Lookup returns a part's content type: its Override, else the Default for
     /// its extension.
     pub fn lookup(&self, name: &str) -> Option<Cow<'static, str>> {
-        self.override_(name).or_else(|| self.default(extension(name)))
+        self.override_(name)
+            .or_else(|| self.default(extension(name)))
     }
 
     /// SetOverride sets a part's Override, adding one after the last Override
@@ -265,7 +316,11 @@ impl ContentTypes {
 /// insertAfterLast inserts el after the last element child of parent that
 /// satisfies like, else after the last element child, else as the first
 /// child.
-pub(crate) fn insert_after_last(parent: Node, el: Node, like: &mut dyn FnMut(Node) -> bool) -> Result<()> {
+pub(crate) fn insert_after_last(
+    parent: Node,
+    el: Node,
+    like: &mut dyn FnMut(Node) -> bool,
+) -> Result<()> {
     let mut last_any = None;
     let mut next = parent.last_child();
     while let Some(e) = next {

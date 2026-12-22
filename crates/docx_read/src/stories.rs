@@ -52,27 +52,49 @@ pub(crate) fn story_entries(
 /// shownStoryParagraphs lists the paragraphs of the headers, footers and
 /// notes read shows in view v, in storyEntries' order, as main's sections
 /// and references name them.
-pub(crate) fn shown_story_paragraphs(st: &docx_model::Document, main: &docx_model::XML, v: View) -> Vec<StoryParagraph> {
+pub(crate) fn shown_story_paragraphs(
+    st: &docx_model::Document,
+    main: &docx_model::XML,
+    v: View,
+) -> Vec<StoryParagraph> {
     let mut out: Vec<StoryParagraph> = Vec::new();
     let mut add = |container: Node, story: &'static str| {
-        out.extend(docx_model::paragraphs_in(container).into_iter().map(|p| StoryParagraph { node: p.node, story }));
+        out.extend(
+            docx_model::paragraphs_in(container)
+                .into_iter()
+                .map(|p| StoryParagraph {
+                    node: p.node,
+                    story,
+                }),
+        );
     };
     let mut seen: HashSet<String> = HashSet::new();
     // The main document, then the headers and footers.
     let mut roots = vec![main.doc.node()];
-    for slot in docx_view::chrome_map(&st.pkg, main).into_iter().flat_map(|s| s.slots) {
+    for slot in docx_view::chrome_map(&st.pkg, main)
+        .into_iter()
+        .flat_map(|s| s.slots)
+    {
         if !slot.explicit || seen.contains(&slot.part) {
             continue;
         }
         if let Some(root) = st.pkg.part(&slot.part).and_then(|x| x.root()) {
             roots.push(root);
-            add(root, if slot.scope == "ftr" { "footer" } else { "header" });
+            add(
+                root,
+                if slot.scope == "ftr" {
+                    "footer"
+                } else {
+                    "header"
+                },
+            );
         }
         seen.insert(slot.part);
     }
-    for (part, tag, reference) in
-        [(FOOTNOTES_PART, "footnote", "footnoteReference"), (ENDNOTES_PART, "endnote", "endnoteReference")]
-    {
+    for (part, tag, reference) in [
+        (FOOTNOTES_PART, "footnote", "footnoteReference"),
+        (ENDNOTES_PART, "endnote", "endnoteReference"),
+    ] {
         let notes = regular_notes(&st.pkg, part, tag);
         if notes.is_empty() {
             continue;
@@ -89,8 +111,14 @@ pub(crate) fn shown_story_paragraphs(st: &docx_model::Document, main: &docx_mode
 /// regularNotes returns the regular notes (w:footnote or w:endnote, named
 /// by tag, without a w:type) of the notes part by id; of several sharing
 /// an id the last, as read shows it.
-pub(crate) fn regular_notes(pkg: &docx_model::Package, part: &str, tag: &str) -> HashMap<String, Node> {
-    let Some(root) = pkg.part(part).and_then(|x| x.root()) else { return HashMap::new() };
+pub(crate) fn regular_notes(
+    pkg: &docx_model::Package,
+    part: &str,
+    tag: &str,
+) -> HashMap<String, Node> {
+    let Some(root) = pkg.part(part).and_then(|x| x.root()) else {
+        return HashMap::new();
+    };
     root.children_seq()
         .filter(|&n| docx_model::is_w(n, tag) && docx_model::attr(n, "type").is_none())
         .map(|n| (docx_model::attr_or(n, "id").into_owned(), n))
@@ -112,7 +140,8 @@ pub(crate) fn referenced_notes(roots: &[Node], ref_: &str, v: View) -> Vec<Strin
                 return true;
             }
             let hidden = std::iter::successors(n.parent(), |p| p.parent()).any(|p| {
-                v == View::Current && docx_model::is_rev_del(p) || v == View::Baseline && docx_model::is_rev_ins(p)
+                v == View::Current && docx_model::is_rev_del(p)
+                    || v == View::Baseline && docx_model::is_rev_ins(p)
             });
             if !hidden {
                 let id = docx_model::attr_or(n, "id").into_owned();

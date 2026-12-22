@@ -21,9 +21,21 @@ pub(crate) struct IndentSide {
 /// overrides the twips of its indent; zero leaves the twips in effect,
 /// which is how Word cancels a style's character indent.
 pub(crate) static INDENT_SIDES: [IndentSide; 3] = [
-    IndentSide { css: "margin-left", twips: ["left", "start"], chars: &[0] },
-    IndentSide { css: "margin-right", twips: ["right", "end"], chars: &[1] },
-    IndentSide { css: "text-indent", twips: ["firstLine", "hanging"], chars: &[2, 3] },
+    IndentSide {
+        css: "margin-left",
+        twips: ["left", "start"],
+        chars: &[0],
+    },
+    IndentSide {
+        css: "margin-right",
+        twips: ["right", "end"],
+        chars: &[1],
+    },
+    IndentSide {
+        css: "text-indent",
+        twips: ["firstLine", "hanging"],
+        chars: &[2, 3],
+    },
 ];
 
 /// indentCharsNames are the character-unit attributes a w:ind may hold:
@@ -61,10 +73,15 @@ impl IndentState {
         }
         for (chars, names) in self.chars.iter_mut().zip(&INDENT_CHARS_NAMES) {
             let given = names.iter().filter(|n| !n.is_empty());
-            let mut given = given.filter_map(|n| docx_model::parse_i64(&docx_model::attr_or(ind, n)));
+            let mut given =
+                given.filter_map(|n| docx_model::parse_i64(&docx_model::attr_or(ind, n)));
             if let Some(first) = given.next() {
                 // The first nonzero value given, else zero.
-                *chars = if first == 0 { given.next().unwrap_or(0) } else { first };
+                *chars = if first == 0 {
+                    given.next().unwrap_or(0)
+                } else {
+                    first
+                };
             }
         }
     }
@@ -164,7 +181,13 @@ impl Styles {
     /// paragraph's own properties, nil for none), the last setter winning;
     /// the indents resolve across the layers attribute by attribute
     /// (indentState). It returns the indent state.
-    pub(crate) fn paragraph_cascade(&self, id: &str, has: bool, ppr: Option<Node>, m: &mut BTreeMap<String, String>) -> IndentState {
+    pub(crate) fn paragraph_cascade(
+        &self,
+        id: &str,
+        has: bool,
+        ppr: Option<Node>,
+        m: &mut BTreeMap<String, String>,
+    ) -> IndentState {
         let mut st = IndentState::default();
         let mut layer = |p: Node| {
             collect_css(p, false, m);
@@ -174,7 +197,11 @@ impl Styles {
             layer(p);
         }
         if self.x.is_some() && has {
-            for p in self.chain(id).iter().filter_map(|&n| docx_model::child_w(n, "pPr")) {
+            for p in self
+                .chain(id)
+                .iter()
+                .filter_map(|&n| docx_model::child_w(n, "pPr"))
+            {
                 layer(p);
             }
         }
@@ -211,7 +238,10 @@ mod tests {
 
     #[test]
     fn character_indents() {
-        let st = IndentState { twips: ["1pt".into(), "2pt".into(), "3pt".into()], chars: [200, 0, 50, 150] };
+        let st = IndentState {
+            twips: ["1pt".into(), "2pt".into(), "3pt".into()],
+            chars: [200, 0, 50, 150],
+        };
         assert_eq!(st.chars_attr(), "left:2;first-line:-1.5");
         let mut m = BTreeMap::from([("margin-left".to_string(), "9pt".to_string())]);
         st.declare(&mut m);

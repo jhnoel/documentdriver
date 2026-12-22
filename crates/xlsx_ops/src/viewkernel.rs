@@ -35,7 +35,11 @@ pub fn views_heads(views: &str) -> gostd::Result<Vec<HeadInfo>> {
 
 /// each_child calls visit with the start tag and the end of each element
 /// child of the element of tag t of src, in order.
-fn each_child(src: &str, t: Token, visit: &mut dyn FnMut(Token, i64) -> gostd::Result<()>) -> gostd::Result<()> {
+fn each_child(
+    src: &str,
+    t: Token,
+    visit: &mut dyn FnMut(Token, i64) -> gostd::Result<()>,
+) -> gostd::Result<()> {
     let (content_end, _) = xmlscan::element_end(src, t)?;
     let mut i = t.end;
     while i < content_end {
@@ -52,7 +56,11 @@ fn each_child(src: &str, t: Token, visit: &mut dyn FnMut(Token, i64) -> gostd::R
 /// viewHead reads the sheetView tag t of src: its topLeftCell and its
 /// first pane.
 pub(crate) fn view_head(src: &str, t: Token) -> gostd::Result<HeadInfo> {
-    let mut h = HeadInfo { view: true, view_top_left: attr_of(src, t, "topLeftCell"), ..Default::default() };
+    let mut h = HeadInfo {
+        view: true,
+        view_top_left: attr_of(src, t, "topLeftCell"),
+        ..Default::default()
+    };
     let (end, _) = xmlscan::element_end(src, t)?;
     let mut j = t.end;
     while j < end {
@@ -89,7 +97,9 @@ pub fn frozen_at(views: &str, cell: FormulaCell) -> gostd::Result<bool> {
 
 /// attrOf is tag t's attribute name, decoded ("" when absent).
 pub(crate) fn attr_of(src: &str, t: Token, name: &str) -> String {
-    xmlscan::find_attr(src, t, name).map(|a| a.value(src).into_owned()).unwrap_or_default()
+    xmlscan::find_attr(src, t, name)
+        .map(|a| a.value(src).into_owned())
+        .unwrap_or_default()
 }
 
 /// FreezeViews returns views (a worksheet's sheetViews element as
@@ -132,7 +142,11 @@ pub fn freeze_views(views: &str, prefix: &str, cell: FormulaCell) -> gostd::Resu
         if t.local(views) == "sheetView" {
             let e = freeze_view(views, t, &fz, &pane)?;
             if !e.is_empty() {
-                edits.push(Edit { start: t.start, end, text: emptied(views, t, end, e)? });
+                edits.push(Edit {
+                    start: t.start,
+                    end,
+                    text: emptied(views, t, end, e)?,
+                });
             }
         }
         Ok(())
@@ -144,7 +158,12 @@ pub fn freeze_views(views: &str, prefix: &str, cell: FormulaCell) -> gostd::Resu
 /// (ending at end) and returns its text, written as an empty tag when
 /// the edits left it no content: unfreezing a view that freezing had
 /// opened gives back the bytes it had.
-pub(crate) fn emptied(src: &str, t: Token, end: i64, mut edits: Vec<Edit>) -> gostd::Result<String> {
+pub(crate) fn emptied(
+    src: &str,
+    t: Token,
+    end: i64,
+    mut edits: Vec<Edit>,
+) -> gostd::Result<String> {
     for e in &mut edits {
         e.start -= t.start;
         e.end -= t.start;
@@ -154,7 +173,9 @@ pub(crate) fn emptied(src: &str, t: Token, end: i64, mut edits: Vec<Edit>) -> go
     if tag.kind != Kind::StartTag || tag.end as usize >= out.len() {
         return Ok(out);
     }
-    if xmlscan::next(&out, tag.end).is_ok_and(|next| next.kind == Kind::EndTag && next.end as usize == out.len()) {
+    if xmlscan::next(&out, tag.end)
+        .is_ok_and(|next| next.kind == Kind::EndTag && next.end as usize == out.len())
+    {
         let open = span(&out, 0, tag.end - 1);
         let open = open.trim_end_matches(|c: char| c.is_ascii() && xmlscan::is_space(c as u8));
         return Ok(format!("{open}/>"));
@@ -181,13 +202,27 @@ pub(crate) struct Freeze {
 pub(crate) fn new_freeze(prefix: &str, cell: FormulaCell) -> Freeze {
     let (x, y) = (cell.col - 1, cell.row - 1);
     let (active, panes): (&'static str, &'static [&'static str]) = match (x > 0, y > 0) {
-        (true, true) => ("bottomRight", &["topLeft", "topRight", "bottomLeft", "bottomRight"]),
+        (true, true) => (
+            "bottomRight",
+            &["topLeft", "topRight", "bottomLeft", "bottomRight"],
+        ),
         (true, false) => ("topRight", &["topLeft", "topRight"]),
         (false, true) => ("bottomLeft", &["topLeft", "bottomLeft"]),
         (false, false) => ("", &["topLeft"]),
     };
-    let cell = FormulaCell { row: cell.row, col: cell.col, ..Default::default() };
-    Freeze { prefix: prefix.into(), cell, x, y, active, panes }
+    let cell = FormulaCell {
+        row: cell.row,
+        col: cell.col,
+        ..Default::default()
+    };
+    Freeze {
+        prefix: prefix.into(),
+        cell,
+        x,
+        y,
+        active,
+        panes,
+    }
 }
 
 impl Freeze {
@@ -222,12 +257,25 @@ impl Freeze {
 /// freezeView returns the edits that give the sheetView tag t of src
 /// the freeze fz (its pane element pane, "" for none), keeping only
 /// selections in fz's panes.
-pub(crate) fn freeze_view(src: &str, t: Token, fz: &Freeze, pane: &str) -> gostd::Result<Vec<Edit>> {
+pub(crate) fn freeze_view(
+    src: &str,
+    t: Token,
+    fz: &Freeze,
+    pane: &str,
+) -> gostd::Result<Vec<Edit>> {
     let mut edits = Vec::new();
     let was = span(src, t.start, t.end);
     let mut tag = was.to_string();
     if !pane.is_empty() {
-        tag = xmlscan::edit_tag(src, t, &[AttrEdit { name: "topLeftCell".into(), remove: true, ..Default::default() }])?;
+        tag = xmlscan::edit_tag(
+            src,
+            t,
+            &[AttrEdit {
+                name: "topLeftCell".into(),
+                remove: true,
+                ..Default::default()
+            }],
+        )?;
     }
     if t.kind == Kind::EmptyTag {
         if pane.is_empty() {
@@ -243,22 +291,39 @@ pub(crate) fn freeze_view(src: &str, t: Token, fz: &Freeze, pane: &str) -> gostd
         }
         fz.write(&mut w);
         w.end();
-        return Ok(vec![Edit { start: t.start, end: t.end, text: w.string()? }]);
+        return Ok(vec![Edit {
+            start: t.start,
+            end: t.end,
+            text: w.string()?,
+        }]);
     }
     if tag != was {
-        edits.push(Edit { start: t.start, end: t.end, text: tag });
+        edits.push(Edit {
+            start: t.start,
+            end: t.end,
+            text: tag,
+        });
     }
     let mut placed = false;
     each_child(src, t, &mut |c, end| {
         match c.local(src) {
             "pane" => {
-                edits.push(Edit { start: c.start, end, text: pane.into() });
+                edits.push(Edit {
+                    start: c.start,
+                    end,
+                    text: pane.into(),
+                });
                 placed = true;
             }
             "selection" => {
-                let kept = xmlscan::find_attr(src, c, "pane").is_none_or(|a| one_of(&a.value(src), fz.panes));
+                let kept = xmlscan::find_attr(src, c, "pane")
+                    .is_none_or(|a| one_of(&a.value(src), fz.panes));
                 if !kept {
-                    edits.push(Edit { start: c.start, end, text: String::new() });
+                    edits.push(Edit {
+                        start: c.start,
+                        end,
+                        text: String::new(),
+                    });
                 }
             }
             _ => {}
@@ -267,7 +332,11 @@ pub(crate) fn freeze_view(src: &str, t: Token, fz: &Freeze, pane: &str) -> gostd
     })?;
     if !placed && !pane.is_empty() {
         // pane is sheetView's first child (CT_SheetView).
-        edits.push(Edit { start: t.end, end: t.end, text: pane.into() });
+        edits.push(Edit {
+            start: t.end,
+            end: t.end,
+            text: pane.into(),
+        });
     }
     Ok(edits)
 }
@@ -284,14 +353,24 @@ pub fn select_views(views: &str, on: bool) -> gostd::Result<String> {
     if root.kind != Kind::StartTag {
         return Ok(views.into());
     }
-    let edit = [AttrEdit { name: "tabSelected".into(), value: if on { "1".into() } else { String::new() }, remove: !on }];
+    let edit = [AttrEdit {
+        name: "tabSelected".into(),
+        value: if on { "1".into() } else { String::new() },
+        remove: !on,
+    }];
     let mut edits = Vec::new();
     each_child(views, root, &mut |t, _| {
         let there = |a: xmlscan::Attr| xlsx_sml::is_true(&a.value(views)) == on;
-        if t.local(views) == "sheetView" && !xmlscan::find_attr(views, t, "tabSelected").is_some_and(there) {
+        if t.local(views) == "sheetView"
+            && !xmlscan::find_attr(views, t, "tabSelected").is_some_and(there)
+        {
             let tag = xmlscan::edit_tag(views, t, &edit)?;
             if tag != span(views, t.start, t.end) {
-                edits.push(Edit { start: t.start, end: t.end, text: tag });
+                edits.push(Edit {
+                    start: t.start,
+                    end: t.end,
+                    text: tag,
+                });
             }
         }
         Ok(())
@@ -385,7 +464,11 @@ mod tests {
         ] {
             let got = freeze_views(views, prefix, cell(at)).unwrap();
             assert_eq!(got, want, "{name}");
-            assert_eq!(freeze_views(&got, prefix, cell(at)).unwrap(), want, "{name}: again");
+            assert_eq!(
+                freeze_views(&got, prefix, cell(at)).unwrap(),
+                want,
+                "{name}: again"
+            );
             assert!(frozen_at(&got, cell(at)).unwrap(), "{name}: not read back");
         }
     }
@@ -413,11 +496,17 @@ mod tests {
     /// tabSelected on and off, any true spelling kept.
     #[test]
     fn views_selected() {
-        let spelled = r#"<sheetViews><sheetView tabSelected="true" workbookViewId="0"/></sheetViews>"#;
+        let spelled =
+            r#"<sheetViews><sheetView tabSelected="true" workbookViewId="0"/></sheetViews>"#;
         for (views, on, want) in [
             (EMSI, false, EMSI.replacen(r#" tabSelected="1""#, "", 1)),
             (EMSI, true, EMSI.into()),
-            (PLAIN, true, r#"<sheetViews><sheetView workbookViewId="0" tabSelected="1"/></sheetViews>"#.into()),
+            (
+                PLAIN,
+                true,
+                r#"<sheetViews><sheetView workbookViewId="0" tabSelected="1"/></sheetViews>"#
+                    .into(),
+            ),
             (spelled, true, spelled.into()),
             (PLAIN, false, PLAIN.into()),
             ("", true, String::new()),

@@ -10,8 +10,15 @@ use std::rc::Rc;
 
 /// markup_of is read's markup of a document.
 fn markup_of(doc: &[u8]) -> String {
-    let opt = docx_read::Options { equation: Some(Rc::new(|n: ooxml_tree::Node| docx_math::omml_to_la_te_x(n))), ..Default::default() };
-    match docx_read::read(doc, "document", "", &opt).unwrap().object().get("markup") {
+    let opt = docx_read::Options {
+        equation: Some(Rc::new(|n: ooxml_tree::Node| docx_math::omml_to_la_te_x(n))),
+        ..Default::default()
+    };
+    match docx_read::read(doc, "document", "", &opt)
+        .unwrap()
+        .object()
+        .get("markup")
+    {
         Some(gostd::json::Value::String(m)) => m.to_string(),
         m => panic!("read has no markup: {m:?}"),
     }
@@ -20,7 +27,12 @@ fn markup_of(doc: &[u8]) -> String {
 /// same_content is markup without the paragraph addresses read writes: an
 /// id, and the paragraph part of a data-ref.
 fn same_content(m: &str) -> String {
-    let hex8 = |s: &str| s.len() >= 8 && s.as_bytes()[..8].iter().all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(b));
+    let hex8 = |s: &str| {
+        s.len() >= 8
+            && s.as_bytes()[..8]
+                .iter()
+                .all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(b))
+    };
     let mut out = String::new();
     for (i, piece) in m.split(" id=\"").enumerate() {
         match piece.get(8..).and_then(|rest| rest.strip_prefix('"')) {
@@ -30,8 +42,18 @@ fn same_content(m: &str) -> String {
         }
     }
     let pieces: Vec<&str> = out.split("data-ref=\"").collect();
-    let bare = |p: &&str| if hex8(p) && p[8..].starts_with('/') { p[9..].to_string() } else { p.to_string() };
-    pieces[0].to_string() + &pieces[1..].iter().map(|p| format!("data-ref=\"{}", bare(p))).collect::<String>()
+    let bare = |p: &&str| {
+        if hex8(p) && p[8..].starts_with('/') {
+            p[9..].to_string()
+        } else {
+            p.to_string()
+        }
+    };
+    pieces[0].to_string()
+        + &pieces[1..]
+            .iter()
+            .map(|p| format!("data-ref=\"{}", bare(p)))
+            .collect::<String>()
 }
 
 /// created creates a document from html, which passes the created-file
@@ -52,7 +74,11 @@ fn round_trip(html: &str, want: &[&str]) -> String {
         assert!(m.contains(w), "read(create(html)) has no {w}:\n{m}");
     }
     let again = markup_of(&created(&m));
-    assert_eq!(same_content(&again), same_content(&m), "create(read(doc)) reads differently");
+    assert_eq!(
+        same_content(&again),
+        same_content(&m),
+        "create(read(doc)) reads differently"
+    );
     m
 }
 
@@ -63,8 +89,23 @@ fn inline_content() {
 <p class="Quote" style="text-align:center">Quoted<br/>line&#9;tab</p>
 <h3>Page <page-number></page-number> of <page-count></page-count></h3>
 <p><equation display="block">a+b</equation></p>"#;
-    round_trip(html, &["<h1 ", "<b>bold</b>", "https://example.com/x", "x^{2}", "Quote", "<h3 ", "PAGE", "a+b"]);
-    round_trip(r#"<p><span style="color:#FF0000;font-size:20pt;"><br></span></p>"#, &[r#"style="color:#FF0000;"#]);
+    round_trip(
+        html,
+        &[
+            "<h1 ",
+            "<b>bold</b>",
+            "https://example.com/x",
+            "x^{2}",
+            "Quote",
+            "<h3 ",
+            "PAGE",
+            "a+b",
+        ],
+    );
+    round_trip(
+        r#"<p><span style="color:#FF0000;font-size:20pt;"><br></span></p>"#,
+        &[r#"style="color:#FF0000;"#],
+    );
 }
 
 #[test]
@@ -97,7 +138,11 @@ fn tables() {
     assert_eq!(m.matches("<tr ").count(), 4, "{m}");
     // A table ending the document is followed by an empty paragraph.
     let m = round_trip("<table><tr><td>x</td></tr></table>", &[]);
-    assert!(m.split_once("</tbody></table>\n<p id=\"").is_some_and(|(_, p)| p.ends_with("></p>\n</section>")), "{m}");
+    assert!(
+        m.split_once("</tbody></table>\n<p id=\"")
+            .is_some_and(|(_, p)| p.ends_with("></p>\n</section>")),
+        "{m}"
+    );
 }
 
 #[test]
@@ -124,7 +169,10 @@ fn lists() {
         ],
     );
     assert_eq!(m.matches("<li ").count(), 10, "{m}");
-    assert!(build("<ol><li><p>a</p><p>b</p></li></ol>").is_err(), "a list item of two paragraphs was accepted");
+    assert!(
+        build("<ol><li><p>a</p><p>b</p></li></ol>").is_err(),
+        "a list item of two paragraphs was accepted"
+    );
 }
 
 #[test]
@@ -157,14 +205,22 @@ fn sections() {
         ],
     );
     assert_eq!(m.matches("<section ").count(), 4, "{m}");
-    round_trip("<header><p>h</p></header><footer><p>f</p></footer>", &["<header>", "<footer>"]);
+    round_trip(
+        "<header><p>h</p></header><footer><p>f</p></footer>",
+        &["<header>", "<footer>"],
+    );
 }
 
 #[test]
 fn notes() {
     for kind in ["footnote", "endnote"] {
-        let html = format!("<p>a<{kind}>n <b>one</b></{kind}> b</p><table><tr><td>c<{kind}>two</{kind}></td></tr></table>");
-        round_trip(&html, &["<b>one</b>", "two", &format!(r#"data-note-body="{kind}""#)]);
+        let html = format!(
+            "<p>a<{kind}>n <b>one</b></{kind}> b</p><table><tr><td>c<{kind}>two</{kind}></td></tr></table>"
+        );
+        round_trip(
+            &html,
+            &["<b>one</b>", "two", &format!(r#"data-note-body="{kind}""#)],
+        );
     }
 }
 
@@ -172,12 +228,28 @@ fn notes() {
 #[test]
 fn images() {
     let src = png_url(40, 20);
-    let html = format!(r#"<header><p><img src="{src}" alt="logo"></p></header><p>a <img src="{src}" width="80" height="30" alt="wide"> b <img src="{src}"> <img src="{src}" width="10"></p>"#);
+    let html = format!(
+        r#"<header><p><img src="{src}" alt="logo"></p></header><p>a <img src="{src}" width="80" height="30" alt="wide"> b <img src="{src}"> <img src="{src}" width="10"></p>"#
+    );
     let out = created(&html);
     let m = markup_of(&out);
-    for want in [r#"width="80" height="30" alt="wide""#, r#"width="40" height="20""#, r#"width="10" height="5""#, r#"alt="logo""#] {
+    for want in [
+        r#"width="80" height="30" alt="wide""#,
+        r#"width="40" height="20""#,
+        r#"width="10" height="5""#,
+        r#"alt="logo""#,
+    ] {
         assert!(m.contains(want), "no {want} in\n{m}");
     }
-    let names = opc::open_bytes(&out, opc::default_limits()).unwrap().names();
-    assert_eq!(names.iter().filter(|n| n.starts_with("/word/media/")).count(), 1, "{names:?}");
+    let names = opc::open_bytes(&out, opc::default_limits())
+        .unwrap()
+        .names();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| n.starts_with("/word/media/"))
+            .count(),
+        1,
+        "{names:?}"
+    );
 }

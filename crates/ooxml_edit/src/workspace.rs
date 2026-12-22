@@ -122,7 +122,9 @@ impl Workspace {
 
     /// package returns the working copy, failing for a private copy.
     fn package(&self) -> Result<&Rc<opc::Package>> {
-        self.pkg.as_ref().ok_or_else(|| errorf!("edit: a private copy has no package"))
+        self.pkg
+            .as_ref()
+            .ok_or_else(|| errorf!("edit: a private copy has no package"))
     }
 
     /// Tree returns the parsed tree of a part of the working copy.
@@ -168,8 +170,20 @@ impl Workspace {
     }
 
     /// handle returns a Handle over br, a region when reg is set.
-    pub(crate) fn handle(self: &Rc<Self>, part: &str, label: &str, br: &[Node], reg: Option<Region>) -> Rc<Handle> {
-        Rc::new(Handle { w: self.clone(), part: part.to_string(), label: label.to_string(), br: br.to_vec(), reg: reg.map(Rc::new) })
+    pub(crate) fn handle(
+        self: &Rc<Self>,
+        part: &str,
+        label: &str,
+        br: &[Node],
+        reg: Option<Region>,
+    ) -> Rc<Handle> {
+        Rc::new(Handle {
+            w: self.clone(),
+            part: part.to_string(),
+            label: label.to_string(),
+            br: br.to_vec(),
+            reg: reg.map(Rc::new),
+        })
     }
 
     pub fn verify(&self) -> Result<()> {
@@ -187,7 +201,10 @@ impl Workspace {
         let doc = self.tree(part)?;
         let nodes = doc.select(selector)?;
         if nodes.is_empty() {
-            return Err(errorf!("selector {} matched nothing in {part}", quote(selector)));
+            return Err(errorf!(
+                "selector {} matched nothing in {part}",
+                quote(selector)
+            ));
         }
         self.declare_part(part);
         for &el in &nodes {
@@ -205,7 +222,9 @@ impl Workspace {
     /// verifier compares on its own, or the root element.
     pub(crate) fn enclosing_unit(&self, doc: Document, e: Node) -> Option<Node> {
         let root = doc.root();
-        ancestors(e).find(|&p| Some(p) == root || self.is_unit(p)).or(root)
+        ancestors(e)
+            .find(|&p| Some(p) == root || self.is_unit(p))
+            .or(root)
     }
 
     /// is_unit reports whether the format's verifier compares e on its own.
@@ -223,7 +242,9 @@ impl Workspace {
     /// attribution: which parts, units and attributes the plan declared).
     /// Declarations go through the workspace, its handles and regions only.
     pub fn declared(&self) -> Declared {
-        Declared { ws: self.ws.clone() }
+        Declared {
+            ws: self.ws.clone(),
+        }
     }
 }
 

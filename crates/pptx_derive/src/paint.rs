@@ -24,7 +24,10 @@ pub struct Omit {
 impl Notes {
     /// omit records an omitted property with its reason.
     pub(crate) fn omit(&mut self, prop: &str, reason: &str) {
-        self.omitted.push(Omit { prop: prop.to_string(), reason: reason.to_string() });
+        self.omitted.push(Omit {
+            prop: prop.to_string(),
+            reason: reason.to_string(),
+        });
     }
 
     /// set records the origin of a property.
@@ -104,11 +107,21 @@ pub struct ColorCtx {
 /// the master's p:clrMap, replaced by the slide's p:clrMapOvr
 /// overrideClrMapping, or when the slide has none (and does not say
 /// masterClrMapping), by the layout's.
-pub fn slide_color_ctx(slide: impl Into<Option<Node>>, layout: impl Into<Option<Node>>, master: impl Into<Option<Node>>, theme: impl Into<Option<Node>>) -> ColorCtx {
-    let mut c = ColorCtx { map: parse_clr_map(child(master, PML, "clrMap")), ..Default::default() };
+pub fn slide_color_ctx(
+    slide: impl Into<Option<Node>>,
+    layout: impl Into<Option<Node>>,
+    master: impl Into<Option<Node>>,
+    theme: impl Into<Option<Node>>,
+) -> ColorCtx {
+    let mut c = ColorCtx {
+        map: parse_clr_map(child(master, PML, "clrMap")),
+        ..Default::default()
+    };
     let slide = slide.into();
     for root in [slide, layout.into()].into_iter().flatten() {
-        let Some(o) = path(root, PML, &["clrMapOvr"]) else { continue };
+        let Some(o) = path(root, PML, &["clrMapOvr"]) else {
+            continue;
+        };
         if let Some(ov) = child(o, DML, "overrideClrMapping") {
             c.map = parse_clr_map(ov);
             break;
@@ -128,12 +141,22 @@ pub fn slide_color_ctx(slide: impl Into<Option<Node>>, layout: impl Into<Option<
 impl ColorCtx {
     /// ShowColor resolves a colour element for display. phClr is the style
     /// reference colour for schemeClr phClr. Failures are noted against prop.
-    pub fn show_color(&self, prop: &str, el: impl Into<Option<Node>>, ph_clr: Option<&Color>, n: &mut Notes) -> Option<Rc<ShownColor>> {
+    pub fn show_color(
+        &self,
+        prop: &str,
+        el: impl Into<Option<Node>>,
+        ph_clr: Option<&Color>,
+        n: &mut Notes,
+    ) -> Option<Rc<ShownColor>> {
         let Some(col) = parse_color(el) else {
             n.omit(prop, "no colour element");
             return None;
         };
-        let mut out = ShownColor { color: col, hex: String::new(), alpha: 1.0 };
+        let mut out = ShownColor {
+            color: col,
+            hex: String::new(),
+            alpha: 1.0,
+        };
         let hex_prop = format!("{prop}.hex");
         let Some(scheme) = &self.scheme else {
             n.omit(&hex_prop, "no theme");
@@ -160,14 +183,17 @@ impl ColorCtx {
 }
 
 /// FillNames are the local names of the fill choice.
-pub static FILL_NAMES: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("blipFill", true),
-    ("gradFill", true),
-    ("grpFill", true),
-    ("noFill", true),
-    ("pattFill", true),
-    ("solidFill", true),
-]));
+pub static FILL_NAMES: LazyLock<std::collections::BTreeMap<&'static str, bool>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("blipFill", true),
+            ("gradFill", true),
+            ("grpFill", true),
+            ("noFill", true),
+            ("pattFill", true),
+            ("solidFill", true),
+        ])
+    });
 
 /// raw_xml returns an element as raw XML.
 fn raw_xml(n: Node) -> String {
@@ -176,20 +202,35 @@ fn raw_xml(n: Node) -> String {
 
 /// FillElem returns the fill choice element among n's children.
 pub fn fill_elem(n: impl Into<Option<Node>>) -> Option<Node> {
-    n.into()?.elements_seq().find(|&c| FILL_NAMES.contains_key(c.local()) && in_(c, DML))
+    n.into()?
+        .elements_seq()
+        .find(|&c| FILL_NAMES.contains_key(c.local()) && in_(c, DML))
 }
 
 impl ColorCtx {
     /// FillFrom builds a fill from a fill choice element.
-    pub fn fill_from(&self, prop: &str, f: Node, ph_clr: Option<&Color>, n: &mut Notes) -> Rc<Fill> {
+    pub fn fill_from(
+        &self,
+        prop: &str,
+        f: Node,
+        ph_clr: Option<&Color>,
+        n: &mut Notes,
+    ) -> Rc<Fill> {
         Rc::new(match f.local() {
-            "noFill" => Fill { type_: "none".into(), ..Default::default() },
+            "noFill" => Fill {
+                type_: "none".into(),
+                ..Default::default()
+            },
             "solidFill" => Fill {
                 type_: "solid".into(),
                 color: self.show_color(&format!("{prop}.color"), color_elem(f), ph_clr, n),
                 ..Default::default()
             },
-            local => Fill { type_: local.to_string(), xml: raw_xml(f), ..Default::default() },
+            local => Fill {
+                type_: local.to_string(),
+                xml: raw_xml(f),
+                ..Default::default()
+            },
         })
     }
 
@@ -201,8 +242,14 @@ impl ColorCtx {
         if idx <= 0 {
             return None;
         }
-        let (list, idx) = if list == "fillStyleLst" && idx >= 1001 { ("bgFillStyleLst", idx - 1000) } else { (list, idx) };
-        child(fmt, DML, list)?.elements_seq().nth(usize::try_from(idx - 1).ok()?)
+        let (list, idx) = if list == "fillStyleLst" && idx >= 1001 {
+            ("bgFillStyleLst", idx - 1000)
+        } else {
+            (list, idx)
+        };
+        child(fmt, DML, list)?
+            .elements_seq()
+            .nth(usize::try_from(idx - 1).ok()?)
     }
 }
 
@@ -220,7 +267,13 @@ pub fn object_style(chain: &[Link]) -> Option<Node> {
 /// SpPrChain maps an object chain to the chain of its shape properties
 /// (p:spPr; nil where a link has none).
 pub fn sp_pr_chain(chain: &[Link]) -> Vec<Link> {
-    chain.iter().map(|l| Link { elem: child(l.elem, PML, "spPr"), origin: l.origin.clone() }).collect()
+    chain
+        .iter()
+        .map(|l| Link {
+            elem: child(l.elem, PML, "spPr"),
+            origin: l.origin.clone(),
+        })
+        .collect()
 }
 
 impl ColorCtx {
@@ -229,14 +282,24 @@ impl ColorCtx {
     /// gfill is the enclosing group's fill for a:grpFill (nil if not derived);
     /// group is set for a group's own fill, which has no style. Origins and
     /// omissions are noted against "fill".
-    pub fn read_fill(&self, chain: &[Link], style: impl Into<Option<Node>>, gfill: Option<&Fill>, group: bool, n: Option<&mut Notes>) -> Option<Rc<Fill>> {
+    pub fn read_fill(
+        &self,
+        chain: &[Link],
+        style: impl Into<Option<Node>>,
+        gfill: Option<&Fill>,
+        group: bool,
+        n: Option<&mut Notes>,
+    ) -> Option<Rc<Fill>> {
         let mut unread = Notes::default();
         let n = n.unwrap_or(&mut unread);
         for l in chain {
             let Some(f) = fill_elem(l.elem) else { continue };
             if f.local() == "grpFill" {
                 let Some(gfill) = gfill else {
-                    n.omit("fill", "a:grpFill but the enclosing group's fill is not derived");
+                    n.omit(
+                        "fill",
+                        "a:grpFill but the enclosing group's fill is not derived",
+                    );
                     return None;
                 };
                 n.set("fill", FROM_GROUP);
@@ -253,17 +316,26 @@ impl ColorCtx {
         {
             n.set("fill", FROM_STYLE);
             if idx == 0 {
-                return Some(Rc::new(Fill { type_: "none".into(), ..Default::default() }));
+                return Some(Rc::new(Fill {
+                    type_: "none".into(),
+                    ..Default::default()
+                }));
             }
             let ph = parse_color(color_elem(ref_)).unwrap_or_default();
             let Some(e) = self.style_entry("fillStyleLst", idx) else {
-                n.omit("fill", &format!("style fillRef idx {idx} not in the theme's format scheme"));
+                n.omit(
+                    "fill",
+                    &format!("style fillRef idx {idx} not in the theme's format scheme"),
+                );
                 n.unset("fill");
                 return None;
             };
             return Some(self.fill_from("fill", e, Some(&ph), n));
         }
-        n.omit("fill", "not specified on the object, its placeholders or a style");
+        n.omit(
+            "fill",
+            "not specified on the object, its placeholders or a style",
+        );
         None
     }
 }
@@ -282,11 +354,20 @@ impl ColorCtx {
     /// ReadLine resolves each outline property separately through the
     /// shape-property chain's a:ln elements, then the style's lnRef. Origins
     /// and omissions are noted against "line" and "line.*".
-    pub fn read_line(&self, chain: &[Link], style: impl Into<Option<Node>>, n: &mut Notes) -> Option<Rc<Line>> {
+    pub fn read_line(
+        &self,
+        chain: &[Link],
+        style: impl Into<Option<Node>>,
+        n: &mut Notes,
+    ) -> Option<Rc<Line>> {
         let mut srcs: Vec<LineSrc> = Vec::new();
         for l in chain {
             if let Some(ln) = child(l.elem, DML, "ln") {
-                srcs.push(LineSrc { ln: Some(ln), origin: l.origin.clone(), ..Default::default() });
+                srcs.push(LineSrc {
+                    ln: Some(ln),
+                    origin: l.origin.clone(),
+                    ..Default::default()
+                });
             }
         }
         if let Some(ref_) = child(style, DML, "lnRef")
@@ -294,15 +375,30 @@ impl ColorCtx {
         {
             let ph = parse_color(color_elem(ref_)).unwrap_or_default();
             if idx == 0 {
-                srcs.push(LineSrc { origin: FROM_STYLE.into(), none: true, ..Default::default() });
+                srcs.push(LineSrc {
+                    origin: FROM_STYLE.into(),
+                    none: true,
+                    ..Default::default()
+                });
             } else if let Some(e) = self.style_entry("lnStyleLst", idx) {
-                srcs.push(LineSrc { ln: Some(e), origin: FROM_STYLE.into(), ph: Some(ph), none: false });
+                srcs.push(LineSrc {
+                    ln: Some(e),
+                    origin: FROM_STYLE.into(),
+                    ph: Some(ph),
+                    none: false,
+                });
             } else {
-                n.omit("line", &format!("style lnRef idx {idx} not in the theme's format scheme"));
+                n.omit(
+                    "line",
+                    &format!("style lnRef idx {idx} not in the theme's format scheme"),
+                );
             }
         }
         if srcs.is_empty() {
-            n.omit("line", "not specified on the object, its placeholders or a style");
+            n.omit(
+                "line",
+                "not specified on the object, its placeholders or a style",
+            );
             return None;
         }
         let mut ln = Line::default();
@@ -320,24 +416,40 @@ impl ColorCtx {
             found = true;
             match f.local() {
                 "noFill" => ln.none = true,
-                "solidFill" => ln.color = self.show_color("line.color", color_elem(f), s.ph.as_ref(), n),
+                "solidFill" => {
+                    ln.color = self.show_color("line.color", color_elem(f), s.ph.as_ref(), n)
+                }
                 _ => ln.fill_xml = raw_xml(f),
             }
             break;
         }
         if !found {
-            n.omit("line.color", "not specified on the object, its placeholders or a style");
+            n.omit(
+                "line.color",
+                "not specified on the object, its placeholders or a style",
+            );
         }
         // The first source that writes an attribute, or one of some children.
-        let attr = |name: &str| srcs.iter().find_map(|s| Some((s.ln?.attr(name)?.into_owned(), s.origin.as_str())));
+        let attr = |name: &str| {
+            srcs.iter()
+                .find_map(|s| Some((s.ln?.attr(name)?.into_owned(), s.origin.as_str())))
+        };
         let first = |names: &[&str]| {
-            srcs.iter().find_map(|s| Some((names.iter().find_map(|nm| child(s.ln?, DML, nm))?, s.origin.as_str())))
+            srcs.iter().find_map(|s| {
+                Some((
+                    names.iter().find_map(|nm| child(s.ln?, DML, nm))?,
+                    s.origin.as_str(),
+                ))
+            })
         };
         if let Some((v, origin)) = attr("w") {
             // ST_LineWidth is an integer
             match strconv::parse_int(&v, 10, 64) {
                 Ok(i) => ln.w = Some(i as f64),
-                Err(_) => n.omit("line.w", &format!("a:ln@w={} is not an integer", strconv::quote(&v))),
+                Err(_) => n.omit(
+                    "line.w",
+                    &format!("a:ln@w={} is not an integer", strconv::quote(&v)),
+                ),
             }
             n.set("line.w", origin);
         } else if !ln.none {
@@ -350,12 +462,23 @@ impl ColorCtx {
             n.omit("line.cap", "not specified");
         }
         if let Some((ch, origin)) = first(&["prstDash", "custDash"]) {
-            ln.dash = if ch.local() == "custDash" { "custom".into() } else { attr_or_empty(ch, "val") };
+            ln.dash = if ch.local() == "custDash" {
+                "custom".into()
+            } else {
+                attr_or_empty(ch, "val")
+            };
             n.set("line.dash", origin);
         }
-        for (prop, el, dst) in [("line.head", "headEnd", &mut ln.head), ("line.tail", "tailEnd", &mut ln.tail)] {
+        for (prop, el, dst) in [
+            ("line.head", "headEnd", &mut ln.head),
+            ("line.tail", "tailEnd", &mut ln.tail),
+        ] {
             if let Some((ch, origin)) = first(&[el]) {
-                let mut a = Arrow { type_: attr_or_empty(ch, "type"), w: attr_or_empty(ch, "w"), len: attr_or_empty(ch, "len") };
+                let mut a = Arrow {
+                    type_: attr_or_empty(ch, "type"),
+                    w: attr_or_empty(ch, "w"),
+                    len: attr_or_empty(ch, "len"),
+                };
                 if a.type_.is_empty() {
                     a.type_ = "none".into(); // ST_LineEndType default
                 }
@@ -394,7 +517,14 @@ pub fn read_geom(chain: &[Link]) -> Option<(Geom, Origin)> {
             return Some((g, l.origin.clone()));
         }
         if let Some(cg) = child(sp_pr, DML, "custGeom") {
-            return Some((Geom { custom: true, elem: Some(cg), ..Default::default() }, l.origin.clone()));
+            return Some((
+                Geom {
+                    custom: true,
+                    elem: Some(cg),
+                    ..Default::default()
+                },
+                l.origin.clone(),
+            ));
         }
     }
     None
@@ -402,6 +532,13 @@ pub fn read_geom(chain: &[Link]) -> Option<(Geom, Origin)> {
 
 /// ReadAdj reads a guide list (avLst, gdLst) as written.
 pub fn read_adj(av: impl Into<Option<Node>>) -> Vec<Adjust> {
-    let Some(av) = av.into() else { return Vec::new() };
-    av.elements_seq().map(|gd| Adjust { name: attr_or_empty(gd, "name"), fmla: attr_or_empty(gd, "fmla") }).collect()
+    let Some(av) = av.into() else {
+        return Vec::new();
+    };
+    av.elements_seq()
+        .map(|gd| Adjust {
+            name: attr_or_empty(gd, "name"),
+            fmla: attr_or_empty(gd, "fmla"),
+        })
+        .collect()
 }

@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// DeleteRows is row.delete (docxdriver's edit_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteRows {
     #[tag(json = "at")]
     pub at: String,
@@ -37,22 +36,43 @@ impl DeleteRows {
         let t = env.resolve_table(&self.at)?;
         let row = match t.row {
             Some(row) if t.cell.is_none() => row,
-            _ => return Err(reject("not_found", "at", format!("{} does not name a row", self.at))),
+            _ => {
+                return Err(reject(
+                    "not_found",
+                    "at",
+                    format!("{} does not name a row", self.at),
+                ));
+            }
         };
         let table = t.table.expect("a resolved address names a table");
         env.guard_table(table, &self.at)?;
         let (g, _) = regular_table(table, &self.at)?;
         let first = g.row_index(row);
         if first < 0 {
-            return Err(reject("not_found", "at", format!("{} is not a row of its table", self.at)));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("{} is not a row of its table", self.at),
+            ));
         }
         let len = g.rows.len() as i64;
         let end = first + self.count.int();
         if end > len {
-            return Err(reject("operation_failed", "count", format!("{}: {} rows from it run past the table's {len}", self.at, self.count.0)));
+            return Err(reject(
+                "operation_failed",
+                "count",
+                format!(
+                    "{}: {} rows from it run past the table's {len}",
+                    self.at, self.count.0
+                ),
+            ));
         }
         if first == 0 && end == len {
-            return Err(reject("operation_failed", "count", "cannot delete every row of the table: delete the table instead"));
+            return Err(reject(
+                "operation_failed",
+                "count",
+                "cannot delete every row of the table: delete the table instead",
+            ));
         }
         let (h, _) = env.table_region(table, &self.at)?;
         for r in &g.rows[first as usize..end as usize] {

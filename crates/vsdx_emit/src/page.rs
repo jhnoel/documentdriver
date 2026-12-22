@@ -1,8 +1,10 @@
 use gostd::bail;
 use gostd::fmt::V;
 use ooxml_xmlscan::escape_attr;
-use vsdx_vsd::{format_inches, ELEM_CELL, ELEM_PAGE, ELEM_PAGE_CONTENTS, ELEM_PAGE_SHEET, ELEM_REL, ELEM_SHAPES, NS_MAIN2012, NS_REL};
-
+use vsdx_vsd::{
+    ELEM_CELL, ELEM_PAGE, ELEM_PAGE_CONTENTS, ELEM_PAGE_SHEET, ELEM_REL, ELEM_SHAPES, NS_MAIN2012,
+    NS_REL, format_inches,
+};
 
 /// Page is a new page: stored ID, name, size in inches and print
 /// orientation (1 portrait, 2 landscape; 0 writes none), and the
@@ -25,13 +27,24 @@ pub struct Page {
 /// PrintPageOrientation; then Rel r:id. Chunk K6.
 pub fn page_xml(p: &Page) -> std::result::Result<Vec<u8>, gostd::Error> {
     if !(0..=2).contains(&p.orientation) {
-        bail!("vsdx emit: print orientation {} is not 0 (none), 1 (portrait) or 2 (landscape)", p.orientation);
+        bail!(
+            "vsdx emit: print orientation {} is not 0 (none), 1 (portrait) or 2 (landscape)",
+            p.orientation
+        );
     }
     if !p.width.is_finite() || !p.height.is_finite() {
-        bail!("vsdx emit: page size ({}, {}) inches is not finite", V(p.width), V(p.height));
+        bail!(
+            "vsdx emit: page size ({}, {}) inches is not finite",
+            V(p.width),
+            V(p.height)
+        );
     }
     if p.width <= 0.0 || p.height <= 0.0 {
-        bail!("vsdx emit: page size ({}, {}) inches must be positive", V(p.width), V(p.height));
+        bail!(
+            "vsdx emit: page size ({}, {}) inches must be positive",
+            V(p.width),
+            V(p.height)
+        );
     }
     let name = escape_attr(&p.name, b'\'');
     let rel = escape_attr(&p.rel_id, b'\'');
@@ -41,17 +54,33 @@ pub fn page_xml(p: &Page) -> std::result::Result<Vec<u8>, gostd::Error> {
         format_inches(p.width / 2.0),
         format_inches(p.height / 2.0)
     );
-    b.push_str(&format!("<{ELEM_PAGE_SHEET} LineStyle='0' FillStyle='0' TextStyle='0'>"));
-    b.push_str(&page_cell(vsdx_vsd::CELL_PAGE_WIDTH, &format_inches(p.width), ""));
-    b.push_str(&page_cell(vsdx_vsd::CELL_PAGE_HEIGHT, &format_inches(p.height), ""));
+    b.push_str(&format!(
+        "<{ELEM_PAGE_SHEET} LineStyle='0' FillStyle='0' TextStyle='0'>"
+    ));
+    b.push_str(&page_cell(
+        vsdx_vsd::CELL_PAGE_WIDTH,
+        &format_inches(p.width),
+        "",
+    ));
+    b.push_str(&page_cell(
+        vsdx_vsd::CELL_PAGE_HEIGHT,
+        &format_inches(p.height),
+        "",
+    ));
     b.push_str(&page_cell("PageScale", "1", "IN"));
     b.push_str(&page_cell("DrawingScale", "1", "IN"));
     b.push_str(&page_cell("DrawingSizeType", "1", ""));
     b.push_str(&page_cell("DrawingScaleType", "0", ""));
     if p.orientation != 0 {
-        b.push_str(&page_cell(vsdx_vsd::CELL_ORIENTATION, &p.orientation.to_string(), ""));
+        b.push_str(&page_cell(
+            vsdx_vsd::CELL_ORIENTATION,
+            &p.orientation.to_string(),
+            "",
+        ));
     }
-    b.push_str(&format!("</{ELEM_PAGE_SHEET}><{ELEM_REL} r:id='{rel}'/></{ELEM_PAGE}>"));
+    b.push_str(&format!(
+        "</{ELEM_PAGE_SHEET}><{ELEM_REL} r:id='{rel}'/></{ELEM_PAGE}>"
+    ));
     Ok(b.into_bytes())
 }
 

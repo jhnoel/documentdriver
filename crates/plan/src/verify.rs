@@ -49,7 +49,9 @@ pub fn verify(pkg: &Rc<opc::Package>, ws: &WriteSet, u: &dyn Units) -> Result<()
         let k = part_key(&name);
         if !ws.parts.borrow().contains_key(&k) {
             let e = err_undeclared();
-            errs.push(gostd::errorf!(wrap e; "{e}: part {name} changed but no operation declared it"));
+            errs.push(
+                gostd::errorf!(wrap e; "{e}: part {name} changed but no operation declared it"),
+            );
             continue;
         }
         let spans = ws.spliced.borrow().get(&k).cloned();
@@ -71,10 +73,14 @@ pub fn verify(pkg: &Rc<opc::Package>, ws: &WriteSet, u: &dyn Units) -> Result<()
 pub(crate) fn verify_spliced(pkg: &Rc<opc::Package>, name: &str, declared: &[Span]) -> Result<()> {
     let undeclared = err_undeclared();
     if !pkg.has(name) {
-        return Err(gostd::errorf!(wrap undeclared; "{undeclared}: spliced part {name} was deleted"));
+        return Err(
+            gostd::errorf!(wrap undeclared; "{undeclared}: spliced part {name} was deleted"),
+        );
     }
     let Some(p) = pkg.part(name)?.patch() else {
-        return Err(gostd::errorf!(wrap undeclared; "{undeclared}: spliced part {name} changed other than by a patch"));
+        return Err(
+            gostd::errorf!(wrap undeclared; "{undeclared}: spliced part {name} changed other than by a patch"),
+        );
     };
     // The union of the declared spans, as disjoint sorted spans
     // (touching spans merged).
@@ -121,7 +127,12 @@ pub(crate) struct Verifier<'a> {
 }
 
 /// verifyPart checks that part changed only in ways the write set declared, returning an error otherwise.
-pub(crate) fn verify_part(pkg: &Rc<opc::Package>, ws: &WriteSet, u: &dyn Units, name: &str) -> Result<()> {
+pub(crate) fn verify_part(
+    pkg: &Rc<opc::Package>,
+    ws: &WriteSet,
+    u: &dyn Units,
+    name: &str,
+) -> Result<()> {
     if !pkg.has(name) || !pkg.is_xml(name) {
         return Ok(()); // deleted, or not XML: declared as a whole
     }
@@ -142,7 +153,14 @@ pub(crate) fn verify_part(pkg: &Rc<opc::Package>, ws: &WriteSet, u: &dyn Units, 
 
 /// verify_units compares part pt, called name, with od, the tree of its
 /// original text orig.
-fn verify_units(pt: &opc::Part, ws: &WriteSet, u: &dyn Units, name: &str, od: Document, orig: &str) -> Result<()> {
+fn verify_units(
+    pt: &opc::Part,
+    ws: &WriteSet,
+    u: &dyn Units,
+    name: &str,
+    od: Document,
+    orig: &str,
+) -> Result<()> {
     if !u.has_units(od) {
         return Ok(()); // no units: declared as a whole
     }
@@ -171,7 +189,12 @@ fn verify_units(pt: &opc::Part, ws: &WriteSet, u: &dyn Units, name: &str, od: Do
     });
     let k = part_key(name);
     let offsets = |m: &NodeSets| -> HashSet<i64> {
-        m.get(&k).into_iter().flat_map(|m| m.keys()).filter_map(|n| n.span_in(cur)).map(|(s, _)| s).collect()
+        m.get(&k)
+            .into_iter()
+            .flat_map(|m| m.keys())
+            .filter_map(|n| n.span_in(cur))
+            .map(|(s, _)| s)
+            .collect()
     };
     v.targets = offsets(&ws.targets.borrow());
     v.containers = offsets(&ws.containers.borrow());
@@ -222,8 +245,14 @@ impl Verifier<'_> {
             }
             let compared = match (tgt, ctr) {
                 (true, true) => None,
-                (true, false) => Some((MARKERS, "changed its child objects but is not a declared container")),
-                (false, true) => Some((CONTENT, "is a declared container but its own content changed")),
+                (true, false) => Some((
+                    MARKERS,
+                    "changed its child objects but is not a declared container",
+                )),
+                (false, true) => Some((
+                    CONTENT,
+                    "is a declared container but its own content changed",
+                )),
                 (false, false) => Some((FULL, "changed but was not targeted")),
             };
             if let Some((mode, what)) = compared
@@ -264,7 +293,9 @@ impl Verifier<'_> {
             }
             return;
         }
-        if !top && (self.units.is_unit(n) || n.parent().is_some_and(|p| p.kind() == Kind::DocumentNode)) {
+        if !top
+            && (self.units.is_unit(n) || n.parent().is_some_and(|p| p.kind() == Kind::DocumentNode))
+        {
             if mode != CONTENT {
                 match n.span_in(doc) {
                     Some((s, _)) => b.extend_from_slice(format!("\0unit {s}\0").as_bytes()),

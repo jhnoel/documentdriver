@@ -37,7 +37,10 @@ impl gostd::ErrorValue for Unreadable {
 
 /// An Unreadable error for target with detail.
 pub(crate) fn unreadable(target: &str, detail: &str) -> gostd::Error {
-    gostd::Error::of(Unreadable { target: target.to_string(), detail: detail.to_string() })
+    gostd::Error::of(Unreadable {
+        target: target.to_string(),
+        detail: detail.to_string(),
+    })
 }
 
 /// Wraps e with the package's prefix ("vsdx edit: ").
@@ -55,7 +58,9 @@ pub(crate) fn not_found_at(at: &str) -> gostd::Error {
 pub(crate) fn want_page(page: &str) -> std::result::Result<vsdx_vsd::Address, gostd::Error> {
     let a = vsdx_vsd::parse(page).map_err(wrap_edit)?;
     if a.kind != vsdx_vsd::KIND_PAGE || a.in_master {
-        return Err(gostd::errorf!("vsdx edit: {page}: want a page address (page0)"));
+        return Err(gostd::errorf!(
+            "vsdx edit: {page}: want a page address (page0)"
+        ));
     }
     Ok(a)
 }
@@ -64,19 +69,30 @@ pub(crate) fn want_page(page: &str) -> std::result::Result<vsdx_vsd::Address, go
 pub(crate) fn want_page_shape(shape: &str) -> std::result::Result<vsdx_vsd::Address, gostd::Error> {
     let a = vsdx_vsd::parse(shape).map_err(wrap_edit)?;
     if a.kind != vsdx_vsd::KIND_SHAPE || a.in_master {
-        return Err(gostd::errorf!("vsdx edit: {shape}: want a page shape address (page0/s5)"));
+        return Err(gostd::errorf!(
+            "vsdx edit: {shape}: want a page shape address (page0/s5)"
+        ));
     }
     Ok(a)
 }
 
 /// The address of the page a shape address is on.
 pub(crate) fn page_of(a: &vsdx_vsd::Address) -> vsdx_vsd::Address {
-    vsdx_vsd::Address { kind: vsdx_vsd::KIND_PAGE, container: a.container, page_dup: a.page_dup, ..Default::default() }
+    vsdx_vsd::Address {
+        kind: vsdx_vsd::KIND_PAGE,
+        container: a.container,
+        page_dup: a.page_dup,
+        ..Default::default()
+    }
 }
 
 /// An attribute the core sets on a node it inserts.
 pub(crate) fn node_attr(node: Node, name: &str, value: String) -> ooxml_edit::NodeAttr {
-    ooxml_edit::NodeAttr { node, name: name.to_string(), value }
+    ooxml_edit::NodeAttr {
+        node,
+        name: name.to_string(),
+        value,
+    }
 }
 
 /// vsdxNS is the Visio main vocabulary family (either spelling, 2012
@@ -128,15 +144,16 @@ pub(crate) fn is_elem(e: impl Into<Option<Node>>, local: &str) -> bool {
 /// child returns the first direct element child of parent of local
 /// name in a Visio main namespace (either spelling), or nil.
 pub(crate) fn child(parent: Node, local: &str) -> Option<Node> {
-    parent.child(vsdx_vsd::NS_MAIN2012, local).or_else(|| parent.child(vsdx_vsd::NS_CORE2011, local))
+    parent
+        .child(vsdx_vsd::NS_MAIN2012, local)
+        .or_else(|| parent.child(vsdx_vsd::NS_CORE2011, local))
 }
 
 /// units divides Visio parts for the verifier (plan.Units): page and
 /// master contents, whose Shapes and Connects hold Shape and Connect
 /// units. Every other part has no units and is declared as a whole.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct Units {
-}
+pub(crate) struct Units {}
 
 impl plan::Units for Units {
     fn describe(&self, e: Node) -> String {
@@ -170,16 +187,25 @@ impl Units {
         if e.kind() != Kind::ElementNode || !vsdx_vsd::is_main(e.space()) {
             return false;
         }
-        matches!(e.local(), vsdx_vsd::ELEM_SHAPE | vsdx_vsd::ELEM_CONNECT | vsdx_vsd::ELEM_SHAPES | vsdx_vsd::ELEM_CONNECTS)
+        matches!(
+            e.local(),
+            vsdx_vsd::ELEM_SHAPE
+                | vsdx_vsd::ELEM_CONNECT
+                | vsdx_vsd::ELEM_SHAPES
+                | vsdx_vsd::ELEM_CONNECTS
+        )
     }
 
     /// Describe implements plan.Units.
     pub fn describe(self, e: impl Into<Option<Node>>) -> String {
-        let Some(e) = e.into() else { return String::new() };
+        let Some(e) = e.into() else {
+            return String::new();
+        };
         if is_elem(e, vsdx_vsd::ELEM_SHAPE)
-            && let Some(id) = e.attr("ID") {
-                return format!("shape s{id}");
-            }
+            && let Some(id) = e.attr("ID")
+        {
+            return format!("shape s{id}");
+        }
         e.name().to_string()
     }
 }
@@ -244,7 +270,10 @@ impl Failing {
 }
 
 /// Begin opens the drawing at path as a plan transaction. Chunk E1.
-pub fn begin(path: &str, opts: &[plan::PlanOption]) -> std::result::Result<Option<Rc<Workspace>>, gostd::Error> {
+pub fn begin(
+    path: &str,
+    opts: &[plan::PlanOption],
+) -> std::result::Result<Option<Rc<Workspace>>, gostd::Error> {
     let mut ws: Option<Rc<Workspace>> = None;
     let mut open_err: Option<gostd::Error> = None;
     let tx = plan::begin(
@@ -275,7 +304,9 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> std::result::Result<Optio
 
 /// openWorkspace binds an edit workspace to pkg: the edit core over
 /// the Visio format and the package structure of doc.Open.
-pub(crate) fn open_workspace(pkg: &Rc<opc::Package>) -> std::result::Result<Rc<Workspace>, gostd::Error> {
+pub(crate) fn open_workspace(
+    pkg: &Rc<opc::Package>,
+) -> std::result::Result<Rc<Workspace>, gostd::Error> {
     let d = vsdx_doc::open(pkg).map_err(wrap_edit)?;
     let part = d.part.borrow().clone();
     let pages = pages_part_name(pkg, &part)?;
@@ -296,13 +327,20 @@ pub(crate) fn open_workspace(pkg: &Rc<opc::Package>) -> std::result::Result<Rc<W
 
 /// pagesPartName returns the pages.xml part of the drawing (the target
 /// of the document part's pages relationship), or "" when it has none.
-pub(crate) fn pages_part_name(pkg: &Rc<opc::Package>, doc_part: &str) -> std::result::Result<String, gostd::Error> {
-    let rels = pkg.rels(doc_part).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: document relationships: {e}"))?;
+pub(crate) fn pages_part_name(
+    pkg: &Rc<opc::Package>,
+    doc_part: &str,
+) -> std::result::Result<String, gostd::Error> {
+    let rels = pkg
+        .rels(doc_part)
+        .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: document relationships: {e}"))?;
     for rel in rels.all() {
         if rel.external() || !ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_PAGES) {
             continue;
         }
-        let Ok(part) = rels.target_part(&rel) else { continue };
+        let Ok(part) = rels.target_part(&rel) else {
+            continue;
+        };
         return Ok(part);
     }
     Ok(String::new())
@@ -344,7 +382,10 @@ impl Workspace {
 
     /// pageTree resolves a parsed page address to its entry and the working
     /// tree of its part (Part.Tree() of the working copy).
-    pub(crate) fn page_tree(&self, a: &vsdx_vsd::Address) -> std::result::Result<(vsdx_doc::PageEntry, String, Document), gostd::Error> {
+    pub(crate) fn page_tree(
+        &self,
+        a: &vsdx_vsd::Address,
+    ) -> std::result::Result<(vsdx_doc::PageEntry, String, Document), gostd::Error> {
         let mut entry = None;
         let mut depth = 0;
         for p in self.doc.pages.borrow().iter() {
@@ -369,7 +410,10 @@ impl Workspace {
             Err(e) => return Err(unreadable(&target, &e.to_string())),
         };
         if !is_elem(d.root(), vsdx_vsd::ELEM_PAGE_CONTENTS) {
-            return Err(unreadable(&target, &format!("it is not a {} part", vsdx_vsd::ELEM_PAGE_CONTENTS)));
+            return Err(unreadable(
+                &target,
+                &format!("it is not a {} part", vsdx_vsd::ELEM_PAGE_CONTENTS),
+            ));
         }
         let part = entry.part.clone();
         Ok((entry, part, d))
@@ -389,11 +433,17 @@ pub(crate) struct PageShape {
 impl Workspace {
     /// The part of a parsed page address and the root of its tree
     /// (page_tree).
-    pub(crate) fn page_root(&self, a: &vsdx_vsd::Address) -> std::result::Result<(String, Node), gostd::Error> {
+    pub(crate) fn page_root(
+        &self,
+        a: &vsdx_vsd::Address,
+    ) -> std::result::Result<(String, Node), gostd::Error> {
         let (_, part, d) = self.page_tree(a)?;
         match d.root() {
             Some(root) => Ok((part, root)),
-            None => Err(unreadable(&vsdx_vsd::page_id(a.container, a.page_dup), "it has no root element")),
+            None => Err(unreadable(
+                &vsdx_vsd::page_id(a.container, a.page_dup),
+                "it has no root element",
+            )),
         }
     }
 
@@ -406,7 +456,13 @@ impl Workspace {
             return Err(not_found_at(shape));
         };
         let idx = self.shape_index_for(&part, root);
-        Ok(PageShape { a, part, root, idx, node })
+        Ok(PageShape {
+            a,
+            part,
+            root,
+            idx,
+            node,
+        })
     }
 
     /// shape_in returns the dup-th (1-based) shape with stored ID id of the
@@ -416,7 +472,10 @@ impl Workspace {
     pub fn shape_in(&self, part: &str, root: Node, id: u32, dup: i64) -> Option<Node> {
         let idx = self.shape_index_for(part, root);
         let found = idx.find(id, dup);
-        debug_assert!(!idx.is_small() || found == find_shape(root, id, dup), "{part}: the index and the page differ at s{id}~{dup}");
+        debug_assert!(
+            !idx.is_small() || found == find_shape(root, id, dup),
+            "{part}: the index and the page differ at s{id}~{dup}"
+        );
         found
     }
 
@@ -430,20 +489,26 @@ impl Workspace {
     /// from its page now, None when none does. It is a check for debug
     /// builds: it walks each page it compares, and only small ones.
     pub fn index_fault(&self) -> Option<String> {
-        self.shapes.borrow().iter().filter(|(_, idx)| idx.is_small()).find_map(|(part, idx)| {
-            let now = ShapeIndex::empty(idx.root, None);
-            now.add_tree(idx.root);
-            let what = if idx.by_id != now.by_id {
-                "shapes"
-            } else if idx.deleted != now.deleted {
-                "deleted shapes"
-            } else if idx.lasts != now.lasts {
-                "last shapes"
-            } else {
-                return None;
-            };
-            Some(format!("{part}: the index holds other {what} than the page"))
-        })
+        self.shapes
+            .borrow()
+            .iter()
+            .filter(|(_, idx)| idx.is_small())
+            .find_map(|(part, idx)| {
+                let now = ShapeIndex::empty(idx.root, None);
+                now.add_tree(idx.root);
+                let what = if idx.by_id != now.by_id {
+                    "shapes"
+                } else if idx.deleted != now.deleted {
+                    "deleted shapes"
+                } else if idx.lasts != now.lasts {
+                    "last shapes"
+                } else {
+                    return None;
+                };
+                Some(format!(
+                    "{part}: the index holds other {what} than the page"
+                ))
+            })
     }
 
     /// Drops the cached shape index of part: the next lookup rebuilds it.
@@ -455,7 +520,9 @@ impl Workspace {
 /// shapeID reads a Shape element's ID attribute as stored.
 pub(crate) fn shape_id(e: Node) -> Option<u32> {
     let v = e.attr("ID")?;
-    gostd::strconv::parse_uint(&v, 10, 32).ok().map(|u| u as u32)
+    gostd::strconv::parse_uint(&v, 10, 32)
+        .ok()
+        .map(|u| u as u32)
 }
 
 /// findShape returns the dup-th (1-based) shape with stored ID id in
@@ -516,12 +583,15 @@ impl Workspace {
     pub(crate) fn shape_index_for(&self, part: &str, root: Node) -> Rc<ShapeIndex> {
         let cached = self.shapes.borrow().get(part).cloned();
         if let Some(idx) = cached
-            && idx.root == root {
-                return idx;
-            }
+            && idx.root == root
+        {
+            return idx;
+        }
         let idx = Rc::new(ShapeIndex::empty(root, Some(self.page_ids_for(part))));
         idx.add_tree(root);
-        self.shapes.borrow_mut().insert(part.to_string(), idx.clone());
+        self.shapes
+            .borrow_mut()
+            .insert(part.to_string(), idx.clone());
         idx
     }
 }
@@ -571,9 +641,10 @@ impl ShapeIndex {
     pub(crate) fn add_deleted(&self, n: Node) {
         n.walk(&mut |e| {
             if is_elem(e, vsdx_vsd::ELEM_SHAPE)
-                && let Some(id) = shape_id(e) {
-                    self.deleted.borrow_mut().insert(id, true);
-                }
+                && let Some(id) = shape_id(e)
+            {
+                self.deleted.borrow_mut().insert(id, true);
+            }
             true
         });
     }
@@ -593,9 +664,10 @@ impl ShapeIndex {
             }
         }
         if let Some(p) = n.parent()
-            && is_elem(p, vsdx_vsd::ELEM_SHAPES) {
-                self.lasts.borrow_mut().insert(p, n);
-            }
+            && is_elem(p, vsdx_vsd::ELEM_SHAPES)
+        {
+            self.lasts.borrow_mut().insert(p, n);
+        }
     }
 
     /// find returns the dup-th (1-based) shape with stored ID id, or nil.
@@ -603,7 +675,11 @@ impl ShapeIndex {
         if dup < 1 {
             return None;
         }
-        self.by_id.borrow().get(&id)?.get(usize::try_from(dup - 1).ok()?).copied()
+        self.by_id
+            .borrow()
+            .get(&id)?
+            .get(usize::try_from(dup - 1).ok()?)
+            .copied()
     }
 }
 
@@ -611,7 +687,11 @@ impl ShapeIndex {
     /// The duplicate number of shape n among the shapes with stored ID id
     /// (1 when it is not one of them).
     pub(crate) fn dup_of(&self, id: u32, n: Node) -> i64 {
-        self.by_id.borrow().get(&id).and_then(|l| l.iter().position(|&x| x == n)).map_or(1, |i| i as i64 + 1)
+        self.by_id
+            .borrow()
+            .get(&id)
+            .and_then(|l| l.iter().position(|&x| x == n))
+            .map_or(1, |i| i as i64 + 1)
     }
 }
 
@@ -626,7 +706,12 @@ gostd::sentinel! {
 /// than top (1 when have is false), moved past any ID in deleted so no
 /// new ID repeats one a deleted shape holds. It is ErrIDSpace when the
 /// run would pass 4294967295.
-pub(crate) fn run_above(top: u32, have: bool, deleted: &std::collections::BTreeMap<u32, bool>, n: i64) -> std::result::Result<u32, gostd::Error> {
+pub(crate) fn run_above(
+    top: u32,
+    have: bool,
+    deleted: &std::collections::BTreeMap<u32, bool>,
+    n: i64,
+) -> std::result::Result<u32, gostd::Error> {
     if n < 1 {
         return Err(gostd::errorf!("vsdx edit: a run of {n} shape IDs"));
     }
@@ -652,10 +737,19 @@ impl Workspace {
     /// <PageContents .../>) needs nothing more: plan.Verify compares a
     /// declared container's tags in the open form, so <X/> turning into
     /// <X>...</X> is no change of its own content.
-    pub(crate) fn ensure_child(&self, part: &str, label: &str, container: Node, local: &str) -> std::result::Result<Node, gostd::Error> {
+    pub(crate) fn ensure_child(
+        &self,
+        part: &str,
+        label: &str,
+        container: Node,
+        local: &str,
+    ) -> std::result::Result<Node, gostd::Error> {
         let h = self.core.peek(part, label, &[container]);
         let new_child = child(container, local).is_none();
-        h.ensure(&ooxml_edit::Path::default(), &vsdx_ns().name(local.to_string()))?;
+        h.ensure(
+            &ooxml_edit::Path::default(),
+            &vsdx_ns().name(local.to_string()),
+        )?;
         let Some(c) = child(container, local) else {
             return Err(gostd::errorf!("vsdx edit: {label} has no {local}"));
         };
@@ -673,7 +767,8 @@ impl Workspace {
     pub fn next_shape_id(&self, page: &str) -> std::result::Result<u32, gostd::Error> {
         let a = want_page(page)?;
         let (part, root) = self.page_root(&a)?;
-        self.shape_index_for(&part, root).next(&vsdx_vsd::page_id(a.container, a.page_dup), 1)
+        self.shape_index_for(&part, root)
+            .next(&vsdx_vsd::page_id(a.container, a.page_dup), 1)
     }
 
     /// InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -681,7 +776,12 @@ impl Workspace {
     /// address, creating the Shapes element through the core when absent,
     /// and declares the page part changed. It returns the new address.
     /// Chunk E1.
-    pub fn insert_shape(&self, page: &str, parent: &str, frag: &[u8]) -> std::result::Result<String, gostd::Error> {
+    pub fn insert_shape(
+        &self,
+        page: &str,
+        parent: &str,
+        frag: &[u8],
+    ) -> std::result::Result<String, gostd::Error> {
         let a = want_page(page)?;
         let (part, root) = self.page_root(&a)?;
         let idx = self.shape_index_for(&part, root);
@@ -691,7 +791,9 @@ impl Workspace {
         if !parent.is_empty() {
             let p = vsdx_vsd::parse(parent).map_err(wrap_edit)?;
             if p.kind != vsdx_vsd::KIND_SHAPE || p.in_master {
-                return Err(gostd::errorf!("vsdx edit: {parent}: want a shape address (page0/s3)"));
+                return Err(gostd::errorf!(
+                    "vsdx edit: {parent}: want a shape address (page0/s3)"
+                ));
             }
             if p.container != a.container || p.page_dup != a.page_dup {
                 return Err(gostd::errorf!("vsdx edit: {parent}: not on {label}"));
@@ -712,11 +814,16 @@ impl Workspace {
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment: {e}"))?;
         let u = match nodes[..] {
             [u] if is_elem(u, vsdx_vsd::ELEM_SHAPE) => u,
-            _ => return Err(gostd::errorf!("vsdx edit: fragment is not a single Shape element")),
+            _ => {
+                return Err(gostd::errorf!(
+                    "vsdx edit: fragment is not a single Shape element"
+                ));
+            }
         };
         let shapes = self.ensure_child(&part, label, container, vsdx_vsd::ELEM_SHAPES)?;
         let pos = self.shapes_pos(&idx, shapes)?;
-        self.core.insert(&part, pos, u, &[node_attr(u, "ID", id.to_string())])?;
+        self.core
+            .insert(&part, pos, u, &[node_attr(u, "ID", id.to_string())])?;
         // The inserted shape, and any shape nested in its fragment, are
         // in the page now: record them (and their IDs) so the next lookup
         // or next ID is the same one a walk of the page would give.
@@ -731,29 +838,45 @@ impl Workspace {
     /// element standing after its last known shape (one the schema does
     /// not place, which a scan alone can place against), goes through
     /// the core's SlotEnd as before.
-    pub(crate) fn shapes_pos(&self, idx: &ShapeIndex, shapes: Node) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
+    pub(crate) fn shapes_pos(
+        &self,
+        idx: &ShapeIndex,
+        shapes: Node,
+    ) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
         let last = idx.lasts.borrow().get(&shapes).copied();
         if let Some(last) = last
-            && last.parent() == Some(shapes) {
-                let mut trailing = false;
-                let mut s = last.next_sibling();
-                while let Some(n) = s {
-                    if n.kind() == Kind::ElementNode {
-                        trailing = true;
-                        break;
-                    }
-                    s = n.next_sibling();
+            && last.parent() == Some(shapes)
+        {
+            let mut trailing = false;
+            let mut s = last.next_sibling();
+            while let Some(n) = s {
+                if n.kind() == Kind::ElementNode {
+                    trailing = true;
+                    break;
                 }
-                if !trailing {
-                    return Ok(ooxml_edit::after(last, None));
-                }
+                s = n.next_sibling();
             }
-        self.core.slot_end(shapes, "v:Shapes", &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE), true, None, None)
+            if !trailing {
+                return Ok(ooxml_edit::after(last, None));
+            }
+        }
+        self.core.slot_end(
+            shapes,
+            "v:Shapes",
+            &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE),
+            true,
+            None,
+            None,
+        )
     }
 
     /// InsertConnects appends Connect rows to the page's Connects, creating
     /// it after Shapes when absent. Chunk E1.
-    pub fn insert_connects(&self, page: &str, frags: &[Vec<u8>]) -> std::result::Result<(), gostd::Error> {
+    pub fn insert_connects(
+        &self,
+        page: &str,
+        frags: &[Vec<u8>],
+    ) -> std::result::Result<(), gostd::Error> {
         let a = want_page(page)?;
         let (part, root) = self.page_root(&a)?;
         let label = vsdx_vsd::page_id(a.container, a.page_dup);
@@ -765,7 +888,11 @@ impl Workspace {
                 .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment {i}: {e}"))?;
             match parsed[..] {
                 [n] if is_elem(n, vsdx_vsd::ELEM_CONNECT) => nodes.push(n),
-                _ => return Err(gostd::errorf!("vsdx edit: fragment {i} is not a single Connect element")),
+                _ => {
+                    return Err(gostd::errorf!(
+                        "vsdx edit: fragment {i} is not a single Connect element"
+                    ));
+                }
             }
         }
         if nodes.is_empty() {
@@ -782,9 +909,21 @@ impl Workspace {
     /// connectPos returns the position for the i-th new Connect in connects:
     /// the end of the Connect slot for the first, right after the previous
     /// new Connect for the rest.
-    pub(crate) fn connect_pos(&self, connects: Node, nodes: &[Node], i: i64) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
+    pub(crate) fn connect_pos(
+        &self,
+        connects: Node,
+        nodes: &[Node],
+        i: i64,
+    ) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
         if i == 0 {
-            return self.core.slot_end(connects, "v:Connects", &vsdx_ns().name(vsdx_vsd::ELEM_CONNECT), true, None, None);
+            return self.core.slot_end(
+                connects,
+                "v:Connects",
+                &vsdx_ns().name(vsdx_vsd::ELEM_CONNECT),
+                true,
+                None,
+                None,
+            );
         }
         Ok(ooxml_edit::after(nodes[i as usize - 1], None))
     }
@@ -792,7 +931,12 @@ impl Workspace {
     /// SetText replaces a shape's own Text and its Character and Paragraph
     /// sections with emit.TextXML's bytes (sections placed by the
     /// corpus-derived child order). Chunk E1.
-    pub fn set_text(&self, shape: &str, sections: &[u8], text: &[u8]) -> std::result::Result<(), gostd::Error> {
+    pub fn set_text(
+        &self,
+        shape: &str,
+        sections: &[u8],
+        text: &[u8],
+    ) -> std::result::Result<(), gostd::Error> {
         let (part, shape_node) = self.text_shape(shape)?;
         let mut section_nodes: Vec<Node> = Vec::new();
         if !gostd::strings::trim_space(&String::from_utf8_lossy(sections)).is_empty() {
@@ -802,7 +946,9 @@ impl Workspace {
                 .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: sections: {e}"))?;
             for n in parsed {
                 if !is_elem(n, vsdx_vsd::ELEM_SECTION) {
-                    return Err(gostd::errorf!("vsdx edit: sections fragment holds something other than Section elements"));
+                    return Err(gostd::errorf!(
+                        "vsdx edit: sections fragment holds something other than Section elements"
+                    ));
                 }
                 section_nodes.push(n);
             }
@@ -810,10 +956,19 @@ impl Workspace {
         let text_node = self.parse_text(shape_node, text)?;
         self.note_text(&part, shape_node);
         let h = self.core.target(&part, shape, &[shape_node]);
-        h.remove_children(&ooxml_edit::Path::default(), &mut |c| !is_elem(c, vsdx_vsd::ELEM_TEXT) && is_text_part(c))?;
+        h.remove_children(&ooxml_edit::Path::default(), &mut |c| {
+            !is_elem(c, vsdx_vsd::ELEM_TEXT) && is_text_part(c)
+        })?;
         for (i, &n) in section_nodes.iter().enumerate() {
             let pos = if i == 0 {
-                self.core.slot_end(shape_node, "v:Shape", &vsdx_ns().name(vsdx_vsd::ELEM_SECTION), false, None, None)?
+                self.core.slot_end(
+                    shape_node,
+                    "v:Shape",
+                    &vsdx_ns().name(vsdx_vsd::ELEM_SECTION),
+                    false,
+                    None,
+                    None,
+                )?
             } else {
                 ooxml_edit::after(section_nodes[i - 1], None)
             };
@@ -836,14 +991,23 @@ impl Workspace {
         match a.kind {
             vsdx_vsd::KIND_PAGE => self.set_page_sheet_cells(at, &a, cells),
             vsdx_vsd::KIND_SHAPE => self.set_shape_cells(at, &a, cells),
-            _ => Err(gostd::errorf!("vsdx edit: {at}: want a page or shape address (page0, page0/s5)")),
+            _ => Err(gostd::errorf!(
+                "vsdx edit: {at}: want a page or shape address (page0, page0/s5)"
+            )),
         }
     }
 
     /// setShapeCells writes cells into the direct Cell children of a shape.
-    pub(crate) fn set_shape_cells(&self, at: &str, a: &vsdx_vsd::Address, cells: &[EditCell]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn set_shape_cells(
+        &self,
+        at: &str,
+        a: &vsdx_vsd::Address,
+        cells: &[EditCell],
+    ) -> std::result::Result<(), gostd::Error> {
         if a.in_master {
-            return Err(gostd::errorf!("vsdx edit: {at}: want a page shape address (page0/s5)"));
+            return Err(gostd::errorf!(
+                "vsdx edit: {at}: want a page shape address (page0/s5)"
+            ));
         }
         let (part, root) = self.page_root(&page_of(a))?;
         let Some(shape_node) = self.shape_in(&part, root, a.shape, a.dup) else {
@@ -855,7 +1019,12 @@ impl Workspace {
 
     /// setPageSheetCells writes cells into the PageSheet of a page in
     /// pages.xml (declared as a whole: it has no units).
-    pub(crate) fn set_page_sheet_cells(&self, at: &str, a: &vsdx_vsd::Address, cells: &[EditCell]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn set_page_sheet_cells(
+        &self,
+        at: &str,
+        a: &vsdx_vsd::Address,
+        cells: &[EditCell],
+    ) -> std::result::Result<(), gostd::Error> {
         if a.in_master || self.pages_part.is_empty() {
             return Err(not_found_at(at));
         }
@@ -886,29 +1055,42 @@ pub(crate) fn find_page_sheet(root: Node, id: u32, dup: i64) -> Option<Node> {
 /// child order. An Inherits or Drop cell removes the cell of its name
 /// this plan created; otherwise an Inherits cell is written as any
 /// other, and a Drop cell writes nothing.
-pub(crate) fn write_cells(h: &ooxml_edit::Handle, el: Node, cells: &[EditCell]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn write_cells(
+    h: &ooxml_edit::Handle,
+    el: Node,
+    cells: &[EditCell],
+) -> std::result::Result<(), gostd::Error> {
     for c in cells {
         let existing = find_cell(el, &c.n);
         if c.inherits || c.drop {
             if let Some(e) = existing
-                && h.created(e) {
-                    h.remove_node(e).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {}: {e}", c.n))?;
-                    continue;
-                }
+                && h.created(e)
+            {
+                h.remove_node(e)
+                    .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {}: {e}", c.n))?;
+                continue;
+            }
             if c.drop {
                 continue;
             }
         }
         let Some(existing) = existing else {
-            let mut attrs = vec![["N".to_string(), c.n.clone()], ["V".to_string(), c.v.clone()]];
+            let mut attrs = vec![
+                ["N".to_string(), c.n.clone()],
+                ["V".to_string(), c.v.clone()],
+            ];
             if !c.u.is_empty() {
                 attrs.push(["U".to_string(), c.u.clone()]);
             }
             if !c.f.is_empty() {
                 attrs.push(["F".to_string(), c.f.clone()]);
             }
-            h.append_each(&ooxml_edit::Path::default(), &vsdx_ns().name(vsdx_vsd::ELEM_CELL), &attrs)
-                .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {}: {e}", c.n))?;
+            h.append_each(
+                &ooxml_edit::Path::default(),
+                &vsdx_ns().name(vsdx_vsd::ELEM_CELL),
+                &attrs,
+            )
+            .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {}: {e}", c.n))?;
             continue;
         };
         h.set_node_attr(existing, "V", &c.v)?;
@@ -920,7 +1102,12 @@ pub(crate) fn write_cells(h: &ooxml_edit::Handle, el: Node, cells: &[EditCell]) 
 
 /// setOrRemove sets attribute name on e to value, removing it when
 /// value is "".
-pub(crate) fn set_or_remove(h: &ooxml_edit::Handle, e: impl Into<Option<Node>>, name: &str, value: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn set_or_remove(
+    h: &ooxml_edit::Handle,
+    e: impl Into<Option<Node>>,
+    name: &str,
+    value: &str,
+) -> std::result::Result<(), gostd::Error> {
     if value.is_empty() {
         return h.remove_node_attr(e, name);
     }
@@ -930,7 +1117,8 @@ pub(crate) fn set_or_remove(h: &ooxml_edit::Handle, e: impl Into<Option<Node>>, 
 /// findCell returns the first direct Cell child of el with N equal to
 /// name, or nil.
 pub(crate) fn find_cell(el: Node, name: &str) -> Option<Node> {
-    el.elements_seq().find(|&c| is_elem(c, vsdx_vsd::ELEM_CELL) && c.attr("N").as_deref().unwrap_or("") == name)
+    el.elements_seq()
+        .find(|&c| is_elem(c, vsdx_vsd::ELEM_CELL) && c.attr("N").as_deref().unwrap_or("") == name)
 }
 
 /// Cell is one cell a write sets. Inherits marks a value equal to the
@@ -960,7 +1148,12 @@ mod tests {
     #[test]
     fn run_above_skips_deleted() {
         let run = |top: u32, have: bool, deleted: &[u32], n: i64| {
-            run_above(top, have, &deleted.iter().map(|&id| (id, true)).collect(), n)
+            run_above(
+                top,
+                have,
+                &deleted.iter().map(|&id| (id, true)).collect(),
+                n,
+            )
         };
         assert_eq!(run(0, false, &[], 1).unwrap(), 1);
         assert_eq!(run(5, true, &[], 3).unwrap(), 6);
@@ -968,9 +1161,16 @@ mod tests {
         assert_eq!(run(5, true, &[6, 9], 2).unwrap(), 7);
         assert_eq!(run(5, true, &[u32::MAX], 1).unwrap(), 6);
         assert_eq!(run(u32::MAX - 1, true, &[], 1).unwrap(), u32::MAX);
-        for (top, deleted, n) in [(u32::MAX, &[][..], 1), (u32::MAX - 1, &[], 2), (u32::MAX - 1, &[u32::MAX], 1)] {
+        for (top, deleted, n) in [
+            (u32::MAX, &[][..], 1),
+            (u32::MAX - 1, &[], 2),
+            (u32::MAX - 1, &[u32::MAX], 1),
+        ] {
             assert!(run(top, true, deleted, n).unwrap_err().is(&err_id_space()));
         }
-        assert_eq!(run(5, true, &[], 0).unwrap_err().to_string(), "vsdx edit: a run of 0 shape IDs");
+        assert_eq!(
+            run(5, true, &[], 0).unwrap_err().to_string(),
+            "vsdx edit: a run of 0 shape IDs"
+        );
     }
 }

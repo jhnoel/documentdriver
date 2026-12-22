@@ -15,8 +15,16 @@ pub fn parse_area(s: &str) -> Option<Range> {
     let (r1, c1, r2, c2) = r.bounds();
     Some(Range {
         kind: RangeKind::Cells,
-        from: FormulaCell { row: r1, col: c1, ..Default::default() },
-        to: FormulaCell { row: r2, col: c2, ..Default::default() },
+        from: FormulaCell {
+            row: r1,
+            col: c1,
+            ..Default::default()
+        },
+        to: FormulaCell {
+            row: r2,
+            col: c2,
+            ..Default::default()
+        },
         single: r1 == r2 && c1 == c2,
     })
 }
@@ -85,14 +93,28 @@ mod tests {
         for s in ["A:C", "1:3", "bad"] {
             assert_eq!(parse_area(s), None, "{s:?}");
         }
-        for (s, want) in [("$3:$1", "1:3"), ("$C:$A", "A:C"), ("$B$2:$A$1", "A1:B2"), ("$A$1:$A$1", "A1:A1")] {
+        for (s, want) in [
+            ("$3:$1", "1:3"),
+            ("$C:$A", "A:C"),
+            ("$B$2:$A$1", "A1:B2"),
+            ("$A$1:$A$1", "A1:A1"),
+        ] {
             assert_eq!(parse_range(s).unwrap().normalized().string(), want);
         }
     }
 
     #[test]
     fn appends_column_names() {
-        for (n, want) in [(0, ""), (1, "A"), (26, "Z"), (27, "AA"), (52, "AZ"), (53, "BA"), (703, "AAA"), (16384, "XFD")] {
+        for (n, want) in [
+            (0, ""),
+            (1, "A"),
+            (26, "Z"),
+            (27, "AA"),
+            (52, "AZ"),
+            (53, "BA"),
+            (703, "AAA"),
+            (16384, "XFD"),
+        ] {
             let mut b = "x".to_string();
             append_column_name(&mut b, n);
             assert_eq!(b, format!("x{want}"));

@@ -55,7 +55,11 @@ pub fn lex(s: &str) -> Vec<Token<'_>> {
     let mut i = 0;
     while i < s.len() {
         let (kind, end) = next(s, i);
-        toks.push(Token { kind, text: &s[i..end], pos: i as i64 });
+        toks.push(Token {
+            kind,
+            text: &s[i..end],
+            pos: i as i64,
+        });
         i = end;
     }
     toks
@@ -80,8 +84,12 @@ impl<'a> Token<'a> {
         if self.kind != Kind::Number {
             return None;
         }
-        let (num, unit) = self.text.split_at(vsdx_units::core_end(self.text, 0) as usize);
-        let v = gostd::strconv::parse_float(num, 64).ok().filter(|v| v.is_finite())?;
+        let (num, unit) = self
+            .text
+            .split_at(vsdx_units::core_end(self.text, 0) as usize);
+        let v = gostd::strconv::parse_float(num, 64)
+            .ok()
+            .filter(|v| v.is_finite())?;
         Some((v, unit))
     }
 }
@@ -191,7 +199,11 @@ pub(crate) fn bracket_end(s: &[u8], j: usize) -> usize {
         return j;
     }
     let k = run_end(s, j + 1, is_digit);
-    if k > j + 1 && s.get(k) == Some(&b']') { k + 1 } else { j }
+    if k > j + 1 && s.get(k) == Some(&b']') {
+        k + 1
+    } else {
+        j
+    }
 }
 
 /// numberEnd returns the end of the number at s[i:], unit included.
@@ -232,39 +244,79 @@ mod tests {
     #[test]
     fn lexes_formulas() {
         let rows: &[(&str, &[(Kind, &str)])] = &[
-            ("Width*0.5 ", &[(Ref, "Width"), (Op, "*"), (Number, "0.5"), (Space, " ")]),
+            (
+                "Width*0.5 ",
+                &[(Ref, "Width"), (Op, "*"), (Number, "0.5"), (Space, " ")],
+            ),
             (
                 "GUARD(Sheet.5!Width*0.25)",
-                &[(Func, "GUARD"), (LParen, "("), (Ref, "Sheet.5!Width"), (Op, "*"), (Number, "0.25"), (RParen, ")")],
+                &[
+                    (Func, "GUARD"),
+                    (LParen, "("),
+                    (Ref, "Sheet.5!Width"),
+                    (Op, "*"),
+                    (Number, "0.25"),
+                    (RParen, ")"),
+                ],
             ),
             ("\"a\"\"b\"", &[(String, "\"a\"\"b\"")]),
             ("\"abc", &[(Invalid, "\"abc")]),
             ("\"a\"\"", &[(Invalid, "\"a\"\"")]),
             ("Char.Size[2]", &[(Ref, "Char.Size[2]")]),
             ("Char.Size[", &[(Ref, "Char.Size"), (Invalid, "[")]),
-            ("Sheet.5!Actions.Start.Checked", &[(Ref, "Sheet.5!Actions.Start.Checked")]),
+            (
+                "Sheet.5!Actions.Start.Checked",
+                &[(Ref, "Sheet.5!Actions.Start.Checked")],
+            ),
             ("Sheet.5!", &[(Ref, "Sheet.5!")]),
             ("Größe!Höhe", &[(Ref, "Größe!Höhe")]),
             ("No Formula", &[(Ref, "No"), (Space, " "), (Ref, "Formula")]),
             ("1 IN", &[(Number, "1"), (Space, " "), (Ref, "IN")]),
             (".5", &[(Number, ".5")]),
             (".", &[(Invalid, ".")]),
-            ("A*-2.4E-4", &[(Ref, "A"), (Op, "*"), (Op, "-"), (Number, "2.4E-4")]),
+            (
+                "A*-2.4E-4",
+                &[(Ref, "A"), (Op, "*"), (Op, "-"), (Number, "2.4E-4")],
+            ),
             ("1é", &[(Number, "1"), (Ref, "é")]),
             ("100%", &[(Number, "100"), (Op, "%")]),
-            ("A<>B<=C>=D<E>F", &[
-                (Ref, "A"), (Op, "<>"), (Ref, "B"), (Op, "<="), (Ref, "C"), (Op, ">="), (Ref, "D"), (Op, "<"),
-                (Ref, "E"), (Op, ">"), (Ref, "F"),
-            ]),
+            (
+                "A<>B<=C>=D<E>F",
+                &[
+                    (Ref, "A"),
+                    (Op, "<>"),
+                    (Ref, "B"),
+                    (Op, "<="),
+                    (Ref, "C"),
+                    (Op, ">="),
+                    (Ref, "D"),
+                    (Op, "<"),
+                    (Ref, "E"),
+                    (Op, ">"),
+                    (Ref, "F"),
+                ],
+            ),
             ("A;B", &[(Ref, "A"), (Semicolon, ";"), (Ref, "B")]),
-            ("F(1)!User.V", &[
-                (Func, "F"), (LParen, "("), (Number, "1"), (RParen, ")"), (Invalid, "!"), (Ref, "User.V"),
-            ]),
+            (
+                "F(1)!User.V",
+                &[
+                    (Func, "F"),
+                    (LParen, "("),
+                    (Number, "1"),
+                    (RParen, ")"),
+                    (Invalid, "!"),
+                    (Ref, "User.V"),
+                ],
+            ),
             ("", &[]),
         ];
         for (s, want) in rows {
             let toks = lex(s);
-            assert_eq!(toks.iter().map(|t| (t.kind, t.text)).collect::<Vec<_>>(), *want, "{s}");
+            assert_eq!(
+                toks.iter().map(|t| (t.kind, t.text)).collect::<Vec<_>>(),
+                *want,
+                "{s}"
+            );
             assert_eq!(join(&toks), *s);
             assert!(toks.iter().all(|t| s[t.pos as usize..].starts_with(t.text)));
         }
@@ -273,7 +325,14 @@ mod tests {
     /// The value and unit of a Number token.
     #[test]
     fn reads_number_tokens() {
-        let value = |text| Token { kind: Number, text, pos: 0 }.number_value();
+        let value = |text| {
+            Token {
+                kind: Number,
+                text,
+                pos: 0,
+            }
+            .number_value()
+        };
         for (s, want) in [
             ("1IN", Some((1.0, "IN"))),
             ("25.4MM", Some((25.4, "MM"))),

@@ -73,7 +73,13 @@ impl From<Rejection> for gostd::Error {
 /// reject returns a Rejection with a code, field and message, as the
 /// error to return: `return Err(reject("not_found", "at", format!(..)))`.
 pub(crate) fn reject(code: &str, field: &str, msg: impl Into<String>) -> gostd::Error {
-    Rejection { code: code.into(), field: field.into(), msg: msg.into(), ..Default::default() }.into()
+    Rejection {
+        code: code.into(),
+        field: field.into(),
+        msg: msg.into(),
+        ..Default::default()
+    }
+    .into()
 }
 
 /// rejection is the Rejection in err's chain (Go's

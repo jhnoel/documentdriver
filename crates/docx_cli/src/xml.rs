@@ -69,25 +69,50 @@ pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<
     let mut paragraphs = d.xml.all_paragraphs().into_iter();
     let mut found = paragraphs.find(|para| index.ids.get(para).is_some_and(|id| id.id == *target));
     if found.is_none() {
-        found = docx_view::story_paragraphs(&d).into_iter().find(|sp| sp.id == *target).map(|sp| sp.node);
+        found = docx_view::story_paragraphs(&d)
+            .into_iter()
+            .find(|sp| sp.id == *target)
+            .map(|sp| sp.node);
     }
     if let Some(para) = found {
         return Ok(stdout.write_all(&para.bytes())?);
     }
-    let hint = format!("run {} for the parts; {} gives each paragraph's address as its id", cli::spell("docx", "xml <file>"), cli::spell("docx", "read"));
-    Err(cli::err!(cli::CODE_NOT_FOUND, "", "{target} is neither a part nor a paragraph's address").with_hint(hint).into())
+    let hint = format!(
+        "run {} for the parts; {} gives each paragraph's address as its id",
+        cli::spell("docx", "xml <file>"),
+        cli::spell("docx", "read")
+    );
+    Err(cli::err!(
+        cli::CODE_NOT_FOUND,
+        "",
+        "{target} is neither a part nor a paragraph's address"
+    )
+    .with_hint(hint)
+    .into())
 }
 
 /// listParts writes the package's parts, in zip order.
-pub(crate) fn list_parts(p: &cli::Parsed, pkg: &Rc<opc::Package>, input: &[u8], stdout: &mut dyn Write) -> gostd::Result<()> {
-    let mut out = Parts { base: cli::hash(input), ..Default::default() };
+pub(crate) fn list_parts(
+    p: &cli::Parsed,
+    pkg: &Rc<opc::Package>,
+    input: &[u8],
+    stdout: &mut dyn Write,
+) -> gostd::Result<()> {
+    let mut out = Parts {
+        base: cli::hash(input),
+        ..Default::default()
+    };
     for name in pkg.names() {
         let part = pkg.part(&name)?;
         // A part the content types stream gives no type, or a package
         // without the stream, has the type "".
         let content_type = part.content_type().unwrap_or_default();
         let size = part.bytes().map_err(invalid_document)?.len() as i64;
-        out.parts.push(PartEntry { name: part.name(), content_type, size });
+        out.parts.push(PartEntry {
+            name: part.name(),
+            content_type,
+            size,
+        });
     }
     p.write_result(stdout, &cli::marshal(&out)?)
 }

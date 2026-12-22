@@ -48,7 +48,9 @@ pub(crate) fn check_(a: &Rc<Archive>, scope: Option<&BTreeSet<String>>) -> Rc<Fi
         model: new_content_model(),
     };
     for (i, e) in a.entries.iter().enumerate() {
-        p.lower.entry(strings::to_lower(&e.name)).or_insert_with(|| e.name.clone());
+        p.lower
+            .entry(strings::to_lower(&e.name))
+            .or_insert_with(|| e.name.clone());
         p.names.push(e.name.clone());
         p.data.insert(e.name.clone(), i);
     }
@@ -64,14 +66,18 @@ pub(crate) fn check_(a: &Rc<Archive>, scope: Option<&BTreeSet<String>>) -> Rc<Fi
         Some(scope) => {
             p.parse_xml_parts(&is_rels_name);
             let (scope, main) = p.expand_scope(scope);
-            p.parse_xml_parts(&|name| (scope.contains(name) || name == main) && !is_rels_name(name));
+            p.parse_xml_parts(&|name| {
+                (scope.contains(name) || name == main) && !is_rels_name(name)
+            });
             Some(scope)
         }
     };
     let in_scope = |name: &str| expanded.as_ref().is_none_or(|s| s.contains(name));
     p.check_relationships();
 
-    let Some(main) = p.main_part() else { return findings };
+    let Some(main) = p.main_part() else {
+        return findings;
+    };
     if p.doc(&main).is_none() {
         return findings;
     }
@@ -113,11 +119,15 @@ impl Pkg {
                 out.insert(a);
             }
         }
-        let Some(main) = self.main_part() else { return (out, String::new()) };
+        let Some(main) = self.main_part() else {
+            return (out, String::new());
+        };
         // A change to the package relationships can change which part is the
         // main document (main_part), so it brings the main document's parts
         // into scope.
-        let package_rels = scope.iter().any(|name| ascii::equal_fold(name, &rels_name("")));
+        let package_rels = scope
+            .iter()
+            .any(|name| ascii::equal_fold(name, &rels_name("")));
         let wml = self.wml_parts(&main);
         if package_rels || wml.iter().any(|n| out.contains(n)) {
             out.extend(wml);
@@ -127,7 +137,10 @@ impl Pkg {
 
     /// stories returns the parts holding the main document's stories.
     pub(crate) fn stories(&self, main: &str) -> Vec<Story> {
-        let mut stories = vec![Story { part: main.to_string(), kind: "document".to_string() }];
+        let mut stories = vec![Story {
+            part: main.to_string(),
+            kind: "document".to_string(),
+        }];
         for (rel, kind) in [
             (ctypes::REL_HEADER, "header"),
             (ctypes::REL_FOOTER, "footer"),
@@ -136,12 +149,19 @@ impl Pkg {
         ] {
             for t in self.targets(main, &type_is(rel)) {
                 if let Some(part) = self.actual(&t) {
-                    stories.push(Story { part, kind: kind.to_string() });
+                    stories.push(Story {
+                        part,
+                        kind: kind.to_string(),
+                    });
                 }
             }
         }
-        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS), "comments.xml") {
-            stories.push(Story { part, kind: "comments".to_string() });
+        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS), "comments.xml")
+        {
+            stories.push(Story {
+                part,
+                kind: "comments".to_string(),
+            });
         }
         stories
     }
@@ -150,7 +170,11 @@ impl Pkg {
     /// styles, numbering and settings parts and the comment extension parts.
     pub(crate) fn wml_parts(&self, main: &str) -> Vec<String> {
         let mut out: Vec<String> = self.stories(main).into_iter().map(|s| s.part).collect();
-        out.extend(self.targets(main, &type_is(ctypes::REL_STYLES)).iter().filter_map(|t| self.actual(t)));
+        out.extend(
+            self.targets(main, &type_is(ctypes::REL_STYLES))
+                .iter()
+                .filter_map(|t| self.actual(t)),
+        );
         for (rel, file) in [
             (ctypes::REL_NUMBERING, "numbering.xml"),
             (ctypes::REL_SETTINGS, "settings.xml"),
@@ -188,7 +212,11 @@ impl Pkg {
         self.check_paragraph_ids_across_parts(&stories);
         self.check_sections(main);
         let mut numbered: Vec<String> = stories.iter().map(|s| s.part.clone()).collect();
-        numbered.extend(self.targets(main, &type_is(ctypes::REL_STYLES)).iter().filter_map(|t| self.actual(t)));
+        numbered.extend(
+            self.targets(main, &type_is(ctypes::REL_STYLES))
+                .iter()
+                .filter_map(|t| self.actual(t)),
+        );
         self.check_numbering(main, &numbered);
         self.check_notes(main, &stories);
     }
@@ -225,7 +253,11 @@ impl Pkg {
             }
         }
         for (n, _) in seen.iter().filter(|(_, c)| **c > 1) {
-            self.add(n, "duplicate part name (part names are case-insensitive)", &[]);
+            self.add(
+                n,
+                "duplicate part name (part names are case-insensitive)",
+                &[],
+            );
         }
     }
 
@@ -238,7 +270,8 @@ impl Pkg {
         };
         let (d, msg) = parse_part(self.archive.entries[raw].kept());
         let Some(d) = d.filter(|_| msg.is_empty()) else {
-            self.findings.add(CONTENT_TYPES_NAME, &format!("xml: {msg}"), &[]);
+            self.findings
+                .add(CONTENT_TYPES_NAME, &format!("xml: {msg}"), &[]);
             self.add(CONTENT_TYPES_NAME, missing, &[]);
             return false;
         };
@@ -247,21 +280,36 @@ impl Pkg {
                 let ext = strings::to_lower(n.attr_or("", "Extension"));
                 let ct = n.attr_or("", "ContentType").to_string();
                 if self.defaults.insert(ext, ct).is_some() {
-                    self.add(CONTENT_TYPES_NAME, "duplicate content type Default extension", &[n]);
+                    self.add(
+                        CONTENT_TYPES_NAME,
+                        "duplicate content type Default extension",
+                        &[n],
+                    );
                 }
             } else if n.is(PKG_TYPES_NS, "Override") {
                 let part = strings::to_lower(n.attr_or("", "PartName"));
                 let known = self.lower.contains_key(part.trim_start_matches('/'));
                 let ct = n.attr_or("", "ContentType").to_string();
                 if self.overrides.insert(part, ct).is_some() {
-                    self.add(CONTENT_TYPES_NAME, "duplicate content type Override part name", std::slice::from_ref(&n));
+                    self.add(
+                        CONTENT_TYPES_NAME,
+                        "duplicate content type Override part name",
+                        std::slice::from_ref(&n),
+                    );
                 }
                 if !known {
-                    self.add(CONTENT_TYPES_NAME, "content type Override names a missing part", &[n]);
+                    self.add(
+                        CONTENT_TYPES_NAME,
+                        "content type Override names a missing part",
+                        &[n],
+                    );
                 }
             }
         }
-        self.findings.docs.borrow_mut().insert(CONTENT_TYPES_NAME.to_string(), d);
+        self.findings
+            .docs
+            .borrow_mut()
+            .insert(CONTENT_TYPES_NAME.to_string(), d);
         for name in &self.names {
             // Word parks deleted parts under [trash]/ without registering them.
             if name.ends_with('/') || name == CONTENT_TYPES_NAME || name.starts_with(TRASH_PREFIX) {
@@ -285,10 +333,18 @@ impl Pkg {
     /// parseXMLParts parses the XML parts filter admits, in zip order.
     pub(crate) fn parse_xml_parts(&self, filter: &dyn Fn(&str) -> bool) {
         for name in &self.names {
-            if !filter(name) || name.ends_with('/') || name == CONTENT_TYPES_NAME || name.starts_with(TRASH_PREFIX) {
+            if !filter(name)
+                || name.ends_with('/')
+                || name == CONTENT_TYPES_NAME
+                || name.starts_with(TRASH_PREFIX)
+            {
                 continue;
             }
-            if !is_xml_name(name) && !self.content_type(name).is_some_and(|ct| is_xml_content_type(&ct)) {
+            if !is_xml_name(name)
+                && !self
+                    .content_type(name)
+                    .is_some_and(|ct| is_xml_content_type(&ct))
+            {
                 continue;
             }
             let (d, msg) = parse_part(self.archive.entries[self.data[name]].kept());
@@ -314,7 +370,9 @@ impl Pkg {
             if !source.is_empty() && self.actual(&source).is_none() {
                 self.add(rels_part, "relationships part has no source part", &[]);
             }
-            let Some(d) = self.doc(rels_part) else { continue };
+            let Some(d) = self.doc(rels_part) else {
+                continue;
+            };
             let mut ids: HashMap<String, Vec<Rc<Element>>> = HashMap::new();
             let mut faults = Vec::new();
             let mut order = Vec::new();
@@ -324,7 +382,10 @@ impl Pkg {
                 }
                 let id = n.attr_or("", "Id").to_string();
                 if !is_nc_name(&id) {
-                    faults.push(at("relationship Id is not a valid xsd:ID", std::slice::from_ref(&n)));
+                    faults.push(at(
+                        "relationship Id is not a valid xsd:ID",
+                        std::slice::from_ref(&n),
+                    ));
                 }
                 if n.attr("", "Type").is_none_or(|t| t.is_empty()) {
                     faults.push(at("relationship has no Type", std::slice::from_ref(&n)));
@@ -332,8 +393,13 @@ impl Pkg {
                 if n.attr("", "Target").is_none() {
                     faults.push(at("relationship has no Target", std::slice::from_ref(&n)));
                 }
-                if n.attr("", "TargetMode").is_some_and(|mode| mode != "External" && mode != "Internal") {
-                    faults.push(at("relationship TargetMode is neither External nor Internal", std::slice::from_ref(&n)));
+                if n.attr("", "TargetMode")
+                    .is_some_and(|mode| mode != "External" && mode != "Internal")
+                {
+                    faults.push(at(
+                        "relationship TargetMode is neither External nor Internal",
+                        std::slice::from_ref(&n),
+                    ));
                 }
                 let same = ids.entry(id.clone()).or_default();
                 if same.is_empty() {
@@ -342,7 +408,13 @@ impl Pkg {
                 same.push(n);
             }
             self.add_faults(rels_part, &faults);
-            let dup: Vec<_> = order.iter().map(|id| &ids[id]).filter(|els| els.len() > 1).flatten().cloned().collect();
+            let dup: Vec<_> = order
+                .iter()
+                .map(|id| &ids[id])
+                .filter(|els| els.len() > 1)
+                .flatten()
+                .cloned()
+                .collect();
             if !dup.is_empty() {
                 self.add(rels_part, "duplicate relationship Id", &dup);
             }
@@ -350,7 +422,10 @@ impl Pkg {
             let mut single: BTreeMap<String, Vec<Rc<Element>>> = BTreeMap::new();
             for r in rels.iter() {
                 if let Some(short) = single_instance(&r.rel_type) {
-                    single.entry(short.to_string()).or_default().push(r.el.clone());
+                    single
+                        .entry(short.to_string())
+                        .or_default()
+                        .push(r.el.clone());
                 }
             }
             for (k, els) in single.iter().filter(|(_, els)| els.len() > 1) {
@@ -361,25 +436,42 @@ impl Pkg {
                 let expected = expected_content_types(&r.rel_type);
                 if r.external {
                     if expected.is_some() {
-                        self.add(rels_part, &format!("relationship {short} must target a package part"), std::slice::from_ref(&r.el));
+                        self.add(
+                            rels_part,
+                            &format!("relationship {short} must target a package part"),
+                            std::slice::from_ref(&r.el),
+                        );
                     }
                     continue;
                 }
                 let Some(actual) = self.actual(&r.target) else {
-                    self.add(rels_part, &format!("relationship {short} targets a missing part"), std::slice::from_ref(&r.el));
+                    self.add(
+                        rels_part,
+                        &format!("relationship {short} targets a missing part"),
+                        std::slice::from_ref(&r.el),
+                    );
                     continue;
                 };
                 let ct = self.content_type(&actual);
                 if let Some(expected) = expected
-                    && !ct.as_ref().is_some_and(|ct| expected.iter().any(|e| e == ct)) {
-                        let mut sorted = expected.to_vec();
-                        sorted.sort_unstable();
-                        let shown = ct.as_deref().unwrap_or("None");
-                        let what = sorted.join(" or ");
-                        self.add(&actual, &format!("content type {shown} is not what Word writes for {short} parts ({what})"), &[]);
-                    }
-                if let Some(ct) = ct.filter(|ct| r.rel_type == ctypes::REL_IMAGE && !is_image_type(ct)) {
-                    self.add(&actual, &format!("image relationship targets content type {ct}"), &[]);
+                    && !ct
+                        .as_ref()
+                        .is_some_and(|ct| expected.iter().any(|e| e == ct))
+                {
+                    let mut sorted = expected.to_vec();
+                    sorted.sort_unstable();
+                    let shown = ct.as_deref().unwrap_or("None");
+                    let what = sorted.join(" or ");
+                    self.add(&actual, &format!("content type {shown} is not what Word writes for {short} parts ({what})"), &[]);
+                }
+                if let Some(ct) =
+                    ct.filter(|ct| r.rel_type == ctypes::REL_IMAGE && !is_image_type(ct))
+                {
+                    self.add(
+                        &actual,
+                        &format!("image relationship targets content type {ct}"),
+                        &[],
+                    );
                 }
             }
         }
@@ -416,7 +508,9 @@ pub(crate) fn reference_type(e: &Element, attr: &str) -> Option<&'static str> {
 impl Pkg {
     /// checkReferences reports dangling relationship references in part.
     pub(crate) fn check_references(&self, part: &str) {
-        let Some(root) = self.doc_root(part) else { return };
+        let Some(root) = self.doc_root(part) else {
+            return;
+        };
         let rels = self.relationships(part); // ids are distinct: the first wins
         let by_id: HashMap<&str, &Relationship> = rels.iter().map(|r| (r.id.as_str(), r)).collect();
         let mut faults = Vec::new();
@@ -427,15 +521,24 @@ impl Pkg {
                 }
                 let (name, attr) = (&n.local, &a.local);
                 let Some(r) = by_id.get(&*a.value) else {
-                    faults.push(at(format!("{name}/@r:{attr} names no relationship of this part"), std::slice::from_ref(&n)));
+                    faults.push(at(
+                        format!("{name}/@r:{attr} names no relationship of this part"),
+                        std::slice::from_ref(&n),
+                    ));
                     continue;
                 };
                 if let Some(want) = reference_type(&n, attr).filter(|want| r.rel_type != *want) {
                     let (got, want) = (ctypes::last(&r.rel_type), ctypes::last(want));
-                    faults.push(at(format!("{name} r:id names a {got} relationship, not {want}"), std::slice::from_ref(&n)));
+                    faults.push(at(
+                        format!("{name} r:id names a {got} relationship, not {want}"),
+                        std::slice::from_ref(&n),
+                    ));
                 }
                 if n.is(W_NS, "hyperlink") && !r.external {
-                    faults.push(at("hyperlink relationship is not TargetMode=\"External\"", std::slice::from_ref(&n)));
+                    faults.push(at(
+                        "hyperlink relationship is not TargetMode=\"External\"",
+                        std::slice::from_ref(&n),
+                    ));
                 }
             }
         }
@@ -473,28 +576,44 @@ impl Pkg {
                 continue;
             }
             for name in ["Ignorable", "MustUnderstand", "ProcessContent"] {
-                let Some(list) = n.attr(MC_NS, name) else { continue };
+                let Some(list) = n.attr(MC_NS, name) else {
+                    continue;
+                };
                 for entry in strings::fields(list) {
                     let prefix = entry.split(':').next().unwrap_or("");
                     if n.lookup_prefix(prefix).is_none() {
-                        faults.push(at(format!("mc:{name} names undeclared prefix {prefix}"), std::slice::from_ref(&n)));
+                        faults.push(at(
+                            format!("mc:{name} names undeclared prefix {prefix}"),
+                            std::slice::from_ref(&n),
+                        ));
                     }
                 }
             }
             if let Some(list) = n.attr(MC_NS, "MustUnderstand") {
                 for prefix in strings::fields(list) {
                     if let Some(uri) = n.lookup_prefix(prefix).filter(|uri| !understood(uri)) {
-                        faults.push(at(format!("mc:MustUnderstand names namespace Word does not understand {uri}"), std::slice::from_ref(&n)));
+                        faults.push(at(
+                            format!(
+                                "mc:MustUnderstand names namespace Word does not understand {uri}"
+                            ),
+                            std::slice::from_ref(&n),
+                        ));
                     }
                 }
             }
             if n.is(MC_NS, "AlternateContent") && n.first_child(MC_NS, "Choice").is_none() {
-                faults.push(at("mc:AlternateContent has no mc:Choice", std::slice::from_ref(&n)));
+                faults.push(at(
+                    "mc:AlternateContent has no mc:Choice",
+                    std::slice::from_ref(&n),
+                ));
             }
             if n.is(MC_NS, "Choice") {
                 for prefix in strings::fields(n.attr_or("", "Requires")) {
                     if n.lookup_prefix(prefix).is_none() {
-                        faults.push(at(format!("mc:Choice Requires names undeclared prefix {prefix}"), std::slice::from_ref(&n)));
+                        faults.push(at(
+                            format!("mc:Choice Requires names undeclared prefix {prefix}"),
+                            std::slice::from_ref(&n),
+                        ));
                     }
                 }
             }
@@ -512,18 +631,26 @@ impl Pkg {
                     ignorable.extend(n.lookup_prefix(prefix).map(|uri| uri.to_string()));
                 }
             }
-            let unknown = |ns: &str| !(ns.is_empty() || ns == MC_NS || ignorable.contains(ns) || understood(ns));
+            let unknown = |ns: &str| {
+                !(ns.is_empty() || ns == MC_NS || ignorable.contains(ns) || understood(ns))
+            };
             for n in visible(&root) {
                 if n.w && n.attributes.is_empty() {
                     continue;
                 }
                 // The names are read first: few elements have one to report.
-                let mut foreign = std::iter::once(&n.ns).chain(n.attrs().iter().map(|a| &a.ns)).filter(|ns| unknown(ns)).peekable();
+                let mut foreign = std::iter::once(&n.ns)
+                    .chain(n.attrs().iter().map(|a| &a.ns))
+                    .filter(|ns| unknown(ns))
+                    .peekable();
                 if foreign.peek().is_none() || in_choice(&n) {
                     continue;
                 }
                 for ns in foreign {
-                    faults.push(at(format!("non-ignorable unknown namespace {ns}"), std::slice::from_ref(&n)));
+                    faults.push(at(
+                        format!("non-ignorable unknown namespace {ns}"),
+                        std::slice::from_ref(&n),
+                    ));
                 }
             }
         }
@@ -542,7 +669,11 @@ mod tests {
 
     #[test]
     fn content_types_are_classified() {
-        for ct in ["application/xml", "Text/XML; charset=utf-8", " application/a+XML ;x"] {
+        for ct in [
+            "application/xml",
+            "Text/XML; charset=utf-8",
+            " application/a+XML ;x",
+        ] {
             assert!(is_xml_content_type(ct), "{ct}");
         }
         for ct in ["", "text/plain", "application/xml2", "image/svg"] {
@@ -556,7 +687,22 @@ mod tests {
     #[test]
     fn unset_limits_take_the_defaults() {
         let d = opc::default_limits();
-        assert_eq!(with_defaults(opc::Limits { max_ratio: -1, ..Default::default() }), d);
-        assert_eq!(with_defaults(opc::Limits { max_entries: 3, ..Default::default() }), opc::Limits { max_entries: 3, ..d });
+        assert_eq!(
+            with_defaults(opc::Limits {
+                max_ratio: -1,
+                ..Default::default()
+            }),
+            d
+        );
+        assert_eq!(
+            with_defaults(opc::Limits {
+                max_entries: 3,
+                ..Default::default()
+            }),
+            opc::Limits {
+                max_entries: 3,
+                ..d
+            }
+        );
     }
 }

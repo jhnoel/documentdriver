@@ -43,7 +43,12 @@ use xlsx_read::TableEntry;
 ///
 /// The defined names: Rate (a constant) and UsesT3 (reads T3 on Third).
 fn tb_book() -> Book {
-    let sheet = |name: &str, dimension: &str, rows: &str| Sheet { name: name.into(), dimension: dimension.into(), rows: rows.into(), ..Default::default() };
+    let sheet = |name: &str, dimension: &str, rows: &str| Sheet {
+        name: name.into(),
+        dimension: dimension.into(),
+        rows: rows.into(),
+        ..Default::default()
+    };
     Book {
         sst: Some(strings(&["<t>Region</t>", "<t>Line\nTwo</t>", "<t>Total</t>", "<t>a</t>", "<t>b</t>", "<t>x</t>"])),
         defined_names: r#"<definedName name="Rate">0.2</definedName><definedName name="UsesT3">SUM(T3[x])</definedName>"#.into(),
@@ -106,19 +111,28 @@ impl LawTable {
 
     /// send_back is the table.add that writes the table as read shows it.
     fn send_back(&self) -> TableAdd {
-        TableAdd { at: at_range(&self.entry.ref_), name: self.entry.name.clone(), header: Some(self.header), style: None }
+        TableAdd {
+            at: at_range(&self.entry.ref_),
+            name: self.entry.name.clone(),
+            header: Some(self.header),
+            style: None,
+        }
     }
 
     /// same reports whether the table shows as other: read's entry, its
     /// header setting and, with style, its style.
     fn same(&self, other: &LawTable, style: bool) -> bool {
-        self.entry == other.entry && self.header == other.header && (!style || self.style == other.style)
+        self.entry == other.entry
+            && self.header == other.header
+            && (!style || self.style == other.style)
     }
 }
 
 /// delete is the table.delete of the table name.
 fn delete(name: &str) -> LawOp {
-    law_op(TableDelete { at: at_table(&xlsx_model::table_id(name)) })
+    law_op(TableDelete {
+        at: at_table(&xlsx_model::table_id(name)),
+    })
 }
 
 /// law_tables returns the tables of the workbook at path, in read's order.
@@ -127,16 +141,30 @@ fn law_tables(path: &str) -> Result<Vec<LawTable>> {
     let mut refs = Vec::new();
     for r in w.sheets() {
         if r.kind == xlsx_edit::SheetKind::KindWorksheet && !r.part.is_empty() {
-            refs.extend(w.tables(&r.name).unwrap_or_default().into_iter().map(|t| (r.part.clone(), t)));
+            refs.extend(
+                w.tables(&r.name)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .map(|t| (r.part.clone(), t)),
+            );
         }
     }
     let mut out = Vec::new();
     for entry in xlsx_read::workbook(&file_bytes(path), &Default::default())?.tables {
-        let Some((sheet_part, t)) = refs.iter().find(|(_, t)| equal_fold(&t.name, &entry.name)) else { continue };
+        let Some((sheet_part, t)) = refs.iter().find(|(_, t)| equal_fold(&t.name, &entry.name))
+        else {
+            continue;
+        };
         let root = w.small_tree(&t.part).ok().and_then(|doc| doc.root());
         let info = root.and_then(|root| root.child(root.space(), "tableStyleInfo"));
         let style = info.and_then(|n| n.attr("name")).map(|s| s.to_string());
-        out.push(LawTable { entry, header: t.header_rows == 1, style, sheet_part: sheet_part.clone(), table_part: t.part.clone() });
+        out.push(LawTable {
+            entry,
+            header: t.header_rows == 1,
+            style,
+            sheet_part: sheet_part.clone(),
+            table_part: t.part.clone(),
+        });
     }
     Ok(out)
 }
@@ -163,7 +191,9 @@ struct Exercised {
 
 /// is_refusal reports whether err is a documented refusal of a table op.
 fn is_refusal(err: &Error) -> bool {
-    refusal(err).is_some_and(|e| e.code == cli::CODE_OPERATION_FAILED || e.code == cli::CODE_UNREADABLE_TARGET)
+    refusal(err).is_some_and(|e| {
+        e.code == cli::CODE_OPERATION_FAILED || e.code == cli::CODE_UNREADABLE_TARGET
+    })
 }
 
 /// Slot is a free place for a new table: its range and whether its first
@@ -182,7 +212,9 @@ fn check_tables(src: &str, slots: &[Slot], budget: usize, rep: &mut Exercised) {
         let before = snapshot(path);
         let back: Vec<LawOp> = tables.iter().map(|t| law_op(t.send_back())).collect();
         law_run(path, path, &back).unwrap_or_else(|e| panic!("identity plan: {e}"));
-        before.same(path).unwrap_or_else(|e| panic!("identity plan: {e}"));
+        before
+            .same(path)
+            .unwrap_or_else(|e| panic!("identity plan: {e}"));
         rep.identity += 1;
     }
     for t in tables.iter().take(budget) {
@@ -200,11 +232,17 @@ fn check_tables(src: &str, slots: &[Slot], budget: usize, rep: &mut Exercised) {
         let (both, first) = (law_run(path, &one, pair), law_run(path, &two, &pair[..1]));
         if both.is_err() || first.is_err() {
             let refused = |r: &Result<ApplyResult>| r.as_ref().is_err_and(is_refusal);
-            assert!(refused(&both) && refused(&first), "sequencing: {:?} / {:?}", both.err(), first.err());
+            assert!(
+                refused(&both) && refused(&first),
+                "sequencing: {:?} / {:?}",
+                both.err(),
+                first.err()
+            );
             continue;
         }
         law_run(&two, &two, &pair[1..]).unwrap_or_else(|e| panic!("sequencing [b]: {e}"));
-        same_parts(&one, &two, "").unwrap_or_else(|e| panic!("sequencing: [a, b] and [a] then [b]: {e}"));
+        same_parts(&one, &two, "")
+            .unwrap_or_else(|e| panic!("sequencing: [a, b] and [a] then [b]: {e}"));
         rep.sequence += 1;
     }
     if let Some(add) = accepted.first() {
@@ -226,11 +264,20 @@ fn delete_and_add_back(path: &str, t: &LawTable, rep: &mut Exercised) {
             return;
         }
     };
-    assert!(!law_tables(&del).unwrap().iter().any(|o| o.is(name)), "{name}: a deleted table reads back");
+    assert!(
+        !law_tables(&del).unwrap().iter().any(|o| o.is(name)),
+        "{name}: a deleted table reads back"
+    );
     untouched(path, &del, &t.sheet_part, &t.table_part, &res.parts);
-    let mut add = TableAdd { style: t.style.clone(), ..t.send_back() };
+    let mut add = TableAdd {
+        style: t.style.clone(),
+        ..t.send_back()
+    };
     let mut res = law_run(&del, &back, &[law_op(add.clone())]);
-    if res.as_ref().is_err_and(|e| refusal(e).is_some_and(|e| e.path == "ops[0].style")) {
+    if res
+        .as_ref()
+        .is_err_and(|e| refusal(e).is_some_and(|e| e.path == "ops[0].style"))
+    {
         // The style was named only by the deleted table: the tool holds no
         // list of the built-in styles (an open gap), so the table comes
         // back with the workbook's default style.
@@ -240,7 +287,10 @@ fn delete_and_add_back(path: &str, t: &LawTable, rep: &mut Exercised) {
     }
     let res = res.unwrap_or_else(|e| panic!("{name}: add back: {e}"));
     let mut got = law_tables(&back).unwrap();
-    let i = got.iter().position(|o| o.is(name)).unwrap_or_else(|| panic!("{name}: added back is gone: {got:?}"));
+    let i = got
+        .iter()
+        .position(|o| o.is(name))
+        .unwrap_or_else(|| panic!("{name}: added back is gone: {got:?}"));
     let got = &mut got[i];
     if !t.header && got.entry.columns != t.entry.columns {
         // A table without a header row comes back with its columns named
@@ -249,7 +299,10 @@ fn delete_and_add_back(path: &str, t: &LawTable, rep: &mut Exercised) {
         got.entry.columns = t.entry.columns.clone();
         rep.renamed += 1;
     }
-    assert!(got.same(t, add.style.is_some()), "{name}: added back reads {got:?}, was {t:?}");
+    assert!(
+        got.same(t, add.style.is_some()),
+        "{name}: added back reads {got:?}, was {t:?}"
+    );
     untouched(&del, &back, &t.sheet_part, &got.table_part, &res.parts);
     rep.deleted_back += 1;
 }
@@ -257,7 +310,12 @@ fn delete_and_add_back(path: &str, t: &LawTable, rep: &mut Exercised) {
 /// add_at adds a table named name at a slot of the workbook at path, alone
 /// and with its delete, and returns the operation unless it was refused.
 fn add_at(path: &str, name: &str, (at, header): Slot, rep: &mut Exercised) -> Option<LawOp> {
-    let add = law_op(TableAdd { at: at_range(at), name: name.into(), header: Some(header), style: None });
+    let add = law_op(TableAdd {
+        at: at_range(at),
+        name: name.into(),
+        header: Some(header),
+        style: None,
+    });
     let dir = TempDir::new();
     let out = dir.file("add.xlsx");
     let res = match law_run(path, &out, std::slice::from_ref(&add)) {
@@ -269,16 +327,24 @@ fn add_at(path: &str, name: &str, (at, header): Slot, rep: &mut Exercised) -> Op
         }
     };
     let got = law_tables(&out).unwrap();
-    let t = got.iter().find(|t| t.entry.name == name && equal_fold(&t.entry.ref_, at) && t.header == header);
+    let t = got
+        .iter()
+        .find(|t| t.entry.name == name && equal_fold(&t.entry.ref_, at) && t.header == header);
     let t = t.unwrap_or_else(|| panic!("{name} at {at} reads back {got:?}"));
     let shown: Vec<&str> = res.changed.iter().map(|c| c.as_str()).collect();
     let want = format!(r#""ref":{}"#, gostd::strconv::quote(&t.entry.ref_));
-    assert!(shown.len() == 1 && shown[0].contains(&want), "{name}: changed {shown:?}");
+    assert!(
+        shown.len() == 1 && shown[0].contains(&want),
+        "{name}: changed {shown:?}"
+    );
     untouched(path, &out, &t.sheet_part, &t.table_part, &res.parts);
     rep.added += 1;
     let before = snapshot(path);
-    law_run(path, path, &[add.clone(), delete(name)]).unwrap_or_else(|e| panic!("{name}: add then delete: {e}"));
-    before.same(path).unwrap_or_else(|e| panic!("{name}: add then delete: {e}"));
+    law_run(path, path, &[add.clone(), delete(name)])
+        .unwrap_or_else(|e| panic!("{name}: add then delete: {e}"));
+    before
+        .same(path)
+        .unwrap_or_else(|e| panic!("{name}: add then delete: {e}"));
     rep.pairs += 1;
     Some(add)
 }
@@ -286,7 +352,12 @@ fn add_at(path: &str, name: &str, (at, header): Slot, rep: &mut Exercised) -> Op
 /// faulted applies add in place at path with a fault at the nth time the
 /// save reaches stage (0: every time); it returns the result and how often
 /// the stage was reached.
-fn faulted(path: &str, add: &LawOp, stage: &'static str, nth: usize) -> (Result<ApplyResult>, usize) {
+fn faulted(
+    path: &str,
+    add: &LawOp,
+    stage: &'static str,
+    nth: usize,
+) -> (Result<ApplyResult>, usize) {
     let seen = Rc::new(Cell::new(0));
     let count = seen.clone();
     let hook = move |st: &str, _: &str| {
@@ -308,15 +379,31 @@ fn faulted(path: &str, add: &LawOp, stage: &'static str, nth: usize) -> (Result<
 /// private copies of src: the file stays as it was; a fault after the
 /// rename is not reported and the file is written.
 fn atomicity(src: &str, add: &LawOp, rep: &mut Exercised) {
-    let fail = law_op(TableAdd { at: at_range("'dd no such sheet'!A1:B2"), name: "Fail".into(), ..Default::default() });
+    let fail = law_op(TableAdd {
+        at: at_range("'dd no such sheet'!A1:B2"),
+        name: "Fail".into(),
+        ..Default::default()
+    });
     for plan in [[fail.clone(), add.clone()], [add.clone(), fail]] {
         let doc = private(src);
         let before = snapshot(&doc.path);
-        assert!(law_run(&doc.path, &doc.path, &plan).is_err(), "a failing plan succeeded");
-        before.same(&doc.path).unwrap_or_else(|e| panic!("a failing plan: {e}"));
+        assert!(
+            law_run(&doc.path, &doc.path, &plan).is_err(),
+            "a failing plan succeeded"
+        );
+        before
+            .same(&doc.path)
+            .unwrap_or_else(|e| panic!("a failing plan: {e}"));
         rep.atomic += 1;
     }
-    for stage in [opc::STAGE_CREATE, opc::STAGE_WRITE, opc::STAGE_CHMOD, opc::STAGE_SYNC, opc::STAGE_CLOSE, opc::STAGE_RENAME] {
+    for stage in [
+        opc::STAGE_CREATE,
+        opc::STAGE_WRITE,
+        opc::STAGE_CHMOD,
+        opc::STAGE_SYNC,
+        opc::STAGE_CLOSE,
+        opc::STAGE_RENAME,
+    ] {
         for nth in [1, 2] {
             let doc = private(src);
             let before = snapshot(&doc.path);
@@ -324,15 +411,24 @@ fn atomicity(src: &str, add: &LawOp, rep: &mut Exercised) {
             if seen < nth {
                 continue;
             }
-            assert!(res.is_err(), "commit succeeded with a fault at {stage} #{nth}");
-            before.same(&doc.path).unwrap_or_else(|e| panic!("fault at {stage} #{nth}: {e}"));
+            assert!(
+                res.is_err(),
+                "commit succeeded with a fault at {stage} #{nth}"
+            );
+            before
+                .same(&doc.path)
+                .unwrap_or_else(|e| panic!("fault at {stage} #{nth}: {e}"));
             rep.atomic += 1;
         }
     }
     let doc = private(src);
     let before = snapshot(&doc.path);
     let (res, _) = faulted(&doc.path, add, opc::STAGE_DIR_SYNC, 0);
-    assert!(res.is_ok(), "commit reported {:?} after the rename", res.err());
+    assert!(
+        res.is_ok(),
+        "commit reported {:?} after the rename",
+        res.err()
+    );
     assert!(before.same(&doc.path).is_err(), "the plan wrote nothing");
 }
 
@@ -356,9 +452,15 @@ fn without(xml: &[u8], drop: impl Fn(&str, Token) -> bool) -> String {
 /// the packages a and b (changed, added or deleted).
 fn listed(a: &Parts, b: &Parts, changed: &[String]) {
     let names: BTreeSet<&str> = a.keys().chain(b.keys()).map(String::as_str).collect();
-    let differ: BTreeSet<&str> = names.into_iter().filter(|n| a.get(*n) != b.get(*n)).collect();
+    let differ: BTreeSet<&str> = names
+        .into_iter()
+        .filter(|n| a.get(*n) != b.get(*n))
+        .collect();
     let changed: BTreeSet<&str> = changed.iter().map(|p| p.trim_start_matches('/')).collect();
-    assert_eq!(changed, differ, "the parts listed changed and those that did");
+    assert_eq!(
+        changed, differ,
+        "the parts listed changed and those that did"
+    );
 }
 
 /// Parts are the parts of a package by name.
@@ -371,13 +473,23 @@ type Parts = std::collections::BTreeMap<String, Vec<u8>>;
 /// only in a relationship to the table part, the content types only in its
 /// override; and changed lists exactly what changed.
 fn untouched(src: &str, dst: &str, sheet_part: &str, table_part: &str, changed: &[String]) {
-    let (a, b) = (parts(&file_bytes(src)).unwrap(), parts(&file_bytes(dst)).unwrap());
+    let (a, b) = (
+        parts(&file_bytes(src)).unwrap(),
+        parts(&file_bytes(dst)).unwrap(),
+    );
     listed(&a, &b, changed);
     let rels_part = opc::rels_name(sheet_part);
-    let [sheet, rels, table] = [sheet_part, &rels_part, table_part].map(|p| p.trim_start_matches('/'));
+    let [sheet, rels, table] =
+        [sheet_part, &rels_part, table_part].map(|p| p.trim_start_matches('/'));
     let file = format!("/{}", table.rsplit('/').next().unwrap_or(table));
-    let attr = |xml: &str, t: Token, name: &str| find_attr(xml, t, name).map(|a| a.value(xml).into_owned()).unwrap_or_default();
-    let own_rel = |xml: &str, t: Token| t.name(xml) == "Relationship" && attr(xml, t, "Target").ends_with(&file);
+    let attr = |xml: &str, t: Token, name: &str| {
+        find_attr(xml, t, name)
+            .map(|a| a.value(xml).into_owned())
+            .unwrap_or_default()
+    };
+    let own_rel = |xml: &str, t: Token| {
+        t.name(xml) == "Relationship" && attr(xml, t, "Target").ends_with(&file)
+    };
     // The table's override, and the sheet relationships part's when the
     // package has no Default for rels and the write made or dropped that
     // part (apache-poi InlineStrings.xlsx lists each rels part).
@@ -395,7 +507,10 @@ fn untouched(src: &str, dst: &str, sheet_part: &str, table_part: &str, changed: 
             // Created or dropped: what is left besides the table's
             // relationship is no relationship.
             let rest = without(x.or(y).expect("a part of either package"), own_rel);
-            assert!(!rest.contains("<Relationship "), "{name} holds other relationships: {rest}");
+            assert!(
+                !rest.contains("<Relationship "),
+                "{name} holds other relationships: {rest}"
+            );
             continue;
         }
         let same_without = |drop: &dyn Fn(&str, Token) -> bool| match (x, y) {
@@ -403,11 +518,20 @@ fn untouched(src: &str, dst: &str, sheet_part: &str, table_part: &str, changed: 
             _ => false,
         };
         if equal_fold(name, sheet) {
-            assert!(same_without(&|xml, t| t.local(xml) == "tableParts"), "{name} changed outside its tableParts");
+            assert!(
+                same_without(&|xml, t| t.local(xml) == "tableParts"),
+                "{name} changed outside its tableParts"
+            );
         } else if equal_fold(name, rels) {
-            assert!(same_without(&own_rel), "{name} changed beyond the table's relationship");
+            assert!(
+                same_without(&own_rel),
+                "{name} changed beyond the table's relationship"
+            );
         } else if name == "[Content_Types].xml" {
-            assert!(same_without(&own_override), "{name} changed beyond the table's override");
+            assert!(
+                same_without(&own_override),
+                "{name} changed beyond the table's override"
+            );
         } else {
             assert!(x == y, "untargeted part {name} changed");
         }
@@ -415,7 +539,12 @@ fn untouched(src: &str, dst: &str, sheet_part: &str, table_part: &str, changed: 
 }
 
 /// SLOTS are the free places of tb_book the laws add tables at.
-const SLOTS: [Slot; 4] = [("Data!A1:D4", true), ("Other!K5:L6", false), ("Filt!E1:E3", false), ("Bad!A3:B4", false)];
+const SLOTS: [Slot; 4] = [
+    ("Data!A1:D4", true),
+    ("Other!K5:L6", false),
+    ("Filt!E1:E3", false),
+    ("Bad!A3:B4", false),
+];
 
 /// The table laws on the table workbook: T1 and T3 (both read by a formula
 /// or a name: their deletes are refused), on the workbook without those
@@ -423,14 +552,30 @@ const SLOTS: [Slot; 4] = [("Data!A1:D4", true), ("Other!K5:L6", false), ("Filt!E
 #[test]
 fn laws_tables() {
     let (mut rep, dir) = (Exercised::default(), TempDir::new());
-    check_tables(&tb_book().write(&dir, "in.xlsx").unwrap(), &SLOTS, 4, &mut rep);
+    check_tables(
+        &tb_book().write(&dir, "in.xlsx").unwrap(),
+        &SLOTS,
+        4,
+        &mut rep,
+    );
     let mut free = tb_book();
     free.defined_names = r#"<definedName name="Rate">0.2</definedName>"#.into();
     let other = &mut free.sheets[1];
-    other.rows = other.rows.replacen(r#"<c r="D1"><f>SUM(T1[b])</f><v>3</v></c>"#, "", 1);
+    other.rows = other
+        .rows
+        .replacen(r#"<c r="D1"><f>SUM(T1[b])</f><v>3</v></c>"#, "", 1);
     other.tail = r#"<mergeCells count="1"><mergeCell ref="F1:G2"/></mergeCells>"#.into();
     check_tables(&free.write(&dir, "free.xlsx").unwrap(), &[], 4, &mut rep);
-    let tables = (rep.targets, rep.identity, rep.delete_refused, rep.deleted_back, rep.style_gap);
+    let tables = (
+        rep.targets,
+        rep.identity,
+        rep.delete_refused,
+        rep.deleted_back,
+        rep.style_gap,
+    );
     let slots = (rep.added, rep.pairs, rep.sequence);
-    assert!(tables == (4, 2, 2, 2, 1) && slots == (4, 4, 2) && rep.atomic >= 8, "laws exercised too little: {rep:?}");
+    assert!(
+        tables == (4, 2, 2, 2, 1) && slots == (4, 4, 2) && rep.atomic >= 8,
+        "laws exercised too little: {rep:?}"
+    );
 }

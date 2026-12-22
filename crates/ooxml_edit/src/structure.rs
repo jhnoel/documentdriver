@@ -27,12 +27,14 @@ gostd::sentinel! {
 
 /// parent_of returns e's parent, failing for a detached element.
 pub(crate) fn parent_of(e: Node) -> Result<Node> {
-    e.parent().ok_or_else(|| wrapf!(err_outside(), "{} is detached", e.name()))
+    e.parent()
+        .ok_or_else(|| wrapf!(err_outside(), "{} is detached", e.name()))
 }
 
 /// given returns the element a caller passed, failing for none.
 fn given(n: impl Into<Option<Node>>) -> Result<Node> {
-    n.into().ok_or_else(|| wrapf!(err_outside(), "not an element"))
+    n.into()
+        .ok_or_else(|| wrapf!(err_outside(), "not an element"))
 }
 
 impl Handle {
@@ -48,10 +50,20 @@ impl Handle {
                 return Ok(e);
             }
             if self.w.bounds(p) {
-                return Err(wrapf!(err_outside(), "{} of {} is inside another unit", e.name(), self.label));
+                return Err(wrapf!(
+                    err_outside(),
+                    "{} of {} is inside another unit",
+                    e.name(),
+                    self.label
+                ));
             }
         }
-        Err(wrapf!(err_outside(), "{} is not inside {}", e.name(), self.label))
+        Err(wrapf!(
+            err_outside(),
+            "{} is not inside {}",
+            e.name(),
+            self.label
+        ))
     }
 }
 
@@ -69,7 +81,11 @@ impl Workspace {
         frag.push(b'>');
         let nodes = match ooxml_tree::parse_fragment(&frag, &in_scope(e)) {
             Ok(nodes) => nodes,
-            Err(err) => return Err(errorf!(wrap err; "edit: copying the start tag of {}: {err}", e.name())),
+            Err(err) => {
+                return Err(
+                    errorf!(wrap err; "edit: copying the start tag of {}: {err}", e.name()),
+                );
+            }
         };
         let &[n] = nodes.as_slice() else {
             return Err(errorf!("edit: start tag did not parse as one element"));
@@ -93,10 +109,18 @@ impl Handle {
     /// as w:rPr of a run) is copied to the front of the new element, so both
     /// halves keep their properties. It returns the new element. at may be 0
     /// or the number of children, leaving one half without content.
-    pub fn split_at(&self, e: impl Into<Option<Node>>, at: i64, mut keep: Option<&mut dyn FnMut(Node) -> bool>) -> Result<Node> {
+    pub fn split_at(
+        &self,
+        e: impl Into<Option<Node>>,
+        at: i64,
+        mut keep: Option<&mut dyn FnMut(Node) -> bool>,
+    ) -> Result<Node> {
         let e = self.owns(e)?;
         let kids = e.children();
-        let Some((before, moved)) = usize::try_from(at).ok().and_then(|at| kids.split_at_checked(at)) else {
+        let Some((before, moved)) = usize::try_from(at)
+            .ok()
+            .and_then(|at| kids.split_at_checked(at))
+        else {
             return Err(errorf!("edit: split of {} at {at}: out of range", e.name()));
         };
         let right = self.w.shell(e)?;
@@ -135,9 +159,15 @@ impl Handle {
             return Err(holds_elements(e));
         }
         let s = e.text();
-        let halves = usize::try_from(off).ok().and_then(|off| s.split_at_checked(off));
+        let halves = usize::try_from(off)
+            .ok()
+            .and_then(|off| s.split_at_checked(off));
         let Some((left, rest)) = halves.filter(|(l, r)| !l.is_empty() && !r.is_empty()) else {
-            return Err(errorf!("edit: text split of {} at byte {off} of {}: not inside the text on a character boundary", e.name(), s.len()));
+            return Err(errorf!(
+                "edit: text split of {} at byte {off} of {}: not inside the text on a character boundary",
+                e.name(),
+                s.len()
+            ));
         };
         let right = self.w.shell(e)?;
         right.set_text(rest)?;
@@ -151,7 +181,13 @@ impl Handle {
     /// between them) in a new element named name with the given attributes in
     /// order, placed where first was, and returns it. first and last must
     /// share a parent, with first not after last.
-    pub fn wrap(&self, first: impl Into<Option<Node>>, last: impl Into<Option<Node>>, name: &Name, attrs: &[[String; 2]]) -> Result<Node> {
+    pub fn wrap(
+        &self,
+        first: impl Into<Option<Node>>,
+        last: impl Into<Option<Node>>,
+        name: &Name,
+        attrs: &[[String; 2]],
+    ) -> Result<Node> {
         let first = self.owns(first)?;
         let parent = parent_of(first)?;
         let Some(last) = last.into().filter(|last| last.parent() == Some(parent)) else {
@@ -186,7 +222,9 @@ impl Handle {
     /// its children might use.
     pub fn unwrap(&self, e: impl Into<Option<Node>>) -> Result<()> {
         let e = self.owns(e)?;
-        if e.attr_names_seq().any(|name| name == "xmlns" || (name.len() > 6 && name.starts_with("xmlns:"))) {
+        if e.attr_names_seq()
+            .any(|name| name == "xmlns" || (name.len() > 6 && name.starts_with("xmlns:")))
+        {
             return Err(errorf!("edit: unwrap: {} declares namespaces", e.name()));
         }
         let parent = parent_of(e)?;
@@ -219,7 +257,12 @@ impl Handle {
     /// SetNodeAttr sets attribute qname to value on element e, which must lie
     /// inside the handle's own content (an attribute of an element the caller
     /// found or created, such as xml:space on a split w:t).
-    pub fn set_node_attr(&self, e: impl Into<Option<Node>>, qname: &str, value: &str) -> Result<()> {
+    pub fn set_node_attr(
+        &self,
+        e: impl Into<Option<Node>>,
+        qname: &str,
+        value: &str,
+    ) -> Result<()> {
         self.owns(e)?.set_attr(qname, value)
     }
 
@@ -233,17 +276,27 @@ impl Handle {
     /// of the handle's content, a branch element, or a region's root.
     pub(crate) fn holds(&self, c: impl Into<Option<Node>>) -> Result<Node> {
         match c.into() {
-            Some(c) if self.br.contains(&c) || self.reg.as_ref().is_some_and(|r| r.root == Some(c)) => Ok(c),
+            Some(c)
+                if self.br.contains(&c) || self.reg.as_ref().is_some_and(|r| r.root == Some(c)) =>
+            {
+                Ok(c)
+            }
             c => self.owns(c),
         }
     }
 
     /// moveTo checks that n is an attached element of the handle's content,
     /// detaches it, and puts it where put says.
-    pub(crate) fn move_to(&self, n: impl Into<Option<Node>>, put: impl FnOnce(Node) -> Result<()>) -> Result<()> {
+    pub(crate) fn move_to(
+        &self,
+        n: impl Into<Option<Node>>,
+        put: impl FnOnce(Node) -> Result<()>,
+    ) -> Result<()> {
         let n = self.owns(n)?;
         let Some(from) = n.parent() else {
-            return Err(errorf!("edit: move takes an attached element; new ones are placed by the schema"));
+            return Err(errorf!(
+                "edit: move takes an attached element; new ones are placed by the schema"
+            ));
         };
         self.w.note_placed(&[n]);
         from.remove_child(n)?;
@@ -253,7 +306,11 @@ impl Handle {
     /// PutBefore moves element n, already in the handle's content, to
     /// immediately before ref. New elements are not placed this way: they go
     /// through Ensure, EnsureIn, PlaceNew or ReplaceWith.
-    pub fn put_before(&self, n: impl Into<Option<Node>>, ref_: impl Into<Option<Node>>) -> Result<()> {
+    pub fn put_before(
+        &self,
+        n: impl Into<Option<Node>>,
+        ref_: impl Into<Option<Node>>,
+    ) -> Result<()> {
         let ref_ = self.owns(ref_)?;
         let n = n.into();
         if n == Some(ref_) {
@@ -264,7 +321,11 @@ impl Handle {
 
     /// PutAfter moves element n, already in the handle's content, to
     /// immediately after ref.
-    pub fn put_after(&self, n: impl Into<Option<Node>>, ref_: impl Into<Option<Node>>) -> Result<()> {
+    pub fn put_after(
+        &self,
+        n: impl Into<Option<Node>>,
+        ref_: impl Into<Option<Node>>,
+    ) -> Result<()> {
         let ref_ = self.owns(ref_)?;
         let n = n.into();
         if n == Some(ref_) {
@@ -322,7 +383,11 @@ impl Handle {
 
     /// slotIn returns the complex type of element e (through the format) and
     /// the slot index of an element named like n (or n itself) in it.
-    pub(crate) fn slot_in(&self, e: Node, n: Node) -> Result<(Cow<'static, str>, &'static [Slot], usize)> {
+    pub(crate) fn slot_in(
+        &self,
+        e: Node,
+        n: Node,
+    ) -> Result<(Cow<'static, str>, &'static [Slot], usize)> {
         let typ = self.w.type_of(e)?;
         let slots = ooxml_schema::slots(&typ).unwrap_or_default();
         match slot_index(slots, self.w.f.vocab.table(n), n.local()) {
@@ -338,13 +403,26 @@ impl Handle {
     /// one element is not taken already. Elements the table does
     /// not know are skipped; disorder elsewhere among existing children is not
     /// looked at.
-    pub(crate) fn fits(&self, name: &str, slots: &[Slot], k: usize, prev: Option<Node>, next: Option<Node>, skip: Option<Node>) -> Result<()> {
+    pub(crate) fn fits(
+        &self,
+        name: &str,
+        slots: &[Slot],
+        k: usize,
+        prev: Option<Node>,
+        next: Option<Node>,
+        skip: Option<Node>,
+    ) -> Result<()> {
         let w = &self.w;
         if !slots[k].multi
             && let Some(pe) = prev.or(next).and_then(Node::parent)
-            && let Some(e) = pe.elements_seq().find(|&e| Some(e) != skip && w.slot_of(slots, e) == Some(k))
+            && let Some(e) = pe
+                .elements_seq()
+                .find(|&e| Some(e) != skip && w.slot_of(slots, e) == Some(k))
         {
-            return Err(errorf!("edit: {name}: the parent already has {}, and the schema allows one", e.name()));
+            return Err(errorf!(
+                "edit: {name}: the parent already has {}, and the schema allows one",
+                e.name()
+            ));
         }
         // The nearest element the table knows from a node on, with its slot.
         let known = |from: Option<Node>, step: fn(Node) -> Option<Node>| {
@@ -355,12 +433,18 @@ impl Handle {
         if let Some((b, s)) = known(prev, Node::prev_sibling)
             && s > k
         {
-            return Err(errorf!("edit: {name} would follow {}, which the schema orders after it", b.name()));
+            return Err(errorf!(
+                "edit: {name} would follow {}, which the schema orders after it",
+                b.name()
+            ));
         }
         if let Some((a, s)) = known(next, Node::next_sibling)
             && s < k
         {
-            return Err(errorf!("edit: {name} would precede {}, which the schema orders before it", a.name()));
+            return Err(errorf!(
+                "edit: {name} would precede {}, which the schema orders before it",
+                a.name()
+            ));
         }
         Ok(())
     }
@@ -373,7 +457,12 @@ impl Handle {
     /// unless the schema allows n under e and the position keeps n after the
     /// known children the schema orders before it (a paragraph's properties)
     /// and before those it orders after it.
-    pub fn place_at(&self, e: impl Into<Option<Node>>, n: impl Into<Option<Node>>, before: impl Into<Option<Node>>) -> Result<()> {
+    pub fn place_at(
+        &self,
+        e: impl Into<Option<Node>>,
+        n: impl Into<Option<Node>>,
+        before: impl Into<Option<Node>>,
+    ) -> Result<()> {
         let e = self.holds(e)?;
         let n = given(n)?;
         let before = before.into();
@@ -381,7 +470,9 @@ impl Handle {
             return Err(errorf!("edit: PlaceAt takes a detached element"));
         }
         if before.is_some_and(|b| b.parent() != Some(e)) {
-            return Err(errorf!("edit: PlaceAt: before is not a child of the parent"));
+            return Err(errorf!(
+                "edit: PlaceAt: before is not a child of the parent"
+            ));
         }
         let (_, slots, k) = self.slot_in(e, n)?;
         self.fits(n.name(), slots, k, prev_element(e, before), before, None)?;
@@ -403,7 +494,11 @@ impl Handle {
     /// only an element of old's name. A replaced unit inside a region is a
     /// declared change; outside one the handle must own old. n's original is
     /// old's (Handle.Original).
-    pub fn replace_with(&self, old: impl Into<Option<Node>>, n: impl Into<Option<Node>>) -> Result<()> {
+    pub fn replace_with(
+        &self,
+        old: impl Into<Option<Node>>,
+        n: impl Into<Option<Node>>,
+    ) -> Result<()> {
         let old = self.owns(old)?;
         let n = given(n)?;
         if n.parent().is_some() {
@@ -412,7 +507,14 @@ impl Handle {
         let pe = parent_of(old)?;
         if n.space() != old.space() || n.local() != old.local() {
             let (_, slots, k) = self.slot_in(pe, n)?;
-            self.fits(n.name(), slots, k, prev_element(pe, Some(old)), next(old), Some(old))?;
+            self.fits(
+                n.name(),
+                slots,
+                k,
+                prev_element(pe, Some(old)),
+                next(old),
+                Some(old),
+            )?;
         }
         pe.replace_child(n, old)?;
         self.w.record(&self.part, &[n]);

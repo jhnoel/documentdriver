@@ -94,14 +94,25 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
             soffice::find("", &bin, &[])
         };
         if found.is_empty() {
-            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "--recalc", "LibreOffice (soffice) is not available")
-                .with_hint("install LibreOffice or set DD_SOFFICE")
-                .into());
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "--recalc",
+                "LibreOffice (soffice) is not available"
+            )
+            .with_hint("install LibreOffice or set DD_SOFFICE")
+            .into());
         }
-        opt.recalc = Some(Rc::new(xlsx_apply::RecalcOptions { soffice: bin, ..Default::default() }));
+        opt.recalc = Some(Rc::new(xlsx_apply::RecalcOptions {
+            soffice: bin,
+            ..Default::default()
+        }));
     }
     let res = xlsx_apply::run(&p.args[0], &mut decoded, &opt)?;
-    let changed: &dyn ToJson = if p.get("changed") == "ids" { &res.changed_ids } else { &res.changed };
+    let changed: &dyn ToJson = if p.get("changed") == "ids" {
+        &res.changed_ids
+    } else {
+        &res.changed
+    };
     let out = EditResult {
         base: &res.base,
         new_base: &res.new_base,

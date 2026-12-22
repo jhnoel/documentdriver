@@ -32,7 +32,10 @@ impl From<Refusal> for gostd::Error {
 
 /// refuse returns a Refusal at pos with the formatted reason.
 pub(crate) fn refuse(pos: i64, msg: impl Into<String>) -> Refusal {
-    Refusal { pos, reason: msg.into() }
+    Refusal {
+        pos,
+        reason: msg.into(),
+    }
 }
 
 /// Validate checks that src is a well-formed stored formula: operands and
@@ -48,7 +51,11 @@ pub fn validate(src: &str) -> gostd::Result<()> {
 
 /// ValidateTokens is Validate of tokens Lex returned.
 pub fn validate_tokens(toks: &[Token]) -> gostd::Result<()> {
-    let mut p = Parser { toks, i: 0, refish: false };
+    let mut p = Parser {
+        toks,
+        i: 0,
+        refish: false,
+    };
     p.skip_space();
     if p.done() {
         return Err(refuse(p.pos(), "empty formula").into());
@@ -74,7 +81,10 @@ pub(crate) struct Parser<'t, 'a> {
 /// refishStart reports whether a token can begin an operand that may be a
 /// reference.
 pub(crate) fn refish_start(k: Kind) -> bool {
-    matches!(k, Kind::Ref | Kind::Name | Kind::StructRef | Kind::Func | Kind::LParen)
+    matches!(
+        k,
+        Kind::Ref | Kind::Name | Kind::StructRef | Kind::Func | Kind::LParen
+    )
 }
 
 impl<'a> Parser<'_, 'a> {
@@ -113,9 +123,18 @@ impl<'a> Parser<'_, 'a> {
         let t = self.cur();
         match t.kind {
             Kind::Invalid => invalid_reason(&t),
-            Kind::Hash => refuse(t.pos, r##"display form "#": a stored formula writes the spill operator as ANCHORARRAY"##),
-            Kind::At => refuse(t.pos, r#"display form "@": a stored formula writes implicit intersection as _xlfn.SINGLE"#),
-            _ => refuse(t.pos, format!("unexpected {} {}", t.kind.string(), q(t.text))),
+            Kind::Hash => refuse(
+                t.pos,
+                r##"display form "#": a stored formula writes the spill operator as ANCHORARRAY"##,
+            ),
+            Kind::At => refuse(
+                t.pos,
+                r#"display form "@": a stored formula writes implicit intersection as _xlfn.SINGLE"#,
+            ),
+            _ => refuse(
+                t.pos,
+                format!("unexpected {} {}", t.kind.string(), q(t.text)),
+            ),
         }
     }
 }
@@ -124,7 +143,10 @@ impl<'a> Parser<'_, 'a> {
 pub(crate) fn invalid_reason(t: &Token) -> Refusal {
     let reason = match t.text.as_bytes().first() {
         Some(b'"') => "unterminated string".to_string(),
-        Some(b'\'') => format!("quoted sheet name {} not followed by a reference", q(t.text)),
+        Some(b'\'') => format!(
+            "quoted sheet name {} not followed by a reference",
+            q(t.text)
+        ),
         Some(b'[') => format!("unbalanced bracket in {}", q(t.text)),
         _ => format!("unexpected {}", q(t.text)),
     };
@@ -134,7 +156,10 @@ pub(crate) fn invalid_reason(t: &Token) -> Refusal {
 /// startsOperand reports whether a token can begin an operand.
 pub(crate) fn starts_operand(k: Kind) -> bool {
     use Kind::*;
-    matches!(k, Number | String | Bool | Error | Ref | Name | Func | StructRef | LParen | LBrace)
+    matches!(
+        k,
+        Number | String | Bool | Error | Ref | Name | Func | StructRef | LParen | LBrace
+    )
 }
 
 impl<'a> Parser<'_, 'a> {
@@ -160,7 +185,12 @@ impl<'a> Parser<'_, 'a> {
                 // Intersection: the space is the operator.
                 k if spaced && self.refish && refish_start(k) => {}
                 Kind::Hash | Kind::At | Kind::Invalid => return Err(self.unexpected()),
-                k if starts_operand(k) => return Err(refuse(t.pos, format!("missing operator before {}", q(t.text)))),
+                k if starts_operand(k) => {
+                    return Err(refuse(
+                        t.pos,
+                        format!("missing operator before {}", q(t.text)),
+                    ));
+                }
                 _ => return Ok(()),
             }
         }
@@ -211,7 +241,10 @@ impl<'a> Parser<'_, 'a> {
             }
             Kind::LBrace => self.array()?,
             Kind::Op | Kind::Comma | Kind::Semicolon | Kind::RParen | Kind::RBrace => {
-                return Err(refuse(t.pos, format!("expected an operand before {}", q(t.text))));
+                return Err(refuse(
+                    t.pos,
+                    format!("expected an operand before {}", q(t.text)),
+                ));
             }
             _ => return Err(self.unexpected()),
         }
@@ -230,7 +263,10 @@ impl<'a> Parser<'_, 'a> {
         }
         self.i += 1;
         if self.done() || self.cur().kind != Kind::LParen {
-            return Err(refuse(self.pos(), format!(r#"function {} without "(""#, q(name.text))));
+            return Err(refuse(
+                self.pos(),
+                format!(r#"function {} without "(""#, q(name.text)),
+            ));
         }
         self.i += 1;
         self.skip_space();
@@ -238,7 +274,12 @@ impl<'a> Parser<'_, 'a> {
             self.i += 1;
             return Ok(());
         }
-        let missing = |p: &Self| refuse(p.pos(), format!(r#"missing ")" after the arguments of {}"#, name.text));
+        let missing = |p: &Self| {
+            refuse(
+                p.pos(),
+                format!(r#"missing ")" after the arguments of {}"#, name.text),
+            )
+        };
         loop {
             self.skip_space();
             if self.done() {
@@ -269,7 +310,10 @@ impl<'a> Parser<'_, 'a> {
         let (mut cols, mut row_cols) = (None, 0);
         loop {
             self.skip_space();
-            while !self.done() && self.cur().kind == Kind::Op && matches!(self.cur().text, "-" | "+") {
+            while !self.done()
+                && self.cur().kind == Kind::Op
+                && matches!(self.cur().text, "-" | "+")
+            {
                 self.i += 1;
                 self.skip_space();
             }
@@ -277,8 +321,14 @@ impl<'a> Parser<'_, 'a> {
                 return Err(refuse(open.pos, "unterminated array constant"));
             }
             let t = self.cur();
-            if !matches!(t.kind, Kind::Number | Kind::String | Kind::Bool | Kind::Error) {
-                return Err(refuse(t.pos, format!("array constant element {} is not a constant", q(t.text))));
+            if !matches!(
+                t.kind,
+                Kind::Number | Kind::String | Kind::Bool | Kind::Error
+            ) {
+                return Err(refuse(
+                    t.pos,
+                    format!("array constant element {} is not a constant", q(t.text)),
+                ));
             }
             self.i += 1;
             row_cols += 1;
@@ -299,7 +349,12 @@ impl<'a> Parser<'_, 'a> {
                         return Ok(());
                     }
                 }
-                _ => return Err(refuse(t.pos, format!("unexpected {} in an array constant", q(t.text)))),
+                _ => {
+                    return Err(refuse(
+                        t.pos,
+                        format!("unexpected {} in an array constant", q(t.text)),
+                    ));
+                }
             }
         }
     }
@@ -326,7 +381,8 @@ pub(crate) fn check_ref(t: &Token) -> Result<(), Refusal> {
 
 /// structKeywords are the special items of a table reference (ECMA-376
 /// Part 1 §18.17.6.2, intra-table-reference keywords).
-pub(crate) static STRUCT_KEYWORDS: [&str; 5] = ["#All", "#Data", "#Headers", "#Totals", "#This Row"];
+pub(crate) static STRUCT_KEYWORDS: [&str; 5] =
+    ["#All", "#Data", "#Headers", "#Totals", "#This Row"];
 
 /// checkStructRef checks a table reference's bracketed specifier: empty, a
 /// column or keyword, or bracketed items joined by "," or ":".
@@ -345,7 +401,10 @@ pub(crate) fn check_struct_ref(t: &Token) -> Result<(), Refusal> {
             b'[' if expect_item => {
                 let e = bracket_end(inner, i as i64);
                 if e < 0 {
-                    return Err(refuse(pos + i as i64, format!("unbalanced bracket in {}", q(t.text))));
+                    return Err(refuse(
+                        pos + i as i64,
+                        format!("unbalanced bracket in {}", q(t.text)),
+                    ));
                 }
                 check_struct_item(&inner[i + 1..e as usize - 1], pos + i as i64 + 1)?;
                 i = e as usize;
@@ -356,13 +415,19 @@ pub(crate) fn check_struct_ref(t: &Token) -> Result<(), Refusal> {
                 expect_item = true;
             }
             _ => {
-                    let c = q(&(c as char).to_string());
-                return Err(refuse(pos + i as i64, format!("unexpected {c} in table reference {}", q(t.text))));
+                let c = q(&(c as char).to_string());
+                return Err(refuse(
+                    pos + i as i64,
+                    format!("unexpected {c} in table reference {}", q(t.text)),
+                ));
             }
         }
     }
     if expect_item {
-        return Err(refuse(pos + inner.len() as i64, format!("table reference {} ends without an item", q(t.text))));
+        return Err(refuse(
+            pos + inner.len() as i64,
+            format!("table reference {} ends without an item", q(t.text)),
+        ));
     }
     Ok(())
 }
@@ -377,10 +442,16 @@ pub(crate) fn check_struct_item(item: &str, pos: i64) -> Result<(), Refusal> {
         return Err(refuse(pos, format!("unknown table keyword {}", q(item))));
     }
     if item.starts_with('@') {
-        return Err(refuse(pos, r#"display form "@": a stored table reference writes [#This Row]"#));
+        return Err(refuse(
+            pos,
+            r#"display form "@": a stored table reference writes [#This Row]"#,
+        ));
     }
     if unescaped_only(item).contains(['[', ']']) {
-        return Err(refuse(pos, format!("unescaped bracket in table column {}", q(item))));
+        return Err(refuse(
+            pos,
+            format!("unescaped bracket in table column {}", q(item)),
+        ));
     }
     Ok(())
 }
@@ -408,18 +479,48 @@ mod tests {
     use super::*;
 
     fn reason(s: &str) -> Option<String> {
-        validate(s).err().map(|e| e.downcast_ref::<Refusal>().expect(s).reason.clone())
+        validate(s)
+            .err()
+            .map(|e| e.downcast_ref::<Refusal>().expect(s).reason.clone())
     }
 
     #[test]
     fn accepts() {
         for s in [
-            "1", " SUM( A1 , B2 ) ", "-2^-2%", "IF(A1,,B1)", "F()", "F(,)", "A1:B2 B1:C3",
-            "(A1,B1)", "Sheet1!$A$1:$B$2,Sheet1!$D$1", "SUM((A1,B1))", "{1,2;3,4}", "{-1;\"x\";TRUE;#N/A}",
-            "A1:OFFSET(A1,1,1)", "'My Sheet'!A1&\"x\"", "Sales[[#This Row],[Qty]]*2", "T[]", "T[#All]",
-            "T[[#Headers],[A]:[B]]", "_xlfn.SINGLE(A1:A3)", "_xlfn.ANCHORARRAY(A1)", "[1]Sheet1!A1+[1]!Rate",
-            "Sheet2!#REF!", "#REF!", "A1=B1", "A1<>B1", "1E+5*.5", "\"a\"\"b\"", "_xlfn.LET(_xlpm.x,1,_xlpm.x+1)",
-            "A1\n+B1", "TRUE", "Sheet1:Sheet3!A1", "!A1", "T['é]", "T[[a'[é],[b]]",
+            "1",
+            " SUM( A1 , B2 ) ",
+            "-2^-2%",
+            "IF(A1,,B1)",
+            "F()",
+            "F(,)",
+            "A1:B2 B1:C3",
+            "(A1,B1)",
+            "Sheet1!$A$1:$B$2,Sheet1!$D$1",
+            "SUM((A1,B1))",
+            "{1,2;3,4}",
+            "{-1;\"x\";TRUE;#N/A}",
+            "A1:OFFSET(A1,1,1)",
+            "'My Sheet'!A1&\"x\"",
+            "Sales[[#This Row],[Qty]]*2",
+            "T[]",
+            "T[#All]",
+            "T[[#Headers],[A]:[B]]",
+            "_xlfn.SINGLE(A1:A3)",
+            "_xlfn.ANCHORARRAY(A1)",
+            "[1]Sheet1!A1+[1]!Rate",
+            "Sheet2!#REF!",
+            "#REF!",
+            "A1=B1",
+            "A1<>B1",
+            "1E+5*.5",
+            "\"a\"\"b\"",
+            "_xlfn.LET(_xlpm.x,1,_xlpm.x+1)",
+            "A1\n+B1",
+            "TRUE",
+            "Sheet1:Sheet3!A1",
+            "!A1",
+            "T['é]",
+            "T[[a'[é],[b]]",
         ] {
             assert_eq!(reason(s), None, "{s:?}");
         }
@@ -457,9 +558,15 @@ mod tests {
             ("T[[A]é]", "unexpected \"Ã\" in table reference \"T[[A]é]\""),
         ] {
             let got = reason(s).unwrap_or_else(|| panic!("{s:?} accepted"));
-            assert!(got.contains(want), "{s:?}: reason {got:?}, want it to contain {want:?}");
+            assert!(
+                got.contains(want),
+                "{s:?}: reason {got:?}, want it to contain {want:?}"
+            );
         }
-        assert_eq!(validate("SUM(A1").unwrap_err().to_string(), r#"at 6: missing ")" after the arguments of SUM"#);
+        assert_eq!(
+            validate("SUM(A1").unwrap_err().to_string(),
+            r#"at 6: missing ")" after the arguments of SUM"#
+        );
     }
 
     /// Deep nesting is refused with a reason and bounded recursion, for
@@ -469,7 +576,11 @@ mod tests {
         let nest = |open: &str, n: usize| open.repeat(n) + "1" + &")".repeat(n);
         assert_eq!(reason(&nest("(", MAX_DEPTH as usize)), None);
         assert_eq!(reason(&nest("F(", MAX_DEPTH as usize)), None);
-        for s in [nest("(", 1_000_000), nest("F(", 1_000_000), nest("(", MAX_DEPTH as usize + 1)] {
+        for s in [
+            nest("(", 1_000_000),
+            nest("F(", 1_000_000),
+            nest("(", MAX_DEPTH as usize + 1),
+        ] {
             assert!(reason(&s).unwrap().contains("nesting deeper"));
         }
         assert_eq!(reason(&("-".repeat(1_000_000) + "1")), None);

@@ -31,32 +31,43 @@ pub struct Placeholder {
 
 /// objectKinds names the KindObject elements (equations aside) by the
 /// placeholder kind they are.
-pub(crate) static OBJECT_KINDS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("annotationRef", "comment-mark"),
-    ("contentPart", "drawing"),
-    ("continuationSeparator", "separator"),
-    ("dayLong", "field"),
-    ("dayShort", "field"),
-    ("drawing", "drawing"),
-    ("endnoteRef", "note-mark"),
-    ("endnoteReference", "endnote"),
-    ("footnoteRef", "note-mark"),
-    ("footnoteReference", "footnote"),
-    ("monthLong", "field"),
-    ("monthShort", "field"),
-    ("object", "object"),
-    ("pgNum", "field"),
-    ("pict", "drawing"),
-    ("separator", "separator"),
-    ("sym", "symbol"),
-    ("yearLong", "field"),
-    ("yearShort", "field"),
-]));
+pub(crate) static OBJECT_KINDS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("annotationRef", "comment-mark"),
+            ("contentPart", "drawing"),
+            ("continuationSeparator", "separator"),
+            ("dayLong", "field"),
+            ("dayShort", "field"),
+            ("drawing", "drawing"),
+            ("endnoteRef", "note-mark"),
+            ("endnoteReference", "endnote"),
+            ("footnoteRef", "note-mark"),
+            ("footnoteReference", "footnote"),
+            ("monthLong", "field"),
+            ("monthShort", "field"),
+            ("object", "object"),
+            ("pgNum", "field"),
+            ("pict", "drawing"),
+            ("separator", "separator"),
+            ("sym", "symbol"),
+            ("yearLong", "field"),
+            ("yearShort", "field"),
+        ])
+    });
 
 /// transparent are the wrappers whose content is walked for placeholders:
 /// a hyperlink, smart tag, custom XML and bidi wrappers, and current
 /// revision wrappers (insertions and move destinations).
-pub(crate) static TRANSPARENT: &[&str] = &["hyperlink", "smartTag", "customXml", "dir", "bdo", "ins", "moveTo"];
+pub(crate) static TRANSPARENT: &[&str] = &[
+    "hyperlink",
+    "smartTag",
+    "customXml",
+    "dir",
+    "bdo",
+    "ins",
+    "moveTo",
+];
 
 /// Placeholders returns paragraph p's placeholders, in document order,
 /// over its current content (deleted and moved-away content is not
@@ -81,7 +92,12 @@ pub(crate) struct PlaceholderWalk {
 impl PlaceholderWalk {
     /// add appends a placeholder of kind with key, nodes and inRun to the walk's output.
     pub(crate) fn add(&mut self, kind: &str, key: Node, nodes: Vec<Node>, in_run: bool) {
-        self.out.push(Placeholder { kind: kind.to_string(), key: Some(key), nodes, in_run });
+        self.out.push(Placeholder {
+            kind: kind.to_string(),
+            key: Some(key),
+            nodes,
+            in_run,
+        });
     }
 
     /// container walks the children of a paragraph or of a transparent
@@ -134,7 +150,12 @@ impl PlaceholderWalk {
                 match classify(ch) {
                     LeafKind::KindUnknown => self.add("unknown", ch, vec![ch], false),
                     // An object outside a run (not valid WML, but kept).
-                    LeafKind::KindObject => self.add(OBJECT_KINDS.get(ch.local()).copied().unwrap_or_default(), ch, vec![ch], false),
+                    LeafKind::KindObject => self.add(
+                        OBJECT_KINDS.get(ch.local()).copied().unwrap_or_default(),
+                        ch,
+                        vec![ch],
+                        false,
+                    ),
                     _ => {}
                 }
             }
@@ -167,7 +188,12 @@ impl PlaceholderWalk {
                 self.add("ruby", ch, vec![ch], true);
             } else if !is_local(ch, "oMath") && !is_local(ch, "oMathPara") {
                 match classify(ch) {
-                    LeafKind::KindObject => self.add(OBJECT_KINDS.get(ch.local()).copied().unwrap_or_default(), ch, vec![ch], true),
+                    LeafKind::KindObject => self.add(
+                        OBJECT_KINDS.get(ch.local()).copied().unwrap_or_default(),
+                        ch,
+                        vec![ch],
+                        true,
+                    ),
                     LeafKind::KindUnknown => self.add("unknown", ch, vec![ch], true),
                     _ => {}
                 }
@@ -178,7 +204,8 @@ impl PlaceholderWalk {
 
 /// fieldStart returns the first begin w:fldChar directly in run r.
 pub(crate) fn field_start(r: Node) -> Option<Node> {
-    r.children_seq().find(|&ch| is_w(ch, "fldChar") && attr_or(ch, "fldCharType") == "begin")
+    r.children_seq()
+        .find(|&ch| is_w(ch, "fldChar") && attr_or(ch, "fldCharType") == "begin")
 }
 
 /// hasFieldChar reports whether run r holds a w:fldChar.
@@ -229,7 +256,10 @@ pub(crate) fn field_unit(kids: &[Node], i: usize) -> Option<(usize, bool)> {
         let mut after = false;
         k.walk(&mut |n| {
             if closed {
-                if is_element(n) && n.parent() == Some(k) && !matches!(classify(n), LeafKind::KindProps | LeafKind::KindMarker) {
+                if is_element(n)
+                    && n.parent() == Some(k)
+                    && !matches!(classify(n), LeafKind::KindProps | LeafKind::KindMarker)
+                {
                     after = true;
                 }
                 return false;
@@ -277,7 +307,11 @@ pub fn placeholder_text(ph: &Placeholder) -> String {
                 b.push('\t');
                 return true;
             }
-            !(is_w(c, "instrText") || is_w(c, "delText") || is_w(c, "delInstrText") || is_w(c, "p") || is_rev_del(c))
+            !(is_w(c, "instrText")
+                || is_w(c, "delText")
+                || is_w(c, "delInstrText")
+                || is_w(c, "p")
+                || is_rev_del(c))
         });
     }
     b
@@ -294,7 +328,9 @@ mod tests {
     use crate::*;
 
     fn first_paragraph(content: &str) -> ooxml_tree::Node {
-        let src = format!(r#"<w:document xmlns:w="{NSW}" xmlns:mc="{NSMC}" xmlns:x="urn:x"><w:body><w:p>{content}</w:p></w:body></w:document>"#);
+        let src = format!(
+            r#"<w:document xmlns:w="{NSW}" xmlns:mc="{NSMC}" xmlns:x="urn:x"><w:body><w:p>{content}</w:p></w:body></w:document>"#
+        );
         parse_xml(src.as_bytes()).unwrap().paragraphs()[0].node
     }
 
@@ -326,7 +362,9 @@ mod tests {
             let got_kinds: Vec<_> = list.iter().map(|p| p.kind.as_str()).collect();
             assert_eq!((got_kinds.join(" ").as_str(), got.as_str()), (kinds, blocked), "{xml}");
         }
-        let (list, _) = placeholders(first_paragraph(&format!("<w:r>{BEGIN}</w:r><w:r><w:t>re</w:t><w:tab/></w:r><w:r><w:t>s</w:t>{END}</w:r>")));
+        let (list, _) = placeholders(first_paragraph(&format!(
+            "<w:r>{BEGIN}</w:r><w:r><w:t>re</w:t><w:tab/></w:r><w:r><w:t>s</w:t>{END}</w:r>"
+        )));
         assert_eq!((list.len(), list[0].nodes.len()), (1, 3));
         assert_eq!(placeholder_text(&list[0]), "re\ts");
     }

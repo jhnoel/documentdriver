@@ -61,12 +61,16 @@ impl Unchanged {
 /// parts compare by their bytes. A part in listed (keys from opc.PartKey,
 /// the parts a plan says it changed) whose bytes cannot be read counts as
 /// differing; any other unreadable part is an error.
-pub(crate) fn part_changes(a: &[u8], b: Option<&[u8]>, listed: &HashSet<String>) -> gostd::Result<(Vec<String>, i64)> {
-    let pa = opc::open_bytes(a, opc::default_limits())?;
+pub(crate) fn part_changes(
+    a: &Rc<Vec<u8>>,
+    b: Option<&Rc<Vec<u8>>>,
+    listed: &HashSet<String>,
+) -> gostd::Result<(Vec<String>, i64)> {
+    let pa = opc::open_shared(a, opc::default_limits())?;
     let Some(b) = b else {
         return Ok((Vec::new(), pa.names().len() as i64));
     };
-    let pb = opc::open_bytes(b, opc::default_limits())?;
+    let pb = opc::open_shared(b, opc::default_limits())?;
     let (mut differ, mut same) = (Vec::new(), 0);
     let mut seen = HashSet::new();
     for name in pb.names() {
@@ -82,13 +86,21 @@ pub(crate) fn part_changes(a: &[u8], b: Option<&[u8]>, listed: &HashSet<String>)
             differ.push(name);
         }
     }
-    differ.extend(pa.names().into_iter().filter(|name| !seen.contains(&opc::part_key(name))));
+    differ.extend(
+        pa.names()
+            .into_iter()
+            .filter(|name| !seen.contains(&opc::part_key(name))),
+    );
     Ok((differ, same))
 }
 
 /// samePart reports whether part name of b exists in a with the same
 /// bytes: the same stored zip member, or else the same decompressed bytes.
-pub(crate) fn same_part(a: &Rc<opc::Package>, b: &Rc<opc::Package>, name: &str) -> gostd::Result<bool> {
+pub(crate) fn same_part(
+    a: &Rc<opc::Package>,
+    b: &Rc<opc::Package>,
+    name: &str,
+) -> gostd::Result<bool> {
     if !a.has(name) {
         return Ok(false);
     }
@@ -103,11 +115,27 @@ pub(crate) fn same_part(a: &Rc<opc::Package>, b: &Rc<opc::Package>, name: &str) 
 /// the identical ones into kept. A part that differs but is not in listed
 /// (the parts the plan changed) is a broken promise: the run is refused
 /// with internal rather than reported as if nothing else changed.
-pub(crate) fn check_parts(input: &[u8], output: Option<&[u8]>, listed: &[String], kept: &mut Unchanged) -> gostd::Result<()> {
+pub(crate) fn check_parts(
+    input: &Rc<Vec<u8>>,
+    output: Option<&Rc<Vec<u8>>>,
+    listed: &[String],
+    kept: &mut Unchanged,
+) -> gostd::Result<()> {
     let keys: HashSet<String> = listed.iter().map(|l| opc::part_key(l)).collect();
-    let (differ, same) = part_changes(input, output, &keys).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "compare the output with the input: {err}"))?;
+    let (differ, same) = part_changes(input, output, &keys).map_err(|err| {
+        cli::err!(
+            cli::CODE_INTERNAL,
+            "",
+            "compare the output with the input: {err}"
+        )
+    })?;
     if let Some(d) = differ.iter().find(|d| !keys.contains(&opc::part_key(d))) {
-        return Err(cli::err!(cli::CODE_INTERNAL, "", "part {d} changed but the plan did not list it").into());
+        return Err(cli::err!(
+            cli::CODE_INTERNAL,
+            "",
+            "part {d} changed but the plan did not list it"
+        )
+        .into());
     }
     kept.parts = same;
     Ok(())
@@ -133,7 +161,11 @@ pub(crate) struct DiffResult {
 /// invalid_document is the error for a file that does not open, in opc's
 /// words (cli.Explain).
 pub(crate) fn invalid_document(err: gostd::Error) -> gostd::Error {
-    cli::Error { cause: Some(err.clone()), ..cli::Error::new(cli::CODE_INVALID_DOCUMENT, "", cli::explain(&err)) }.into()
+    cli::Error {
+        cause: Some(err.clone()),
+        ..cli::Error::new(cli::CODE_INVALID_DOCUMENT, "", cli::explain(&err))
+    }
+    .into()
 }
 
 /// openForDiff reads and models one of diff's two documents. A file that
@@ -147,17 +179,42 @@ pub(crate) fn open_for_diff(path: &str) -> gostd::Result<(Rc<Vec<u8>>, Rc<docx_m
 }
 
 /// runDiff compares the two named documents and writes the JSON result.
-pub(crate) fn run_diff(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_read::Options) -> gostd::Result<()> {
+pub(crate) fn run_diff(
+    p: &cli::Parsed,
+    stdout: &mut dyn Write,
+    ropt: &docx_read::Options,
+) -> gostd::Result<()> {
     let (a, da) = open_for_diff(&p.args[0])?;
     let (b, db) = open_for_diff(&p.args[1])?;
-    let mut out = DiffResult { base: da.source_string(), other: db.source_string(), ..Default::default() };
+    let mut out = DiffResult {
+        base: da.source_string(),
+        other: db.source_string(),
+        ..Default::default()
+    };
     let (paras, gone) = docx_apply::compare(&da, &db)?;
-    let markup = docx_view::affected_markup(&db, &paras, &docx_view::Options { equation: ropt.equation.clone(), ..Default::default() })?;
+    let markup = docx_view::affected_markup(
+        &db,
+        &paras,
+        &docx_view::Options {
+            equation: ropt.equation.clone(),
+            ..Default::default()
+        },
+    )?;
     out.unchanged.paragraphs = docx_apply::paragraph_count(&db) - paras.len() as i64;
     let mut kept = docx_apply::Kept::default();
     let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(&docx_read::units(&da), Some(&docx_read::units(&db)), &paras, &gone, &markup, ids_only, None, &mut kept);
+    (out.changed, out.deleted) = docx_apply::unit_changes(
+        &docx_read::units(&da),
+        Some(&docx_read::units(&db)),
+        &paras,
+        &gone,
+        &markup,
+        ids_only,
+        None,
+        &mut kept,
+    );
     out.unchanged.keep(kept);
-    (out.parts, out.unchanged.parts) = part_changes(&a, Some(&b), &HashSet::new()).map_err(|err| cli::err!(cli::CODE_INVALID_DOCUMENT, "", "{err}"))?;
+    (out.parts, out.unchanged.parts) = part_changes(&a, Some(&b), &HashSet::new())
+        .map_err(|err| cli::err!(cli::CODE_INVALID_DOCUMENT, "", "{err}"))?;
     p.write_result(stdout, &cli::marshal(&out)?)
 }

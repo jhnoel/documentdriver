@@ -24,6 +24,13 @@ impl Workspace {
         if raw.is_empty() {
             gostd::bail!("{part}: the body placeholder has no p:cNvPr id");
         }
-        Ok((Ref { part: part.to_string(), id: raw, ord }, 1))
+        Ok((
+            Ref {
+                part: part.to_string(),
+                id: raw,
+                ord,
+            },
+            1,
+        ))
     }
 }

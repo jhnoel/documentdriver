@@ -21,7 +21,13 @@ pub(crate) struct Attr {
 
 /// builtAttr is an attribute set in code: one space before it, a bare "=".
 pub(crate) fn built_attr(name: &'static str, quote: u8, raw: &'static str) -> Attr {
-    Attr { name, raw, quote, lead0: -1, ..Attr::default() }
+    Attr {
+        name,
+        raw,
+        quote,
+        lead0: -1,
+        ..Attr::default()
+    }
 }
 
 impl Attr {
@@ -70,7 +76,11 @@ impl Node {
             return start + usize::from(len);
         }
         let tag = &self.source().as_bytes()[start..self.tag_end() as usize];
-        start + tag.iter().position(|&c| is_space(c) || c == b'>' || c == b'/').unwrap_or(tag.len())
+        start
+            + tag
+                .iter()
+                .position(|&c| is_space(c) || c == b'>' || c == b'/')
+                .unwrap_or(tag.len())
     }
 
     /// scanAttr reads the attribute of parsed element n's start tag that
@@ -147,9 +157,17 @@ impl Node {
         let d = self.0;
         let own = self.has(F_OWN_ATTRS);
         if d.kind.get() != Kind::ElementNode || (!own && d.src.get().is_none()) {
-            return AttrIter { n: None, own, pos: 0 };
+            return AttrIter {
+                n: None,
+                own,
+                pos: 0,
+            };
         }
-        AttrIter { n: Some(self), own, pos: if own { 0 } else { self.name_end() } }
+        AttrIter {
+            n: Some(self),
+            own,
+            pos: if own { 0 } else { self.name_end() },
+        }
     }
 
     /// firstAttr returns element n's first attribute.
@@ -174,7 +192,12 @@ impl Node {
     pub(crate) fn attrs_changed(self) {
         let ns: Vec<NsDecl> = self
             .each_attr()
-            .filter_map(|a| decl_of(a.name).map(|prefix| NsDecl { prefix, uri: keep_cow(decode_attr(a.raw)) }))
+            .filter_map(|a| {
+                decl_of(a.name).map(|prefix| NsDecl {
+                    prefix,
+                    uri: keep_cow(decode_attr(a.raw)),
+                })
+            })
             .collect();
         self.set(F_DECLS, !ns.is_empty());
         self.ext().ns.replace(ns);

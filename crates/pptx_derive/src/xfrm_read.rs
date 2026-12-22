@@ -98,11 +98,15 @@ pub fn read_xfrm(x: impl Into<Option<Node>>) -> std::result::Result<StoredXfrm, 
 }
 
 /// ReadGroupXfrm reads a group's a:xfrm, child offset and extent included.
-pub fn read_group_xfrm(x: impl Into<Option<Node>>) -> std::result::Result<StoredGroupXfrm, gostd::Error> {
+pub fn read_group_xfrm(
+    x: impl Into<Option<Node>>,
+) -> std::result::Result<StoredGroupXfrm, gostd::Error> {
     let x = x.into();
     let stored_xfrm = read_xfrm(x)?;
-    let (Some(c_off), Some(c_ext)) = (x.and_then(|x| local_child(x, "chOff")), x.and_then(|x| local_child(x, "chExt")))
-    else {
+    let (Some(c_off), Some(c_ext)) = (
+        x.and_then(|x| local_child(x, "chOff")),
+        x.and_then(|x| local_child(x, "chExt")),
+    ) else {
         return Err(errorf!("group {} has no a:chOff or a:chExt", elem_name(x)));
     };
     Ok(StoredGroupXfrm {
@@ -150,7 +154,10 @@ gostd::sentinel! {
 /// link that has one (placeholders); a transform element that is present
 /// but unreadable is reported, never skipped.
 pub fn read_transform(chain: &[Link], p: Parent, p_err: Option<&gostd::Error>) -> TransformRead {
-    let mut r = TransformRead { stored_err: Some(err_no_transform()), ..Default::default() };
+    let mut r = TransformRead {
+        stored_err: Some(err_no_transform()),
+        ..Default::default()
+    };
     let Some((l, x)) = chain.iter().find_map(|l| Some((l, xfrm_elem(l.elem)?))) else {
         return r;
     };

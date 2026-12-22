@@ -48,11 +48,29 @@ impl Whole {
             return;
         };
         if f != f.trunc() {
-            bad(d, v, path, format!("expected a whole number, found {}", v.num));
+            bad(
+                d,
+                v,
+                path,
+                format!("expected a whole number, found {}", v.num),
+            );
         } else if f < 0.0 {
-            bad_value(d, v, path, format!("expected a whole number from 0, found {}", v.num));
+            bad_value(
+                d,
+                v,
+                path,
+                format!("expected a whole number from 0, found {}", v.num),
+            );
         } else if f > MAX_WHOLE as f64 {
-            bad_value(d, v, path, format!("the whole number {} is past {MAX_WHOLE}, the largest a plan states exactly", v.num));
+            bad_value(
+                d,
+                v,
+                path,
+                format!(
+                    "the whole number {} is past {MAX_WHOLE}, the largest a plan states exactly",
+                    v.num
+                ),
+            );
         } else {
             *self = Whole(f as u64);
         }
@@ -62,7 +80,12 @@ impl Whole {
 /// decodeSpec decodes an operation object into its Spec; the "op" member
 /// is the operation's name, not a field. It reports whether it decoded
 /// without a fault.
-pub(crate) fn decode_spec(d: &mut cli::Decoder, v: &cli::Value, path: &str, spec: &mut dyn Spec) -> bool {
+pub(crate) fn decode_spec(
+    d: &mut cli::Decoder,
+    v: &cli::Value,
+    path: &str,
+    spec: &mut dyn Spec,
+) -> bool {
     let n = d.errs().len();
     d.struct_(v, path, spec, &["op"]);
     d.errs().len() == n
@@ -75,7 +98,12 @@ impl Points {
             return;
         };
         if f < 0.0 {
-            bad_value(d, v, path, format!("expected a length from 0 points, found {}", v.num));
+            bad_value(
+                d,
+                v,
+                path,
+                format!("expected a length from 0 points, found {}", v.num),
+            );
             return;
         }
         match points_from(f) {
@@ -114,17 +142,30 @@ pub(crate) fn parse_paragraph_address(s: &str) -> std::result::Result<ParagraphA
             quote(s)
         ));
     }
-    let (id, dup) = s.split_once('~').map_or((s, None), |(id, dup)| (id, Some(dup)));
-    if s == strings::to_upper(s) && docx_model::is_stored_para_id(id) && dup.is_none_or(valid_duplicate) {
+    let (id, dup) = s
+        .split_once('~')
+        .map_or((s, None), |(id, dup)| (id, Some(dup)));
+    if s == strings::to_upper(s)
+        && docx_model::is_stored_para_id(id)
+        && dup.is_none_or(valid_duplicate)
+    {
         return Ok(ParagraphAddress(s.into()));
     }
-    Err(format!("{} is not a paragraph address: {PARAGRAPH_FORM}", quote(s)))
+    Err(format!(
+        "{} is not a paragraph address: {PARAGRAPH_FORM}",
+        quote(s)
+    ))
 }
 
 /// badAddress records a malformed address in v at path: an
 /// invalid_operation (a value that breaks the address grammar, as in the
 /// other tools), not invalid_plan (the plan's shape).
-pub(crate) fn bad_address(d: &mut cli::Decoder, v: &cli::Value, path: &str, msg: impl Into<String>) {
+pub(crate) fn bad_address(
+    d: &mut cli::Decoder,
+    v: &cli::Value,
+    path: &str,
+    msg: impl Into<String>,
+) {
     d.fail(cli::CODE_INVALID_OPERATION, path, v, msg);
 }
 
@@ -150,7 +191,15 @@ impl InsertAnchor {
         if let Some(rest) = s.strip_prefix("table:") {
             match address_number(rest) {
                 Some(n) if n > 0 => *self = InsertAnchor(format!("table:{n}")),
-                _ => bad_address(d, v, path, format!("{} is not a table address: a table anchor is table:N with N from 1, such as table:1", quote(&s))),
+                _ => bad_address(
+                    d,
+                    v,
+                    path,
+                    format!(
+                        "{} is not a table address: a table anchor is table:N with N from 1, such as table:1",
+                        quote(&s)
+                    ),
+                ),
             }
             return;
         }
@@ -165,9 +214,17 @@ impl ParagraphContent {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         match v.kind {
-            cli::Kind::String => *self = ParagraphContent { items: vec![v.str.clone()], list: false },
+            cli::Kind::String => {
+                *self = ParagraphContent {
+                    items: vec![v.str.clone()],
+                    list: false,
+                }
+            }
             cli::Kind::Array if v.items.iter().all(|e| e.kind == cli::Kind::String) => {
-                *self = ParagraphContent { items: v.items.iter().map(|e| e.str.clone()).collect(), list: true };
+                *self = ParagraphContent {
+                    items: v.items.iter().map(|e| e.str.clone()).collect(),
+                    list: true,
+                };
             }
             _ => bad(d, v, path, "html must be a string or a list of strings"),
         }
@@ -180,7 +237,12 @@ impl SourceHash {
         let Some(s) = plan_string(d, v, path) else {
             return;
         };
-        let hash = |digits: &str| digits.len() == 64 && digits.bytes().all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'));
+        let hash = |digits: &str| {
+            digits.len() == 64
+                && digits
+                    .bytes()
+                    .all(|c| matches!(c, b'0'..=b'9' | b'a'..=b'f'))
+        };
         if !s.strip_prefix("sha256:").is_some_and(hash) {
             bad(d, v, path, "source must be sha256:<64 lowercase hex>");
             return;
@@ -225,8 +287,7 @@ impl HighlightColor {
 }
 
 /// percentage is the value of a width in percent.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub(crate) struct Percentage(pub f64);
 
 impl Percentage {
@@ -255,7 +316,15 @@ impl TableWidth {
         #[derive(Default, godrive::Plan)]
         struct Auto {}
         if v.kind != cli::Kind::Object {
-            bad(d, v, path, format!("expected an object with unit (auto, points or percent), found {}", v.kind));
+            bad(
+                d,
+                v,
+                path,
+                format!(
+                    "expected an object with unit (auto, points or percent), found {}",
+                    v.kind
+                ),
+            );
             return;
         }
         let at = cli::join(path, "unit");
@@ -267,7 +336,10 @@ impl TableWidth {
         if !cli::decode_enum(d, u, &at, &["auto", "points", "percent"], &mut unit) {
             return;
         }
-        *self = TableWidth { unit, ..Default::default() };
+        *self = TableWidth {
+            unit,
+            ..Default::default()
+        };
         match self.unit.as_str() {
             "points" => {
                 let mut f = InPoints::default();
@@ -289,7 +361,12 @@ impl LineSpacing {
     /// value, a multiple or a length in points by the mode.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind != cli::Kind::Object {
-            bad(d, v, path, format!("expected an object with mode and value, found {}", v.kind));
+            bad(
+                d,
+                v,
+                path,
+                format!("expected an object with mode and value, found {}", v.kind),
+            );
             return;
         }
         *self = LineSpacing::default();
@@ -298,12 +375,26 @@ impl LineSpacing {
             match m.key.as_str() {
                 "mode" => {
                     let mut mode = String::new();
-                    if cli::decode_enum(d, &m.value, &cli::join(path, "mode"), &["multiple", "exact", "at_least"], &mut mode) {
+                    if cli::decode_enum(
+                        d,
+                        &m.value,
+                        &cli::join(path, "mode"),
+                        &["multiple", "exact", "at_least"],
+                        &mut mode,
+                    ) {
                         self.mode = mode;
                     }
                 }
                 "value" => content = Some(&m.value),
-                _ => bad(d, &m.value, &cli::join(path, &m.key), format!("unknown field {}: line_spacing has mode and value", quote(&m.key))),
+                _ => bad(
+                    d,
+                    &m.value,
+                    &cli::join(path, &m.key),
+                    format!(
+                        "unknown field {}: line_spacing has mode and value",
+                        quote(&m.key)
+                    ),
+                ),
             }
         }
         let at = cli::join(path, "value");
@@ -335,7 +426,9 @@ impl EquationAddress {
         let Some(s) = plan_string(d, v, path) else {
             return;
         };
-        let (para, num) = s.split_once(EQUATION_INFIX).map_or((s.as_str(), None), |(p, n)| (p, Some(n)));
+        let (para, num) = s
+            .split_once(EQUATION_INFIX)
+            .map_or((s.as_str(), None), |(p, n)| (p, Some(n)));
         let paragraph = match parse_paragraph_address(para) {
             Ok(p) => p,
             Err(msg) => {
@@ -347,7 +440,12 @@ impl EquationAddress {
         if let Some(num) = num {
             self.n = address_number(num);
             if self.n.is_none() {
-                bad_address(d, v, path, "an equation address is <paragraph>/equation:N, N without a sign or a leading zero");
+                bad_address(
+                    d,
+                    v,
+                    path,
+                    "an equation address is <paragraph>/equation:N, N without a sign or a leading zero",
+                );
             }
         }
     }
@@ -379,16 +477,29 @@ impl RevisionScope {
                 // the plan (contract section 6), as a malformed paragraph
                 // address is.
                 Some(id) if !is_revision_number(id) => bad_address(d, v, path, FORM),
-                Some(id) => *self = RevisionScope { id: id.into(), paragraphs: Vec::new() },
+                Some(id) => {
+                    *self = RevisionScope {
+                        id: id.into(),
+                        paragraphs: Vec::new(),
+                    }
+                }
             },
             cli::Kind::Array => {
-                let mut out = RevisionScope { id: String::new(), paragraphs: vec![ParagraphAddress::default(); v.items.len()] };
+                let mut out = RevisionScope {
+                    id: String::new(),
+                    paragraphs: vec![ParagraphAddress::default(); v.items.len()],
+                };
                 for (i, (p, e)) in out.paragraphs.iter_mut().zip(&v.items).enumerate() {
                     p.decode_plan(e, &cli::index(path, i as i64), d);
                 }
                 *self = out;
             }
-            _ => bad(d, v, path, "at is a revision address (revision:7) or a list of paragraph addresses"),
+            _ => bad(
+                d,
+                v,
+                path,
+                "at is a revision address (revision:7) or a list of paragraph addresses",
+            ),
         }
     }
 }
@@ -397,7 +508,9 @@ impl RevisionScope {
 /// it: the decimal id (no leading zero), optionally followed by "~k" (k from 2, no leading
 /// zero), as a repeated paragraph id is numbered.
 pub(crate) fn is_revision_number(s: &str) -> bool {
-    let (id, dup) = s.split_once('~').map_or((s, None), |(id, dup)| (id, Some(dup)));
+    let (id, dup) = s
+        .split_once('~')
+        .map_or((s, None), |(id, dup)| (id, Some(dup)));
     canonical_digits(id) && dup.is_none_or(valid_duplicate)
 }
 

@@ -10,18 +10,38 @@ use vsdx_vsd::{ELEM_PAGES, NS_MAIN2012, NS_REL};
 /// Chunk CT1.
 pub fn template(now: gostd::time::Time) -> Result<Vec<u8>> {
     let stamp = now.utc().format(gostd::time::RFC3339);
-    let page = vsdx_emit::Page { id: 0, name: "Page-1".into(), width: 8.5, height: 11.0, orientation: 0, rel_id: "rId1".into() };
-    let page = vsdx_emit::page_xml(&page).map_err(|err| errorf!(wrap err; "create: blank page: {err}"))?;
-    let member = |name: &str, body: String| opc::ZipMember { name: name.to_string(), body };
+    let page = vsdx_emit::Page {
+        id: 0,
+        name: "Page-1".into(),
+        width: 8.5,
+        height: 11.0,
+        orientation: 0,
+        rel_id: "rId1".into(),
+    };
+    let page =
+        vsdx_emit::page_xml(&page).map_err(|err| errorf!(wrap err; "create: blank page: {err}"))?;
+    let member = |name: &str, body: String| opc::ZipMember {
+        name: name.to_string(),
+        body,
+    };
     opc::build_zip(&[
         member("[Content_Types].xml", CONTENT_TYPES_XML.to_string()),
         member("_rels/.rels", PACKAGE_RELS_XML.to_string()),
         member("docProps/app.xml", APP_XML.to_string()),
         member("docProps/core.xml", core_xml(&stamp)),
-        member("visio/_rels/document.xml.rels", DOCUMENT_RELS_XML.to_string()),
+        member(
+            "visio/_rels/document.xml.rels",
+            DOCUMENT_RELS_XML.to_string(),
+        ),
         member("visio/document.xml", DOCUMENT_XML.to_string()),
-        member("visio/pages/_rels/pages.xml.rels", PAGES_RELS_XML.to_string()),
-        member("visio/pages/page1.xml", String::from_utf8_lossy(&vsdx_emit::page_contents_xml()).into_owned()),
+        member(
+            "visio/pages/_rels/pages.xml.rels",
+            PAGES_RELS_XML.to_string(),
+        ),
+        member(
+            "visio/pages/page1.xml",
+            String::from_utf8_lossy(&vsdx_emit::page_contents_xml()).into_owned(),
+        ),
         member("visio/pages/pages.xml", pages_xml(&page)),
         member("visio/windows.xml", WINDOWS_XML.to_string()),
     ])
@@ -77,7 +97,10 @@ mod tests {
     #[test]
     fn golden_members() {
         let golden = |name: &str| {
-            let path = format!("{}/../../testdata/vsdx/create/blank/{name}", env!("CARGO_MANIFEST_DIR"));
+            let path = format!(
+                "{}/../../testdata/vsdx/create/blank/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            );
             std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
         };
         for (name, body) in [
@@ -91,8 +114,21 @@ mod tests {
         ] {
             assert_eq!(body, golden(name), "{name}");
         }
-        assert_eq!(core_xml("2000-01-01T00:00:00Z"), golden("docProps/core.xml"));
-        let page = vsdx_emit::Page { id: 0, name: "Page-1".into(), width: 8.5, height: 11.0, orientation: 0, rel_id: "rId1".into() };
-        assert_eq!(pages_xml(&vsdx_emit::page_xml(&page).unwrap()), golden("visio/pages/pages.xml"));
+        assert_eq!(
+            core_xml("2000-01-01T00:00:00Z"),
+            golden("docProps/core.xml")
+        );
+        let page = vsdx_emit::Page {
+            id: 0,
+            name: "Page-1".into(),
+            width: 8.5,
+            height: 11.0,
+            orientation: 0,
+            rel_id: "rId1".into(),
+        };
+        assert_eq!(
+            pages_xml(&vsdx_emit::page_xml(&page).unwrap()),
+            golden("visio/pages/pages.xml")
+        );
     }
 }

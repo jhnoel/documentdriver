@@ -10,7 +10,13 @@ fn check_spans(n: Node) -> usize {
     for a in n.attrs() {
         let (start, end) = n.attr_span(a.name).unwrap();
         let (start, end) = (start as usize, end as usize);
-        assert_eq!(&SRC[start..end], n.attr_raw(a.name).unwrap(), "{} {}", n.name(), a.name);
+        assert_eq!(
+            &SRC[start..end],
+            n.attr_raw(a.name).unwrap(),
+            "{} {}",
+            n.name(),
+            a.name
+        );
         assert!(matches!(SRC.as_bytes()[start - 1], b'"' | b'\''));
     }
     assert_eq!(n.attr_span("nope"), None);

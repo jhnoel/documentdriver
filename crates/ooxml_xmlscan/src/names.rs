@@ -1,4 +1,3 @@
-
 /// IsSpace reports whether c is XML whitespace (the S production: space,
 /// tab, line feed, carriage return).
 pub fn is_space(c: u8) -> bool {
@@ -48,7 +47,9 @@ pub fn invalid_char_at(s: &str) -> i64 {
     let mut i = 0;
     while i < b.len() {
         if let Some(block) = b[i..].first_chunk::<16>()
-            && !block.iter().fold(false, |a, &c| a | (c < 0x20) | (c == 0xEF))
+            && !block
+                .iter()
+                .fold(false, |a, &c| a | (c < 0x20) | (c == 0xEF))
         {
             i += 16;
             continue;

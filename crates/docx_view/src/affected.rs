@@ -25,7 +25,11 @@ use std::rc::Rc;
 /// render, as does an address whose markup references a note (a
 /// filtered render emits no note bodies). The result is
 /// AffectedMarkupFull's.
-pub fn affected_markup(d: &Rc<docx_model::Document>, para_ids: &[String], opt: &Options) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
+pub fn affected_markup(
+    d: &Rc<docx_model::Document>,
+    para_ids: &[String],
+    opt: &Options,
+) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
     if para_ids.is_empty() {
         return Ok(BTreeMap::new());
     }
@@ -35,7 +39,9 @@ pub fn affected_markup(d: &Rc<docx_model::Document>, para_ids: &[String], opt: &
     }
     let ids = &d.para_ids().ids;
     let r = new_renderer(d, &d.xml, View::Markup, opt, Overlay::default(), true);
-    let Some(f) = r.affected_filter(ids, para_ids) else { return affected_markup_full(d, para_ids, opt) };
+    let Some(f) = r.affected_filter(ids, para_ids) else {
+        return affected_markup_full(d, para_ids, opt);
+    };
     let out = r.render_parts(ids, Some(&f));
     if let Some(err) = r.err.take() {
         return Err(err);
@@ -49,12 +55,21 @@ pub fn affected_markup(d: &Rc<docx_model::Document>, para_ids: &[String], opt: &
 
 /// AffectedMarkupFull is AffectedMarkup from a render of the whole
 /// document: the reference the filtered render is tested against.
-pub fn affected_markup_full(d: &Rc<docx_model::Document>, para_ids: &[String], opt: &Options) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
+pub fn affected_markup_full(
+    d: &Rc<docx_model::Document>,
+    para_ids: &[String],
+    opt: &Options,
+) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
     if para_ids.is_empty() {
         return Ok(BTreeMap::new());
     }
     let r = render(d, View::Markup, opt)?;
-    Ok(markup_of(&r, para_ids, &block_index(&r, &d.para_ids().ids), &agent_form(&load_styles(&d.pkg))))
+    Ok(markup_of(
+        &r,
+        para_ids,
+        &block_index(&r, &d.para_ids().ids),
+        &agent_form(&load_styles(&d.pkg)),
+    ))
 }
 
 /// blockSpan is where a paragraph's markup is: body block i, or within
@@ -70,7 +85,10 @@ pub(crate) struct BlockSpan {
 /// table's inner blocks listing it (a cell's paragraph, or the list it is
 /// an item of), so a cell paragraph is reported as read shows it in its
 /// cell, not as the whole table.
-pub(crate) fn block_index<'a>(r: &Rendered, ids: &'a HashMap<Node, docx_model::ParaID>) -> HashMap<&'a str, BlockSpan> {
+pub(crate) fn block_index<'a>(
+    r: &Rendered,
+    ids: &'a HashMap<Node, docx_model::ParaID>,
+) -> HashMap<&'a str, BlockSpan> {
     let mut block_of: HashMap<&str, BlockSpan> = HashMap::new();
     for (i, b) in r.blocks.iter().enumerate() {
         for id in b.paragraphs.iter().filter_map(|p| ids.get(p)) {
@@ -78,7 +96,9 @@ pub(crate) fn block_index<'a>(r: &Rendered, ids: &'a HashMap<Node, docx_model::P
         }
         for (j, n) in b.inner.iter().enumerate() {
             for id in n.paragraphs.iter().filter_map(|p| ids.get(p)) {
-                let Some(at) = block_of.get_mut(id.id.as_str()).filter(|at| at.i == i) else { continue };
+                let Some(at) = block_of.get_mut(id.id.as_str()).filter(|at| at.i == i) else {
+                    continue;
+                };
                 let smaller = |k: usize| n.end - n.start < b.inner[k].end - b.inner[k].start;
                 if at.j.is_none_or(smaller) {
                     at.j = Some(j);
@@ -96,7 +116,11 @@ impl Renderer {
     /// selects its block), for a header or footer paragraph that part. It
     /// sets the renderer's story addresses. It reports false when an address
     /// is a note paragraph's: the notes need the whole body.
-    pub(crate) fn affected_filter(&self, ids: &HashMap<Node, docx_model::ParaID>, want: &[String]) -> Option<RenderFilter<'static>> {
+    pub(crate) fn affected_filter(
+        &self,
+        ids: &HashMap<Node, docx_model::ParaID>,
+        want: &[String],
+    ) -> Option<RenderFilter<'static>> {
         let mut f = RenderFilter::default();
         let wanted: HashSet<&str> = want.iter().map(String::as_str).collect();
         let story = self.story_paragraphs(ids);
@@ -113,11 +137,16 @@ impl Renderer {
         if in_note {
             return None;
         }
-        let Some(b) = self.main.body() else { return Some(f) };
-        let top: HashSet<Node> = effective_story_children(b, &["p", "tbl"]).into_iter().collect();
+        let Some(b) = self.main.body() else {
+            return Some(f);
+        };
+        let top: HashSet<Node> = effective_story_children(b, &["p", "tbl"])
+            .into_iter()
+            .collect();
         for (&n, id) in ids {
             if wanted.contains(id.id.as_str()) {
-                let block = std::iter::successors(Some(n), |a| a.parent()).find(|a| top.contains(a));
+                let block =
+                    std::iter::successors(Some(n), |a| a.parent()).find(|a| top.contains(a));
                 f.blocks.to_mut().extend(block.map(|a| (a, true)));
             }
         }
@@ -136,7 +165,12 @@ pub(crate) fn agent_form(styles: &Styles) -> impl Fn(&str) -> String + use<> {
 /// markupOf finds each address's markup in a rendering, through form:
 /// agentForm for a full render, the identity for one in agent mode. Each
 /// is followed by its notes (withNotes).
-pub(crate) fn markup_of(r: &Rendered, para_ids: &[String], block_of: &HashMap<&str, BlockSpan>, form: &dyn Fn(&str) -> String) -> BTreeMap<String, String> {
+pub(crate) fn markup_of(
+    r: &Rendered,
+    para_ids: &[String],
+    block_of: &HashMap<&str, BlockSpan>,
+    form: &dyn Fn(&str) -> String,
+) -> BTreeMap<String, String> {
     // The first address found in each block, whose markup later ones share.
     let mut rendered: HashMap<BlockSpan, &str> = HashMap::new();
     let mut found: BTreeMap<String, String> = BTreeMap::new();
@@ -144,7 +178,10 @@ pub(crate) fn markup_of(r: &Rendered, para_ids: &[String], block_of: &HashMap<&s
     for id in para_ids {
         let at = block_of.get(id.as_str()).copied().or_else(|| {
             let needle = format!("id=\"{id}\"");
-            let i = r.blocks.iter().position(|b| r.body[b.start as usize..b.end as usize].contains(&needle))?;
+            let i = r
+                .blocks
+                .iter()
+                .position(|b| r.body[b.start as usize..b.end as usize].contains(&needle))?;
             Some(BlockSpan { i, j: None })
         });
         let m = match at {
@@ -171,21 +208,38 @@ pub(crate) fn markup_of(r: &Rendered, para_ids: &[String], block_of: &HashMap<&s
 /// rendering holds the paragraph with address id, or of the smallest
 /// block of a note that does (the paragraph, or the list holding it, in
 /// a table's cell too, as for a body paragraph).
-pub(crate) fn story_markup(r: &Rendered, id: &str, form: &dyn Fn(&str) -> String) -> Option<String> {
+pub(crate) fn story_markup(
+    r: &Rendered,
+    id: &str,
+    form: &dyn Fn(&str) -> String,
+) -> Option<String> {
     let at = r.html.find(&format!("id=\"{id}\""))? as i64;
     let holds = |g: &&Region| !g.part.is_empty() && g.start <= at && at < g.end;
-    let g = r.regions.iter().filter(holds).min_by_key(|g| g.end - g.start)?;
+    let g = r
+        .regions
+        .iter()
+        .filter(holds)
+        .min_by_key(|g| g.end - g.start)?;
     Some(form(&r.html[g.start as usize..g.end as usize]))
 }
 
 /// AffectedMarkupOf is AffectedMarkup from r, a whole-document agent
 /// render of d (RenderAgent, with an equation converter), for a caller
 /// that already holds one: nothing is rendered again.
-pub fn affected_markup_of(r: &Rendered, d: &docx_model::Document, para_ids: &[String]) -> BTreeMap<String, String> {
+pub fn affected_markup_of(
+    r: &Rendered,
+    d: &docx_model::Document,
+    para_ids: &[String],
+) -> BTreeMap<String, String> {
     if para_ids.is_empty() {
         return BTreeMap::new();
     }
-    markup_of(r, para_ids, &block_index(r, &d.para_ids().ids), &str::to_string)
+    markup_of(
+        r,
+        para_ids,
+        &block_index(r, &d.para_ids().ids),
+        &str::to_string,
+    )
 }
 
 #[cfg(test)]
@@ -196,13 +250,31 @@ mod tests {
     fn markup_of_blocks_and_stories() {
         let x = docx_model::parse_xml(b"<a><b/><c/><d/></a>").unwrap();
         let nodes: Vec<Node> = x.root().unwrap().children_seq().collect();
-        let address = |i: usize, id: &str| (nodes[i], docx_model::ParaID { id: id.into(), ord: 0 });
+        let address = |i: usize, id: &str| {
+            (
+                nodes[i],
+                docx_model::ParaID {
+                    id: id.into(),
+                    ord: 0,
+                },
+            )
+        };
         let ids = HashMap::from([address(0, "A"), address(1, "B"), address(2, "C")]);
         let body = "<p id=\"A\"/>\n<table><p id=\"B\"/><p id=\"C\"/><p id=\"T\"/></table>";
-        let inner = |start, end, paragraphs| Block { start, end, paragraphs, inner: Vec::new() };
+        let inner = |start, end, paragraphs| Block {
+            start,
+            end,
+            paragraphs,
+            inner: Vec::new(),
+        };
         let r = Rendered {
             html: format!("<header><p id=\"H\"/></header>\n{body}"),
-            regions: vec![Region { end: 28, part: "h".into(), kind: RegionKind::RegionHeader, ..Default::default() }],
+            regions: vec![Region {
+                end: 28,
+                part: "h".into(),
+                kind: RegionKind::RegionHeader,
+                ..Default::default()
+            }],
             body: body.into(),
             blocks: vec![
                 inner(0, 11, vec![nodes[0]]),
@@ -210,7 +282,10 @@ mod tests {
                     start: 12,
                     end: body.len() as i64,
                     paragraphs: vec![nodes[1], nodes[2]],
-                    inner: vec![inner(7, 29, vec![nodes[1], nodes[2]]), inner(7, 18, vec![nodes[1]])],
+                    inner: vec![
+                        inner(7, 29, vec![nodes[1], nodes[2]]),
+                        inner(7, 18, vec![nodes[1]]),
+                    ],
                 },
             ],
             ..Default::default()

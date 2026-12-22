@@ -23,7 +23,12 @@ impl Node {
     /// Attrs returns the attributes of an element in document order, namespace
     /// declarations included, with decoded values.
     pub fn attrs(self) -> Vec<Attribute> {
-        self.each_attr().map(|a| Attribute { name: a.name, value: decode_attr(a.raw) }).collect()
+        self.each_attr()
+            .map(|a| Attribute {
+                name: a.name,
+                value: decode_attr(a.raw),
+            })
+            .collect()
     }
 
     /// findAttr returns the attribute with qualified name qname and its index.
@@ -39,7 +44,12 @@ impl Node {
                 return false;
             }
             let (p, l) = split_q_name(a.name);
-            l == local && if p.is_empty() { uri.is_empty() } else { self.lookup_prefix(p).unwrap_or_default() == uri }
+            l == local
+                && if p.is_empty() {
+                    uri.is_empty()
+                } else {
+                    self.lookup_prefix(p).unwrap_or_default() == uri
+                }
         })
     }
 
@@ -52,7 +62,8 @@ impl Node {
     /// AttrNS returns the decoded value of the attribute with namespace URI uri
     /// ("" for an unprefixed attribute) and local name local.
     pub fn attr_ns(self, uri: &str, local: &str) -> Option<Cow<'static, str>> {
-        self.find_attr_ns(uri, local).map(|(a, _)| decode_attr(a.raw))
+        self.find_attr_ns(uri, local)
+            .map(|(a, _)| decode_attr(a.raw))
     }
 
     /// AttrRaw returns an attribute's value exactly as written between its
@@ -76,7 +87,9 @@ impl Node {
         }
         let bad = invalid_char_at(value);
         if bad >= 0 {
-            bail!("tree: attribute {qname}: value has a character XML cannot represent at byte {bad}");
+            bail!(
+                "tree: attribute {qname}: value has a character XML cannot represent at byte {bad}"
+            );
         }
         if let Some((a, i)) = self.find_attr(qname) {
             if decode_attr(a.raw) == value {
@@ -97,7 +110,11 @@ impl Node {
             bail!(wrap e; "tree: attribute {qname} on <{}>: {e} {}", self.qname(), q(p));
         }
         let quote = preferred_quote(self);
-        let a = built_attr(intern(qname), quote, keep(escape_attr(value, quote).into_owned()));
+        let a = built_attr(
+            intern(qname),
+            quote,
+            keep(escape_attr(value, quote).into_owned()),
+        );
         self.own_attr_list().borrow_mut().push(a);
         self.attrs_changed();
         Ok(())
@@ -122,14 +139,23 @@ impl Node {
             return self.set_attr(&format!("{p}:{local}"), value);
         }
         if prefix.is_empty() {
-            bail!("tree: no prefix for namespace {} on <{}>", q(uri), self.qname());
+            bail!(
+                "tree: no prefix for namespace {} on <{}>",
+                q(uri),
+                self.qname()
+            );
         }
         let decl = format!("xmlns:{prefix}");
         if let Some(got) = self.lookup_prefix(prefix)
             && got != uri
             && has_attr(self, &decl)
         {
-            bail!("tree: prefix {} already bound to {} on <{}>", q(prefix), q(got), self.qname());
+            bail!(
+                "tree: prefix {} already bound to {} on <{}>",
+                q(prefix),
+                q(got),
+                self.qname()
+            );
         }
         self.set_attr(&decl, uri)?;
         self.set_attr(&format!("{prefix}:{local}"), value)
@@ -170,7 +196,11 @@ pub(crate) fn preferred_quote(n: Node) -> u8 {
 /// element takes that prefix instead. Pass uri "" for an element in no
 /// namespace.
 pub fn new_element(uri: &str, prefix: &str, local: &str) -> Result<Node> {
-    let name = if prefix.is_empty() { intern(local) } else { intern(&format!("{prefix}:{local}")) };
+    let name = if prefix.is_empty() {
+        intern(local)
+    } else {
+        intern(&format!("{prefix}:{local}"))
+    };
     if !valid_q_name(name) {
         bail!("tree: invalid element name {}", q(name));
     }
@@ -179,7 +209,10 @@ pub fn new_element(uri: &str, prefix: &str, local: &str) -> Result<Node> {
     for f in [F_SELF_CLOSE, F_TAG_DIRTY, F_DIRTY, F_OWN_ATTRS] {
         n.set(f, true);
     }
-    n.ext().ns_hints.replace(Some(Rc::new([NsDecl { prefix: intern(prefix), uri: intern(uri) }])));
+    n.ext().ns_hints.replace(Some(Rc::new([NsDecl {
+        prefix: intern(prefix),
+        uri: intern(uri),
+    }])));
     n.set_name(name);
     Ok(n)
 }
@@ -190,7 +223,9 @@ pub fn new_text(s: &str) -> Node {
     let n = new_node();
     n.0.kind.set(Kind::TextNode);
     n.set(F_DIRTY, true);
-    n.ext().raw.set(Some(keep(ooxml_xmlscan::escape_text(s).into_owned())));
+    n.ext()
+        .raw
+        .set(Some(keep(ooxml_xmlscan::escape_text(s).into_owned())));
     n
 }
 
@@ -198,15 +233,26 @@ pub fn new_text(s: &str) -> Node {
 /// bytes (delimiters included), checking that they tokenise as one node of
 /// that kind.
 pub fn new_raw(kind: Kind, raw: &[u8]) -> Result<Node> {
-    if !matches!(kind, Kind::TextNode | Kind::CommentNode | Kind::PINode | Kind::CDataNode) {
+    if !matches!(
+        kind,
+        Kind::TextNode | Kind::CommentNode | Kind::PINode | Kind::CDataNode
+    ) {
         bail!("tree: NewRaw cannot build a {} node", kind.string());
     }
     let nodes = parse_fragment(raw, &BTreeMap::new())?;
     let [n] = nodes[..] else {
-        bail!("tree: {} is not a single {} node", gostd::strconv::quote_bytes(raw), kind.string());
+        bail!(
+            "tree: {} is not a single {} node",
+            gostd::strconv::quote_bytes(raw),
+            kind.string()
+        );
     };
     if n.0.kind.get() != kind {
-        bail!("tree: {} is not a single {} node", gostd::strconv::quote_bytes(raw), kind.string());
+        bail!(
+            "tree: {} is not a single {} node",
+            gostd::strconv::quote_bytes(raw),
+            kind.string()
+        );
     }
     // The one node spans all of raw.
     n.ext().raw.set(Some(n.span_()));
@@ -220,8 +266,12 @@ impl Node {
     /// When one child holds it all and has no references or CRs, it is a
     /// substring of the source: nothing is copied.
     pub fn text(self) -> Cow<'static, str> {
-        let mut parts = self.children_seq().filter(|c| matches!(c.0.kind.get(), Kind::TextNode | Kind::CDataNode));
-        let Some(first) = parts.next() else { return Cow::Borrowed("") };
+        let mut parts = self
+            .children_seq()
+            .filter(|c| matches!(c.0.kind.get(), Kind::TextNode | Kind::CDataNode));
+        let Some(first) = parts.next() else {
+            return Cow::Borrowed("");
+        };
         let mut all = first.data();
         for c in parts {
             all.to_mut().push_str(&c.data());
@@ -385,7 +435,12 @@ impl Node {
     /// InsertFragment parses frag (see ParseFragment) and inserts its nodes as
     /// children of n starting at index i. It returns the inserted nodes. Either
     /// all nodes are inserted or none.
-    pub fn insert_fragment(self, i: i64, frag: &[u8], ns: &BTreeMap<String, String>) -> Result<Vec<Node>> {
+    pub fn insert_fragment(
+        self,
+        i: i64,
+        frag: &[u8],
+        ns: &BTreeMap<String, String>,
+    ) -> Result<Vec<Node>> {
         let nodes = parse_fragment(frag, ns)?;
         if self.0.kind.get() != Kind::ElementNode {
             return Err(err_not_element());
@@ -456,7 +511,11 @@ impl Node {
         if local == cur {
             return Ok(());
         }
-        let name = if prefix.is_empty() { local.to_string() } else { format!("{prefix}:{local}") };
+        let name = if prefix.is_empty() {
+            local.to_string()
+        } else {
+            format!("{prefix}:{local}")
+        };
         if !valid_q_name(&name) || local.contains(':') {
             bail!("tree: invalid element name {}", q(&name));
         }

@@ -23,8 +23,14 @@ impl Renderer {
     /// A paragraph whose address a body paragraph holds has none here: the
     /// body paragraph wins. A paragraph without a stored id has no address.
     /// Ord is -1: the markup gives such a paragraph no data-ord.
-    pub(crate) fn story_para_ids(&self, body: &HashMap<Node, docx_model::ParaID>) -> HashMap<Node, docx_model::ParaID> {
-        self.story_paragraphs(body).into_iter().map(|p| (p.node, docx_model::ParaID { id: p.id, ord: -1 })).collect()
+    pub(crate) fn story_para_ids(
+        &self,
+        body: &HashMap<Node, docx_model::ParaID>,
+    ) -> HashMap<Node, docx_model::ParaID> {
+        self.story_paragraphs(body)
+            .into_iter()
+            .map(|p| (p.node, docx_model::ParaID { id: p.id, ord: -1 }))
+            .collect()
     }
 }
 
@@ -48,7 +54,10 @@ pub fn story_paragraphs(d: &Rc<docx_model::Document>) -> Vec<StoryParagraph> {
 
 impl Renderer {
     /// storyParagraphs lists addressed paragraphs of other stories excluding body addresses.
-    pub(crate) fn story_paragraphs(&self, body: &HashMap<Node, docx_model::ParaID>) -> Vec<StoryParagraph> {
+    pub(crate) fn story_paragraphs(
+        &self,
+        body: &HashMap<Node, docx_model::ParaID>,
+    ) -> Vec<StoryParagraph> {
         list_story_paragraphs(&self.pkg, &|name| self.part(name), body)
     }
 }
@@ -65,12 +74,16 @@ fn list_story_paragraphs(
     let mut out = Vec::new();
     let mut seen: HashMap<String, i64> = HashMap::new();
     for (name, comment) in story_parts(pkg) {
-        let Some(root) = part(&name).and_then(|x| x.root()) else { continue };
+        let Some(root) = part(&name).and_then(|x| x.root()) else {
+            continue;
+        };
         root.walk(&mut |n| {
             if !docx_model::is_w(n, "p") {
                 return true;
             }
-            let Some(v) = docx_model::attr(n, "paraId") else { return true };
+            let Some(v) = docx_model::attr(n, "paraId") else {
+                return true;
+            };
             let mut id = gostd::strings::to_upper(&v);
             let k = seen.entry(id.clone()).or_default();
             *k += 1;
@@ -78,7 +91,12 @@ fn list_story_paragraphs(
                 id += &format!("~{k}");
             }
             if !taken.contains(id.as_str()) {
-                out.push(StoryParagraph { node: n, id, part: name.clone(), comment });
+                out.push(StoryParagraph {
+                    node: n,
+                    id,
+                    part: name.clone(),
+                    comment,
+                });
             }
             true
         });

@@ -26,14 +26,31 @@ pub fn style_category(section: &str, cell: &str) -> Category {
         _ => return Category::NoStyle,
     }
     match cell {
-        "LineWeight" | "LineColor" | "LinePattern" | "Rounding" | "EndArrowSize" | "BeginArrow" | "EndArrow"
-        | "LineCap" | "BeginArrowSize" | "LineColorTrans" | "CompoundType" => Category::LineCategory,
-        "FillForegnd" | "FillBkgnd" | "FillPattern" | "ShdwForegnd" | "ShdwBkgnd" | "ShdwPattern"
-        | "FillForegndTrans" | "FillBkgndTrans" | "ShdwForegndTrans" | "ShdwBkgndTrans" | "ShapeShdwType"
-        | "ShapeShdwOffsetX" | "ShapeShdwOffsetY" | "ShapeShdwObliqueAngle" | "ShapeShdwScaleFactor"
-        | "ShapeShdwBlur" | "ShapeShdwShow" => Category::FillCategory,
-        "LeftMargin" | "RightMargin" | "TopMargin" | "BottomMargin" | "VerticalAlign" | "TextBkgnd"
-        | "DefaultTabStop" | "TextDirection" | "TextBkgndTrans" => Category::TextCategory,
+        "LineWeight" | "LineColor" | "LinePattern" | "Rounding" | "EndArrowSize" | "BeginArrow"
+        | "EndArrow" | "LineCap" | "BeginArrowSize" | "LineColorTrans" | "CompoundType" => {
+            Category::LineCategory
+        }
+        "FillForegnd"
+        | "FillBkgnd"
+        | "FillPattern"
+        | "ShdwForegnd"
+        | "ShdwBkgnd"
+        | "ShdwPattern"
+        | "FillForegndTrans"
+        | "FillBkgndTrans"
+        | "ShdwForegndTrans"
+        | "ShdwBkgndTrans"
+        | "ShapeShdwType"
+        | "ShapeShdwOffsetX"
+        | "ShapeShdwOffsetY"
+        | "ShapeShdwObliqueAngle"
+        | "ShapeShdwScaleFactor"
+        | "ShapeShdwBlur"
+        | "ShapeShdwShow" => Category::FillCategory,
+        "LeftMargin" | "RightMargin" | "TopMargin" | "BottomMargin" | "VerticalAlign"
+        | "TextBkgnd" | "DefaultTabStop" | "TextDirection" | "TextBkgndTrans" => {
+            Category::TextCategory
+        }
         CELL_ORIENTATION => Category::PageCategory,
         _ => Category::NoStyle,
     }

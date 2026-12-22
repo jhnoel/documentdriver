@@ -11,13 +11,26 @@ use crate::*;
 ///
 /// A Spec type that is not in the table is a programming error and
 /// panics.
-pub fn new_plan(base: &SourceHash, author: &str, mode: &ChangeMode, specs: Vec<Box<dyn Spec>>) -> std::result::Result<Plan, Diagnostic> {
-    let mut p = Plan { base: base.clone(), author: author.into(), change_mode: mode.clone(), ..Default::default() };
+pub fn new_plan(
+    base: &SourceHash,
+    author: &str,
+    mode: &ChangeMode,
+    specs: Vec<Box<dyn Spec>>,
+) -> std::result::Result<Plan, Diagnostic> {
+    let mut p = Plan {
+        base: base.clone(),
+        author: author.into(),
+        change_mode: mode.clone(),
+        ..Default::default()
+    };
     for (i, s) in specs.into_iter().enumerate() {
         let Some(d) = op_of(&*s) else {
             panic!("ops.NewPlan: operation {i} is not a Spec of the operation table");
         };
-        p.ops.push(Op { name: d.name.clone(), spec: Some(s) });
+        p.ops.push(Op {
+            name: d.name.clone(),
+            spec: Some(s),
+        });
     }
     match validate(&mut p) {
         Some(d) => Err(d),
@@ -37,11 +50,19 @@ mod tests {
     const BASE: &str = "sha256:0000000000000000000000000000000000000000000000000000000000000000";
 
     fn plan(author: &str, specs: Vec<Box<dyn Spec>>) -> std::result::Result<Plan, Diagnostic> {
-        new_plan(&SourceHash(BASE.into()), author, &ChangeMode(MODE_TRACK.into()), specs)
+        new_plan(
+            &SourceHash(BASE.into()),
+            author,
+            &ChangeMode(MODE_TRACK.into()),
+            specs,
+        )
     }
 
     fn accept_all() -> Box<dyn Spec> {
-        Box::new(AcceptRevisions { all: true, ..Default::default() })
+        Box::new(AcceptRevisions {
+            all: true,
+            ..Default::default()
+        })
     }
 
     /// A plan built from values is the plan its JSON parses to.
@@ -90,10 +111,24 @@ mod tests {
 
     #[test]
     fn built_plan_is_checked() {
-        let fault = |p: std::result::Result<Plan, Diagnostic>| p.err().map(|d| (d.code, d.path)).unwrap_or_default();
-        let rows = DeleteRows { at: "table:1".into(), count: Whole(1) };
-        assert_eq!(fault(plan("Ann", vec![accept_all(), Box::new(rows)])), ("invalid_operation".into(), "ops[1].at".into()));
-        assert_eq!(fault(plan("", vec![accept_all()])), ("invalid_author".into(), "author".into()));
-        assert_eq!(fault(plan("Ann", vec![])), ("empty_plan".into(), "ops".into()));
+        let fault = |p: std::result::Result<Plan, Diagnostic>| {
+            p.err().map(|d| (d.code, d.path)).unwrap_or_default()
+        };
+        let rows = DeleteRows {
+            at: "table:1".into(),
+            count: Whole(1),
+        };
+        assert_eq!(
+            fault(plan("Ann", vec![accept_all(), Box::new(rows)])),
+            ("invalid_operation".into(), "ops[1].at".into())
+        );
+        assert_eq!(
+            fault(plan("", vec![accept_all()])),
+            ("invalid_author".into(), "author".into())
+        );
+        assert_eq!(
+            fault(plan("Ann", vec![])),
+            ("empty_plan".into(), "ops".into())
+        );
     }
 }

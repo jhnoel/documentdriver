@@ -2,10 +2,12 @@ use crate::*;
 use std::rc::Rc;
 
 /// RangeDeleteHyperlink is range.delete_hyperlink.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RangeDeleteHyperlink {
-    #[tag(json = "at", doc = "The cell or area whose hyperlinks go: Budget!A1:D10.")]
+    #[tag(
+        json = "at",
+        doc = "The cell or area whose hyperlinks go: Budget!A1:D10."
+    )]
     pub at: RangeAddress,
 }
 
@@ -13,7 +15,9 @@ pub struct RangeDeleteHyperlink {
 pub(crate) fn op_range_delete_hyperlink() -> OpDef {
     OpDef {
         rules: delete_hyperlink_rules(),
-        refuses: texts(&["a range that cuts a hyperlink (one that covers cells inside and outside it)"]),
+        refuses: texts(&[
+            "a range that cuts a hyperlink (one that covers cells inside and outside it)",
+        ]),
         ..new_op::<RangeDeleteHyperlink>(
             "range.delete_hyperlink",
             "Removes the hyperlinks of a cell or area. The cells' values and formats are not changed; a range without hyperlinks is left as it is.",

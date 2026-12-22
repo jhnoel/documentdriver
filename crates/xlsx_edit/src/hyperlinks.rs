@@ -14,7 +14,8 @@ impl Sheet {
     /// override when the package has no default for .rels; Finish drops it
     /// again when no relationship is left in it), and returns its id.
     pub fn add_hyperlink_rel(&self, url: &str) -> gostd::Result<String> {
-        self.declare_rels()?.add(ooxml_ctypes::REL_HYPERLINK, url, true)
+        self.declare_rels()?
+            .add(ooxml_ctypes::REL_HYPERLINK, url, true)
     }
 
     /// RemoveRel removes relationship rid from the sheet's relationships, if
@@ -36,7 +37,10 @@ impl Sheet {
     /// relationship whose id is not in it is named by none of them.
     /// sheetData holds no relationship ids. An element xmlscan cannot lex is
     /// an error.
-    pub fn attr_values_outside(&self, except: &str) -> gostd::Result<std::collections::BTreeMap<String, bool>> {
+    pub fn attr_values_outside(
+        &self,
+        except: &str,
+    ) -> gostd::Result<std::collections::BTreeMap<String, bool>> {
         let mut out = std::collections::BTreeMap::new();
         for l in worksheet_order().keys() {
             if l == "sheetData" || l == except {
@@ -47,7 +51,8 @@ impl Sheet {
             };
             let mut i = 0;
             while i < x.len() as i64 {
-                let t = ooxml_xmlscan::next(&x, i).map_err(|e| gostd::errorf!(wrap e; "edit: {l}: {e}"))?;
+                let t = ooxml_xmlscan::next(&x, i)
+                    .map_err(|e| gostd::errorf!(wrap e; "edit: {l}: {e}"))?;
                 for a in ooxml_xmlscan::attrs(&x, t) {
                     out.insert(a.value(&x).into_owned(), true);
                 }

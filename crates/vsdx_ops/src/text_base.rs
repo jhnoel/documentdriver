@@ -9,7 +9,10 @@ use std::rc::Rc;
 /// the style chain's row 0: the shape's text style, else its master
 /// shape's (inherit.Resolver.StyleBase and StyleCell), the chain Cell
 /// walks after the master.
-pub(crate) fn text_base(r: &Rc<vsdx_inherit::Resolver>, sh: Option<&vsdx_inherit::Shape>) -> vsdx_emit::Base {
+pub(crate) fn text_base(
+    r: &Rc<vsdx_inherit::Resolver>,
+    sh: Option<&vsdx_inherit::Shape>,
+) -> vsdx_emit::Base {
     let below = sh.cloned().unwrap_or_default();
     below.sheet.replace(None);
     let style = r.style_base(sh);

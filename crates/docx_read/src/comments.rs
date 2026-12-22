@@ -39,13 +39,18 @@ pub(crate) struct ExtendedRecord {
 
 /// parseCommentPart parses a comment part; an absent part reads as empty.
 /// A part that is not well formed is an error worded as docxdriver's.
-pub(crate) fn parse_comment_part(pkg: &docx_model::Package, name: &str) -> Result<Option<Rc<docx_model::XML>>, String> {
+pub(crate) fn parse_comment_part(
+    pkg: &docx_model::Package,
+    name: &str,
+) -> Result<Option<Rc<docx_model::XML>>, String> {
     if name.is_empty() || !pkg.has(name) {
         return Ok(None);
     }
     pkg.xml(name).map(Some).map_err(|err| {
         let text = err.to_string();
-        let detail = text.strip_prefix("document.xml parse failed: ").unwrap_or(&text);
+        let detail = text
+            .strip_prefix("document.xml parse failed: ")
+            .unwrap_or(&text);
         pkg.note(name, &format!("the part is not well formed: {detail}"));
         format!("{name}: XML parse failed: {detail}")
     })
@@ -53,8 +58,12 @@ pub(crate) fn parse_comment_part(pkg: &docx_model::Package, name: &str) -> Resul
 
 /// rootChildren returns the root's child elements named local, or nil.
 pub(crate) fn root_children(x: Option<&docx_model::XML>, local: &str) -> Vec<Node> {
-    let Some(root) = x.and_then(|x| x.root()) else { return Vec::new() };
-    root.children_seq().filter(|&c| docx_model::is_local(c, local)).collect()
+    let Some(root) = x.and_then(|x| x.root()) else {
+        return Vec::new();
+    };
+    root.children_seq()
+        .filter(|&c| docx_model::is_local(c, local))
+        .collect()
 }
 
 /// commentRecords returns one record per stored comment in x.
@@ -79,10 +88,15 @@ pub(crate) fn comment_records(x: Option<&docx_model::XML>) -> Vec<CommentRecord>
             author: docx_model::attr_or(n, "author").into_owned(),
             date: docx_model::attr_or(n, "date").into_owned(),
             text,
-            para_id: para.map(|p| docx_model::attr_or(p, "paraId").into_owned()).unwrap_or_default(),
+            para_id: para
+                .map(|p| docx_model::attr_or(p, "paraId").into_owned())
+                .unwrap_or_default(),
         }
     };
-    root_children(x, "comment").into_iter().map(record).collect()
+    root_children(x, "comment")
+        .into_iter()
+        .map(record)
+        .collect()
 }
 
 /// extendedRecords returns one record per stored commentEx element in x.
@@ -92,7 +106,10 @@ pub(crate) fn extended_records(x: Option<&docx_model::XML>) -> Vec<ExtendedRecor
         done: docx_model::attr(n, "done").is_some_and(|d| d == "1"),
         parent: docx_model::attr(n, "paraIdParent").map(|p| p.into_owned()),
     };
-    root_children(x, "commentEx").into_iter().map(record).collect()
+    root_children(x, "commentEx")
+        .into_iter()
+        .map(record)
+        .collect()
 }
 
 /// durableIDs returns each commentId element's paragraph and durable ids.
@@ -113,7 +130,9 @@ pub(crate) fn durable_ids(x: Option<&docx_model::XML>) -> Vec<[String; 2]> {
 pub(crate) fn comment_threads(st: &docx_model::Document) -> Result<Vec<Value>, String> {
     let pkg = &*st.pkg;
     let part = |rel_type: &str| parse_comment_part(pkg, &comment_part_name(pkg, rel_type));
-    let Some(comments) = part(ooxml_ctypes::REL_COMMENTS)? else { return Ok(Vec::new()) };
+    let Some(comments) = part(ooxml_ctypes::REL_COMMENTS)? else {
+        return Ok(Vec::new());
+    };
     let extended = part(ooxml_ctypes::REL_COMMENTS_EXTENDED).unwrap_or_default();
     let ids = part(ooxml_ctypes::REL_COMMENTS_IDS).unwrap_or_default();
     let anchors = document_comment_anchors(st);
@@ -130,7 +149,11 @@ pub(crate) fn comment_threads(st: &docx_model::Document) -> Result<Vec<Value>, S
     for [para_id, id] in &durable {
         durable_of.entry(para_id).or_insert(id);
     }
-    let parent_of = |r: &CommentRecord| ext_of.get(r.para_id.as_str()).and_then(|e| e.parent.as_deref());
+    let parent_of = |r: &CommentRecord| {
+        ext_of
+            .get(r.para_id.as_str())
+            .and_then(|e| e.parent.as_deref())
+    };
     let mut replies_to: HashMap<&str, Vec<&CommentRecord>> = HashMap::new();
     for r in &records {
         if let Some(parent) = parent_of(r) {
@@ -195,30 +218,58 @@ mod tests {
             )
         };
         let rels = |targets: &[&str]| {
-            let types =
-                [ooxml_ctypes::REL_COMMENTS, ooxml_ctypes::REL_COMMENTS_EXTENDED, ooxml_ctypes::REL_COMMENTS_IDS];
+            let types = [
+                ooxml_ctypes::REL_COMMENTS,
+                ooxml_ctypes::REL_COMMENTS_EXTENDED,
+                ooxml_ctypes::REL_COMMENTS_IDS,
+            ];
             let list: String = targets
                 .iter()
                 .zip(types)
                 .enumerate()
-                .map(|(i, (t, ty))| format!(r#"<Relationship Id="rId{i}" Type="{ty}" Target="{t}"/>"#))
+                .map(|(i, (t, ty))| {
+                    format!(r#"<Relationship Id="rId{i}" Type="{ty}" Target="{t}"/>"#)
+                })
                 .collect();
-            format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{list}</Relationships>"#)
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{list}</Relationships>"#
+            )
         };
-        let get = |b: &[u8]| read(b, "comments", "", &Options::default()).and_then(|r| encode_result(&r, false));
+        let get = |b: &[u8]| {
+            read(b, "comments", "", &Options::default()).and_then(|r| encode_result(&r, false))
+        };
 
         let renamed = testdoc::doc(
             body,
             &[
-                ("word/_rels/document.xml.rels", &rels(&["notes/remarks.xml", "../word/notes/remarksEx.xml", "/word/notes/remarksIds.xml"])),
+                (
+                    "word/_rels/document.xml.rels",
+                    &rels(&[
+                        "notes/remarks.xml",
+                        "../word/notes/remarksEx.xml",
+                        "/word/notes/remarksIds.xml",
+                    ]),
+                ),
                 ("word/notes/remarks.xml", &comments("renamed")),
-                ("word/notes/remarksEx.xml", r#"<x:commentsEx xmlns:x="urn:x"><x:commentEx x:paraId="20000000" x:done="1"/></x:commentsEx>"#),
-                ("word/notes/remarksIds.xml", r#"<x:commentsIds xmlns:x="urn:x"><x:commentId x:paraId="20000000" x:durableId="1234ABCD"/></x:commentsIds>"#),
+                (
+                    "word/notes/remarksEx.xml",
+                    r#"<x:commentsEx xmlns:x="urn:x"><x:commentEx x:paraId="20000000" x:done="1"/></x:commentsEx>"#,
+                ),
+                (
+                    "word/notes/remarksIds.xml",
+                    r#"<x:commentsIds xmlns:x="urn:x"><x:commentId x:paraId="20000000" x:durableId="1234ABCD"/></x:commentsIds>"#,
+                ),
                 ("word/comments.xml", &comments("orphan")),
             ],
         );
         let got = get(&renamed).unwrap();
-        for w in [r#""text":"renamed""#, r#""status":"resolved""#, r#""durable_id":"1234ABCD""#, r#""id":"comment:7""#, r#""select":"anchored""#] {
+        for w in [
+            r#""text":"renamed""#,
+            r#""status":"resolved""#,
+            r#""durable_id":"1234ABCD""#,
+            r#""id":"comment:7""#,
+            r#""select":"anchored""#,
+        ] {
             assert!(got.contains(w), "{w} in {got}");
         }
         assert!(!got.contains("orphan"), "{got}");
@@ -227,11 +278,24 @@ mod tests {
         assert!(get(&orphan).unwrap().contains(r#""comments":[]"#));
 
         // The comments listing targets the damaged part: it alone fails.
-        let malformed =
-            testdoc::doc(body, &[("word/_rels/document.xml.rels", &rels(&["c.xml"])), ("word/c.xml", "<w:comments>")]);
+        let malformed = testdoc::doc(
+            body,
+            &[
+                ("word/_rels/document.xml.rels", &rels(&["c.xml"])),
+                ("word/c.xml", "<w:comments>"),
+            ],
+        );
         let err = get(&malformed).unwrap_err();
-        let detail = err.with_as(|e: &cli::Error| (e.code.clone(), e.detail.clone())).unwrap();
+        let detail = err
+            .with_as(|e: &cli::Error| (e.code.clone(), e.detail.clone()))
+            .unwrap();
         assert_eq!(detail.0, cli::CODE_UNREADABLE_TARGET);
-        assert!(detail.1.starts_with("word/c.xml: XML parse failed: parse error at"), "{}", detail.1);
+        assert!(
+            detail
+                .1
+                .starts_with("word/c.xml: XML parse failed: parse error at"),
+            "{}",
+            detail.1
+        );
     }
 }

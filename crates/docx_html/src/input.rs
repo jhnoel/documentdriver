@@ -54,47 +54,84 @@ pub(crate) struct Ev {
 
 /// textEv returns a text event holding s.
 pub(crate) fn text_ev(s: impl Into<String>) -> Ev {
-    Ev { kind: EvKind::Text, text: s.into(), ..Ev::default() }
+    Ev {
+        kind: EvKind::Text,
+        text: s.into(),
+        ..Ev::default()
+    }
 }
 
 /// openEv returns an open event for name with attributes attrs.
 pub(crate) fn open_ev(name: &str, attrs: Vec<TagAttr>) -> Ev {
-    Ev { kind: EvKind::Open, name: name.to_string(), attrs, ..Ev::default() }
+    Ev {
+        kind: EvKind::Open,
+        name: name.to_string(),
+        attrs,
+        ..Ev::default()
+    }
 }
 
 /// closeEv returns a close event for name.
 pub(crate) fn close_ev(name: &str) -> Ev {
-    Ev { kind: EvKind::Close, name: name.to_string(), ..Ev::default() }
+    Ev {
+        kind: EvKind::Close,
+        name: name.to_string(),
+        ..Ev::default()
+    }
 }
 
 /// emptyEv returns a self-closing open event for name with attributes attrs.
 pub(crate) fn empty_ev(name: &str, attrs: Vec<TagAttr>) -> Ev {
-    Ev { self_closing: true, ..open_ev(name, attrs) }
+    Ev {
+        self_closing: true,
+        ..open_ev(name, attrs)
+    }
 }
 
 /// valued returns a tag attribute named name with value value.
 pub(crate) fn valued(name: &str, value: impl Into<String>) -> TagAttr {
-    TagAttr { name: name.to_string(), value: some(value.into()) }
+    TagAttr {
+        name: name.to_string(),
+        value: some(value.into()),
+    }
 }
 
 /// bare returns a tag attribute named name without a value.
 fn bare(name: &str) -> TagAttr {
-    TagAttr { name: name.to_string(), value: Opt::default() }
+    TagAttr {
+        name: name.to_string(),
+        value: Opt::default(),
+    }
 }
 
 /// emptyMarkers are the elements whose <name/> form is empty, accepted on
 /// input only: the parser applies the rule to tags.
 pub(crate) static EMPTY_MARKERS: LazyLock<BTreeMap<String, bool>> = LazyLock::new(|| {
-    ["image", "comment-start", "comment-end", "header", "footer", "section", "page-number", "page-count"]
-        .map(|name| (name.to_string(), true))
-        .into()
+    [
+        "image",
+        "comment-start",
+        "comment-end",
+        "header",
+        "footer",
+        "section",
+        "page-number",
+        "page-count",
+    ]
+    .map(|name| (name.to_string(), true))
+    .into()
 });
 
 /// parseHTML is the front of normalize: the document/fragment decision and
 /// the HTML5 parse. Document HTML (create) may hold read's <aside
 /// data-notes>; elsewhere <aside> stays an unsupported element.
 pub(crate) fn parse_html(input: &str, document_html: bool) -> gostd::Result<Rc<htmlx::Node>> {
-    let opts = htmlx::Options { document: document(input), self_closing: EMPTY_MARKERS.clone(), strict: true, aside: document_html, ..Default::default() };
+    let opts = htmlx::Options {
+        document: document(input),
+        self_closing: EMPTY_MARKERS.clone(),
+        strict: true,
+        aside: document_html,
+        ..Default::default()
+    };
     htmlx::parse_html(input, &opts).map_err(|err| html_error("invalid HTML: ", err))
 }
 
@@ -102,7 +139,10 @@ pub(crate) fn parse_html(input: &str, document_html: bool) -> gostd::Result<Rc<h
 /// a doctype or <html>) rather than a fragment.
 pub(crate) fn document(input: &str) -> bool {
     let full = input.trim_start_matches(unicode::is_space).as_bytes();
-    let opens = |tag: &str| full.get(..tag.len()).is_some_and(|b| b.eq_ignore_ascii_case(tag.as_bytes()));
+    let opens = |tag: &str| {
+        full.get(..tag.len())
+            .is_some_and(|b| b.eq_ignore_ascii_case(tag.as_bytes()))
+    };
     opens("<!doctype") || opens("<html")
 }
 
@@ -118,7 +158,9 @@ pub(crate) fn html_error(prefix: &str, err: gostd::Error) -> gostd::Error {
     if let Some(msg) = err.with_as(|syntax: &htmlx::SyntaxError| syntax.message()) {
         return gostd::errorf!("{prefix}{msg}");
     }
-    if err.with_as(|u: &htmlx::UnsupportedError| u.msg == "unsupported HTML element <math>") == Some(true) {
+    if err.with_as(|u: &htmlx::UnsupportedError| u.msg == "unsupported HTML element <math>")
+        == Some(true)
+    {
         return err_math_ml();
     }
     err
@@ -126,9 +168,18 @@ pub(crate) fn html_error(prefix: &str, err: gostd::Error) -> gostd::Error {
 
 /// lowerHTML parses and lowers input into dialect events (input.rs
 /// normalize); document enables sections, headers and footers.
-pub(crate) fn lower_html(input: &str, document: bool, eq: LatexToOMML<'_>) -> gostd::Result<Vec<Ev>> {
+pub(crate) fn lower_html(
+    input: &str,
+    document: bool,
+    eq: LatexToOMML<'_>,
+) -> gostd::Result<Vec<Ev>> {
     let root = parse_html(input, document)?;
-    Lower { document, eq, ..Lower::default() }.children(&root, false)
+    Lower {
+        document,
+        eq,
+        ..Lower::default()
+    }
+    .children(&root, false)
 }
 
 /// List is an open <ol> or <ul> as its paragraphs carry it.
@@ -184,7 +235,10 @@ pub(crate) fn has_attr(n: &htmlx::Node, name: &str) -> bool {
 
 /// attrs maps the attributes of n named in pairs (from, to), in pair order.
 pub(crate) fn attrs(n: &htmlx::Node, pairs: &[(&str, &str)]) -> Vec<TagAttr> {
-    pairs.iter().filter_map(|(from, to)| n.attr(from).map(|v| valued(to, v))).collect()
+    pairs
+        .iter()
+        .filter_map(|(from, to)| n.attr(from).map(|v| valued(to, v)))
+        .collect()
 }
 
 /// oneOf reports whether s equals any element of set.
@@ -222,26 +276,39 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
     let table_style = document && one_of(&name, &["table", "tr", "td", "th"]);
     // These containers have no formatting lowering: authored presentation
     // is rejected rather than dropped.
-    if one_of(&name, &["table", "tr", "td", "th", "tbody", "thead", "tfoot"]) {
+    if one_of(
+        &name,
+        &["table", "tr", "td", "th", "tbody", "thead", "tfoot"],
+    ) {
         for a in &names {
             if one_of(a, TABLE_FORMATTING_ATTRS) && (a != "style" || !table_style) {
-                gostd::bail!("unsupported table formatting attribute {a} on <{name}>; set table formatting with format_table, format_row or format_cell");
+                gostd::bail!(
+                    "unsupported table formatting attribute {a} on <{name}>; set table formatting with format_table, format_row or format_cell"
+                );
             }
         }
     }
     let consumes_style = is_paragraph_tag(&name)
         || table_style
-        || (one_of(&name, &["span", "strong", "b", "em", "i", "u", "s", "strike", "sup", "sub"])
-            && !has("data-field")
+        || (one_of(
+            &name,
+            &[
+                "span", "strong", "b", "em", "i", "u", "s", "strike", "sup", "sub",
+            ],
+        ) && !has("data-field")
             && !has("data-comment-start")
             && !has("data-comment-end")
             && !has("data-format-change")
             && !has("pending"));
     if has("style") && !consumes_style {
-        gostd::bail!("unsupported HTML style attribute on <{name}>; apply formatting to paragraphs or inline spans");
+        gostd::bail!(
+            "unsupported HTML style attribute on <{name}>; apply formatting to paragraphs or inline spans"
+        );
     }
     if has(INDENT_CHARS_ATTR) && !is_paragraph_tag(&name) {
-        return Err(indent_chars_err(format!("is an attribute of a paragraph element (<p>, <h1>..<h6>), not of <{name}>")));
+        return Err(indent_chars_err(format!(
+            "is an attribute of a paragraph element (<p>, <h1>..<h6>), not of <{name}>"
+        )));
     }
     for a in names.iter().map(String::as_str) {
         if a.starts_with("on") || a == "srcdoc" || a == "srcset" {
@@ -249,7 +316,9 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
         }
         if !KNOWN_ATTRS.contains(a) && (name != "section" || !SECTION_ATTRS.contains(&a)) {
             if let Some(rest) = a.strip_prefix("data-docx-") {
-                gostd::bail!("unknown HTML attribute {a} on <{name}>: attributes have no docx prefix, write data-{rest}");
+                gostd::bail!(
+                    "unknown HTML attribute {a} on <{name}>: attributes have no docx prefix, write data-{rest}"
+                );
             }
             gostd::bail!("unknown HTML attribute {a} on <{name}>");
         }
@@ -285,9 +354,15 @@ pub(crate) static KNOWN_ATTRS: LazyLock<BTreeSet<&str>> = LazyLock::new(|| BTree
 /// (view's sectionMeta): derived, accepted there and ignored, so that
 /// read's markup of a whole document is create's input unchanged.
 pub(crate) const SECTION_ATTRS: &[&str] = &[
-    "data-page-width-twips", "data-page-height-twips", "data-orientation", "data-columns",
-    "data-column-spacing-twips", "data-column-separator", "data-break-type",
-    "data-page-number-format", "data-page-number-start",
+    "data-page-width-twips",
+    "data-page-height-twips",
+    "data-orientation",
+    "data-columns",
+    "data-column-spacing-twips",
+    "data-column-separator",
+    "data-break-type",
+    "data-page-number-format",
+    "data-page-number-start",
 ];
 
 /// isParagraphTag reports whether name is p or a heading tag.
@@ -325,7 +400,11 @@ impl Lower<'_> {
         let name = tag.as_str();
         if name.is_empty() {
             let t = n.text.clone();
-            return Ok(vec![text_ev(if inline { t.replace(['\n', '\r'], " ") } else { t })]);
+            return Ok(vec![text_ev(if inline {
+                t.replace(['\n', '\r'], " ")
+            } else {
+                t
+            })]);
         }
         check_attrs(n, self.document)?;
         if self.document && name == "span" && is_page_field(n) {
@@ -334,17 +413,26 @@ impl Lower<'_> {
             // <page-number/> and <page-count/> are.
             return self.span(n, inline);
         }
-        if (self.document || self.plan_notes && !has_attr(n, "data-ref")) && name == "sup" && has_attr(n, "data-note") {
+        if (self.document || self.plan_notes && !has_attr(n, "data-ref"))
+            && name == "sup"
+            && has_attr(n, "data-note")
+        {
             return note_ref(n, inline);
         }
         if self.document && name == "aside" {
             return self.notes(n, inline);
         }
-        if self.in_notes && name == "opaque" && !has_attr(n, "data-ref") && n.attr("data-kind") == Some("note-mark") {
+        if self.in_notes
+            && name == "opaque"
+            && !has_attr(n, "data-ref")
+            && n.attr("data-kind") == Some("note-mark")
+        {
             return new_note_mark(inline);
         }
         let new_image = self.document && (name == "img" || name == "image");
-        if name == "opaque" || !new_image && n.attr("data-ref").is_some_and(|r| r.contains("opaque:")) {
+        if name == "opaque"
+            || !new_image && n.attr("data-ref").is_some_and(|r| r.contains("opaque:"))
+        {
             return placeholder(n, inline);
         }
         match name {
@@ -354,11 +442,31 @@ impl Lower<'_> {
                 if inline {
                     gostd::bail!("<{name}> is block content; use a paragraph operation");
                 }
-                if has_child_named(n, &["p", "h1", "h2", "h3", "h4", "h5", "h6", "div", "table", "ul", "ol", "blockquote"]) {
+                if has_child_named(
+                    n,
+                    &[
+                        "p",
+                        "h1",
+                        "h2",
+                        "h3",
+                        "h4",
+                        "h5",
+                        "h6",
+                        "div",
+                        "table",
+                        "ul",
+                        "ol",
+                        "blockquote",
+                    ],
+                ) {
                     return self.children(n, false);
                 }
                 let body = self.children(n, true)?;
-                let a = if name == "blockquote" { vec![valued("class", "Quote")] } else { Vec::new() };
+                let a = if name == "blockquote" {
+                    vec![valued("class", "Quote")]
+                } else {
+                    Vec::new()
+                };
                 Ok(wrap("p", a, body))
             }
             "section" => {
@@ -366,7 +474,14 @@ impl Lower<'_> {
                     gostd::bail!("sections require document HTML");
                 }
                 let first = has_attr(n, "first-page") || n.attr("data-first-page") == Some("true");
-                let mut out = vec![empty_ev("section", if first { vec![bare("first-page")] } else { Vec::new() })];
+                let mut out = vec![empty_ev(
+                    "section",
+                    if first {
+                        vec![bare("first-page")]
+                    } else {
+                        Vec::new()
+                    },
+                )];
                 out.extend(self.children(n, false)?);
                 Ok(out)
             }
@@ -378,9 +493,21 @@ impl Lower<'_> {
                 if inline {
                     gostd::bail!("tables are not inline content");
                 }
-                let a = attrs(n, &[("colspan", "colspan"), ("rowspan", "rowspan"), ("data-format", "data-format"), ("style", "style")]);
+                let a = attrs(
+                    n,
+                    &[
+                        ("colspan", "colspan"),
+                        ("rowspan", "rowspan"),
+                        ("data-format", "data-format"),
+                        ("style", "style"),
+                    ],
+                );
                 let cell = name == "td" || name == "th";
-                let body = if cell && !has_child_named(n, &["p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol"]) {
+                let body = if cell
+                    && !has_child_named(
+                        n,
+                        &["p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "ul", "ol"],
+                    ) {
                     wrap("p", Vec::new(), self.children(n, true)?)
                 } else {
                     self.children(n, false)?
@@ -388,7 +515,9 @@ impl Lower<'_> {
                 Ok(wrap(if cell { "td" } else { name }, a, body))
             }
             "tbody" | "thead" | "tfoot" => self.children(n, false),
-            "strong" | "b" | "em" | "i" | "u" | "s" | "strike" | "sup" | "sub" | "ins" | "del" => self.formatting(n, inline),
+            "strong" | "b" | "em" | "i" | "u" | "s" | "strike" | "sup" | "sub" | "ins" | "del" => {
+                self.formatting(n, inline)
+            }
             "mark" => {
                 if !inline {
                     gostd::bail!("<mark> requires a paragraph");
@@ -419,7 +548,10 @@ impl Lower<'_> {
                 let body = self.children(n, true)?;
                 Ok(wrap("a", vec![valued("href", href)], body))
             }
-            "br" => Ok(vec![empty_ev("br", attrs(n, &[("data-break", "type"), ("type", "type")]))]),
+            "br" => Ok(vec![empty_ev(
+                "br",
+                attrs(n, &[("data-break", "type"), ("type", "type")]),
+            )]),
             "img" | "image" => {
                 if !inline {
                     gostd::bail!("images require a paragraph");
@@ -430,10 +562,22 @@ impl Lower<'_> {
                         // A new document has no images to point at: read's <img>
                         // (its data-ref and data-image-* derived) is a new image
                         // once its src is the image's data: URL.
-                        return Err(gostd::Error::of(ImageSourceError { src: src.to_string() }));
+                        return Err(gostd::Error::of(ImageSourceError {
+                            src: src.to_string(),
+                        }));
                     }
                 }
-                let a = attrs(n, &[("src", "src"), ("width", "w"), ("height", "h"), ("w", "w"), ("h", "h"), ("alt", "alt")]);
+                let a = attrs(
+                    n,
+                    &[
+                        ("src", "src"),
+                        ("width", "w"),
+                        ("height", "h"),
+                        ("w", "w"),
+                        ("h", "h"),
+                        ("alt", "alt"),
+                    ],
+                );
                 Ok(vec![empty_ev("image", a)])
             }
             "equation" => self.equation(n),
@@ -441,11 +585,27 @@ impl Lower<'_> {
                 if !blank(&self.children(n, true)?) {
                     gostd::bail!("page-number/page-count helpers must be empty");
                 }
-                let instr = if name == "page-number" { "PAGE" } else { "NUMPAGES" };
-                Ok(wrap("field", vec![valued("instr", instr)], vec![text_ev("1")]))
+                let instr = if name == "page-number" {
+                    "PAGE"
+                } else {
+                    "NUMPAGES"
+                };
+                Ok(wrap(
+                    "field",
+                    vec![valued("instr", instr)],
+                    vec![text_ev("1")],
+                ))
             }
             "field" | "format" | "footnote" | "endnote" => {
-                let a = attrs(n, &[("instr", "instr"), ("pending", "pending"), ("id", "id"), ("author", "author")]);
+                let a = attrs(
+                    n,
+                    &[
+                        ("instr", "instr"),
+                        ("pending", "pending"),
+                        ("id", "id"),
+                        ("author", "author"),
+                    ],
+                );
                 let body = self.children(n, true)?;
                 Ok(wrap(name, a, body))
             }
@@ -472,13 +632,15 @@ impl ErrorValue for ImageSourceError {
                 cli::spell("docx", "read <file> --kind assets")
             );
         }
-        "an image's src is a data: URL (data:<mime>;base64,<bytes>); create fetches nothing".to_string()
+        "an image's src is a data: URL (data:<mime>;base64,<bytes>); create fetches nothing"
+            .to_string()
     }
 }
 
 /// isPageField reports a span read writes for a PAGE or NUMPAGES field.
 pub(crate) fn is_page_field(n: &htmlx::Node) -> bool {
-    n.attr("data-field").is_some_and(|f| f == "PAGE" || f == "NUMPAGES")
+    n.attr("data-field")
+        .is_some_and(|f| f == "PAGE" || f == "NUMPAGES")
 }
 
 /// lowerHead validates the document head children, allowing only meta, title and stylesheets.
@@ -518,13 +680,21 @@ pub(crate) fn list_attrs(li: &List) -> Vec<TagAttr> {
     a
 }
 
-pub(crate) static RUN_CSS_PROPERTIES: &[&str] =
-    &["color", "font-family", "font-size", "font-weight", "font-style", "text-decoration", "vertical-align"];
+pub(crate) static RUN_CSS_PROPERTIES: &[&str] = &[
+    "color",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "text-decoration",
+    "vertical-align",
+];
 
 /// blank reports whether events serialize to only whitespace: a tag never
 /// does.
 pub(crate) fn blank(evs: &[Ev]) -> bool {
-    evs.iter().all(|e| e.kind == EvKind::Text && e.text.chars().all(unicode::is_space))
+    evs.iter()
+        .all(|e| e.kind == EvKind::Text && e.text.chars().all(unicode::is_space))
 }
 
 /// addDecoration is the lowered span's private attribute for <u> and <s>:
@@ -620,7 +790,15 @@ impl Lower<'_> {
         } else {
             "bullet"
         };
-        let li = self.list_attributes(n, List { id: self.next_list, format: format.to_string(), start, ..List::default() })?;
+        let li = self.list_attributes(
+            n,
+            List {
+                id: self.next_list,
+                format: format.to_string(),
+                start,
+                ..List::default()
+            },
+        )?;
         self.lists.push(li);
         let out = self.children(n, false);
         self.lists.pop();
@@ -640,7 +818,10 @@ impl Lower<'_> {
         let mut out = Vec::new();
         let mut pending = Vec::new();
         for c in kids(n) {
-            if one_of(&tag_of(&c), &["p", "h1", "h2", "h3", "h4", "h5", "h6", "ol", "ul"]) {
+            if one_of(
+                &tag_of(&c),
+                &["p", "h1", "h2", "h3", "h4", "h5", "h6", "ol", "ul"],
+            ) {
                 let text = std::mem::take(&mut pending);
                 if !blank(&text) {
                     out.extend(list_paragraph(text));
@@ -657,7 +838,11 @@ impl Lower<'_> {
         // item; nested lists have their own ids and are left untouched.
         let mut seen = false;
         for e in out.iter_mut().filter(|e| e.kind == EvKind::Open) {
-            if let Some(j) = e.attrs.iter().position(|a| a.name == "list-id" && a.value.v == id) {
+            if let Some(j) = e
+                .attrs
+                .iter()
+                .position(|a| a.name == "list-id" && a.value.v == id)
+            {
                 if seen {
                     e.attrs.insert(j + 1, valued("list-continuation", "true"));
                 }
@@ -679,7 +864,11 @@ impl Lower<'_> {
             "strike" => "s",
             name => name,
         };
-        if tag != "ins" && tag != "del" && !has_attr(n, "data-format-change") && !has_attr(n, "pending") {
+        if tag != "ins"
+            && tag != "del"
+            && !has_attr(n, "data-format-change")
+            && !has_attr(n, "pending")
+        {
             let base = match tag {
                 "b" => "font-weight:bold",
                 "i" => "font-style:italic",
@@ -696,9 +885,17 @@ impl Lower<'_> {
                 // <u> and <s> add their line to the decoration around them
                 // (<u><s> is underlined and struck, as read shows such a
                 // run), where a span's text-decoration sets both outright.
-                return Ok(wrap("span", vec![valued(ADD_DECORATION, base), valued("style", style)], body));
+                return Ok(wrap(
+                    "span",
+                    vec![valued(ADD_DECORATION, base), valued("style", style)],
+                    body,
+                ));
             }
-            return Ok(wrap("span", vec![valued("style", format!("{base};{style}"))], body));
+            return Ok(wrap(
+                "span",
+                vec![valued("style", format!("{base};{style}"))],
+                body,
+            ));
         }
         let a = attrs(
             n,
@@ -753,7 +950,10 @@ impl Lower<'_> {
         if has_attr(n, "latex") {
             gostd::bail!("<equation> takes its LaTeX as text content, not a latex attribute");
         }
-        let Some(display) = n.attr("display").filter(|d| matches!(*d, "inline" | "block")) else {
+        let Some(display) = n
+            .attr("display")
+            .filter(|d| matches!(*d, "inline" | "block"))
+        else {
             gostd::bail!("<equation> requires display=\"inline\" or display=\"block\"");
         };
         let mut latex = String::new();
@@ -768,7 +968,8 @@ impl Lower<'_> {
             gostd::bail!("<equation> is empty");
         }
         let eq = self.eq.ok_or_else(err_no_equations)?;
-        let omml = eq(&latex, display == "block").map_err(|err| gostd::errorf!("invalid LaTeX equation: {err}"))?;
+        let omml = eq(&latex, display == "block")
+            .map_err(|err| gostd::errorf!("invalid LaTeX equation: {err}"))?;
         let mut open = open_ev("equation", vec![valued("display", display)]);
         open.omml = omml;
         open.ref_ = n.attr("data-ref").unwrap_or_default().to_string();
@@ -781,10 +982,14 @@ impl Lower<'_> {
 /// part (with its slash) and opaque:N; None for any other text. It matches
 /// ^([0-9A-Fa-f]{8}(~[1-9][0-9]*)?/)?opaque:[1-9][0-9]{0,8}$.
 pub(crate) fn opaque_ref(s: &str) -> Option<(&str, &str)> {
-    let number = |s: &str| !s.starts_with('0') && !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
+    let number =
+        |s: &str| !s.starts_with('0') && !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit());
     let at = s.find('/').map_or(0, |slash| slash + 1);
     let (para, opaque) = s.split_at(at);
-    if !opaque.strip_prefix("opaque:").is_some_and(|n| n.len() <= 9 && number(n)) {
+    if !opaque
+        .strip_prefix("opaque:")
+        .is_some_and(|n| n.len() <= 9 && number(n))
+    {
         return None;
     }
     if let Some(para) = para.strip_suffix('/') {
@@ -792,7 +997,10 @@ pub(crate) fn opaque_ref(s: &str) -> Option<(&str, &str)> {
             Some((id, copy)) => (id, Some(copy)),
             None => (para, None),
         };
-        if id.len() != 8 || !id.bytes().all(|c| c.is_ascii_hexdigit()) || copy.is_some_and(|c| !number(c)) {
+        if id.len() != 8
+            || !id.bytes().all(|c| c.is_ascii_hexdigit())
+            || copy.is_some_and(|c| !number(c))
+        {
             return None;
         }
     }
@@ -810,10 +1018,14 @@ pub(crate) fn opaque_ref(s: &str) -> Option<(&str, &str)> {
 /// opened as a file.
 pub(crate) fn placeholder(n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev>> {
     let Some(address) = n.attr("data-ref") else {
-        gostd::bail!("<opaque> stands for existing content and needs the data-ref read gave it; new content cannot be written as a placeholder");
+        gostd::bail!(
+            "<opaque> stands for existing content and needs the data-ref read gave it; new content cannot be written as a placeholder"
+        );
     };
     let Some((para, opaque)) = opaque_ref(address) else {
-        gostd::bail!("malformed placeholder address data-ref=\"{address}\" (expected 0A1B2C3D/opaque:N)");
+        gostd::bail!(
+            "malformed placeholder address data-ref=\"{address}\" (expected 0A1B2C3D/opaque:N)"
+        );
     };
     if !inline {
         gostd::bail!("a placeholder (data-ref=\"{address}\") requires a paragraph");
@@ -828,7 +1040,10 @@ pub(crate) fn placeholder(n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev
         // kind is the placeholder's (footnote, endnote).
         kind = note;
     }
-    let mut e = empty_ev("opaque", vec![valued("data-ref", address), valued("data-kind", kind)]);
+    let mut e = empty_ev(
+        "opaque",
+        vec![valued("data-ref", address), valued("data-kind", kind)],
+    );
     e.ref_ = para.to_ascii_uppercase() + opaque;
     e.content = n.text_content();
     if tag == "img" || tag == "image" {
@@ -934,7 +1149,10 @@ mod tests {
     #[test]
     fn opaque_refs() {
         assert_eq!(opaque_ref("opaque:1"), Some(("", "opaque:1")));
-        assert_eq!(opaque_ref("0a1b2c3d~12/opaque:123456789"), Some(("0a1b2c3d~12/", "opaque:123456789")));
+        assert_eq!(
+            opaque_ref("0a1b2c3d~12/opaque:123456789"),
+            Some(("0a1b2c3d~12/", "opaque:123456789"))
+        );
         for bad in [
             "",
             "/opaque:1",
@@ -960,8 +1178,16 @@ mod tests {
 
     #[test]
     fn serialized_events() {
-        let evs = [open_ev("a", vec![valued("href", "\"&"), bare("x")]), text_ev("<\"é"), empty_ev("br", Vec::new()), close_ev("a")];
-        assert_eq!(serialize(&evs), "<a href=\"&quot;&amp;\" x>&lt;\"é<br/></a>");
+        let evs = [
+            open_ev("a", vec![valued("href", "\"&"), bare("x")]),
+            text_ev("<\"é"),
+            empty_ev("br", Vec::new()),
+            close_ev("a"),
+        ];
+        assert_eq!(
+            serialize(&evs),
+            "<a href=\"&quot;&amp;\" x>&lt;\"é<br/></a>"
+        );
         assert!(!blank(&evs) && blank(&[text_ev(" \n")]) && blank(&[]));
     }
 
@@ -979,9 +1205,18 @@ mod tests {
         let got: Vec<String> = items
             .iter()
             .filter(|it| it.atom.kind == AtomKind::AtomOpaque)
-            .map(|it| format!("{}={}", it.atom.atom_object.as_ref().map_or("", |o| &o.ref_), it.atom.text))
+            .map(|it| {
+                format!(
+                    "{}={}",
+                    it.atom.atom_object.as_ref().map_or("", |o| &o.ref_),
+                    it.atom.text
+                )
+            })
             .collect();
-        assert_eq!(got, ["0000000A/opaque:1=", "0000000A/opaque:2=res", "opaque:3="]);
+        assert_eq!(
+            got,
+            ["0000000A/opaque:1=", "0000000A/opaque:2=res", "opaque:3="]
+        );
         for bad in [
             r#"<p><opaque data-kind="drawing"></opaque></p>"#,
             r#"<p><opaque data-ref="0000000A/opaque:0"></opaque></p>"#,

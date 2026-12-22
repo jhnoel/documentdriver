@@ -32,11 +32,17 @@ use ooxml_tree::Node;
 /// children of its shape tree with a p:ph, except the date, footer,
 /// slide number and header placeholders (dt, ftr, sldNum, hdr).
 pub fn new_slide_placeholders(layout: impl Into<Option<Node>>) -> Vec<Node> {
-    let Some(tr) = path(layout, PML, &["cSld", "spTree"]) else { return Vec::new() };
+    let Some(tr) = path(layout, PML, &["cSld", "spTree"]) else {
+        return Vec::new();
+    };
     let gets = |sp: Node| {
         is(sp, PML, "sp")
-            && path(sp, PML, &["nvSpPr", "nvPr", "ph"])
-                .is_some_and(|ph| !matches!(ph.attr("type").as_deref(), Some("dt" | "ftr" | "sldNum" | "hdr")))
+            && path(sp, PML, &["nvSpPr", "nvPr", "ph"]).is_some_and(|ph| {
+                !matches!(
+                    ph.attr("type").as_deref(),
+                    Some("dt" | "ftr" | "sldNum" | "hdr")
+                )
+            })
     };
     tr.elements_seq().filter(|&sp| gets(sp)).collect()
 }
@@ -53,6 +59,11 @@ pub fn placeholder_has_text(t: &str) -> bool {
 /// presentation (sldMasterIdLst, sldMasterId) or the layouts of a master
 /// (sldLayoutIdLst, sldLayoutId). An entry without one is skipped.
 pub fn list_rids(root: impl Into<Option<Node>>, list: &str, item: &str) -> Vec<String> {
-    let Some(lst) = child(root, PML, list) else { return Vec::new() };
-    lst.elements_seq().filter(|&e| is(e, PML, item)).filter_map(|e| attr_ns(e, REL, "id")).collect()
+    let Some(lst) = child(root, PML, list) else {
+        return Vec::new();
+    };
+    lst.elements_seq()
+        .filter(|&e| is(e, PML, item))
+        .filter_map(|e| attr_ns(e, REL, "id"))
+        .collect()
 }

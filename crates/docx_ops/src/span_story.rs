@@ -55,7 +55,10 @@ impl Env {
     /// textParagraph resolves a paragraph address for a text or bookmark
     /// operation: a body paragraph, or a paragraph of any other story
     /// (storyParagraph with anyStory).
-    pub(crate) fn text_paragraph(&self, at: &ParagraphAddress) -> std::result::Result<(String, Node, String), gostd::Error> {
+    pub(crate) fn text_paragraph(
+        &self,
+        at: &ParagraphAddress,
+    ) -> std::result::Result<(String, Node, String), gostd::Error> {
         self.story_paragraph(at, ANY_STORY, "")
     }
 
@@ -67,7 +70,12 @@ impl Env {
     /// inserted into a header has one). A paragraph of a story outside
     /// allow is refused with operation_failed naming the story and op; an
     /// address found nowhere keeps the body lookup's not_found.
-    pub(crate) fn story_paragraph(&self, at: &ParagraphAddress, allow: Stories, op: &str) -> std::result::Result<(String, Node, String), gostd::Error> {
+    pub(crate) fn story_paragraph(
+        &self,
+        at: &ParagraphAddress,
+        allow: Stories,
+        op: &str,
+    ) -> std::result::Result<(String, Node, String), gostd::Error> {
         let document = self.work().document_part();
         let err = match self.paragraph(at) {
             Ok((p, id)) => return Ok((document.to_string(), p, id)),
@@ -107,7 +115,9 @@ impl Env {
                 if found.is_some() {
                     return false;
                 }
-                if docx_model::is_w(n, "p") && docx_model::attr(n, "paraId").is_some_and(|v| strings::to_upper(&v) == base) {
+                if docx_model::is_w(n, "p")
+                    && docx_model::attr(n, "paraId").is_some_and(|v| strings::to_upper(&v) == base)
+                {
                     seen += 1;
                     if seen == nth {
                         found = Some(n);
@@ -121,7 +131,14 @@ impl Env {
             if let Some((kind, label)) = story_of(found)
                 && allow.0 & kind.0 == 0
             {
-                return Err(reject("operation_failed", "at", format!("paragraph {want} is in {label}; {op} takes paragraphs of the body{}", story_list(allow))));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "paragraph {want} is in {label}; {op} takes paragraphs of the body{}",
+                        story_list(allow)
+                    ),
+                ));
             }
             hidden_paragraph(found, &want)?;
             return Ok((name, found, want));

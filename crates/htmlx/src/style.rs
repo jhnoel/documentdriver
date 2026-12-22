@@ -36,5 +36,7 @@ pub fn style_decls(css: &str) -> Result<Vec<StyleDecl>> {
         }
         m.insert(name, value.to_string());
     }
-    Ok(m.into_iter().map(|(name, value)| StyleDecl { name, value }).collect())
+    Ok(m.into_iter()
+        .map(|(name, value)| StyleDecl { name, value })
+        .collect())
 }

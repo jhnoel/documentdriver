@@ -8,18 +8,28 @@ pub const MAX_GRID_COLUMNS: i64 = 63;
 
 /// PlaceParagraph builds paragraph para in container before at (at the
 /// end when at is nil).
-pub type PlaceParagraph<'a> = dyn FnMut(&ooxml_edit::Handle, Node, Option<Node>, &Para) -> std::result::Result<(), gostd::Error> + 'a;
+pub type PlaceParagraph<'a> = dyn FnMut(&ooxml_edit::Handle, Node, Option<Node>, &Para) -> std::result::Result<(), gostd::Error>
+    + 'a;
 
 /// PlaceTable builds t in container before at (at the end when at is nil)
 /// and returns it; para builds each cell paragraph. A cell with no content,
 /// or ending in a table, ends with an empty paragraph, as Word requires.
-pub fn place_table(h: &ooxml_edit::Handle, container: Node, at: impl Into<Option<Node>>, t: &Table, para: &mut PlaceParagraph) -> std::result::Result<Node, gostd::Error> {
+pub fn place_table(
+    h: &ooxml_edit::Handle,
+    container: Node,
+    at: impl Into<Option<Node>>,
+    t: &Table,
+    para: &mut PlaceParagraph,
+) -> std::result::Result<Node, gostd::Error> {
     let (grid, cols) = layout(t)?;
     // The skeleton is parsed whole, as NewTable's is: rows and cells
     // stand in a table's content model, which is not tabulated for
     // placement one at a time.
     let mut b = String::from("<w:tbl><w:tblPr/><w:tblGrid>");
-    let col = format!(r#"<w:gridCol w:w="{}"/>"#, docx_model::new_twips(container, DEFAULT_COLUMN_WIDTH));
+    let col = format!(
+        r#"<w:gridCol w:w="{}"/>"#,
+        docx_model::new_twips(container, DEFAULT_COLUMN_WIDTH)
+    );
     b += &col.repeat(cols as usize);
     b += "</w:tblGrid>";
     for (row, slots) in t.rows.iter().zip(&grid) {
@@ -28,14 +38,20 @@ pub fn place_table(h: &ooxml_edit::Handle, container: Node, at: impl Into<Option
             b += "<w:trPr/>";
         }
         for Slot { cell: c, .. } in slots {
-            b += if c.colspan > 1 || c.rowspan > 1 || !c.css.is_empty() { "<w:tc><w:tcPr/></w:tc>" } else { "<w:tc/>" };
+            b += if c.colspan > 1 || c.rowspan > 1 || !c.css.is_empty() {
+                "<w:tc><w:tcPr/></w:tc>"
+            } else {
+                "<w:tc/>"
+            };
         }
         b += "</w:tr>";
     }
     b += "</w:tbl>";
     let tbl = parse_one(h, container, &b)?;
     h.place_at(container, tbl, at)?;
-    let tbl_pr = tbl.first_element().ok_or_else(|| gostd::errors::new("build: a new table has no properties"))?;
+    let tbl_pr = tbl
+        .first_element()
+        .ok_or_else(|| gostd::errors::new("build: a new table has no properties"))?;
     table_css(h, tbl_pr, Scope::Table, &t.css)?;
     default_width(h, tbl_pr)?;
     let trs = tbl.elements().into_iter().filter(|tr| tr.local() == "tr");
@@ -84,15 +100,25 @@ pub(crate) fn layout(t: &Table) -> std::result::Result<(Vec<Vec<Slot<'_>>>, i64)
             }
             let end = col.saturating_add(c.colspan.max(0) as usize);
             if end > MAX_GRID_COLUMNS as usize {
-                return Err(content_err(format!("table row {} is wider than {MAX_GRID_COLUMNS} grid columns", ri + 1)));
+                return Err(content_err(format!(
+                    "table row {} is wider than {MAX_GRID_COLUMNS} grid columns",
+                    ri + 1
+                )));
             }
-            let covered = taken[ri..].iter_mut().zip(&mut grid[ri..]).take(c.rowspan.max(0) as usize);
+            let covered = taken[ri..]
+                .iter_mut()
+                .zip(&mut grid[ri..])
+                .take(c.rowspan.max(0) as usize);
             for (k, (taken, slots)) in covered.enumerate() {
                 if taken.len() < end {
                     taken.resize(end, false);
                 }
                 taken[col..end].fill(true);
-                slots.push(Slot { col: col as i64, cell: c, cont: k > 0 });
+                slots.push(Slot {
+                    col: col as i64,
+                    cell: c,
+                    cont: k > 0,
+                });
             }
             col = end;
             cols = cols.max(end as i64);
@@ -103,7 +129,11 @@ pub(crate) fn layout(t: &Table) -> std::result::Result<(Vec<Vec<Slot<'_>>>, i64)
         let mut next = 0;
         for s in row {
             if s.col != next {
-                return Err(content_err(format!("table row {} leaves grid column {} empty before a cell", ri + 1, next + 1)));
+                return Err(content_err(format!(
+                    "table row {} leaves grid column {} empty before a cell",
+                    ri + 1,
+                    next + 1
+                )));
             }
             next = s.col + s.cell.colspan;
         }
@@ -118,7 +148,12 @@ pub(crate) fn sort_slots(row: &mut [Slot]) {
 }
 
 /// fillCell gives tc, a cell of the skeleton, its properties and content.
-pub(crate) fn fill_cell(h: &ooxml_edit::Handle, tc: Node, s: &Slot, para: &mut PlaceParagraph) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn fill_cell(
+    h: &ooxml_edit::Handle,
+    tc: Node,
+    s: &Slot,
+    para: &mut PlaceParagraph,
+) -> std::result::Result<(), gostd::Error> {
     let c = s.cell;
     if let Some(tc_pr) = tc.first_element() {
         table_css(h, tc_pr, Scope::Cell, &c.css)?;
@@ -144,15 +179,31 @@ pub(crate) fn fill_cell(h: &ooxml_edit::Handle, tc: Node, s: &Slot, para: &mut P
         }
     }
     if ends_in_table {
-        let attrs = docx_html::ParaAttrs { tag: "p".into(), ..Default::default() };
-        return para(h, tc, None, &Para { attrs, atoms: Vec::new() });
+        let attrs = docx_html::ParaAttrs {
+            tag: "p".into(),
+            ..Default::default()
+        };
+        return para(
+            h,
+            tc,
+            None,
+            &Para {
+                attrs,
+                atoms: Vec::new(),
+            },
+        );
     }
     Ok(())
 }
 
 /// rowProperties writes a row's style and, for a row ending short of the
 /// grid, its w:gridAfter into trPr.
-pub(crate) fn row_properties(h: &ooxml_edit::Handle, tr_pr: Node, css: &str, after: i64) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn row_properties(
+    h: &ooxml_edit::Handle,
+    tr_pr: Node,
+    css: &str,
+    after: i64,
+) -> std::result::Result<(), gostd::Error> {
     if after > 0 {
         let e = ensure_row(h, tr_pr, "gridAfter")?;
         h.set_node_attr(e, &wq(e, "val"), &after.to_string())?;
@@ -163,7 +214,10 @@ pub(crate) fn row_properties(h: &ooxml_edit::Handle, tr_pr: Node, css: &str, aft
 /// defaultWidth gives a table with no preferred width written the
 /// automatic one, as table.insert does (NewTable: its zero in the form
 /// of the part's conformance class).
-pub(crate) fn default_width(h: &ooxml_edit::Handle, tbl_pr: Node) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn default_width(
+    h: &ooxml_edit::Handle,
+    tbl_pr: Node,
+) -> std::result::Result<(), gostd::Error> {
     if tbl_pr.elements_seq().any(|c| c.local() == "tblW") {
         return Ok(());
     }
@@ -173,16 +227,27 @@ pub(crate) fn default_width(h: &ooxml_edit::Handle, tbl_pr: Node) -> std::result
 }
 
 /// setVal ensures bag's child w:local and sets its w:val.
-pub(crate) fn set_val(h: &ooxml_edit::Handle, bag: Node, local: &str, v: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn set_val(
+    h: &ooxml_edit::Handle,
+    bag: Node,
+    local: &str,
+    v: &str,
+) -> std::result::Result<(), gostd::Error> {
     let e = h.ensure_in(bag, &w(local.to_string()))?;
     h.set_node_attr(e, &wq(e, "val"), v)
 }
 
 /// parseOne parses frag as one detached element for placement under at.
-pub(crate) fn parse_one(h: &ooxml_edit::Handle, at: Node, frag: &str) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn parse_one(
+    h: &ooxml_edit::Handle,
+    at: Node,
+    frag: &str,
+) -> std::result::Result<Node, gostd::Error> {
     match h.workspace().parse(at, frag.as_bytes(), ns_w())?[..] {
         [n] => Ok(n),
-        _ => Err(gostd::errors::new("build: a fragment did not parse as one element")),
+        _ => Err(gostd::errors::new(
+            "build: a fragment did not parse as one element",
+        )),
     }
 }
 
@@ -192,26 +257,55 @@ mod tests {
 
     /// A table of rows of cells given as (colspan, rowspan).
     fn table(rows: &[&[(i64, i64)]]) -> Table {
-        let cell = |&(colspan, rowspan): &(i64, i64)| BuildCell { colspan, rowspan, ..Default::default() };
-        let row = |cells: &&[(i64, i64)]| Row { cells: cells.iter().map(cell).collect(), ..Default::default() };
-        Table { rows: rows.iter().map(row).collect(), ..Default::default() }
+        let cell = |&(colspan, rowspan): &(i64, i64)| BuildCell {
+            colspan,
+            rowspan,
+            ..Default::default()
+        };
+        let row = |cells: &&[(i64, i64)]| Row {
+            cells: cells.iter().map(cell).collect(),
+            ..Default::default()
+        };
+        Table {
+            rows: rows.iter().map(row).collect(),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn spans_cover_the_rows_below() {
         let t = table(&[&[(2, 1), (1, 2)], &[(1, 1), (1, 9)], &[(1, 1)]]);
         let (grid, cols) = layout(&t).unwrap();
-        let got: Vec<Vec<(i64, bool)>> = grid.iter().map(|r| r.iter().map(|s| (s.col, s.cont)).collect()).collect();
+        let got: Vec<Vec<(i64, bool)>> = grid
+            .iter()
+            .map(|r| r.iter().map(|s| (s.col, s.cont)).collect())
+            .collect();
         assert_eq!(cols, 3);
-        assert_eq!(got, [vec![(0, false), (2, false)], vec![(0, false), (1, false), (2, true)], vec![(0, false), (1, true)]]);
-        assert_eq!(grid.iter().map(|r| row_end(r)).collect::<Vec<_>>(), [3, 3, 2]);
+        assert_eq!(
+            got,
+            [
+                vec![(0, false), (2, false)],
+                vec![(0, false), (1, false), (2, true)],
+                vec![(0, false), (1, true)]
+            ]
+        );
+        assert_eq!(
+            grid.iter().map(|r| row_end(r)).collect::<Vec<_>>(),
+            [3, 3, 2]
+        );
     }
 
     #[test]
     fn grids_word_cannot_hold() {
         let err = |rows: &[&[(i64, i64)]]| layout(&table(rows)).err().unwrap().to_string();
-        assert_eq!(err(&[&[(64, 1)]]), "table row 1 is wider than 63 grid columns");
-        assert_eq!(err(&[&[(1, 1), (1, 2)], &[]]), "table row 2 leaves grid column 1 empty before a cell");
+        assert_eq!(
+            err(&[&[(64, 1)]]),
+            "table row 1 is wider than 63 grid columns"
+        );
+        assert_eq!(
+            err(&[&[(1, 1), (1, 2)], &[]]),
+            "table row 2 leaves grid column 1 empty before a cell"
+        );
         assert!(layout(&table(&[&[(63, 1)]])).is_ok());
     }
 }

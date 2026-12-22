@@ -3,7 +3,9 @@ use crate::unicode::{self, utf8};
 
 /// `bytes.Index`, in time linear in `s`.
 pub fn index(s: &[u8], sub: &[u8]) -> Option<usize> {
-    let Some((&first, tail)) = sub.split_first() else { return Some(0) };
+    let Some((&first, tail)) = sub.split_first() else {
+        return Some(0);
+    };
     if sub.len() > 32 {
         return index_kmp(s, sub);
     }
@@ -57,7 +59,11 @@ pub fn index_byte(s: &[u8], c: u8) -> Option<usize> {
     // Whole blocks first, without leaving one early, so that the compiler
     // can compare a block at once.
     let (blocks, _) = s.as_chunks::<16>();
-    let i = 16 * blocks.iter().take_while(|k| !k.iter().fold(false, |a, &b| a | (b == c))).count();
+    let i = 16
+        * blocks
+            .iter()
+            .take_while(|k| !k.iter().fold(false, |a, &b| a | (b == c)))
+            .count();
     s[i..].iter().position(|&b| b == c).map(|j| i + j)
 }
 /// `bytes.LastIndexByte`.
@@ -70,7 +76,9 @@ pub fn index_any(s: &[u8], chars: &str) -> Option<usize> {
     if chars.is_ascii() {
         return s.iter().position(|b| chars.as_bytes().contains(b));
     }
-    utf8::runes(s).find(|&(_, r, _)| chars.contains(r)).map(|(i, ..)| i)
+    utf8::runes(s)
+        .find(|&(_, r, _)| chars.contains(r))
+        .map(|(i, ..)| i)
 }
 /// `bytes.LastIndexAny`.
 pub fn last_index_any(s: &[u8], chars: &str) -> Option<usize> {
@@ -174,12 +182,24 @@ mod tests {
     #[test]
     fn searching() {
         let long = [b"ab".repeat(40), b"aab".to_vec()].concat();
-        assert_eq!(index(&long, &[b"ab".repeat(20), b"aa".to_vec()].concat()), Some(40));
+        assert_eq!(
+            index(&long, &[b"ab".repeat(20), b"aa".to_vec()].concat()),
+            Some(40)
+        );
         assert_eq!(index(&long, &b"ba".repeat(41)), None);
-        assert_eq!((index(b"aab", b"ab"), index(b"ab", b"abc"), index(b"", b"")), (Some(1), None, Some(0)));
-        assert_eq!((last_index(b"abab", b"ab"), last_index_any(b"a,b;", ",;")), (Some(2), Some(3)));
+        assert_eq!(
+            (index(b"aab", b"ab"), index(b"ab", b"abc"), index(b"", b"")),
+            (Some(1), None, Some(0))
+        );
+        assert_eq!(
+            (last_index(b"abab", b"ab"), last_index_any(b"a,b;", ",;")),
+            (Some(2), Some(3))
+        );
         assert_eq!(replace_all(b"a\r\nb\r\n", b"\r\n", b"\n"), b"a\nb\n");
-        assert_eq!((trim_space(b"\xc2\x85a\xa0 "), trim_right(b"a\n\n", "\n")), (&b"a\xa0"[..], &b"a"[..]));
+        assert_eq!(
+            (trim_space(b"\xc2\x85a\xa0 "), trim_right(b"a\n\n", "\n")),
+            (&b"a\xa0"[..], &b"a"[..])
+        );
         assert_eq!((count(b"aaa", b"aa"), count(b"a\xff", b"")), (1, 3));
     }
 }

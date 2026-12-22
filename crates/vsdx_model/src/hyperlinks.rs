@@ -17,7 +17,11 @@ pub(crate) fn hyperlinks_of(o: &Object, r: &Resolver, s: &Shape) {
             origin = vsdx_inherit::LOCAL;
         }
         for cell in &link.bad {
-            omit(o, format!("hyperlinks[{i}].{cell}"), format!("Hyperlink.{}.{cell} is not a boolean", link.name));
+            omit(
+                o,
+                format!("hyperlinks[{i}].{cell}"),
+                format!("Hyperlink.{}.{cell} is not a boolean", link.name),
+            );
         }
     }
     o.hyperlinks.replace(Some(links));

@@ -80,35 +80,53 @@ pub(crate) const ANCHOR_IN_BACK: i64 = 5;
 /// InFront is the front of group g's children: painted last within the
 /// group. It places a new object inside a group.
 pub fn in_front(g: &Ref) -> Anchor {
-    Anchor { kind: ANCHOR_IN_FRONT, ref_: g.clone() }
+    Anchor {
+        kind: ANCHOR_IN_FRONT,
+        ref_: g.clone(),
+    }
 }
 
 /// InBack is the back of group g's children: painted first within the
 /// group.
 pub fn in_back(g: &Ref) -> Anchor {
-    Anchor { kind: ANCHOR_IN_BACK, ref_: g.clone() }
+    Anchor {
+        kind: ANCHOR_IN_BACK,
+        ref_: g.clone(),
+    }
 }
 
 /// Front is the end of the container's objects: painted last, on top. For
 /// a new object, the container is the slide's shape tree.
 pub fn front() -> Anchor {
-    Anchor { kind: ANCHOR_FRONT, ref_: Ref::default() }
+    Anchor {
+        kind: ANCHOR_FRONT,
+        ref_: Ref::default(),
+    }
 }
 
 /// Back is the start of the container's objects: painted first.
 pub fn back() -> Anchor {
-    Anchor { kind: ANCHOR_BACK, ref_: Ref::default() }
+    Anchor {
+        kind: ANCHOR_BACK,
+        ref_: Ref::default(),
+    }
 }
 
 /// Before is immediately before (behind) the object r, in r's container.
 pub fn before(r: &Ref) -> Anchor {
-    Anchor { kind: ANCHOR_BEFORE, ref_: r.clone() }
+    Anchor {
+        kind: ANCHOR_BEFORE,
+        ref_: r.clone(),
+    }
 }
 
 /// After is immediately after (in front of) the object r, in r's
 /// container.
 pub fn after(r: &Ref) -> Anchor {
-    Anchor { kind: ANCHOR_AFTER, ref_: r.clone() }
+    Anchor {
+        kind: ANCHOR_AFTER,
+        ref_: r.clone(),
+    }
 }
 
 /// unitOf returns the element that stands for an object in its container:
@@ -140,7 +158,13 @@ pub(crate) fn unit_of(e: Node) -> std::result::Result<Node, gostd::Error> {
 impl Workspace {
     /// place returns where an anchor puts a unit. def is the container for
     /// Front and Back; except is a unit being moved, skipped as a neighbour.
-    pub(crate) fn place(&self, part: &str, def: Node, at: &Anchor, except: Option<Node>) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
+    pub(crate) fn place(
+        &self,
+        part: &str,
+        def: Node,
+        at: &Anchor,
+        except: Option<Node>,
+    ) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
         if at.kind == ANCHOR_FRONT || at.kind == ANCHOR_BACK {
             return self.container_end(def, at.kind == ANCHOR_FRONT, except);
         }
@@ -168,8 +192,20 @@ impl Workspace {
     /// object, before p:extLst) or the back (after p:grpSpPr, before the first
     /// object) of a shape tree or group, by the schema table of
     /// CT_GroupShape. Object-level mc:AlternateContent counts as an object.
-    pub(crate) fn container_end(&self, c: Node, front: bool, except: Option<Node>) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
-        self.core.slot_end(c, GROUP_TYPE, &p("sp"), front, except, Some(&mut |e| is_ac(e)))
+    pub(crate) fn container_end(
+        &self,
+        c: Node,
+        front: bool,
+        except: Option<Node>,
+    ) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
+        self.core.slot_end(
+            c,
+            GROUP_TYPE,
+            &p("sp"),
+            front,
+            except,
+            Some(&mut |e| is_ac(e)),
+        )
     }
 }
 
@@ -178,7 +214,10 @@ impl Workspace {
 /// change would be needed in every branch.
 pub(crate) fn check_container(c: Node) -> std::result::Result<(), gostd::Error> {
     if !pptx_derive::is(c, pptx_derive::PML, "spTree") && !is_group(c) {
-        gostd::bail!("objects can be placed only in a shape tree or group, not in {}", c.name());
+        gostd::bail!(
+            "objects can be placed only in a shape tree or group, not in {}",
+            c.name()
+        );
     }
     if enclosing_branch(c).is_some() {
         gostd::bail!(wrap err_branch(); "{}: placing objects in a group inside mc:AlternateContent", err_branch());
@@ -193,7 +232,13 @@ impl Workspace {
     /// the slide's shape tree). Namespace URIs in ns from a transitional or
     /// strict family take the family member in scope. It declares the
     /// container and returns the new object's address.
-    pub fn insert_object(&self, part: &str, frag: &[u8], ns: &BTreeMap<String, String>, at: &Anchor) -> std::result::Result<Ref, gostd::Error> {
+    pub fn insert_object(
+        &self,
+        part: &str,
+        frag: &[u8],
+        ns: &BTreeMap<String, String>,
+        at: &Anchor,
+    ) -> std::result::Result<Ref, gostd::Error> {
         let (_, st) = self.sp_tree(part)?;
         let pos = self.place(part, st, at, None)?;
         let container = container_of(pos)?;
@@ -201,7 +246,13 @@ impl Workspace {
         // A detached fragment resolves its prefixes only once inserted; check
         // the name through the namespace map it was parsed with.
         let u = match nodes[..] {
-            [u] if u.kind() == Kind::ElementNode && is_object_kind(u.local()) && u.local() != "contentPart" && in_pml(u, ns) => u,
+            [u] if u.kind() == Kind::ElementNode
+                && is_object_kind(u.local())
+                && u.local() != "contentPart"
+                && in_pml(u, ns) =>
+            {
+                u
+            }
             _ => gostd::bail!("fragment is not a single p:sp, p:cxnSp, p:pic or p:grpSp element"),
         };
         let Some(cnv) = c_nv_pr(u) else {
@@ -213,31 +264,42 @@ impl Workspace {
         if !is_object(u) {
             gostd::bail!("inserted fragment is not a PresentationML object");
         }
-        Ok(Ref { part: part.to_string(), id, ord: 1 })
+        Ok(Ref {
+            part: part.to_string(),
+            id,
+            ord: 1,
+        })
     }
 }
 
 /// parent_of returns the element u is in: an object resolved on a slide
 /// has one.
 fn parent_of(u: Node) -> std::result::Result<Node, gostd::Error> {
-    u.parent().ok_or_else(|| gostd::errors::new("the object is in no container"))
+    u.parent()
+        .ok_or_else(|| gostd::errors::new("the object is in no container"))
 }
 
 /// container_of returns the element pos is in, which every position made
 /// from a container has.
 fn container_of(pos: ooxml_edit::Position) -> std::result::Result<Node, gostd::Error> {
-    pos.container().ok_or_else(|| gostd::errors::new("the position is in no container"))
+    pos.container()
+        .ok_or_else(|| gostd::errors::new("the position is in no container"))
 }
 
 /// in_pml reports whether ns binds the prefix of the detached element n to
 /// a PresentationML namespace.
 fn in_pml(n: Node, ns: &BTreeMap<String, String>) -> bool {
-    ns.get(n.prefix()).is_some_and(|uri| pptx_derive::PML.contains(&uri.as_str()))
+    ns.get(n.prefix())
+        .is_some_and(|uri| pptx_derive::PML.contains(&uri.as_str()))
 }
 
 /// id_attr is the id attribute value for element n of a detached unit.
 fn id_attr(n: Node, value: &str) -> ooxml_edit::NodeAttr {
-    ooxml_edit::NodeAttr { node: n, name: "id".into(), value: value.into() }
+    ooxml_edit::NodeAttr {
+        node: n,
+        name: "id".into(),
+        value: value.into(),
+    }
 }
 
 /// cNvPr returns an object element's cNvPr.
@@ -264,7 +326,10 @@ impl Workspace {
         let cur = parent_of(u)?;
         let pos = self.place(&ref_.part, cur, at, Some(u))?;
         if pos.container() != Some(cur) {
-            gostd::bail!("{ref_} and its anchor {} are in different containers; reorder moves only within one (the slide or one group)", at.ref_);
+            gostd::bail!(
+                "{ref_} and its anchor {} are in different containers; reorder moves only within one (the slide or one group)",
+                at.ref_
+            );
         }
         if pos.holds(u) {
             return Ok(());
@@ -292,7 +357,11 @@ impl Workspace {
     /// from newGUID (one per distinct original); every other extension and
     /// relationship id is copied as it is, so pictures share their media. It
     /// returns the copy's address.
-    pub fn duplicate_object(&self, ref_: &Ref, new_guid: &mut dyn FnMut() -> String) -> std::result::Result<Ref, gostd::Error> {
+    pub fn duplicate_object(
+        &self,
+        ref_: &Ref,
+        new_guid: &mut dyn FnMut() -> String,
+    ) -> std::result::Result<Ref, gostd::Error> {
         let e = self.find(&ref_.part, &ref_.id, ref_.ord)?;
         let u = unit_of(e).map_err(|err| gostd::errorf!(wrap err; "{ref_}: {err}"))?;
         let cp = self.core.copy(u)?;
@@ -358,8 +427,13 @@ impl Workspace {
         // it, so that deleting the original leaves the copy exactly where the
         // original was.
         check_container(parent_of(u)?)?;
-        self.core.insert(&ref_.part, ooxml_edit::just_after(u), cp, &set)?;
-        Ok(Ref { part: ref_.part.clone(), id: new_id, ord: 1 })
+        self.core
+            .insert(&ref_.part, ooxml_edit::just_after(u), cp, &set)?;
+        Ok(Ref {
+            part: ref_.part.clone(),
+            id: new_id,
+            ord: 1,
+        })
     }
 }
 
@@ -375,7 +449,12 @@ pub(crate) const NS_A16: &str = "http://schemas.microsoft.com/office/drawing/201
 /// keeping its own.
 pub fn child_order(typ: &str) -> Option<Vec<Vec<String>>> {
     let order = ooxml_schema::child_order(typ)?;
-    Some(order.iter().map(|slot| slot.iter().map(|n| n.to_string()).collect()).collect())
+    Some(
+        order
+            .iter()
+            .map(|slot| slot.iter().map(|n| n.to_string()).collect())
+            .collect(),
+    )
 }
 
 impl Handle {
@@ -400,7 +479,10 @@ impl Handle {
     /// declared, and nothing unless every listed branch can change; each
     /// fragment must parse, with the prefixes in scope there, as one or more
     /// a:p elements (the schema requires at least one).
-    pub fn replace_paragraphs(&self, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error> {
+    pub fn replace_paragraphs(
+        &self,
+        frags: &[Option<Vec<u8>>],
+    ) -> std::result::Result<(), gostd::Error> {
         if frags.len() as i64 != self.branches() {
             gostd::bail!(wrap err_branch(); "{}: {} fragments for {} mc:AlternateContent versions", err_branch(), frags.len(), self.branches());
         }
@@ -433,8 +515,19 @@ impl Workspace {
     /// plan's. It returns the group's address. Objects inside
     /// mc:AlternateContent with other objects, and containers inside
     /// mc:AlternateContent, are refused (ErrBranch).
-    pub fn group_objects(&self, part: &str, refs: &[Ref], frag: &[u8], ns: &BTreeMap<String, String>) -> std::result::Result<Ref, gostd::Error> {
-        let member = |index: usize, err: gostd::Error| Err(gostd::Error::of(MemberError { index: index as i64, err }));
+    pub fn group_objects(
+        &self,
+        part: &str,
+        refs: &[Ref],
+        frag: &[u8],
+        ns: &BTreeMap<String, String>,
+    ) -> std::result::Result<Ref, gostd::Error> {
+        let member = |index: usize, err: gostd::Error| {
+            Err(gostd::Error::of(MemberError {
+                index: index as i64,
+                err,
+            }))
+        };
         let mut units: Vec<Node> = Vec::new();
         let mut container = None;
         let mut seen: HashMap<Node, usize> = HashMap::new();
@@ -451,13 +544,25 @@ impl Workspace {
                 Err(err) => return member(k, gostd::errorf!(wrap err; "{r}: {err}")),
             };
             if let Some(j) = seen.get(&u) {
-                return member(k, gostd::errorf!("{r} is named twice (also as object {} of the list); name each object once", j + 1));
+                return member(
+                    k,
+                    gostd::errorf!(
+                        "{r} is named twice (also as object {} of the list); name each object once",
+                        j + 1
+                    ),
+                );
             }
             seen.insert(u, k);
             if container.is_none() {
                 container = u.parent();
             } else if u.parent() != container {
-                return member(k, gostd::errorf!("{r} is not in the same container as {}; group objects of one container (the slide or one group)", refs[0]));
+                return member(
+                    k,
+                    gostd::errorf!(
+                        "{r} is not in the same container as {}; group objects of one container (the slide or one group)",
+                        refs[0]
+                    ),
+                );
             }
             units.push(u);
         }
@@ -465,7 +570,10 @@ impl Workspace {
             gostd::bail!("no objects to group");
         };
         // Paint order: document order within the container.
-        let units: Vec<Node> = container.elements_seq().filter(|c| seen.contains_key(c)).collect();
+        let units: Vec<Node> = container
+            .elements_seq()
+            .filter(|c| seen.contains_key(c))
+            .collect();
         let nodes = self.core.parse(container, frag, ns)?;
         let g = match nodes[..] {
             [g] if g.kind() == Kind::ElementNode && g.local() == "grpSp" && in_pml(g, ns) => g,
@@ -476,12 +584,21 @@ impl Workspace {
         };
         check_container(container)?;
         let id = self.next_id(part)?;
-        self.core.insert(part, ooxml_edit::just_after(units[units.len() - 1]), g, &[id_attr(cnv, &id)])?;
+        self.core.insert(
+            part,
+            ooxml_edit::just_after(units[units.len() - 1]),
+            g,
+            &[id_attr(cnv, &id)],
+        )?;
         for u in units {
             let at = self.container_end(g, true, None)?;
             self.core.move_(part, u, at)?;
         }
-        Ok(Ref { part: part.to_string(), id, ord: 1 })
+        Ok(Ref {
+            part: part.to_string(),
+            id,
+            ord: 1,
+        })
     }
 
     /// Ungroup moves the children of the group at ref (each object with its
@@ -500,7 +617,10 @@ impl Workspace {
             gostd::bail!(wrap err_branch(); "{}: ungrouping a group inside mc:AlternateContent", err_branch());
         }
         check_container(parent_of(e)?)?;
-        let kids: Vec<Node> = e.elements_seq().filter(|&c| is_object(c) || is_ac(c)).collect();
+        let kids: Vec<Node> = e
+            .elements_seq()
+            .filter(|&c| is_object(c) || is_ac(c))
+            .collect();
         for c in kids {
             self.core.move_(&ref_.part, c, ooxml_edit::before(e))?;
         }

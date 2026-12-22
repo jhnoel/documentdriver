@@ -43,9 +43,15 @@ impl ShapeIDsExhausted {
     pub fn reason(&self) -> String {
         let verb = if self.named { "named" } else { "held" };
         if self.need > 1 && self.highest < u32::MAX {
-            return format!("{} has no {} shape IDs above {} ({verb} by {})", self.page, self.need, self.highest, self.by);
+            return format!(
+                "{} has no {} shape IDs above {} ({verb} by {})",
+                self.page, self.need, self.highest, self.by
+            );
         }
-        format!("{} has no shape ID above {} ({verb} by {})", self.page, self.highest, self.by)
+        format!(
+            "{} has no shape ID above {} ({verb} by {})",
+            self.page, self.highest, self.by
+        )
     }
 }
 
@@ -88,7 +94,11 @@ pub(crate) struct ShapeRef {
 impl Workspace {
     /// pageIDsFor returns the ID record of page part, made on first use.
     pub(crate) fn page_ids_for(&self, part: &str) -> Rc<PageIDs> {
-        self.page_ids.borrow_mut().entry(part.to_string()).or_default().clone()
+        self.page_ids
+            .borrow_mut()
+            .entry(part.to_string())
+            .or_default()
+            .clone()
     }
 }
 
@@ -131,7 +141,11 @@ impl ShapeIndex {
                 vsd::ELEM_CONNECT => {
                     let from = connect_id(n, "FromSheet");
                     let to = connect_id(n, "ToSheet");
-                    let end = |id: Option<u32>| ShapeRef { id: id.unwrap_or(0), dup: 1, ok: id.is_some() };
+                    let end = |id: Option<u32>| ShapeRef {
+                        id: id.unwrap_or(0),
+                        dup: 1,
+                        ok: id.is_some(),
+                    };
                     if let Some(id) = from {
                         ids.name(id, &mut || end(to));
                     }
@@ -165,8 +179,16 @@ impl ShapeIndex {
                 let Some(id) = shape_id(p) else {
                     return ShapeRef::default();
                 };
-                let i = self.by_id.borrow().get(&id).and_then(|same| same.iter().position(|s| *s == p));
-                return ShapeRef { id, dup: i.unwrap_or(0) as i64 + 1, ok: true };
+                let i = self
+                    .by_id
+                    .borrow()
+                    .get(&id)
+                    .and_then(|same| same.iter().position(|s| *s == p));
+                return ShapeRef {
+                    id,
+                    dup: i.unwrap_or(0) as i64 + 1,
+                    ok: true,
+                };
             }
             at = p.parent();
         }
@@ -201,7 +223,13 @@ impl ShapeIndex {
                 true if namer.ok => vsd::shape_id(page, namer.id, namer.dup),
                 true => page.to_string(),
             };
-            Error::of(ShapeIDsExhausted { page: page.to_string(), highest: top, need, by, named })
+            Error::of(ShapeIDsExhausted {
+                page: page.to_string(),
+                highest: top,
+                need,
+                by,
+                named,
+            })
         })
     }
 }

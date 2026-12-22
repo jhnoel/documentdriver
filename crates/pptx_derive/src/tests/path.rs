@@ -12,8 +12,14 @@ fn parse_path_round_trips() {
     for (s, want) in [
         ("M0 0 L10 10 Z", "M 0 0 L 10 10 Z"),
         ("m1,2 l3,4 h5 v-6 z", "M 1 2 L 4 6 L 9 6 L 9 0 Z"),
-        ("M0 0 C1 2 3 4 5 6 Q7 8 9 10 Z M20 20 30 30 40 40", "M 0 0 C 1 2 3 4 5 6 Q 7 8 9 10 Z M 20 20 L 30 30 L 40 40"),
-        ("M1e3 -2.5e-2 l.5.5 H0 V0", "M 1000 -0.025 L 1000.5 0.475 L 0 0.475 L 0 0"),
+        (
+            "M0 0 C1 2 3 4 5 6 Q7 8 9 10 Z M20 20 30 30 40 40",
+            "M 0 0 C 1 2 3 4 5 6 Q 7 8 9 10 Z M 20 20 L 30 30 L 40 40",
+        ),
+        (
+            "M1e3 -2.5e-2 l.5.5 H0 V0",
+            "M 1000 -0.025 L 1000.5 0.475 L 0 0.475 L 0 0",
+        ),
         ("M0 0H0-0", "M 0 0 L 0 0 L 0 0"),
         (
             "M0 0 L1 1 H2 V3 C4 4 5 5 6 6 Q7 7 8 8 Z m1 1 l1 1 h1 v1 c1 1 1 1 1 1 q1 1 1 1 z",
@@ -49,7 +55,10 @@ fn parse_path_refusals() {
         ("1 2", "\"1 2\": a path starts with M"),
         ("L1 2", "\"L1 2\": a path starts with M"),
         ("M0 0 Z 1", "number after Z at 7"),
-        ("M0 0 S1 1 2 2", "smooth curves (S) are not in the subset; give the control points with C or Q"),
+        (
+            "M0 0 S1 1 2 2",
+            "smooth curves (S) are not in the subset; give the control points with C or Q",
+        ),
         ("M0 0 B", "unknown command \"B\""),
         ("M0", "path ends where a number is expected"),
         ("M0 é", "expected a number at 3, found \"Ã\""),
@@ -61,13 +70,22 @@ fn parse_path_refusals() {
         assert!(err.is(&err_path_syntax()), "{s}");
         assert_eq!(err.to_string(), format!("{e}: {want}"), "{s}");
     }
-    assert!(parse_path("M0 0 A1 1 0 0 1 2 2").unwrap_err().to_string().contains("arcs (A)"));
+    assert!(
+        parse_path("M0 0 A1 1 0 0 1 2 2")
+            .unwrap_err()
+            .to_string()
+            .contains("arcs (A)")
+    );
 }
 
 #[test]
 fn custom_path() {
     let ps = |v: &[[&str; 2]]| v.iter().map(|p| p.map(String::from)).collect();
-    let cmd = |op: &str, pts: &[[&str; 2]]| CustomCmd { op: op.into(), pts: ps(pts), ..Default::default() };
+    let cmd = |op: &str, pts: &[[&str; 2]]| CustomCmd {
+        op: op.into(),
+        pts: ps(pts),
+        ..Default::default()
+    };
     let mut c = CustomGeom {
         paths: vec![CustomPath {
             w: "100".into(),
@@ -87,5 +105,9 @@ fn custom_path() {
     assert_eq!(got, "M 0 0 L 200 0 C 200 50 100 100 0 100 Q 0 50 0 0 Z");
     assert!(!c.path_uses_guides());
     c.paths[0].cmds.push(cmd("arcTo", &[]));
-    assert!(custom_path_svg(&c, 200.0, 50.0, 1.0, 1.0, &mut exact).unwrap_err().is(&err_arc()));
+    assert!(
+        custom_path_svg(&c, 200.0, 50.0, 1.0, 1.0, &mut exact)
+            .unwrap_err()
+            .is(&err_arc())
+    );
 }

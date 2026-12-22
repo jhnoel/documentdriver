@@ -8,14 +8,21 @@ use ooxml_schema::enum_;
 
 /// writableTypes are sheet.WritableRuleTypes in snake_case.
 pub(crate) fn writable_types() -> Vec<String> {
-    xlsx_sheet::WRITABLE_RULE_TYPES.iter().map(|t| cli::snake(t)).collect()
+    xlsx_sheet::WRITABLE_RULE_TYPES
+        .iter()
+        .map(|t| cli::snake(t))
+        .collect()
 }
 
 /// cellOperators are the ST_ConditionalFormattingOperator values a
 /// cell_is rule takes (snake_case): all but the text rules' own.
 pub(crate) fn cell_operators() -> Vec<String> {
     let text = text_operators();
-    enum_(xlsx_sheet::CF_OPERATOR_ENUM).iter().filter(|op| !text.contains(op)).map(|op| cli::snake(op)).collect()
+    enum_(xlsx_sheet::CF_OPERATOR_ENUM)
+        .iter()
+        .filter(|op| !text.contains(op))
+        .map(|op| cli::snake(op))
+        .collect()
 }
 
 /// textOperators returns the operators the text rules store
@@ -30,17 +37,25 @@ pub(crate) const MSG_COND_FORMULA_COUNT: &str = "a cell_is rule takes one formul
 
 pub(crate) const MSG_COND_FORMULA: &str = "each formula must be = and a valid formula";
 
-pub(crate) const MSG_COND_PRIORITY: &str = "a priority must be 1 to 2147483647 and given to one rule only";
+pub(crate) const MSG_COND_PRIORITY: &str =
+    "a priority must be 1 to 2147483647 and given to one rule only";
 
 /// maxCondFormulas is the most formula children CT_CfRule holds, from
 /// the generated schema's content model (3).
 pub(crate) fn max_cond_formulas() -> i64 {
     let model = ooxml_schema::content_model("x:CT_CfRule");
-    model.and_then(|m| m.children.iter().find(|c| c.local == "formula")).map_or(0, |c| c.max)
+    model
+        .and_then(|m| m.children.iter().find(|c| c.local == "formula"))
+        .map_or(0, |c| c.max)
 }
 
 /// textTypes are the rule types that take text.
-pub(crate) static TEXT_TYPES: &[&str] = &["contains_text", "not_contains_text", "begins_with", "ends_with"];
+pub(crate) static TEXT_TYPES: &[&str] = &[
+    "contains_text",
+    "not_contains_text",
+    "begins_with",
+    "ends_with",
+];
 
 /// anyRule reports whether bad holds for one of o's rules.
 pub(crate) fn any_rule(o: &RangeSetConditionalFormat, bad: impl Fn(&CondRule) -> bool) -> bool {
@@ -59,7 +74,8 @@ pub(crate) fn formula_count(typ: &str, op: Option<&str>) -> usize {
 
 /// setCondFormatRules are range.set_conditional_format's rules.
 pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
-    let (types, operators, max_formulas) = (writable_types(), cell_operators(), max_cond_formulas());
+    let (types, operators, max_formulas) =
+        (writable_types(), cell_operators(), max_cond_formulas());
     vec![
         rule(
             "at's areas must not overlap",
@@ -83,7 +99,10 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"data_bar"}]}"#,
         ),
         rule(
-            &format!("a cell_is rule takes operator, one of {}; other types take none", operators.join(", ")),
+            &format!(
+                "a cell_is rule takes operator, one of {}; other types take none",
+                operators.join(", ")
+            ),
             "rules",
             move |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| match (&r.operator, r.type_ == "cell_is") {
@@ -104,7 +123,8 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             move |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| {
                     let n = r.formulas.len();
-                    n as i64 > max_formulas || (n > 0 && formula_count(&r.type_, r.operator.as_deref()) == 0)
+                    n as i64 > max_formulas
+                        || (n > 0 && formula_count(&r.type_, r.operator.as_deref()) == 0)
                 })
             },
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"duplicate_values","formulas":["=1"]}]}"#,
@@ -112,7 +132,9 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
         rule(
             MSG_COND_FORMULA,
             "rules",
-            |o: &RangeSetConditionalFormat| any_rule(o, |r| r.formulas.iter().any(|f| !f.starts_with('='))),
+            |o: &RangeSetConditionalFormat| {
+                any_rule(o, |r| r.formulas.iter().any(|f| !f.starts_with('=')))
+            },
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"expression","formulas":["A1>0"]}]}"#,
         ),
         rule(
@@ -126,7 +148,9 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
                     let Some(text) = &r.text else {
                         return true;
                     };
-                    !validation_text(text) || text.chars().count() > 255 || text.contains(['\t', '\n', '\r'])
+                    !validation_text(text)
+                        || text.chars().count() > 255
+                        || text.contains(['\t', '\n', '\r'])
                 })
             },
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"contains_text"}]}"#,
@@ -151,7 +175,9 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| {
                     if r.type_ != "above_average" {
-                        return r.above_average.is_some() || r.equal_average.is_some() || r.std_dev.is_some();
+                        return r.above_average.is_some()
+                            || r.equal_average.is_some()
+                            || r.std_dev.is_some();
                     }
                     r.std_dev.is_some_and(|n| !(1..=3).contains(&n))
                 })
@@ -164,7 +190,12 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
         rule(
             MSG_COND_PRIORITY,
             "rules",
-            |o: &RangeSetConditionalFormat| any_rule(o, |r| r.priority.is_some_and(|p| !(1..=i64::from(i32::MAX)).contains(&p))),
+            |o: &RangeSetConditionalFormat| {
+                any_rule(o, |r| {
+                    r.priority
+                        .is_some_and(|p| !(1..=i64::from(i32::MAX)).contains(&p))
+                })
+            },
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"unique_values","priority":0}]}"#,
         ),
         rule(
@@ -173,7 +204,9 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
                 enum_("x:ST_BorderStyle")[1..].join(", ")
             ),
             "rules",
-            |o: &RangeSetConditionalFormat| any_rule(o, |r| r.dxf.as_ref().is_some_and(|d| !d.valid())),
+            |o: &RangeSetConditionalFormat| {
+                any_rule(o, |r| r.dxf.as_ref().is_some_and(|d| !d.valid()))
+            },
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"duplicate_values","dxf":{"fill":"red"}}]}"#,
         ),
     ]
@@ -185,13 +218,25 @@ impl CondDxf {
     /// none, border_color only with border.
     pub(crate) fn valid(&self) -> bool {
         let flags = [self.bold, self.italic, self.underline];
-        if flags.iter().all(Option::is_none) && self.color.is_none() && self.fill.is_none() && self.border.is_none() {
+        if flags.iter().all(Option::is_none)
+            && self.color.is_none()
+            && self.fill.is_none()
+            && self.border.is_none()
+        {
             return false;
         }
-        if [&self.color, &self.fill, &self.border_color].into_iter().flatten().any(|c| !is_rgb(c)) {
+        if [&self.color, &self.fill, &self.border_color]
+            .into_iter()
+            .flatten()
+            .any(|c| !is_rgb(c))
+        {
             return false;
         }
-        if self.border.as_ref().is_some_and(|b| b == "none" || !one_of(b, enum_("x:ST_BorderStyle"))) {
+        if self
+            .border
+            .as_ref()
+            .is_some_and(|b| b == "none" || !one_of(b, enum_("x:ST_BorderStyle")))
+        {
             return false;
         }
         self.border_color.is_none() || self.border.is_some()
@@ -221,16 +266,33 @@ mod tests {
     #[test]
     fn rules_without_document() {
         for (rules, bad) in [
-            (r#"[{"type":"cell_is","operator":"between","formulas":["=$D$2","=$E$2","=$F$2"]}]"#, false),
-            (r#"[{"type":"cell_is","operator":"less_than","formulas":["=$D$5","=","="]}]"#, false),
-            (r#"[{"type":"expression","priority":6,"formulas":["=1"]},{"type":"expression","priority":6,"formulas":["=2"]}]"#, false),
-            (r#"[{"type":"cell_is","operator":"between","formulas":["=1"]}]"#, false),
-            (r#"[{"type":"cell_is","operator":"between","formulas":["=1","=2","=3","=4"]}]"#, true),
+            (
+                r#"[{"type":"cell_is","operator":"between","formulas":["=$D$2","=$E$2","=$F$2"]}]"#,
+                false,
+            ),
+            (
+                r#"[{"type":"cell_is","operator":"less_than","formulas":["=$D$5","=","="]}]"#,
+                false,
+            ),
+            (
+                r#"[{"type":"expression","priority":6,"formulas":["=1"]},{"type":"expression","priority":6,"formulas":["=2"]}]"#,
+                false,
+            ),
+            (
+                r#"[{"type":"cell_is","operator":"between","formulas":["=1"]}]"#,
+                false,
+            ),
+            (
+                r#"[{"type":"cell_is","operator":"between","formulas":["=1","=2","=3","=4"]}]"#,
+                true,
+            ),
             (r#"[{"type":"expression","formulas":["A1>0"]}]"#, true),
             (r#"[{"type":"duplicate_values","formulas":["=1"]}]"#, true),
             (r#"[{"type":"unique_values","priority":0}]"#, true),
         ] {
-            let plan = format!(r#"{{"ops":[{{"op":"range.set_conditional_format","at":"Budget!A1","rules":{rules}}}]}}"#);
+            let plan = format!(
+                r#"{{"ops":[{{"op":"range.set_conditional_format","at":"Budget!A1","rules":{rules}}}]}}"#
+            );
             let (_, errs) = parse_plan(plan.as_bytes());
             assert_eq!(!errs.0.is_empty(), bad, "{rules}");
         }
@@ -240,9 +302,35 @@ mod tests {
     fn differential_formats() {
         let s = |s: &str| Some(s.to_string());
         assert!(!CondDxf::default().valid());
-        assert!(!CondDxf { border_color: s("FF0000"), ..Default::default() }.valid());
-        assert!(!CondDxf { fill: s("red"), ..Default::default() }.valid());
-        assert!(!CondDxf { bold: Some(true), border_color: s("FF0000"), ..Default::default() }.valid());
-        assert!(CondDxf { bold: Some(false), color: s("ff00Aa"), ..Default::default() }.valid());
+        assert!(
+            !CondDxf {
+                border_color: s("FF0000"),
+                ..Default::default()
+            }
+            .valid()
+        );
+        assert!(
+            !CondDxf {
+                fill: s("red"),
+                ..Default::default()
+            }
+            .valid()
+        );
+        assert!(
+            !CondDxf {
+                bold: Some(true),
+                border_color: s("FF0000"),
+                ..Default::default()
+            }
+            .valid()
+        );
+        assert!(
+            CondDxf {
+                bold: Some(false),
+                color: s("ff00Aa"),
+                ..Default::default()
+            }
+            .valid()
+        );
     }
 }

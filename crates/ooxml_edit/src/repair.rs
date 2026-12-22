@@ -7,7 +7,11 @@ use std::borrow::Cow;
 
 /// MC is the markup-compatibility namespace (ECMA-376 Part 3) of
 /// mc:Ignorable and mc:AlternateContent, shared by every vocabulary.
-pub const MC: NS = NS { uris: &[MC_URI], prefix: "mc", table: "" };
+pub const MC: NS = NS {
+    uris: &[MC_URI],
+    prefix: "mc",
+    table: "",
+};
 
 /// The URI of MC.
 const MC_URI: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
@@ -24,7 +28,13 @@ impl Workspace {
     /// when all are present. It fails, changing nothing, when the root binds
     /// prefix to another namespace. What it adds is recorded, and taken back
     /// by DropUnusedRootNamespaces once nothing in the part uses it.
-    pub fn ensure_root_namespace(&self, part: &str, prefix: &str, uri: &str, ignorable: bool) -> Result<()> {
+    pub fn ensure_root_namespace(
+        &self,
+        part: &str,
+        prefix: &str,
+        uri: &str,
+        ignorable: bool,
+    ) -> Result<()> {
         let Some(root) = self.tree(part)?.root() else {
             return Err(errorf!("edit: {part} has no root element"));
         };
@@ -32,7 +42,11 @@ impl Workspace {
         if let Some(got) = root.attr(&decl)
             && got != uri
         {
-            return Err(errorf!("edit: {part}: the root binds {prefix} to {}, not {}", quote(&got), quote(uri)));
+            return Err(errorf!(
+                "edit: {part}: the root binds {prefix} to {}, not {}",
+                quote(&got),
+                quote(uri)
+            ));
         }
         let ignorable = ignorable && root.space() != uri;
         // The prefix a new mc:Ignorable list takes, the list's qualified
@@ -41,17 +55,24 @@ impl Workspace {
         let mut list_name = Cow::Borrowed("");
         let mut list = Cow::Borrowed("");
         if ignorable {
-            let have = root.attrs_seq().find(|(name, _)| match name.split_once(':') {
-                Some((p, "Ignorable")) if p != "xmlns" => root.lookup_prefix(p) == Some(MC_URI),
-                _ => false,
-            });
+            let have = root
+                .attrs_seq()
+                .find(|(name, _)| match name.split_once(':') {
+                    Some((p, "Ignorable")) if p != "xmlns" => root.lookup_prefix(p) == Some(MC_URI),
+                    _ => false,
+                });
             if let Some((name, value)) = have {
                 (list_name, list) = (name.into(), value);
             } else {
                 let p = match root.lookup_namespace(MC_URI) {
                     Some(p) if !p.is_empty() => p,
                     _ => match root.lookup_prefix(MC.prefix) {
-                        Some(got) if got != MC_URI => return Err(errorf!("edit: {part}: the root binds mc to {}", quote(got))),
+                        Some(got) if got != MC_URI => {
+                            return Err(errorf!(
+                                "edit: {part}: the root binds mc to {}",
+                                quote(got)
+                            ));
+                        }
                         _ => MC.prefix,
                     },
                 };
@@ -79,7 +100,8 @@ impl Workspace {
         }
         toks.push(prefix);
         root.set_attr(&list_name, &toks.join(" "))?;
-        self.root_record_for(part, root).note_token(&list_name, prefix);
+        self.root_record_for(part, root)
+            .note_token(&list_name, prefix);
         Ok(())
     }
 
@@ -89,7 +111,13 @@ impl Workspace {
     /// every save (a missing, malformed or duplicate w14:paraId); the prefix
     /// of qname must be in scope at n (declare it on the root first with
     /// EnsureRootNamespace).
-    pub fn repair(&self, part: &str, n: impl Into<Option<Node>>, qname: &str, value: &str) -> Result<()> {
+    pub fn repair(
+        &self,
+        part: &str,
+        n: impl Into<Option<Node>>,
+        qname: &str,
+        value: &str,
+    ) -> Result<()> {
         let Some(n) = n.into().filter(|n| n.kind() == Kind::ElementNode) else {
             return Err(errorf!("edit: repair of {qname}: not an element"));
         };
@@ -110,7 +138,12 @@ impl Workspace {
     /// revision, a w14:paraId on a copied paragraph). n must be one this
     /// workspace created (Created), which places it inside a declared target
     /// or container; it fails with ErrNotCreated otherwise.
-    pub fn set_created_attr(&self, n: impl Into<Option<Node>>, qname: &str, value: &str) -> Result<()> {
+    pub fn set_created_attr(
+        &self,
+        n: impl Into<Option<Node>>,
+        qname: &str,
+        value: &str,
+    ) -> Result<()> {
         match n.into() {
             Some(n) if self.created(n) => n.set_attr(qname, value),
             _ => Err(err_not_created()),

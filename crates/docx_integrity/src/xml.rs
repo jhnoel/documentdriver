@@ -179,7 +179,10 @@ impl Element {
 
     /// attr returns e's attribute ns:local and whether it exists.
     pub(crate) fn attr(&self, ns: &str, local: &str) -> Option<&str> {
-        self.attributes.iter().find(|a| a.local == local && a.ns == ns).map(|a| &*a.value)
+        self.attributes
+            .iter()
+            .find(|a| a.local == local && a.ns == ns)
+            .map(|a| &*a.value)
     }
 
     /// attrOr returns the attribute's value, or "" when it is absent.
@@ -208,25 +211,42 @@ impl Element {
     /// text returns the concatenated character data of e's subtree.
     pub(crate) fn text(&self) -> String {
         let texts = self.doc.texts.borrow();
-        texts.get(self.t0 as usize..self.t1.get() as usize).unwrap_or(&[]).iter().map(|t| &*t.s).collect()
+        texts
+            .get(self.t0 as usize..self.t1.get() as usize)
+            .unwrap_or(&[])
+            .iter()
+            .map(|t| &*t.s)
+            .collect()
     }
 
     /// hasText reports whether e has character data that is not all white
     /// space directly in it.
     pub(crate) fn has_text(&self) -> bool {
         let texts = self.doc.texts.borrow();
-        let own = texts.get(self.t0 as usize..self.t1.get() as usize).unwrap_or(&[]);
-        own.iter().any(|t| t.owner == self.index && !t.s.trim().is_empty())
+        let own = texts
+            .get(self.t0 as usize..self.t1.get() as usize)
+            .unwrap_or(&[]);
+        own.iter()
+            .any(|t| t.owner == self.index && !t.s.trim().is_empty())
     }
 }
 
 /// resolve_prefix resolves prefix on an element with declarations decls and
 /// the parent up returns.
-fn resolve_prefix(decls: &[Decl], up: impl FnOnce() -> Option<Rc<Element>>, prefix: &str) -> Option<Rc<str>> {
+fn resolve_prefix(
+    decls: &[Decl],
+    up: impl FnOnce() -> Option<Rc<Element>>,
+    prefix: &str,
+) -> Option<Rc<str>> {
     if prefix == "xml" {
         return Some(Rc::from(ooxml_tree::XML_NAMESPACE));
     }
-    let find = |decls: &[Decl]| decls.iter().find(|d| d.prefix == prefix).map(|d| d.uri.clone());
+    let find = |decls: &[Decl]| {
+        decls
+            .iter()
+            .find(|d| d.prefix == prefix)
+            .map(|d| d.uri.clone())
+    };
     let mut found = find(decls);
     if found.is_none() {
         let mut n = up();
@@ -254,7 +274,11 @@ pub(crate) fn decode_xml(b: &[u8]) -> std::result::Result<Cow<'_, str>, String> 
                 return Err("invalid UTF-16".to_string());
             }
             let units = body.chunks_exact(2).map(|p| {
-                if little { u16::from_le_bytes([p[0], p[1]]) } else { u16::from_be_bytes([p[0], p[1]]) }
+                if little {
+                    u16::from_le_bytes([p[0], p[1]])
+                } else {
+                    u16::from_be_bytes([p[0], p[1]])
+                }
             });
             let Some(s) = decode_utf16(units) else {
                 return Err("invalid UTF-16".to_string());
@@ -280,7 +304,9 @@ pub(crate) fn decode_xml(b: &[u8]) -> std::result::Result<Cow<'_, str>, String> 
 
 /// decodeUTF16 decodes UTF-16 code units, failing on unpaired surrogates.
 pub(crate) fn decode_utf16(units: impl Iterator<Item = u16>) -> Option<String> {
-    char::decode_utf16(units).collect::<std::result::Result<String, _>>().ok()
+    char::decode_utf16(units)
+        .collect::<std::result::Result<String, _>>()
+        .ok()
 }
 
 /// declaredEncoding returns the encoding an XML declaration at the very
@@ -346,7 +372,9 @@ pub(crate) fn part_text(b: &'static [u8]) -> std::result::Result<&'static str, S
     }
     let text = match text {
         Cow::Borrowed(s) => declare_utf8(s.strip_prefix('\u{feff}').unwrap_or(s)),
-        Cow::Owned(s) => Cow::Owned(declare_utf8(s.strip_prefix('\u{feff}').unwrap_or(&s)).into_owned()),
+        Cow::Owned(s) => {
+            Cow::Owned(declare_utf8(s.strip_prefix('\u{feff}').unwrap_or(&s)).into_owned())
+        }
     };
     Ok(leaked(text))
 }
@@ -462,10 +490,9 @@ pub(crate) fn build(d: ooxml_tree::Document) -> std::result::Result<Viewer, Stri
     for c in d.node().children_seq() {
         match c.kind() {
             Kind::DoctypeNode => return Err("contains a DTD".to_string()),
-            Kind::ElementNode
-                if v.build_element(c).is_err() => {
-                    return Err(v.msg);
-                }
+            Kind::ElementNode if v.build_element(c).is_err() => {
+                return Err(v.msg);
+            }
             _ => {}
         }
     }
@@ -500,7 +527,12 @@ fn recent_slot(name: &str, attribute: bool) -> usize {
     let b = name.as_bytes();
     let at = |i: usize| b.get(i).copied().map_or(0, usize::from);
     let n = b.len();
-    let sum = at(n.wrapping_sub(1)) * 31 + at(n / 2) * 17 + at(n.saturating_sub(3)) * 5 + at(2) * 3 + n * 7 + usize::from(attribute);
+    let sum = at(n.wrapping_sub(1)) * 31
+        + at(n / 2) * 17
+        + at(n.saturating_sub(3)) * 5
+        + at(2) * 3
+        + n * 7
+        + usize::from(attribute);
     sum % RECENT
 }
 
@@ -589,9 +621,18 @@ impl Viewer {
         if let Some(q) = self.names.get(ns).and_then(|m| m.get(&(local, prefix))) {
             return q.clone();
         }
-        let q = Rc::new(Qn { id: self.interned, w: ns == W_NS, ns: ns.to_string(), local: local.to_string(), prefix: prefix.to_string() });
+        let q = Rc::new(Qn {
+            id: self.interned,
+            w: ns == W_NS,
+            ns: ns.to_string(),
+            local: local.to_string(),
+            prefix: prefix.to_string(),
+        });
         self.interned += 1;
-        self.names.entry(ns.to_string()).or_default().insert((local, prefix), q.clone());
+        self.names
+            .entry(ns.to_string())
+            .or_default()
+            .insert((local, prefix), q.clone());
         q
     }
 
@@ -599,14 +640,20 @@ impl Viewer {
     /// scope.
     fn recent(&self, name: &str, attribute: bool) -> Option<Rc<Qn>> {
         let r = self.recent[recent_slot(name, attribute)].as_ref()?;
-        let same = r.attribute == attribute && Some(&r.scope) == self.scopes.last() && r.name == name;
+        let same =
+            r.attribute == attribute && Some(&r.scope) == self.scopes.last() && r.name == name;
         same.then(|| r.qn.clone())
     }
 
     /// remember keeps what name resolved to in the innermost scope.
     fn remember(&mut self, name: &'static str, attribute: bool, qn: &Rc<Qn>) {
         if let Some(&scope) = self.scopes.last() {
-            self.recent[recent_slot(name, attribute)] = Some(Recent { name, scope, attribute, qn: qn.clone() });
+            self.recent[recent_slot(name, attribute)] = Some(Recent {
+                name,
+                scope,
+                attribute,
+                qn: qn.clone(),
+            });
         }
     }
 
@@ -631,9 +678,15 @@ impl Viewer {
         let mut named = Vec::new();
         for (name, value) in n.attrs_seq() {
             if name == "xmlns" {
-                decls.push(Decl { prefix: "", uri: Rc::from(&*value) });
+                decls.push(Decl {
+                    prefix: "",
+                    uri: Rc::from(&*value),
+                });
             } else if let Some(prefix) = name.strip_prefix("xmlns:") {
-                decls.push(Decl { prefix, uri: Rc::from(&*value) });
+                decls.push(Decl {
+                    prefix,
+                    uri: Rc::from(&*value),
+                });
             } else {
                 named.push((name, value));
             }
@@ -665,7 +718,11 @@ impl Viewer {
                     } else {
                         match resolve(prefix) {
                             Some(uri) => self.intern(&uri, local, prefix),
-                            None => return Err(self.fail(format!("undeclared namespace prefix {prefix}"))),
+                            None => {
+                                return Err(
+                                    self.fail(format!("undeclared namespace prefix {prefix}"))
+                                );
+                            }
                         }
                     };
                     self.remember(name, true, &qn);
@@ -725,7 +782,10 @@ impl Viewer {
             }
             _ => return Ok(()),
         };
-        self.doc.texts.borrow_mut().push(TextRun { s, owner: e.index });
+        self.doc
+            .texts
+            .borrow_mut()
+            .push(TextRun { s, owner: e.index });
         Ok(())
     }
 }
@@ -771,7 +831,10 @@ pub(crate) fn decode_text(raw: &str) -> Cow<'_, str> {
             rest = tail.strip_prefix('\n').unwrap_or(tail);
             continue;
         }
-        match tail.split_once(';').and_then(|(body, after)| Some((resolve_ref(body)?, after))) {
+        match tail
+            .split_once(';')
+            .and_then(|(body, after)| Some((resolve_ref(body)?, after)))
+        {
             Some((r, after)) => {
                 out.push(r);
                 rest = after;
@@ -810,7 +873,11 @@ pub(crate) fn char_ref(body: &str) -> Option<char> {
         return None;
     }
     let v = parse_rust_uint(digits, base, 0x10FFFF)?;
-    if v == 0 { None } else { char::from_u32(v as u32) }
+    if v == 0 {
+        None
+    } else {
+        char::from_u32(v as u32)
+    }
 }
 
 /// parseRustUint parses digits as Rust's from_str_radix does for an
@@ -846,7 +913,9 @@ pub(crate) fn digit_value(c: u8) -> Option<u64> {
 /// valid names with combining marks and admit some invalid ones.
 pub(crate) fn is_nc_name(s: &str) -> bool {
     let mut chars = s.chars();
-    chars.next().is_some_and(|r| r != ':' && ooxml_xmlscan::is_name_start(r))
+    chars
+        .next()
+        .is_some_and(|r| r != ':' && ooxml_xmlscan::is_name_start(r))
         && chars.all(|r| r != ':' && ooxml_xmlscan::is_name_char(r))
 }
 
@@ -871,14 +940,23 @@ mod tests {
             ("<a>\x01</a>", "U+0001"),
             ("<p:a/>", "undeclared"),
             ("<a b='1' b='2'/>", "not well-formed"),
-            ("<a xmlns:x='u' xmlns:y='u' x:b='1' y:b='2'/>", "not well-formed"),
+            (
+                "<a xmlns:x='u' xmlns:y='u' x:b='1' y:b='2'/>",
+                "not well-formed",
+            ),
             ("<a><b></a>", "not well-formed"),
             ("<a/><b/>", "not well-formed"),
             ("<a>&nbsp;</a>", "not well-formed"),
-            ("<?xml version='1.0' encoding='windows-1252'?><a/>", "windows-1252"),
+            (
+                "<?xml version='1.0' encoding='windows-1252'?><a/>",
+                "windows-1252",
+            ),
         ] {
             let (_, got) = parse_part(input.as_bytes());
-            assert!(got.is_empty() == want.is_empty() && got.contains(want), "{input:?}: {got:?}, want {want:?}");
+            assert!(
+                got.is_empty() == want.is_empty() && got.contains(want),
+                "{input:?}: {got:?}, want {want:?}"
+            );
         }
     }
 
@@ -888,25 +966,43 @@ mod tests {
         for u in "<?xml version='1.0' encoding='UTF-8'?><a/>".encode_utf16() {
             utf16.extend(u.to_le_bytes());
         }
-        assert_eq!(decode_xml(&utf16).unwrap_err(), "declares encoding utf-8 but is utf-16");
+        assert_eq!(
+            decode_xml(&utf16).unwrap_err(),
+            "declares encoding utf-8 but is utf-16"
+        );
         assert_eq!(decode_xml(&[0xFE, 0xFF, 0, b'a']).unwrap(), "a");
-        assert_eq!(decode_xml(&[0xFE, 0xFF, 0xD8, 0]).unwrap_err(), "invalid UTF-16");
+        assert_eq!(
+            decode_xml(&[0xFE, 0xFF, 0xD8, 0]).unwrap_err(),
+            "invalid UTF-16"
+        );
         assert_eq!(decode_xml(&[0xFE, 0xFF, 0]).unwrap_err(), "invalid UTF-16");
-        assert_eq!(decode_xml(b"<\0").unwrap_err(), "UTF-16 without a byte order mark");
-        assert_eq!(decode_xml(b"\xEF\xBB\xBF\xFF").unwrap_err(), "invalid UTF-8");
+        assert_eq!(
+            decode_xml(b"<\0").unwrap_err(),
+            "UTF-16 without a byte order mark"
+        );
+        assert_eq!(
+            decode_xml(b"\xEF\xBB\xBF\xFF").unwrap_err(),
+            "invalid UTF-8"
+        );
         assert_eq!(decode_xml(b"").unwrap(), "");
         assert_eq!(
             declare_utf8("<?xml version='1.0' encoding = 'utf-16le'?><a/>"),
             "<?xml version='1.0' encoding = 'UTF-8'?><a/>"
         );
         assert_eq!(declare_utf8("<?xml encoding=é?>"), "<?xml encoding=é?>");
-        assert_eq!(starts_in(vec![0, 4], "\u{feff}<a/>".as_bytes(), "<a/>"), Some(vec![3, 7]));
+        assert_eq!(
+            starts_in(vec![0, 4], "\u{feff}<a/>".as_bytes(), "<a/>"),
+            Some(vec![3, 7])
+        );
         assert_eq!(starts_in(vec![0], b"<b/>", "<a/>"), None);
     }
 
     #[test]
     fn references() {
-        assert_eq!(decode_text("1&lt;\r\n2\r&#x41;&bogus;&#13;é&"), "1<\n2\nA&bogus;\ré&");
+        assert_eq!(
+            decode_text("1&lt;\r\n2\r&#x41;&bogus;&#13;é&"),
+            "1<\n2\nA&bogus;\ré&"
+        );
         assert_eq!(normalize_eol("a\r\nb\rc"), "a\nb\nc");
         assert_eq!(char_ref("#x10FFFF"), Some('\u{10FFFF}'));
         for body in ["#0", "#xD800", "#x110000", "#+65", "#", "#x", "65", "#6a"] {
@@ -935,7 +1031,14 @@ mod tests {
         for e in d.elements() {
             let own = (e.index, e.parent, e.first.get(), e.next.get(), e.end.get());
             let start = starts.as_ref().map(|s| s[e.index as usize]);
-            out += &format!("{own:?} {:?} {:?} {:?} {:?} {} {start:?}\n", e.qn, e.attributes, e.decls, e.text(), e.has_text());
+            out += &format!(
+                "{own:?} {:?} {:?} {:?} {:?} {} {start:?}\n",
+                e.qn,
+                e.attributes,
+                e.decls,
+                e.text(),
+                e.has_text()
+            );
         }
         out
     }

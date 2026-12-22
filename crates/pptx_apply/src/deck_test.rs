@@ -11,13 +11,18 @@ const SLIDE_OPEN: &str = concat!(
     r#"<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main">"#,
     r#"<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>"#,
 );
-const SLIDE_CLOSE: &str = "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
+const SLIDE_CLOSE: &str =
+    "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
 
 /// put replaces the member named name, or adds it with method.
 fn put(ms: &mut Vec<Member>, name: &str, data: Vec<u8>, method: u16) {
     match ms.iter_mut().find(|m| m.name == name) {
         Some(m) => m.data = data,
-        None => ms.push(Member { name: name.into(), data, method }),
+        None => ms.push(Member {
+            name: name.into(),
+            data,
+            method,
+        }),
     }
 }
 
@@ -33,7 +38,12 @@ fn overlaid(mut ms: Vec<Member>, names: &[&str]) -> Vec<Member> {
 fn slides_members() -> Vec<Member> {
     let mut ms = overlaid(read_deck("minimal"), &["slides"]);
     let image = png();
-    put(&mut ms, "ppt/media/image2.png", image.data.clone(), image.method);
+    put(
+        &mut ms,
+        "ppt/media/image2.png",
+        image.data.clone(),
+        image.method,
+    );
     ms.push(image);
     ms
 }
@@ -62,20 +72,35 @@ pub(crate) fn slides() -> String {
 pub(crate) fn slides_chart() -> String {
     let mut ms = overlaid(slides_members(), &["slides-chart"]);
     let book = std::fs::read(write("book.xlsx", &read_deck("chartbook"), false, "")).unwrap();
-    put(&mut ms, "ppt/embeddings/Microsoft_Excel_Worksheet.xlsx", book, gostd::zip::STORE);
+    put(
+        &mut ms,
+        "ppt/embeddings/Microsoft_Excel_Worksheet.xlsx",
+        book,
+        gostd::zip::STORE,
+    );
     write("slides-chart.pptx", &ms, false, "")
 }
 
 /// slides_layouts is slides with two more layouts, "Title and Content" and
 /// "Picture with Caption", and a master with their placeholders.
 pub(crate) fn slides_layouts() -> String {
-    write("slides-layouts.pptx", &overlaid(slides_members(), &["slides-layouts"]), false, "")
+    write(
+        "slides-layouts.pptx",
+        &overlaid(slides_members(), &["slides-layouts"]),
+        false,
+        "",
+    )
 }
 
 /// notes is slides with speaker notes on slide2, and on slide3 a notes slide
 /// with no body placeholder; slide1 and slide4 have no notes slide.
 pub(crate) fn notes() -> String {
-    write("notes.pptx", &overlaid(slides_members(), &["notes"]), false, "")
+    write(
+        "notes.pptx",
+        &overlaid(slides_members(), &["notes"]),
+        false,
+        "",
+    )
 }
 
 /// slide is a slide holding the objects' markup, in paint order.
@@ -137,7 +162,10 @@ pub(crate) const TBL_PR: &str = r#"<a:tblPr firstRow="1" bandRow="1"><a:tableSty
 
 /// grid is an a:tblGrid of n columns, each 160 pt wide.
 pub(crate) fn grid(n: usize) -> String {
-    format!("<a:tblGrid>{}</a:tblGrid>", r#"<a:gridCol w="2032000"/>"#.repeat(n))
+    format!(
+        "<a:tblGrid>{}</a:tblGrid>",
+        r#"<a:gridCol w="2032000"/>"#.repeat(n)
+    )
 }
 
 /// cell is an a:tc with attrs (` gridSpan="2"`, or "") and one paragraph.
@@ -149,7 +177,9 @@ pub(crate) fn cell(attrs: &str, text: &str) -> String {
 
 /// empty_cell is an a:tc with attrs and an empty text body.
 pub(crate) fn empty_cell(attrs: &str) -> String {
-    format!(r#"<a:tc{attrs}><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p></a:txBody><a:tcPr/></a:tc>"#)
+    format!(
+        r#"<a:tc{attrs}><a:txBody><a:bodyPr/><a:lstStyle/><a:p><a:endParaRPr lang="en-US" dirty="0"/></a:p></a:txBody><a:tcPr/></a:tc>"#
+    )
 }
 
 /// row is an a:tr of height 29.2 pt holding cells.
@@ -160,8 +190,16 @@ pub(crate) fn row(cells: &[String]) -> String {
 /// table_slide is a slide with a shape s2 ("Title") and a table frame s3 of
 /// rows by cols cells, cell (r, c) holding "r<r>c<c>" (1-based).
 pub(crate) fn table_slide(rows: usize, cols: usize) -> String {
-    let line = |r: usize| row(&(1..=cols).map(|c| cell("", &format!("r{r}c{c}"))).collect::<Vec<_>>());
-    let tbl = format!("{TBL_PR}{}{}", grid(cols), (1..=rows).map(line).collect::<String>());
+    let line = |r: usize| {
+        row(&(1..=cols)
+            .map(|c| cell("", &format!("r{r}c{c}")))
+            .collect::<Vec<_>>())
+    };
+    let tbl = format!(
+        "{TBL_PR}{}{}",
+        grid(cols),
+        (1..=rows).map(line).collect::<String>()
+    );
     slide(&[shape(2, "Title"), table_frame(3, &tbl)])
 }
 
@@ -170,9 +208,24 @@ pub(crate) fn table_slide(rows: usize, cols: usize) -> String {
 /// empty and row 3 cell 2 has no text body.
 pub(crate) fn merged_table_slide() -> String {
     let rows = [
-        row(&[cell(r#" gridSpan="2""#, "Wide"), empty_cell(r#" hMerge="1""#), cell("", "r1c3")]),
-        row(&[cell("", "r2c1"), cell("", "r2c2"), cell(r#" rowSpan="2""#, "Tall")]),
-        row(&[empty_cell(""), "<a:tc><a:tcPr/></a:tc>".into(), empty_cell(r#" vMerge="1""#)]),
+        row(&[
+            cell(r#" gridSpan="2""#, "Wide"),
+            empty_cell(r#" hMerge="1""#),
+            cell("", "r1c3"),
+        ]),
+        row(&[
+            cell("", "r2c1"),
+            cell("", "r2c2"),
+            cell(r#" rowSpan="2""#, "Tall"),
+        ]),
+        row(&[
+            empty_cell(""),
+            "<a:tc><a:tcPr/></a:tc>".into(),
+            empty_cell(r#" vMerge="1""#),
+        ]),
     ];
-    slide(&[shape(2, "Title"), table_frame(3, &format!("{TBL_PR}{}{}", grid(3), rows.concat()))])
+    slide(&[
+        shape(2, "Title"),
+        table_frame(3, &format!("{TBL_PR}{}{}", grid(3), rows.concat())),
+    ])
 }

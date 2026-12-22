@@ -58,11 +58,17 @@ pub(crate) fn check_path_add(s: &ObjectAddSpec) -> Option<(String, String)> {
 /// checkOnePath reports the first rule one path's points break, at
 /// field (points, or paths[i].points): each a finite [x, y] pair, and
 /// enough of them for closed.
-pub(crate) fn check_one_path(raw: &[Vec<f64>], closed: bool, field: &str) -> Option<(String, String)> {
+pub(crate) fn check_one_path(
+    raw: &[Vec<f64>],
+    closed: bool,
+    field: &str,
+) -> Option<(String, String)> {
     if let Some(i) = raw.iter().position(|p| p.len() != 2 || !add_finite(p)) {
         return broken(PATH_ADD_RULES[3], &format!("{field}[{i}]"));
     }
-    if (vsdx_path::normalize(&plan_points(raw), closed).len() as i64) < vsdx_path::min_points(closed) {
+    if (vsdx_path::normalize(&plan_points(raw), closed).len() as i64)
+        < vsdx_path::min_points(closed)
+    {
         return broken(PATH_ADD_RULES[4], field);
     }
     None
@@ -99,7 +105,11 @@ pub(crate) fn check_paths(s: &ObjectAddSpec) -> Option<(String, String)> {
     if !any_closed && s.fill.as_ref().is_some_and(|f| !f.none) {
         return broken(PATH_ADD_RULES[6], "fill");
     }
-    if s.paths.len() > 1 && s.line.as_ref().is_some_and(|l| l.begin.is_some() || l.end.is_some()) {
+    if s.paths.len() > 1
+        && s.line
+            .as_ref()
+            .is_some_and(|l| l.begin.is_some() || l.end.is_some())
+    {
         return broken(PATH_ADD_RULES[8], "line");
     }
     None

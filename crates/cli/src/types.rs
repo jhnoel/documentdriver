@@ -60,23 +60,46 @@ impl Type {
     }
     /// A type of `kind` without parts.
     pub fn plain<T: 'static>(kind: TypeKind) -> Type {
-        Type { id: TypeId::of::<T>(), kind, len: 0, custom: false, help: None, name: short_name::<T>(), elem: None, fields: Vec::new }
+        Type {
+            id: TypeId::of::<T>(),
+            kind,
+            len: 0,
+            custom: false,
+            help: None,
+            name: short_name::<T>(),
+            elem: None,
+            fields: Vec::new,
+        }
     }
     /// A pointer, list, map, or optional field of `elem`.
     pub fn with_elem<T: 'static>(kind: TypeKind, elem: fn() -> Type) -> Type {
-        Type { elem: Some(elem), ..Type::plain::<T>(kind) }
+        Type {
+            elem: Some(elem),
+            ..Type::plain::<T>(kind)
+        }
     }
     /// The type with what `#[derive(Plan)]` found of its own.
     pub fn hooked(self, custom: bool, help: Option<String>) -> Type {
-        Type { custom: custom || self.custom, help: help.or(self.help), ..self }
+        Type {
+            custom: custom || self.custom,
+            help: help.or(self.help),
+            ..self
+        }
     }
     /// A struct with plan fields.
     pub fn structure<T: PlanStruct>() -> Type {
-        Type { fields: T::fields, ..Type::plain::<T>(TypeKind::Struct) }
+        Type {
+            fields: T::fields,
+            ..Type::plain::<T>(TypeKind::Struct)
+        }
     }
     /// The newtype `T` of the type `inner`.
     pub fn named<T: 'static>(inner: Type) -> Type {
-        Type { id: TypeId::of::<T>(), name: short_name::<T>(), ..inner }
+        Type {
+            id: TypeId::of::<T>(),
+            name: short_name::<T>(),
+            ..inner
+        }
     }
     /// Whether it is `T`.
     pub fn is<T: 'static>(&self) -> bool {
@@ -143,7 +166,9 @@ pub struct Field {
 /// A struct with plan fields: an operation's Spec, or an object in one.
 /// Implemented by `#[derive(Plan)]` on a struct only. A format's `trait Spec` has it as
 /// a supertrait, so `&mut dyn Spec` passes where one is wanted.
-#[diagnostic::on_unimplemented(note = "add #[derive(cli::Plan)] to the struct; a `trait Spec` needs `: cli::PlanStruct`")]
+#[diagnostic::on_unimplemented(
+    note = "add #[derive(cli::Plan)] to the struct; a `trait Spec` needs `: cli::PlanStruct`"
+)]
 pub trait PlanStruct: Any {
     /// The plan fields in declaration order, embedded structs flattened.
     fn fields() -> Vec<Field>
@@ -239,7 +264,10 @@ macro_rules! optional {
         impl<T: $crate::PlanValue> $crate::PlanValue for $name<T> {
             const REQUIRED: bool = false;
             fn zero() -> Self {
-                $name { v: T::zero(), set: false }
+                $name {
+                    v: T::zero(),
+                    set: false,
+                }
             }
             fn plan_type() -> $crate::Type {
                 $crate::Type::with_elem::<Self>($crate::TypeKind::Struct, T::plan_type)
@@ -356,7 +384,8 @@ ints!(parse_uint, " from 0": u8 u16 u32 u64);
 
 /// The wire form of an integer: docx's canonical JSON knows `uint64` only.
 fn encode_int(n: &dyn Any) -> Encoded {
-    n.downcast_ref::<u64>().map_or(Encoded::Null, |n| Encoded::U64(*n))
+    n.downcast_ref::<u64>()
+        .map_or(Encoded::Null, |n| Encoded::U64(*n))
 }
 
 /// Parses a number a float field takes.
@@ -364,7 +393,12 @@ pub(crate) fn number(v: &Value, path: &str, d: &mut Decoder) -> Option<f64> {
     match gostd::strconv::parse_float(&v.num, 64) {
         Ok(f) if !f.is_infinite() => Some(f),
         _ => {
-            d.fail(CODE_INVALID_PLAN, path, v, format!("the number {} is out of range", v.num));
+            d.fail(
+                CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("the number {} is out of range", v.num),
+            );
             None
         }
     }
@@ -460,12 +494,20 @@ impl<T: PlanValue, const N: usize> PlanValue for [T; N] {
         std::array::from_fn(|_| T::zero())
     }
     fn plan_type() -> Type {
-        Type { len: N, ..Type::with_elem::<Self>(TypeKind::Array, T::plan_type) }
+        Type {
+            len: N,
+            ..Type::with_elem::<Self>(TypeKind::Array, T::plan_type)
+        }
     }
     fn decode_value(&mut self, v: &Value, path: &str, d: &mut Decoder) {
         if d.want(v, path, Kind::Array) {
             if v.items.len() != N {
-                d.fail(CODE_INVALID_PLAN, path, v, format!("expected a list of {N}, found {}", v.items.len()));
+                d.fail(
+                    CODE_INVALID_PLAN,
+                    path,
+                    v,
+                    format!("expected a list of {N}, found {}", v.items.len()),
+                );
                 return;
             }
             for (i, it) in v.items.iter().enumerate() {

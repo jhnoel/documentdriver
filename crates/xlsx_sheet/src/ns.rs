@@ -16,5 +16,8 @@ pub(crate) struct Frame<'a> {
 
 /// isText reports whether n carries character data.
 pub(crate) fn is_text(n: ScanNode) -> bool {
-    matches!(n.kind(), ooxml_tree::Kind::TextNode | ooxml_tree::Kind::CDataNode)
+    matches!(
+        n.kind(),
+        ooxml_tree::Kind::TextNode | ooxml_tree::Kind::CDataNode
+    )
 }

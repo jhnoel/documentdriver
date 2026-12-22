@@ -11,15 +11,26 @@ use std::borrow::Cow;
 /// refuses), in hyperlinks each
 /// hyperlink@location (RenameText). Any other element is returned as it
 /// is. It returns the number of texts changed.
-pub fn rename_element<'a>(local: &str, xml: &'a str, old: &str, name: &str) -> Result<(Cow<'a, str>, i64)> {
+pub fn rename_element<'a>(
+    local: &str,
+    xml: &'a str,
+    old: &str,
+    name: &str,
+) -> Result<(Cow<'a, str>, i64)> {
     let mut edits = match local {
         "hyperlinks" => {
-            let mut v = RenameElementVisitor { src: xml, fn_: &mut |text| xlsx_formula::rename(text, old, name), edits: Vec::new() };
+            let mut v = RenameElementVisitor {
+                src: xml,
+                fn_: &mut |text| xlsx_formula::rename(text, old, name),
+                edits: Vec::new(),
+            };
             ooxml_tree::scan_borrowed(xml, &mut v)?;
             v.edits
         }
         "conditionalFormatting" | "dataValidations" => {
-            element_formula_edits(local, xml, &mut |text| rename_checked(text, old, name).ok_or_else(|| Error::of(InvalidFormula::default())))?
+            element_formula_edits(local, xml, &mut |text| {
+                rename_checked(text, old, name).ok_or_else(|| Error::of(InvalidFormula::default()))
+            })?
         }
         _ => return Ok((Cow::Borrowed(xml), 0)),
     };
@@ -32,7 +43,10 @@ pub(crate) fn apply_renames<'a>(xml: &'a str, edits: &mut [Edit]) -> Result<(Cow
     if edits.is_empty() {
         return Ok((Cow::Borrowed(xml), 0));
     }
-    Ok((Cow::Owned(ooxml_xmlscan::apply(xml, edits)?), edits.len() as i64))
+    Ok((
+        Cow::Owned(ooxml_xmlscan::apply(xml, edits)?),
+        edits.len() as i64,
+    ))
 }
 
 /// elementFormulaEdits returns the byte edits that fn (a formula text in,
@@ -45,7 +59,11 @@ pub(crate) fn apply_renames<'a>(xml: &'a str, edits: &mut [Edit]) -> Result<(Cow
 /// walked with xmlscan and passed to it as its own substring, with its
 /// start offset added to the spans it yields. The rule index restarts
 /// per element and the rewrites do not use it.
-pub(crate) fn element_formula_edits(local: &str, xml: &str, fn_: &mut dyn FnMut(&str) -> Result<String>) -> Result<Vec<Edit>> {
+pub(crate) fn element_formula_edits(
+    local: &str,
+    xml: &str,
+    fn_: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<Vec<Edit>> {
     let len = xml.len() as i64;
     let root = ooxml_xmlscan::next(xml, 0)?;
     if !root.is_element() {
@@ -54,7 +72,11 @@ pub(crate) fn element_formula_edits(local: &str, xml: &str, fn_: &mut dyn FnMut(
     if root.local(xml) == local {
         return sibling_formula_edits(local, xml, 0, len, fn_);
     }
-    let (content_end, end) = if root.kind == Kind::EmptyTag { (root.end, root.end) } else { ooxml_xmlscan::element_end(xml, root)? };
+    let (content_end, end) = if root.kind == Kind::EmptyTag {
+        (root.end, root.end)
+    } else {
+        ooxml_xmlscan::element_end(xml, root)?
+    };
     if end != len {
         gostd::bail!("rename element: trailing content after root element");
     }
@@ -64,7 +86,13 @@ pub(crate) fn element_formula_edits(local: &str, xml: &str, fn_: &mut dyn FnMut(
 /// siblingFormulaEdits returns fn's byte edits to the formula texts of
 /// the local elements among the sibling nodes of xml[from:to]: text,
 /// comments and other elements between them are skipped.
-pub(crate) fn sibling_formula_edits(local: &str, xml: &str, from: i64, to: i64, fn_: &mut dyn FnMut(&str) -> Result<String>) -> Result<Vec<Edit>> {
+pub(crate) fn sibling_formula_edits(
+    local: &str,
+    xml: &str,
+    from: i64,
+    to: i64,
+    fn_: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<Vec<Edit>> {
     let mut edits = Vec::new();
     let mut i = from;
     while i < to {
@@ -72,12 +100,21 @@ pub(crate) fn sibling_formula_edits(local: &str, xml: &str, from: i64, to: i64, 
         i = match t.kind {
             Kind::Comment | Kind::PI | Kind::CData | Kind::Text => t.end,
             Kind::StartTag | Kind::EmptyTag => {
-                let end = if t.kind == Kind::StartTag { ooxml_xmlscan::element_end(xml, t)?.1 } else { t.end };
+                let end = if t.kind == Kind::StartTag {
+                    ooxml_xmlscan::element_end(xml, t)?.1
+                } else {
+                    t.end
+                };
                 if end > to {
                     gostd::bail!("rename element: element runs past its parent");
                 }
                 if t.local(xml) == local {
-                    edits.extend(formula_edits(local, &xml[t.start as usize..end as usize], t.start, fn_)?);
+                    edits.extend(formula_edits(
+                        local,
+                        &xml[t.start as usize..end as usize],
+                        t.start,
+                        fn_,
+                    )?);
                 }
                 end
             }
@@ -90,12 +127,21 @@ pub(crate) fn sibling_formula_edits(local: &str, xml: &str, from: i64, to: i64, 
 /// formulaEdits returns the byte edits fn makes to the formula texts
 /// sheet.FormulaTexts yields for one conditionalFormatting or
 /// dataValidations element child's bytes, offset by base.
-pub(crate) fn formula_edits(local: &str, child: &str, base: i64, fn_: &mut dyn FnMut(&str) -> Result<String>) -> Result<Vec<Edit>> {
+pub(crate) fn formula_edits(
+    local: &str,
+    child: &str,
+    base: i64,
+    fn_: &mut dyn FnMut(&str) -> Result<String>,
+) -> Result<Vec<Edit>> {
     let mut edits = Vec::new();
     xlsx_sheet::formula_texts(local, child, &mut |_, start, end, text| {
         let changed = fn_(text)?;
         if changed != text {
-            edits.push(Edit { start: base + start, end: base + end, text: ooxml_xmlscan::escape_text(&changed).into_owned() });
+            edits.push(Edit {
+                start: base + start,
+                end: base + end,
+                text: ooxml_xmlscan::escape_text(&changed).into_owned(),
+            });
         }
         Ok(())
     })?;
@@ -121,7 +167,9 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'_> {
         if n.local() != "hyperlink" {
             return Ok(());
         }
-        let Some(value) = n.attr("location") else { return Ok(()) };
+        let Some(value) = n.attr("location") else {
+            return Ok(());
+        };
         let changed = (self.fn_)(&value);
         if changed == value {
             return Ok(());
@@ -131,7 +179,11 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'_> {
             gostd::bail!("rename element: missing location attribute");
         };
         let text = ooxml_xmlscan::escape_attr(&changed, at.quote(self.src)).into_owned();
-        self.edits.push(Edit { start: at.value_start, end: at.value_end, text });
+        self.edits.push(Edit {
+            start: at.value_start,
+            end: at.value_end,
+            text,
+        });
         Ok(())
     }
 
@@ -166,7 +218,10 @@ pub(crate) struct LinkRenames {
 /// the same) is unparsed: its sheet stands for its links.
 pub(crate) fn renamed_links(xml: &str, decls: &str, old: &str, name: &str) -> LinkRenames {
     let Ok(list) = xlsx_sheet::read_hyperlinks(xml, decls) else {
-        return LinkRenames { unparsed: true, ..Default::default() };
+        return LinkRenames {
+            unparsed: true,
+            ..Default::default()
+        };
     };
     let mut out = LinkRenames::default();
     for h in &list.links {

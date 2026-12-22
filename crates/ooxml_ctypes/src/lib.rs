@@ -16,6 +16,7 @@
 mod ctypes;
 #[cfg(test)]
 mod ctypes_test;
+#[rustfmt::skip] // a generated table, one entry a line
 mod table_gen;
 
 pub use ctypes::*;

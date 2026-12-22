@@ -9,9 +9,16 @@ impl Findings {
     /// corrected), so that offsets in it are not offsets in the part.
     pub fn where_(&self, part: &str, node: i64) -> Option<(String, i64)> {
         let d = self.docs.borrow().get(part).cloned()?;
-        let offset = d.element_starts()?.get(usize::try_from(node).ok()?).copied()?;
+        let offset = d
+            .element_starts()?
+            .get(usize::try_from(node).ok()?)
+            .copied()?;
         let e = d.at(node)?;
-        let name = if e.prefix.is_empty() { e.local.clone() } else { format!("{}:{}", e.prefix, e.local) };
+        let name = if e.prefix.is_empty() {
+            e.local.clone()
+        } else {
+            format!("{}:{}", e.prefix, e.local)
+        };
         Some((name, offset))
     }
 }

@@ -4,9 +4,15 @@ use std::rc::Rc;
 
 /// App returns the pptx application, released as version.
 pub fn app(version: &str) -> Rc<cli::App> {
-    let handlers: [(&str, cli::Handler); 4] =
-        [("read", Rc::new(run_read)), ("apply", Rc::new(run_apply)), ("xml", Rc::new(run_xml)), ("render", Rc::new(run_render))];
-    let topic = |name: &str, text: fn() -> String| (name.to_string(), Rc::new(text) as Rc<dyn Fn() -> String>);
+    let handlers: [(&str, cli::Handler); 4] = [
+        ("read", Rc::new(run_read)),
+        ("apply", Rc::new(run_apply)),
+        ("xml", Rc::new(run_xml)),
+        ("render", Rc::new(run_render)),
+    ];
+    let topic = |name: &str, text: fn() -> String| {
+        (name.to_string(), Rc::new(text) as Rc<dyn Fn() -> String>)
+    };
     Rc::new(cli::App {
         tool: "pptx".into(),
         version: version.into(),
@@ -38,9 +44,16 @@ mod tests {
     fn run(args: &[&str]) -> (i64, String, String) {
         let args: Vec<String> = ["pptx"].iter().chain(args).map(|a| a.to_string()).collect();
         let (mut out, mut err) = (Vec::new(), Vec::new());
-        let program = cli::Program { apps: vec![Rc::unwrap_or_clone(app("1.2.3"))], recognise: Rc::new(|_| Ok("pptx".into())) };
+        let program = cli::Program {
+            apps: vec![Rc::unwrap_or_clone(app("1.2.3"))],
+            recognise: Rc::new(|_| Ok("pptx".into())),
+        };
         let code = program.run(&args, &mut out, &mut err);
-        (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+        (
+            code,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
     }
 
     #[test]
@@ -56,7 +69,10 @@ mod tests {
             (&["bogus"], 2),
             (&["render", "deck.pptx"], 2),
             (&["xml", "deck.pptx", "slide3"], 2),
-            (&["read", "deck.pptx", "--slide", "slide1", "--region", "1,2"], 2),
+            (
+                &["read", "deck.pptx", "--slide", "slide1", "--region", "1,2"],
+                2,
+            ),
             (&["debug"], 2),
             (&["debug", "help"], 0),
             (&["debug", "set-attr", "deck.pptx"], 2),
@@ -70,7 +86,12 @@ mod tests {
 
     #[test]
     fn first_diff_is_the_first_unequal_byte() {
-        for (a, b, want) in [("abc", "abd", 2), ("ab", "abc", 2), ("", "x", 0), ("x", "x", 1)] {
+        for (a, b, want) in [
+            ("abc", "abd", 2),
+            ("ab", "abc", 2),
+            ("", "x", 0),
+            ("x", "x", 1),
+        ] {
             assert_eq!(first_diff(a.as_bytes(), b.as_bytes()), want);
         }
     }

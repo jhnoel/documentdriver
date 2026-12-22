@@ -26,7 +26,11 @@ pub struct Para {
 pub fn read(p: Node) -> Para {
     let segs = docx_model::build_segments(p);
     let shown = segs.iter().map(|s| shown_in(p, s)).collect();
-    Para { node: p, segs, shown }
+    Para {
+        node: p,
+        segs,
+        shown,
+    }
 }
 
 /// shown_in reports, per view, whether segment s of paragraph p is in the
@@ -44,7 +48,11 @@ fn shown_in(p: Node, s: &docx_model::Segment) -> [bool; 3] {
         at = a.parent();
     }
     // The rule of model.ParagraphText.
-    let sh = if docx_model::is_w(s.leaf, "delText") { Shown::ShownDeleted } else { Shown::ShownText };
+    let sh = if docx_model::is_w(s.leaf, "delText") {
+        Shown::ShownDeleted
+    } else {
+        Shown::ShownText
+    };
     for v in [View::Current, View::Baseline, View::All] {
         out[v as usize] = sh.in_view(v, in_ins, in_del);
     }
@@ -69,12 +77,18 @@ impl Para {
 
     /// shown_segs yields the segments view v shows, in order.
     fn shown_segs(&self, v: View) -> impl Iterator<Item = &docx_model::Segment> {
-        self.segs.iter().zip(&self.shown).filter(move |(_, shown)| shown[v as usize]).map(|(s, _)| s)
+        self.segs
+            .iter()
+            .zip(&self.shown)
+            .filter(move |(_, shown)| shown[v as usize])
+            .map(|(s, _)| s)
     }
 
     /// toAll maps each character of view v's text to its all-view offset.
     pub(crate) fn to_all(&self, v: docx_model::View) -> Vec<i64> {
-        self.shown_segs(v).flat_map(|s| (0..rune_count_in_string(&s.text)).map(|k| s.start + k)).collect()
+        self.shown_segs(v)
+            .flat_map(|s| (0..rune_count_in_string(&s.text)).map(|k| s.start + k))
+            .collect()
     }
 }
 
@@ -102,7 +116,12 @@ impl Para {
     /// to just after its last, so content view v hides between them is inside;
     /// an empty range is the point before character start of the view (after
     /// its last character at the end).
-    pub fn select(&self, v: docx_model::View, start: i64, end: i64) -> std::result::Result<Span, gostd::Error> {
+    pub fn select(
+        &self,
+        v: docx_model::View,
+        start: i64,
+        end: i64,
+    ) -> std::result::Result<Span, gostd::Error> {
         let to = self.to_all(v);
         let n = to.len() as i64;
         if start < 0 || end < start || end > n {
@@ -117,14 +136,22 @@ impl Para {
             let last = to.last().map_or(0, |&i| i + 1);
             (last, last)
         };
-        Ok(Span { para: self.node, start, end })
+        Ok(Span {
+            para: self.node,
+            start,
+            end,
+        })
     }
 
     /// SelectAll returns the span of view v's whole text (a whole-paragraph
     /// anchor).
     pub fn select_all(&self, v: docx_model::View) -> Span {
         let to = self.to_all(v);
-        Span { para: self.node, start: to.first().map_or(0, |&i| i), end: to.last().map_or(0, |&i| i + 1) }
+        Span {
+            para: self.node,
+            start: to.first().map_or(0, |&i| i),
+            end: to.last().map_or(0, |&i| i + 1),
+        }
     }
 }
 
@@ -154,7 +181,11 @@ impl Para {
         for (at, _) in text.match_indices(needle) {
             start += rune_count_in_string(&text[from..at]);
             let end = start + n;
-            let span = Span { para: self.node, start: to[start as usize], end: to[end as usize - 1] + 1 };
+            let span = Span {
+                para: self.node,
+                start: to[start as usize],
+                end: to[end as usize - 1] + 1,
+            };
             out.push(Match { start, end, span });
             (from, start) = (at + needle.len(), end);
         }
@@ -178,7 +209,11 @@ impl Para {
             let e = err_range();
             return Err(errorf!(wrap e; "{e}: point {n} of {len} characters"));
         }
-        Ok(if n > 0 { to[n as usize - 1] + 1 } else { to.first().map_or(self.len(), |&i| i) })
+        Ok(if n > 0 {
+            to[n as usize - 1] + 1
+        } else {
+            to.first().map_or(self.len(), |&i| i)
+        })
     }
 }
 
@@ -207,7 +242,11 @@ pub(crate) mod tests {
             r#"<w:p><w:r><w:t>ab</w:t></w:r><w:del w:id="1"><w:r><w:delText>XY</w:delText></w:r></w:del><w:ins w:id="2"><w:r><w:t>cd</w:t></w:r></w:ins><w:r><w:tab/><w:t>e</w:t></w:r></w:p>"#,
         );
         let r = read(p);
-        for (v, want) in [(View::Current, "abcd\te"), (View::Baseline, "abXY\te"), (View::All, "abXYcd\te")] {
+        for (v, want) in [
+            (View::Current, "abcd\te"),
+            (View::Baseline, "abXY\te"),
+            (View::All, "abXYcd\te"),
+        ] {
             assert_eq!(r.text(v), want);
         }
         for (v, start, end, ws, we) in [
@@ -217,17 +256,39 @@ pub(crate) mod tests {
             (View::Baseline, 1, 5, 1, 7), // "bXY\t": the inserted cd between
             (View::All, 4, 7, 4, 7),
         ] {
-            assert_eq!(r.select(v, start, end).unwrap(), Span { para: p, start: ws, end: we });
+            assert_eq!(
+                r.select(v, start, end).unwrap(),
+                Span {
+                    para: p,
+                    start: ws,
+                    end: we
+                }
+            );
         }
         assert!(r.select(View::Current, 0, 7).unwrap_err().is(&err_range()));
-        let span = Span { para: p, start: 5, end: 8 };
-        assert_eq!(r.find(View::Current, "d\te"), [Match { start: 3, end: 6, span }]);
+        let span = Span {
+            para: p,
+            start: 5,
+            end: 8,
+        };
+        assert_eq!(
+            r.find(View::Current, "d\te"),
+            [Match {
+                start: 3,
+                end: 6,
+                span
+            }]
+        );
     }
 
     #[test]
     fn find_does_not_overlap() {
         let (_x, p) = one("<w:p><w:r><w:t>aaaa é aa</w:t></w:r></w:p>");
-        let got: Vec<_> = read(p).find(View::Current, "aa").iter().map(|m| (m.start, m.end)).collect();
+        let got: Vec<_> = read(p)
+            .find(View::Current, "aa")
+            .iter()
+            .map(|m| (m.start, m.end))
+            .collect();
         assert_eq!(got, [(0, 2), (2, 4), (7, 9)]);
     }
 }

@@ -22,10 +22,17 @@ pub(crate) fn revision_range_markers() -> &'static BTreeSet<String> {
 /// comment ranges and permission ranges carry no author and are left out.
 pub(crate) fn revision_range_marker_names() -> BTreeSet<String> {
     let m = ooxml_schema::content_model("w:CT_Body").unwrap_or_default();
-    let children: HashSet<&str> = m.children.iter().filter(|c| c.prefix == "w").map(|c| c.local).collect();
+    let children: HashSet<&str> = m
+        .children
+        .iter()
+        .filter(|c| c.prefix == "w")
+        .map(|c| c.local)
+        .collect();
     let mut out = BTreeSet::new();
     for c in m.children {
-        let Some(stem) = c.local.strip_suffix("Start") else { continue };
+        let Some(stem) = c.local.strip_suffix("Start") else {
+            continue;
+        };
         let end = format!("{stem}End");
         if c.prefix != "w" || !children.contains(end.as_str()) || !requires_author(c.type_) {
             continue;
@@ -39,7 +46,11 @@ pub(crate) fn revision_range_marker_names() -> BTreeSet<String> {
 /// requiresAuthor reports whether the WordprocessingML complex type ctype
 /// has a required w:author attribute.
 pub(crate) fn requires_author(ctype: &str) -> bool {
-    ooxml_schema::content_model(ctype).is_some_and(|m| m.attrs.iter().any(|a| a.prefix == "w" && a.local == "author" && a.required))
+    ooxml_schema::content_model(ctype).is_some_and(|m| {
+        m.attrs
+            .iter()
+            .any(|a| a.prefix == "w" && a.local == "author" && a.required)
+    })
 }
 
 /// isRevisionRangeMarker reports whether n is a revision range marker
@@ -47,7 +58,9 @@ pub(crate) fn requires_author(ctype: &str) -> bool {
 /// namespace or WordprocessingML).
 pub(crate) fn is_revision_range_marker(n: impl Into<Option<Node>>) -> bool {
     let Some(n) = n.into() else { return false };
-    docx_model::is_element(n) && revision_range_markers().contains(n.local()) && docx_model::is_w(n, n.local())
+    docx_model::is_element(n)
+        && revision_range_markers().contains(n.local())
+        && docx_model::is_w(n, n.local())
 }
 
 #[cfg(test)]

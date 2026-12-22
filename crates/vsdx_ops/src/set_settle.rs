@@ -13,38 +13,48 @@ use vsdx_vsd as vsd;
 /// points, angles in degrees, flips as booleans. A cell of these the
 /// plan made is removed by SettleCells when the shape shows its value
 /// without it.
-pub(crate) static PLACE_FORMS: LazyLock<std::collections::BTreeMap<&'static str, CellForm>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("Angle", CellForm::Degrees),
-    ("BeginX", CellForm::Points),
-    ("BeginY", CellForm::Points),
-    ("EndX", CellForm::Points),
-    ("EndY", CellForm::Points),
-    ("FlipX", CellForm::Bool),
-    ("FlipY", CellForm::Bool),
-    ("Height", CellForm::Points),
-    ("ImgHeight", CellForm::Points),
-    ("ImgOffsetX", CellForm::Points),
-    ("ImgOffsetY", CellForm::Points),
-    ("ImgWidth", CellForm::Points),
-    ("LocPinX", CellForm::Points),
-    ("LocPinY", CellForm::Points),
-    ("PinX", CellForm::Points),
-    ("PinY", CellForm::Points),
-    ("TxtAngle", CellForm::Degrees),
-    ("TxtHeight", CellForm::Points),
-    ("TxtLocPinX", CellForm::Points),
-    ("TxtLocPinY", CellForm::Points),
-    ("TxtPinX", CellForm::Points),
-    ("TxtPinY", CellForm::Points),
-    ("TxtWidth", CellForm::Points),
-    ("Width", CellForm::Points),
-]));
+pub(crate) static PLACE_FORMS: LazyLock<std::collections::BTreeMap<&'static str, CellForm>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("Angle", CellForm::Degrees),
+            ("BeginX", CellForm::Points),
+            ("BeginY", CellForm::Points),
+            ("EndX", CellForm::Points),
+            ("EndY", CellForm::Points),
+            ("FlipX", CellForm::Bool),
+            ("FlipY", CellForm::Bool),
+            ("Height", CellForm::Points),
+            ("ImgHeight", CellForm::Points),
+            ("ImgOffsetX", CellForm::Points),
+            ("ImgOffsetY", CellForm::Points),
+            ("ImgWidth", CellForm::Points),
+            ("LocPinX", CellForm::Points),
+            ("LocPinY", CellForm::Points),
+            ("PinX", CellForm::Points),
+            ("PinY", CellForm::Points),
+            ("TxtAngle", CellForm::Degrees),
+            ("TxtHeight", CellForm::Points),
+            ("TxtLocPinX", CellForm::Points),
+            ("TxtLocPinY", CellForm::Points),
+            ("TxtPinX", CellForm::Points),
+            ("TxtPinY", CellForm::Points),
+            ("TxtWidth", CellForm::Points),
+            ("Width", CellForm::Points),
+        ])
+    });
 
 /// placeSections are the sections whose cells are lengths a place
 /// write recomputes (Geometry rows, control handles, connection
 /// points): compared in points. Control handles are stored as section
 /// Control, where text_block writes its TextPosition row.
-pub(crate) static PLACE_SECTIONS: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([("Connection", true), ("Control", true), ("Geometry", true)]));
+pub(crate) static PLACE_SECTIONS: LazyLock<std::collections::BTreeMap<&'static str, bool>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("Connection", true),
+            ("Control", true),
+            ("Geometry", true),
+        ])
+    });
 
 /// SettleCells settles, after the plan's last operation, the cells the
 /// plan wrote (edit.Workspace.SettleCells, rulings A5, D8 and D9):
@@ -77,15 +87,19 @@ pub(crate) static PLACE_SECTIONS: LazyLock<std::collections::BTreeMap<&'static s
 /// A page sheet's cells are only restored.
 /// inches is whether the plan's units are inches: a length then reads
 /// the same only at every digit read shows in inches (shownLength).
-pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Result<(), gostd::Error> {
+pub fn settle_cells(
+    ws: &vsdx_edit::Workspace,
+    inches: bool,
+) -> std::result::Result<(), gostd::Error> {
     let r = vsdx_inherit::new(&ws.doc());
     let mut shapes: HashMap<Option<Node>, Rc<vsdx_inherit::Shape>> = HashMap::new();
     let places: RefCell<HashMap<Option<Node>, PlaceVerdict>> = RefCell::default();
+    let groups: RefCell<GroupPlaces> = RefCell::default();
     let verdict = |c: &WrittenCell| -> PlaceVerdict {
         if let Some(v) = places.borrow().get(&c.sheet) {
             return *v;
         }
-        let v = place_back(ws, &r, &c.part, c.sheet, inches);
+        let v = place_back(ws, &r, &mut groups.borrow_mut(), &c.part, c.sheet, inches);
         places.borrow_mut().insert(c.sheet, v);
         v
     };
@@ -121,15 +135,31 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
         let v = verdict(c);
         TEXT_CELLS.contains_key(&*c.key.cell) && v.shape && v.text
     };
+    let mut judged = None;
     ws.settle_cells(&mut |c| {
+        // The sheet judged before this one is settled by now: its cells may
+        // have changed.
+        if judged != c.sheet {
+            if let Some(group) = judged {
+                groups.borrow_mut().remove(&group);
+            }
+            judged = c.sheet;
+        }
         if c.page_sheet {
-            if !c.made && c.had_v && settle_formula_kept(&c.f, &c.orig_f) && shown_same(&r, &c.key, &c.orig_v, &c.v, inches) {
+            if !c.made
+                && c.had_v
+                && settle_formula_kept(&c.f, &c.orig_f)
+                && shown_same(&r, &c.key, &c.orig_v, &c.v, inches)
+            {
                 return Settlement::Restore;
             }
             return Settlement::Keep;
         }
         if !c.made {
-            let kept = settle_formula_kept(&c.f, &c.orig_f) || (c.f.is_empty() && c.sheet.is_some_and(|el| group_bound_intact(ws, el, &c.orig_f)));
+            let kept = settle_formula_kept(&c.f, &c.orig_f)
+                || (c.f.is_empty()
+                    && c.sheet
+                        .is_some_and(|el| group_bound_intact(ws, el, &c.orig_f)));
             if c.had_v && kept && shown_same(&r, &c.key, &c.orig_v, &c.v, inches) {
                 return Settlement::Restore;
             }
@@ -150,17 +180,26 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
             shape.page.replace(page_shape_of(&r, &c.part));
             shape
         });
-        let inherited = shown_without(&r, Some(shape), &c.key).is_some_and(|shown| shown_same(&r, &c.key, &shown, &c.v, inches));
+        let inherited = shown_without(&r, Some(shape), &c.key)
+            .is_some_and(|shown| shown_same(&r, &c.key, &shown, &c.v, inches));
         if style {
             // A cell mark_inherits wrote to keep a field whole goes
             // once the rest of the shape is back to the input's.
-            return if inherited { Settlement::Follow } else { Settlement::Keep };
+            return if inherited {
+                Settlement::Follow
+            } else {
+                Settlement::Keep
+            };
         }
         if inherited {
             return Settlement::Drop;
         }
         if place_is_back(c) {
-            return if place_cell_back(c) { Settlement::Drop } else { Settlement::Follow };
+            return if place_cell_back(c) {
+                Settlement::Drop
+            } else {
+                Settlement::Follow
+            };
         }
         Settlement::Keep
     })
@@ -173,11 +212,17 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
 /// sheet in place, since a theme value depends on the shape's own theme
 /// index and quick style cells. It reports false when no sheet on that
 /// chain stores the cell or its themed value is not derived.
-pub(crate) fn shown_without(r: &vsdx_inherit::Resolver, s: Option<&vsdx_inherit::Shape>, key: &vsdx_sheet::Key) -> Option<String> {
+pub(crate) fn shown_without(
+    r: &vsdx_inherit::Resolver,
+    s: Option<&vsdx_inherit::Shape>,
+    key: &vsdx_sheet::Key,
+) -> Option<String> {
     let s = s?;
     let without = s.clone();
     let sheet = s.sheet.borrow().clone();
-    without.sheet.replace(sheet.and_then(|sheet| sheet.without(key)));
+    without
+        .sheet
+        .replace(sheet.and_then(|sheet| sheet.without(key)));
     let (cell, _, ok, _) = r.effective(Some(&without), key);
     (ok && cell.v != vsd::VALUE_THEMED).then_some(cell.v.into_owned())
 }
@@ -185,10 +230,16 @@ pub(crate) fn shown_without(r: &vsdx_inherit::Resolver, s: Option<&vsdx_inherit:
 /// pageShapeOf returns the page sheet of the page stored in part, for a
 /// theme index cell that stores 65534 (inherit.Shape.Page), and None
 /// when no page of the document is stored there or it has no page sheet.
-pub(crate) fn page_shape_of(r: &vsdx_inherit::Resolver, part: &str) -> Option<Rc<vsdx_inherit::Shape>> {
+pub(crate) fn page_shape_of(
+    r: &vsdx_inherit::Resolver,
+    part: &str,
+) -> Option<Rc<vsdx_inherit::Shape>> {
     let key = opc::part_key(part);
     let pages = r.doc()?.pages.borrow().clone();
-    let sheet = pages.iter().filter(|e| opc::part_key(&e.part) == key).find_map(|e| e.page_sheet)?;
+    let sheet = pages
+        .iter()
+        .filter(|e| opc::part_key(&e.part) == key)
+        .find_map(|e| e.page_sheet)?;
     Some(vsdx_inherit::page_shape(sheet))
 }
 
@@ -205,29 +256,35 @@ pub(crate) fn settle_style_cell(c: &vsdx_edit::WrittenCell) -> bool {
 
 /// placeCells are the shape-level cells of a 2-D shape's place, which
 /// read shows together as box, rot, flip_h and flip_v (placeBack).
-pub(crate) static PLACE_CELLS: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("Angle", true),
-    ("FlipX", true),
-    ("FlipY", true),
-    ("Height", true),
-    ("LocPinX", true),
-    ("LocPinY", true),
-    ("PinX", true),
-    ("PinY", true),
-    ("Width", true),
-]));
+pub(crate) static PLACE_CELLS: LazyLock<std::collections::BTreeMap<&'static str, bool>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("Angle", true),
+            ("FlipX", true),
+            ("FlipY", true),
+            ("Height", true),
+            ("LocPinX", true),
+            ("LocPinY", true),
+            ("PinX", true),
+            ("PinY", true),
+            ("Width", true),
+        ])
+    });
 
 /// textCells are the shape-level cells of a text block's place, which
 /// read shows together as text_block's box and angle (placeBack).
-pub(crate) static TEXT_CELLS: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("TxtAngle", true),
-    ("TxtHeight", true),
-    ("TxtLocPinX", true),
-    ("TxtLocPinY", true),
-    ("TxtPinX", true),
-    ("TxtPinY", true),
-    ("TxtWidth", true),
-]));
+pub(crate) static TEXT_CELLS: LazyLock<std::collections::BTreeMap<&'static str, bool>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("TxtAngle", true),
+            ("TxtHeight", true),
+            ("TxtLocPinX", true),
+            ("TxtLocPinY", true),
+            ("TxtPinX", true),
+            ("TxtPinY", true),
+            ("TxtWidth", true),
+        ])
+    });
 
 /// textControl reports whether key is a cell of a control handle's row,
 /// which a Dynamic connector's TxtPinX and TxtPinY read (text_block
@@ -263,12 +320,23 @@ pub(crate) fn settle_formula_kept(f: &str, orig: &str) -> bool {
 /// (Sheet.<group>!Width*k or Height*k, groupScaleFormula), and the
 /// plan left that group's Width or Height cell as the input had it.
 pub(crate) fn group_bound_intact(ws: &vsdx_edit::Workspace, el: Node, orig: &str) -> bool {
-    let Some(shapes) = el.parent().filter(|p| p.local() == vsd::ELEM_SHAPES) else { return false };
-    let Some(g) = shapes.parent().filter(|p| p.local() == vsd::ELEM_SHAPE) else { return false };
+    let Some(shapes) = el.parent().filter(|p| p.local() == vsd::ELEM_SHAPES) else {
+        return false;
+    };
+    let Some(g) = shapes.parent().filter(|p| p.local() == vsd::ELEM_SHAPE) else {
+        return false;
+    };
     let Some(id) = g.attr("ID") else { return false };
-    let Ok(gid) = parse_uint(&id, 10, 32) else { return false };
-    let Some((side, _)) = group_scale_formula(orig, gid as u32) else { return false };
-    match g.elements_seq().find(|c| c.local() == vsd::ELEM_CELL && c.attr("N").unwrap_or_default() == side) {
+    let Ok(gid) = parse_uint(&id, 10, 32) else {
+        return false;
+    };
+    let Some((side, _)) = group_scale_formula(orig, gid as u32) else {
+        return false;
+    };
+    match g
+        .elements_seq()
+        .find(|c| c.local() == vsd::ELEM_CELL && c.attr("N").unwrap_or_default() == side)
+    {
         Some(c) => !c.modified() && !ws.core().created(c),
         None => true,
     }
@@ -285,27 +353,45 @@ pub(crate) fn settle_droppable(c: &vsdx_edit::WrittenCell) -> bool {
 /// read the same: in the form read shows the field the cell belongs to
 /// (inheritForms and placeForms for a shape-level cell, points for a
 /// place section's), else as the same text or the same number.
-pub(crate) fn shown_same(r: &vsdx_inherit::Resolver, key: &vsdx_sheet::Key, a: &str, b: &str, inches: bool) -> bool {
+pub(crate) fn shown_same(
+    r: &vsdx_inherit::Resolver,
+    key: &vsdx_sheet::Key,
+    a: &str,
+    b: &str,
+    inches: bool,
+) -> bool {
     if a == b {
         return true;
     }
     let form = if key.section.is_empty() {
         // PLACE_FORMS first: Angle is a plain number to mark_inherits
         // but read shows it in degrees.
-        PLACE_FORMS.get(&*key.cell).or_else(|| INHERIT_FORMS.get(&*key.cell)).copied()
+        PLACE_FORMS
+            .get(&*key.cell)
+            .or_else(|| INHERIT_FORMS.get(&*key.cell))
+            .copied()
     } else {
-        PLACE_SECTIONS.contains_key(&*key.section).then_some(CellForm::Points)
+        PLACE_SECTIONS
+            .contains_key(&*key.section)
+            .then_some(CellForm::Points)
     };
     match form {
         Some(CellForm::Color) => {
             let color = |v: &str| r.doc().and_then(|d| d.color(v));
             return color(a).is_some_and(|x| color(b).is_some_and(|y| x == y));
         }
-        Some(CellForm::TextBg) => return vsd::text_background(a).is_some_and(|x| vsd::text_background(b).is_some_and(|y| x == y)),
-        Some(CellForm::Bool) => return vsd::bool(a).is_some_and(|x| vsd::bool(b).is_some_and(|y| x == y)),
+        Some(CellForm::TextBg) => {
+            return vsd::text_background(a)
+                .is_some_and(|x| vsd::text_background(b).is_some_and(|y| x == y));
+        }
+        Some(CellForm::Bool) => {
+            return vsd::bool(a).is_some_and(|x| vsd::bool(b).is_some_and(|y| x == y));
+        }
         _ => {}
     }
-    let (Some(x), Some(y)) = (vsd::number(a), vsd::number(b)) else { return false };
+    let (Some(x), Some(y)) = (vsd::number(a), vsd::number(b)) else {
+        return false;
+    };
     form.map_or(x == y, |form| same_in_form(form, x, y, inches))
 }
 

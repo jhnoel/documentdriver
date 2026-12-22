@@ -11,16 +11,51 @@ pub(crate) type Only = fn(&Fmt) -> Fmt;
 /// runPropertiesOf's terms, each with the part of a formatting that is
 /// its value.
 pub(crate) const SEED_PROPS: [(&str, Only); 10] = [
-    ("rStyle", |f| Fmt { character_style: f.character_style.clone(), ..Default::default() }),
-    ("b", |f| Fmt { bold: f.bold, resets: f.resets & 1, ..Default::default() }),
-    ("i", |f| Fmt { italic: f.italic, resets: f.resets & 2, ..Default::default() }),
-    ("u", |f| Fmt { underline: f.underline, resets: f.resets & 4, ..Default::default() }),
-    ("strike", |f| Fmt { strike: f.strike, resets: f.resets & 8, ..Default::default() }),
-    ("vertAlign", |f| Fmt { vert_align: f.vert_align, resets: f.resets & 16, ..Default::default() }),
-    ("highlight", |f| Fmt { highlight: f.highlight, ..Default::default() }),
-    ("color", |f| Fmt { color: f.color, ..Default::default() }),
-    ("sz", |f| Fmt { font_size: f.font_size, ..Default::default() }),
-    ("rFonts", |f| Fmt { font_family: f.font_family.clone(), ..Default::default() }),
+    ("rStyle", |f| Fmt {
+        character_style: f.character_style.clone(),
+        ..Default::default()
+    }),
+    ("b", |f| Fmt {
+        bold: f.bold,
+        resets: f.resets & 1,
+        ..Default::default()
+    }),
+    ("i", |f| Fmt {
+        italic: f.italic,
+        resets: f.resets & 2,
+        ..Default::default()
+    }),
+    ("u", |f| Fmt {
+        underline: f.underline,
+        resets: f.resets & 4,
+        ..Default::default()
+    }),
+    ("strike", |f| Fmt {
+        strike: f.strike,
+        resets: f.resets & 8,
+        ..Default::default()
+    }),
+    ("vertAlign", |f| Fmt {
+        vert_align: f.vert_align,
+        resets: f.resets & 16,
+        ..Default::default()
+    }),
+    ("highlight", |f| Fmt {
+        highlight: f.highlight,
+        ..Default::default()
+    }),
+    ("color", |f| Fmt {
+        color: f.color,
+        ..Default::default()
+    }),
+    ("sz", |f| Fmt {
+        font_size: f.font_size,
+        ..Default::default()
+    }),
+    ("rFonts", |f| Fmt {
+        font_family: f.font_family.clone(),
+        ..Default::default()
+    }),
 ];
 
 /// keptForNewText are the w:rPr properties read does not show that new
@@ -56,7 +91,9 @@ pub fn kept_for_new_text(rpr: impl Into<Option<Node>>) -> Vec<u8> {
 /// or the value it resolves to (an unset property counts as the direct
 /// one when the run sets none).
 pub fn same_as_shown(f: &Fmt, seed: &RunSeed) -> bool {
-    !SEED_PROPS.iter().any(|(_, only)| changed_prop(*only, f, seed))
+    !SEED_PROPS
+        .iter()
+        .any(|(_, only)| changed_prop(*only, f, seed))
 }
 
 /// SameOnParagraph is SameAsShown for a run read shows only through its
@@ -72,9 +109,22 @@ pub fn same_on_paragraph(f: &Fmt, seed: &RunSeed) -> bool {
         if f.resets & 2 != 0 && !f.italic {
             off |= 2;
         }
-        Fmt { resets: off, color: f.color, font_size: f.font_size, font_family: f.font_family.clone(), ..Default::default() }
+        Fmt {
+            resets: off,
+            color: f.color,
+            font_size: f.font_size,
+            font_family: f.font_family.clone(),
+            ..Default::default()
+        }
     };
-    same_as_shown(&on_paragraph(f), &RunSeed { direct: on_paragraph(&seed.direct), resolved: on_paragraph(&seed.resolved), ..Default::default() })
+    same_as_shown(
+        &on_paragraph(f),
+        &RunSeed {
+            direct: on_paragraph(&seed.direct),
+            resolved: on_paragraph(&seed.resolved),
+            ..Default::default()
+        },
+    )
 }
 
 /// changedProp reports whether the property only selects differs in f
@@ -89,7 +139,13 @@ pub(crate) fn changed_prop(only: Only, f: &Fmt, seed: &RunSeed) -> bool {
 /// too, and a reset only means something for a property that is off.
 pub(crate) fn on_resets(f: &Fmt) -> Fmt {
     let mut f = f.clone();
-    for (bit, on) in [(1, f.bold), (2, f.italic), (4, f.underline), (8, f.strike), (16, f.vert_align.ok)] {
+    for (bit, on) in [
+        (1, f.bold),
+        (2, f.italic),
+        (4, f.underline),
+        (8, f.strike),
+        (16, f.vert_align.ok),
+    ] {
         if on {
             f.resets &= !bit;
         }
@@ -104,11 +160,19 @@ impl Builder<'_> {
     /// property f carries that differs from what the run shows set, reset or
     /// removed (rFonts keeps its other scripts' fonts; a theme font or colour
     /// that would override the new value goes). A copy left empty goes.
-    pub(crate) fn seeded_properties(&self, r: Node, f: &Fmt, seed: &RunSeed) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn seeded_properties(
+        &self,
+        r: Node,
+        f: &Fmt,
+        seed: &RunSeed,
+    ) -> std::result::Result<(), gostd::Error> {
         let h = self.h;
         let mut rpr = None;
         if let Some(src) = seed.r_pr {
-            let copy = one_node(h.workspace().parse(r, &src.bytes(), &Default::default()), "build: copying a replaced run's properties")?;
+            let copy = one_node(
+                h.workspace().parse(r, &src.bytes(), &Default::default()),
+                "build: copying a replaced run's properties",
+            )?;
             h.workspace().record_copy(copy, src);
             h.place_new(r, copy)?;
             rpr = Some(copy);
@@ -117,7 +181,11 @@ impl Builder<'_> {
             }
         }
         for (local, only) in SEED_PROPS {
-            if !changed_prop(only, f, seed) && !(seed.changed && local == "rStyle" && f.character_style != seed.direct.character_style) {
+            if !changed_prop(only, f, seed)
+                && !(seed.changed
+                    && local == "rStyle"
+                    && f.character_style != seed.direct.character_style)
+            {
                 continue;
             }
             let Some(want) = run_properties_of(&only(f)).into_iter().next() else {
@@ -165,7 +233,8 @@ pub fn changed_differs(seed: &RunSeed) -> bool {
     let Some(rpr) = seed.r_pr else {
         return false;
     };
-    seed.direct.character_style != seed.resolved.character_style || rpr.elements_seq().any(|c| !stays_for_new_text(c))
+    seed.direct.character_style != seed.resolved.character_style
+        || rpr.elements_seq().any(|c| !stays_for_new_text(c))
 }
 
 /// stays_for_new_text reports whether c, a child of a w:rPr, is a property
@@ -177,7 +246,10 @@ fn stays_for_new_text(c: Node) -> bool {
 /// dropForNewText removes from rpr, a copy for new text, every property
 /// that is neither one the HTML carries nor one new text keeps
 /// (keptForNewText).
-pub(crate) fn drop_for_new_text(h: &ooxml_edit::Handle, rpr: Node) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn drop_for_new_text(
+    h: &ooxml_edit::Handle,
+    rpr: Node,
+) -> std::result::Result<(), gostd::Error> {
     for c in rpr.elements() {
         if !stays_for_new_text(c) {
             h.remove_node(c)?;
@@ -189,7 +261,11 @@ pub(crate) fn drop_for_new_text(h: &ooxml_edit::Handle, rpr: Node) -> std::resul
 /// removeProp removes property local from rpr (nil: there is none): the
 /// element, or for rFonts its ascii and hAnsi fonts (and their themes),
 /// the element only when no font is left.
-pub(crate) fn remove_prop(h: &ooxml_edit::Handle, rpr: Option<Node>, local: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn remove_prop(
+    h: &ooxml_edit::Handle,
+    rpr: Option<Node>,
+    local: &str,
+) -> std::result::Result<(), gostd::Error> {
     let Some(c) = rpr.and_then(|rpr| child_w(rpr, local)) else {
         return Ok(());
     };
@@ -212,14 +288,37 @@ mod tests {
 
     #[test]
     fn a_property_changes_only_when_neither_direct_nor_resolved_has_it() {
-        let bold = Fmt { bold: true, resets: 1, ..Default::default() };
+        let bold = Fmt {
+            bold: true,
+            resets: 1,
+            ..Default::default()
+        };
         let plain = Fmt::default();
-        let seed = |direct: &Fmt, resolved: &Fmt| RunSeed { direct: direct.clone(), resolved: resolved.clone(), ..Default::default() };
-        assert!(same_as_shown(&bold, &seed(&plain, &Fmt { bold: true, ..Default::default() })));
+        let seed = |direct: &Fmt, resolved: &Fmt| RunSeed {
+            direct: direct.clone(),
+            resolved: resolved.clone(),
+            ..Default::default()
+        };
+        assert!(same_as_shown(
+            &bold,
+            &seed(
+                &plain,
+                &Fmt {
+                    bold: true,
+                    ..Default::default()
+                }
+            )
+        ));
         assert!(same_as_shown(&plain, &seed(&plain, &bold)));
         assert!(!same_as_shown(&bold, &seed(&plain, &plain)));
         // Bold is not shown on the paragraph; bold switched off is.
         assert!(same_on_paragraph(&bold, &seed(&plain, &plain)));
-        assert!(!same_on_paragraph(&Fmt { resets: 1, ..Default::default() }, &seed(&plain, &plain)));
+        assert!(!same_on_paragraph(
+            &Fmt {
+                resets: 1,
+                ..Default::default()
+            },
+            &seed(&plain, &plain)
+        ));
     }
 }

@@ -17,7 +17,10 @@ impl Settler {
 /// that was deleted, settled or removed) that is still in its document and
 /// holds nothing but range markers: the markers move just before it, in
 /// order, and it goes, through h. A link listed twice is handled once.
-pub(crate) fn drop_emptied_links(h: &ooxml_edit::Handle, links: &[Node]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn drop_emptied_links(
+    h: &ooxml_edit::Handle,
+    links: &[Node],
+) -> std::result::Result<(), gostd::Error> {
     let mut seen = HashSet::new();
     for &hl in links {
         if seen.contains(&hl) || !attached(hl) {
@@ -69,7 +72,10 @@ impl Reviser {
     /// half of a split hyperlink) beside content the reviser deleted, as a
     /// link noteLinks would record: Finish drops it if it leaves it empty.
     pub fn note_link(&self, h: &Rc<ooxml_edit::Handle>, hl: Node) {
-        self.links.borrow_mut().push(Shell { h: h.clone(), n: hl });
+        self.links.borrow_mut().push(Shell {
+            h: h.clone(),
+            n: hl,
+        });
     }
 }
 
@@ -113,7 +119,9 @@ mod tests {
                 r#"<w:p><w:r><w:t>a</w:t></w:r><w:hyperlink w:anchor="x"><w:bookmarkStart w:id="0" w:name="b"/>{content}<w:bookmarkEnd w:id="0"/></w:hyperlink></w:p>"#
             ));
             let r = ann(mode);
-            let link = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, "hyperlink"))[0];
+            let link = docx_model::descendants(x.body().unwrap(), &mut |n| {
+                docx_model::is_w(n, "hyperlink")
+            })[0];
             let target = docx_model::descendants(link, &mut |n| docx_model::is_w(n, "r"))[0];
             r.delete(&private(&x), &[target]).unwrap();
             r.finish().unwrap();

@@ -7,7 +7,9 @@ const NS: &str = r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/
 /// ws builds a worksheet from its head (before sheetData), rows and tail.
 fn ws(head: &str, rows: &str, tail: &str) -> &'static str {
     let decl = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#;
-    leak(format!("{decl}\n<worksheet {NS}>{head}<sheetData>{rows}</sheetData>{tail}</worksheet>"))
+    leak(format!(
+        "{decl}\n<worksheet {NS}>{head}<sheetData>{rows}</sheetData>{tail}</worksheet>"
+    ))
 }
 
 fn leak(s: String) -> &'static str {
@@ -19,11 +21,26 @@ fn leak(s: String) -> &'static str {
 fn band_rows(src: &'static str, opt: ScanOptions) -> gostd::Result<(Rc<Index>, Vec<Row>)> {
     let got = RefCell::new(Vec::new());
     let row = |r: &Row| {
-        got.borrow_mut().push(Row { index: None, ..r.clone() });
+        got.borrow_mut().push(Row {
+            index: None,
+            ..r.clone()
+        });
         Ok(())
     };
-    let (from, to) = if opt.to == 0 { (1, MAX_ROWS) } else { (opt.from, opt.to) };
-    let ix = scan(src, &ScanOptions { from, to, row: Some(Rc::new(row)), ..opt })?;
+    let (from, to) = if opt.to == 0 {
+        (1, MAX_ROWS)
+    } else {
+        (opt.from, opt.to)
+    };
+    let ix = scan(
+        src,
+        &ScanOptions {
+            from,
+            to,
+            row: Some(Rc::new(row)),
+            ..opt
+        },
+    )?;
     Ok((ix, got.take()))
 }
 
@@ -36,7 +53,12 @@ fn name(row: i64, col: i64) -> String {
 }
 
 fn cell(row: i64, col: i64) -> RawCell {
-    RawCell { row, col, sok: true, ..Default::default() }
+    RawCell {
+        row,
+        col,
+        sok: true,
+        ..Default::default()
+    }
 }
 
 #[test]
@@ -54,30 +76,58 @@ fn scan_cells() {
     let (ix, rows) = band_rows(src, ScanOptions::default()).unwrap();
     assert!(ix.has_dimension.get() && ix.ordered.get());
     assert_eq!((ix.dimension.borrow().as_str(), ix.rows()), ("A1:D3", 3));
-    let value = |row, col, t: &str, v: &str| RawCell { t: t.into(), v: v.into(), has_v: true, ..cell(row, col) };
-    let formula = |text: &str| Formula { present: true, text: text.into(), ..Default::default() };
+    let value = |row, col, t: &str, v: &str| RawCell {
+        t: t.into(),
+        v: v.into(),
+        has_v: true,
+        ..cell(row, col)
+    };
+    let formula = |text: &str| Formula {
+        present: true,
+        text: text.into(),
+        ..Default::default()
+    };
     let want = [
         vec![
             value(1, 1, "s", "0"),
-            RawCell { s: 3, ..value(1, 2, "", "1.5") },
+            RawCell {
+                s: 3,
+                ..value(1, 2, "", "1.5")
+            },
             value(1, 3, "b", "1"),
             value(1, 4, "e", "#N/A"),
         ],
         vec![
-            RawCell { t: "inlineStr".into(), is: "Value ".into(), has_is: true, ..cell(2, 1) },
-            RawCell { f: formula(r#""a"&"b""#), ..value(2, 2, "str", "ab") },
+            RawCell {
+                t: "inlineStr".into(),
+                is: "Value ".into(),
+                has_is: true,
+                ..cell(2, 1)
+            },
+            RawCell {
+                f: formula(r#""a"&"b""#),
+                ..value(2, 2, "str", "ab")
+            },
             RawCell { s: 1, ..cell(2, 3) },
             value(2, 4, "d", "2024-03-01T00:00:00"),
         ],
         vec![RawCell {
             cm: 1,
             vm: 2,
-            f: Formula { type_: FormulaType::Array, ref_: "A3:A5".into(), ..formula("SEQUENCE(3)") },
+            f: Formula {
+                type_: FormulaType::Array,
+                ref_: "A3:A5".into(),
+                ..formula("SEQUENCE(3)")
+            },
             ..value(3, 1, "", "1")
         }],
     ];
     assert_eq!(rows.into_iter().map(|r| r.cells).collect::<Vec<_>>(), want);
-    assert_eq!(ix.used_range(), Some((1, 1, 3, 4)), "the style-only C2 must not count");
+    assert_eq!(
+        ix.used_range(),
+        Some((1, 1, 3, 4)),
+        "the style-only C2 must not count"
+    );
 }
 
 #[test]
@@ -88,7 +138,9 @@ fn implicit_positions() {
         "",
     );
     let (_, rows) = band_rows(src, ScanOptions::default()).unwrap();
-    let got: Vec<_> = cells(&rows).map(|c| format!("{}={}", name(c.row, c.col), c.v)).collect();
+    let got: Vec<_> = cells(&rows)
+        .map(|c| format!("{}={}", name(c.row, c.col), c.v))
+        .collect();
     assert_eq!(got.join(" "), "A1=1 B1=2 E1=3 F1=4 A2=5 A7=6");
 }
 
@@ -103,13 +155,29 @@ fn problems() {
         r#"<mergeCells count="2"><mergeCell ref="A1:B2"/><mergeCell ref="nonsense"/></mergeCells>"#,
     );
     let probs = RefCell::new(Vec::new());
-    let problem = |p: Problem, row: i64, col: i64, _: &str| probs.borrow_mut().push(format!("{}@{row},{col}", p.0));
-    let opt = ScanOptions { problem: Some(Rc::new(problem)), ..Default::default() };
+    let problem = |p: Problem, row: i64, col: i64, _: &str| {
+        probs.borrow_mut().push(format!("{}@{row},{col}", p.0))
+    };
+    let opt = ScanOptions {
+        problem: Some(Rc::new(problem)),
+        ..Default::default()
+    };
     let (ix, rows) = band_rows(src, opt).unwrap();
-    assert_eq!(cells(&rows).map(|c| c.v.as_str()).collect::<Vec<_>>(), ["1", "2", "3"]);
+    assert_eq!(
+        cells(&rows).map(|c| c.v.as_str()).collect::<Vec<_>>(),
+        ["1", "2", "3"]
+    );
     assert!(!ix.ordered.get());
-    assert_eq!(probs.take(), ["1@2,1", "2@2,2", "2@2,0", "1@1,0", "2@0,0", "2@0,0", "2@3,0", "2@0,0"]);
-    assert_eq!(ix.merges().iter().map(|m| m.string()).collect::<Vec<_>>(), ["A1:B2"]);
+    assert_eq!(
+        probs.take(),
+        [
+            "1@2,1", "2@2,2", "2@2,0", "1@1,0", "2@0,0", "2@0,0", "2@3,0", "2@0,0"
+        ]
+    );
+    assert_eq!(
+        ix.merges().iter().map(|m| m.string()).collect::<Vec<_>>(),
+        ["A1:B2"]
+    );
 }
 
 #[test]
@@ -119,26 +187,60 @@ fn bands() {
             format!(r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c><c r="B{r}"><v>{r}0</v></c><c r="C{r}"><v>{r}00</v></c></row>"#)
         })
         .collect();
-    let src = ws("", &rows, r#"<mergeCells><mergeCell ref="B9:C10"/></mergeCells>"#);
-    let opt = ScanOptions { from: 3, to: 5, col_from: 2, col_to: 2, ..Default::default() };
+    let src = ws(
+        "",
+        &rows,
+        r#"<mergeCells><mergeCell ref="B9:C10"/></mergeCells>"#,
+    );
+    let opt = ScanOptions {
+        from: 3,
+        to: 5,
+        col_from: 2,
+        col_to: 2,
+        ..Default::default()
+    };
     let (ix, got) = band_rows(src, opt).unwrap();
-    assert_eq!(cells(&got).map(|c| c.v.as_str()).collect::<Vec<_>>(), ["30", "40", "50"]);
+    assert_eq!(
+        cells(&got).map(|c| c.v.as_str()).collect::<Vec<_>>(),
+        ["30", "40", "50"]
+    );
     // The Index covers the whole sheet whatever the band.
-    assert_eq!((ix.used_range(), ix.rows(), ix.merges().len()), (Some((1, 1, 10, 3)), 10, 1));
+    assert_eq!(
+        (ix.used_range(), ix.rows(), ix.merges().len()),
+        (Some((1, 1, 10, 3)), 10, 1)
+    );
 
     // err_stop_rows ends the band but not the index.
     let n = Cell::new(0);
     let stop = |_: &Row| {
         n.set(n.get() + 1);
-        if n.get() == 2 { Err(err_stop_rows()) } else { Ok(()) }
+        if n.get() == 2 {
+            Err(err_stop_rows())
+        } else {
+            Ok(())
+        }
     };
-    let ix = scan(src, &ScanOptions { from: 1, to: 10, row: Some(Rc::new(stop)), ..Default::default() }).unwrap();
+    let ix = scan(
+        src,
+        &ScanOptions {
+            from: 1,
+            to: 10,
+            row: Some(Rc::new(stop)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!((n.get(), ix.rows(), ix.merges().len()), (2, 10, 1));
 
     // Another error stops scan.
     let boom = gostd::errors::new("boom");
     let row = |_: &Row| Err(boom.clone());
-    let opt = ScanOptions { from: 1, to: 10, row: Some(Rc::new(row)), ..Default::default() };
+    let opt = ScanOptions {
+        from: 1,
+        to: 10,
+        row: Some(Rc::new(row)),
+        ..Default::default()
+    };
     assert!(scan(src, &opt).err().unwrap().is(&boom));
 
     // Row offsets point at the row's start tag.
@@ -156,7 +258,11 @@ fn hidden() {
         "",
     );
     let (ix, _) = band_rows(src, ScanOptions::default()).unwrap();
-    assert_eq!(ix.hidden_rows(1, 100), [[2, 3], [6, 6]], "a zero-height row is not hidden");
+    assert_eq!(
+        ix.hidden_rows(1, 100),
+        [[2, 3], [6, 6]],
+        "a zero-height row is not hidden"
+    );
     assert_eq!(ix.hidden_rows(3, 5), [[3, 3]]);
     assert_eq!(ix.hidden_cols(1, MAX_COLS), [[3, 3], [5, 7]]);
     assert_eq!(ix.hidden_cols(6, 6), [[6, 6]]);
@@ -175,16 +281,43 @@ fn anchors() {
         "",
     );
     let members = |rows: &[Row]| {
-        let ins: Vec<_> = cells(rows).map(|c| format!("{}:{}", name(c.row, c.col), c.in_)).collect();
+        let ins: Vec<_> = cells(rows)
+            .map(|c| format!("{}:{}", name(c.row, c.col), c.in_))
+            .collect();
         ins.join(" ")
     };
-    let (ix, rows) = band_rows(src, ScanOptions { from: 2, to: 4, ..Default::default() }).unwrap();
+    let (ix, rows) = band_rows(
+        src,
+        ScanOptions {
+            from: 2,
+            to: 4,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let an = ix.anchors();
-    assert_eq!(an.iter().map(|a| a.ref_.string()).collect::<Vec<_>>(), ["A1:B3", "C1", "E2:F3"]);
-    assert_eq!((an[0].cm, an[2].type_, an[2].row, an[2].col), (1, FormulaType::DataTable, 2, 5));
+    assert_eq!(
+        an.iter().map(|a| a.ref_.string()).collect::<Vec<_>>(),
+        ["A1:B3", "C1", "E2:F3"]
+    );
+    assert_eq!(
+        (an[0].cm, an[2].type_, an[2].row, an[2].col),
+        (1, FormulaType::DataTable, 2, 5)
+    );
     // B3 has its own formula; E2 is the anchor.
-    assert_eq!(members(&rows), "A2:1 B2:1 E2:0 F2:3 A3:1 B3:0 E3:3 F3:3 A4:0 F4:0");
-    let (_, rows) = band_rows(src, ScanOptions { from: 1, to: 1, ..Default::default() }).unwrap();
+    assert_eq!(
+        members(&rows),
+        "A2:1 B2:1 E2:0 F2:3 A3:1 B3:0 E3:3 F3:3 A4:0 F4:0"
+    );
+    let (_, rows) = band_rows(
+        src,
+        ScanOptions {
+            from: 1,
+            to: 1,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     assert_eq!(members(&rows), "A1:0 B1:1 C1:0 D1:0");
 }
 
@@ -199,17 +332,26 @@ fn many_anchors() {
         for c in 1..=50 {
             let at = name(r, c);
             if r == 1 && c % 2 == 1 {
-                b += &format!(r#"<c r="{at}"><f t="array" ref="{at}:{}">X()</f><v>0</v></c>"#, name(n, c));
+                b += &format!(
+                    r#"<c r="{at}"><f t="array" ref="{at}:{}">X()</f><v>0</v></c>"#,
+                    name(n, c)
+                );
             } else {
                 b += &format!(r#"<c r="{at}"><v>{c}</v></c>"#);
             }
         }
-        b += &format!(r#"<c r="BA{r}"><f t="array" ref="BA{r}:BB{r}">Y()</f><v>0</v></c><c r="BB{r}"><v>m</v></c></row>"#);
+        b += &format!(
+            r#"<c r="BA{r}"><f t="array" ref="BA{r}:BB{r}">Y()</f><v>0</v></c><c r="BB{r}"><v>m</v></c></row>"#
+        );
     }
     let (_, rows) = band_rows(ws("", &b, ""), ScanOptions::default()).unwrap();
     assert_eq!(cells(&rows).count(), 52 * n as usize);
     for c in cells(&rows) {
-        let want = if c.col <= 50 { c.col % 2 == 1 && c.row > 1 } else { c.col == 54 };
+        let want = if c.col <= 50 {
+            c.col % 2 == 1 && c.row > 1
+        } else {
+            c.col == 54
+        };
         assert_eq!(c.in_ != 0, want, "{}", name(c.row, c.col));
     }
 }
@@ -224,7 +366,15 @@ fn shared_masters() {
         ),
         "",
     );
-    let (ix, rows) = band_rows(src, ScanOptions { from: 2, to: 2, ..Default::default() }).unwrap();
+    let (ix, rows) = band_rows(
+        src,
+        ScanOptions {
+            from: 2,
+            to: 2,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let m = ix.master(0).unwrap();
     assert_eq!((m.row, m.col, &*m.text, m.ref_ok), (1, 1, "B1*2", true));
     assert_eq!(m.ref_.string(), "A1:A3");
@@ -257,12 +407,32 @@ fn reused_si() {
                     format!("{}:{}", name(m.row, m.col), m.text)
                 }
             };
-            got.borrow_mut().push(format!("{}={master}", name(c.row, c.col)));
+            got.borrow_mut()
+                .push(format!("{}={master}", name(c.row, c.col)));
         }
         Ok(())
     };
-    scan(src, &ScanOptions { from: 1, to: 2, row: Some(Rc::new(row)), ..Default::default() }).unwrap();
-    assert_eq!(got.take(), ["A1=A1:X1+1", "B1=A1:X1+1", "C1=C1:Z1*2", "D1=C1:Z1*2", "E1=none", "A2=C1:Z1*2"]);
+    scan(
+        src,
+        &ScanOptions {
+            from: 1,
+            to: 2,
+            row: Some(Rc::new(row)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        got.take(),
+        [
+            "A1=A1:X1+1",
+            "B1=A1:X1+1",
+            "C1=C1:Z1*2",
+            "D1=C1:Z1*2",
+            "E1=none",
+            "A2=C1:Z1*2"
+        ]
+    );
 }
 
 #[test]
@@ -278,16 +448,29 @@ fn namespaces() {
         ),
     ] {
         let (_, rows) = band_rows(src, ScanOptions::default()).unwrap();
-        let got: Vec<_> = cells(&rows).map(|c| format!("{}:{}{}", name(c.row, c.col), c.v, c.is)).collect();
+        let got: Vec<_> = cells(&rows)
+            .map(|c| format!("{}:{}{}", name(c.row, c.col), c.v, c.is))
+            .collect();
         assert_eq!(got.join(" "), want);
     }
     for src in [
         r#"<chartsheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"/>"#,
         r#"<worksheet xmlns="urn:not-sml"><sheetData/></worksheet>"#,
     ] {
-        assert!(scan(src, &ScanOptions::default()).err().unwrap().is(&err_not_worksheet()), "{src}");
+        assert!(
+            scan(src, &ScanOptions::default())
+                .err()
+                .unwrap()
+                .is(&err_not_worksheet()),
+            "{src}"
+        );
     }
-    assert!(!scan("<worksheet", &ScanOptions::default()).err().unwrap().is(&err_not_worksheet()));
+    assert!(
+        !scan("<worksheet", &ScanOptions::default())
+            .err()
+            .unwrap()
+            .is(&err_not_worksheet())
+    );
 }
 
 /// The scan records the spans of the elements read later, after a band
@@ -300,8 +483,19 @@ fn element_spans() {
     let tail = format!(r#"{af}{dv}<pageMargins left="0.7"/>{ext}"#);
     let src = ws("", r#"<row r="1"><c r="A1"><v>1</v></c></row>"#, &tail);
     let stop = |_: &Row| Err(err_stop_rows());
-    let ix = scan(src, &ScanOptions { from: 1, to: 1, row: Some(Rc::new(stop)), ..Default::default() }).unwrap();
-    let texts = |spans: Vec<[i64; 2]>| -> Vec<&str> { spans.iter().map(|s| sub(src, s[0], s[1])).collect() };
+    let ix = scan(
+        src,
+        &ScanOptions {
+            from: 1,
+            to: 1,
+            row: Some(Rc::new(stop)),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let texts = |spans: Vec<[i64; 2]>| -> Vec<&str> {
+        spans.iter().map(|s| sub(src, s[0], s[1])).collect()
+    };
     let (validations, ext_lsts) = ix.validation_spans();
     assert_eq!(texts(validations), [dv]);
     assert_eq!(texts(ext_lsts), [ext]);
@@ -311,15 +505,25 @@ fn element_spans() {
 #[test]
 fn heads() {
     let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    let with_dimension =
-        ws(r#"<sheetPr><tabColor rgb="FF0000"/></sheetPr><dimension ref="A1:D9"/>"#, r#"<row r="1"/>"#, "");
+    let with_dimension = ws(
+        r#"<sheetPr><tabColor rgb="FF0000"/></sheetPr><dimension ref="A1:D9"/>"#,
+        r#"<row r="1"/>"#,
+        "",
+    );
     assert_eq!(head(with_dimension).unwrap().as_deref(), Some("A1:D9"));
     assert_eq!(head(ws("", r#"<row r="1"/>"#, "")).unwrap(), None);
     // Malformed after sheetData starts: not read, not an error.
-    let cut = leak(format!(r#"<worksheet xmlns="{main}"><dimension ref="A1"/><sheetData><row>"#));
+    let cut = leak(format!(
+        r#"<worksheet xmlns="{main}"><dimension ref="A1"/><sheetData><row>"#
+    ));
     assert_eq!(head(cut).unwrap().as_deref(), Some("A1"));
     assert!(head(leak(format!(r#"<chartsheet xmlns="{main}"/>"#))).is_err());
-    assert!(head(leak(format!(r#"<worksheet xmlns="{main}"><dimension ref="A1""#))).is_err());
+    assert!(
+        head(leak(format!(
+            r#"<worksheet xmlns="{main}"><dimension ref="A1""#
+        )))
+        .is_err()
+    );
     let panes = r#"<sheetViews><sheetView topLeftCell="B2"><pane xSplit="1" ySplit="2" state="frozen"/></sheetView><sheetView topLeftCell="Z9"/></sheetViews>"#;
     let want = HeadInfo {
         view: true,
@@ -354,12 +558,27 @@ fn skim_fields(ix: &Index) -> String {
 /// skim_agrees compares a skim_after_band scan of rows from..to with a
 /// full one, and reports whether the full scan passed.
 fn skim_agrees(src: &'static str, from: i64, to: i64) -> bool {
-    let opt = ScanOptions { from, to, ..Default::default() };
+    let opt = ScanOptions {
+        from,
+        to,
+        ..Default::default()
+    };
     let Ok((full, full_rows)) = band_rows(src, opt.clone()) else {
         return false;
     };
-    let (skim, skim_rows) = band_rows(src, ScanOptions { skim_after_band: true, ..opt }).unwrap();
-    let view = |rows: &[Row]| rows.iter().map(|r| (r.num, r.hidden, r.styled, r.cells.clone())).collect::<Vec<_>>();
+    let (skim, skim_rows) = band_rows(
+        src,
+        ScanOptions {
+            skim_after_band: true,
+            ..opt
+        },
+    )
+    .unwrap();
+    let view = |rows: &[Row]| {
+        rows.iter()
+            .map(|r| (r.num, r.hidden, r.styled, r.cells.clone()))
+            .collect::<Vec<_>>()
+    };
     assert_eq!(view(&skim_rows), view(&full_rows), "rows {from}-{to}");
     assert_eq!(skim_fields(&skim), skim_fields(&full), "rows {from}-{to}");
     true
@@ -408,7 +627,11 @@ fn skim_after_band() {
             r#"<row r="2"><c r="B2"><v>1</v></c></row><row r="3" xmlns="urn:other"><c r="AD3"><v>1</v></c></row><row r="4"><c xmlns:m="urn:m" r="L4"><v>1</v></c></row>"#,
         ),
         // cols and a second sheetData after the first.
-        ws("", &format!(r#"{first}<row r="3"><c r="C3"><v>1</v></c></row>"#), &after),
+        ws(
+            "",
+            &format!(r#"{first}<row r="3"><c r="C3"><v>1</v></c></row>"#),
+            &after,
+        ),
         // No rows after the band.
         past(""),
     ] {
@@ -424,11 +647,24 @@ fn skim_after_band() {
 fn skim_stops_tokenizing() {
     let first = r#"<row r="1"><c r="A1"><v>1</v></c></row>"#;
     let rows = format!(r#"{first}<row r="2"><c r="B2"><v>1</v></c></row2>"#);
-    let src = ws("", &rows, r#"<mergeCells><mergeCell ref="A1:B2"/></mergeCells>"#);
+    let src = ws(
+        "",
+        &rows,
+        r#"<mergeCells><mergeCell ref="A1:B2"/></mergeCells>"#,
+    );
     assert!(scan(src, &ScanOptions::default()).is_err());
-    let opt = ScanOptions { from: 1, to: 1, skim_after_band: true, ..Default::default() };
+    let opt = ScanOptions {
+        from: 1,
+        to: 1,
+        skim_after_band: true,
+        ..Default::default()
+    };
     assert_eq!(band_rows(src, opt.clone()).unwrap().0.merges().len(), 1);
     let rows = format!(r#"{first}<row r="2"/>"#);
-    let bad = ws("", &rows, r#"<mergeCells><mergeCell ref="A1:B2"></mergeCells>"#);
+    let bad = ws(
+        "",
+        &rows,
+        r#"<mergeCells><mergeCell ref="A1:B2"></mergeCells>"#,
+    );
     assert!(band_rows(bad, opt).is_err());
 }

@@ -7,7 +7,6 @@ use ooxml_xmlscan as xmlscan;
 use std::collections::{HashMap, HashSet};
 use xlsx_sml::main_child;
 
-
 /// CopyableRel reports whether CopySheet copies relationship r of a
 /// worksheet: an external hyperlink (kept as it is) or an internal
 /// printer settings part (the part is copied). Every other relationship
@@ -27,7 +26,10 @@ impl Workspace {
     /// SheetRels returns the relationships of the worksheet from (its
     /// relationships part as the plan leaves it), nil for none; an error
     /// when the part does not parse.
-    pub fn sheet_rels(&self, from: &SheetRef) -> std::result::Result<Vec<opc::Relationship>, gostd::Error> {
+    pub fn sheet_rels(
+        &self,
+        from: &SheetRef,
+    ) -> std::result::Result<Vec<opc::Relationship>, gostd::Error> {
         Ok(self.pkg.rels(&from.part)?.all())
     }
 
@@ -40,7 +42,12 @@ impl Workspace {
     /// a printer settings relationship whose part is missing is kept as it
     /// is. A relationship CopyableRel refuses is an error, before anything
     /// is written. Then ReloadBook; it returns the new entry.
-    pub fn copy_sheet(&self, from: &SheetRef, name: &str, text: &str) -> std::result::Result<SheetRef, gostd::Error> {
+    pub fn copy_sheet(
+        &self,
+        from: &SheetRef,
+        name: &str,
+        text: &str,
+    ) -> std::result::Result<SheetRef, gostd::Error> {
         if from.part.is_empty() {
             let err = err_not_found();
             return Err(errorf!(wrap err; "{err}: sheet {} has no part", from.name));
@@ -49,7 +56,11 @@ impl Workspace {
         let mut by_id: HashMap<String, opc::Relationship> = HashMap::new();
         for r in rels.all() {
             if !copyable_rel(&r) {
-                bail!("edit: sheet {}: a relationship of type {} is not copied", from.name, r.type_);
+                bail!(
+                    "edit: sheet {}: a relationship of type {} is not copied",
+                    from.name,
+                    r.type_
+                );
             }
             by_id.entry(r.id.clone()).or_insert(r);
         }
@@ -62,24 +73,46 @@ impl Workspace {
         let mut edits = Vec::new();
         let mut i = 0;
         while i < src.len() as i64 {
-            let t = xmlscan::next(&src, i).map_err(|err| errorf!(wrap err; "edit: {rels_name}: {err}"))?;
+            let t = xmlscan::next(&src, i)
+                .map_err(|err| errorf!(wrap err; "edit: {rels_name}: {err}"))?;
             i = t.end;
             if !t.is_element() || t.local(&src) != "Relationship" {
                 continue;
             }
-            let id = xmlscan::find_attr(&src, t, "Id").map(|a| a.value(&src)).unwrap_or_default();
-            let Some(r) = by_id.get(&*id).filter(|r| ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS)) else {
+            let id = xmlscan::find_attr(&src, t, "Id")
+                .map(|a| a.value(&src))
+                .unwrap_or_default();
+            let Some(r) = by_id
+                .get(&*id)
+                .filter(|r| ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS))
+            else {
                 continue;
             };
             let target = self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?;
             if target.is_empty() {
                 continue;
             }
-            let tag = xmlscan::edit_tag(&src, t, &[xmlscan::AttrEdit { name: "Target".into(), value: target, remove: false }])?;
-            edits.push(xmlscan::Edit { start: t.start, end: t.end, text: tag });
+            let tag = xmlscan::edit_tag(
+                &src,
+                t,
+                &[xmlscan::AttrEdit {
+                    name: "Target".into(),
+                    value: target,
+                    remove: false,
+                }],
+            )?;
+            edits.push(xmlscan::Edit {
+                start: t.start,
+                end: t.end,
+                text: tag,
+            });
         }
         let out = xmlscan::apply(&src, &mut edits)?;
-        self.add_part(&opc::rels_name(&ref_.part), out.as_bytes(), ctypes::CT_PACKAGE_RELATIONSHIPS)?;
+        self.add_part(
+            &opc::rels_name(&ref_.part),
+            out.as_bytes(),
+            ctypes::CT_PACKAGE_RELATIONSHIPS,
+        )?;
         Ok(ref_)
     }
 
@@ -88,7 +121,13 @@ impl Workspace {
     /// the target the copy's relationship takes from sheet part to: relative
     /// as r's when both sheets share a folder, else absolute. It returns ""
     /// when r's part is missing (the relationship is kept as it is).
-    pub(crate) fn copy_printer_settings(&self, rels: &opc::Rels, r: &opc::Relationship, from: &str, to: &str) -> std::result::Result<String, gostd::Error> {
+    pub(crate) fn copy_printer_settings(
+        &self,
+        rels: &opc::Rels,
+        r: &opc::Relationship,
+        from: &str,
+        to: &str,
+    ) -> std::result::Result<String, gostd::Error> {
         // A target that does not resolve to a part is kept as it is (the
         // defect the input had).
         let part = match rels.target_part(r) {
@@ -128,11 +167,17 @@ impl Workspace {
     /// definedName; a scope sheet the workbook does not have is
     /// ErrNotFound. It reads the names once, so its cost is linear in the
     /// names, not in the names times the copies.
-    pub fn copy_defined_names(&self, sheet: &str, copies: &[NameCopy]) -> std::result::Result<(), gostd::Error> {
+    pub fn copy_defined_names(
+        &self,
+        sheet: &str,
+        copies: &[NameCopy],
+    ) -> std::result::Result<(), gostd::Error> {
         if copies.is_empty() {
             return Ok(());
         }
-        let ref_ = self.sheet_ref(sheet).ok_or_else(|| not_in_book("sheet", sheet))?;
+        let ref_ = self
+            .sheet_ref(sheet)
+            .ok_or_else(|| not_in_book("sheet", sheet))?;
         let root = self.names_root()?;
         let Some(c) = main_child(root, "definedNames") else {
             bail!("edit: no definedName {}", copies[0].index);

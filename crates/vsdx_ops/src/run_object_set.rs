@@ -14,7 +14,13 @@ impl ObjectSetSpec {
     /// refusal is the one reported; the transaction rolls back any field
     /// already written. A spec whose fields all already show their wanted
     /// values changes nothing.
-    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    pub fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        _arg3: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         let mut changed: Vec<String> = Vec::new();
         let mut stale_parts: Vec<String> = Vec::new();
         let mut merge = |(addrs, stale): (Vec<String>, String)| {
@@ -36,7 +42,10 @@ impl ObjectSetSpec {
             merge((set_hyperlinks(ws, &self.at, links, aliases)?, String::new()));
         }
         if let Some(layers) = &self.layers {
-            merge((set_layer_members(ws, &self.at, layers, aliases)?, String::new()));
+            merge((
+                set_layer_members(ws, &self.at, layers, aliases)?,
+                String::new(),
+            ));
         }
         Ok((String::new(), changed, Vec::new(), stale_parts.join("; ")))
     }

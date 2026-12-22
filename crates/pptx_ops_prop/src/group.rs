@@ -58,7 +58,8 @@ pub(crate) fn bounds_of(xs: &[Xfrm]) -> Result<Bounds> {
     })
 }
 
-pub(crate) static PATH_GRP_XFRM: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::Path(vec![edit::p("grpSpPr"), edit::a("xfrm")]));
+pub(crate) static PATH_GRP_XFRM: LazyLock<edit::Path> =
+    LazyLock::new(|| ooxml_edit::Path(vec![edit::p("grpSpPr"), edit::a("xfrm")]));
 
 /// SetGroupFrame makes branch i of a group store frames[i] (offset,
 /// extent and child space; rotation and flips are not touched), writing
@@ -132,7 +133,8 @@ pub fn bake(h: &Handle, to: pptx_derive::Parent) -> Result<(Vec<StoredXfrm>, boo
         if let Some(err) = tr.place_err {
             gostd::bail!(wrap e; "{}: {e}: {err}", at());
         }
-        let local = pptx_derive::unplace(tr.placed.box_, to).map_err(|err| gostd::errorf!(wrap err; "{}: {err}", at()))?;
+        let local = pptx_derive::unplace(tr.placed.box_, to)
+            .map_err(|err| gostd::errorf!(wrap err; "{}: {err}", at()))?;
         *slot = round(local);
         same = same && *slot == tr.stored;
         // The stored box must draw where the object is drawn now: a
@@ -140,9 +142,18 @@ pub fn bake(h: &Handle, to: pptx_derive::Parent) -> Result<(Vec<StoredXfrm>, boo
         // derive.SkewTolerance, which reading accepts) would be squared.
         let (old, nw) = (tr.stored.float(), slot.float());
         let m2 = nw.matrix().then(to.m);
-        for (k, (cx, cy)) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)].into_iter().enumerate() {
-            let a = tr.placed.m.apply(Pt { x: cx * old.w, y: cy * old.h });
-            let b = m2.apply(Pt { x: cx * nw.w, y: cy * nw.h });
+        for (k, (cx, cy)) in [(0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)]
+            .into_iter()
+            .enumerate()
+        {
+            let a = tr.placed.m.apply(Pt {
+                x: cx * old.w,
+                y: cy * old.h,
+            });
+            let b = m2.apply(Pt {
+                x: cx * nw.w,
+                y: cy * nw.h,
+            });
             let d = math::hypot(a.x - b.x, a.y - b.y);
             if d > BAKE_TOLERANCE {
                 gostd::bail!(
@@ -212,11 +223,22 @@ pub fn fit_frames(h: &Handle) -> Result<(Vec<StoredGroupXfrm>, bool)> {
         let b = bounds_of(&xs)?;
         let gf = old.float();
         let m = gf.child_matrix().map_err(inexpressible)?;
-        let sx = if gf.ch_w != 0.0 { gf.xfrm.w / gf.ch_w } else { 1.0 };
-        let sy = if gf.ch_h != 0.0 { gf.xfrm.h / gf.ch_h } else { 1.0 };
+        let sx = if gf.ch_w != 0.0 {
+            gf.xfrm.w / gf.ch_w
+        } else {
+            1.0
+        };
+        let sy = if gf.ch_h != 0.0 {
+            gf.xfrm.h / gf.ch_h
+        } else {
+            1.0
+        };
         let (cw, ch) = (b.x1.wrapping_sub(b.x0), b.y1.wrapping_sub(b.y0));
         let (bw, bh) = (cw as f64, ch as f64);
-        let c = m.apply(Pt { x: b.x0 as f64 + bw / 2.0, y: b.y0 as f64 + bh / 2.0 });
+        let c = m.apply(Pt {
+            x: b.x0 as f64 + bw / 2.0,
+            y: b.y0 as f64 + bh / 2.0,
+        });
         let w = pptx_derive::round_emu(bw * sx);
         let hh = pptx_derive::round_emu(bh * sy);
         let mut nf = old;
@@ -227,7 +249,10 @@ pub fn fit_frames(h: &Handle) -> Result<(Vec<StoredGroupXfrm>, bool)> {
         (nf.ch_w, nf.ch_h) = (pptx_derive::EMU(cw), pptx_derive::EMU(ch));
         let m2 = nf.float().child_matrix().map_err(inexpressible)?;
         for (x, y) in [(b.x0, b.y0), (b.x1, b.y0), (b.x1, b.y1), (b.x0, b.y1)] {
-            let p = Pt { x: x as f64, y: y as f64 };
+            let p = Pt {
+                x: x as f64,
+                y: y as f64,
+            };
             let (a, z) = (m.apply(p), m2.apply(p));
             let d = math::hypot(a.x - z.x, a.y - z.y);
             if d > FIT_TOLERANCE {
