@@ -101,7 +101,7 @@ impl Env {
         let like = typing_r_pr(&para, point, false);
         let off = para.point(docx_model::View::Current, point)?;
         ruby_guard(
-            t.p,
+            &para,
             &t.id,
             docx_span::Span {
                 para: t.p,

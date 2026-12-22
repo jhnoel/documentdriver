@@ -1040,7 +1040,7 @@ pub(crate) fn replace_paragraph_properties(
         if style != current {
             if style.is_empty() {
                 if let Some(ps) = child_w(ppr, "pStyle") {
-                    return h.remove_node(ps);
+                    h.remove_node(ps)?;
                 }
             } else {
                 set_style(h, p, &style)?;

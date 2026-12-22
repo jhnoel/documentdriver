@@ -170,11 +170,13 @@ pub(crate) fn comment_spans(para: &docx_span::Para) -> Vec<[i64; 2]> {
     out
 }
 
-/// directGuard is the direct-mode refusal of a selection that overlaps a
-/// tracked change or a comment range (docxdriver's untracked replacement
-/// guards; OpDef.DirectGuards).
+/// directGuard is the direct-mode refusal of a selection of para that
+/// overlaps a tracked change or a comment range (docxdriver's untracked
+/// replacement guards; OpDef.DirectGuards). comments are para's
+/// comment_spans.
 pub(crate) fn direct_guard(
     para: &docx_span::Para,
+    comments: &[[i64; 2]],
     id: &str,
     s: docx_span::Span,
     field: &str,
@@ -190,7 +192,7 @@ pub(crate) fn direct_guard(
             ));
         }
     }
-    for c in comment_spans(para) {
+    for c in comments {
         if s.start < c[1] && s.end > c[0] {
             return Err(reject(
                 "operation_failed",
@@ -205,20 +207,11 @@ pub(crate) fn direct_guard(
 }
 
 impl TextTarget {
-    /// isolate isolates s through t's handle, as an operation's refusal; a
-    /// span with content outside a run between its characters
-    /// (span.HoldsStray) is unreadable_target (ruling B89).
-    pub(crate) fn isolate(
-        &self,
-        s: docx_span::Span,
-        field: &str,
-    ) -> std::result::Result<docx_span::Isolated, gostd::Error> {
-        self.isolate_from(docx_span::read(self.p), s, field)
-            .map(|(iso, _)| iso)
-    }
-
-    /// isolate_from is isolate given para, the reading of the paragraph as
-    /// it stands, and returns the reading after it.
+    /// isolate_from isolates s through t's handle, given para, the reading
+    /// of the paragraph as it stands, and returns the reading after it. A
+    /// failure is an operation's refusal; a span with content outside a run
+    /// between its characters (span.HoldsStray) is unreadable_target (ruling
+    /// B89).
     pub(crate) fn isolate_from(
         &self,
         para: docx_span::Para,
@@ -258,20 +251,22 @@ impl Env {
     /// blocking structure (a comment, field, drawing, note or content
     /// control) in it, and in direct mode a tracked change or comment range
     /// it overlaps. para is the reading of t's paragraph as it stands; the
-    /// result is the reading after the selection was isolated.
+    /// result is the reading after the selection was isolated. comments are
+    /// its comment_spans, for direct mode.
     pub(crate) fn check_selection(
         &self,
         t: &TextTarget,
         para: docx_span::Para,
+        comments: &[[i64; 2]],
         s: docx_span::Span,
         field: &str,
     ) -> std::result::Result<docx_span::Para, gostd::Error> {
-        ruby_guard_in(&para, &t.id, s, field)?;
+        ruby_guard(&para, &t.id, s, field)?;
         if s.empty() {
             return Ok(para);
         }
         if self.mode.0 == MODE_DIRECT {
-            direct_guard(&para, &t.id, s, field)?;
+            direct_guard(&para, comments, &t.id, s, field)?;
         }
         let (iso, para) = t.isolate_from(para, s, field)?;
         if let Some((label, _)) = iso.blocker().or_else(|| iso.crossed()) {
@@ -309,9 +304,16 @@ impl Env {
                     .eq(e.with.chars())
             })
             .collect();
+        // Isolating a selection splits runs and moves no all-view offset, so
+        // the comment ranges are read once.
+        let comments = if self.mode.0 == MODE_DIRECT && !live.is_empty() {
+            comment_spans(&para)
+        } else {
+            Vec::new()
+        };
         for e in &live {
             let s = selection_of(&para, e);
-            para = self.check_selection(t, para, s, &e.sel)?;
+            para = self.check_selection(t, para, &comments, s, &e.sel)?;
         }
         gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in live {

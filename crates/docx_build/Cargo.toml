@@ -15,6 +15,7 @@ gostd = { path = "../gostd" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 ooxml_edit = { path = "../ooxml_edit" }
 ooxml_tree = { path = "../ooxml_tree" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 
 [dev-dependencies]
 opc = { path = "../opc" }

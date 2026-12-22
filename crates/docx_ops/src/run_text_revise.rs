@@ -230,10 +230,10 @@ impl ReviseText {
             }
         }
         let mut story: Option<Rc<ooxml_edit::Handle>> = None;
-        for (r, reg) in regions.iter().enumerate() {
-            let edits: Vec<TextEditInner> = spans
+        for of in spans.chunk_by(|a, b| a.region == b.region) {
+            let reg = &regions[of[0].region as usize];
+            let edits: Vec<TextEditInner> = of
                 .iter()
-                .filter(|s| s.region == r as i64)
                 .map(|s| TextEditInner {
                     cs: s.start,
                     ce: s.end,
@@ -242,9 +242,6 @@ impl ReviseText {
                     field: format!("edits[{}].with", s.edit),
                 })
                 .collect();
-            if edits.is_empty() {
-                continue;
-            }
             // One handle for the operation: the Reviser finishes every
             // revision it authored through the handle of the first.
             let h = match &story {
