@@ -1,9 +1,77 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// App returns the pptx application, released as version.
 pub fn app(version: &str) -> Rc<cli::App> {
-    todo!()
+    let handlers: [(&str, cli::Handler); 4] =
+        [("read", Rc::new(run_read)), ("apply", Rc::new(run_apply)), ("xml", Rc::new(run_xml)), ("render", Rc::new(run_render))];
+    let topic = |name: &str, text: fn() -> String| (name.to_string(), Rc::new(text) as Rc<dyn Fn() -> String>);
+    Rc::new(cli::App {
+        tool: "pptx".into(),
+        version: version.into(),
+        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.".into(),
+        commands: vec![read_command(), apply_command(), xml_command(), render_command()],
+        handlers: BTreeMap::from(handlers.map(|(name, h)| (name.to_string(), h))),
+        topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
+        topic: Some(Rc::new(op_help)),
+        debug: Some(Rc::new(run_debug)),
+    })
+}
+
+/// flag is a command's flag; words are the values it is limited to.
+pub(crate) fn flag(name: &str, value: &str, words: &[&str], help: &str) -> cli::Flag {
+    cli::Flag {
+        name: name.into(),
+        value: value.into(),
+        enum_: words.iter().map(|w| w.to_string()).collect(),
+        help: help.into(),
+        ..Default::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// run runs the command line and returns its exit code, stdout and stderr.
+    fn run(args: &[&str]) -> (i64, String, String) {
+        let args: Vec<String> = ["pptx"].iter().chain(args).map(|a| a.to_string()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let program = cli::Program { apps: vec![Rc::unwrap_or_clone(app("1.2.3"))], recognise: Rc::new(|_| Ok("pptx".into())) };
+        let code = program.run(&args, &mut out, &mut err);
+        (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+    }
+
+    #[test]
+    fn exit_codes() {
+        for (args, want) in [
+            (&[][..], 2),
+            (&["help"], 0),
+            (&["read"], 2),
+            (&["help", "ops"], 0),
+            (&["help", "html"], 0),
+            (&["help", "object.add"], 0),
+            (&["apply", "--help"], 0),
+            (&["bogus"], 2),
+            (&["render", "deck.pptx"], 2),
+            (&["xml", "deck.pptx", "slide3"], 2),
+            (&["read", "deck.pptx", "--slide", "slide1", "--region", "1,2"], 2),
+            (&["debug"], 2),
+            (&["debug", "help"], 0),
+            (&["debug", "set-attr", "deck.pptx"], 2),
+        ] {
+            let (code, out, err) = run(args);
+            assert_eq!(code, want, "{args:?}: {out}{err}");
+            assert_eq!(out.is_empty(), want != 0, "{args:?}");
+            assert_eq!(err.is_empty(), want == 0, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn first_diff_is_the_first_unequal_byte() {
+        for (a, b, want) in [("abc", "abd", 2), ("ab", "abc", 2), ("", "x", 0), ("x", "x", 1)] {
+            assert_eq!(first_diff(a.as_bytes(), b.as_bytes()), want);
+        }
+    }
 }

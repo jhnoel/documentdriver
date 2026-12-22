@@ -574,14 +574,6 @@ gostd::sentinel! {
     pub fn err_id_space = "vsdx edit: the page's shape IDs are used up"
 }
 
-impl ShapeIndex {
-    /// nextRun returns the first of n consecutive new shape IDs above the
-    /// largest live shape ID (runAbove).
-    pub(crate) fn next_run(&self, n: i64) -> std::result::Result<u32, gostd::Error> {
-        run_above(self.largest.get(), self.seen.get(), &self.deleted.borrow(), n)
-    }
-}
-
 /// runAbove returns the first of n consecutive shape IDs from one more
 /// than top (1 when have is false), moved past any ID in deleted so no
 /// new ID repeats one a deleted shape holds. It is ErrIDSpace when the

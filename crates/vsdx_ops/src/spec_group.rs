@@ -102,7 +102,7 @@ pub(crate) static GROUP_CREATE_REFUSES: &[&str] = &[
     "a sub-shape a master instance inherits",
     "scaled-page geometry: a page with a drawing scale",
     "a shape whose transform is not derived (its box cannot be found)",
-    "a page with no free shape ID: the highest ID it holds or names (a Connect row, a Sheet.N! formula reference) is 4294967295, and new IDs are above every ID the page holds or names",
+    NO_FREE_SHAPE_ID,
 ];
 
 /// groupUngroupRules are group.ungroup's document-independent checks.
@@ -115,7 +115,6 @@ pub(crate) static GROUP_UNGROUP_REFUSES: &[&str] = &[
     "a group a Connect row names (glued to or from): the glue would point at nothing",
     "masters and stencils, containers/lists/callouts, a scaled page, as group.create",
 ];
-
 
 /// noFreeShapeID is the refusal of every op that makes a shape when
 /// the page has no ID left for it (edit.ShapeIDsExhausted).
