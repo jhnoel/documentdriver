@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// SetHeader is header.set (docxdriver's set_header).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -19,21 +15,30 @@ pub struct SetHeader {
     pub delete: Vec<String>,
 }
 
+impl Sectioned for SetHeader {}
+
 impl Spec for SetHeader {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opHeaderSet is header.set's entry in the operation table.
-// PORT: the Go variable opHeaderSet (run_header_set.go:12); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_header_set() -> OpDef {
-    todo!()
+    OpDef {
+        name: "header.set".into(),
+        new: Some(Rc::new(|| Box::new(SetHeader::default()))),
+        rules: set_header_rules(),
+        track: Track::KeepsAdditions,
+        direct: Direct::OwnPath,
+        track_guards: STORY_SET_GUARDS.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
 }
 
 impl SetHeader {
     /// Run sets the section's header of a kind to html's paragraphs (setStory).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.set_story(&header_story(), Some(&self.at), self.kind.as_ref(), &self.html, &self.delete)
     }
 }

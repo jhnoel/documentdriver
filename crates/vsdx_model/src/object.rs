@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_inherit::{Resolver, Shape};
 
 /// fillObject derives one object's values: geometry (box, ends, sites,
 /// the geom form and path),
@@ -11,6 +7,30 @@ use std::sync::LazyLock;
 /// shape data and hyperlinks, each
 /// omitted with a reason when it cannot be derived. form is scratch for
 /// the text formats, reused across a page's shapes (nil for a fresh one).
-pub(crate) fn fill_object(o: Option<&Object>, r: Option<&Rc<vsdx_inherit::Resolver>>, s: Option<&Rc<vsdx_inherit::Shape>>, f: vsdx_place::Frame, page_h: f64, opt: &Options, form: Option<&mut vsdx_text::Formats>) {
-    todo!()
+pub(crate) fn fill_object(
+    o: &Object,
+    r: &Resolver,
+    s: &Shape,
+    f: vsdx_place::Frame,
+    page_h: f64,
+    opt: &Options,
+    form: &mut vsdx_text::Formats,
+) {
+    geometry(o, r, s, f, page_h, opt);
+    path_of(o, r, s, f, page_h);
+    paint(o, r, s);
+    text_of_into(o, r, s, form);
+    text_block_info_of(o, r, s, f, page_h, opt.draw || opt.full);
+    if opt.draw {
+        drawing_of(o, r, s, f, page_h);
+    }
+    let (props, omitted) = read_props(&o.id, r, s);
+    o.props.replace(props);
+    o.omitted.borrow_mut().extend(omitted);
+    hyperlinks_of(o, r, s);
+}
+
+/// omit records that prop of o is not shown, and why.
+pub(crate) fn omit(o: &Object, prop: impl Into<String>, reason: impl Into<String>) {
+    o.omitted.borrow_mut().push(Omission { prop: prop.into(), reason: reason.into() });
 }

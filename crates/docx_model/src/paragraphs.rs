@@ -36,7 +36,7 @@ pub struct Paragraph {
 
 /// BodyMilestones are the body-level elements that can sit between
 /// paragraphs and are not blocks themselves.
-pub static BODY_MILESTONES: &'static [&'static str] = &[
+pub static BODY_MILESTONES: &[&str] = &[
     "bookmarkStart",
     "bookmarkEnd",
     "commentRangeStart",
@@ -267,7 +267,7 @@ pub(crate) fn collect_text(n: Node, v: View, in_run: bool, in_ins: bool, in_del:
 
 /// revisionIDTags are the element families carrying a revision w:id; the
 /// last four, the move range markers, pair a start and an end under one id.
-pub(crate) static REVISION_ID_TAGS: &'static [&'static str] = &[
+pub(crate) static REVISION_ID_TAGS: &[&str] = &[
     "ins",
     "del",
     "cellIns",

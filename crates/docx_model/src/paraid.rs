@@ -101,7 +101,7 @@ pub struct ParaID {
 /// ParaIDIndex is the paragraph-identity resolution of one part.
 #[derive(Clone, Debug, Default)]
 pub struct ParaIDIndex {
-    pub ids: HashMap<Node, ParaID>,
+    pub ids: Rc<HashMap<Node, ParaID>>,
     /// Repaired holds the paragraphs without a stored w14:paraId: they get
     /// a provisional id, which a save writes.
     pub repaired: HashMap<Node, bool>,
@@ -133,6 +133,7 @@ impl XML {
     /// ("story/<ord>" or "nested/<n>"), never one a stored id holds.
     pub fn resolve_paragraph_ids(&self, part: &str, source: [u8; 32]) -> Rc<ParaIDIndex> {
         let mut idx = ParaIDIndex::default();
+        let mut ids = HashMap::new();
         let mut alloc = new_para_id_allocator();
         let all = self.all_paragraphs();
         let scope = self.body().or_else(|| self.root()).unwrap_or_else(|| self.doc.node());
@@ -149,11 +150,11 @@ impl XML {
             if *k > 1 {
                 id += &format!("~{k}");
             }
-            idx.ids.insert(n, ParaID { id, ord: ord.get(&n).copied().unwrap_or_default() });
+            ids.insert(n, ParaID { id, ord: ord.get(&n).copied().unwrap_or_default() });
         }
         let mut nested = 0;
         for &n in &all {
-            if idx.ids.contains_key(&n) {
+            if ids.contains_key(&n) {
                 continue;
             }
             let o = ord.get(&n).copied();
@@ -168,10 +169,10 @@ impl XML {
                 Ok(v) => v,
                 Err(err) => {
                     idx.allocation_err = Some(err);
-                    return Rc::new(idx);
+                    break;
                 }
             };
-            idx.ids.insert(n, ParaID { id: format_para_id(v), ord: o.unwrap_or_default() });
+            ids.insert(n, ParaID { id: format_para_id(v), ord: o.unwrap_or_default() });
             if attr(n, "paraId").is_some() {
                 idx.unstable.insert(n, true);
             } else {
@@ -179,6 +180,7 @@ impl XML {
             }
             idx.repairs += 1;
         }
+        idx.ids = Rc::new(ids);
         Rc::new(idx)
     }
 }

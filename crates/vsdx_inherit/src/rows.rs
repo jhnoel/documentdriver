@@ -1,15 +1,14 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_sheet::{Key, Sheet};
+use vsdx_vsd::Category;
 
 /// Row is one effective row of an enumerated section: its key (Cell "")
 /// and where the row itself is stored.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Row {
-    pub key: vsdx_sheet::Key,
+    pub key: Key,
     pub origin: Origin,
 }
 
@@ -20,7 +19,35 @@ impl Resolver {
     /// rows a Del="1" removes left out. Property rows are matched by name,
     /// indexed rows by IX. Chunk H3.
     pub fn rows(&self, s: Option<&Shape>, section: &str) -> Vec<Row> {
-        todo!()
+        let Some(s) = s.filter(|_| !section.is_empty()) else { return Vec::new() };
+        let master = self.master_shape(Some(s));
+        let own_sheet = s.own_sheet();
+        let master_sheet = master.as_ref().and_then(|m| m.own_sheet());
+        let mut m = RowMerger {
+            own_rows: own_sheet.as_ref().map(|sh| sh.rows(section)).unwrap_or_default(),
+            master_rows: master_sheet.as_ref().map(|sh| sh.rows(section)).unwrap_or_default(),
+            ..Default::default()
+        };
+        m.rows.reserve(m.own_rows.len() + m.master_rows.len());
+        let mut blockers: Vec<Rc<Sheet>> = own_sheet.iter().cloned().collect();
+        if let Some(sh) = &master_sheet {
+            m.add(&m.master_rows.clone(), MASTER, sh, &blockers);
+            blockers.push(sh.clone());
+        }
+        if (section == vsdx_vsd::SECTION_CHARACTER || section == vsdx_vsd::SECTION_PARAGRAPH)
+            && let Some(id) = style_start(Some(s), master.as_deref(), Category::TextCategory)
+        {
+            // At most MAX_STYLE_DEPTH sheets: style_walk stops there.
+            self.style_walk(Category::TextCategory, id, &mut |sh| {
+                m.add(&sh.rows(section), STYLE, sh, &blockers);
+                blockers.push(sh.clone());
+                false
+            });
+        }
+        if let Some(sh) = &own_sheet {
+            m.add(&m.own_rows.clone(), LOCAL, sh, &[]);
+        }
+        m.rows
     }
 }
 
@@ -28,7 +55,7 @@ impl Resolver {
 /// which a rowMerger builds lookup maps for them; at or below it the
 /// merger scans the small lists, so a section of a handful of rows
 /// merges with no map allocations.
-pub(crate) const MERGE_MAP_THRESHOLD: i64 = 48;
+pub(crate) const MERGE_MAP_THRESHOLD: usize = 48;
 
 /// rowMerger merges the rows of one section from the master, style and
 /// own sheets into the effective list: a key already listed keeps its
@@ -41,67 +68,115 @@ pub(crate) const MERGE_MAP_THRESHOLD: i64 = 48;
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct RowMerger {
     pub(crate) rows: Vec<Row>,
-    pub(crate) blocked: Vec<vsdx_sheet::Key>,
-    pub(crate) seen: std::collections::BTreeMap<vsdx_sheet::Key, i64>,
-    pub(crate) blocked_set: std::collections::BTreeMap<vsdx_sheet::Key, bool>,
-    pub(crate) own_rows: Vec<vsdx_sheet::Key>,
-    pub(crate) master_rows: Vec<vsdx_sheet::Key>,
+    pub(crate) blocked: Vec<Key>,
+    /// the lookup maps, once a list has outgrown the threshold
+    pub(crate) maps: Option<RowMaps>,
+    pub(crate) own_rows: Vec<Key>,
+    pub(crate) master_rows: Vec<Key>,
+}
+
+/// The merged rows by key, with their places, and the blocked keys.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RowMaps {
+    pub(crate) seen: HashMap<Key, usize>,
+    pub(crate) blocked: HashSet<Key>,
 }
 
 impl RowMerger {
     /// add merges keys, from src with origin, into the list, skipping keys
     /// a blocker (a sheet above src) deletes. Chunk H3.
-    pub(crate) fn add(&mut self, keys: &[vsdx_sheet::Key], origin: &str, src: Option<&vsdx_sheet::Sheet>, blockers: &[Rc<vsdx_sheet::Sheet>]) {
-        todo!()
+    pub(crate) fn add(&mut self, keys: &[Key], origin: &str, src: &Sheet, blockers: &[Rc<Sheet>]) {
+        for key in keys {
+            if self.blocked_has(key) {
+                continue;
+            }
+            if src.deleted(key) || blockers.iter().any(|b| b.deleted(key)) {
+                if !self.protected(key, origin) {
+                    self.block(key);
+                }
+                continue;
+            }
+            if let Some(i) = self.row_index(key) {
+                if origin_rank(origin) > origin_rank(&self.rows[i].origin) {
+                    self.rows[i].origin = origin.to_string();
+                }
+                continue;
+            }
+            self.append_row(key, origin);
+        }
     }
 
     /// blockedHas reports whether key is blocked for the sheets below the
     /// one that deleted it. Chunk H3.
-    pub(crate) fn blocked_has(&self, key: &vsdx_sheet::Key) -> bool {
-        todo!()
+    pub(crate) fn blocked_has(&self, key: &Key) -> bool {
+        match &self.maps {
+            Some(maps) => maps.blocked.contains(key),
+            None => self.blocked.contains(key),
+        }
     }
 
     /// block blocks key for the sheets below the one that deleted it,
     /// switching to a map when the blocked list grows past the threshold.
-    pub(crate) fn block(&mut self, key: &vsdx_sheet::Key) {
-        todo!()
+    pub(crate) fn block(&mut self, key: &Key) {
+        if let Some(maps) = &mut self.maps {
+            maps.blocked.insert(key.clone());
+            return;
+        }
+        self.blocked.push(key.clone());
+        if self.blocked.len() > MERGE_MAP_THRESHOLD {
+            self.to_maps();
+        }
     }
 
     /// rowIndex returns the position of key in the list, or -1 when it is
     /// not listed yet.
-    pub(crate) fn row_index(&self, key: &vsdx_sheet::Key) -> i64 {
-        todo!()
+    pub(crate) fn row_index(&self, key: &Key) -> Option<usize> {
+        match &self.maps {
+            Some(maps) => maps.seen.get(key).copied(),
+            None => self.rows.iter().position(|row| row.key == *key),
+        }
     }
 
     /// appendRow lists key with origin at the end of the list, switching to
     /// a map for the seen keys when the list grows past the threshold.
-    pub(crate) fn append_row(&mut self, key: &vsdx_sheet::Key, origin: &str) {
-        todo!()
+    pub(crate) fn append_row(&mut self, key: &Key, origin: &str) {
+        self.rows.push(Row { key: key.clone(), origin: origin.to_string() });
+        if let Some(maps) = &mut self.maps {
+            maps.seen.insert(key.clone(), self.rows.len() - 1);
+        } else if self.rows.len() > MERGE_MAP_THRESHOLD {
+            self.to_maps();
+        }
     }
 
     /// toMaps builds the seen and blocked lookup maps of the lists the
     /// merger has built so far; it runs once, when either list outgrows the
     /// threshold, so a merge past it stays linear in its rows.
     pub(crate) fn to_maps(&mut self) {
-        todo!()
-    }
-
-    /// deleted reports whether src or a blocker deletes key (its row or its
-    /// section). Chunk H3.
-    pub(crate) fn deleted(&self, key: &vsdx_sheet::Key, src: Option<&vsdx_sheet::Sheet>, blockers: &[Rc<vsdx_sheet::Sheet>]) -> bool {
-        todo!()
+        self.maps = Some(RowMaps {
+            seen: self.rows.iter().enumerate().map(|(i, row)| (row.key.clone(), i)).collect(),
+            blocked: self.blocked.iter().cloned().collect(),
+        });
     }
 
     /// protected reports whether a sheet above the source of origin holds
     /// key, so a deletion by that source does not block the higher sheet's
     /// row. Chunk H3.
-    pub(crate) fn protected(&self, key: &vsdx_sheet::Key, origin: &str) -> bool {
-        todo!()
+    pub(crate) fn protected(&self, key: &Key, origin: &str) -> bool {
+        match origin {
+            MASTER => self.own_rows.contains(key),
+            STYLE => self.own_rows.contains(key) || self.master_rows.contains(key),
+            _ => false,
+        }
     }
 }
 
 /// originRank ranks origins for row merging: local above master above
 /// style, as Cell resolves them. Chunk H3.
 pub(crate) fn origin_rank(o: &str) -> i64 {
-    todo!()
+    match o {
+        LOCAL => 3,
+        MASTER => 2,
+        STYLE => 1,
+        _ => 0,
+    }
 }

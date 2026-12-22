@@ -8,6 +8,8 @@
 //! match by local name, a WordprocessingML check also accepts an element in
 //! no namespace, and attributes match by local name whatever their prefix.
 #![forbid(unsafe_code)]
+// Nodes are arena handles compared and hashed by identity.
+#![allow(clippy::mutable_key_type)]
 
 mod assets;
 mod blocks;
