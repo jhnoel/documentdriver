@@ -148,12 +148,36 @@ func (env *Env) findBookmark(name string) (knownBookmark, []knownBookmark, error
 	return knownBookmark{}, known, reject("not_found", "at", "no bookmark named %s; %s — read kind=\"bookmarks\" lists every bookmark", strconv.Quote(name), hint)
 }
 
-// unusedName refuses name when another bookmark than except (nil: any)
-// uses it, ignoring case (bookmarks.rs ensure_unused).
-func unusedName(known []knownBookmark, name, field string, except *tree.Node) error {
+// starts returns b's start and its copies: a text box is stored twice, in
+// the mc:Choice and the mc:Fallback of an mc:AlternateContent, with its
+// bookmarks, so the starts with b's id and name in the other branches of
+// each mc:AlternateContent around b's start are the same bookmark.
+func (b knownBookmark) starts() []*tree.Node {
+	out := []*tree.Node{b.start}
+	branch := b.start
+	for a := b.start.Parent(); a != nil; a = a.Parent() {
+		if model.IsLocal(a, "AlternateContent") {
+			for other := range a.ElementsSeq() {
+				if other == branch {
+					continue
+				}
+				out = append(out, model.Descendants(other, func(n *tree.Node) bool {
+					return model.IsW(n, "bookmarkStart") && model.AttrOr(n, "id") == b.id && model.AttrOr(n, "name") == b.name
+				})...)
+			}
+		}
+		branch = a
+	}
+	return out
+}
+
+// unusedName refuses name when another bookmark than the one whose starts
+// except lists (none: any) uses it, ignoring case (bookmarks.rs
+// ensure_unused).
+func unusedName(known []knownBookmark, name, field string, except []*tree.Node) error {
 	lower := strings.ToLower(name)
 	for _, k := range known {
-		if strings.ToLower(k.name) != lower || k.start == except {
+		if strings.ToLower(k.name) != lower || slices.Contains(except, k.start) {
 			continue
 		}
 		where := ""
@@ -183,8 +207,8 @@ func (env *Env) storyHandle(part string) (*core.Handle, error) {
 	return env.Story(part, root), nil
 }
 
-// removeBookmark removes the bookmark's start and every end with its id
-// in its part.
+// removeBookmark removes the bookmark's start with its copies (starts) and
+// every end with its id in its part.
 func removeBookmark(h *core.Handle, b knownBookmark) error {
 	root := b.start
 	for root.Parent() != nil && root.Parent().Kind() != tree.DocumentNode {
@@ -193,7 +217,7 @@ func removeBookmark(h *core.Handle, b knownBookmark) error {
 	ends := model.Descendants(root, func(n *tree.Node) bool {
 		return model.IsW(n, "bookmarkEnd") && model.AttrOr(n, "id") == b.id
 	})
-	for _, n := range append(ends, b.start) {
+	for _, n := range append(ends, b.starts()...) {
 		if err := h.RemoveNode(n); err != nil {
 			return err
 		}
