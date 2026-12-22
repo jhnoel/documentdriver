@@ -141,7 +141,7 @@ impl Package {
         let changes = self.pending()?;
         if !changes.any {
             let zr = self.zr.borrow().clone();
-            return atomic_write(dst, &self.path, self.perm(), &mut |w| zr.copy_to(w));
+            return self.write_to(dst, &|w| zr.copy_to(w));
         }
         self.write(dst, &changes)
     }
@@ -233,7 +233,34 @@ impl Package {
 
     /// write builds the new zip into dst atomically.
     pub(crate) fn write(&self, dst: &str, changes: &Changes) -> Result<()> {
-        atomic_write(dst, &self.path, self.perm(), &mut |w| self.write_changes(w, changes))
+        self.write_to(dst, &|w| self.write_changes(w, changes))
+    }
+
+    /// write_to writes what fill gives into dst atomically, and hashes it on
+    /// the way when hash_saves asked for that.
+    fn write_to(&self, dst: &str, fill: &dyn Fn(&mut dyn Write) -> Result<()>) -> Result<()> {
+        self.saved.set(None);
+        atomic_write(dst, &self.path, self.perm(), &mut |w| {
+            if !self.hash_saves.get() {
+                return fill(w);
+            }
+            let mut tee = Tee { w, hash: gostd::hash::Sha256::new() };
+            fill(&mut tee)?;
+            self.saved.set(Some(tee.hash.sum()));
+            Ok(())
+        })
+    }
+
+    /// hash_saves makes the saves from now on hash the file they write, for
+    /// saved_digest.
+    pub fn hash_saves(&self) {
+        self.hash_saves.set(true);
+    }
+
+    /// saved_digest is the SHA-256 of the file the last save wrote; None
+    /// when it wrote none, or before hash_saves.
+    pub fn saved_digest(&self) -> Option<[u8; 32]> {
+        self.saved.get()
     }
 
     /// WriteZip writes the package as it stands (its pending changes included)
@@ -279,6 +306,24 @@ impl Package {
             (None, None) => Ok(()), // an added member always has a change
         };
         written.map_err(|e| gostd::errorf!(wrap e; "opc: writing {}: {e}", m.name))
+    }
+}
+
+/// Tee hashes what w takes.
+struct Tee<'a> {
+    w: &'a mut dyn Write,
+    hash: gostd::hash::Sha256,
+}
+
+impl Write for Tee<'_> {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        let n = self.w.write(b)?;
+        self.hash.write(&b[..n]);
+        Ok(n)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.w.flush()
     }
 }
 

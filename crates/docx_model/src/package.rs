@@ -80,8 +80,8 @@ pub struct Part {
 /// never uses still fails it; this reads a part only when a view needs it,
 /// and a part that cannot be read is left out with a Note (an intended
 /// difference).
-pub fn open(b: &[u8]) -> std::result::Result<Rc<Package>, gostd::Error> {
-    let p = opc::open_bytes(b, opc::Limits::default())?;
+pub fn open(b: &(impl opc::Input + ?Sized)) -> std::result::Result<Rc<Package>, gostd::Error> {
+    let p = opc::open_shared(&b.shared(), opc::Limits::default())?;
     let pkg = open_package(&p);
     // A content types stream that is missing, not well formed or under
     // another root is the input's defect (contract section 10, rule R7):

@@ -192,22 +192,6 @@ pub(crate) fn local_kind(local: &str) -> ElementKind {
 /// are rootNamespaces. It walks only the tree the tokenizer built, so its
 /// depth is bounded (tree.MaxDepth).
 pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, usize>) -> Sum {
-    fn walk(h: &mut ReadHash, n: Node, in_block: &HashMap<Node, usize>) {
-        if in_block.contains_key(&n) {
-            return;
-        }
-        match n.kind() {
-            Kind::ElementNode => {
-                h.write(&n.start_tag());
-                for c in n.children_seq() {
-                    walk(h, c, in_block);
-                }
-                h.write(&n.end_tag());
-            }
-            Kind::TextNode if gostd::strings::trim_space(n.raw_string()).is_empty() => {}
-            _ => h.write(n.raw_string().as_bytes()),
-        }
-    }
     let mut h = ReadHash::new();
     if let Some(r) = d.xml.root() {
         h.write(r.name().as_bytes());
@@ -218,10 +202,29 @@ pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, u
             h.write(format!("\0{name}={v}").as_bytes());
         }
         for c in r.children_seq() {
-            walk(&mut h, c, in_block);
+            write_outside(&mut h, c, in_block);
         }
     }
     h.sum()
+}
+
+/// write_outside writes n to h without the elements in blocks and without
+/// white space.
+pub(crate) fn write_outside(h: &mut ReadHash, n: Node, blocks: &HashMap<Node, usize>) {
+    if blocks.contains_key(&n) {
+        return;
+    }
+    match n.kind() {
+        Kind::ElementNode => {
+            h.write(&n.start_tag());
+            for c in n.children_seq() {
+                write_outside(h, c, blocks);
+            }
+            h.write(&n.end_tag());
+        }
+        Kind::TextNode if gostd::strings::trim_space(n.raw_string()).is_empty() => {}
+        _ => h.write(n.raw_string().as_bytes()),
+    }
 }
 
 /// rootNamespaces returns the namespace declarations of d's root, by
@@ -341,8 +344,8 @@ pub(crate) struct CandidateReads {
 /// returns None when the render shows a note reference (a paragraph's
 /// read holds its notes', which a render of chosen blocks leaves out) or
 /// a paragraph outside the candidates that d holds (the render grouped
-/// more into a list than widenRuns did).
-pub(crate) fn render_candidates(d: &Rc<docx_model::Document>, f: &DocFacts, cand: &HashSet<String>, opt: &docx_view::Options) -> gostd::Result<Option<CandidateReads>> {
+/// more into a list than widenRuns did). The cells in skip are left out.
+pub(crate) fn render_candidates(d: &Rc<docx_model::Document>, f: &DocFacts, cand: &HashSet<String>, skip: &HashSet<Node>, opt: &docx_view::Options) -> gostd::Result<Option<CandidateReads>> {
     let index = d.para_ids();
     let mut keep = HashMap::new();
     let mut nodes = HashMap::new();
@@ -361,7 +364,7 @@ pub(crate) fn render_candidates(d: &Rc<docx_model::Document>, f: &DocFacts, cand
             true
         });
     }
-    let rendered = docx_view::render_agent_blocks(d, &agent_options(opt), &keep)?;
+    let rendered = docx_view::render_agent_blocks(d, &agent_options(opt), &keep, skip.clone())?;
     if rendered.html.contains("data-note=\"") {
         return Ok(None);
     }
@@ -384,10 +387,26 @@ pub(crate) struct Narrowed {
 /// (candidates): new and deleted addresses by the facts, and each
 /// candidate on both sides by its read in the renders of in and out
 /// (renderCandidates). It returns None when a render cannot judge them.
+/// It leaves out the cells of a table that read the same (cells.rs) when
+/// that is sure to find the same.
 pub(crate) fn narrow_changes(in_: &Rc<docx_model::Document>, out: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, cand: &HashSet<String>, opt: &docx_view::Options) -> gostd::Result<Option<Narrowed>> {
+    if let Some(same) = same_cells(in_, out, before, after, cand)
+        && let Some(n) = compare_candidates(in_, out, before, after, &same.cand, &same.cells, opt)?
+    {
+        return Ok(Some(n));
+    }
+    compare_candidates(in_, out, before, after, cand, &HashSet::new(), opt)
+}
+
+/// compare_candidates is narrow_changes with the cells in skip left out of
+/// the renders. With any, it returns None too when a candidate is judged one
+/// way by what read shows and another by its bytes, or when a changed
+/// paragraph is not shown, whose markup is then the whole table's.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn compare_candidates(in_: &Rc<docx_model::Document>, out: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, cand: &HashSet<String>, skip: &HashSet<Node>, opt: &docx_view::Options) -> gostd::Result<Option<Narrowed>> {
     // Of the input's side the render itself is not needed.
-    let Some(CandidateReads { shown: b_shown, nodes: b_nodes, .. }) = render_candidates(in_, before, cand, opt)? else { return Ok(None) };
-    let Some(a) = render_candidates(out, after, cand, opt)? else { return Ok(None) };
+    let Some(CandidateReads { shown: b_shown, nodes: b_nodes, .. }) = render_candidates(in_, before, cand, skip, opt)? else { return Ok(None) };
+    let Some(a) = render_candidates(out, after, cand, skip, opt)? else { return Ok(None) };
     let mut changed = Vec::new();
     for id in &after.order {
         if !before.has.contains(id) {
@@ -396,10 +415,18 @@ pub(crate) fn narrow_changes(in_: &Rc<docx_model::Document>, out: &Rc<docx_model
             let (Some(pb), Some(pa)) = (b_nodes.get(id), a.nodes.get(id)) else {
                 return Ok(None); // not in a block: not judged here
             };
-            if paragraph_read(&b_shown, id, *pb) != paragraph_read(&a.shown, id, *pa) {
+            let differs = paragraph_read(&b_shown, id, *pb) != paragraph_read(&a.shown, id, *pa);
+            let by_bytes = |p: Node| paragraph_read(&HashMap::new(), id, p);
+            if !skip.is_empty() && differs != (by_bytes(*pb) != by_bytes(*pa)) {
+                return Ok(None);
+            }
+            if differs {
                 changed.push(id.clone());
             }
         }
+    }
+    if !skip.is_empty() && changed.iter().any(|id| !a.shown.contains_key(id)) {
+        return Ok(None);
     }
     Ok(Some(Narrowed { changed, deleted: gone_from(before, after), rendered: a.rendered }))
 }

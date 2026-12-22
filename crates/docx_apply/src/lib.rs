@@ -14,6 +14,7 @@
 
 mod aliases;
 mod apply;
+mod cells;
 mod changed;
 mod deleted;
 mod narrow;
@@ -24,6 +25,7 @@ pub(crate) use aliases::*;
 pub use apply::*;
 pub use changed::*;
 pub(crate) use deleted::*;
+pub(crate) use cells::*;
 pub(crate) use narrow::*;
 pub(crate) use readhash::*;
 pub use units::*;
