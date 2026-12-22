@@ -62,7 +62,7 @@ impl InsertParagraph {
             let field = if self.html.list { format!("html[{i}]") } else { "html".to_string() };
             let mut c = match parse_insert_html(s) {
                 Ok(c) => c,
-                Err(err) => return parse_rejection(&err, &field),
+                Err(err) => return Err(parse_rejection(&err, &field)),
             };
             kept_note_reference(&c.atoms, &field)?;
             reads.push(env.plan_notes(&c, &field, &[])?);
@@ -162,7 +162,7 @@ impl InsertParagraph {
                 // The block element's properties, and no others: not the
                 // anchor's (an explicit style field still wins).
                 if let Err(err) = docx_build::properties(&region, p, attrs) {
-                    return build_rejection(&err, &fields[i]);
+                    return Err(build_rejection(&err, &fields[i]));
                 }
                 if let Some(style) = &self.style {
                     set_style(&region, p, style)?;
@@ -175,10 +175,10 @@ impl InsertParagraph {
             opt.read_note = Some(read_note_writer(notes.as_ref(), &no_note, reads[i].as_ref()));
             let content = match docx_build::inline(&region, p, None::<Node>, &contents[i].atoms, &opt) {
                 Ok(content) => content,
-                Err(err) => return note_rejection(&err, &fields[i]),
+                Err(err) => return Err(note_rejection(&err, &fields[i])),
             };
             if let Some(Err(err)) = reads[i].as_ref().map(|r| r.unreferenced()) {
-                return note_rejection(&err, &fields[i]);
+                return Err(note_rejection(&err, &fields[i]));
             }
             for g in &content.groups {
                 rev.insert(&region, g)?;
@@ -262,21 +262,21 @@ pub(crate) fn effective_blocks(container: Node) -> Vec<Node> {
 /// refusal at field (a refused footnote or endnote at field<footnote>,
 /// field<endnote>, the path create gives it); other errors are the
 /// engine's.
-pub(crate) fn build_rejection(err: &gostd::Error, field: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn build_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
     let element = err.with_as(|el: &docx_build::ElementError| el.element.clone());
     if let Some(element) = element.filter(|e| e == "footnote" || e == "endnote") {
-        return Err(reject("invalid_operation", &format!("{field}<{element}>"), err.to_string()));
+        return reject("invalid_operation", &format!("{field}<{element}>"), err.to_string());
     }
     if err.find::<docx_build::RefError>().is_some() {
-        return Err(reject("not_found", field, err.to_string()));
+        return reject("not_found", field, err.to_string());
     }
     if err.is(&docx_build::err_content()) {
-        return Err(reject("invalid_operation", field, err.to_string()));
+        return reject("invalid_operation", field, err.to_string());
     }
     if err.is(&docx_build::err_strict()) {
-        return Err(reject("operation_failed", field, err.to_string()));
+        return reject("operation_failed", field, err.to_string());
     }
-    Err(err.clone())
+    err.clone()
 }
 
 impl Env {

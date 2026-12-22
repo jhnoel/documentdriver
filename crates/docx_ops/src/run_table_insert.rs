@@ -138,7 +138,7 @@ impl InsertTable {
             let field = || cell_field(i as i64 / cols, i as i64 % cols);
             if let Some(attrs) = &ct.attrs {
                 if let Err(err) = docx_build::properties(&h, cp, attrs) {
-                    return build_rejection(&err, &field());
+                    return Err(build_rejection(&err, &field()));
                 }
             }
             if ct.atoms.is_empty() && ct.attrs.is_none() {
@@ -146,7 +146,7 @@ impl InsertTable {
             }
             match docx_build::inline(&h, cp, None::<Node>, &ct.atoms, &opt) {
                 Ok(content) => groups.extend(content.groups),
-                Err(err) => return build_rejection(&err, &field()),
+                Err(err) => return Err(build_rejection(&err, &field())),
             }
         }
         if env.mode.0 == MODE_TRACK {

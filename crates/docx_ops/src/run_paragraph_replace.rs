@@ -205,7 +205,7 @@ impl ReplaceParagraph {
         // paragraph, not for the markup.
         let c = match parse_replacement_html(&self.html) {
             Ok(c) => c,
-            Err(err) => return parse_rejection(&err, "html"),
+            Err(err) => return Err(parse_rejection(&err, "html")),
         };
 
         // What the paragraph holds, by address, and what the html sends back.
@@ -357,7 +357,7 @@ impl ReplaceParagraph {
         }
         if let Some(read) = &t.read {
             if let Err(err) = read.unreferenced() {
-                return note_rejection(&err, "html");
+                return Err(note_rejection(&err, "html"));
             }
         }
         if let Some(attrs) = &c.attrs {
@@ -441,7 +441,7 @@ impl ReplaceParagraph {
             }
             let content = match docx_build::inline(h, container, before, seg, &opt) {
                 Ok(content) => content,
-                Err(err) => return note_rejection(&err, "html"),
+                Err(err) => return Err(note_rejection(&err, "html")),
             };
             for g in &content.groups {
                 env.reviser().insert(h, g)?;
