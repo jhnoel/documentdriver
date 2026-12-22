@@ -187,8 +187,6 @@ dependencies = [
 name = "docx_math"
 version = "0.0.0"
 dependencies = [
- "ascii",
- "godrive",
  "gostd",
  "ooxml_tree",
  "ooxml_xmlscan",

@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::cell::RefCell;
+use std::collections::BTreeSet;
 
 /// Kind names a class of fault. Kinds are internal: they map to no hazard
 /// or contract error wording.
@@ -168,14 +165,29 @@ pub struct Finding {
 }
 
 /// compareFindings compares two findings by part, kind and key for sorting.
-pub(crate) fn compare_findings(a: &Finding, b: &Finding) -> i64 {
-    todo!()
+pub(crate) fn compare_findings(a: &Finding, b: &Finding) -> std::cmp::Ordering {
+    a.part.cmp(&b.part).then_with(|| a.kind.cmp(&b.kind)).then_with(|| a.key.cmp(&b.key))
 }
 
 impl Finding {
     /// String returns the finding's kind, part and key as a readable string.
     pub fn string(&self) -> String {
-        todo!()
+        let mut s = self.kind.clone();
+        if !self.part.is_empty() {
+            s += " in ";
+            s += &self.part;
+        }
+        if !self.key.is_empty() {
+            s += " (";
+            s += &self.key;
+            s += ")";
+        }
+        if !self.from.is_empty() {
+            s += "; copied from ";
+            s += &self.from;
+            s += ", which has it in the input";
+        }
+        s
     }
 }
 
@@ -213,13 +225,38 @@ pub struct Findings {
 impl Findings {
     /// add records one occurrence.
     pub(crate) fn add(&self, kind: &str, part: &str, key: &str, detail: &str) {
-        todo!()
+        let kp = [kind.to_string(), part.to_string()];
+        let mut k = Finding { kind: kind.into(), part: part.into(), key: key.into(), from: String::new() };
+        let mut counts = self.counts.borrow_mut();
+        if !key.is_empty() && !counts.contains_key(&k) {
+            let mut keys = self.keys.borrow_mut();
+            match keys.get_mut(&kp) {
+                Some(n) if *n >= MAX_KEYS => k.key.clear(),
+                Some(n) => *n += 1,
+                None => {
+                    keys.insert(kp.clone(), 1);
+                }
+            }
+        }
+        match counts.get_mut(&k) {
+            Some(n) => *n += 1,
+            None => {
+                counts.insert(k.clone(), 1);
+            }
+        }
+        let mut per_kind = self.per_kind.borrow_mut();
+        let n = per_kind.entry(kp).or_insert(0);
+        if *n < MAX_INSTANCES {
+            *n += 1;
+            self.instances.borrow_mut().push(Instance { finding: k, detail: detail.into() });
+        }
     }
 
     /// sheet records that the worksheet at part is the sheet name, for
     /// labelCopies and SheetName; the first name the workbook gives a part is kept.
     pub(crate) fn sheet(&self, part: &str, name: &str) {
-        todo!()
+        let k = opc::part_key(part);
+        self.sheets.borrow_mut().entry(k).or_insert_with(|| name.into());
     }
 
     /// SheetName returns the name the checked workbook gives the worksheet at
@@ -227,62 +264,76 @@ impl Findings {
     /// no sheet there or its workbook could not be read. A hazard on a
     /// worksheet's finding is reported at that sheet's address (ruling C12).
     pub fn sheet_name(&self, part: &str) -> Option<String> {
-        todo!()
+        let k = opc::part_key(part);
+        self.sheets.borrow().get(&k).cloned()
     }
 
     /// note records a statement about what was not checked, once.
     pub(crate) fn note(&self, s: &str) {
-        todo!()
+        let mut notes = self.notes.borrow_mut();
+        if !notes.iter().any(|n| n == s) {
+            notes.push(s.into());
+        }
     }
 
     /// Kinds returns the findings, ordered by part, kind, then key, a
     /// finding in a copy with its From.
     pub fn kinds(&self) -> Vec<Finding> {
-        todo!()
+        let mut out: Vec<Finding> = self.counts.borrow().keys().cloned().collect();
+        out.sort_by(compare_findings);
+        if !self.from.borrow().is_empty() {
+            for f in &mut out {
+                let k = opc::part_key(&f.part);
+                f.from = self.from.borrow().get(&k).cloned().unwrap_or_default();
+            }
+        }
+        out
     }
 }
 
 /// identity returns k without its From, the key its count is kept under.
-pub(crate) fn identity(k: &mut Finding) -> Finding {
-    todo!()
+pub(crate) fn identity(k: &Finding) -> Finding {
+    Finding { from: String::new(), ..k.clone() }
 }
 
 impl Findings {
     /// Count returns how often the finding k occurs (k.From is ignored).
     pub fn count(&self, k: &Finding) -> i64 {
-        todo!()
+        let counts = self.counts.borrow();
+        let n = if k.from.is_empty() { counts.get(k) } else { counts.get(&identity(k)) };
+        n.copied().unwrap_or(0)
     }
 
     /// Has reports whether the finding k occurs (k.From is ignored).
     pub fn has(&self, k: &Finding) -> bool {
-        todo!()
+        self.count(k) > 0
     }
 
     /// HasKind reports whether any finding of the kind occurs.
     pub fn has_kind(&self, k: &str) -> bool {
-        todo!()
+        self.counts.borrow().keys().any(|f| f.kind == k)
     }
 
     /// Len returns the number of distinct findings.
     pub fn len(&self) -> i64 {
-        todo!()
+        self.counts.borrow().len() as i64
     }
 
     /// Empty reports whether there are no findings.
     pub fn empty(&self) -> bool {
-        todo!()
+        self.counts.borrow().is_empty()
     }
 
     /// Instances returns the occurrences kept (at most 200 per kind and part),
     /// in the order found.
     pub fn instances(&self) -> Vec<Instance> {
-        todo!()
+        self.instances.borrow().clone()
     }
 
     /// Notes returns what Check did not check (pending work), in the order
     /// noted.
     pub fn notes(&self) -> Vec<String> {
-        todo!()
+        self.notes.borrow().clone()
     }
 }
 
@@ -290,7 +341,9 @@ impl Findings {
 /// than before: new ones, and more of a kind the input already had in that
 /// part with that key. Faults the input had never count.
 pub fn introduced(before: &Findings, after: &Findings) -> Vec<Finding> {
-    todo!()
+    let mut out = after.kinds();
+    out.retain(|k| after.count(k) > before.count(k));
+    out
 }
 
 /// GateFailure is a refusal: what the edit would have broken.
@@ -304,17 +357,41 @@ pub struct GateFailure {
 
 impl gostd::ErrorValue for GateFailure {
     fn message(&self) -> String {
-        todo!()
+        let mut lines: Vec<String> = Vec::new();
+        for i in &self.instances {
+            let mut l = i.finding.string();
+            if !i.detail.is_empty() {
+                l += ": ";
+                l += &i.detail;
+            }
+            lines.push(l);
+        }
+        if lines.is_empty() {
+            lines.extend(self.introduced.iter().map(Finding::string));
+        }
+        const SHOWN: usize = 12;
+        if lines.len() > SHOWN {
+            let more = lines.len() - SHOWN;
+            lines.truncate(SHOWN);
+            lines.push(format!("and {more} more"));
+        }
+        format!("the edit would damage the workbook: {}", lines.join("; "))
     }
 }
 
 /// Gate is the commit rule: output may not have a finding input lacks. It
 /// returns nil or a *GateFailure.
 pub fn gate(input: &[u8], output: &[u8]) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    gate_findings(&check(input), &check(output))
 }
 
 /// GateFindings is Gate over two checks already made.
 pub fn gate_findings(before: &Findings, after: &Findings) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    let introduced = introduced(before, after);
+    if introduced.is_empty() {
+        return Ok(());
+    }
+    let intro: BTreeSet<Finding> = introduced.iter().map(identity).collect();
+    let instances = after.instances.borrow().iter().filter(|i| intro.contains(&i.finding)).cloned().collect();
+    Err(gostd::Error::of(GateFailure { introduced, instances }))
 }

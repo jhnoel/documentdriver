@@ -133,8 +133,6 @@
 //! depth; the LaTeX parser refuses nesting beyond 256 and characters XML
 //! cannot carry.
 #![forbid(unsafe_code)]
-// Nodes are arena handles compared and hashed by identity.
-#![allow(clippy::mutable_key_type)]
 
 mod api;
 mod ast;

@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// Excel's limits, as findings (not opc.Limits).
 pub(crate) const MAX_ROWS: i64 = 1048576;
 
@@ -27,7 +20,15 @@ pub(crate) const MAX_DEFINED_NAME: i64 = 255;
 /// column is a LimitColumn finding and a mismatched row is
 /// WorksheetCellRow, not a malformed reference.
 pub(crate) fn parse_cell(s: &str) -> Option<(i64, i64)> {
-    todo!()
+    let i = s.bytes().take_while(u8::is_ascii_alphabetic).count();
+    if i == 0 || i > 4 {
+        return None;
+    }
+    let col = s.bytes().take(i).fold(0, |col, c| col * 26 + i64::from(c.to_ascii_uppercase() - b'A') + 1);
+    match xlsx_sml::parse_index(&s[i..]) {
+        None | Some(0) => None,
+        Some(row) => Some((col, row)),
+    }
 }
 
 /// rect is a range's corners, 1-based and inclusive.
@@ -48,27 +49,36 @@ pub(crate) struct Rect {
 /// inLimits check, and a dimension names it without a finding — so the
 /// corners must come through beyond the limits.
 pub(crate) fn parse_range(s: &str) -> Option<Rect> {
-    todo!()
+    let (a, b) = match s.split_once(':') {
+        Some((a, b)) => (a, Some(b)),
+        None => (s, None),
+    };
+    let (c1, r1) = parse_cell(a)?;
+    let (c2, r2) = match b {
+        Some(b) => parse_cell(b)?,
+        None => (c1, r1),
+    };
+    Some(Rect { c1: c1.min(c2), r1: r1.min(r2), c2: c1.max(c2), r2: r1.max(r2) })
 }
 
 impl Rect {
     /// inLimits reports whether the rect's far corner is within Excel's grid limits.
     pub(crate) fn in_limits(self) -> bool {
-        todo!()
+        self.c2 <= MAX_COLS && self.r2 <= MAX_ROWS
     }
 
     /// overlaps reports whether the rect and o share at least one cell.
     pub(crate) fn overlaps(self, o: Rect) -> bool {
-        todo!()
+        self.c1 <= o.c2 && o.c1 <= self.c2 && self.r1 <= o.r2 && o.r1 <= self.r2
     }
 
     /// contains reports whether the cell at column col and row row is in the rect.
     pub(crate) fn contains(self, col: i64, row: i64) -> bool {
-        todo!()
+        col >= self.c1 && col <= self.c2 && row >= self.r1 && row <= self.r2
     }
 }
 
 /// cellName is the A1 name of a cell.
 pub(crate) fn cell_name(col: i64, row: i64) -> String {
-    todo!()
+    xlsx_formula::column_name(col) + &row.to_string()
 }
