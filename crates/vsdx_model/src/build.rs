@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use vsdx_doc::{Document, PageEntry};
 use vsdx_inherit::{Origin, Resolver, Shape};
@@ -109,6 +109,9 @@ pub(crate) fn build_on(
     };
     let (shapes, connects, _) = direct_children(root);
     let mut w = Walker::new(p, d, r, part, page_sheet, o);
+    if !(o.sites || o.full) {
+        w.glue = glue_sites(connects);
+    }
     push_shapes(&mut w.stack, shapes, "", vsdx_place::page(), 0, false);
     while let Some(fr) = w.stack.pop() {
         w.step(fr);
@@ -156,6 +159,8 @@ pub(crate) struct Walker<'a> {
     pub(crate) o: &'a Options,
     pub(crate) seen: HashMap<u32, i64>,
     pub(crate) placed: HashMap<u32, Placed>,
+    /// the sites to derive for the glue pass, by shape
+    pub(crate) glue: HashMap<u32, BTreeSet<i64>>,
     pub(crate) stack: Vec<WalkFrame>,
     pub(crate) visit: Option<&'a mut dyn FnMut(&Object) -> bool>,
     pub(crate) ids: HashSet<u32>,
@@ -191,6 +196,7 @@ impl<'a> Walker<'a> {
             o,
             seen: HashMap::new(),
             placed: HashMap::new(),
+            glue: HashMap::new(),
             stack: Vec::new(),
             visit: None,
             ids: HashSet::new(),
@@ -245,7 +251,8 @@ impl<'a> Walker<'a> {
         if let Some(stored) = head.stored {
             obj.stored_master = vsdx_vsd::master_id(stored);
         }
-        fill_object(&obj, self.r, s, fr.f, self.p.h.get(), self.o, &mut self.form);
+        let transform = transform_of(self.r, s);
+        fill_object(&obj, self.r, s, &transform, fr.f, self.p.h.get(), self.o, &mut self.form);
         self.share_origins(&obj);
         if obj.kind == PICTURE {
             picture_of(&obj, self.p, self.d, self.r, s, &self.part, foreign, &mut self.media);
@@ -256,8 +263,8 @@ impl<'a> Walker<'a> {
         if self.o.full {
             obj.cells = raw_cells(s.sheet.borrow().as_deref());
         }
-        let child_frame = match transform_of(self.r, s) {
-            Ok(t) => fr.f.child(&t),
+        let child_frame = match &transform {
+            Ok(t) => fr.f.child(t),
             Err(_) => fr.f,
         };
         let (master, has_master) =
@@ -276,6 +283,12 @@ impl<'a> Walker<'a> {
             // the shapes a Connect names (index_shape of the object's
             // node, with the effective master carried here).
             self.placed.entry(id).or_insert_with(|| Placed {
+                glued: match (self.glue.get(&id), &transform) {
+                    (Some(want), Ok(t)) => {
+                        want.iter().map(|&n| (n, site_at(self.r, s, fr.f, t, self.p.h.get(), n))).collect()
+                    }
+                    _ => BTreeMap::new(),
+                },
                 obj: obj.clone(),
                 frame: fr.f,
                 master: s.master.get(),

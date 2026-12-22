@@ -1,6 +1,6 @@
 use crate::*;
 use geom::Pt;
-use vsdx_inherit::{Resolver, Shape};
+use vsdx_inherit::Shape;
 use vsdx_place::Frame;
 
 /// pathOf sets o's geom form (docs/contract.md §8): for a master-less
@@ -13,7 +13,7 @@ use vsdx_place::Frame;
 /// showed them, and a master instance's geometry is not derived); a
 /// master instance, a shape whose transform
 /// cannot be read and any other geometry show no geom.
-pub(crate) fn path_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f64) {
+pub(crate) fn path_of(o: &Object, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64) {
     let Some(node) = o.node.get() else {
         return;
     };
@@ -26,12 +26,12 @@ pub(crate) fn path_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f64
     if g.kind != vsdx_path::POLYLINE && g.kind != vsdx_path::CURVE {
         return;
     }
-    let Ok(t) = transform_of(r, s) else {
+    let Ok(t) = t else {
         return;
     };
     o.geom.replace(g.kind);
     let view = |pts: &[Pt]| -> Vec<Pt> {
-        pts.iter().map(|p| vsdx_place::site(f, &t, p.x * t.width, p.y * t.height, page_h)).collect()
+        pts.iter().map(|p| vsdx_place::site(f, t, p.x * t.width, p.y * t.height, page_h)).collect()
     };
     if g.paths.len() > 1 {
         let paths = g.paths.iter().map(|sp| PathInfo { points: view(&sp.points), closed: sp.closed });

@@ -153,7 +153,7 @@ impl Resolver {
         let master = self.master_shape(s);
         let mut found: Option<vsdx_sheet::Text> = None;
         for cat in STYLE_CATEGORIES {
-            let Some(c) = style_start(s, master.as_deref(), cat).and_then(|id| self.style_cell_(cat, id, &k)) else { continue };
+            let Some(c) = style_start(s, master.as_deref(), cat).and_then(|id| self.style_cell_(cat, id, &(&k).into())) else { continue };
             if found.as_ref().is_some_and(|v| *v != c.v) {
                 bail!("{name} differs between the line, fill and text style chains");
             }
