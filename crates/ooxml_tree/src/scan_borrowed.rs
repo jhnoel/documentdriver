@@ -46,15 +46,16 @@ impl<'a> Iterator for RawAttrs<'a> {
 
     fn next(&mut self) -> Option<(&'a str, &'a str)> {
         // The tag was checked when it was read, so it is well formed.
-        let rest = self.rest.trim_start_matches(|c: char| c.is_ascii() && is_space(c as u8));
-        if rest.is_empty() || rest.starts_with(['/', '>']) {
+        let at = self.rest.bytes().position(|c| !is_space(c))?;
+        let rest = &self.rest[at..];
+        let b = rest.as_bytes();
+        if matches!(b[0], b'/' | b'>') {
             return None;
         }
-        let b = rest.as_bytes();
         let name = b.iter().position(|&c| c == b'=' || is_space(c))?;
         let open = name + b[name..].iter().position(|&c| c == b'"' || c == b'\'')?;
         let value = &rest[open + 1..];
-        let len = value.find(char::from(b[open]))?;
+        let len = value.bytes().position(|c| c == b[open])?;
         self.rest = &value[len + 1..];
         Some((&rest[..name], &value[..len]))
     }
@@ -143,6 +144,11 @@ impl<'a> ScanNode<'a> {
     /// in document order, namespace declarations included.
     pub fn attr_names_seq(self) -> impl Iterator<Item = &'a str> {
         self.raw_attrs().map(|a| a.0)
+    }
+
+    /// declares reports whether an element makes a namespace declaration.
+    pub fn declares(self) -> bool {
+        self.decls
     }
 
     /// declarations yields the namespace declarations an element makes, in
