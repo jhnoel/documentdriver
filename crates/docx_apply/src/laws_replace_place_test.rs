@@ -1,7 +1,7 @@
 //! Where paragraph.replace puts new content beside the content it keeps,
 //! and what stays of a wrapper that goes.
 use crate::laws_replace_test::{document_markup, element, replace_op};
-use crate::laws_test::{run_plan, settle_file, write_docx};
+use crate::laws_test::{refusal, run_plan, settle_file, write_docx};
 use laws::{DIRECT, TRACK, TempDir};
 
 /// SYMBOL_RUN is a run holding one symbol, which read shows as a
@@ -103,4 +103,37 @@ fn order_in_wrapper() {
     ] {
         reads_as_sent(name, &content, &html);
     }
+}
+
+/// An equation sent back in the link read shows it in stays in it, with
+/// the content beside it. An html that takes it out of the link does so
+/// directly; as a tracked change that is refused, as for a placeholder.
+#[test]
+fn equation_in_link() {
+    const LINKED: &str = r#"<w:hyperlink w:anchor="B"><w:r><w:t xml:space="preserve">one </w:t></w:r><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>x</m:t></m:r></m:oMath><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve"> z</w:t></w:r></w:hyperlink>"#;
+    const EQUATION: &str =
+        r#"<equation display="inline" data-ref="00000002/equation:1">x</equation>"#;
+    let before = text_run("aa ") + LINKED;
+    reads_as_sent(
+        "text before changed",
+        &before,
+        &format!(r##"aa <a href="#B">two {EQUATION}<b> z</b></a>"##),
+    );
+    reads_as_sent(
+        "text on both sides changed",
+        &format!("{before}{}", text_run(" tail")),
+        &format!(r##"aa <a href="#B">two {EQUATION}<b> y</b></a> tail"##),
+    );
+
+    let (dir, src) = document(&before);
+    let out = dir.file("out.docx");
+    let html = format!(r##"aa <a href="#B">one </a>{EQUATION}<b> z</b>"##);
+    let op = replace_op("00000002", &html, &[]);
+    run_plan(&src, &out, DIRECT, &op).unwrap();
+    assert_eq!(
+        element(&document_markup(&out), "00000002"),
+        Some(format!(r#"<p id="00000002">{html}</p>"#))
+    );
+    let refused = run_plan(&src, &out, TRACK, &op).unwrap_err();
+    assert_eq!(refusal(&refused).unwrap().code, "refused_in_mode");
 }
