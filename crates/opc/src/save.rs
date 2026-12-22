@@ -388,7 +388,7 @@ pub(crate) fn atomic_write(
         dst: dst.into(),
         src: src.into(),
     };
-    let (dir, base) = path::split(dst);
+    let (dir, base) = path::split_file(dst);
     let dir = if dir.is_empty() { "." } else { dir };
     fault(&at, STAGE_CREATE, "").map_err(fail)?;
     let mut tmp = TempFile::create(dir, base).map_err(fail)?;
@@ -436,7 +436,11 @@ impl TempFile {
     /// create makes a new file beside base in dir (Go's `os.CreateTemp`):
     /// only its owner can use it, and its name is random.
     fn create(dir: &str, base: &str) -> Result<TempFile> {
-        let sep = if dir.ends_with('/') { "" } else { "/" };
+        let sep = if dir.ends_with(std::path::is_separator) {
+            ""
+        } else {
+            "/"
+        };
         let mut tries = 0;
         loop {
             let mut r = [0; 4];
