@@ -75,7 +75,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
         scale = render::parse_scale(p.get("scale")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--scale", err))?;
     }
     let overlay = render::parse_overlay(p.get("overlay")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--overlay", err))?;
-    let input = vsdx_apply::read_file(&p.args[0]).map_err(|err| cli::wrap(cli::CODE_IO, "", err))?;
+    let input = gostd::os::read_file(&p.args[0]).map_err(|err| cli::wrap(cli::CODE_IO, "", err))?;
     let info = vsdx_read::locate(&input, page).map_err(operation_failed)?;
     let (mut img, renderer, notes) = draw_page(p, &input, &info, scale)?;
     let mut key = Vec::new();

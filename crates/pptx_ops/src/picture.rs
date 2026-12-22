@@ -203,7 +203,7 @@ impl Tx {
             }
             self.pkg.part(&name)?.bytes()?
         } else {
-            read_file(v).map_err(|err| errorf!(wrap err; "not a part of the deck, and not a readable file: {err}"))?
+            gostd::os::read_file(v).map_err(|err| errorf!(wrap err; "not a part of the deck, and not a readable file: {err}"))?
         };
         let f = pptx_derive::sniff_image(&data);
         if format == "svg" && f != "svg" {
@@ -272,18 +272,6 @@ fn media_number(name: &str) -> Option<i64> {
         return None;
     }
     gostd::strconv::atoi(n).ok()
-}
-
-/// read_file reads the local file at path, its failure worded as Go's
-/// os.ReadFile words it.
-fn read_file(path: &str) -> Result<Vec<u8>> {
-    use std::io::Read;
-    const EINVAL: i32 = 22;
-    let open = if path.contains('\0') { Err(std::io::Error::from_raw_os_error(EINVAL)) } else { std::fs::File::open(path) };
-    let mut f = open.map_err(|err| gostd::errors::path_error("open", path, err))?;
-    let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|err| gostd::errors::path_error("read", path, err))?;
-    Ok(b)
 }
 
 impl Tx {
@@ -467,7 +455,7 @@ mod tests {
 
     #[test]
     fn words_file_faults_as_go() {
-        let msg = |p: &str| read_file(p).map(|_| ()).unwrap_err().to_string();
+        let msg = |p: &str| gostd::os::read_file(p).map(|_| ()).unwrap_err().to_string();
         assert_eq!(msg("no/such.png"), "open no/such.png: no such file or directory");
         assert_eq!(msg("a\0b"), "open a\0b: invalid argument");
     }

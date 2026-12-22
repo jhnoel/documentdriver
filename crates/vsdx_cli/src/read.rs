@@ -71,7 +71,7 @@ pub(crate) fn invalid_document(err: Error) -> Error {
 /// handed to the read layer (which opens them in memory and would
 /// name "(in memory)"). Chunk NW.
 pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
-    let data = vsdx_apply::read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the drawing: {err}"))?;
+    let data = gostd::os::read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the drawing: {err}"))?;
     let pkg = opc::open(path).map_err(invalid_document)?;
     pkg.close().map_err(|err| cli::err!(cli::CODE_IO, "", "close the drawing: {err}"))?;
     Ok(data)
