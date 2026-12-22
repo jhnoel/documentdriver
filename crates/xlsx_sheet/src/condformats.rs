@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
+
+use gostd::errors::new as new_error;
+use gostd::{errorf, fmt::q, strconv, strings};
+use ooxml_xmlscan as xmlscan;
+use ooxml_xmlscan::{Kind, Token};
 
 /// The schema types of a cfRule's enumerated attributes.
 pub const CF_TYPE_ENUM: &str = "x:ST_CfType";
@@ -79,19 +80,149 @@ pub struct CFRule {
 /// whitespace between them, a block without sqref, a cfRule without
 /// type. A child the tool does not model is not an error (Opaque).
 pub fn read_conditional_formats(xml: &str) -> std::result::Result<Vec<CFBlock>, gostd::Error> {
-    todo!()
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < xml.len() as i64 {
+        let t = xmlscan::next(xml, i)?;
+        match t.kind {
+            Kind::Comment | Kind::PI => i = t.end,
+            Kind::Text => {
+                if !strings::trim_space(sub(xml, t.start, t.end)).is_empty() {
+                    return Err(new_error("sheet: text between conditionalFormatting elements"));
+                }
+                i = t.end;
+            }
+            Kind::StartTag | Kind::EmptyTag => {
+                if t.local(xml) != "conditionalFormatting" {
+                    return Err(errorf!("sheet: unexpected element {} among conditionalFormatting", q(t.name(xml))));
+                }
+                let b = cf_block_of(xml, t)?;
+                i = b.end;
+                out.push(b);
+            }
+            _ => return Err(new_error("sheet: unexpected conditionalFormatting content")),
+        }
+    }
+    Ok(out)
 }
 
 /// cfBlockOf reads the conditionalFormatting element whose start tag is
 /// t. It is part of ReadConditionalFormats.
-pub(crate) fn cf_block_of(xml: &str, t: ooxml_xmlscan::Token) -> std::result::Result<CFBlock, gostd::Error> {
-    todo!()
+pub(crate) fn cf_block_of(xml: &str, t: Token) -> std::result::Result<CFBlock, gostd::Error> {
+    let mut b = CFBlock { start: t.start, end: t.end, tag: t, ..Default::default() };
+    let Some(sq) = xmlscan::find_attr(xml, t, "sqref") else {
+        return Err(new_error("sheet: conditionalFormatting without sqref"));
+    };
+    b.sqref = sq.value(xml).into_owned();
+    if let Some(areas) = sqref_boxes(&b.sqref) {
+        (b.areas, b.areas_ok) = (areas, true);
+    }
+    if let Some(p) = xmlscan::find_attr(xml, t, "pivot") {
+        b.pivot = xlsx_sml::is_true(&p.value(xml));
+    }
+    if t.kind == Kind::EmptyTag {
+        return Ok(b);
+    }
+    let (_, end) = xmlscan::element_end(xml, t)?;
+    b.end = end;
+    let mut i = t.end;
+    while i < end {
+        let c = xmlscan::next(xml, i)?;
+        i = c.end;
+        match c.kind {
+            Kind::StartTag | Kind::EmptyTag => {
+                if c.local(xml) != "cfRule" {
+                    b.opaque = true;
+                    i = tag_element_end(xml, c)?;
+                    continue;
+                }
+                let r = cf_rule_of(xml, c)?;
+                i = r.end;
+                b.rules.push(r);
+            }
+            Kind::Text => {
+                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
+                    b.opaque = true;
+                }
+            }
+            // Comments, and the block's own end tag.
+            _ => {}
+        }
+    }
+    Ok(b)
 }
 
 /// cfRuleOf reads the cfRule element whose start tag is t: its
 /// attributes, its formula texts and its visual child.
-pub(crate) fn cf_rule_of(xml: &str, t: ooxml_xmlscan::Token) -> std::result::Result<CFRule, gostd::Error> {
-    todo!()
+pub(crate) fn cf_rule_of(xml: &str, t: Token) -> std::result::Result<CFRule, gostd::Error> {
+    let mut r = CFRule { start: t.start, end: t.end, tag: t, above_average: true, ..Default::default() };
+    if xmlscan::find_attr(xml, t, "type").is_none() {
+        return Err(new_error("sheet: cfRule without type"));
+    }
+    fn num(v: &str, dst: &mut i64, has: &mut bool, bad: &mut bool) {
+        match strconv::parse_int(strings::trim_space(v), 10, 32) {
+            Ok(n) => (*dst, *has) = (n, true),
+            Err(_) => *bad = true,
+        }
+    }
+    for a in xmlscan::attrs(xml, t) {
+        let val = a.value(xml);
+        match a.name(xml) {
+            "type" => r.type_ = val.into_owned(),
+            "operator" => r.operator = val.into_owned(),
+            "text" => r.text = val.into_owned(),
+            "timePeriod" => r.time_period = val.into_owned(),
+            "priority" => num(&val, &mut r.priority, &mut r.has_priority, &mut r.bad),
+            "dxfId" => num(&val, &mut r.dxf_id, &mut r.has_dxf, &mut r.bad),
+            "rank" => num(&val, &mut r.rank, &mut r.has_rank, &mut r.bad),
+            "stdDev" => num(&val, &mut r.std_dev, &mut r.has_std_dev, &mut r.bad),
+            "stopIfTrue" => r.stop_if_true = xlsx_sml::is_true(&val),
+            "aboveAverage" => r.above_average = xlsx_sml::is_true(&val),
+            "percent" => r.percent = xlsx_sml::is_true(&val),
+            "bottom" => r.bottom = xlsx_sml::is_true(&val),
+            "equalAverage" => r.equal_average = xlsx_sml::is_true(&val),
+            _ => {}
+        }
+    }
+    if t.kind == Kind::EmptyTag {
+        return Ok(r);
+    }
+    let (_, end) = xmlscan::element_end(xml, t)?;
+    r.end = end;
+    let mut i = t.end;
+    while i < end {
+        let c = xmlscan::next(xml, i)?;
+        i = c.end;
+        match c.kind {
+            Kind::StartTag | Kind::EmptyTag => {
+                let cend = tag_element_end(xml, c)?;
+                i = cend;
+                match c.local(xml) {
+                    "formula" => {
+                        let text = element_text(xml, c, cend);
+                        if text.is_none() {
+                            r.opaque = true;
+                        }
+                        r.formulas.push(text.unwrap_or_default());
+                    }
+                    local @ ("colorScale" | "dataBar" | "iconSet") => {
+                        if !r.visual.is_empty() {
+                            r.opaque = true;
+                        }
+                        r.visual = local.to_string();
+                    }
+                    _ => r.opaque = true,
+                }
+            }
+            Kind::Text => {
+                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
+                    r.opaque = true;
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(r)
 }
 
 impl Index {
@@ -99,7 +230,7 @@ impl Index {
     /// the worksheet's top-level conditionalFormatting elements, in document
     /// order (all of them with SkimAfterBand too).
     pub fn conditional_format_spans(&self) -> Vec<[i64; 2]> {
-        todo!()
+        self.cond_formats.borrow().clone()
     }
 }
 
@@ -112,7 +243,7 @@ impl Index {
 /// x14:conditionalFormatting with xm:sqref). A block without a sqref
 /// child is "". Errors: bytes xmlscan cannot lex.
 pub fn x14_conditional_format_sqrefs(xml: &str) -> std::result::Result<Vec<String>, gostd::Error> {
-    todo!()
+    x14_sqrefs(xml, "conditionalFormattings", "conditionalFormatting")
 }
 
 /// TextRuleOperator is the operator attribute Excel stores with each
@@ -146,19 +277,31 @@ pub static TEXT_RULE_OPERATOR: LazyLock<std::collections::BTreeMap<&'static str,
 ///     LEN(TRIM(A1))=0, its negation (ClosedXML's CFIsBlank.xlsx; no
 ///     Excel-written containsBlanks rule is in the corpus).
 pub fn rule_formula(typ: &str, text: &str, row: i64, col: i64) -> Option<String> {
-    todo!()
+    let cell = formula_cell(row, col);
+    let lit = format!("\"{}\"", text.replace('"', "\"\""));
+    Some(match typ {
+        "containsText" => format!("NOT(ISERROR(SEARCH({lit},{cell})))"),
+        "notContainsText" => format!("ISERROR(SEARCH({lit},{cell}))"),
+        "beginsWith" => format!("LEFT({cell},LEN({lit}))={lit}"),
+        "endsWith" => format!("RIGHT({cell},LEN({lit}))={lit}"),
+        "containsBlanks" => format!("LEN(TRIM({cell}))=0"),
+        "notContainsBlanks" => format!("LEN(TRIM({cell}))>0"),
+        _ => return None,
+    })
 }
 
 /// formulaCell is the relative A1 reference of (row, col).
 pub(crate) fn formula_cell(row: i64, col: i64) -> String {
-    todo!()
+    xlsx_formula::column_name(col) + &row.to_string()
 }
 
 /// TopLeft returns the top-left cell of the bounds of areas (the
 /// smallest row and the smallest column of any area), the cell a
 /// conditional format's formulas are relative to; (1, 1) for none.
 pub fn top_left(areas: &[SheetBox]) -> (i64, i64) {
-    todo!()
+    let row = areas.iter().map(|a| a.r1).min().unwrap_or(1);
+    let col = areas.iter().map(|a| a.c1).min().unwrap_or(1);
+    (row, col)
 }
 
 /// RuleView is a cfRule as read shows it and a plan writes it, without
@@ -215,14 +358,74 @@ pub static WRITABLE_RULE_TYPES: &'static [&'static str] = &[
 /// priority, dxf and stopIfTrue) or in full but holds what the tool does
 /// not model (markup, or a text or blank rule whose stored formula or
 /// operator is not the one Excel writes for it).
-pub fn show_rule(r: &mut CFRule, row: i64, col: i64) -> Option<(RuleView, String)> {
-    todo!()
+pub fn show_rule(r: &CFRule, row: i64, col: i64) -> Option<(RuleView, String)> {
+    let typ = shown_enum(CF_TYPE_ENUM, &r.type_)?;
+    if r.bad || !r.has_priority {
+        return None;
+    }
+    let mut v = RuleView {
+        type_: typ,
+        priority: r.priority,
+        stop_if_true: r.stop_if_true,
+        has_dxf: r.has_dxf,
+        dxf_id: r.dxf_id,
+        ..Default::default()
+    };
+    if !WRITABLE_RULE_TYPES.contains(&r.type_.as_str()) {
+        let read_only = format!("the settings of a rule of type {} are not shown; it is read-only", v.type_);
+        return Some((v, read_only));
+    }
+    let mut read_only = "";
+    if r.opaque || !r.visual.is_empty() {
+        read_only = "the rule holds markup the tool does not model (such as an extension-list link); it is read-only";
+    }
+    let formulas = || r.formulas.iter().map(|f| format!("={}", xlsx_formula::display(f))).collect();
+    match r.type_.as_str() {
+        "cellIs" => {
+            if !r.operator.is_empty() {
+                v.operator = shown_enum(CF_OPERATOR_ENUM, &r.operator)?;
+            }
+            v.formulas = formulas();
+        }
+        "expression" => v.formulas = formulas(),
+        "containsText" | "notContainsText" | "beginsWith" | "endsWith" | "containsBlanks" | "notContainsBlanks" => {
+            v.text = r.text.clone();
+            let want = rule_formula(&r.type_, &r.text, row, col).unwrap_or_default();
+            let operator = TEXT_RULE_OPERATOR.get(r.type_.as_str()).copied().unwrap_or("");
+            if (r.formulas.len() != 1 || r.formulas[0] != want || r.operator != operator) && read_only.is_empty() {
+                read_only = "the rule's stored formula or operator is not the one Excel writes for its text and range; it is read-only";
+            }
+        }
+        "top10" => {
+            v.rank = r.has_rank.then_some(r.rank);
+            (v.percent, v.bottom) = (r.percent, r.bottom);
+        }
+        "aboveAverage" => {
+            if !r.above_average {
+                v.above_average = Some(false);
+            }
+            v.equal_average = r.equal_average;
+            v.std_dev = r.has_std_dev.then_some(r.std_dev);
+        }
+        _ => {}
+    }
+    Some((v, read_only.to_string()))
 }
 
 /// SameRuleView reports whether a and b show the same rule, priorities
 /// and dxfs aside.
 pub fn same_rule_view(a: &RuleView, b: &RuleView) -> bool {
-    todo!()
+    a.type_ == b.type_
+        && a.operator == b.operator
+        && a.formulas == b.formulas
+        && a.text == b.text
+        && a.rank == b.rank
+        && a.std_dev == b.std_dev
+        && a.percent == b.percent
+        && a.bottom == b.bottom
+        && a.above_average == b.above_average
+        && a.equal_average == b.equal_average
+        && a.stop_if_true == b.stop_if_true
 }
 
 /// X14RulePriorities returns the priority of every cfRule element of a
@@ -230,5 +433,19 @@ pub fn same_rule_view(a: &RuleView, b: &RuleView) -> bool {
 /// share the sheet's priorities with the main ones). Errors: bytes
 /// xmlscan cannot lex.
 pub fn x14_rule_priorities(xml: &str) -> std::result::Result<Vec<i64>, gostd::Error> {
-    todo!()
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < xml.len() as i64 {
+        let t = xmlscan::next(xml, i)?;
+        i = t.end;
+        if !t.is_element() || t.local(xml) != "cfRule" {
+            continue;
+        }
+        if let Some(a) = xmlscan::find_attr(xml, t, "priority") {
+            if let Ok(n) = strconv::parse_int(strings::trim_space(&a.value(xml)), 10, 32) {
+                out.push(n);
+            }
+        }
+    }
+    Ok(out)
 }
