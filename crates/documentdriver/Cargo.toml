@@ -8,10 +8,15 @@ cli = { path = "../cli" }
 docx_cli = { path = "../docx_cli" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+ooxml_tree = { path = "../ooxml_tree", optional = true }
 opc = { path = "../opc" }
 pptx_cli = { path = "../pptx_cli" }
 vsdx_cli = { path = "../vsdx_cli" }
 xlsx_cli = { path = "../xlsx_cli" }
+
+[features]
+# The program stops at any use of a recycled tree node.
+recycle-check = ["ooxml_tree/recycle-check"]
 
 [dev-dependencies]
 laws = { path = "../laws" }

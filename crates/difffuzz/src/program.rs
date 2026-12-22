@@ -373,27 +373,17 @@ fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
         .then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
 }
 
-/// A case in which the port refuses at the save a member whose data the
-/// archive does not hold whole, and Go does something else.
-#[derive(Debug, PartialEq)]
-enum Cut {
-    /// Go wrote a file that does not open, or refused its own copy for that.
-    Wanted,
-    /// Go wrote a file that opens: the member runs into the directory.
-    Opens,
-    /// Go wrote nothing and succeeded: a dry run.
-    Dry,
-    /// Go failed too, in other words.
-    Failed,
-}
-
-/// Recognises a refused cut member by the port's error and the input itself.
-fn cut_member(inputs: &BTreeMap<String, Vec<u8>>, go: &Outcome, rust: &Outcome) -> Option<Cut> {
+/// Whether the port refuses at the save a member whose data the archive does
+/// not hold whole, writing nothing, while Go copies it: Go succeeds, or
+/// fails to open its own copy.
+fn refuses_cut_member(inputs: &BTreeMap<String, Vec<u8>>, go: &Outcome, rust: &Outcome) -> bool {
     let error = String::from_utf8_lossy(&rust.stderr);
-    if !error.contains("\"code\":\"invalid_document\"") {
-        return None;
+    let go_copies = go.status.ends_with(": 0")
+        || String::from_utf8_lossy(&go.stderr).contains("share compressed data");
+    if !go_copies || rust.files != *inputs || !error.contains("\"code\":\"invalid_document\"") {
+        return false;
     }
-    let refused = inputs.values().filter(|b| b.starts_with(b"PK")).any(|b| {
+    inputs.values().filter(|b| b.starts_with(b"PK")).any(|b| {
         let Ok(z) = Reader::new(Rc::new(b.clone())) else {
             return false;
         };
@@ -404,28 +394,18 @@ fn cut_member(inputs: &BTreeMap<String, Vec<u8>>, go: &Outcome, rust: &Outcome) 
                     f.header.name_str().trim_start_matches('/')
                 ))
         })
-    });
-    if !refused {
-        return None;
-    }
-    if !go.status.ends_with(": 0") {
-        let own_copy = String::from_utf8_lossy(&go.stderr).contains("share compressed data");
-        return Some(if own_copy { Cut::Wanted } else { Cut::Failed });
-    }
-    let mut wrote = go
-        .files
-        .iter()
-        .filter(|(n, b)| inputs.get(*n) != Some(b) && b.starts_with(b"PK"))
-        .peekable();
-    if wrote.peek().is_none() {
-        return Some(Cut::Dry);
-    }
-    let opens = |b: &Vec<u8>| opc::open_bytes(b, opc::default_limits()).is_ok();
-    Some(if wrote.all(|(_, b)| opens(b)) {
-        Cut::Opens
-    } else {
-        Cut::Wanted
     })
+}
+
+/// Has the port read a package it wrote; what went wrong, or None.
+fn reopen(bin: &Path, c: &Case, b: &[u8], scratch: &Path) -> io::Result<Option<String>> {
+    let mut read = c.clone();
+    let name = format!("again.{}", format(c));
+    read.args = vec![format(c).into(), "read".into(), name.clone()];
+    let files = BTreeMap::from([(name, b.to_vec())]);
+    let o = play(bin, &read, &files, &None, scratch)?;
+    Ok((!o.status.ends_with(": 0"))
+        .then(|| format!("the port cannot read its output: {}", reason(&o.stderr))))
 }
 
 /// The start of an error's message with its numbers left out, to count by.
@@ -476,8 +456,14 @@ fn save(
 /// An input of a case: its files by name, and its standard input.
 pub type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
 
-/// A recorded case, one of its inputs changed.
-fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inputs)> {
+/// A recorded case, one of its inputs changed: with `headers`, only the zip
+/// headers of a package.
+fn recorded(
+    r: &mut Rng,
+    cases: &[Case],
+    store: &Store,
+    headers: bool,
+) -> io::Result<(Case, Inputs)> {
     let c = r.pick(cases);
     let mut inputs = BTreeMap::new();
     for (name, h) in &c.inputs {
@@ -491,10 +477,22 @@ fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inp
             .filter(|b| !b.starts_with(b"PK"))
             .for_each(unbind);
     }
-    if r.below(3) == 0 {
+    // Under another document most plans find nothing and write nothing.
+    if !headers && r.below(3) == 0 {
         swap(r, c, cases, store, &mut inputs)?;
     }
-    change(r, c, &mut inputs, &mut stdin);
+    if headers {
+        let mut zips: Vec<&mut Vec<u8>> = inputs
+            .values_mut()
+            .filter(|b| b.starts_with(b"PK"))
+            .collect();
+        if !zips.is_empty() {
+            let i = r.below(zips.len());
+            *zips[i] = crate::headers::damage(r, std::mem::take(zips[i]));
+        }
+    } else {
+        change(r, c, &mut inputs, &mut stdin);
+    }
     Ok((c.clone(), (inputs, stdin)))
 }
 
@@ -529,8 +527,15 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             return Err(io::Error::other("no recorded apply holds the filter"));
         }
     }
-    let compared = AtomicU64::new(0);
-    let wanted = AtomicU64::new(0);
+    let headers = target == crate::HEADERS;
+    if headers {
+        cases.retain(crate::badtext::starts);
+        if cases.is_empty() {
+            return Err(io::Error::other("no recorded apply holds the filter"));
+        }
+    }
+    let (compared, written) = (AtomicU64::new(0), AtomicU64::new(0));
+    let refused = AtomicU64::new(0);
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -552,7 +557,7 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             } else if bad_text {
                 crate::badtext::case(&mut r, &cases, &store)?
             } else {
-                recorded(&mut r, &cases, &store)?
+                recorded(&mut r, &cases, &store, headers)?
             };
             let (c, mut inputs) = (&c, inputs);
             if o.headers && r.below(4) > 0 {
@@ -580,16 +585,33 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                 }
                 compared.fetch_add(n, Ordering::Relaxed);
             }
-            let Some((mut what, why)) = differs else {
+            if differs.is_some() && refuses_cut_member(&inputs, &go, &rust) {
+                refused.fetch_add(1, Ordering::Relaxed);
                 continue;
-            };
-            if let Some(cut) = cut_member(&inputs, &go, &rust) {
-                if cut == Cut::Wanted {
-                    wanted.fetch_add(1, Ordering::Relaxed);
-                    continue;
-                }
-                what = format!("{cut:?} member: {what}");
             }
+            if headers && go.status != rust.status {
+                // Apart by the port's reason, for a refusal only it makes.
+                if let Some((what, _)) = &mut differs {
+                    *what = format!("{what}: {}", reason(&rust.stderr));
+                }
+            }
+            if headers && !rust.status.ends_with(": 0") && rust.files != inputs {
+                differs = Some(("a refused apply changed a file".into(), String::new()));
+            }
+            if headers && differs.is_none() {
+                for (name, b) in &rust.files {
+                    if !b.starts_with(b"PK") || inputs.get(name) == Some(b) {
+                        continue;
+                    }
+                    written.fetch_add(1, Ordering::Relaxed);
+                    let what = match crate::headers::lost(&inputs, b) {
+                        Some(what) => Some(what),
+                        None => reopen(&rust_bin, c, b, &scratch)?,
+                    };
+                    differs = differs.or(what.map(|w| (w, String::new())));
+                }
+            }
+            let Some((what, why)) = differs else { continue };
             // A plan that changes many places is expected to take Go longer.
             if made_up
                 && go.took > rust.took
@@ -655,10 +677,16 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         cases.len(),
         errors.into_inner()
     );
-    let wanted = wanted.into_inner();
-    if wanted > 0 {
+    let refused = refused.into_inner();
+    if refused > 0 {
         println!(
-            "{target}: {wanted} more where the port refuses a cut member and Go's file or copy does not open"
+            "{target}: {refused} more where only the port refuses a member whose data is cut off"
+        );
+    }
+    if headers {
+        println!(
+            "{target}: {} packages the port wrote were opened again",
+            written.into_inner()
         );
     }
     if bad_text {

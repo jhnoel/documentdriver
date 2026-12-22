@@ -8,6 +8,8 @@
 //! the recorded cases of `crates/parity` and compares the exit code, both
 //! streams and every file written. `xlsxapply` is the same over made-up
 //! workbooks and plans that change many places in them.
+//! `headers` applies the recorded plans to packages whose zip headers are
+//! damaged, and has the port open every package it wrote.
 //!
 //! The arenas of `ooxml_tree` live as long as the process, so memory grows
 //! with the number of cases; a long run is several runs with `--from`.
@@ -15,6 +17,7 @@
 #![forbid(unsafe_code)]
 
 mod badtext;
+mod headers;
 mod mutate;
 mod program;
 mod seeds;
@@ -28,7 +31,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N] [--from N] [--count N] [--show N] [--save <dir>] [target]...
-       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply|badtext
+       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply|badtext|headers
 
 --count  cases per target (default 2000), from number --from (default 0)
 --show   differences to explain per target (default 3)
@@ -48,10 +51,11 @@ const SLOW: Duration = Duration::from_secs(2);
 const PROGRAM: &str = "program";
 const XLSX_APPLY: &str = "xlsxapply";
 const BAD_TEXT: &str = "badtext";
+const HEADERS: &str = "headers";
 
 /// Reports whether a target runs whole programs.
 fn is_program(target: &str) -> bool {
-    matches!(target, PROGRAM | XLSX_APPLY | BAD_TEXT)
+    matches!(target, PROGRAM | XLSX_APPLY | BAD_TEXT | HEADERS)
 }
 
 struct Options {
@@ -115,7 +119,7 @@ fn parse() -> Result<Options, String> {
             t if is_program(t) || targets::NAMES.contains(&t) => o.targets.push(a),
             _ => {
                 return Err(format!(
-                    "unknown argument {a}; the targets are {}, {PROGRAM}, {XLSX_APPLY} and {BAD_TEXT}",
+                    "unknown argument {a}; the targets are {}, {PROGRAM}, {XLSX_APPLY}, {BAD_TEXT} and {HEADERS}",
                     targets::NAMES.join(", ")
                 ));
             }
