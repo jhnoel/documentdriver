@@ -46,6 +46,7 @@ to the set: treat them as private reports, not as something to commit.
 | `--shard i/n` | the i-th of n disjoint parts |
 | `--jobs N` | cases at once (default: every core) |
 | `--show K` | explain the first K failures (default 10) |
+| `--skip id` | leave out one case; repeat for more |
 | `--failed file` | write the failing ids to a file |
 | `--list` | print the cases instead of running them |
 | `--soffice` | also run the cases that start LibreOffice |
@@ -55,6 +56,9 @@ It prints passes and totals per `<format>/<command>` and per operation, and
 exits 1 when a case fails. For a package it names the member that
 differs and shows the first differing bytes; when all content is equal, it
 names the header field or says that the compressed bytes differ.
+
+The WebAssembly build runs the committed cases too, through `wasm.mjs` in
+Node: `tools/rust-check.sh wasm`.
 
 Start narrow: `--filter docx/read --limit 200`, then
 `--filter text.replace`. `render/` holds the commands that draw pictures.

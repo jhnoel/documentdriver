@@ -14,14 +14,15 @@
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
 #   repro    two clean release builds of HEAD, in two directories, are equal
-#   wasip1   the program builds for wasm32-wasip1
+#   wasip1   the program builds for wasm32-wasip1, with no warning
+#   wasm     its WebAssembly build replays every committed case, in Node
 #
-# repro and hygiene check committed work only. wasip1 needs the target:
-# rustup target add wasm32-wasip1.
+# repro and hygiene check committed work only. wasip1 and wasm need the
+# target (rustup target add wasm32-wasip1), and wasm needs Node.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity deps hygiene repro wasip1)
+steps=(fmt clippy test recycle parity deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -69,7 +70,22 @@ step_repro() (
   cmp "$work/one.bin" "$work/two.bin"
 )
 
-step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1; }
+step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1 --config 'build.warnings="deny"'; }
+
+# The cases run with a PATH that has no node, so the program parity starts
+# names it by its path. Two cases are left out: they read a directory, which
+# Node's WASI answers with "bad file descriptor"; the SDK's own gives the
+# right error.
+step_wasm() {
+  local node program="$target/wasm32-wasip1/release/documentdriver"
+  node="$(command -v node)" || { echo "node is required"; return 1; }
+  cargo build --release --locked -p documentdriver --target wasm32-wasip1 &&
+    cargo build --release --locked -p parity &&
+    printf '#!/bin/sh\nexec "%s" --no-warnings "%s" "%s" "$@"\n' "$node" "$PWD/crates/parity/wasm.mjs" "$program.wasm" >"$program.sh" &&
+    chmod +x "$program.sh" &&
+    "$target/release/parity" --bin "$program.sh" --cases crates/parity/cases \
+      --skip pptx/read/10d4d9e9fa63 --skip vsdx/read/190624e911b3
+}
 
 [ $# -gt 0 ] || set -- "${steps[@]}"
 for s in "$@"; do
