@@ -246,7 +246,7 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 			} else {
 				err = writeMember(zw, p.headerFor(m), pl.data)
 			}
-		} else if err = copyMember(zw, m.zf); err != nil {
+		} else if err = p.copyMember(zw, m.zf); err != nil {
 			// The input's own member is damaged: say which part.
 			return &PartError{Name: m.name, Err: err}
 		}
@@ -261,7 +261,11 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 		m, ok := byZip[zf]
 		switch {
 		case !ok:
-			if err := copyMember(zw, zf); err != nil {
+			err := p.copyMember(zw, zf)
+			if errors.Is(err, errCut) {
+				return &PartError{Name: "/" + zf.Name, Err: err}
+			}
+			if err != nil {
 				return fmt.Errorf("opc: copying %s: %w", zf.Name, err)
 			}
 		case !m.deleted:
@@ -514,11 +518,23 @@ func (c crcWriter) Write(b []byte) (int, error) {
 	return c.w.Write(b)
 }
 
+// errCut is a member whose data runs past the end of the archive.
+var errCut = errors.New("the member's data runs past the end of the archive")
+
 // copyMember copies an untouched member's compressed bytes. It uses
 // zip.Writer.Copy, except when the central header carries a zip64 extra
 // field, which the writer would duplicate; then the same raw copy is done
-// with that field removed.
-func copyMember(zw *zip.Writer, zf *zip.File) error {
+// with that field removed. A member whose data the archive does not hold
+// whole is errCut: its copy would declare bytes that are not there, and
+// the package could not be opened again.
+func (p *Package) copyMember(zw *zip.Writer, zf *zip.File) error {
+	off, err := zf.DataOffset()
+	if err != nil {
+		return err
+	}
+	if n := zf.CompressedSize64; n > 0 && (off > p.size || n > uint64(p.size-off)) { //nolint:gosec // G115: off is at most the size
+		return errCut
+	}
 	stripped := stripZip64(zf.Extra)
 	if len(stripped) == len(zf.Extra) {
 		return zw.Copy(zf)

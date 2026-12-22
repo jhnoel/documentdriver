@@ -4,7 +4,9 @@ import (
 	"archive/zip"
 	"bytes"
 	"compress/flate"
+	"errors"
 	"hash/crc32"
+	"io"
 	"os"
 	"path/filepath"
 	"slices"
@@ -206,6 +208,60 @@ func TestDefectsNeverBlockASave(t *testing.T) {
 		}
 		if d := sameEntry(before[i], after[i]); d != "" || !bytes.Equal(before[i].raw, after[i].raw) {
 			t.Errorf("%s changed: %s", before[i].hdr.Name, d)
+		}
+	}
+}
+
+// TestCutMember: a member whose data the archive does not hold whole is
+// not copied: not a part, not a second entry of a part name, and not one
+// whose zip64 field the copy leaves out. The save is a *PartError naming
+// it. One with no data at all is copied wherever its header puts it.
+func TestCutMember(t *testing.T) {
+	zip64 := []byte{1, 0, 16, 0, 5, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0}
+	for _, c := range []struct {
+		name, body string
+		extra      []byte
+		left       int
+		refused    bool
+	}{
+		{"b.xml", "<some>content</some>", nil, 0, true},
+		{"b.xml", "<some>content</some>", nil, 19, true},
+		{"b.xml", "<some>content</some>", nil, 20, false},
+		{"b.xml", "<some>content</some>", zip64, 4, true},
+		{"a.xml", "<some>content</some>", nil, 4, true},
+		{"b.xml", "", nil, 0, false},
+	} {
+		var buf bytes.Buffer
+		zw := zip.NewWriter(&buf)
+		for i, h := range []*zip.FileHeader{{Name: "a.xml"}, {Name: c.name, Extra: c.extra}} {
+			body := []string{"<a/>", c.body}[i]
+			h.CRC32 = crc32.ChecksumIEEE([]byte(body))
+			h.CompressedSize64, h.UncompressedSize64 = uint64(len(body)), uint64(len(body))
+			w, err := zw.CreateRaw(h)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := w.Write([]byte(body)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := zw.Close(); err != nil {
+			t.Fatal(err)
+		}
+		b := buf.Bytes()
+		// The last local header puts its data so many bytes before the end.
+		at := bytes.LastIndex(b, []byte("PK\x03\x04"))
+		extra := int(b[at+28]) | int(b[at+29])<<8
+		skip := len(b) - c.left - at - 30 - extra
+		b[at+26], b[at+27] = byte(skip), byte(skip>>8)
+		p, err := OpenBytes(b, Limits{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		err = p.WriteZip(io.Discard)
+		pe, ok := errors.AsType[*PartError](err)
+		if ok != c.refused || !ok && err != nil || ok && pe.Name != "/"+c.name {
+			t.Errorf("%s (%q), %d bytes left: %v, want refused %v", c.name, c.body, c.left, err, c.refused)
 		}
 	}
 }

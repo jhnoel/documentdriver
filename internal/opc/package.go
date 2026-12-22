@@ -27,6 +27,7 @@ type Package struct {
 	file    *os.File
 	info    os.FileInfo
 	zr      *zip.Reader
+	size    int64     // of the archive
 	members []*member // zip order, then added members
 	byName  map[string]*member
 
@@ -119,7 +120,7 @@ func openReader(r io.ReaderAt, size int64, path, name string, l Limits) (*Packag
 	if err := checkEntries(zr, l); err != nil {
 		return nil, fmt.Errorf("opc: %s: %w", name, err)
 	}
-	p := &Package{path: path, zr: zr, byName: map[string]*member{}, rels: map[string]*Rels{}, budget: &budget{limits: l}}
+	p := &Package{path: path, zr: zr, size: size, byName: map[string]*member{}, rels: map[string]*Rels{}, budget: &budget{limits: l}}
 	for _, zf := range zr.File {
 		if strings.HasSuffix(zf.Name, "/") {
 			continue // directory entry: kept on save, not a part
