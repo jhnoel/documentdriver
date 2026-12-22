@@ -83,7 +83,9 @@ func (w *Workspace) CommentParts() (CommentParts, error) {
 // EnsureCommentParts makes sure all four comment parts exist, are related
 // from the main document and carry the content type Word writes (an
 // existing Override with another type is corrected), and returns them.
-// It declares what it changes.
+// A comments part that is not one, or a relationship to a comment part
+// the package lacks, is an *UnreadablePartError, before any change. It
+// declares what it changes.
 func (w *Workspace) EnsureCommentParts() (CommentParts, error) {
 	cp, err := w.CommentParts()
 	if err != nil {
@@ -93,6 +95,23 @@ func (w *Workspace) EnsureCommentParts() (CommentParts, error) {
 		// Parts must be added: refuse up front, before any change, when
 		// the content types stream cannot register them.
 		if err := w.pkg.RegistersTypes(); err != nil {
+			return cp, err
+		}
+	}
+	if cp.Comments != "" {
+		doc, err := w.Tree(cp.Comments)
+		if err != nil {
+			return cp, err
+		}
+		if r := doc.Root(); r == nil || !model.IsW(r, "comments") {
+			return cp, &UnreadablePartError{Part: cp.Comments, Why: "has no w:comments root"}
+		}
+	}
+	for i, k := range commentKinds {
+		if *cp.slot(i) != "" {
+			continue
+		}
+		if err := w.MissingPart(k.rel); err != nil {
 			return cp, err
 		}
 	}

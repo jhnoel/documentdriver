@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -114,5 +115,36 @@ func TestCommentPartsFollowRelationships(t *testing.T) {
 	}
 	if err := w.Verify(); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestUnreadableCommentParts checks that a comments part that is not one,
+// and a relationship to a comment part the package lacks, are named as
+// unreadable before anything changes.
+func TestUnreadableCommentParts(t *testing.T) {
+	rel := func(id, typ, target string) string {
+		return `<Relationship Id="` + id + `" Type="` + typ + `" Target="` + target + `"/>`
+	}
+	for _, c := range []struct{ rels, comments, want string }{
+		{rel("rId1", ctypes.RelComments, "comments.xml"), `<w:styles` + nsDecl + `/>`, "word/comments.xml has no w:comments root"},
+		{rel("rId1", ctypes.RelComments, "c.xml"), "", "word/c.xml is missing, though the main document's relationships name it"},
+		{rel("rId1", ctypes.RelComments, "comments.xml") + rel("rId2", ctypes.RelCommentsExtended, "x.xml"), `<w:comments` + nsDecl + `/>`,
+			"word/x.xml is missing, though the main document's relationships name it"},
+	} {
+		parts := map[string]string{
+			"word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + c.rels + `</Relationships>`,
+		}
+		if c.comments != "" {
+			parts["word/comments.xml"] = c.comments
+		}
+		w, _ := openIDs(t, idDoc, parts)
+		_, err := w.EnsureCommentParts()
+		var bad *UnreadablePartError
+		if !errors.As(err, &bad) || bad.Explain() != c.want {
+			t.Errorf("EnsureCommentParts: %v, want %s", err, c.want)
+		}
+		if changed, err := w.Package().ChangedParts(); err != nil || len(changed) != 0 {
+			t.Errorf("changed %v, %v", changed, err)
+		}
 	}
 }

@@ -17,13 +17,18 @@ const emptyNumbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
 
 // Numbering returns the main document's numbering part, adding an empty
 // one (word/numbering.xml beside the main part) when it has none, a
-// region over its root, and its root.
+// region over its root, and its root. A part that is not a numbering
+// part, or a relationship to one the package lacks, is a
+// *docxedit.UnreadablePartError.
 func Numbering(ws *docxedit.Workspace) (string, *core.Handle, *tree.Node, error) {
 	part, ok, err := ws.NumberingPart()
 	if err != nil {
 		return "", nil, nil, err
 	}
 	if !ok {
+		if err := ws.MissingPart(ctypes.RelNumbering); err != nil {
+			return "", nil, nil, err
+		}
 		part = "/" + path.Join(strings.TrimPrefix(path.Dir(ws.DocumentPart()), "/"), "numbering.xml")
 		if _, err := ws.AddPart(ctypes.RelNumbering, ctypes.CTWordprocessingmlNumbering, part, emptyNumbering); err != nil {
 			return "", nil, nil, err
@@ -37,7 +42,11 @@ func Numbering(ws *docxedit.Workspace) (string, *core.Handle, *tree.Node, error)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return part, h, doc.Root(), nil
+	root := doc.Root()
+	if root != nil && !model.IsW(root, "numbering") {
+		return "", nil, nil, &docxedit.UnreadablePartError{Part: part, Why: "has no w:numbering root"}
+	}
+	return part, h, root, nil
 }
 
 // NewListIn is Lists.New over the workspace's numbering part: a fresh

@@ -438,7 +438,7 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 		return nil, &ElementError{Element: name, Msg: fmt.Sprintf("the document's %ss part is %s; %ss are written only to %s, the part read shows them from", name, part, name, want)}
 	}
 	if !ok {
-		if err := n.ws.MissingNotesPart(kind.rel()); err != nil {
+		if err := n.ws.MissingPart(kind.rel()); err != nil {
 			return nil, err
 		}
 		if at := "/" + path.Join(strings.TrimPrefix(path.Dir(n.ws.DocumentPart()), "/"), path.Base(want)); at != want {

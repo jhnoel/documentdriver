@@ -247,12 +247,16 @@ func (w *Workspace) SetCommentDone(c Comment, done bool) error {
 // addCommentPart adds the empty comment part of kind k (an index of
 // commentKinds) beside the main document, related and registered, and
 // returns its name. It refuses up front, adding nothing, when the content
-// types stream cannot register it.
+// types stream cannot register it or the document relates to one the
+// package lacks.
 func (w *Workspace) addCommentPart(k int) (string, error) {
 	if err := w.pkg.RegistersTypes(); err != nil {
 		return "", err
 	}
 	kind := commentKinds[k]
+	if err := w.MissingPart(kind.rel); err != nil {
+		return "", err
+	}
 	name := path.Join(path.Dir(w.doc), kind.file)
 	if w.pkg.Has(name) {
 		return "", fmt.Errorf("edit: %s exists but the document does not relate to it", name)
