@@ -58,13 +58,27 @@ func (b *h5) appendKid(p, k *Node) {
 	p.Kids = append(p.Kids, k)
 }
 
-// appendText adds text to n, merging it into a trailing text node.
+// appendText adds text to n, merging it into a trailing text node. A node
+// merged into has its text only after settleText, so that many pieces
+// are copied once each.
 func (b *h5) appendText(n *Node, s string, off int) {
 	if k := len(n.Kids); k > 0 && n.Kids[k-1].Tag == "" {
-		n.Kids[k-1].Text += s
+		if t := n.Kids[k-1]; b.grown != t {
+			b.settleText()
+			b.grown, b.growing = t, append(b.growing[:0], t.Text...)
+		}
+		b.growing = append(b.growing, s...)
 		return
 	}
 	b.appendKid(n, b.node(Node{Text: s, Off: off}))
+}
+
+// settleText gives the text node appendText last merged into its text.
+func (b *h5) settleText() {
+	if b.grown != nil {
+		b.grown.Text = string(b.growing)
+		b.grown = nil
+	}
 }
 
 // attrs returns a copy of a in the tokenizer's attribute slab, or nil

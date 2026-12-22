@@ -128,6 +128,7 @@ func (b *h5) result(input string) (*Node, error) {
 	if b.err != nil {
 		return nil, b.err
 	}
+	b.settleText()
 	return b.root, nil
 }
 
@@ -197,6 +198,14 @@ type h5 struct {
 
 	nodes slab[Node]  // the nodes of the tree
 	kids  slab[*Node] // the first slices of children
+
+	// grown is the text node text was last merged into, and growing its
+	// text so far (appendText); settleText gives the node its text.
+	grown   *Node
+	growing []byte
+	// attrNames are the attribute names of the elements a repeated
+	// <html> or <body> gave attributes to (mergeAttrs).
+	attrNames map[*Node]map[string]bool
 }
 
 // failed reports whether the builder or tokenizer has already recorded an error.
@@ -405,11 +414,23 @@ func (b *h5) insertVoid(name string, attrs []Attr) {
 
 // mergeAttrs appends attributes not already present to n, doing nothing for nil n.
 func (b *h5) mergeAttrs(n *Node, attrs []Attr) {
-	if n == nil {
+	if n == nil || len(attrs) == 0 {
 		return
 	}
+	names := b.attrNames[n]
+	if names == nil {
+		names = map[string]bool{}
+		for _, a := range n.Attrs {
+			names[a.Name] = true
+		}
+		if b.attrNames == nil {
+			b.attrNames = map[*Node]map[string]bool{}
+		}
+		b.attrNames[n] = names
+	}
 	for _, a := range attrs {
-		if _, ok := n.Attr(a.Name); !ok {
+		if !names[a.Name] {
+			names[a.Name] = true
 			n.Attrs = append(n.Attrs, a)
 		}
 	}
