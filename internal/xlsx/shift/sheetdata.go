@@ -45,8 +45,8 @@ type Stats struct {
 //     plus one.
 //   - Array formulas and data tables (t="array", t="dataTable"): moved
 //     whole (ref shifted) when the edit is entirely before or after
-//     them; refused (*Refused) when it cuts them; a delete that removes
-//     one whole removes it.
+//     them; refused (*Refused) when it cuts them, their first cell
+//     included; a delete that removes one whole removes it.
 //   - A cell holding a value or a formula left past the grid by an
 //     insert is refused (*Refused); formatting alone pushed past it (a
 //     row with only attributes or style-only cells, a cell with only a
@@ -388,6 +388,11 @@ func (w *sdW) run() error {
 		}
 		empty := t.Kind == xmlscan.EmptyTag
 		if len(w.stack) > 0 && w.stack[len(w.stack)-1].skip {
+			if w.stack[len(w.stack)-1].kind == sdKRow && name == "c" {
+				if err := w.deletedCell(t); err != nil {
+					return err
+				}
+			}
 			if !empty {
 				w.stack = append(w.stack, sdFr{name, sdKOther, true})
 			}
@@ -588,13 +593,13 @@ func (w *sdW) cellTag(t xmlscan.Token) (int, error) {
 			return 0, err
 		}
 		if cut {
-			kind := "a multi-cell array formula"
-			if ftype == "dataTable" {
-				kind = "a data table"
-			}
-			return 0, &Refused{Construct: kind + " at " + w.e.Sheet + "!" + ref}
+			return 0, w.cutArray(ftype, ref)
 		}
 		del = whole
+	} else if del {
+		if err := w.deletedCell(t); err != nil {
+			return 0, err
+		}
 	}
 	w.cellR, w.cellC = newR, newC
 	w.inR, w.inC = r, c
