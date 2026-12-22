@@ -150,7 +150,9 @@ pub fn dots(area: &[Poly], spacing: f64, size: f64) -> (Path, bool) {
         return (p, false);
     }
     let edges: usize = area.iter().map(|pl| pl.pts.len()).sum();
-    if (x1 - x0) / spacing * (y1 - y0) / spacing * edges.max(1) as f64 > MAX_HATCH_WORK {
+    // An area without height still has columns to count, and the reverse.
+    let most = MAX_HATCH_WORK / edges.max(1) as f64;
+    if (x1 - x0) / spacing * (y1 - y0) / spacing > most || max(x1 - x0, y1 - y0) / spacing > most {
         return (p, true);
     }
     let (mut count, h) = (0, size / 2.0);

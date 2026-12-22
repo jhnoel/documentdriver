@@ -193,6 +193,16 @@ fn dots_inside() {
     }
 }
 
+/// Areas without height or width hold no dot, but have more columns or rows
+/// than dots counts.
+#[test]
+fn dots_flat_area() {
+    for (x, y) in [(1e12, 0.0), (0.0, 1e12)] {
+        let (p, cut) = dots(&closed(&[(0.0, 0.0), (x, y), (x, y), (0.0, 0.0)]), 3.6, 1.0);
+        assert!(cut && p.0.is_empty(), "{x} {y}: {}", p.0.len());
+    }
+}
+
 /// Coordinates a counter cannot step through end the fill, as cut.
 #[test]
 fn far_fills_end() {
