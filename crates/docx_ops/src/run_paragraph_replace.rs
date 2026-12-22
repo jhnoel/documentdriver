@@ -981,31 +981,16 @@ pub(crate) fn delete_live(
                     continue;
                 }
                 env.reviser().delete(h, &[n])?;
-            } else if [
-                "hyperlink",
-                "fldSimple",
-                "smartTag",
-                "customXml",
-                "dir",
-                "bdo",
-                "ins",
-            ]
-            .iter()
-            .any(|local| is_w(n, local))
-            {
+            } else if descended(n) {
                 if env.mode.0 == MODE_DIRECT
                     && !holds_any(n, keep)
                     && !into.is_some_and(|into| within(into, n))
                 {
                     // Directly, the wrapper goes with its content; its markers
-                    // (a bookmark inside a link) and content outside a run
-                    // (B89) stay, in its place.
-                    for m in n.elements() {
-                        if classify(m) == LeafKind::KindMarker
-                            || docx_model::shown_as(m, false) == docx_model::Shown::ShownStray
-                        {
-                            h.put_before(m, n)?;
-                        }
+                    // (a bookmark inside a link, or inside a wrapper in it)
+                    // and content outside a run (B89) stay, in its place.
+                    for m in stray_in(n) {
+                        h.put_before(m, n)?;
                     }
                     h.remove_node(n)?;
                     continue;
@@ -1027,6 +1012,42 @@ pub(crate) fn delete_live(
         }
         return Ok(());
     }
+}
+
+/// descended reports whether n is a wrapper deleteLive goes into: a
+/// hyperlink, a simple field, a smart tag, custom XML, a bidi wrapper or
+/// an insertion.
+fn descended(n: Node) -> bool {
+    [
+        "hyperlink",
+        "fldSimple",
+        "smartTag",
+        "customXml",
+        "dir",
+        "bdo",
+        "ins",
+    ]
+    .iter()
+    .any(|local| is_w(n, local))
+}
+
+/// strayIn returns the markers and the content outside a run in wrapper n
+/// and in the wrappers in it (descended), in document order.
+fn stray_in(n: Node) -> Vec<Node> {
+    let mut out = Vec::new();
+    n.walk(&mut |m| {
+        if m == n {
+            return true;
+        }
+        if classify(m) == LeafKind::KindMarker
+            || docx_model::shown_as(m, false) == docx_model::Shown::ShownStray
+        {
+            out.push(m);
+            return false;
+        }
+        descended(m)
+    });
+    out
 }
 
 /// holdsAny reports whether n holds one of the kept nodes.

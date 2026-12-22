@@ -77,7 +77,7 @@ fn read_props(path: &str) -> Result<BTreeMap<String, String>> {
 }
 
 /// part_of is the text of a part of the package at path.
-fn part_of(path: &str, name: &str) -> String {
+pub(crate) fn part_of(path: &str, name: &str) -> String {
     let key = opc::part_key(name);
     let part = laws::parts(path)
         .unwrap()

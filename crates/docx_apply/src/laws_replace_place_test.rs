@@ -1,5 +1,6 @@
 //! Where paragraph.replace puts new content beside the content it keeps,
 //! and what stays of a wrapper that goes.
+use crate::laws_properties_test::part_of;
 use crate::laws_replace_test::{document_markup, element, replace_op};
 use crate::laws_test::{refusal, run_plan, settle_file, write_docx};
 use laws::{DIRECT, TRACK, TempDir};
@@ -173,4 +174,29 @@ fn wrapper_in_link() {
         ),
         &format!(r##"<a href="#B">{one}new </a>then <a href="#B">do {two}</a>"##),
     );
+}
+
+/// Directly replacing a paragraph keeps the bookmark in a wrapper inside a
+/// link that goes, start and end in order, also when it ends outside the
+/// link.
+#[test]
+fn nested_markers() {
+    const OPEN: &str = r#"<w:hyperlink w:anchor="B"><w:smartTag w:element="e">"#;
+    const CLOSE: &str = "</w:smartTag></w:hyperlink>";
+    const START: &str = r#"<w:bookmarkStart w:id="5" w:name="B"/>"#;
+    const END: &str = r#"<w:bookmarkEnd w:id="5"/>"#;
+    let (aa, link, zz) = (text_run("aa "), text_run("link"), text_run(" zz"));
+    for content in [
+        format!("{aa}{OPEN}{START}{link}{END}{CLOSE}{zz}"),
+        format!("{aa}{OPEN}{START}{link}{CLOSE}{zz}{END}"),
+        format!("{START}{aa}{OPEN}{link}{END}{CLOSE}{zz}"),
+    ] {
+        let (dir, src) = document(&content);
+        let out = dir.file("out.docx");
+        run_plan(&src, &out, DIRECT, &replace_op("00000002", "new text", &[])).unwrap();
+        let xml = part_of(&out, "/word/document.xml");
+        let (start, end) = (xml.find(START), xml.find(END));
+        assert!(start.is_some() && start < end, "{content}: {xml}");
+        assert!(!xml.contains("link"), "{content}: {xml}");
+    }
 }
