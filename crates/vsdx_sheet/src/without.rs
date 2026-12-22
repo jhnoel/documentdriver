@@ -13,6 +13,10 @@ impl Sheet {
         }
         let mut out = Sheet::clone(self);
         out.entries.retain(|e| e.key != *k);
+        (out.tags, out.present) = Default::default();
+        for i in 0..out.entries.len() {
+            out.push_tag(out.entries[i].key.tag());
+        }
         if let Some(cells) = &mut out.cells {
             *cells = out.entries.iter().enumerate().map(|(i, e)| (e.key.clone(), i)).collect();
         }

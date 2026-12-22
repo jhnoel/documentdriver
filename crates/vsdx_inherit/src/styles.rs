@@ -9,7 +9,7 @@ pub(crate) const STYLE_CATEGORIES: [Category; 3] = [Category::LineCategory, Cate
 impl Resolver {
     /// styleCell walks the style chain of category c from style id, at most
     /// MaxStyleDepth steps. Chunk H3.
-    pub(crate) fn style_cell_(&self, c: Category, id: u32, k: &vsdx_sheet::Key) -> Option<vsdx_sheet::SheetCell> {
+    pub(crate) fn style_cell_(&self, c: Category, id: u32, k: &vsdx_sheet::Lookup) -> Option<vsdx_sheet::SheetCell> {
         match c {
             Category::PageCategory => {
                 return STYLE_CATEGORIES.into_iter().find_map(|sub| self.style_cell_(sub, id, k));
@@ -19,10 +19,10 @@ impl Resolver {
         }
         let mut found = None;
         self.style_walk(c, id, &mut |sh| {
-            if sh.deleted(k) {
+            if sh.deleted(k.key) {
                 return true;
             }
-            found = sh.cell(k);
+            found = sh.find(k);
             found.is_some()
         });
         found
@@ -35,11 +35,38 @@ impl Resolver {
     /// stops the walk; a style id the document does not hold ends the walk
     /// silently. It reports whether visit stopped it. Chunk H3.
     pub(crate) fn style_walk(&self, c: Category, id: u32, visit: &mut dyn FnMut(&Rc<Sheet>) -> bool) -> bool {
-        let Some(doc) = &self.doc else { return false };
-        let (mut chain, mut n) = ([0; MAX_STYLE_DEPTH], 0);
+        let Some(at) = STYLE_CATEGORIES.iter().position(|have| *have == c) else {
+            // No chain of its own: the walk ends with the first sheet.
+            return self.style_sheet(id).is_some_and(|(sh, _)| visit(&sh));
+        };
+        let last = self.last_chain[at].borrow().as_ref().filter(|(have, _)| *have == id).map(|(_, chain)| chain.clone());
+        let chain = last.unwrap_or_else(|| {
+            let known = self.chains.borrow().get(&(at, id)).cloned();
+            let chain = known.unwrap_or_else(|| {
+                let chain = Rc::new(self.style_chain(c, id));
+                self.chains.borrow_mut().insert((at, id), chain.clone());
+                chain
+            });
+            self.last_chain[at].replace(Some((id, chain.clone())));
+            chain
+        });
+        if chain.sheets.iter().any(visit) {
+            return true;
+        }
+        if !chain.why.is_empty()
+            && let Some(doc) = &self.doc
+        {
+            let part = doc.part.borrow().clone();
+            self.note_once(&part, &chain.why);
+        }
+        false
+    }
+
+    /// style_chain collects the sheets style_walk visits.
+    fn style_chain(&self, c: Category, id: u32) -> StyleChain {
+        let (mut out, mut visited) = (StyleChain::default(), Vec::new());
         let mut cur = id;
         loop {
-            let visited = &chain[..n];
             let why = if visited.contains(&cur) {
                 "style cycle "
             } else if visited.len() >= MAX_STYLE_DEPTH {
@@ -48,17 +75,13 @@ impl Resolver {
                 ""
             };
             if !why.is_empty() {
-                let at = doc.part.borrow().clone();
-                self.note_once(&at, &(why.to_string() + &chain_text(visited, cur)));
-                return false;
+                out.why = why.to_string() + &chain_text(&visited, cur);
+                return out;
             }
-            chain[n] = cur;
-            n += 1;
-            let Some((sh, ss)) = self.style_sheet(cur) else { return false };
-            if visit(&sh) {
-                return true;
-            }
-            let Some(parent) = style_parent(&ss, c) else { return false };
+            visited.push(cur);
+            let Some((sh, ss)) = self.style_sheet(cur) else { return out };
+            out.sheets.push(sh);
+            let Some(parent) = style_parent(&ss, c) else { return out };
             cur = parent;
         }
     }

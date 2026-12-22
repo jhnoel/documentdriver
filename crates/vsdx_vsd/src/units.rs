@@ -12,7 +12,8 @@ pub fn number(v: &str) -> Option<f64> {
     if v.is_empty() || !v.bytes().all(|c| c.is_ascii_digit() || matches!(c, b'.' | b'e' | b'E' | b'+' | b'-')) {
         return None;
     }
-    strconv::parse_float(v, 64).ok().filter(|f| f.is_finite())
+    // With these characters alone, the grammars of Go and std are the same.
+    v.parse().ok().filter(|f: &f64| f.is_finite())
 }
 
 /// Bool parses a stored boolean V ("0", "1", "FALSE", "TRUE" as Visio

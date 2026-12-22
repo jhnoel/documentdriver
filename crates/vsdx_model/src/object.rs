@@ -7,22 +7,24 @@ use vsdx_inherit::{Resolver, Shape};
 /// shape data and hyperlinks, each
 /// omitted with a reason when it cannot be derived. form is scratch for
 /// the text formats, reused across a page's shapes (nil for a fresh one).
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn fill_object(
     o: &Object,
     r: &Resolver,
     s: &Shape,
+    t: &ShapeTransform,
     f: vsdx_place::Frame,
     page_h: f64,
     opt: &Options,
     form: &mut vsdx_text::Formats,
 ) {
-    geometry(o, r, s, f, page_h, opt);
-    path_of(o, r, s, f, page_h);
+    geometry(o, r, s, t, f, page_h, opt);
+    path_of(o, s, t, f, page_h);
     paint(o, r, s);
     text_of_into(o, r, s, form);
-    text_block_info_of(o, r, s, f, page_h, opt.draw || opt.full);
+    text_block_info_of(o, r, s, t, f, page_h, opt.draw || opt.full);
     if opt.draw {
-        drawing_of(o, r, s, f, page_h);
+        drawing_of(o, r, s, t, f, page_h);
     }
     let (props, omitted) = read_props(&o.id, r, s);
     o.props.replace(props);
