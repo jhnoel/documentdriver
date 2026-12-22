@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Scope is what a scoped check reads: the parts a plan changed, by part
 /// name. The package (content types, relationships), the workbook part,
@@ -21,7 +18,7 @@ pub struct Scope {
     /// itself a copy is followed to the input part it came from. Only
     /// GateScoped reads it: a copy's findings are budgeted by its
     /// source's findings in the input (copyBudget).
-    pub copies: std::collections::BTreeMap<String, String>,
+    pub copies: BTreeMap<String, String>,
 }
 
 /// CheckScoped is Check restricted to s: the same findings
@@ -33,7 +30,13 @@ pub struct Scope {
 /// Check's findings, and for any scope its findings in the scoped parts
 /// are Check's in those parts.
 pub fn check_scoped(data: &[u8], s: &Scope) -> Rc<Findings> {
-    todo!()
+    let (pkg, f) = match open_checked(data) {
+        Ok(open) => open,
+        Err(f) => return f,
+    };
+    let scope: BTreeSet<String> = s.parts.iter().map(|p| opc::part_key(p)).collect();
+    Checker { f: f.clone(), pkg, ct: None, mark: None, scope: Some(scope) }.run();
+    f
 }
 
 /// GateScoped is the commit gate of an xlsx plan: input and
@@ -58,7 +61,19 @@ pub fn check_scoped(data: &[u8], s: &Scope) -> Rc<Findings> {
 /// the output has findings, streamed (worksheets and shared strings
 /// never as trees).
 pub fn gate_scoped(input: &[u8], output: &[u8], s: &Scope) -> std::result::Result<Rc<Findings>, gostd::Error> {
-    todo!()
+    let after = check_scoped(output, s);
+    if after.empty() {
+        return Ok(after);
+    }
+    let sources = copy_sources(&s.copies);
+    let mut parts = s.parts.clone();
+    let mut from: Vec<String> = sources.values().cloned().collect();
+    from.sort();
+    parts.extend(from);
+    let before = check_scoped(input, &Scope { parts, copies: BTreeMap::new() });
+    let gated = gate_findings(&copy_budget(&before, &after, &sources), &after);
+    label_copies(&after, &before, &sources);
+    gated.map(|()| after)
 }
 
 /// labelCopies sets, for each copy in sources (copy part key to the key
@@ -68,16 +83,37 @@ pub fn gate_scoped(input: &[u8], output: &[u8], s: &Scope) -> std::result::Resul
 /// part name, without the leading slash, when it lists none. A finding
 /// the copy carries is the input's, and the agent is told where it came
 /// from (rulings C17, C21).
-pub(crate) fn label_copies(after: &Findings, before: &Findings, sources: &std::collections::BTreeMap<String, String>) {
-    todo!()
+pub(crate) fn label_copies(after: &Findings, before: &Findings, sources: &BTreeMap<String, String>) {
+    for (c, src) in sources {
+        let sheet = before.sheets.borrow().get(src).cloned();
+        let label = match sheet {
+            Some(name) => xlsx_model::sheet_id(&name),
+            None => src.strip_prefix('/').unwrap_or(src).to_string(),
+        };
+        after.from.borrow_mut().insert(c.clone(), label);
+    }
 }
 
 /// copySources resolves copies (copy part to the part it copied) to
 /// part keys, each copy to the first source that is not itself a copy:
 /// the input part its markup came from. A copy on a cycle (never made by
 /// a plan) has no source and carries nothing.
-pub(crate) fn copy_sources(copies: &std::collections::BTreeMap<String, String>) -> std::collections::BTreeMap<String, String> {
-    todo!()
+pub(crate) fn copy_sources(copies: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let keyed: BTreeMap<String, String> = copies.iter().map(|(c, src)| (opc::part_key(c), opc::part_key(src))).collect();
+    let mut out = BTreeMap::new();
+    for (c, mut src) in &keyed {
+        // At most len(keyed) steps: a longer walk has met a cycle.
+        for _ in 0..keyed.len() {
+            match keyed.get(src) {
+                Some(next) => src = next,
+                None => break,
+            }
+        }
+        if !keyed.contains_key(src) {
+            out.insert(c.clone(), src.clone());
+        }
+    }
+    out
 }
 
 /// copyBudget returns before with, for each finding of after in a copy
@@ -86,6 +122,24 @@ pub(crate) fn copy_sources(copies: &std::collections::BTreeMap<String, String>) 
 /// introducing anything. Before's own counts in the copy's part (a part
 /// the input held under the same name) are not added: the copy's markup
 /// is its source's.
-pub(crate) fn copy_budget(before: &Rc<Findings>, after: &Findings, sources: &std::collections::BTreeMap<String, String>) -> Rc<Findings> {
-    todo!()
+pub(crate) fn copy_budget(before: &Rc<Findings>, after: &Findings, sources: &BTreeMap<String, String>) -> Rc<Findings> {
+    if sources.is_empty() {
+        return before.clone();
+    }
+    let mut counts = before.counts.borrow().clone();
+    let mut by_key: BTreeMap<Finding, i64> = BTreeMap::new();
+    for (k, n) in &counts {
+        *by_key.entry(Finding { part: opc::part_key(&k.part), ..k.clone() }).or_insert(0) += n;
+    }
+    for k in after.kinds() {
+        let Some(src) = sources.get(&opc::part_key(&k.part)) else {
+            continue;
+        };
+        let k = identity(&k);
+        let n = by_key.get(&Finding { part: src.clone(), ..k.clone() }).copied().unwrap_or(0);
+        counts.insert(k, n);
+    }
+    let out = Findings::default();
+    out.counts.replace(counts);
+    Rc::new(out)
 }
