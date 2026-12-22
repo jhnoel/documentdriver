@@ -476,15 +476,12 @@ impl File {
     /// A reader of the content that checks its size and CRC-32, Go's
     /// `Open`.
     pub fn open(&self) -> Result<FileReader<'_>> {
-        let raw = self.open_raw()?;
-        let source = if self.is_dir() {
-            Source::Dir
-        } else {
-            match self.method {
-                STORE => Source::Store(raw, 0),
-                DEFLATE => Source::Deflate(Box::default(), raw),
-                _ => return Err(err_algorithm()),
-            }
+        self.data_offset()?; // a bad local header goes before a bad method
+        let source = match self.method {
+            _ if self.is_dir() => Source::Dir,
+            STORE => Source::Store(self.open_raw()?, 0),
+            DEFLATE => Source::Deflate(Box::default(), self.open_raw()?),
+            _ => return Err(err_algorithm()),
         };
         let descriptor = if self.has_data_descriptor() {
             let at = self

@@ -30,6 +30,24 @@ fn optional_end_tags() {
     }
 }
 
+/// `Options::skip_text` leaves out the text nodes, and only those.
+#[test]
+fn skip_text() {
+    fn without_text(n: &Node) -> Node {
+        let kids = n.kids.iter().filter(|k| !k.tag.is_empty()).map(|k| std::rc::Rc::new(without_text(k))).collect();
+        Node { kids, ..n.clone() }
+    }
+    for input in [
+        "", "a", "<p>a<b>b</b>c<p>d", "<ul>x<li>a<li><p>b</ul>c", "<table> <tr> <td>a</table>b", "<p>a</p>b</p><i>c<p>d</i>e",
+        "<table>x<tr></table>", "<table><tr>x</table>",
+    ] {
+        for strict in [false, true] {
+            let parse = |skip_text| parse_html(input, &Options { strict, skip_text, ..Options::default() }).map_err(|e| e.to_string());
+            assert_eq!(parse(true).map(|n| (*n).clone()), parse(false).map(|n| without_text(&n)), "{input}");
+        }
+    }
+}
+
 /// With `Options::aside`, <aside> is a block container, as <div>
 /// is: it closes the open <p>, and its end tag closes it. Without it,
 /// <aside> is unsupported.

@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_schema as schema;
-use std::cell::RefCell;
-use std::collections::{BTreeMap, HashMap};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 // The WordprocessingML content model comes from internal/ooxml/schema
@@ -34,40 +34,62 @@ pub(crate) struct Qname<'a> {
     pub(crate) local: &'a str,
 }
 
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+/// ChildModel is what a type says of one child element.
+#[derive(Clone, Debug, Default)]
 pub(crate) struct ChildModel {
+    pub(crate) name: Qname<'static>,
     /// schema.NoRank: none
     pub(crate) rank: i64,
     /// schema.Unbounded or a count
     pub(crate) max: i64,
     pub(crate) kind: &'static str,
     pub(crate) required: bool,
-    /// the child's position in its typeModel's order
-    pub(crate) index: usize,
+    /// The model of kind (None: the tables have none), once asked for.
+    model: Cell<Option<Option<usize>>>,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct AttrModel {
+    pub(crate) name: Qname<'static>,
     pub(crate) simple: &'static str,
     pub(crate) required: bool,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct TypeModel {
-    pub(crate) children: BTreeMap<Qname<'static>, ChildModel>,
-    /// the children's names, sorted, for stable reporting
-    pub(crate) order: Vec<Qname<'static>>,
+    /// the type's position in its content model
+    pub(crate) id: usize,
+    /// w:CT_RPr or w:CT_ParaRPr
+    pub(crate) run_properties: bool,
+    /// the children, sorted by name for stable reporting
+    pub(crate) children: Vec<ChildModel>,
+    /// the positions of the required children, and of the attributes
+    pub(crate) required: Vec<usize>,
+    pub(crate) required_attrs: Vec<usize>,
     pub(crate) any_ns: &'static [&'static str],
-    pub(crate) attrs: BTreeMap<Qname<'static>, AttrModel>,
-    pub(crate) attr_keys: Vec<Qname<'static>>,
+    /// the attributes, sorted by name
+    pub(crate) attrs: Vec<AttrModel>,
     pub(crate) any_attr: bool,
+}
+
+impl TypeModel {
+    /// child is the position of the child ns:local.
+    pub(crate) fn child(&self, ns: &str, local: &str) -> Option<usize> {
+        self.children.iter().position(|c| c.name.local == local && c.name.ns == ns)
+    }
+
+    /// attr is the attribute ns:local.
+    pub(crate) fn attr(&self, ns: &str, local: &str) -> Option<&AttrModel> {
+        self.attrs.iter().find(|a| a.name.local == local && a.name.ns == ns)
+    }
 }
 
 /// contentModel reads the tables for one check, caching the complex types
 /// it adapted and the patterns it compiled.
 #[derive(Clone, Default)]
 pub(crate) struct ContentModel {
-    pub(crate) types: RefCell<HashMap<String, Option<Rc<TypeModel>>>>,
+    ids: RefCell<HashMap<&'static str, Option<usize>>>,
+    types: RefCell<Vec<Rc<TypeModel>>>,
     pub(crate) patterns: RefCell<HashMap<&'static str, Option<Rc<Pattern>>>>,
 }
 
@@ -77,14 +99,35 @@ pub(crate) fn new_content_model() -> Rc<ContentModel> {
 }
 
 impl ContentModel {
-    /// typeModel returns the model of complex type kind ("w:CT_P").
-    pub(crate) fn type_model(&self, kind: &str) -> Option<Rc<TypeModel>> {
-        if let Some(tm) = self.types.borrow().get(kind) {
-            return tm.clone();
+    /// type_id is the position of the model of complex type kind ("w:CT_P"),
+    /// None when the tables have none.
+    pub(crate) fn type_id(&self, kind: &'static str) -> Option<usize> {
+        if let Some(&id) = self.ids.borrow().get(kind) {
+            return id;
         }
-        let tm = schema::content_model(kind).map(|sm| Rc::new(adapt(&sm)));
-        self.types.borrow_mut().insert(kind.to_string(), tm.clone());
-        tm
+        let id = schema::content_model(kind).map(|sm| {
+            let mut types = self.types.borrow_mut();
+            let run_properties = matches!(kind, "w:CT_RPr" | "w:CT_ParaRPr");
+            let id = types.len();
+            types.push(Rc::new(TypeModel { id, run_properties, ..adapt(&sm) }));
+            id
+        });
+        self.ids.borrow_mut().insert(kind, id);
+        id
+    }
+
+    /// type_model is the model at position id.
+    pub(crate) fn type_model(&self, id: usize) -> Rc<TypeModel> {
+        self.types.borrow()[id].clone()
+    }
+
+    /// child_type is the position of the model of child c's type.
+    pub(crate) fn child_type(&self, c: &ChildModel) -> Option<usize> {
+        c.model.get().unwrap_or_else(|| {
+            let id = if c.kind.is_empty() { None } else { self.type_id(c.kind) };
+            c.model.set(Some(id));
+            id
+        })
     }
 
     /// pattern returns a compiled pattern facet. The tables hold only
@@ -102,25 +145,32 @@ impl ContentModel {
 
 /// adapt returns the checker's form of a table's content model.
 fn adapt(sm: &schema::Model) -> TypeModel {
-    let mut tm = TypeModel { any_ns: sm.wildcards, any_attr: sm.any_attr, ..Default::default() };
-    for c in sm.children {
-        let key = Qname { ns: namespace_of(c.prefix), local: c.local };
-        tm.children.insert(key, ChildModel { rank: c.rank, max: c.max, kind: c.type_, required: c.required, index: 0 });
-        tm.order.push(key);
+    let children = sm.children.iter().map(|c| ChildModel {
+        name: Qname { ns: namespace_of(c.prefix), local: c.local },
+        rank: c.rank,
+        max: c.max,
+        kind: c.type_,
+        required: c.required,
+        model: Cell::new(None),
+    });
+    let attrs = sm.attrs.iter().map(|a| AttrModel {
+        name: Qname { ns: namespace_of(a.prefix), local: a.local },
+        simple: a.type_,
+        required: a.required,
+    });
+    let (mut children, mut attrs): (Vec<_>, Vec<_>) = (children.collect(), attrs.collect());
+    children.sort_by_key(|c| c.name);
+    attrs.sort_by_key(|a| a.name);
+    let at = |required: &mut dyn Iterator<Item = bool>| required.enumerate().filter(|&(_, r)| r).map(|(i, _)| i).collect();
+    TypeModel {
+        required: at(&mut children.iter().map(|c| c.required)),
+        required_attrs: at(&mut attrs.iter().map(|a| a.required)),
+        any_ns: sm.wildcards,
+        any_attr: sm.any_attr,
+        children,
+        attrs,
+        ..Default::default()
     }
-    tm.order.sort();
-    for (i, key) in tm.order.iter().enumerate() {
-        if let Some(cm) = tm.children.get_mut(key) {
-            cm.index = i;
-        }
-    }
-    for a in sm.attrs {
-        let key = Qname { ns: namespace_of(a.prefix), local: a.local };
-        tm.attrs.insert(key, AttrModel { simple: a.type_, required: a.required });
-        tm.attr_keys.push(key);
-    }
-    tm.attr_keys.sort();
-    tm
 }
 
 /// rootType returns the complex type of a part's root element.
@@ -455,7 +505,25 @@ mod tests {
             "recipients", "settings", "styles", "txbxContent", "webSettings",
         ] {
             let kind = root_type(W_NS, root).unwrap_or_else(|| panic!("no root type for w:{root}"));
-            assert!(new_content_model().type_model(kind).is_some(), "no model for {kind}");
+            assert!(new_content_model().type_id(kind).is_some(), "no model for {kind}");
         }
+    }
+
+    // A name stands for one child or attribute: the checker finds the first.
+    #[test]
+    fn names_are_unique() {
+        let m = new_content_model();
+        let mut todo = vec![m.type_id("w:CT_Document").unwrap(), m.type_id("w:CT_Styles").unwrap()];
+        let mut seen = std::collections::HashSet::new();
+        while let Some(id) = todo.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            let tm = m.type_model(id);
+            assert!(tm.children.windows(2).all(|w| w[0].name < w[1].name));
+            assert!(tm.attrs.windows(2).all(|w| w[0].name < w[1].name));
+            todo.extend(tm.children.iter().filter_map(|c| m.child_type(c)));
+        }
+        assert!(seen.len() > 100, "{}", seen.len());
     }
 }

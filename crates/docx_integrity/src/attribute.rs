@@ -57,13 +57,16 @@ impl OpLog {
         let d = ws.declared();
         for part in d.parts() {
             self.parts.borrow_mut().entry(part.clone()).or_insert(op);
-            let (targets, containers) = (d.targets(&part), d.containers(&part));
-            if targets.is_empty() && containers.is_empty() {
+            let mut nodes = self.nodes.borrow_mut();
+            let mut units = false;
+            d.each_unit(&part, &mut |n| {
+                units = true;
+                nodes.entry(n).or_insert(op);
+            });
+            if !units {
                 continue; // declared as a whole: attributed by part
             }
-            let created = ws.created_in(&part)?;
-            let mut nodes = self.nodes.borrow_mut();
-            for n in created.into_iter().chain(targets).chain(containers) {
+            for n in ws.created_in(&part)? {
                 nodes.entry(n).or_insert(op);
             }
         }
@@ -211,9 +214,11 @@ pub fn gate_edit_with(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpL
         }
     };
     let l = with_defaults(o.limits);
-    let (in_, out) = (unzip(before, l), unzip(after, l));
-    let scope = changed_scope(&in_, &out);
+    let out = unzip(after, l);
+    let scope = changed_scope(&unzip(before, l), &out);
+    // The input is read again when its findings are needed, not held.
     let check_in = || {
+        let in_ = unzip(before, l);
         // Of the input, only what attribution reads is kept (its findings
         // and where its elements start), not its parsed parts.
         let found = check_(&in_, scope.as_ref());
@@ -223,19 +228,20 @@ pub fn gate_edit_with(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpL
             if let Some(offsets) = d.element_starts() {
                 starts.insert(name, offsets);
             }
+            d.clear();
         }
         mark("gate input checked");
-        (found, starts)
+        (in_, found, starts)
     };
     let eager = o.eager.then(check_in);
     let found = check_(&out, scope.as_ref());
     mark("gate output checked");
     if found.empty() {
         // Nothing to refuse: every introduction is an output instance.
-        found.docs.take();
+        found.drop_docs();
         return Ok(found);
     }
-    let (in_found, in_starts) = eager.unwrap_or_else(check_in);
+    let (in_, in_found, in_starts) = eager.unwrap_or_else(check_in);
     let mut g = Attribution {
         ws,
         log,
@@ -260,7 +266,7 @@ pub fn gate_edit_with(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpL
         unlocated_order: Vec::new(),
     };
     let located = g.run();
-    found.docs.take(); // only the findings are returned
+    found.drop_docs(); // only the findings are returned
     if located.is_empty() {
         return Ok(found);
     }
@@ -500,7 +506,7 @@ impl Attribution<'_> {
         let e = self.in_parts.get(part)?;
         let cur = self.ws.tree(part).ok()?;
         let src = cur.original_string();
-        if src.as_bytes() != entry_bytes(e) {
+        if src.as_bytes() != &*e.data() {
             return None;
         }
         let mut offsets = HashMap::new();
@@ -524,7 +530,7 @@ impl Attribution<'_> {
             return f.clone();
         }
         let f = check_(&self.before, None);
-        f.docs.take();
+        f.drop_docs();
         self.full_in = Some(f.clone());
         f
     }
@@ -584,15 +590,15 @@ impl Attribution<'_> {
     /// was written as bytes rather than through its tree, the workspace cannot
     /// parse it, or it was replaced wholesale.
     pub(crate) fn correspond(&mut self, part: &str) -> Option<Rc<Correspondence>> {
-        let out = entry_bytes(self.out_parts.get(part)?);
+        let out = self.out_parts.get(part)?.data();
         let size = self.out.docs.borrow().get(part).cloned()?.size();
         let existed = self.in_parts.get(part).copied();
-        if existed.is_some_and(|e| entry_bytes(e) == out) {
+        if existed.is_some_and(|e| *e.data() == *out) {
             // Unchanged: every element is its own counterpart.
             return Some(Rc::new(Correspondence { origin: (0..size).collect(), nodes: vec![None; size as usize] }));
         }
         let cur = self.ws.tree(part).ok()?;
-        if !self.sealed && cur.bytes() != out {
+        if !self.sealed && cur.bytes() != *out {
             return None;
         }
         // A part replaced wholesale has no index: no identity.

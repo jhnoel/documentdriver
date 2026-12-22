@@ -14,10 +14,19 @@ CI.
 | --- | --- |
 | `documentdriver-<version>-<os>-<arch>` | The program, for `linux-amd64`, `linux-arm64` and `darwin-arm64`: static, `CGO_ENABLED=0 -trimpath`, with the version stamped into `--version` |
 | `documentdriver-<pep440>-py3-none-<tag>.whl` | One Python wheel per platform carrying that platform's `documentdriver` in its scripts directory (`documentdriver-<pep440>.data/scripts/documentdriver`), which pip, `uv tool install` and `uvx` install as the `documentdriver` command. The linux wheels use a compressed platform tag set (PEP 425: tags joined with `.`), so one file per architecture covers both libc families: `manylinux2014_x86_64.musllinux_1_1_x86_64` and `manylinux2014_aarch64.musllinux_1_1_aarch64`; darwin is `macosx_11_0_arm64`. The `WHEEL` file lists one `Tag:` line per expanded tag, in a fixed order |
+| `documentdriver-<version>.tgz`, `documentdriver-<platform>-<arch>-<version>.tgz`, `documentdriver-wasm-<version>.tgz` | The npm packages: the JavaScript SDK `documentdriver`; the program for `linux-x64`, `linux-arm64` and `darwin-arm64` as `@documentdriver/<platform>-<arch>`; and its WebAssembly build, `@documentdriver/wasm`. All have the release's version as given |
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
 The wheel's import package (`packaging/python/documentdriver`, standard
-library only, Python 3.8 and later) is small:
+library only, Python 3.8 and later) is a typed SDK over the program.
+`documentdriver.docx`, `pptx`, `vsdx` and `xlsx` each have a `Document`
+(`open`, `save`, and one method per command), a `Plan` (one method per
+operation) and, where the format has it, `create`; `documentdriver.errors`
+has one `EngineError` subclass per error code, and `py.typed` marks the
+package as typed. These modules are generated from the program's tables
+(`tools/pysdkgen`), so a wheel's SDK has exactly the commands and
+operations of its program; `docs/python-sdk-design.md` describes it.
+Below it is the low-level API:
 
 - `documentdriver.run(tool, args, files=None, *, stdin=None, output=None,
   parse=True, raw=False, timeout=60)` runs one command in a new private
@@ -36,8 +45,8 @@ library only, Python 3.8 and later) is small:
   contract's errors object raises `EngineError` (a `ValueError` with
   `errors`, `exit_code`, `code` and `path`); anything else the contract
   does not allow raises `RuntimeError`. It knows the contract's streams
-  and exit codes, not its commands or operations: those stay in
-  `help`.
+  and exit codes, not its commands or operations: those are the SDK's,
+  and in `help`.
 - Installing the wheel puts the program on PATH as `documentdriver`
   (since 0.4.2; before, it was only inside the package), and
   `python -m documentdriver` runs it.
@@ -58,8 +67,8 @@ be empty), and `read` gives `selections.paragraphs` as `[address, text]`
 pairs instead of objects with `at` and `selectable_text`. The release note of the first version with one
 program says so.
 
-`packaging/python/smoke.py` (`make release-smoke`) checks both on the
-installed wheel.
+`packaging/python/smoke.py` (`make release-smoke`) checks the SDK and the
+low-level API on the installed wheel.
 
 Versions are `MAJOR.MINOR.PATCH`, optionally with one pre-release label.
 The program reports the version as given; the wheel uses its PEP 440
@@ -97,18 +106,22 @@ the raw binaries to a download host (step 4).
 
 The steps one by one:
 
-1. Merge everything for the release to `main` and run `make ci` there.
+1. Merge everything for the release to `main` and run `make ci` there. It
+   includes `make pysdk`: the SDK's tests under Python 3.8 and the newest
+   Python uv has, and `mypy --strict`.
 2. Build and check, from a clean checkout of the commit:
 
    ```sh
    make release VERSION=0.1.0         # build dist/, then check it
    make release-check VERSION=0.1.0   # two clean builds from git archive HEAD: SHA256SUMS identical
    make release-smoke VERSION=0.1.0   # pip-install this machine's wheel into a fresh venv (uv), run binary()
+   make jssdk-smoke VERSION=0.1.0     # npm-install the packed npm packages, offline, and run both engines
    ```
 
    `make release` checks what it wrote: every digest in `SHA256SUMS`, each
    wheel's `RECORD` (every entry's hash and size, nothing missing or
-   extra), the `WHEEL` tag, the recorded digests, and `--version` and every
+   extra), its import package (`py.typed` and every generated module, and
+   nothing but Python files), the `WHEEL` tag, the recorded digests, and `--version` and every
    format's `help` of the program for this machine, raw and unpacked from
    its wheel.
    `go run ./tools/release -version 0.1.0 -check` repeats the check alone.
@@ -121,6 +134,22 @@ The steps one by one:
    Publish the files exactly as built: a rebuild of the same commit gives
    the same bytes, but a different Go toolchain does not.
 5. Push the tag: `git push origin v0.1.0`.
+
+## Publishing to npm
+
+By hand, by the owner: no target does it, and `make ship` leaves it out.
+The packages need the npm names `documentdriver` and the scope
+`@documentdriver`. Publish the packages `documentdriver` depends on
+first, then it, each as built:
+
+```sh
+for p in linux-x64 linux-arm64 darwin-arm64 wasm; do
+  npm publish --access public dist/documentdriver-$p-0.1.0.tgz
+done
+npm publish --access public dist/documentdriver-0.1.0.tgz
+```
+
+Give a pre-release `--tag next`, or `npm install documentdriver` would get it.
 
 ## Publishing to PyPI
 

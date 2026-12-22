@@ -225,9 +225,11 @@ pub struct Styles {
     pub(crate) pkg: Option<Rc<docx_model::Package>>,
     pub(crate) noted: RefCell<HashSet<Node>>,
     /// bare is the last paragraph found to have no w:pPr, with its first
-    /// child: paragraph_style is asked for every run of a paragraph, and
-    /// finding none takes a look at every child. A w:pPr goes first, so the
-    /// answer holds while the first child is the same.
+    /// w: child element: paragraph_style is asked for every run of a
+    /// paragraph, and finding none takes a look at every child. A new w:pPr
+    /// goes before every other w: element (not always before a text, a
+    /// comment or an element of another vocabulary), so the answer holds
+    /// while that element is the same.
     pub(crate) bare: Cell<Option<(Node, Option<Node>)>>,
 }
 
@@ -292,7 +294,7 @@ impl Styles {
 
     /// paragraphStyle is the paragraph's style id, or the default style.
     pub(crate) fn paragraph_style(&self, p: Node, original: bool) -> Option<Cow<'static, str>> {
-        let bare = Some((p, p.first_child()));
+        let bare = Some((p, p.elements_seq().find(|e| matches!(e.space(), "" | docx_model::NSW | docx_model::NS_STRICT_W))));
         let mut ppr = None;
         if self.bare.get() != bare {
             ppr = docx_model::property_bag(p, "pPr", original);
@@ -658,6 +660,32 @@ impl Styles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A w:pPr that is added or removed is seen, wherever it goes, though
+    /// the paragraph had none when it was asked before.
+    #[test]
+    fn a_new_paragraph_style_is_seen() {
+        let w = docx_model::NSW;
+        let ns = [("w".to_string(), w.to_string())].into();
+        for lead in ["", "\n  ", "<!-- c -->", "<x:y/>", " <x:y/> <x:y/>"] {
+            for rest in ["", "<w:r/>", "<w:r/><w:r/>"] {
+                let doc = ooxml_tree::parse(format!("<w:p xmlns:w=\"{w}\" xmlns:x=\"x\">{lead}{rest}</w:p>").as_bytes()).unwrap();
+                let p = doc.root().unwrap();
+                let s = Styles { has_def: true, def: "Normal".into(), ..Default::default() };
+                let style = || [false, true].map(|original| s.paragraph_style(p, original).unwrap().into_owned());
+                assert_eq!(style(), ["Normal"; 2]);
+                let first = p.elements_seq().find(|e| docx_model::is_w(*e, "r"));
+                let ppr = ooxml_tree::parse_fragment(br#"<w:pPr><w:pStyle w:val="A"/></w:pPr>"#, &ns).unwrap()[0];
+                match first {
+                    Some(r) => p.insert_before(ppr, r).unwrap(),
+                    None => p.append_child(ppr).unwrap(),
+                }
+                assert_eq!(style()[0], "A", "{lead:?} {rest:?}");
+                ppr.remove().unwrap();
+                assert_eq!(style(), ["Normal"; 2], "{lead:?} {rest:?}");
+            }
+        }
+    }
 
     #[test]
     fn numbers() {

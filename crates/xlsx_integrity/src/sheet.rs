@@ -120,15 +120,16 @@ impl<'a> SheetScan<'a> {
     fn start(&mut self, n: ScanNode<'a>) {
         self.ns.push(n);
         if self.dead {
-            self.frames.push(Frame { local: "", skipped: true });
+            self.frames.push(Frame { local: "", skipped: true, default_main: false });
             return;
         }
         let local = n.local();
-        let main = self.ns.space(n) == xlsx_sml::NS_MAIN;
+        let outer = self.frames.last().map(|parent| parent.default_main);
+        let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, |uri| uri == xlsx_sml::NS_MAIN);
         let d = self.frames.len() + 1;
         if self.skip > 0 || (d > 1 && !main) {
             self.skip += 1;
-            self.frames.push(Frame { local, skipped: true });
+            self.frames.push(Frame { local, skipped: true, default_main });
             return;
         }
         if d == 1 {
@@ -136,10 +137,10 @@ impl<'a> SheetScan<'a> {
                 self.f.add(WORKSHEET_ROOT, &self.part, "", &format!("root element {}", n.name()));
                 self.dead = true;
             }
-            self.frames.push(Frame { local, skipped: self.dead });
+            self.frames.push(Frame { local, skipped: self.dead, default_main });
             return;
         }
-        self.frames.push(Frame { local, skipped: false });
+        self.frames.push(Frame { local, skipped: false, default_main });
         let parent = self.frames[d - 2].local;
         if d > 2 && self.frames[1].local != "sheetData" {
             self.check_dxf(n, local);
@@ -374,7 +375,7 @@ impl<'a> SheetScan<'a> {
     /// End closes a worksheet element, finishing cells, formulas and containers.
     fn end(&mut self) {
         let d = self.frames.len();
-        if let Some(&Frame { local, skipped }) = self.frames.last() {
+        if let Some(&Frame { local, skipped, .. }) = self.frames.last() {
             if skipped {
                 self.skip -= i64::from(!self.dead);
             } else {

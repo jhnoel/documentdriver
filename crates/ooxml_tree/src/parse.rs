@@ -132,7 +132,7 @@ pub fn parse_fragment(b: &[u8], ns: &BTreeMap<String, String>) -> Result<Vec<Nod
     too_large(b.len(), "fragment")?;
     let src = keep(utf8(b)?.to_string());
     let source = new_source(src);
-    let holder = document_node(spare_node(), source);
+    let holder = document_node(new_node(), source);
     let res = Parser::new(src, Mode::Tree { source, doc: holder }).run(true);
     if let Err(e) = res {
         give_back(holder);
@@ -308,7 +308,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                 Ok(())
             }
             Mode::Scan { source, v } => {
-                let n = fill(spare_node(), *source);
+                let n = fill(new_node(), *source);
                 let res = v.leaf(n);
                 give_back(n);
                 res
@@ -547,18 +547,19 @@ impl<'a, 'v> Parser<'a, 'v> {
     fn read_name(&mut self) -> Result<&'a str> {
         let start = self.pos;
         let rest = &self.src.as_bytes()[start..];
-        // plain stays set while the name is ASCII letters, digits, '-', '.',
-        // '_' and ':', which decides most names without the tables.
-        let (mut plain, mut colons, mut len) = (true, 0, 0);
+        // A name of ASCII letters, digits, '-', '.', '_' and ':' is most
+        // often decided without the tables.
+        let (mut seen, mut colons, mut len) = (0, 0, 0);
         for &c in rest {
-            match c {
-                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' => {}
-                b':' => colons += 1,
-                b'>' | b'/' | b'=' | b'<' | b'"' | b'\'' | b'?' | b' ' | b'\t' | b'\r' | b'\n' => break,
-                _ => plain = false,
+            let k = NAME_BYTES[usize::from(c)];
+            if k == 0 {
+                break;
             }
+            seen |= k;
+            colons += usize::from(k == 2);
             len += 1;
         }
+        let plain = seen < 4;
         self.pos += len;
         let name = &self.src[start..self.pos];
         let valid = plain
@@ -700,7 +701,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                 Some(n)
             }
             Mode::Scan { source, v } => {
-                let n = fill(spare_node(), source);
+                let n = fill(new_node(), source);
                 n.0.end.set(0); // Start sees no end yet, also of a self-closing element
                 let mut res = v.start(n);
                 if self_close && res.is_ok() {

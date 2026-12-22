@@ -4,8 +4,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
-/// Attribute names of elements.
-type NodeAttrs = HashMap<Node, BTreeMap<String, bool>>;
+/// Attribute names of elements, sorted. A plan can declare one for every
+/// paragraph of a document, so they are kept small.
+type NodeAttrs = HashMap<Node, Vec<&'static str>>;
 
 /// Declared elements, by part key.
 pub(crate) type NodeSets = BTreeMap<String, HashMap<Node, bool>>;
@@ -77,6 +78,19 @@ impl WriteSet {
         self.add(&self.containers, part, n);
     }
 
+    /// declare_units declares each of nodes, of part, as both a target and a
+    /// container.
+    pub fn declare_units(&self, part: &str, nodes: &[Node]) {
+        if nodes.is_empty() {
+            return;
+        }
+        let k = part_key(part);
+        for m in [&self.targets, &self.containers] {
+            m.borrow_mut().entry(k.clone()).or_default().extend(nodes.iter().map(|&n| (n, true)));
+        }
+        self.parts.borrow_mut().insert(k, true);
+    }
+
     /// add declares part and records node n in the given target or container map.
     pub(crate) fn add(&self, m: &RefCell<NodeSets>, part: &str, n: Node) {
         let k = part_key(part);
@@ -110,7 +124,11 @@ impl WriteSet {
     pub fn declare_repair(&self, part: &str, n: Node, qname: &str) {
         let k = part_key(part);
         self.parts.borrow_mut().insert(k.clone(), true);
-        self.repairs.borrow_mut().entry(k).or_default().entry(n).or_default().insert(qname.to_string(), true);
+        let mut repairs = self.repairs.borrow_mut();
+        let names = repairs.entry(k).or_default().entry(n).or_insert_with(|| Vec::with_capacity(1));
+        if let Err(at) = names.binary_search(&qname) {
+            names.insert(at, ooxml_tree::intern(qname));
+        }
     }
 
     /// DeclareSpliced declares that part may change by a splice patch
@@ -159,6 +177,15 @@ impl WriteSet {
         self.containers.borrow().get(&part_key(part)).map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
     }
 
+    /// each_unit calls f with each declared target of part and each declared
+    /// container, in no order: what Targets and Containers list, unsorted.
+    pub fn each_unit(&self, part: &str, f: &mut dyn FnMut(Node)) {
+        let k = part_key(part);
+        for m in [&self.targets, &self.containers] {
+            m.borrow().get(&k).into_iter().flat_map(|m| m.keys()).for_each(|&n| f(n));
+        }
+    }
+
     /// Repairs returns the declared repaired attributes of part, in original
     /// byte order of their elements, then by name.
     pub fn repairs(&self, part: &str) -> Vec<RepairedAttr> {
@@ -168,7 +195,7 @@ impl WriteSet {
         };
         by_offset(m.keys().copied())
             .into_iter()
-            .flat_map(|n| m[&n].keys().map(move |q| RepairedAttr { node: n, q_name: q.clone() }))
+            .flat_map(|n| m[&n].iter().map(move |q| RepairedAttr { node: n, q_name: q.to_string() }))
             .collect()
     }
 

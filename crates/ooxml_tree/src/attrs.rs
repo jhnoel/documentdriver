@@ -43,6 +43,23 @@ impl Attr {
     }
 }
 
+/// What a byte is in a name: 0 ends one, 1 is a letter, a digit, '-', '.' or
+/// '_', 2 a colon, and 4 any other, which the name tables decide.
+pub(crate) static NAME_BYTES: [u8; 256] = {
+    let mut t = [4; 256];
+    let mut c = 0;
+    while c < 256 {
+        t[c] = match c as u8 {
+            b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' => 1,
+            b':' => 2,
+            b'>' | b'/' | b'=' | b'<' | b'"' | b'\'' | b'?' | b' ' | b'\t' | b'\r' | b'\n' => 0,
+            _ => 4,
+        };
+        c += 1;
+    }
+    t
+};
+
 impl Node {
     /// nameEnd returns the offset in the source just past the name in parsed
     /// element n's start tag, where its attributes begin.
@@ -113,7 +130,7 @@ impl Node {
                 return None;
             }
             let rest = &rest[name..];
-            let len = rest.iter().position(|&c| c == b'=' || is_space(c))?;
+            let len = rest.iter().position(|&c| NAME_BYTES[usize::from(c)] == 0)?;
             let open = len + rest[len..].iter().position(|&c| c == b'"' || c == b'\'')?;
             let value = &rest[open + 1..];
             let end = index_byte(value, rest[open])?;

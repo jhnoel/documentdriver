@@ -205,6 +205,7 @@ func metadata(pyVersion string) []byte {
 		"Classifier: Programming Language :: Python :: 3\n" +
 		"Classifier: Topic :: Office/Business\n" +
 		"Classifier: Topic :: Text Processing :: Markup :: XML\n" +
+		"Classifier: Typing :: Typed\n" +
 		"Requires-Python: >=3.8\n" +
 		"Description-Content-Type: text/markdown\n" +
 		"\n" +
@@ -225,6 +226,19 @@ func metadata(pyVersion string) []byte {
 		"too. `" + cli.Spell("", "help") + "` lists the formats and their commands,\n" +
 		"and `" + cli.Spell("docx", "help ops") + "` the operations a plan takes.\n\n" +
 		"## Python\n\n" +
+		"```python\nfrom documentdriver import docx\n\n" +
+		"doc = docx.open(\"report.docx\")              # a path, bytes or a binary file object\n" +
+		"plan = docx.Plan(change_mode=\"track\", author=\"Ada\", base=doc.base)\n" +
+		"for m in doc.find(\"draft\")[\"matches\"]:\n" +
+		"    plan.text_replace(at=m[\"id\"], select=\"draft\", with_=\"final\", all=True)\n" +
+		"res = doc.apply(plan)                       # all or nothing; doc itself never changes\n" +
+		"res.document.save(\"report-edited.docx\")\n```\n\n" +
+		"`docx`, `pptx`, `vsdx` and `xlsx` each have a `Document` with one method\n" +
+		"per command and a `Plan` with one method per operation, both typed.\n" +
+		"Results are the program's JSON. A refusal raises the class of its error\n" +
+		"code from `documentdriver.errors` (`NotFoundError`, `StaleBaseError`),\n" +
+		"an `EngineError` with `code`, `path`, `message` and `hint`.\n\n" +
+		"The low-level call takes the arguments of the command line:\n\n" +
 		"```python\nimport documentdriver\n\n" +
 		"with open(\"report.docx\", \"rb\") as f:\n" +
 		"    files = {\"report.docx\": f.read()}\n\n" +

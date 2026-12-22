@@ -93,6 +93,7 @@ fn run_in(
             Ok(())
         })
         .map_err(|err| op_refusal(i, &unwrap_run(err)))?;
+        debug_assert_eq!(ws.index_fault(), None, "after op {i}, {name}");
         if !alias.is_empty() {
             if as_addr.is_empty() {
                 return Err(cli::err!(cli::CODE_INTERNAL, at, "{name} created nothing for alias ${alias}").into());
@@ -645,6 +646,7 @@ pub(crate) fn with_descendants(
 ) -> Vec<String> {
     let mut listed: BTreeSet<&str> = changed.iter().map(String::as_str).collect();
     let mut res = Vec::with_capacity(changed.len());
+    let mut members: BTreeMap<String, Members> = BTreeMap::new();
     for a in changed {
         res.push(a.clone());
         let Ok(addr) = vsdx_vsd::parse(a) else { continue };
@@ -653,24 +655,51 @@ pub(crate) fn with_descendants(
         }
         let page = container_of(&addr);
         let (Some(o), Some(i)) = (out.get(&page), in_.get(&page)) else { continue };
-        for id in &o.order {
-            if listed.contains(id.as_str()) || !descends(&o.parent, id, a) {
+        for id in members.entry(page).or_insert_with(|| Members::of(o)).below(a) {
+            if listed.contains(id) {
                 continue;
             }
             if i.objects.get(id).is_some_and(|before| Some(before) == o.objects.get(id)) {
                 continue;
             }
             listed.insert(id);
-            res.push(id.clone());
+            res.push(id.to_string());
         }
     }
     res
 }
 
-/// descends reports whether id is a descendant of group in parent.
-pub(crate) fn descends(parent: &BTreeMap<String, String>, id: &str, group: &str) -> bool {
-    let up = |id: &str| parent.get(id).filter(|p| !p.is_empty());
-    std::iter::successors(up(id), |p| up(p)).any(|p| p == group)
+/// Members are the objects of a page and, by the group they are in, the
+/// places of a group's members in read's paint order.
+struct Members<'a> {
+    order: &'a [String],
+    of_group: BTreeMap<&'a str, Vec<usize>>,
+}
+
+impl<'a> Members<'a> {
+    /// The members of every group of page.
+    fn of(page: &'a PageParts) -> Members<'a> {
+        let mut of_group: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (i, id) in page.order.iter().enumerate() {
+            if let Some(group) = page.parent.get(id).filter(|p| !p.is_empty()) {
+                of_group.entry(group).or_default().push(i);
+            }
+        }
+        Members { order: &page.order, of_group }
+    }
+
+    /// below is every descendant of group, in read's paint order.
+    fn below(&self, group: &str) -> Vec<&'a str> {
+        let in_group = |g: &str| self.of_group.get(g).into_iter().flatten().copied();
+        let mut found: Vec<usize> = in_group(group).collect();
+        let mut next = 0;
+        while let Some(&i) = found.get(next) {
+            found.extend(in_group(&self.order[i]));
+            next += 1;
+        }
+        found.sort_unstable();
+        found.into_iter().map(|i| self.order[i].as_str()).collect()
+    }
 }
 
 #[cfg(test)]
@@ -722,11 +751,18 @@ mod tests {
         }
     }
 
-    /// A shape descends from each group above it, not from itself.
+    /// The descendants of a group are found at any depth, in the page's
+    /// order, and an object is not its own.
     #[test]
-    fn descendants() {
-        let parent = [("a", ""), ("b", "a"), ("c", "b")].map(|(k, v)| (k.to_string(), v.to_string())).into();
-        assert!(descends(&parent, "c", "a") && descends(&parent, "c", "b"));
-        assert!(!descends(&parent, "a", "a") && !descends(&parent, "a", "") && !descends(&parent, "b", "c"));
+    fn members_below() {
+        let parts = PageParts {
+            order: ["a", "d", "b", "c", "e"].map(String::from).to_vec(),
+            parent: [("a", ""), ("b", "a"), ("c", "b"), ("d", "b"), ("e", "")].map(|(k, v)| (k.into(), v.into())).into(),
+            ..Default::default()
+        };
+        let m = Members::of(&parts);
+        for (group, want) in [("a", vec!["d", "b", "c"]), ("b", vec!["d", "c"]), ("c", vec![]), ("", vec![]), ("x", vec![])] {
+            assert_eq!(m.below(group), want, "{group}");
+        }
     }
 }

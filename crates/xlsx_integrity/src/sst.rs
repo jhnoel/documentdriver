@@ -47,7 +47,8 @@ impl<'a> SstScan<'a> {
     fn start(&mut self, n: ScanNode<'a>) {
         self.ns.push(n);
         let local = n.local();
-        let main = self.ns.space(n) == xlsx_sml::NS_MAIN;
+        let outer = self.frames.last().map(|parent| parent.default_main);
+        let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, |uri| uri == xlsx_sml::NS_MAIN);
         let d = self.frames.len() + 1;
         let mut skipped = self.skip > 0 || !main;
         if !skipped {
@@ -66,7 +67,7 @@ impl<'a> SstScan<'a> {
         if skipped {
             self.skip += 1;
         }
-        self.frames.push(Frame { local, skipped });
+        self.frames.push(Frame { local, skipped, default_main });
     }
 
     /// End closes a shared-string item, checking its length and storing wanted text.

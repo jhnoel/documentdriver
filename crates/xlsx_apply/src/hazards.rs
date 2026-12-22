@@ -107,44 +107,133 @@ pub(crate) fn dangling_hazards(ws: &Rc<xlsx_edit::Workspace>, gone: &[String]) -
 /// ref-error hazard holds only while its subject still holds it.
 pub(crate) const REF_ERROR_TEXT: &str = "#REF!";
 
-/// dropOverwritten returns the ref-error ids earlier ops reported without
-/// those the op spec just wrote over (ruling C15): a cell or range that
-/// cell.set or range.set wrote whole (a unit it reported holds it), and a
-/// name name.set set. What the op wrote is the agent's, a #REF! typed
-/// into it included, so the shift's hazard goes; it stays when the
-/// sheet's conditional formats, validations or extension list hold a
-/// #REF! (a hazard there has the same id as its cells and cannot be told
-/// apart). Formatting ops and every other op leave the ids alone; what
-/// they emptied is found at the end (keepHeld).
-pub(crate) fn drop_overwritten(mut ids: Vec<String>, spec: &dyn xlsx_ops::Spec, env: &Reported, ws: &Rc<xlsx_edit::Workspace>) -> Vec<String> {
-    let spec: &dyn Any = spec;
-    let writes = spec.is::<xlsx_ops::CellSet>() || spec.is::<xlsx_ops::RangeSet>() || spec.is::<xlsx_ops::NameSet>();
-    if writes && !ids.is_empty() && !env.changed.is_empty() {
-        let mut held = HashMap::new();
-        ids.retain(|id| !overwritten(id, env, &mut |sheet| *held.entry(sheet.to_string()).or_insert_with(|| other_formulas_hold(ws, sheet))));
-    }
-    ids
+/// RefErrors are the ref-error ids the ops of a plan reported so far, in
+/// order, with what drop_overwritten asks of them. A plan may write
+/// thousands of cells after a delete that left thousands of ids, so neither
+/// is walked, nor parsed, once per op.
+#[derive(Default)]
+pub(crate) struct RefErrors {
+    /// ids are the ids; None is one an op wrote over.
+    ids: Vec<Option<String>>,
+    /// index finds ids by what they name; None until asked for, and after
+    /// ids moved or came.
+    index: Option<RefIndex>,
+    /// others_hold is otherFormulasHold of a sheet, by its folded name, for
+    /// as long as every op only writes cells or names.
+    others_hold: HashMap<String, bool>,
 }
 
-/// overwritten reports whether the op of env wrote over all of id: a
-/// name it reported, or a cell or range inside a range unit it reported
-/// on the same sheet whose other formulas hold no #REF! (others_hold:
-/// otherFormulasHold of a sheet, asked once per sheet and op).
-pub(crate) fn overwritten(id: &str, env: &Reported, others_hold: &mut dyn FnMut(&str) -> bool) -> bool {
-    let Ok(r) = parse_ref(id) else {
-        return false;
-    };
-    if r.kind == REF_NAME {
-        let key = unit_key(REF_NAME, &r.sheet, &r.name);
-        let mut names = env.changed.iter().filter(|u| u.kind == UnitKind::UnitName);
-        return names.any(|u| parse_ref(&u.id).is_ok_and(|n| unit_key(REF_NAME, &n.sheet, &n.name) == key));
+/// SheetRefs are the places and areas of the ids of one sheet, by the row
+/// and column of their first cell.
+type SheetRefs = BTreeMap<(i64, i64), Vec<(usize, Area)>>;
+
+/// RefIndex is where RefErrors holds the ids of cells and ranges, by folded
+/// sheet and first cell, and of names, by unit_key.
+#[derive(Default)]
+struct RefIndex {
+    cells: HashMap<String, SheetRefs>,
+    names: HashMap<String, Vec<usize>>,
+}
+
+impl RefIndex {
+    /// new indexes ids by their places.
+    fn new(ids: &[Option<String>]) -> RefIndex {
+        let mut ix = RefIndex::default();
+        for (i, id) in ids.iter().enumerate() {
+            let Some(Ok(r)) = id.as_deref().map(parse_ref) else {
+                continue;
+            };
+            if r.kind == REF_NAME {
+                ix.names.entry(unit_key(REF_NAME, &r.sheet, &r.name)).or_default().push(i);
+            } else if r.kind == REF_RANGE && r.range.kind == RangeKind::Cells {
+                let area = r.range.bounds();
+                ix.cells.entry(casefold::simple(&r.sheet)).or_default().entry((area.0, area.1)).or_default().push((i, area));
+            }
+        }
+        ix
     }
-    if r.kind != REF_RANGE || r.range.kind != RangeKind::Cells {
-        return false;
+
+    /// inside returns the places of the ids that lie inside unit u, a range
+    /// or a name.
+    fn inside(&self, u: &Unit) -> Vec<usize> {
+        match u.kind {
+            UnitKind::UnitName => {
+                let named = parse_ref(&u.id).ok().and_then(|n| self.names.get(&unit_key(REF_NAME, &n.sheet, &n.name)));
+                named.cloned().unwrap_or_default()
+            }
+            UnitKind::UnitRange if u.r1 <= u.r2 && u.c1 <= u.c2 => {
+                let Some(cells) = self.cells.get(&casefold::simple(&u.sheet)) else {
+                    return Vec::new();
+                };
+                let begin = cells.range((u.r1, u.c1)..=(u.r2, u.c2)).flat_map(|(_, ids)| ids);
+                begin.filter(|(_, a)| u.c1 <= a.1 && a.2 <= u.r2 && a.3 <= u.c2).map(|&(i, _)| i).collect()
+            }
+            _ => Vec::new(),
+        }
     }
-    let (r1, c1, r2, c2) = r.range.bounds();
-    let holds = |u: &Unit| u.kind == UnitKind::UnitRange && u.r1 <= r1 && u.c1 <= c1 && r2 <= u.r2 && c2 <= u.c2 && equal_fold(&u.sheet, &r.sheet);
-    env.changed.iter().any(holds) && !others_hold(&r.sheet)
+}
+
+impl RefErrors {
+    /// extend adds the ids an op reported.
+    pub(crate) fn extend(&mut self, ids: Vec<String>) {
+        if !ids.is_empty() {
+            self.ids.extend(ids.into_iter().map(Some));
+            self.index = None;
+        }
+    }
+
+    /// into_ids returns the ids left, in the order reported.
+    pub(crate) fn into_ids(self) -> Vec<String> {
+        self.ids.into_iter().flatten().collect()
+    }
+
+    /// follow moves the ids through what one op did: dropRemovedIDs and
+    /// followIDs.
+    pub(crate) fn follow(&mut self, env: &Reported) {
+        if env.removed.is_empty() && env.shifted.is_empty() && env.renamed.is_empty() && env.deleted.is_empty() {
+            return;
+        }
+        let ids = std::mem::take(self).into_ids();
+        self.extend(follow_ids(drop_removed_ids(ids, &env.removed), env));
+    }
+
+    /// drop_overwritten drops the ids the op spec just wrote over (ruling
+    /// C15): a cell or range that cell.set or range.set wrote whole (a unit
+    /// it reported holds it), and a name name.set set. What the op wrote is
+    /// the agent's, a #REF! typed into it included, so the shift's hazard
+    /// goes; it stays when the sheet's conditional formats, validations or
+    /// extension list hold a #REF! (a hazard there has the same id as its
+    /// cells and cannot be told apart). Formatting ops and every other op
+    /// leave the ids alone; what they emptied is found at the end (keepHeld).
+    pub(crate) fn drop_overwritten(&mut self, spec: &dyn xlsx_ops::Spec, env: &Reported, ws: &Rc<xlsx_edit::Workspace>) {
+        let spec: &dyn Any = spec;
+        if spec.is::<xlsx_ops::CellSet>() || spec.is::<xlsx_ops::RangeSet>() || spec.is::<xlsx_ops::NameSet>() {
+            self.drop_inside(&env.changed, |sheet| other_formulas_hold(ws, sheet));
+        } else {
+            self.others_hold.clear();
+        }
+    }
+
+    /// drop_inside drops the ids inside units, but for a cell or range on a
+    /// sheet others_hold holds of.
+    fn drop_inside(&mut self, units: &[Unit], others_hold: impl Fn(&str) -> bool) {
+        if self.ids.is_empty() {
+            return;
+        }
+        let index = self.index.get_or_insert_with(|| RefIndex::new(&self.ids));
+        for u in units {
+            let inside = index.inside(u);
+            if inside.is_empty() {
+                continue;
+            }
+            if u.kind == UnitKind::UnitRange && *self.others_hold.entry(casefold::simple(&u.sheet)).or_insert_with(|| others_hold(&u.sheet)) {
+                continue;
+            }
+            for i in inside {
+                self.ids[i] = None;
+            }
+        }
+    }
 }
 
 /// otherFormulasHold reports whether a formula of sheet name outside its
@@ -274,15 +363,44 @@ mod tests {
         assert_eq!(follow("name:Budget!Tax", &env).as_deref(), Some("name:Budget!Tax"));
     }
 
+    /// left is what of ids is left once units are written over.
+    fn left(ids: &[&str], units: &[Unit], others_hold: bool) -> Vec<String> {
+        let mut e = RefErrors::default();
+        e.extend(ids.iter().map(|id| id.to_string()).collect());
+        e.drop_inside(units, |_| others_hold);
+        e.into_ids()
+    }
+
+    /// range is the unit of a range of sheet Budget.
+    fn range(r1: i64, c1: i64, r2: i64, c2: i64) -> Unit {
+        Unit { kind: UnitKind::UnitRange, sheet: "Budget".into(), r1, c1, r2, c2, ..Unit::default() }
+    }
+
     #[test]
     fn a_written_range_covers_ids_inside_it() {
-        let unit = Unit { kind: UnitKind::UnitRange, sheet: "Budget".into(), r1: 2, c1: 1, r2: 4, c2: 2, ..Unit::default() };
-        let env = Reported { changed: vec![unit], ..Default::default() };
-        assert!(overwritten("budget!A2:B4", &env, &mut |_| false));
-        assert!(!overwritten("budget!A2:B4", &env, &mut |_| true));
-        assert!(!overwritten("Budget!A2:C4", &env, &mut |_| false));
-        assert!(!overwritten("Other!A2", &env, &mut |_| false));
-        assert!(!overwritten("Budget!2:3", &env, &mut |_| false));
+        let ids = ["Budget!2:3", "budget!A2:B4", "Budget!B3", "Budget!A2:C4", "Other!A2", "Budget!B3", "Budget!C3", "Budget!A5", "not an id"];
+        let kept = ["Budget!2:3", "Budget!A2:C4", "Other!A2", "Budget!C3", "Budget!A5", "not an id"];
+        assert_eq!(left(&ids, &[range(2, 1, 4, 2)], false), kept);
+        assert_eq!(left(&ids, &[range(2, 1, 4, 2)], true), ids);
+        assert_eq!(left(&["Budget!A2:B4"], &[range(2, 1, 3, 2), range(4, 1, 4, 2)], false), ["Budget!A2:B4"], "no one unit holds it");
+    }
+
+    #[test]
+    fn a_written_name_is_dropped() {
+        let name = Unit { kind: UnitKind::UnitName, id: "name:TAX".into(), ..Unit::default() };
+        assert_eq!(left(&["name:Tax", "name:Budget!Tax", "Budget!A1"], &[name], true), ["name:Budget!Tax", "Budget!A1"]);
+    }
+
+    #[test]
+    fn ids_are_found_after_they_move_and_come() {
+        let mut e = RefErrors::default();
+        e.extend(vec!["Budget!A5".into(), "Budget!A9".into()]);
+        e.drop_inside(&[range(1, 1, 1, 1)], |_| false);
+        let insert = Edit { sheet: "Budget".into(), kind: EditKind::InsertRows, at: 1, count: 1 };
+        e.follow(&Reported { shifted: vec![insert], ..Default::default() });
+        e.extend(vec!["Budget!B1".into()]);
+        e.drop_inside(&[range(6, 1, 6, 1), range(1, 2, 1, 2)], |_| false);
+        assert_eq!(e.into_ids(), ["Budget!A10"]);
     }
 
     #[test]

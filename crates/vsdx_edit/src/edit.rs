@@ -402,11 +402,48 @@ impl Workspace {
     pub(crate) fn page_shape(&self, shape: &str) -> std::result::Result<PageShape, gostd::Error> {
         let a = want_page_shape(shape)?;
         let (part, root) = self.page_root(&page_of(&a))?;
-        let idx = self.shape_index_for(&part, root);
-        let Some(node) = idx.find(a.shape, a.dup) else {
+        let Some(node) = self.shape_in(&part, root, a.shape, a.dup) else {
             return Err(not_found_at(shape));
         };
+        let idx = self.shape_index_for(&part, root);
         Ok(PageShape { a, part, root, idx, node })
+    }
+
+    /// shape_in returns the dup-th (1-based) shape with stored ID id of the
+    /// page part whose working tree is root, in document order, a group
+    /// before its children: what a walk of the page finds, from the page's
+    /// shape index, so looking up every shape of a page costs one walk.
+    pub fn shape_in(&self, part: &str, root: Node, id: u32, dup: i64) -> Option<Node> {
+        let idx = self.shape_index_for(part, root);
+        let found = idx.find(id, dup);
+        debug_assert!(!idx.is_small() || found == find_shape(root, id, dup), "{part}: the index and the page differ at s{id}~{dup}");
+        found
+    }
+
+    /// is_small_page reports whether debug builds check what the index
+    /// gives for the page against a walk.
+    pub fn is_small_page(&self, part: &str, root: Node) -> bool {
+        self.shape_index_for(part, root).is_small()
+    }
+
+    /// index_fault says how a cached shape index differs from one built
+    /// from its page now, None when none does. It is a check for debug
+    /// builds: it walks each page it compares, and only small ones.
+    pub fn index_fault(&self) -> Option<String> {
+        self.shapes.borrow().iter().filter(|(_, idx)| idx.is_small()).find_map(|(part, idx)| {
+            let now = ShapeIndex::empty(idx.root, None);
+            now.add_tree(idx.root);
+            let what = if idx.by_id != now.by_id {
+                "shapes"
+            } else if idx.deleted != now.deleted {
+                "deleted shapes"
+            } else if idx.lasts != now.lasts {
+                "last shapes"
+            } else {
+                return None;
+            };
+            Some(format!("{part}: the index holds other {what} than the page"))
+        })
     }
 
     /// Drops the cached shape index of part: the next lookup rebuilds it.
@@ -423,7 +460,8 @@ pub(crate) fn shape_id(e: Node) -> Option<u32> {
 
 /// findShape returns the dup-th (1-based) shape with stored ID id in
 /// root's tree, in document order (a group before its children), or
-/// nil. It walks the whole tree iteratively (tree.Node.Walk); a
+/// nil. It walks the whole tree iteratively (tree.Node.Walk), so a write
+/// looks shapes up with Workspace::shape_in, which this checks; a
 /// deleted shape (vsd.Deleted) and its subtree are not shapes.
 pub(crate) fn find_shape(root: Node, id: u32, dup: i64) -> Option<Node> {
     let mut found = None;
@@ -481,22 +519,36 @@ impl Workspace {
             && idx.root == root {
                 return idx;
             }
-        let idx = Rc::new(ShapeIndex {
-            root,
-            ids: Some(self.page_ids_for(part)),
-            largest: Cell::default(),
-            seen: Cell::default(),
-            by_id: RefCell::default(),
-            deleted: RefCell::default(),
-            lasts: RefCell::default(),
-        });
+        let idx = Rc::new(ShapeIndex::empty(root, Some(self.page_ids_for(part))));
         idx.add_tree(root);
         self.shapes.borrow_mut().insert(part.to_string(), idx.clone());
         idx
     }
 }
 
+/// The most different IDs on a page whose index debug builds check
+/// against a walk: small, so that checking every lookup stays cheap.
+const CHECKED_IDS: usize = 200;
+
 impl ShapeIndex {
+    /// An index of the page tree root with no shape recorded.
+    fn empty(root: Node, ids: Option<Rc<PageIDs>>) -> ShapeIndex {
+        ShapeIndex {
+            root,
+            ids,
+            largest: Cell::default(),
+            seen: Cell::default(),
+            by_id: RefCell::default(),
+            deleted: RefCell::default(),
+            lasts: RefCell::default(),
+        }
+    }
+
+    /// Whether the page is one debug builds check (CHECKED_IDS).
+    fn is_small(&self) -> bool {
+        self.by_id.borrow().len() <= CHECKED_IDS
+    }
+
     /// addTree records every shape of the subtree at n in the index, in
     /// document order (idx.add), leaving out deleted shapes and their
     /// subtrees (idx.addDeleted).
@@ -794,7 +846,7 @@ impl Workspace {
             return Err(gostd::errorf!("vsdx edit: {at}: want a page shape address (page0/s5)"));
         }
         let (part, root) = self.page_root(&page_of(a))?;
-        let Some(shape_node) = self.shape_index_for(&part, root).find(a.shape, a.dup) else {
+        let Some(shape_node) = self.shape_in(&part, root, a.shape, a.dup) else {
             return Err(not_found_at(at));
         };
         let h = self.cell_target(&part, at, shape_node);

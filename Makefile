@@ -1,4 +1,4 @@
-.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
+.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
 # Builds and tests are pure Go: no cgo. The one exception is `make race`,
 # because the race detector needs cgo on macOS and Linux (see below).
@@ -9,6 +9,7 @@ export CGO_ENABLED := 0
 # go.mod.
 GOLANGCI_LINT_VERSION = v2.15.0
 GOVULNCHECK_VERSION = v1.9.0
+MYPY_VERSION = 2.5.0
 BIN = $(CURDIR)/bin
 
 build:
@@ -147,13 +148,18 @@ lint:
 
 # vuln runs govulncheck over the module. With no dependencies it reports
 # Go toolchain and standard-library issues, so it needs a current Go.
+# VULNDB is another address of the Go vulnerability database, for a
+# network that does not allow the default: the database's own bucket is
+# https://storage.googleapis.com/go-vulndb.
+VULNDB ?= https://vuln.go.dev
+
 vuln:
 	@v="$$(if [ -x $(BIN)/govulncheck ]; then echo $(BIN)/govulncheck; else command -v govulncheck; fi)"; \
 	if [ -z "$$v" ]; then \
 		echo "govulncheck not found. Install the pinned $(GOVULNCHECK_VERSION) into bin/ with: make tools"; \
 		exit 1; \
 	fi; \
-	"$$v" ./... || { rc=$$?; echo "govulncheck failed ($$rc). A standard-library finding means the local Go toolchain ($$(go env GOVERSION)) is older than the fixed release: update Go."; exit $$rc; }
+	"$$v" -db "$(VULNDB)" ./... || { rc=$$?; echo "govulncheck failed ($$rc). A standard-library finding means the local Go toolchain ($$(go env GOVERSION)) is older than the fixed release: update Go."; exit $$rc; }
 
 # race is the one documented exception to CGO_ENABLED=0: the race detector
 # needs cgo on macOS and Linux (a C toolchain must be installed). Nothing
@@ -224,6 +230,96 @@ repro:
 	done; \
 	echo "reproducible: $(REPRO_CMDS)"
 
+# pysdk-gen regenerates the per-format modules of the Python SDK
+# (packaging/python/documentdriver) from the command and operation tables
+# (tools/pysdkgen). make test fails while they are stale.
+pysdk-gen:
+	go run ./tools/pysdkgen
+
+# pysdk tests the Python SDK from the checkout against the program built
+# here: its unittest suite (packaging/python/tests) under Python 3.8, the
+# oldest it supports, and under the newest installed Python that uv
+# finds, and mypy --strict under the newest. mypy no longer targets 3.8,
+# so the 3.8 run is what proves 3.8. The three run at once, each into its
+# own log in bin/pysdk; every log is printed, and the target fails with
+# the names of the parts that failed. Needs uv, and the network once
+# (Python 3.8, mypy, and a newer Python when none from 3.10 on is
+# installed). It writes only into the gitignored bin/: no bytecode, and
+# mypy's cache is there too.
+PYSDK_TESTS = python -m unittest discover -s packaging/python/tests -t packaging/python
+PYSDK_LOGS = $(BIN)/pysdk
+
+pysdk: build
+	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
+	@mkdir -p "$(PYSDK_LOGS)"
+	@newest="$$(uv python list --only-installed | sed -nE 's/^cpython-(3\.[1-9][0-9]+\.[0-9]+)-.*/\1/p' | sort -t. -k2,2nr -k3,3nr | head -n 1)"; \
+	newest="$${newest:->=3.10}"; \
+	export PYTHONDONTWRITEBYTECODE=1 DOCUMENTDRIVER_BINARY="$(BIN)/documentdriver"; \
+	PYTHONPATH=packaging/python uv run --no-project --python 3.8 $(PYSDK_TESTS) >"$(PYSDK_LOGS)/tests-3.8.log" 2>&1 & old=$$!; \
+	PYTHONPATH=packaging/python uv run --no-project --python "$$newest" $(PYSDK_TESTS) >"$(PYSDK_LOGS)/tests-newest.log" 2>&1 & new=$$!; \
+	uv run --no-project --python "$$newest" --with mypy==$(MYPY_VERSION) mypy --strict --cache-dir "$(PYSDK_LOGS)/mypy-cache" \
+		packaging/python/documentdriver >"$(PYSDK_LOGS)/mypy.log" 2>&1 & types=$$!; \
+	failed=""; \
+	wait $$old || failed="$$failed tests-3.8"; \
+	wait $$new || failed="$$failed tests-newest"; \
+	wait $$types || failed="$$failed mypy"; \
+	for part in tests-3.8 tests-newest mypy; do echo "--- pysdk $$part"; cat "$(PYSDK_LOGS)/$$part.log"; done; \
+	if [ -n "$$failed" ]; then echo "make pysdk FAILED:$$failed"; exit 1; fi; \
+	echo "make pysdk OK: Python 3.8, Python $$newest, mypy $(MYPY_VERSION)"
+
+# jssdk-gen regenerates the per-format modules of the JavaScript SDK
+# (packaging/js/documentdriver) from the command and operation tables
+# (tools/jssdkgen). make test fails while they are stale.
+jssdk-gen:
+	go run ./tools/jssdkgen
+
+# jssdk tests the JavaScript SDK from the checkout: its tests
+# (packaging/js/tests), each on the native program and on the
+# WebAssembly build, both built here, and embed.js in QuickJS compiled to
+# WebAssembly (quickjs-wasi), and tsc over the package and the
+# tests, which so also check the published types. Both parts run at
+# once, each into its log in bin/jssdk. Needs Node 20 or later, and the
+# network once for the pinned npm tools. It writes only into the
+# gitignored bin/.
+TYPESCRIPT_VERSION = 6.0.2
+NODE_TYPES_VERSION = 22.19.1
+QUICKJS_WASI_VERSION = 3.10.0
+JSSDK = $(BIN)/jssdk
+
+jssdk: build
+	@command -v node >/dev/null && command -v npm >/dev/null || { echo "node and npm are required"; exit 1; }
+	@mkdir -p "$(JSSDK)"
+	GOOS=wasip1 GOARCH=wasm go build -trimpath -ldflags="-s -w" -o "$(JSSDK)/documentdriver.wasm" ./cmd/documentdriver
+	@[ "$$(cat "$(JSSDK)/tools" 2>/dev/null)" = "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION) $(QUICKJS_WASI_VERSION)" ] || { \
+		npm install --silent --no-save --no-audit --no-fund --ignore-scripts --prefix "$(JSSDK)" typescript@$(TYPESCRIPT_VERSION) @types/node@$(NODE_TYPES_VERSION) quickjs-wasi@$(QUICKJS_WASI_VERSION) && \
+		echo "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION) $(QUICKJS_WASI_VERSION)" >"$(JSSDK)/tools"; }
+	@export DOCUMENTDRIVER_BINARY="$(BIN)/documentdriver" DOCUMENTDRIVER_WASM="$(JSSDK)/documentdriver.wasm"; \
+	node --test --test-reporter=spec packaging/js/tests/*.test.js >"$(JSSDK)/tests.log" 2>&1 & tests=$$!; \
+	{ "$(JSSDK)/node_modules/.bin/tsc" -p packaging/js && "$(JSSDK)/node_modules/.bin/tsc" -p packaging/js/tests; } >"$(JSSDK)/types.log" 2>&1 & types=$$!; \
+	failed=""; \
+	wait $$tests || failed="$$failed tests"; \
+	wait $$types || failed="$$failed types"; \
+	for part in tests types; do echo "--- jssdk $$part"; cat "$(JSSDK)/$$part.log"; done; \
+	if [ -n "$$failed" ]; then echo "make jssdk FAILED:$$failed"; exit 1; fi; \
+	echo "make jssdk OK: Node $$(node --version), TypeScript $(TYPESCRIPT_VERSION)"
+
+# jssdk-smoke installs the npm packages of a built release from dist/
+# into a fresh directory with npm, offline, and runs
+# packaging/js/smoke.js there, on this machine's program and on the
+# WebAssembly build. Needs Node.
+# Usage: make jssdk-smoke VERSION=0.1.0
+jssdk-smoke:
+	@if [ -z "$(VERSION)" ]; then echo "usage: make jssdk-smoke VERSION=x.y.z"; exit 2; fi
+	@set -e; out="$(CURDIR)/dist"; \
+	[ -f "$$out/documentdriver-$(VERSION).tgz" ] || { echo "jssdk-smoke: no npm packages for $(VERSION) in dist/; run make release VERSION=$(VERSION) first"; exit 1; }; \
+	d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
+	platform="$$(node -p 'process.platform + "-" + process.arch')"; \
+	cp packaging/js/smoke.js "$$d/smoke.js"; \
+	cd "$$d"; echo '{ "private": true, "type": "module" }' >package.json; \
+	npm install --silent --offline --no-audit --no-fund --omit=optional \
+		"$$out/documentdriver-$$platform-$(VERSION).tgz" "$$out/documentdriver-wasm-$(VERSION).tgz" "$$out/documentdriver-$(VERSION).tgz"; \
+	node smoke.js "$(VERSION)"
+
 # release builds a release into dist/ (gitignored) with tools/release:
 # the program for linux/amd64, linux/arm64 and darwin/arm64 as
 # documentdriver-<VERSION>-<os>-<arch> (CGO_ENABLED=0 -trimpath, VERSION
@@ -261,7 +357,8 @@ release-check:
 # tool's requirements) and runs packaging/python/smoke.py there with uv
 # run (python -I, so the source package beside it is not imported): every
 # bundled binary runs and reports VERSION, run() returns results, outputs
-# and the contract's errors, and the SHA-256 self-check refuses a mismatch;
+# and the contract's errors, the SDK creates, reads, edits and renders
+# documents, and the SHA-256 self-check refuses a mismatch;
 # the program is the venv's documentdriver command and python -m
 # documentdriver runs it; and uv tool install of the wheel puts the
 # command on PATH. SMOKE_DIR is an empty directory
@@ -365,7 +462,7 @@ ship:
 # pre-push hook pushes a commit whose tree and Go toolchain are listed
 # without running ci again; a fast-forward merge keeps the tree, so a
 # pass on a wt/ branch covers main. The file is local and untracked.
-CI_STEPS = norequire vet test fmt recipes lint vuln race repro wasip1 scaling
+CI_STEPS = norequire vet test fmt recipes lint vuln race repro wasip1 pysdk jssdk scaling
 CI_PASSED = documentdriver-ci-passed
 
 ci:

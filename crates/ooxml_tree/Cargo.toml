@@ -3,6 +3,12 @@ name = "ooxml_tree"
 version.workspace = true
 edition.workspace = true
 
+[features]
+# Finds a handle kept past Document::recycle: a node taken back is never
+# used again, and any use of a handle to it panics (node.rs, Data). For
+# tests only, since it gives no memory back; see tools/rust-check.sh.
+recycle-check = []
+
 [dependencies]
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }

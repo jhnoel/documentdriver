@@ -6,6 +6,9 @@ use std::rc::Rc;
 use xlsx_integrity::{Findings, GateFailure, Scope};
 use xlsx_ops::Rejection;
 
+/// Checkpoint is told of a point of a run, by name.
+pub type Checkpoint = Rc<dyn Fn(&str)>;
+
 /// Options control a run.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -24,7 +27,7 @@ pub struct Options {
     /// Checkpoint, when set, is called where the run holds the most (the
     /// operations done; the sealed bytes beside the working copy; the
     /// gate), for the memory budget (laws.WithinMemory).
-    pub checkpoint: Option<Rc<dyn Fn(&str)>>,
+    pub checkpoint: Option<Checkpoint>,
     /// gate replaces the commit gate (nil: integrity.GateScoped), for the
     /// tests that run the wiring before the scoped gate exists and for
     /// TestGateMatchesFullCheck.
@@ -128,7 +131,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     // ref_errs are the ref-error ids so far, each an address after the
     // latest op (followIDs); gone the input sheets deleted so far, by
     // the name each had when deleted (dangling links, danglingHazards).
-    let mut ref_errs: Vec<String> = Vec::new();
+    let mut ref_errs = RefErrors::default();
     let mut gone = Vec::new();
     let mut org = Origins::default();
     // copies maps each part sheet.duplicate added to the part it copied,
@@ -174,8 +177,8 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         if shifts || !env.removed.is_empty() {
             units = None;
         }
-        ref_errs = follow_ids(drop_removed_ids(ref_errs, &env.removed), &env);
-        ref_errs = drop_overwritten(ref_errs, spec, &env, &ws);
+        ref_errs.follow(&env);
+        ref_errs.drop_overwritten(spec, &env, &ws);
         gone.append(&mut org.gone_sheets(&env.removed));
         if !alias.is_empty() && !env.created.is_empty() {
             res.aliases.insert(alias, env.created.clone());
@@ -206,7 +209,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     drop(edges); // they hold their sheets
     // A ref-error is reported only where the output still holds the
     // #REF! (ruling C15).
-    ref_errs = keep_held(&ws, ref_errs);
+    let ref_errs = keep_held(&ws, ref_errs.into_ids());
     let (deleted, mut remade) = output_lacks(&ws, std::mem::take(&mut res.deleted))?;
     res.deleted = shown_lines(&input, deleted)?;
     let dangling = dangling_hazards(&ws, &gone);

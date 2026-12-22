@@ -227,11 +227,8 @@ impl<'a> Scanner<'_, 'a> {
     pub fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
-        let default_main = match self.frames.last() {
-            Some(parent) if !n.declares() => parent.default_main,
-            _ => xlsx_sml::is_main(self.ns.lookup("").unwrap_or_default()),
-        };
-        let main = if n.prefix().is_empty() { default_main } else { xlsx_sml::is_main(self.ns.space(n)) };
+        let outer = self.frames.last().map(|parent| parent.default_main);
+        let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, xlsx_sml::is_main);
         self.frames.push(Frame { local, main, skipped: self.skip > 0, default_main });
         if self.skip > 0 {
             self.skip += 1;

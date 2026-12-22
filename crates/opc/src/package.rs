@@ -118,6 +118,25 @@ impl Deref for Content {
 #[derive(Clone)]
 pub struct PartText(Content);
 
+thread_local! {
+    /// The texts keep_text has kept, by length and CRC-32.
+    static KEPT: RefCell<HashMap<(usize, u32), &'static str>> = RefCell::default();
+}
+
+/// keep_text keeps text, whose CRC-32 is crc, for the life of the process,
+/// as a tree's text is. A text kept before is returned again: a run reads
+/// the same part from the same file several times.
+pub fn keep_text(text: String, crc: u32) -> &'static str {
+    KEPT.with_borrow_mut(|kept| match kept.get(&(text.len(), crc)) {
+        Some(&s) if s == text => s,
+        _ => {
+            let s = ooxml_tree::keep(text);
+            kept.insert((s.len(), crc), s);
+            s
+        }
+    })
+}
+
 impl PartText {
     /// text returns the content as text. Bytes that are not UTF-8 are none:
     /// the error is the one parsing them gives.
@@ -387,6 +406,23 @@ impl Package {
         Ok(())
     }
 
+    /// recycle ends the use of the package and takes the nodes of its trees
+    /// back (ooxml_tree::Document::recycle, whose rule the caller must keep).
+    /// A package still held elsewhere is left alone.
+    pub fn recycle(self: Rc<Self>) {
+        if Rc::strong_count(&self) > 1 {
+            return;
+        }
+        for m in self.members.borrow().iter() {
+            // The package's own nodes are in its content types and its
+            // relationships, which end with it here. Those of a caller are
+            // the caller's to know, as said above.
+            if let Some(doc) = m.doc.take() {
+                doc.recycle();
+            }
+        }
+    }
+
     /// Path returns the file the package was opened from.
     pub fn path(&self) -> String {
         self.path.clone()
@@ -594,7 +630,11 @@ impl Member {
             Content::Bytes(_) => return Ok(None),
         };
         self.orig.take(); // as above
-        let text = Rc::unwrap_or_clone(s).leak();
+        let text = Rc::unwrap_or_clone(s);
+        let text = match &self.zf {
+            Some(zf) => keep_text(text, zf.crc32),
+            None => ooxml_tree::keep(text),
+        };
         self.held.text.set(Some(text));
         self.orig.replace(Some(Content::Text(text)));
         Ok(Some(text))
