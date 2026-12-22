@@ -1165,6 +1165,13 @@ pub(crate) mod tests {
                 run: |r, h, x| r.delete_paragraphs(h, &paras(x)[..1]).map(|_| ()),
             },
             Authoring {
+                name: "the author's own last paragraph after a table stays, emptied",
+                body: r#"<w:p/><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr><w:ins w:id="4" w:author="Ann"><w:r><w:t>a</w:t></w:r></w:ins></w:p>"#,
+                rejected: r#"<w:p/><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr><w:ins w:id="4" w:author="Ann"><w:r><w:t>a</w:t></w:r></w:ins></w:p>"#,
+                track: r#"<w:p/><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr></w:p>"#,
+                run: |r, h, x| r.delete_paragraphs(h, &paras(x)[2..]).map(drop),
+            },
+            Authoring {
                 name: "two consecutive paragraphs",
                 body: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>c</w:t></w:r></w:p>",
                 rejected: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>c</w:t></w:r></w:p>",

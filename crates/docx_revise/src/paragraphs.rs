@@ -137,11 +137,27 @@ pub(crate) fn has_paragraph_sibling(p: Node) -> bool {
         .any(|n| is_other(&n))
 }
 
+/// endsStoryAfterTable reports whether p is the last block of its story or
+/// cell and a table comes right before it: the paragraph such a table needs
+/// after it, which stays, emptied, when its content goes.
+fn ends_story_after_table(p: Node) -> bool {
+    let block = |n: &Node| !is_any_w(*n, docx_model::BODY_MILESTONES);
+    let next = std::iter::successors(docx_model::next_element(p), |&n| {
+        docx_model::next_element(n)
+    })
+    .find(block);
+    let prev = std::iter::successors(docx_model::prev_element(p), |&n| {
+        docx_model::prev_element(n)
+    })
+    .find(block);
+    next.is_none_or(|n| docx_model::is_w(n, "sectPr")) && docx_model::is_w(prev, "tbl")
+}
+
 impl Reviser {
     /// OwnParagraph reports whether paragraph p is wholly the author's pending
     /// insertion, with nothing else to keep (is_own_inserted_paragraph): its
     /// mark is the author's w:ins, it ends no section, another paragraph is
-    /// beside it, and its content is the author's insertions of plain runs
+    /// beside it, it is not the last one after a table, and its content is the author's insertions of plain runs
     /// (properties, text, tabs and breaks) and note references (a note the
     /// author wrote with it, which goes with its reference after the plan:
     /// docxedit.Workspace.DropUnreferencedNotes). Deleting it removes it
@@ -152,7 +168,7 @@ impl Reviser {
         {
             return false;
         }
-        if !has_paragraph_sibling(p) {
+        if !has_paragraph_sibling(p) || ends_story_after_table(p) {
             return false;
         }
         let plain = |run: Node| {
