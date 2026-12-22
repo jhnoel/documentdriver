@@ -49,6 +49,8 @@ mod hyperlinkkernel;
 mod mergekernel;
 #[cfg(test)]
 mod namedsources_test;
+#[cfg(test)]
+mod newnames_test;
 mod opdef;
 mod plan_;
 mod renameelement;
