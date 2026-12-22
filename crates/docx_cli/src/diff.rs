@@ -156,7 +156,7 @@ pub(crate) fn run_diff(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_read
     out.unchanged.paragraphs = docx_apply::paragraph_count(&db) - paras.len() as i64;
     let mut kept = docx_apply::Kept::default();
     let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(&docx_read::units(&da), Some(&docx_read::units(&db)), &paras, &gone, &markup, ids_only, None, &mut kept)?;
+    (out.changed, out.deleted) = docx_apply::unit_changes(&docx_read::units(&da), Some(&docx_read::units(&db)), &paras, &gone, &markup, ids_only, None, &mut kept);
     out.unchanged.keep(kept);
     (out.parts, out.unchanged.parts) = part_changes(&a, Some(&b), &HashSet::new()).map_err(|err| cli::err!(cli::CODE_INVALID_DOCUMENT, "", "{err}"))?;
     p.write_result(stdout, &cli::marshal(&out)?)

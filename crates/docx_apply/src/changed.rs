@@ -136,7 +136,7 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
     let mut stack = vec![Frame { n: root, parent: None, grand: None }];
     while let Some(Frame { n, parent, grand }) = stack.pop() {
         if is_tag(&n, "section") {
-            section = n.attr("data-section").and_then(|v| gostd::strconv::atoi(&v).ok()).unwrap_or(0);
+            section = n.attr("data-section").and_then(|v| gostd::strconv::atoi(v).ok()).unwrap_or(0);
         }
         if (is_tag(&n, "header") || is_tag(&n, "footer")) && section > 0 {
             story.entry(section).or_default().extend(unaddressed_read(html, &n, Some(&notes)));
@@ -180,7 +180,7 @@ pub(crate) fn note_reads(html: &str, root: &Rc<htmlx::Node>) -> HashMap<String, 
         if is_tag(&n, "div")
             && let (Some(kind), Some(id)) = (n.attr("data-note-body"), n.attr("data-note-id"))
         {
-            out.entry(note_key(&kind, &id)).or_insert_with(|| unaddressed_read(html, &n, None));
+            out.entry(note_key(kind, id)).or_insert_with(|| unaddressed_read(html, &n, None));
             continue;
         }
         stack.extend(elements(&n));
@@ -241,7 +241,7 @@ pub(crate) fn append_note_reads(buf: &mut Vec<u8>, n: &Rc<htmlx::Node>, notes: &
         if is_tag(&e, "sup")
             && let (Some(kind), Some(id)) = (e.attr("data-note"), e.attr("data-note-id"))
         {
-            let key = note_key(&kind, &id);
+            let key = note_key(kind, id);
             buf.extend_from_slice(format!("\0note {key}\0").as_bytes());
             buf.extend_from_slice(notes.get(&key).map_or(&[], Vec::as_slice));
         }

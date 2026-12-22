@@ -580,14 +580,14 @@ pub(crate) fn unlinked(seg: &[docx_html::Atom], href: &str) -> Vec<docx_html::At
 pub(crate) fn resolved_fmt(r: &docx_view::RunFormat) -> docx_html::Fmt {
     let mut f = docx_html::Fmt { bold: r.bold, italic: r.italic, underline: r.underline, strike: r.strike, ..Default::default() };
     if !r.character_style.is_empty() {
-        f.character_style = Opt { v: r.character_style.clone(), ok: true };
+        f.character_style = Opt { v: r.character_style.to_string(), ok: true };
     }
     for (bit, off) in [(1, r.bold_off), (2, r.italic_off), (4, r.underline_off), (8, r.strike_off), (16, r.vert == "baseline")] {
         if off {
             f.resets |= bit;
         }
     }
-    match r.vert.as_str() {
+    match &*r.vert {
         "superscript" => f.vert_align = Opt { v: docx_html::SUPERSCRIPT, ok: true },
         "subscript" => f.vert_align = Opt { v: docx_html::SUBSCRIPT, ok: true },
         _ => {}

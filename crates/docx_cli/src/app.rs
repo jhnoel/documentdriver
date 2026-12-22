@@ -14,7 +14,7 @@ fn with_options(run: fn(&cli::Parsed, &mut dyn std::io::Write, &docx_read::Optio
 }
 
 /// App returns the docx application, released as version.
-pub fn app(version: &str) -> cli::App {
+pub fn app(version: &str) -> Rc<cli::App> {
     let handlers: [(&str, cli::Handler); 7] = [
         ("read", with_options(run_read)),
         ("find", with_options(run_find)),
@@ -28,7 +28,7 @@ pub fn app(version: &str) -> cli::App {
     topics.insert("ops".into(), Rc::new(ops_help));
     topics.insert("html".into(), Rc::new(html_help));
     topics.insert("schema".into(), Rc::new(schema_help));
-    cli::App {
+    Rc::new(cli::App {
         tool: "docx".into(),
         version: version.into(),
         summary: "docx reads and edits Word documents: text, tables, sections, comments,\ntracked changes and equations. It leaves everything it did not target untouched.".into(),
@@ -37,7 +37,7 @@ pub fn app(version: &str) -> cli::App {
         topics,
         topic: Some(Rc::new(op_help)),
         ..Default::default()
-    }
+    })
 }
 
 /// schemaHelp is `docx help schema`: the plan JSON Schema

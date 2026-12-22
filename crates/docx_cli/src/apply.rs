@@ -352,7 +352,7 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write, ropt: &docx_rea
     let mut kept = docx_apply::Kept::default();
     let same_section = |old: &docx_read::Object, now: &docx_read::Object| res.same_section(old, now);
     let ids_only = p.get("changed") == "ids";
-    (out.changed, out.deleted) = docx_apply::unit_changes(&units_before, units_after.as_ref(), &res.changed, &res.deleted, &res.markup, ids_only, Some(&same_section), &mut kept)?;
+    (out.changed, out.deleted) = docx_apply::unit_changes(&units_before, units_after.as_ref(), &res.changed, &res.deleted, &res.markup, ids_only, Some(&same_section), &mut kept);
     out.unchanged.keep(kept);
     out.hazards = res.hazards.iter().map(|h| Hazard { kind: h.kind.clone(), id: h.id.strip_prefix('/').unwrap_or(&h.id).into(), detail: h.detail.clone(), new: h.new }).collect();
     (out.aliases, out.parts) = (res.aliases, res.parts);

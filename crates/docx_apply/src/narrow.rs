@@ -205,7 +205,7 @@ pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, u
                 }
                 h.write(&n.end_tag());
             }
-            Kind::TextNode if gostd::strings::trim_space(&n.raw_string()).is_empty() => {}
+            Kind::TextNode if gostd::strings::trim_space(n.raw_string()).is_empty() => {}
             _ => h.write(n.raw_string().as_bytes()),
         }
     }
