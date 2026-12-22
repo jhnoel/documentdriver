@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::{Result, errorf};
 use ooxml_tree::{Kind, Node};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 // Regions. A Handle from Target edits inside one unit; some edits cross
@@ -68,15 +69,36 @@ gostd::sentinel! {
 
 impl Workspace {
     /// declareAll declares unit u and every unit inside it as both target and
-    /// container.
+    /// container. A unit declared so before and unchanged since holds the
+    /// same units still, so it is not walked again.
     pub(crate) fn declare_all(&self, part: &str, u: Node) {
+        let mut whole = self.whole.borrow_mut();
+        let mut units = Vec::new();
         u.walk(&mut |n| {
             if n.kind() == Kind::ElementNode && (n == u || self.is_unit(n)) {
-                self.ws.declare_target(part, n);
-                self.ws.declare_container(part, n);
+                if !n.modified() && !whole.insert(n) {
+                    return false;
+                }
+                units.push(n);
             }
             true
         });
+        self.ws.declare_units(part, &units);
+        debug_assert!(self.all_declared(part, u), "a unit inside one declared whole is not declared");
+    }
+
+    /// all_declared reports whether every unit of u is declared a target and
+    /// a container: the declarations of a walk that skips nothing.
+    fn all_declared(&self, part: &str, u: Node) -> bool {
+        let sets = [self.ws.targets(part), self.ws.containers(part)].map(|s| s.into_iter().collect::<HashSet<_>>());
+        let mut all = true;
+        u.walk(&mut |n| {
+            if n.kind() == Kind::ElementNode && (n == u || self.is_unit(n)) {
+                all &= sets.iter().all(|s| s.contains(&n));
+            }
+            all
+        });
+        all
     }
 
     /// Range opens a region over the sibling units first to last (inclusive)

@@ -57,13 +57,16 @@ impl OpLog {
         let d = ws.declared();
         for part in d.parts() {
             self.parts.borrow_mut().entry(part.clone()).or_insert(op);
-            let (targets, containers) = (d.targets(&part), d.containers(&part));
-            if targets.is_empty() && containers.is_empty() {
+            let mut nodes = self.nodes.borrow_mut();
+            let mut units = false;
+            d.each_unit(&part, &mut |n| {
+                units = true;
+                nodes.entry(n).or_insert(op);
+            });
+            if !units {
                 continue; // declared as a whole: attributed by part
             }
-            let created = ws.created_in(&part)?;
-            let mut nodes = self.nodes.borrow_mut();
-            for n in created.into_iter().chain(targets).chain(containers) {
+            for n in ws.created_in(&part)? {
                 nodes.entry(n).or_insert(op);
             }
         }

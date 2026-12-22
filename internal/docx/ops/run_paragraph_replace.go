@@ -720,8 +720,10 @@ func isolateObject(h *core.Handle, obj *tree.Node) (*tree.Node, error) {
 // equations go into the author's w:del, a complex field's character
 // and code runs with its result (a field not kept goes whole, and
 // model.Placeholders refuses a paragraph holding part of one);
-// hyperlinks, fields, smart tags, custom XML and bidi wrappers are
-// descended into; a content control,
+// hyperlinks, fields, smart tags, custom XML, bidi wrappers and the
+// author's own pending insertions (replaceBlocker refuses another's) are
+// descended into, and what an insertion holds is removed, not marked
+// (revise.Reviser.Delete); a content control,
 // ruby, alternate content or unknown element (a placeholder delete
 // lists) is removed outright, which track mode refused beforehand.
 // Markers and properties stay. Directly, a wrapper holding no kept node
@@ -739,7 +741,7 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 				return err
 			}
 		case model.IsW(n, "hyperlink"), model.IsW(n, "fldSimple"), model.IsW(n, "smartTag"), model.IsW(n, "customXml"),
-			model.IsW(n, "dir"), model.IsW(n, "bdo"):
+			model.IsW(n, "dir"), model.IsW(n, "bdo"), model.IsW(n, "ins"):
 			if env.Mode == ModeDirect && !holdsAny(n, keep) && (into == nil || !within(into, n)) {
 				// Directly, the wrapper goes with its content; its markers
 				// (a bookmark inside a link) and content outside a run
@@ -889,7 +891,10 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		}
 		return nil
 	})
-	return err
+	if err != nil {
+		return err
+	}
+	return env.syncAdoption(h.Part(), p)
 }
 
 // heldStyle returns the style id paragraph p's own w:pStyle names, or

@@ -681,7 +681,7 @@ mod tests {
                     None => p.append_child(ppr).unwrap(),
                 }
                 assert_eq!(style()[0], "A", "{lead:?} {rest:?}");
-                ppr.remove();
+                ppr.remove().unwrap();
                 assert_eq!(style(), ["Normal"; 2], "{lead:?} {rest:?}");
             }
         }

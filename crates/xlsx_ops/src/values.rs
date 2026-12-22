@@ -258,12 +258,12 @@ pub fn null() -> CellValue {
 #[cfg(test)]
 mod tests {
     use super::*;
-    fn decode(json: &str) -> std::result::Result<CellValue, cli::Error> {
+    fn decode(json: &str) -> std::result::Result<CellValue, Box<cli::Error>> {
         let v = cli::parse_json(json.as_bytes()).unwrap();
         let mut d = cli::Decoder::new(json.as_bytes());
         let mut got = CellValue::default();
         got.decode_plan(&v, "value", &mut d);
-        d.errs().first().cloned().map_or(Ok(got), Err)
+        d.errs().first().cloned().map_or(Ok(got), |err| Err(Box::new(err)))
     }
 
     #[test]

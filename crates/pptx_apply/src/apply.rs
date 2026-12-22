@@ -50,11 +50,29 @@ impl Drop for Opened {
     }
 }
 
-/// open_read opens the deck file at path through the read model.
-pub(crate) fn open_read(path: &str) -> Result<(Opened, Rc<Deck>)> {
-    let p = Opened(opc::open(path)?);
-    let d = pptx_model::open_deck(&p.0)?;
-    Ok((p, d))
+/// DeckFile is a deck file the result reads more than once. Each reading is a
+/// package of its own, whose limits count from zero as if the file were
+/// opened again; what they hold of the parts is shared.
+pub(crate) struct DeckFile(Opened);
+
+impl DeckFile {
+    /// new opens the deck file at path.
+    pub(crate) fn new(path: &str) -> Result<DeckFile> {
+        Ok(DeckFile(Opened(opc::open(path)?)))
+    }
+
+    /// open_read is the deck, as open_read opens it.
+    pub(crate) fn open_read(&self) -> Result<(Opened, Rc<Deck>)> {
+        let p = Opened(self.0.0.read_again());
+        let d = pptx_model::open_deck(&p.0)?;
+        Ok((p, d))
+    }
+
+    /// read_slide reads one slide through the read model.
+    pub(crate) fn read_slide(&self, slide: &str) -> Result<Rc<Slide>> {
+        let (_open, d) = self.open_read()?;
+        d.read_slide(&d.resolve_slide(slide)?)
+    }
 }
 
 /// get returns a copy of a cell's value, so that no borrow is held.
@@ -214,12 +232,6 @@ pub(crate) fn is_explained(err: &gostd::Error) -> bool {
     v.explain().is_some() || v.unwrap_errors().iter().any(is_explained)
 }
 
-/// readSlide reads one slide of a deck file through the read model.
-pub(crate) fn read_slide(path: &str, slide: &str) -> Result<Rc<Slide>> {
-    let (_open, d) = open_read(path)?;
-    d.read_slide(&d.resolve_slide(slide)?)
-}
-
 /// slide_key is the case-blind key of the slide an address or a slide
 /// argument names.
 fn slide_key(slide: &str) -> String {
@@ -228,6 +240,7 @@ fn slide_key(slide: &str) -> String {
 
 /// result builds the edit result comparing input and output decks.
 pub(crate) fn result(in_: &str, out: &str, p: &pptx_ops::Plan, tx: &pptx_ops::Tx, opt: &Options) -> Result<ApplyResult> {
+    let (in_, out) = (&DeckFile::new(in_)?, &DeckFile::new(out)?);
     let mut res = plan::new_result();
     res.dry_run = true;
     let deleted_slides = tx.deleted_slides();
@@ -257,7 +270,7 @@ pub(crate) fn result(in_: &str, out: &str, p: &pptx_ops::Plan, tx: &pptx_ops::Tx
     // aliases, as one on a deleted slide does.
     let mut present: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for slide in &created {
-        let post = read_slide(out, slide)?;
+        let post = out.read_slide(slide)?;
         present.insert(slide_key(slide), object_ids(&post));
         hz_post.extend(hazards(&post));
     }
@@ -269,8 +282,8 @@ pub(crate) fn result(in_: &str, out: &str, p: &pptx_ops::Plan, tx: &pptx_ops::Tx
         if made.contains(&key) || gone.contains(&key) {
             continue;
         }
-        let pre = read_slide(in_, &slide)?;
-        let post = read_slide(out, &slide)?;
+        let pre = in_.read_slide(&slide)?;
+        let post = out.read_slide(&slide)?;
         let pre_objects = get(&pre.objects);
         let before: BTreeMap<&str, &Rc<Object>> = pre_objects.iter().map(|o| (&*o.id, o)).collect();
         let after = object_ids(&post);
@@ -335,9 +348,9 @@ pub(crate) fn slide_name(arg: &str) -> String {
 /// by its address in lower case.
 type Indexed = (Opened, Rc<Deck>, BTreeMap<String, usize>);
 
-/// indexed opens the deck at path and indexes its slides.
-fn indexed(path: &str) -> Result<Indexed> {
-    let (open, d) = open_read(path)?;
+/// indexed opens the deck src and indexes its slides.
+fn indexed(src: &DeckFile) -> Result<Indexed> {
+    let (open, d) = src.open_read()?;
     let index = d.slides.iter().enumerate().map(|(i, s)| (lower(&short_name(s)), i + 1)).collect();
     Ok((open, d, index))
 }
@@ -351,8 +364,8 @@ fn indexed(path: &str) -> Result<Indexed> {
 /// lists it ({index, slide, part, title, objects, speaker_notes}), or its address
 /// with ChangedIDs.
 pub(crate) fn slide_changes(
-    in_: &str,
-    out: &str,
+    in_: &DeckFile,
+    out: &DeckFile,
     restructured: bool,
     noted: &[String],
     created: &[String],

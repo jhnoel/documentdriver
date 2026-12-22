@@ -275,6 +275,9 @@ pub(crate) struct TableRename {
     pub(crate) count: i64,
 }
 
+/// TableRenames are the table parts a rename rewrites, by worksheet index.
+type TableRenames = BTreeMap<i64, Vec<TableRename>>;
+
 /// renameTables returns, by worksheet index (stable across the rename,
 /// which changes the sheet's name), the table parts whose
 /// calculated-column or totals-row formulas name sheet old (RenameTable
@@ -284,8 +287,8 @@ pub(crate) struct TableRename {
 /// be scanned, refuses with unreadable_target: its formulas could keep the
 /// old name. A part keep finds differs from its input only in spelling
 /// gets its input text.
-pub(crate) fn rename_tables(env: &Env, old: &str, name: &str, keep: &RenameRestore) -> Result<(BTreeMap<i64, Vec<TableRename>>, Vec<String>)> {
-    let mut out: BTreeMap<i64, Vec<TableRename>> = BTreeMap::new();
+pub(crate) fn rename_tables(env: &Env, old: &str, name: &str, keep: &RenameRestore) -> Result<(TableRenames, Vec<String>)> {
+    let mut out = TableRenames::new();
     let mut own = Vec::new();
     let unreadable = |detail: String| refusal_at(cli::CODE_UNREADABLE_TARGET, "a table cannot be read", detail);
     for sr in env.ws.sheets() {

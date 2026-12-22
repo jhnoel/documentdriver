@@ -21,3 +21,7 @@ pptx_view = { path = "../pptx_view" }
 
 [dev-dependencies]
 geom = { path = "../geom" }
+laws = { path = "../laws" }
+ooxml_tree = { path = "../ooxml_tree" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_coreprops = { path = "../ooxml_coreprops" }

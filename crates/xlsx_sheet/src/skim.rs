@@ -40,6 +40,8 @@ impl Scanner<'_, '_> {
         let mut depth = 0; // elements open inside sheetData
         let (mut row_ok, mut cell_ok, mut cell_has) = (false, false, false);
         let (mut last_row, mut last_col, mut row, mut col) = (self.last_row, 0, 0, 0);
+        // No tag here declares a namespace, so the default one stays.
+        let default_main = self.ns.lookup("").is_some_and(xlsx_sml::is_main);
         let mut i = self.skim_at;
         loop {
             let t = xmlscan::next(src, i)?;
@@ -52,21 +54,21 @@ impl Scanner<'_, '_> {
                     depth += 1;
                     if depth == 1 {
                         row_ok = false;
-                        if self.lex_main(src, t, "row")
+                        if self.lex_main(src, t, default_main, "row")
                             && let Some(r) = skim_row(src, t, last_row)
                         {
                             (row, row_ok, last_row, last_col) = (r, true, r, 0);
                         }
                     } else if depth == 2 && row_ok {
                         cell_ok = false;
-                        if self.lex_main(src, t, "c")
+                        if self.lex_main(src, t, default_main, "c")
                             && let Some(c) = skim_cell(src, t, row, last_col)
                         {
                             (col, cell_ok, last_col, cell_has) = (c, true, c, false);
                         }
                     } else if depth == 3
                         && cell_ok
-                        && (self.lex_main(src, t, "v") || self.lex_main(src, t, "is") || self.lex_main(src, t, "f"))
+                        && (self.lex_main(src, t, default_main, "v") || self.lex_main(src, t, default_main, "is") || self.lex_main(src, t, default_main, "f"))
                     {
                         cell_has = true;
                     }
@@ -101,13 +103,16 @@ impl Scanner<'_, '_> {
 
     /// lexMain reports whether the lexed start tag t is the main-namespace
     /// element local, its prefix resolved in the scope the tokenized pass
-    /// left (a tag that declares a namespace never reaches here).
-    pub(crate) fn lex_main(&self, src: &str, t: Token, local: &str) -> bool {
+    /// left (a tag that declares a namespace never reaches here), or by
+    /// default_main when it has none.
+    pub(crate) fn lex_main(&self, src: &str, t: Token, default_main: bool, local: &str) -> bool {
         if t.local(src) != local {
             return false;
         }
-        let prefix = t.name(src).strip_suffix(local).and_then(|p| p.strip_suffix(':')).unwrap_or("");
-        self.ns.lookup(prefix).is_some_and(xlsx_sml::is_main)
+        match t.name(src).strip_suffix(local).and_then(|p| p.strip_suffix(':')) {
+            None | Some("") => default_main,
+            Some(prefix) => self.ns.lookup(prefix).is_some_and(xlsx_sml::is_main),
+        }
     }
 }
 

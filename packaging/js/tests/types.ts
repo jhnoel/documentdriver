@@ -1,0 +1,90 @@
+// Checked, not run: what the published types take and refuse.
+
+import { docx, open, xlsx, type EngineError } from "../documentdriver/index.js";
+import type { Embed, Embedded, EmbedWithHandles, Handle, Host, RunRequest } from "../documentdriver/embed.js";
+import type { Op } from "../documentdriver/pptx.js";
+
+export async function types(e: EngineError): Promise<void> {
+  const doc = await docx.open("a.docx");
+  const { document, aliases } = await doc.apply({ change_mode: "track", ops: [{ op: "text.replace", at: "x", select: "a", with: "b" }] });
+  const same: docx.Document = document;
+  const names: Record<string, string> | undefined = aliases;
+  if (e.code === "stale_base") void [same, names];
+
+  const any = await open("a");
+  if (any.format === "docx") await any.diff(doc);
+  // @ts-expect-error: only a Word document can be compared
+  await any.diff(doc);
+
+  const shape: Op = { op: "object.move", at: "slide1/s4", dx: 5 };
+  void shape;
+  // @ts-expect-error: change_mode is required
+  await doc.apply({ ops: [] });
+  // @ts-expect-error: text.replace needs with
+  await doc.apply({ change_mode: "direct", ops: [{ op: "text.replace", at: "x", select: "a" }] });
+  // @ts-expect-error: no such operation
+  await doc.apply({ change_mode: "direct", ops: [{ op: "text.swap", at: "x" }] });
+  // @ts-expect-error: a misspelt field
+  await xlsx.create({ ops: [{ op: "cell.set", at: "A!A1", valeu: 1, value: 2 }] });
+  // @ts-expect-error: a value outside the list
+  await doc.read({ view: "finl" });
+  // @ts-expect-error: a document is made by open or create
+  new docx.Document();
+}
+
+export async function embedded(embed: Embed, embedWithHandles: EmbedWithHandles, run: Host["run"], kept: Host<Uint8Array | Handle>, handle: Handle, unknown: unknown): Promise<void> {
+  // A host of bytes: the package's own types.
+  const plain: ReturnType<Embed> = embed({ run, readFile: () => new Uint8Array() });
+  const its: docx.Document = await plain.docx.open("a");
+  const bytes: Uint8Array = its.toBytes();
+  // @ts-expect-error: there are no handles here
+  await plain.docx.open(handle);
+
+  // @ts-expect-error: it gives handles
+  embed(kept);
+  const dd = embedWithHandles(kept);
+  const doc = await dd.docx.open("a");
+  const { document, aliases } = await doc.apply({ change_mode: "track", ops: [] }, { files: { "a.png": handle, "b.png": bytes } });
+  const names: Record<string, string> | undefined = aliases;
+  const next: Embedded<docx.Document> = document;
+  await next.diff(doc);
+  await next.diff(handle);
+  await next.validate({ against: await dd.docx.open(handle), signal: new AbortController().signal });
+  const real: Uint8Array = await next.toBytes();
+  // @ts-expect-error: the bytes may be a promise
+  const now: Uint8Array = next.toBytes();
+  // @ts-expect-error: change_mode is still required
+  await doc.apply({ ops: [] });
+  // @ts-expect-error: still no such option
+  await doc.find("a", { ignorecase: true });
+
+  const any = await dd.open(handle);
+  if (any.format === "vsdx") {
+    const { content } = await any.render({ page: "page0" });
+    await dd.save("a.svg", content);
+    void [await dd.toBytes(content), dd.release(content), dd.release(any)];
+    // @ts-expect-error: only a Word document can be compared
+    await any.diff(doc);
+    // @ts-expect-error: the host may hold the bytes
+    content.length;
+  }
+  if (any instanceof dd.xlsx.Document) await any.read({ range: "A!A1" });
+  if (unknown instanceof dd.docx.Document) await unknown.diff(handle);
+  // @ts-expect-error: a document is made by open or create
+  new dd.docx.Document();
+  const base: string = doc.toJSON().base;
+  // @ts-expect-error: the base is a string
+  const number: number = doc.toJSON().base;
+  const format: string = await new dd.Engine({ timeout: 5 }).recognise(handle);
+  await dd.docx.open("a", { engine: new dd.Engine() });
+  // @ts-expect-error: a path is no content
+  await dd.save("a", "b");
+  // @ts-expect-error: a handle is no string
+  await dd.docx.open({ $handle: 5 });
+  const sent: RunRequest<Uint8Array | Handle> = { args: ["a", handle], stdin: "", files: [["a", handle]], out: true, binary: false, max: 1, timeout: 1 };
+  // @ts-expect-error: the package's engine runs on bytes
+  await new dd.Engine().run(sent);
+  // @ts-expect-error: the package itself has no handles
+  await docx.open(handle);
+  void [names, real, now, base, number, format];
+}
