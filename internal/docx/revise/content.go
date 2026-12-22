@@ -111,13 +111,7 @@ func onlyRunProperties(run *tree.Node) bool {
 // fields n cuts in two (some, but not all, of their begin, separate and end
 // inside it).
 func brokenFieldParts(n *tree.Node) []*tree.Node {
-	// n cuts no field when it holds none of a field's characters.
-	cuts := false
-	n.Walk(func(d *tree.Node) bool {
-		cuts = cuts || model.IsW(d, "fldChar")
-		return !cuts
-	})
-	if !cuts {
+	if wholeFields(n) {
 		return nil
 	}
 	story := ancestorWhere(n, func(a *tree.Node) bool { return model.IsW(a, "txbxContent") })
@@ -204,6 +198,30 @@ func brokenFieldParts(n *tree.Node) []*tree.Node {
 		}
 	}
 	return parts
+}
+
+// wholeFields reports whether each field character in n belongs to a field
+// that begins and ends in n, or there is none: n cuts no field then.
+func wholeFields(n *tree.Node) bool {
+	depth, whole := 0, true
+	n.Walk(func(d *tree.Node) bool {
+		if !whole || otherStory(d) {
+			return false
+		}
+		if model.IsW(d, "fldChar") {
+			switch model.AttrOr(d, "fldCharType") {
+			case "begin":
+				depth++
+			case "separate":
+				whole = depth > 0
+			case "end":
+				depth--
+				whole = depth >= 0
+			}
+		}
+		return whole
+	})
+	return whole && depth == 0
 }
 
 // ancestorWhere returns the nearest ancestor of n (excluding n) that is

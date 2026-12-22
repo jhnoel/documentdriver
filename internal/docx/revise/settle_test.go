@@ -213,3 +213,26 @@ func TestSettleSnapshotMarkProperties(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TestSettleAsksOnce: settling one author's rows, cells or wrappers among
+// many of another's asks about each revision a few times, not again for
+// each one settled: the cost is linear in their number.
+func TestSettleAsksOnce(t *testing.T) {
+	const pairs = 200
+	for _, c := range []struct{ name, before, unit, after string }{
+		{"rows", `<w:tbl>`, `<w:tr><w:trPr><w:ins w:id="1" w:author="A"/></w:trPr><w:tc><w:p/></w:tc></w:tr>`, `</w:tbl><w:p/>`},
+		{"cells", `<w:tbl>`, `<w:tr><w:tc><w:tcPr><w:cellIns w:id="1" w:author="A"/></w:tcPr><w:p/></w:tc></w:tr>`, `</w:tbl><w:p/>`},
+		{"wrappers", `<w:p>`, `<w:ins w:id="1" w:author="A"><w:r><w:t>a</w:t></w:r></w:ins>`, `</w:p>`},
+	} {
+		x := parse(t, c.before+strings.Repeat(c.unit+strings.Replace(c.unit, `"A"`, `"B"`, 1), pairs)+c.after)
+		asked := 0
+		sel := func(n *tree.Node) bool { asked++; return model.AttrOr(n, "author") == "B" }
+		done, err := Settle(private(x), Scope(x), Options{Accept: true, Select: sel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done != pairs || asked > 20*pairs {
+			t.Errorf("%s: %d settled, asked %d times for %d revisions", c.name, done, asked, 2*pairs)
+		}
+	}
+}

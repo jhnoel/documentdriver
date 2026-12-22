@@ -182,23 +182,45 @@ func firstDescendant(scope *tree.Node, keep func(*tree.Node) bool) *tree.Node {
 	return found
 }
 
-// rows settles table row insertions and deletions: the row goes on a
-// rejected insertion or an accepted deletion (and its table with its last
-// row), otherwise only the marker does.
-func (s *settler) rows(scope *tree.Node) error {
-	for {
-		row := firstDescendant(scope, func(n *tree.Node) bool {
-			m := model.RowRevision(n)
-			return model.IsW(n, "tr") && m != nil && s.picked(m)
-		})
-		if row == nil {
-			return nil
+// each calls settle for the descendants of scope that keep picks, in
+// document order: for those still under scope when their turn comes, as
+// settling one can take others with it. Settling never adds one, so one
+// walk finds them all.
+func each(scope *tree.Node, keep func(*tree.Node) bool, settle func(*tree.Node) error) error {
+	for _, n := range model.Descendants(scope, keep) {
+		if !model.Within(n, scope) {
+			continue
 		}
-		s.count++
-		if err := s.resolveRow(row); err != nil {
+		if err := settle(n); err != nil {
 			return err
 		}
 	}
+	return nil
+}
+
+// rows settles table row insertions and deletions: the row goes on a
+// rejected insertion or an accepted deletion (and its table with its last
+// row), otherwise only the marker does; a row can hold both markers.
+func (s *settler) rows(scope *tree.Node) error {
+	marked := func(n *tree.Node) bool {
+		if !model.IsW(n, "tr") {
+			return false
+		}
+		m := model.RowRevision(n)
+		return m != nil && s.picked(m)
+	}
+	return each(scope, marked, func(row *tree.Node) error {
+		for marked(row) {
+			s.count++
+			if err := s.resolveRow(row); err != nil {
+				return err
+			}
+			if row.Parent() == nil {
+				return nil
+			}
+		}
+		return nil
+	})
 }
 
 // resolveRow settles one row revision, removing the row or its marker.
@@ -224,29 +246,19 @@ func (s *settler) resolveRow(row *tree.Node) error {
 	return nil
 }
 
-// firstWrapper returns the first selected content wrapper (not a
-// paragraph-mark marker) inside story paragraph p, or nil.
-func (s *settler) firstWrapper(p *tree.Node) *tree.Node {
-	return firstDescendant(p, func(n *tree.Node) bool {
-		return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p) && s.picked(n)
-	})
-}
-
-// content settles the content wrappers, first first, re-scanning after
-// each: an accepted insertion or rejected deletion is unwrapped, the
-// others go with their content. Resolving a wrapper never adds one before
-// it, so the scan resumes at the paragraph that held it.
+// content settles the content wrappers (not the paragraph-mark markers) of
+// the story paragraphs, first first: an accepted insertion or rejected
+// deletion is unwrapped, the others go with their content.
 func (s *settler) content(scope *tree.Node) error {
-	paras := model.ParagraphsIn(scope)
-	for i := 0; i < len(paras); {
-		w := s.firstWrapper(paras[i].Node)
-		if w == nil {
-			i++
-			continue
-		}
-		s.count++
-		s.noteMove(w)
-		if err := s.resolveContent(w); err != nil {
+	for _, para := range model.ParagraphsIn(scope) {
+		p := para.Node
+		if err := each(p, func(n *tree.Node) bool {
+			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p) && s.picked(n)
+		}, func(w *tree.Node) error {
+			s.count++
+			s.noteMove(w)
+			return s.resolveContent(w)
+		}); err != nil {
 			return err
 		}
 	}
@@ -407,32 +419,17 @@ func (s *settler) emptiedMarkProps(*tree.Node) error {
 // marker sits in the cell's w:tcPr, and the cell goes on a rejected
 // insertion or an accepted deletion.
 func (s *settler) cells(scope *tree.Node) error {
-	for {
-		m := firstDescendant(scope, func(n *tree.Node) bool {
-			return (model.IsW(n, "cellIns") || model.IsW(n, "cellDel")) && n.Parent() != nil &&
-				model.IsW(n.Parent(), "tcPr") && s.picked(n)
-		})
-		if m == nil {
-			return nil
-		}
+	return each(scope, func(n *tree.Node) bool {
+		return (model.IsW(n, "cellIns") || model.IsW(n, "cellDel")) && n.Parent() != nil &&
+			model.IsW(n.Parent(), "tcPr") && s.picked(n)
+	}, func(m *tree.Node) error {
 		s.count++
-		if s.accept != model.IsW(m, "cellDel") {
-			if err := s.remove(m); err != nil {
-				return err
-			}
-			continue
-		}
 		cell := m.Parent().Parent()
-		if cell == nil {
-			if err := s.remove(m); err != nil {
-				return err
-			}
-			continue
+		if s.accept != model.IsW(m, "cellDel") || cell == nil {
+			return s.remove(m)
 		}
-		if err := s.removeCell(cell); err != nil {
-			return err
-		}
-	}
+		return s.removeCell(cell)
+	})
 }
 
 // rowCells returns row's cells, through content controls, but not those
@@ -444,7 +441,8 @@ func rowCells(row *tree.Node) []*tree.Node {
 // hasRow reports whether table has a row of its own, directly or in a
 // content control; the rows of tables nested in it do not count.
 func hasRow(table *tree.Node) bool {
-	return firstDescendant(table, func(n *tree.Node) bool { return model.IsW(n, "tr") && ancestor(n, "tbl") == table }) != nil
+	return model.ChildW(table, "tr") != nil ||
+		firstDescendant(table, func(n *tree.Node) bool { return model.IsW(n, "tr") && ancestor(n, "tbl") == table }) != nil
 }
 
 // removeCell removes a cell (and a content control holding only it); a row
