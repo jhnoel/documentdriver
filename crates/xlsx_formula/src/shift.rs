@@ -119,7 +119,7 @@ impl Sheets {
 ///     reads "to the end of the sheet".
 ///   - A coordinate that would pass row 1,048,576 or column XFD refuses.
 ///   - References into another workbook ("[1]Sheet1!A1") are never
-///     changed.
+///     changed, nor is one whose sheet is gone ("#REF!A1").
 ///   - A shift whose output would lex into other tokens than the ones
 ///     written refuses: in the malformed "#N/D1" ("#", N, "/", D1; no
 ///     error constant of ECMA-376 Part 1 §18.17.2), D1 moved to AL1
@@ -133,8 +133,8 @@ pub fn shift(src: &str, sh: &Sheets, e: &Edit) -> Result<String> {
     e.check()?;
     let toks = lex(src);
     let mut err = None;
-    let (text, changed, same) = rewrite(&toks, &mut |_, t| {
-        if err.is_some() || t.kind != Kind::Ref {
+    let (text, changed, same) = rewrite(&toks, &mut |i, t| {
+        if err.is_some() || t.kind != Kind::Ref || after_ref_error(&toks, i) {
             return Cow::Borrowed(t.text);
         }
         shift_token(t, sh, e).unwrap_or_else(|e| {
@@ -155,6 +155,16 @@ pub fn shift(src: &str, sh: &Sheets, e: &Edit) -> Result<String> {
         )));
     }
     Ok(text)
+}
+
+/// afterRefError reports whether token i stands right after #REF!, which
+/// took the place of its sheet ("#REF!$A$1:$B$2", as Excel writes a name
+/// of a deleted sheet): it names no cell of any sheet.
+fn after_ref_error(toks: &[Token], i: i64) -> bool {
+    i > 0 && {
+        let before = &toks[i as usize - 1];
+        before.kind == Kind::Error && strings::equal_fold(before.text, "#REF!")
+    }
 }
 
 /// shiftToken returns the text of a Ref token after the edit.
@@ -728,6 +738,21 @@ mod tests {
             let there = rename(src, a, b);
             assert_ne!(there, src);
             assert_eq!(rename(&there, b, a), src, "{there:?}");
+        }
+    }
+
+    // A reference whose sheet is #REF! stays while the others of its
+    // formula move.
+    #[test]
+    fn after_a_ref_error() {
+        let e = edit("S", EditKind::InsertRows, 5, 1);
+        for (src, own, want) in [
+            ("#REF!$A$10:$B$20", "", "#REF!$A$10:$B$20"),
+            ("#REF!A10+A10", "S", "#REF!A10+A11"),
+            ("S!$A$10,#REF!$A$10", "", "S!$A$11,#REF!$A$10"),
+            ("#N/A+A10", "S", "#N/A+A11"),
+        ] {
+            assert_eq!(shift(src, &sheets(own, &["S"]), &e).unwrap(), want, "{src}");
         }
     }
 }
