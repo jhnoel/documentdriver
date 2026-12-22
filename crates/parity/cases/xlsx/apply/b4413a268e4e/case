@@ -1,0 +1,13 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --dry-run
+arg in.xlsx
+arg plan.json
+in 0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58 in.xlsx
+in 94553614724dadeb60342d20857e1d360038e94cd53a5ac3a54e21db09307d5f plan.json
+ops cell.merge
+exit 0
+stdout 21449583dea0a29bb5ba6a82ba876457e36e1ae6b5f1e6843a02af187a55f442
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

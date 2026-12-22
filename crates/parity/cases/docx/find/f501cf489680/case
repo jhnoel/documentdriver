@@ -1,0 +1,9 @@
+arg docx
+arg find
+arg in.docx
+arg a
+arg --pretty
+in b52496a09dba8280fb8ae14eab088c2af4096735543c846a20ff7f9673700ad6 in.docx
+exit 0
+stdout 78744d55f5cf359d1db4a652e1900a8866bed62421584b246b63b44961ba44ad
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

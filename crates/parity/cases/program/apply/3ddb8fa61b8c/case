@@ -1,0 +1,11 @@
+arg apply
+arg in.vsdx
+arg plan.json
+arg --clock=2020-01-02T03:04:05Z
+arg --dry-run
+in e47e041f17d245e27dff09a260dd2e331af7abd1915ac7f1a179c16fc0d0c7ca in.vsdx
+in 43be9cba685569d3746fd6d0fd711917968eebff482490b84ad879363136e460 plan.json
+ops text.set
+exit 0
+stdout 2f93669589cc4fcdfdcc4220a3fb30e5a3c2caf16f9ab12370e57367d6aa3228
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

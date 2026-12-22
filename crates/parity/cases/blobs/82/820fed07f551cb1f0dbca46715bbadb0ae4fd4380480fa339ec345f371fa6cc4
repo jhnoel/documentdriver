@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","path":"--pretty","message":"pptx apply: --pretty is given twice","hint":"run `documentdriver pptx help apply`"}]}

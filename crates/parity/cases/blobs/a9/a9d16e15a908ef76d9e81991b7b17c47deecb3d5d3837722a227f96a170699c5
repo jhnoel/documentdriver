@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","path":"--out","message":"vsdx read: unknown flag --out","hint":"run `documentdriver vsdx help read`"}]}

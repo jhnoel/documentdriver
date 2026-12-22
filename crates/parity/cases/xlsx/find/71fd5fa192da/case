@@ -1,0 +1,15 @@
+arg xlsx
+arg find
+arg in.xlsx
+arg --limit
+arg 10000
+arg --sheet
+arg Budget
+arg --view
+arg values
+arg --
+arg x
+in a519fdb260749b12966d031209f49531a7e237d54a55b65a83b97ab5b866ae04 in.xlsx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f56146ed5c81162ac67db63353803e32da1241c23ec069545495dcb912789d99

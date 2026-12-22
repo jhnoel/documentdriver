@@ -1,0 +1,11 @@
+arg vsdx
+arg read
+arg in.vsdx
+arg --page
+arg page0
+arg --region
+arg 1,2,3
+in 05d363b33e0b959a5473d96ae3a1d479332f7a3242bca4cd6c22011428d55378 in.vsdx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 181ed35a1b92e6e0cdb9da17d672f273eadd4bbc5dd62a687ef832eb4b454cc6

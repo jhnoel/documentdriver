@@ -1,0 +1,13 @@
+arg docx
+arg create
+arg plan.json
+arg -o
+arg a
+arg --out
+arg b
+in 9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 791f9a635aa8dd75d030ba1a4577f6a22c6a74ea7c470bb3a60a8e0271ad8f3d

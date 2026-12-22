@@ -1,0 +1,10 @@
+arg pptx
+arg render
+arg in.pptx
+arg --overlay=
+in 1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b in.pptx
+in 5fe3fd035fcea74080575f683a36d7369c2c805af6fbd12a5f2c2628af6312c4 plan.json
+ops object.delete
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 8eb499be22743c837d78f6fc6c69a3d2a1c4960719a69f2c5815b860e1355bb6

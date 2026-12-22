@@ -1,0 +1,16 @@
+{"format":"pptx",
+ "base": "sha256:ca746e972589379e88bbed1bc094e3b7883f4e8382c9bfee2d2865298be18762",
+ "units": "pt",
+ "new_base": "sha256:80fd366b6f2ea6c287d26635a17e10fe81ebe37ea5906f85d7d59937924eacf4",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  "slide5",
+  "slide3",
+  "slide4"
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/[Content_Types].xml","/ppt/_rels/presentation.xml.rels","/ppt/commentAuthors.xml","/ppt/comments/comment2.xml","/ppt/notesSlides/_rels/notesSlide2.xml.rels","/ppt/notesSlides/notesSlide2.xml","/ppt/presentation.xml","/ppt/slides/_rels/slide5.xml.rels","/ppt/slides/slide5.xml","/ppt/tags/tag2.xml"]
+}

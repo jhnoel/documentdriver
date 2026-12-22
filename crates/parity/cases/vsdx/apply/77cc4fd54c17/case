@@ -1,0 +1,12 @@
+arg vsdx
+arg apply
+arg in.vsdx
+arg plan.json
+arg --seed
+arg bogus
+in 05d363b33e0b959a5473d96ae3a1d479332f7a3242bca4cd6c22011428d55378 in.vsdx
+in 69dfc3d3dad1188f6a7adb4d7e166e00dc1199454c8abd18e3f7aae121acecf9 plan.json
+ops page.delete
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr df69150079c8ba5feed816d4693d6ab57061aa5a80cc456b55ceb3e9c28b5fb2
