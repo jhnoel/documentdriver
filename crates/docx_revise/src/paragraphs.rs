@@ -290,6 +290,7 @@ impl Reviser {
         if let Some(change) = change {
             self.note(h, change);
         }
+        self.note_copies(h, made);
         Ok(true)
     }
 }
@@ -313,8 +314,9 @@ impl Reviser {
                 h.place_new(ppr, copy).map_err(revise_failed)?;
             }
             Ok(())
-        })
-        .map(drop)
+        })?;
+        self.note_copies(h, ppr);
+        Ok(())
     }
 
     /// ownDeletedMark reports whether the author deleted paragraph p's mark.

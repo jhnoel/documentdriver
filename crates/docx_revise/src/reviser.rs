@@ -547,8 +547,56 @@ impl Reviser {
         let end = bag.elements_seq().last().and_then(|e| e.next_sibling());
         h.place_at(bag, made, end).map_err(revise_failed)?;
         self.note(h, made);
+        // The snapshot keeps the marks of a pending numbering, whose ids the
+        // properties still have.
+        if let Some(snap) = docx_model::child_w(made, local) {
+            self.note_copies(h, snap);
+        }
         Ok(true)
     }
+}
+
+/// numberingMarks returns the revision marks (w:ins, w:numberingChange) in
+/// property c when it is a w:numPr: they record that the paragraph around it
+/// was numbered, and are no property.
+pub(crate) fn numbering_marks(c: Node) -> Vec<Node> {
+    if !docx_model::is_w(c, "numPr") {
+        return Vec::new();
+    }
+    let mut marks = c.elements();
+    marks.retain(|&m| is_revision_id_tag(m));
+    marks
+}
+
+impl Reviser {
+    /// noteCopies records the numberingMarks of the properties in bag, copies
+    /// of pending ones, in track mode: Finish gives them ids of their own.
+    pub(crate) fn note_copies(&self, h: &Rc<ooxml_edit::Handle>, bag: Node) {
+        if self.mode != Mode::Track {
+            return;
+        }
+        for m in bag.elements().into_iter().flat_map(numbering_marks) {
+            self.note(h, m);
+        }
+    }
+}
+
+/// CopyBytes returns the bytes of a copy of property c for a new
+/// paragraph: c's without its numberingMarks.
+pub fn copy_bytes(c: Node) -> Vec<u8> {
+    let mut b = c.bytes().to_vec();
+    for m in numbering_marks(c) {
+        let mark = m.bytes().to_vec();
+        if let Some(at) = b.windows(mark.len()).position(|w| w == mark) {
+            b.drain(at..at + mark.len());
+        }
+    }
+    b
+}
+
+/// unmarked returns the concatenated CopyBytes of nodes.
+pub(crate) fn unmarked(nodes: &[Node]) -> Vec<u8> {
+    nodes.iter().flat_map(|&n| copy_bytes(n)).collect()
 }
 
 /// dropReverted removes property-change record rec of container bag when
@@ -564,7 +612,7 @@ pub(crate) fn drop_reverted(
     let Some(snap) = docx_model::child_w(rec, bag.local()) else {
         return Ok(());
     };
-    if concat(&snap.elements()) != base_bytes(bag, keep) {
+    if unmarked(&snap.elements()) != unmarked(&base(bag, keep)) {
         return Ok(());
     }
     // Asked of the workspace, not of the part's tree: a private copy has no
@@ -1125,6 +1173,38 @@ pub(crate) mod tests {
         assert_eq!(
             author(&authorings()[1], Mode::Direct),
             r#"<w:p><w:ins w:id="7" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins></w:p>"#
+        );
+    }
+
+    // A copy of paragraph properties that hold the mark of a pending
+    // numbering gives the mark an id of its own, in a property record's
+    // snapshot and in adopted properties; for a new paragraph it goes.
+    #[test]
+    fn copies_of_pending_numbering() {
+        let x = parse(
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:p>"#,
+        );
+        let (h, r) = (private(&x), ann(Mode::Track));
+        let num_pr = docx_model::child_w(paras(&x)[0], "pPr").unwrap().elements()[0];
+        assert_eq!(
+            copy_bytes(num_pr),
+            br#"<w:numPr><w:numId w:val="1"/></w:numPr>"#
+        );
+        justify(&r, &h, &x, "right").unwrap();
+        r.finish().unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="right"/><w:pPrChange w:id="6" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="7" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr></w:p>"#
+        );
+        let x = parse(
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>"#,
+        );
+        let (h, r) = (private(&x), ann(Mode::Track));
+        r.adopt_properties(&h, paras(&x)[1], paras(&x)[0]).unwrap();
+        r.finish().unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="6" w:author="Bob"/></w:numPr><w:pPrChange w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr></w:pPr></w:pPrChange></w:pPr></w:p>"#
         );
     }
 

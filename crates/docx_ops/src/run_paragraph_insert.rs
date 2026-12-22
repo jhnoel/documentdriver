@@ -502,7 +502,7 @@ pub(crate) fn inherit_properties(
         {
             continue;
         }
-        base.extend(c.bytes());
+        base.extend(docx_revise::copy_bytes(c));
         kept.push(c);
     }
     if base.is_empty() {
