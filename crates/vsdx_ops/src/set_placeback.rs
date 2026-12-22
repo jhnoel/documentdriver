@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// placeVerdict is what placeBack derived for one shape: whether read
 /// shows the shape, and its text block, where the input placed them.
@@ -29,7 +26,49 @@ pub(crate) struct PlaceVerdict {
 /// as read shows them in inches (every digit), as shownLength does.
 /// never back.
 pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolver>, part: &str, el: impl Into<Option<Node>>, inches: bool) -> PlaceVerdict {
-    todo!()
+    let Some(el) = el.into() else {
+        return PlaceVerdict::default();
+    };
+    let Ok(Some(orig)) = ws.input_sheet(part, el) else {
+        return PlaceVerdict::default();
+    };
+    let Some(height) = page_height_of(r, part) else {
+        return PlaceVerdict::default();
+    };
+    let Some((f, m, has)) = place_frame(r, el) else {
+        return PlaceVerdict::default();
+    };
+    let (cur, in_) = (add_head(el, m, has), add_head(orig, m, has));
+    let style = |shape: &Rc<vsdx_inherit::Shape>| {
+        Rc::new(StyleShape {
+            addr: String::new(),
+            part: String::new(),
+            node: None,
+            res: r.clone(),
+            shape: Some(shape.clone()),
+            in_: Default::default(),
+        })
+    };
+    let (st_cur, st_in) = (style(&cur), style(&in_));
+    let t_cur = add_transform(r, Some(&cur));
+    let t_in = add_transform(r, Some(&in_));
+    let one_d = style_number_cell(&st_cur, vsdx_vsd::CELL_BEGIN_X).is_some();
+    // Read shows a 1-D shape by its ends.
+    if one_d && !same_ends(&st_cur, &st_in, f, height, inches) {
+        return PlaceVerdict::default();
+    }
+    let (Some(t_cur), Some(t_in)) = (t_cur, t_in) else {
+        return PlaceVerdict { shape: one_d, text: false };
+    };
+    if !one_d {
+        match (vsdx_place::box_(f, &t_cur, height), vsdx_place::box_(f, &t_in, height)) {
+            (Ok(b_cur), Ok(b_in)) if same_box(b_cur, b_in, inches) => {}
+            _ => return PlaceVerdict::default(),
+        }
+    }
+    let txt_cur = vsdx_place::text_box(current_text_cells(&st_cur, &t_cur), &t_cur, f, height);
+    let txt_in = vsdx_place::text_box(current_text_cells(&st_in, &t_in), &t_in, f, height);
+    PlaceVerdict { shape: true, text: same_box(txt_cur, txt_in, inches) }
 }
 
 /// sameEnds reports whether the 1-D shapes cur and in have their begin
@@ -37,20 +76,43 @@ pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolve
 /// point on the page), in frame f of a page height tall, in the
 /// plan's units (inches: read's full-precision inches).
 pub(crate) fn same_ends(cur: &Rc<StyleShape>, in_: &Rc<StyleShape>, f: vsdx_place::Frame, height: f64, inches: bool) -> bool {
-    todo!()
+    let ends = [(vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y), (vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y)];
+    ends.into_iter().all(|(nx, ny)| {
+        let point = |st: &StyleShape| {
+            let (x, y) = (style_number_cell(st, nx), style_number_cell(st, ny));
+            Some(vsdx_place::point(f, x?, y?, height))
+        };
+        let (Some(a), Some(b)) = (point(cur), point(in_)) else {
+            return false;
+        };
+        vsdx_vsd::show_points(a.x, inches) == vsdx_vsd::show_points(b.x, inches)
+            && vsdx_vsd::show_points(a.y, inches) == vsdx_vsd::show_points(b.y, inches)
+    })
 }
 
 /// sameBox reports whether a and b read the same: box, rot and flips in
 /// read's form (lengths in the plan's units: inches at full
 /// precision when inches).
 pub(crate) fn same_box(a: geom::GeomBox, b: geom::GeomBox, inches: bool) -> bool {
-    todo!()
+    let lengths = [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)];
+    if lengths.into_iter().any(|(p, q)| vsdx_vsd::show_points(p, inches) != vsdx_vsd::show_points(q, inches)) {
+        return false;
+    }
+    if geom::format_num(a.rot) != geom::format_num(b.rot) {
+        return false;
+    }
+    a.flip_h == b.flip_h && a.flip_v == b.flip_v
 }
 
 /// pageHeightOf returns the height in inches of the page whose contents
 /// are part, from its PageSheet.
 pub(crate) fn page_height_of(r: &vsdx_inherit::Resolver, part: &str) -> Option<f64> {
-    todo!()
+    let key = opc::part_key(part);
+    let doc = r.doc()?;
+    let pages: Vec<(String, Node)> =
+        doc.pages.borrow().iter().filter_map(|e| Some((e.part.clone(), e.page_sheet?))).collect();
+    let (_, sheet) = pages.into_iter().find(|(p, _)| opc::part_key(p) == key)?;
+    add_page_height(r, sheet).ok()
 }
 
 /// placeFrame returns the frame the shape el is placed in (its groups'
@@ -59,5 +121,26 @@ pub(crate) fn page_height_of(r: &vsdx_inherit::Resolver, part: &str) -> Option<f
 /// tree.MaxDepth of them. False when a group's transform is not
 /// derived.
 pub(crate) fn place_frame(r: &vsdx_inherit::Resolver, el: Node) -> Option<(vsdx_place::Frame, u32, bool)> {
-    todo!()
+    let mut groups: Vec<Node> = Vec::new();
+    let mut p = el.parent();
+    while let Some(shapes) = p.filter(|_| groups.len() as i64 <= ooxml_tree::MAX_DEPTH) {
+        if shapes.local() != vsdx_vsd::ELEM_SHAPES {
+            break;
+        }
+        let Some(g) = shapes.parent().filter(|g| g.local() == vsdx_vsd::ELEM_SHAPE) else {
+            break;
+        };
+        groups.push(g);
+        p = g.parent();
+    }
+    let (mut f, mut m, mut has) = (vsdx_place::page(), 0, false);
+    for &g in groups.iter().rev() {
+        let h = add_head(g, m, has);
+        let t = add_transform(r, Some(&h))?;
+        f = f.child(&t);
+        if h.has_master.get() {
+            (m, has) = (h.master.get(), true);
+        }
+    }
+    Some((f, m, has))
 }

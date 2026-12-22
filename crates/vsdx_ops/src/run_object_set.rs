@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl ObjectSetSpec {
     /// Run applies object.set: it calls setTransform (which scales a
@@ -19,6 +15,29 @@ impl ObjectSetSpec {
     /// already written. A spec whose fields all already show their wanted
     /// values changes nothing.
     pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!()
+        let mut changed: Vec<String> = Vec::new();
+        let mut stale_parts: Vec<String> = Vec::new();
+        let mut merge = |(addrs, stale): (Vec<String>, String)| {
+            for addr in addrs {
+                if !changed.contains(&addr) {
+                    changed.push(addr);
+                }
+            }
+            if !stale.is_empty() {
+                stale_parts.push(stale);
+            }
+        };
+        merge(set_transform(ws, self, aliases, units)?);
+        merge(set_style(ws, self, aliases, units)?);
+        merge(set_text_block(ws, self, aliases, units)?);
+        merge(set_picture(ws, self, aliases)?);
+        merge(set_ends(ws, self, aliases, units)?);
+        if let Some(links) = &self.hyperlinks {
+            merge((set_hyperlinks(ws, &self.at, links, aliases)?, String::new()));
+        }
+        if let Some(layers) = &self.layers {
+            merge((set_layer_members(ws, &self.at, layers, aliases)?, String::new()));
+        }
+        Ok((String::new(), changed, Vec::new(), stale_parts.join("; ")))
     }
 }
