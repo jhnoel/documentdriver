@@ -154,7 +154,9 @@ type Findings struct {
 	instances []Instance
 	perKind   map[[2]string]int
 	keys      map[[2]string]int
-	notes     []string
+	// totals counts the occurrences per kind and part, whatever their key.
+	totals map[[2]string]int
+	notes  []string
 	// sheets maps each worksheet's part key to its sheet name, as the
 	// workbook lists it; from maps a copy's part key to what Finding.From
 	// says of its findings (labelCopies).
@@ -167,6 +169,7 @@ func (f *Findings) add(kind Kind, part, key, detail string) {
 		f.counts = map[Finding]int{}
 		f.perKind = map[[2]string]int{}
 		f.keys = map[[2]string]int{}
+		f.totals = map[[2]string]int{}
 	}
 	kp := [2]string{string(kind), part}
 	k := Finding{Kind: kind, Part: part, Key: key}
@@ -178,6 +181,7 @@ func (f *Findings) add(kind Kind, part, key, detail string) {
 		}
 	}
 	f.counts[k]++
+	f.totals[kp]++
 	if f.perKind[kp] < maxInstances {
 		f.perKind[kp]++
 		f.instances = append(f.instances, Instance{k, detail})
@@ -263,15 +267,26 @@ func (f *Findings) Notes() []string { return slices.Clone(f.notes) }
 
 // Introduced returns the findings of which after has more occurrences
 // than before: new ones, and more of a kind the input already had in that
-// part with that key. Faults the input had never count.
+// part with that key. Faults the input had never count: where before has
+// maxKeys keys of a kind in a part, a key it does not name may be one it
+// counted without, so such a finding is introduced only when the part has
+// more of the kind in all.
 func Introduced(before, after *Findings) []Finding {
 	var out []Finding
 	for _, k := range after.Kinds() {
-		if after.Count(k) > before.Count(k) {
+		if after.Count(k) > before.Count(k) && !before.mayHold(after, k) {
 			out = append(out, k)
 		}
 	}
 	return out
+}
+
+// mayHold reports whether f may have counted k without its key: f ran out
+// of keys for its kind and part, does not name it, and has as many
+// occurrences of the kind there as after.
+func (f *Findings) mayHold(after *Findings, k Finding) bool {
+	kp := [2]string{string(k.Kind), k.Part}
+	return f.keys[kp] >= maxKeys && (k.Key == "" || !f.Has(k)) && after.totals[kp] <= f.totals[kp]
 }
 
 // GateFailure is a refusal: what the edit would have broken.
