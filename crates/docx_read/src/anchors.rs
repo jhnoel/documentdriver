@@ -12,12 +12,19 @@ pub(crate) struct CommentSpan {
     pub(crate) end: i64,
 }
 
+/// maxAnchorRanges and maxAnchorText bound what read lists of comment
+/// ranges in one document: their number, and the characters they mark
+/// together. Ranges that overlap over many paragraphs repeat the text.
+const MAX_ANCHOR_RANGES: i64 = 100_000;
+const MAX_ANCHOR_TEXT: i64 = 16 << 20;
+
 /// documentCommentAnchors maps each comment id to its ranges, paragraph by
 /// paragraph, in the final-view selection space (commands/reading.rs
 /// comment_anchors): the paragraph address, start and end, the selected
 /// text and its occurrence, the all-view locator, and the marked text when
 /// it differs from the selection. A range open at a paragraph's end
-/// continues at the start of the next.
+/// continues at the start of the next. Past maxAnchorRanges or
+/// maxAnchorText it lists no more, with a note.
 pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<String, Vec<Object>> {
     let ids = st.para_ids();
     let mut out: HashMap<String, Vec<Object>> = HashMap::new();
@@ -26,7 +33,13 @@ pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<Str
     };
     // Open ranges: id and start, in opening order.
     let mut active: Vec<CommentSpan> = Vec::new();
+    // What may still be listed.
+    let (mut ranges, mut text) = (MAX_ANCHOR_RANGES, MAX_ANCHOR_TEXT);
+    let mut full = false;
     let mut paragraph = |node: Node, active: &mut Vec<CommentSpan>| {
+        if full {
+            return;
+        }
         for a in active.iter_mut() {
             a.start = 0;
         }
@@ -56,6 +69,16 @@ pub(crate) fn document_comment_anchors(st: &docx_model::Document) -> HashMap<Str
                 .sum()
         };
         for sp in spans {
+            ranges -= 1;
+            text -= sp.end - sp.start;
+            if ranges < 0 || text < 0 {
+                full = true;
+                st.pkg.note(
+                    &st.pkg.document_part_name(),
+                    &format!("the comments mark more than {MAX_ANCHOR_RANGES} ranges or {MAX_ANCHOR_TEXT} characters: the anchors of the comments list the first ones only"),
+                );
+                return;
+            }
             let (start, end) = (to_current(sp.start), to_current(sp.end));
             let sel = docx_model::char_slice(&current, start, end);
             let occurrence = if sel.is_empty() {
@@ -197,6 +220,29 @@ mod tests {
         // Matches do not overlap.
         assert_eq!(occurrence_at("aaa", "aa", 1), None);
         assert_eq!(occurrence_at("abc", "x", 0), None);
+    }
+
+    /// Overlapping ranges are listed up to a number and an amount of text,
+    /// with one note.
+    #[test]
+    fn anchor_limits() {
+        for (comments, paragraphs, text, want) in [
+            (400, 250, "x".to_string(), 100_000),
+            (400, 260, "x".to_string(), 100_000),
+            (16, 3, "y".repeat(1 << 20), 16),
+        ] {
+            let marks: String = (0..comments)
+                .map(|i| format!(r#"<w:commentRangeStart w:id="{i}"/>"#))
+                .collect();
+            let body = format!("<w:p><w:r><w:t>{text}</w:t></w:r></w:p>").repeat(paragraphs);
+            let b = testdoc::doc_only(&(marks + &body));
+            let st = docx_model::open_document(&b).unwrap();
+            let before = st.pkg.notes().len();
+            let got = document_comment_anchors(&st);
+            assert_eq!(got.values().map(Vec::len).sum::<usize>(), want);
+            let more = usize::from(comments * paragraphs > want);
+            assert_eq!(st.pkg.notes().len() - before, more);
+        }
     }
 
     /// Independent ranges beginning or ending outside paragraphs, at body
