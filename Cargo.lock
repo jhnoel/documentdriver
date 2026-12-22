@@ -696,6 +696,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sdkgen"
+version = "0.0.0"
+dependencies = [
+ "cli",
+ "docx_cli",
+ "docx_ops",
+ "gostd",
+ "pptx_cli",
+ "pptx_ops",
+ "vsdx_cli",
+ "vsdx_ops",
+ "xlsx_cli",
+ "xlsx_ops",
+]
+
+[[package]]
 name = "soffice"
 version = "0.0.0"
 dependencies = [

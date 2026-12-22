@@ -61,6 +61,12 @@ pub fn is_abs(path: &str) -> bool {
     path.starts_with('/')
 }
 
+/// `filepath.Split`: a file's directory, with its separator, and its name.
+/// Windows separates with a backslash too, which a part's name never does.
+pub fn split_file(path: &str) -> (&str, &str) {
+    path.split_at(path.rfind(std::path::is_separator).map_or(0, |i| i + 1))
+}
+
 /// `path.Dir`: all but the last element, clean.
 pub fn dir(path: &str) -> String {
     clean(split(path).0)
@@ -126,6 +132,16 @@ pub mod filepath {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn split_file_splits_at_the_systems_separators() {
+        assert_eq!(split_file("a/b.x"), ("a/", "b.x"));
+        assert_eq!(split_file("b.x"), ("", "b.x"));
+        #[cfg(windows)]
+        assert_eq!(split_file("C:\\a/b\\c.x"), ("C:\\a/b\\", "c.x"));
+        #[cfg(not(windows))]
+        assert_eq!(split_file("a/b\\c.x"), ("a/", "b\\c.x"));
+    }
 
     #[test]
     fn paths() {

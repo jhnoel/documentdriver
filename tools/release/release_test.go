@@ -314,3 +314,29 @@ func TestWheelPackageFiles(t *testing.T) {
 		t.Errorf("the description shows the SDK at %d and run() at %d, want the SDK first", sdk, low)
 	}
 }
+
+// TestMakeProgramFromDirectory checks -programs: the program of the
+// directory is taken as it is, and one that is not there is an error.
+func TestMakeProgramFromDirectory(t *testing.T) {
+	dir, out := t.TempDir(), filepath.Join(t.TempDir(), "program")
+	for _, c := range []struct {
+		target target
+		name   string
+	}{
+		{targets[0], "documentdriver-1.2.3-linux-amd64"},
+		{wasmTarget, "documentdriver-1.2.3-wasip1-wasm.wasm"},
+	} {
+		if err := makeProgram("", "1.2.3", dir, c.target, out); err == nil {
+			t.Errorf("%s: want an error without the file", c.name)
+		}
+		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.name), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := makeProgram("", "1.2.3", dir, c.target, out); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(out); err != nil || string(got) != c.name {
+			t.Errorf("%s: got %q, %v", c.name, got, err)
+		}
+	}
+}
