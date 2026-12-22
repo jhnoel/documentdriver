@@ -50,7 +50,8 @@ pub struct Stats {
 ///   - Array formulas and data tables (t="array", t="dataTable"): moved
 ///     whole (ref shifted) when the edit is entirely before or after
 ///     them; refused (*Refused) when it cuts them, their first cell
-///     included; a delete that removes one whole removes it.
+///     included, or deletes a data table's input cell; a delete that
+///     removes one whole removes it.
 ///   - A cell holding a value or a formula left past the grid by an
 ///     insert is refused (*Refused); formatting alone pushed past it (a
 ///     row with only attributes or style-only cells, a cell with only a
@@ -739,10 +740,30 @@ impl<'a> SdW<'a> {
             edits.extend(self.shift_text(f, post)?);
         }
         if f.typ == "dataTable" {
-            self.shift_ref(f.r1.as_ref(), &mut edits)?;
-            self.shift_ref(f.r2.as_ref(), &mut edits)?;
+            for a in [&f.r1, &f.r2] {
+                self.check_input(a.as_ref())?;
+                self.shift_ref(a.as_ref(), &mut edits)?;
+            }
         }
         self.emit_edits(&mut edits, f.end);
+        Ok(())
+    }
+
+    /// check_input refuses the edit when it deletes the data table input
+    /// cell that attribute a names.
+    fn check_input(&self, a: Option<&SdAttr<Cow<str>>>) -> Result<()> {
+        let Some(a) = a else {
+            return Ok(());
+        };
+        let orig = trim_space(&a.v);
+        let shifted = shift(orig, self.sh, self.e)?;
+        if shifted != orig
+            && let Some((_, true)) = xlsx_formula::parse_ref_body(&shifted)
+        {
+            return Err(Error::of(Refused {
+                construct: format!("a data table's input cell at {}!{orig}", self.e.sheet),
+            }));
+        }
         Ok(())
     }
 

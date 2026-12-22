@@ -70,4 +70,20 @@ mod tests {
             }
         }
     }
+
+    // A data table's input cells move with an edit, and an edit that
+    // deletes one is refused.
+    #[test]
+    fn data_table_input() {
+        let src = |r: i64, input: &str| {
+            format!(
+                r#"<sheetData><row r="{r}"><c r="C{r}"><f t="dataTable" ref="C{r}" r1="{input}"/></c></row></sheetData>"#
+            )
+        };
+        assert_eq!(run(&src(5, "A3"), DeleteRows, 2, 1), Ok(src(4, "A2")));
+        assert_eq!(
+            run(&src(5, "A3"), DeleteRows, 3, 1),
+            Err("a data table's input cell at Budget!A3".into())
+        );
+    }
 }
