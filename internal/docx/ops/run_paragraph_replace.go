@@ -452,8 +452,21 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 					return err
 				}
 				container, before, seg = hl, k.nodes[0], in
-			} else if model.IsW(container, "hyperlink") {
-				seg = unlinked(seg, view.HyperlinkHref(container, hrefs))
+			} else if hl := enclosingLink(p, k.nodes[0]); container != p && hl != nil {
+				// Inside a link, however deep, the segment is in it as
+				// it is: a hyperlink never goes into another. Before the
+				// first kept content of the link, only the part that
+				// links there goes in.
+				href := view.HyperlinkHref(hl, hrefs)
+				if keptBefore(hl, k.nodes[0]) {
+					seg = unlinked(seg, href)
+				} else {
+					out, in := splitLinked(seg, href, true)
+					if err := placeBesideLinks(place, hl.Parent(), hl, out, hrefs); err != nil {
+						return err
+					}
+					seg = in
+				}
 			} else if container == p {
 				// Text linked where a hyperlink right before links (the
 				// piece taken out of it, say) goes into it.
@@ -472,6 +485,19 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 			end := k.nodes[len(k.nodes)-1]
 			if ru.before != nil && ru.before != end && within(end, ru.before) {
 				if hl := enclosingLink(p, end); hl != nil {
+					next := nextKept(ru.before, end, keepNodes)
+					if next == nil || !within(next, hl) {
+						// The link ends before the content after.
+						var tail *tree.Node
+						if next != nil && within(next, hl.Parent()) {
+							tail = topChild(hl.Parent(), next)
+						}
+						in, out := splitLinked(last, view.HyperlinkHref(hl, hrefs), false)
+						if err := place(end.Parent(), model.NextElement(end), in); err != nil {
+							return err
+						}
+						return placeBesideLinks(place, hl.Parent(), tail, out, hrefs)
+					}
 					last = unlinked(last, view.HyperlinkHref(hl, hrefs))
 				}
 				return place(end.Parent(), model.NextElement(end), last)
@@ -668,6 +694,24 @@ func firstKept(w *tree.Node, keep map[*tree.Node]bool) *tree.Node {
 		return first == nil
 	})
 	return first
+}
+
+// nextKept returns the first kept node (keep) of w after its kept node
+// n, or nil.
+func nextKept(w, n *tree.Node, keep map[*tree.Node]bool) *tree.Node {
+	var next *tree.Node
+	past := false
+	w.Walk(func(c *tree.Node) bool {
+		if c == n {
+			past = true
+			return false
+		}
+		if past && next == nil && keep[c] {
+			next = c
+		}
+		return next == nil
+	})
+	return next
 }
 
 // contentEnd is where content added after a paragraph's old content goes:
