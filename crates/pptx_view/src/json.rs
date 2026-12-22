@@ -283,7 +283,7 @@ pub(crate) fn props(ob: &Object) -> Option<Obj> {
         p.set(
             &cli::snake(&x.key),
             Obj::default()
-                .with("value", x.value.as_str())
+                .with("value", &*x.value)
                 .with("origin", x.origin.as_str()),
         );
     }

@@ -25,10 +25,10 @@ fn cell<T>(v: T) -> RefCell<Option<Rc<T>>> {
     RefCell::new(some(v))
 }
 
-fn map(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+fn map<V: From<String>>(pairs: &[(&str, &str)]) -> BTreeMap<String, V> {
     pairs
         .iter()
-        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .map(|(k, v)| (k.to_string(), v.to_string().into()))
         .collect()
 }
 

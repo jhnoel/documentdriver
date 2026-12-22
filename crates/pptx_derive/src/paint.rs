@@ -286,7 +286,7 @@ impl ColorCtx {
         &self,
         chain: &[Link],
         style: impl Into<Option<Node>>,
-        gfill: Option<&Fill>,
+        gfill: Option<&Rc<Fill>>,
         group: bool,
         n: Option<&mut Notes>,
     ) -> Option<Rc<Fill>> {
@@ -303,7 +303,7 @@ impl ColorCtx {
                     return None;
                 };
                 n.set("fill", FROM_GROUP);
-                return Some(Rc::new(gfill.clone()));
+                return Some(gfill.clone()); // shared: its XML can be large
             }
             n.set("fill", &l.origin);
             return Some(self.fill_from("fill", f, None, n));

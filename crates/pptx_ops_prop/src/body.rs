@@ -111,8 +111,8 @@ pub(crate) fn write_body(
     let cur = read_body(h, 0).get().unwrap_or_default();
     let mut sets: Vec<(&str, &str)> = Vec::new();
     for &a in pptx_derive::BODY_ATTRS {
-        let w = want.attrs.get(a).map_or("", String::as_str);
-        let c = cur.attrs.get(a).map_or("", String::as_str);
+        let w = want.attrs.get(a).map_or("", |v| v);
+        let c = cur.attrs.get(a).map_or("", |v| v);
         if shown_body(a, w, num) == shown_body(a, c, num) {
             continue;
         }
