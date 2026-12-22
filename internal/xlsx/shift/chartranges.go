@@ -13,8 +13,10 @@ import (
 // guardCharts refuses e when a chart or chartEx part of the workbook, on
 // whichever sheet it is drawn, holds a range the edit moves (ChartRange):
 // the tool does not rewrite charts. The refusal names the range and its
-// part. A chart that does not mention the sheet is not read further, and a
-// package whose content types cannot be read has no chart.
+// part. A chart that does not mention the sheet is not read further, one
+// that cannot be read is a defect of the input the edit leaves as it is
+// (contract §10), and a package whose content types cannot be read has no
+// chart.
 func guardCharts(ws *edit.Workspace, e formula.Edit) error {
 	pkg := ws.Package()
 	ct, err := pkg.ContentTypes()
@@ -27,17 +29,11 @@ func guardCharts(ws *edit.Workspace, e formula.Edit) error {
 			continue
 		}
 		text, err := ws.PartText(part)
-		if err != nil {
-			return err
-		}
-		if !mayName(text, e.Sheet) {
+		if err != nil || !mayName(text, e.Sheet) {
 			continue
 		}
 		moved, err := ChartRange(text, ws.Order(), e)
-		if err != nil {
-			return fmt.Errorf("checking %s: %w", part, err)
-		}
-		if moved != "" {
+		if err == nil && moved != "" {
 			return &Refused{Construct: fmt.Sprintf("the chart range %s (%s)", moved, part)}
 		}
 	}

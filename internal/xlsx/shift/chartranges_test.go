@@ -69,6 +69,31 @@ func TestApplyChart(t *testing.T) {
 	}
 }
 
+// TestApplyUnreadableChart checks that a chart part that does not parse,
+// named or not, does not stop a row edit.
+func TestApplyUnreadableChart(t *testing.T) {
+	for _, body := range []string{`<c:v xmlns:c="c"><c:f>Data!$A$20</c:f>`, `<c:v xmlns:c="c">&amp;</c:w>`} {
+		data, err := xlsxtest.Book{
+			Sheets: []xlsxtest.Sheet{{Name: "Data", Rows: `<row r="20"><c r="A20"><v>1</v></c></row>`}},
+			Parts:  []xlsxtest.Part{{Name: "xl/charts/chart1.xml", ContentType: ctypes.CTDrawingmlChart, Body: body}},
+		}.Bytes()
+		if err != nil {
+			t.Fatal(err)
+		}
+		pkg, err := opc.OpenBytes(data, opc.DefaultLimits())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ws, err := edit.New(pkg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Apply(ws, formula.Edit{Sheet: "Data", Kind: formula.InsertRows, At: 15, Count: 1}); err != nil {
+			t.Errorf("%s: %v", body, err)
+		}
+	}
+}
+
 // TestApplyWithoutContentTypes checks that a workbook that types no part
 // is edited as one without charts.
 func TestApplyWithoutContentTypes(t *testing.T) {
