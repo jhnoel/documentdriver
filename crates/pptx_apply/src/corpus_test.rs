@@ -1,6 +1,6 @@
 //! The law suites on the corpus: every PowerPoint-native deck of
-//! $PPTX_CORPUS/manifest.jsonl, each in a process of its own, as parsed
-//! trees are never freed. CORPUS_PARALLEL decks run at once (default: one a
+//! $PPTX_CORPUS/manifest.jsonl, a process for each suite and deck, as
+//! parsed trees are never freed. CORPUS_PARALLEL decks run at once (default: one a
 //! processor), and CORPUS_SHARD=i/n runs shard i of n, the files the Go
 //! suites put in it.
 use crate::laws_test::Counts;
@@ -33,10 +33,14 @@ const SUITES: &[(&str, Deck, usize)] = &[
     ("notes", laws_notes_test::deck, 3),
 ];
 
-/// DECK names the deck a child process runs the suites on.
+/// DECK names the deck a child process runs a suite on.
 const DECK: &str = "PPTX_LAWS_DECK";
+/// SUITE names the suite it runs.
+const SUITE: &str = "PPTX_LAWS_SUITE";
 /// COUNT starts each line a child reports a count on.
 const COUNT: &str = "laws-count ";
+/// DONE is what a child prints once its suite has run.
+const DONE: &str = "laws-done";
 
 /// native are the PowerPoint-native decks of the corpus in dir, by the name
 /// relative to it.
@@ -67,35 +71,37 @@ fn in_shard(name: &str, shard: &str) -> bool {
     hash % n == i - 1
 }
 
-/// run_child runs the suites on the deck at path in a new process of this
-/// test, and returns what they counted, or what the process printed when it
+/// run_child runs a suite on the deck at path in a new process of this
+/// test, and returns what it counted, or what the process printed when it
 /// failed.
-fn run_child(path: &Path) -> Result<Counts, String> {
+fn run_child(path: &Path, suite: &str) -> Result<Counts, String> {
     let out = Command::new(std::env::current_exe().expect("this program"))
         .args(["--exact", "corpus_test::laws_on_the_corpus", "--nocapture", "--test-threads=1"])
         .env(DECK, path)
+        .env(SUITE, suite)
         .output()
         .map_err(|e| e.to_string())?;
     let text = String::from_utf8_lossy(&out.stdout);
     if !out.status.success() {
-        return Err(format!("{text}{}", String::from_utf8_lossy(&out.stderr)));
+        return Err(format!("{suite}: {}\n{text}{}", out.status, String::from_utf8_lossy(&out.stderr)));
     }
     let mut c = Counts::default();
     for (n, name) in text.lines().filter_map(|l| l.strip_prefix(COUNT)?.split_once(' ')) {
         c.add(name, n.parse().expect("a count"));
     }
-    if c.0.is_empty() { Err(format!("counted nothing: {text}")) } else { Ok(c) }
+    // A suite may find nothing to do on a deck, but it says that it ran.
+    if text.contains(DONE) { Ok(c) } else { Err(format!("{suite} did not run: {text}")) }
 }
 
 /// The laws of every suite on every deck of the corpus.
 #[test]
 fn laws_on_the_corpus() {
     if let Ok(path) = std::env::var(DECK) {
-        println!("\n{COUNT}1 decks");
-        for (name, deck, budget) in SUITES {
-            println!("suite {name}");
-            deck(&path, *budget).0.iter().for_each(|(name, n)| println!("{COUNT}{n} {name}"));
-        }
+        let suite = std::env::var(SUITE).expect("the suite to run");
+        let (_, deck, budget) = SUITES.iter().find(|(name, ..)| *name == suite).expect("a suite");
+        println!();
+        deck(&path, *budget).0.iter().for_each(|(name, n)| println!("{COUNT}{n} {name}"));
+        println!("{DONE}");
         return;
     }
     let Some(dir) = std::env::var_os("PPTX_CORPUS") else { return };
@@ -113,18 +119,21 @@ fn laws_on_the_corpus() {
             scope.spawn(|| {
                 loop {
                     let Some(name) = left.lock().unwrap().pop() else { return };
-                    let res = run_child(&dir.join(&name));
-                    let mut done = done.lock().unwrap();
-                    match res {
-                        Ok(c) => done.0.merge(c),
-                        Err(e) => done.1.push(format!("{name}:\n{e}")),
+                    for (suite, ..) in SUITES {
+                        let res = run_child(&dir.join(&name), suite);
+                        let mut done = done.lock().unwrap();
+                        match res {
+                            Ok(c) => done.0.merge(c),
+                            Err(e) => done.1.push(format!("{name}: {e}")),
+                        }
                     }
+                    done.lock().unwrap().0.add("decks", 1);
                 }
             });
         }
     });
     let (counts, failed) = done.into_inner().unwrap();
     println!("{counts:#?}\n{} decks of the manifest are not on disk", missing.len());
-    assert!(failed.is_empty(), "{} decks failed\n{}", failed.len(), failed.join("\n"));
+    assert!(failed.is_empty(), "{} suites failed\n{}", failed.len(), failed.join("\n"));
     assert!(!shard.is_empty() || counts.0.contains_key("decks"), "no deck ran");
 }
