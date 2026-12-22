@@ -2,6 +2,7 @@ package view
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strconv"
@@ -306,7 +307,12 @@ func (s *Styles) paragraphStyle(p *tree.Node, original bool) (string, bool) {
 	return s.def, s.hasDef
 }
 
-// chain returns the style elements of id's w:basedOn chain, base first.
+// maxStyleChain is the most styles of a w:basedOn chain that are read:
+// the style itself and its nearest bases. A longer one gets a note.
+const maxStyleChain = 64
+
+// chain returns the style elements of id's w:basedOn chain, base first,
+// at most the maxStyleChain nearest.
 func (s *Styles) chain(id string) []*tree.Node {
 	if c, ok := s.chains[id]; ok {
 		return c
@@ -318,6 +324,10 @@ func (s *Styles) chain(id string) []*tree.Node {
 		seen[cur] = true
 		n := s.nodes[cur]
 		if n == nil {
+			break
+		}
+		if len(ids) == maxStyleChain {
+			s.pkg.Note(s.pkg.StylesPartName(), fmt.Sprintf("a style has more than %d styles in its w:basedOn chain: read shows what the nearest %d give", maxStyleChain, maxStyleChain))
 			break
 		}
 		ids = append(ids, n)
