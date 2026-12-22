@@ -1,7 +1,5 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::Result;
+use pptx_model::{Object, Slide};
 
 /// deletedCellEquations returns the addresses of the equations, as the
 /// input pre shows them (slide3/s17/row:2/cell:1/equation:1), of the
@@ -9,6 +7,21 @@ use std::sync::LazyLock;
 /// pre, in the input's row then cell order. A cell goes exactly when its
 /// row or its column does (ops.Tx.DeletedLines); its equations go with
 /// it, while those of cells a delete only moved are followed, not listed.
-pub(crate) fn deleted_cell_equations(tx: &pptx_ops::Tx, pre: &pptx_model::Slide, o: &pptx_model::Object) -> std::result::Result<Vec<String>, gostd::Error> {
-    todo!()
+pub(crate) fn deleted_cell_equations(tx: &pptx_ops::Tx, pre: &Slide, o: &Object) -> Result<Vec<String>> {
+    let mut out = Vec::new();
+    let Some(table) = o.table.borrow().clone() else { return Ok(out) };
+    let (rows, cols) = tx.deleted_lines(&format!("{}/{}", pre.name, o.id));
+    if rows.is_empty() && cols.is_empty() {
+        return Ok(out);
+    }
+    for (i, row) in (0..).zip(table.cells.iter().flatten()) {
+        for (k, c) in (0..).zip(row) {
+            if !c.has_text || !(rows.contains_key(&i) || cols.contains_key(&k)) {
+                continue;
+            }
+            let runs = pptx_ops_text::parse(&c.html)?.paras.into_iter().flat_map(|p| p.runs);
+            out.extend(runs.map(|r| r.ref_).filter(|r| !r.is_empty()));
+        }
+    }
+    Ok(out)
 }
