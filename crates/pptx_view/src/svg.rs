@@ -487,8 +487,8 @@ impl Svgw {
         self.b += "><svg";
         self.num_attr("x", x);
         self.num_attr("y", y);
-        self.num_attr("width", gostd::math::max(bw, 0.0));
-        self.num_attr("height", gostd::math::max(bh, 0.0));
+        self.num_attr("width", gostd::math::greatest(bw, 0.0));
+        self.num_attr("height", gostd::math::greatest(bh, 0.0));
         self.attr("viewBox", &[vx, vy, vw, vh].map(frac).join(" "));
         self.attr("preserveAspectRatio", "none");
         self.b += "><image width=\"1\" height=\"1\" preserveAspectRatio=\"none\"";
