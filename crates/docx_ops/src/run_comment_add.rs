@@ -221,7 +221,8 @@ impl CommentAdd {
 /// placeAnchor puts comment cid's range markers at the edges of units
 /// (an isolated span of paragraph p; none for an empty paragraph, whose
 /// markers go at its end), beside the first and last unit wherever they
-/// stand, inside hyperlinks and revision wrappers too, and its reference
+/// stand, inside hyperlinks and revision wrappers too (a span at the edges
+/// of a complex field's result: outside the field, rangeEdges), and its reference
 /// run after the range end at the paragraph's level: a reference inside a
 /// hyperlink or a revision wrapper would be linked or revised with it.
 pub(crate) fn place_anchor(
@@ -259,14 +260,19 @@ pub(crate) fn place_anchor(
             Ok(m)
         };
     let id = format!(r#"w:id="{cid}""#);
+    let edges = match units {
+        [first, .., last] => Some(range_edges(p, *first, *last)),
+        [only] => Some(range_edges(p, *only, *only)),
+        [] => None,
+    };
     place(
         &format!("<w:commentRangeStart {id}/>"),
-        units.first().copied(),
+        edges.map(|e| e.0),
         false,
     )?;
     let end = place(
         &format!("<w:commentRangeEnd {id}/>"),
-        units.last().copied(),
+        edges.map(|e| e.1),
         true,
     )?;
     // The reference run goes after the range end's paragraph child.

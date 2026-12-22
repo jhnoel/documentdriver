@@ -39,6 +39,8 @@ mod delete_last_effects_test;
 #[cfg(test)]
 mod edits_test;
 #[cfg(test)]
+mod field_edge_test;
+#[cfg(test)]
 mod laws_bookmark_test;
 #[cfg(test)]
 mod laws_chrome_test;

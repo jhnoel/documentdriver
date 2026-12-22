@@ -58,7 +58,8 @@ impl InsertText {
     /// and the references of new footnotes and endnotes (insertPieces) go in
     /// at the point as one insertion, the notes into their notes parts.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let t = env.text_target_of(&self.at)?;
+        let mut t = env.text_target_of(&self.at)?;
+        t.beside = true;
         if let Some(with) = &self.with {
             check_with("with", with)?;
         }

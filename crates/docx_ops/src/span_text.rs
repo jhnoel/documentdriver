@@ -29,6 +29,9 @@ pub(crate) struct TextTarget {
     pub(crate) h: Rc<ooxml_edit::Handle>,
     /// ids allocates the part's revision ids, for split format records.
     pub(crate) ids: docx_build::ParaIdFn,
+    /// beside: what is added next to a complex field's result goes beside
+    /// the field, not into the result (text.insert).
+    pub(crate) beside: bool,
 }
 
 impl Env {
@@ -56,6 +59,7 @@ impl Env {
             id,
             h,
             ids,
+            beside: false,
         })
     }
 }
@@ -573,7 +577,9 @@ impl Env {
     /// edited in place); another author's revision wrapper the point falls
     /// inside is split there, the second half taking a fresh id, so the new
     /// insertion never nests in it; mc:AlternateContent and unknown elements
-    /// are kept whole. para is the reading of the paragraph as it stands.
+    /// are kept whole. For t.beside the point at the edge of a complex
+    /// field's result is climbed out of the field too (besideField). para is
+    /// the reading of the paragraph as it stands.
     pub(crate) fn placement(
         &self,
         t: &TextTarget,
@@ -591,6 +597,9 @@ impl Env {
         };
         let mut n = seg.run.unwrap_or(seg.leaf);
         let parent = loop {
+            if t.beside {
+                n = beside_field(t.p, n, after);
+            }
             let Some(w) = n.parent() else {
                 return Err(gostd::errors::new("text: the anchor is detached"));
             };

@@ -262,6 +262,7 @@ impl ReviseText {
                 id: reg.id.clone(),
                 h,
                 ids: Rc::new(move || ws.revision_id(&part)),
+                beside: false,
             };
             env.edit_text(&t, &edits)?;
         }
