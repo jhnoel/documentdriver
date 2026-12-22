@@ -1,0 +1,10 @@
+arg xlsx
+arg create
+arg -o
+arg out.xlsx
+arg plan.json
+in 56cd039e37e18c7314260582a7f0236fb52b6d20bec6d830510e070dec3eb49f plan.json
+ops cell.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f963421331e1a7bd235dee8209d0a44969097f28fa3856dca4614603c1fb450f

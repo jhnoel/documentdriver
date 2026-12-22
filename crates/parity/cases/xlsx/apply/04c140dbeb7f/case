@@ -1,0 +1,15 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --seed
+arg 42
+arg --dry-run
+arg in.xlsx
+arg plan.json
+in 340a06ee9bf824919933eb6c7fbbfee0866b1d1c902a6de700fdb1bff137808f in.xlsx
+in 9803a4376d92f2ac60ce808c74eb0fec32006140e9580341ff447d31747eb9b6 plan.json
+ops document.set_properties
+exit 0
+stdout dbd683ede6226b114cfa7808b0c0ed556538d057026241256a18fa599e495b22
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

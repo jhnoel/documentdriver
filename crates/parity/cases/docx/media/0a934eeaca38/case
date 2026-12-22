@@ -1,0 +1,12 @@
+arg docx
+arg media
+arg in.docx
+arg page0/s1
+arg --pretty
+arg --pretty
+in 9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 0d17b12212cb409f3ae16ece2efc58e57a0565ac4e008c704ce4d8023be9628a

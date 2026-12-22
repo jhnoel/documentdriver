@@ -1,0 +1,13 @@
+arg vsdx
+arg read
+arg in.vsdx
+arg --master
+arg master3
+arg --detail
+arg full
+arg --units
+arg in
+in d1b57bbc3ecb7e3a8538f7218153ce8c958f6053d05385d9c22c12701dd8f9b2 in.vsdx
+exit 0
+stdout 3c2b4a9cd10d712005f860f89b32376fdd9290b4f88c3c9fd7759e66d6d24332
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -1,0 +1,11 @@
+row.delete
+
+Delete `count` rows from the row `at`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
+
+fields:
+  at                 string, required
+  count              integer, required
+
+rules:
+  at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
+  count must be 1..100

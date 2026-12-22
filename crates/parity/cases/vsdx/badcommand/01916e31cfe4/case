@@ -1,0 +1,7 @@
+arg vsdx
+arg --help
+arg -h
+arg --bogus
+exit 0
+stdout cbf16099355099a0db9aeff8b91823329383a6237444a12162aba34741e89db1
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

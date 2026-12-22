@@ -1,0 +1,8 @@
+arg read
+arg in.docx
+in a3989126344744ef800dbc88bf7e744853f3f2eac75c9ab3301f4e845ef22078 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 6efc3bd1525d5daf90e4dc7a2031254e723e08abe8cbecab48f6bb2baa582281

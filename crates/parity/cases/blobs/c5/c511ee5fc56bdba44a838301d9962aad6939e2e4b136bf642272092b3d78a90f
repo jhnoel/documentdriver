@@ -1,0 +1,1 @@
+{"author":"Ann","base":"sha256:bf7da18f58760bb79fa38f7e0fcb2c85adfe5999ab1c2b82f0d3742e811331bf","change_mode":"direct","ops":[{"alignment":"right","at":"0000000B","clear":[],"op":"paragraph.format"},{"op":"test.fault"}]}

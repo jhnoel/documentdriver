@@ -1,0 +1,13 @@
+arg docx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --dry-run
+arg in.docx
+arg plan.json
+in 60090a66e844c189ed2c3d69d35ef89c4912ce5961373eafc66647c80bd15afc in.docx
+in f83ce39e7072bc209c20243bc10aa4e776c7bc3b378c4d89b09b675b2b885d0e plan.json
+ops document.set_even_odd_headers
+exit 0
+stdout d1de42086f911b10a310a0606ef443b9c96f7f8411e5a908ee0b193ff3d0e956
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

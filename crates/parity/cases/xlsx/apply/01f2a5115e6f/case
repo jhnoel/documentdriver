@@ -1,0 +1,15 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --dry-run
+arg --changed
+arg ids
+in 0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58 in.xlsx
+in ae122a86d2174d17a53cd96bab3aebad6ac288245f0b5f48fbed9780a2d501c0 plan.json
+ops range.set_validation
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 87372c9ad61b7e173b00259deaff497a2f761a564bc5e79e0292f26cf8633248

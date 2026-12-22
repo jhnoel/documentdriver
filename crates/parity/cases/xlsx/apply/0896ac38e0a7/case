@@ -1,0 +1,11 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg missing.xlsx
+arg plan.json
+in 056d82bf0ddca95525e4dfe322d244558de767fd9d020d921e0922f676c65ace plan.json
+ops name.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 862ddb5167fe6639978a95b33dc7da4c6c5b144e5c71998cbb9070923dea2929

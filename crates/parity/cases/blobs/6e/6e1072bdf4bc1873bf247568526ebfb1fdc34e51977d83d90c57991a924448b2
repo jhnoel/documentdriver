@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"invalid_plan","path":"ops[0].name","message":"missing field \"name\"","span":{"line":1,"column":9,"end_line":1,"end_column":26}},{"code":"invalid_plan","path":"ops[0].refers_to","message":"missing field \"refers_to\"","span":{"line":1,"column":9,"end_line":1,"end_column":26}}]}

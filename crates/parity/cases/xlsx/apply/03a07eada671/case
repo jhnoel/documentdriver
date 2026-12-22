@@ -1,0 +1,14 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg in.xlsx
+arg plan.json
+arg --recalc
+arg --dry-run
+in 45d8f000f524c03f34341bb316fb6aaee6b84e6f891826da9986b00e20ff34d4 in.xlsx
+in 89cf1256364756b0648de97462eb11c0c78b3dbc4a13c2902332866c8ef3441f plan.json
+ops cell.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 4a4bf60bfacd54452842fa02db211899a84719b1db467adc6f36cecd34fac084

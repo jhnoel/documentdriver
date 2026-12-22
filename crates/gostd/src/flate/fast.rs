@@ -95,12 +95,20 @@ fn match_long(s: i32, t: i32, src: &[u8]) -> i32 {
 #[inline(always)]
 fn put_long(long: &mut [Pair; TABLE_SIZE], h: usize, v: i32) {
     let e = &mut long[h];
-    *e = Pair { cur: v, prev: e.cur };
+    *e = Pair {
+        cur: v,
+        prev: e.cur,
+    };
 }
 
 impl FastEncoder {
     pub(super) fn new() -> FastEncoder {
-        FastEncoder { hist: Vec::with_capacity(ALLOC_HISTORY), cur: MAX_STORE_BLOCK_SIZE, table: boxed(), long: boxed() }
+        FastEncoder {
+            hist: Vec::with_capacity(ALLOC_HISTORY),
+            cur: MAX_STORE_BLOCK_SIZE,
+            table: boxed(),
+            long: boxed(),
+        }
     }
 
     /// Puts everything seen so far out of reach.
@@ -125,13 +133,26 @@ impl FastEncoder {
         }
         let min_off = self.cur + self.hist.len() as i32 - MAX_MATCH_OFFSET;
         let cur = self.cur;
-        let shift = |v: i32| if v <= min_off { 0 } else { v - cur + MAX_MATCH_OFFSET };
+        let shift = |v: i32| {
+            if v <= min_off {
+                0
+            } else {
+                v - cur + MAX_MATCH_OFFSET
+            }
+        };
         for v in self.table.iter_mut() {
             *v = shift(*v);
         }
         for p in self.long.iter_mut() {
             // A dropped cur drops prev, which is older.
-            *p = if p.cur <= min_off { Pair::default() } else { Pair { cur: shift(p.cur), prev: shift(p.prev) } };
+            *p = if p.cur <= min_off {
+                Pair::default()
+            } else {
+                Pair {
+                    cur: shift(p.cur),
+                    prev: shift(p.prev),
+                }
+            };
         }
         self.cur = MAX_MATCH_OFFSET;
     }
@@ -185,7 +206,10 @@ impl FastEncoder {
                 let l_cand = long[long_h];
                 let next = load64(src, next_s);
                 table[short_h] = s + e_cur;
-                long[long_h] = Pair { cur: s + e_cur, prev: l_cand.cur };
+                long[long_h] = Pair {
+                    cur: s + e_cur,
+                    prev: l_cand.cur,
+                };
                 let short_h = hash_short(next);
                 let long_h = hash_long(next);
 

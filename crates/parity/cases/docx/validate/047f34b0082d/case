@@ -1,0 +1,9 @@
+arg docx
+arg validate
+arg in.docx
+in a3b8d024fb0876d45eee0c2cd3b60e692b68e016901aad3e3e8588620a437427 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 0
+stdout ad1cf3264d26bc3e0b11ea3f35bf9c8a6d340480f1fa06bbaaaf127a9af72372
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

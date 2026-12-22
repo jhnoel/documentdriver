@@ -1,0 +1,11 @@
+arg docx
+arg diff
+arg in.docx
+arg in2.docx
+arg --changed
+arg ids
+in 5e8d5a86df326f5d7de024913b153023d109464bd60479e139b275757df8b083 in.docx
+in f90d95abbfb19d955644fbcf2a786fbe06d455cf4405f69eb1c3e7f443be86fb in2.docx
+exit 0
+stdout 584a8090af9f34f5ccb896bb8cd844b24f3d5e5e59d2e495f64d2cc2365365fc
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
