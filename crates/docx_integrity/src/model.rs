@@ -143,7 +143,11 @@ impl ContentModel {
     /// for the few types the attributes of a document have.
     pub(crate) fn simple_type(&self, name: &'static str) -> Option<&'static schema::Simple> {
         let key = (name.as_ptr() as usize, name.len());
-        *self.simple.borrow_mut().entry(key).or_insert_with(|| schema::simple_type(name))
+        *self
+            .simple
+            .borrow_mut()
+            .entry(key)
+            .or_insert_with(|| schema::simple_type(name))
     }
 
     /// type_model is the model at position id.

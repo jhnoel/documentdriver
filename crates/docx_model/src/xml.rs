@@ -190,7 +190,8 @@ pub fn is_element(n: impl Into<Option<Node>>) -> bool {
 /// or in no namespace.
 #[inline]
 pub fn is_w(n: impl Into<Option<Node>>, local: &str) -> bool {
-    n.into().is_some_and(|n| is_element(n) && n.local_is(local) && in_word_space(n))
+    n.into()
+        .is_some_and(|n| is_element(n) && n.local_is(local) && in_word_space(n))
 }
 
 /// in_word_space reports whether element n is in the WordML family of

@@ -208,7 +208,11 @@ fn same_length(a: &[u8], b: &[u8]) -> bool {
     // The last chunk overlaps the one before it, so every byte is compared.
     if let (Some(x), Some(y)) = (a.last_chunk::<16>(), b.last_chunk::<16>()) {
         let (chunks, _) = a.as_chunks::<16>();
-        return x == y && chunks.iter().zip(b.as_chunks::<16>().0).all(|(x, y)| x == y);
+        return x == y
+            && chunks
+                .iter()
+                .zip(b.as_chunks::<16>().0)
+                .all(|(x, y)| x == y);
     }
     if let (Some(x), Some(y)) = (a.first_chunk::<8>(), b.first_chunk::<8>()) {
         return x == y && a.last_chunk::<8>() == b.last_chunk::<8>();

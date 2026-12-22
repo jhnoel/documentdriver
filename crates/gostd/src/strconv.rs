@@ -936,8 +936,16 @@ mod tests {
             x ^= x << 13;
             x ^= x >> 7;
             x ^= x << 17;
-            let near = (x % 1_000_000_007) as f64 / [1.0, 8.0, 10.0, 20.0, 100.0, 1000.0][i as usize % 6];
-            for a in [near, near * 1.1, f64::from_bits(near.to_bits() + 1), i as f64 / 1000.0, f64::from_bits(x >> 1), near * 1e6] {
+            let near =
+                (x % 1_000_000_007) as f64 / [1.0, 8.0, 10.0, 20.0, 100.0, 1000.0][i as usize % 6];
+            for a in [
+                near,
+                near * 1.1,
+                f64::from_bits(near.to_bits() + 1),
+                i as f64 / 1000.0,
+                f64::from_bits(x >> 1),
+                near * 1e6,
+            ] {
                 if a.is_finite()
                     && let Some(d) = few_decimals(a)
                 {

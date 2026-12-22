@@ -373,7 +373,11 @@ mod tests {
     /// push is push_str at every length, whatever characters it cuts at.
     #[test]
     fn push_is_push_str() {
-        let texts = ["abcdefghijklmnopqrstuvwxyz0123456789ABCDEF", "é😀aé€bcdé😀😀x€y€zabé", "€€€€€€€€€€€€€€€"];
+        let texts = [
+            "abcdefghijklmnopqrstuvwxyz0123456789ABCDEF",
+            "é😀aé€bcdé😀😀x€y€zabé",
+            "€€€€€€€€€€€€€€€",
+        ];
         for text in texts {
             for (from, _) in text.char_indices() {
                 for (to, _) in text.char_indices().filter(|&(to, _)| to >= from) {

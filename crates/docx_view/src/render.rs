@@ -27,13 +27,17 @@ pub(crate) fn put(out: &mut String, parts: &[&str]) {
 fn escape(s: &str, reference: impl Fn(u8) -> Option<&'static str>) -> Cow<'_, str> {
     let mut out = String::new();
     let mut from = 0;
-    each_special(s.as_bytes(), |c| reference(c).is_some(), |i, c| {
-        if out.is_empty() {
-            out.reserve(s.len() + 16);
-        }
-        put(&mut out, &[&s[from..i], reference(c).unwrap_or_default()]);
-        from = i + 1;
-    });
+    each_special(
+        s.as_bytes(),
+        |c| reference(c).is_some(),
+        |i, c| {
+            if out.is_empty() {
+                out.reserve(s.len() + 16);
+            }
+            put(&mut out, &[&s[from..i], reference(c).unwrap_or_default()]);
+            from = i + 1;
+        },
+    );
     if from == 0 {
         return Cow::Borrowed(s);
     }

@@ -175,7 +175,11 @@ fn inventory(x: &docx_model::XML, agent: bool) -> Vec<Value> {
             .collect();
         let mut rows = Vec::new();
         for (ri, r) in children_w(t, "tr").into_iter().enumerate() {
-            let ra = if agent { String::new() } else { format!("{at}/row:{}", ri + 1) };
+            let ra = if agent {
+                String::new()
+            } else {
+                format!("{at}/row:{}", ri + 1)
+            };
             let mut cells = Vec::new();
             // column is the grid column the next cell starts at: a cell
             // address counts cells (the td position), a column address

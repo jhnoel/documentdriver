@@ -634,7 +634,9 @@ impl Pkg {
             let unknown = |ns: &str| {
                 !(ns.is_empty()
                     || strings::same(ns, W_NS)
-                    || ns == MC_NS || ignorable.contains(ns) || understood(ns))
+                    || ns == MC_NS
+                    || ignorable.contains(ns)
+                    || understood(ns))
             };
             for n in visible(&root) {
                 if n.w && n.attributes.is_empty() {

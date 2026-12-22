@@ -106,7 +106,12 @@ pub(crate) fn encode_object(
 
 /// encode_members writes the members of o, an object at depth, sorted by
 /// key and separated, without what surrounds them.
-pub(crate) fn encode_members(b: &mut String, o: &Object, pretty: bool, depth: usize) -> gostd::Result<()> {
+pub(crate) fn encode_members(
+    b: &mut String,
+    o: &Object,
+    pretty: bool,
+    depth: usize,
+) -> gostd::Result<()> {
     for (i, (k, v)) in o.iter().enumerate() {
         if i > 0 {
             b.push(',');
@@ -164,7 +169,12 @@ mod tests {
     #[test]
     fn strings_escape_at_every_place() {
         for n in 0..50 {
-            for (c, want) in [("\"", "\\\""), ("\n", "\\n"), ("\x1f", "\\u001f"), ("\\\\", "\\\\\\\\")] {
+            for (c, want) in [
+                ("\"", "\\\""),
+                ("\n", "\\n"),
+                ("\x1f", "\\u001f"),
+                ("\\\\", "\\\\\\\\"),
+            ] {
                 let (before, after) = ("é".repeat(n / 3), "x".repeat(50 - n));
                 let mut got = String::new();
                 write_string(&mut got, &[&before, c, &after].concat());
