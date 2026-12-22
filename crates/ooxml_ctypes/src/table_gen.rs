@@ -1,7 +1,4 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Content types used by at least 2 Office-authored files (see provenance.json).
 pub const CT_APPLICATION_INKML_XML: &str = "application/inkml+xml";
@@ -499,7 +496,7 @@ pub const REL_THUMBNAIL: &str = "http://schemas.openxmlformats.org/package/2006/
 
 pub const REL_N2006_FONT_TABLE: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/fontTable";
 
-pub(crate) static CONTENT_TYPES: &'static [Entry] = &[
+pub(crate) static CONTENT_TYPES: &[Entry] = &[
     Entry { name: "CTApplicationInkmlXml", value: "application/inkml+xml", files: 2, word: 0, power_point: 2, excel: 0, visio: 0, external: 0, source: "pptx-repos/apache-poi/test-data/integration/stress013.pptx", sha256: "1b794eee93373a81593465aeb7cd83b78d5a58185434aef44373278c794ece86" },
     Entry { name: "CTApplicationMsword", value: "application/msword", files: 7, word: 1, power_point: 4, excel: 2, visio: 0, external: 0, source: "pptx-repos/apache-poi/test-data/slideshow/bug62513.pptx", sha256: "cd841112bd5b53f21e8434d080af8b2eeca78a07bc820e9ea0b97a0962c85c79" },
     Entry { name: "CTApplicationOctetStream", value: "application/octet-stream", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, external: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx", sha256: "cb8118434f9b91438dd83fc2abaaa1ae0f7cf8a0ed67ebeac91869351e41ff04" },
@@ -633,7 +630,7 @@ pub(crate) static CONTENT_TYPES: &'static [Entry] = &[
     Entry { name: "CTVideoXMsvideo", value: "video/x-msvideo", files: 2, word: 0, power_point: 2, excel: 0, visio: 0, external: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/tdf106867.pptx", sha256: "d46a098caa019a2219ac91592c6e1e444cc9cafb207895208390092ef70c28ed" },
 ];
 
-pub(crate) static REL_TYPES: &'static [Entry] = &[
+pub(crate) static REL_TYPES: &[Entry] = &[
     Entry { name: "RelHmacFile", value: "http://schemas.dell.com/ddp/2016/relationships/hmacFile", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, external: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx", sha256: "cb8118434f9b91438dd83fc2abaaa1ae0f7cf8a0ed67ebeac91869351e41ff04" },
     Entry { name: "RelMetadataFile", value: "http://schemas.dell.com/ddp/2016/relationships/metadataFile", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, external: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx", sha256: "cb8118434f9b91438dd83fc2abaaa1ae0f7cf8a0ed67ebeac91869351e41ff04" },
     Entry { name: "RelXenFile", value: "http://schemas.dell.com/ddp/2016/relationships/xenFile", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, external: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx", sha256: "cb8118434f9b91438dd83fc2abaaa1ae0f7cf8a0ed67ebeac91869351e41ff04" },
@@ -754,7 +751,7 @@ pub(crate) static REL_TYPES: &'static [Entry] = &[
 
 /// relTargets lists, per relationship type, the content types of the parts
 /// it targeted in Office-authored files.
-pub(crate) static REL_TARGETS: &'static [Target] = &[
+pub(crate) static REL_TARGETS: &[Target] = &[
     Target { rel: "http://schemas.dell.com/ddp/2016/relationships/hmacFile", content_type: "application/xml", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx" },
     Target { rel: "http://schemas.dell.com/ddp/2016/relationships/metadataFile", content_type: "application/xml", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx" },
     Target { rel: "http://schemas.dell.com/ddp/2016/relationships/xenFile", content_type: "application/octet-stream", files: 3, word: 0, power_point: 1, excel: 2, visio: 0, source: "pptx-repos/libreoffice-core/sd/qa/unit/data/pptx/customxml.pptx" },
@@ -903,7 +900,7 @@ pub(crate) static REL_TARGETS: &'static [Target] = &[
 ];
 
 /// mainFormats gives the format of each main part content type.
-pub(crate) static MAIN_FORMATS: &'static [MainFormat] = &[
+pub(crate) static MAIN_FORMATS: &[MainFormat] = &[
     MainFormat { content_type: "application/vnd.ms-visio.drawing.macroEnabled.main+xml", format: "vsdx" },
     MainFormat { content_type: "application/vnd.ms-visio.drawing.main+xml", format: "vsdx" },
     MainFormat { content_type: "application/vnd.ms-excel.sheet.macroEnabled.main+xml", format: "xlsx" },

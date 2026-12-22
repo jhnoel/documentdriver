@@ -23,15 +23,15 @@
 //! uses: "a:CT_TextParagraph", "w:ST_Jc", "s:ST_OnOff". The package is
 //! shared by every format and imports nothing format-specific.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
-// PORT: not generated: gen_schema.go (build constraints exclude it).
 mod dml_table;
 mod model;
+mod pattern;
 mod pml_table;
 mod rel_table;
 mod schema;
+#[cfg(test)]
+mod schema_test;
 mod shared_table;
 mod sml_model_table;
 mod sml_table;
@@ -42,17 +42,18 @@ mod wml_model_table;
 mod wml_table;
 mod xml_table;
 
-pub use dml_table::*;
+use dml_table::*;
 pub use model::*;
-pub use pml_table::*;
-pub use rel_table::*;
+pub use pattern::*;
+use pml_table::*;
+use rel_table::*;
 pub use schema::*;
-pub use shared_table::*;
-pub use sml_model_table::*;
-pub use sml_table::*;
-pub use v_lookup::*;
-pub use v_table::*;
+use shared_table::*;
+use sml_model_table::*;
+use sml_table::*;
+use v_lookup::*;
+use v_table::*;
 pub use values::*;
-pub use wml_model_table::*;
-pub use wml_table::*;
-pub use xml_table::*;
+use wml_model_table::*;
+use wml_table::*;
+use xml_table::*;

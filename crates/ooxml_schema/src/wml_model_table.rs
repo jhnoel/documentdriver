@@ -1,10 +1,7 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// wmlModels holds the content model of every WordprocessingML complex type.
-pub(crate) static WML_MODELS: &'static [(&'static str, Model)] = &[
+pub(crate) static WML_MODELS: &[(&str, Model)] = &[
     ("w:CT_AbstractNum", Model { children: &[
     Particle { prefix: "w", local: "lvl", rank: 6, max: 9, type_: "w:CT_Lvl", required: false },
     Particle { prefix: "w", local: "multiLevelType", rank: 1, max: 1, type_: "w:CT_MultiLevelType", required: false },
@@ -2824,7 +2821,7 @@ pub(crate) static WML_MODELS: &'static [(&'static str, Model)] = &[
 
 /// wmlRoots maps the global WordprocessingML elements of a complex type
 /// to it.
-pub(crate) static WML_ROOTS: &'static [(&'static str, &'static str)] = &[
+pub(crate) static WML_ROOTS: Pairs = &[
     ("comments", "w:CT_Comments"),
     ("document", "w:CT_Document"),
     ("endnotes", "w:CT_Endnotes"),
