@@ -91,3 +91,34 @@ func TestRunPropertiesPlacedInDeclarationOrder(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// TestHasContent: the content an identity follows is what is left once the
+// pending deletions are accepted, whatever inline wrapper holds it.
+func TestHasContent(t *testing.T) {
+	for _, c := range []struct {
+		content string
+		want    bool
+	}{
+		{``, false},
+		{`<w:pPr/><w:r/>`, true},
+		{`<w:del w:id="1"><w:r/></w:del>`, false},
+		{`<w:ins w:id="1"/>`, false},
+		{`<w:hyperlink><w:del w:id="1"><w:r/></w:del></w:hyperlink>`, false},
+		{`<w:ins w:id="2"><w:del w:id="1"><w:r/></w:del></w:ins>`, false},
+		{`<w:fldSimple w:instr="PAGE"><w:del w:id="1"><w:r/></w:del></w:fldSimple>`, false},
+		{`<w:fldSimple w:instr="PAGE"/>`, true},
+		{`<w:fldSimple w:instr="PAGE"><w:r/></w:fldSimple>`, true},
+		{`<w:smartTag><w:smartTagPr/><w:del w:id="1"><w:r/></w:del></w:smartTag>`, false},
+		{`<w:smartTag><w:smartTagPr/><w:r/></w:smartTag>`, true},
+		{`<w:dir w:val="rtl"><w:hyperlink><w:del w:id="1"><w:r/></w:del></w:hyperlink></w:dir>`, false},
+		{`<w:sdt/>`, true},
+	} {
+		x, err := model.ParseXML([]byte(`<w:p` + nsDecl + `>` + c.content + `</w:p>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := HasContent(x.Root()); got != c.want {
+			t.Errorf("%s: HasContent = %v, want %v", c.content, got, c.want)
+		}
+	}
+}
