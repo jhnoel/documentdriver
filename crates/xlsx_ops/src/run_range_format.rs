@@ -159,6 +159,7 @@ impl Spec for RangeFormat {
                         }
                     }
                     if !custom {
+                        base = 0; // an s without customFormat is not in effect
                         // Asked before format, which would intern a style the
                         // row then does not use.
                         let held = match plain_held {

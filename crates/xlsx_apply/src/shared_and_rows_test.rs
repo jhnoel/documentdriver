@@ -1,8 +1,8 @@
-//! Shared formulas whose master a plan rewrites.
+//! Shared formulas whose master a plan rewrites, and the format of rows.
 use crate::laws_test::*;
 use crate::testbook::{Book, Sheet};
 use laws::TempDir;
-use xlsx_ops::{CellSet, RangeClear, SheetRename, at_cell, at_range, at_sheet, num};
+use xlsx_ops::{CellSet, RangeClear, RangeFormat, SheetRename, at_cell, at_range, at_sheet, num};
 
 /// part_after applies ops to book as one plan and returns the text of part.
 fn part_after(book: &Book, ops: &[LawOp], part: &str) -> String {
@@ -81,4 +81,29 @@ fn unshare_former_master() {
     ];
     let x = part_after(&book, &ops, SHEET1);
     assert!(x.contains(INNER) && x.contains("<f>X2+1</f>"), "{x}");
+}
+
+/// A row's s counts only with customFormat: a row without it takes the new
+/// format over style 0.
+#[test]
+fn format_of_row_without_custom_format() {
+    let last_xf = |row: &str| {
+        let book = Book {
+            xfs: vec![0, 14],
+            sheets: vec![sheet("S", row)],
+            ..Default::default()
+        };
+        let op = law_op(RangeFormat {
+            at: at_range("S!1:1"),
+            bold: flag(true),
+            ..Default::default()
+        });
+        let x = part_after(&book, &[op], "/xl/styles.xml");
+        let xfs = &x[..x.find("</cellXfs>").unwrap()];
+        xfs[xfs.rfind("<xf").unwrap()..].to_string()
+    };
+    let plain = last_xf(r#"<row r="1" s="1"/>"#);
+    assert!(plain.contains(r#"numFmtId="0""#), "{plain}");
+    let custom = last_xf(r#"<row r="1" s="1" customFormat="1"/>"#);
+    assert!(custom.contains(r#"numFmtId="14""#), "{custom}");
 }
