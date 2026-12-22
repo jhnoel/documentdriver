@@ -537,6 +537,9 @@ func (c *canvas) image(im *Image) string {
 	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxImagePixels {
 		return "picture too large to draw"
 	}
+	if tooManyScans(im.Data) {
+		return "picture not drawn: too many JPEG scans"
+	}
 	src, _, err := image.Decode(bytes.NewReader(im.Data))
 	if err != nil {
 		return "picture not drawn: " + err.Error()
