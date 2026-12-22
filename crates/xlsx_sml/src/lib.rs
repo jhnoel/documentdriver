@@ -9,8 +9,6 @@
 //! Part.Tree or tree.Parse*): callers in archtest's xlsxTreeFiles do, and
 //! pass nodes here.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod dxfattr;
 mod entries;

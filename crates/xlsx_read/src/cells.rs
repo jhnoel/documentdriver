@@ -1,9 +1,11 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
+use gostd::Result;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind};
+use xlsx_model::{Entry, View};
+use xlsx_sheet::SheetBox;
 
 /// CellsRequest is a cell read's flags.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -13,7 +15,7 @@ pub struct CellsRequest {
     pub range: String,
     pub sheet: String,
     /// View is --view (default model.ViewCells).
-    pub view: xlsx_model::View,
+    pub view: View,
     /// Limit is the most cells to return; 0 is no limit. internal/xlsx/cli passes
     /// DefaultLimit when --limit is absent.
     pub limit: i64,
@@ -86,32 +88,256 @@ pub struct CellsRequest {
 ///
 /// Errors: doc.go's; a non-worksheet target is the empty read of
 /// resolve.
-pub fn cells(input: &[u8], req: &CellsRequest, opt: &Options) -> std::result::Result<CellsResult, gostd::Error> {
-    todo!()
+pub fn cells(input: &[u8], req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
+    let b = open_book(input, opt)?;
+    let res = read_cells(&b, req, opt);
+    b.close();
+    res
+}
+
+/// read_cells is cells on the open Book.
+fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
+    let limits = || b.err().map_err(over_limit);
+    let t = b.resolve(&req.range, &req.sheet);
+    limits()?;
+    let t = t?;
+    let Some(sh) = t.sheet else {
+        return Err(bad_address(t.path, &gostd::errorf!("no sheet specified")));
+    };
+    let sheet_id = xlsx_model::sheet_id(&sh.name);
+    let mut res = CellsResult {
+        base: b.base.clone(),
+        sheet: sheet_id.clone(),
+        view: req.view.string().into(),
+        values_stale: b.full_calc_on_load,
+        ..empty_result()
+    };
+    if sh.kind != SheetKind::Worksheet {
+        b.notes.add(xlsx_model::NOTE_SHEET_KIND, &sheet_id, &format!("a {} has no cells to read", sheet_kind_word(sh.kind)));
+        res.notes = b.notes.list();
+        return Ok(res);
+    }
+    let text = b.sheet_text(sh);
+    limits()?;
+    let text = text.map_err(|err| unreadable(t.path, &sh.name, Some(&err)))?;
+    let (mut r1, mut c1, mut r2, mut c2) = if t.whole { (1, 1, MAX_ROWS, MAX_COLS) } else { (t.r1, t.c1, t.r2, t.c2) };
+    let rd = Rc::new(Reader {
+        conv: new_converter(b, &sh.name),
+        view: req.view,
+        limit: req.limit,
+        out: res.cells.clone(),
+        pending: RefCell::default(),
+        cut_row: Cell::default(),
+        count: Cell::default(),
+        group: req.group.then(Grouper::default),
+        styler: req.styles.then(|| new_styler(b, &sh.name)),
+        bytes: Cell::default(),
+        max_bytes: opt.max_output(),
+        size_cut: Cell::default(),
+        marks: RefCell::default(),
+    });
+    let ix = xlsx_sheet::scan(
+        text,
+        &xlsx_sheet::ScanOptions {
+            from: r1,
+            to: r2,
+            col_from: c1,
+            col_to: c2,
+            row: Some({
+                let rd = rd.clone();
+                Rc::new(move |sr| rd.row(sr))
+            }),
+            problem: Some({
+                let (notes, name) = (b.notes.clone(), sh.name.clone());
+                Rc::new(move |p, row, col, _| note_problem(&notes, &name, p, row, col))
+            }),
+            skim_after_band: req.cells_only && !t.whole,
+        },
+    );
+    limits()?;
+    let ix = ix.map_err(|err| {
+        if !err.is(&err_row_too_large()) {
+            return unreadable(t.path, &sh.name, Some(&err));
+        }
+        let first = rd.first_row();
+        cli::err!(cli::CODE_OPERATION_FAILED, t.path, "the cells of one row of the range pass the {} MiB output limit", opt.max_output() >> 20)
+            .with_hint(format!("read fewer columns, for example --range {}", xlsx_model::area(&sh.name, first, c1, first, c1)))
+            .into()
+    })?;
+    let used = ix.used_range();
+    if let Some((r1, c1, r2, c2)) = used {
+        res.used_range = xlsx_model::area(&sh.name, r1, c1, r2, c2);
+    }
+    if !t.whole {
+        res.range = match t.kind {
+            RangeKind::Rows => xlsx_model::rows(&sh.name, r1, r2),
+            RangeKind::Cols => xlsx_model::cols(&sh.name, c1, c2),
+            RangeKind::Cells => xlsx_model::area(&sh.name, r1, c1, r2, c2),
+        };
+    } else if let Some(used) = used {
+        res.range = res.used_range.clone();
+        (r1, c1, r2, c2) = used;
+    }
+    // The page: a whole sheet lists every merge, hyperlink, validation,
+    // conditional format and hidden row and column run it holds, inside
+    // its used range or not (R3: a merge of empty cells, a link on an
+    // empty cell or a hidden empty row is still a unit a plan made); a
+    // range lists those that meet it, hidden runs clipped to it.
+    let mut page = SheetBox { r1, c1, r2, c2 };
+    if t.whole {
+        page = SheetBox { r1: 1, c1: 1, r2: MAX_ROWS, c2: MAX_COLS };
+    }
+    let mut u = b.units(sh, text, &ix, page);
+    // --limit and the output budget count the cells and the units that
+    // begin in the rows read together (ruling B53); a cut read returns
+    // the rows before the cut and the units that meet them.
+    let marks = rd.marks.take();
+    let starts = u.start_loads(page.r1, page.r2);
+    let cut = cut_rows(&marks, &starts, req.limit, opt.max_output(), rd.cut_row.get(), rd.size_cut.get());
+    // What the units still reach from the cut decides where next ends,
+    // so it is taken before the lists are narrowed to the page.
+    let reached = if cut.row > 0 { u.reach(cut.row) } else { None };
+    let mut cells = 0;
+    if cut.row > 0 {
+        let k = marks.partition_point(|m| (m.row as i64) < cut.row);
+        let m = k.checked_sub(1).map(|k| marks[k]).unwrap_or_default();
+        res.cells.truncate(m.buf as i64, m.cells as i64);
+        cells = m.count;
+        page.r2 = page.r2.min(cut.row - 1);
+    }
+    let (kept, total) = u.keep(page);
+    (res.merges, res.hyperlinks, res.validations, res.conditional_formats) = (u.merges, u.hyperlinks, u.validations, u.cond_formats);
+    if let Some(group) = &rd.group {
+        res.groups = group.finish(&sh.name, &res.cells, req.view, cut.row);
+    }
+    let at = if res.range.is_empty() { sheet_id } else { res.range.clone() };
+    let mut over = String::new();
+    if cut.over_row > 0 {
+        over = format!("row {} holds {} entries, more than --limit {}, and is read whole", cut.over_row, cut.over_n, req.limit);
+        if cut.row == 0 {
+            b.notes.add(xlsx_model::NOTE_TRUNCATED, &at, &over);
+        }
+    }
+    if cut.row > 0 {
+        let mut end = used.map_or(0, |(_, _, r2, _)| r2);
+        let (mut nc1, mut nc2) = (c1, c2);
+        if let Some((last, left, right)) = reached {
+            end = end.max(last);
+            if t.whole {
+                (nc1, nc2) = if used.is_some() { (nc1.min(left), nc2.max(right)) } else { (left, right) };
+            }
+        }
+        if !t.whole {
+            end = end.min(r2);
+        }
+        let next = if t.kind == RangeKind::Rows && !t.whole {
+            xlsx_model::rows(&sh.name, cut.row, end)
+        } else {
+            xlsx_model::area(&sh.name, cut.row, nc1, end, nc2)
+        };
+        let why = if cut.size_cut { format!("at the {} MiB output limit", opt.max_output() >> 20) } else { "at --limit".to_string() };
+        let mut lists = listed_note(kept, total);
+        if !lists.is_empty() {
+            lists.insert_str(0, ": ");
+        }
+        if !over.is_empty() {
+            over += "; ";
+        }
+        b.notes.add(
+            xlsx_model::NOTE_TRUNCATED,
+            &at,
+            &format!("{over}read stopped at row {} of {end} after {cells} cells {why}{lists}; read {next} for the rest", cut.row),
+        );
+        res.truncated = Some(Truncated { next });
+    }
+    if let Some(styler) = &rd.styler {
+        res.styles = Some(styler.finish(Some(&ix), c1, c2, cut.row));
+    }
+    for [from, to] in ix.hidden_rows(page.r1, page.r2) {
+        res.hidden.push(xlsx_model::rows(&sh.name, from, to));
+    }
+    for [from, to] in ix.hidden_cols(page.c1, page.c2) {
+        res.hidden.push(xlsx_model::cols(&sh.name, from, to));
+    }
+    res.auto_filter = b.auto_filter(sh, text, &ix, page.r1, page.c1, page.r2, page.c2);
+    if req.cells_only {
+        return Ok(CellsResult {
+            base: res.base,
+            sheet: res.sheet,
+            view: res.view,
+            values_stale: res.values_stale,
+            cells: res.cells,
+            groups: res.groups,
+            truncated: res.truncated,
+            ..empty_result()
+        });
+    }
+    res.notes = b.notes.list();
+    opt.mark("cells scanned");
+    Ok(res)
+}
+
+/// empty_result is a result with nothing in it.
+fn empty_result() -> CellsResult {
+    CellsResult {
+        base: String::new(),
+        sheet: String::new(),
+        range: String::new(),
+        used_range: String::new(),
+        view: String::new(),
+        values_stale: false,
+        cells: Rc::default(),
+        groups: Vec::new(),
+        merges: Vec::new(),
+        hyperlinks: Vec::new(),
+        validations: Vec::new(),
+        conditional_formats: Vec::new(),
+        auto_filter: None,
+        hidden: Vec::new(),
+        styles: None,
+        truncated: None,
+        notes: Vec::new(),
+    }
+}
+
+/// note_problem notes a problem of the scan of sheet name at row, col (0:
+/// not known).
+fn note_problem(notes: &xlsx_model::Notes, name: &str, p: xlsx_sheet::Problem, row: i64, col: i64) {
+    let order = p == xlsx_sheet::PROBLEM_ORDER;
+    let kind = if order { xlsx_model::NOTE_ORDER } else { xlsx_model::NOTE_GRID };
+    if col > 0 {
+        let reason = if order { "cell out of order or repeated" } else { "cell outside the grid or unreadable" };
+        notes.add_cell(kind, name, row, col, reason);
+    } else if row > 0 {
+        let reason = if order { "row out of order or repeated" } else { "row outside the grid or unreadable" };
+        notes.add_cell(kind, name, row, 1, reason);
+    } else {
+        notes.add(kind, &xlsx_model::sheet_id(name), "range or row outside the grid or unreadable");
+    }
 }
 
 /// reader is the state of one cell read's scan callback.
 #[derive(Clone)]
 pub(crate) struct Reader {
     pub(crate) conv: Rc<Converter>,
-    pub(crate) view: xlsx_model::View,
+    pub(crate) view: View,
     pub(crate) limit: i64,
     pub(crate) out: Rc<CellMap>,
     /// pending holds one row's Shown entries while the limit is checked.
-    pub(crate) pending: Vec<PendingCell>,
+    pub(crate) pending: RefCell<Vec<PendingCell>>,
     /// cutRow is the first row not read (0 while not cut).
-    pub(crate) cut_row: i64,
-    pub(crate) count: i64,
-    pub(crate) group: Option<Rc<Grouper>>,
-    pub(crate) styler: Option<Rc<Styler>>,
+    pub(crate) cut_row: Cell<i64>,
+    pub(crate) count: Cell<i64>,
+    pub(crate) group: Option<Grouper>,
+    pub(crate) styler: Option<Styler>,
     /// bytes estimates the encoded size of what was added; maxBytes is
     /// Options.maxOutput. sizeCut says the cut came from it, not --limit.
-    pub(crate) bytes: i64,
+    pub(crate) bytes: Cell<i64>,
     pub(crate) max_bytes: i64,
-    pub(crate) size_cut: bool,
+    pub(crate) size_cut: Cell<bool>,
     /// marks are, per row added, the totals after it, so that a cut the
     /// unit lists move earlier (cutRows) can take the rows back.
-    pub(crate) marks: Vec<RowMark>,
+    pub(crate) marks: RefCell<Vec<RowMark>>,
 }
 
 /// rowMark is the state of a read after one row was added: the row, the
@@ -136,15 +362,15 @@ gostd::sentinel! {
 /// entrySize is an upper estimate of an entry's encoded size: its texts,
 /// escaped at worst six bytes a byte for control characters but in
 /// practice near their length, plus the keys and punctuation.
-pub(crate) fn entry_size(e: &xlsx_model::Entry) -> i64 {
-    todo!()
+pub(crate) fn entry_size(e: &Entry) -> i64 {
+    (e.value.text.len() + e.formula.len() + e.spill.len() + 48) as i64
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PendingCell {
     pub(crate) row: i64,
     pub(crate) col: i64,
-    pub(crate) e: xlsx_model::Entry,
+    pub(crate) e: Entry,
     pub(crate) si: i64,
     pub(crate) shared: bool,
 }
@@ -152,8 +378,61 @@ pub(crate) struct PendingCell {
 impl Reader {
     /// row is the sheet.ScanOptions.Row callback: convert the row, apply the
     /// limit, add it. It returns sheet.ErrStopRows when the limit cuts.
-    pub(crate) fn row(&mut self, sr: &xlsx_sheet::Row) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn row(&self, sr: &xlsx_sheet::Row) -> Result<()> {
+        self.conv.ix.replace(sr.index.clone());
+        let mut pending = self.pending.take();
+        pending.clear();
+        let res = self.add_row(sr, &mut pending);
+        self.pending.replace(pending);
+        res
+    }
+
+    /// add_row is row with the emptied pending list, which it leaves filled
+    /// when the row is not added.
+    fn add_row(&self, sr: &xlsx_sheet::Row, pending: &mut Vec<PendingCell>) -> Result<()> {
+        let mut row_bytes = 0;
+        for rc in &sr.cells {
+            let Some(e) = self.conv.entry(rc).filter(|e| e.shown(self.view)) else { continue };
+            row_bytes += entry_size(&e);
+            let shared = rc.f.present && rc.f.type_ == xlsx_sheet::FormulaType::Shared && rc.f.siok && !e.formula.is_empty();
+            pending.push(PendingCell { row: rc.row, col: rc.col, e, si: rc.f.si, shared });
+            if self.bytes.get() + row_bytes > self.max_bytes {
+                // Stop holding more of this row: it cannot be added.
+                if self.count.get() == 0 {
+                    return Err(err_row_too_large());
+                }
+                self.cut_row.set(sr.num);
+                self.size_cut.set(true);
+                return Err(xlsx_sheet::err_stop_rows());
+            }
+        }
+        let count = self.count.get() + pending.len() as i64;
+        if self.limit > 0 && self.count.get() > 0 && count > self.limit {
+            self.cut_row.set(sr.num);
+            return Err(xlsx_sheet::err_stop_rows());
+        }
+        self.bytes.set(self.bytes.get() + row_bytes);
+        for c in pending.drain(..) {
+            match &self.group {
+                Some(group) if c.shared => group.add(c.si, c),
+                _ => self.out.add(c.row, c.col, &c.e, self.view),
+            }
+        }
+        self.count.set(count);
+        // Rows are at most 1,048,576 and the totals are bounded by the output
+        // budget.
+        let mark = RowMark {
+            row: sr.num as i32,
+            count: count as i32,
+            buf: self.out.buf_len() as i32,
+            cells: self.out.len() as i32,
+            bytes: self.bytes.get() as i32,
+        };
+        self.marks.borrow_mut().push(mark);
+        if let Some(styler) = &self.styler {
+            styler.row(sr);
+        }
+        Ok(())
     }
 }
 
@@ -166,13 +445,13 @@ impl Reader {
 /// so in help (approved).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Grouper {
-    pub(crate) by_si: RefCell<std::collections::BTreeMap<i64, Vec<PendingCell>>>,
+    pub(crate) by_si: RefCell<BTreeMap<i64, Vec<PendingCell>>>,
 }
 
 impl Grouper {
     /// add records a shared-formula cell of group si.
-    pub(crate) fn add(&self, si: i64, c: &PendingCell) {
-        todo!()
+    pub(crate) fn add(&self, si: i64, c: PendingCell) {
+        self.by_si.borrow_mut().entry(si).or_default().push(c);
     }
 
     /// finish returns the groups, in the order of their top-left cells
@@ -181,14 +460,67 @@ impl Grouper {
     /// none; a read the unit lists cut earlier than the scan). A group qualifies when it has two or more members
     /// in the range and they fill their bounding rectangle exactly; At is
     /// that rectangle (model.Area) and F the top-left member's formula.
-    pub(crate) fn finish(&self, sheet: &str, out: &CellMap, view: xlsx_model::View, cut: i64) -> Vec<Group> {
-        todo!()
+    pub(crate) fn finish(&self, sheet: &str, out: &CellMap, view: View, cut: i64) -> Vec<Group> {
+        let mut groups: Vec<((i64, i64), Group)> = Vec::new();
+        let mut loose: Vec<PendingCell> = Vec::new();
+        for mut members in self.by_si.take().into_values() {
+            if cut > 0 {
+                members.retain(|c| c.row < cut);
+            }
+            let Some(mut top) = members.first() else { continue };
+            let (mut r1, mut c1, mut r2, mut c2) = (top.row, top.col, top.row, top.col);
+            for m in &members {
+                if (m.row, m.col) < (top.row, top.col) {
+                    top = m;
+                }
+                (r1, c1) = (r1.min(m.row), c1.min(m.col));
+                (r2, c2) = (r2.max(m.row), c2.max(m.col));
+            }
+            if members.len() >= 2 && members.len() as i64 == (r2 - r1 + 1) * (c2 - c1 + 1) {
+                groups.push(((r1, c1), Group { at: xlsx_model::area(sheet, r1, c1, r2, c2), f: top.e.formula.clone() }));
+            } else {
+                loose.append(&mut members);
+            }
+        }
+        groups.sort_by_key(|&(top, _)| top);
+        loose.sort_by_key(|c| (c.row, c.col));
+        for c in loose {
+            out.add(c.row, c.col, &c.e, view);
+        }
+        groups.into_iter().map(|(_, group)| group).collect()
     }
 }
 
 impl Reader {
     /// firstRow is the row of the pending cells (the row that was too large).
     pub(crate) fn first_row(&self) -> i64 {
-        todo!()
+        self.pending.borrow().first().map_or(1, |c| c.row)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// member is the shared formula cell at row, col.
+    fn member(row: i64, col: i64) -> PendingCell {
+        let e = Entry { formula: format!("=R{row}C{col}"), ..Entry::default() };
+        PendingCell { row, col, e, si: 0, shared: true }
+    }
+
+    #[test]
+    fn groups_fill_a_rectangle() {
+        let g = Grouper::default();
+        for r in 1..=5 {
+            g.add(0, member(r, 2));
+        }
+        // C2 and C4 do not fill C2:C4; a lone member is no group.
+        g.add(1, member(4, 3));
+        g.add(1, member(2, 3));
+        g.add(2, member(9, 1));
+        let out = CellMap::default();
+        let groups = g.finish("G", &out, xlsx_model::VIEW_FORMULAS, 5);
+        assert_eq!(groups, [Group { at: "G!B1:B4".into(), f: "=R1C2".into() }]);
+        assert_eq!(out.marshal_json().unwrap(), br#"{"C2":"=R2C3","C4":"=R4C3"}"#);
     }
 }

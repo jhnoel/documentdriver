@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// WorkbookResult is `xlsx read <file>` (and `--kind workbook`): the
 /// summary of design §2 without opaque (A2).
@@ -347,13 +344,16 @@ pub struct Group {
 /// is the output's. The zero CellMap is an empty object.
 #[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub struct CellMap {
-    pub(crate) buf: RefCell<Vec<u8>>,
+    pub(crate) buf: RefCell<String>,
     pub(crate) n: Cell<i64>,
 }
 
 impl gostd::json::ToJson for CellMap {
     fn to_json(&self, e: &mut gostd::json::Encoder) {
-        todo!()
+        match self.marshal_json() {
+            Ok(b) => e.raw(&b),
+            Err(err) => e.fail(err),
+        }
     }
 }
 
@@ -362,29 +362,47 @@ impl CellMap {
     /// cells in row-major order and each cell once (sheet.Scan guarantees
     /// order and uniqueness), and only entries Shown in view.
     pub fn add(&self, row: i64, col: i64, e: &xlsx_model::Entry, view: xlsx_model::View) {
-        todo!()
+        if !e.shown(view) {
+            return;
+        }
+        let mut buf = self.buf.take();
+        if self.n.get() > 0 {
+            buf.push(',');
+        }
+        buf.push('"');
+        xlsx_model::append_cell_key(&mut buf, row, col);
+        buf.push_str("\":");
+        e.append_json(&mut buf, view);
+        self.buf.replace(buf);
+        self.n.set(self.n.get() + 1);
     }
 
     /// Len is the number of cells added.
     pub fn len(&self) -> i64 {
-        todo!()
+        self.n.get()
     }
 
     /// bufLen is the length of the encoded members so far, a point truncate
     /// can return to.
     pub(crate) fn buf_len(&self) -> i64 {
-        todo!()
+        self.buf.borrow().len() as i64
     }
 
     /// truncate drops the members added after the buffer was buf bytes long
     /// and held n cells.
     pub(crate) fn truncate(&self, buf: i64, n: i64) {
-        todo!()
+        self.buf.borrow_mut().truncate(buf as usize);
+        self.n.set(n);
     }
 
     /// MarshalJSON writes the object: "{" + members + "}".
     pub fn marshal_json(&self) -> std::result::Result<Vec<u8>, gostd::Error> {
-        todo!()
+        let buf = self.buf.borrow();
+        let mut out = Vec::with_capacity(buf.len() + 2);
+        out.push(b'{');
+        out.extend_from_slice(buf.as_bytes());
+        out.push(b'}');
+        Ok(out)
     }
 }
 
@@ -434,14 +452,20 @@ pub struct RawJSON(pub Vec<u8>);
 
 impl gostd::json::ToJson for RawJSON {
     fn to_json(&self, e: &mut gostd::json::Encoder) {
-        todo!()
+        match self.marshal_json() {
+            Ok(b) => e.raw(&b),
+            Err(err) => e.fail(err),
+        }
     }
 }
 
 impl RawJSON {
     /// MarshalJSON returns the bytes.
     pub fn marshal_json(&self) -> std::result::Result<Vec<u8>, gostd::Error> {
-        todo!()
+        if self.0.is_empty() {
+            return Ok(b"null".to_vec());
+        }
+        Ok(self.0.clone())
     }
 }
 

@@ -53,10 +53,11 @@ pub(crate) struct OutLen {
 pub(crate) fn lexes_as(text: &str, toks: &[Token], outs: &[OutLen]) -> bool {
     let mut i = 0;
     let mut outs = outs.iter().peekable();
+    let mut seen = Seen::default();
     for (k, t) in toks.iter().enumerate() {
         let n = outs.next_if(|o| o.i == k as i64).map_or(t.text.len() as i64, |o| o.n);
         // A token written as "": Lex makes no empty token.
-        if n == 0 || next(text, i).1 != i + n {
+        if n == 0 || next(text, i, &mut seen).1 != i + n {
             return false;
         }
         i += n;

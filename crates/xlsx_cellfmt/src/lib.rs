@@ -5,8 +5,6 @@
 //! style kernel and the read side both use it, so what read shows is
 //! what range.format takes.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod dxf;
 mod elements;
