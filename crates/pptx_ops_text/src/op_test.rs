@@ -226,3 +226,30 @@ fn replace_needs_equal_counts_in_branches() {
     let f = Fake::new(&[&one, &one.replacen("bullet", "bullet bullet", 1)]);
     assert!(replace_text(&f, "bullet", "b", true, 0).is_err());
 }
+
+/// A typeface and a scheme colour whose stored names hold CSS syntax show
+/// as one name each, and the typeface shown writes nothing when it is set
+/// again.
+#[test]
+fn odd_names() {
+    let run = |pr: &str| {
+        sp(&format!(
+            "<p:txBody><a:bodyPr/><a:p><a:r><a:rPr>{pr}</a:rPr><a:t>a</a:t></a:r></a:p></p:txBody>"
+        ))
+    };
+    let f = Fake::new(&[&run(
+        r#"<a:solidFill><a:schemeClr val="accent1);x:y("/></a:solidFill>"#,
+    )]);
+    assert_eq!(
+        f.html(0),
+        r#"<p><span data-color="accent1);x:y( #?">a</span></p>"#
+    );
+    let f = Fake::new(&[&run(r#"<a:latin typeface="Q\'&#10;;x:y"/>"#)]);
+    let (before, h) = (f.xml(0), f.html(0));
+    assert_eq!(
+        h,
+        r#"<p><span style="font-family:'Q\\\'\a ;x:y'">a</span></p>"#
+    );
+    must_set(&f, &h);
+    assert_eq!((f.replaces.get(), f.xml(0)), (0, before));
+}

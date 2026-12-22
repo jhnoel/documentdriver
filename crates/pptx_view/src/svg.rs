@@ -170,9 +170,9 @@ pub fn svg(s: &pptx_model::Slide, o: &Options) -> gostd::Result<Vec<u8>> {
     }
     for (k, v) in &get(&s.fonts) {
         css.push(format!(
-            "--{}: '{}'",
+            "--{}: {}",
             k.strip_prefix('+').unwrap_or(k),
-            v.replace('\'', "\\'")
+            htmlx::quote_name(v)
         ));
     }
     w.b += &format!(
@@ -230,10 +230,13 @@ pub(crate) fn marker_id(a: &pptx_derive::Arrow) -> String {
 pub(crate) fn paint(c: &pptx_derive::ShownColor) -> (String, String) {
     let col = &c.color;
     if col.mods.is_empty() {
-        match col.kind.as_str() {
-            "scheme" => return (format!("var(--{})", col.val), String::new()),
-            "srgb" => return (format!("#{}", col.val), String::new()),
-            _ => {}
+        let shown = match col.kind.as_str() {
+            "scheme" => htmlx::var_ref(&col.val),
+            "srgb" => Some(format!("#{}", col.val)),
+            _ => None,
+        };
+        if let Some(v) = shown {
+            return (v, String::new());
         }
     }
     let v = if c.hex.is_empty() { "none" } else { &c.hex };
@@ -921,4 +924,23 @@ pub(crate) fn slide_entry(index: i64, s: &pptx_model::SlideInfo) -> Obj {
 /// 1-based index: the form of a moved slide in an edit result's changed.
 pub fn slide_entry_json(index: i64, s: &pptx_model::SlideInfo) -> gostd::Result<Vec<u8>> {
     marshal(&slide_entry(index, s).into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A scheme colour is a CSS variable when a variable can have its
+    /// name, else the displayed colour with the name as data.
+    #[test]
+    fn scheme_paint() {
+        let paint_of = |val: &str| {
+            let mut c = pptx_derive::ShownColor::default();
+            (c.color.kind, c.color.val) = ("scheme".into(), val.into());
+            paint(&c)
+        };
+        let want = |v: &str, d: &str| (v.to_string(), d.to_string());
+        assert_eq!(paint_of("accent1"), want("var(--accent1)", ""));
+        assert_eq!(paint_of("a);x:y("), want("none", "a);x:y( #?"));
+    }
 }

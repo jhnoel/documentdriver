@@ -210,9 +210,12 @@ impl Color {
         parts.join(" ")
     }
 
-    /// plain reports whether the colour shows as a CSS variable.
-    pub(crate) fn plain(&self) -> bool {
-        self.color.kind == "scheme" && self.color.mods.is_empty()
+    /// plain_ref is the reference to the CSS variable the colour shows as:
+    /// a plain scheme colour with a name a variable can have.
+    pub(crate) fn plain_ref(&self) -> Option<String> {
+        (self.color.kind == "scheme" && self.color.mods.is_empty())
+            .then(|| htmlx::var_ref(&self.color.val))
+            .flatten()
     }
 
     /// dataColor is the colour in data-color form: the spec, followed by the
@@ -412,8 +415,8 @@ pub(crate) fn color_css(
     styles: &mut Vec<String>,
     attrs: &mut Vec<String>,
 ) {
-    if c.plain() {
-        styles.push(format!("{prop}:var(--{})", c.color.val));
+    if let Some(v) = c.plain_ref() {
+        styles.push(format!("{prop}:{v}"));
         return;
     }
     if hex && !c.hex.is_empty() {
@@ -569,13 +572,9 @@ pub(crate) fn eq_ref(at: &str, r: &Run) -> String {
 /// with + that no CSS variable can name ("+mj lt", a defect a file may
 /// store) is quoted too, so the value reads back as stored.
 pub(crate) fn font_css(tf: &str) -> String {
-    if let Some(name) = tf.strip_prefix('+') {
-        let v = format!("var(--{name})");
-        if re_var(&v).is_some() {
-            return v;
-        }
-    }
-    format!("'{}'", css_str(tf))
+    tf.strip_prefix('+')
+        .and_then(htmlx::var_ref)
+        .unwrap_or_else(|| htmlx::quote_name(tf))
 }
 
 /// canonical merges adjacent runs that show nothing but the same language
@@ -681,9 +680,4 @@ pub(crate) fn shown_text(s: &str) -> String {
 /// attrEsc escapes s for a double-quoted HTML attribute value.
 pub(crate) fn attr_esc(s: &str) -> String {
     xml_text(s).replace('"', "&quot;")
-}
-
-/// cssStr escapes s for use inside a quoted CSS string.
-pub(crate) fn css_str(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
 }

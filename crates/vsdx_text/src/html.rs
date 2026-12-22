@@ -243,12 +243,7 @@ pub(crate) fn write_char_styles(sb: &mut String, cf: &CharFormat) -> i64 {
         add_style(sb, &mut n, "color", &cf.color);
     }
     if !cf.font.is_empty() {
-        add_style(
-            sb,
-            &mut n,
-            "font-family",
-            &format!("'{}'", css_str(&cf.font)),
-        );
+        add_style(sb, &mut n, "font-family", &htmlx::quote_name(&cf.font));
     }
     n
 }
@@ -273,12 +268,6 @@ pub(crate) fn write_para_styles(sb: &mut String, pf: &ParaFormat) -> i64 {
         }
     }
     n
-}
-
-/// cssStr escapes s for use inside a quoted CSS string, as pptx's
-/// cssStr does: backslash and single quote, in that order.
-pub(crate) fn css_str(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('\'', "\\'")
 }
 
 /// add_style appends one declaration to sb, after a ";" unless it is

@@ -8,6 +8,7 @@ cli = { path = "../cli" }
 geom = { path = "../geom" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
+htmlx = { path = "../htmlx" }
 pptx_derive = { path = "../pptx_derive" }
 pptx_model = { path = "../pptx_model" }
 pptx_show = { path = "../pptx_show" }
