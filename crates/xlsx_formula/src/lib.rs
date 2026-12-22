@@ -32,6 +32,7 @@ mod functions_future;
 #[rustfmt::skip] // a generated table, one entry a line
 mod functions_table;
 mod lex;
+mod readssheet;
 mod ref_;
 mod rewrite;
 mod samerefs;
@@ -50,6 +51,7 @@ pub use functions::*;
 pub(crate) use functions_future::*;
 pub(crate) use functions_table::*;
 pub use lex::*;
+pub use readssheet::*;
 pub use ref_::*;
 pub(crate) use rewrite::*;
 pub use samerefs::*;

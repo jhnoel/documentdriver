@@ -61,7 +61,7 @@ pub struct Report {
 /// over each definedName; Table over
 /// each table part of the sheet), and only when none refused writes them:
 /// Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay
-/// shared) and Sheet.SetElement per rewritten element, the definedNames'
+/// shared; Sheet.SetFormula for a Plain one) and Sheet.SetElement per rewritten element, the definedNames'
 /// text (SetDefinedNameTexts, one call for all of them) and the table parts (SetPartText). It
 /// marks values and formulas (Sheet.SetText does). The glue in
 /// ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
@@ -230,7 +230,15 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
     for other in &others {
         let sheet = ws.sheet(&other.name)?;
         for f in &other.edits {
-            sheet.set_formula_text(f.row, f.col, &f.text)?;
+            if f.plain {
+                let plain = xlsx_edit::Formula {
+                    text: f.text.clone(),
+                    ..Default::default()
+                };
+                sheet.set_formula(f.row, f.col, Some(&plain))?;
+            } else {
+                sheet.set_formula_text(f.row, f.col, &f.text)?;
+            }
         }
         for (local, xml) in &other.elems {
             sheet.set_element(local, xml)?;

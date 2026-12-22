@@ -8,20 +8,24 @@ use std::rc::Rc;
 use xlsx_formula::FormulaCell;
 
 /// FormulaEdit is one formula cell of another sheet to rewrite: its new
-/// <f> text (stored form). Shared groups keep their type, ref and si
-/// (on another sheet no cell moves, so only a master's text changes).
+/// <f> text (stored form). A cell keeps its <f>'s type, ref and si, except
+/// with Plain: a member of a shared group that the edit takes apart becomes
+/// a plain formula.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FormulaEdit {
     pub row: i64,
     pub col: i64,
     pub text: String,
+    pub plain: bool,
 }
 
 /// OtherSheet returns the formula rewrites another worksheet needs for e
 /// (src its whole text, sh.Own its name): a byte prefilter for e.Sheet's
 /// name (bare or quoted, ignoring case) returns nothing at once for a
 /// sheet that cannot reference it; otherwise one sheet.Scan finds every
-/// <f> with text and formula.Shift rewrites it. Stats.RefErrors are the
+/// <f> with text and formula.Shift rewrites it; a shared group that reads
+/// e.Sheet is rewritten as a whole, by what each member reads
+/// (otherShared). Stats.RefErrors are the
 /// cells (A1, no sheet) that gained #REF!. A formula that does not lex
 /// cleanly (formula.Validate fails) and mentions the sheet's name is an
 /// *Unlexed naming the cell (unreadable_target, ruling C2).
@@ -37,12 +41,15 @@ pub fn other_sheet(
     let quoted = strings::replace_all(&name, "'", "''");
     let edits = Rc::new(RefCell::new(Vec::new()));
     let ref_errors = Rc::new(RefCell::new(Vec::new()));
+    let shared = Rc::new(RefCell::new(OtherShared::default()));
     let row = {
         let (edits, ref_errors, sh, e) = (edits.clone(), ref_errors.clone(), sh.clone(), e.clone());
+        let shared = shared.clone();
         move |row: &xlsx_sheet::Row| -> Result<()> {
             for cell in &row.cells {
                 let text = &cell.f.text;
                 if text.is_empty() {
+                    shared.borrow_mut().add_child(cell);
                     continue;
                 }
                 let at = FormulaCell {
@@ -61,6 +68,9 @@ pub fn other_sheet(
                     }
                     continue;
                 }
+                if shared.borrow_mut().add_master(cell, &e.sheet) {
+                    continue;
+                }
                 let (out, ref_error) = defined_name(text, &sh, &e).map_err(
                     |err| errorf!(wrap err; "formula at {}!{}: {err}", sh.own, at.string()),
                 )?;
@@ -69,6 +79,7 @@ pub fn other_sheet(
                         row: cell.row,
                         col: cell.col,
                         text: out,
+                        plain: false,
                     });
                 }
                 if ref_error {
@@ -85,11 +96,12 @@ pub fn other_sheet(
         ..Default::default()
     };
     xlsx_sheet::scan(src, &opt)?;
-    let edits = edits.take();
+    let mut edits = edits.take();
     let stats = Stats {
         adjusted: (edits.len() as i64).into(),
         ref_errors: ref_errors.take().into(),
     };
+    shared.borrow().rewrites(&mut edits, &stats, sh, e)?;
     Ok((edits, stats))
 }
 
@@ -298,7 +310,8 @@ mod tests {
             [FormulaEdit {
                 row: 1,
                 col: 1,
-                text: "Budget!A4*2".into()
+                text: "Budget!A4*2".into(),
+                plain: false,
             }]
         );
         assert_eq!(stats.adjusted.get(), 1);

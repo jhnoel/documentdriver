@@ -62,6 +62,8 @@ mod laws_test;
 #[cfg(test)]
 mod laws_validations_test;
 #[cfg(test)]
+mod othershared_test;
+#[cfg(test)]
 mod scaling_shift_test;
 #[cfg(test)]
 mod scaling_test;
