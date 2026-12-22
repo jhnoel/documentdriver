@@ -182,6 +182,20 @@ func TestAppendEach(t *testing.T) {
 	if got := string(h.Find(av).Bytes()); got != `<a:avLst><a:gd name="adj1" fmla="val 25000"/><a:gd name="adj2" fmla="val 1"/></a:avLst>` {
 		t.Fatalf("avLst: %s", got)
 	}
+	gd := func(name, fmla string) [][2]string { return [][2]string{{"name", name}, {"fmla", fmla}} }
+	if err := h.AppendAll(av, A("gd"), [][][2]string{gd("adj3", "val 3"), gd("adj3", "val 4")}); err != nil {
+		t.Fatal(err)
+	}
+	// Of two guides alike the first is set, to the last formula given.
+	if err := h.SetGuides(av, [][2]string{{"adj3", "val 5"}, {"adj1", "val 7"}, {"adj3", "val 6"}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(h.Find(av).Bytes()); got != `<a:avLst><a:gd name="adj1" fmla="val 7"/><a:gd name="adj2" fmla="val 1"/><a:gd name="adj3" fmla="val 6"/><a:gd name="adj3" fmla="val 4"/></a:avLst>` {
+		t.Fatalf("avLst: %s", got)
+	}
+	if err := h.SetGuides(av, [][2]string{{"adj9", "val 7"}}); err == nil || !strings.Contains(err.Error(), `has no guide "adj9" in branch 0`) {
+		t.Fatalf("a guide that is not there: %v", err)
+	}
 	if err := h.AppendEach(Path{P("spPr")}, A("ln"), nil); err == nil {
 		t.Fatal("AppendEach placed a single child")
 	}
@@ -195,4 +209,45 @@ func TestAppendEach(t *testing.T) {
 		t.Fatalf("schemeClr: %s", got)
 	}
 	wantVerify(t, w, "")
+}
+
+// TestAppendAllBesideUnknown: elements appended together stand where they
+// do appended one by one, beside elements the schema table does not know.
+func TestAppendAllBesideUnknown(t *testing.T) {
+	av := Path{P("spPr"), A("prstGeom"), A("avLst")}
+	names := [][][2]string{{{"name", "a"}}, {{"name", "b"}}, {{"name", "c"}}}
+	var got [2]string
+	for i := range got {
+		h := target(t, workspace(t, testdeck.Diagram(t)), "slide1#13")
+		lst := h.Find(av)
+		for _, c := range lst.Elements() {
+			if err := c.Remove(); err != nil {
+				t.Fatal(err)
+			}
+		}
+		for range 2 {
+			unknown, err := tree.NewElement("urn:x", "x", "thing")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := lst.AppendChild(unknown); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if i == 0 {
+			if err := h.AppendAll(av, A("gd"), names); err != nil {
+				t.Fatal(err)
+			}
+		} else {
+			for _, attrs := range names {
+				if err := h.AppendEach(av, A("gd"), attrs); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		got[i] = string(lst.Bytes())
+	}
+	if got[0] != got[1] || strings.Count(got[0], "<a:gd ") != 3 {
+		t.Errorf("together %s, one by one %s", got[0], got[1])
+	}
 }

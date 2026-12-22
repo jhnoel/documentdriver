@@ -307,6 +307,39 @@ func (h *Handle) SetChildAttr(p Path, pick func(*tree.Node) bool, what, name, va
 	return nil
 }
 
+// SetChildrenAttr is SetChildAttr for one child after another: for each
+// entry of values, a key and a value, it sets attribute name to the value
+// on the first child element whose attribute by is the key. what names
+// the child of a key in errors.
+func (h *Handle) SetChildrenAttr(p Path, by string, what func(key string) string, name string, values [][2]string) error {
+	nodes, err := h.all(p)
+	if err != nil {
+		return err
+	}
+	kids := make([]map[string]*tree.Node, len(nodes))
+	for i, n := range nodes {
+		kids[i] = map[string]*tree.Node{}
+		for c := range n.ElementsSeq() {
+			if k, _ := c.Attr(by); kids[i][k] == nil {
+				kids[i][k] = c
+			}
+		}
+	}
+	for _, v := range values {
+		for i := range kids {
+			if kids[i][v[0]] == nil {
+				return fmt.Errorf("%w: %s has no %s in branch %d", ErrBranch, h.label, what(v[0]), i)
+			}
+		}
+		for i := range kids {
+			if err := kids[i][v[0]].SetAttr(name, v[1]); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
 // Remove removes the element at p from every branch. It changes nothing
 // when no branch has it, and fails (changing nothing) when only some do.
 func (h *Handle) Remove(p Path) error {

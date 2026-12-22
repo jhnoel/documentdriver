@@ -99,3 +99,19 @@ func TestScalingGroupMembers(t *testing.T) {
 		laws.TimeScales(t, "pptx apply "+op.name+" of a group", op.setup)
 	}
 }
+
+// TestScalingAdjustments sets n adjust values, new ones and then those.
+func TestScalingAdjustments(t *testing.T) {
+	setup := func(n int) (func() error, error) {
+		adj := func(add int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, `, "g%d": %d`, i, i+add)
+			}
+			return `{"op": "object.set", "at": "slide1/s3", "adj": {` + b.String()[2:] + `}}`
+		}
+		return applying(t, boxes(1), adj(0)+", "+adj(1)), nil
+	}
+	laws.Scales(t, "pptx apply object.set adj", setup)
+	laws.TimeScales(t, "pptx apply object.set adj", setup)
+}

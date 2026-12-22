@@ -322,9 +322,16 @@ func (w *Workspace) place(part string, pe *tree.Node, typ string, slots []schema
 // parent, the schema tabulates the parent's type with c in a repeated
 // slot, and every existing child is in the table.
 func (h *Handle) AppendEach(parent Path, c Name, attrs [][2]string) error {
+	return h.AppendAll(parent, c, [][][2]string{attrs})
+}
+
+// AppendAll is AppendEach of one element after another, one for each
+// entry of all, its attributes.
+func (h *Handle) AppendAll(parent Path, c Name, all [][][2]string) error {
 	type ins struct {
 		pe, ref *tree.Node
 		before  bool
+		end     *tree.Node // goes the rest after, when not after the first
 	}
 	plan := make([]ins, len(h.br))
 	for i, b := range h.br {
@@ -349,11 +356,12 @@ func (h *Handle) AppendEach(parent Path, c Name, attrs [][2]string) error {
 		}
 		// Unknown elements (extensions) stay attached to the element
 		// before them: the new one goes after such a run, never inside it.
-		var last, after, first *tree.Node
+		var last, after, first, end *tree.Node
 		for e := range pe.ElementsSeq() {
 			if first == nil {
 				first = e
 			}
+			end = e
 			switch sk := h.w.slotOf(slots, e); {
 			case sk < 0:
 				if last != nil && after == nil {
@@ -369,36 +377,45 @@ func (h *Handle) AppendEach(parent Path, c Name, attrs [][2]string) error {
 		}
 		switch {
 		case after != nil:
-			plan[i] = ins{pe, after, true}
+			plan[i] = ins{pe, after, true, nil}
 		case last != nil:
-			plan[i] = ins{pe, last, false}
+			plan[i] = ins{pe, last, false, nil}
 		case first != nil:
-			plan[i] = ins{pe, first, true}
+			plan[i] = ins{pe, first, true, end} // only unknown elements
 		default:
-			plan[i] = ins{pe, nil, false}
+			plan[i] = ins{pe, nil, false, nil}
 		}
 	}
-	for _, p := range plan {
-		n, err := c.newIn(p.pe)
-		if err != nil {
-			return err
-		}
-		h.w.record(h.part, n)
-		for _, a := range attrs {
-			if err := n.SetAttr(a[0], a[1]); err != nil {
+	for _, attrs := range all {
+		for i := range plan {
+			p := &plan[i]
+			n, err := c.newIn(p.pe)
+			if err != nil {
 				return err
 			}
-		}
-		switch {
-		case p.ref == nil:
-			err = p.pe.AppendChild(n)
-		case p.before:
-			err = p.pe.InsertBefore(n, p.ref)
-		default:
-			err = p.pe.InsertAfter(n, p.ref)
-		}
-		if err != nil {
-			return err
+			h.w.record(h.part, n)
+			for _, a := range attrs {
+				if err := n.SetAttr(a[0], a[1]); err != nil {
+					return err
+				}
+			}
+			switch {
+			case p.ref == nil:
+				err = p.pe.AppendChild(n)
+			case p.before:
+				err = p.pe.InsertBefore(n, p.ref)
+			default:
+				err = p.pe.InsertAfter(n, p.ref)
+			}
+			if err != nil {
+				return err
+			}
+			switch {
+			case p.end != nil:
+				*p = ins{p.pe, p.end, false, nil}
+			case !p.before:
+				p.ref = n
+			}
 		}
 	}
 	return nil
