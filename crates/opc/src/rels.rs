@@ -256,6 +256,7 @@ impl Rels {
     /// Remove deletes the relationship with the given id. It reports whether it
     /// existed.
     pub fn remove(&self, id: &str) -> bool {
+        self.pkg.name_gone();
         self.lookup(id).is_some_and(|e| e.remove().is_ok())
     }
 }
@@ -273,6 +274,7 @@ impl Rels {
     /// not have is ErrNoRelationship. The caller declares the relationships
     /// part in its write set.
     pub fn set_target(&self, id: &str, target: &str) -> Result<()> {
+        self.pkg.name_gone();
         match self.lookup(id) {
             Some(e) => e.set_attr("Target", target),
             None => Err(

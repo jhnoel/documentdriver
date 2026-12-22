@@ -64,10 +64,38 @@ impl Workspace {
         if self.listed.get() {
             return Ok(self.slides.borrow().clone());
         }
+        let mut slides = Vec::new();
+        self.each_slide(&mut |name| {
+            slides.push(name);
+            true
+        })?;
+        self.slides.replace(slides.clone());
+        self.listed.set(true);
+        Ok(slides)
+    }
+
+    /// first_slide is the first of slides, read without the others.
+    pub fn first_slide(&self) -> std::result::Result<Option<String>, gostd::Error> {
+        if self.listed.get() {
+            return Ok(self.slides.borrow().first().cloned());
+        }
+        let mut first = None;
+        self.each_slide(&mut |name| {
+            first = Some(name);
+            false
+        })?;
+        Ok(first)
+    }
+
+    /// each_slide calls visit with each slide part name the presentation
+    /// lists, in order, until it returns false.
+    fn each_slide(
+        &self,
+        visit: &mut dyn FnMut(String) -> bool,
+    ) -> std::result::Result<(), gostd::Error> {
         let pres = self.presentation()?;
         let doc = self.tree(&pres)?;
         let prels = self.pkg.rels(&pres)?;
-        let mut slides = Vec::new();
         if let Some(lst) = pptx_derive::child(doc.root(), pptx_derive::PML, "sldIdLst") {
             for id in lst.elements_seq() {
                 let Some(rid) = pptx_derive::attr_ns(id, pptx_derive::REL, "id") else {
@@ -76,15 +104,15 @@ impl Workspace {
                 let Some(r) = prels.get(&rid) else {
                     continue;
                 };
-                match prels.target_part(&r) {
-                    Ok(name) if self.pkg.has(&name) => slides.push(name),
-                    _ => {}
+                if let Ok(name) = prels.target_part(&r)
+                    && self.pkg.has(&name)
+                    && !visit(name)
+                {
+                    break;
                 }
             }
         }
-        self.slides.replace(slides.clone());
-        self.listed.set(true);
-        Ok(slides)
+        Ok(())
     }
 
     /// Presentation returns the presentation part's name: the target of the
@@ -98,14 +126,22 @@ impl Workspace {
     /// with or without its leading slash) to a slide part in the slide list.
     pub fn slide_part(&self, arg: &str) -> std::result::Result<String, gostd::Error> {
         use gostd::strings::equal_fold;
+        if !self.listed.get() {
+            self.slides()?;
+        }
+        let slides = self.slides.borrow();
+        // A part name as slides gives it can match no other slide.
+        if arg.starts_with('/') && slides.iter().any(|s| s == arg) {
+            return Ok(arg.to_string());
+        }
         let key = part_key(arg);
-        for s in self.slides()? {
-            let short = slide_name(&s);
+        for s in slides.iter() {
+            let short = slide_name(s);
             if equal_fold(arg, &short)
                 || equal_fold(arg, &format!("{short}.xml"))
-                || key == part_key(&s)
+                || key == part_key(s)
             {
-                return Ok(s);
+                return Ok(s.clone());
             }
         }
         gostd::bail!(wrap err_bad_address(); "{}: no slide {} in the presentation's slide list", err_bad_address(), gostd::fmt::q(arg))

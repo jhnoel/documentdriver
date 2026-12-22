@@ -69,6 +69,8 @@ pub struct Tx {
     /// a new part never takes one, so a later operation that names a
     /// deleted slide stays not_found.
     pub(crate) retired: RefCell<BTreeMap<String, String>>,
+    /// names_in_use is new_names' index of the part names in use.
+    pub(crate) names_in_use: RefCell<Option<NamesInUse>>,
     /// lineSalt is the GUID new table row and column ids derive from
     /// (lineID), drawn at the first one.
     pub(crate) line_salt: RefCell<String>,
@@ -118,6 +120,7 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> Result<Rc<Tx>> {
         eq_origin: RefCell::default(),
         made: RefCell::default(),
         retired: RefCell::default(),
+        names_in_use: RefCell::default(),
         line_salt: RefCell::default(),
         lines: RefCell::default(),
     }))

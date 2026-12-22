@@ -49,6 +49,9 @@ pub struct Package {
     /// hash_saves was called.
     pub(crate) saved: Cell<Option<[u8; 32]>>,
     pub(crate) hash_saves: Cell<bool>,
+    /// names_gone counts what may have taken a part name out of use (see
+    /// names_gone).
+    pub(crate) names_gone: Cell<u64>,
 }
 
 thread_local! {
@@ -424,6 +427,7 @@ impl Package {
             limits,
             notes: RefCell::new(c.notes),
             saved: Cell::new(None),
+            names_gone: Cell::new(0),
             hash_saves: Cell::new(false),
         })
     }
@@ -499,6 +503,27 @@ impl Package {
             .map(|m| m.name.clone())
             .collect()
     }
+
+    /// names_from is names from the member at index from on, with the index
+    /// to go on from: while names_gone stays the same, the names of the
+    /// earlier calls and these are together what names returns.
+    pub fn names_from(&self, from: usize) -> (Vec<String>, usize) {
+        let members = self.members.borrow();
+        let new = members.iter().skip(from).filter(|m| !m.deleted.get());
+        (new.map(|m| m.name.clone()).collect(), members.len())
+    }
+
+    /// names_gone changes whenever a part is deleted or takes the place of a
+    /// deleted one, and whenever a relationship is removed or gets another
+    /// target: an index of the names in use is right while it stays.
+    pub fn names_gone(&self) -> u64 {
+        self.names_gone.get()
+    }
+
+    /// name_gone changes names_gone.
+    pub(crate) fn name_gone(&self) {
+        self.names_gone.set(self.names_gone.get() + 1);
+    }
 }
 
 /// rooted is name with a leading slash.
@@ -553,6 +578,7 @@ impl Package {
         if let Some(old) = old {
             // Re-adding a deleted part: write it in the old member's place.
             old.deleted.set(false);
+            self.name_gone();
             old.replace(data);
             return Ok(self.part_of(old));
         }
@@ -576,6 +602,7 @@ impl Package {
         }
         self.content_types()?.remove_override(&m.name);
         m.deleted.set(true);
+        self.name_gone();
         m.doc.set(None);
         m.patch.take();
         self.rels.borrow_mut().remove(&part_key(&m.name));

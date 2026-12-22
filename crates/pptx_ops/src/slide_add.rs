@@ -341,8 +341,8 @@ impl Tx {
     /// one), N one more than any slide part name in use, targeted or deleted
     /// by the plan (Tx.newNames).
     pub(crate) fn new_slide_name(&self) -> gostd::Result<String> {
-        let dir = match self.ws.slides() {
-            Ok(slides) if !slides.is_empty() => path::dir(&slides[0]) + "/",
+        let dir = match self.ws.first_slide() {
+            Ok(Some(slide)) => path::dir(&slide) + "/",
             _ => "/ppt/slides/".into(),
         };
         let template = dir + "slide.xml";
