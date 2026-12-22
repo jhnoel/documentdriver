@@ -307,7 +307,8 @@ impl Reviser {
     /// paragraph: they go into one w:del (several when the author's own
     /// insertions split them), and their text and field code become deleted
     /// text. Content inside the author's own pending insertion is removed
-    /// instead, and an insertion it empties goes too. A hyperlink the deleted
+    /// instead, and an insertion it empties goes too; a comment's reference in
+    /// it stays. A hyperlink the deleted
     /// nodes lie in is noted: Finish removes it if the operation leaves it
     /// without content.
     pub fn delete(
@@ -332,6 +333,7 @@ impl Reviser {
                 continue;
             };
             flush(&mut group)?;
+            keep_references(h, n)?;
             h.remove_node(n).map_err(revise_failed)?;
             if own != n && own.parent().is_some() && !own.has_elements() {
                 h.remove_node(own).map_err(revise_failed)?;
@@ -1154,6 +1156,13 @@ pub(crate) mod tests {
                 rejected: r#"<w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr><w:ins w:id="4" w:author="Ann"><w:r><w:t>a</w:t></w:r></w:ins></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p>"#,
                 track: "<w:p><w:r><w:t>b</w:t></w:r></w:p>",
                 run: |r, h, x| r.delete_paragraphs(h, &[paras(x)[0]]).map(drop),
+            },
+            Authoring {
+                name: "a comment on the author's own insertion stays",
+                body: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                rejected: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>a</w:delText></w:r></w:del><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                run: |r, h, x| r.delete_paragraphs(h, &paras(x)[..1]).map(|_| ()),
             },
             Authoring {
                 name: "two consecutive paragraphs",

@@ -57,9 +57,6 @@ impl Settler {
                 && in_own_story(d)
                 && !below(d, Some(n), &mut |a| docx_model::is_w(a, "r"))
         });
-        let refs = docx_model::descendants(n, &mut |d| {
-            docx_model::is_w(d, "commentReference") && in_own_story(d)
-        });
         let orphans = broken_field_parts(n);
         if n.parent().is_none() {
             return Ok(());
@@ -67,10 +64,7 @@ impl Settler {
         for m in markers {
             wrap(self.h.put_before(m, n))?;
         }
-        for r in refs {
-            wrap(self.h.put_before(r, n))?;
-            wrap(self.h.wrap(r, r, &docx_edit::w("r"), &[]))?;
-        }
+        keep_references(&self.h, n)?;
         self.remove(n)?;
         for part in orphans {
             let run = part.parent().filter(|&p| docx_model::is_w(p, "r"));
@@ -81,6 +75,22 @@ impl Settler {
         }
         Ok(())
     }
+}
+
+/// keepReferences moves the comment references in n, which is about to go,
+/// just before it, each in a bare run: a comment stays until it is deleted
+/// itself. References in a text box go with it.
+pub(crate) fn keep_references(
+    h: &ooxml_edit::Handle,
+    n: Node,
+) -> std::result::Result<(), gostd::Error> {
+    for r in docx_model::descendants(n, &mut |d| {
+        docx_model::is_w(d, "commentReference") && !below(d, Some(n), &mut other_story)
+    }) {
+        wrap(h.put_before(r, n))?;
+        wrap(h.wrap(r, r, &docx_edit::w("r"), &[]))?;
+    }
+    Ok(())
 }
 
 /// onlyRunProperties reports whether a run holds only run properties.
