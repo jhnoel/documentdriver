@@ -88,7 +88,7 @@ type settler struct {
 	// short are rows that lost a cell, padded at the end.
 	short []*tree.Node
 	// dropLinks is Options.DropEmptiedLinks; links are the hyperlinks
-	// that held a settled content wrapper.
+	// and simple fields that held a settled content wrapper (noteEmptied).
 	dropLinks bool
 	links     []*tree.Node
 	// markProps are the paragraph mark w:rPr elements that held a
@@ -255,9 +255,7 @@ func (s *settler) content(scope *tree.Node) error {
 
 // resolveContent settles one content wrapper under accept or reject.
 func (s *settler) resolveContent(w *tree.Node) error {
-	if hl := w.Parent(); s.dropLinks && hl != nil && model.IsW(hl, "hyperlink") {
-		s.links = append(s.links, hl)
-	}
+	s.noteEmptied(w)
 	if model.IsRevIns(w) != s.accept {
 		s.noteMath(w)
 		if st := mathControl(w); st != nil {

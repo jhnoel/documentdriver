@@ -3441,7 +3441,10 @@ Settled 2026-11-13.
   stay in its place; docxdriver leaves `<w:hyperlink/>`, which read
   showed as an empty `<a>`. A hyperlink empty before settling stays. The
   Reviser's own settling (direct mode) does not ask for it, so direct
-  writes keep docxdriver's shape (wt/docx-link-split).
+  writes keep docxdriver's shape (wt/docx-link-split). A `w:fldSimple`
+  whose whole result an accepted deletion takes goes the same way, in
+  direct mode too: left empty, Word would compute it again. One that was
+  empty before stays.
 - The `Reviser` authors content wrappers (`Insert`, `Delete`), marks
   (`MarkParagraph`, `MarkRow`) and property records (`Property`:
   snapshot, mutate, record only if the base properties changed; an

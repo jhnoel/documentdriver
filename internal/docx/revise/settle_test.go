@@ -79,6 +79,12 @@ func TestSettle(t *testing.T) {
 		{"rejected inserted row leaves the table its rows in a content control",
 			`<w:tbl><w:tr><w:trPr><w:ins w:id="1"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>`, false,
 			`<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>`},
+		{"accepted deletion of a simple field's result takes the field",
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:del w:id="1"><w:r><w:delText>x</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>`, true,
+			`<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/><w:fldSimple w:instr="PAGE"/></w:p>`},
+		{"rejected insertion of a simple field's result keeps the field",
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="1"><w:r><w:t>x</w:t></w:r></w:ins><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>`, false,
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>`},
 	} {
 		if got := settled(t, c.body, c.accept); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
