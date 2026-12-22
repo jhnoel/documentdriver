@@ -14,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+mod badtext;
 mod mutate;
 mod program;
 mod seeds;
@@ -27,7 +28,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N] [--from N] [--count N] [--show N] [--save <dir>] [target]...
-       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply
+       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply|badtext
 
 --count  cases per target (default 2000), from number --from (default 0)
 --show   differences to explain per target (default 3)
@@ -41,14 +42,15 @@ const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N
 /// An input one side takes this long over is reported.
 const SLOW: Duration = Duration::from_secs(2);
 
-/// The targets that run whole programs: over changed recorded cases, and
-/// over made-up workbooks.
+/// The targets that run whole programs: over changed recorded cases,
+/// over made-up workbooks, and over applies on text that is not UTF-8.
 const PROGRAM: &str = "program";
 const XLSX_APPLY: &str = "xlsxapply";
+const BAD_TEXT: &str = "badtext";
 
 /// Reports whether a target runs whole programs.
 fn is_program(target: &str) -> bool {
-    target == PROGRAM || target == XLSX_APPLY
+    matches!(target, PROGRAM | XLSX_APPLY | BAD_TEXT)
 }
 
 struct Options {
@@ -109,7 +111,7 @@ fn parse() -> Result<Options, String> {
             t if is_program(t) || targets::NAMES.contains(&t) => o.targets.push(a),
             _ => {
                 return Err(format!(
-                    "unknown argument {a}; the targets are {}, {PROGRAM} and {XLSX_APPLY}",
+                    "unknown argument {a}; the targets are {}, {PROGRAM}, {XLSX_APPLY} and {BAD_TEXT}",
                     targets::NAMES.join(", ")
                 ));
             }
