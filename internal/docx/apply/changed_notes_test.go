@@ -295,9 +295,11 @@ func changedIDs(full []any) []string {
 
 // TestChangedEveryShowingAddress (B44): a change is listed under every
 // address whose read differs, each once, in document order, whatever
-// the operation. header.set on a header without paragraph ids that two
-// sections show lists both sections; on one whose paragraph has an id,
-// that id and no section; a settled revision in a note without ids that
+// the operation. A settled revision in a header without paragraph ids
+// that two sections show lists both sections; an edit of its paragraph,
+// when that has an id, lists that id and no section; header.set gives
+// the named section its own header and lists that section alone; a
+// settled revision in a note without ids that
 // two paragraphs reference lists both paragraphs, each with the note in
 // its aside (B43); a plan that writes nothing (read's own markup of a paragraph sent
 // back to paragraph.replace) lists nothing. Each result
@@ -306,6 +308,9 @@ func TestChangedEveryShowingAddress(t *testing.T) {
 	withID := func(xml string) string {
 		xml = mustReplace(t, xml, `xmlns:r=`, `xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:r=`)
 		return mustReplace(t, xml, `<w:p>`, `<w:p w14:paraId="1A2B3C4D">`)
+	}
+	inserted := func(xml string) string {
+		return mustReplace(t, xml, `<w:r><w:t>Head</w:t></w:r>`, `<w:ins `+nearestRev+`><w:r><w:t>Head</w:t></w:r></w:ins>`)
 	}
 	twice, first, second := noteDoc(t, func(name, xml string) string {
 		switch name {
@@ -328,10 +333,11 @@ func TestChangedEveryShowingAddress(t *testing.T) {
 		name, path, ops string
 		want            []string
 	}{
-		{"header without ids", twoSectionDoc(t, nil), `[{"op":"header.set","at":"section:final","html":"<p>New head</p>"}]`,
-			nil}, // filled below: both sections, in order
-		{"header with ids", twoSectionDoc(t, withID), `[{"op":"header.set","at":"section:final","html":"<p id=\"1A2B3C4D\">New head</p>"}]`,
+		{"header without ids", twoSectionDoc(t, inserted), revisionOps["accept"], nil}, // filled below: both sections, in order
+		{"header with ids", twoSectionDoc(t, withID), `[{"op":"paragraph.replace","at":"1A2B3C4D","html":"<p>New head</p>"}]`,
 			[]string{"1A2B3C4D"}},
+		{"own header", twoSectionDoc(t, nil), `[{"op":"header.set","at":"section:final","html":"<p>New head</p>"}]`,
+			[]string{"section:final"}},
 		{"note referenced twice", twice, revisionOps["accept"], []string{first, second}},
 		{"writes nothing", plainDoc, `[{"op":"paragraph.replace","at":"` + plainID + `","html":` + quoteJSON(shownParagraphs(readMarkup(t, plainDoc))[plainID]) + `}]`, []string{}},
 	} {

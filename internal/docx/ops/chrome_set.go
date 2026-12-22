@@ -115,7 +115,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 			}
 		}
 	}
-	sent := keptRefs
+	sent, given := keptRefs, del
 	for _, p := range paras {
 		for _, a := range p.Atoms {
 			if !isKept(a) {
@@ -163,6 +163,17 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	}
 	if track && untracked != "" {
 		return reject("refused_in_mode", "html", "%s cannot be tracked here: the current story holds a %s, and only paragraphs are tracked in a header or footer; use a direct plan", c.word+".set", untracked)
+	}
+	// The op names this section's story: a part another reference names
+	// too is copied for it before anything in it changes.
+	if part != "" {
+		shared, err := env.sharedStory(ref, part)
+		if err != nil {
+			return err
+		}
+		if shared && (len(del) > 0 || !env.storyUnchanged(part, paras, opt, shown, tables)) {
+			return env.onOwnStory(c, sect, ref, part, func() error { return env.setStory(c, at, k, src, given) })
+		}
 	}
 
 	sh, err := env.sectionHandle(sect)
