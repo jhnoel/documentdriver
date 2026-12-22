@@ -48,7 +48,7 @@ impl ObjectMoveSpec {
         let page_addr = vsd::page_id(a.container, a.page_dup);
         let pg = add_load_page(ws, &r, a.container, a.page_dup)?;
         let wanted = BTreeMap::from([(shape_addr.clone(), true)]);
-        let located = pg.root.map(|root| add_locate(root, &page_addr, &wanted, &r)).unwrap_or_default();
+        let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
         let Some(loc) = located.get(&shape_addr) else {
             return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no shape {shape_addr}: not found").into());
         };
@@ -59,7 +59,7 @@ impl ObjectMoveSpec {
         if !loc.ok {
             return Err(no_transform().into());
         }
-        let Some(node) = pg.root.and_then(|root| find_text_shape(root, a.shape, a.dup)) else {
+        let Some(node) = pg.shape(ws, &a) else {
             return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no shape {shape_addr}: not found").into());
         };
         node_refusal(&r, node, &shape_addr, "at", true)?;

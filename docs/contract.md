@@ -2055,7 +2055,10 @@ from the same table.
   display equation on its own line) deletes the paragraph too, as
   `paragraph.delete` does, where `paragraph.delete` takes that
   paragraph; elsewhere (a table cell, a text box, a note) and in a
-  paragraph with other content the paragraph stays;
+  paragraph with other content the paragraph stays (tracked, content
+  the author has already deleted does not count);
+  tracked, `row.delete` and `table.delete` leave a row that is already
+  marked deleted as it is;
   row, column and
   cell ops take the row, column or cell address; revision ops take `at` or
   `all: true`, not both: `at` is one revision (`revision:7`) or a list

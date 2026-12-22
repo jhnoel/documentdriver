@@ -6,6 +6,9 @@ use std::rc::Rc;
 use xlsx_integrity::{Findings, GateFailure, Scope};
 use xlsx_ops::Rejection;
 
+/// Checkpoint is told of a point of a run, by name.
+pub type Checkpoint = Rc<dyn Fn(&str)>;
+
 /// Options control a run.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -24,7 +27,7 @@ pub struct Options {
     /// Checkpoint, when set, is called where the run holds the most (the
     /// operations done; the sealed bytes beside the working copy; the
     /// gate), for the memory budget (laws.WithinMemory).
-    pub checkpoint: Option<Rc<dyn Fn(&str)>>,
+    pub checkpoint: Option<Checkpoint>,
     /// gate replaces the commit gate (nil: integrity.GateScoped), for the
     /// tests that run the wiring before the scoped gate exists and for
     /// TestGateMatchesFullCheck.

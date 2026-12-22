@@ -49,6 +49,20 @@ pub fn is_main(uri: &str) -> bool {
     uri == NS_MAIN || uri == NS_STRICT
 }
 
+/// main_scope reports, for the element n just pushed on ns, whether its
+/// name is in a namespace is accepts, and whether the default namespace in
+/// it is one. outer is the second answer for its parent, None for the root:
+/// the default namespace is looked up only where it can change, so a sheet
+/// compares no namespace for each of its cells.
+#[inline]
+pub fn main_scope(ns: &ooxml_tree::ScanStack<'_>, n: ooxml_tree::ScanNode<'_>, outer: Option<bool>, is: impl Fn(&str) -> bool) -> (bool, bool) {
+    let default = match outer {
+        Some(outer) if !n.declares() => outer,
+        _ => is(ns.lookup("").unwrap_or_default()),
+    };
+    (if n.prefix().is_empty() { default } else { is(ns.space(n)) }, default)
+}
+
 /// IsRel reports whether uri is a relationships namespace (Transitional or
 /// Strict), the namespace of r:id.
 pub fn is_rel(uri: &str) -> bool {
@@ -110,5 +124,52 @@ mod tests {
         let root = ooxml_tree::parse(src.as_bytes()).unwrap().root().unwrap();
         assert_eq!(main_child(root, "numFmts").unwrap().prefix(), "");
         assert!(main_child(root, "fills").is_none());
+    }
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+    use ooxml_tree::{ScanNode, ScanStack, ScanVisitor};
+
+    /// Scopes notes for each element what main_scope and plain lookups say.
+    #[derive(Default)]
+    struct Scopes<'a> {
+        ns: ScanStack<'a>,
+        outer: Vec<bool>,
+        seen: Vec<(&'a str, bool)>,
+    }
+
+    impl<'a> ScanVisitor<'a> for Scopes<'a> {
+        fn start(&mut self, n: ScanNode<'a>) -> Result<(), gostd::Error> {
+            self.ns.push(n);
+            let (main, default) = main_scope(&self.ns, n, self.outer.last().copied(), is_main);
+            assert_eq!(main, is_main(self.ns.space(n)), "{}", n.name());
+            assert_eq!(default, is_main(self.ns.lookup("").unwrap_or_default()), "{}", n.name());
+            self.outer.push(default);
+            self.seen.push((n.name(), main));
+            Ok(())
+        }
+        fn end(&mut self, _: ScanNode<'a>) -> Result<(), gostd::Error> {
+            self.ns.pop();
+            self.outer.pop();
+            Ok(())
+        }
+        fn leaf(&mut self, _: ScanNode<'a>) -> Result<(), gostd::Error> {
+            Ok(())
+        }
+    }
+
+    /// main_scope follows declarations made, changed and undone at any depth.
+    #[test]
+    fn main_scope_as_lookup() {
+        let src = format!(
+            r#"<a xmlns="{NS_MAIN}" xmlns:m="{NS_STRICT}" xmlns:o="urn:o"><b/><o:c><d/><m:e/></o:c><g xmlns=""><h/><m:i xmlns:m="urn:o"><m:j/></m:i><k xmlns="{NS_STRICT}"><l/></k><m/></g><n xmlns:p="{NS_MAIN}"><p:q/><r/></n></a>"#
+        );
+        let mut v = Scopes::default();
+        ooxml_tree::scan_borrowed(&src, &mut v).unwrap();
+        let main: Vec<&str> = v.seen.iter().filter(|(_, main)| *main).map(|(name, _)| *name).collect();
+        assert_eq!(main, ["a", "b", "d", "m:e", "k", "l", "n", "p:q", "r"]);
+        assert_eq!(v.seen.len(), 15);
     }
 }

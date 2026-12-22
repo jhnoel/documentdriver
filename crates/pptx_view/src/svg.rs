@@ -7,6 +7,8 @@ use std::rc::Rc;
 /// svgw accumulates SVG output.
 #[derive(Clone, Default)]
 pub(crate) struct Svgw {
+    /// err is the first failure to read what an object shows.
+    err: Option<gostd::Error>,
     pub(crate) b: String,
     pub(crate) o: Options,
     pub(crate) arrows: std::collections::BTreeMap<String, Rc<pptx_derive::Arrow>>,
@@ -142,6 +144,9 @@ pub fn svg(s: &pptx_model::Slide, o: &Options) -> gostd::Result<Vec<u8>> {
         ..Default::default()
     };
     emit(&mut body, &children, "");
+    if let Some(err) = body.err.take() {
+        return Err(err);
+    }
 
     let mut w = Svgw {
         o: o.clone(),
@@ -388,8 +393,10 @@ impl Svgw {
         if !image.is_empty() {
             self.attr("data-image", &image);
         }
-        if let Some(p) = get(&ob.pic).as_deref() {
-            self.picture_attrs(p);
+        if let Some(p) = get(&ob.pic).as_deref()
+            && let Err(err) = self.picture_attrs(p)
+        {
+            self.err.get_or_insert(err);
         }
         if let Some(t) = get(&ob.table).as_deref() {
             if let Some(cols) = &t.cols {
@@ -418,13 +425,13 @@ impl Svgw {
     /// attributes, in the JSON view's values: data-svg, data-media and
     /// data-svg-media (JSON), data-crop and data-fill-rect ("l t r b" in
     /// percent), data-fit and data-locks (JSON).
-    pub(crate) fn picture_attrs(&mut self, p: &pptx_model::PicProps) {
+    pub(crate) fn picture_attrs(&mut self, p: &pptx_model::PicProps) -> gostd::Result<()> {
         if !p.svg.is_empty() {
             self.attr("data-svg", &p.svg);
         }
         for (name, m) in [("data-media", &p.media), ("data-svg-media", &p.svg_media)] {
             if let Some(m) = m {
-                self.attr(name, &lossy(&pptx_show::media(&m.type_, &m.media)));
+                self.attr(name, &lossy(&pptx_show::media(&m.type_, &m.sha256()?, &m.media)));
             }
         }
         let rect = |r: &[i64; 4]| r.map(pptx_show::percent).join(" ");
@@ -443,6 +450,7 @@ impl Svgw {
         if !l.is_empty() {
             self.attr("data-locks", &lossy(&l));
         }
+        Ok(())
     }
 
     /// pictureImage draws a picture's image: a nested svg whose viewport is

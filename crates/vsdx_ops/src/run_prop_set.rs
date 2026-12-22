@@ -59,8 +59,8 @@ pub(crate) fn prop_effective_text(ws: &vsdx_edit::Workspace, shape_addr: &str, r
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} is in a stencil: stencils cannot be edited").into());
     }
     let a = vsdx_vsd::parse(shape_addr).map_err(|e| cli::err!(cli::CODE_NOT_FOUND, "at", "{e}"))?;
-    let (_, root) = page_contents(ws, &a)?;
-    let Some(node) = find_text_shape(root, a.shape, a.dup) else {
+    let (part, root) = page_contents(ws, &a)?;
+    let Some(node) = ws.shape_in(&part, root, a.shape, a.dup) else {
         return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no {shape_addr}: not found").into());
     };
     let key = vsdx_sheet::named_row_cell(vsdx_vsd::SECTION_PROPERTY, row_name.to_string(), "Value");

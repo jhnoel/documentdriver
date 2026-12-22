@@ -158,12 +158,11 @@ pub fn sniff_image(b: &[u8]) -> String {
     }
 }
 
-/// Media is what the bytes of a media part say: their SHA-256 and, for
+/// Media is what the bytes of a media part say: their format and, for
 /// PNG, JPEG and GIF, the pixel size read from the header by the standard
 /// library's decoders.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Media {
-    pub sha256: String,
     /// SniffImage's name, "" when not recognised
     pub format: String,
     /// W and H are the pixel size; HasPx is false when it is not derived
@@ -177,8 +176,7 @@ pub struct Media {
 
 /// ReadMedia derives the facts of media bytes.
 pub fn read_media(b: &[u8]) -> Media {
-    let sum = gostd::hash::sha256(b);
-    let mut m = Media { sha256: gostd::hex::encode_to_string(&sum), format: sniff_image(b), ..Default::default() };
+    let mut m = Media { format: sniff_image(b), ..Default::default() };
     match m.format.as_str() {
         "png" | "jpeg" | "gif" => match gostd::image::decode_config(b) {
             Ok((cfg, _)) => (m.w, m.h, m.has_px) = (cfg.width, cfg.height, true),

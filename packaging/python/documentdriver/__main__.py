@@ -6,11 +6,12 @@ signals are the program's own, as if documentdriver had been run directly.
 
 import os
 import sys
+from typing import NoReturn
 
 from . import binary
 
 
-def main():
+def main() -> NoReturn:
     """Replace this process with the documentdriver program and sys.argv[1:]."""
     path = binary()
     os.execv(path, [path] + sys.argv[1:])
