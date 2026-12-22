@@ -132,6 +132,17 @@ func TestDotsInside(t *testing.T) {
 	}
 }
 
+// TestDotsFlatArea fills areas without height or width, which hold no
+// dot but have more columns or rows than Dots counts.
+func TestDotsFlatArea(t *testing.T) {
+	for _, end := range []geom.Pt{{X: 1e12}, {Y: 1e12}} {
+		p, cut := Dots([]Poly{{Pts: []geom.Pt{{}, end, end, {}}, Closed: true}}, 3.6, 1)
+		if !cut || len(p) != 0 {
+			t.Errorf("to %v: %d segments, cut %v", end, len(p), cut)
+		}
+	}
+}
+
 // TestLayoutWrapAndAlign checks wrapping against the width tables and
 // the three vertical alignments: no line wider than the box less its
 // margins (by the tables), lines in order, centred text anchored in

@@ -165,7 +165,9 @@ func Dots(area []Poly, spacing, size float64) (p Path, cut bool) {
 	for _, pl := range area {
 		edges += len(pl.Pts)
 	}
-	if (x1-x0)/spacing*(y1-y0)/spacing*float64(max(edges, 1)) > maxHatchWork {
+	// An area without height still has columns to count, and the reverse.
+	most := maxHatchWork / float64(max(edges, 1))
+	if (x1-x0)/spacing*(y1-y0)/spacing > most || max(x1-x0, y1-y0)/spacing > most {
 		return nil, true
 	}
 	count, h := 0, size/2
