@@ -369,8 +369,12 @@ func (env *Env) trackStory(h *core.Handle, olds []*tree.Node, paras []build.Para
 					return err
 				}
 			}
-			if _, err := env.Rev.AdoptProperties(h, last, p); err != nil {
+			adopted, err := env.Rev.AdoptProperties(h, last, p)
+			if err != nil {
 				return err
+			}
+			if !adopted {
+				return reject("operation_failed", "html", "the last paragraph of the current story has another author's pending property change (w:pPrChange); accept or reject it first")
 			}
 			if err := h.RemoveNode(p); err != nil {
 				return err
