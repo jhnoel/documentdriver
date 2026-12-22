@@ -84,8 +84,9 @@ func quoteForError(s string) string {
 //   - The sheet is written bare when formula.NeedsQuote(name) is false
 //     ("Budget!A1"), else in single quotes with "”" for a quote
 //     ("'Q1 Budget'!A1", "'Bob”s'!A1"). A quoted name that does not need
-//     quotes is accepted too ("'Budget'!A1"). A bare name that needs
-//     quotes ("Q1 Budget!A1"), an empty name, an unterminated or badly
+//     quotes is accepted too ("'Budget'!A1"), and so is a bare name
+//     that formula.ReadsBare takes ("Q1–Q2!A1"). Any other bare name
+//     ("Q1 Budget!A1"), an empty name, an unterminated or badly
 //     escaped quote, and a 3-D span ("Jan:Mar!A1") are refused.
 //   - The part after the last "!" outside quotes is parsed with
 //     formula.ParseRange. "$" anywhere in it is refused ("$ is not
@@ -257,7 +258,7 @@ func parseSheetPart(part, input string) (string, error) {
 	if strings.Contains(part, ":") {
 		return "", addressErr(input, "3-D spans are not accepted")
 	}
-	if formula.NeedsQuote(part) {
+	if !formula.ReadsBare(part) {
 		return "", addressErr(input, "the sheet name must be quoted")
 	}
 	return part, nil

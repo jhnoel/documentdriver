@@ -115,6 +115,17 @@ func TestNeedsQuote(t *testing.T) {
 			t.Errorf("NeedsQuote(%q) = %v", s, got)
 		}
 	}
+	// Names read without quotes and written with them.
+	for _, s := range []string{"Q1\u2013Q2", "a\\b", "TRUE", "False"} {
+		if !ReadsBare(s) || !NeedsQuote(s) {
+			t.Errorf("%q: ReadsBare %v, NeedsQuote %v", s, ReadsBare(s), NeedsQuote(s))
+		}
+	}
+	for _, s := range []string{"\u5e74\u5ea6", "\u0394_1.b"} {
+		if NeedsQuote(s) {
+			t.Errorf("NeedsQuote(%q)", s)
+		}
+	}
 	if got := SheetPrefix("It's", ""); got != "'It''s'!" {
 		t.Errorf("SheetPrefix = %q", got)
 	}
