@@ -176,3 +176,55 @@ fn duplicate_scoped_names_once() {
         "ops[0].at",
     );
 }
+
+/// A name deleted on one sheet and made on the sheet that takes its place
+/// is a new name; made on the same sheet, it is the input's.
+#[test]
+fn name_scope_follows_sheet() {
+    let kept = r#"<definedName name="N" comment="kept" localSheetId="0">1</definedName>"#;
+    let book = Book {
+        defined_names: kept.into(),
+        sheets: named_sheets(&["A", "B"]),
+        ..Default::default()
+    };
+    let drop = || {
+        law_op(NameDelete {
+            at: at_name("name:A!N"),
+        })
+    };
+    let last = || {
+        law_op(SheetReorder {
+            at: at_sheet("sheet:A"),
+            to: at_sheet("sheet:B"),
+            position: Position(AFTER.into()),
+        })
+    };
+    for (scope, place) in [("B", 0), ("A", 1)] {
+        let out = entries_run(&book, as_is, &[drop(), last(), add_name("N", scope)]).unwrap();
+        let want = format!(r#"<definedName name="N" localSheetId="{place}">1</definedName>"#);
+        let got = &out["xl/workbook.xml"];
+        assert!(got.contains(&want), "{scope}: {got}");
+    }
+    // The new sheet's id is the deleted one's.
+    let one = Book {
+        defined_names: kept.replace(r#"Id="0""#, r#"Id="1""#),
+        ..book.clone()
+    };
+    for (name, want) in [
+        ("C", r#"<definedName name="N" localSheetId="1">1<"#),
+        (
+            "b",
+            r#"<definedName name="N" comment="kept" localSheetId="1">1<"#,
+        ),
+    ] {
+        let delete = law_op(SheetDelete {
+            at: at_sheet("sheet:B"),
+        });
+        let ops = [delete, add_sheet(name), add_name("N", name)];
+        let out = entries_run(&one, as_is, &ops).unwrap();
+        let got = &out["xl/workbook.xml"];
+        assert!(got.contains(want), "{name}: {got}");
+    }
+    let out = entries_run(&book, as_is, &[drop(), add_name("N", "A"), add_sheet("C")]).unwrap();
+    assert!(out["xl/workbook.xml"].contains(kept));
+}

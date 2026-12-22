@@ -117,6 +117,9 @@ pub struct Workspace {
     /// table_names are the workbook's table names by their simple case
     /// fold, None until table_named reads them.
     pub(crate) table_names: RefCell<Option<std::collections::HashMap<String, String>>>,
+    /// refs_in are the input's sheets in tab order, each with id -1 once
+    /// the plan deleted it (its id may be a new sheet's then).
+    pub(crate) refs_in: RefCell<Vec<SheetRef>>,
     /// namesIn and sheetsIn are the input's definedNames and sheets
     /// elements (nil for none), and sheetParts the keys of every sheet
     /// part the input or the plan has: the parts whose change is a change
@@ -175,6 +178,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         dropped: Default::default(),
         made: Default::default(),
         table_names: Default::default(),
+        refs_in: Default::default(),
         names_in: None,
         sheets_in: None,
         names_in_count: 0,
@@ -182,6 +186,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         recalc: Default::default(),
     };
     w.read_book()?;
+    w.refs_in = w.sheets.clone();
     w.note_sheet_parts();
     if let Some(root) = w.workbook_tree().ok().and_then(|doc| doc.root()) {
         w.names_in = xlsx_sml::main_child(root, "definedNames");

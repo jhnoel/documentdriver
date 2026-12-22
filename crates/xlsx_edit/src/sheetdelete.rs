@@ -145,6 +145,11 @@ impl Workspace {
         let ref_ = self.sheets.borrow()[index as usize].clone();
         let entry = self.sheet_entry(index)?;
         let h = self.workbook_handle()?;
+        for r in self.refs_in.borrow_mut().iter_mut() {
+            if r.id == ref_.id {
+                r.id = -1;
+            }
+        }
         let root = h.elem(0);
         let mut del = SheetDeletion::default();
         if let Some(names) = main_child(root, "definedNames") {
