@@ -68,6 +68,7 @@ dependencies = [
  "opc",
  "parity",
  "pptx_cli",
+ "render_fonts",
  "vsdx_cli",
  "xlsx_cli",
 ]
