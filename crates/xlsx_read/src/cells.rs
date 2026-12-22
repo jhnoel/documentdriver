@@ -565,7 +565,11 @@ impl Reader {
     ) -> Result<()> {
         let mut row_bytes = 0;
         for rc in cells {
-            let Some(e) = self.conv.entry(rc).filter(|e| e.shown(self.view)) else {
+            let Some(e) = self
+                .conv
+                .entry_in(rc, self.view)
+                .filter(|e| e.shown(self.view))
+            else {
                 continue;
             };
             row_bytes += entry_size(&e);

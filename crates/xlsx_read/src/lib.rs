@@ -81,6 +81,7 @@ mod find;
 #[cfg(test)]
 mod fixtures_test;
 mod groupmaster;
+mod hidden;
 mod hyperlinks;
 mod metadata;
 mod properties;
