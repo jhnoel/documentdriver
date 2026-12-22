@@ -11,6 +11,7 @@ mod flags;
 mod flatten;
 mod font7x13;
 mod hatch;
+mod jpegscans;
 mod layout;
 mod metrics;
 mod overlay;

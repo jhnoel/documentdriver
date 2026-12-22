@@ -590,6 +590,9 @@ impl Canvas {
         {
             return "picture too large to draw".to_string();
         }
+        if crate::jpegscans::too_many_scans(&im.data) {
+            return "picture not drawn: too many JPEG scans".to_string();
+        }
         let src = match gostd::image::decode(&im.data) {
             Ok((src, _)) => src,
             Err(err) => return format!("picture not drawn: {err}"),
