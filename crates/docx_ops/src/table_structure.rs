@@ -175,11 +175,23 @@ pub(crate) fn stripped(c: impl Into<Option<Node>>, leave: &[&str]) -> (Vec<Node>
 }
 
 /// container writes property container c (whose kept children are given)
-/// with its own start tag, or nothing when it keeps none.
+/// with its own name and namespace declarations, or nothing when it keeps
+/// none.
 pub(crate) fn container_markup(c: impl Into<Option<Node>>, kept: &[Node], inner: &[u8]) -> String {
     match c.into() {
         Some(c) if !kept.is_empty() => {
-            format!("<{0}>{1}</{0}>", c.name(), String::from_utf8_lossy(inner))
+            let declared: String = c
+                .attrs_seq()
+                .filter(|(name, _)| *name == "xmlns" || name.starts_with("xmlns:"))
+                .map(|(name, value)| {
+                    format!(r#" {name}="{}""#, ooxml_xmlscan::escape_attr(&value, b'"'))
+                })
+                .collect();
+            format!(
+                "<{0}{declared}>{1}</{0}>",
+                c.name(),
+                String::from_utf8_lossy(inner)
+            )
         }
         _ => String::new(),
     }

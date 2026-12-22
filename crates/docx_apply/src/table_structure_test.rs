@@ -44,3 +44,41 @@ fn delete_row_with_inserted_text_box() {
         );
     }
 }
+
+/// A row or cell made like its neighbour declares the prefixes the
+/// neighbour's w:trPr and w:tcPr declare themselves.
+#[test]
+fn copied_container_namespaces() {
+    let body = GRID_BODY
+        .replacen(
+            r#"<w:tcPr><w:tcW w:w="2000" w:type="dxa"/>"#,
+            r#"<w:tcPr xmlns:q="urn:q&amp;r"><w:tcW w:w="2000" w:type="dxa"/><q:z/>"#,
+            1,
+        )
+        .replacen(
+            "<w:trPr><w:cantSplit/>",
+            r#"<w:trPr xmlns:q="urn:q"><w:cantSplit/><q:y/>"#,
+            1,
+        );
+    for (op, rows) in [
+        (
+            r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}"#,
+            2,
+        ),
+        (
+            r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}"#,
+            1,
+        ),
+    ] {
+        let got = after(&body, DIRECT, op).unwrap_or_else(|e| panic!("{op}: {e}"));
+        let count = |s: &str| got.matches(s).count();
+        assert_eq!(
+            (
+                count(r#"<w:tcPr xmlns:q="urn:q&amp;r">"#),
+                count(r#"<w:trPr xmlns:q="urn:q">"#)
+            ),
+            (2, rows),
+            "{op}:\n{got}"
+        );
+    }
+}
