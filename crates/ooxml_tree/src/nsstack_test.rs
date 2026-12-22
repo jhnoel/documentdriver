@@ -85,3 +85,40 @@ fn parses_within_namespaces() {
     assert_eq!(d.node().raw_string(), src);
     assert!(parse_string_within(src, &[]).is_err());
 }
+
+/// Names in long namespaces are compared without reading them each time.
+#[test]
+fn a_long_namespace_is_read_once() {
+    let uri = "u".repeat(2_000_000);
+    for n in [2, 5] {
+        let attrs: String = (0..n).map(|i| format!(" p:a{i}='' q:a{i}=''")).collect();
+        let elements = format!("<e{attrs}/>").repeat(20_000);
+        let doc = format!("<r xmlns:p='{uri}' xmlns:q='{uri}q'>{elements}</r>");
+        let begun = std::time::Instant::now();
+        check(doc.as_bytes()).unwrap();
+        let took = begun.elapsed();
+        assert!(took.as_secs() < 5, "{n}: {took:?}");
+    }
+}
+
+/// Duplicate attributes are found by the namespace, whatever the prefix and
+/// however it is written, among few and many attributes.
+#[test]
+fn duplicate_attributes() {
+    for more in [0, 20] {
+        let other: String = (0..more).map(|i| format!(" p:b{i}=''")).collect();
+        let doc =
+            |decls: &str, attrs: &str| format!("<a xmlns:p='u' {decls}><e{other}{attrs}/></a>");
+        for (decls, attrs, uri) in [
+            ("xmlns:q='&#117;'", " p:a='' q:a=''", Some("u")),
+            ("xmlns:q='v'", " p:a='' q:a=''", None),
+            ("xmlns:q='v'", " p:a='' xmlns:q='u' q:a=''", Some("u")),
+            ("xmlns:q='u'", " p:a='' xmlns:q='v' q:a=''", None),
+            ("xmlns:q='1'", " p:a='' q:a='' xml:a=''", None),
+        ] {
+            let got = check(doc(decls, attrs).as_bytes()).map_err(|e| e.to_string());
+            let want = uri.map(|u| format!("xml: <e>: duplicate attribute {{{u}}}a"));
+            assert_eq!(got.err(), want, "{decls} {attrs}");
+        }
+    }
+}
