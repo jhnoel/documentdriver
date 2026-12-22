@@ -3,8 +3,6 @@
 //! so a value shown on read and the value a codec compares on write are
 //! the same string. It sees derive's values only, never the read model.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod body;
 mod picture;

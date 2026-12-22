@@ -1,9 +1,6 @@
-use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// EMUPerPoint is the number of EMU in one point.
 pub const EMU_PER_POINT: i64 = 12700;
@@ -156,13 +153,13 @@ impl Object {
     /// or the whole enclosing mc:AlternateContent when it sits in one. The
     /// slice is a copy.
     pub fn xml(&self) -> Vec<u8> {
-        todo!()
+        self.source.map(Node::bytes).unwrap_or_default()
     }
 
     /// ElementXML returns the exact current bytes of the object's element in
     /// the projected mc:AlternateContent branch. The slice is a copy.
     pub fn element_xml(&self) -> Vec<u8> {
-        todo!()
+        self.node.map(Node::bytes).unwrap_or_default()
     }
 }
 
@@ -222,7 +219,7 @@ pub type Arrow = pptx_derive::Arrow;
 pub struct Text {
     pub html: String,
     /// Insets are lIns, tIns, rIns, bIns in EMU; nil where not derived.
-    pub insets: [f64; 4],
+    pub insets: [Option<f64>; 4],
     pub anchor: String,
     pub wrap: String,
     /// Attrs are the stored values of every a:bodyPr attribute of
@@ -241,10 +238,10 @@ pub struct Text {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Table {
     /// Cols and Rows are the grid column widths and row heights, in EMU.
-    pub cols: Vec<f64>,
-    pub rows: Vec<f64>,
+    pub cols: Option<Vec<f64>>,
+    pub rows: Option<Vec<f64>>,
     /// Cells are the cells of each row, one per grid column.
-    pub cells: Vec<Vec<ModelCell>>,
+    pub cells: Option<Vec<Vec<ModelCell>>>,
 }
 
 /// Cell is one table cell. A cell another cell's span covers is Merged

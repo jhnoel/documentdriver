@@ -5,8 +5,6 @@
 //! Roman), each regular, bold, italic and bold italic, and DejaVu Sans,
 //! the fallback for characters those lack.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod fonts;
 

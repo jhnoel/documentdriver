@@ -1,8 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// SupportedNamespaces are the namespaces whose mc:Choice branches are
@@ -40,5 +37,34 @@ pub struct Branch {
 /// supporting SupportedNamespaces reads: the first Choice all of whose
 /// Requires prefixes resolve to supported namespaces, else the Fallback.
 pub fn select_branch(ac: Node) -> Branch {
-    todo!()
+    let mut b = Branch::default();
+    for c in ac.elements_seq() {
+        if is(c, MC, "Choice") {
+            let req = attr_or_empty(c, "Requires");
+            let mut ok = !req.is_empty();
+            for p in gostd::strings::fields(&req) {
+                match c.lookup_prefix(p) {
+                    None => {
+                        ok = false;
+                        b.unsupported.push(format!("{p}=(undeclared)"));
+                    }
+                    Some(uri) if !SUPPORTED_NAMESPACES.contains_key(uri) => {
+                        ok = false;
+                        b.unsupported.push(uri.to_string());
+                    }
+                    Some(_) => {}
+                }
+            }
+            if ok {
+                b.node = Some(c);
+                b.requires = req;
+                return b;
+            }
+        } else if is(c, MC, "Fallback") {
+            b.node = Some(c);
+            b.fallback = true;
+            return b;
+        }
+    }
+    b
 }

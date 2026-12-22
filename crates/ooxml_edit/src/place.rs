@@ -63,7 +63,7 @@ impl Handle {
     /// hold the same property in different places (an mc:Choice p:sp and its
     /// mc:Fallback p:pic). A nil path leaves that branch as it is. As with
     /// Ensure, nothing changes unless every listed branch can take the child.
-    pub fn ensure_each(&self, parent_paths: &[Path], c: &Name) -> std::result::Result<(), gostd::Error> {
+    pub fn ensure_each(&self, parent_paths: &[Option<Path>], c: &Name) -> std::result::Result<(), gostd::Error> {
         todo!()
     }
 }
@@ -174,7 +174,7 @@ impl Handle {
     ///
     /// Nothing changes unless every listed branch has the parent, its type is
     /// tabulated with c in a repeated slot, and each fragment checks.
-    pub fn replace_run(&self, parent: &Path, c: &Name, frags: &[Vec<u8>]) -> std::result::Result<(), gostd::Error> {
+    pub fn replace_run(&self, parent: &Path, c: &Name, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error> {
         todo!()
     }
 }
@@ -208,7 +208,7 @@ impl Handle {
     /// prefixes are those in scope at the element or declared on its own
     /// elements. An empty fragment empties the list. Nothing changes unless
     /// every listed branch has the element and its fragment checks.
-    pub fn replace_children(&self, p: &Path, frags: &[Vec<u8>]) -> std::result::Result<(), gostd::Error> {
+    pub fn replace_children(&self, p: &Path, frags: &[Option<Vec<u8>>]) -> std::result::Result<(), gostd::Error> {
         todo!()
     }
 }
