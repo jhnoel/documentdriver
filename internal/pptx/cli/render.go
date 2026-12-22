@@ -4,11 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"io"
-	"os"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/geom"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/render"
 	sharedrender "github.com/jhnoel/documentdriver/internal/render"
 )
@@ -97,8 +97,8 @@ func runRender(p *cli.Parsed, stdout io.Writer) error {
 	if err := render.EncodePNG(&buf, res.Image); err != nil {
 		return err
 	}
-	if err := os.WriteFile(out, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: a picture for the caller, not a secret
-		return cli.Errorf(cli.CodeIO, "--out", "write the picture: %v", err)
+	if err := opc.WriteFile(out, buf.Bytes(), 0o644); err != nil {
+		return cli.Wrap(cli.CodeIO, "--out", err)
 	}
 	b := res.Image.Bounds()
 	result := sharedrender.Result{Saved: out, Px: [2]int{b.Dx(), b.Dy()}, Size: [2]json.Number{json.Number(geom.FormatNum(res.Info.W)), json.Number(geom.FormatNum(res.Info.H))}, Scale: scale, Hidden: res.Info.Hidden, Key: []sharedrender.KeyEntry{}}
