@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
@@ -536,26 +537,32 @@ func reordered(pre, post *model.Slide) map[string]bool {
 	return out
 }
 
-// lis marks the indices of one longest increasing subsequence of seq.
+// lis marks the indices of one longest increasing subsequence of seq: of
+// those that end first, the one whose every entry comes earliest before
+// the next.
 func lis(seq []int) map[int]bool {
-	n := len(seq)
-	length := make([]int, n)
-	prev := make([]int, n)
-	best := -1
-	for i := range seq {
-		length[i], prev[i] = 1, -1
-		for j := range i {
-			if seq[j] < seq[i] && length[j]+1 > length[i] {
-				length[i], prev[i] = length[j]+1, j
-			}
+	// runs[k] are the indices whose longest run up to them has k+1
+	// entries. Along one of them seq never grows, and their last entries
+	// grow with k, so both searches are binary.
+	var runs [][]int
+	prev := make([]int, len(seq))
+	for i, x := range seq {
+		k := sort.Search(len(runs), func(k int) bool { r := runs[k]; return seq[r[len(r)-1]] >= x })
+		prev[i] = -1
+		if k > 0 {
+			r := runs[k-1]
+			prev[i] = r[sort.Search(len(r), func(j int) bool { return seq[r[j]] < x })]
 		}
-		if best < 0 || length[i] > length[best] {
-			best = i
+		if k == len(runs) {
+			runs = append(runs, nil)
 		}
+		runs[k] = append(runs[k], i)
 	}
 	out := map[int]bool{}
-	for i := best; i >= 0; i = prev[i] {
-		out[i] = true
+	if len(runs) > 0 {
+		for i := runs[len(runs)-1][0]; i >= 0; i = prev[i] {
+			out[i] = true
+		}
 	}
 	return out
 }
