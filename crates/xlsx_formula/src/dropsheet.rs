@@ -18,8 +18,32 @@ pub struct FormulaDrop {
     pub depends: bool,
 }
 
+/// Tabs are a workbook's sheets in tab order, for drop_sheet.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Tabs {
+    /// order is their names.
+    pub order: Vec<String>,
+    /// no_cells says, at each place of order, that the sheet has no cells
+    /// (a chartsheet); empty when every sheet has them.
+    pub no_cells: Vec<bool>,
+}
+
+impl Tabs {
+    /// inward returns the name of the first sheet with cells after from on
+    /// the way to to, both ends of a 3-D span; None when none is left.
+    fn inward(&self, from: usize, to: usize) -> Option<&str> {
+        let cells = |i: &usize| !self.no_cells.get(*i).copied().unwrap_or_default();
+        let i = if from > to {
+            (to..from).rev().find(cells)
+        } else {
+            (from + 1..=to).find(cells)
+        };
+        Some(&self.order[i?])
+    }
+}
+
 /// DropSheet rewrites src for deleting sheet name (ignoring case) from a
-/// workbook whose sheets, in tab order before the delete, are order.
+/// workbook whose sheets, in tab order before the delete, are tabs.
 /// tables are the names of the tables on the deleted sheet. Every other
 /// byte is copied verbatim.
 ///
@@ -32,9 +56,10 @@ pub struct FormulaDrop {
 ///   - A structured reference to one of its tables (T[Qty], T[#All]) and
 ///     a table named bare (T) become #REF!.
 ///   - A 3-D span with the deleted sheet at one end narrows to the next
-///     sheet inward (Jan:Mar!A1 without Jan is Feb:Mar!A1; a span left
-///     with one sheet is written as that sheet, Feb!A1); a span that is
-///     only the deleted sheet becomes #REF!; one with the deleted sheet
+///     sheet inward that has cells (Jan:Mar!A1 without Jan is
+///     Feb:Mar!A1; a span left with one sheet is written as that sheet,
+///     Feb!A1); a span that is only the deleted sheet, or holds no other
+///     sheet with cells, becomes #REF!; one with the deleted sheet
 ///     inside keeps its text (Depends is set: its value changes).
 ///   - References into another workbook ("[1]Gone!A1") and text in string
 ///     literals are never changed.
@@ -51,7 +76,7 @@ pub struct FormulaDrop {
 /// two sheets joined by ":" and Lex reads the longest prefix).
 pub fn drop_sheet(
     src: &str,
-    order: &[String],
+    tabs: &Tabs,
     name: &str,
     tables: &[String],
 ) -> gostd::Result<FormulaDrop> {
@@ -81,7 +106,7 @@ pub fn drop_sheet(
             match t.kind {
                 Kind::Ref | Kind::Name | Kind::Func => {
                     let after_colon = i > 0 && toks[i as usize - 1].text == ":";
-                    match drop_token(t, order, name, tables, after_colon, apart, &mut d) {
+                    match drop_token(t, tabs, name, tables, after_colon, apart, &mut d) {
                         Ok(s) => return s,
                         Err(e) => err = Some(e),
                     }
@@ -139,7 +164,7 @@ pub fn drop_sheet(
 /// for spanPrefix.
 pub(crate) fn drop_token<'a>(
     t: &Token<'a>,
-    order: &[String],
+    tabs: &Tabs,
     name: &str,
     tables: &[String],
     after_colon: bool,
@@ -168,23 +193,12 @@ pub(crate) fn drop_token<'a>(
         if !first_hit {
             return unchanged;
         }
-        if t.kind == Kind::Func {
-            return Err(refuse(
-                t.pos,
-                format!(
-                    "function {} is qualified by the deleted sheet {}",
-                    q(t.text),
-                    q(name)
-                ),
-            ));
-        }
-        (d.ref_error, d.depends) = (true, true);
-        return Ok(Cow::Borrowed("#REF!"));
+        return ref_error_for(t, name, d);
     }
     let (lo, hi, at) = (
-        index_fold_in(order, first),
-        index_fold_in(order, last),
-        index_fold_in(order, name),
+        index_fold_in(&tabs.order, first),
+        index_fold_in(&tabs.order, last),
+        index_fold_in(&tabs.order, name),
     );
     if !first_hit && !last_hit {
         if let (Some(lo), Some(hi), Some(at)) = (lo, hi, at)
@@ -203,11 +217,15 @@ pub(crate) fn drop_token<'a>(
             ),
         ));
     };
-    // Move the deleted end one sheet toward the other end.
+    // Move the deleted end toward the other end, to a sheet with cells.
+    let (from, to) = if first_hit { (lo, hi) } else { (hi, lo) };
+    let Some(next) = tabs.inward(from, to) else {
+        return ref_error_for(t, name, d);
+    };
     if first_hit {
-        first = &order[if lo > hi { lo - 1 } else { lo + 1 }];
+        first = next;
     } else {
-        last = &order[if lo > hi { hi + 1 } else { hi - 1 }];
+        last = next;
     }
     d.depends = true;
     if equal_fold(first, last) {
@@ -216,6 +234,23 @@ pub(crate) fn drop_token<'a>(
     Ok(Cow::Owned(
         span_prefix(first, last, after_colon, apart) + rest,
     ))
+}
+
+/// ref_error_for returns the text of t, all of whose sheets go with sheet
+/// name: #REF!, recorded in d, and a refusal for a function name.
+fn ref_error_for<'a>(t: &Token, name: &str, d: &mut FormulaDrop) -> Result<Cow<'a, str>, Refusal> {
+    if t.kind == Kind::Func {
+        return Err(refuse(
+            t.pos,
+            format!(
+                "function {} is qualified by the deleted sheet {}",
+                q(t.text),
+                q(name)
+            ),
+        ));
+    }
+    (d.ref_error, d.depends) = (true, true);
+    Ok(Cow::Borrowed("#REF!"))
 }
 
 /// hasFold reports whether list holds s ignoring case.
@@ -248,7 +283,10 @@ mod tests {
     /// and My Sheet, with table Sales on Gone.
     #[test]
     fn drops() {
-        let order = names(&["Jan", "Feb", "Mar", "Gone", "My Sheet"]);
+        let tabs = Tabs {
+            order: names(&["Jan", "Feb", "Mar", "Gone", "My Sheet"]),
+            ..Tabs::default()
+        };
         let tables = names(&["Sales"]);
         for (src, name, want, ref_error, depends) in [
             ("SUM(A1:B2)", "Gone", "SUM(A1:B2)", false, false),
@@ -303,7 +341,7 @@ mod tests {
             ("A:Gone:Jan!A1", "Gone", "A:'Mar':'Jan'!A1", false, true),
             ("x1:Gone:Jan!A1", "Gone", "x1:Mar:Jan!A1", false, true),
         ] {
-            let d = drop_sheet(src, &order, name, &tables).unwrap();
+            let d = drop_sheet(src, &tabs, name, &tables).unwrap();
             assert_eq!(
                 d,
                 FormulaDrop {
@@ -325,7 +363,10 @@ mod tests {
     /// Feb!A1).
     #[test]
     fn refuses_drops() {
-        let order = names(&["Jan", "Feb", "Gone"]);
+        let tabs = Tabs {
+            order: names(&["Jan", "Feb", "Gone"]),
+            ..Tabs::default()
+        };
         for src in [
             "Gone!MyMacro(1)",
             "SUM(Gone:Nowhere!A1)",
@@ -333,7 +374,7 @@ mod tests {
             "Jan:Gone:Feb!A1",
             "SUM(Jan:'Gone':Feb!A)",
         ] {
-            let err = drop_sheet(src, &order, "Gone", &[]).expect_err(src);
+            let err = drop_sheet(src, &tabs, "Gone", &[]).expect_err(src);
             assert!(err.downcast_ref::<Refusal>().is_some(), "{src:?}: {err}");
         }
     }
@@ -342,7 +383,10 @@ mod tests {
     /// changes nothing (the seeds of FuzzDropSheet).
     #[test]
     fn stable_on_seeds() {
-        let order = names(&["Jan", "Gone", "Mar", "My Sheet"]);
+        let tabs = Tabs {
+            order: names(&["Jan", "Gone", "Mar", "My Sheet"]),
+            ..Tabs::default()
+        };
         let tables = names(&["Sales"]);
         for s in [
             "JAn MAr!A",
@@ -364,8 +408,8 @@ mod tests {
             "SUM('S':'Mar'!A1)+'Jan:S'!B2",
             "A:'S':'Mar'!A1",
         ] {
-            for name in &order {
-                let Ok(d) = drop_sheet(s, &order, name, &tables) else {
+            for name in &tabs.order {
+                let Ok(d) = drop_sheet(s, &tabs, name, &tables) else {
                     continue;
                 };
                 if validate(s).is_err() {
@@ -377,11 +421,37 @@ mod tests {
                     d.text
                 );
                 assert_eq!(
-                    drop_sheet(&d.text, &order, name, &tables).unwrap().text,
+                    drop_sheet(&d.text, &tabs, name, &tables).unwrap().text,
                     d.text,
                     "{s:?} without {name}"
                 );
             }
         }
+    }
+
+    /// A span narrows past sheets without cells, and is #REF! when only
+    /// those are left in it.
+    #[test]
+    fn spans_over_sheets_without_cells() {
+        let tabs = Tabs {
+            order: names(&["Jan", "Plot", "Feb", "Chart"]),
+            no_cells: vec![false, true, false, true],
+        };
+        for (src, name, want, ref_error) in [
+            ("SUM(Jan:Feb!A1)", "Jan", "SUM(Feb!A1)", false),
+            ("SUM(Feb:Jan!A1)", "Jan", "SUM(Feb!A1)", false),
+            ("SUM(Jan:Feb!A1)", "Feb", "SUM(Jan!A1)", false),
+            ("SUM(Jan:Plot!A1)", "Jan", "SUM(#REF!)", true),
+            ("SUM(Jan:Chart!A1)", "Jan", "SUM(Feb:Chart!A1)", false),
+            ("SUM(Jan:Chart!A1)", "Chart", "SUM(Jan:Feb!A1)", false),
+        ] {
+            let d = drop_sheet(src, &tabs, name, &[]).unwrap();
+            assert_eq!(
+                (d.text.as_str(), d.ref_error, d.depends),
+                (want, ref_error, true),
+                "{src} without {name}"
+            );
+        }
+        assert!(drop_sheet("Jan:Plot!f(1)", &tabs, "Jan", &[]).is_err());
     }
 }

@@ -27,11 +27,11 @@ pub struct Dropped {
 
 /// DropInSheet returns the formula rewrites a worksheet (src its whole
 /// text) needs when sheet name, with tables, is deleted from a workbook
-/// whose tabs are order (formula.DropSheet on every <f> text). A
+/// whose tabs are tabs (formula.DropSheet on every <f> text). A
 /// formula.Refusal becomes a Rejection (dropRefusal).
 pub fn drop_in_sheet(
     src: &str,
-    order: &[String],
+    tabs: &xlsx_formula::Tabs,
     name: &str,
     tables: &[String],
 ) -> Result<Dropped> {
@@ -44,8 +44,8 @@ pub fn drop_in_sheet(
             if !cell.f.present || cell.f.text.is_empty() {
                 continue;
             }
-            let d = xlsx_formula::drop_sheet(&cell.f.text, order, name, tables)
-                .map_err(drop_refusal)?;
+            let d =
+                xlsx_formula::drop_sheet(&cell.f.text, tabs, name, tables).map_err(drop_refusal)?;
             let mut found = out.borrow_mut();
             found.depends |= d.depends;
             if d.ref_error {
@@ -84,7 +84,7 @@ pub fn drop_in_sheet(
 pub fn drop_element(
     local: &str,
     xml: &str,
-    order: &[String],
+    tabs: &xlsx_formula::Tabs,
     name: &str,
     tables: &[String],
 ) -> Result<(String, Dropped)> {
@@ -93,7 +93,7 @@ pub fn drop_element(
         return Ok((xml.to_string(), out));
     }
     let (res, stats) = xlsx_shift::rewrite_formulas(local, xml, &mut |text| {
-        let d = xlsx_formula::drop_sheet(text, order, name, tables).map_err(drop_refusal)?;
+        let d = xlsx_formula::drop_sheet(text, tabs, name, tables).map_err(drop_refusal)?;
         out.depends |= d.depends;
         out.ref_error |= d.ref_error;
         Ok(d.text)
