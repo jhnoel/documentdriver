@@ -14,7 +14,7 @@ pub(crate) struct Stream {
 }
 
 /// A second handle on a standard stream, which writes with no buffer.
-#[cfg(unix)]
+#[cfg(any(unix, target_os = "wasi"))]
 fn unbuffered(s: impl std::os::fd::AsFd) -> io::Result<File> {
     s.as_fd().try_clone_to_owned().map(File::from)
 }

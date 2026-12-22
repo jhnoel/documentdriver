@@ -65,11 +65,10 @@ impl Workspace {
         if !part_name.is_empty() && self.pkg.has(&part_name) {
             self.core.declare_part(&part_name);
             self.core.declare_part(opc::CONTENT_TYPES_NAME);
-            if let Err(e) = self.pkg.delete_part(&part_name) {
-                if !e.is(&opc::err_no_part()) {
+            if let Err(e) = self.pkg.delete_part(&part_name)
+                && !e.is(&opc::err_no_part()) {
                     return Err(gostd::errorf!(wrap e; "vsdx edit: delete part {part_name}: {e}"));
                 }
-            }
         }
         let mut pages = self.doc.pages.borrow_mut();
         if let Some(i) = page_entry_index(&pages, &a) {

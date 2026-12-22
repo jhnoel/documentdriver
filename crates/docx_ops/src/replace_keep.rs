@@ -413,7 +413,7 @@ struct UnitWalk {
     first: HashMap<Node, String>,
     inner: HashSet<Node>,
     in_run: HashMap<Node, String>,
-    hrefs: BTreeMap<String, String>,
+    hrefs: Rc<BTreeMap<String, String>>,
     out: Vec<Unit>,
 }
 

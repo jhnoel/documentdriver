@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 pub(crate) static VALIGN_CELLS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("bottom", "2"), ("middle", "1"), ("top", "0")]));
 
 /// marginCells are the margin cells in text_block.margins order.
-pub(crate) static MARGIN_CELLS: [&'static str; 4] = ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
+pub(crate) static MARGIN_CELLS: [&str; 4] = ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
 
 /// setTextBlock applies s.TextBlock to the shape at s.At (resolved
 /// through aliases) and returns the changed address when it wrote

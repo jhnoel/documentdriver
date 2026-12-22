@@ -176,11 +176,10 @@ impl Units {
     /// Describe implements plan.Units.
     pub fn describe(self, e: impl Into<Option<Node>>) -> String {
         let Some(e) = e.into() else { return String::new() };
-        if is_elem(e, vsdx_vsd::ELEM_SHAPE) {
-            if let Some(id) = e.attr("ID") {
+        if is_elem(e, vsdx_vsd::ELEM_SHAPE)
+            && let Some(id) = e.attr("ID") {
                 return format!("shape s{id}");
             }
-        }
         e.name().to_string()
     }
 }
@@ -478,11 +477,10 @@ impl Workspace {
     /// page tree is the same one it was built from.
     pub(crate) fn shape_index_for(&self, part: &str, root: Node) -> Rc<ShapeIndex> {
         let cached = self.shapes.borrow().get(part).cloned();
-        if let Some(idx) = cached {
-            if idx.root == root {
+        if let Some(idx) = cached
+            && idx.root == root {
                 return idx;
             }
-        }
         let idx = Rc::new(ShapeIndex {
             root,
             ids: Some(self.page_ids_for(part)),
@@ -520,11 +518,10 @@ impl ShapeIndex {
     /// of the index.
     pub(crate) fn add_deleted(&self, n: Node) {
         n.walk(&mut |e| {
-            if is_elem(e, vsdx_vsd::ELEM_SHAPE) {
-                if let Some(id) = shape_id(e) {
+            if is_elem(e, vsdx_vsd::ELEM_SHAPE)
+                && let Some(id) = shape_id(e) {
                     self.deleted.borrow_mut().insert(id, true);
                 }
-            }
             true
         });
     }
@@ -543,11 +540,10 @@ impl ShapeIndex {
                 self.seen.set(true);
             }
         }
-        if let Some(p) = n.parent() {
-            if is_elem(p, vsdx_vsd::ELEM_SHAPES) {
+        if let Some(p) = n.parent()
+            && is_elem(p, vsdx_vsd::ELEM_SHAPES) {
                 self.lasts.borrow_mut().insert(p, n);
             }
-        }
     }
 
     /// find returns the dup-th (1-based) shape with stored ID id, or nil.
@@ -685,8 +681,8 @@ impl Workspace {
     /// the core's SlotEnd as before.
     pub(crate) fn shapes_pos(&self, idx: &ShapeIndex, shapes: Node) -> std::result::Result<ooxml_edit::Position, gostd::Error> {
         let last = idx.lasts.borrow().get(&shapes).copied();
-        if let Some(last) = last {
-            if last.parent() == Some(shapes) {
+        if let Some(last) = last
+            && last.parent() == Some(shapes) {
                 let mut trailing = false;
                 let mut s = last.next_sibling();
                 while let Some(n) = s {
@@ -700,7 +696,6 @@ impl Workspace {
                     return Ok(ooxml_edit::after(last, None));
                 }
             }
-        }
         self.core.slot_end(shapes, "v:Shapes", &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE), true, None, None)
     }
 
@@ -843,12 +838,11 @@ pub(crate) fn write_cells(h: &ooxml_edit::Handle, el: Node, cells: &[EditCell]) 
     for c in cells {
         let existing = find_cell(el, &c.n);
         if c.inherits || c.drop {
-            if let Some(e) = existing {
-                if h.created(e) {
+            if let Some(e) = existing
+                && h.created(e) {
                     h.remove_node(e).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: cell {}: {e}", c.n))?;
                     continue;
                 }
-            }
             if c.drop {
                 continue;
             }

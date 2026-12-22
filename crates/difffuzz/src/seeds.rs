@@ -10,11 +10,19 @@ const MAX_SEED: u64 = 64 << 10;
 
 /// Reports whether a target takes text rather than bytes.
 pub fn is_text(target: &str) -> bool {
-    matches!(target, "lex" | "codec" | "html" | "strict" | "htmldoc")
+    matches!(
+        target,
+        "lex" | "codec" | "html" | "strict" | "htmldoc" | "xlsxfind"
+    )
 }
 
 /// The seeds of a target, in a fixed order, and the tokens to mutate with.
-pub fn load(root: &Path, target: &str) -> io::Result<(Vec<Vec<u8>>, &'static [&'static [u8]])> {
+/// Those made at random are made from `seed`.
+pub fn load(
+    root: &Path,
+    target: &str,
+    seed: u64,
+) -> io::Result<(Vec<Vec<u8>>, &'static [&'static [u8]])> {
     let mut seeds = Vec::new();
     let dict = match target {
         "xml" | "scan" | "lex" | "codec" => {
@@ -30,6 +38,13 @@ pub fn load(root: &Path, target: &str) -> io::Result<(Vec<Vec<u8>>, &'static [&'
             let list = gostd::json::parse(&list).map_err(|e| io::Error::other(e.to_string()))?;
             seeds.extend(strings(&list));
             mutate::HTML
+        }
+        "xlsxfind" => {
+            let list = |name| {
+                std::fs::read_to_string(root.join("crates/xlsx_read/testdata/find").join(name))
+            };
+            mutate::searches(seed, &list("cells.txt")?, &list("queries.txt")?, &mut seeds);
+            mutate::CELL
         }
         "zip" => {
             fixtures(root, &["testdata", "tools/conformance/docx"], &["docx", "xlsx", "pptx", "vsdx"], &mut seeds)?;

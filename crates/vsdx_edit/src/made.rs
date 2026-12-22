@@ -20,11 +20,10 @@ impl Workspace {
     pub(crate) fn delete_connect_rows(&self, part: &str, rows: &[Node]) -> std::result::Result<(), gostd::Error> {
         let mut parents: Vec<Node> = Vec::new();
         for &r in rows {
-            if let Some(p) = r.parent() {
-                if !parents.contains(&p) {
+            if let Some(p) = r.parent()
+                && !parents.contains(&p) {
                     parents.push(p);
                 }
-            }
             self.core.delete(part, r).map_err(wrap_edit)?;
         }
         for p in parents {

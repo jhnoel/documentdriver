@@ -30,10 +30,10 @@ impl Resolver {
     pub fn hyperlinks(&self, s: Option<&Shape>) -> Vec<Hyperlink> {
         let mut out = Vec::new();
         for row in self.rows(s, vsdx_vsd::SECTION_HYPERLINK) {
-            let cell = |name: &str| self.cell(s, &row.key.with_cell(name)).map(|(c, _)| c.v);
-            let text = |name: &str| cell(name).unwrap_or_default();
+            let cell = |name: &'static str| self.cell(s, &row.key.with_cell(name)).map(|(c, _)| c.v);
+            let text = |name: &'static str| cell(name).unwrap_or_default().into_owned();
             let mut bad = Vec::new();
-            let mut flag = |name: &str| {
+            let mut flag = |name: &'static str| {
                 let Some(v) = cell(name) else { return false };
                 vsdx_vsd::bool(&v).unwrap_or_else(|| {
                     bad.push(name.to_string());
@@ -44,7 +44,7 @@ impl Resolver {
             let default = flag(vsdx_vsd::CELL_LINK_DEFAULT);
             let invisible = flag(vsdx_vsd::CELL_LINK_INVISIBLE);
             out.push(Hyperlink {
-                name: row.key.row.clone(),
+                name: row.key.row.to_string(),
                 description: text(vsdx_vsd::CELL_LINK_DESCRIPTION),
                 address: text(vsdx_vsd::CELL_LINK_ADDRESS),
                 sub_address: text(vsdx_vsd::CELL_LINK_SUB_ADDRESS),
@@ -54,7 +54,7 @@ impl Resolver {
                 new_window,
                 default,
                 invisible,
-                origin: row.origin.clone(),
+                origin: row.origin,
                 bad,
             });
         }

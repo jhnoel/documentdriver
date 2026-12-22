@@ -42,13 +42,13 @@ impl Resolver {
     /// "Themed" with the reason, as a Themed cell does.
     pub fn effective(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> (vsdx_sheet::SheetCell, Origin, bool, String) {
         let Some((mut c, o)) = self.cell(s, k) else {
-            return (Default::default(), String::new(), false, String::new());
+            return (Default::default(), "", false, String::new());
         };
         if c.v == vsdx_vsd::VALUE_THEMED {
             return match self.theme_value_(s, k, &c) {
                 Ok(v) => {
-                    c.v = v;
-                    (c, THEME.to_string(), true, String::new())
+                    c.v = v.into();
+                    (c, THEME, true, String::new())
                 }
                 Err(err) => (c, o, true, format!("{THEMED_NOT_DERIVED}: {err}")),
             };
@@ -59,11 +59,11 @@ impl Resolver {
         let Some(tv) = self.inherited_formula(s, k) else { return (c, o, true, String::new()) };
         match self.inherited_theme_val(s, k, &tv) {
             Ok((v, from_theme)) => {
-                c.v = v;
-                (c, if from_theme { THEME.to_string() } else { o }, true, String::new())
+                c.v = v.into();
+                (c, if from_theme { THEME } else { o }, true, String::new())
             }
             Err(err) => {
-                c.v = vsdx_vsd::VALUE_THEMED.to_string();
+                c.v = vsdx_vsd::VALUE_THEMED.into();
                 (c, o, true, format!("{THEMED_NOT_DERIVED}: {err}"))
             }
         }
@@ -126,7 +126,7 @@ impl Resolver {
     /// its three style chains, which must agree (the cells belong to no
     /// style category). A cell no sheet stores is 0 (MS-VSDX 2.2.5.3.3.1);
     /// 65534 is the page sheet's value of the cell (MS-VSDX 2.4.4.58).
-    pub(crate) fn theme_index(&self, s: Option<&Shape>, name: &str) -> Result<i64> {
+    pub(crate) fn theme_index(&self, s: Option<&Shape>, name: &'static str) -> Result<i64> {
         let v = self.index_cell(s, name)?;
         if v != vsdx_theme::PAGE_INDEX {
             return Ok(v);
@@ -145,13 +145,13 @@ impl Resolver {
     /// indexCell returns the stored integer of cell name for s without the
     /// page step: the shape's, the master shape's, or the value its style
     /// chains agree on, 0 when none stores it.
-    pub(crate) fn index_cell(&self, s: Option<&Shape>, name: &str) -> Result<i64> {
+    pub(crate) fn index_cell(&self, s: Option<&Shape>, name: &'static str) -> Result<i64> {
         let k = vsdx_sheet::shape_cell(name);
         if let Some((c, _)) = self.cell(s, &k) {
             return index_value(name, &c.v);
         }
         let master = self.master_shape(s);
-        let mut found: Option<String> = None;
+        let mut found: Option<vsdx_sheet::Text> = None;
         for cat in STYLE_CATEGORIES {
             let Some(c) = style_start(s, master.as_deref(), cat).and_then(|id| self.style_cell_(cat, id, &k)) else { continue };
             if found.as_ref().is_some_and(|v| *v != c.v) {
@@ -217,7 +217,7 @@ impl Resolver {
         if c.v == vsdx_vsd::VALUE_THEMED {
             bail!("{} is themed", k.cell);
         }
-        Ok(c.v)
+        Ok(c.v.into_owned())
     }
 
     /// isConnector reports whether s inherits from the style sheet named

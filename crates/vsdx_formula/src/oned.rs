@@ -39,7 +39,7 @@ mod tests {
     #[test]
     fn derives_the_transform() {
         assert_eq!(one_d(3.0, 9.5, 5.0, 9.5), (4.0, 9.5, 2.0, 0.0, true));
-        assert_eq!(one_d(3.0, 8.0, 3.0, 7.0), (3.0, 7.5, 1.0, -1.5707963267948966, true));
+        assert_eq!(one_d(3.0, 8.0, 3.0, 7.0), (3.0, 7.5, 1.0, -std::f64::consts::FRAC_PI_2, true));
         assert_eq!(one_d(0.0, 0.0, 3.0, 4.0), (1.5, 2.0, 5.0, 0.9272952180016122, true));
         assert_eq!(one_d(5.0, 9.5, 3.0, 9.5), (4.0, 9.5, 2.0, std::f64::consts::PI, true));
         assert_eq!(one_d(1.0, 1.0, 1.0, 1.0), (1.0, 1.0, 0.0, 0.0, false));

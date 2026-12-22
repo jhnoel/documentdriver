@@ -464,7 +464,7 @@ impl ReplaceParagraph {
                 }
                 let l = wanted(ref_);
                 if l.ok {
-                    relink_kept(h, env.reviser(), p, k, &l, &segs[i], &segs[i + 1], &reads.hrefs()?, &opt)?;
+                    relink_kept(h, env.reviser(), p, k, &l, &segs[i], &segs[i + 1], &*reads.hrefs()?, &opt)?;
                 }
             }
             return place(p, tail, &segs[sent.len()]);

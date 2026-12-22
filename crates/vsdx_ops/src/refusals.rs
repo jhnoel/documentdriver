@@ -8,7 +8,7 @@ use std::rc::Rc;
 /// "" otherwise: Heading and 0 are not structured.
 pub(crate) fn structure_type(r: &vsdx_inherit::Resolver, shape: Option<&vsdx_inherit::Shape>) -> String {
     match r.cell(shape, &vsdx_sheet::named_row_cell("User", "msvStructureType", "Value")) {
-        Some((cell, _)) if matches!(cell.v.as_str(), "Container" | "List" | "Callout") => cell.v,
+        Some((cell, _)) if matches!(&*cell.v, "Container" | "List" | "Callout") => cell.v.into_owned(),
         _ => String::new(),
     }
 }

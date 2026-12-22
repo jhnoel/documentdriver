@@ -118,7 +118,7 @@ impl PageAddSpec {
         if at_addr.is_empty() && !background {
             // A foreground page goes after the last foreground page, so
             // it stays before the background pages (§3, Background pages).
-            if let Some(p) = order.iter().filter(|p| !p.background).last() {
+            if let Some(p) = order.iter().rfind(|p| !p.background) {
                 after = p.addr.clone();
             }
             if order.last().is_some_and(|p| p.addr == after) {

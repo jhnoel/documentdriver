@@ -330,8 +330,8 @@ pub(crate) fn style_number_cell(st: &StyleShape, name: &str) -> Option<f64> {
 /// shows it: the stored value, or for a Themed cell its theme value
 /// when derived ("Themed" when not), and false when no sheet stores it.
 pub(crate) fn style_stored_cell(st: &StyleShape, name: &str) -> Option<String> {
-    let (cell, _, ok, _) = st.res.effective(st.shape.as_deref(), &vsdx_sheet::shape_cell(name));
-    ok.then_some(cell.v)
+    let (cell, _, ok, _) = st.res.effective(st.shape.as_deref(), &vsdx_sheet::shape_cell(name.to_string()));
+    ok.then_some(cell.v.into_owned())
 }
 
 /// styleInheritedCell returns the V of cell name as st would show it
@@ -367,11 +367,11 @@ pub(crate) fn style_color_cell(st: &StyleShape, name: &str) -> Option<String> {
 /// not be written: its formula is outside formula.Allowed. It
 /// returns the cell for the formula refusal form.
 pub(crate) fn style_refused(st: &StyleShape, name: &str) -> Option<FormulaCell> {
-    let (cell, _) = st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name))?;
+    let (cell, _) = st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name.to_string()))?;
     if vsdx_formula::allowed(&cell.f) {
         return None;
     }
-    Some(FormulaCell { name: name.to_string(), formula: cell.f })
+    Some(FormulaCell { name: name.to_string(), formula: cell.f.into_owned() })
 }
 
 /// styleSetName writes name as the Name and NameU attributes of st's
