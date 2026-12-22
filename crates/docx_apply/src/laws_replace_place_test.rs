@@ -137,3 +137,40 @@ fn equation_in_link() {
     let refused = run_plan(&src, &out, TRACK, &op).unwrap_err();
     assert_eq!(refusal(&refused).unwrap().code, "refused_in_mode");
 }
+
+/// New linked text beside content kept in a wrapper inside its link goes
+/// there without a second hyperlink around it, and text that is not linked
+/// goes before the link, or after it.
+#[test]
+fn wrapper_in_link() {
+    let content = format!(
+        r#"<w:hyperlink w:anchor="B"><w:smartTag w:element="e">{}{SYMBOL_RUN}{}{SYMBOL_RUN}</w:smartTag></w:hyperlink>"#,
+        text_run("aa "),
+        text_run("bb ")
+    );
+    let (one, two, three) = (symbol(1), symbol(2), symbol(3));
+    reads_as_sent(
+        "text in the link",
+        &content,
+        &format!(r##"<a href="#B">xx {one}yy {two}</a>"##),
+    );
+    reads_as_sent(
+        "text before the link",
+        &format!(
+            r#"<w:smartTag w:element="f">{SYMBOL_RUN}{}{content}</w:smartTag>"#,
+            text_run("cc ")
+        ),
+        &format!(r##"{one}zz <a href="#B">xx {two}yy {three}</a>"##),
+    );
+    const LINK: &str = r#"<w:hyperlink w:anchor="B">"#;
+    reads_as_sent(
+        "text between two links",
+        &format!(
+            r#"<w:smartTag w:element="f">{LINK}{SYMBOL_RUN}{}</w:hyperlink>{}{LINK}{}{SYMBOL_RUN}</w:hyperlink></w:smartTag>"#,
+            text_run("old "),
+            text_run("mid "),
+            text_run("be ")
+        ),
+        &format!(r##"<a href="#B">{one}new </a>then <a href="#B">do {two}</a>"##),
+    );
+}

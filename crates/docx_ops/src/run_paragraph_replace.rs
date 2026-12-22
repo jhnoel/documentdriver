@@ -649,12 +649,22 @@ impl ReplaceParagraph {
                     split_linked(&segs[i], &docx_view::hyperlink_href(hl, &hrefs), true);
                 place(p, before, &out)?;
                 place(hl, Some(first), &in_)?;
-            } else if is_w(container, "hyperlink") {
-                place(
-                    container,
-                    before,
-                    &unlinked(&segs[i], &docx_view::hyperlink_href(container, &hrefs)),
-                )?;
+            } else if let Some(hl) = enclosing_link(p, first).filter(|_| container != p) {
+                // Inside a link, however deep, the segment is in it as
+                // it is: a hyperlink never goes into another. Before the
+                // first kept content of the link, only the part that
+                // links there goes in.
+                let href = docx_view::hyperlink_href(hl, &hrefs);
+                let seg = if kept_before(hl, first) {
+                    unlinked(&segs[i], &href)
+                } else {
+                    let (out, seg) = split_linked(&segs[i], &href, true);
+                    if let Some(parent) = hl.parent() {
+                        place_beside_links(&mut place, parent, hl, &out, &hrefs)?;
+                    }
+                    seg
+                };
+                place(container, before, &seg)?;
             } else if container == p {
                 // Text linked where a hyperlink right before links (the
                 // piece taken out of it, say) goes into it.
@@ -669,6 +679,19 @@ impl ReplaceParagraph {
             && let Some(parent) = end.parent()
         {
             if let Some(hl) = enclosing_link(p, end) {
+                let next = ru.before.and_then(|b| next_kept(b, end, &keep_nodes));
+                if !next.is_some_and(|next| within(next, hl))
+                    && let Some(outer) = hl.parent()
+                {
+                    // The link ends before the content after.
+                    let tail = next
+                        .filter(|&next| within(next, outer))
+                        .and_then(|next| top_child(outer, next));
+                    let href = docx_view::hyperlink_href(hl, &hrefs);
+                    let (linked, rest) = split_linked(&last, &href, false);
+                    place(parent, docx_model::next_element(end), &linked)?;
+                    return place_beside_links(&mut place, outer, tail, &rest, &hrefs);
+                }
                 last = unlinked(&last, &docx_view::hyperlink_href(hl, &hrefs));
             }
             return place(parent, docx_model::next_element(end), &last);
@@ -855,6 +878,23 @@ fn first_kept(w: Node, keep: &HashMap<Node, bool>) -> Option<Node> {
         first.is_none()
     });
     first
+}
+
+/// nextKept returns the first kept node (keep) of w after its kept node
+/// n, if any.
+fn next_kept(w: Node, n: Node, keep: &HashMap<Node, bool>) -> Option<Node> {
+    let (mut next, mut past) = (None, false);
+    w.walk(&mut |c| {
+        if c == n {
+            past = true;
+            return false;
+        }
+        if past && next.is_none() && keep.get(&c) == Some(&true) {
+            next = Some(c);
+        }
+        next.is_none()
+    });
+    next
 }
 
 /// contentEnd is where content added after a paragraph's old content goes:
