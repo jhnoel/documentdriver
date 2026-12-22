@@ -217,8 +217,9 @@ type SlideInfo struct {
 // that cannot be read.
 func (d *Deck) List() ([]SlideInfo, error) {
 	var out []SlideInfo
+	infos := slideInfos{d: d}
 	for i, s := range d.Slides {
-		info, err := d.Info(s)
+		info, err := infos.of(s)
 		if err != nil {
 			return nil, err
 		}
@@ -238,8 +239,9 @@ func (d *Deck) List() ([]SlideInfo, error) {
 func (d *Deck) Readable() ([]SlideInfo, []Omission) {
 	var out []SlideInfo
 	om := slices.Concat(d.Package, d.Unlisted)
+	infos := slideInfos{d: d}
 	for i, s := range d.Slides {
-		info, err := d.Info(s)
+		info, err := infos.of(s)
 		if err != nil {
 			om = append(om, Omission{ShortName(s), cli.Explain(err)})
 			continue
@@ -248,6 +250,32 @@ func (d *Deck) Readable() ([]SlideInfo, []Omission) {
 		out = append(out, info)
 	}
 	return out, om
+}
+
+// slideInfos gives the Info of slide parts, reading each part once
+// however often the slide list names it.
+type slideInfos struct {
+	d    *Deck
+	seen map[string]slideInfo
+}
+
+// slideInfo is what Info returned for a part.
+type slideInfo struct {
+	info SlideInfo
+	err  error
+}
+
+// of returns Info's result for part.
+func (s *slideInfos) of(part string) (SlideInfo, error) {
+	r, ok := s.seen[part]
+	if !ok {
+		r.info, r.err = s.d.Info(part)
+		if s.seen == nil {
+			s.seen = map[string]slideInfo{}
+		}
+		s.seen[part] = r
+	}
+	return r.info, r.err
 }
 
 // Info reads one slide part and summarises it as List does.
