@@ -340,10 +340,10 @@ pub fn read_persons(xml: &str) -> std::result::Result<BTreeMap<String, String>, 
                 depth.set(depth.get() + 1);
                 if depth.get() == 1 && n.local() != "personList" {
                     err = Some(errorf!("sheet: {} is not a personList root", n.local()));
-                } else if depth.get() == 2 && n.local() == "person" {
-                    if let (Some(id), Some(name)) = (n.attr("id"), n.attr("displayName")) {
-                        out.insert(id.into_owned(), name.into_owned());
-                    }
+                } else if depth.get() == 2 && n.local() == "person"
+                    && let (Some(id), Some(name)) = (n.attr("id"), n.attr("displayName"))
+                {
+                    out.insert(id.into_owned(), name.into_owned());
                 }
             },
             end: &mut || depth.set(depth.get() - 1),

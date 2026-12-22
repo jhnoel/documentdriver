@@ -62,11 +62,11 @@ impl Checker {
                 }
                 t.names.push(name.into_owned());
             }
-            if let Some(v) = cols.attr("count") {
-                if xlsx_sml::parse_index(&v) != Some(t.names.len() as i64) {
-                    let detail = format!("tableColumns count {v}, {} columns", t.names.len());
-                    self.f.add(TABLE_COLUMN_COUNT, part, "count", &detail);
-                }
+            if let Some(v) = cols.attr("count")
+                && xlsx_sml::parse_index(&v) != Some(t.names.len() as i64)
+            {
+                let detail = format!("tableColumns count {v}, {} columns", t.names.len());
+                self.f.add(TABLE_COLUMN_COUNT, part, "count", &detail);
             }
         }
         let width = r.c2 - r.c1 + 1;

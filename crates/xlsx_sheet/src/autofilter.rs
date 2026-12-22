@@ -107,11 +107,13 @@ pub fn read_auto_filter(xml: &str) -> std::result::Result<AutoFilter, gostd::Err
         return Err(new_error("sheet: autoFilter without ref"));
     };
     f.ref_ = ref_.value(xml).into_owned();
-    if let Some((r, bad)) = xlsx_formula::parse_ref_body(&f.ref_) {
-        if !bad && r.kind == xlsx_formula::RangeKind::Cells && !f.ref_.contains('$') {
-            let (r1, c1, r2, c2) = r.bounds();
-            (f.box_, f.ref_ok) = (SheetBox { r1, c1, r2, c2 }, true);
-        }
+    if let Some((r, bad)) = xlsx_formula::parse_ref_body(&f.ref_)
+        && !bad
+        && r.kind == xlsx_formula::RangeKind::Cells
+        && !f.ref_.contains('$')
+    {
+        let (r1, c1, r2, c2) = r.bounds();
+        (f.box_, f.ref_ok) = (SheetBox { r1, c1, r2, c2 }, true);
     }
     let end = tag_element_end(xml, root)?;
     if end != xml.len() as i64 {
