@@ -176,3 +176,26 @@ func TestDeleteRowWithInsertedTextBox(t *testing.T) {
 		}
 	}
 }
+
+// TestCopiedContainerNamespaces: a row or cell made like its neighbour
+// declares the prefixes the neighbour's w:trPr and w:tcPr declare
+// themselves.
+func TestCopiedContainerNamespaces(t *testing.T) {
+	tcPr := `<w:tcPr xmlns:q="urn:q&amp;r"><w:tcW w:w="2000" w:type="dxa"/><q:z/></w:tcPr>`
+	body := strings.Replace(gridBody, `<w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>`, tcPr, 1)
+	body = strings.Replace(body, `<w:trPr><w:cantSplit/></w:trPr>`, `<w:trPr xmlns:q="urn:q"><w:cantSplit/><q:y/></w:trPr>`, 1)
+	for op, rows := range map[string]int{
+		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}`:       2,
+		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}`: 1,
+	} {
+		path := writeDocx(t, body)
+		if _, refused, msg := contractRun(t, path, "direct", op); refused != "" {
+			t.Errorf("%s: %s: %s", op, refused, msg)
+			continue
+		}
+		got := mainXML(t, path)
+		if strings.Count(got, `<w:tcPr xmlns:q="urn:q&amp;r">`) != 2 || strings.Count(got, `<w:trPr xmlns:q="urn:q">`) != rows {
+			t.Errorf("%s: a copy does not declare its namespaces:\n%s", op, got)
+		}
+	}
+}
