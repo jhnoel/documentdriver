@@ -221,7 +221,7 @@ pub(crate) fn cell_key(el: Node, c: Node) -> Option<vsdx_sheet::Key> {
     let name = c.attr("N").filter(|n| !n.is_empty())?;
     let mut p = c.parent()?;
     if p == el {
-        return Some(vsdx_sheet::shape_cell(&name));
+        return Some(vsdx_sheet::shape_cell(name.clone()));
     }
     let mut row = None;
     if is_elem(p, vsd::ELEM_ROW) {
@@ -236,7 +236,7 @@ pub(crate) fn cell_key(el: Node, c: Node) -> Option<vsdx_sheet::Key> {
         Some(v) => atoi(&v).ok().filter(|ix| *ix >= 0)?,
         None => -1,
     };
-    let mut k = Key { section: sec.into_owned(), section_ix, row_ix: -1, cell: name.into_owned(), ..Key::default() };
+    let mut k = Key { section: sec, section_ix, row_ix: -1, cell: name, ..Key::default() };
     if let Some(row) = row {
         (k.row, k.row_ix) = recompute_row_id(row)?;
     }

@@ -81,7 +81,7 @@ pub(crate) fn member_rewrites(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resol
             return;
         }
         let checked = if cell.has_f && cell.f != vsd::FORMULA_INHERITED && cell.f != vsd::FORMULA_NONE {
-            formula_refusal(addr, "layers", &[FormulaCell { name: vsd::CELL_LAYER_MEMBER.to_string(), formula: cell.f }])
+            formula_refusal(addr, "layers", &[FormulaCell { name: vsd::CELL_LAYER_MEMBER.to_string(), formula: cell.f.into_owned() }])
         } else {
             shape_refusal(r, Some(&sh), addr, "layers", false)
         };

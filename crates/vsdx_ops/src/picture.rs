@@ -70,7 +70,7 @@ pub fn check_images(p: Option<&Plan>) -> cli::Errors {
         };
         let at = cli::join(&at, "image");
         match load_image(img) {
-            Err(e) => errs.push(cli::Error { path: at, ..e }),
+            Err(e) => errs.push(cli::Error { path: at, ..*e }),
             Ok((input, n)) => {
                 total += n;
                 if total > MAX_IMAGE_PLAN {
@@ -108,8 +108,8 @@ fn under_media(value: &str) -> bool {
 /// operating system resolves it), or returns a media-part reference
 /// when value is under /visio/media/ and names no file. Its errors have
 /// no path.
-pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), cli::Error> {
-    let io = |e: Error| cli::err!(cli::CODE_IO, "", "image {value}: {e}");
+pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), Box<cli::Error>> {
+    let io = |e: Error| Box::new(cli::err!(cli::CODE_IO, "", "image {value}: {e}"));
     // A NUL cannot reach the system: Go reports it as EINVAL.
     let stat = if value.contains('\0') { Err(std::io::Error::from_raw_os_error(22)) } else { std::fs::metadata(value) };
     let st = match stat {
@@ -120,14 +120,14 @@ pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), 
         Err(e) => return Err(io(path_error("stat", value, e))),
     };
     if !st.is_file() {
-        return Err(cli::err!(cli::CODE_IO, "", "image {value} is not a regular file"));
+        return Err(cli::err!(cli::CODE_IO, "", "image {value} is not a regular file").into());
     }
     if st.len() > MAX_IMAGE_FILE {
-        return Err(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value} is over 16 MiB"));
+        return Err(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value} is over 16 MiB").into());
     }
     let b = std::fs::read(value).map_err(|e| io(path_error("open", value, e)))?;
     let n = b.len() as i64;
-    let mut input = sniff_image(b).map_err(|e| cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value}: {e}"))?;
+    let mut input = sniff_image(b).map_err(|e| Box::new(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value}: {e}")))?;
     input.file = true;
     if under_media(value) {
         input.part = value.to_string();

@@ -16,13 +16,13 @@ use vsdx_sheet::{Key, Sheet};
 /// "Layer[1].Name". The table of prefixes is designer-owned (chunk M7).
 pub fn cell_key(k: &Key) -> String {
     if k.section.is_empty() {
-        return k.cell.clone();
+        return k.cell.clone().into_owned();
     }
     if !k.row.is_empty() {
         // A named row: the prefix is the section's reference prefix,
         // its stored name except Property (Prop) and Control (Controls);
         // User, Hyperlink, Actions and the rest keep their name.
-        let prefix = match k.section.as_str() {
+        let prefix = match &*k.section {
             vsdx_vsd::SECTION_PROPERTY => "Prop",
             "Control" => "Controls",
             other => other,
@@ -45,7 +45,7 @@ pub fn cell_key(k: &Key) -> String {
     let prefix = if k.section == vsdx_vsd::SECTION_GEOMETRY {
         format!("Geometry{}", k.section_ix.wrapping_add(1))
     } else {
-        k.section.clone()
+        k.section.clone().into_owned()
     };
     if k.cell.is_empty() { prefix } else { format!("{prefix}.{}", k.cell) }
 }
@@ -60,7 +60,7 @@ pub fn cell_key(k: &Key) -> String {
 /// Fields there. Chunk M7.
 pub(crate) fn indexed_head(k: &Key) -> (String, String) {
     let n = k.row_ix.wrapping_add(1);
-    match k.section.as_str() {
+    match &*k.section {
         vsdx_vsd::SECTION_GEOMETRY => (format!("Geometry{}.", k.section_ix.wrapping_add(1)), k.row_ix.to_string()),
         vsdx_vsd::SECTION_CONNECTION => ("Connections.".into(), n.to_string()),
         vsdx_vsd::SECTION_LAYER => (format!("Layer[{n}]."), String::new()),
@@ -87,14 +87,14 @@ pub(crate) fn raw_cells(s: Option<&Sheet>) -> Vec<RawCell> {
         let Some(cell) = s.cell(&k) else {
             return;
         };
-        out.push(RawCell { key: cell_key(&k), v: cell.v, u: cell.u, f: cell.f });
+        out.push(RawCell { key: cell_key(&k), v: cell.v.into_owned(), u: cell.u.into_owned(), f: cell.f.into_owned() });
         seen.insert(k);
     };
     for child in node.elements_seq() {
         match child.local() {
             vsdx_vsd::ELEM_CELL => {
                 if let Some(name) = stored_name(child) {
-                    add(vsdx_sheet::shape_cell(&name));
+                    add(vsdx_sheet::shape_cell(name.clone()));
                 }
             }
             vsdx_vsd::ELEM_SECTION => {
@@ -106,18 +106,18 @@ pub(crate) fn raw_cells(s: Option<&Sheet>) -> Vec<RawCell> {
                     Some(Some(ix)) => ix,
                     Some(None) => continue,
                 };
-                let key = |row: &str, row_ix: i64, cell: &str| Key {
-                    section: section.to_string(),
+                let key = |row: Cow<'static, str>, row_ix: i64, cell: Cow<'static, str>| Key {
+                    section: section.clone(),
                     section_ix,
-                    row: row.to_string(),
+                    row,
                     row_ix,
-                    cell: cell.to_string(),
+                    cell,
                 };
                 for sub in child.elements_seq() {
                     match sub.local() {
                         vsdx_vsd::ELEM_CELL => {
                             if let Some(name) = stored_name(sub) {
-                                add(key("", -1, &name));
+                                add(key("".into(), -1, name));
                             }
                         }
                         vsdx_vsd::ELEM_ROW => {
@@ -130,7 +130,7 @@ pub(crate) fn raw_cells(s: Option<&Sheet>) -> Vec<RawCell> {
                             };
                             for cell in sub.elements_seq().filter(|c| c.local() == vsdx_vsd::ELEM_CELL) {
                                 if let Some(name) = stored_name(cell) {
-                                    add(key(&row, row_ix, &name));
+                                    add(key(row.clone(), row_ix, name));
                                 }
                             }
                         }
@@ -157,7 +157,7 @@ fn stored_ix(v: &str) -> Option<i64> {
 /// boxOrigin is the origin of a property shown from several cells: the
 /// most inherited of theirs, in the order local < inherited < master <
 /// style < theme. Chunk M7.
-pub(crate) fn box_origin(origins: &[&str]) -> Origin {
+pub(crate) fn box_origin(origins: &[Origin]) -> Origin {
     let mut best = "";
     let mut best_rank = -1;
     for &origin in origins {
@@ -174,5 +174,5 @@ pub(crate) fn box_origin(origins: &[&str]) -> Origin {
             best_rank = rank;
         }
     }
-    best.to_string()
+    best
 }

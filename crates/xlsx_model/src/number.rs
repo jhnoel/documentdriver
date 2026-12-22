@@ -151,6 +151,41 @@ mod tests {
         assert!(!is_plain_number(&"9".repeat(400)));
     }
 
+    /// The short ways to read and write a number give what strconv does.
+    #[test]
+    fn short_ways() {
+        for s in include_str!("../../xlsx_read/testdata/find/cells.txt")
+            .lines()
+            .filter_map(|l| l.strip_prefix("|<v>")?.strip_suffix("</v>"))
+        {
+            let Some(f) = short_decimal(s) else { continue };
+            assert_eq!(
+                f.to_bits(),
+                strconv::parse_float(s, 64).unwrap().to_bits(),
+                "{s}"
+            );
+        }
+        for f in [
+            0.0,
+            -0.0,
+            1.0,
+            -7.0,
+            0.5,
+            1200.0,
+            999999999999999.0,
+            -999999999999999.0,
+            1e15,
+            1e15 + 2.0,
+            1e20,
+        ] {
+            assert_eq!(
+                format_number(f),
+                strconv::format_float(f, 'f', -1, 64),
+                "{f}"
+            );
+        }
+    }
+
     /// What the text alone tells is what reading the number tells.
     #[test]
     fn shown_numbers_read_back() {

@@ -246,8 +246,8 @@ pub(crate) fn group_member_cells(m: &GroupMember, x0: f64, y0: f64, w: f64, h: f
 /// storedUnit returns the U of the effective cell name of st, when it
 /// has one.
 pub(crate) fn stored_unit(st: &StyleShape, name: &str) -> Option<String> {
-    let (c, _) = st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name))?;
-    (!c.u.is_empty()).then_some(c.u)
+    let (c, _) = st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name.to_string()))?;
+    (!c.u.is_empty()).then_some(c.u.into_owned())
 }
 
 /// groupScaleFormula parses Visio's group-relative formula

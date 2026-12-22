@@ -7,12 +7,12 @@ impl Resolver {
     /// neither has one. Chunk H3.
     pub fn text(&self, s: Option<&Shape>) -> (Option<Node>, Origin) {
         if let Some(node) = text_child(s) {
-            return (Some(node), LOCAL.to_string());
+            return (Some(node), LOCAL);
         }
         if let Some(node) = text_child(self.master_shape(s).as_deref()) {
-            return (Some(node), MASTER.to_string());
+            return (Some(node), MASTER);
         }
-        (None, String::new())
+        (None, "")
     }
 }
 

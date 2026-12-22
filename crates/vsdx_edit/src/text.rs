@@ -157,11 +157,10 @@ impl Workspace {
                 return Ok(ooxml_edit::before(next));
             }
         }
-        if let Some(prev) = rec.prev[i] {
-            if prev.parent() == Some(node) && !(prev.kind() == Kind::ElementNode && is_text_part(prev)) {
+        if let Some(prev) = rec.prev[i]
+            && prev.parent() == Some(node) && !(prev.kind() == Kind::ElementNode && is_text_part(prev)) {
                 return Ok(ooxml_edit::just_after(prev));
             }
-        }
         let is_text = is_elem(rec.parts[i], vsd::ELEM_TEXT);
         let local = if is_text { vsd::ELEM_TEXT } else { vsd::ELEM_SECTION };
         self.core.slot_end(node, "v:Shape", &vsdx_ns().name(local), is_text, None, None).map_err(wrap_edit)

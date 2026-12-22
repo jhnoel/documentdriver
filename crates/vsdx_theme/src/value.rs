@@ -101,7 +101,7 @@ pub struct Context<'a> {
     /// integer, with 65534 already replaced by the page sheet's value
     /// and a cell no sheet stores as 0 (MS-VSDX 2.2.5.3.3.1); an error
     /// when it cannot be derived.
-    pub index: &'a dyn Fn(&str) -> gostd::Result<i64>,
+    pub index: &'a dyn Fn(&'static str) -> gostd::Result<i64>,
     /// Root returns the root style sheet's value of the host cell of
     /// p (MS-VSDX 2.2.5.2.4.1), for the No Theme column and a quick
     /// style matrix of 0; an error when it is not stored or not
@@ -247,7 +247,7 @@ impl<'a> Eval<'a> {
     /// (MS-VSDX 2.4.4.27x): 1 to 6 as stored, 100 to 103 through the
     /// varStyle of VariationStyleIndex (pick chooses its index), and None
     /// for 0, the root style sheet.
-    pub(crate) fn matrix(&self, name: &str, pick: fn(&VarStyle) -> Option<i64>) -> gostd::Result<Option<usize>> {
+    pub(crate) fn matrix(&self, name: &'static str, pick: fn(&VarStyle) -> Option<i64>) -> gostd::Result<Option<usize>> {
         let v = (self.c.index)(name)?;
         match v {
             0 => Ok(None),
@@ -275,7 +275,7 @@ impl<'a> Eval<'a> {
     /// accent1 to accent6; 8 vt:bkgnd; 100 to 106 the variation colour
     /// scheme of VariationColorIndex (varColor1 for a monotone scheme,
     /// otherwise varColor1 to varColor7). Other values are not derived.
-    pub(crate) fn slot(&self, name: &str) -> gostd::Result<RGB> {
+    pub(crate) fn slot(&self, name: &'static str) -> gostd::Result<RGB> {
         const SLOTS: [&str; 8] = ["dk1", "lt1", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
         let qs = (self.c.index)(name)?;
         let el = match qs {
@@ -295,7 +295,7 @@ impl<'a> Eval<'a> {
 
     /// withSlot evaluates colour element el with phClr the colour of quick
     /// style colour cell name; the slot is evaluated only when el uses it.
-    pub(crate) fn with_slot(&self, el: Option<Node>, name: &str) -> gostd::Result<RGB> {
+    pub(crate) fn with_slot(&self, el: Option<Node>, name: &'static str) -> gostd::Result<RGB> {
         if !uses_ph(el) {
             return self.t.color(el, None);
         }

@@ -1,0 +1,3 @@
+# A tree node is a handle: it compares and hashes by the address of what it
+# points to, never by content that can change, so it is a sound map key.
+ignore-interior-mutability = ["ooxml_tree::node::Node", "ooxml_tree::node::Document"]
