@@ -26,6 +26,10 @@ gostd::sentinel! {
 /// iterative and does not count towards it.
 pub(crate) const MAX_EVAL_DEPTH: i64 = 64;
 
+/// CellOf looks up the value of a same-shape reference; none when it knows
+/// no such cell.
+pub type CellOf<'a> = &'a dyn Fn(&str) -> Option<f64>;
+
 /// Eval evaluates f in the closed grammar of decision (c): numbers
 /// with units from the closed list, + - * /, ^ with a constant
 /// exponent, unary minus, parentheses, same-shape references (including
@@ -40,7 +44,7 @@ pub(crate) const MAX_EVAL_DEPTH: i64 = 64;
 /// naming the reference; a non-finite intermediate or cell value is a
 /// plain error. It never panics, including for a nil cell when f
 /// names no reference.
-pub fn eval(f: &str, cell: Option<&dyn Fn(&str) -> Option<f64>>) -> std::result::Result<f64, gostd::Error> {
+pub fn eval(f: &str, cell: Option<CellOf>) -> std::result::Result<f64, gostd::Error> {
     Parser { toks: lex(f), cell, ..Default::default() }.parse()
 }
 
@@ -62,7 +66,7 @@ pub fn refs(f: &str) -> Vec<String> {
 
 /// parser is a recursive-descent parser over the tokens of one
 /// formula: expr over term over power over factor over primary. The
-/// + -, * /, and ^ loops are iterative, so a flat formula of any
+/// `+ -`, `* /` and `^` loops are iterative, so a flat formula of any
 /// length recurses at most a fixed depth; only parentheses, unary
 /// minuses and function calls recurse, and depth bounds all three.
 /// It evaluates as it parses, so it holds no tree and copies no token
@@ -75,7 +79,7 @@ pub(crate) struct Parser<'a> {
     /// it past Space tokens.
     pub(crate) pos: usize,
     /// cell looks up a same-shape reference; nil knows none.
-    pub(crate) cell: Option<&'a dyn Fn(&str) -> Option<f64>>,
+    pub(crate) cell: Option<CellOf<'a>>,
     /// syntact validates the grammar only, for Refs: cell supplies a
     /// dummy value and non-finite results do not fail.
     pub(crate) syntact: bool,

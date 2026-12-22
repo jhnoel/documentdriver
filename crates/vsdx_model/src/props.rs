@@ -43,7 +43,7 @@ pub(crate) fn read_props(shape: &str, r: &Resolver, s: &Shape) -> (Vec<Prop>, Ve
             leave_out(reason);
         }
         let format = prop_row_text(r, s, &row.key, "Format");
-        let mut flag = |cell: &str| {
+        let mut flag = |cell: &'static str| {
             prop_row_bool(r, s, &row.key, cell).unwrap_or_else(|raw| {
                 leave_out(format!("{cell} value {} is not a boolean", q(&raw)));
                 false
@@ -70,8 +70,8 @@ pub(crate) fn read_props(shape: &str, r: &Resolver, s: &Shape) -> (Vec<Prop>, Ve
 /// sheet on the chain stores a Label. Chunk M3.
 pub(crate) fn prop_row_label(r: &Resolver, s: &Shape, row: &vsdx_inherit::Row) -> String {
     match r.cell(Some(s), &row.key.with_cell("Label")) {
-        Some((c, _)) => c.v,
-        None => row.key.row.clone(),
+        Some((c, _)) => c.v.into_owned(),
+        None => row.key.row.clone().into_owned(),
     }
 }
 
@@ -85,7 +85,7 @@ pub(crate) fn prop_row_type(r: &Resolver, s: &Shape, key: &Key) -> (usize, Optio
     };
     match vsdx_vsd::number(&c.v).and_then(|f| (0..PROP_TYPES.len()).find(|n| *n as f64 == f)) {
         Some(n) => (n, None),
-        None => (0, Some(c.v)),
+        None => (0, Some(c.v.into_owned())),
     }
 }
 
@@ -117,7 +117,7 @@ pub(crate) fn prop_row_value(r: &Resolver, s: &Shape, key: &Key, code: usize) ->
         // number, currency
         2 | 7 => {
             if code == 2 {
-                out.unit = cell_unit;
+                out.unit = cell_unit.into_owned();
             }
             if let Some(f) = vsdx_vsd::number(&text) {
                 out.value = Value::Float(f);
@@ -136,7 +136,7 @@ pub(crate) fn prop_row_value(r: &Resolver, s: &Shape, key: &Key, code: usize) ->
         // date
         5 => {
             if valid_prop_date(&text) {
-                out.value = Value::Object([("date".to_string(), Value::String(text))].into());
+                out.value = Value::Object([("date".to_string(), Value::String(text.into_owned()))].into());
             } else {
                 out.omitted = Some(format!("date value {} is not a date", q(&text)));
             }
@@ -145,24 +145,24 @@ pub(crate) fn prop_row_value(r: &Resolver, s: &Shape, key: &Key, code: usize) ->
         // string, fixed_list, variable_list, duration: the stored text.
         _ => {}
     }
-    out.value = Value::String(text);
+    out.value = Value::String(text.into_owned());
     out
 }
 
 /// propRowText returns the effective V of a Property cell (Format), or
 /// "" when no sheet on the chain stores it. Chunk M3.
-pub(crate) fn prop_row_text(r: &Resolver, s: &Shape, key: &Key, cell: &str) -> String {
-    r.cell(Some(s), &key.with_cell(cell)).map(|(c, _)| c.v).unwrap_or_default()
+pub(crate) fn prop_row_text(r: &Resolver, s: &Shape, key: &Key, cell: &'static str) -> String {
+    r.cell(Some(s), &key.with_cell(cell)).map(|(c, _)| c.v).unwrap_or_default().into_owned()
 }
 
 /// propRowBool returns the effective boolean of a Property cell
 /// (Invisible, DataLinked): absent is false; a stored value that does
 /// not parse comes back false with bad set and raw holding the stored
 /// text for an omission. Chunk M3.
-pub(crate) fn prop_row_bool(r: &Resolver, s: &Shape, key: &Key, cell: &str) -> Result<bool, String> {
+pub(crate) fn prop_row_bool(r: &Resolver, s: &Shape, key: &Key, cell: &'static str) -> Result<bool, String> {
     match r.cell(Some(s), &key.with_cell(cell)) {
         None => Ok(false),
-        Some((c, _)) => vsdx_vsd::bool(&c.v).ok_or(c.v),
+        Some((c, _)) => vsdx_vsd::bool(&c.v).ok_or(c.v.into_owned()),
     }
 }
 

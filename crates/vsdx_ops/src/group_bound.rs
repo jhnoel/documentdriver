@@ -26,7 +26,7 @@ pub(crate) fn group_size_bound(r: &vsdx_inherit::Resolver, node: impl Into<Optio
     if !GROUP_SCALE_CELLS.contains(&name) {
         return false;
     }
-    let Some((cell, origin)) = r.cell(Some(&text_shape_of(node)), &vsdx_sheet::shape_cell(name)) else {
+    let Some((cell, origin)) = r.cell(Some(&text_shape_of(node)), &vsdx_sheet::shape_cell(name.to_string())) else {
         return false;
     };
     if origin != vsdx_inherit::LOCAL || cell.f.is_empty() {
@@ -64,7 +64,7 @@ pub(crate) fn placement_refusal(r: &vsdx_inherit::Resolver, node: impl Into<Opti
     let (Some(sheet_id), Some(node)) = (group_form_sheet(&c.formula), node.into()) else {
         return formula_refusal(address, field, std::slice::from_ref(c));
     };
-    let inherited = r.cell(Some(&text_shape_of(node)), &vsdx_sheet::shape_cell(&c.name)).is_some_and(|(_, origin)| origin != vsdx_inherit::LOCAL);
+    let inherited = r.cell(Some(&text_shape_of(node)), &vsdx_sheet::shape_cell(c.name.clone())).is_some_and(|(_, origin)| origin != vsdx_inherit::LOCAL);
     let why = if inherited {
         "is inherited from its master; vsdx moves a member only when it stores that formula itself".to_string()
     } else {

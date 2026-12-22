@@ -15,7 +15,7 @@ fn clean(src: &str) -> Rc<Sheet> {
 
 /// The V stored at k.
 fn v(s: &Sheet, k: &Key) -> Option<String> {
-    s.cell(k).map(|c| c.v)
+    s.cell(k).map(|c| c.v.into_owned())
 }
 
 /// Shape-level cells, never those of a nested shape.
@@ -26,7 +26,7 @@ fn indexes_shape_cells() {
          <Shapes><Shape><Cell N='PinX' V='9'/><Cell N='Height' V='9'/></Shape></Shapes></Shape>",
     );
     let pin = s.cell(&shape_cell("PinX")).unwrap();
-    assert_eq!((pin.n.as_str(), pin.v.as_str(), pin.u.as_str(), pin.has_v, pin.has_f), ("PinX", "2", "IN", true, false));
+    assert_eq!((&*pin.n, &*pin.v, &*pin.u, pin.has_v, pin.has_f), ("PinX", "2", "IN", true, false));
     assert!(pin.node.is_some() && !pin.inherited());
     assert!(s.cell(&shape_cell("Width")).unwrap().inherited());
     assert_eq!(s.cell(&shape_cell("Height")), None);
@@ -113,7 +113,7 @@ fn hides_one_cell() {
         assert_eq!(w.cell(&gone), None);
         assert_eq!(v(&s, &gone).as_deref(), Some("1"));
         for i in (0..n).filter(|&i| i != 1) {
-            assert_eq!(v(&w, &shape_cell(&format!("C{i}"))), Some(i.to_string()));
+            assert_eq!(v(&w, &shape_cell(format!("C{i}"))), Some(i.to_string()));
         }
         assert_eq!(v(&w, &indexed_row_cell("Geometry", 0, 1, "X")).as_deref(), Some("7"));
         assert_eq!(w.rows("Geometry").len(), 1);

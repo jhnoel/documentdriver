@@ -44,7 +44,7 @@ pub(crate) fn set_properties_rules() -> Vec<String> {
 
 /// setPropertiesRefuses are document.set_properties's document-dependent
 /// refusals, one per line.
-pub(crate) static SET_PROPERTIES_REFUSES: &'static [&'static str] = &[
+pub(crate) static SET_PROPERTIES_REFUSES: &[&str] = &[
     "core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the drawing lacks): unreadable_target",
     "a property stored twice or holding elements: unreadable_target at the field",
     "a drawing without core properties whose /docProps/core.xml exists unrelated: operation_failed",

@@ -163,7 +163,7 @@ pub(crate) fn move_for_kind(ws: &vsdx_edit::Workspace, addr: &str, background: b
         return Ok(());
     }
     let others = || pages.iter().filter(|p| p.addr != addr);
-    if let Some(last_fg) = others().filter(|p| !p.background).last() {
+    if let Some(last_fg) = others().rfind(|p| !p.background) {
         ws.reorder_page(addr, &last_fg.addr, "after")?;
     } else if let Some(first_bg) = others().find(|p| p.background) {
         ws.reorder_page(addr, &first_bg.addr, "before")?;

@@ -146,6 +146,10 @@ pub(crate) fn shapes_of(n: Node) -> Vec<Node> {
     out
 }
 
+/// CopiedConnects is what duplicate_connects finds: the rows inside the
+/// copy, the ends to free, and the shape ids those were glued to.
+pub(crate) type CopiedConnects = (Vec<Node>, Vec<FreeEnd>, std::collections::BTreeMap<u32, bool>);
+
 /// duplicateConnects sorts the page's Connect rows for a copy whose
 /// shapes' old IDs map to new ones by ids (copyOf the copied Shape of
 /// each old ID): inner are the rows whose FromSheet and ToSheet are
@@ -154,7 +158,7 @@ pub(crate) fn shapes_of(n: Node) -> Vec<Node> {
 /// and outside the IDs those ends were glued to. A row from a copied
 /// shape to outside the copy by a cell other than BeginX or EndX is
 /// ErrOutsideGlue. Rows from outside the copy are not the copy's.
-pub(crate) fn duplicate_connects(root: Node, ids: &std::collections::BTreeMap<u32, u32>, copy_of: &std::collections::BTreeMap<u32, Node>) -> std::result::Result<(Vec<Node>, Vec<FreeEnd>, std::collections::BTreeMap<u32, bool>), gostd::Error> {
+pub(crate) fn duplicate_connects(root: Node, ids: &std::collections::BTreeMap<u32, u32>, copy_of: &std::collections::BTreeMap<u32, Node>) -> gostd::Result<CopiedConnects> {
     let mut inner = Vec::new();
     let mut frees = Vec::new();
     let mut seen = std::collections::HashSet::new();

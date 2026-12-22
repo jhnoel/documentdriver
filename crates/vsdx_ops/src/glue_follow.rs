@@ -251,7 +251,7 @@ pub(crate) fn follow_connector(
 /// written is what the formula computes.
 pub(crate) fn follow_end_cells(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, names: [&str; 2], to_id: u32, point: i64) -> Option<&'static str> {
     for name in names {
-        let cell = match r.cell(h, &vsdx_sheet::shape_cell(name)) {
+        let cell = match r.cell(h, &vsdx_sheet::shape_cell(name.to_string())) {
             Some((cell, origin)) if origin == vsdx_inherit::LOCAL || origin == vsdx_inherit::INHERITED => cell,
             _ => return Some(FOLLOW_TRANSFORM),
         };

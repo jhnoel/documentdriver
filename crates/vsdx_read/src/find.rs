@@ -22,7 +22,7 @@ pub struct FindRequest {
     /// Checkpoint, when not nil, is passed to model.VisitPage's
     /// Checkpoint: the memory gate's mark inside the streamed page
     /// walk (chunk RM2). The CLI leaves it nil.
-    pub checkpoint: Option<Rc<dyn Fn(&str)>>,
+    pub checkpoint: Option<Checkpoint>,
 }
 
 /// FindResult is find's output.
@@ -129,10 +129,35 @@ pub(crate) fn unreadable(path: &str, msg: &str, err: &Error) -> Error {
     .into()
 }
 
+/// What a reader reads: the bytes of a drawing, or a package opened from
+/// them, which is read as if opened again but without a second copy of the
+/// parts it already read.
+#[derive(Clone, Copy)]
+pub enum Input<'a> {
+    Bytes(&'a [u8]),
+    Package(&'a opc::Package),
+}
+
+impl<'a> From<&'a [u8]> for Input<'a> {
+    fn from(b: &'a [u8]) -> Input<'a> {
+        Input::Bytes(b)
+    }
+}
+
+impl<'a> From<&'a Vec<u8>> for Input<'a> {
+    fn from(b: &'a Vec<u8>) -> Input<'a> {
+        Input::Bytes(b)
+    }
+}
+
 /// openDoc opens the package in input, its document structure and the
 /// inheritance resolver over it, as Document does.
-pub(crate) fn open_doc(input: &[u8]) -> Result<(Rc<opc::Package>, Rc<Document>, Rc<Resolver>)> {
-    let pkg = opc::open_bytes(input, opc::default_limits()).map_err(|err| gostd::errorf!(wrap err; "vsdx: {err}"))?;
+pub(crate) fn open_doc<'a>(input: impl Into<Input<'a>>) -> Result<(Rc<opc::Package>, Rc<Document>, Rc<Resolver>)> {
+    let opened = match input.into() {
+        Input::Bytes(b) => opc::open_bytes(b, opc::default_limits()),
+        Input::Package(p) => Ok(p.open_again()),
+    };
+    let pkg = opened.map_err(|err| gostd::errorf!(wrap err; "vsdx: {err}"))?;
     let d = vsdx_doc::open(&pkg)?; // its errors already carry one "vsdx:" prefix
     let r = vsdx_inherit::new(&d);
     Ok((pkg, d, r))

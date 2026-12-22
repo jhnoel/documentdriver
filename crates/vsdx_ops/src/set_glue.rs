@@ -287,7 +287,7 @@ pub(crate) fn materialise_transform(ws: &vsdx_edit::Workspace, r: &vsdx_inherit:
         (vsdx_vsd::CELL_LOC_PIN_Y, tr.loc_pin_y),
         (vsdx_vsd::CELL_ANGLE, tr.angle),
     ] {
-        let Some((cell, _)) = r.cell(h, &vsdx_sheet::shape_cell(name)).filter(|(_, origin)| *origin == vsdx_inherit::MASTER) else {
+        let Some((cell, _)) = r.cell(h, &vsdx_sheet::shape_cell(name.to_string())).filter(|(_, origin)| *origin == vsdx_inherit::MASTER) else {
             continue;
         };
         let formatted = vsdx_vsd::format_inches(value);
@@ -431,15 +431,15 @@ pub(crate) struct EndsCurrent {
 impl EndsCurrent {
     /// number returns the effective number of the shape-level cell name.
     pub(crate) fn number(&self, name: &str) -> Option<f64> {
-        let (cell, _) = self.r.cell(Some(&self.h), &vsdx_sheet::shape_cell(name))?;
+        let (cell, _) = self.r.cell(Some(&self.h), &vsdx_sheet::shape_cell(name.to_string()))?;
         vsdx_vsd::number(&cell.v)
     }
 
     /// formula returns the effective formula of the shape-level cell
     /// name and whether it has one.
     pub(crate) fn formula(&self, name: &str) -> Option<String> {
-        let (cell, _) = self.r.cell(Some(&self.h), &vsdx_sheet::shape_cell(name))?;
-        cell.has_f.then_some(cell.f)
+        let (cell, _) = self.r.cell(Some(&self.h), &vsdx_sheet::shape_cell(name.to_string()))?;
+        cell.has_f.then_some(cell.f.into_owned())
     }
 }
 

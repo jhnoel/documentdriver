@@ -7,7 +7,7 @@ use vsdx_vsd::Category;
 
 /// Origin is where an effective cell came from, as read --detail full
 /// shows it in origins.
-pub type Origin = String;
+pub type Origin = &'static str;
 
 /// Local: the shape stores the cell with its own formula or value.
 pub const LOCAL: &str = "local";
@@ -89,7 +89,7 @@ impl Resolver {
     /// on to the styles. Chunk H2.
     pub fn cell(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> Option<(vsdx_sheet::SheetCell, Origin)> {
         let category = vsdx_vsd::style_category(&k.section, &k.cell);
-        let styled = |id| self.style_cell_(category, id, k).map(|c| (c, STYLE.to_string()));
+        let styled = |id| self.style_cell_(category, id, k).map(|c| (c, STYLE));
         let Some(s) = s else { return styled(0) };
         if let Some(sh) = s.own_sheet() {
             if sh.deleted(k) {
@@ -97,7 +97,7 @@ impl Resolver {
             }
             if let Some(c) = sh.cell(k) {
                 let origin = if c.inherited() { INHERITED } else { LOCAL };
-                return Some((c, origin.to_string()));
+                return Some((c, origin));
             }
         }
         let master = self.master_shape(Some(s));
@@ -106,7 +106,7 @@ impl Resolver {
                 return None;
             }
             if let Some(c) = sh.cell(k) {
-                return Some((c, MASTER.to_string()));
+                return Some((c, MASTER));
             }
         }
         styled(style_start(Some(s), master.as_deref(), category)?)

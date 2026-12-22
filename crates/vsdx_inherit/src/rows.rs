@@ -85,7 +85,7 @@ pub(crate) struct RowMaps {
 impl RowMerger {
     /// add merges keys, from src with origin, into the list, skipping keys
     /// a blocker (a sheet above src) deletes. Chunk H3.
-    pub(crate) fn add(&mut self, keys: &[Key], origin: &str, src: &Sheet, blockers: &[Rc<Sheet>]) {
+    pub(crate) fn add(&mut self, keys: &[Key], origin: Origin, src: &Sheet, blockers: &[Rc<Sheet>]) {
         for key in keys {
             if self.blocked_has(key) {
                 continue;
@@ -97,8 +97,8 @@ impl RowMerger {
                 continue;
             }
             if let Some(i) = self.row_index(key) {
-                if origin_rank(origin) > origin_rank(&self.rows[i].origin) {
-                    self.rows[i].origin = origin.to_string();
+                if origin_rank(origin) > origin_rank(self.rows[i].origin) {
+                    self.rows[i].origin = origin;
                 }
                 continue;
             }
@@ -139,8 +139,8 @@ impl RowMerger {
 
     /// appendRow lists key with origin at the end of the list, switching to
     /// a map for the seen keys when the list grows past the threshold.
-    pub(crate) fn append_row(&mut self, key: &Key, origin: &str) {
-        self.rows.push(Row { key: key.clone(), origin: origin.to_string() });
+    pub(crate) fn append_row(&mut self, key: &Key, origin: Origin) {
+        self.rows.push(Row { key: key.clone(), origin });
         if let Some(maps) = &mut self.maps {
             maps.seen.insert(key.clone(), self.rows.len() - 1);
         } else if self.rows.len() > MERGE_MAP_THRESHOLD {
@@ -161,7 +161,7 @@ impl RowMerger {
     /// protected reports whether a sheet above the source of origin holds
     /// key, so a deletion by that source does not block the higher sheet's
     /// row. Chunk H3.
-    pub(crate) fn protected(&self, key: &Key, origin: &str) -> bool {
+    pub(crate) fn protected(&self, key: &Key, origin: Origin) -> bool {
         match origin {
             MASTER => self.own_rows.contains(key),
             STYLE => self.own_rows.contains(key) || self.master_rows.contains(key),
