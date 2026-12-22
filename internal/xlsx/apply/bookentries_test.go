@@ -153,3 +153,55 @@ func TestDuplicateScopedNamesOnce(t *testing.T) {
 		entriesRefused(t, err, "ops[0].at")
 	})
 }
+
+// TestNameScopeFollowsSheet: a name deleted on one sheet and made on the
+// sheet that takes its place is a new name; made on the same sheet, it
+// is the input's.
+func TestNameScopeFollowsSheet(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		const kept = `<definedName name="N" comment="kept" localSheetId="0">1</definedName>`
+		book := xlsxtest.Book{DefinedNames: kept, Sheets: []xlsxtest.Sheet{{Name: "A"}, {Name: "B"}}}
+		for _, c := range []struct {
+			scope string
+			want  string
+		}{
+			{"B", `<definedName name="N" localSheetId="0">1</definedName>`},
+			{"A", `<definedName name="N" localSheetId="1">1</definedName>`},
+		} {
+			out, err := entriesRun(t, book, nil,
+				&ops.NameDelete{At: ops.AtName("name:A!N")},
+				&ops.SheetReorder{At: ops.AtSheet("sheet:A"), To: ops.AtSheet("sheet:B"), Position: ops.After},
+				&ops.NameAdd{Name: "N", RefersTo: "=1", Scope: &ops.NameScope{Sheet: c.scope}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := string(out["xl/workbook.xml"]); !strings.Contains(got, c.want) {
+				t.Errorf("%s: %s", c.scope, got)
+			}
+		}
+		// The new sheet's id is the deleted one's.
+		one := xlsxtest.Book{DefinedNames: strings.Replace(kept, `Id="0"`, `Id="1"`, 1), Sheets: book.Sheets}
+		for name, want := range map[string]string{"C": `<definedName name="N" localSheetId="1">1<`, "b": `<definedName name="N" comment="kept" localSheetId="1">1<`} {
+			out, err := entriesRun(t, one, nil,
+				&ops.SheetDelete{At: ops.AtSheet("sheet:B")},
+				&ops.SheetAdd{Name: name},
+				&ops.NameAdd{Name: "N", RefersTo: "=1", Scope: &ops.NameScope{Sheet: name}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := string(out["xl/workbook.xml"]); !strings.Contains(got, want) {
+				t.Errorf("new sheet %s: %s", name, got)
+			}
+		}
+		out, err := entriesRun(t, book, nil,
+			&ops.NameDelete{At: ops.AtName("name:A!N")},
+			&ops.NameAdd{Name: "N", RefersTo: "=1", Scope: &ops.NameScope{Sheet: "A"}},
+			&ops.SheetAdd{Name: "C"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(out["xl/workbook.xml"]); !strings.Contains(got, kept) {
+			t.Errorf("same sheet: %s", got)
+		}
+	})
+}

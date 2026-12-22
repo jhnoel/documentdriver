@@ -154,6 +154,11 @@ func (w *Workspace) DeleteSheet(index int) (SheetDeletion, error) {
 	if err != nil {
 		return SheetDeletion{}, err
 	}
+	for i := range w.refsIn {
+		if w.refsIn[i].ID == ref.ID {
+			w.refsIn[i].ID = -1
+		}
+	}
 	root := h.Elem(0)
 	var del SheetDeletion
 	if names := sml.MainChild(root, "definedNames"); names != nil {

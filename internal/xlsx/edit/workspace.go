@@ -130,6 +130,9 @@ type Workspace struct {
 	// fold, nil until TableNamed reads them.
 	tableNames map[string]string
 
+	// refsIn are the input's sheets in tab order, each with ID -1 once
+	// the plan deleted it (its id may be a new sheet's then).
+	refsIn []SheetRef
 	// namesIn and sheetsIn are the input's definedNames and sheets
 	// elements (nil for none), and sheetParts the keys of every sheet
 	// part the input or the plan has: the parts whose change is a change
@@ -159,6 +162,7 @@ func New(pkg *opc.Package) (*Workspace, error) {
 	if err := w.readBook(); err != nil {
 		return nil, err
 	}
+	w.refsIn = slices.Clone(w.sheets)
 	w.sheetParts = map[string]bool{}
 	for _, s := range w.sheets {
 		if s.Part != "" {
