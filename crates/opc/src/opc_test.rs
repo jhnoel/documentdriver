@@ -306,3 +306,17 @@ fn output_is_deterministic() {
     };
     assert!(edited() == edited());
 }
+
+/// The text of a part that is not UTF-8 fails to parse as its bytes do.
+#[test]
+fn original_string_masks_bad_bytes() {
+    let body = b"<a>\n<b c=\"\xff\xc3\">\xe9</b></a>";
+    let p = crate::open(&crate::limits_test::zip_file(&[("a.xml", body, gostd::zip::DEFLATE)])).unwrap();
+    let pt = p.part("a.xml").unwrap();
+    let s = pt.original_string().unwrap().unwrap();
+    assert_eq!(s, "<a>\n<b c=\"\u{1}\u{1}\">\u{1}</b></a>");
+    let message = |r: gostd::Result<()>| r.unwrap_err().to_string();
+    assert_eq!(message(ooxml_tree::check(s.as_bytes())), message(ooxml_tree::check(body)));
+    assert_eq!(pt.original().unwrap(), body);
+    assert!(std::ptr::eq(pt.original_string().unwrap().unwrap(), s));
+}
