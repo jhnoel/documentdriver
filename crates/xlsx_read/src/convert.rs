@@ -73,9 +73,12 @@ impl Converter {
     ///   - Value (value): see value.
     ///   - Formula: a cell with <f>:
     ///   - Normal, Array, UnknownType: "=" + formula.Display(F.Text). An
+    /// ```text
     ///     empty text gives no formula (a NoteFormula note).
+    /// ```
     ///   - Shared with text (a master): as Normal.
     ///   - Shared without text (a child): the master in effect at this cell,
+    /// ```text
     ///     ix.Masters()[rc.Master-1] (resolved by the scan in document order;
     ///     never Index.Master(si), which an si reused later in the row would
     ///     answer wrongly), formula.Translate(text, master cell, this cell),
@@ -83,14 +86,21 @@ impl Converter {
     ///     NoteFormula note with a fixed reason ("shared formula has no master
     ///     before this cell", "shared formula cannot be written out for this
     ///     cell") so the notes aggregate.
+    /// ```
     ///   - DataTable: Formula "=" + Display(F.Text) when F.Text is not
+    /// ```text
     ///     empty, else none; Array model.DataTable; always a NoteDataTable
     ///     note at the anchor naming ref, r1, r2, dt2D and dtr.
+    /// ```
     ///   - Array: Array is Metadata.ArrayKind(rc.CM); UnknownArray adds a
+    /// ```text
     ///     NoteArray note. Dynamic anchors show as plain formula cells.
+    /// ```
     ///   - Members (rc.In != 0): Spill is model.Cell of the anchor; Array is
+    /// ```text
     ///     the anchor's kind (as above, for its CM; DataTable for a data
     ///     table). A member's own value is shown as for any cell.
+    /// ```
     ///   - rc.VM != 0: a NoteRichValue note; the stored value is shown.
     pub(crate) fn entry(&self, rc: &RawCell) -> Option<xlsx_model::Entry> {
         let value = self.value(rc).unwrap_or_default();
@@ -132,6 +142,7 @@ impl Converter {
     /// cell stores none, or it cannot be read and a NoteValue note says why;
     /// the reason names the problem, never the text).
     ///
+    /// ```text
     ///     T          stored                    value
     ///     "s"        <v> index                 String: SST().Text(index); a bad index, a
     ///                                          missing or unreadable sst: none, NoteValue
@@ -143,6 +154,7 @@ impl Converter {
     ///                                          (model.ParseNumber): none, NoteValue
     ///     "d"        ISO 8601 text             date (see below)
     ///     other      –                         none, NoteValue ("unknown cell type")
+    /// ```
     ///
     /// A cell with no <v> (and no <is>) has no value: a formula without a
     /// cached result, or a style-only cell.
@@ -150,11 +162,15 @@ impl Converter {
     /// Numbers: Styles.Kind(rc.S) classifies the cell's format.
     ///
     ///   - Date, DateTime, Time: numfmt.Serial(v, Book.Date1904, kind); ok
+    /// ```text
     ///     gives Date (Key "date") or Time (Key "time"). Not ok: the number,
     ///     with a NoteSerial note ("serial below 61 in the 1900 date system",
     ///     "serial outside the dates a cell can show"; decision 9).
+    /// ```
     ///   - Duration: the number, with a NoteDuration note naming the format
+    /// ```text
     ///     code (cut to 64 bytes; decision 9).
+    /// ```
     ///   - General, Number, Text, or no style: the number.
     ///
     /// Strict t="d" (ISO 8601 "2024-03-01", "2024-03-01T13:30:00",

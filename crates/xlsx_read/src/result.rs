@@ -22,7 +22,7 @@ pub struct WorkbookResult {
     /// Properties are the core properties docProps/core.xml holds, by
     /// key (coreprops.Fields; only those present, {} when none).
     #[tag(json = "properties")]
-    pub properties: std::collections::BTreeMap<String, String>,
+    pub properties: std::collections::BTreeMap<&'static str, String>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
 }

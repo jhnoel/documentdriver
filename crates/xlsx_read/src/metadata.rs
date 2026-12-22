@@ -58,11 +58,13 @@ impl Metadata {
     /// ArrayKind is the kind of the t="array" formula whose anchor has cell
     /// metadata cm:
     ///
+    /// ```text
     ///     cm == 0                      model.CSE (no metadata: a legacy array)
     ///     block resolves, fDynamic     model.Dynamic
     ///     block resolves, not dynamic  model.CSE
     ///     m nil, cm out of range, or   model.UnknownArray (the caller notes it,
     ///       the chain broken             NoteArray)
+    /// ```
     ///
     /// Brief: dynamic vs CSE comes from the metadata, never from
     /// formula.IsDynamicArray.
