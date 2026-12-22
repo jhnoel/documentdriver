@@ -124,6 +124,15 @@ impl InsertParagraph {
         let rev = env.reviser();
         let reg = ws.registry();
 
+        if !before && reg.insert_after(anchor) == anchor {
+            // The deleted paragraphs that took the anchor's mark stay beside
+            // it: between them, a new paragraph would take the anchor's text
+            // when the deletion is accepted.
+            if let Some(tail) = rev.adopted_by(anchor).filter(|&tail| !docx_revise::ends_section(tail)) {
+                reg.note_inserted_after(anchor, tail);
+            }
+        }
+
         // The new paragraphs are placed empty, side by side, then filled
         // through one region over them all.
         let label = format!("paragraph.insert at {address}");

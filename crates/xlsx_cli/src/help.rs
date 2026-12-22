@@ -8,8 +8,14 @@ use std::any::TypeId;
 /// structural ops and sheet.rename the Adjusts and Refuses lists as two
 /// more paragraphs). Never a hand-written list.
 pub(crate) fn ops_help() -> String {
-    let docs: Vec<cli::OpDoc> = xlsx_ops::ops().iter().map(operation_doc).collect();
-    cli::ops_help("xlsx", "Operations of an xlsx plan. Required fields first, optional in brackets.", &docs)
+    cli::ops_help("xlsx", "Operations of an xlsx plan. Required fields first, optional in brackets.", &op_docs())
+}
+
+/// opDocs returns the reference of every operation `xlsx help ops` lists, as
+/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// plan builder from.
+pub fn op_docs() -> Vec<cli::OpDoc> {
+    xlsx_ops::ops().iter().map(operation_doc).collect()
 }
 
 /// operationDoc converts a table entry to the shared help representation.
