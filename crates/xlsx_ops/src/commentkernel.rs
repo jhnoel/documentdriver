@@ -432,7 +432,8 @@ pub fn new_vml(idmap: i64, row: i64, col: i64) -> std::result::Result<String, go
 /// VMLAddNote returns the VML drawing xml (read as m) with a note shape
 /// for cell (row, col) appended (and the note shape type before it when
 /// the drawing has none). The shape id is one past the largest the
-/// drawing uses, or the first of its first id block (1025 without one);
+/// drawing uses, or the first of its first id block (1025 without one),
+/// moved past the ids its grouped and named shapes have (VML.other_ids);
 /// an id outside the drawing's id blocks is an error (the caller
 /// refuses). A drawing whose root does not declare the VML, Office and
 /// Excel namespaces (ClosedXML declares them on each shape: corpus
@@ -464,6 +465,10 @@ pub fn vml_add_note(
         id = id.max(fresh);
     } else if m.max_shape_id == 0 {
         id = m.id_map[0].wrapping_mul(1024).wrapping_add(1);
+    }
+    let taken: std::collections::HashSet<i64> = m.other_ids.iter().copied().collect();
+    while taken.contains(&id) {
+        id = id.wrapping_add(1);
     }
     let in_block = |b: i64| id >= b.wrapping_mul(1024) && id < b.wrapping_add(1).wrapping_mul(1024);
     if !m.id_map.is_empty() && !m.id_map.iter().any(|&b| in_block(b)) {

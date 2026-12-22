@@ -50,6 +50,8 @@ mod chart_test;
 #[cfg(test)]
 mod comments_drawing_test;
 #[cfg(test)]
+mod comments_ids_test;
+#[cfg(test)]
 mod comments_shared_test;
 #[cfg(test)]
 mod hyperlinks_dollar_test;
