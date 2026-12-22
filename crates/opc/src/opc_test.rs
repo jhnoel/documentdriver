@@ -576,3 +576,34 @@ fn file_shrinks_while_open() {
         }
     }
 }
+
+/// A member whose data runs past the end of the archive is not copied: not a
+/// part, not a second entry of a part, and not one whose zip64 field goes.
+#[test]
+fn a_cut_member_is_not_copied() {
+    let zip64 = [1, 0, 16, 0, 5, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0];
+    for (last, extra) in [("b.xml", &[][..]), ("a.xml", &[]), ("b.xml", &zip64)] {
+        let mut zw = gostd::zip::Writer::new(Vec::new());
+        for (name, extra) in [("a.xml", &[][..]), (last, extra)] {
+            let h = gostd::zip::FileHeader {
+                name: name.into(),
+                extra: extra.to_vec(),
+                ..Default::default()
+            };
+            zw.create_header(h).unwrap();
+            std::io::Write::write_all(&mut zw, b"<some>content</some>").unwrap();
+        }
+        zw.close().unwrap();
+        let whole = zw.into_inner();
+        let save = |b: &[u8]| open_mem(b).write_zip(&mut Vec::new());
+        save(&whole).unwrap();
+        // The last local header puts its data 4 bytes before the end.
+        let at = whole.windows(4).rposition(|w| w == b"PK\x03\x04").unwrap();
+        let mut cut = whole.clone();
+        let skip = (whole.len() - 4 - at - 30 - extra.len()) as u16;
+        cut[at + 26..at + 28].copy_from_slice(&skip.to_le_bytes());
+        let e = save(&cut).unwrap_err();
+        let name = e.with_as(|e: &PartError| e.name.clone());
+        assert_eq!(name.as_deref(), Some(&*format!("/{last}")), "{e}");
+    }
+}

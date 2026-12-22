@@ -3,7 +3,7 @@ use ascii::lower;
 use gostd::Result;
 use gostd::json::RawMessage;
 use pptx_model::{Deck, Object, Slide, short_name};
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -50,20 +50,34 @@ impl Drop for Opened {
     }
 }
 
-/// DeckFile is a deck file the result reads more than once. Each reading is a
-/// package of its own, whose limits count from zero as if the file were
-/// opened again; what they hold of the parts is shared.
-pub(crate) struct DeckFile(Opened);
+/// DeckFile is a deck file the result reads more than once, opened when it is
+/// first read: a result that shows no slide needs no file that opens. Each
+/// reading is a package of its own, whose limits count from zero as if the
+/// file were opened again; what they hold of the parts is shared.
+pub(crate) struct DeckFile<'a> {
+    path: &'a str,
+    open: OnceCell<Opened>,
+}
 
-impl DeckFile {
-    /// new opens the deck file at path.
-    pub(crate) fn new(path: &str) -> Result<DeckFile> {
-        Ok(DeckFile(Opened(opc::open(path)?)))
+impl DeckFile<'_> {
+    /// new is the deck file at path.
+    pub(crate) fn new(path: &str) -> DeckFile<'_> {
+        DeckFile {
+            path,
+            open: OnceCell::new(),
+        }
     }
 
     /// open_read is the deck, as open_read opens it.
     pub(crate) fn open_read(&self) -> Result<(Opened, Rc<Deck>)> {
-        let p = Opened(self.0.0.read_again());
+        let first = match self.open.get() {
+            Some(first) => first,
+            None => {
+                let p = Opened(opc::open(self.path)?);
+                self.open.get_or_init(|| p)
+            }
+        };
+        let p = Opened(first.0.read_again());
         let d = pptx_model::open_deck(&p.0)?;
         Ok((p, d))
     }
@@ -279,7 +293,7 @@ pub(crate) fn result(
     tx: &pptx_ops::Tx,
     opt: &Options,
 ) -> Result<ApplyResult> {
-    let (in_, out) = (&DeckFile::new(in_)?, &DeckFile::new(out)?);
+    let (in_, out) = (&DeckFile::new(in_), &DeckFile::new(out));
     let mut res = plan::new_result();
     res.dry_run = true;
     let deleted_slides = tx.deleted_slides();
@@ -689,6 +703,18 @@ mod tests {
             show(gostd::errors::new("odd")),
             "operation_failed ops[2] odd |  |  | 0"
         );
+    }
+
+    #[test]
+    fn a_deck_file_is_opened_when_it_is_read() {
+        // A result that shows no slide reads neither file.
+        let gone = DeckFile::new("/nonexistent/deck.pptx");
+        assert!(gone.open_read().is_err() && gone.read_slide("slide1").is_err());
+        let path = crate::deck_test::slides();
+        let deck = DeckFile::new(&path);
+        assert!(deck.open.get().is_none());
+        assert_eq!(deck.read_slide("slide2").unwrap().name, "slide2");
+        assert!(deck.open.get().is_some());
     }
 
     #[test]

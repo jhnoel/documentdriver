@@ -46,6 +46,38 @@ fn damaged_member_save() {
     }
 }
 
+/// A member whose data is cut off is refused at the save, whether none or
+/// some of it is left: apply, its dry run and an apply in place are
+/// invalid_document naming it, write nothing and leave the input as it was.
+#[test]
+fn a_member_whose_data_is_cut_off_is_refused_at_the_save() {
+    for f in &FORMATS {
+        let (src, plan, member) = (f.titled(), f.set_title("U"), f.untouched);
+        for left in [0, 1, 10] {
+            let how = Damage::Cut(left);
+            let (what, file, out) = (
+                format!("{}: {how:?}", f.name),
+                damaged(&src, member, how),
+                f.out(),
+            );
+            let before = std::fs::read(&file).unwrap();
+            for args in [
+                &[f.name, "apply", &file, &plan, "--dry-run"][..],
+                &[f.name, "apply", &file, &plan, "-o", &out],
+                &[f.name, "apply", &file, &plan],
+            ] {
+                let e = fails(&what, args);
+                assert!(
+                    e.code == "invalid_document" && e.message.contains(member),
+                    "{what}: {args:?}: {e:?}"
+                );
+            }
+            assert!(!std::path::Path::new(&out).exists(), "{what}: the output");
+            assert!(std::fs::read(&file).unwrap() == before, "{what}: the input");
+        }
+    }
+}
+
 /// raw_entry is the compressed bytes of the member of the zip at path.
 fn raw_entry(path: &str, member: &str) -> Vec<u8> {
     let zip = gostd::zip::Reader::new(std::rc::Rc::new(std::fs::read(path).unwrap())).unwrap();

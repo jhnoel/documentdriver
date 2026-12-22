@@ -547,6 +547,13 @@ impl RawData<'_> {
             .section(self.off.saturating_add_unsigned(pos), n)
     }
 
+    /// Whether the archive holds as many bytes as the entry declares.
+    pub fn is_whole(&self) -> bool {
+        let len = self.f.archive.len();
+        let start = u64::try_from(self.off).unwrap_or(len);
+        self.f.header.compressed_size64 <= len.saturating_sub(start)
+    }
+
     /// Writes all of it to `w`.
     pub fn copy_to(&self, w: &mut dyn Write) -> Result<()> {
         let mut pos = 0;
