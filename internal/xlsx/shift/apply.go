@@ -49,7 +49,7 @@ type Report struct {
 // Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
 // 10). It is the imperative shell over the pure rewrites: it reads the
 // inputs through the edit layer, computes every rewrite first (Guard
-// over Parts; SheetData and Element over the edited sheet's
+// over Parts; ChartRange over every chart; SheetData and Element over the edited sheet's
 // Sheet.Pieces, and ExtLst over its extLst; OtherSheet over each other
 // worksheet's text, OtherElements over its conditionalFormatting and
 // dataValidations and OtherExtLst over its extLst (their formulas may
@@ -82,6 +82,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 	e.Sheet = s.Name()
 	order := ws.Order()
 	if err := guardParts(ws, s, e); err != nil {
+		return Report{}, shiftError(err, e.Sheet)
+	}
+	if err := guardCharts(ws, e); err != nil {
 		return Report{}, shiftError(err, e.Sheet)
 	}
 	pieces, err := s.Pieces()
