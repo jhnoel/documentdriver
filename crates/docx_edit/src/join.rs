@@ -15,8 +15,9 @@ pub struct Join {
 
 /// HasContent reports whether paragraph p has live content: an element
 /// other than its properties, a pending deletion, a body-level range
-/// marker, an emptied insertion or a hyperlink that holds no live
-/// content itself. A hyperlink left with only deleted content or range
+/// marker, or an insertion, hyperlink, simple field or other inline
+/// wrapper that holds no live content itself. A simple field with nothing
+/// in it counts: Word computes its result. A hyperlink left with only deleted content or range
 /// markers goes when its deletion is accepted (revision.accept's
 /// DropEmptiedLinks, and direct mode after it), so it is not the content
 /// an identity follows: direct mode, which joins before it drops the
@@ -30,11 +31,32 @@ pub fn has_content(p: Node) -> bool {
         {
             return false;
         }
-        if is_rev_ins(c) && !c.has_elements() {
+        // The properties of the wrapper p is.
+        if ["smartTagPr", "customXmlPr", "fldData"]
+            .iter()
+            .any(|l| is_w(c, l))
+        {
             return false;
         }
-        !is_w(c, "hyperlink") || has_content(c)
+        !is_wrapper(c) || has_content(c) || (is_w(c, "fldSimple") && !c.has_elements())
     })
+}
+
+/// inlineWrappers are the elements around paragraph content that show
+/// nothing of their own, besides the insertion wrappers.
+const INLINE_WRAPPERS: &[&str] = &[
+    "hyperlink",
+    "fldSimple",
+    "smartTag",
+    "customXml",
+    "dir",
+    "bdo",
+];
+
+/// isWrapper reports whether n is an insertion or one of the
+/// inlineWrappers: it has live content when something in it has.
+fn is_wrapper(n: Node) -> bool {
+    is_rev_ins(n) || INLINE_WRAPPERS.iter().any(|l| is_w(n, l))
 }
 
 /// IdentityMoves reports whether joining paragraph absorbed into survivor
@@ -249,6 +271,26 @@ mod tests {
                 false,
             ),
             ("<w:hyperlink><w:r/></w:hyperlink>", true),
+            (
+                r#"<w:ins w:id="2"><w:del w:id="1"><w:r/></w:del></w:ins>"#,
+                false,
+            ),
+            (
+                r#"<w:fldSimple w:instr="PAGE"><w:del w:id="1"><w:r/></w:del></w:fldSimple>"#,
+                false,
+            ),
+            (r#"<w:fldSimple w:instr="PAGE"/>"#, true),
+            (r#"<w:fldSimple w:instr="PAGE"><w:r/></w:fldSimple>"#, true),
+            (
+                r#"<w:smartTag><w:smartTagPr/><w:del w:id="1"><w:r/></w:del></w:smartTag>"#,
+                false,
+            ),
+            ("<w:smartTag><w:smartTagPr/><w:r/></w:smartTag>", true),
+            (
+                r#"<w:dir w:val="rtl"><w:hyperlink><w:del w:id="1"><w:r/></w:del></w:hyperlink></w:dir>"#,
+                false,
+            ),
+            ("<w:sdt/>", true),
         ] {
             assert_eq!(has_content(para(content)), want, "{content}");
         }
