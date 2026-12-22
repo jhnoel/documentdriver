@@ -216,28 +216,3 @@ fn file_reads_as_memory() {
     assert_eq!(from_file(&o), all(open(&o)).join("\n"));
     std::fs::remove_file(&path).unwrap();
 }
-
-/// A released archive closes its file, for its entries too, and reads the
-/// same again once reclaimed.
-#[test]
-fn release_and_reclaim() {
-    let mut data = Vec::new();
-    let mut zw = Writer::new(&mut data);
-    let header = FileHeader {
-        name: "a".into(),
-        ..FileHeader::default()
-    };
-    zw.create_header(header).unwrap();
-    zw.write_all(b"text").unwrap();
-    zw.close().unwrap();
-    let dir = crate::os::mkdir_temp("zip").unwrap();
-    let path = crate::path::join(&[dir.path(), "a.zip"]);
-    std::fs::write(&path, &data).unwrap();
-    let r = Reader::open_file(&path).unwrap();
-    let raw = |r: &Reader| r.file[0].open_raw().map(|b| b.into_owned());
-    assert_eq!(raw(&r).unwrap(), b"text");
-    r.release();
-    assert!(raw(&r).unwrap_err().to_string().contains("already closed"));
-    r.reclaim().unwrap();
-    assert_eq!(raw(&r).unwrap(), b"text");
-}

@@ -94,14 +94,9 @@ impl Package {
             self.check_unchanged_on_disk()?;
             dst = &self.path;
         }
-        let put = |tmp: &str| self.replace_file(tmp, dst);
-        atomic_write(
-            dst,
-            &self.path,
-            self.perm(),
-            &put,
-            &mut |w: &mut dyn Write| Ok(w.write_all(&s.data)?),
-        )
+        atomic_write(dst, &self.path, self.perm(), &mut |w: &mut dyn Write| {
+            Ok(w.write_all(&s.data)?)
+        })
     }
 
     /// DropContents releases every part's cached content (original string,

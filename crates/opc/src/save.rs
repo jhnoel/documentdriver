@@ -250,28 +250,11 @@ impl Package {
         self.write_to(dst, &|w| self.write_changes(w, changes))
     }
 
-    /// replace_file renames the file at tmp over dst. Windows may refuse to
-    /// replace a file that is open, so there the package closes its own
-    /// first. When the rename fails it opens it again, unless the file has
-    /// changed: then its parts can no longer be read.
-    pub(crate) fn replace_file(&self, tmp: &str, dst: &str) -> Result<()> {
-        if !cfg!(windows) || dst != self.path {
-            return rename(tmp, dst);
-        }
-        let zr = self.zr.borrow().clone();
-        zr.release();
-        rename(tmp, dst).inspect_err(|_| {
-            // The failed rename is what the caller must hear of.
-            drop(self.check_unchanged_on_disk().and_then(|()| zr.reclaim()));
-        })
-    }
-
     /// write_to writes what fill gives into dst atomically, and hashes it on
     /// the way when hash_saves asked for that.
     fn write_to(&self, dst: &str, fill: &dyn Fn(&mut dyn Write) -> Result<()>) -> Result<()> {
         self.saved.set(None);
-        let put = |tmp: &str| self.replace_file(tmp, dst);
-        atomic_write(dst, &self.path, self.perm(), &put, &mut |w| {
+        atomic_write(dst, &self.path, self.perm(), &mut |w| {
             if !self.hash_saves.get() {
                 return fill(w);
             }
@@ -379,14 +362,12 @@ impl Write for Tee<'_> {
 /// so dst is either the whole of data or untouched. A failure is a
 /// *WriteError for dst.
 pub fn write_file(dst: &str, data: &[u8], perm: u32) -> Result<()> {
-    atomic_write(dst, "", perm, &|tmp| rename(tmp, dst), &mut |w| {
-        Ok(w.write_all(data)?)
-    })
+    atomic_write(dst, "", perm, &mut |w| Ok(w.write_all(data)?))
 }
 
-/// atomicWrite writes a temporary file next to dst, syncs it and has put
-/// rename it over dst. The temporary file is removed on failure. Each stage
-/// passes through fault, which tests use to inject failures; src is the path the
+/// atomicWrite writes a temporary file next to dst, syncs it and renames it
+/// over dst. The temporary file is removed on failure. Each stage passes
+/// through fault, which tests use to inject failures; src is the path the
 /// package was opened from, so that a hook scoped to it sees its saves to
 /// other files (snapshots) too. Any failure is a *WriteError for dst,
 /// except one of fill's own that no write to the file caused (a damaged
@@ -395,7 +376,6 @@ pub(crate) fn atomic_write(
     dst: &str,
     src: &str,
     perm: u32,
-    put: &dyn Fn(&str) -> Result<()>,
     fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>,
 ) -> Result<()> {
     let fail = |err: Error| {
@@ -434,7 +414,7 @@ pub(crate) fn atomic_write(
     step(STAGE_SYNC, "sync", &|f| f.sync_all()).map_err(fail)?;
     fault(&at, STAGE_CLOSE, &tmp.name).map_err(fail)?;
     fault(&at, STAGE_RENAME, &tmp.name).map_err(fail)?;
-    put(&tmp.name).map_err(fail)?;
+    rename(&tmp.name, dst).map_err(fail)?;
     tmp.renamed = true;
     // The file is in place: nothing after this point may report failure.
     if fault(&at, STAGE_DIR_SYNC, dst).is_ok() {

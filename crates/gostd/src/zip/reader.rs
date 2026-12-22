@@ -1,6 +1,5 @@
 //! The archive reader (Go's reader.go).
 use std::borrow::Cow;
-use std::cell::RefCell;
 use std::fs;
 use std::io::{self, Write};
 use std::ops::Deref;
@@ -16,9 +15,9 @@ enum Archive {
     /// In memory.
     Memory(Rc<Vec<u8>>),
     /// In the first `size` bytes of an open file, read when they are used:
-    /// the archive is never held whole. None while it is released.
+    /// the archive is never held whole.
     File {
-        file: RefCell<Option<fs::File>>,
+        file: fs::File,
         size: u64,
         path: String,
     },
@@ -279,10 +278,6 @@ impl Archive {
                 b.try_reserve_exact(n)
                     .map_err(|_| fail(io::ErrorKind::OutOfMemory.into()))?;
                 b.resize(n, 0);
-                let held = file.borrow();
-                let file = held
-                    .as_ref()
-                    .ok_or_else(|| fail(io::Error::other("file already closed")))?;
                 let got = read_file_at(file, &mut b, start as u64).map_err(fail)?;
                 b.truncate(got);
                 Ok(Cow::Owned(b))
@@ -387,7 +382,6 @@ impl Reader {
     /// The reader keeps the file and reads an entry when it is used.
     pub fn from_file(file: fs::File, size: u64, path: &str) -> Result<Reader> {
         let path = path.to_string();
-        let file = RefCell::new(Some(file));
         Reader::open(Archive::File { file, size, path })
     }
 
@@ -404,26 +398,6 @@ impl Reader {
     /// The length of the archive in bytes.
     pub fn size(&self) -> u64 {
         self.archive.len()
-    }
-
-    /// Closes the file of the archive, for the reader and its entries: Windows
-    /// may refuse to replace a file that is open. Reading fails from here on,
-    /// unless [`Reader::reclaim`] opens it again.
-    pub fn release(&self) {
-        if let Archive::File { file, .. } = &*self.archive {
-            file.take();
-        }
-    }
-
-    /// Opens the file of the archive again after [`Reader::release`]. The
-    /// caller knows that the file at its path is still the same.
-    pub fn reclaim(&self) -> Result<()> {
-        if let Archive::File { file, path, .. } = &*self.archive {
-            let f = fs::File::open(crate::os::path(path))
-                .map_err(|e| errors::path_error("open", path, e))?;
-            file.replace(Some(f));
-        }
-        Ok(())
     }
 
     /// Writes the bytes of the archive, as they are, to `w`.
