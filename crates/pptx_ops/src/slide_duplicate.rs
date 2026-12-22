@@ -350,7 +350,8 @@ impl Tx {
     /// becomes slideN.xml, Microsoft_Excel_Worksheet.xlsx
     /// Microsoft_Excel_Worksheet1.xlsx), N one more than the largest in use
     /// by a part, by a relationship target (a dangling one must not come to
-    /// point at a new part) or by a part the plan deleted.
+    /// point at a new part) or by a part the plan deleted, and no slide's
+    /// file name in any folder (slideFiles).
     pub(crate) fn new_names(&self, parts: &[String]) -> gostd::Result<BTreeMap<String, String>> {
         let targets = self.rel_targets()?;
         let mut taken = BTreeSet::new();
@@ -364,6 +365,7 @@ impl Tx {
         self.pkg.names().iter().for_each(|n| note(n));
         targets.iter().for_each(|n| note(n));
         self.retired.borrow().values().for_each(|n| note(n));
+        let slides = self.slide_files();
         let mut out = BTreeMap::new();
         for p in parts {
             let (dir, stem, ext) = split_numbered(p);
@@ -373,13 +375,26 @@ impl Tx {
             loop {
                 *n += 1;
                 let name = format!("{dir}{stem}{n}{ext}");
-                if taken.insert(opc::part_key(&name)) {
+                if !slides.contains(&ascii::lower(path::base(&name)))
+                    && taken.insert(opc::part_key(&name))
+                {
                     out.insert(opc::part_key(p), name);
                     break;
                 }
             }
         }
         Ok(out)
+    }
+
+    /// slideFiles returns the file names, lower case, of the presentation's
+    /// slides and of the parts the plan deleted, whatever their folder: a
+    /// slide's address is its file name alone, so no new slide takes one.
+    pub(crate) fn slide_files(&self) -> BTreeSet<String> {
+        let slides = self.ws.slides().unwrap_or_default();
+        let retired = self.retired.borrow();
+        (slides.iter().chain(retired.values()))
+            .map(|n| ascii::lower(path::base(n)))
+            .collect()
     }
 }
 

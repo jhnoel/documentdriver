@@ -92,3 +92,52 @@ fn comment_indexes_pass_those_in_use() {
         assert!(err.as_ref().is_some_and(|e| e.contains(want)), "{err:?}");
     }
 }
+
+/// A new slide's file name is no slide's in any folder, nor that of a slide
+/// the plan deleted: the address, the file name alone, stays one slide's.
+#[test]
+fn slide_files_are_free_in_every_folder() {
+    // slide4 as /ppt/extra/slide5.xml
+    let p = Pkg::open(&slides_with(&[])).unwrap();
+    let (slide, rels) = (
+        text(&p, "/ppt/slides/slide4.xml"),
+        text(&p, "/ppt/slides/_rels/slide4.xml.rels"),
+    );
+    let types = r#"PartName="/ppt/slides/slide4.xml""#;
+    let moved = [
+        ("ppt/extra/slide5.xml", "", slide.as_str()),
+        ("ppt/extra/_rels/slide5.xml.rels", "", rels.as_str()),
+        (
+            "ppt/_rels/presentation.xml.rels",
+            "slides/slide4.xml",
+            "extra/slide5.xml",
+        ),
+        (
+            "[Content_Types].xml",
+            types,
+            r#"PartName="/ppt/extra/slide5.xml""#,
+        ),
+        (
+            "ppt/slides/_rels/slide3.xml.rels",
+            "slide4.xml",
+            "slide1.xml",
+        ),
+    ];
+    for op in [ADD, DUPLICATE] {
+        let p = after(&moved, &[op, op]).unwrap();
+        let mut slides = p.slides();
+        slides.sort();
+        assert_eq!(
+            slides,
+            ["slide1", "slide2", "slide3", "slide5", "slide6", "slide7"],
+            "{op}"
+        );
+        let gone = r#"{"op":"slide.delete","at":"slide5"}"#;
+        let p = after(&moved, &[gone, op]).unwrap();
+        assert!(
+            !p.slides().contains(&"slide5".into()),
+            "{op}: {:?}",
+            p.slides()
+        );
+    }
+}
