@@ -40,6 +40,6 @@ fn families() {
             Ok(Box::new(move || build(&html).map(drop)))
         };
         laws::scales("scaling_test::families", &name, &setup);
-        laws::time_scales(&name, &setup);
+        laws::time_scales("scaling_test::families", &name, &setup);
     }
 }

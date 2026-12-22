@@ -18,7 +18,7 @@ pub(crate) struct PartReads {
     pub(crate) part: String,
     pub(crate) loaded: OnceCell<Rc<docx_view::Styles>>,
     /// targets are the relationship targets, or the error reading them.
-    pub(crate) targets: OnceCell<std::result::Result<BTreeMap<String, String>, gostd::Error>>,
+    pub(crate) targets: OnceCell<std::result::Result<Rc<BTreeMap<String, String>>, gostd::Error>>,
 }
 
 impl Env {
@@ -36,7 +36,7 @@ impl PartReads {
 
     /// hrefs returns the part's relationship targets by id (linkHrefs), read
     /// on the first call.
-    pub(crate) fn hrefs(&self) -> std::result::Result<BTreeMap<String, String>, gostd::Error> {
-        self.targets.get_or_init(|| self.env.link_hrefs(&self.part)).clone()
+    pub(crate) fn hrefs(&self) -> std::result::Result<Rc<BTreeMap<String, String>>, gostd::Error> {
+        self.targets.get_or_init(|| self.env.link_hrefs(&self.part).map(Rc::new)).clone()
     }
 }

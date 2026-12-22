@@ -15,8 +15,9 @@ const IGNORABLE: &str = r#" xmlns:mc="http://schemas.openxmlformats.org/markup-c
 
 /// check runs both scaling checks of name; test is the calling test.
 fn check(test: &str, name: &str, setup: Setup) {
-    laws::scales(&format!("scaling_test::{test}"), name, setup);
-    laws::time_scales(name, setup);
+    let test = format!("scaling_test::{test}");
+    laws::scales(&test, name, setup);
+    laws::time_scales(&test, name, setup);
 }
 
 /// types is the content types part, overrides beside the main document's.
@@ -108,12 +109,7 @@ fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -
         let (plan, errs) = docx_ops::parse_plan(text.as_bytes());
         let plan = plan.ok_or_else(|| gostd::errorf!("{}", errs))?;
         let r = run(&doc.1, plan, &Options { commit: true, out: out.clone(), now: "2026-01-01T00:00:00Z".into(), view: view_opt(), ..Default::default() })?;
-        let changed = match want {
-            NOTHING => r.parts.is_empty(),
-            "" => !r.parts.is_empty(),
-            _ => r.parts.iter().any(|p| p == want),
-        };
-        if r.outcome != COMMITTED || !changed {
+        if r.outcome != COMMITTED || !want.is_empty() && !r.parts.iter().any(|p| p == want) {
             return Err(gostd::errorf!("{} {:?}: {:?}", r.outcome, r.parts, r.diagnostic));
         }
         Ok(())

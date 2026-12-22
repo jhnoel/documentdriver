@@ -23,10 +23,11 @@ pub const FLOOR_KB: u64 = 4096;
 /// TIME_ROUNDS is the one fixed sample of time_scales: so many interleaved
 /// small and large runs, the best of each compared once.
 const TIME_ROUNDS: usize = 11;
-/// CHILD holds "<name> <units>" in a process peak_kb started.
+/// CHILD tells a process child_report started what to measure: "<name>
+/// <units>" for the memory a run needs, "<name> time" for its times.
 const CHILD: &str = "LAWS_SCALES_CHILD";
-/// PEAK starts the line that process reports its growth on.
-const PEAK: &str = "laws-peak-kb ";
+/// REPORT starts the line that process gives its numbers on.
+const REPORT: &str = "laws-report ";
 
 /// Setup builds an input of n units and returns the operation to measure.
 pub type Setup<'a> = &'a dyn Fn(usize) -> Result<Box<dyn Fn() -> Result<()>>>;
@@ -37,9 +38,9 @@ pub type Setup<'a> = &'a dyn Fn(usize) -> Result<Box<dyn Fn() -> Result<()>>>;
 /// the test runner prints it), which must reach this call. It measures on
 /// Linux only.
 pub fn scales(test: &str, name: &str, setup: Setup) {
-    if let Ok(want) = std::env::var(CHILD) {
-        if let Some(n) = want.strip_prefix(&format!("{name} ")) {
-            report_peak(setup, n.parse().expect("a number of units"));
+    if let Some(what) = asked(name) {
+        if let Some(n) = what.and_then(|n| n.parse().ok()) {
+            report_peak(setup, n);
         }
         return;
     }
@@ -64,12 +65,25 @@ pub(crate) fn verdict(name: &str, small: u64, large: u64) -> Option<String> {
 /// peak_kb is what a run on n units adds to the peak memory of a new
 /// process, in KiB.
 fn peak_kb(test: &str, name: &str, n: usize) -> u64 {
+    child_report(test, name, &n.to_string())[0]
+}
+
+/// child_report runs this test binary again on test, to measure what of
+/// name, and returns the numbers it reports.
+fn child_report(test: &str, name: &str, what: &str) -> Vec<u64> {
     let exe = std::env::current_exe().expect("the test binary's path");
-    let out = std::process::Command::new(exe).args(["--exact", test, "--nocapture", "--include-ignored"]).env(CHILD, format!("{name} {n}")).output().expect("the test binary runs");
+    let out = std::process::Command::new(exe).args(["--exact", test, "--nocapture", "--include-ignored"]).env(CHILD, format!("{name} {what}")).output().expect("the test binary runs");
     let text = String::from_utf8_lossy(&out.stdout);
-    let line = text.lines().find_map(|l| l.split_once(PEAK));
-    let (_, kb) = line.unwrap_or_else(|| panic!("{name} at {n}: the child reported nothing (is {test} its test's path?): {text}{}", String::from_utf8_lossy(&out.stderr)));
-    kb.trim().parse().expect("a number of KiB")
+    let line = text.lines().find_map(|l| l.split_once(REPORT));
+    let (_, numbers) = line.unwrap_or_else(|| panic!("{name} ({what}): the child reported nothing (is {test} its test's path?): {text}{}", String::from_utf8_lossy(&out.stderr)));
+    numbers.split_whitespace().map(|n| n.parse().expect("a number")).collect()
+}
+
+/// asked reports what a child process is to measure of name; Some(None)
+/// in a child asked for something else, None outside one.
+fn asked(name: &str) -> Option<Option<String>> {
+    let want = std::env::var(CHILD).ok()?;
+    Some(want.strip_prefix(name).and_then(|w| w.strip_prefix(' ')).map(String::from))
 }
 
 /// report_peak is the child's side of peak_kb; it ends the process.
@@ -79,7 +93,7 @@ fn report_peak(setup: Setup, n: usize) -> ! {
     std::fs::write("/proc/self/clear_refs", "5").expect("the peak resets");
     let before = status_kb("VmRSS:");
     run().unwrap_or_else(|e| panic!("run at {n}: {e}"));
-    println!("\n{PEAK}{}", status_kb("VmHWM:").saturating_sub(before));
+    println!("\n{REPORT}{}", status_kb("VmHWM:").saturating_sub(before));
     // Exiting drops nothing; the operation may hold temporary files.
     drop(run);
     std::process::exit(0)
@@ -94,27 +108,42 @@ fn status_kb(field: &str) -> u64 {
 
 /// time_scales checks that run's wall time grows linearly. It runs the
 /// small and the large input interleaved, so both see the same machine
-/// load, and compares the best time of each against MAX_TIME_RATIO. It
-/// measures only when LAWS_TIME_VERDICT=1: tests running side by side move
-/// time ratios on linear work past the bound.
-pub fn time_scales(name: &str, setup: Setup) {
-    if std::env::var(CHILD).is_ok() || std::env::var("LAWS_TIME_VERDICT").as_deref() != Ok("1") {
+/// load, and compares the best time of each against MAX_TIME_RATIO, in a
+/// process of its own (test is as for scales), which returns what the runs
+/// never free. It measures only when LAWS_TIME_VERDICT=1: tests running
+/// side by side move time ratios on linear work past the bound.
+pub fn time_scales(test: &str, name: &str, setup: Setup) {
+    if let Some(what) = asked(name) {
+        if what.as_deref() == Some("time") {
+            report_times(setup);
+        }
         return;
     }
+    if std::env::var("LAWS_TIME_VERDICT").as_deref() != Ok("1") {
+        return;
+    }
+    let best = child_report(test, name, "time");
+    let ratio = best[1] as f64 / best[0].max(1) as f64;
+    println!("{name}: best {} us at {SMALL} units, {} us at {LARGE}: time ratio {ratio:.2}", best[0], best[1]);
+    assert!(ratio <= MAX_TIME_RATIO, "{name} takes {ratio:.2} times as long for {} times the input (bound {MAX_TIME_RATIO}): super-linear", LARGE / SMALL);
+}
+
+/// report_times is the child's side of time_scales; it ends the process.
+fn report_times(setup: Setup) -> ! {
     let runs = [SMALL, LARGE].map(|n| {
-        let run = setup(n).unwrap_or_else(|e| panic!("{name}: setup at {n}: {e}"));
-        run().unwrap_or_else(|e| panic!("{name} at {n}: {e}"));
+        let run = setup(n).unwrap_or_else(|e| panic!("setup at {n}: {e}"));
+        run().unwrap_or_else(|e| panic!("run at {n}: {e}"));
         run
     });
     let mut best = [Duration::MAX; 2];
     for _ in 0..TIME_ROUNDS {
         for (best, run) in best.iter_mut().zip(&runs) {
             let start = Instant::now();
-            run().unwrap_or_else(|e| panic!("{name}: {e}"));
+            run().unwrap_or_else(|e| panic!("{e}"));
             *best = start.elapsed().min(*best);
         }
     }
-    let ratio = best[1].as_secs_f64() / best[0].as_secs_f64().max(1e-9);
-    println!("{name}: best {:?} at {SMALL} units, {:?} at {LARGE}: time ratio {ratio:.2}", best[0], best[1]);
-    assert!(ratio <= MAX_TIME_RATIO, "{name} takes {ratio:.2} times as long for {} times the input (bound {MAX_TIME_RATIO}): super-linear", LARGE / SMALL);
+    println!("\n{REPORT}{} {}", best[0].as_micros(), best[1].as_micros());
+    drop(runs);
+    std::process::exit(0)
 }
