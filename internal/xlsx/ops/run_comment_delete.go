@@ -30,7 +30,8 @@ var opCommentDelete = OpDef{
 //   - Every note shape on the cell goes from the VML drawing the
 //     sheet's legacyDrawing names. A drawing left with no shape (other
 //     than the shape layout and types) goes with its relationship and
-//     the legacyDrawing element.
+//     the legacyDrawing element; it stays, emptied, when the sheet's
+//     legacyDrawingHF uses it too.
 //   - A comments part or drawing another sheet uses too is refused.
 //   - Changed: the cell, as a range unit.
 func (o *CommentDelete) Run(env *Env) error {
@@ -82,17 +83,15 @@ func (o *CommentDelete) Run(env *Env) error {
 }
 
 // dropNoteShapes removes every note shape on cell (row, col) from the
-// sheet's VML drawing, and the drawing when no shape is left.
+// sheet's VML drawing, and the drawing when no shape is left
+// (dropDrawing).
 func dropNoteShapes(env *Env, st *commentState, row, col int) error {
 	xml, removed, err := VMLDeleteNotes(st.VMLXML, st.VML, row, col)
 	if err != nil || removed == 0 {
 		return err
 	}
 	if removed == len(st.VML.Shapes) {
-		if err := st.s.DropRelPart(st.VMLRID, st.VMLPart); err != nil {
-			return err
-		}
-		return st.s.SetElement("legacyDrawing", "")
+		return st.dropDrawing(env, xml)
 	}
 	return env.WS.SetPartText(st.VMLPart, xml)
 }
