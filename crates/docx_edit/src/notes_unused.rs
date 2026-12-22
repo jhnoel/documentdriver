@@ -105,6 +105,19 @@ pub(crate) fn is_separator(n: Node) -> bool {
     attr(n, "type").is_some_and(|t| t != "normal")
 }
 
+/// commentRefs returns the ids the w:commentReference elements in n name,
+/// in document order.
+fn comment_refs(n: Node) -> Vec<String> {
+    let mut ids = Vec::new();
+    n.walk(&mut |e| {
+        if is_w(e, "commentReference") {
+            ids.push(attr_or(e, "id").into_owned());
+        }
+        true
+    });
+    ids
+}
+
 /// noteCandidate is a note no reference names now.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct NoteCandidate {
@@ -119,7 +132,8 @@ impl Workspace {
     /// document that no reference names any more and that a reference of
     /// the input's main document named, or that this plan made. Run after
     /// the last operation, before DropUnused (which then removes a notes
-    /// part this plan made and left with its separators only). It does
+    /// part this plan made and left with its separators only). The comments
+    /// anchored in a removed note go with it (dropNoteComments). It does
     /// nothing when the main document was not changed. It declares what it
     /// changes.
     pub fn drop_unreferenced_notes(&self) -> gostd::Result<()> {
@@ -154,6 +168,7 @@ impl Workspace {
             return Err(err);
         }
         let mut before: Option<NoteRefs> = None;
+        let mut comments = Vec::new();
         for c in cands {
             let id = &*attr_or(c.n, "id");
             if now.0[c.kind].contains(id) {
@@ -168,9 +183,41 @@ impl Workspace {
                     continue; // the input's own orphan
                 }
             }
+            comments.extend(comment_refs(c.n));
             self.core.part(&c.part)?.remove_node(c.n)?;
         }
-        Ok(())
+        self.drop_note_comments(&comments)
+    }
+
+    /// dropNoteComments removes the comments ids name, which stood in removed
+    /// notes, each with its replies: a comment without a reference is not
+    /// valid. One a story still references stays.
+    fn drop_note_comments(&self, ids: &[String]) -> gostd::Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let mut kept = HashSet::new();
+        for part in self.story_parts()? {
+            kept.extend(comment_refs(self.tree(&part)?.node()));
+        }
+        let mut drop = Vec::new();
+        for id in ids {
+            if kept.contains(id) {
+                continue;
+            }
+            // None is a reference without a comment.
+            let Some(c) = self.comment(id)? else { continue };
+            for r in self.comment_thread(&c)? {
+                // Each is taken once.
+                if kept.insert(r.id.clone()) {
+                    drop.push(r);
+                }
+            }
+        }
+        if drop.is_empty() {
+            return Ok(());
+        }
+        self.remove_comments(&drop)
     }
 
     /// unreferencedNotes returns the notes of the notes parts (parts, by

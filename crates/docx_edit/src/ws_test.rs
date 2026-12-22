@@ -194,3 +194,59 @@ fn shared_comment_para_id() {
     assert_eq!(ids(&ws, "/word/comments.xml"), "1");
     assert_eq!(ids(&ws, "/word/commentsExtended.xml"), "0000000A");
 }
+
+/// A note whose last reference goes takes the comments anchored in it,
+/// with their replies, and leaves one the main document references too.
+#[test]
+fn removed_note_takes_its_comments() {
+    let reference = |id: &str| format!(r#"<w:r><w:commentReference w:id="{id}"/></w:r>"#);
+    let ws = open(
+        &format!(
+            r#"<w:p><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:p>{}</w:p>"#,
+            reference("1")
+        ),
+        &[
+            ("rId1", ctypes::REL_FOOTNOTES, "footnotes.xml"),
+            ("rId2", ctypes::REL_COMMENTS, "comments.xml"),
+            (
+                "rId3",
+                ctypes::REL_COMMENTS_EXTENDED,
+                "commentsExtended.xml",
+            ),
+        ],
+        &[
+            (
+                "word/footnotes.xml",
+                format!(
+                    r#"<w:footnotes{NS}><w:footnote w:id="1"><w:p>{}{}</w:p></w:footnote></w:footnotes>"#,
+                    reference("0"),
+                    reference("1")
+                ),
+            ),
+            (
+                "word/comments.xml",
+                format!(
+                    "<w:comments{NS}>{}{}{}{}</w:comments>",
+                    comment("0", "0000000A"),
+                    comment("1", "0000000B"),
+                    comment("2", "0000000C"),
+                    comment("3", "0000000D")
+                ),
+            ),
+            (
+                "word/commentsExtended.xml",
+                comments_ex(&[("0000000A", ""), ("0000000C", "0000000A")]),
+            ),
+        ],
+    );
+    let root = ws.tree(DOC).unwrap().root().unwrap();
+    let body = root.first_element().unwrap();
+    let p = body.first_element().unwrap();
+    let run = p.first_element().unwrap();
+    ws.target(DOC, "p", p).remove_node(run).unwrap();
+    ws.drop_unreferenced_notes().unwrap();
+    assert_eq!(ids(&ws, "/word/footnotes.xml"), "");
+    assert_eq!(ids(&ws, "/word/comments.xml"), "1 3");
+    assert_eq!(ids(&ws, "/word/commentsExtended.xml"), "");
+    ws.verify().unwrap();
+}
