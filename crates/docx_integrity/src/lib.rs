@@ -36,8 +36,8 @@
 //! not independent of it; the independent check of outputs is the
 //! conformance gate (make conformance: lxml and the Open XML SDK).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// Nodes are arena handles compared and hashed by identity.
+#![allow(clippy::mutable_key_type)]
 
 mod attribute;
 mod check;
@@ -59,14 +59,12 @@ pub use attribute::*;
 pub use check::*;
 pub use findings::*;
 pub use gate::*;
-pub use model::*;
-pub use names::*;
-pub use parts::*;
-pub use pkg::*;
-pub use schema::*;
-pub use simple::*;
-pub use story::*;
-pub use where_::*;
-pub use xml::*;
-pub use xmlerr::*;
-pub use zip::*;
+pub(crate) use model::*;
+pub(crate) use names::*;
+pub(crate) use pkg::*;
+pub(crate) use schema::*;
+pub(crate) use simple::*;
+pub(crate) use story::*;
+pub(crate) use xml::*;
+pub(crate) use xmlerr::*;
+pub(crate) use zip::*;

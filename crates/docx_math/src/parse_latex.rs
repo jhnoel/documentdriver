@@ -1052,13 +1052,31 @@ mod tests {
         }
     }
 
+    /// Runs f with a main thread's stack: an unoptimised build needs more
+    /// than a test thread has.
+    fn deep(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new().stack_size(8 << 20).spawn(f).unwrap().join().unwrap();
+    }
+
     /// Nesting is bounded, with braces and without.
     #[test]
     fn nesting() {
-        for s in ["{", "x^", r"\sum", r"\frac{", r"\left(", r"\begin{matrix}", r"\sum_"] {
-            let err = parse_equation(&s.repeat(100_000), false).unwrap_err();
-            assert!(err.to_string().contains("nested more than 256 deep"), "{s}: {err}");
-        }
+        deep(|| {
+            for s in ["{", r"\sqrt", r"\sum", r"\sum{", r"\frac{", r"\left(", r"\begin{matrix}"] {
+                let err = parse_equation(&s.repeat(100_000), false).unwrap_err();
+                assert!(err.to_string().contains("nested more than 256 deep"), "{s}: {err}");
+            }
+        });
+    }
+
+    /// The deepest equation accepted is also written.
+    #[test]
+    fn deepest() {
+        deep(|| {
+            let latex = r"\sum".repeat(255) + &"{".repeat(127) + &"}".repeat(127);
+            assert_eq!(canonical_la_te_x(&latex, false).unwrap().matches(r"\sum").count(), 255);
+            assert_eq!(la_te_x_to_omml(&latex, true).unwrap().matches("<m:box>").count(), 126);
+        });
     }
 
     /// The canonical form parses to the same equation and writes to itself.
@@ -1066,7 +1084,7 @@ mod tests {
     fn canonical() {
         for latex in [
             r"\frac12", r"\sqrt[{a]b}]{x}", r"\int_0^1 x\,dx", r"\sum\nolimits_{k}{k}", r"\mathop{\star}_{i}{x}",
-            r"\left(a\middle|b\right)", r"\left.x\right\rangle", r"\genfrac[]{0pt}{}{a}{b}", r"\docxlinfrac{a+b}{2}",
+            r"\left(a\middle|b\right)", r"\left.x\right\rangle", r"\genfrac{[}{]}{0pt}{}{a}{b}", r"\docxlinfrac{a+b}{2}",
             r"\begin{cases}1 & x>0 \\ 0 & \text{otherwise}\end{cases}",
             r"\begin{split}a &= b+c \\\docxalnat{1} &= d\end{split}", r"\underbrace{a+b}_{n}\overbrace{c}^{m}",
             r"\sin^{2}{x}", r"\operatorname*{tr}_{i}{A}", r"\sin x", r"\smash{w}\xcancel{w}",

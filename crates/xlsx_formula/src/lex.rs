@@ -6,9 +6,10 @@ use gostd::strings;
 /// concatenate back to s. It is a single forward pass with no recursion.
 pub fn lex(s: &str) -> Vec<Token<'_>> {
     let mut toks = Vec::with_capacity(1 + s.len() / 4);
+    let mut seen = Seen::default();
     let mut i = 0;
     while i < s.len() {
-        let (kind, end) = next(s, i as i64);
+        let (kind, end) = next(s, i as i64, &mut seen);
         let end = end as usize;
         toks.push(Token { kind, text: &s[i..end], pos: i as i64 });
         i = end;
@@ -16,9 +17,50 @@ pub fn lex(s: &str) -> Vec<Token<'_>> {
     toks
 }
 
+/// Seen keeps the ends of the sheet names last looked at, so that the
+/// tokens of one long run of name characters do not each walk it to its
+/// end: lexing reads every character a bounded number of times.
+#[derive(Default)]
+pub(crate) struct Seen {
+    /// runs are the spans [from, to) of the last two runs of name
+    /// characters: a prefix has at most two names.
+    runs: [(i64, i64); 2],
+    /// older is the entry of runs to replace next.
+    older: usize,
+    /// quoted is the start and the end of the last quoted name.
+    quoted: Option<(i64, i64)>,
+}
+
+impl Seen {
+    /// run_end is sheet_run_end, remembered.
+    fn run_end(&mut self, s: &str, i: i64) -> i64 {
+        if let Some(&(_, to)) = self.runs.iter().find(|&&(from, to)| from <= i && i < to) {
+            return to;
+        }
+        let to = sheet_run_end(s, i);
+        if to > i {
+            self.runs[self.older] = (i, to);
+            self.older = 1 - self.older;
+        }
+        to
+    }
+
+    /// quoted_end is quoted_end, remembered.
+    fn quoted_end(&mut self, s: &str, i: i64) -> i64 {
+        match self.quoted {
+            Some((from, to)) if from == i => to,
+            _ => {
+                let to = quoted_end(s, i);
+                self.quoted = Some((i, to));
+                to
+            }
+        }
+    }
+}
+
 /// next classifies the token at s[i:] and returns its kind and end, which
 /// is always past i.
-pub(crate) fn next(s: &str, i: i64) -> (Kind, i64) {
+pub(crate) fn next(s: &str, i: i64, seen: &mut Seen) -> (Kind, i64) {
     let b = s.as_bytes();
     let at = |j: i64| b.get(j as usize).copied();
     let c = b[i as usize];
@@ -49,7 +91,7 @@ pub(crate) fn next(s: &str, i: i64) -> (Kind, i64) {
         b'<' => return (Kind::Op, if matches!(at(i + 1), Some(b'=' | b'>')) { i + 2 } else { i + 1 }),
         b'>' => return (Kind::Op, if at(i + 1) == Some(b'=') { i + 2 } else { i + 1 }),
         b'\'' => {
-            let p = prefix_at(s, i);
+            let p = prefix_at_seen(s, i, seen);
             if p > 0 {
                 return after_bang(s, p);
             }
@@ -57,7 +99,7 @@ pub(crate) fn next(s: &str, i: i64) -> (Kind, i64) {
             return (Kind::Invalid, if j > 0 { j } else { b.len() as i64 });
         }
         b'[' => {
-            let p = prefix_at(s, i);
+            let p = prefix_at_seen(s, i, seen);
             if p > 0 {
                 return after_bang(s, p);
             }
@@ -70,7 +112,7 @@ pub(crate) fn next(s: &str, i: i64) -> (Kind, i64) {
         b'!' => return after_bang(s, i + 1),
         _ => {}
     }
-    let p = prefix_at(s, i);
+    let p = prefix_at_seen(s, i, seen);
     if p > 0 {
         return after_bang(s, p);
     }
@@ -171,6 +213,11 @@ pub(crate) fn ref_boundary(s: &str, e: i64) -> bool {
 /// quoted apart ("'a':'b'!") are accepted as Excel-authored corpus files
 /// hold them.
 pub(crate) fn prefix_at(s: &str, i: i64) -> i64 {
+    prefix_at_seen(s, i, &mut Seen::default())
+}
+
+/// prefix_at_seen is prefix_at with the name ends already known.
+fn prefix_at_seen(s: &str, i: i64, seen: &mut Seen) -> i64 {
     let b = s.as_bytes();
     let at = |j: i64| b.get(j as usize).copied();
     let mut j = i;
@@ -183,14 +230,14 @@ pub(crate) fn prefix_at(s: &str, i: i64) -> i64 {
             return j + 1;
         }
     }
-    let e = sheet_part(s, j);
+    let e = sheet_part(s, j, seen);
     if e == 0 {
         return 0;
     }
     match at(e) {
         Some(b'!') => return e + 1,
         Some(b':') => {
-            let f = sheet_part(s, e + 1);
+            let f = sheet_part(s, e + 1, seen);
             if f > 0 && at(f) == Some(b'!') {
                 return f + 1;
             }
@@ -201,12 +248,12 @@ pub(crate) fn prefix_at(s: &str, i: i64) -> i64 {
 }
 
 /// sheetPart returns the end of a quoted or bare sheet name at s[i:], or 0.
-pub(crate) fn sheet_part(s: &str, i: i64) -> i64 {
+pub(crate) fn sheet_part(s: &str, i: i64, seen: &mut Seen) -> i64 {
     match s.as_bytes().get(i as usize) {
         None => 0,
-        Some(b'\'') => quoted_end(s, i).max(0),
+        Some(b'\'') => seen.quoted_end(s, i).max(0),
         Some(_) => {
-            let e = sheet_run_end(s, i);
+            let e = seen.run_end(s, i);
             if e > i { e } else { 0 }
         }
     }
@@ -387,6 +434,39 @@ mod tests {
             let toks = lex(s);
             assert_eq!(kinds(&toks), want, "{s:?}");
             assert_eq!(join(&toks), s);
+        }
+    }
+
+    // Tokens that share one long run of name characters, with what follows
+    // it, are found in one pass; a quadratic walk would take minutes here.
+    #[test]
+    fn long_runs_are_linear() {
+        for (unit, tail) in [("1.", ""), ("?", ""), (".", ""), ("1.", ":x"), ("?", ":'q'")] {
+            let n = 400_000;
+            let s = unit.repeat(n) + tail + &"y".repeat(n);
+            let toks = lex(&s);
+            assert_eq!(join(&toks), s);
+            assert!(toks.len() > n / 2);
+        }
+        let s = "?".repeat(200_000) + ":'" + &"q".repeat(200_000) + "'";
+        assert_eq!(join(&lex(&s)), s);
+    }
+
+    // The remembered ends change no token.
+    #[test]
+    fn remembered_ends_agree_with_a_fresh_lex() {
+        let parts = ["a", "A1", "1", ".", "?", ":", "!", "'", "'b'", "[", "]", "$", "é", " ", "(", "#REF!", "\"", "1.5e3", "\u{fffd}"];
+        let mut x = 7u64;
+        for _ in 0..100_000 {
+            let mut s = String::new();
+            for _ in 0..12 {
+                x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                s += parts[(x >> 33) as usize % parts.len()];
+            }
+            for t in lex(&s) {
+                let (kind, end) = next(&s, t.pos, &mut Seen::default());
+                assert_eq!((kind, end), (t.kind, t.pos + t.text.len() as i64), "{s:?} at {}", t.pos);
+            }
         }
     }
 
