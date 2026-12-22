@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// NameSet is name.set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -17,14 +13,17 @@ pub struct NameSet {
 
 impl Spec for NameSet {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        NameSet::run(self, env)
     }
 }
 
 /// opNameSet is name.set's entry in the operation table.
-// PORT: the Go variable opNameSet (run_name_set.go:17); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_name_set() -> OpDef {
-    todo!()
+    let op = new_op::<NameSet>(
+        "name.set",
+        "Changes what a defined name refers to.",
+    );
+    OpDef { rules: name_set_rules(), ..op }
 }
 
 impl NameSet {
@@ -32,6 +31,13 @@ impl NameSet {
     /// definedName's text with the stored formula, keeping its attributes,
     /// and marks values. Changed: the name.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let Some(body) = self.refers_to.strip_prefix('=').filter(|b| !b.is_empty()) else {
+            gostd::bail!("invalid refers_to formula");
+        };
+        let stored = xlsx_formula::store(body).map_err(|e| gostd::errorf!(wrap e; "store refers_to formula: {e}"))?;
+        env.ws.set_defined_name(&self.at.name, &self.at.sheet, &stored).map_err(|e| from_edit(e, "at"))?;
+        env.ws.mark_values();
+        env.changed_name(&self.at.raw);
+        Ok(())
     }
 }

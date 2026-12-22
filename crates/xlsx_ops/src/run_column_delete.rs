@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{Edit, EditKind};
 
 /// ColumnDelete is column.delete.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,19 +12,24 @@ pub struct ColumnDelete {
 
 impl Spec for ColumnDelete {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        ColumnDelete::run(self, env)
     }
 }
 
 /// opColumnDelete is column.delete's entry in the operation table.
-// PORT: the Go variable opColumnDelete (run_column_delete.go:14); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_column_delete() -> OpDef {
-    todo!()
+    let op = new_op::<ColumnDelete>(
+        "column.delete",
+        "Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink.",
+    );
+    OpDef { adjusts: texts(STRUCTURAL_ADJUSTS), refuses: texts(STRUCTURAL_REFUSES), ..op }
 }
 
 impl ColumnDelete {
     /// Run is shift.Apply with the delete (designer-owned glue, structural.go).
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let a = &self.at;
+        let ed = Edit { kind: EditKind::DeleteCols, at: a.from, count: a.to - a.from + 1, ..Edit::default() };
+        env.structural(&a.sheet, ed, &xlsx_model::cols(&a.sheet, a.from, a.to))
     }
 }

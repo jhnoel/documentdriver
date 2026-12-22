@@ -500,6 +500,7 @@ dependencies = [
  "godrive",
  "gostd",
  "ooxml_ctypes",
+ "ooxml_edit",
  "ooxml_tree",
 ]
 
@@ -641,7 +642,6 @@ dependencies = [
 name = "render_fonts"
 version = "0.0.0"
 dependencies = [
- "godrive",
  "gostd",
 ]
 
@@ -649,8 +649,8 @@ dependencies = [
 name = "render_ttf"
 version = "0.0.0"
 dependencies = [
- "godrive",
  "gostd",
+ "render_fonts",
 ]
 
 [[package]]
@@ -1046,6 +1046,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "plan",
  "xlsx_cellfmt",
  "xlsx_formula",
  "xlsx_model",

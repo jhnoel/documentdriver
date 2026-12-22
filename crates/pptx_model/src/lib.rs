@@ -3,8 +3,6 @@
 //! other objects. It is a projection only and is never serialised back into
 //! OOXML.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod deck;
 mod layouts;
@@ -22,8 +20,5 @@ pub use layouts::*;
 pub use model::*;
 pub use notes::*;
 pub use open::*;
-pub use properties::*;
 pub use read::*;
 pub use style::*;
-pub use table::*;
-pub use text::*;

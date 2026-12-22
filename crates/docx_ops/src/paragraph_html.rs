@@ -58,7 +58,7 @@ pub(crate) fn parse_replacement_html(s: &str) -> std::result::Result<ParagraphHT
 
 /// parseParagraph parses html s into a paragraph's atoms and attributes,
 /// its content lowered by fragment.
-pub(crate) fn parse_paragraph(s: &str, inline: &mut dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>, fragment: &mut dyn FnMut(&str, &mut dyn FnMut(&str, bool) -> std::result::Result<String, gostd::Error>) -> std::result::Result<Vec<docx_html::Item>, gostd::Error>) -> std::result::Result<ParagraphHTML, gostd::Error> {
+pub(crate) fn parse_paragraph(s: &str, inline: &mut dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>, fragment: &dyn Fn(&str, docx_html::LatexToOMML<'_>) -> gostd::Result<Vec<docx_html::Item>>) -> std::result::Result<ParagraphHTML, gostd::Error> {
     todo!()
 }
 

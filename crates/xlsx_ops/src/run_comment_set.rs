@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// CommentSet is comment.set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,19 +11,18 @@ pub struct CommentSet {
     pub text: String,
 }
 
-impl Spec for CommentSet {
-    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+/// opCommentSet is comment.set's entry in the operation table.
+pub(crate) fn op_comment_set() -> OpDef {
+    OpDef {
+        refuses: texts(&["a cell with a threaded comment"]),
+        ..new_op::<CommentSet>(
+            "comment.set",
+            "Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text read --kind comments shows writes nothing.",
+        )
     }
 }
 
-/// opCommentSet is comment.set's entry in the operation table.
-// PORT: the Go variable opCommentSet (run_comment_set.go:15); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn op_comment_set() -> OpDef {
-    todo!()
-}
-
-impl CommentSet {
+impl Spec for CommentSet {
     /// Run replaces the text: not_found at at for a cell without a comment;
     /// operation_failed at at for a threaded one; unreadable_target as
     /// loadComments; invalid_operation at text past model.MaxText. A text
@@ -35,7 +30,21 @@ impl CommentSet {
     /// whatever runs store it. Otherwise the comment's <text> becomes one
     /// <t> (CommentsSetText); its other children and attributes stay.
     /// Changed: the cell, as a range unit.
-    pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        let a = &self.at;
+        check_comment_text(&self.text)?;
+        let s = env.sheet(&a.sheet, "at")?;
+        let st = load_comments(env, &s)?;
+        st.refuse_threaded(a.row, a.col)?;
+        let Some(i) = st.find(a.row, a.col)? else {
+            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("{} has no comment", xlsx_model::cell(&s.name(), a.row, a.col))).into());
+        };
+        if st.list.comments[i as usize].text == self.text {
+            return Ok(());
+        }
+        let out = comments_set_text(&st.xml, &st.list, i, &self.text).map_err(|err| unreadable_comments(&s, err.to_string()))?;
+        env.ws.set_part_text(&st.part, &out)?;
+        env.changed_range(&a.sheet, a.row, a.col, a.row, a.col);
+        Ok(())
     }
 }

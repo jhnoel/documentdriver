@@ -10,8 +10,6 @@
 //! codecs is here. It imports derive and the edit layer, never the read
 //! model.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod body;
 mod conn;
@@ -36,5 +34,5 @@ pub use paint::*;
 pub use path::*;
 pub use picture::*;
 pub use prop::*;
-pub use restore::*;
+use restore::*;
 pub use transform::*;

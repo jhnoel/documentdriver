@@ -1,29 +1,41 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// View is which projection of tracked changes to render.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(i64)]
 pub enum View {
+    /// Markup interleaves both projections as revision markup: the editing
+    /// surface.
     #[default]
     Markup = 0,
+    /// Final shows every change accepted, without revision tags.
     Final = 1,
+    /// Original shows every change rejected, without revision tags.
     Original = 2,
 }
 
 /// Named returns the view a --view value names ("" is Markup).
 pub fn named(name: &str) -> std::result::Result<View, gostd::Error> {
-    todo!()
+    match name {
+        "" | "markup" => Ok(View::Markup),
+        "final" => Ok(View::Final),
+        "original" => Ok(View::Original),
+        _ => Err(gostd::errors::new(format!("unknown view: {name} (expected markup, final, or original)"))),
+    }
 }
 
 impl View {
     /// model returns the read model's view for list counting.
     pub(crate) fn model(self) -> docx_model::View {
-        todo!()
+        match self {
+            View::Final => docx_model::View::Current,
+            View::Original => docx_model::View::Baseline,
+            View::Markup => docx_model::View::All,
+        }
     }
 }
 
@@ -52,7 +64,10 @@ pub type EquationFunc = Rc<dyn Fn(Node) -> (String, bool, Vec<docx_math::Loss>)>
 /// layout hints) are not listed: nearly every Word equation has them, and
 /// an equation an edit leaves unchanged keeps its OMML, formatting and all.
 pub fn content_losses(losses: &[docx_math::Loss]) -> Vec<String> {
-    todo!()
+    let mut out: Vec<String> = losses.iter().filter(|l| l.kind == docx_math::LOSS_CONTENT).map(|l| l.what.clone()).collect();
+    out.sort();
+    out.dedup();
+    out
 }
 
 gostd::sentinel! {
@@ -70,6 +85,8 @@ pub enum RegionKind {
     RegionHeader = 1,
     RegionFooter = 2,
     RegionSection = 3,
+    /// RegionNote is one block of a footnote's or endnote's content, or
+    /// one of a table's cells there (Block.Inner).
     RegionNote = 4,
 }
 
@@ -107,16 +124,16 @@ pub struct Rendered {
     /// HTML is the full surface: sections, headers and footers, body blocks
     /// and note bodies.
     pub html: String,
-    pub regions: RefCell<Vec<Region>>,
+    pub regions: Vec<Region>,
     /// Body is the body blocks alone, joined by newlines, and Blocks their
     /// spans in it.
     pub body: String,
-    pub blocks: RefCell<Vec<Block>>,
+    pub blocks: Vec<Block>,
     /// StyleIDs are the style ids the markup's paragraphs name, and
     /// Sources the src values of its images as written, for a render in
     /// agent mode (RenderAgent); nil otherwise.
-    pub style_ids: std::collections::BTreeMap<String, bool>,
-    pub sources: std::collections::BTreeMap<String, bool>,
+    pub style_ids: BTreeMap<String, bool>,
+    pub sources: BTreeMap<String, bool>,
     /// Notes are the note bodies HTML shows in its asides, in the order
     /// it shows them (footnotes, then endnotes, each in id order): what
     /// AffectedMarkup appends to markup that references them. A filtered
@@ -124,7 +141,7 @@ pub struct Rendered {
     pub notes: Vec<NoteSpan>,
     /// numbers are the numbers the markup shows revisions under whose
     /// id repeats (ShownNotes.Number).
-    pub(crate) numbers: RevisionNumbers,
+    pub(crate) numbers: Rc<RevisionNumbers>,
 }
 
 /// NoteSpan is one note body of a render's asides: the note's kind
@@ -139,66 +156,143 @@ pub struct NoteSpan {
 }
 
 /// Render renders the document in view v.
-pub fn render(d: &Rc<docx_model::Document>, v: View, opt: &Options) -> std::result::Result<Option<Rc<Rendered>>, gostd::Error> {
-    todo!()
+pub fn render(d: &Rc<docx_model::Document>, v: View, opt: &Options) -> std::result::Result<Rc<Rendered>, gostd::Error> {
+    render_view(d, v, opt, false)
 }
 
 /// renderView renders the document in view v, in agent mode when agent is set
 /// (RenderAgent).
-pub(crate) fn render_view(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Option<Rc<Rendered>>, gostd::Error> {
-    todo!()
+pub(crate) fn render_view(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Rc<Rendered>, gostd::Error> {
+    if v != View::Markup {
+        if let Some(out) = render_settled(d, v, opt, agent)? {
+            return Ok(Rc::new(out));
+        }
+    }
+    let r = new_renderer(d, &d.xml, v, opt, Overlay::default(), agent);
+    let out = r.render_parts(&d.para_ids().ids, None);
+    if let Some(err) = r.err.take() {
+        return Err(err);
+    }
+    Ok(Rc::new(out))
 }
 
+/// Overlay holds the settled copies of a render's parts by part name,
+/// shared with the render revisionNumbers makes.
+pub(crate) type Overlay = Rc<BTreeMap<String, Rc<docx_model::XML>>>;
+
+/// ParaIDs are paragraph addresses, shared by the contexts of the parts
+/// they cover.
+pub(crate) type ParaIDs = Rc<HashMap<Node, docx_model::ParaID>>;
+
 /// renderer holds what every part of one render shares.
-#[derive(Clone)]
 pub(crate) struct Renderer {
     pub(crate) doc: Rc<docx_model::Document>,
     pub(crate) pkg: Rc<docx_model::Package>,
-    pub(crate) main: Option<Rc<docx_model::XML>>,
+    pub(crate) main: Rc<docx_model::XML>,
     pub(crate) view: View,
     pub(crate) opt: Options,
-    pub(crate) styles: Option<Rc<Styles>>,
-    pub(crate) numbering: Option<Rc<docx_model::Numbering>>,
+    pub(crate) styles: Rc<Styles>,
+    pub(crate) numbering: Rc<docx_model::Numbering>,
     pub(crate) note_scope: String,
     /// overlay replaces parts of the package by settled copies.
-    pub(crate) overlay: std::collections::BTreeMap<String, Rc<docx_model::XML>>,
-    pub(crate) parsed: RefCell<std::collections::BTreeMap<String, Rc<docx_model::XML>>>,
+    pub(crate) overlay: Overlay,
+    pub(crate) parsed: RefCell<HashMap<String, Option<Rc<docx_model::XML>>>>,
     /// story are the addresses of the other stories' paragraphs
     /// (storyParaIDs), set when the parts render.
-    pub(crate) story: RefCell<std::collections::HashMap<Node, docx_model::ParaID>>,
+    pub(crate) story: RefCell<Option<ParaIDs>>,
     pub(crate) err: RefCell<Option<gostd::Error>>,
     /// agent is set for a render of the agent form (RenderAgent).
     pub(crate) agent: bool,
-    pub(crate) decoded_attrs: RefCell<std::collections::BTreeMap<String, DecodedAttr>>,
+    pub(crate) decoded_attrs: RefCell<HashMap<String, DecodedAttr>>,
     /// docSink collects what the document's agent markup holds: the main
     /// part's, and the headers, footers and notes it includes.
     pub(crate) doc_sink: RefCell<Option<Rc<Sink>>>,
     /// numbers are the numbers the markup shows revisions under whose id
     /// repeats (revisionNumbers), and numbersDecided is set once they are
     /// known, or for the render revisionNumbers makes to learn them.
-    pub(crate) numbers: RefCell<RevisionNumbers>,
+    pub(crate) numbers: RefCell<Rc<RevisionNumbers>>,
     pub(crate) numbers_decided: Cell<bool>,
     /// shown, when set (ReadStory), collects the address the markup gives
     /// each equation and placeholder it shows, by its story-wide one
     /// (partCtx.storyRef).
-    pub(crate) shown: RefCell<std::collections::BTreeMap<String, String>>,
+    pub(crate) shown: RefCell<Option<BTreeMap<String, String>>>,
 }
 
 /// newRenderer returns a renderer for d with main as its main document part.
-pub(crate) fn new_renderer(d: &Rc<docx_model::Document>, main: &Rc<docx_model::XML>, v: View, opt: &Options, overlay: &std::collections::BTreeMap<String, Rc<docx_model::XML>>, agent: bool) -> Rc<Renderer> {
-    todo!()
+pub(crate) fn new_renderer(d: &Rc<docx_model::Document>, main: &Rc<docx_model::XML>, v: View, opt: &Options, overlay: Overlay, agent: bool) -> Rc<Renderer> {
+    Rc::new(Renderer {
+        doc: d.clone(),
+        pkg: d.pkg.clone(),
+        main: main.clone(),
+        view: v,
+        opt: opt.clone(),
+        styles: load_styles(&d.pkg),
+        numbering: d.numbering(),
+        note_scope: note_scope(d.source),
+        overlay,
+        parsed: RefCell::default(),
+        story: RefCell::default(),
+        err: RefCell::default(),
+        agent,
+        decoded_attrs: RefCell::default(),
+        doc_sink: RefCell::default(),
+        numbers: RefCell::default(),
+        numbers_decided: Cell::new(false),
+        shown: RefCell::default(),
+    })
 }
 
 impl Renderer {
     /// part returns the parsed XML of a package part (a settled copy when the
     /// render has one), or false when it is absent or not well formed.
-    pub(crate) fn part(&self, name: &str) -> Option<Option<Rc<docx_model::XML>>> {
-        todo!()
+    pub(crate) fn part(&self, name: &str) -> Option<Rc<docx_model::XML>> {
+        if let Some(x) = self.overlay.get(name) {
+            return Some(x.clone());
+        }
+        if let Some(x) = self.parsed.borrow().get(name) {
+            return x.clone();
+        }
+        let x = self.pkg.part(name);
+        self.parsed.borrow_mut().insert(name.to_string(), x.clone());
+        x
     }
 
     /// latex converts an equation to LaTeX and names its content losses
     /// (ContentLosses), recording ErrNoEquation when there is no converter.
     pub(crate) fn latex(&self, eq: Node) -> (String, Vec<String>) {
-        todo!()
+        let Some(equation) = &self.opt.equation else {
+            let none = self.err.borrow().is_none();
+            if none {
+                *self.err.borrow_mut() = Some(err_no_equation());
+            }
+            return Default::default();
+        };
+        let (s, _, losses) = equation(eq);
+        (s, content_losses(&losses))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    #[test]
+    fn content_losses_are_distinct_and_sorted() {
+        let loss = |kind: &str, what: &str, count| docx_math::Loss { kind: kind.into(), what: what.into(), count };
+        let got = content_losses(&[
+            loss(docx_math::LOSS_FORMATTING, "w:rPr", 3),
+            loss(docx_math::LOSS_CONTENT, "w:ins", 1),
+            loss(docx_math::LOSS_CONTENT, "m:delText", 2),
+            loss(docx_math::LOSS_CONTENT, "m:delText", 1),
+        ]);
+        assert_eq!(got, ["m:delText", "w:ins"]);
+        assert!(content_losses(&[]).is_empty());
+    }
+
+    #[test]
+    fn named_views() {
+        assert_eq!(named("").unwrap(), View::Markup);
+        assert_eq!(named("original").unwrap(), View::Original);
+        assert_eq!(named("x").unwrap_err().to_string(), "unknown view: x (expected markup, final, or original)");
     }
 }

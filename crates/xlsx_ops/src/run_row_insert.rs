@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{Edit, EditKind};
 
 /// RowInsert is row.insert.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -19,19 +16,24 @@ pub struct RowInsert {
 
 impl Spec for RowInsert {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        RowInsert::run(self, env)
     }
 }
 
 /// opRowInsert is row.insert's entry in the operation table.
-// PORT: the Go variable opRowInsert (run_row_insert.go:15); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_row_insert() -> OpDef {
-    todo!()
+    let op = new_op::<RowInsert>(
+        "row.insert",
+        "Inserts count empty rows before or after a row; the rows below move down and every reference to them is adjusted.",
+    );
+    OpDef { rules: row_insert_rules(), adjusts: texts(STRUCTURAL_ADJUSTS), refuses: texts(STRUCTURAL_REFUSES), ..op }
 }
 
 impl RowInsert {
     /// Run is shift.Apply with the insert (designer-owned glue, structural.go).
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let at = self.at.from + i64::from(self.position.0 == AFTER);
+        let ed = Edit { kind: EditKind::InsertRows, at, count: count(self.count), ..Edit::default() };
+        env.structural(&self.at.sheet, ed, "")
     }
 }

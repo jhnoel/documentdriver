@@ -1,8 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// bodyDefaults are the values ECMA-376 (21.1.2.1.1 bodyPr) states are
@@ -33,7 +29,7 @@ pub(crate) static BODY_DEFAULTS: LazyLock<std::collections::BTreeMap<&'static st
 /// BodyAttrs are the a:bodyPr attributes the views show and the body codec
 /// writes, in the order the views show them: the insets, anchor and wrap,
 /// then the other attributes with weight in the corpus.
-pub static BODY_ATTRS: &'static [&'static str] = &[
+pub static BODY_ATTRS: &[&str] = &[
     "anchor",
     "wrap",
     "lIns",
@@ -67,7 +63,13 @@ pub static AUTOFIT_ELEMS: LazyLock<std::collections::BTreeMap<&'static str, &'st
 /// the specification implies (origin spec) for the attributes in
 /// BodyAttrs. It is the read half the read model and the body codec share.
 pub fn read_body_attr(chain: &[Link], name: &str) -> Option<(String, Origin)> {
-    todo!()
+    for l in chain {
+        let Some(bp) = child(child(l.elem, PML, "txBody"), DML, "bodyPr") else { continue };
+        if let Some(v) = bp.attr(name) {
+            return Some((v.into_owned(), l.origin.clone()));
+        }
+    }
+    BODY_DEFAULTS.get(name).map(|v| (v.to_string(), FROM_SPEC_DFLT.to_string()))
 }
 
 /// Autofit is a text body's autofit choice: the mode ("none" for
@@ -88,5 +90,20 @@ pub struct Autofit {
 /// (origin spec). The scale PowerPoint stored with a:normAutofit is
 /// reported as written; it is never computed.
 pub fn read_autofit(chain: &[Link]) -> Autofit {
-    todo!()
+    for l in chain {
+        let Some(bp) = child(child(l.elem, PML, "txBody"), DML, "bodyPr") else { continue };
+        for c in bp.elements_seq() {
+            let Some(mode) = AUTOFIT_MODES.get(c.local()) else { continue };
+            if !in_(c, DML) {
+                continue;
+            }
+            let mut a = Autofit { mode: mode.to_string(), origin: l.origin.clone(), ..Default::default() };
+            if *mode == "shrink" {
+                a.font_scale = attr_or_empty(c, "fontScale");
+                a.ln_spc_reduction = attr_or_empty(c, "lnSpcReduction");
+            }
+            return a;
+        }
+    }
+    Autofit { mode: "none".into(), origin: FROM_SPEC_DFLT.into(), ..Default::default() }
 }

@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
+use gostd::bail;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind, column_name};
 
 /// Sheet is one worksheet open for editing: its text, its index and the
 /// overlay of the plan's edits to it.
@@ -21,15 +22,18 @@ use std::sync::LazyLock;
 /// Reads (Cell, Each, RowAttrs, Element) see the overlay over the base, so
 /// each op sees the sheet as the ops before it left it. A Sheet is used by
 /// one plan and is not safe for concurrent use.
-#[derive(Clone)]
 pub struct Sheet {
     pub(crate) w: Rc<Workspace>,
     pub(crate) ref_: RefCell<SheetRef>,
     pub(crate) part: Rc<opc::Part>,
     /// orig is the part's original string; base the text edits are made
     /// against (orig until SetText); gen counts SetText calls.
-    pub(crate) orig: RefCell<String>,
-    pub(crate) base: RefCell<String>,
+    pub(crate) orig: RefCell<&'static str>,
+    pub(crate) base: RefCell<&'static str>,
+    /// current is what Text returned for the overlay as it stands (None
+    /// after an edit): a rebuilt text is kept for the program's life, so
+    /// it is built once per state, not once per call.
+    pub(crate) current: Cell<Option<&'static str>>,
     pub(crate) gen_: Cell<i64>,
     /// added is set for a part this plan added: it has no original to
     /// patch, so Finish saves its text whole (SetBytes).
@@ -46,11 +50,11 @@ pub struct Sheet {
     pub(crate) orig_end: i64,
     pub(crate) orig_head: RefCell<String>,
     pub(crate) orig_tail: RefCell<String>,
-    pub(crate) cells: RefCell<std::collections::BTreeMap<CellKey, PendingCell>>,
-    pub(crate) rows: RefCell<std::collections::BTreeMap<i64, Vec<AttrEdit>>>,
-    pub(crate) elems: RefCell<std::collections::BTreeMap<String, String>>,
+    pub(crate) cells: RefCell<BTreeMap<CellKey, PendingCell>>,
+    pub(crate) rows: RefCell<BTreeMap<i64, Vec<AttrEdit>>>,
+    pub(crate) elems: RefCell<BTreeMap<String, String>>,
     /// cache is the last row located in the base.
-    pub(crate) cache: RefCell<RowCache>,
+    pub(crate) cache: RefCell<Option<Rc<RowCache>>>,
     /// held is what the plan's inserts pushed past the grid (Held).
     pub(crate) held: RefCell<Option<Rc<Held>>>,
 }
@@ -70,7 +74,7 @@ pub(crate) struct CellKey {
 /// scaling).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct PendingCell {
-    pub(crate) xml: String,
+    pub(crate) xml: Box<str>,
     pub(crate) del: bool,
     /// fills is set for a cell that is not empty: the dimension grows
     /// to cover it (grownDimension).
@@ -79,11 +83,13 @@ pub(crate) struct PendingCell {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct RowCache {
-    pub(crate) ok: bool,
     pub(crate) num: i64,
     pub(crate) found: bool,
     pub(crate) span: RowSpan,
     pub(crate) cells: Vec<CellSpan>,
+    /// sorted says cells ascend strictly by column, so that one is found
+    /// by binary search.
+    pub(crate) sorted: bool,
     pub(crate) other: i64,
 }
 
@@ -115,42 +121,147 @@ pub struct EditCell {
 /// openSheet opens ref's part: one sheet.Scan for the index, then the
 /// layout. A part that is not well formed, not a worksheet, or that Scan
 /// had to skip rows or cells of is *Unreadable.
-pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> std::result::Result<Rc<Sheet>, gostd::Error> {
-    todo!()
+pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc<Sheet>> {
+    let target = xlsx_model::sheet_id(&ref_.name);
+    let unreadable = |e: gostd::Error| gostd::Error::of(Unreadable { target: target.clone(), detail: e.to_string() });
+    let part = w.pkg.part(&ref_.part).map_err(unreadable)?;
+    let original = part.original_string().map_err(|e| if e.is(&opc::err_limit()) { e } else { unreadable(e) })?;
+    let added = original.is_none();
+    let src = match original {
+        Some(src) => held_text(src),
+        // A part this plan added (sheet.add): edited in memory and saved
+        // whole at Finish.
+        None => held_text(String::from_utf8(part.bytes().map_err(unreadable)?).map_err(|e| unreadable(gostd::errorf!("{e}")))?),
+    };
+    let mut s = Sheet {
+        w: w.clone(),
+        ref_: RefCell::new(ref_.clone()),
+        part,
+        orig: RefCell::new(src),
+        base: RefCell::new(""),
+        current: Cell::new(None),
+        gen_: Cell::new(0),
+        added,
+        ix: Default::default(),
+        lay: Default::default(),
+        orig_start: 0,
+        orig_end: 0,
+        orig_head: Default::default(),
+        orig_tail: Default::default(),
+        cells: Default::default(),
+        rows: Default::default(),
+        elems: Default::default(),
+        cache: Default::default(),
+        held: Default::default(),
+    };
+    s.index_(src)?;
+    let lay = s.layout();
+    (s.orig_start, s.orig_end) = (lay.content_start, lay.content_end);
+    Ok(Rc::new(s))
+}
+
+/// held_text keeps text for the rest of the program, as the parts' own
+/// texts are kept: an owned text is given up without a copy.
+pub(crate) fn held_text(text: impl Into<Cow<'static, str>>) -> &'static str {
+    match text.into() {
+        Cow::Borrowed(s) => s,
+        Cow::Owned(s) => s.leak(),
+    }
+}
+
+/// slice is s[start..end] for offsets the xml scanner gave.
+pub(crate) fn slice(s: &str, start: i64, end: i64) -> &str {
+    &s[start as usize..end as usize]
 }
 
 impl Sheet {
+    /// layout returns the layout of the base.
+    pub(crate) fn layout(&self) -> Rc<Layout> {
+        self.lay.borrow().clone().unwrap_or_default()
+    }
+
+    /// base_index returns the index of the base.
+    pub(crate) fn base_index(&self) -> Rc<xlsx_sheet::Index> {
+        self.ix.borrow().clone().unwrap_or_default()
+    }
+
+    /// base_text returns the base.
+    pub(crate) fn base_text(&self) -> &'static str {
+        *self.base.borrow()
+    }
+
+    /// pending reports whether the overlay holds edits over the base.
+    pub(crate) fn pending(&self) -> bool {
+        !self.cells.borrow().is_empty() || !self.rows.borrow().is_empty() || !self.elems.borrow().is_empty()
+    }
+
+    /// edited drops the text built for the overlay, which changes now.
+    fn edited(&self) {
+        self.current.set(None);
+    }
+
     /// index scans text and finds its layout, making it the base.
-    pub(crate) fn index_(&self, text: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn index_(&self, text: &'static str) -> gostd::Result<()> {
+        let target = xlsx_model::sheet_id(&self.name());
+        let skipped = RefCell::new(String::new());
+        let opt = xlsx_sheet::ScanOptions {
+            problem: Some(Rc::new(|_, row, _, detail: &str| {
+                let mut first = skipped.borrow_mut();
+                if first.is_empty() {
+                    *first = if row > 0 { format!("row {row}: {detail}") } else { detail.to_string() };
+                }
+            })),
+            ..Default::default()
+        };
+        let unreadable = |detail: String| gostd::Error::of(Unreadable { target: target.clone(), detail });
+        let ix = xlsx_sheet::scan(text, &opt).map_err(|e| {
+            unreadable(if e.is(&xlsx_sheet::err_not_worksheet()) {
+                "the part is not a worksheet".to_string()
+            } else {
+                format!("the worksheet is not well-formed XML: {e}")
+            })
+        })?;
+        if !skipped.borrow().is_empty() {
+            return Err(unreadable(format!("rows or cells are out of order or outside the grid ({})", skipped.borrow())));
+        }
+        let lay = locate_layout(text, &ix).map_err(|e| unreadable(e.to_string()))?;
+        self.base.replace(text);
+        self.ix.replace(Some(ix));
+        self.lay.replace(Some(Rc::new(lay)));
+        self.cells.take();
+        self.rows.take();
+        self.elems.take();
+        self.cache.take();
+        self.current.set(None);
+        Ok(())
     }
 
     /// Name returns the sheet's name.
     pub fn name(&self) -> String {
-        todo!()
+        self.ref_.borrow().name.clone()
     }
 
     /// Ref returns the sheet's workbook entry.
     pub fn ref_(&self) -> SheetRef {
-        todo!()
+        self.ref_.borrow().clone()
     }
 
     /// PartName returns the sheet's part name.
     pub fn part_name(&self) -> String {
-        todo!()
+        self.ref_.borrow().part.clone()
     }
 
     /// Index returns the index of the base. It does not see the overlay:
     /// shared-formula masters, array anchors, merges and the used range are
     /// those of the base text (the original, or the last SetText).
     pub fn index(&self) -> Option<Rc<xlsx_sheet::Index>> {
-        todo!()
+        self.ix.borrow().clone()
     }
 
     /// Prefix returns the prefix new elements of this sheet take, with its
     /// colon ("x:"), or "" for the default namespace.
     pub fn prefix(&self) -> String {
-        todo!()
+        self.layout().prefix.clone()
     }
 
     /// RootDeclarations returns the worksheet root's namespace declarations
@@ -158,68 +269,140 @@ impl Sheet {
     /// well formed inside a root carrying them (its r:id, x14ac: and other
     /// prefixes are declared there).
     pub fn root_declarations(&self) -> String {
-        todo!()
+        self.layout().decls.clone()
     }
 
     /// Namespace returns the sheet's main namespace (Transitional or Strict).
     pub fn namespace(&self) -> String {
-        todo!()
+        self.layout().ns.clone()
     }
 
     /// dirty reports whether the sheet has pending edits to write.
     pub(crate) fn dirty(&self) -> bool {
-        todo!()
+        self.added || self.gen_.get() > 0 || self.pending()
     }
 }
 
 /// inGrid reports whether row and col lie inside the worksheet grid.
 pub(crate) fn in_grid(row: i64, col: i64) -> bool {
-    todo!()
+    (1..=MAX_ROWS).contains(&row) && (1..=MAX_COLS).contains(&col)
 }
 
 impl Sheet {
     /// locate returns the base's row num, using the one-row cache.
-    pub(crate) fn locate(&self, num: i64) -> std::result::Result<RowCache, gostd::Error> {
-        todo!()
+    pub(crate) fn locate(&self, num: i64) -> gostd::Result<Rc<RowCache>> {
+        if let Some(c) = self.cache.borrow().as_ref().filter(|c| c.num == num) {
+            return Ok(c.clone());
+        }
+        let mut c = RowCache { num, ..Default::default() };
+        let ix = self.base_index();
+        let (i, found) = find_row(&ix, num);
+        if found {
+            let base = self.base_text();
+            c.found = true;
+            c.span = locate_row(base, &ix, i).map_err(|e| self.unreadable(&e))?;
+            (c.cells, c.other) = row_children(base, c.span).map_err(|e| self.unreadable(&e))?;
+            c.sorted = c.cells.is_sorted_by(|a, b| a.col < b.col);
+        }
+        let c = Rc::new(c);
+        self.cache.replace(Some(c.clone()));
+        Ok(c)
     }
 
     /// unreadable wraps err as an Unreadable for this sheet and returns it.
-    pub(crate) fn unreadable(&self, err: &gostd::Error) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn unreadable(&self, err: &gostd::Error) -> gostd::Error {
+        gostd::Error::of(Unreadable { target: xlsx_model::sheet_id(&self.name()), detail: err.to_string() })
     }
 
     /// Cell returns cell (row, col) as the overlay over the base leaves it.
     /// Cost: the row's bytes in the base (the last row is cached), and a scan
     /// of the cell's own bytes.
-    pub fn cell(&self, row: i64, col: i64) -> std::result::Result<EditCell, gostd::Error> {
-        todo!()
+    pub fn cell(&self, row: i64, col: i64) -> gostd::Result<EditCell> {
+        let mut out = self.lookup(row, col)?;
+        if out.exists {
+            out.raw = self.parse_cell(row, col, &out.xml).map_err(|e| self.unreadable(&e))?;
+        }
+        Ok(out)
     }
 
     /// lookup is Cell without the parse: Exists and XML, Raw left zero. The
     /// base was scanned whole when it was indexed and a pending cell when it
     /// was set, so an edit that rewrites the cell's bytes (and parses what it
     /// writes) needs no parse of the old ones.
-    pub(crate) fn lookup(&self, row: i64, col: i64) -> std::result::Result<EditCell, gostd::Error> {
-        todo!()
+    pub(crate) fn lookup(&self, row: i64, col: i64) -> gostd::Result<EditCell> {
+        if !in_grid(row, col) {
+            bail!("edit: cell {row},{col} is outside the grid");
+        }
+        if let Some(p) = self.cells.borrow().get(&CellKey { row: row as i32, col: col as i32 }) {
+            return Ok(EditCell { row, col, exists: !p.del, xml: p.xml.to_string(), ..Default::default() });
+        }
+        self.base_cell(row, col)
     }
 
     /// baseCell is lookup in the base alone, under the overlay's edits.
-    pub(crate) fn base_cell(&self, row: i64, col: i64) -> std::result::Result<EditCell, gostd::Error> {
-        todo!()
+    pub(crate) fn base_cell(&self, row: i64, col: i64) -> gostd::Result<EditCell> {
+        let rc = self.locate(row)?;
+        let at = if rc.sorted { rc.cells.binary_search_by_key(&col, |c| c.col).ok() } else { rc.cells.iter().position(|c| c.col == col) };
+        let mut out = EditCell { row, col, ..Default::default() };
+        if let Some(i) = at {
+            out.exists = true;
+            out.xml = slice(self.base_text(), rc.cells[i].start, rc.cells[i].end).to_string();
+        }
+        Ok(out)
     }
 
     /// parseCell reads one <c> element of this sheet as a RawCell, by
     /// scanning it inside a minimal worksheet in the sheet's namespace and
     /// prefix. It fails when xml is not exactly one well-formed cell at (row,
     /// col).
-    pub(crate) fn parse_cell(&self, row: i64, col: i64, xml: &str) -> std::result::Result<xlsx_sheet::RawCell, gostd::Error> {
-        todo!()
+    pub(crate) fn parse_cell(&self, row: i64, col: i64, xml: &str) -> gostd::Result<xlsx_sheet::RawCell> {
+        let lay = self.layout();
+        let p = &lay.prefix;
+        let doc = format!(
+            "<{p}worksheet {}=\"{}\"><{p}sheetData><{p}row r=\"{row}\">{xml}</{p}row></{p}sheetData></{p}worksheet>",
+            xmlns_for(p),
+            lay.ns
+        );
+        let got = RefCell::new(Vec::new());
+        let problem = RefCell::new(String::new());
+        let opt = xlsx_sheet::ScanOptions {
+            from: row,
+            to: row,
+            row: Some(Rc::new(|r: &xlsx_sheet::Row| {
+                got.borrow_mut().extend_from_slice(&r.cells);
+                Ok(())
+            })),
+            problem: Some(Rc::new(|_, _, _, d: &str| *problem.borrow_mut() = d.to_string())),
+            ..Default::default()
+        };
+        xlsx_sheet::scan_small(&doc, &opt).map_err(|e| gostd::errorf!(wrap e; "edit: cell XML: {e}"))?;
+        if !problem.borrow().is_empty() {
+            bail!("edit: cell XML: {}", problem.borrow());
+        }
+        let mut got = got.take();
+        if got.len() == 1
+            && let Some(mut c) = got.pop()
+            && c.row == row
+        {
+            // A cell stored without r (its position implied by its order,
+            // valid OOXML) reads as column 1 on its own: it is at col.
+            if c.col != col && !has_r(xml) {
+                c.col = col;
+            }
+            if c.col == col {
+                return Ok(c);
+            }
+        }
+        bail!("edit: cell XML is not one cell at {}{row}", column_name(col))
     }
 }
 
 /// hasR reports whether the start tag of the cell XML x has an r attribute.
 pub(crate) fn has_r(x: &str) -> bool {
-    todo!()
+    match ooxml_xmlscan::next(x, 0) {
+        Err(_) => true, // not a tag: let the caller's check refuse it
+        Ok(n) => ooxml_xmlscan::find_attr(x, n, "r").is_some(),
+    }
 }
 
 impl Sheet {
@@ -227,8 +410,51 @@ impl Sheet {
     /// exists as the overlay over the base leaves it, in row-major order. It
     /// scans the base once (sheet.Scan with that band); Cell.XML is empty.
     /// fn's error stops the walk and is returned.
-    pub fn each(&self, r1: i64, c1: i64, r2: i64, c2: i64, fn_: &mut dyn FnMut(&EditCell) -> std::result::Result<(), gostd::Error>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn each(&self, r1: i64, c1: i64, r2: i64, c2: i64, fn_: &mut dyn FnMut(&EditCell) -> gostd::Result<()>) -> gostd::Result<()> {
+        let mut pend = Vec::new();
+        let clamp = |x: i64| x.clamp(0, i64::from(i32::MAX)) as i32;
+        if r1 <= r2 {
+            let band = CellKey { row: clamp(r1), col: 0 }..=CellKey { row: clamp(r2), col: i32::MAX };
+            pend.extend(self.cells.borrow().range(band).map(|(k, _)| *k).filter(|k| (c1..=c2).contains(&i64::from(k.col))));
+        }
+        // The position in pend and fn_: used by the scan's callback, then after it.
+        let state = RefCell::new((0, fn_));
+        let emit_pending = |before: CellKey| -> gostd::Result<()> {
+            let (next, fn_) = &mut *state.borrow_mut();
+            while let Some(k) = pend.get(*next).copied().filter(|k| *k < before) {
+                *next += 1;
+                let p = self.cells.borrow().get(&k).cloned().unwrap_or_default();
+                if p.del {
+                    continue;
+                }
+                let (row, col) = (i64::from(k.row), i64::from(k.col));
+                let raw = self.parse_cell(row, col, &p.xml).map_err(|e| self.unreadable(&e))?;
+                fn_(&EditCell { row, col, exists: true, raw, xml: String::new() })?;
+            }
+            Ok(())
+        };
+        let opt = xlsx_sheet::ScanOptions {
+            from: r1,
+            to: r2,
+            col_from: c1,
+            col_to: c2,
+            row: Some(Rc::new(|r: &xlsx_sheet::Row| {
+                for rc in &r.cells {
+                    let k = CellKey { row: rc.row as i32, col: rc.col as i32 };
+                    emit_pending(k)?;
+                    let (next, fn_) = &mut *state.borrow_mut();
+                    if pend.get(*next) == Some(&k) {
+                        continue; // the overlay's version is emitted by emit_pending
+                    }
+                    let raw = xlsx_sheet::RawCell { master: 0, in_: 0, ..rc.clone() };
+                    fn_(&EditCell { row: rc.row, col: rc.col, exists: true, raw, xml: String::new() })?;
+                }
+                Ok(())
+            })),
+            ..Default::default()
+        };
+        xlsx_sheet::scan(self.base_text(), &opt)?;
+        emit_pending(CellKey { row: MAX_ROWS as i32 + 1, col: 0 })
     }
 
     /// SetCell makes xml, one <c> element in this sheet's prefix whose r is
@@ -238,22 +464,52 @@ impl Sheet {
     /// It marks the workspace's recalculation state: values, and formulas
     /// when the old or the new cell has a formula. Cost: the cell's row in
     /// the base (cached) and the new bytes; nothing is written until Finish.
-    pub fn set_cell(&self, row: i64, col: i64, xml: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_cell(&self, row: i64, col: i64, xml: &str) -> gostd::Result<()> {
+        self.set_cell_(row, col, xml, true)
     }
 
     /// setCell is SetCell; values false leaves the recalculation state alone
     /// (a style or a cached value changed, not a value).
-    pub(crate) fn set_cell_(&self, row: i64, col: i64, xml: &str, values: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn set_cell_(&self, row: i64, col: i64, xml: &str, values: bool) -> gostd::Result<()> {
+        if !in_grid(row, col) {
+            bail!("edit: cell {row},{col} is outside the grid");
+        }
+        self.set_cell_over(&self.cell(row, col)?, xml, values)
     }
 
     /// setCellOver is setCell for the cell old, which the caller has just
     /// read with Cell, or with lookup when values is false (old.Raw is read
     /// only to mark the recalculation state), and not changed since: the
     /// cell is not looked up and parsed a second time.
-    pub(crate) fn set_cell_over(&self, old: &EditCell, xml: &str, values: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn set_cell_over(&self, old: &EditCell, xml: &str, values: bool) -> gostd::Result<()> {
+        let (row, col) = (old.row, old.col);
+        if !in_grid(row, col) {
+            bail!("edit: cell {row},{col} is outside the grid");
+        }
+        let k = CellKey { row: row as i32, col: col as i32 };
+        if xml.is_empty() {
+            if !old.exists || self.restores(k, "")? {
+                return Ok(());
+            }
+            self.edited();
+            self.cells.borrow_mut().insert(k, PendingCell { del: true, ..Default::default() });
+            if values {
+                self.mark(old.raw.f.present);
+            }
+            return Ok(());
+        }
+        let raw = self.parse_cell(row, col, xml)?;
+        if old.exists && old.xml == xml {
+            return Ok(());
+        }
+        if !self.restores(k, xml)? {
+            self.edited();
+            self.cells.borrow_mut().insert(k, PendingCell { xml: xml.into(), del: false, fills: !raw.empty() });
+        }
+        if values {
+            self.mark(old.raw.f.present || raw.f.present);
+        }
+        Ok(())
     }
 
     /// restores reports whether xml ("" for no cell) is the cell at k as
@@ -262,26 +518,61 @@ impl Sheet {
     /// (rulings R2(b)) and the dimension does not grow for it. A cell the
     /// overlay holds no edit for is the base's already (the caller compared
     /// it with the base).
-    pub(crate) fn restores(&self, k: CellKey, xml: &str) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub(crate) fn restores(&self, k: CellKey, xml: &str) -> gostd::Result<bool> {
+        if !self.cells.borrow().contains_key(&k) {
+            return Ok(false);
+        }
+        let base = self.base_cell(i64::from(k.row), i64::from(k.col))?;
+        if base.exists == xml.is_empty() || !same_markup(&base.xml, xml) {
+            return Ok(false);
+        }
+        self.edited();
+        self.cells.borrow_mut().remove(&k);
+        Ok(true)
     }
 
     /// mark records a value or formula change in the workspace recalculation state.
     pub(crate) fn mark(&self, formulas: bool) {
-        todo!()
+        if formulas {
+            self.w.mark_formulas();
+        } else {
+            self.w.mark_values();
+        }
     }
 
     /// RowAttrs returns the attributes of row num's start tag as the overlay
     /// leaves them (decoded values, in order) and whether the row exists in
     /// the base or has edits.
-    pub fn row_attrs(&self, num: i64) -> std::result::Result<Option<Vec<AttrEdit>>, gostd::Error> {
-        todo!()
+    pub fn row_attrs(&self, num: i64) -> gostd::Result<Option<Vec<AttrEdit>>> {
+        let rc = self.locate(num)?;
+        let mut out = Vec::new();
+        if rc.found {
+            let base = self.base_text();
+            let n = ooxml_xmlscan::next(base, rc.span.start).map_err(|_| self.unreadable(&err_lex()))?;
+            out.extend(ooxml_xmlscan::attrs(base, n).map(|a| AttrEdit { name: a.name(base).to_string(), value: a.value(base).into_owned(), remove: false }));
+        }
+        let edits = self.rows.borrow().get(&num).cloned().unwrap_or_default();
+        if !rc.found && edits.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(apply_attr_edits(&out, &edits)))
     }
 }
 
 /// applyAttrEdits returns attrs with edits applied, in order.
 pub(crate) fn apply_attr_edits(as_: &[AttrEdit], edits: &[AttrEdit]) -> Vec<AttrEdit> {
-    todo!()
+    let mut out = as_.to_vec();
+    for e in edits {
+        match out.iter().position(|a| a.name == e.name) {
+            Some(i) if e.remove => {
+                out.remove(i);
+            }
+            None if e.remove => {}
+            Some(i) => out[i].value = e.value.clone(),
+            None => out.push(AttrEdit { name: e.name.clone(), value: e.value.clone(), remove: false }),
+        }
+    }
+    out
 }
 
 impl Sheet {
@@ -290,16 +581,35 @@ impl Sheet {
     /// edited. A row the sheet does not hold is created (with r and the
     /// edits) at Finish. Values are checked when the row is written; names
     /// and values must be XML.
-    pub fn set_row_attrs(&self, num: i64, edits: &[AttrEdit]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_row_attrs(&self, num: i64, edits: &[AttrEdit]) -> gostd::Result<()> {
+        if !(1..=MAX_ROWS).contains(&num) {
+            bail!("edit: row {num} is outside the grid");
+        }
+        if edits.iter().any(|e| e.name == "r") {
+            bail!("edit: a row's r is not edited");
+        }
+        self.edited();
+        self.rows.borrow_mut().entry(num).or_default().extend_from_slice(edits);
+        Ok(())
     }
 
     /// Element returns the top-level element local of the sheet (dimension,
     /// cols, mergeCells, conditionalFormatting, ...) as the overlay leaves
     /// it: every occurrence's bytes, concatenated in document order, and
     /// whether there is one. sheetData is refused.
-    pub fn element(&self, local: &str) -> std::result::Result<Option<String>, gostd::Error> {
-        todo!()
+    pub fn element(&self, local: &str) -> gostd::Result<Option<String>> {
+        if local == "sheetData" {
+            bail!("edit: sheetData is edited by cells and rows");
+        }
+        if let Some(x) = self.elems.borrow().get(local) {
+            return Ok(Some(x.clone()).filter(|x| !x.is_empty()));
+        }
+        let lay = self.layout();
+        let occ = lay.element(local);
+        if occ.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(occ.iter().map(|c| slice(self.base_text(), c.start, c.end)).collect()))
     }
 
     /// SetElement replaces every occurrence of the top-level element local
@@ -308,16 +618,51 @@ impl Sheet {
     /// schema order puts it when there is none, or removes every occurrence
     /// when xml is "". xml is checked for well-formedness now. sheetData and
     /// elements the worksheet schema does not list are refused.
-    pub fn set_element(&self, local: &str, xml: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_element(&self, local: &str, xml: &str) -> gostd::Result<()> {
+        if local == "sheetData" {
+            bail!("edit: sheetData is edited by cells and rows");
+        }
+        if worksheet_rank(local).is_none() {
+            bail!("edit: {local} is not a worksheet child");
+        }
+        if !xml.is_empty() {
+            let lay = self.layout();
+            let p = &lay.prefix;
+            let doc = format!("<{p}worksheet{}>{xml}</{p}worksheet>", lay.decls);
+            ooxml_tree::check(doc.as_bytes()).map_err(|e| gostd::errorf!(wrap e; "edit: {local}: {e}"))?;
+        }
+        self.edited();
+        if self.base_element(local).unwrap_or_default() == xml {
+            // What the base holds (Element concatenates its occurrences
+            // without what lies between them): the base's own bytes stay,
+            // whitespace between occurrences included (rulings R2(b)).
+            self.elems.borrow_mut().remove(local);
+        } else {
+            self.elems.borrow_mut().insert(local.to_string(), xml.to_string());
+        }
+        Ok(())
     }
 
     /// Text returns the sheet's whole current text: the overlay flushed into
     /// the base. Structural ops read it, rewrite it in one pass and give the
     /// result to SetText. It costs a copy of the text when the overlay is not
     /// empty.
-    pub fn text(&self) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn text(&self) -> gostd::Result<&'static str> {
+        if !self.pending() {
+            return Ok(self.base_text());
+        }
+        if let Some(text) = self.current.get() {
+            return Ok(text);
+        }
+        let p = self.build_patch(false)?;
+        let text = if p.empty() {
+            self.base_text()
+        } else {
+            p.check().map_err(|e| gostd::errorf!(wrap e; "edit: {}: {e}", self.part_name()))?;
+            held_text(p.string())
+        };
+        self.current.set(Some(text));
+        Ok(text)
     }
 
     /// SetText makes text the sheet's new base (a structural op's rewrite of
@@ -325,28 +670,89 @@ impl Sheet {
     /// scanned and indexed again; a text that is not a well-formed worksheet
     /// with ordered rows and cells is an error and changes nothing. It marks
     /// values and formulas (the structure changed).
-    pub fn set_text(&self, text: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_text(&self, text: impl Into<Cow<'static, str>>) -> gostd::Result<()> {
+        self.index_(held_text(text)).map_err(|e| gostd::errorf!(wrap e; "edit: rewritten {}: {e}", self.part_name()))?;
+        if self.gen_.get() == 0 && !self.added {
+            let orig = self.orig.replace("");
+            self.orig_head.replace(slice(orig, 0, self.orig_start).to_string());
+            self.orig_tail.replace(slice(orig, self.orig_end, orig.len() as i64).to_string());
+            self.part.forget();
+        }
+        self.gen_.set(self.gen_.get() + 1);
+        self.w.mark_formulas();
+        Ok(())
     }
 
     /// DefaultStyle is the style a new cell at (row, col) takes (survey R4):
     /// the row's s when the row has customFormat, else the s of the cols/col
     /// that covers col, else 0.
-    pub fn default_style(&self, row: i64, col: i64) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+    pub fn default_style(&self, row: i64, col: i64) -> gostd::Result<i64> {
+        let (mut custom, mut style) = (false, 0);
+        for a in self.row_attrs(row)?.unwrap_or_default() {
+            match a.name.as_str() {
+                "customFormat" => custom = a.value == "1" || a.value == "true",
+                "s" => style = gostd::strconv::atoi_value(&a.value).0,
+                _ => {}
+            }
+        }
+        if custom {
+            return Ok(style);
+        }
+        let Some(cols) = self.element("cols")? else {
+            return Ok(0);
+        };
+        let mut i = 0;
+        while i < cols.len() as i64 {
+            let n = ooxml_xmlscan::next(&cols, i).map_err(|_| self.unreadable(&err_lex()))?;
+            i = n.end;
+            if !n.is_element() || n.local(&cols) != "col" {
+                continue;
+            }
+            let attr = |name: &str| ooxml_xmlscan::find_attr(&cols, n, name).map_or(Cow::Borrowed(""), |a| a.value(&cols));
+            if let (Ok(lo), Ok(hi)) = (gostd::strconv::atoi(&attr("min")), gostd::strconv::atoi(&attr("max")))
+                && (lo..=hi).contains(&col)
+            {
+                return Ok(gostd::strconv::atoi_value(&attr("style")).0);
+            }
+        }
+        Ok(0)
     }
 
     /// flush writes the overlay into the part at Finish: a patch over the
     /// original when no SetText ran, else one replacement of the original
     /// root's content with the current text's. The replaced spans are
     /// declared spliced.
-    pub(crate) fn flush(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn flush(&self) -> gostd::Result<()> {
+        self.write(false)
     }
 
     /// write is flush; final is buildPatch's (the workspace's Finish).
-    pub(crate) fn write(&self, final_: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn write(&self, final_: bool) -> gostd::Result<()> {
+        if !self.dirty() {
+            return Ok(());
+        }
+        let mut p = self.build_patch(final_)?;
+        let part = self.part_name();
+        if self.added {
+            p.check().map_err(|e| gostd::errorf!(wrap e; "edit: {part}: {e}"))?;
+            self.w.core.declare_part(&part);
+            self.part.set_bytes(p.string().as_bytes());
+            return Ok(());
+        }
+        if self.gen_.get() > 0 {
+            let text = if p.empty() { Cow::Borrowed(self.base_text()) } else { Cow::Owned(p.string()) };
+            p = self.over_original(&text)?;
+            if p.empty() {
+                // The rewrite reads as the original does: the original's
+                // bytes stand, over any patch an earlier flush set.
+                return self.part.set_patch(&p);
+            }
+        }
+        if p.empty() {
+            return Ok(());
+        }
+        self.w.declare_spliced(&part, &p.spans());
+        self.part.set_patch(&p)
     }
 
     /// overOriginal expresses text, a rewrite of the original, as a patch
@@ -354,8 +760,33 @@ impl Sheet {
     /// content; an empty patch when the content reads as the original's
     /// (sameMarkup). Everything outside the root's content (the prolog, the
     /// root's start and end tags) must be unchanged.
-    pub(crate) fn over_original(&self, text: &str) -> std::result::Result<Rc<ooxml_splice::Patch>, gostd::Error> {
-        todo!()
+    pub(crate) fn over_original(&self, text: &str) -> gostd::Result<Rc<ooxml_splice::Patch>> {
+        let mut i = 0;
+        let root = loop {
+            let n = ooxml_xmlscan::next(text, i).map_err(|_| err_lex())?;
+            if n.kind == ooxml_xmlscan::Kind::StartTag {
+                break n;
+            }
+            i = n.end;
+        };
+        let (content_end, _) = ooxml_xmlscan::element_end(text, root).map_err(|_| err_lex())?;
+        let content = slice(text, root.end, content_end);
+        let tail = slice(text, content_end, text.len() as i64);
+        let orig = self.part.original_string()?.unwrap_or_default();
+        let (start, stop) = (self.orig_start as usize, self.orig_end as usize);
+        let was_head = self.orig_head.borrow().clone();
+        let was_tail = self.orig_tail.borrow().clone();
+        if slice(text, 0, root.end) != was_head || tail != was_tail || orig.get(..start) != Some(&*was_head) || orig.get(stop..) != Some(&*was_tail) {
+            bail!("edit: {}: a rewrite changed the worksheet outside its root's content", self.part_name());
+        }
+        // The original was scanned in full when the sheet was opened.
+        let p = ooxml_splice::new_well_formed(&orig);
+        if !same_markup(&orig[start..stop], content) {
+            p.replace(self.orig_start, self.orig_end, content)?;
+        }
+        // Otherwise it was moved and moved back (rulings R2(b)): no edit, so
+        // the input's own bytes are kept.
+        Ok(p)
     }
 
     /// buildPatch turns the overlay into a patch over the base. final (the
@@ -363,37 +794,99 @@ impl Sheet {
     /// takes each row's cell edits out of the overlay as the row is patched,
     /// so the edits' bytes the patch does not reference are freed as it is
     /// built rather than held beside it.
-    pub(crate) fn build_patch(&self, final_: bool) -> std::result::Result<Rc<ooxml_splice::Patch>, gostd::Error> {
-        todo!()
+    pub(crate) fn build_patch(&self, final_: bool) -> gostd::Result<Rc<ooxml_splice::Patch>> {
+        // index_ scanned the base in full (sheet::scan), so it is proved well
+        // formed and check stops after the last span.
+        let p = ooxml_splice::new_well_formed(self.base_text());
+        let dim = self.grown_dimension()?;
+        let elems = self.elems.take();
+        let patched = self.patch_elements(&p, &elems, dim.as_deref());
+        self.elems.replace(elems);
+        patched?;
+        self.patch_rows(&p, final_)?;
+        Ok(p)
     }
 
     /// grownDimension is the dimension element widened to the cells the
     /// overlay filled, when the sheet stores a dimension, no op set it and it
     /// grows; computed afresh at every flush, never stored. It never shrinks
     /// (that needs the whole sheet's used range).
-    pub(crate) fn grown_dimension(&self) -> std::result::Result<Option<String>, gostd::Error> {
-        todo!()
+    pub(crate) fn grown_dimension(&self) -> gostd::Result<Option<String>> {
+        let mut b = xlsx_sheet::Bounds::default();
+        for (k, c) in self.cells.borrow().iter() {
+            if c.fills {
+                b.add(i64::from(k.row), i64::from(k.col));
+            }
+        }
+        if !b.ok || self.elems.borrow().contains_key("dimension") {
+            return Ok(None);
+        }
+        let lay = self.layout();
+        let Some(first) = lay.children.iter().find(|c| c.local == "dimension") else {
+            return Ok(None);
+        };
+        let base = self.base_text();
+        let n = ooxml_xmlscan::next(base, first.start).map_err(|_| self.unreadable(&err_lex()))?;
+        let ref_ = ooxml_xmlscan::find_attr(base, n, "ref").map_or(Cow::Borrowed(""), |a| a.value(base));
+        if let Some(r) = xlsx_formula::parse_range(&ref_).filter(|r| r.kind == RangeKind::Cells) {
+            let (r1, c1, r2, c2) = r.bounds();
+            b.add(r1, c1);
+            b.add(r2, c2);
+        }
+        let corner = |row, col| xlsx_formula::FormulaCell { row, col, ..Default::default() };
+        let area = xlsx_formula::Range { kind: RangeKind::Cells, from: corner(b.r1, b.c1), to: corner(b.r2, b.c2), single: b.r1 == b.r2 && b.c1 == b.c2 }.string();
+        if area == ref_ {
+            return Ok(None);
+        }
+        let mut w = ooxml_splice::Writer::default();
+        w.start(&format!("{}dimension", lay.prefix));
+        w.attr("ref", &area);
+        w.end();
+        w.string().map(Some)
     }
 
     /// patchElements writes the element edits, in schema order so that
     /// insertions at one point land in order.
-    pub(crate) fn patch_elements(&self, p: &ooxml_splice::Patch, elems: &std::collections::BTreeMap<String, String>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn patch_elements(&self, p: &ooxml_splice::Patch, elems: &BTreeMap<String, String>, dim: Option<&str>) -> gostd::Result<()> {
+        let lay = self.layout();
+        let mut edits: Vec<(&str, &str)> = elems.iter().map(|(l, x)| (l.as_str(), x.as_str())).collect();
+        edits.extend(dim.map(|x| ("dimension", x)));
+        edits.sort_by_key(|(l, _)| worksheet_rank(l).unwrap_or_default());
+        for (l, x) in edits {
+            let occ = lay.element(l);
+            if occ.is_empty() {
+                if !x.is_empty() {
+                    let at = lay.insert_point(l)?;
+                    p.replace(at, at, x)?;
+                }
+                continue;
+            }
+            // Occurrences that touch (one ends where the next starts, as the
+            // conditionalFormatting elements Excel writes do) are replaced as
+            // one span: a run of empty replacements, one per element, would
+            // make the patch's junction check quadratic in the run.
+            let mut repl = x;
+            for run in occ.chunk_by(|a, b| a.end == b.start) {
+                p.replace(run[0].start, run[run.len() - 1].end, repl)?;
+                repl = "";
+            }
+        }
+        Ok(())
     }
 }
 
 /// rowEdit is one row's edits, cells by column.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct RowEdit {
+#[derive(Clone, Debug, Default)]
+pub(crate) struct RowEdit<'a> {
     pub(crate) num: i64,
-    pub(crate) cells: Vec<ColEdit>,
+    pub(crate) cells: Vec<ColEdit<'a>>,
     pub(crate) attrs: Vec<AttrEdit>,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct ColEdit {
+#[derive(Clone, Debug)]
+pub(crate) struct ColEdit<'a> {
     pub(crate) col: i64,
-    pub(crate) p: PendingCell,
+    pub(crate) p: Cow<'a, PendingCell>,
 }
 
 impl Sheet {
@@ -402,28 +895,150 @@ impl Sheet {
     /// row's edits gathered into one reused buffer: no second copy of the
     /// overlay is built. consume deletes each cell edit from the overlay as
     /// its row is gathered (buildPatch's final).
-    pub(crate) fn patch_rows(&self, p: &ooxml_splice::Patch, consume: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn patch_rows(&self, p: &ooxml_splice::Patch, consume: bool) -> gostd::Result<()> {
+        if self.cells.borrow().is_empty() && self.rows.borrow().is_empty() {
+            return Ok(());
+        }
+        // The overlay is ordered by row and column, so it is only walked. It is
+        // taken out meanwhile: nothing below reads the cells through self.
+        let cells = self.cells.take();
+        if consume {
+            return self.patch_rows_of(p, &mut cells.into_iter().map(|(k, c)| (k, Cow::Owned(c))));
+        }
+        let done = self.patch_rows_of(p, &mut cells.iter().map(|(k, c)| (*k, Cow::Borrowed(c))));
+        self.cells.replace(cells);
+        done
+    }
+
+    /// patch_rows_of is patch_rows for the overlay's cells, in row and
+    /// column order: the merge of their rows and the attribute edits' rows.
+    fn patch_rows_of<'a>(&self, p: &ooxml_splice::Patch, cells: &mut dyn Iterator<Item = (CellKey, Cow<'a, PendingCell>)>) -> gostd::Result<()> {
+        let lay = self.layout();
+        let ix = self.base_index();
+        // With an empty sheetData the rows gather in b; otherwise tail is
+        // where rows after the last indexed one go: the end of that row,
+        // found once.
+        let mut b = String::new();
+        let mut tail = lay.sd_inner_end;
+        if lay.sd_empty {
+            b = format!("<{}sheetData>", lay.prefix);
+        } else if ix.rows() > 0 {
+            tail = locate_row(self.base_text(), &ix, ix.rows() - 1).map_err(|e| self.unreadable(&e))?.end;
+        }
+        let nums: Vec<i64> = self.rows.borrow().keys().copied().collect();
+        let mut nums = nums.into_iter().peekable();
+        let mut cells = cells.peekable();
+        let mut r = RowEdit::default();
+        loop {
+            let next = cells.peek().map(|(k, _)| i64::from(k.row));
+            r.num = match (next, nums.peek().copied()) {
+                (None, None) => break,
+                (Some(n), None) | (None, Some(n)) => n,
+                (Some(a), Some(b)) => a.min(b),
+            };
+            r.cells.clear();
+            r.attrs.clear();
+            while let Some((k, p)) = cells.next_if(|(k, _)| i64::from(k.row) == r.num) {
+                r.cells.push(ColEdit { col: i64::from(k.col), p });
+            }
+            if nums.next_if_eq(&r.num).is_some() {
+                r.attrs = self.rows.borrow().get(&r.num).cloned().unwrap_or_default();
+            }
+            if lay.sd_empty {
+                b += &self.new_row(&r)?;
+                continue;
+            }
+            let (i, found) = find_row(&ix, r.num);
+            if found {
+                self.patch_row(p, &r)?;
+                continue;
+            }
+            let x = self.new_row(&r)?;
+            if !x.is_empty() {
+                let at = if i < ix.rows() { ix.row(i).2 } else { tail };
+                p.replace(at, at, &x)?;
+            }
+        }
+        if lay.sd_empty {
+            b += &format!("</{}sheetData>", lay.prefix);
+            let c = &lay.children[lay.sd as usize];
+            p.replace(c.start, c.end, &b)?;
+        }
+        Ok(())
     }
 
     /// newRow renders a row the base does not hold: its r, its attribute
     /// edits and its new cells; "" when it would hold nothing (only
     /// deletions).
-    pub(crate) fn new_row(&self, r: &RowEdit) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub(crate) fn new_row(&self, r: &RowEdit) -> gostd::Result<String> {
+        // A deletion's xml is "": it writes nothing.
+        let cells: String = r.cells.iter().map(|c| &*c.p.xml).collect();
+        let attrs = apply_attr_edits(&[], &r.attrs);
+        if cells.is_empty() && attrs.is_empty() {
+            return Ok(String::new());
+        }
+        let mut all = vec![AttrEdit { name: "r".to_string(), value: r.num.to_string(), remove: false }];
+        all.extend(attrs);
+        self.row_element(&all, &cells)
     }
 
     /// rowElement renders <row attrs>content</row> (empty when content is "").
-    pub(crate) fn row_element(&self, attrs: &[AttrEdit], content: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub(crate) fn row_element(&self, attrs: &[AttrEdit], content: &str) -> gostd::Result<String> {
+        let lay = self.layout();
+        let mut w = ooxml_splice::Writer::default();
+        w.start(&format!("{}row", lay.prefix));
+        for a in attrs {
+            w.attr(&a.name, &a.value);
+        }
+        w.end();
+        let x = w.string()?;
+        if content.is_empty() {
+            return Ok(x);
+        }
+        let mut x = open_tag(x);
+        x.reserve(content.len() + lay.prefix.len() + "</row>".len());
+        x += content;
+        x += "</";
+        x += &lay.prefix;
+        x += "row>";
+        Ok(x)
     }
 
     /// patchRow writes the edits of the i-th indexed row: per-cell splices
     /// when its start tag stays, else the whole row rebuilt around its
     /// original cells (and the text and other children between them, kept as
     /// they are).
-    pub(crate) fn patch_row(&self, p: &ooxml_splice::Patch, r: &RowEdit) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn patch_row(&self, p: &ooxml_splice::Patch, r: &RowEdit) -> gostd::Result<()> {
+        let rc = self.locate(r.num)?;
+        let rs = rc.span;
+        let adds = r.cells.iter().any(|c| !c.p.del);
+        if r.attrs.is_empty() && !(rs.empty && adds) {
+            return self.splice_cells(p, &rc.cells, rc.other, &r.cells);
+        }
+        let attrs = self.row_attrs(r.num)?.unwrap_or_default();
+        let base = self.base_text();
+        let mut b = String::new();
+        let mut at = rs.inner_start;
+        // A deletion's xml is "": it writes nothing.
+        let mut edits = r.cells.iter().peekable();
+        for oc in &rc.cells {
+            while let Some(e) = edits.next_if(|e| e.col < oc.col) {
+                b += &e.p.xml;
+            }
+            b += slice(base, at, oc.start);
+            match edits.next_if(|e| e.col == oc.col) {
+                Some(e) => b += &e.p.xml,
+                None => b += slice(base, oc.start, oc.end),
+            }
+            at = oc.end;
+        }
+        b += base.get(at as usize..rc.other as usize).unwrap_or_default();
+        for e in edits {
+            b += &e.p.xml;
+        }
+        b += slice(base, rc.other, rs.inner);
+        let x = self.row_element(&attrs, &b)?; // an empty row stays an empty-element tag
+        p.replace(rs.start, rs.end, &x)
     }
 
     /// spliceCells replaces, deletes or inserts the edited cells of one row
@@ -434,8 +1049,40 @@ impl Sheet {
     /// is the same, and the patch (and the integrity check of it) holds one
     /// span a row rather than one a cell (range.format over whole columns
     /// edits every cell of every row).
-    pub(crate) fn splice_cells(&self, p: &ooxml_splice::Patch, cells: &[CellSpan], other: i64, edits: &[ColEdit]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn splice_cells(&self, p: &ooxml_splice::Patch, cells: &[CellSpan], other: i64, edits: &[ColEdit]) -> gostd::Result<()> {
+        // Every edit's span and replacement, in order.
+        let mut spans: Vec<(i64, i64, &str)> = Vec::with_capacity(edits.len());
+        let mut j = 0;
+        for e in edits {
+            while j < cells.len() && cells[j].col < e.col {
+                j += 1;
+            }
+            match cells.get(j) {
+                // A deletion's xml is "".
+                Some(c) if c.col == e.col => spans.push((c.start, c.end, &e.p.xml)),
+                _ if e.p.del => {}
+                c => {
+                    let at = c.map_or(other, |c| c.start);
+                    spans.push((at, at, &e.p.xml));
+                }
+            }
+        }
+        let (lo, hi) = match spans[..] {
+            [] => return Ok(()),
+            [(start, end, repl)] => return p.replace(start, end, repl),
+            [first, .., last] => (first.0, last.1),
+        };
+        let base = self.base_text();
+        let added: usize = spans.iter().map(|s| s.2.len()).sum();
+        let gone: i64 = spans.iter().map(|s| s.1 - s.0).sum();
+        let mut b = String::with_capacity((hi - lo - gone).max(0) as usize + added);
+        let mut at = lo;
+        for (start, end, repl) in spans {
+            b += base.get(at as usize..start as usize).unwrap_or_default();
+            b += repl;
+            at = end;
+        }
+        p.replace(lo, hi, &b)
     }
 }
 
@@ -445,7 +1092,7 @@ impl Sheet {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Piece {
     pub local: String,
-    pub xml: String,
+    pub xml: Cow<'static, str>,
 }
 
 impl Sheet {
@@ -454,14 +1101,43 @@ impl Sheet {
     /// content exactly. Pending edits are flushed into the base first (Text,
     /// SetText). A structural op rewrites the pieces and gives them back with
     /// SetPieces.
-    pub fn pieces(&self) -> std::result::Result<Vec<Piece>, gostd::Error> {
-        todo!()
+    pub fn pieces(&self) -> gostd::Result<Vec<Piece>> {
+        if self.pending() {
+            self.set_text(self.text()?)?;
+        }
+        let lay = self.layout();
+        let base = self.base_text();
+        let piece = |local: &str, start, end| Piece { local: local.to_string(), xml: Cow::Borrowed(slice(base, start, end)) };
+        let mut out = Vec::with_capacity(2 * lay.children.len() + 1);
+        let mut at = lay.content_start;
+        for c in &lay.children {
+            if c.start > at {
+                out.push(piece("", at, c.start));
+            }
+            out.push(piece(&c.local, c.start, c.end));
+            at = c.end;
+        }
+        if lay.content_end > at {
+            out.push(piece("", at, lay.content_end));
+        }
+        Ok(out)
     }
 
     /// SetPieces makes the root's content the concatenation of pieces (a
     /// rewrite of Pieces) and gives the sheet that text (SetText): the
     /// prolog and the root's tags stay the base's.
-    pub fn set_pieces(&self, pieces: &[Piece]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_pieces(&self, pieces: Vec<Piece>) -> gostd::Result<()> {
+        let lay = self.layout();
+        let base = self.base_text();
+        let head = slice(base, 0, lay.content_start);
+        let tail = slice(base, lay.content_end, base.len() as i64);
+        let size: usize = pieces.iter().map(|p| p.xml.len()).sum();
+        let mut b = String::with_capacity(head.len() + size + tail.len());
+        b += head;
+        for p in pieces {
+            b += &p.xml;
+        }
+        b += tail;
+        self.set_text(b)
     }
 }

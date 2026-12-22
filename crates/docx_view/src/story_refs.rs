@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Story is what read shows of a header or footer part (ReadStory).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -23,7 +21,7 @@ pub struct Story {
     /// story-wide address. One read does not show (in a text box's
     /// paragraph, inside a drawing read shows as one placeholder) has no
     /// entry.
-    pub refs: std::collections::BTreeMap<String, String>,
+    pub refs: BTreeMap<String, String>,
 }
 
 /// ReadStory renders story part, a header or footer part of d, as read
@@ -33,13 +31,31 @@ pub struct Story {
 /// read sends. A part that is absent or does not parse
 /// is a blank story.
 pub fn read_story(d: &Rc<docx_model::Document>, part: &str, opt: &Options) -> std::result::Result<Story, gostd::Error> {
-    todo!()
+    let r = new_renderer(d, &d.xml, View::Markup, opt, Overlay::default(), true);
+    let story = r.story_para_ids(&d.para_ids().ids);
+    r.story.replace(Some(Rc::new(story)));
+    r.shown.replace(Some(BTreeMap::new()));
+    let (mut html, _, blank, sink) = r.render_chrome_inner(part);
+    if let Some(err) = r.err.take() {
+        return Err(err);
+    }
+    if sink.is_some_and(|s| !s.sources.borrow().is_empty()) {
+        html = alias_sources(&html, &docx_model::asset_aliases(&d.pkg));
+    }
+    Ok(Story { html, blank, refs: r.shown.take().unwrap_or_default() })
 }
 
 impl PartCtx {
     /// shownRef records, when the render collects them (ReadStory), that
     /// the markup gives equation or placeholder key n the address ref.
     pub(crate) fn shown_ref(&self, n: Node, ref_: &str) {
-        todo!()
+        if self.r.shown.borrow().is_none() {
+            return;
+        }
+        if let Some(wide) = self.story_ref(n) {
+            if let Some(shown) = self.r.shown.borrow_mut().as_mut() {
+                shown.insert(wide.to_string(), ref_.to_string());
+            }
+        }
     }
 }

@@ -1,19 +1,17 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// storyRels are the relationship types of the main document's other
 /// stories, in the order their paragraphs are counted (the edit layer's
 /// StoryParts).
-pub(crate) static STORY_RELS: &'static [&'static str] = &[
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/header",
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer",
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes",
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/endnotes",
-    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/comments",
+pub(crate) static STORY_RELS: &[&str] = &[
+    ooxml_ctypes::REL_HEADER,
+    ooxml_ctypes::REL_FOOTER,
+    ooxml_ctypes::REL_FOOTNOTES,
+    ooxml_ctypes::REL_ENDNOTES,
+    ooxml_ctypes::REL_COMMENTS,
 ];
 
 impl Renderer {
@@ -25,8 +23,8 @@ impl Renderer {
     /// A paragraph whose address a body paragraph holds has none here: the
     /// body paragraph wins. A paragraph without a stored id has no address.
     /// Ord is -1: the markup gives such a paragraph no data-ord.
-    pub(crate) fn story_para_ids(&self, body: &std::collections::HashMap<Node, docx_model::ParaID>) -> std::collections::HashMap<Node, docx_model::ParaID> {
-        todo!()
+    pub(crate) fn story_para_ids(&self, body: &HashMap<Node, docx_model::ParaID>) -> HashMap<Node, docx_model::ParaID> {
+        self.story_paragraphs(body).into_iter().map(|p| (p.node, docx_model::ParaID { id: p.id, ord: -1 })).collect()
     }
 }
 
@@ -45,12 +43,61 @@ pub struct StoryParagraph {
 /// (headers, footers, footnotes, endnotes, comments), in the order their
 /// addresses are counted.
 pub fn story_paragraphs(d: &Rc<docx_model::Document>) -> Vec<StoryParagraph> {
-    todo!()
+    list_story_paragraphs(&d.pkg, &|name| d.pkg.part(name), &d.para_ids().ids)
 }
 
 impl Renderer {
     /// storyParagraphs lists addressed paragraphs of other stories excluding body addresses.
-    pub(crate) fn story_paragraphs(&self, body: &std::collections::HashMap<Node, docx_model::ParaID>) -> Vec<StoryParagraph> {
-        todo!()
+    pub(crate) fn story_paragraphs(&self, body: &HashMap<Node, docx_model::ParaID>) -> Vec<StoryParagraph> {
+        list_story_paragraphs(&self.pkg, &|name| self.part(name), body)
     }
+}
+
+/// listStoryParagraphs lists the addressed paragraphs of the other
+/// stories of pkg's main document, their parts read with part, excluding
+/// the addresses of body.
+fn list_story_paragraphs(
+    pkg: &docx_model::Package,
+    part: &dyn Fn(&str) -> Option<Rc<docx_model::XML>>,
+    body: &HashMap<Node, docx_model::ParaID>,
+) -> Vec<StoryParagraph> {
+    let taken: HashSet<&str> = body.values().map(|id| id.id.as_str()).collect();
+    let main = pkg.document_part_name();
+    let rels = pkg.rels(&main);
+    let mut listed = HashSet::new();
+    let mut parts = Vec::new();
+    for &kind in STORY_RELS {
+        for rel in rels.iter() {
+            if rel.external() || !rel.has_target || !ooxml_ctypes::is(&rel.type_, kind) {
+                continue;
+            }
+            let name = docx_model::resolve_rel_target(&main, &rel.target);
+            if name != main && !listed.contains(&name) && pkg.has(&name) {
+                listed.insert(name.clone());
+                parts.push((name, kind == ooxml_ctypes::REL_COMMENTS));
+            }
+        }
+    }
+    let mut out = Vec::new();
+    let mut seen: HashMap<String, i64> = HashMap::new();
+    for (name, comment) in parts {
+        let Some(root) = part(&name).and_then(|x| x.root()) else { continue };
+        root.walk(&mut |n| {
+            if !docx_model::is_w(n, "p") {
+                return true;
+            }
+            let Some(v) = docx_model::attr(n, "paraId") else { return true };
+            let mut id = gostd::strings::to_upper(&v);
+            let k = seen.entry(id.clone()).or_default();
+            *k += 1;
+            if *k > 1 {
+                id += &format!("~{k}");
+            }
+            if !taken.contains(id.as_str()) {
+                out.push(StoryParagraph { node: n, id, part: name.clone(), comment });
+            }
+            true
+        });
+    }
+    out
 }

@@ -30,7 +30,7 @@ impl Renderer {
     /// body blocks, then the footnote and endnote bodies the surface links to.
     /// ids are the main document's paragraph addresses. A filter, when not
     /// nil, limits what is emitted (renderFilter).
-    pub(crate) fn render_parts(self: &Rc<Self>, ids: &std::collections::HashMap<Node, docx_model::ParaID>, f: Option<&RenderFilter>) -> Rc<Rendered> {
+    pub(crate) fn render_parts(self: &Rc<Self>, ids: &std::collections::HashMap<Node, docx_model::ParaID>, f: Option<&RenderFilter>) -> Rendered {
         todo!()
     }
 }
@@ -58,7 +58,7 @@ pub(crate) fn partition_sections(b: Node) -> Vec<Vec<Node>> {
 
 impl Renderer {
     /// emitChromeSlot writes slot's header or footer element and its region into out.
-    pub(crate) fn emit_chrome_slot(self: &Rc<Self>, slot: &ChromeSlot, n: i64, html: &mut String, out: &Rendered) {
+    pub(crate) fn emit_chrome_slot(self: &Rc<Self>, slot: &ChromeSlot, n: i64, html: &mut String, out: &mut Rendered) {
         todo!()
     }
 
@@ -74,7 +74,7 @@ impl Renderer {
 #[derive(Clone, Default)]
 pub(crate) struct NoteBody {
     pub(crate) html: String,
-    pub(crate) label: RefCell<String>,
+    pub(crate) label: String,
     /// blocks are the body's blocks (a paragraph, a list, a table), their
     /// spans relative to html.
     pub(crate) blocks: Vec<Block>,
