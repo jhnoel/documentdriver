@@ -99,7 +99,7 @@ pub(crate) fn check_entries(zr: &zip::Reader, l: Limits) -> Result<()> {
         };
         spans.push((off, end, f));
     }
-    spans.sort_by_key(|s| s.0);
+    gostd::sort::slice(&mut spans, |a, b| a.0 < b.0);
     for w in spans.windows(2) {
         let ((a_off, a_end, a), (b_off, _, b)) = (w[0], w[1]);
         if a_off == b_off || a_end > b_off {
