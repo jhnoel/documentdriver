@@ -1,8 +1,11 @@
 use crate::*;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::fmt::q;
+use gostd::json::Value;
+use gostd::{Error, Result};
+use std::cell::Ref;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_doc::{Document, PageEntry as DocPage};
+use vsdx_inherit::Resolver;
 
 /// DefaultLimit is find's default --limit.
 pub const DEFAULT_LIMIT: i64 = 10000;
@@ -23,8 +26,7 @@ pub struct FindRequest {
 }
 
 /// FindResult is find's output.
-#[derive(Clone, Default)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Default, godrive::ToJson)]
 pub struct FindResult {
     #[tag(json = "base")]
     pub base: String,
@@ -38,8 +40,7 @@ pub struct FindResult {
 
 /// Match is one match: the shape (its text matched) or the shape data
 /// row (its value matched), and that text as read shows it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Match {
     #[tag(json = "at")]
     pub at: String,
@@ -48,8 +49,7 @@ pub struct Match {
 }
 
 /// FindCut names the last match returned when --limit cut the search.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct FindCut {
     #[tag(json = "after")]
     pub after: String,
@@ -59,49 +59,116 @@ pub struct FindCut {
 /// every page in pages.xml order (or one page), one page tree at a time.
 /// The empty query matches every shape with text and every row with a
 /// value. Chunk R3.
-pub fn find(input: &[u8], base: &str, req: &FindRequest) -> std::result::Result<FindResult, gostd::Error> {
-    todo!()
+pub fn find(input: &[u8], base: &str, req: &FindRequest) -> Result<FindResult> {
+    let (_, d, r) = open_doc(input)?;
+    let mut f = Finder {
+        folded: if req.ignore_case { casefold::simple(&req.query) } else { req.query.clone() },
+        req: req.clone(),
+        res: FindResult { base: base.into(), ..FindResult::default() },
+        cut: false,
+    };
+    f.res.notes.extend(d.notes.borrow().iter().cloned().map(Note::from));
+    if !req.page.is_empty() {
+        let e = find_page(&d, &req.page)?;
+        f.scan_page(&d, &r, &e, true)?;
+    } else {
+        for e in d.pages.borrow().iter() {
+            if f.cut {
+                break;
+            }
+            f.scan_page(&d, &r, e, false)?;
+        }
+    }
+    f.res.notes.extend(r.notes().into_iter().map(Note::from));
+    Ok(f.res)
 }
 
 /// XML returns the exact source bytes of the addressed shape (page or
 /// master shape), its nested shapes included. Chunk R3.
-pub fn xml(input: &[u8], address: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
-    todo!()
+pub fn xml(input: &[u8], address: &str) -> Result<Vec<u8>> {
+    let a = vsdx_vsd::parse(address).map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
+    if a.kind != vsdx_vsd::KIND_SHAPE {
+        return Err(no_object(address));
+    }
+    let (_, d, r) = open_doc(input)?;
+    let o = vsdx_model::Options::default();
+    let page = if a.in_master {
+        let m = d.master(a.container).ok_or_else(|| no_object(address))?;
+        vsdx_model::build_master(Some(&d), &r, Some(&m), &o)
+            .map_err(|err| unreadable("", "the master cannot be read", &err))?
+    } else {
+        let e = page_entry(&d, a.container, a.page_dup).ok_or_else(|| no_object(address))?;
+        vsdx_model::build_page(Some(&d), &r, Some(&e), &o)
+            .map_err(|err| unreadable("", "the page cannot be read", &err))?
+    };
+    let node = page.objects.borrow().iter().filter(|o| o.id == address).find_map(|o| o.node.get());
+    node.map(|n| n.bytes()).ok_or_else(|| no_object(address))
 }
 
 /// noObject reports that address names no object, in pptx's form: the
 /// short id and the page or master it sits on ("no object s9999 on
 /// page0"), or the plain not-found form when the address has no
 /// container to name.
-pub(crate) fn no_object(address: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn no_object(address: &str) -> Error {
+    match address.rsplit_once('/') {
+        Some((container, id)) if !container.is_empty() => {
+            cli::err!(cli::CODE_NOT_FOUND, "", "no object {id} on {container}").into()
+        }
+        _ => cli::err!(cli::CODE_NOT_FOUND, "", "no object {address}: not found").into(),
+    }
+}
+
+/// unreadable is the unreadable_target error at path whose message is msg
+/// and whose detail is err's text.
+pub(crate) fn unreadable(path: &str, msg: &str, err: &Error) -> Error {
+    cli::Error {
+        detail: err.to_string(),
+        cause: Some(err.clone()),
+        ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, path, msg)
+    }
+    .into()
 }
 
 /// openDoc opens the package in input, its document structure and the
-/// inheritance resolver over it, as Document does. The caller closes
-/// the package.
-pub(crate) fn open_doc(input: &[u8]) -> std::result::Result<(Rc<opc::Package>, Rc<vsdx_doc::Document>, Rc<vsdx_inherit::Resolver>), gostd::Error> {
-    todo!()
+/// inheritance resolver over it, as Document does.
+pub(crate) fn open_doc(input: &[u8]) -> Result<(Rc<opc::Package>, Rc<Document>, Rc<Resolver>)> {
+    let pkg = opc::open_bytes(input, opc::default_limits()).map_err(|err| gostd::errorf!(wrap err; "vsdx: {err}"))?;
+    let d = vsdx_doc::open(&pkg)?; // its errors already carry one "vsdx:" prefix
+    let r = vsdx_inherit::new(&d);
+    Ok((pkg, d, r))
 }
 
 /// findPage resolves req.Page to the page entry it names, counting
 /// duplicate page IDs as read addresses them (page5, page5~2). A page
 /// address that parses to anything else, or names no page, is
 /// not_found.
-pub(crate) fn find_page(d: &vsdx_doc::Document, page: &str) -> std::result::Result<vsdx_doc::PageEntry, gostd::Error> {
-    todo!()
+pub(crate) fn find_page<'a>(d: &'a Document, page: &str) -> Result<Ref<'a, DocPage>> {
+    let a = vsdx_vsd::parse(page).map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "--page", err.to_string()))?;
+    if a.kind == vsdx_vsd::KIND_PAGE
+        && let Some(e) = page_entry(d, a.container, a.page_dup)
+    {
+        return Ok(e);
+    }
+    Err(cli::err!(cli::CODE_NOT_FOUND, "--page", "no page {} in the drawing's page list", q(page)).into())
 }
 
 /// pageEntry returns the dup-th page of d with stored ID id (1 for the
-/// first), and false when there is none.
-pub(crate) fn page_entry(d: &vsdx_doc::Document, id: u32, dup: i64) -> Option<vsdx_doc::PageEntry> {
-    todo!()
+/// first), and None when there is none: the entry in d itself, as the
+/// model tells equal entries apart by their place.
+pub(crate) fn page_entry(d: &Document, id: u32, dup: i64) -> Option<Ref<'_, DocPage>> {
+    Ref::filter_map(d.pages.borrow(), |pages| page_index(pages, id, dup).map(|i| &pages[i])).ok()
+}
+
+/// pageIndex returns the place in pages of the dup-th one with stored ID
+/// id.
+pub(crate) fn page_index(pages: &[DocPage], id: u32, dup: i64) -> Option<usize> {
+    let nth = usize::try_from(dup).ok()?.checked_sub(1)?;
+    pages.iter().enumerate().filter(|(_, e)| e.id == id).nth(nth).map(|(i, _)| i)
 }
 
 /// finder is one Find's state: the request, the result being filled, the
 /// query folded once when the search ignores case, and cut, which says
 /// the limit stopped the search.
-#[derive(Clone)]
 pub(crate) struct Finder {
     pub(crate) req: FindRequest,
     pub(crate) res: FindResult,
@@ -119,14 +186,52 @@ impl Finder {
     /// with a note. The page's notes are merged at the place the
     /// --limit cut note (if any) was added, as the BuildPage scan
     /// recorded them before matching.
-    pub(crate) fn scan_page(&mut self, d: Option<&Rc<vsdx_doc::Document>>, r: &Rc<vsdx_inherit::Resolver>, e: Option<&vsdx_doc::PageEntry>, single: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn scan_page(&mut self, d: &Rc<Document>, r: &Rc<Resolver>, e: &DocPage, single: bool) -> Result<()> {
+        let note_start = self.res.notes.len();
+        let o = vsdx_model::Options { checkpoint: self.req.checkpoint.clone(), ..Default::default() };
+        let page_notes = match vsdx_model::visit_page(Some(d), r, Some(e), &o, Some(&mut |o| self.visit(o))) {
+            Ok(notes) => notes,
+            Err(err) if single => return Err(unreadable("--page", "the page cannot be read", &err)),
+            Err(err) => {
+                let at = vsdx_model::page_sheet(Some(d), r, Some(e)).id.borrow().clone();
+                self.res.notes.push(Note { at, reason: format!("unreadable: {err}") });
+                return Ok(());
+            }
+        };
+        // Without a cut nothing was added since, and this appends.
+        self.res.notes.splice(note_start..note_start, page_notes.into_iter().map(Note::from));
+        Ok(())
+    }
+
+    /// visit matches the text and then the shape data values of o, and
+    /// reports whether the search goes on.
+    fn visit(&mut self, o: &vsdx_model::Object) -> bool {
+        if self.cut {
+            return false;
+        }
+        if o.has_text.get() {
+            let text = o.text.borrow().clone();
+            if self.match_(&text) && self.add(&o.id, &text) {
+                return false;
+            }
+        }
+        let props = o.props.borrow().clone();
+        for pr in &props {
+            let text = prop_text(pr);
+            if !text.is_empty() && self.match_(&text) && self.add(&pr.id, &text) {
+                return false;
+            }
+        }
+        true
     }
 
     /// match reports whether text contains the query, folding text first
     /// when the search ignores case.
     pub(crate) fn match_(&self, text: &str) -> bool {
-        todo!()
+        if !self.req.ignore_case {
+            return text.contains(&self.folded);
+        }
+        casefold::simple(text).contains(&self.folded)
     }
 
     /// add records a match at at with text, and reports whether the limit
@@ -134,7 +239,19 @@ impl Finder {
     /// the cut names the last match returned, and exactly Limit matches is
     /// not a cut.
     pub(crate) fn add(&mut self, at: &str, text: &str) -> bool {
-        todo!()
+        let n = self.res.matches.len();
+        if self.req.limit > 0
+            && n as i64 >= self.req.limit
+            && let Some(last) = self.res.matches.last()
+        {
+            let after = last.at.clone();
+            self.res.truncated = Some(FindCut { after: after.clone() });
+            self.res.notes.push(Note { at: after, reason: format!("search stopped after {n} matches at --limit") });
+            self.cut = true;
+            return true;
+        }
+        self.res.matches.push(Match { at: at.into(), text: text.into() });
+        false
     }
 }
 
@@ -143,5 +260,63 @@ impl Finder {
 /// form, a boolean true or false, and a date its stored text. A row
 /// with no value gives "".
 pub(crate) fn prop_text(p: &vsdx_model::Prop) -> String {
-    todo!()
+    match &p.value {
+        Value::String(v) => v.clone(),
+        Value::Float(v) => vsdx_vsd::format_inches(*v),
+        Value::Bool(v) => v.to_string(),
+        Value::Object(v) => v.get("date").and_then(Value::as_str).unwrap_or_default().into(),
+        _ => String::new(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A page is found by its stored ID and which duplicate it is.
+    #[test]
+    fn duplicate_pages() {
+        let page = |id| DocPage { id, ..Default::default() };
+        let d = Document::default();
+        d.pages.replace(vec![page(5), page(0), page(5)]);
+        let place = |id, dup| {
+            page_entry(&d, id, dup).map(|e| d.pages.borrow().iter().position(|have| std::ptr::eq(have, &*e)).unwrap())
+        };
+        assert_eq!(place(5, 1), Some(0));
+        assert_eq!(place(5, 2), Some(2));
+        assert_eq!(place(5, 3), None);
+        assert_eq!(place(5, 0), None);
+        assert_eq!(place(7, 1), None);
+    }
+
+    /// The message names the short id and its container.
+    #[test]
+    fn no_object_messages() {
+        assert_eq!(no_object("page0/s9999").to_string(), "not_found: no object s9999 on page0");
+        assert_eq!(no_object("page0").to_string(), "not_found: no object page0: not found");
+        assert_eq!(no_object("/s1").to_string(), "not_found: no object /s1: not found");
+    }
+
+    /// Exactly limit matches is not a cut; one more names the last kept.
+    #[test]
+    fn limit_cuts() {
+        let req = FindRequest { query: "a".into(), limit: 2, ..Default::default() };
+        let mut f = Finder { folded: req.query.clone(), req, res: FindResult::default(), cut: false };
+        assert!(!f.add("page0/s1", "a") && !f.add("page0/s2", "a") && !f.cut);
+        assert!(f.add("page0/s3", "a") && f.cut);
+        assert_eq!(f.res.matches.len(), 2);
+        assert_eq!(f.res.truncated, Some(FindCut { after: "page0/s2".into() }));
+        assert_eq!(f.res.notes[0].reason, "search stopped after 2 matches at --limit");
+    }
+
+    /// Values are matched as read prints them, without quotes.
+    #[test]
+    fn prop_texts() {
+        let text = |value| prop_text(&vsdx_model::Prop { value, ..Default::default() });
+        assert_eq!(text(Value::Float(0.1)), "0.1");
+        assert_eq!(text(Value::Float(1500.0)), "1500");
+        assert_eq!(text(Value::Bool(false)), "false");
+        assert_eq!(text(Value::Object([("date".to_string(), Value::from("2024-05-01"))].into())), "2024-05-01");
+        assert_eq!(text(Value::Null), "");
+    }
 }

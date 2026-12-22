@@ -1,8 +1,7 @@
 use crate::*;
+use gostd::{Error, Result, errorf};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Options are the read options of the command line.
 #[derive(Clone, Default)]
@@ -22,8 +21,7 @@ pub struct Options {
 }
 
 /// Summary is read without --page or --master.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
 pub struct Summary {
     #[tag(json = "base")]
     pub base: String,
@@ -45,8 +43,7 @@ pub struct Summary {
 }
 
 /// PageEntry is one page of the summary, in pages.xml order.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
 pub struct PageEntry {
     #[tag(json = "id")]
     pub id: String,
@@ -69,8 +66,7 @@ pub struct PageEntry {
 }
 
 /// MasterEntry is one master of the summary, in masters.xml order.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct MasterEntry {
     #[tag(json = "id")]
     pub id: String,
@@ -86,8 +82,7 @@ pub struct MasterEntry {
 }
 
 /// Note is contract section 4's {at, reason}.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Note {
     #[tag(json = "at")]
     pub at: String,
@@ -95,18 +90,83 @@ pub struct Note {
     pub reason: String,
 }
 
+impl From<vsdx_doc::Note> for Note {
+    fn from(n: vsdx_doc::Note) -> Note {
+        Note { at: n.at, reason: n.reason }
+    }
+}
+
 /// Document reads the summary of the package in input. Page object
 /// counts come from a streaming tree.Scan of each page (no tree kept).
 /// Chunk R1.
-pub fn document(input: &[u8], base: &str) -> std::result::Result<Summary, gostd::Error> {
-    todo!()
+pub fn document(input: &[u8], base: &str) -> Result<Summary> {
+    let (pkg, d, r) = open_doc(input)?;
+    let mut sum = Summary { base: base.into(), values_stale: d.recalc.get(), ..Summary::default() };
+    sum.notes.extend(d.notes.borrow().iter().cloned().map(Note::from));
+    for e in d.pages.borrow().iter() {
+        let p = vsdx_model::page_sheet(Some(&d), &r, Some(e));
+        let mut entry = PageEntry {
+            id: p.id.borrow().clone(),
+            name: p.name.borrow().clone(),
+            background: p.background.get(),
+            back_page: p.back_page.borrow().clone(),
+            orientation: p.orientation.borrow().clone(),
+            print_orientation: p.print_orientation.borrow().clone(),
+            ..PageEntry::default()
+        };
+        if p.has_size.get() {
+            entry.size = [p.w.get(), p.h.get()].map(|v| vsdx_vsd::show_inches(v, false).into()).into();
+        }
+        entry.objects = sum.count(&pkg, &entry.id, &e.part, vsdx_vsd::ELEM_PAGE_CONTENTS);
+        sum.notes.extend(p.notes.take().into_iter().map(Note::from));
+        sum.pages.push(entry);
+    }
+    for m in d.masters.borrow().iter() {
+        let mut entry = MasterEntry {
+            id: vsdx_vsd::master_id(m.id),
+            name: m.name.clone(),
+            hidden: m.hidden,
+            ..MasterEntry::default()
+        };
+        if m.name_u != m.name {
+            entry.name_u = m.name_u.clone();
+        }
+        entry.objects = sum.count(&pkg, &entry.id, &m.part, vsdx_vsd::ELEM_MASTER_CONTENTS);
+        sum.masters.push(entry);
+    }
+    sum.notes.extend(r.notes().into_iter().map(Note::from));
+    let (props, _, notes) = ooxml_coreprops::read(&pkg);
+    sum.properties = props.map();
+    sum.notes.extend(notes.into_iter().map(|n| Note { at: n.at, reason: n.reason }));
+    Ok(sum)
+}
+
+impl Summary {
+    /// count returns the number of objects in the page or master part of
+    /// the entry id, none (and a note, when it has a part) when that is not
+    /// derived.
+    fn count(&mut self, pkg: &Rc<opc::Package>, id: &str, part: &str, root: &str) -> Option<i64> {
+        if part.is_empty() {
+            return None;
+        }
+        match count_objects(pkg, part, root) {
+            Ok(n) => Some(n),
+            Err(err) => {
+                self.notes.push(Note { at: id.into(), reason: format!("unreadable: {}", cli::explain(&err)) });
+                None
+            }
+        }
+    }
 }
 
 /// wrapPart names part in err's context without adding a second
 /// "vsdx:" when err already carries one: the part context alone is
 /// wrapped as "<part>: <err>" then. Chunk MF6.
-pub(crate) fn wrap_part(part: &str, err: &gostd::Error) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn wrap_part(part: &str, err: Error) -> Error {
+    if err.to_string().starts_with("vsdx:") {
+        return errorf!(wrap err; "{part}: {err}");
+    }
+    errorf!(wrap err; "vsdx: {part}: {err}")
 }
 
 /// countObjects counts the Shape elements of the part at part in pkg
@@ -115,8 +175,19 @@ pub(crate) fn wrap_part(part: &str, err: &gostd::Error) -> std::result::Result<(
 /// whose root is not root (PageContents or MasterContents) in a Visio
 /// main namespace is an error, as the page and master readers report
 /// it, never a count.
-pub(crate) fn count_objects(pkg: &Rc<opc::Package>, part: &str, root: &str) -> std::result::Result<i64, gostd::Error> {
-    todo!()
+pub(crate) fn count_objects(pkg: &Rc<opc::Package>, part: &str, root: &str) -> Result<i64> {
+    let pt = pkg.part(part).map_err(|err| wrap_part(part, err))?;
+    let Some(s) = pt.original_string().map_err(|err| wrap_part(part, err))? else {
+        gostd::bail!("vsdx: {part} has no original bytes");
+    };
+    let mut c = ShapeCounter { part: part.into(), root: root.into(), ..ShapeCounter::default() };
+    let done = ooxml_tree::scan(s.as_bytes(), &mut c);
+    pt.forget();
+    match done {
+        Ok(()) => Ok(c.count),
+        Err(err) if err.is(&c.not_root()) => Err(c.not_root()),
+        Err(err) => Err(wrap_part(part, err)),
+    }
 }
 
 /// shapeCounter counts Shape elements in a tree.Scan visitor, resolving
@@ -131,7 +202,7 @@ pub(crate) struct ShapeCounter {
     pub(crate) root: String,
     /// errRoot is the error Start returns for another root, made once
     /// (notRoot), so countObjects tells it from the scanner's own.
-    pub(crate) err_root: Option<gostd::Error>,
+    pub(crate) err_root: Option<Error>,
     /// count is the Shape elements in a Visio main namespace seen so far.
     pub(crate) count: i64,
     /// depth is the open elements; deletedAt is the depth of the open
@@ -142,40 +213,74 @@ pub(crate) struct ShapeCounter {
 }
 
 impl ooxml_tree::Visitor for ShapeCounter {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl ShapeCounter {
     /// Start records the namespace declarations of element n, refuses a
     /// root other than c.root in a Visio main namespace, and counts n
     /// when it is a Shape in a Visio main namespace, leaving out a deleted
     /// shape and everything under it (they are not objects).
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start(&mut self, n: Option<Node>) -> Result<()> {
+        let Some(n) = n else {
+            return Ok(());
+        };
+        self.ns.push(n);
+        self.depth += 1;
+        let local = n.local();
+        if self.depth == 1 && (local != self.root || !vsdx_vsd::is_main(self.ns.space(n))) {
+            return Err(self.not_root());
+        }
+        if self.deleted_at == 0 && local == vsdx_vsd::ELEM_SHAPE && vsdx_vsd::is_main(self.ns.space(n)) {
+            if vsdx_vsd::deleted(n) {
+                self.deleted_at = self.depth;
+            } else {
+                self.count += 1;
+            }
+        }
+        Ok(())
     }
 
     /// End drops the namespace declarations of the innermost element and
     /// closes the deleted shape's subtree when it ends.
-    pub fn end(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end(&mut self, _: Node) -> Result<()> {
+        self.ns.pop();
+        if self.depth == self.deleted_at {
+            self.deleted_at = 0;
+        }
+        self.depth -= 1;
+        Ok(())
     }
 
+    /// Leaf ignores a non-element node.
+    fn leaf(&mut self, _: Node) -> Result<()> {
+        Ok(())
+    }
+}
+
+impl ShapeCounter {
     /// notRoot returns the error of a part whose root is not c.root in a
     /// Visio main namespace, the same value on every call.
-    pub(crate) fn not_root(&mut self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn not_root(&mut self) -> Error {
+        let (part, root) = (&self.part, &self.root);
+        self.err_root.get_or_insert_with(|| errorf!("vsdx: {part} is not a {root} part")).clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The part's error carries one "vsdx:" prefix.
+    #[test]
+    fn one_prefix() {
+        let wrapped = |msg: &str| wrap_part("/visio/pages/page1.xml", errorf!("{msg}")).to_string();
+        assert_eq!(wrapped("bad"), "vsdx: /visio/pages/page1.xml: bad");
+        assert_eq!(wrapped("vsdx: bad"), "/visio/pages/page1.xml: vsdx: bad");
     }
 
-    /// Leaf ignores the non-element node n.
-    pub fn leaf(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    /// The root error is one value.
+    #[test]
+    fn root_error() {
+        let mut c = ShapeCounter { part: "/p.xml".into(), root: "PageContents".into(), ..Default::default() };
+        let err = c.not_root();
+        assert_eq!(err.to_string(), "vsdx: /p.xml is not a PageContents part");
+        assert!(err.is(&c.not_root()));
     }
 }

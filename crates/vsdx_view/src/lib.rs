@@ -6,11 +6,8 @@
 //! It never reads the file itself: everything comes from the model.
 //! What it cannot draw, or draws only approximately, is a note.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod lines;
 mod view;
 
-pub use lines::*;
 pub use view::*;
