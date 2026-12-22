@@ -492,12 +492,7 @@ func (env *Env) findLink(part, target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, rel := range rels.All() {
-		if ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() && rel.Target == target {
-			return rel.ID, nil
-		}
-	}
-	return "", nil
+	return rels.HyperlinkTo(target), nil
 }
 
 // existingLink returns a Link that names the external hyperlink

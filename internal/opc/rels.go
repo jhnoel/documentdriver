@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -48,6 +49,15 @@ type Rels struct {
 	avoid     map[string]bool
 	avoidRead bool
 	removed   map[string]bool
+	// links indexes the external hyperlinks by target, for HyperlinkTo.
+	links linkIndex
+}
+
+// linkIndex holds the id of the first external hyperlink relationship to
+// each target among the relationships up to element last.
+type linkIndex struct {
+	ids  map[string]string
+	last *tree.Node
 }
 
 // nextID is a cached NextID and the element it holds for.
@@ -171,6 +181,34 @@ func (r *Rels) lookup(id string) *tree.Node {
 	return r.byID[id]
 }
 
+// HyperlinkTo returns the id of the first external hyperlink
+// relationship to target, or "" when there is none. Its index grows by
+// the relationships added since the last call; Remove and SetTarget drop
+// it.
+func (r *Rels) HyperlinkTo(target string) string {
+	if r.doc == nil {
+		return ""
+	}
+	root := r.doc.Root()
+	next := root.FirstElement()
+	if l := r.links.last; l != nil && l.Parent() == root {
+		next = l.NextSibling()
+	} else {
+		r.links = linkIndex{ids: map[string]string{}}
+	}
+	for e := next; e != nil; e = e.NextSibling() {
+		if !e.Is(root.Space(), "Relationship") {
+			continue
+		}
+		r.links.last = e
+		rel := relOf(e)
+		if _, ok := r.links.ids[rel.Target]; !ok && ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() {
+			r.links.ids[rel.Target] = rel.ID
+		}
+	}
+	return r.links.ids[target]
+}
+
 // ByType returns the relationships of the given type.
 func (r *Rels) ByType(relType string) []Relationship {
 	var out []Relationship
@@ -274,6 +312,7 @@ func (r *Rels) Add(relType, target string, external bool) (string, error) {
 // Remove deletes the relationship with the given id. It reports whether it
 // existed.
 func (r *Rels) Remove(id string) bool {
+	r.links = linkIndex{}
 	e := r.lookup(id)
 	if e == nil || e.Remove() != nil {
 		return false
@@ -299,6 +338,7 @@ func (r *Rels) SetTarget(id, target string) error {
 	if e == nil {
 		return fmt.Errorf("%w: %s in %s", ErrNoRelationship, id, r.name)
 	}
+	r.links = linkIndex{}
 	return e.SetAttr("Target", target)
 }
 
