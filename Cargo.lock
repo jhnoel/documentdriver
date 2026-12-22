@@ -43,6 +43,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "parity",
 ]
 
 [[package]]
@@ -63,6 +64,7 @@ dependencies = [
  "gostd",
  "ooxml_ctypes",
  "opc",
+ "parity",
  "pptx_cli",
  "vsdx_cli",
  "xlsx_cli",
