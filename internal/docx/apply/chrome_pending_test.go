@@ -67,3 +67,19 @@ func TestHeaderSetPendingChange(t *testing.T) {
 		}
 	}
 }
+
+// TestDeleteEvenHeaderDamagedSettings: a settings part that does not
+// parse stops neither the deletion of the last even-page header nor the
+// save, and stays as it was.
+func TestDeleteEvenHeaderDamagedSettings(t *testing.T) {
+	path := headerDoc(t, "even", `<w:p w14:paraId="0000AAAA"/>`, "<w:settings")
+	if _, refused, msg := contractRun(t, path, "direct", `{"op":"header.delete","at":"section:1","kind":"even"}`); refused != "" {
+		t.Fatalf("%s: %s", refused, msg)
+	}
+	if got := mainXML(t, path); strings.Contains(got, "headerReference") {
+		t.Errorf("the reference is left: %s", got)
+	}
+	if got := string(zipEntries(t, mustRead(t, path))["word/settings.xml"]); got != "<w:settings" {
+		t.Errorf("the settings part changed: %s", got)
+	}
+}

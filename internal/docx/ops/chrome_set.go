@@ -549,7 +549,7 @@ func (env *Env) dropEvenAndOdd() error {
 	}
 	root, err := env.storyRoot(part)
 	if err != nil {
-		return err
+		return nil //nolint:nilerr // a part that does not parse holds no element an operation made
 	}
 	e := model.ChildW(root, "evenAndOddHeaders")
 	if e == nil || !env.WS.Implied(e) {
