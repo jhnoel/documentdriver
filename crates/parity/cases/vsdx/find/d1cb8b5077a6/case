@@ -1,0 +1,10 @@
+arg vsdx
+arg find
+arg in.vsdx
+arg -
+in 9d996a2e710315ee725112d0ee7318ad0a467a36e1d7c7aea1fce8e2e694f293 in.vsdx
+in 574e922f06b3d907569469d9a333998ee170938c34509ee4de43c8f84497ca87 plan.json
+ops object.delete
+exit 0
+stdout e3e54bd61d1fcb28efac70b1d04c42c5dd0ca71f1fd2e393a1c21b527a0c35eb
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

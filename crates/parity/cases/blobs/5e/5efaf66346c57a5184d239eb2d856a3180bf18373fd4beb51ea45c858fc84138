@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","path":"--detail","message":"vsdx read: --detail goes with --page or --master"}]}

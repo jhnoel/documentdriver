@@ -158,12 +158,12 @@ impl PartCtx {
             let n = children[i];
             let (kind, size) = block_step(children, i, v);
             match kind {
-                BlockKind::BlockSettled => {
+                BlockKind::Settled => {
                     if let Some(t) = table_n.as_deref_mut() {
                         *t += 1;
                     }
                 }
-                BlockKind::BlockTable => {
+                BlockKind::Table => {
                     let mut it = BlockItem { nodes: &[], table: Some(n), number: 0, emit: kept(&n) };
                     if let Some(t) = table_n.as_deref_mut() {
                         it.number = *t;
@@ -171,8 +171,8 @@ impl PartCtx {
                     }
                     items.push(it);
                 }
-                BlockKind::BlockVanished => {}
-                BlockKind::BlockGroup => {
+                BlockKind::Vanished => {}
+                BlockKind::Group => {
                     let group = &children[i..i + size];
                     items.push(BlockItem { nodes: group, table: None, number: 0, emit: group.iter().any(kept) });
                 }
@@ -223,17 +223,17 @@ impl PartCtx {
 #[repr(i64)]
 pub(crate) enum BlockKind {
     #[default]
-    /// BlockSettled is a table the view removes whole.
-    BlockSettled = 0,
-    /// BlockTable is a table read shows.
-    BlockTable = 1,
-    /// BlockVanished is a paragraph the original view drops (a rejected
+    /// Settled is a table the view removes whole.
+    Settled = 0,
+    /// Table is a table read shows.
+    Table = 1,
+    /// Vanished is a paragraph the original view drops (a rejected
     /// insertion of a whole paragraph).
-    BlockVanished = 2,
-    /// BlockGroup is a run of paragraphs read shows as one, under the
+    Vanished = 2,
+    /// Group is a run of paragraphs read shows as one, under the
     /// address of the last: every paragraph but the last has a paragraph
     /// mark the view removes (breakHidden), so it joins the next.
-    BlockGroup = 3,
+    Group = 3,
 }
 
 /// blockStep classifies children[i] in view v as read lays a block list
@@ -244,12 +244,12 @@ pub(crate) fn block_step(children: &[Node], i: usize, v: View) -> (BlockKind, us
     let n = children[i];
     if docx_model::is_w(n, "tbl") {
         if v != View::Markup && table_settled_away(n, v) {
-            return (BlockKind::BlockSettled, 1);
+            return (BlockKind::Settled, 1);
         }
-        return (BlockKind::BlockTable, 1);
+        return (BlockKind::Table, 1);
     }
     if v == View::Original && docx_model::rejected_insertion_vanishes(n) {
-        return (BlockKind::BlockVanished, 1);
+        return (BlockKind::Vanished, 1);
     }
     let mut size = 1;
     while v != View::Markup
@@ -259,7 +259,7 @@ pub(crate) fn block_step(children: &[Node], i: usize, v: View) -> (BlockKind, us
     {
         size += 1;
     }
-    (BlockKind::BlockGroup, size)
+    (BlockKind::Group, size)
 }
 
 impl PartCtx {
@@ -578,7 +578,7 @@ impl PartCtx {
     /// nameClass records that the agent markup names style id.
     pub(crate) fn name_class(&self, id: &str) {
         if let Some(dec) = self.r.decoded(id) {
-            self.sink.classes.borrow_mut().insert(dec, true);
+            self.sink.classes.borrow_mut().insert(dec.into_owned(), true);
         }
     }
 
@@ -709,7 +709,7 @@ impl PartCtx {
             }
             out.push('>');
             for cell in row {
-                if hidden.get(&cell.node) == Some(&true) {
+                if hidden.contains(&cell.node) {
                     continue;
                 }
                 put(out, &["\n<td", &self.table_attrs(cell.node, "tcPr", original)]);

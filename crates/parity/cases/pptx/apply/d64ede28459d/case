@@ -1,0 +1,12 @@
+arg pptx
+arg apply
+arg in.pptx
+arg plan.json
+arg --seed
+arg x
+in 7a11bf1afa905caaeed09026aa998d01653ab85212a3b1f9d6c89a74f73d18b8 in.pptx
+in ee8f60c374de4129c3cdd441d068d904a6c7fd3ee9900f99e6a3b825d0f86a03 plan.json
+ops object.duplicate
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 70ce073ce30e61093d3cb959e56332d0200c9e6a0d6583a0bd72336e361ee2e2

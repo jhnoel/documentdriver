@@ -1,4 +1,3 @@
-use crate::*;
 use ooxml_xmlscan::Kind;
 
 /// sameMarkup reports whether the XML fragments a and b read the same to
@@ -6,12 +5,12 @@ use ooxml_xmlscan::Kind;
 /// same names and the same attributes in the same order with the same
 /// decoded values, and character data that decodes the same (so &gt; and
 /// >, or a CRLF and an LF, are the same; whitespace between tags is
-/// compared as text). Comments, CDATA sections, processing instructions
-/// and doctypes must match byte for byte. Text a fragment that does not
-/// lex is never the same as anything. A sheet whose plan moved content
-/// and moved it back reads the same as its input by this test, and gets
-/// the input's bytes back (rulings R2(b)). Cost: one pass over each,
-/// allocating only for a tag or a text whose bytes differ.
+/// > compared as text). Comments, CDATA sections, processing instructions
+/// > and doctypes must match byte for byte. Text a fragment that does not
+/// > lex is never the same as anything. A sheet whose plan moved content
+/// > and moved it back reads the same as its input by this test, and gets
+/// > the input's bytes back (rulings R2(b)). Cost: one pass over each,
+/// > allocating only for a tag or a text whose bytes differ.
 pub(crate) fn same_markup(a: &str, b: &str) -> bool {
     let (na, nb) = (a.len() as i64, b.len() as i64);
     let (mut i, mut j) = (0, 0);
@@ -56,4 +55,37 @@ pub(crate) fn same_attrs(a: &str, ta: ooxml_xmlscan::Token, b: &str, tb: ooxml_x
         }
     }
     left.next().is_none()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fragments that an XML processor reads the same are the same
+    /// whatever their escaping, quoting or line ends; anything a reader
+    /// can tell apart is not.
+    #[test]
+    fn same_markup_reads_the_same() {
+        for (a, b, want) in [
+            (r#"<c r="A1"><f>A1&gt;0</f></c>"#, r#"<c r="A1"><f>A1>0</f></c>"#, true),
+            ("<c r=\"A1\"><f>\"a\r\nb\"</f></c>", "<c r=\"A1\"><f>\"a\nb\"</f></c>", true),
+            (r#"<c r='A1' s="1"/>"#, r#"<c r="A1" s="1"/>"#, true),
+            (r#"<c r="A1"  s="1"/>"#, r#"<c r="A1" s="1" />"#, true),
+            (r#"<x a="&#65;"/>"#, r#"<x a="A"/>"#, true),
+            ("", "", true),
+            (r#"<c r="A1"><f>A1&gt;0</f></c>"#, r#"<c r="A1"><f>A1&lt;0</f></c>"#, false),
+            (r#"<c r="A1"/>"#, r#"<c r="A2"/>"#, false),
+            (r#"<c r="A1" s="1"/>"#, r#"<c s="1" r="A1"/>"#, false),
+            (r#"<c r="A1" s="1"/>"#, r#"<c r="A1"/>"#, false),
+            (r#"<c r="A1"/>"#, r#"<c r="A1"></c>"#, false),
+            (r#"<x:c r="A1"/>"#, r#"<c r="A1"/>"#, false),
+            (r#"<c r="A1"/>"#, r#"<c r="A1"/><c r="B1"/>"#, false),
+            (r#"<c r="A1"/>"#, "", false),
+            ("<!--a--><c/>", "<!-- a--><c/>", false),
+            (r#"<c r="A1"#, r#"<c r="A1""#, false),
+        ] {
+            assert_eq!(same_markup(a, b), want, "{a} {b}");
+            assert_eq!(same_markup(b, a), want, "{b} {a}");
+        }
+    }
 }

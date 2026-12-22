@@ -1,16 +1,59 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::Result;
+use gostd::errors::io_text;
+use std::io::Write;
 
 /// mediaCommand is the grammar and help of vsdx media.
-pub(crate) fn media_command() -> Rc<cli::Command> {
-    todo!()
+pub(crate) fn media_command() -> cli::Command {
+    let help = r#"Writes the bytes of one image to the file named by -o (required) and
+prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
+address is a picture (page0/s5) or a media part as read shows it in
+image (/visio/media/image1.png); anything else is not_found. It is the
+only way vsdx gives out image bytes: read never inlines them. It
+writes only -o (docs/contract.md, sections 1 and 5)."#.to_string();
+    cli::Command {
+        name: "media".into(),
+        args: vec!["drawing.vsdx".into(), "address".into()],
+        flags: vec![
+            cli::required_out_flag(),
+        ],
+        json: true,
+        summary: "write the bytes of one image to a file".into(),
+        help,
+        ..Default::default()
+    }
 }
 
 /// runMedia is the media handler: the part is streamed into a
 /// temporary file next to -o, renamed into place once complete, so a
 /// failed extraction leaves no partial file.
-pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn std::io::Write) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
+    let out = p.get("out");
+    if out.is_empty() {
+        return Err(cli::err!(cli::CODE_USAGE, "-o", "media needs -o, the file to write").into());
+    }
+    let input = read_input(&p.args[0])?;
+    let (mut tmp, name) = vsdx_apply::create_temp(&gostd::path::dir(out), ".vsdx-media-", "")
+        .map_err(|err| cli::err!(cli::CODE_IO, "-o", "write the image: {err}"))?;
+    let res = vsdx_read::media(&input, &cli::hash(&input), &p.args[1], &mut tmp).map_err(invalid_document);
+    drop(tmp);
+    let res = res.and_then(|res| rename(&name, out).map(|()| res));
+    // Gone when it was renamed into place.
+    drop(std::fs::remove_file(&name));
+    let mut res = res?;
+    res.saved = out.to_string();
+    p.write_result(stdout, &cli::marshal(&res)?)
+}
+
+/// Moves the complete temporary file into place as out.
+fn rename(temp: &str, out: &str) -> Result<()> {
+    let fault = if std::fs::symlink_metadata(out).is_ok_and(|m| m.is_dir()) {
+        "file exists".to_string()
+    } else {
+        match std::fs::rename(temp, out) {
+            Ok(()) => return Ok(()),
+            Err(e) => io_text(&e),
+        }
+    };
+    Err(cli::err!(cli::CODE_IO, "-o", "write the image: rename {temp} {out}: {fault}").into())
 }

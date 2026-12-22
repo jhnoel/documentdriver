@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--pretty","message":"docx validate: --pretty is given twice","hint":"run `documentdriver docx help validate`"}]}

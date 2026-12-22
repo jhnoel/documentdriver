@@ -34,7 +34,7 @@ impl Env {
         if v.kind == ValueKind::Empty {
             return !rc.has_v && !rc.has_is;
         }
-        let Some(got) = xlsx_read::value(rc, &self.value_source(rc)) else {
+        let Some(got) = xlsx_read::value(rc, &self.value_source()) else {
             return false;
         };
         use xlsx_model::ValueKind as Shown;
@@ -50,16 +50,15 @@ impl Env {
         }
     }
 
-    /// valueSource is what read.Value needs of the working copy to decode
-    /// rc: its shared strings (opened only when rc is one; none when they
-    /// cannot be opened, as read shows them), its
+    /// valueSource is what read.Value needs of the working copy: its shared
+    /// strings (none when they cannot be opened, as read shows them), its
     /// date system, and the number format of a cellXfs entry from the styles
     /// as the plan has left them (none when the part cannot be read).
-    pub(crate) fn value_source(&self, rc: &xlsx_sheet::RawCell) -> xlsx_read::ValueSource {
-        let sst = if rc.t == "s" { self.ws.sst().ok().flatten() } else { None };
+    pub(crate) fn value_source(&self) -> xlsx_read::ValueSource {
+        let ws = self.ws.clone();
         let styles = self.ws.styles().ok();
         xlsx_read::ValueSource {
-            sst: sst.map(|t| Rc::new(move || Some(t.clone())) as Rc<dyn Fn() -> _>),
+            sst: Some(Rc::new(move || ws.sst().ok().flatten())),
             date1904: self.ws.date1904(),
             kind: styles.map(|st| Rc::new(move |xf| st.num_fmt(xf).map(|(_, code)| (xlsx_numfmt::classify(&code), code.into()))) as Rc<dyn Fn(i64) -> _>),
         }
@@ -82,9 +81,10 @@ pub(crate) fn current_formula(s: &xlsx_edit::Sheet, c: &xlsx_edit::EditCell) -> 
     let index = s.index()?;
     // Masters are in document order (an edit sheet's rows and cells are
     // ordered): the candidates precede the child.
-    let masters = index.masters();
-    let i = masters.partition_point(|m| (m.row, m.col) < (c.row, c.col));
-    let (row, col) = masters[..i].iter().rev().find(|m| m.si == f.si).map(|m| (m.row, m.col))?;
+    let (row, col) = index.with_masters(|masters| {
+        let i = masters.partition_point(|m| (m.row, m.col) < (c.row, c.col));
+        masters[..i].iter().rev().find(|m| m.si == f.si).map(|m| (m.row, m.col))
+    })?;
     let cur = s.cell(row, col).ok()?;
     let mf = &cur.raw.f;
     if !cur.exists || !mf.present || mf.type_ != FormulaType::Shared || !mf.siok || mf.si != f.si || mf.text.is_empty() {

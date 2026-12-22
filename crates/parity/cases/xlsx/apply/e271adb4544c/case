@@ -1,0 +1,13 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg -
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --out=out.xlsx
+in d0a66e3651d471b4b08d6a4aa3d543c99ea6ad7093300ad7924a1e47ddbc1186 in.xlsx
+stdin 5654f9c5548ea2178a863c5d21f64b068afe2f205ff06948b50763286d77bb3d
+ops range.set_validation
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr b8420b01e1ca69763c6b4be5a45007c35978f95b96423bbc2b7d5d860908bec5

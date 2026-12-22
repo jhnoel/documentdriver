@@ -1,0 +1,10 @@
+arg xlsx
+arg create
+arg plan.json
+arg -o
+arg nodir/out.xlsx
+in 52eeb91703a3a54e001bd2f4ef3ecc6b62c5f2b2947c1b7b3cd813de8e26c42d plan.json
+ops range.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 132ea05a54e495160ad3c78127d64f5439e85cf0dc97c2637f2302e9c085b78d

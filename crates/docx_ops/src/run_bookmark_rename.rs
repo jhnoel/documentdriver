@@ -41,9 +41,6 @@ impl BookmarkRename {
             return Ok(());
         }
         let h = env.story_handle(&b.part)?;
-        let Some(start) = b.start else {
-            return Err(gostd::errors::new("bookmark.rename: the bookmark has no start"));
-        };
-        h.set_node_attr(start, &qualified(start, "name"), &self.name)
+        h.set_node_attr(b.start, &qualified(b.start, "name"), &self.name)
     }
 }

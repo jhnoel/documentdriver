@@ -1,0 +1,11 @@
+arg docx
+arg find
+arg in.docx
+arg a
+arg --slide
+in 9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 3723b2d94e27fab1918b33376e147436869a5e2d576cbc1a9d99c07462af4adc

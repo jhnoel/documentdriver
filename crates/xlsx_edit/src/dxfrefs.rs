@@ -109,12 +109,12 @@ impl ooxml_tree::Visitor for DxfScan {
 /// none and is not tokenised. ok is false when src is not well formed:
 /// the caller skips the part, since no consumer can read a reference
 /// from it (contract §10: a defect elsewhere never blocks an op).
-pub(crate) fn scan_dxf_refs(part: &str, src: &str) -> Option<Vec<DxfRef>> {
+pub(crate) fn scan_dxf_refs(part: &str, src: &'static str) -> Option<Vec<DxfRef>> {
     if !src.contains("xfId") {
         return Some(Vec::new());
     }
     let mut v = DxfScan { part: part.to_string(), ..Default::default() };
-    ooxml_tree::scan(src.as_bytes(), &mut v).ok()?;
+    ooxml_tree::scan_string(src, &mut v).ok()?;
     Some(v.refs)
 }
 
@@ -139,7 +139,7 @@ pub(crate) fn sheet_dxf_refs(s: &Sheet) -> Option<Vec<DxfRef>> {
     }
     b.push_str(&s.base.borrow()[lay.content_end as usize..]);
     let part = s.ref_.borrow().part.clone();
-    scan_dxf_refs(&part, &b)
+    scan_dxf_refs(&part, held_text(b))
 }
 
 impl Workspace {
@@ -165,7 +165,7 @@ impl Workspace {
     /// holds one at a time. It reports false, without calling fn, for a
     /// part that cannot be read; a read past the package's limits is an
     /// error (opc.ErrLimit).
-    pub(crate) fn part_text_(&self, name: &str, fn_: &mut dyn FnMut(&str)) -> Result<bool> {
+    pub(crate) fn part_text_(&self, name: &str, fn_: &mut dyn FnMut(&'static str)) -> Result<bool> {
         let Ok(pt) = self.pkg.part(name) else {
             return Ok(false);
         };
@@ -185,14 +185,12 @@ impl Workspace {
 
 /// current_text calls fn_ with the text of pt: its original string, or
 /// its current bytes when the plan changed or added it.
-fn current_text(pt: &opc::Part, changed: bool, fn_: &mut dyn FnMut(&str)) -> Result<()> {
-    if !changed {
-        if let Some(src) = pt.original_string()? {
-            fn_(&src);
-            return Ok(());
-        }
+fn current_text(pt: &opc::Part, changed: bool, fn_: &mut dyn FnMut(&'static str)) -> Result<()> {
+    if !changed && let Some(src) = pt.original_string()? {
+        fn_(held_text(src));
+        return Ok(());
     }
-    fn_(&String::from_utf8_lossy(&pt.bytes()?));
+    fn_(held_text(text_of(pt.bytes()?)));
     Ok(())
 }
 
@@ -308,7 +306,7 @@ mod tests {
     use super::*;
 
     fn found(src: &str) -> Option<Vec<[String; 4]>> {
-        let refs = scan_dxf_refs("/s.xml", src)?;
+        let refs = scan_dxf_refs("/s.xml", held_text(src.to_string()))?;
         assert!(refs.iter().all(|r| r.part == "/s.xml"));
         Some(refs.into_iter().map(|r| [r.element, r.attr, r.value, r.sqref]).collect())
     }

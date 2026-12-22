@@ -52,10 +52,10 @@ impl PartCtx {
         if self.r.shown.borrow().is_none() {
             return;
         }
-        if let Some(wide) = self.story_ref(n) {
-            if let Some(shown) = self.r.shown.borrow_mut().as_mut() {
-                shown.insert(wide.to_string(), ref_.to_string());
-            }
+        if let Some(wide) = self.story_ref(n)
+            && let Some(shown) = self.r.shown.borrow_mut().as_mut()
+        {
+            shown.insert(wide.to_string(), ref_.to_string());
         }
     }
 }

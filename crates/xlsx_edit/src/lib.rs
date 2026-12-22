@@ -57,8 +57,6 @@
 //! (the op's own target cannot be edited safely: unreadable_target, with
 //! the detail). Anything else is a bug or an I/O failure.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod borderkernel;
 mod cell;
@@ -92,34 +90,28 @@ mod workbook;
 mod workspace;
 mod xfrefs;
 
-pub use borderkernel::*;
+pub(crate) use borderkernel::*;
 pub use cell::*;
 pub use cellxml::*;
 pub use comments::*;
 pub use defaultstyles::*;
 pub use dxf::*;
-pub use dxfmade::*;
+pub(crate) use dxfmade::*;
 pub use dxfrefs::*;
 pub use filterdb::*;
 pub use held::*;
-pub use heldformat::*;
-pub use hyperlinks::*;
-pub use locate::*;
-pub use recalc::*;
-pub use restorenames::*;
-pub use restoretables::*;
-pub use samemarkup::*;
+pub(crate) use heldformat::*;
+pub(crate) use locate::*;
+pub(crate) use restorenames::*;
+pub(crate) use restoretables::*;
+pub(crate) use samemarkup::*;
 pub use sheet::*;
 pub use sheetcopy::*;
 pub use sheetdelete::*;
-pub use sheetorder::*;
-pub use sheetstate::*;
 pub use smallparts::*;
 pub use stylekernel::*;
 pub use styles::*;
-pub use tables::*;
 pub use units::*;
-pub use unreadableother::*;
 pub use workbook::*;
 pub use workspace::*;
 pub use xfrefs::*;

@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 opc = { path = "../opc" }

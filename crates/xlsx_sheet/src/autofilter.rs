@@ -355,3 +355,99 @@ pub fn show_auto_filter(f: &AutoFilter) -> (Vec<ShownColumn>, Vec<String>) {
     }
     (out, left)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn read() {
+        let filter = |ref_: &str, r2, c2, columns| AutoFilter {
+            ref_: ref_.into(),
+            box_: SheetBox { r1: 1, c1: 1, r2, c2 },
+            ref_ok: true,
+            columns,
+            ..Default::default()
+        };
+        let custom = |operator: &str, val: &str| CustomFilter { operator: operator.into(), val: val.into() };
+        let column = |col_id, kind| FilterColumn { col_id, kind, ..Default::default() };
+        for (xml, want) in [
+            (r#"<autoFilter ref="A1:H558"/>"#, filter("A1:H558", 558, 8, vec![])),
+            (
+                r#"<autoFilter ref="A1:B13" xr:uid="{2F}"><filterColumn colId="1"><filters blank="1"><filter val="April"/><filter val="May &amp; June"/></filters></filterColumn></autoFilter>"#,
+                filter(
+                    "A1:B13",
+                    13,
+                    2,
+                    vec![FilterColumn {
+                        values: vec!["April".into(), "May & June".into()],
+                        blank: true,
+                        ..column(1, FilterKind::FilterValues)
+                    }],
+                ),
+            ),
+            (
+                r#"<autoFilter ref="A1:C5"><filterColumn colId="2"><customFilters and="true"><customFilter operator="equal" val="4"/><customFilter operator="lessThan" val="9"/></customFilters></filterColumn></autoFilter>"#,
+                filter(
+                    "A1:C5",
+                    5,
+                    3,
+                    vec![FilterColumn {
+                        and: true,
+                        custom: vec![custom("equal", "4"), custom("lessThan", "9")],
+                        ..column(2, FilterKind::FilterCustom)
+                    }],
+                ),
+            ),
+            (
+                r#"<autoFilter ref="A1:B4"><filterColumn colId="1"><filters><dateGroupItem year="2017" dateTimeGrouping="year"/></filters></filterColumn></autoFilter>"#,
+                filter(
+                    "A1:B4",
+                    4,
+                    2,
+                    vec![FilterColumn { opaque: true, what: "dateGroupItem".into(), ..column(1, FilterKind::FilterValues) }],
+                ),
+            ),
+            (
+                r#"<autoFilter ref="A1:A11"><filterColumn colId="0"><top10 val="4" filterVal="7"/></filterColumn></autoFilter>"#,
+                filter("A1:A11", 11, 1, vec![FilterColumn { what: "top10".into(), ..column(0, FilterKind::FilterOther) }]),
+            ),
+            (
+                r#"<autoFilter ref="A1:K1"><filterColumn colId="3" showButton="0"/></autoFilter>"#,
+                filter("A1:K1", 1, 11, vec![FilterColumn { no_button: true, ..column(3, FilterKind::FilterNone) }]),
+            ),
+            (
+                "<autoFilter ref=\"A1:B4\">\n <sortState ref=\"A2:B4\"><sortCondition ref=\"A2:A4\"/></sortState></autoFilter>",
+                AutoFilter { sort: true, ..filter("A1:B4", 4, 2, vec![]) },
+            ),
+            (r##"<autoFilter ref="#REF!"></autoFilter>"##, AutoFilter { ref_: "#REF!".into(), ..Default::default() }),
+        ] {
+            let got = AutoFilter { root: Token::default(), ..read_auto_filter(xml).unwrap() };
+            assert_eq!(got, want, "{xml}");
+        }
+        for bad in [
+            "",
+            "<filters/>",
+            "<autoFilter/>",
+            r#"<autoFilter ref="A1"><filterColumn/></autoFilter>"#,
+            r#"<autoFilter ref="A1"><filterColumn colId="0"/><filterColumn colId="0"/></autoFilter>"#,
+            r#"<autoFilter ref="A1"/><autoFilter ref="A2"/>"#,
+        ] {
+            assert!(read_auto_filter(bad).is_err(), "{bad:?} read without an error");
+        }
+    }
+
+    #[test]
+    fn criteria() {
+        for (inner, want) in [
+            (r#"<filterColumn colId="0" hiddenButton="1"/>"#, false),
+            (r#"<filterColumn colId="0"><filters blank="1"/></filterColumn>"#, true),
+            (r#"<extLst><ext uri="{x}"/></extLst>"#, true),
+            (r#"<filterColumn colId="1"><colorFilter dxfId="0"/></filterColumn>"#, true),
+            (r#"<sortState ref="A2:B2"><sortCondition ref="A2"/></sortState>"#, false),
+        ] {
+            let f = read_auto_filter(&format!(r#"<autoFilter ref="A1:B2">{inner}</autoFilter>"#)).unwrap();
+            assert_eq!(f.criteria(), want, "{inner}");
+        }
+    }
+}

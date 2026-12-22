@@ -47,8 +47,8 @@ pub(crate) fn collect_run_props(p: Node, r: &mut RunProps) {
                     r.highlight = val.to_string();
                 }
             }
-            "b" => (r.weight_set, r.weight_normal) = (true, OFF_VALUES.contains_key(val)),
-            "i" => (r.style_set, r.style_normal) = (true, OFF_VALUES.contains_key(val)),
+            "b" => (r.weight_set, r.weight_normal) = (true, is_off(val)),
+            "i" => (r.style_set, r.style_normal) = (true, is_off(val)),
             "u" | "strike" => {
                 let on = !matches!(val, "0" | "none" | "false" | "off");
                 r.deco_set = true;
@@ -153,19 +153,19 @@ impl RunProps {
             f.resets |= RESET_BASELINE;
             f.vert = self.vert;
         }
-        if self.color_set {
-            if let Ok(v) = u32::from_str_radix(&self.color, 16) {
-                (f.color, f.has_color) = (v, true);
-            }
+        if self.color_set
+            && let Ok(v) = u32::from_str_radix(&self.color, 16)
+        {
+            (f.color, f.has_color) = (v, true);
         }
         if self.size_set {
             (f.size, f.has_size) = (self.size, true);
         }
-        if self.font_set {
-            if let Some(font) = css_value(&self.font).and_then(parse_font_family) {
-                f.font = font;
-                f.has_font = true;
-            }
+        if self.font_set
+            && let Some(font) = css_value(&self.font).and_then(parse_font_family)
+        {
+            f.font = font.to_string();
+            f.has_font = true;
         }
         f
     }

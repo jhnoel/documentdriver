@@ -1,8 +1,4 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use cli::Encoded;
 use std::sync::LazyLock;
 
 /// Points is a non-negative length in twentieths of a point (twips). The
@@ -12,23 +8,11 @@ use std::sync::LazyLock;
 #[derive(godrive::Plan)]
 pub struct Points(pub i64);
 
-impl Encoder for Points {
-    fn encode_json(&self) -> Rc<Value> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 /// SignedPoints is a paragraph indentation in twentieths of a point; the
 /// rules bound it (indentMsg). It is always written as a float.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[derive(godrive::Plan)]
 pub struct SignedPoints(pub i64);
-
-impl Encoder for SignedPoints {
-    fn encode_json(&self) -> Rc<Value> {
-        todo!() // PORT: call the method of the same name
-    }
-}
 
 /// Whole is a whole number a plan gives: a count, a position, a level, a
 /// start. Its size is bounded by its field's rule, and by what a JSON
@@ -39,43 +23,52 @@ pub struct Whole(pub u64);
 
 /// maxWhole is the largest whole number up to which every one is exact as
 /// a JSON number (2^53 - 1).
-pub(crate) const MAX_WHOLE: i64 = 9007199254740991;
+pub(crate) const MAX_WHOLE: u64 = 9007199254740991;
 
 impl Whole {
     /// Int is w as an int, the largest int when it does not fit.
     pub fn int(self) -> i64 {
-        todo!()
+        i64::try_from(self.0).unwrap_or(i64::MAX)
     }
 }
 
 /// pointsFrom converts points to twips. The number must be the one a
 /// multiple of 0.05 is written as (the float64 nearest it), with no
 /// tolerance: 0.15 is, 12.000000000001 is not.
-pub(crate) fn points_from(f: f64) -> (i64, String) {
-    todo!()
+pub(crate) fn points_from(f: f64) -> std::result::Result<i64, &'static str> {
+    let n = (f * 20.0).round();
+    if n / 20.0 != f {
+        return Err("point values must be multiples of 0.05");
+    }
+    // The cast saturates.
+    Ok(n as i64)
 }
 
 impl Points {
     /// Float returns the length in points.
     pub fn float(self) -> f64 {
-        todo!()
+        self.0 as f64 / 20.0
     }
 
     /// encodeJSON returns the Points value as an integer or float.
-    pub(crate) fn encode_json(self) -> Rc<Value> {
-        todo!()
+    pub fn encode_plan(&self) -> Encoded {
+        if self.0 % 20 == 0 {
+            let n = self.0 / 20;
+            return u64::try_from(n).map_or(Encoded::I64(n), Encoded::U64);
+        }
+        Encoded::F64(self.float())
     }
 }
 
 impl SignedPoints {
     /// Float returns the length in points.
     pub fn float(self) -> f64 {
-        todo!()
+        self.0 as f64 / 20.0
     }
 
     /// encodeJSON returns signed points as a float value.
-    pub(crate) fn encode_json(self) -> Rc<Value> {
-        todo!()
+    pub fn encode_plan(&self) -> Encoded {
+        Encoded::F64(self.float())
     }
 }
 
@@ -91,7 +84,7 @@ pub struct ParagraphAddress(pub String);
 impl ParagraphAddress {
     /// IsAlias reports whether the address is an alias.
     pub fn is_alias(&self) -> bool {
-        todo!()
+        self.0.starts_with('$')
     }
 }
 
@@ -112,16 +105,13 @@ pub struct ParagraphContent {
     pub list: bool,
 }
 
-impl Encoder for ParagraphContent {
-    fn encode_json(&self) -> Rc<Value> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 impl ParagraphContent {
     /// encodeJSON returns paragraph content as one string or a list.
-    pub(crate) fn encode_json(&self) -> Rc<Value> {
-        todo!()
+    pub fn encode_plan(&self) -> Encoded {
+        if !self.list {
+            return Encoded::String(self.items.first().cloned().unwrap_or_default());
+        }
+        Encoded::Array(self.items.iter().cloned().map(Encoded::String).collect())
     }
 }
 
@@ -185,8 +175,8 @@ pub(crate) static UNIT_ENUMS: LazyLock<std::collections::BTreeMap<&'static str, 
 
 /// UnitEnum returns the values of the plan's unit enum named by its
 /// type name ("ChangeMode", "HighlightColor"), or nil.
-pub fn unit_enum(name: &str) -> Vec<String> {
-    todo!()
+pub fn unit_enum(name: &str) -> &'static [&'static str] {
+    UNIT_ENUMS.get(name).copied().unwrap_or_default()
 }
 
 /// HighlightColor is an ST_HighlightColor palette entry; none is an
@@ -208,16 +198,16 @@ pub struct TableWidth {
     pub percent: f64,
 }
 
-impl Encoder for TableWidth {
-    fn encode_json(&self) -> Rc<Value> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 impl TableWidth {
     /// encodeJSON returns the table width with its unit and value.
-    pub(crate) fn encode_json(&self) -> Rc<Value> {
-        todo!()
+    pub fn encode_plan(&self) -> Encoded {
+        let mut out = vec![("unit".to_string(), Encoded::String(self.unit.clone()))];
+        match self.unit.as_str() {
+            "points" => out.push(("value".to_string(), self.points.encode_plan())),
+            "percent" => out.push(("value".to_string(), Encoded::F64(self.percent))),
+            _ => {}
+        }
+        Encoded::Object(out)
     }
 }
 
@@ -235,16 +225,11 @@ pub struct LineSpacing {
     pub points: Points,
 }
 
-impl Encoder for LineSpacing {
-    fn encode_json(&self) -> Rc<Value> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
 impl LineSpacing {
     /// encodeJSON returns the line spacing with its mode and value.
-    pub(crate) fn encode_json(&self) -> Rc<Value> {
-        todo!()
+    pub fn encode_plan(&self) -> Encoded {
+        let val = if self.mode == "multiple" { Encoded::F64(self.multiple) } else { self.points.encode_plan() };
+        Encoded::Object(vec![("mode".to_string(), Encoded::String(self.mode.clone())), ("value".to_string(), val)])
     }
 }
 
@@ -391,9 +376,4 @@ pub struct TextEdit {
     pub occurrence: Option<Whole>,
     #[tag(json = "all,omitzero", doc = "Replace every match within the scope.", default_ = "false")]
     pub all: bool,
-}
-
-/// reflectOf returns the struct p points to.
-pub(crate) fn reflect_of(p: &dyn std::any::Any) -> () {
-    todo!()
 }

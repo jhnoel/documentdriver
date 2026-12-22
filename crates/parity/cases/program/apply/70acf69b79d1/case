@@ -1,0 +1,13 @@
+arg apply
+arg in.xlsx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg nodir/out.xlsx
+in 40cd98c62cfdfb6d8a45ecce4a99b5bebda2deed004b24df63c7d68fdd5db187 in.xlsx
+in 1057d28c3c9bcc33978ca929744415f67966833c7dd728a8ae10662bc7e87eab plan.json
+ops sheet.rename
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 132ea05a54e495160ad3c78127d64f5439e85cf0dc97c2637f2302e9c085b78d

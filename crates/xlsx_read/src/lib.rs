@@ -69,8 +69,6 @@
 //! kept; the cells are encoded into the output buffer as they are read,
 //! never held as a []model.Entry.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod autofilter;
 mod book;
@@ -80,6 +78,8 @@ mod condformats;
 mod convert;
 mod errors;
 mod find;
+#[cfg(test)]
+mod fixtures_test;
 mod hyperlinks;
 mod metadata;
 mod properties;
@@ -92,22 +92,18 @@ mod units;
 mod validations;
 mod workbook;
 
-pub use autofilter::*;
 pub use book::*;
 pub use cells::*;
 pub use comments::*;
-pub use condformats::*;
 pub use convert::*;
-pub use errors::*;
+pub(crate) use errors::*;
 pub use find::*;
-pub use hyperlinks::*;
 pub use metadata::*;
-pub use properties::*;
-pub use resolve::*;
+pub(crate) use properties::*;
 pub use result::*;
 pub use styleregions::*;
 pub use styles::*;
 pub use tables::*;
-pub use units::*;
+pub(crate) use units::*;
 pub use validations::*;
 pub use workbook::*;

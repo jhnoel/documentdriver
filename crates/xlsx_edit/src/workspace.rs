@@ -2,6 +2,7 @@ use crate::*;
 use gostd::bail;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
+use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -179,7 +180,7 @@ pub(crate) fn core_format() -> ooxml_edit::Format {
     ooxml_edit::Format {
         vocab: ooxml_edit::Vocab(vec![*sml(), ooxml_edit::REL]),
         units: Rc::new(Units),
-        type_: Some(Rc::new(|e| sml_type(e).map(Into::into))),
+        type_: Some(Rc::new(sml_type)),
         bound: Some(Rc::new(|_| false)),
         property_choices: Default::default(),
     }
@@ -195,7 +196,7 @@ pub fn sml() -> &'static ooxml_edit::NS {
 /// smlType is the schema type of a handle's element: a part's root
 /// (x:CT_Workbook, x:CT_Stylesheet, x:CT_Table) or, below it, the type
 /// its parent's table gives it.
-pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<String> {
+pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<Cow<'static, str>> {
     // From e up to the root, then its type down again.
     let mut chain = Vec::new();
     let mut next = e.into();
@@ -211,7 +212,7 @@ pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<String> {
     for n in chain.iter().rev() {
         t = ooxml_schema::child_type(t, &format!("x:{}", n.local()))?;
     }
-    Some(t.to_string())
+    Some(t.into())
 }
 
 impl Workspace {

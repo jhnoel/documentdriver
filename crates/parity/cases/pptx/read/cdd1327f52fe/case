@@ -1,0 +1,9 @@
+arg pptx
+arg read
+arg in.pptx
+arg --units
+arg px
+in 7a11bf1afa905caaeed09026aa998d01653ab85212a3b1f9d6c89a74f73d18b8 in.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 48a02634e94bf0466c9622d704433dd502b9682cb97ef5c11ce2578718be4696

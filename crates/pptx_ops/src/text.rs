@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::{Error, Result};
+use pptx_ops_edit::{Handle, Ref, slide_name};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// TextSet is text.set: the object's text body is made to show HTML, in
 /// the grammar the read view emits; a:bodyPr and a:lstStyle are kept, and
@@ -23,23 +21,59 @@ pub struct TextSet {
 }
 
 impl Op for TextSet {
-    fn name(&mut self) -> String {
-        todo!() // PORT: call the method of the same name
+    fn name(&self) -> String {
+        TextSet::name(self)
     }
-    fn apply(&mut self, _arg0: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
+        TextSet::apply(self, t)
     }
 }
 
 impl TextSet {
     /// Name implements Op.
     pub fn name(&self) -> String {
-        todo!()
+        "text.set".into()
     }
 
     /// apply makes the target object's text body show the operation's HTML.
-    pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
+        let h = t.text_target(&self.slide, &self.target, self.cell)?;
+        let (ref_, part) = (h.ref_(), h.ref_().part());
+        let at = text_addr(&h, self.cell);
+        let mut also = Vec::new();
+        for (a, r) in t.ws.aliases() {
+            if r == ref_ {
+                also.push(at.replacen(&ref_.string(), &format!("${a}"), 1));
+            }
+        }
+        // An object on a slide a slide alias names is also $name/s17.
+        let slide = slide_name(&part);
+        for s in t.slide_spellings(&part) {
+            also.push(s + at.strip_prefix(&slide).unwrap_or(&at));
+        }
+        let spelled: Vec<&str> = also.iter().map(String::as_str).collect();
+        if let Err(err) = pptx_ops_text::set_at(&*h, &self.html, Some(Rc::new(h.rels())), &at, &self.delete, &spelled) {
+            let field = if err.is(&pptx_ops_text::err_unsupported()) && !self.delete.is_empty() {
+                "delete" // the deletion is what the picture fallback cannot follow
+            } else {
+                "html"
+            };
+            return Err(refuse_at(field, &at, placeholder_error(err)));
+        }
+        if t.is_made(&ref_) {
+            return Ok(()); // the plan made the object: its equations are not the input's
+        }
+        let n = t.deleted_equations.borrow().len();
+        also.insert(0, at.clone());
+        t.follow_equations(&at, &self.html, &also, &self.delete)?;
+        if !self.cell.is_zero() {
+            // Listed as the input addressed the cell, before the plan's row
+            // and column edits moved it.
+            let gone = t.deleted_equations.borrow()[n..].to_vec();
+            let gone = input_addresses(&gone, &at, &t.input_cell(&ref_, self.cell.row, self.cell.col));
+            t.deleted_equations.borrow_mut().splice(n.., gone);
+        }
+        Ok(())
     }
 }
 
@@ -50,28 +84,52 @@ impl Tx {
     /// and each one del deleted under the number the input gave it
     /// (contract section 4: deleted lists addresses as the input addressed
     /// them), however earlier operations of the plan renumbered them.
-    pub(crate) fn follow_equations(&self, at: &str, html: &str, ats: &[String], del: &[String]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn follow_equations(&self, at: &str, html: &str, ats: &[String], del: &[String]) -> Result<()> {
+        let (kept, gone) = pptx_ops_text::kept(html, ats, del)?;
+        let prev = self.eq_origin.borrow().get(at).cloned().unwrap_or_default();
+        let origin = |k: i64| usize::try_from(k.wrapping_sub(1)).ok().and_then(|i| prev.get(i)).copied().unwrap_or(k);
+        let gone = gone.into_iter().map(|k| format!("{at}/equation:{}", origin(k)));
+        self.deleted_equations.borrow_mut().extend(gone);
+        let next: Vec<i64> = kept.into_iter().map(origin).collect();
+        if next.iter().zip(1..).all(|(&k, i)| k == i) {
+            self.eq_origin.borrow_mut().remove(at); // numbered as the input numbered them again
+        } else {
+            self.eq_origin.borrow_mut().insert(at.to_string(), next);
+        }
+        Ok(())
     }
 
     /// markMade records ref, an object the plan created, as made by the
     /// plan, and with deep every object inside it (the copy of a group).
-    pub(crate) fn mark_made(&self, ref_: &pptx_ops_edit::Ref, deep: bool) {
-        todo!()
+    pub(crate) fn mark_made(&self, ref_: &Ref, deep: bool) {
+        self.made.borrow_mut().insert(ref_.key(), true);
+        if !deep || self.ws.kind(ref_).unwrap_or_default() != "grpSp" {
+            return;
+        }
+        let Ok(kids) = self.ws.children(ref_) else {
+            return; // no children to record
+        };
+        for c in &kids {
+            self.mark_made(c, true);
+        }
     }
 
     /// isMade reports whether the plan created the object at ref: by an
     /// object operation (markMade), or on a slide slide.duplicate or
     /// slide.add made.
-    pub(crate) fn is_made(&self, ref_: &pptx_ops_edit::Ref) -> bool {
-        todo!()
+    pub(crate) fn is_made(&self, ref_: &Ref) -> bool {
+        if self.made.borrow().contains_key(&ref_.key()) {
+            return true;
+        }
+        let slide = slide_name(&ref_.part());
+        self.created_slides.borrow().iter().any(|s| ascii::equal_fold(s, &slide))
     }
 
     /// DeletedEquations returns the addresses of the equations the plan's
     /// text.set operations deleted (slide3/s17/equation:2, as read showed
     /// them before the operation), in order.
     pub fn deleted_equations(&self) -> Vec<String> {
-        todo!()
+        self.deleted_equations.borrow().clone()
     }
 }
 
@@ -81,8 +139,22 @@ impl Tx {
 /// leaves equations out without listing them in delete is
 /// operation_failed at the html, detail listing them. Other errors are
 /// returned as they are.
-pub(crate) fn placeholder_error(err: &gostd::Error) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn placeholder_error(err: Error) -> Error {
+    let ref_error = err.with_as(|re: &pptx_ops_text::RefError| {
+        let path = if re.delete >= 0 { cli::index("delete", re.delete) } else { "html".to_string() };
+        cli::err!(cli::CODE_NOT_FOUND, path, "{}: {}", gostd::fmt::q(&re.ref_), re.reason)
+            .with_hint("send each placeholder back as read shows it, its data-ref unchanged")
+    });
+    let e = ref_error.or_else(|| {
+        err.with_as(|me: &pptx_ops_text::MissingError| {
+            let msg = gostd::ErrorValue::message(me);
+            cli::Error::new(cli::CODE_OPERATION_FAILED, "html", msg).with_detail(me.refs.join(", "))
+        })
+    });
+    match e {
+        Some(e) => cli::Error { cause: Some(err), ..e }.into(),
+        None => err,
+    }
 }
 
 /// TextReplace is text.replace: Find replaced by With in the object's text
@@ -102,23 +174,26 @@ pub struct TextReplace {
 }
 
 impl Op for TextReplace {
-    fn name(&mut self) -> String {
-        todo!() // PORT: call the method of the same name
+    fn name(&self) -> String {
+        TextReplace::name(self)
     }
-    fn apply(&mut self, _arg0: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
+        TextReplace::apply(self, t)
     }
 }
 
 impl TextReplace {
     /// Name implements Op.
     pub fn name(&self) -> String {
-        todo!()
+        "text.replace".into()
     }
 
     /// apply replaces the selected text in the target object's text body.
-    pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
+        let h = t.text_target(&self.slide, &self.target, self.cell)?;
+        pptx_ops_text::replace_text(&*h, &self.find, &self.with, self.all, self.occurrence)
+            .map_err(|err| replace_err(&text_addr(&h, self.cell), err))?;
+        Ok(())
     }
 }
 
@@ -127,13 +202,27 @@ impl TextReplace {
 /// occurrence past the last match at occurrence and no match at select
 /// (not_found), a match that crosses what cannot be replaced in place at
 /// select, and a target without text at at.
-pub(crate) fn replace_err(at: &str, err: Option<&gostd::Error>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn replace_err(at: &str, err: Error) -> Error {
+    let field = if err.find::<pptx_ops_text::OccurrenceError>().is_some() {
+        "occurrence"
+    } else if err.is(&pptx_ops_text::err_no_match()) {
+        "select"
+    } else if err.is(&pptx_ops_text::err_crossing()) {
+        return refuse_at("select", at, err);
+    } else {
+        return refuse_at("at", at, err);
+    };
+    let e = cli::err!(cli::CODE_NOT_FOUND, field, "{at}: {err}");
+    cli::Error { cause: Some(err), ..e }.into()
 }
 
 /// textAddr returns the address of a text operation's target as a plan
 /// writes it: the object (slide3/s17), or its table cell
 /// (slide3/s17/row:2/cell:1).
-pub(crate) fn text_addr(h: &pptx_ops_edit::Handle, cell: CellAt) -> String {
-    todo!()
+pub(crate) fn text_addr(h: &Handle, cell: CellAt) -> String {
+    let at = h.ref_().string();
+    if cell.is_zero() {
+        return at;
+    }
+    format!("{at}/row:{}/cell:{}", cell.row, cell.col)
 }

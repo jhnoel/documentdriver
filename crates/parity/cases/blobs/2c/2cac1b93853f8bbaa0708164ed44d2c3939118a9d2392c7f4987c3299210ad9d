@@ -1,0 +1,14 @@
+xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats.
+
+usage: documentdriver xlsx <command> [arguments]
+
+commands:
+  read     show the workbook, or the cells of a sheet or range
+  find     list the cells whose value or formula contains the query
+  apply    apply a plan of operations, all or nothing
+  create   write a new workbook, optionally with a plan applied
+  help     help [<command>|hazards|ops|values|<op>]
+
+documentdriver xlsx --version prints the tool, release and contract version.
+The contract is docs/contract.md: one JSON result on stdout; on failure
+one errors object on stderr and exit 1 (2 for a wrong command line).

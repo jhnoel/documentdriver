@@ -1,7 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::Result;
+use gostd::fmt::{q, v_f64};
+use gostd::strconv::{format_float, itoa};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -16,11 +17,9 @@ pub struct Opt<T> {
 cli::optional!(Opt);
 
 /// Some returns a set Opt.
-pub fn some<T: Clone + 'static>(v: &T) -> Opt<T> {
-    todo!()
+pub fn some<T>(v: T) -> Opt<T> {
+    Opt { v, set: true }
 }
-
-impl<T: Clone + 'static> Opt<T> {}
 
 /// Plan is a decoded plan: the units of its lengths and its operations in
 /// order. Every operation names the slide it works on in its address.
@@ -37,44 +36,99 @@ pub struct Plan {
 }
 
 /// PlanOp is one decoded operation: one of the *Spec types below.
-pub trait PlanOp {
+pub trait PlanOp: cli::PlanStruct {
+    /// The operation's name in a plan, such as "object.add".
     fn op_name(&self) -> String;
 }
 
 /// OpDef is one entry of the operation table: the name, a constructor of
 /// its spec (whose struct tags give the plan fields) and its reference
 /// text. The table drives decoding and `pptx help ops`.
-#[derive(Clone)]
 pub struct OpDef {
-    pub name: String,
-    pub new: Rc<dyn Fn() -> Rc<dyn PlanOp>>,
+    pub name: &'static str,
+    pub new: fn() -> Box<dyn PlanOp>,
     pub summary: String,
     /// Pending operations are in the plan grammar but not implemented.
     pub pending: bool,
 }
 
-/// Ops is the operation table.
-// PORT: the Go variable Ops (plan.go:58); use a LazyLock or thread_local if building it per call costs.
-pub fn ops() -> Vec<OpDef> {
-    todo!()
+/// def builds a table entry whose spec is a zero T.
+fn def<T: PlanOp + Default>(name: &'static str, summary: String, pending: bool) -> OpDef {
+    OpDef { name, new: || Box::new(T::default()), summary, pending }
 }
 
+/// Ops is the operation table.
+pub static OPS: LazyLock<Vec<OpDef>> = LazyLock::new(|| {
+    vec![
+        def::<AddSpec>("object.add", "Add a shape, connector or picture to the slide or group `at`, in front. kind is shape, connector or picture. A shape takes geom (a preset) or path (a freeform) and box; a connector takes geom (a connector preset), from and to, first (h or v) for elbow presets, and from_glue and to_glue (\"s12:3\", \"$name:1\" or \"none\"); a picture takes image and box. name is required (\"\" allowed).".into(), false),
+        def::<SetSpec>("object.set", format!("Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `{}` shows.", cli::spell("pptx", "read")), false),
+        def::<MoveSpec>("object.move", "Translate the object by dx, dy, applied to the exact stored position.".into(), false),
+        def::<DeleteSpec>("object.delete", "Delete the object.".into(), false),
+        def::<DuplicateSpec>("object.duplicate", "Copy the object in front of the original, offset by dx, dy.".into(), false),
+        def::<ReorderSpec>("object.reorder", "Change the paint order: to is front or back, or the address of another object with position before or after.".into(), false),
+        def::<TextSetSpec>("text.set", "Make the object's text body show html (\"\" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref=\"slide3/s17/equation:1\" data-kind=\"equation\"></opaque>: sent back it keeps the equation, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names no equation of the text, or one twice, is not_found. A shape whose picture fallback shows its equations (as PowerPoint writes them) follows text edits but refuses (operation_failed) an equation's deletion or reordering, which its picture could not show.".into(), false),
+        def::<TextReplaceSpec>("text.replace", "Replace select (not empty) by with (\"\" deletes) in the object's text, keeping the formatting of the run where each match starts. One match needs nothing more; several need occurrence (1-based) or all. at may be a table cell, slide3/s17/row:2/cell:1.".into(), false),
+        def::<GroupCreateSpec>("group.create", "Group the objects `at` (a list, all in one container). name is required (\"\" allowed).".into(), false),
+        def::<GroupUngroupSpec>("group.ungroup", "Dissolve the group, keeping its children where they are.".into(), false),
+        def::<GroupFitSpec>("group.fit", "Fit the group's frame to its children.".into(), false),
+        def::<RowInsertSpec>("row.insert", "Insert count (default 1) empty rows before or after the row at of a table, slide3/s17/row:2 (1-based, as read lists the table's cells). Each new row copies that row's height and every cell's properties (a:tcPr) and paragraph and end-of-paragraph formatting, with no text; spans and merges are not copied, except that rows inserted strictly inside a cell merged down across rows join it (its row_span grows by count). The frame grows by the new rows' height. changed lists the table as read lists it. not_found: a row outside the table, or an object that is not a table. unreadable_target: a table whose cols, rows, cells or frame size read leaves out.".into(), false),
+        def::<RowDeleteSpec>("row.delete", "Delete count (default 1) rows of a table from the row at, slide3/s17/row:2, with their cells and text. A cell merged down across deleted and kept rows loses the deleted ones from its row_span. The frame shrinks by the deleted rows' height. Refused (operation_failed): deleting every row (delete the table instead); deleting the row of a cell merged down past the rows deleted (its text would have no cell; delete those rows too, or the others first). not_found: rows outside the table. unreadable_target as row.insert.".into(), false),
+        def::<ColumnInsertSpec>("column.insert", "Insert count (default 1) empty grid columns before or after the column at of a table, slide3/s17/column:2 (1-based; cell:C of a row is column C). Each new column copies that column's width and, in every row, its cell's properties and paragraph formatting, with no text; columns inserted strictly inside a cell merged across columns join it (its column_span grows by count). The other columns keep their widths and the frame grows by the new columns' width. changed lists the table. not_found and unreadable_target as row.insert.".into(), false),
+        def::<ColumnDeleteSpec>("column.delete", "Delete count (default 1) grid columns of a table from the column at, slide3/s17/column:2, with their cells and text. A cell merged across deleted and kept columns loses the deleted ones from its column_span. The other columns keep their widths and the frame shrinks by the deleted columns' width. Refused (operation_failed): deleting every column; deleting the column of a cell merged across past the columns deleted. not_found: columns outside the table. unreadable_target as row.insert.".into(), false),
+        def::<SlideAddSpec>("slide.add", "Add a new slide made from the slide layout `layout` (slideLayout2, as read lists the deck's layouts), slideN with the next free N, at the end of the deck and in its last section, or immediately before or after the slide to (with position) in to's section. The slide holds the layout's placeholders, empty, in the layout's order with ids s2, s3, ... (read lists them as the layout's placeholders), and no date, footer or slide number placeholder; they take their position and formatting from the layout. changed lists the slide as read lists it; with as, a later operation reaches it as $name ($name/s2 for its first placeholder) and aliases gives its address, slideN. not_found at layout: a layout read does not list. Refused (operation_failed): no slide id left below 2147483648; at to: a to the sections do not list exactly once. unreadable_target at layout: the layout cannot be read.".into(), false),
+        def::<SlideDeleteSpec>("slide.delete", "Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows and its section (a section left empty stays); its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read.".into(), false),
+        def::<SlideReorderSpec>("slide.reorder", "Move the slide `at` immediately before or after the slide to. With sections it joins to's section, beside it; a section left empty stays. Slide addresses are part names, so no address changes; only the index read lists does. A move that leaves the order as it is writes nothing. Refused (operation_failed): to equal to at (at to); a slide the sections do not list exactly once, or the slide list names more than once.".into(), false),
+        def::<SlideDuplicateSpec>("slide.duplicate", "Copy the slide `at` to a new slide, slideN with the next free N, placed right after it in its section, or immediately before or after the slide to (with position) in to's section. The copy shares the layout and media and gets its own copy of every other part only the slide holds: its notes slide (pointing at the copy), comments (renumbered, the comment authors' lastIdx raised), tags, charts with their embedded workbooks, embedded objects and diagrams. Object ids stay; each a16:creationId and the slide's p14:creationId are new. Links and actions on the copy that jump to a slide, the slide itself included, still jump there; custom shows do not list the copy. changed lists the copy as read lists it; with as, a later operation reaches it as $name ($name/s2 for its object s2) and aliases gives its address, slideN. Refused (operation_failed at at): a slide with modern comments; comments whose author the comment authors do not list, or no comment authors; no slide id left below 2147483648; a deck with a relationships part that cannot be read; at to: a to the sections do not list exactly once. unreadable_target when the slide, its relationships or an XML part it holds (its notes slide, ...) cannot be read.".into(), false),
+        def::<SlideSetSpeakerNotesSpec>("slide.set_speaker_notes", "Make the speaker notes of the slide `at` show html, in text.set's grammar (\"\" is one empty paragraph): the text of its notes slide's body placeholder, which read lists as the slide's speaker_notes. Writing read's value back writes nothing. A slide without a notes slide gets one (slide image and notes placeholders, as PowerPoint makes them) from the deck's notes master; \"\" on such a slide writes nothing. changed lists the slide as read lists it. Refused (operation_failed at at): a deck without a notes master (none is invented), a notes master without a body placeholder or that cannot be read, a strict deck needing a new notes slide, a notes slide with no body placeholder or several, a slide with several notes slides or a missing one. unreadable_target when the slide's relationships or its notes slide cannot be read.".into(), false),
+        def::<DocumentSetPropertiesSpec>("document.set_properties", "Set the deck's core properties (docProps/core.xml) as read's properties show them; there is no at. Each field given is set (\"\" writes an empty value), a field left out keeps its value, and a value the deck already has writes nothing. At least one field; a value with a control character other than tab, line feed or carriage return is invalid_operation at the field. last_modified_by, revision, created and modified are never changed. A deck with no core properties gets /docProps/core.xml, its content type and a package relationship. changed is empty; parts lists what was written. unreadable_target: core properties that cannot be read (not well formed, a root other than cp:coreProperties, two package relationships to core properties, or one to a part the deck lacks); at the field: a property stored twice or holding elements. operation_failed: a deck without core properties whose /docProps/core.xml exists unrelated.".into(), false),
+        def::<XMLSetSpec>("xml.set", String::new(), true),
+    ]
+});
+
 /// LookupOp returns the table entry named name.
-pub fn lookup_op(name: &str) -> Option<OpDef> {
-    todo!()
+pub fn lookup_op(name: &str) -> Option<&'static OpDef> {
+    OPS.iter().find(|d| d.name == name)
 }
 
 /// DecodePlan reads a plan (ParsePlan).
-pub fn decode_plan(r: &mut dyn std::io::Read) -> std::result::Result<Plan, gostd::Error> {
-    todo!()
+pub fn decode_plan(r: &mut dyn std::io::Read) -> Result<Plan> {
+    let mut b = Vec::new();
+    if let Err(e) = r.read_to_end(&mut b) {
+        return Err(cli::err!(cli::CODE_IO, "", "read the plan: {}", gostd::errors::io_text(&e)).into());
+    }
+    parse_plan(&b)
 }
 
 /// ParsePlan decodes a plan's text with the shared plan decoder
 /// (internal/cli): unknown fields anywhere, unknown operations, null
 /// values and duplicate keys are errors, each with the path of the value
 /// it is about. The error is a cli.Errors holding every fault found.
-pub fn parse_plan(text: &[u8]) -> std::result::Result<Plan, gostd::Error> {
-    todo!()
+pub fn parse_plan(text: &[u8]) -> Result<Plan> {
+    let (env, mut d) = cli::parse_plan(text, &["units"]);
+    let Some(env) = env else {
+        return Err(d.errs().clone().into());
+    };
+    let mut p = Plan { units: "pt".into(), base: env.base.clone(), ..Plan::default() };
+    if let Some(u) = env.settings.get("units") {
+        d.value(u, "units", &mut p.units);
+        if u.kind == cli::Kind::String && p.units != "pt" && p.units != "emu" {
+            d.fail(cli::CODE_INVALID_PLAN, "units", &**u, format!("units is pt or emu, not {}", q(&p.units)));
+        }
+    }
+    for (i, op) in env.ops.iter().enumerate() {
+        if env.names[i].is_empty() {
+            continue;
+        }
+        let Some(def) = lookup_op(&env.names[i]) else {
+            d.unknown_op(i as i64, op, "pptx");
+            continue;
+        };
+        let mut spec = (def.new)();
+        d.struct_(op, &cli::index("ops", i as i64), &mut *spec, &["op"]);
+        p.ops.push(Rc::from(spec));
+    }
+    d.err()?;
+    Ok(p)
 }
 
 /// Transform holds the transform fields of object.add and object.set, in
@@ -142,8 +196,16 @@ pub struct FillSpec {
 impl FillSpec {
     /// DecodePlan implements cli.PlanDecoder: "none" or a colour object, with
     /// the path of any fault inside it.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        if v.kind == cli::Kind::String {
+            if v.str != "none" {
+                d.fail(cli::CODE_INVALID_PLAN, path, v, format!("fill {}: want \"none\" or a colour", q(&v.str)));
+                return;
+            }
+            self.none = true;
+            return;
+        }
+        d.struct_(v, path, self.color.insert(ColorSpec::default()), &[]);
     }
 }
 
@@ -173,8 +235,33 @@ pub struct LineSpec {
 impl LineSpec {
     /// DecodePlan implements cli.PlanDecoder: "none" or an object of the
     /// properties to set, with the path of any fault inside it.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        if v.kind == cli::Kind::String {
+            if v.str != "none" {
+                d.fail(cli::CODE_INVALID_PLAN, path, v, format!("line {}: want \"none\" or an object", q(&v.str)));
+                return;
+            }
+            self.none = true;
+            return;
+        }
+        #[derive(Default, cli::Plan)]
+        struct Wire {
+            #[tag(json = "w")]
+            w: Opt<f64>,
+            #[tag(json = "color")]
+            color: Option<ColorSpec>,
+            #[tag(json = "dash")]
+            dash: Opt<String>,
+            #[tag(json = "cap")]
+            cap: Opt<String>,
+            #[tag(json = "head")]
+            head: Opt<String>,
+            #[tag(json = "tail")]
+            tail: Opt<String>,
+        }
+        let mut w = Wire::default();
+        d.struct_(v, path, &mut w, &[]);
+        *self = LineSpec { none: false, w: w.w, color: w.color, dash: w.dash, cap: w.cap, head: w.head, tail: w.tail };
     }
 }
 
@@ -192,11 +279,36 @@ pub struct InsetsSpec {
 }
 
 impl InsetsSpec {
-    // PORT: Go's HelpType on a pointer receiver is never consulted: left out.
-
     /// DecodePlan implements cli.PlanDecoder.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        if v.kind == cli::Kind::Array {
+            let mut a = [0f64; 4];
+            d.value(v, path, &mut a);
+            self.sides = a.map(some);
+            return;
+        }
+        if v.kind != cli::Kind::Object {
+            let msg = format!("insets: want [left, top, right, bottom] (not CSS order) or an object of left, top, right, bottom, found {}", v.kind);
+            d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
+            return;
+        }
+        #[derive(Default, cli::Plan)]
+        struct Wire {
+            #[tag(json = "left")]
+            left: Opt<f64>,
+            #[tag(json = "top")]
+            top: Opt<f64>,
+            #[tag(json = "right")]
+            right: Opt<f64>,
+            #[tag(json = "bottom")]
+            bottom: Opt<f64>,
+        }
+        let mut w = Wire::default();
+        d.struct_(v, path, &mut w, &[]);
+        self.sides = [w.left, w.top, w.right, w.bottom];
+        if self.sides.iter().all(|s| !s.set) && v.members.is_empty() {
+            d.fail(cli::CODE_INVALID_PLAN, path, v, "insets: give at least one of left, top, right, bottom");
+        }
     }
 }
 
@@ -256,15 +368,74 @@ impl BodySpec {
     /// in derive.BodyAttrs order (the insets and lengths rounded to whole EMU
     /// in units u), and the stored autofit scales. Values are checked by the
     /// caller against the schema.
-    pub(crate) fn attrs(&self, u: &dyn std::any::Any) -> std::result::Result<std::collections::BTreeMap<String, String>, gostd::Error> {
-        todo!()
+    pub(crate) fn attrs(&self, u: &pptx_ops_prop::Units) -> Result<BTreeMap<String, String>> {
+        let mut out = BTreeMap::new();
+        let text = [
+            ("anchor", &self.anchor),
+            ("wrap", &self.wrap),
+            ("vert", &self.vert),
+            ("vertOverflow", &self.vert_overflow),
+            ("horzOverflow", &self.horz_overflow),
+        ];
+        for (k, v) in text {
+            if v.set {
+                out.insert(k.to_string(), v.v.clone());
+            }
+        }
+        if let Some(insets) = &self.insets {
+            for (k, v) in ["lIns", "tIns", "rIns", "bIns"].into_iter().zip(insets.sides) {
+                if v.set {
+                    out.insert(k.to_string(), emu_string(u.to_emu(v.v)));
+                }
+            }
+        }
+        if self.rot.set {
+            let x = (self.rot.v * 60000.0).round();
+            if x.abs() > f64::from(i32::MAX) {
+                gostd::bail!("text rot {}: out of range", v_f64(self.rot.v));
+            }
+            out.insert("rot".to_string(), itoa(x as i64));
+        }
+        if self.num_col.set {
+            out.insert("numCol".to_string(), itoa(self.num_col.v));
+        }
+        if self.spc_col.set {
+            out.insert("spcCol".to_string(), emu_string(u.to_emu(self.spc_col.v)));
+        }
+        let flags = [
+            ("rtlCol", self.rtl_col),
+            ("anchorCtr", self.anchor_ctr),
+            ("upright", self.upright),
+            ("compatLnSpc", self.compat_ln_spc),
+            ("spcFirstLastPara", self.spc_first_last_para),
+            ("fromWordArt", self.from_word_art),
+            ("forceAA", self.force_aa),
+        ];
+        for (k, v) in flags {
+            if v.set {
+                out.insert(k.to_string(), if v.v { "1" } else { "0" }.to_string());
+            }
+        }
+        for (k, v) in [("fontScale", self.font_scale), ("lnSpcReduction", self.ln_spc_reduction)] {
+            if v.set {
+                let x = (v.v * 1000.0).round();
+                if x.abs() > f64::from(i32::MAX) {
+                    gostd::bail!("text {k} {}: out of range", v_f64(v.v));
+                }
+                out.insert(k.to_string(), itoa(x as i64));
+            }
+        }
+        Ok(out)
     }
 }
 
 /// emuString rounds an EMU length to whole EMU, out of range values
 /// becoming a string the schema check refuses.
 pub(crate) fn emu_string(x: f64) -> String {
-    todo!()
+    if x > (i64::MAX / 2) as f64 || x < (i64::MIN / 2) as f64 {
+        return format_float(x, 'g', -1, 64);
+    }
+    itoa(x.round() as i64)
 }
 
 /// AddSpec is object.add.
@@ -312,7 +483,7 @@ pub struct AddSpec {
     #[tag(json = "first")]
     pub first: Opt<String>,
     #[tag(json = "adj")]
-    pub adj: Opt<std::collections::BTreeMap<String, gostd::json::Value>>,
+    pub adj: Opt<BTreeMap<String, gostd::json::Value>>,
     #[tag(embed)]
     pub picture_fields: PictureFields,
     #[tag(embed)]
@@ -321,7 +492,7 @@ pub struct AddSpec {
 
 impl PlanOp for AddSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "object.add".into()
     }
 }
 
@@ -363,13 +534,13 @@ pub struct PictureFields {
     #[tag(json = "fill_rect")]
     pub fill_rect: Opt<[f64; 4]>,
     #[tag(json = "locks")]
-    pub locks: Opt<std::collections::BTreeMap<String, bool>>,
+    pub locks: Opt<BTreeMap<String, bool>>,
 }
 
 impl PictureFields {
     /// any reports whether any picture field is given.
     pub(crate) fn any(&self) -> bool {
-        todo!()
+        self.image.set || self.svg.set || self.crop.set || self.fit.set || self.fill_rect.set || self.locks.set
     }
 }
 
@@ -387,7 +558,7 @@ pub struct SetSpec {
     #[tag(json = "geom")]
     pub geom: Opt<String>,
     #[tag(json = "adj")]
-    pub adj: Opt<std::collections::BTreeMap<String, gostd::json::Value>>,
+    pub adj: Opt<BTreeMap<String, gostd::json::Value>>,
     #[tag(json = "path")]
     pub path: Opt<PathSpec>,
     #[tag(json = "custom")]
@@ -420,7 +591,7 @@ pub struct SetSpec {
 
 impl PlanOp for SetSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "object.set".into()
     }
 }
 
@@ -439,7 +610,7 @@ pub struct MoveSpec {
 
 impl PlanOp for MoveSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "object.move".into()
     }
 }
 
@@ -453,7 +624,7 @@ pub struct DeleteSpec {
 
 impl PlanOp for DeleteSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "object.delete".into()
     }
 }
 
@@ -473,7 +644,7 @@ pub struct DuplicateSpec {
 
 impl PlanOp for DuplicateSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "object.duplicate".into()
     }
 }
 
@@ -495,7 +666,7 @@ pub struct ReorderSpec {
 
 impl PlanOp for ReorderSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "object.reorder".into()
     }
 }
 
@@ -513,7 +684,7 @@ pub struct GroupCreateSpec {
 
 impl PlanOp for GroupCreateSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "group.create".into()
     }
 }
 
@@ -527,7 +698,7 @@ pub struct GroupUngroupSpec {
 
 impl PlanOp for GroupUngroupSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "group.ungroup".into()
     }
 }
 
@@ -541,7 +712,7 @@ pub struct GroupFitSpec {
 
 impl PlanOp for GroupFitSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "group.fit".into()
     }
 }
 
@@ -562,7 +733,7 @@ pub struct TextSetSpec {
 
 impl PlanOp for TextSetSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "text.set".into()
     }
 }
 
@@ -586,7 +757,7 @@ pub struct TextReplaceSpec {
 
 impl PlanOp for TextReplaceSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "text.replace".into()
     }
 }
 
@@ -607,7 +778,7 @@ pub struct SlideAddSpec {
 
 impl PlanOp for SlideAddSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "slide.add".into()
     }
 }
 
@@ -621,7 +792,7 @@ pub struct SlideDeleteSpec {
 
 impl PlanOp for SlideDeleteSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "slide.delete".into()
     }
 }
 
@@ -640,7 +811,7 @@ pub struct SlideReorderSpec {
 
 impl PlanOp for SlideReorderSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "slide.reorder".into()
     }
 }
 
@@ -661,7 +832,7 @@ pub struct SlideDuplicateSpec {
 
 impl PlanOp for SlideDuplicateSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "slide.duplicate".into()
     }
 }
 
@@ -678,7 +849,7 @@ pub struct SlideSetSpeakerNotesSpec {
 
 impl PlanOp for SlideSetSpeakerNotesSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "slide.set_speaker_notes".into()
     }
 }
 
@@ -694,125 +865,101 @@ pub struct XMLSetSpec {
 
 impl PlanOp for XMLSetSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "xml.set".into()
     }
 }
 
-impl AddSpec {
-    /// opName returns "object.add" for an AddSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::any::Any;
 
-impl SetSpec {
-    /// opName returns "object.set" for a SetSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
+    /// spec returns operation i of p as a T.
+    fn spec<T: Clone + 'static>(p: &Plan, i: usize) -> T {
+        let op: &dyn Any = &*p.ops[i];
+        op.downcast_ref::<T>().expect("the spec's type").clone()
     }
-}
 
-impl MoveSpec {
-    /// opName returns "object.move" for a MoveSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
+    #[test]
+    fn decodes_a_plan() {
+        let p = decode_plan(
+            &mut &br#"{"ops": [
+		{"op": "object.set", "at": "slide1/s12", "box": [72, 120, 180, 54], "rot": 0},
+		{"op": "object.move", "at": "slide1/s13", "dx": 10},
+		{"op": "object.add", "at": "slide1", "as": "cache", "kind": "shape", "geom": "rect",
+		 "box": [300, 200, 90, 60], "fill": {"scheme": "accent2"}, "html": "Cache"}
+	]}"#[..],
+        )
+        .unwrap();
+        assert_eq!((p.units.as_str(), p.ops.len()), ("pt", 3));
+        let set: SetSpec = spec(&p, 0);
+        assert_eq!(set.transform.box_, some([72.0, 120.0, 180.0, 54.0]));
+        // Zero is a value, distinct from absent.
+        assert_eq!(set.transform.rot, some(0.0));
+        assert!(!set.transform.flip_h.set);
+        let mv: MoveSpec = spec(&p, 1);
+        assert!(mv.dx.set && !mv.dy.set);
+        let add: AddSpec = spec(&p, 2);
+        assert_eq!(add.fill.v.color.unwrap().scheme, some("accent2".to_string()));
+        assert!(add.fill.set && !add.line.set);
     }
-}
 
-impl DeleteSpec {
-    /// opName returns "object.delete" for a DeleteSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
+    #[test]
+    fn refuses_faulty_plans() {
+        for (plan, want) in [
+            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "bx": [1,2,3,4]}]}"#, r#"unknown field "bx""#),
+            (r#"{"extra": 1, "ops": [{"op": "object.delete", "at": "slide1/s1"}]}"#, r#"unknown field "extra""#),
+            (r#"{"slide": "slide1", "ops": [{"op": "object.delete", "at": "slide1/s1"}]}"#, r#"unknown field "slide""#),
+            (r#"{"ops": [{"op": "object.delete", "at": "slide1/s1", "at": "slide1/s2"}]}"#, r#"duplicate key "at""#),
+            (r#"{"ops": [{"op": "object.delete"}]}"#, r#"missing field "at""#),
+            (r#"{"ops": [{"op": "object.zap"}]}"#, r#"unknown operation "object.zap""#),
+            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "rot": null}]}"#, "null is not a value"),
+            (r#"{"ops": [{"op": "object.add", "at": "slide1", "kind": "shape", "fill": {"shceme": "x"}}]}"#, r#"unknown field "shceme""#),
+            (r#"{"units": "px", "ops": []}"#, "units is pt or emu"),
+            (r#"{"ops": []}"#, "at least one operation"),
+            (r#"{"operations": []}"#, r#"unknown field "operations""#),
+            (r#"{"ops": []} {}"#, "unexpected text after the JSON value"),
+            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": "red"}]}"#, r#"fill "red": want "none" or a colour"#),
+            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": "red"}]}"#, r#"line "red": want "none" or an object"#),
+            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": {}}}]}"#, "insets: give at least one of left, top, right, bottom"),
+            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": 3}}]}"#, "left, top, right, bottom, found a number"),
+        ] {
+            let err = parse_plan(plan.as_bytes()).err().map(|e| e.to_string()).unwrap_or_default();
+            assert!(err.contains(want), "{plan}: {err}, want {want}");
+        }
     }
-}
 
-impl DuplicateSpec {
-    /// opName returns "object.duplicate" for a DuplicateSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
+    /// Every operation's spec names the operation its table entry does.
+    #[test]
+    fn table_names_match_specs() {
+        for d in OPS.iter() {
+            assert_eq!((d.new)().op_name(), d.name);
+            assert_eq!(d.summary.is_empty(), d.pending, "{}", d.name);
+        }
     }
-}
 
-impl ReorderSpec {
-    /// opName returns "object.reorder" for a ReorderSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl GroupCreateSpec {
-    /// opName returns "group.create" for a GroupCreateSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl GroupUngroupSpec {
-    /// opName returns "group.ungroup" for a GroupUngroupSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl GroupFitSpec {
-    /// opName returns "group.fit" for a GroupFitSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl TextSetSpec {
-    /// opName returns "text.set" for a TextSetSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl TextReplaceSpec {
-    /// opName returns "text.replace" for a TextReplaceSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl SlideAddSpec {
-    /// opName returns "slide.add" for a SlideAddSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl SlideDeleteSpec {
-    /// opName returns "slide.delete" for a SlideDeleteSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl SlideReorderSpec {
-    /// opName returns "slide.reorder" for a SlideReorderSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl SlideDuplicateSpec {
-    /// opName returns "slide.duplicate" for a SlideDuplicateSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl SlideSetSpeakerNotesSpec {
-    /// opName returns "slide.set_speaker_notes" for a SlideSetSpeakerNotesSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-}
-
-impl XMLSetSpec {
-    /// opName returns "xml.set" for an XMLSetSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
+    #[test]
+    fn stores_body_attributes() {
+        let p = parse_plan(
+            br#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"anchor": "ctr", "insets": {"top": 3.6, "bottom": 1e300},
+            "rot": 0.5, "num_col": 2, "rtl_col": false, "upright": true, "font_scale": 62.5}}]}"#,
+        )
+        .unwrap();
+        let body = spec::<SetSpec>(&p, 0).text.v;
+        let attrs = body.attrs(&pptx_ops_prop::Units("pt".into())).unwrap();
+        let want = [
+            ("anchor", "ctr"),
+            ("bIns", "1.27e+304"),
+            ("fontScale", "62500"),
+            ("numCol", "2"),
+            ("rot", "30000"),
+            ("rtlCol", "0"),
+            ("tIns", "45720"),
+            ("upright", "1"),
+        ];
+        assert_eq!(attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), want);
+        let body = BodySpec { rot: some(1e6), ..Default::default() };
+        let err = body.attrs(&pptx_ops_prop::Units("pt".into())).unwrap_err();
+        assert_eq!(err.to_string(), "text rot 1e+06: out of range");
     }
 }

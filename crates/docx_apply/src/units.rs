@@ -31,7 +31,7 @@ use std::sync::LazyLock;
 /// changed nothing has no output model and no units. before are the
 /// input's units, read from apply's model of it (Options.Input); the
 /// output's model and the paragraphs' markup are apply's too.
-pub fn changed_units(before: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, res: &ApplyResult, ids_only: bool) -> (Vec<Rc<dyn std::any::Any>>, Vec<String>) {
+pub fn changed_units(before: &docx_read::Object, res: &ApplyResult, ids_only: bool) -> (Vec<gostd::json::Value>, Vec<String>) {
     todo!()
 }
 
@@ -52,17 +52,17 @@ pub struct Kept {
 /// kept. sameSection, when not nil, also judges a section entry read shows
 /// the same (its headers and footers outside their addressed paragraphs,
 /// ruling B38). docx diff calls it for two documents.
-pub fn unit_changes(before: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, now: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, paras: &[String], gone: &[String], markup: &std::collections::BTreeMap<String, String>, ids_only: bool, same_section: Option<&mut dyn FnMut(&std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>) -> bool>, kept: &mut Kept) -> (Vec<Rc<dyn std::any::Any>>, Vec<String>) {
+pub fn unit_changes(before: &docx_read::Object, now: Option<&docx_read::Object>, paras: &[String], gone: &[String], markup: &std::collections::BTreeMap<String, String>, ids_only: bool, same_section: Option<&mut dyn FnMut(&docx_read::Object, &docx_read::Object) -> bool>, kept: &mut Kept) -> (Vec<gostd::json::Value>, Vec<String>) {
     todo!()
 }
 
 /// byID indexes a read list's entries by their address.
-pub(crate) fn by_id(list: &dyn std::any::Any) -> std::collections::BTreeMap<String, std::collections::BTreeMap<String, Rc<dyn std::any::Any>>> {
+pub(crate) fn by_id(list: Option<&gostd::json::Value>) -> std::collections::BTreeMap<String, docx_read::Object> {
     todo!()
 }
 
 /// same reports whether two read entries are equal as read prints them.
-pub(crate) fn same(a: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, b: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>) -> bool {
+pub(crate) fn same(a: &docx_read::Object, b: &docx_read::Object) -> bool {
     todo!()
 }
 
@@ -70,7 +70,7 @@ pub(crate) fn same(a: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>
 /// footers of section entry old before the plan, outside their addressed
 /// paragraphs, is what it shows of those of entry now after it
 /// (Result's stories, by each entry's index).
-pub(crate) fn same_stories(res: &ApplyResult, old: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, now: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>) -> bool {
+pub(crate) fn same_stories(res: &ApplyResult, old: &docx_read::Object, now: &docx_read::Object) -> bool {
     todo!()
 }
 
@@ -78,7 +78,7 @@ impl ApplyResult {
     /// SameSection reports whether section entry old of the input and now of
     /// the output show their headers and footers alike outside their
     /// addressed paragraphs (sameStories; ruling B38), for UnitChanges.
-    pub fn same_section(&self, old: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>, now: &std::collections::BTreeMap<String, Rc<dyn std::any::Any>>) -> bool {
+    pub fn same_section(&self, old: &docx_read::Object, now: &docx_read::Object) -> bool {
         todo!()
     }
 }

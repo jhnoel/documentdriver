@@ -2,7 +2,6 @@ use ooxml_tree::Kind;
 use ooxml_tree::Node;
 use std::borrow::Cow;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// NSW is the WordprocessingML main namespace (transitional).
 pub const NSW: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

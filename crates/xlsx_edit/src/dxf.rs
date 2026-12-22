@@ -36,10 +36,10 @@ pub fn dxf_xml(f: &CellFormat) -> Result<String> {
             gostd::bail!("edit: a colour must be six hex digits, RRGGBB");
         }
     }
-    if let Some(b) = &f.border {
-        if b == "none" || !ooxml_schema::enum_("x:ST_BorderStyle").contains(&b.as_str()) {
-            gostd::bail!("edit: a differential format's border must be a line style other than none");
-        }
+    if let Some(b) = &f.border
+        && (b == "none" || !ooxml_schema::enum_("x:ST_BorderStyle").contains(&b.as_str()))
+    {
+        gostd::bail!("edit: a differential format's border must be a line style other than none");
     }
     if f.border_color.is_some() && f.border.is_none() {
         gostd::bail!("edit: border_color comes with border");

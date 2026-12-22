@@ -3,13 +3,15 @@
 //! changed, the recalculation policy of decision (c), and the edit
 //! result with changed objects read back through internal/vsdx/read.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// A Node hashes and compares by address.
+#![allow(clippy::mutable_key_type)]
 
 mod apply;
 mod copies;
 mod deleted;
+mod rust;
 
 pub use apply::*;
-pub use copies::*;
-pub use deleted::*;
+pub(crate) use copies::*;
+pub(crate) use deleted::*;
+pub use rust::*;

@@ -163,10 +163,10 @@ pub fn render(d: &Rc<docx_model::Document>, v: View, opt: &Options) -> std::resu
 /// renderView renders the document in view v, in agent mode when agent is set
 /// (RenderAgent).
 pub(crate) fn render_view(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Rc<Rendered>, gostd::Error> {
-    if v != View::Markup {
-        if let Some(out) = render_settled(d, v, opt, agent)? {
-            return Ok(Rc::new(out));
-        }
+    if v != View::Markup
+        && let Some(out) = render_settled(d, v, opt, agent)?
+    {
+        return Ok(Rc::new(out));
     }
     let r = new_renderer(d, &d.xml, v, opt, Overlay::default(), agent);
     let out = r.render_parts(&d.para_ids().ids, None);
