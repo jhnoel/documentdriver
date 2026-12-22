@@ -318,3 +318,47 @@ func TestSceneProperty(t *testing.T) {
 		}
 	}
 }
+
+// TestLayoutBulletWithoutText checks that a bulleted paragraph that is
+// empty, or starts with a line break, is laid out without its bullet.
+func TestLayoutBulletWithoutText(t *testing.T) {
+	for _, runs := range [][]TextRun{nil, {{Br: true}}, {{Br: true}, {Text: "a"}}, {{Text: "\na"}}} {
+		items, _ := LayoutText(TextBox{Frame: geom.Identity, W: 40, H: 40, Paras: []TextPara{{Bullet: "•", Runs: runs}}})
+		for _, it := range items {
+			if it.Text.Spans[0].Text != "a" {
+				t.Errorf("%v: drew %q", runs, it.Text.Spans[0].Text)
+			}
+		}
+	}
+}
+
+// TestFarFillsEnd checks areas so far from the origin that a counter of
+// lines or dots cannot step through them: the fill ends, as cut.
+func TestFarFillsEnd(t *testing.T) {
+	if _, cut := Hatch(rect(1e18, 1e18, 4096, 4096), 0, 1); !cut {
+		t.Error("Hatch: not cut")
+	}
+	if _, cut := Dots([]Poly{{Pts: []geom.Pt{{X: 1e18, Y: 1e18}}, Closed: true}}, 1, 0.5); !cut {
+		t.Error("Dots: not cut")
+	}
+}
+
+// TestRasteriseFarFills checks that fills with coordinates no pixel index
+// holds draw nothing on the page and fail nothing.
+func TestRasteriseFarFills(t *testing.T) {
+	inf := math.Inf(1)
+	for _, pts := range [][]geom.Pt{
+		{{X: 1e30, Y: 0}, {X: 2e30, Y: 0}, {X: 2e30, Y: 20}},
+		{{X: 0, Y: 1e30}, {X: 20, Y: 1e30}, {X: 20, Y: 2e30}},
+		{{X: -inf, Y: 0}, {X: -inf, Y: 20}, {X: -inf, Y: 5}},
+	} {
+		s := &Scene{W: 20, H: 20, Background: "#FFFFFF", Groups: []Group{{Items: []Item{{Kind: FillItem, Path: Polygon(pts...), Color: "#000000"}}}}}
+		img, _, err := Rasterise(s, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(img.Pix, []byte{0, 0, 0, 255}) {
+			t.Errorf("%v: drew on the page", pts)
+		}
+	}
+}

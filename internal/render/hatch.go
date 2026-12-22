@@ -21,7 +21,8 @@ const (
 // polylines, non-zero winding): lines at angle degrees (clockwise from
 // the x axis, y down), spacing apart, through the page origin so that
 // neighbouring areas line up, as a path of open two-point subpaths.
-// cut is true when MaxHatchMarks stopped it.
+// cut is true when MaxHatchMarks stopped it, or lines too far from the
+// origin to be told apart.
 func Hatch(area []Poly, angle, spacing float64) (p Path, cut bool) {
 	if !(spacing > 0) || len(area) == 0 {
 		return nil, false
@@ -57,6 +58,9 @@ func Hatch(area []Poly, angle, spacing float64) (p Path, cut bool) {
 	}
 	var xs []cross
 	for k := first; k <= last; k++ {
+		if k+1 == k {
+			return p, true // too large to count up from
+		}
 		off := k * spacing
 		if off-lo < 1e-9 || hi-off < 1e-9 {
 			continue // a line along the outline's extreme edge
@@ -135,7 +139,8 @@ func Inside(area []Poly, pt geom.Pt) bool {
 // Dots returns square dots of side size on a grid spacing apart
 // (aligned to the page origin, alternate rows offset by half a
 // spacing) whose centres are inside area, as one fill path. cut is
-// true when MaxHatchMarks stopped it.
+// true when MaxHatchMarks stopped it, or rows or columns too far from
+// the origin to be told apart.
 func Dots(area []Poly, spacing, size float64) (p Path, cut bool) {
 	if !(spacing > 0) || !(size > 0) {
 		return nil, false
@@ -159,13 +164,16 @@ func Dots(area []Poly, spacing, size float64) (p Path, cut bool) {
 	}
 	count, h := 0, size/2
 	for j := math.Floor(y0 / spacing); j*spacing <= y1; j++ {
-		shift := 0.0
+		row, shift := count, 0.0
 		if int64(j)%2 != 0 {
 			shift = spacing / 2
 		}
 		for i := math.Floor(x0/spacing) - 1; i*spacing+shift <= x1; i++ {
 			c := geom.Pt{X: i*spacing + shift, Y: j * spacing}
 			if c.X < x0 || !Inside(area, c) {
+				if i+1 == i {
+					return p, true // too large to count up from
+				}
 				continue
 			}
 			if count == MaxHatchMarks {
@@ -175,6 +183,9 @@ func Dots(area []Poly, spacing, size float64) (p Path, cut bool) {
 			p = append(p, Polygon(
 				geom.Pt{X: c.X - h, Y: c.Y - h}, geom.Pt{X: c.X + h, Y: c.Y - h},
 				geom.Pt{X: c.X + h, Y: c.Y + h}, geom.Pt{X: c.X - h, Y: c.Y + h})...)
+		}
+		if j+1 == j && count == row {
+			return p, true
 		}
 	}
 	return p, false

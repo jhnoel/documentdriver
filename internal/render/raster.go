@@ -213,7 +213,8 @@ func (c *canvas) fill(polys []Poly, col color.RGBA, op float64) {
 	by0 := int(math.Max(math.Floor(y0), 0))
 	bx1 := int(math.Min(math.Ceil(x1), float64(b.Dx())))
 	by1 := int(math.Min(math.Ceil(y1), float64(b.Dy())))
-	if bx1 <= bx0 || by1 <= by0 {
+	// A coordinate an int cannot hold converts to a negative one.
+	if bx1 <= bx0 || by1 <= by0 || bx0 < 0 || by0 < 0 {
 		return
 	}
 	w, h := bx1-bx0+2, by1-by0
@@ -292,6 +293,9 @@ func accLine(acc []float32, w, h int, x0, y0, x1, y1 float64) {
 		xn := x + dxdy*dy
 		d := float32(dy * dir)
 		xa, xb := clampX(x), clampX(xn)
+		if math.IsNaN(xa) || math.IsNaN(xb) {
+			return
+		}
 		if xa > xb {
 			xa, xb = xb, xa
 		}
