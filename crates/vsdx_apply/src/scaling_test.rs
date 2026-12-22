@@ -5,7 +5,7 @@ use crate::laws_test::*;
 use crate::testdrawing::*;
 use laws::Setup;
 use std::rc::Rc;
-use vsdx_ops::{ObjectMoveSpec, PropSetSpec, TextReplaceSpec, TextSetSpec};
+use vsdx_ops::{ObjectMoveSpec, PageSetSpec, PropSetSpec, TextReplaceSpec, TextSetSpec};
 
 /// check runs both scaling checks of name; test is the calling test.
 fn check(test: &str, name: &str, setup: Setup) {
@@ -138,4 +138,47 @@ fn many_prop_sets() {
 #[test]
 fn many_moves() {
     many_ops("many_moves", "vsdx object.move", &unglued, &|i| Rc::new(ObjectMoveSpec { at: shape(i), dx: 3.0, dy: 2.0 }));
+}
+
+/// A new page size changes every shape at the top of the page: many
+/// shapes, half as many connectors and their glue.
+#[test]
+fn turn_a_page_of_glued_shapes() {
+    check("turn_a_page_of_glued_shapes", "vsdx page.set orientation", &|n| {
+        let d = one_page(n);
+        let page_set: LawOp = Rc::new(PageSetSpec { at: "page0".into(), orientation: "landscape".into(), ..Default::default() });
+        Ok(Box::new(move || law_apply(&d.path, &d.dir.file("out.vsdx"), std::slice::from_ref(&page_set))))
+    });
+}
+
+/// CHAINS is the count of top-level groups of nested_groups.
+const CHAINS: usize = 20;
+
+/// nested_groups is a page of n groups on one layer, in chains of one
+/// group in another: the more groups, the deeper.
+fn nested_groups(n: usize) -> Drawing {
+    let mut members = generated_members(1);
+    let mut page = format!("<PageContents xmlns='{}'><Shapes>", vsdx_vsd::NS_MAIN2012);
+    for id in 1..=n {
+        page += &format!("<Shape ID='{id}' Type='Group'><Cell N='LayerMember' V='0'/><Shapes>");
+        if id % (n / CHAINS) == 0 {
+            page += &"</Shapes></Shape>".repeat(n / CHAINS);
+        }
+    }
+    members.insert("visio/pages/page1.xml".into(), (page + "</Shapes></PageContents>").into());
+    let pages = members.get_mut("visio/pages/pages.xml").unwrap();
+    let layer = "<Section N='Layer'><Row IX='0'><Cell N='Name' V='Notes'/></Row></Section></PageSheet>";
+    *pages = std::str::from_utf8(pages).unwrap().replacen("</PageSheet>", layer, 1).into();
+    write(&members)
+}
+
+/// Deleting a layer changes every group on it: each is reported once,
+/// and the groups above it do not add to the cost.
+#[test]
+fn delete_a_layer_of_nested_groups() {
+    check("delete_a_layer_of_nested_groups", "vsdx page.set layers, nested groups", &|n| {
+        let d = nested_groups(n);
+        let page_set: LawOp = Rc::new(PageSetSpec { at: "page0".into(), layers: Some(Vec::new()), ..Default::default() });
+        Ok(Box::new(move || law_apply(&d.path, &d.dir.file("out.vsdx"), std::slice::from_ref(&page_set))))
+    });
 }

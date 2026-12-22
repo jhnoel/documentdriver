@@ -2,7 +2,7 @@ use crate::*;
 use gostd::json::{RawMessage, parse_string, raw_array, raw_object};
 use gostd::{Error, Result, errorf};
 use plan::{Hazard, PlanResult};
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 use vsdx_integrity::{Carried, Finding, ShapeRef};
 use vsdx_read::Input;
@@ -595,12 +595,12 @@ pub(crate) fn container_of(addr: &Address) -> String {
 /// its props by id, and its hazards.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct PageParts {
-    pub(crate) objects: BTreeMap<String, RawMessage>,
+    pub(crate) objects: HashMap<String, RawMessage>,
     /// order is the object ids in read's paint order; parent maps an
     /// object id to its group's id ("" at top level).
     pub(crate) order: Vec<String>,
-    pub(crate) parent: BTreeMap<String, String>,
-    pub(crate) props: BTreeMap<String, RawMessage>,
+    pub(crate) parent: HashMap<String, String>,
+    pub(crate) props: HashMap<String, RawMessage>,
     pub(crate) hazards: Vec<Hazard>,
     /// layers holds the page's layer addresses as read shows them.
     pub(crate) layers: BTreeSet<String>,
@@ -644,7 +644,7 @@ pub(crate) fn with_descendants(
     out: &BTreeMap<String, PageParts>,
     in_: &BTreeMap<String, PageParts>,
 ) -> Vec<String> {
-    let mut listed: BTreeSet<&str> = changed.iter().map(String::as_str).collect();
+    let mut listed: HashSet<&str> = changed.iter().map(String::as_str).collect();
     let mut res = Vec::with_capacity(changed.len());
     let mut members: BTreeMap<String, Members> = BTreeMap::new();
     for a in changed {
@@ -655,7 +655,7 @@ pub(crate) fn with_descendants(
         }
         let page = container_of(&addr);
         let (Some(o), Some(i)) = (out.get(&page), in_.get(&page)) else { continue };
-        for id in members.entry(page).or_insert_with(|| Members::of(o)).below(a) {
+        for id in members.entry(page).or_insert_with(|| Members::of(o)).take_below(a) {
             if listed.contains(id) {
                 continue;
             }
@@ -670,16 +670,18 @@ pub(crate) fn with_descendants(
 }
 
 /// Members are the objects of a page and, by the group they are in, the
-/// places of a group's members in read's paint order.
+/// places of a group's members in read's paint order. A group's members
+/// are taken out when they are walked, so walking every group of a page,
+/// however deep they nest, visits each object once.
 struct Members<'a> {
     order: &'a [String],
-    of_group: BTreeMap<&'a str, Vec<usize>>,
+    of_group: HashMap<&'a str, Vec<usize>>,
 }
 
 impl<'a> Members<'a> {
     /// The members of every group of page.
     fn of(page: &'a PageParts) -> Members<'a> {
-        let mut of_group: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        let mut of_group: HashMap<&str, Vec<usize>> = HashMap::new();
         for (i, id) in page.order.iter().enumerate() {
             if let Some(group) = page.parent.get(id).filter(|p| !p.is_empty()) {
                 of_group.entry(group).or_default().push(i);
@@ -688,13 +690,13 @@ impl<'a> Members<'a> {
         Members { order: &page.order, of_group }
     }
 
-    /// below is every descendant of group, in read's paint order.
-    fn below(&self, group: &str) -> Vec<&'a str> {
-        let in_group = |g: &str| self.of_group.get(g).into_iter().flatten().copied();
-        let mut found: Vec<usize> = in_group(group).collect();
+    /// take_below is every descendant of group, in read's paint order,
+    /// except those an earlier call already gave.
+    fn take_below(&mut self, group: &str) -> Vec<&'a str> {
+        let mut found = self.of_group.remove(group).unwrap_or_default();
         let mut next = 0;
         while let Some(&i) = found.get(next) {
-            found.extend(in_group(&self.order[i]));
+            found.extend(self.of_group.remove(self.order[i].as_str()).unwrap_or_default());
             next += 1;
         }
         found.sort_unstable();
@@ -760,9 +762,11 @@ mod tests {
             parent: [("a", ""), ("b", "a"), ("c", "b"), ("d", "b"), ("e", "")].map(|(k, v)| (k.into(), v.into())).into(),
             ..Default::default()
         };
-        let m = Members::of(&parts);
         for (group, want) in [("a", vec!["d", "b", "c"]), ("b", vec!["d", "c"]), ("c", vec![]), ("", vec![]), ("x", vec![])] {
-            assert_eq!(m.below(group), want, "{group}");
+            assert_eq!(Members::of(&parts).take_below(group), want, "{group}");
         }
+        // Each descendant is given once, whichever group comes first.
+        let mut m = Members::of(&parts);
+        assert_eq!((m.take_below("b"), m.take_below("a"), m.take_below("a")), (vec!["d", "c"], vec!["b"], vec![]));
     }
 }
