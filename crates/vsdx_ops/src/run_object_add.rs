@@ -42,10 +42,18 @@ pub(crate) struct AddGlue {
 }
 
 /// addPage is one page's height and written tree, for placement.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct AddPage {
     pub(crate) height: f64,
+    pub(crate) part: String,
     pub(crate) root: Option<Node>,
+}
+
+impl AddPage {
+    /// shape is the shape of the page that a names, in its working tree.
+    pub(crate) fn shape(&self, ws: &vsdx_edit::Workspace, a: &vsdx_vsd::Address) -> Option<Node> {
+        ws.shape_in(&self.part, self.root?, a.shape, a.dup)
+    }
 }
 
 /// units_scale is how many points one of the plan's units is.
@@ -145,7 +153,7 @@ impl ObjectAddSpec {
         }
         let pg = add_load_page(ws, &r, a.container, a.page_dup)?;
         if a.kind == vsdx_vsd::KIND_SHAPE
-            && let Some(node) = pg.root.and_then(|root| find_text_shape(root, a.shape, a.dup))
+            && let Some(node) = pg.shape(ws, &a)
         {
             node_refusal(&r, node, &at, "at", false)?;
         }
@@ -323,7 +331,7 @@ pub(crate) fn add_load_page(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolve
     let part_name = rels.target_part(&rel).map_err(|e| unreadable(e.to_string()))?;
     let contents = ws.core().tree(&part_name).map_err(|e| unreadable(e.to_string()))?;
     match contents.root() {
-        Some(root) if root.local() == vsdx_vsd::ELEM_PAGE_CONTENTS && vsdx_vsd::is_main(root.space()) => Ok(AddPage { height, root: Some(root) }),
+        Some(root) if root.local() == vsdx_vsd::ELEM_PAGE_CONTENTS && vsdx_vsd::is_main(root.space()) => Ok(AddPage { height, part: part_name, root: Some(root) }),
         _ => Err(unreadable(format!("it is not a {} part", vsdx_vsd::ELEM_PAGE_CONTENTS))),
     }
 }
@@ -460,8 +468,83 @@ pub(crate) fn add_points(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Sh
     out
 }
 
-/// addLocate walks the page and returns the frame data of wanted shapes.
-pub(crate) fn add_locate(root: Node, page_addr: &str, wanted: &BTreeMap<String, bool>, r: &vsdx_inherit::Resolver) -> Located {
+/// The most shapes add_locate looks up one by one. For more, one walk of
+/// the page costs less, however deep the groups they are in.
+const LOCATE_EACH: usize = 16;
+
+/// addLocate returns the frame data of the wanted shapes of a page, those
+/// it has. A few are found through the page's shape index and their groups,
+/// so an operation on one shape does not cost a walk of the page.
+pub(crate) fn add_locate(ws: &vsdx_edit::Workspace, pg: &AddPage, page_addr: &str, wanted: &BTreeMap<String, bool>, r: &vsdx_inherit::Resolver) -> Located {
+    let Some(root) = pg.root.filter(|_| !wanted.is_empty()) else {
+        return Located::new();
+    };
+    if wanted.len() > LOCATE_EACH {
+        return locate_walk(root, page_addr, wanted, r);
+    }
+    let mut out = Located::new();
+    for addr in wanted.iter().filter(|(_, want)| **want).map(|(addr, _)| addr) {
+        // The walk names a shape by its place among those of its ID that
+        // it reaches, so an ID the page repeats is left to it, and so is an
+        // address written in another way than it writes them.
+        let id = vsdx_vsd::parse(addr).ok().filter(|a| vsdx_vsd::shape_id(page_addr, a.shape, a.dup) == *addr);
+        let Some(a) = id.filter(|a| ws.shape_in(&pg.part, root, a.shape, 2).is_none()) else {
+            return locate_walk(root, page_addr, wanted, r);
+        };
+        if let Some(found) = pg.shape(ws, &a).and_then(|node| locate_up(root, node, r)) {
+            out.insert(addr.clone(), found);
+        }
+    }
+    debug_assert!(!ws.is_small_page(&pg.part, root) || out == locate_walk(root, page_addr, wanted, r), "{page_addr}: the index and the walk place {wanted:?} apart");
+    out
+}
+
+/// locate_up is the frame data of the shape node, from its groups up to
+/// the page root; None for a shape the walk does not reach, which is one
+/// that is not in the first Shapes of each element above it.
+fn locate_up(root: Node, node: Node, r: &vsdx_inherit::Resolver) -> Option<AddLocated> {
+    let mut groups = Vec::new();
+    let mut at = node;
+    loop {
+        let shapes = at.parent()?;
+        let above = shapes.parent()?;
+        if add_shapes_child(above) != Some(shapes) {
+            return None;
+        }
+        if above == root {
+            break;
+        }
+        if !(above.local() == vsdx_vsd::ELEM_SHAPE && vsdx_vsd::is_main(above.space())) {
+            return None;
+        }
+        groups.push(above);
+        at = above;
+    }
+    let (mut f, mut m, mut has_m) = (vsdx_place::page(), 0, false);
+    for &g in groups.iter().rev().filter(|g| uint_attr(**g, "ID").is_some()) {
+        let h = add_head(g, m, has_m);
+        if let Some(t) = add_transform(r, Some(&h)) {
+            f = f.child(&t);
+        }
+        if h.has_master.get() {
+            (m, has_m) = (h.master.get(), true);
+        }
+    }
+    let h = add_head(node, m, has_m);
+    let t = add_transform(r, Some(&h));
+    Some(located_at(node, &h, t, f, r))
+}
+
+/// located_at is the frame data of the shape node with resolver shape h,
+/// transform t and parent frame f.
+fn located_at(node: Node, h: &vsdx_inherit::Shape, t: Option<vsdx_place::Transform>, f: vsdx_place::Frame, r: &vsdx_inherit::Resolver) -> AddLocated {
+    let typ = node.attr("Type").unwrap_or_default().into_owned();
+    let ok = t.is_some();
+    AddLocated { t: t.unwrap_or_default(), f, ok, typ, pts: add_points(r, Some(h)), node: Some(node) }
+}
+
+/// locate_walk is add_locate by one walk of the page.
+fn locate_walk(root: Node, page_addr: &str, wanted: &BTreeMap<String, bool>, r: &vsdx_inherit::Resolver) -> Located {
     let mut out = Located::new();
     let Some(top) = add_shapes_child(root) else {
         return out;
@@ -507,9 +590,7 @@ pub(crate) fn add_locate(root: Node, page_addr: &str, wanted: &BTreeMap<String, 
             _ => it.f,
         };
         if want {
-            let typ = node.attr("Type").unwrap_or_default().into_owned();
-            let ok = t.is_some();
-            out.insert(addr, AddLocated { t: t.unwrap_or_default(), f: it.f, ok, typ, pts: add_points(r, Some(&h)), node: Some(node) });
+            out.insert(addr, located_at(node, &h, t, it.f, r));
         }
         if let Some(nested) = nested {
             let (m, has) = if h.has_master.get() { (h.master.get(), true) } else { (it.m, it.has_m) };
@@ -543,15 +624,6 @@ pub(crate) fn add_parent_frame(parent: &str, located: &Located) -> Result<vsdx_p
     Ok(loc.f.child(&loc.t))
 }
 
-/// locate_in walks the page for wanted, or returns nothing without a walk
-/// when nothing is wanted.
-fn locate_in(pg: &AddPage, page_addr: &str, wanted: &BTreeMap<String, bool>, r: &vsdx_inherit::Resolver) -> Located {
-    match pg.root {
-        Some(root) if !wanted.is_empty() => add_locate(root, page_addr, wanted, r),
-        _ => Located::new(),
-    }
-}
-
 /// next_id is a new shape ID on the page, or the refusal of a page that
 /// has none left.
 fn next_id(ws: &vsdx_edit::Workspace, page_addr: &str) -> Result<u32> {
@@ -579,7 +651,7 @@ impl ObjectAddSpec {
         if !parent.is_empty() {
             wanted.insert(parent.to_string(), true);
         }
-        let frame = add_parent_frame(parent, &locate_in(pg, page_addr, &wanted, r))?;
+        let frame = add_parent_frame(parent, &add_locate(ws, pg, page_addr, &wanted, r))?;
         let new_id = next_id(ws, page_addr)?;
         let frag = if !self.master.is_empty() {
             add_master_shape(ws, d, r, new_id, master_id, master_entry, self, frame, pg.height, loc_x, loc_y, scale)?
@@ -878,7 +950,7 @@ impl ObjectAddSpec {
         };
         let from_glue = parse(&self.from_glue, "from_glue")?;
         let to_glue = parse(&self.to_glue, "to_glue")?;
-        let located = locate_in(pg, page_addr, &wanted, r);
+        let located = add_locate(ws, pg, page_addr, &wanted, r);
         let frame = add_parent_frame(parent, &located)?;
         let view_of = |point: Option<&[f64]>, glued: bool, g: &AddGlue, field: &str, glue_field: &str| -> Result<geom::Pt> {
             if let Some(point) = point
@@ -954,7 +1026,7 @@ impl ObjectAddSpec {
             write_trigger_glue(ws, r, master_h, &addr, CELL_END_TRIGGER, to_glue.id)?;
         }
         if let Ok(a2) = vsdx_vsd::parse(&addr)
-            && let Some(node) = pg.root.and_then(|root| find_ends_node(root, &a2))
+            && let Some(node) = pg.shape(ws, &a2)
             && let Ok(part) = connector_page_part(ws, d, &a2)
         {
             write_geometry1(ws, &part, &addr, node, line, tr, begin_y, end_y)?;
@@ -1055,7 +1127,7 @@ impl ObjectAddSpec {
         };
         let from_glue = parse(&self.from_glue, "from_glue")?;
         let to_glue = parse(&self.to_glue, "to_glue")?;
-        let located = locate_in(pg, page_addr, &wanted, r);
+        let located = add_locate(ws, pg, page_addr, &wanted, r);
         let frame = add_parent_frame(parent, &located)?;
         let begin_view = add_end_view(from, from_glued, &from_glue, &located, "from", "from_glue", pg.height, scale)?;
         let end_view = add_end_view(to, to_glued, &to_glue, &located, "to", "to_glue", pg.height, scale)?;

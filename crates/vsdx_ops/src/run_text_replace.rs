@@ -65,6 +65,7 @@ pub(crate) fn replace_address(at: &str, aliases: &std::collections::BTreeMap<Str
 #[derive(Clone)]
 pub(crate) struct ReplacePage {
     pub(crate) res: Rc<vsdx_inherit::Resolver>,
+    pub(crate) part: String,
     pub(crate) root: Node,
     pub(crate) addr: String,
 }
@@ -82,8 +83,8 @@ pub(crate) fn load_replace_page(ws: &vsdx_edit::Workspace, a: &vsdx_vsd::Address
     if d.kind.get() == vsdx_doc::STENCIL {
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{resolved} is in a stencil: stencils cannot be edited").into());
     }
-    let (_, root) = page_contents(ws, a)?;
-    Ok(ReplacePage { res: vsdx_inherit::new(&d), root, addr: vsdx_vsd::page_id(a.container, a.page_dup) })
+    let (part, root) = page_contents(ws, a)?;
+    Ok(ReplacePage { res: vsdx_inherit::new(&d), part, root, addr: vsdx_vsd::page_id(a.container, a.page_dup) })
 }
 
 /// replaceShape is one shape a text.replace may write: its address,
@@ -140,7 +141,7 @@ impl TextReplaceSpec {
     /// its plain text, choose them, and write the one shape when a match
     /// is chosen.
     pub(crate) fn replace_shape(&self, ws: &vsdx_edit::Workspace, page: &ReplacePage, a: &vsdx_vsd::Address, resolved: &str) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        let Some(node) = find_text_shape(page.root, a.shape, a.dup) else {
+        let Some(node) = ws.shape_in(&page.part, page.root, a.shape, a.dup) else {
             return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no {resolved}: not found").into());
         };
         node_refusal(&page.res, node, resolved, "at", false)?;
@@ -233,7 +234,7 @@ impl ReplacePage {
 /// replaceIsShape reports whether n is a Shape element in a Visio
 /// main namespace.
 pub(crate) fn replace_is_shape(n: Node) -> bool {
-    n.kind() == ooxml_tree::Kind::ElementNode && vsdx_vsd::is_main(n.space()) && n.local() == vsdx_vsd::ELEM_SHAPE
+    n.kind() == ooxml_tree::Kind::ElementNode && n.local() == vsdx_vsd::ELEM_SHAPE && vsdx_vsd::is_main(n.space())
 }
 
 /// replaceMatch is one occurrence of the selection in a body, as
