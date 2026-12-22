@@ -18,7 +18,7 @@ impl Document {
             bail!("vsdx: {} has no part", vsdx_vsd::page_id(e.id, 1));
         }
         let pt = pkg.part(part).map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))?;
-        let Some(s) = pt.original_string().map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))? else {
+        let Some(s) = original_text(pt.as_ref()).map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))? else {
             bail!("vsdx: {part} has no original bytes");
         };
         pt.forget();
