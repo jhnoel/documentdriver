@@ -181,7 +181,7 @@ pub(crate) fn count_objects(pkg: &Rc<opc::Package>, part: &str, root: &str) -> R
         gostd::bail!("vsdx: {part} has no original bytes");
     };
     let mut c = ShapeCounter { part: part.into(), root: root.into(), ..ShapeCounter::default() };
-    let done = ooxml_tree::scan(s.as_bytes(), &mut c);
+    let done = ooxml_tree::scan_string(s, &mut c);
     pt.forget();
     match done {
         Ok(()) => Ok(c.count),

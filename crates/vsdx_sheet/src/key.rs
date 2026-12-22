@@ -23,6 +23,7 @@ pub struct Key {
 /// bytes: most keys of a sheet share their section, so comparing in field
 /// order would read the section of every entry a lookup scans.
 impl PartialEq for Key {
+    #[inline]
     fn eq(&self, o: &Key) -> bool {
         self.row_ix == o.row_ix
             && self.section_ix == o.section_ix
