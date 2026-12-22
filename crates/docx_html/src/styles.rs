@@ -15,7 +15,11 @@ pub const CSS: &str = ".docxdriver { font-family: Calibri, Arial, sans-serif; li
 /// characters or ; < > { } \.
 pub fn parse_font_family(value: &str) -> gostd::Result<FontFamily> {
     let value = trim_space(value).trim_matches(['\'', '"']);
-    if value.len() > 127 || value.chars().any(|r| unicode::is_control(r) || ";<>{}\\".contains(r)) {
+    if value.len() > 127
+        || value
+            .chars()
+            .any(|r| unicode::is_control(r) || ";<>{}\\".contains(r))
+    {
         gostd::bail!("invalid font family");
     }
     Ok(value.to_string())
@@ -108,7 +112,11 @@ pub fn apply_inline_css(mut fmt: Fmt, css: &str) -> gostd::Result<Fmt> {
                 let Some(hex) = value.strip_prefix('#') else {
                     gostd::bail!("colors require #RGB or #RRGGBB");
                 };
-                let hex = if hex.len() == 3 { hex.chars().flat_map(|r| [r, r]).collect() } else { hex.to_string() };
+                let hex = if hex.len() == 3 {
+                    hex.chars().flat_map(|r| [r, r]).collect()
+                } else {
+                    hex.to_string()
+                };
                 match parse_hex_u32(&hex) {
                     Some(c) if hex.len() == 6 => fmt.color = some(c),
                     _ => gostd::bail!("invalid color"),
@@ -163,14 +171,21 @@ pub fn paragraph_properties(css: &str) -> gostd::Result<String> {
 /// (w:ind's left and right) and the alignments left and right as side
 /// maps their Transitional names (nil keeps them): the names a Strict
 /// part takes are start and end (model.Side).
-pub fn paragraph_properties_in(css: &str, side: Option<&dyn Fn(&str) -> String>) -> gostd::Result<String> {
+pub fn paragraph_properties_in(
+    css: &str,
+    side: Option<&dyn Fn(&str) -> String>,
+) -> gostd::Result<String> {
     paragraph_properties_with(css, IndentChars::default(), side)
 }
 
 /// ParagraphPropertiesWith is ParagraphPropertiesIn with the paragraph's
 /// character-unit indents ic (data-indent-chars) written into its w:ind
 /// beside the lengths (indentCharsInto).
-pub fn paragraph_properties_with(css: &str, ic: IndentChars, side: Option<&dyn Fn(&str) -> String>) -> gostd::Result<String> {
+pub fn paragraph_properties_with(
+    css: &str,
+    ic: IndentChars,
+    side: Option<&dyn Fn(&str) -> String>,
+) -> gostd::Result<String> {
     // One message for every refusal: 0 is taken, so "positive" would
     // misstate the range.
     const BAD_LINE: &str = "line-height must be a number of lines or a length in pt, 0 or more, up to what a stored line height holds";
@@ -207,7 +222,11 @@ pub fn paragraph_properties_with(css: &str, ic: IndentChars, side: Option<&dyn F
                 indent.remove("hanging");
                 // A negative zero is a hanging indent of zero: read shows
                 // w:hanging="0" as -0pt and w:firstLine="0" as 0pt.
-                let (name, offset) = if offset < 0 || offset == 0 && p.is_sign_negative() { ("hanging", -offset) } else { ("firstLine", offset) };
+                let (name, offset) = if offset < 0 || offset == 0 && p.is_sign_negative() {
+                    ("hanging", -offset)
+                } else {
+                    ("firstLine", offset)
+                };
                 indent.insert(name.to_string(), offset);
             }
             "line-height" => {
@@ -225,7 +244,8 @@ pub fn paragraph_properties_with(css: &str, ic: IndentChars, side: Option<&dyn F
                 spacing.insert("line".to_string(), line);
                 line_exact = exact;
             }
-            "color" | "font-size" | "font-family" | "font-weight" | "font-style" | "text-decoration" | "vertical-align" => {}
+            "color" | "font-size" | "font-family" | "font-weight" | "font-style"
+            | "text-decoration" | "vertical-align" => {}
             "white-space" if matches!(value, "pre-wrap" | "normal" | "pre") => {}
             name => gostd::bail!("unsupported paragraph CSS property {name}"),
         }
@@ -256,26 +276,48 @@ mod tests {
     fn line_height_range() {
         for (css, want) in [
             ("line-height:0", r#"<w:spacing w:line="0"/>"#),
-            ("line-height:0pt", r#"<w:spacing w:line="0" w:lineRule="exact"/>"#),
+            (
+                "line-height:0pt",
+                r#"<w:spacing w:line="0" w:lineRule="exact"/>"#,
+            ),
             ("line-height:1.5", r#"<w:spacing w:line="360"/>"#),
-            ("line-height:12pt", r#"<w:spacing w:line="240" w:lineRule="exact"/>"#),
+            (
+                "line-height:12pt",
+                r#"<w:spacing w:line="240" w:lineRule="exact"/>"#,
+            ),
         ] {
             assert_eq!(paragraph_properties(css).expect(css), want);
         }
         for value in ["200%", "-1", "-1pt", "pt", "abc", "1e300", "2em"] {
             let err = paragraph_properties(&format!("line-height:{value}")).expect_err(value);
-            assert!(err.to_string().starts_with("line-height must be a number of lines or a length in pt, 0 or more"), "{value}: {err}");
+            assert!(
+                err.to_string().starts_with(
+                    "line-height must be a number of lines or a length in pt, 0 or more"
+                ),
+                "{value}: {err}"
+            );
         }
     }
 
     #[test]
     fn indents_and_sides() {
-        assert_eq!(paragraph_properties("text-indent:-0pt").expect("parses"), r#"<w:ind w:hanging="0"/>"#);
-        assert_eq!(paragraph_properties("text-indent:0").expect("parses"), r#"<w:ind w:firstLine="0"/>"#);
-        let strict = |s: &str| s.replace("left", "start").replace("right", "end");
-        let ic = IndentChars { left: some(150), first_line: some(-50), ..IndentChars::default() };
         assert_eq!(
-            paragraph_properties_with("text-align:right;margin-right:1pt", ic, Some(&strict)).expect("parses"),
+            paragraph_properties("text-indent:-0pt").expect("parses"),
+            r#"<w:ind w:hanging="0"/>"#
+        );
+        assert_eq!(
+            paragraph_properties("text-indent:0").expect("parses"),
+            r#"<w:ind w:firstLine="0"/>"#
+        );
+        let strict = |s: &str| s.replace("left", "start").replace("right", "end");
+        let ic = IndentChars {
+            left: some(150),
+            first_line: some(-50),
+            ..IndentChars::default()
+        };
+        assert_eq!(
+            paragraph_properties_with("text-align:right;margin-right:1pt", ic, Some(&strict))
+                .expect("parses"),
             r#"<w:jc w:val="end"/><w:ind w:end="20" w:hangingChars="50" w:startChars="150"/>"#
         );
     }
@@ -284,7 +326,9 @@ mod tests {
     fn lengths() {
         assert_eq!(points(" 8px ").expect("parses"), 6.0);
         assert!(signed_points("-1.5pt").is_ok_and(|p| p == -1.5));
-        for bad in ["1", "xpt", "-1pt", "100001pt", "nanpt", "infpt", "1e999pt", "0x1pt"] {
+        for bad in [
+            "1", "xpt", "-1pt", "100001pt", "nanpt", "infpt", "1e999pt", "0x1pt",
+        ] {
             assert!(points(bad).is_err(), "{bad}");
         }
     }

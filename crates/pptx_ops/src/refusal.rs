@@ -1,4 +1,3 @@
-
 /// refuseAt places err, an operation's failure, at the plan field it is
 /// about (at, to, at[1], from_glue, ...), relative to the operation, with
 /// the message in the plan's terms: addr (the object's address as a plan

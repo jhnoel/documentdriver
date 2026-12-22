@@ -7,7 +7,10 @@ use ooxml_tree::Node;
 pub fn paragraph_length(el: &str, local: &str) -> bool {
     match el {
         "spacing" => matches!(local, "before" | "after" | "line"),
-        "ind" => matches!(local, "left" | "right" | "start" | "end" | "firstLine" | "hanging"),
+        "ind" => matches!(
+            local,
+            "left" | "right" | "start" | "end" | "firstLine" | "hanging"
+        ),
         _ => false,
     }
 }

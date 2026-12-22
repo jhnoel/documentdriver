@@ -5,19 +5,37 @@ use std::rc::Rc;
 /// ObjectMoveSpec is object.move: translate an object by dx, dy (points, or the plan's units), as pptx's object.move.
 /// Designer-owned (the spec, its decoding and its rules); the op's chunk
 /// adds Run in run_object_move.go.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct ObjectMoveSpec {
-    #[tag(json = "at", doc = "A shape address as read shows it (page0/s1), or $name.")]
+    #[tag(
+        json = "at",
+        doc = "A shape address as read shows it (page0/s1), or $name."
+    )]
     pub at: String,
-    #[tag(json = "dx", plan = "optional", doc = "Translation in points, or the plan's units, as read's box moves.", default_ = "0")]
+    #[tag(
+        json = "dx",
+        plan = "optional",
+        doc = "Translation in points, or the plan's units, as read's box moves.",
+        default_ = "0"
+    )]
     pub dx: f64,
-    #[tag(json = "dy", plan = "optional", doc = "Translation in points, or the plan's units, as read's box moves.", default_ = "0")]
+    #[tag(
+        json = "dy",
+        plan = "optional",
+        doc = "Translation in points, or the plan's units, as read's box moves.",
+        default_ = "0"
+    )]
     pub dy: f64,
 }
 
 impl Runner for ObjectMoveSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        ids: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         self.run(ws, aliases, units, ids)
     }
 }
@@ -25,9 +43,15 @@ impl Runner for ObjectMoveSpec {
 impl ObjectMoveSpec {
     /// DecodePlan implements cli.PlanDecoder for object.move.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        decode_members(v, path, d, &[need("at"), may("dx"), may("dy")], &mut |name, v, path, d| {
-            self.decode_field(name, v, path, d);
-        });
+        decode_members(
+            v,
+            path,
+            d,
+            &[need("at"), may("dx"), may("dy")],
+            &mut |name, v, path, d| {
+                self.decode_field(name, v, path, d);
+            },
+        );
     }
 }
 

@@ -15,14 +15,24 @@ impl GroupUngroupSpec {
     /// group, a master instance, a group with text or shape data (which
     /// would be deleted) and a group a Connect row names are refused with
     /// operation_failed at at. Changed: the children; deleted: the group.
-    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, _arg2: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    pub fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        _arg2: &str,
+        _arg3: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         let addr = resolve_alias(&self.at, aliases, "at")?;
         target_refusal(ws, &addr, "at", true)?;
         inherited_sub_shape_refusal(ws, &addr, "at")?;
-        let failed = |msg: String| gostd::Error::from(cli::Error::new(cli::CODE_OPERATION_FAILED, "at", msg));
+        let failed = |msg: String| {
+            gostd::Error::from(cli::Error::new(cli::CODE_OPERATION_FAILED, "at", msg))
+        };
         let d = ws.doc();
         if d.kind.get() == vsdx_doc::STENCIL {
-            return Err(failed(format!("{addr} is in a stencil: stencils cannot be edited")));
+            return Err(failed(format!(
+                "{addr} is in a stencil: stencils cannot be edited"
+            )));
         }
         let Ok(a) = vsdx_vsd::parse(&addr) else {
             return Err(failed(format!("{addr} is not a shape address")));
@@ -31,19 +41,30 @@ impl GroupUngroupSpec {
         let r = vsdx_inherit::new(&d);
         scaled_refusal(&r, Some(&d), a.container, a.page_dup, &page_addr, "at")?;
         let st = load_style_shape(ws, &a, &addr)?;
-        let Some(node) = st.node.filter(|n| n.attr("Type").as_deref() == Some(vsdx_vsd::SHAPE_TYPE_GROUP)) else {
+        let Some(node) = st
+            .node
+            .filter(|n| n.attr("Type").as_deref() == Some(vsdx_vsd::SHAPE_TYPE_GROUP))
+        else {
             return Err(failed(format!("{addr} is not a group")));
         };
         if node.attr("Master").is_some() {
-            return Err(failed(format!("{addr} is a master instance: its sub-shapes come from the master")));
+            return Err(failed(format!(
+                "{addr} is a master instance: its sub-shapes come from the master"
+            )));
         }
         if st.res.text(st.shape.as_deref()).0.is_some() {
             return Err(failed(format!(
                 "{addr} has text, which ungrouping would delete: text.set it to \"\" or move it to a child first"
             )));
         }
-        if !st.res.rows(st.shape.as_deref(), vsdx_vsd::SECTION_PROPERTY).is_empty() {
-            return Err(failed(format!("{addr} has shape data, which ungrouping would delete")));
+        if !st
+            .res
+            .rows(st.shape.as_deref(), vsdx_vsd::SECTION_PROPERTY)
+            .is_empty()
+        {
+            return Err(failed(format!(
+                "{addr} has shape data, which ungrouping would delete"
+            )));
         }
         let pg = add_load_page(ws, &st.res, a.container, a.page_dup)?;
         // The group and its children are located before they move.
@@ -56,14 +77,19 @@ impl GroupUngroupSpec {
                 if c.local() != vsdx_vsd::ELEM_SHAPE || vsdx_vsd::deleted(c) {
                     continue;
                 }
-                if let Some(n) = c.attr("ID").and_then(|id| gostd::strconv::parse_uint(&id, 10, 32).ok()) {
+                if let Some(n) = c
+                    .attr("ID")
+                    .and_then(|id| gostd::strconv::parse_uint(&id, 10, 32).ok())
+                {
                     wanted.insert(vsdx_vsd::shape_id(&page_addr, n as u32, 1), true);
                 }
             }
         }
         let located = add_locate(ws, &pg, &page_addr, &wanted, &st.res);
         let Some(gloc) = located.get(&addr).filter(|l| l.ok) else {
-            return Err(failed(format!("{addr}: its transform is not derived, so it cannot be ungrouped")));
+            return Err(failed(format!(
+                "{addr}: its transform is not derived, so it cannot be ungrouped"
+            )));
         };
         let outer = gloc.f;
         // An unturned, unflipped group moves its children by its corner
@@ -84,7 +110,9 @@ impl GroupUngroupSpec {
         let mut rewrites: Vec<(&String, Vec<vsdx_edit::EditCell>)> = Vec::new();
         for ch in &children {
             let Some(loc) = located.get(ch).filter(|l| l.ok) else {
-                return Err(failed(format!("{addr}: the transform of its child {ch} is not derived")));
+                return Err(failed(format!(
+                    "{addr}: the transform of its child {ch} is not derived"
+                )));
             };
             let ca = vsdx_vsd::parse(ch).map_err(|e| cli::err!(cli::CODE_INTERNAL, "", "{e}"))?;
             let cst = load_shape_sheet(ws, &ca, ch)?;
@@ -118,7 +146,14 @@ pub(crate) fn group_origin_of(st: &StyleShape, t: &vsdx_place::Transform) -> Opt
 /// plus the corner in exact decimals and its size, angle and flips keep
 /// their stored values (ungroupExact), so a group.create then
 /// group.ungroup restores them byte for byte.
-pub(crate) fn ungroup_cells(cst: &StyleShape, loc: &AddLocated, outer: vsdx_place::Frame, page_h: f64, gid: u32, corner: Option<&[String; 2]>) -> std::result::Result<Vec<vsdx_edit::EditCell>, gostd::Error> {
+pub(crate) fn ungroup_cells(
+    cst: &StyleShape,
+    loc: &AddLocated,
+    outer: vsdx_place::Frame,
+    page_h: f64,
+    gid: u32,
+    corner: Option<&[String; 2]>,
+) -> std::result::Result<Vec<vsdx_edit::EditCell>, gostd::Error> {
     if let Some(cells) = corner.and_then(|corner| ungroup_exact(cst, gid, corner)) {
         return Ok(cells);
     }
@@ -132,7 +167,9 @@ pub(crate) fn ungroup_cells(cst: &StyleShape, loc: &AddLocated, outer: vsdx_plac
         let begin = add_view_to_parent(outer, bv, page_h);
         let end = add_view_to_parent(outer, ev, page_h);
         let (Some((nbx, nby)), Some((nex, ney))) = (begin, end) else {
-            return Err(gostd::errors::new("the group's container frame has no inverse"));
+            return Err(gostd::errors::new(
+                "the group's container frame has no inverse",
+            ));
         };
         // The pin follows the ends.
         let pin = vsdx_place::point(loc.f, loc.t.pin_x, loc.t.pin_y, page_h);
@@ -149,8 +186,16 @@ pub(crate) fn ungroup_cells(cst: &StyleShape, loc: &AddLocated, outer: vsdx_plac
     }
     let b = vsdx_place::box_(loc.f, &loc.t, page_h)?;
     // Unplace takes the LocPin as a fraction of the box.
-    let lx = if loc.t.width != 0.0 { loc.t.loc_pin_x / loc.t.width } else { 0.5 };
-    let ly = if loc.t.height != 0.0 { loc.t.loc_pin_y / loc.t.height } else { 0.5 };
+    let lx = if loc.t.width != 0.0 {
+        loc.t.loc_pin_x / loc.t.width
+    } else {
+        0.5
+    };
+    let ly = if loc.t.height != 0.0 {
+        loc.t.loc_pin_y / loc.t.height
+    } else {
+        0.5
+    };
     let t = vsdx_place::unplace(outer, b, page_h, lx, ly)?;
     let moved = [
         (vsdx_vsd::CELL_PIN_X, t.pin_x),
@@ -160,10 +205,17 @@ pub(crate) fn ungroup_cells(cst: &StyleShape, loc: &AddLocated, outer: vsdx_plac
         (vsdx_vsd::CELL_ANGLE, t.angle),
     ];
     let mut cells: Vec<vsdx_edit::EditCell> = moved.into_iter().map(put).collect();
-    for (name, on) in [(vsdx_vsd::CELL_FLIP_X, t.flip_x), (vsdx_vsd::CELL_FLIP_Y, t.flip_y)] {
+    for (name, on) in [
+        (vsdx_vsd::CELL_FLIP_X, t.flip_x),
+        (vsdx_vsd::CELL_FLIP_Y, t.flip_y),
+    ] {
         let v = if on { "1" } else { "0" };
         if style_stored_cell(cst, name).as_deref() != Some(v) {
-            cells.push(vsdx_edit::EditCell { n: name.to_string(), v: v.to_string(), ..Default::default() });
+            cells.push(vsdx_edit::EditCell {
+                n: name.to_string(),
+                v: v.to_string(),
+                ..Default::default()
+            });
         }
     }
     Ok(cells)
@@ -177,26 +229,31 @@ pub(crate) fn ungroup_cells(cst: &StyleShape, loc: &AddLocated, outer: vsdx_plac
 /// stored values (the group neither scales nor turns them); formulas
 /// as ungroupCells handles them. ok is false when a cell it needs is
 /// not a plain decimal, and the caller computes in floats.
-pub(crate) fn ungroup_exact(cst: &StyleShape, gid: u32, corner: &[String; 2]) -> Option<Vec<vsdx_edit::EditCell>> {
+pub(crate) fn ungroup_exact(
+    cst: &StyleShape,
+    gid: u32,
+    corner: &[String; 2],
+) -> Option<Vec<vsdx_edit::EditCell>> {
     // Each cell and its axis in corner (None: kept).
-    let moves: &[(&str, Option<usize>)] = if style_number_cell(cst, vsdx_vsd::CELL_BEGIN_X).is_some() {
-        &[
-            (vsdx_vsd::CELL_BEGIN_X, Some(0)),
-            (vsdx_vsd::CELL_BEGIN_Y, Some(1)),
-            (vsdx_vsd::CELL_END_X, Some(0)),
-            (vsdx_vsd::CELL_END_Y, Some(1)),
-            (vsdx_vsd::CELL_PIN_X, Some(0)),
-            (vsdx_vsd::CELL_PIN_Y, Some(1)),
-        ]
-    } else {
-        &[
-            (vsdx_vsd::CELL_PIN_X, Some(0)),
-            (vsdx_vsd::CELL_PIN_Y, Some(1)),
-            (vsdx_vsd::CELL_WIDTH, None),
-            (vsdx_vsd::CELL_HEIGHT, None),
-            (vsdx_vsd::CELL_ANGLE, None),
-        ]
-    };
+    let moves: &[(&str, Option<usize>)] =
+        if style_number_cell(cst, vsdx_vsd::CELL_BEGIN_X).is_some() {
+            &[
+                (vsdx_vsd::CELL_BEGIN_X, Some(0)),
+                (vsdx_vsd::CELL_BEGIN_Y, Some(1)),
+                (vsdx_vsd::CELL_END_X, Some(0)),
+                (vsdx_vsd::CELL_END_Y, Some(1)),
+                (vsdx_vsd::CELL_PIN_X, Some(0)),
+                (vsdx_vsd::CELL_PIN_Y, Some(1)),
+            ]
+        } else {
+            &[
+                (vsdx_vsd::CELL_PIN_X, Some(0)),
+                (vsdx_vsd::CELL_PIN_Y, Some(1)),
+                (vsdx_vsd::CELL_WIDTH, None),
+                (vsdx_vsd::CELL_HEIGHT, None),
+                (vsdx_vsd::CELL_ANGLE, None),
+            ]
+        };
     let mut cells = Vec::with_capacity(moves.len());
     for &(name, axis) in moves {
         let sv = style_stored_cell(cst, name).filter(|sv| plain_decimal(sv))?;

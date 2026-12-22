@@ -73,8 +73,13 @@ pub(crate) struct Compiler {
 impl Compiler {
     /// fail records an invalid_operation at field ("" for the operation).
     pub(crate) fn fail(&mut self, field: &str, msg: impl Into<String>) {
-        let path = if field.is_empty() { self.path.clone() } else { cli::join(&self.path, field) };
-        self.errs.push(cli::Error::new(cli::CODE_INVALID_OPERATION, &path, msg));
+        let path = if field.is_empty() {
+            self.path.clone()
+        } else {
+            cli::join(&self.path, field)
+        };
+        self.errs
+            .push(cli::Error::new(cli::CODE_INVALID_OPERATION, &path, msg));
     }
 
     /// check records err, naming the field its message starts with when that
@@ -85,8 +90,12 @@ impl Compiler {
             return;
         };
         let msg = err.to_string();
-        let lead = msg.strip_prefix(&format!("{}: ", err_missing())).unwrap_or(&msg);
-        let end = lead.find(|r: char| r != '_' && !r.is_ascii_lowercase() && !r.is_ascii_digit()).unwrap_or(lead.len());
+        let lead = msg
+            .strip_prefix(&format!("{}: ", err_missing()))
+            .unwrap_or(&msg);
+        let end = lead
+            .find(|r: char| r != '_' && !r.is_ascii_lowercase() && !r.is_ascii_digit())
+            .unwrap_or(lead.len());
         let mut field = String::new();
         if self.fields.iter().any(|f| *f.name == lead[..end]) {
             field = lead[..end].to_string();
@@ -116,7 +125,9 @@ pub(crate) fn html_attr(msg: &str) -> Option<&str> {
 /// htmlElement finds the element an html error is about in its message, as
 /// the text grammar words it: element <([a-z][a-z0-9-]*)>.
 pub(crate) fn html_element(msg: &str) -> Option<&str> {
-    msg.split("element <").skip(1).find_map(|rest| html_name(rest).filter(|n| rest[n.len()..].starts_with('>')))
+    msg.split("element <")
+        .skip(1)
+        .find_map(|rest| html_name(rest).filter(|n| rest[n.len()..].starts_with('>')))
 }
 
 /// html_name returns the name [a-z][a-z0-9-]* that s starts with.
@@ -124,7 +135,9 @@ fn html_name(s: &str) -> Option<&str> {
     if !s.starts_with(|c: char| c.is_ascii_lowercase()) {
         return None;
     }
-    let end = s.find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-')).unwrap_or(s.len());
+    let end = s
+        .find(|c: char| !(c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-'))
+        .unwrap_or(s.len());
     Some(&s[..end])
 }
 
@@ -139,9 +152,17 @@ impl Compiler {
     /// slide ("slide3": id ""), an object ("slide3/s17"), an object alias
     /// ("$name", whose slide is the one it was defined on), or a slide alias
     /// alone ("$name") or followed by an object id ("$name/s17").
-    pub(crate) fn addr(&mut self, field: &str, at: &str, want_object: bool) -> Option<(String, String)> {
+    pub(crate) fn addr(
+        &mut self,
+        field: &str,
+        at: &str,
+        want_object: bool,
+    ) -> Option<(String, String)> {
         if at.is_empty() {
-            self.fail(field, format!("{field} is empty; give an address such as slide3/s17"));
+            self.fail(
+                field,
+                format!("{field} is empty; give an address such as slide3/s17"),
+            );
             return None;
         }
         let (slide, id);
@@ -151,7 +172,10 @@ impl Compiler {
                 None => (tail, None),
             };
             let Some(defined) = self.aliases.get(name).cloned() else {
-                self.fail(field, format!("alias ${name} is not defined by an earlier operation's as"));
+                self.fail(
+                    field,
+                    format!("alias ${name} is not defined by an earlier operation's as"),
+                );
                 return None;
             };
             slide = defined;
@@ -163,7 +187,13 @@ impl Compiler {
                 }
                 None if !is_slide => at.to_string(),
                 None if want_object => {
-                    self.fail(field, format!("{} names a slide; this operation needs an object, such as {at}/s17", q(at)));
+                    self.fail(
+                        field,
+                        format!(
+                            "{} names a slide; this operation needs an object, such as {at}/s17",
+                            q(at)
+                        ),
+                    );
                     return None;
                 }
                 Some(rest) if !edit::valid_object_id(rest) => {
@@ -176,11 +206,23 @@ impl Compiler {
             let nested = at.contains('/');
             let (sl, obj) = at.split_once('/').unwrap_or((at, ""));
             if !sl.starts_with("slide") || sl.contains(['#', ':', '~', '$']) {
-                self.fail(field, format!("{} is not an address; an object is slide3/s17, an alias $name", q(at)));
+                self.fail(
+                    field,
+                    format!(
+                        "{} is not an address; an object is slide3/s17, an alias $name",
+                        q(at)
+                    ),
+                );
                 return None;
             }
             if want_object && !nested {
-                self.fail(field, format!("{} names a slide; this operation needs an object, such as {at}/s17", q(at)));
+                self.fail(
+                    field,
+                    format!(
+                        "{} names a slide; this operation needs an object, such as {at}/s17",
+                        q(at)
+                    ),
+                );
                 return None;
             }
             if nested && !edit::valid_object_id(obj) {
@@ -217,17 +259,32 @@ impl Compiler {
     /// do not add their slides to the ones the result reads objects of.
     pub(crate) fn slide(&mut self, field: &str, at: &str) -> String {
         if at.is_empty() {
-            self.fail(field, format!("{field} is empty; give a slide such as slide3"));
+            self.fail(
+                field,
+                format!("{field} is empty; give a slide such as slide3"),
+            );
         } else if at.contains('/') {
-            self.fail(field, format!("{} names an object; {field} takes a slide such as slide3", q(at)));
+            self.fail(
+                field,
+                format!(
+                    "{} names an object; {field} takes a slide such as slide3",
+                    q(at)
+                ),
+            );
         } else if let Some(name) = at.strip_prefix('$') {
             if !self.aliases.contains_key(name) {
-                self.fail(field, format!("alias {at} is not defined by an earlier operation's as"));
+                self.fail(
+                    field,
+                    format!("alias {at} is not defined by an earlier operation's as"),
+                );
             } else if !self.slide_alias.contains(name) {
                 self.fail(field, format!("{at} is an alias of an object; {field} takes a slide such as slide3, or the alias of one slide.add or slide.duplicate made"));
             }
         } else if !at.starts_with("slide") {
-            self.fail(field, format!("{} is not a slide address; a slide is slide3", q(at)));
+            self.fail(
+                field,
+                format!("{} is not a slide address; a slide is slide3", q(at)),
+            );
         }
         at.to_string()
     }
@@ -236,7 +293,13 @@ impl Compiler {
     /// and position (before or after it), given together or not at all. what
     /// names the slide placed and otherwise where it goes without them, for
     /// the message.
-    pub(crate) fn beside(&mut self, to: &Opt<String>, pos: &Opt<String>, what: &str, otherwise: &str) -> (String, String) {
+    pub(crate) fn beside(
+        &mut self,
+        to: &Opt<String>,
+        pos: &Opt<String>,
+        what: &str,
+        otherwise: &str,
+    ) -> (String, String) {
         if to.set {
             let at = self.slide("to", &to.v);
             self.check_position(pos, &to.v);
@@ -251,9 +314,14 @@ impl Compiler {
     /// check_position checks a required position, before or after to.
     fn check_position(&mut self, pos: &Opt<String>, to: &str) {
         if !pos.set {
-            self.check(Err(missing_field(format_args!("position (before or after {to})"))));
+            self.check(Err(missing_field(format_args!(
+                "position (before or after {to})"
+            ))));
         } else if pos.v != "before" && pos.v != "after" {
-            self.fail("position", format!("position is before or after, not {}", q(&pos.v)));
+            self.fail(
+                "position",
+                format!("position is before or after, not {}", q(&pos.v)),
+            );
         }
     }
 
@@ -265,11 +333,23 @@ impl Compiler {
             return false;
         }
         if edit::parse_alias(&format!("${}", as_.v)).is_none() {
-            self.fail("as", format!("alias {}: letters, digits, _ and - only, at least one", q(&as_.v)));
+            self.fail(
+                "as",
+                format!(
+                    "alias {}: letters, digits, _ and - only, at least one",
+                    q(&as_.v)
+                ),
+            );
             return false;
         }
         if self.aliases.contains_key(&as_.v) {
-            self.fail("as", format!("alias {} is already defined by an earlier operation", q(&as_.v)));
+            self.fail(
+                "as",
+                format!(
+                    "alias {} is already defined by an earlier operation",
+                    q(&as_.v)
+                ),
+            );
             return false;
         }
         self.aliases.insert(as_.v.clone(), slide.to_string());
@@ -289,40 +369,75 @@ impl Compiler {
     }
 
     /// compile resolves one plan specification into a runnable operation or records its faults.
-    pub(crate) fn compile(&mut self, spec: &(dyn PlanOp + 'static), units: &Units) -> Option<Box<dyn Op>> {
+    pub(crate) fn compile(
+        &mut self,
+        spec: &(dyn PlanOp + 'static),
+        units: &Units,
+    ) -> Option<Box<dyn Op>> {
         let any: &dyn Any = spec;
         if let Some(s) = any.downcast_ref::<AddSpec>() {
             let mut s = s.clone();
             let at = self.addr("at", &s.at, false);
             self.check(check_add(&s));
-            self.check(check_fields(&s.fields(), units, &s.html, &mut text::parse, None));
+            self.check(check_fields(
+                &s.fields(),
+                units,
+                &s.html,
+                &mut text::parse,
+                None,
+            ));
             let (slide, id) = at?;
             if !id.is_empty() {
                 s.parent = some(id);
             }
             self.define(&s.alias, &slide);
-            return Some(Box::new(Add { slide, units: units.clone(), spec: s }));
+            return Some(Box::new(Add {
+                slide,
+                units: units.clone(),
+                spec: s,
+            }));
         }
         if let Some(s) = any.downcast_ref::<SetSpec>() {
             let mut s = s.clone();
             let at = self.addr("at", &s.target, true);
             let mut kept = BTreeMap::new();
-            self.check(check_fields(&s.fields(), units, &s.html, &mut text::parse_edit, Some(&mut kept)));
+            self.check(check_fields(
+                &s.fields(),
+                units,
+                &s.html,
+                &mut text::parse_edit,
+                Some(&mut kept),
+            ));
             let (slide, id) = at?;
             s.target = id;
-            return Some(Box::new(Set { slide, units: units.clone(), spec: s, kept }));
+            return Some(Box::new(Set {
+                slide,
+                units: units.clone(),
+                spec: s,
+                kept,
+            }));
         }
         if let Some(s) = any.downcast_ref::<TextSetSpec>() {
             let (slide, target, cell) = self.text_addr(&s.target);
             self.check_html(&s.html, "html (the new text body; \"\" for an empty one)");
-            return Some(Box::new(TextSet { slide, target, cell, html: s.html.v.clone(), delete: s.delete.v.clone() }));
+            return Some(Box::new(TextSet {
+                slide,
+                target,
+                cell,
+                html: s.html.v.clone(),
+                delete: s.delete.v.clone(),
+            }));
         }
         if let Some(s) = any.downcast_ref::<TextReplaceSpec>() {
             let (slide, target, cell) = self.text_addr(&s.target);
             if !s.find.set || s.find.v.is_empty() {
-                self.check(Err(missing_field(format_args!("select (the text to replace, not empty)"))));
+                self.check(Err(missing_field(format_args!(
+                    "select (the text to replace, not empty)"
+                ))));
             } else if !s.with.set {
-                self.check(Err(missing_field(format_args!("with (the replacement; \"\" deletes)"))));
+                self.check(Err(missing_field(format_args!(
+                    "with (the replacement; \"\" deletes)"
+                ))));
             } else if s.occ.set && s.all.set && s.all.v {
                 self.fail("occurrence", "occurrence and all exclude each other");
             } else if s.occ.set && s.occ.v < 1 {
@@ -331,13 +446,27 @@ impl Compiler {
             if s.with.set {
                 self.check(check_chars("with", &s.with.v));
             }
-            return Some(Box::new(TextReplace { slide, target, cell, find: s.find.v.clone(), with: s.with.v.clone(), all: s.all.v, occurrence: s.occ.v }));
+            return Some(Box::new(TextReplace {
+                slide,
+                target,
+                cell,
+                find: s.find.v.clone(),
+                with: s.with.v.clone(),
+                all: s.all.v,
+                occurrence: s.occ.v,
+            }));
         }
         if let Some(s) = any.downcast_ref::<MoveSpec>() {
             let (slide, target) = self.object(&s.target);
             self.check(check_delta("dx", units, s.dx));
             self.check(check_delta("dy", units, s.dy));
-            return Some(Box::new(Move { slide, target, units: units.clone(), dx: s.dx.v, dy: s.dy.v }));
+            return Some(Box::new(Move {
+                slide,
+                target,
+                units: units.clone(),
+                dx: s.dx.v,
+                dy: s.dy.v,
+            }));
         }
         if let Some(s) = any.downcast_ref::<DeleteSpec>() {
             let (slide, target) = self.object(&s.target);
@@ -350,7 +479,11 @@ impl Compiler {
             self.define(&s.alias, &slide);
             self.check(check_delta("dx", units, s.dx));
             self.check(check_delta("dy", units, s.dy));
-            return Some(Box::new(Duplicate { slide, units: units.clone(), spec: s }));
+            return Some(Box::new(Duplicate {
+                slide,
+                units: units.clone(),
+                spec: s,
+            }));
         }
         if let Some(s) = any.downcast_ref::<ReorderSpec>() {
             return Some(self.compile_reorder(s.clone()));
@@ -367,32 +500,58 @@ impl Compiler {
             return Some(Box::new(GroupFit { slide, target }));
         }
         if let Some(s) = any.downcast_ref::<SlideDeleteSpec>() {
-            return Some(Box::new(SlideDelete { slide: self.slide("at", &s.at) }));
+            return Some(Box::new(SlideDelete {
+                slide: self.slide("at", &s.at),
+            }));
         }
         if let Some(s) = any.downcast_ref::<SlideReorderSpec>() {
             let slide = self.slide("at", &s.at);
             let to = self.slide("to", &s.to);
             self.check_position(&s.pos, &s.to);
-            return Some(Box::new(SlideReorder { slide, to, position: s.pos.v.clone() }));
+            return Some(Box::new(SlideReorder {
+                slide,
+                to,
+                position: s.pos.v.clone(),
+            }));
         }
         if let Some(s) = any.downcast_ref::<SlideSetSpeakerNotesSpec>() {
             let slide = self.slide("at", &s.at);
             self.check_html(&s.html, "html (the notes; \"\" for none)");
-            return Some(Box::new(SlideSetSpeakerNotes { slide, html: s.html.v.clone() }));
+            return Some(Box::new(SlideSetSpeakerNotes {
+                slide,
+                html: s.html.v.clone(),
+            }));
         }
         if let Some(s) = any.downcast_ref::<SlideDuplicateSpec>() {
             let slide = self.slide("at", &s.at);
-            let (to, position) = self.beside(&s.to, &s.pos, "the copy", &format!("right after {}", s.at));
+            let (to, position) =
+                self.beside(&s.to, &s.pos, "the copy", &format!("right after {}", s.at));
             let alias = self.define_slide(&s.alias);
-            return Some(Box::new(SlideDuplicate { slide, to, position, alias }));
+            return Some(Box::new(SlideDuplicate {
+                slide,
+                to,
+                position,
+                alias,
+            }));
         }
         if let Some(s) = any.downcast_ref::<SlideAddSpec>() {
             if s.layout.is_empty() {
-                self.fail("layout", format!("layout is empty; give a layout as {} lists it, such as slideLayout2", cli::spell("pptx", "read")));
+                self.fail(
+                    "layout",
+                    format!(
+                        "layout is empty; give a layout as {} lists it, such as slideLayout2",
+                        cli::spell("pptx", "read")
+                    ),
+                );
             }
             let (to, position) = self.beside(&s.to, &s.pos, "the slide", "at the end of the deck");
             let alias = self.define_slide(&s.alias);
-            return Some(Box::new(SlideAdd { layout: s.layout.clone(), to, position, alias }));
+            return Some(Box::new(SlideAdd {
+                layout: s.layout.clone(),
+                to,
+                position,
+                alias,
+            }));
         }
         if let Some(s) = any.downcast_ref::<RowInsertSpec>() {
             return Some(self.compile_insert(&s.at, Line::Rows, s.count, &s.pos, units));
@@ -441,7 +600,13 @@ impl Compiler {
         (slide, s.target) = at.unwrap_or_default();
         if s.to == "front" || s.to == "back" {
             if s.pos.set {
-                self.fail("position", format!("position goes with an object address in to, not with {}", s.to));
+                self.fail(
+                    "position",
+                    format!(
+                        "position goes with an object address in to, not with {}",
+                        s.to
+                    ),
+                );
             }
         } else {
             let to = self.addr("to", &s.to, true);
@@ -462,7 +627,9 @@ impl Compiler {
     fn compile_group_create(&mut self, mut s: GroupCreateSpec) -> Box<dyn Op> {
         let mut slide = String::new();
         if s.targets.is_empty() {
-            self.check(Err(missing_field(format_args!("at (the objects to group)"))));
+            self.check(Err(missing_field(format_args!(
+                "at (the objects to group)"
+            ))));
         }
         let mut ids = Vec::with_capacity(s.targets.len());
         let mut named: HashMap<String, usize> = HashMap::new();
@@ -477,7 +644,10 @@ impl Compiler {
             }
             let key = format!("{sl}/{id}");
             if let Some(j) = named.get(&key) {
-                self.fail(&field, format!("{at} is named twice (also at[{j}]); name each object once"));
+                self.fail(
+                    &field,
+                    format!("{at} is named twice (also at[{j}]); name each object once"),
+                );
             } else {
                 named.insert(key, k);
             }
@@ -487,7 +657,9 @@ impl Compiler {
             ids.push(id);
         }
         if !s.name.set {
-            self.check(Err(missing_field(format_args!("name (every object has a name; give one, \"\" allowed)"))));
+            self.check(Err(missing_field(format_args!(
+                "name (every object has a name; give one, \"\" allowed)"
+            ))));
         } else {
             self.check(check_chars("name", &s.name.v));
         }
@@ -497,16 +669,44 @@ impl Compiler {
     }
 
     /// compile_insert compiles row.insert and column.insert.
-    fn compile_insert(&mut self, at: &str, line: Line, count: Opt<i64>, pos: &Opt<String>, units: &Units) -> Box<dyn Op> {
+    fn compile_insert(
+        &mut self,
+        at: &str,
+        line: Line,
+        count: Opt<i64>,
+        pos: &Opt<String>,
+        units: &Units,
+    ) -> Box<dyn Op> {
         let (slide, target, n, count) = self.line_op(at, line, count);
         let after = self.position(pos, at);
-        Box::new(LineInsert { slide, target, line, at: n, count, after, units: units.clone() })
+        Box::new(LineInsert {
+            slide,
+            target,
+            line,
+            at: n,
+            count,
+            after,
+            units: units.clone(),
+        })
     }
 
     /// compile_delete compiles row.delete and column.delete.
-    fn compile_delete(&mut self, at: &str, line: Line, count: Opt<i64>, units: &Units) -> Box<dyn Op> {
+    fn compile_delete(
+        &mut self,
+        at: &str,
+        line: Line,
+        count: Opt<i64>,
+        units: &Units,
+    ) -> Box<dyn Op> {
         let (slide, target, n, count) = self.line_op(at, line, count);
-        Box::new(LineDelete { slide, target, line, at: n, count, units: units.clone() })
+        Box::new(LineDelete {
+            slide,
+            target,
+            line,
+            at: n,
+            count,
+            units: units.clone(),
+        })
     }
 }
 
@@ -519,13 +719,18 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
         bail!("html: connectors hold no text; add a shape");
     }
     if s.text.set && !s.html.set {
-        return missing("html", "text body properties need a text body, which html creates");
+        return missing(
+            "html",
+            "text body properties need a text body, which html creates",
+        );
     }
     if !s.name.set {
         return missing("name", "every object has a name; give one, \"\" allowed");
     }
     if freeform && s.kind != "shape" {
-        bail!("path: a freeform is a shape (kind shape); connectors are drawn by their preset; a picture takes a path with object.set");
+        bail!(
+            "path: a freeform is a shape (kind shape); connectors are drawn by their preset; a picture takes a path with object.set"
+        );
     }
     if s.kind == "picture" {
         return check_add_picture(s);
@@ -534,27 +739,48 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
         bail!("image, svg, crop, fit, fill_rect and locks are for pictures (kind picture)");
     }
     if freeform && s.geom.set && s.geom.v != "custom" {
-        bail!("path: geom {} is a preset; give geom custom (or leave geom out) with a path", s.geom.v);
+        bail!(
+            "path: geom {} is a preset; give geom custom (or leave geom out) with a path",
+            s.geom.v
+        );
     }
     if s.custom.set && !s.path.set {
-        return missing("path", "a custom geometry's path; custom gives its other lists");
+        return missing(
+            "path",
+            "a custom geometry's path; custom gives its other lists",
+        );
     }
     if s.geom.set && s.geom.v == "custom" && !s.path.set {
-        return missing("path", "the custom geometry's path, such as \"M 0 0 L 100 0 L 50 80 Z\"");
+        return missing(
+            "path",
+            "the custom geometry's path, such as \"M 0 0 L 100 0 L 50 80 Z\"",
+        );
     }
     if !s.geom.set && !s.path.set {
-        return missing("geom", "the preset geometry, such as rect or straightConnector1, or a path for a freeform");
+        return missing(
+            "geom",
+            "the preset geometry, such as rect or straightConnector1, or a path for a freeform",
+        );
     }
     let t = &s.transform;
     match s.kind.as_str() {
         "shape" => {
             if pptx_derive::is_connector_preset(&s.geom.v) {
-                bail!("geom {} is a connector preset: use kind connector", s.geom.v);
+                bail!(
+                    "geom {} is a connector preset: use kind connector",
+                    s.geom.v
+                );
             }
             if !t.box_.set {
                 return missing("box", "[x, y, w, h] of the new shape");
             }
-            for (set, name) in [(s.from.set, "from"), (s.to.set, "to"), (s.start.set, "from_glue"), (s.end.set, "to_glue"), (s.first.set, "first")] {
+            for (set, name) in [
+                (s.from.set, "from"),
+                (s.to.set, "to"),
+                (s.start.set, "from_glue"),
+                (s.end.set, "to_glue"),
+                (s.first.set, "first"),
+            ] {
                 if set {
                     bail!("{name} is for connectors");
                 }
@@ -562,13 +788,18 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
         }
         "connector" => {
             if !pptx_derive::is_connector_preset(&s.geom.v) {
-                bail!("geom {} is not a connector preset (line, straightConnector1, bentConnector2-5, curvedConnector2-5)", q(&s.geom.v));
+                bail!(
+                    "geom {} is not a connector preset (line, straightConnector1, bentConnector2-5, curvedConnector2-5)",
+                    q(&s.geom.v)
+                );
             }
             if t.box_.set || t.rot.set || t.flip_h.set || t.flip_v.set {
                 bail!("box: a connector is placed by from and to, not by box, rot or flips");
             }
             if s.fill.set && !s.fill.v.none {
-                bail!("fill: a connector's fill is never drawn: only \"none\" (a:noFill, as PowerPoint writes it)");
+                bail!(
+                    "fill: a connector's fill is never drawn: only \"none\" (a:noFill, as PowerPoint writes it)"
+                );
             }
             if s.non_visual.tx_box.set {
                 bail!("tx_box is for shapes");
@@ -577,7 +808,10 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 return missing("from", "from and to are the connector's endpoints");
             }
             if s.geom.v.starts_with("bentConnector") && !s.first.set {
-                return missing("first", "h or v: the direction of an elbow connector's first segment");
+                return missing(
+                    "first",
+                    "h or v: the direction of an elbow connector's first segment",
+                );
             }
         }
         _ => bail!("kind {}: want shape, connector or picture", q(&s.kind)),
@@ -595,7 +829,10 @@ pub(crate) fn check_add_picture(s: &AddSpec) -> Result<()> {
         return missing("box", "[x, y, w, h] of the new picture");
     }
     if !s.picture_fields.image.set {
-        return missing("image", "a PNG, JPEG or GIF file, or an image part of the deck; an SVG goes in svg with its raster fallback in image");
+        return missing(
+            "image",
+            "a PNG, JPEG or GIF file, or an image part of the deck; an SVG goes in svg with its raster fallback in image",
+        );
     }
     if s.fill.set {
         bail!("fill: a picture's fill is its image");
@@ -642,7 +879,9 @@ impl Tx {
     /// an operation made.
     pub(crate) fn bind_slide(&self, name: &str, part: &str) {
         if !name.is_empty() {
-            self.slide_aliases.borrow_mut().insert(name.to_string(), part.to_string());
+            self.slide_aliases
+                .borrow_mut()
+                .insert(name.to_string(), part.to_string());
         }
     }
 
@@ -651,7 +890,12 @@ impl Tx {
     /// sorted order.
     pub(crate) fn slide_spellings(&self, part: &str) -> Vec<String> {
         let key = opc::part_key(part);
-        self.slide_aliases.borrow().iter().filter(|(_, p)| opc::part_key(p) == key).map(|(name, _)| format!("${name}")).collect()
+        self.slide_aliases
+            .borrow()
+            .iter()
+            .filter(|(_, p)| opc::part_key(p) == key)
+            .map(|(name, _)| format!("${name}"))
+            .collect()
     }
 
     /// resolve resolves an object id (s17, s17~2 or $alias) on a slide that
@@ -674,7 +918,11 @@ impl Tx {
 /// written returns an object address as a plan writes it: the alias
 /// alone ($name), or the slide and the object id (slide3/s17).
 pub(crate) fn written(slide: &str, id: &str) -> String {
-    if id.starts_with('$') { id.to_string() } else { format!("{slide}/{id}") }
+    if id.starts_with('$') {
+        id.to_string()
+    } else {
+        format!("{slide}/{id}")
+    }
 }
 
 /// addrNotFound turns the edit layer's failure to find what addr names
@@ -690,8 +938,15 @@ pub(crate) fn addr_not_found(field: &str, addr: &str, err: gostd::Error) -> gost
     for p in [edit::err_no_object(), edit::err_bad_address()] {
         why = why.strip_prefix(&format!("{p}: ")).unwrap_or(why);
     }
-    let mut e = cli::err!(cli::CODE_NOT_FOUND, field, "{addr} names nothing in the deck: {why}")
-        .with_hint(format!("addresses are as `{}` shows them, such as slide3/s17", cli::spell("pptx", "read")));
+    let mut e = cli::err!(
+        cli::CODE_NOT_FOUND,
+        field,
+        "{addr} names nothing in the deck: {why}"
+    )
+    .with_hint(format!(
+        "addresses are as `{}` shows them, such as slide3/s17",
+        cli::spell("pptx", "read")
+    ));
     e.cause = Some(err);
     e.into()
 }
@@ -701,7 +956,9 @@ impl Tx {
     /// that it may be written, and declares it as the operation's target.
     pub(crate) fn target(&self, slide: &str, id: &str) -> Result<Rc<Handle>> {
         let r = self.writable(slide, id)?;
-        self.ws.target(&r).map_err(|e| refuse_at("at", &r.string(), e))
+        self.ws
+            .target(&r)
+            .map_err(|e| refuse_at("at", &r.string(), e))
     }
 }
 
@@ -733,7 +990,10 @@ impl Tx {
     /// written and are not refused.
     pub(crate) fn writable(&self, slide: &str, id: &str) -> Result<Ref> {
         let r = self.resolve(slide, id)?;
-        let kind = self.ws.kind(&r).map_err(|e| refuse_at("at", &r.string(), e))?;
+        let kind = self
+            .ws
+            .kind(&r)
+            .map_err(|e| refuse_at("at", &r.string(), e))?;
         if let Some(what) = read_only_kind(&kind) {
             let e = err_read_only_object();
             let e = errorf!(wrap e; "{e}: {r} is {what}, which is read-only (id, kind, bounds and raw XML are shown; nothing is written)");
@@ -774,7 +1034,8 @@ impl Op for SetTransform {
     /// apply writes the transform fields given, leaving the others as shown.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let h = t.target(&self.slide, &self.target)?;
-        set_transform(&h, &self.units, self.transform).map_err(|e| refuse_at(self.transform.field(), "", e))
+        set_transform(&h, &self.units, self.transform)
+            .map_err(|e| refuse_at(self.transform.field(), "", e))
     }
 }
 
@@ -825,7 +1086,9 @@ impl Transform {
 /// no-op; false when its transform cannot be read.
 pub(crate) fn transform_held(h: &Handle, u: &Units, tf: Transform) -> bool {
     let c = prop::transform(u);
-    (c.read)(h, 0).get().is_some_and(|cur| (c.show)(&cur) == (c.show)(&tf.over(cur, u)))
+    (c.read)(h, 0)
+        .get()
+        .is_some_and(|cur| (c.show)(&cur) == (c.show)(&tf.over(cur, u)))
 }
 
 /// setTransform writes the given box, rotation, or flips, keeping unset fields as shown.
@@ -834,8 +1097,15 @@ pub(crate) fn set_transform(h: &Handle, u: &Units, tf: Transform) -> Result<()> 
         return Ok(());
     }
     // A rotation or flip the file stores wrong does not block setting it.
-    let setting: Vec<&str> =
-        [("flipH", tf.flip_h.set), ("flipV", tf.flip_v.set), ("rot", tf.rot.set)].into_iter().filter(|x| x.1).map(|x| x.0).collect();
+    let setting: Vec<&str> = [
+        ("flipH", tf.flip_h.set),
+        ("flipV", tf.flip_v.set),
+        ("rot", tf.rot.set),
+    ]
+    .into_iter()
+    .filter(|x| x.1)
+    .map(|x| x.0)
+    .collect();
     prop::drop_invalid(h, &setting)?;
     let c = prop::transform(u);
     let cur = (c.read)(h, 0);
@@ -869,7 +1139,13 @@ impl Op for Move {
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let h = t.target(&self.slide, &self.target)?;
         let u = &self.units;
-        prop::move_(&h, &prop::transform(u), u.to_emu(self.dx), u.to_emu(self.dy)).map_err(|e| refuse_at("at", &h.ref_().string(), e))
+        prop::move_(
+            &h,
+            &prop::transform(u),
+            u.to_emu(self.dx),
+            u.to_emu(self.dy),
+        )
+        .map_err(|e| refuse_at("at", &h.ref_().string(), e))
     }
 }
 
@@ -896,7 +1172,8 @@ impl Op for Delete {
         // attribute in the slide uses its id any more, the part when no
         // relationship targets it.
         let rids = t.ws.target(&r).map(|h| t.embedded(&h)).unwrap_or_default();
-        t.ws.remove_object(&r).map_err(|e| refuse_at("at", &r.string(), e))?;
+        t.ws.remove_object(&r)
+            .map_err(|e| refuse_at("at", &r.string(), e))?;
         t.release(&r.part(), &rids)
     }
 }
@@ -923,11 +1200,19 @@ impl Op for Reorder {
             "back" => edit::back(),
             to => {
                 let other = t.resolve_at("to", &self.slide, &self.spec.ref_.v)?;
-                let at = if to == "before" { edit::before(&other) } else { edit::after(&other) };
-                return t.ws.move_object(&r, &at).map_err(|e| refuse_at("to", "", e));
+                let at = if to == "before" {
+                    edit::before(&other)
+                } else {
+                    edit::after(&other)
+                };
+                return t
+                    .ws
+                    .move_object(&r, &at)
+                    .map_err(|e| refuse_at("to", "", e));
             }
         };
-        t.ws.move_object(&r, &at).map_err(|e| refuse_at("at", "", e))
+        t.ws.move_object(&r, &at)
+            .map_err(|e| refuse_at("at", "", e))
     }
 }
 
@@ -951,15 +1236,22 @@ impl Op for Duplicate {
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let r = t.writable(&self.slide, &self.spec.target)?;
         let ids = t.ids();
-        let cp = t.ws.duplicate_object(&r, &mut || ids.guid()).map_err(|e| refuse_at("at", &r.string(), e))?;
+        let cp =
+            t.ws.duplicate_object(&r, &mut || ids.guid())
+                .map_err(|e| refuse_at("at", &r.string(), e))?;
         t.mark_made(&cp, true);
         t.bind(&self.spec.alias, &cp)?;
         let (dx, dy) = (self.spec.dx, self.spec.dy);
         if dx.set || dy.set {
             let h = t.ws.target(&cp)?;
             let u = &self.units;
-            prop::move_(&h, &prop::transform(u), u.to_emu(dx.v), u.to_emu(dy.v))
-                .map_err(|e| refuse_at(if dx.set { "dx" } else { "dy" }, &format!("the copy {cp}"), e))?;
+            prop::move_(&h, &prop::transform(u), u.to_emu(dx.v), u.to_emu(dy.v)).map_err(|e| {
+                refuse_at(
+                    if dx.set { "dx" } else { "dy" },
+                    &format!("the copy {cp}"),
+                    e,
+                )
+            })?;
         }
         Ok(())
     }
@@ -971,7 +1263,10 @@ mod tests {
 
     #[test]
     fn html_faults_name_the_attribute_or_element() {
-        assert_eq!(html_attr("html: attribute data-foo on <p>"), Some("data-foo"));
+        assert_eq!(
+            html_attr("html: attribute data-foo on <p>"),
+            Some("data-foo")
+        );
         assert_eq!(html_attr("attribute \"x\", attribute y2."), Some("y2"));
         assert_eq!(html_attr("no attribute"), None);
         assert_eq!(html_element("html: element <div> is not"), Some("div"));
@@ -981,10 +1276,20 @@ mod tests {
     #[test]
     fn unresolved_addresses_are_not_found() {
         let e = edit::err_no_object();
-        let e = addr_not_found("to", &written("slide3", "s9"), errorf!(wrap e; "{e}: slide3 has no s9"));
+        let e = addr_not_found(
+            "to",
+            &written("slide3", "s9"),
+            errorf!(wrap e; "{e}: slide3 has no s9"),
+        );
         let c = e.downcast_ref::<cli::Error>().expect("a cli error");
-        assert_eq!((c.code.as_str(), c.path.as_str()), (cli::CODE_NOT_FOUND, "to"));
-        assert_eq!(c.message, "slide3/s9 names nothing in the deck: slide3 has no s9");
+        assert_eq!(
+            (c.code.as_str(), c.path.as_str()),
+            (cli::CODE_NOT_FOUND, "to")
+        );
+        assert_eq!(
+            c.message,
+            "slide3/s9 names nothing in the deck: slide3 has no s9"
+        );
         assert!(e.is(&edit::err_no_object()));
         // What is placed already keeps its place.
         assert!(refuse_at("at", "slide3/s9", e.clone()).same(&e));

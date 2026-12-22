@@ -93,7 +93,10 @@ gostd::sentinel! {
 /// SkimAfterBand they are lexed without allocating instead.
 pub fn scan(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
     if src.len() > u32::MAX as usize {
-        return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
+        return Err(gostd::errorf!(
+            "sheet: part of {} bytes exceeds the 4 GiB offset range",
+            src.len()
+        ));
     }
     let mut s = Scanner::over(opt);
     match ooxml_tree::scan_borrowed(src, &mut s) {
@@ -111,7 +114,10 @@ pub fn scan(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gost
 /// scan_small is scan for a small synthesised worksheet (one cell being
 /// edited). SkimAfterBand is not used.
 pub fn scan_small(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
-    let mut s = Scanner::over(&ScanOptions { skim_after_band: false, ..opt.clone() });
+    let mut s = Scanner::over(&ScanOptions {
+        skim_after_band: false,
+        ..opt.clone()
+    });
     ooxml_tree::scan_borrowed(src, &mut s)?;
     s.finish()
 }
@@ -202,8 +208,15 @@ impl<'a> ScanVisitor<'a> for Scanner<'_, 'a> {
 impl<'o> Scanner<'o, '_> {
     /// over returns a scanner that has read nothing yet.
     fn over(opt: &ScanOptions<'o>) -> Self {
-        let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
-        let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
+        let ix = Rc::new(Index {
+            ordered: Cell::new(true),
+            ..Default::default()
+        });
+        let mut s = Scanner {
+            opt: opt.clone(),
+            ix: ix.clone(),
+            ..Default::default()
+        };
         s.row.index = Some(ix);
         if opt.row.is_none() || opt.to == 0 {
             s.stopped = true;
@@ -229,7 +242,12 @@ impl<'a> Scanner<'_, 'a> {
         let local = n.local();
         let outer = self.frames.last().map(|parent| parent.default_main);
         let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, xlsx_sml::is_main);
-        self.frames.push(Frame { local, main, skipped: self.skip > 0, default_main });
+        self.frames.push(Frame {
+            local,
+            main,
+            skipped: self.skip > 0,
+            default_main,
+        });
         if self.skip > 0 {
             self.skip += 1;
             return Ok(());
@@ -247,7 +265,9 @@ impl<'a> Scanner<'_, 'a> {
             (D_PART, "dimension") => {
                 let ref_ = n.attr("ref");
                 self.ix.has_dimension.set(ref_.is_some());
-                self.ix.dimension.replace(ref_.unwrap_or_default().into_owned());
+                self.ix
+                    .dimension
+                    .replace(ref_.unwrap_or_default().into_owned());
                 return self.skip_this();
             }
             (D_PART, "sheetData" | "cols" | "mergeCells" | "hyperlinks") => {}
@@ -317,7 +337,9 @@ impl<'a> Scanner<'_, 'a> {
             };
             if let Some(spans) = spans {
                 let (start, end) = n.span();
-                spans.borrow_mut().push([start + self.shift, end + self.shift]);
+                spans
+                    .borrow_mut()
+                    .push([start + self.shift, end + self.shift]);
             }
         }
         self.ns.pop();
@@ -343,7 +365,9 @@ impl<'a> Scanner<'_, 'a> {
         // master's formula goes to the Index whatever the band.
         match self.into {
             Collect::CV if self.keep => self.cell.v.push_str(&n.data()),
-            Collect::CF if self.keep || self.cell.f.type_ == FormulaType::Shared => self.cell.f.text.push_str(&n.data()),
+            Collect::CF if self.keep || self.cell.f.type_ == FormulaType::Shared => {
+                self.cell.f.text.push_str(&n.data())
+            }
             Collect::CIS if self.keep => self.cell.is.push_str(&n.data()),
             _ => {}
         }
@@ -366,7 +390,12 @@ impl<'a> Scanner<'_, 'a> {
                 "r" => match xlsx_sml::parse_index(&value) {
                     Some(r) if (1..=MAX_ROWS).contains(&r) => num = r,
                     _ => {
-                        self.problem(PROBLEM_GRID, 0, 0, "row number does not parse or is outside the grid");
+                        self.problem(
+                            PROBLEM_GRID,
+                            0,
+                            0,
+                            "row number does not parse or is outside the grid",
+                        );
                         return self.skip_this();
                     }
                 },
@@ -382,7 +411,12 @@ impl<'a> Scanner<'_, 'a> {
         }
         if num <= self.last_row {
             self.ix.ordered.set(false);
-            self.problem(PROBLEM_ORDER, num, 0, &format!("row comes after row {}", self.last_row));
+            self.problem(
+                PROBLEM_ORDER,
+                num,
+                0,
+                &format!("row comes after row {}", self.last_row),
+            );
             return self.skip_this();
         }
         let start = n.span().0;
@@ -390,7 +424,10 @@ impl<'a> Scanner<'_, 'a> {
             self.skim_at = start;
             return Err(err_band_done());
         }
-        let mut e = RowEntry { num: num as u32, off: (start + self.shift) as u32 };
+        let mut e = RowEntry {
+            num: num as u32,
+            off: (start + self.shift) as u32,
+        };
         if hidden {
             e.num |= HIDDEN_BIT;
         }
@@ -439,7 +476,10 @@ impl<'a> Scanner<'_, 'a> {
             t: empty(old.t),
             v: empty(old.v),
             is: empty(old.is),
-            f: Formula { text: empty(old.f.text), ..Default::default() },
+            f: Formula {
+                text: empty(old.f.text),
+                ..Default::default()
+            },
             ..Default::default()
         }
     }
@@ -472,21 +512,37 @@ impl<'a> Scanner<'_, 'a> {
             }
         }
         if has_r && c.row != self.row.num {
-            self.problem(PROBLEM_GRID, self.row.num, c.col, &format!("cell address names row {}", c.row));
+            self.problem(
+                PROBLEM_GRID,
+                self.row.num,
+                c.col,
+                &format!("cell address names row {}", c.row),
+            );
             return self.skip_this();
         }
         if c.col < 1 || c.col > MAX_COLS {
-            self.problem(PROBLEM_GRID, self.row.num, 0, "cell is past the last column of the grid");
+            self.problem(
+                PROBLEM_GRID,
+                self.row.num,
+                0,
+                "cell is past the last column of the grid",
+            );
             return self.skip_this();
         }
         if c.col <= self.last_col {
             let last = xlsx_formula::column_name(self.last_col);
-            self.problem(PROBLEM_ORDER, c.row, c.col, &format!("cell comes after column {last}"));
+            self.problem(
+                PROBLEM_ORDER,
+                c.row,
+                c.col,
+                &format!("cell comes after column {last}"),
+            );
             return self.skip_this();
         }
         self.last_col = c.col;
         self.keep = self.emit
-            && (self.opt.col_from == 0 && self.opt.col_to == 0 || c.col >= self.opt.col_from && c.col <= self.opt.col_to);
+            && (self.opt.col_from == 0 && self.opt.col_to == 0
+                || c.col >= self.opt.col_from && c.col <= self.opt.col_to);
         if self.keep {
             c.t.push_str(&t);
         }
@@ -499,7 +555,11 @@ impl<'a> Scanner<'_, 'a> {
     pub(crate) fn start_formula(&mut self, n: ScanNode<'a>) {
         let mut text = std::mem::take(&mut self.cell.f.text);
         text.clear();
-        let mut f = Formula { present: true, text, ..Default::default() };
+        let mut f = Formula {
+            present: true,
+            text,
+            ..Default::default()
+        };
         for (name, value) in n.attrs_seq() {
             match name {
                 "t" => {
@@ -539,7 +599,10 @@ impl<'a> Scanner<'_, 'a> {
                     if !c.f.text.is_empty() {
                         let area = xlsx_formula::parse_area(&c.f.ref_);
                         let mut masters = self.ix.masters.borrow_mut();
-                        self.ix.shared.borrow_mut().insert(c.f.si, masters.len() as i64);
+                        self.ix
+                            .shared
+                            .borrow_mut()
+                            .insert(c.f.si, masters.len() as i64);
                         masters.push(Master {
                             row: c.row,
                             col: c.col,
@@ -555,7 +618,13 @@ impl<'a> Scanner<'_, 'a> {
                 }
                 FormulaType::Array | FormulaType::DataTable => {
                     if let Some(ref_) = xlsx_formula::parse_area(&c.f.ref_) {
-                        let a = Anchor { row: c.row, col: c.col, ref_, type_: c.f.type_, cm: c.cm };
+                        let a = Anchor {
+                            row: c.row,
+                            col: c.col,
+                            ref_,
+                            type_: c.f.type_,
+                            cm: c.cm,
+                        };
                         self.ix.anchors.borrow_mut().push(a);
                         self.act.anchors.push(a);
                         self.act.join(self.act.anchors.len() as i64 - 1);
@@ -577,7 +646,10 @@ impl<'a> Scanner<'_, 'a> {
     /// col records the hidden and the styled column range of a cols/col
     /// element, clamped to the grid.
     pub(crate) fn col(&self, n: ScanNode<'a>) {
-        let (Some(lo), Some(hi)) = (xlsx_sml::parse_index(&attr(n, "min")), xlsx_sml::parse_index(&attr(n, "max"))) else {
+        let (Some(lo), Some(hi)) = (
+            xlsx_sml::parse_index(&attr(n, "min")),
+            xlsx_sml::parse_index(&attr(n, "max")),
+        ) else {
             return;
         };
         let (lo, hi) = (lo.max(1), hi.min(MAX_COLS));
@@ -691,7 +763,12 @@ impl<'a> HeadScanner<'a> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: self.skip > 0, ..Default::default() });
+        self.frames.push(Frame {
+            local,
+            main,
+            skipped: self.skip > 0,
+            ..Default::default()
+        });
         if self.skip > 0 {
             self.skip += 1;
             return Ok(());

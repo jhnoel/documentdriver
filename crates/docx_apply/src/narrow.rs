@@ -113,7 +113,14 @@ pub(crate) fn read_facts(d: &Rc<docx_model::Document>) -> DocFacts {
     let lists = d.numbering().list_info(d.scope(), docx_model::View::All);
     let blocks = docx_view::body_blocks(d);
     let at: HashMap<Node, usize> = blocks.iter().enumerate().map(|(i, b)| (*b, i)).collect();
-    f.blocks = blocks.iter().map(|b| BlockFact { local: true, list: lists.contains_key(b) && is_w(*b, "p"), ..Default::default() }).collect();
+    f.blocks = blocks
+        .iter()
+        .map(|b| BlockFact {
+            local: true,
+            list: lists.contains_key(b) && is_w(*b, "p"),
+            ..Default::default()
+        })
+        .collect();
     for p in &paras {
         let Some(id) = index.ids.get(p) else { continue };
         if let Some(i) = std::iter::successors(Some(*p), |a| a.parent()).find_map(|a| at.get(&a)) {
@@ -129,11 +136,15 @@ pub(crate) fn read_facts(d: &Rc<docx_model::Document>) -> DocFacts {
             h.write(a.as_bytes());
             h.write(&[0]);
         }
-        write_xml_text(&mut h, &node_text(d.xml.doc, *b), &mut |local| match local_kind(local) {
-            ElementKind::Revision => bf.revision = true,
-            ElementKind::Shared => bf.local = false,
-            ElementKind::Local => {}
-        });
+        write_xml_text(
+            &mut h,
+            &node_text(d.xml.doc, *b),
+            &mut |local| match local_kind(local) {
+                ElementKind::Revision => bf.revision = true,
+                ElementKind::Shared => bf.local = false,
+                ElementKind::Local => {}
+            },
+        );
         bf.key = h.sum();
     }
     f.skeleton = skeleton_hash(d, &at);
@@ -171,11 +182,23 @@ pub(crate) enum ElementKind {
 /// localKind classifies an element of a body block by its local name, in
 /// any namespace, which errs on the side of the full comparison.
 pub(crate) fn local_kind(local: &str) -> ElementKind {
-    const SHARED: [&str; 7] = ["moveFrom", "moveTo", "cellIns", "cellDel", "customXmlIns", "customXmlDel", "customXmlMove"];
+    const SHARED: [&str; 7] = [
+        "moveFrom",
+        "moveTo",
+        "cellIns",
+        "cellDel",
+        "customXmlIns",
+        "customXmlDel",
+        "customXmlMove",
+    ];
     if matches!(local, "ins" | "del") || local.ends_with("Change") {
         return ElementKind::Revision;
     }
-    if matches!(local, "cellMerge" | "footnoteReference" | "endnoteReference" | "sectPr") || SHARED.iter().any(|p| local.starts_with(p)) {
+    if matches!(
+        local,
+        "cellMerge" | "footnoteReference" | "endnoteReference" | "sectPr"
+    ) || SHARED.iter().any(|p| local.starts_with(p))
+    {
         return ElementKind::Shared;
     }
     ElementKind::Local
@@ -192,6 +215,22 @@ pub(crate) fn local_kind(local: &str) -> ElementKind {
 /// are rootNamespaces. It walks only the tree the tokenizer built, so its
 /// depth is bounded (tree.MaxDepth).
 pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, usize>) -> Sum {
+    fn walk(h: &mut ReadHash, n: Node, in_block: &HashMap<Node, usize>) {
+        if in_block.contains_key(&n) {
+            return;
+        }
+        match n.kind() {
+            Kind::ElementNode => {
+                h.write(&n.start_tag());
+                for c in n.children_seq() {
+                    walk(h, c, in_block);
+                }
+                h.write(&n.end_tag());
+            }
+            Kind::TextNode if gostd::strings::trim_space(n.raw_string()).is_empty() => {}
+            _ => h.write(n.raw_string().as_bytes()),
+        }
+    }
     let mut h = ReadHash::new();
     if let Some(r) = d.xml.root() {
         h.write(r.name().as_bytes());
@@ -202,29 +241,10 @@ pub(crate) fn skeleton_hash(d: &docx_model::Document, in_block: &HashMap<Node, u
             h.write(format!("\0{name}={v}").as_bytes());
         }
         for c in r.children_seq() {
-            write_outside(&mut h, c, in_block);
+            walk(&mut h, c, in_block);
         }
     }
     h.sum()
-}
-
-/// write_outside writes n to h without the elements in blocks and without
-/// white space.
-pub(crate) fn write_outside(h: &mut ReadHash, n: Node, blocks: &HashMap<Node, usize>) {
-    if blocks.contains_key(&n) {
-        return;
-    }
-    match n.kind() {
-        Kind::ElementNode => {
-            h.write(&n.start_tag());
-            for c in n.children_seq() {
-                write_outside(h, c, blocks);
-            }
-            h.write(&n.end_tag());
-        }
-        Kind::TextNode if gostd::strings::trim_space(n.raw_string()).is_empty() => {}
-        _ => h.write(n.raw_string().as_bytes()),
-    }
 }
 
 /// rootNamespaces returns the namespace declarations of d's root, by
@@ -242,15 +262,25 @@ pub(crate) fn root_namespaces(d: &docx_model::Document) -> BTreeMap<String, Stri
 /// narrowOK reports whether the narrowed comparison may judge the plan
 /// whose write set is changed: only out's main document part changed, and
 /// nothing of it outside its blocks.
-pub(crate) fn narrow_ok(changed: &[String], out: &docx_model::Document, before: &DocFacts, after: &DocFacts) -> bool {
+pub(crate) fn narrow_ok(
+    changed: &[String],
+    out: &docx_model::Document,
+    before: &DocFacts,
+    after: &DocFacts,
+) -> bool {
     let main = plan::part_key(&out.pkg.document_part_name());
-    if changed.iter().any(|name| plan::part_key(name) != main) || before.skeleton != after.skeleton {
+    if changed.iter().any(|name| plan::part_key(name) != main) || before.skeleton != after.skeleton
+    {
         return false;
     }
     // A declaration may be added (a paragraph id adds w14), never taken
     // away or bound to another namespace: the parts parse namespace well
     // formed, so no element of the input changes its namespace.
-    if before.namespaces.iter().any(|(prefix, uri)| after.namespaces.get(prefix) != Some(uri)) {
+    if before
+        .namespaces
+        .iter()
+        .any(|(prefix, uri)| after.namespaces.get(prefix) != Some(uri))
+    {
         return false;
     }
     before.stories == after.stories
@@ -263,7 +293,10 @@ pub(crate) fn narrow_ok(changed: &[String], out: &docx_model::Document, before: 
 /// local only when no revision id repeats on either side
 /// (view.RevisionIDsRepeat).
 pub(crate) fn candidates(before: &DocFacts, after: &DocFacts) -> Option<(HashSet<String>, bool)> {
-    let sides = [(before, changed_blocks(before, after)), (after, changed_blocks(after, before))];
+    let sides = [
+        (before, changed_blocks(before, after)),
+        (after, changed_blocks(after, before)),
+    ];
     let mut cand = HashSet::new();
     let (mut revisions, mut numbered) = (false, false);
     for (f, changed) in &sides {
@@ -299,11 +332,21 @@ pub(crate) fn candidates(before: &DocFacts, after: &DocFacts) -> Option<(HashSet
 /// changedBlocks marks the blocks of x that are not in y with the same
 /// key and the same neighbours' keys.
 pub(crate) fn changed_blocks(x: &DocFacts, y: &DocFacts) -> Vec<bool> {
-    let at: HashMap<Sum, usize> = y.blocks.iter().enumerate().map(|(i, b)| (b.key, i)).collect();
+    let at: HashMap<Sum, usize> = y
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.key, i))
+        .collect();
     let prev = |f: &DocFacts, i: usize| i.checked_sub(1).map(|i| f.blocks[i].key);
     let next = |f: &DocFacts, i: usize| f.blocks.get(i + 1).map(|b| b.key);
     let blocks = x.blocks.iter().enumerate();
-    blocks.map(|(i, b)| at.get(&b.key).is_none_or(|&j| prev(x, i) != prev(y, j) || next(x, i) != next(y, j))).collect()
+    blocks
+        .map(|(i, b)| {
+            at.get(&b.key)
+                .is_none_or(|&j| prev(x, i) != prev(y, j) || next(x, i) != next(y, j))
+        })
+        .collect()
 }
 
 /// widenRuns adds to cand every address of each run of list blocks of f
@@ -312,7 +355,11 @@ pub(crate) fn changed_blocks(x: &DocFacts, y: &DocFacts) -> Vec<bool> {
 /// whether it added any.
 pub(crate) fn widen_runs(f: &DocFacts, cand: &mut HashSet<String>) -> bool {
     let mut grew = false;
-    for run in f.blocks.chunk_by(|a, b| a.list && b.list).filter(|run| run[0].list) {
+    for run in f
+        .blocks
+        .chunk_by(|a, b| a.list && b.list)
+        .filter(|run| run[0].list)
+    {
         let addrs = || run.iter().flat_map(|b| &b.addrs);
         if !addrs().any(|a| cand.contains(a)) {
             continue;
@@ -344,8 +391,13 @@ pub(crate) struct CandidateReads {
 /// returns None when the render shows a note reference (a paragraph's
 /// read holds its notes', which a render of chosen blocks leaves out) or
 /// a paragraph outside the candidates that d holds (the render grouped
-/// more into a list than widenRuns did). The cells in skip are left out.
-pub(crate) fn render_candidates(d: &Rc<docx_model::Document>, f: &DocFacts, cand: &HashSet<String>, skip: &HashSet<Node>, opt: &docx_view::Options) -> gostd::Result<Option<CandidateReads>> {
+/// more into a list than widenRuns did).
+pub(crate) fn render_candidates(
+    d: &Rc<docx_model::Document>,
+    f: &DocFacts,
+    cand: &HashSet<String>,
+    opt: &docx_view::Options,
+) -> gostd::Result<Option<CandidateReads>> {
     let index = d.para_ids();
     let mut keep = HashMap::new();
     let mut nodes = HashMap::new();
@@ -364,7 +416,7 @@ pub(crate) fn render_candidates(d: &Rc<docx_model::Document>, f: &DocFacts, cand
             true
         });
     }
-    let rendered = docx_view::render_agent_blocks(d, &agent_options(opt), &keep, skip.clone())?;
+    let rendered = docx_view::render_agent_blocks(d, &agent_options(opt), &keep)?;
     if rendered.html.contains("data-note=\"") {
         return Ok(None);
     }
@@ -372,7 +424,11 @@ pub(crate) fn render_candidates(d: &Rc<docx_model::Document>, f: &DocFacts, cand
     if shown.keys().any(|id| !cand.contains(id)) {
         return Ok(None);
     }
-    Ok(Some(CandidateReads { shown, nodes, rendered }))
+    Ok(Some(CandidateReads {
+        shown,
+        nodes,
+        rendered,
+    }))
 }
 
 /// Narrowed is what the narrowed comparison found: the changed and the
@@ -387,26 +443,26 @@ pub(crate) struct Narrowed {
 /// (candidates): new and deleted addresses by the facts, and each
 /// candidate on both sides by its read in the renders of in and out
 /// (renderCandidates). It returns None when a render cannot judge them.
-/// It leaves out the cells of a table that read the same (cells.rs) when
-/// that is sure to find the same.
-pub(crate) fn narrow_changes(in_: &Rc<docx_model::Document>, out: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, cand: &HashSet<String>, opt: &docx_view::Options) -> gostd::Result<Option<Narrowed>> {
-    if let Some(same) = same_cells(in_, out, before, after, cand)
-        && let Some(n) = compare_candidates(in_, out, before, after, &same.cand, &same.cells, opt)?
-    {
-        return Ok(Some(n));
-    }
-    compare_candidates(in_, out, before, after, cand, &HashSet::new(), opt)
-}
-
-/// compare_candidates is narrow_changes with the cells in skip left out of
-/// the renders. With any, it returns None too when a candidate is judged one
-/// way by what read shows and another by its bytes, or when a changed
-/// paragraph is not shown, whose markup is then the whole table's.
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn compare_candidates(in_: &Rc<docx_model::Document>, out: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, cand: &HashSet<String>, skip: &HashSet<Node>, opt: &docx_view::Options) -> gostd::Result<Option<Narrowed>> {
+pub(crate) fn narrow_changes(
+    in_: &Rc<docx_model::Document>,
+    out: &Rc<docx_model::Document>,
+    before: &DocFacts,
+    after: &DocFacts,
+    cand: &HashSet<String>,
+    opt: &docx_view::Options,
+) -> gostd::Result<Option<Narrowed>> {
     // Of the input's side the render itself is not needed.
-    let Some(CandidateReads { shown: b_shown, nodes: b_nodes, .. }) = render_candidates(in_, before, cand, skip, opt)? else { return Ok(None) };
-    let Some(a) = render_candidates(out, after, cand, skip, opt)? else { return Ok(None) };
+    let Some(CandidateReads {
+        shown: b_shown,
+        nodes: b_nodes,
+        ..
+    }) = render_candidates(in_, before, cand, opt)?
+    else {
+        return Ok(None);
+    };
+    let Some(a) = render_candidates(out, after, cand, opt)? else {
+        return Ok(None);
+    };
     let mut changed = Vec::new();
     for id in &after.order {
         if !before.has.contains(id) {
@@ -415,20 +471,16 @@ pub(crate) fn compare_candidates(in_: &Rc<docx_model::Document>, out: &Rc<docx_m
             let (Some(pb), Some(pa)) = (b_nodes.get(id), a.nodes.get(id)) else {
                 return Ok(None); // not in a block: not judged here
             };
-            let differs = paragraph_read(&b_shown, id, *pb) != paragraph_read(&a.shown, id, *pa);
-            let by_bytes = |p: Node| paragraph_read(&HashMap::new(), id, p);
-            if !skip.is_empty() && differs != (by_bytes(*pb) != by_bytes(*pa)) {
-                return Ok(None);
-            }
-            if differs {
+            if paragraph_read(&b_shown, id, *pb) != paragraph_read(&a.shown, id, *pa) {
                 changed.push(id.clone());
             }
         }
     }
-    if !skip.is_empty() && changed.iter().any(|id| !a.shown.contains_key(id)) {
-        return Ok(None);
-    }
-    Ok(Some(Narrowed { changed, deleted: gone_from(before, after), rendered: a.rendered }))
+    Ok(Some(Narrowed {
+        changed,
+        deleted: gone_from(before, after),
+        rendered: a.rendered,
+    }))
 }
 
 /// Input is the input package and its read model, opened when it
@@ -460,8 +512,18 @@ impl Folded {
     /// whole (paragraphsByID). The input's read model is opened again only
     /// here, after the working copy is gone, so the run never holds two of
     /// them while the operations run.
-    pub(crate) fn judge(&mut self, input: &Known, output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &Options) -> gostd::Result<()> {
-        let mut input = Input { known: input, model: None };
+    pub(crate) fn judge(
+        &mut self,
+        input: &Known,
+        output: &Rc<docx_model::Document>,
+        before: &DocFacts,
+        after: &DocFacts,
+        opt: &Options,
+    ) -> gostd::Result<()> {
+        let mut input = Input {
+            known: input,
+            model: None,
+        };
         let judged = self.judge_with(&mut input, output, before, after, opt);
         if let Some(d) = input.model {
             // Nodes of the input were in the renders and in the reads by
@@ -474,7 +536,14 @@ impl Folded {
 
     /// judge_with is judge with the input's read model, which it opens when
     /// it needs it.
-    fn judge_with(&mut self, input: &mut Input, output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &Options) -> gostd::Result<()> {
+    fn judge_with(
+        &mut self,
+        input: &mut Input,
+        output: &Rc<docx_model::Document>,
+        before: &DocFacts,
+        after: &DocFacts,
+        opt: &Options,
+    ) -> gostd::Result<()> {
         self.judge_narrow(input, output, before, after, &opt.view)?;
         if self.narrowed && !opt.cross_check {
             return Ok(());
@@ -489,13 +558,24 @@ impl Folded {
             return Ok(());
         }
         if self.paras != paras {
-            gostd::bail!("narrowed changed {}, full {}", v_strs(&self.paras), v_strs(&paras));
+            gostd::bail!(
+                "narrowed changed {}, full {}",
+                v_strs(&self.paras),
+                v_strs(&paras)
+            );
         }
         if self.deleted != deleted {
-            gostd::bail!("narrowed deleted {}, full {}", v_strs(&self.deleted), v_strs(&deleted));
+            gostd::bail!(
+                "narrowed deleted {}, full {}",
+                v_strs(&self.deleted),
+                v_strs(&deleted)
+            );
         }
         if self.markup != markup {
-            gostd::bail!("narrowed markup differs from the full one for changed {}", v_strs(&paras));
+            gostd::bail!(
+                "narrowed markup differs from the full one for changed {}",
+                v_strs(&paras)
+            );
         }
         if b.stories != a.stories {
             gostd::bail!("narrowed comparison kept the headers and footers, the full one did not");
@@ -508,20 +588,34 @@ impl Folded {
     /// provably local (narrowOK, candidates, narrowChanges); otherwise it
     /// leaves f as it is. It opens the input's read model when it
     /// is needed (a candidate on both sides).
-    pub(crate) fn judge_narrow(&mut self, input: &mut Input, output: &Rc<docx_model::Document>, before: &DocFacts, after: &DocFacts, opt: &docx_view::Options) -> gostd::Result<()> {
+    pub(crate) fn judge_narrow(
+        &mut self,
+        input: &mut Input,
+        output: &Rc<docx_model::Document>,
+        before: &DocFacts,
+        after: &DocFacts,
+        opt: &docx_view::Options,
+    ) -> gostd::Result<()> {
         if !narrow_ok(&self.changed, output, before, after) {
             return Ok(());
         }
-        let Some((cand, revisions)) = candidates(before, after) else { return Ok(()) };
+        let Some((cand, revisions)) = candidates(before, after) else {
+            return Ok(());
+        };
         if cand.is_empty() {
-            (self.paras, self.deleted, self.narrowed) = (new_in(before, after), gone_from(before, after), true);
+            (self.paras, self.deleted, self.narrowed) =
+                (new_in(before, after), gone_from(before, after), true);
             return Ok(());
         }
         let in_ = input.open()?;
-        if revisions && (docx_view::revision_ids_repeat(&in_) || docx_view::revision_ids_repeat(output)) {
+        if revisions
+            && (docx_view::revision_ids_repeat(&in_) || docx_view::revision_ids_repeat(output))
+        {
             return Ok(());
         }
-        let Some(n) = narrow_changes(&in_, output, before, after, &cand, opt)? else { return Ok(()) };
+        let Some(n) = narrow_changes(&in_, output, before, after, &cand, opt)? else {
+            return Ok(());
+        };
         self.markup = docx_view::affected_markup_of(&n.rendered, output, &n.changed);
         (self.paras, self.deleted, self.narrowed) = (n.changed, n.deleted, true);
         Ok(())
@@ -531,7 +625,12 @@ impl Folded {
 /// newIn returns, in after's order, the addresses after has that
 /// before lacks.
 pub(crate) fn new_in(before: &DocFacts, after: &DocFacts) -> Vec<String> {
-    after.order.iter().filter(|id| !before.has.contains(*id)).cloned().collect()
+    after
+        .order
+        .iter()
+        .filter(|id| !before.has.contains(*id))
+        .cloned()
+        .collect()
 }
 
 /// goneFrom returns, in before's order, the addresses before has that
@@ -554,7 +653,11 @@ mod tests {
             f.blocks.push(BlockFact {
                 key: read_sum(format!("{id} {text}").as_bytes()),
                 addrs: vec![id.to_string()],
-                numbered: if *list { vec![id.to_string()] } else { Vec::new() },
+                numbered: if *list {
+                    vec![id.to_string()]
+                } else {
+                    Vec::new()
+                },
                 list: *list,
                 local: true,
                 revision: false,
@@ -589,22 +692,55 @@ mod tests {
 
     #[test]
     fn a_changed_block_and_its_neighbours_are_candidates() {
-        let before = facts(&[("A", "a", false), ("B", "b", false), ("C", "c", false), ("D", "d", false), ("E", "e", false)]);
-        let after = facts(&[("A", "a", false), ("B", "b", false), ("C", "x", false), ("D", "d", false), ("E", "e", false)]);
-        assert_eq!(changed_blocks(&before, &after), [false, true, true, true, false]);
+        let before = facts(&[
+            ("A", "a", false),
+            ("B", "b", false),
+            ("C", "c", false),
+            ("D", "d", false),
+            ("E", "e", false),
+        ]);
+        let after = facts(&[
+            ("A", "a", false),
+            ("B", "b", false),
+            ("C", "x", false),
+            ("D", "d", false),
+            ("E", "e", false),
+        ]);
+        assert_eq!(
+            changed_blocks(&before, &after),
+            [false, true, true, true, false]
+        );
         assert_eq!(cand(&before, &after).unwrap(), ["B", "C", "D"]);
         assert_eq!(cand(&before, &before).unwrap(), [""; 0]);
     }
 
     #[test]
     fn a_change_in_a_list_reaches_the_numbered_blocks_after_it() {
-        let blocks = |text| facts(&[("A", "a", true), ("B", "b", false), ("C", text, true), ("D", "d", false), ("E", "e", false), ("F", "f", true), ("G", "g", true)]);
-        assert_eq!(cand(&blocks("c"), &blocks("x")).unwrap(), ["B", "C", "D", "F", "G"]);
+        let blocks = |text| {
+            facts(&[
+                ("A", "a", true),
+                ("B", "b", false),
+                ("C", text, true),
+                ("D", "d", false),
+                ("E", "e", false),
+                ("F", "f", true),
+                ("G", "g", true),
+            ])
+        };
+        assert_eq!(
+            cand(&blocks("c"), &blocks("x")).unwrap(),
+            ["B", "C", "D", "F", "G"]
+        );
     }
 
     #[test]
     fn a_candidate_brings_its_whole_list() {
-        let f = facts(&[("A", "a", true), ("B", "b", true), ("C", "c", false), ("D", "d", true)]);
+        let f = facts(&[
+            ("A", "a", true),
+            ("B", "b", true),
+            ("C", "c", false),
+            ("D", "d", true),
+        ]);
         let mut cand: HashSet<String> = ["B".to_string()].into();
         assert!(widen_runs(&f, &mut cand));
         assert_eq!(cand, ["A", "B"].map(String::from).into());

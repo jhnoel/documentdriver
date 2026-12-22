@@ -125,14 +125,18 @@ pub fn value(t: Option<&Theme>, p: &str, c: &Context) -> gostd::Result<String> {
     if theme_ix == 0 || color_ix == 0 || font_ix == 0 {
         return no_theme(p, c);
     }
-    let Some(t) = t else { bail!("the document has no theme part") };
+    let Some(t) = t else {
+        bail!("the document has no theme part")
+    };
     t.check(COMP_THEME, theme_ix)?;
     let e = Eval { t, c };
     match p {
         FILL_COLOR | LINE_COLOR | TEXT_COLOR => {
             t.check(COMP_COLOR, color_ix)?;
             let col = e.colour(p)?;
-            let bg = t.color(t.bkgnd, None).map_err(|err| errorf!(wrap err; "background colour: {err}"))?;
+            let bg = t
+                .color(t.bkgnd, None)
+                .map_err(|err| errorf!(wrap err; "background colour: {err}"))?;
             variation(p, col, bg, c)
         }
         LINE_WEIGHT | LINE_PATTERN => match e.line()? {
@@ -150,7 +154,11 @@ pub fn value(t: Option<&Theme>, p: &str, c: &Context) -> gostd::Result<String> {
                 bail!("the theme part has no major and minor Latin face");
             }
             if t.major != t.minor {
-                bail!("major face {} and minor face {} differ: which one applies is not derived", q(&t.major), q(&t.minor));
+                bail!(
+                    "major face {} and minor face {} differ: which one applies is not derived",
+                    q(&t.major),
+                    q(&t.minor)
+                );
             }
             Ok(t.major.clone())
         }
@@ -174,7 +182,10 @@ pub(crate) fn no_theme(p: &str, c: &Context) -> gostd::Result<String> {
         FILL_COLOR => NO_THEME_FILL,
         LINE_COLOR => NO_THEME_LINE,
         TEXT_COLOR => NO_THEME_TEXT,
-        _ => return (c.root)(p).map_err(|err| errorf!(wrap err; "no theme: root style sheet: {err}")),
+        _ => {
+            return (c.root)(p)
+                .map_err(|err| errorf!(wrap err; "no theme: root style sheet: {err}"));
+        }
     };
     let col = parse_hex(hex).unwrap_or_default();
     let bg = parse_hex(NO_THEME_BACKGROUND).unwrap_or_default();
@@ -233,8 +244,11 @@ impl<'a> Eval<'a> {
     /// scheme returns the effect or connector scheme (conn) after checking
     /// its index cell against the theme part.
     pub(crate) fn scheme(&self, conn: bool) -> gostd::Result<&'a Scheme> {
-        let (comp, cell, s) =
-            if conn { (COMP_CONNECTOR, CELL_CONN_SCHEME, &self.t.connector) } else { (COMP_EFFECT, CELL_EFFECT_SCHEME, &self.t.effect) };
+        let (comp, cell, s) = if conn {
+            (COMP_CONNECTOR, CELL_CONN_SCHEME, &self.t.connector)
+        } else {
+            (COMP_EFFECT, CELL_EFFECT_SCHEME, &self.t.effect)
+        };
         let v = (self.c.index)(cell)?;
         self.t.check(comp, v)?;
         if !s.present {
@@ -247,18 +261,26 @@ impl<'a> Eval<'a> {
     /// (MS-VSDX 2.4.4.27x): 1 to 6 as stored, 100 to 103 through the
     /// varStyle of VariationStyleIndex (pick chooses its index), and None
     /// for 0, the root style sheet.
-    pub(crate) fn matrix(&self, name: &'static str, pick: fn(&VarStyle) -> Option<i64>) -> gostd::Result<Option<usize>> {
+    pub(crate) fn matrix(
+        &self,
+        name: &'static str,
+        pick: fn(&VarStyle) -> Option<i64>,
+    ) -> gostd::Result<Option<usize>> {
         let v = (self.c.index)(name)?;
         match v {
             0 => Ok(None),
             1..=6 => Ok(Some(v as usize)),
             100..=103 => {
                 let vs = (self.c.index)(CELL_VAR_STYLE)?;
-                let list = usize::try_from(vs).ok().and_then(|i| self.t.var_styles.get(i));
+                let list = usize::try_from(vs)
+                    .ok()
+                    .and_then(|i| self.t.var_styles.get(i));
                 let Some(style) = list.and_then(|l| l.get((v - 100) as usize)) else {
                     bail!("{name} {v}: variation style {vs} not in the theme part")
                 };
-                let Some(n) = pick(style) else { bail!("{name} {v}: variation style index not stated") };
+                let Some(n) = pick(style) else {
+                    bail!("{name} {v}: variation style index not stated")
+                };
                 if n < 1 {
                     // The indexes are 1-based positions in the style lists
                     // (theme slices 1 to 6); what 0 means is not stated.
@@ -276,21 +298,28 @@ impl<'a> Eval<'a> {
     /// scheme of VariationColorIndex (varColor1 for a monotone scheme,
     /// otherwise varColor1 to varColor7). Other values are not derived.
     pub(crate) fn slot(&self, name: &'static str) -> gostd::Result<RGB> {
-        const SLOTS: [&str; 8] = ["dk1", "lt1", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6"];
+        const SLOTS: [&str; 8] = [
+            "dk1", "lt1", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6",
+        ];
         let qs = (self.c.index)(name)?;
         let el = match qs {
             0..=7 => self.t.colors.get(SLOTS[qs as usize]).copied(),
             8 => self.t.bkgnd,
             100..=106 => {
                 let vc = (self.c.index)(CELL_VAR_COLOR)?;
-                let Some(v) = usize::try_from(vc).ok().and_then(|i| self.t.var_colors.get(i)) else {
+                let Some(v) = usize::try_from(vc)
+                    .ok()
+                    .and_then(|i| self.t.var_colors.get(i))
+                else {
                     bail!("{name} {qs}: variation colour scheme {vc} not in the theme part")
                 };
                 v.colors[if v.monotone { 0 } else { (qs - 100) as usize }]
             }
             _ => bail!("{name} {qs} not derived"),
         };
-        self.t.color(el, None).map_err(|err| errorf!(wrap err; "{name} {qs}: {err}"))
+        self.t
+            .color(el, None)
+            .map_err(|err| errorf!(wrap err; "{name} {qs}: {err}"))
     }
 
     /// withSlot evaluates colour element el with phClr the colour of quick
@@ -315,23 +344,35 @@ impl Eval<'_> {
     pub(crate) fn colour(&self, p: &str) -> gostd::Result<RGB> {
         match p {
             FILL_COLOR => {
-                let Some(f) = self.fill()? else { return self.root_colour(p) };
+                let Some(f) = self.fill()? else {
+                    return self.root_colour(p);
+                };
                 if !f.is(NS_DRAWING_ML, "solidFill") {
                     bail!("fill style {} not derived", f.local());
                 }
                 return self.with_slot(f.first_element(), CELL_QS_FILL_COLOR);
             }
             LINE_COLOR => {
-                let Some(ln) = self.line()? else { return self.root_colour(p) };
-                let Some(sf) = ln.child(NS_DRAWING_ML, "solidFill") else { bail!("line style without solidFill not derived") };
+                let Some(ln) = self.line()? else {
+                    return self.root_colour(p);
+                };
+                let Some(sf) = ln.child(NS_DRAWING_ML, "solidFill") else {
+                    bail!("line style without solidFill not derived")
+                };
                 return self.with_slot(sf.first_element(), CELL_QS_LINE_COLOR);
             }
             _ => {}
         }
         let s = self.scheme(self.c.connector)?;
-        let Some(m) = self.matrix(CELL_QS_FONT_MATRIX, |v| v.font)? else { return self.root_colour(p) };
-        let Some(font) = s.fonts.get(m - 1) else { bail!("font style {m} not in the theme part") };
-        let Some(cl) = font.child(NS_THEME, "color") else { bail!("font style {m} has no colour") };
+        let Some(m) = self.matrix(CELL_QS_FONT_MATRIX, |v| v.font)? else {
+            return self.root_colour(p);
+        };
+        let Some(font) = s.fonts.get(m - 1) else {
+            bail!("font style {m} not in the theme part")
+        };
+        let Some(cl) = font.child(NS_THEME, "color") else {
+            bail!("font style {m} has no colour")
+        };
         self.with_slot(cl.first_element(), CELL_QS_FONT_COLOR)
     }
 
@@ -349,7 +390,9 @@ impl Eval<'_> {
     /// its scheme, or nil for matrix 0 (the root style sheet).
     pub(crate) fn fill(&self) -> gostd::Result<Option<Node>> {
         let s = self.scheme(self.connector()?)?;
-        let Some(m) = self.matrix(CELL_QS_FILL_MATRIX, |v| v.fill)? else { return Ok(None) };
+        let Some(m) = self.matrix(CELL_QS_FILL_MATRIX, |v| v.fill)? else {
+            return Ok(None);
+        };
         match s.fills.get(m - 1) {
             Some(&f) => Ok(Some(f)),
             None => bail!("fill style {m} not in the theme part"),
@@ -360,7 +403,9 @@ impl Eval<'_> {
     /// scheme, or nil for matrix 0 (the root style sheet).
     pub(crate) fn line(&self) -> gostd::Result<Option<Node>> {
         let s = self.scheme(self.connector()?)?;
-        let Some(m) = self.matrix(CELL_QS_LINE_MATRIX, |v| v.line)? else { return Ok(None) };
+        let Some(m) = self.matrix(CELL_QS_LINE_MATRIX, |v| v.line)? else {
+            return Ok(None);
+        };
         match s.lines.get(m - 1) {
             Some(&ln) => Ok(Some(ln)),
             None => bail!("line style {m} not in the theme part"),
@@ -372,7 +417,12 @@ impl Eval<'_> {
 /// 20.1.2.2.24) in inches.
 pub(crate) fn line_weight(ln: Node) -> gostd::Result<String> {
     match int_attr(ln, "w") {
-        Some(w) => Ok(gostd::strconv::format_float(w as f64 / vsdx_vsd::EMU_PER_INCH as f64, 'g', -1, 64)),
+        Some(w) => Ok(gostd::strconv::format_float(
+            w as f64 / vsdx_vsd::EMU_PER_INCH as f64,
+            'g',
+            -1,
+            64,
+        )),
         None => bail!("line style has no width"),
     }
 }

@@ -7,10 +7,22 @@ use std::io::Write;
 /// bad under a checksum that does not match it.
 fn stored_zip(body: &str, bad: &str) -> Vec<u8> {
     let mut zw = Writer::new(Vec::new());
-    zw.create_header(FileHeader { name: "a.xml".into(), method: DEFLATE, modified: Some(crate::zip_stamp().unix()), ..Default::default() })
-        .unwrap();
+    zw.create_header(FileHeader {
+        name: "a.xml".into(),
+        method: DEFLATE,
+        modified: Some(crate::zip_stamp().unix()),
+        ..Default::default()
+    })
+    .unwrap();
     zw.write_all(body.as_bytes()).unwrap();
-    add_raw(&mut zw, "bad.xml", STORE, bad.as_bytes(), crc32(bad.as_bytes()) ^ 1, bad.len());
+    add_raw(
+        &mut zw,
+        "bad.xml",
+        STORE,
+        bad.as_bytes(),
+        crc32(bad.as_bytes()) ^ 1,
+        bad.len(),
+    );
     zw.close().unwrap();
     zw.into_inner()
 }
@@ -23,7 +35,13 @@ fn same_stored() {
     let x = open_mem(&stored_zip("<a>one</a>", "<b/>"));
     let y = open_mem(&stored_zip("<a>one</a>", "<b/>"));
     let z = open_mem(&stored_zip("<a>two</a>", "<c/>"));
-    assert!(x.part("/bad.xml").unwrap().bytes().unwrap_err().is(&err_checksum()));
+    assert!(
+        x.part("/bad.xml")
+            .unwrap()
+            .bytes()
+            .unwrap_err()
+            .is(&err_checksum())
+    );
     // A save copies untouched members compressed.
     let mut saved = Vec::new();
     x.write_zip(&mut saved).unwrap();

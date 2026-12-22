@@ -27,100 +27,108 @@ pub const OBJECT_CHAR: &str = "￼";
 /// EquationChar is ObjectChar: an equation is an object.
 pub const EQUATION_CHAR: &str = "￼";
 
-pub(crate) static W_KINDS: LazyLock<std::collections::BTreeMap<&'static str, LeafKind>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("annotationRef", LeafKind::KindObject),
-    ("bdo", LeafKind::KindWrapper),
-    ("bookmarkEnd", LeafKind::KindMarker),
-    ("bookmarkStart", LeafKind::KindMarker),
-    ("br", LeafKind::KindChar),
-    ("commentRangeEnd", LeafKind::KindMarker),
-    ("commentRangeStart", LeafKind::KindMarker),
-    ("commentReference", LeafKind::KindMarker),
-    ("contentPart", LeafKind::KindObject),
-    ("continuationSeparator", LeafKind::KindObject),
-    ("cr", LeafKind::KindChar),
-    ("customXml", LeafKind::KindWrapper),
-    ("customXmlDelRangeEnd", LeafKind::KindMarker),
-    ("customXmlDelRangeStart", LeafKind::KindMarker),
-    ("customXmlInsRangeEnd", LeafKind::KindMarker),
-    ("customXmlInsRangeStart", LeafKind::KindMarker),
-    ("customXmlMoveFromRangeEnd", LeafKind::KindMarker),
-    ("customXmlMoveFromRangeStart", LeafKind::KindMarker),
-    ("customXmlMoveToRangeEnd", LeafKind::KindMarker),
-    ("customXmlMoveToRangeStart", LeafKind::KindMarker),
-    ("customXmlPr", LeafKind::KindProps),
-    ("dayLong", LeafKind::KindObject),
-    ("dayShort", LeafKind::KindObject),
-    ("del", LeafKind::KindWrapper),
-    ("delInstrText", LeafKind::KindMarker),
-    ("delText", LeafKind::KindText),
-    ("dir", LeafKind::KindWrapper),
-    ("drawing", LeafKind::KindObject),
-    ("endnoteRef", LeafKind::KindObject),
-    ("endnoteReference", LeafKind::KindObject),
-    ("fldChar", LeafKind::KindMarker),
-    ("fldSimple", LeafKind::KindWrapper),
-    ("footnoteRef", LeafKind::KindObject),
-    ("footnoteReference", LeafKind::KindObject),
-    ("hyperlink", LeafKind::KindWrapper),
-    ("ins", LeafKind::KindWrapper),
-    ("instrText", LeafKind::KindMarker),
-    ("lastRenderedPageBreak", LeafKind::KindMarker),
-    ("monthLong", LeafKind::KindObject),
-    ("monthShort", LeafKind::KindObject),
-    ("moveFrom", LeafKind::KindWrapper),
-    ("moveFromRangeEnd", LeafKind::KindMarker),
-    ("moveFromRangeStart", LeafKind::KindMarker),
-    ("moveTo", LeafKind::KindWrapper),
-    ("moveToRangeEnd", LeafKind::KindMarker),
-    ("moveToRangeStart", LeafKind::KindMarker),
-    ("noBreakHyphen", LeafKind::KindChar),
-    ("object", LeafKind::KindObject),
-    ("p", LeafKind::KindStory),
-    ("pPr", LeafKind::KindProps),
-    ("permEnd", LeafKind::KindMarker),
-    ("permStart", LeafKind::KindMarker),
-    ("pgNum", LeafKind::KindObject),
-    ("pict", LeafKind::KindObject),
-    ("proofErr", LeafKind::KindMarker),
-    ("ptab", LeafKind::KindChar),
-    ("r", LeafKind::KindWrapper),
-    ("rPr", LeafKind::KindProps),
-    ("rt", LeafKind::KindWrapper),
-    ("ruby", LeafKind::KindWrapper),
-    ("rubyBase", LeafKind::KindWrapper),
-    ("rubyPr", LeafKind::KindProps),
-    ("sdt", LeafKind::KindWrapper),
-    ("sdtContent", LeafKind::KindWrapper),
-    ("sdtEndPr", LeafKind::KindProps),
-    ("sdtPr", LeafKind::KindProps),
-    ("separator", LeafKind::KindObject),
-    ("smartTag", LeafKind::KindWrapper),
-    ("smartTagPr", LeafKind::KindProps),
-    ("softHyphen", LeafKind::KindChar),
-    ("sym", LeafKind::KindObject),
-    ("t", LeafKind::KindText),
-    ("tab", LeafKind::KindChar),
-    ("yearLong", LeafKind::KindObject),
-    ("yearShort", LeafKind::KindObject),
-]));
+pub(crate) static W_KINDS: LazyLock<std::collections::BTreeMap<&'static str, LeafKind>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("annotationRef", LeafKind::KindObject),
+            ("bdo", LeafKind::KindWrapper),
+            ("bookmarkEnd", LeafKind::KindMarker),
+            ("bookmarkStart", LeafKind::KindMarker),
+            ("br", LeafKind::KindChar),
+            ("commentRangeEnd", LeafKind::KindMarker),
+            ("commentRangeStart", LeafKind::KindMarker),
+            ("commentReference", LeafKind::KindMarker),
+            ("contentPart", LeafKind::KindObject),
+            ("continuationSeparator", LeafKind::KindObject),
+            ("cr", LeafKind::KindChar),
+            ("customXml", LeafKind::KindWrapper),
+            ("customXmlDelRangeEnd", LeafKind::KindMarker),
+            ("customXmlDelRangeStart", LeafKind::KindMarker),
+            ("customXmlInsRangeEnd", LeafKind::KindMarker),
+            ("customXmlInsRangeStart", LeafKind::KindMarker),
+            ("customXmlMoveFromRangeEnd", LeafKind::KindMarker),
+            ("customXmlMoveFromRangeStart", LeafKind::KindMarker),
+            ("customXmlMoveToRangeEnd", LeafKind::KindMarker),
+            ("customXmlMoveToRangeStart", LeafKind::KindMarker),
+            ("customXmlPr", LeafKind::KindProps),
+            ("dayLong", LeafKind::KindObject),
+            ("dayShort", LeafKind::KindObject),
+            ("del", LeafKind::KindWrapper),
+            ("delInstrText", LeafKind::KindMarker),
+            ("delText", LeafKind::KindText),
+            ("dir", LeafKind::KindWrapper),
+            ("drawing", LeafKind::KindObject),
+            ("endnoteRef", LeafKind::KindObject),
+            ("endnoteReference", LeafKind::KindObject),
+            ("fldChar", LeafKind::KindMarker),
+            ("fldSimple", LeafKind::KindWrapper),
+            ("footnoteRef", LeafKind::KindObject),
+            ("footnoteReference", LeafKind::KindObject),
+            ("hyperlink", LeafKind::KindWrapper),
+            ("ins", LeafKind::KindWrapper),
+            ("instrText", LeafKind::KindMarker),
+            ("lastRenderedPageBreak", LeafKind::KindMarker),
+            ("monthLong", LeafKind::KindObject),
+            ("monthShort", LeafKind::KindObject),
+            ("moveFrom", LeafKind::KindWrapper),
+            ("moveFromRangeEnd", LeafKind::KindMarker),
+            ("moveFromRangeStart", LeafKind::KindMarker),
+            ("moveTo", LeafKind::KindWrapper),
+            ("moveToRangeEnd", LeafKind::KindMarker),
+            ("moveToRangeStart", LeafKind::KindMarker),
+            ("noBreakHyphen", LeafKind::KindChar),
+            ("object", LeafKind::KindObject),
+            ("p", LeafKind::KindStory),
+            ("pPr", LeafKind::KindProps),
+            ("permEnd", LeafKind::KindMarker),
+            ("permStart", LeafKind::KindMarker),
+            ("pgNum", LeafKind::KindObject),
+            ("pict", LeafKind::KindObject),
+            ("proofErr", LeafKind::KindMarker),
+            ("ptab", LeafKind::KindChar),
+            ("r", LeafKind::KindWrapper),
+            ("rPr", LeafKind::KindProps),
+            ("rt", LeafKind::KindWrapper),
+            ("ruby", LeafKind::KindWrapper),
+            ("rubyBase", LeafKind::KindWrapper),
+            ("rubyPr", LeafKind::KindProps),
+            ("sdt", LeafKind::KindWrapper),
+            ("sdtContent", LeafKind::KindWrapper),
+            ("sdtEndPr", LeafKind::KindProps),
+            ("sdtPr", LeafKind::KindProps),
+            ("separator", LeafKind::KindObject),
+            ("smartTag", LeafKind::KindWrapper),
+            ("smartTagPr", LeafKind::KindProps),
+            ("softHyphen", LeafKind::KindChar),
+            ("sym", LeafKind::KindObject),
+            ("t", LeafKind::KindText),
+            ("tab", LeafKind::KindChar),
+            ("yearLong", LeafKind::KindObject),
+            ("yearShort", LeafKind::KindObject),
+        ])
+    });
 
 /// charText is the character of each KindChar leaf.
-pub(crate) static CHAR_TEXT: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("br", "\n"),
-    ("cr", "\n"),
-    ("noBreakHyphen", "‑"),
-    ("ptab", "\t"),
-    ("softHyphen", "\u{ad}"),
-    ("tab", "\t"),
-]));
+pub(crate) static CHAR_TEXT: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("br", "\n"),
+            ("cr", "\n"),
+            ("noBreakHyphen", "‑"),
+            ("ptab", "\t"),
+            ("softHyphen", "\u{ad}"),
+            ("tab", "\t"),
+        ])
+    });
 
 /// Classify returns n's kind. WordprocessingML names are matched as IsW
 /// does (the WordML family, Strict included, or no namespace); equations by local name in any
 /// namespace; mc:AlternateContent is a wrapper whose effective branch
 /// (AlternateContentBranch) counts.
 pub fn classify(n: impl Into<Option<Node>>) -> LeafKind {
-    let Some(n) = n.into() else { return LeafKind::KindUnknown };
+    let Some(n) = n.into() else {
+        return LeafKind::KindUnknown;
+    };
     if !is_element(n) {
         return LeafKind::KindUnknown;
     }
@@ -148,7 +156,14 @@ pub fn leaf_text(n: impl Into<Option<Node>>) -> Option<(String, bool)> {
     let n = n.into()?;
     match classify(n) {
         LeafKind::KindText => Some((text_content(n).into_owned(), n.local() == "delText")),
-        LeafKind::KindChar => Some((CHAR_TEXT.get(n.local()).copied().unwrap_or_default().to_string(), false)),
+        LeafKind::KindChar => Some((
+            CHAR_TEXT
+                .get(n.local())
+                .copied()
+                .unwrap_or_default()
+                .to_string(),
+            false,
+        )),
         LeafKind::KindObject => Some((OBJECT_CHAR.to_string(), false)),
         _ => None,
     }

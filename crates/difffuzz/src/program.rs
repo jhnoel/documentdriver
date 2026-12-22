@@ -44,11 +44,27 @@ impl Outcome {
             return Some(self.status.clone());
         }
         if let Some(at) = text.find("panicked at ") {
-            return Some(text[at + 12..].lines().take(2).collect::<Vec<_>>().join(" "));
+            return Some(
+                text[at + 12..]
+                    .lines()
+                    .take(2)
+                    .collect::<Vec<_>>()
+                    .join(" "),
+            );
         }
-        let at = text.find("panic: ").or_else(|| text.find("fatal error: ")).filter(|_| text.contains("goroutine "))?;
-        let place = text[at..].lines().find(|l| l.starts_with('\t') && l.contains("/internal/")).unwrap_or("");
-        Some(format!("{} {}", text[at..].lines().next().unwrap_or(""), place.rsplit("/internal/").next().unwrap_or("")))
+        let at = text
+            .find("panic: ")
+            .or_else(|| text.find("fatal error: "))
+            .filter(|_| text.contains("goroutine "))?;
+        let place = text[at..]
+            .lines()
+            .find(|l| l.starts_with('\t') && l.contains("/internal/"))
+            .unwrap_or("");
+        Some(format!(
+            "{} {}",
+            text[at..].lines().next().unwrap_or(""),
+            place.rsplit("/internal/").next().unwrap_or("")
+        ))
     }
 }
 
@@ -56,7 +72,12 @@ impl Outcome {
 /// succeeds.
 fn seeds(store: &Store, filter: &str) -> io::Result<Vec<Case>> {
     let mut cases = store.load().map_err(io::Error::other)?;
-    cases.retain(|c| c.exit == 0 && !c.soffice && !(c.inputs.is_empty() && c.stdin.is_none()) && c.command_line().contains(filter));
+    cases.retain(|c| {
+        c.exit == 0
+            && !c.soffice
+            && !(c.inputs.is_empty() && c.stdin.is_none())
+            && c.command_line().contains(filter)
+    });
     if cases.is_empty() {
         return Err(io::Error::other("no cases: is --root the repository?"));
     }
@@ -70,8 +91,18 @@ fn format(c: &Case) -> &str {
 
 /// Puts the document of another case of the format in place of this one's,
 /// so that every document meets every command.
-fn swap(r: &mut Rng, c: &Case, cases: &[Case], store: &Store, inputs: &mut BTreeMap<String, Vec<u8>>) -> io::Result<()> {
-    let zips: Vec<String> = inputs.iter().filter(|(_, b)| b.starts_with(b"PK")).map(|(n, _)| n.clone()).collect();
+fn swap(
+    r: &mut Rng,
+    c: &Case,
+    cases: &[Case],
+    store: &Store,
+    inputs: &mut BTreeMap<String, Vec<u8>>,
+) -> io::Result<()> {
+    let zips: Vec<String> = inputs
+        .iter()
+        .filter(|(_, b)| b.starts_with(b"PK"))
+        .map(|(n, _)| n.clone())
+        .collect();
     let others: Vec<&Case> = cases.iter().filter(|o| format(o) == format(c)).collect();
     if zips.is_empty() || others.is_empty() {
         return Ok(());
@@ -88,19 +119,39 @@ fn swap(r: &mut Rng, c: &Case, cases: &[Case], store: &Store, inputs: &mut BTree
 
 /// Drops the hash that ties a plan to its document, which is not the same
 /// any more.
-fn unbind(b: &mut Vec<u8>) {
-    let find = |b: &[u8], from: usize, what: &[u8]| b[from..].windows(what.len()).position(|w| w == what).map(|i| from + i);
-    let Some(at) = find(b, 0, b"\"base\"") else { return };
+pub fn unbind(b: &mut Vec<u8>) {
+    let find = |b: &[u8], from: usize, what: &[u8]| {
+        b[from..]
+            .windows(what.len())
+            .position(|w| w == what)
+            .map(|i| from + i)
+    };
+    let Some(at) = find(b, 0, b"\"base\"") else {
+        return;
+    };
     let Some(end) = find(b, at, b",") else { return };
     b.drain(at..=end);
 }
 
 /// Mutates one input of the case: a package most often, and its plan or
 /// other text now and then.
-fn change(r: &mut Rng, c: &Case, inputs: &mut BTreeMap<String, Vec<u8>>, stdin: &mut Option<Vec<u8>>) {
+fn change(
+    r: &mut Rng,
+    c: &Case,
+    inputs: &mut BTreeMap<String, Vec<u8>>,
+    stdin: &mut Option<Vec<u8>>,
+) {
     let is_zip = |b: &[u8]| b.starts_with(b"PK");
-    let zips: Vec<String> = inputs.iter().filter(|(_, b)| is_zip(b)).map(|(n, _)| n.clone()).collect();
-    let texts: Vec<String> = inputs.iter().filter(|(_, b)| !is_zip(b)).map(|(n, _)| n.clone()).collect();
+    let zips: Vec<String> = inputs
+        .iter()
+        .filter(|(_, b)| is_zip(b))
+        .map(|(n, _)| n.clone())
+        .collect();
+    let texts: Vec<String> = inputs
+        .iter()
+        .filter(|(_, b)| !is_zip(b))
+        .map(|(n, _)| n.clone())
+        .collect();
     let text = !texts.is_empty() || stdin.is_some();
     if !zips.is_empty() && (!text || r.below(4) != 0) {
         let name = r.pick(&zips).clone();
@@ -115,7 +166,11 @@ fn change(r: &mut Rng, c: &Case, inputs: &mut BTreeMap<String, Vec<u8>>, stdin: 
         }
         let mut b = b;
         for _ in 0..1 + r.below(3) {
-            b = if json { mutate::json_value(r, b) } else { mutate::markup(r, b) };
+            b = if json {
+                mutate::json_value(r, b)
+            } else {
+                mutate::markup(r, b)
+            };
         }
         b
     };
@@ -135,8 +190,14 @@ fn package(r: &mut Rng, b: Vec<u8>) -> Vec<u8> {
         return mutate::mutate(r, b, &[], mutate::ZIP);
     }
     let b = Rc::new(b);
-    let Ok(z) = Reader::new(b.clone()) else { return b.to_vec() };
-    let mut parts: Vec<(Vec<u8>, Vec<u8>)> = z.file.iter().map(|f| (f.header.name.clone(), f.read_all().unwrap_or_default())).collect();
+    let Ok(z) = Reader::new(b.clone()) else {
+        return b.to_vec();
+    };
+    let mut parts: Vec<(Vec<u8>, Vec<u8>)> = z
+        .file
+        .iter()
+        .map(|f| (f.header.name.clone(), f.read_all().unwrap_or_default()))
+        .collect();
     if parts.is_empty() {
         return b.to_vec();
     }
@@ -169,7 +230,11 @@ fn package(r: &mut Rng, b: Vec<u8>) -> Vec<u8> {
     }
     let mut w = Writer::new(Vec::new());
     for (name, body) in &parts {
-        let h = FileHeader { name: name.clone(), method: gostd::zip::DEFLATE, ..Default::default() };
+        let h = FileHeader {
+            name: name.clone(),
+            method: gostd::zip::DEFLATE,
+            ..Default::default()
+        };
         if w.create_header(h).is_err() || w.write_all(body).is_err() {
             return b.to_vec();
         }
@@ -190,7 +255,13 @@ fn files(dir: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
             if p.is_dir() {
                 todo.push(p);
             } else {
-                out.insert(p.strip_prefix(dir).unwrap_or(&p).to_string_lossy().into_owned(), std::fs::read(&p)?);
+                out.insert(
+                    p.strip_prefix(dir)
+                        .unwrap_or(&p)
+                        .to_string_lossy()
+                        .into_owned(),
+                    std::fs::read(&p)?,
+                );
             }
         }
     }
@@ -198,7 +269,13 @@ fn files(dir: &Path) -> io::Result<BTreeMap<String, Vec<u8>>> {
 }
 
 /// Runs a program over the inputs in `scratch`, which it empties first.
-fn play(bin: &Path, c: &Case, inputs: &BTreeMap<String, Vec<u8>>, stdin: &Option<Vec<u8>>, scratch: &Path) -> io::Result<Outcome> {
+fn play(
+    bin: &Path,
+    c: &Case,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    stdin: &Option<Vec<u8>>,
+    scratch: &Path,
+) -> io::Result<Outcome> {
     if scratch.exists() {
         std::fs::remove_dir_all(scratch)?;
     }
@@ -244,14 +321,22 @@ fn play(bin: &Path, c: &Case, inputs: &BTreeMap<String, Vec<u8>>, stdin: &Option
         nap = (nap * 2).min(Duration::from_millis(5));
     };
     let took = start.elapsed();
-    Ok(Outcome { status, stdout: std::fs::read(&out)?, stderr: std::fs::read(&err)?, files: files(&work)?, took })
+    Ok(Outcome {
+        status,
+        stdout: std::fs::read(&out)?,
+        stderr: std::fs::read(&err)?,
+        files: files(&work)?,
+        took,
+    })
 }
 
 /// What differs between two outcomes: a short name to count it under, and
 /// an explanation.
 fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
     if let Some(at) = rust.crash() {
-        let also = go.crash().map_or(String::new(), |g| format!(" (Go too: {g})"));
+        let also = go
+            .crash()
+            .map_or(String::new(), |g| format!(" (Go too: {g})"));
         return Some((format!("RUST CRASH {at}{also}"), String::new()));
     }
     if let Some(at) = go.crash() {
@@ -259,7 +344,14 @@ fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
     }
     let text = |g: &[u8], r: &[u8]| crate::explain(g, r);
     if go.status != rust.status {
-        return Some((format!("exit: go {}, rust {}", go.status, rust.status), format!("{}\n{}", text(&go.stdout, &rust.stdout), text(&go.stderr, &rust.stderr))));
+        return Some((
+            format!("exit: go {}, rust {}", go.status, rust.status),
+            format!(
+                "{}\n{}",
+                text(&go.stdout, &rust.stdout),
+                text(&go.stderr, &rust.stderr)
+            ),
+        ));
     }
     if go.stdout != rust.stdout {
         return Some(("stdout".into(), text(&go.stdout, &rust.stdout)));
@@ -268,22 +360,41 @@ fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
         return Some(("stderr".into(), text(&go.stderr, &rust.stderr)));
     }
     if go.files != rust.files {
-        let names: Vec<&String> = go.files.keys().chain(rust.files.keys()).filter(|n| go.files.get(*n) != rust.files.get(*n)).collect();
+        let names: Vec<&String> = go
+            .files
+            .keys()
+            .chain(rust.files.keys())
+            .filter(|n| go.files.get(*n) != rust.files.get(*n))
+            .collect();
         return Some((format!("files {}", names[0]), String::new()));
     }
     let (a, b) = (go.took, rust.took);
-    (a.max(b) > SLOW && a.max(b) > 10 * a.min(b)).then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
+    (a.max(b) > SLOW && a.max(b) > 10 * a.min(b))
+        .then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
 }
 
 /// The start of an error's message with its numbers left out, to count by.
 fn reason(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
-    let text = text.find("\"message\":").map_or(&*text, |at| &text[at + 10..]);
-    text.chars().filter(|c| !c.is_ascii_digit()).take(110).collect()
+    let text = text
+        .find("\"message\":")
+        .map_or(&*text, |at| &text[at + 10..]);
+    text.chars()
+        .filter(|c| !c.is_ascii_digit())
+        .take(110)
+        .collect()
 }
 
 /// Writes a case's inputs and both answers into a directory.
-fn save(dir: &Path, c: &Case, inputs: &BTreeMap<String, Vec<u8>>, stdin: &Option<Vec<u8>>, what: &str, go: &Outcome, rust: &Outcome) -> io::Result<()> {
+fn save(
+    dir: &Path,
+    c: &Case,
+    inputs: &BTreeMap<String, Vec<u8>>,
+    stdin: &Option<Vec<u8>>,
+    what: &str,
+    go: &Outcome,
+    rust: &Outcome,
+) -> io::Result<()> {
     std::fs::create_dir_all(dir)?;
     for (name, b) in inputs {
         std::fs::write(dir.join(name), b)?;
@@ -291,7 +402,10 @@ fn save(dir: &Path, c: &Case, inputs: &BTreeMap<String, Vec<u8>>, stdin: &Option
     if let Some(b) = stdin {
         std::fs::write(dir.join("stdin"), b)?;
     }
-    std::fs::write(dir.join("cmd"), format!("{}\n# {}\n# {what}\n", c.command_line(), c.id))?;
+    std::fs::write(
+        dir.join("cmd"),
+        format!("{}\n# {}\n# {what}\n", c.command_line(), c.id),
+    )?;
     for (name, o) in [("go", go), ("rust", rust)] {
         std::fs::write(dir.join(format!("{name}.out")), &o.stdout)?;
         std::fs::write(dir.join(format!("{name}.err")), &o.stderr)?;
@@ -305,7 +419,7 @@ fn save(dir: &Path, c: &Case, inputs: &BTreeMap<String, Vec<u8>>, stdin: &Option
 }
 
 /// An input of a case: its files by name, and its standard input.
-type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
+pub type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
 
 /// A recorded case, one of its inputs changed.
 fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inputs)> {
@@ -316,7 +430,11 @@ fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inp
     }
     let mut stdin = c.stdin.as_ref().map(|h| store.blob(h)).transpose()?;
     if c.args.iter().any(|a| a == "apply") {
-        inputs.values_mut().chain(&mut stdin).filter(|b| !b.starts_with(b"PK")).for_each(unbind);
+        inputs
+            .values_mut()
+            .chain(&mut stdin)
+            .filter(|b| !b.starts_with(b"PK"))
+            .for_each(unbind);
     }
     if r.below(3) == 0 {
         swap(r, c, cases, store, &mut inputs)?;
@@ -329,12 +447,34 @@ fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inp
 /// differences, which it prints grouped by what differs.
 pub fn run(o: &Options, target: &str) -> io::Result<u64> {
     let Some((go_bin, rust_bin)) = o.go_program.as_ref().zip(o.program.as_ref()) else {
-        return Err(io::Error::other("the target needs --go-program and --program"));
+        return Err(io::Error::other(
+            "the target needs --go-program and --program",
+        ));
     };
-    let (go_bin, rust_bin) = (std::fs::canonicalize(go_bin)?, std::fs::canonicalize(rust_bin)?);
-    let store = Store { root: o.cases.clone().unwrap_or_else(|| o.root.join("crates/parity/cases")) };
+    let (go_bin, rust_bin) = (
+        std::fs::canonicalize(go_bin)?,
+        std::fs::canonicalize(rust_bin)?,
+    );
+    let store = Store {
+        root: o
+            .cases
+            .clone()
+            .unwrap_or_else(|| o.root.join("crates/parity/cases")),
+    };
     let made_up = target == crate::XLSX_APPLY;
-    let cases = if made_up { Vec::new() } else { seeds(&store, &o.filter)? };
+    let bad_text = target == crate::BAD_TEXT;
+    let mut cases = if made_up {
+        Vec::new()
+    } else {
+        seeds(&store, &o.filter)?
+    };
+    if bad_text {
+        cases.retain(crate::badtext::starts);
+        if cases.is_empty() {
+            return Err(io::Error::other("no recorded apply holds the filter"));
+        }
+    }
+    let compared = AtomicU64::new(0);
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -343,12 +483,18 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         loop {
             let n = next.fetch_add(1, Ordering::Relaxed);
             if n >= o.from + o.count {
-                return if scratch.exists() { std::fs::remove_dir_all(&scratch) } else { Ok(()) };
+                return if scratch.exists() {
+                    std::fs::remove_dir_all(&scratch)
+                } else {
+                    Ok(())
+                };
             }
             let mut r = Rng::new(o.seed, n);
             let (c, (inputs, stdin)) = if made_up {
                 let (c, inputs) = crate::sheets::case(&mut r)?;
                 (c, (inputs, None))
+            } else if bad_text {
+                crate::badtext::case(&mut r, &cases, &store)?
             } else {
                 recorded(&mut r, &cases, &store)?
             };
@@ -364,17 +510,42 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                     *reasons.entry(reason(&go.stderr)).or_insert(0) += 1;
                 }
             }
-            let Some((what, why)) = compare(&go, &rust) else { continue };
+            let mut differs = compare(&go, &rust);
+            if bad_text {
+                let mut n = 0;
+                if let Some(what) =
+                    crate::badtext::untouched(c, &inputs, &rust.stdout, &rust.files, &mut n)
+                {
+                    differs = Some((what, String::new()));
+                }
+                compared.fetch_add(n, Ordering::Relaxed);
+            }
+            let Some((what, why)) = differs else { continue };
             // A plan that changes many places is expected to take Go longer.
-            if made_up && go.took > rust.took && (what.starts_with("slow") || what == "GO CRASH timeout") {
+            if made_up
+                && go.took > rust.took
+                && (what.starts_with("slow") || what == "GO CRASH timeout")
+            {
                 continue;
             }
             let group = c.group().to_string();
-            let Ok(mut found) = found.lock() else { return Ok(()) };
-            let e = found.entry(format!("{what} [{group}]")).or_insert((0, n, why));
+            let Ok(mut found) = found.lock() else {
+                return Ok(());
+            };
+            let e = found
+                .entry(format!("{what} [{group}]"))
+                .or_insert((0, n, why));
             e.0 += 1;
             if let Some(dir) = o.save.as_ref().filter(|_| e.0 <= o.show) {
-                save(&dir.join(format!("{target}-{}-{n}", o.seed)), c, &inputs, &stdin, &what, &go, &rust)?;
+                save(
+                    &dir.join(format!("{target}-{}-{n}", o.seed)),
+                    c,
+                    &inputs,
+                    &stdin,
+                    &what,
+                    &go,
+                    &rust,
+                )?;
             }
         }
     };
@@ -399,12 +570,27 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
     for (what, (times, n, why)) in &found {
         println!("{target} {n} ({times} times): {what}\n{why}");
     }
-    let mut reasons: Vec<(String, u64)> = reasons.into_inner().unwrap_or_default().into_iter().collect();
+    let mut reasons: Vec<(String, u64)> = reasons
+        .into_inner()
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
     reasons.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
     for (what, n) in reasons.iter().take(if o.reasons { 40 } else { 0 }) {
         println!("{n:6} {what}");
     }
     let differ = found.values().map(|f| f.0).sum();
-    println!("{target}: {} cases from {} command lines, {} fail, {differ} differ", o.count, cases.len(), errors.into_inner());
+    println!(
+        "{target}: {} cases from {} command lines, {} fail, {differ} differ",
+        o.count,
+        cases.len(),
+        errors.into_inner()
+    );
+    if bad_text {
+        println!(
+            "{target}: {} parts the port did not name were compared with the input",
+            compared.into_inner()
+        );
+    }
     Ok(differ)
 }

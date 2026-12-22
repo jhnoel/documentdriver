@@ -19,7 +19,11 @@ const COLS: usize = 9;
 
 /// The name of the column with this number, from 1.
 fn column(n: usize) -> String {
-    if n > 26 { column((n - 1) / 26) + &column((n - 1) % 26 + 1) } else { char::from(b'A' + (n as u8 - 1)).to_string() }
+    if n > 26 {
+        column((n - 1) / 26) + &column((n - 1) % 26 + 1)
+    } else {
+        char::from(b'A' + (n as u8 - 1)).to_string()
+    }
 }
 
 /// A case: its command line, its workbook and its plan.
@@ -37,24 +41,45 @@ pub fn case(r: &mut Rng) -> std::io::Result<(Case, BTreeMap<String, Vec<u8>>)> {
         }
         members.push((format!("xl/worksheets/sheet{i}.xml"), xml));
     }
-    let members: Vec<_> = members.into_iter().map(|(name, body)| opc::ZipMember { name, body }).collect();
+    let members: Vec<_> = members
+        .into_iter()
+        .map(|(name, body)| opc::ZipMember { name, body })
+        .collect();
     let book = opc::build_zip(&members).map_err(|e| std::io::Error::other(e.to_string()))?;
     let plan = plan(r, last, large);
-    let mut args = "xlsx apply in.xlsx plan.json -o out.xlsx --clock 2020-01-02T03:04:05Z".to_string();
+    let mut args =
+        "xlsx apply in.xlsx plan.json -o out.xlsx --clock 2020-01-02T03:04:05Z".to_string();
     args += r.pick(&["", "", "", " --changed ids"]);
-    let c = Case { id: "xlsx/apply/made-up".into(), args: args.split(' ').map(String::from).collect(), ..Case::default() };
-    Ok((c, BTreeMap::from([("in.xlsx".into(), book), ("plan.json".into(), plan.into_bytes())])))
+    let c = Case {
+        id: "xlsx/apply/made-up".into(),
+        args: args.split(' ').map(String::from).collect(),
+        ..Case::default()
+    };
+    Ok((
+        c,
+        BTreeMap::from([
+            ("in.xlsx".into(), book),
+            ("plan.json".into(), plan.into_bytes()),
+        ]),
+    ))
 }
 
 /// The workbook part, with names that lead into its sheets.
 fn package(r: &mut Rng) -> (String, String) {
     let mut xml = format!(r#"<workbook xmlns="{MAIN}" xmlns:r="{OFFICE}"><sheets>"#);
     for (i, name) in SHEETS.iter().enumerate() {
-        let _ = write!(xml, r#"<sheet name="{}" sheetId="{}" r:id="rId{}"/>"#, name.trim_matches('\''), i + 1, i + 1); // a String takes any text
+        let _ = write!(
+            xml,
+            r#"<sheet name="{}" sheetId="{}" r:id="rId{}"/>"#,
+            name.trim_matches('\''),
+            i + 1,
+            i + 1
+        ); // a String takes any text
     }
     xml += "</sheets>";
     if r.below(2) == 0 {
-        xml += "<definedNames><definedName name=\"Total\">One!$A$1:$B$9</definedName></definedNames>";
+        xml +=
+            "<definedNames><definedName name=\"Total\">One!$A$1:$B$9</definedName></definedNames>";
     }
     ("xl/workbook.xml".into(), xml + "</workbook>")
 }
@@ -66,8 +91,12 @@ fn fixed() -> Vec<(String, String)> {
     );
     let mut rels = format!(r#"<Relationships xmlns="{RELS}">"#);
     for i in 1..=SHEETS.len() {
-        types += &format!(r#"<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{SHEET_TYPE}.worksheet+xml"/>"#);
-        rels += &format!(r#"<Relationship Id="rId{i}" Type="{OFFICE}/worksheet" Target="worksheets/sheet{i}.xml"/>"#);
+        types += &format!(
+            r#"<Override PartName="/xl/worksheets/sheet{i}.xml" ContentType="{SHEET_TYPE}.worksheet+xml"/>"#
+        );
+        rels += &format!(
+            r#"<Relationship Id="rId{i}" Type="{OFFICE}/worksheet" Target="worksheets/sheet{i}.xml"/>"#
+        );
     }
     rels += &format!(
         r#"<Relationship Id="rId8" Type="{OFFICE}/styles" Target="styles.xml"/><Relationship Id="rId9" Type="{OFFICE}/sharedStrings" Target="sharedStrings.xml"/></Relationships>"#
@@ -75,10 +104,17 @@ fn fixed() -> Vec<(String, String)> {
     let styles = format!(
         r#"<styleSheet xmlns="{MAIN}"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="3"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="49" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs></styleSheet>"#
     );
-    let strings = format!(r#"<sst xmlns="{MAIN}" count="3" uniqueCount="3"><si><t>Item</t></si><si><r><t>a &amp; </t></r><r><t>b</t></r></si><si><t/></si></sst>"#);
+    let strings = format!(
+        r#"<sst xmlns="{MAIN}" count="3" uniqueCount="3"><si><t>Item</t></si><si><r><t>a &amp; </t></r><r><t>b</t></r></si><si><t/></si></sst>"#
+    );
     vec![
         ("[Content_Types].xml".into(), types + "</Types>"),
-        ("_rels/.rels".into(), format!(r#"<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#)),
+        (
+            "_rels/.rels".into(),
+            format!(
+                r#"<Relationships xmlns="{RELS}"><Relationship Id="rId1" Type="{OFFICE}/officeDocument" Target="xl/workbook.xml"/></Relationships>"#
+            ),
+        ),
         ("xl/_rels/workbook.xml.rels".into(), rels),
         ("xl/styles.xml".into(), styles),
         ("xl/sharedStrings.xml".into(), strings),
@@ -91,17 +127,39 @@ fn content(r: &mut Rng, at: &str, col: usize, row: usize) -> (String, String) {
     let to = |r: &mut Rng| format!("{at}:{}{}", column(col + r.below(3)), row + r.below(12));
     match r.below(16) {
         0 => (r#" t="s""#.into(), format!("<v>{}</v>", r.below(4))),
-        1 => (r#" t="inlineStr""#.into(), "<is><t> in line </t></is>".into()),
-        2 => (r#" t="str""#.into(), format!("<f>A{}&amp;\"x\"</f><v>x</v>", 1 + r.below(row + 3))),
+        1 => (
+            r#" t="inlineStr""#.into(),
+            "<is><t> in line </t></is>".into(),
+        ),
+        2 => (
+            r#" t="str""#.into(),
+            format!("<f>A{}&amp;\"x\"</f><v>x</v>", 1 + r.below(row + 3)),
+        ),
         3 => (r#" s="1""#.into(), "<v>43831.5</v>".into()),
         4 => (r#" s="2""#.into(), String::new()),
         5 => (r#" t="b""#.into(), "<v>1</v>".into()),
         6 => (r#" t="e""#.into(), "<v>#N/A</v>".into()),
-        7 => (String::new(), format!(r#"<f t="shared" ref="{}" si="{}">A{row}*$B$2+'Two 2'!C{row}</f><v>3</v>"#, to(r), r.below(3))),
-        8..=10 => (String::new(), format!(r#"<f t="shared" si="{}"/><v>4</v>"#, r.below(3))),
-        11 if r.below(12) == 0 => (r#" cm="1""#.into(), format!(r#"<f t="array" ref="{}">SEQUENCE(3,2)</f><v>1</v>"#, to(r))),
+        7 => (
+            String::new(),
+            format!(
+                r#"<f t="shared" ref="{}" si="{}">A{row}*$B$2+'Two 2'!C{row}</f><v>3</v>"#,
+                to(r),
+                r.below(3)
+            ),
+        ),
+        8..=10 => (
+            String::new(),
+            format!(r#"<f t="shared" si="{}"/><v>4</v>"#, r.below(3)),
+        ),
+        11 if r.below(12) == 0 => (
+            r#" cm="1""#.into(),
+            format!(r#"<f t="array" ref="{}">SEQUENCE(3,2)</f><v>1</v>"#, to(r)),
+        ),
         12 => (String::new(), format!("<f>SUM(A1:B{row})</f><v>5</v>")),
-        _ => (String::new(), format!("<v>{}</v>", r.below(100_000) as f64 / 8.0)),
+        _ => (
+            String::new(),
+            format!("<v>{}</v>", r.below(100_000) as f64 / 8.0),
+        ),
     }
 }
 
@@ -113,14 +171,30 @@ fn sheet(r: &mut Rng, last: usize) -> String {
     let mut s = String::new();
     let mut row = 0;
     while row < last {
-        row += if last > 1000 { 1 } else { [1, 1, 1, 1, 1, 2, 5][r.below(7)] };
-        let num = if untidy && r.below(12) == 0 { *r.pick(&[1, row.saturating_sub(1), row + 3, 1_048_577, 0]) } else { row };
+        row += if last > 1000 {
+            1
+        } else {
+            [1, 1, 1, 1, 1, 2, 5][r.below(7)]
+        };
+        let num = if untidy && r.below(12) == 0 {
+            *r.pick(&[1, row.saturating_sub(1), row + 3, 1_048_577, 0])
+        } else {
+            row
+        };
         let named = !untidy || r.below(10) > 0;
         s += "<row";
         if named {
             s += &format!(r#" r="{num}""#);
         }
-        s += r.pick(&["", "", "", "", r#" hidden="1""#, r#" ht="20" customHeight="1""#, r#" spans="1:9""#]);
+        s += r.pick(&[
+            "",
+            "",
+            "",
+            "",
+            r#" hidden="1""#,
+            r#" ht="20" customHeight="1""#,
+            r#" spans="1:9""#,
+        ]);
         if untidy && r.below(40) == 0 {
             s += " xmlns:late=\"urn:late\"";
         }
@@ -132,10 +206,26 @@ fn sheet(r: &mut Rng, last: usize) -> String {
                 break;
             }
             let odd = untidy && r.below(20) == 0;
-            let at = if odd { format!("{}{}", column(*r.pick(&[1, col, col + 2, 16_384, 16_385])), *r.pick(&[num, num, num + 1])) } else { format!("{}{num}", column(col)) };
+            let at = if odd {
+                format!(
+                    "{}{}",
+                    column(*r.pick(&[1, col, col + 2, 16_384, 16_385])),
+                    *r.pick(&[num, num, num + 1])
+                )
+            } else {
+                format!("{}{num}", column(col))
+            };
             let (attrs, inside) = content(r, &at, col, row);
-            let address = if untidy && r.below(20) == 0 { String::new() } else { format!(r#" r="{at}""#) };
-            s += &if inside.is_empty() { format!("<c{address}{attrs}/>") } else { format!("<c{address}{attrs}>{inside}</c>") };
+            let address = if untidy && r.below(20) == 0 {
+                String::new()
+            } else {
+                format!(r#" r="{at}""#)
+            };
+            s += &if inside.is_empty() {
+                format!("<c{address}{attrs}/>")
+            } else {
+                format!("<c{address}{attrs}>{inside}</c>")
+            };
         }
         s += "</row>";
     }
@@ -147,39 +237,68 @@ fn sheet(r: &mut Rng, last: usize) -> String {
     if r.below(2) == 0 {
         out += "<mergeCells>";
         for row in (1..=last + 5).step_by(step) {
-            out += &format!(r#"<mergeCell ref="H{row}:{}{}"/>"#, column(8 + r.below(3)), row + 1 + r.below(step - 1));
+            out += &format!(
+                r#"<mergeCell ref="H{row}:{}{}"/>"#,
+                column(8 + r.below(3)),
+                row + 1 + r.below(step - 1)
+            );
         }
         out += "</mergeCells>";
     }
     if r.below(2) == 0 {
         for priority in 1..=1 + r.below(3) {
-            out += &format!(r#"<conditionalFormatting sqref="{} D2:D{last}"><cfRule type="expression" priority="{priority}"><formula>A1&gt;3</formula></cfRule></conditionalFormatting>"#, area(r, last));
+            out += &format!(
+                r#"<conditionalFormatting sqref="{} D2:D{last}"><cfRule type="expression" priority="{priority}"><formula>A1&gt;3</formula></cfRule></conditionalFormatting>"#,
+                area(r, last)
+            );
         }
     }
     if r.below(2) == 0 {
-        out += &format!(r#"<dataValidations count="1"><dataValidation type="whole" sqref="{}"><formula1>1</formula1><formula2>9</formula2></dataValidation></dataValidations>"#, area(r, last));
+        out += &format!(
+            r#"<dataValidations count="1"><dataValidation type="whole" sqref="{}"><formula1>1</formula1><formula2>9</formula2></dataValidation></dataValidations>"#,
+            area(r, last)
+        );
     }
     if r.below(2) == 0 {
         out += "<hyperlinks>";
         for row in (2..=last).step_by(step) {
-            out += &format!(r#"<hyperlink ref="{}{row}" location="Three!A{row}" display="go {row}"/>"#, column(1 + row % COLS));
+            out += &format!(
+                r#"<hyperlink ref="{}{row}" location="Three!A{row}" display="go {row}"/>"#,
+                column(1 + row % COLS)
+            );
         }
         out += "</hyperlinks>";
     }
     out += "</worksheet>";
-    if prefix.is_empty() { out } else { prefixed(&out, prefix) }
+    if prefix.is_empty() {
+        out
+    } else {
+        prefixed(&out, prefix)
+    }
 }
 
 /// The sheet with its elements named by a prefix.
 fn prefixed(xml: &str, prefix: &str) -> String {
-    let open = xml.replace("</", "\0").replace('<', &format!("<{prefix}")).replace('\0', &format!("</{prefix}"));
-    open.replacen("xmlns=", &format!("xmlns:{}=", prefix.trim_end_matches(':')), 1)
+    let open = xml
+        .replace("</", "\0")
+        .replace('<', &format!("<{prefix}"))
+        .replace('\0', &format!("</{prefix}"));
+    open.replacen(
+        "xmlns=",
+        &format!("xmlns:{}=", prefix.trim_end_matches(':')),
+        1,
+    )
 }
 
 /// A small area in the first rows up to last, or one just past them.
 fn area(r: &mut Rng, last: usize) -> String {
     let (row, col) = (1 + r.below(last + 4), 1 + r.below(COLS + 2));
-    format!("{}{row}:{}{}", column(col), column(col + r.below(4)), row + r.below(9))
+    format!(
+        "{}{row}:{}{}",
+        column(col),
+        column(col + r.below(4)),
+        row + r.below(9)
+    )
 }
 
 /// A plan of up to forty changes in places all over the workbook.
@@ -189,10 +308,22 @@ fn plan(r: &mut Rng, last: usize, large: bool) -> String {
     let most = if large { 8 } else { *r.pick(&[4, 12, 40]) };
     for _ in 0..1 + r.below(most) {
         let sheet = SHEETS[if one_sheet { 0 } else { r.below(SHEETS.len()) }];
-        let cell = format!("{sheet}!{}{}", column(1 + r.below(COLS + 2)), 1 + r.below(last + 4));
+        let cell = format!(
+            "{sheet}!{}{}",
+            column(1 + r.below(COLS + 2)),
+            1 + r.below(last + 4)
+        );
         let area = format!("{sheet}!{}", area(r, last));
         let row = 1 + r.below(last + 4);
-        let value = *r.pick(&["1", "-2.5", "\"text\"", "\"\"", "true", "\"=A1*2\"", "\"=SUM(One!A1:A9)\""]);
+        let value = *r.pick(&[
+            "1",
+            "-2.5",
+            "\"text\"",
+            "\"\"",
+            "true",
+            "\"=A1*2\"",
+            "\"=SUM(One!A1:A9)\"",
+        ]);
         ops.push(match r.below(if large { 26 } else { 21 }) {
             0..=6 => format!(r#"{{"op":"cell.set","at":"{cell}","value":{value}}}"#),
             7 | 8 => format!(r#"{{"op":"range.format","at":"{area}","bold":true}}"#),
@@ -228,7 +359,10 @@ mod tests {
     /// wrong with their sheets.
     #[test]
     fn ranges_as_each_alone() {
-        let count = std::env::var("SHEETS").ok().and_then(|n| n.parse().ok()).unwrap_or(100);
+        let count = std::env::var("SHEETS")
+            .ok()
+            .and_then(|n| n.parse().ok())
+            .unwrap_or(100);
         let (mut cut, mut failed) = (0, 0);
         for n in 0..count {
             let mut r = Rng::new(7, n);
@@ -244,21 +378,38 @@ mod tests {
                 })
                 .collect();
             let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
-            let opt = Options { max_output: *r.pick(&[0, 0, 100, 1500]), ..Options::default() };
+            let opt = Options {
+                max_output: *r.pick(&[0, 0, 100, 1500]),
+                ..Options::default()
+            };
             let (limit, hyperlinks) = (*r.pick(&[0, 1, 5, 40]), r.below(2) == 0);
             let mut together = vec![None; ids.len()];
             CellsReader::new(&inputs["in.xlsx"], &opt)
                 .ranges(&ids, RangesRequest { limit, hyperlinks }, |i, read| {
-                    together[i] = Some(read.map(|c| (c.cells.marshal_json().unwrap(), c.truncated, c.hyperlinks)).map_err(|e| e.to_string()));
+                    together[i] = Some(
+                        read.map(|c| (c.cells.marshal_json().unwrap(), c.truncated, c.hyperlinks))
+                            .map_err(|e| e.to_string()),
+                    );
                     Ok(())
                 })
                 .unwrap();
             for (id, together) in ids.iter().zip(together) {
-                let req = CellsRequest { range: id.to_string(), limit, cells_only: !hyperlinks, ..CellsRequest::default() };
-                let alone = cells(&inputs["in.xlsx"], &req, &opt).map(|c| (c.cells.marshal_json().unwrap(), c.truncated, c.hyperlinks)).map_err(|e| e.to_string());
+                let req = CellsRequest {
+                    range: id.to_string(),
+                    limit,
+                    cells_only: !hyperlinks,
+                    ..CellsRequest::default()
+                };
+                let alone = cells(&inputs["in.xlsx"], &req, &opt)
+                    .map(|c| (c.cells.marshal_json().unwrap(), c.truncated, c.hyperlinks))
+                    .map_err(|e| e.to_string());
                 cut += u32::from(alone.as_ref().is_ok_and(|c| c.1.is_some()));
                 failed += u32::from(alone.is_err());
-                assert_eq!(together, Some(alone), "case {n}: {id} among {ids:?}, limit {limit}, hyperlinks {hyperlinks}");
+                assert_eq!(
+                    together,
+                    Some(alone),
+                    "case {n}: {id} among {ids:?}, limit {limit}, hyperlinks {hyperlinks}"
+                );
             }
         }
         assert!(cut > 100 && failed > 10, "{cut} cut, {failed} failed");

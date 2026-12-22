@@ -2,7 +2,10 @@ use crate::build_test::*;
 use crate::*;
 
 const LISTS: [(&str, &str); 8] = [
-    ("numFmts", r#"<numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.00"/>"#),
+    (
+        "numFmts",
+        r#"<numFmt numFmtId="164" formatCode="0.0"/><numFmt numFmtId="165" formatCode="0.00"/>"#,
+    ),
     ("fonts", "<font/><font><b/></font>"),
     ("fills", "<fill/><fill/>"),
     ("borders", "<border/><border/>"),
@@ -11,7 +14,10 @@ const LISTS: [(&str, &str); 8] = [
         "cellXfs",
         r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="14" fontId="0" fillId="0" borderId="0" xfId="0"/>"#,
     ),
-    ("cellStyles", r#"<cellStyle name="Normal" xfId="0" builtinId="0"/><cellStyle name="Other" xfId="1"/>"#),
+    (
+        "cellStyles",
+        r#"<cellStyle name="Normal" xfId="0" builtinId="0"/><cellStyle name="Other" xfId="1"/>"#,
+    ),
     ("dxfs", "<dxf/><dxf/>"),
 ];
 
@@ -23,10 +29,16 @@ fn with_count(name: &str, count: &str) -> Parts {
     for (list, body) in LISTS {
         lists += &match count {
             "-" if list == name => format!("<{list}>{body}</{list}>"),
-            _ => format!(r#"<{list} count="{}">{body}</{list}>"#, if list == name { count } else { "2" }),
+            _ => format!(
+                r#"<{list} count="{}">{body}</{list}>"#,
+                if list == name { count } else { "2" }
+            ),
         };
     }
-    base_parts().set(STYLES, format!("{HDR}<styleSheet {XMLNS}>{lists}</styleSheet>"))
+    base_parts().set(
+        STYLES,
+        format!("{HDR}<styleSheet {XMLNS}>{lists}</styleSheet>"),
+    )
 }
 
 /// A count attribute the input already had wrong (too low, too high) is not
@@ -39,14 +51,24 @@ fn with_count(name: &str, count: &str) -> Parts {
 /// table in scope.
 #[test]
 fn gate_count_pre_existing() {
-    let scope = Scope { parts: vec![format!("/{SHEET1}"), format!("/{TABLE1}")], ..Scope::default() };
-    let sheet_scope = Scope { parts: vec![format!("/{SHEET1}")], ..Scope::default() };
-    let gate = |input: &Parts, output: &Parts, s: &Scope| gate_scoped(&input.zip(), &output.zip(), s);
+    let scope = Scope {
+        parts: vec![format!("/{SHEET1}"), format!("/{TABLE1}")],
+        ..Scope::default()
+    };
+    let sheet_scope = Scope {
+        parts: vec![format!("/{SHEET1}")],
+        ..Scope::default()
+    };
+    let gate =
+        |input: &Parts, output: &Parts, s: &Scope| gate_scoped(&input.zip(), &output.zip(), s);
     let wrong = ["1", "3"];
     for (name, _) in LISTS {
         for wrong in wrong {
             let bad = with_count(name, wrong);
-            assert!(bad.check().has_kind(STYLES_COUNT), "{name} count {wrong}: the fixture has no styles.count finding");
+            assert!(
+                bad.check().has_kind(STYLES_COUNT),
+                "{name} count {wrong}: the fixture has no styles.count finding"
+            );
             // Kept as it was (a write elsewhere), corrected (a write that
             // appends to the list sets the true count) or dropped: none is
             // introduced.
@@ -58,19 +80,42 @@ fn gate_count_pre_existing() {
             // output.
             for count in ["2", "-"] {
                 let got = refused(gate(&with_count(name, count), &bad, &sheet_scope));
-                assert!(got.iter().any(|k| k == STYLES_COUNT), "{name} count {count} -> {wrong}: {got:?}");
+                assert!(
+                    got.iter().any(|k| k == STYLES_COUNT),
+                    "{name} count {count} -> {wrong}: {got:?}"
+                );
             }
         }
     }
-    let sst = |unique: &str| base_parts().edit(SST, r#"uniqueCount="2""#, &format!(r#"uniqueCount="{unique}""#));
+    let sst = |unique: &str| {
+        base_parts().edit(
+            SST,
+            r#"uniqueCount="2""#,
+            &format!(r#"uniqueCount="{unique}""#),
+        )
+    };
     let table = |count: &str| {
-        base_parts().with_table("").edit(TABLE1, r#"<tableColumns count="2">"#, &format!(r#"<tableColumns count="{count}">"#))
+        base_parts().with_table("").edit(
+            TABLE1,
+            r#"<tableColumns count="2">"#,
+            &format!(r#"<tableColumns count="{count}">"#),
+        )
     };
     for wrong in wrong {
         gate(&sst(wrong), &sst(wrong), &sheet_scope).unwrap();
-        assert!(refused(gate(&sst("2"), &sst(wrong), &sheet_scope)).iter().any(|k| k == SST_UNIQUE_COUNT), "{wrong}");
+        assert!(
+            refused(gate(&sst("2"), &sst(wrong), &sheet_scope))
+                .iter()
+                .any(|k| k == SST_UNIQUE_COUNT),
+            "{wrong}"
+        );
         gate(&table(wrong), &table(wrong), &scope).unwrap();
-        assert!(refused(gate(&table("2"), &table(wrong), &scope)).iter().any(|k| k == TABLE_COLUMN_COUNT), "{wrong}");
+        assert!(
+            refused(gate(&table("2"), &table(wrong), &scope))
+                .iter()
+                .any(|k| k == TABLE_COLUMN_COUNT),
+            "{wrong}"
+        );
     }
 }
 
@@ -95,18 +140,45 @@ fn alt_xfs(count: &str, choice: &str) -> String {
 #[test]
 fn styles_alternate_content_count() {
     let with_cell = |styles: String| {
-        base_parts().set(STYLES, styles).set(SHEET1, sheet(r#"<row r="1"><c r="A1" s="2"><v>1</v></c></row>"#, ""))
+        base_parts().set(STYLES, styles).set(
+            SHEET1,
+            sheet(r#"<row r="1"><c r="A1" s="2"><v>1</v></c></row>"#, ""),
+        )
     };
     let f = with_cell(alt_xfs("3", XF)).check();
-    assert!(f.empty(), "count 3 with an AlternateContent entry: {}", f.dump());
+    assert!(
+        f.empty(),
+        "count 3 with an AlternateContent entry: {}",
+        f.dump()
+    );
     let f = with_cell(alt_xfs("2", XF)).check();
-    assert!(f.has(&finding(STYLES_COUNT, "/xl/styles.xml", "cellXfs")), "count 2 with three entries: {}", f.dump());
-    assert!(!f.has_kind(WORKSHEET_STYLE), "s=2 is entry 2 of three: {}", f.dump());
+    assert!(
+        f.has(&finding(STYLES_COUNT, "/xl/styles.xml", "cellXfs")),
+        "count 2 with three entries: {}",
+        f.dump()
+    );
+    assert!(
+        !f.has_kind(WORKSHEET_STYLE),
+        "s=2 is entry 2 of three: {}",
+        f.dump()
+    );
     let f = with_cell(alt_xfs("2", &XF.repeat(2))).check();
-    assert!(f.empty(), "branches of 2 and 1 entries are not judged: {}", f.dump());
-    let bad = with_cell(alt_xfs("3", XF)).edit(STYLES, r#"<mc:Fallback><xf numFmtId="14" fontId="0""#, r#"<mc:Fallback><xf numFmtId="14" fontId="7""#);
+    assert!(
+        f.empty(),
+        "branches of 2 and 1 entries are not judged: {}",
+        f.dump()
+    );
+    let bad = with_cell(alt_xfs("3", XF)).edit(
+        STYLES,
+        r#"<mc:Fallback><xf numFmtId="14" fontId="0""#,
+        r#"<mc:Fallback><xf numFmtId="14" fontId="7""#,
+    );
     let f = bad.check();
-    assert!(f.has(&finding(STYLES_RANGE, "/xl/styles.xml", "fontId")), "a Fallback xf naming font 7 of 1: {}", f.dump());
+    assert!(
+        f.has(&finding(STYLES_RANGE, "/xl/styles.xml", "fontId")),
+        "a Fallback xf naming font 7 of 1: {}",
+        f.dump()
+    );
 }
 
 /// The styles.count and styles.empty details state what is counted, the
@@ -118,10 +190,18 @@ fn styles_alternate_content_count() {
 fn styles_count_message() {
     let detail = |p: &Parts, kind: &str| {
         let f = p.check();
-        f.instances().into_iter().find(|i| i.finding.kind == kind).map(|i| i.detail).unwrap_or_else(|| f.dump())
+        f.instances()
+            .into_iter()
+            .find(|i| i.finding.kind == kind)
+            .map(|i| i.detail)
+            .unwrap_or_else(|| f.dump())
     };
     let p = base_parts().set(STYLES, alt_xfs("2", XF));
     assert_eq!(detail(&p, STYLES_COUNT), "cellXfs count 2, 3 entries");
-    let p = base_parts().set(STYLES, alt_xfs("3", XF)).edit(STYLES, r#"<fonts count="1"><font/></fonts>"#, r#"<fonts count="0"></fonts>"#);
+    let p = base_parts().set(STYLES, alt_xfs("3", XF)).edit(
+        STYLES,
+        r#"<fonts count="1"><font/></fonts>"#,
+        r#"<fonts count="0"></fonts>"#,
+    );
     assert_eq!(detail(&p, STYLES_EMPTY), "fonts has no entries");
 }

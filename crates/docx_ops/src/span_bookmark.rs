@@ -24,7 +24,12 @@ impl Env {
             };
             root.walk(&mut |n| {
                 if docx_model::is_w(n, "bookmarkStart") {
-                    out.push(KnownBookmark { name: docx_model::attr_or(n, "name").into_owned(), id: docx_model::attr_or(n, "id").into_owned(), part: part.clone(), start: n });
+                    out.push(KnownBookmark {
+                        name: docx_model::attr_or(n, "name").into_owned(),
+                        id: docx_model::attr_or(n, "id").into_owned(),
+                        part: part.clone(),
+                        start: n,
+                    });
                 }
                 true
             });
@@ -84,7 +89,10 @@ impl Env {
     /// one matching ignoring case (Word treats names case-insensitively),
     /// the main document before the other stories. No bookmark is not_found
     /// at at, with the close names.
-    pub(crate) fn find_bookmark(&self, name: &str) -> std::result::Result<(KnownBookmark, Vec<KnownBookmark>), gostd::Error> {
+    pub(crate) fn find_bookmark(
+        &self,
+        name: &str,
+    ) -> std::result::Result<(KnownBookmark, Vec<KnownBookmark>), gostd::Error> {
         let known = self.bookmarks()?;
         if let Some(k) = known.iter().find(|k| k.name == name) {
             return Ok((k.clone(), known));
@@ -95,18 +103,36 @@ impl Env {
         }
         let close = close_names(&known, name);
         let hint = if !close.is_empty() {
-            format!("close matches: {}", close.iter().map(|n| q(n)).collect::<Vec<_>>().join(", "))
+            format!(
+                "close matches: {}",
+                close.iter().map(|n| q(n)).collect::<Vec<_>>().join(", ")
+            )
         } else {
             let visible = known.iter().filter(|k| !k.name.starts_with('_')).count();
-            format!("the document has {visible} visible bookmark{}", if visible != 1 { "s" } else { "" })
+            format!(
+                "the document has {visible} visible bookmark{}",
+                if visible != 1 { "s" } else { "" }
+            )
         };
-        Err(reject("not_found", "at", format!("no bookmark named {}; {hint} — read kind=\"bookmarks\" lists every bookmark", q(name))))
+        Err(reject(
+            "not_found",
+            "at",
+            format!(
+                "no bookmark named {}; {hint} — read kind=\"bookmarks\" lists every bookmark",
+                q(name)
+            ),
+        ))
     }
 }
 
 /// unusedName refuses name when another bookmark than except (nil: any)
 /// uses it, ignoring case (bookmarks.rs ensure_unused).
-pub(crate) fn unused_name(known: &[KnownBookmark], name: &str, field: &str, except: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn unused_name(
+    known: &[KnownBookmark],
+    name: &str,
+    field: &str,
+    except: impl Into<Option<Node>>,
+) -> std::result::Result<(), gostd::Error> {
     let except = except.into();
     let lower = strings::to_lower(name);
     for k in known {
@@ -114,11 +140,19 @@ pub(crate) fn unused_name(known: &[KnownBookmark], name: &str, field: &str, exce
             continue;
         }
         let part = k.part.strip_prefix('/').unwrap_or(&k.part);
-        let in_part = if part != "word/document.xml" { format!(" in {part}") } else { String::new() };
+        let in_part = if part != "word/document.xml" {
+            format!(" in {part}")
+        } else {
+            String::new()
+        };
         return Err(reject(
             "operation_failed",
             field,
-            format!("bookmark name {} is already used by bookmark {}{in_part} — names are unique in the document, ignoring case; choose another name, or bookmark.move / bookmark.rename / bookmark.delete the existing one", q(name), q(&k.name)),
+            format!(
+                "bookmark name {} is already used by bookmark {}{in_part} — names are unique in the document, ignoring case; choose another name, or bookmark.move / bookmark.rename / bookmark.delete the existing one",
+                q(name),
+                q(&k.name)
+            ),
         ));
     }
     Ok(())
@@ -127,8 +161,13 @@ pub(crate) fn unused_name(known: &[KnownBookmark], name: &str, field: &str, exce
 impl Env {
     /// storyHandle opens a region over the story of part that holds n (the
     /// body, or the part's root).
-    pub(crate) fn story_handle(&self, part: &str) -> std::result::Result<Rc<ooxml_edit::Handle>, gostd::Error> {
-        let x = docx_model::XML { doc: self.work().tree(part)? };
+    pub(crate) fn story_handle(
+        &self,
+        part: &str,
+    ) -> std::result::Result<Rc<ooxml_edit::Handle>, gostd::Error> {
+        let x = docx_model::XML {
+            doc: self.work().tree(part)?,
+        };
         let Some(root) = x.body().or_else(|| x.root()) else {
             return Err(gostd::errors::new("bookmark: the part has no root"));
         };
@@ -138,12 +177,17 @@ impl Env {
 
 /// removeBookmark removes the bookmark's start and every end with its id
 /// in its part.
-pub(crate) fn remove_bookmark(h: &ooxml_edit::Handle, b: &KnownBookmark) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn remove_bookmark(
+    h: &ooxml_edit::Handle,
+    b: &KnownBookmark,
+) -> std::result::Result<(), gostd::Error> {
     let mut root = b.start;
     while let Some(parent) = root.parent().filter(|p| p.kind() != Kind::DocumentNode) {
         root = parent;
     }
-    let mut marks = docx_model::descendants(root, &mut |n| docx_model::is_w(n, "bookmarkEnd") && docx_model::attr_or(n, "id").into_owned() == b.id);
+    let mut marks = docx_model::descendants(root, &mut |n| {
+        docx_model::is_w(n, "bookmarkEnd") && docx_model::attr_or(n, "id").into_owned() == b.id
+    });
     marks.push(b.start);
     for n in marks {
         h.remove_node(n)?;
@@ -183,7 +227,13 @@ pub(crate) fn textless_sibling(n: Node) -> bool {
 /// whole side is properties and markers. It follows the tree's sibling
 /// links: no slice of the parent's children is built.
 pub(crate) fn sibling_side(n: Node, start: bool) -> bool {
-    let step = |n: Node| if start { n.prev_sibling() } else { n.next_sibling() };
+    let step = |n: Node| {
+        if start {
+            n.prev_sibling()
+        } else {
+            n.next_sibling()
+        }
+    };
     let mut s = step(n);
     while let Some(sibling) = s {
         if !textless_sibling(sibling) {
@@ -199,7 +249,9 @@ pub(crate) fn sibling_side(n: Node, start: bool) -> bool {
 /// (start) or ends, below paragraph p. Markup-compatibility branches are
 /// never entered: the marker goes beside the whole mc:AlternateContent.
 pub(crate) fn marker_anchor(p: Node, mut n: Node, start: bool) -> Node {
-    let path: Vec<Node> = std::iter::successors(Some(n), |a| a.parent()).take_while(|a| *a != p).collect();
+    let path: Vec<Node> = std::iter::successors(Some(n), |a| a.parent())
+        .take_while(|a| *a != p)
+        .collect();
     if path.iter().any(|a| is_alternate(*a)) {
         return path[path.len() - 1];
     }
@@ -217,10 +269,26 @@ impl Env {
     /// paragraph p of part, around the whole paragraph or the select span
     /// (bookmarks.rs place).
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn place_bookmark(&self, part: &str, p: Node, pid: &str, id: &str, name: &str, sel: Option<&String>, occurrence: Option<&Whole>) -> std::result::Result<(), gostd::Error> {
-        let h = self.work().core().range(part, &format!("paragraph {pid}"), p, p)?;
+    pub(crate) fn place_bookmark(
+        &self,
+        part: &str,
+        p: Node,
+        pid: &str,
+        id: &str,
+        name: &str,
+        sel: Option<&String>,
+        occurrence: Option<&Whole>,
+    ) -> std::result::Result<(), gostd::Error> {
+        let h = self
+            .work()
+            .core()
+            .range(part, &format!("paragraph {pid}"), p, p)?;
         let marker = |at: Node, start: bool| {
-            let mut s = if start { b"<w:bookmarkStart w:id=\"".to_vec() } else { b"<w:bookmarkEnd w:id=\"".to_vec() };
+            let mut s = if start {
+                b"<w:bookmarkStart w:id=\"".to_vec()
+            } else {
+                b"<w:bookmarkEnd w:id=\"".to_vec()
+            };
             s.extend(ooxml_tree::escape_text(id));
             if start {
                 s.extend(b"\" w:name=\"");
@@ -242,11 +310,20 @@ impl Env {
             Err(err) if err.is(&docx_span::err_range()) => return Err(err),
             Err(err) => {
                 let msg = format!("blocked in paragraph {pid}: the selection cannot be isolated");
-                return Err(refuse_at("operation_failed", "select", msg, isolation_fault(&err)));
+                return Err(refuse_at(
+                    "operation_failed",
+                    "select",
+                    msg,
+                    isolation_fault(&err),
+                ));
             }
         };
         let (Some(&head), Some(&tail)) = (iso.units.first(), iso.units.last()) else {
-            return Err(reject("operation_failed", "select", format!("blocked in paragraph {pid}: the selection covers no text")));
+            return Err(reject(
+                "operation_failed",
+                "select",
+                format!("blocked in paragraph {pid}: the selection covers no text"),
+            ));
         };
         let first = marker_anchor(p, head, true);
         let last = marker_anchor(p, tail, false);
@@ -254,6 +331,10 @@ impl Env {
         let parent = first.parent().ok_or_else(detached)?;
         h.place_at(parent, marker(parent, true)?, first)?;
         let parent = last.parent().ok_or_else(detached)?;
-        h.place_at(parent, marker(parent, false)?, docx_model::next_element(last))
+        h.place_at(
+            parent,
+            marker(parent, false)?,
+            docx_model::next_element(last),
+        )
     }
 }

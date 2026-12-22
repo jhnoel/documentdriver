@@ -9,14 +9,20 @@ use std::rc::Rc;
 /// errNoteTables refuses a table in a note a plan writes: track mode
 /// cannot record one, and direct mode leaves what track mode then
 /// accept leaves (R9).
-pub(crate) const ERR_NOTE_TABLES: &str = "a note a plan writes holds paragraphs only (create writes notes with tables)";
+pub(crate) const ERR_NOTE_TABLES: &str =
+    "a note a plan writes holds paragraphs only (create writes notes with tables)";
 
 /// parseNotesForm is parseParagraph for an html value that may carry
 /// notes in read's form: its content, with references to new notes
 /// (html.ParseFragmentNoteRefs), and its trailing asides' notes.
-pub(crate) fn parse_notes_form(s: &str, inline: &mut InlineFn<'_>) -> std::result::Result<ParagraphHTML, gostd::Error> {
+pub(crate) fn parse_notes_form(
+    s: &str,
+    inline: &mut InlineFn<'_>,
+) -> std::result::Result<ParagraphHTML, gostd::Error> {
     let (content, asides) = docx_html::split_notes(s)?;
-    let mut c = parse_paragraph(&content, inline, &|s, _| docx_html::parse_fragment_note_refs(s, Some(&docx_math::la_te_x_to_omml)))?;
+    let mut c = parse_paragraph(&content, inline, &|s, _| {
+        docx_html::parse_fragment_note_refs(s, Some(&docx_math::la_te_x_to_omml))
+    })?;
     if !asides.is_empty() {
         c.notes = docx_html::parse_notes(&asides, Some(&docx_math::la_te_x_to_omml))?;
     }
@@ -39,7 +45,11 @@ pub(crate) fn kept_note_of(ph: &docx_model::Placeholder, ref_: &str) -> Option<K
     if ph.kind != "footnote" && ph.kind != "endnote" {
         return None;
     }
-    Some(KeptNote { kind: docx_build::kind_of(ph.kind == "endnote"), id: docx_model::attr_or(key, "id").into_owned(), ref_: ref_.into() })
+    Some(KeptNote {
+        kind: docx_build::kind_of(ph.kind == "endnote"),
+        id: docx_model::attr_or(key, "id").into_owned(),
+        ref_: ref_.into(),
+    })
 }
 
 /// keptNoteReference refuses, at field, a note reference with read's
@@ -48,9 +58,18 @@ pub(crate) fn kept_note_of(ph: &docx_model::Placeholder, ref_: &str) -> Option<K
 /// second time or copy, and the agent asked for neither. A new note is
 /// asked for in plan terms: the reference without data-ref and the
 /// note's paragraphs in the value's aside.
-pub(crate) fn kept_note_reference(atoms: &[docx_html::Atom], field: &str) -> std::result::Result<(), gostd::Error> {
-    for o in atoms.iter().filter(|a| a.kind == docx_html::AtomKind::AtomOpaque).filter_map(|a| a.atom_object.as_ref()) {
-        if !o.ref_.is_empty() && (o.placeholder_kind == "footnote" || o.placeholder_kind == "endnote") {
+pub(crate) fn kept_note_reference(
+    atoms: &[docx_html::Atom],
+    field: &str,
+) -> std::result::Result<(), gostd::Error> {
+    for o in atoms
+        .iter()
+        .filter(|a| a.kind == docx_html::AtomKind::AtomOpaque)
+        .filter_map(|a| a.atom_object.as_ref())
+    {
+        if !o.ref_.is_empty()
+            && (o.placeholder_kind == "footnote" || o.placeholder_kind == "endnote")
+        {
             return Err(reject(
                 "invalid_operation",
                 field,
@@ -71,7 +90,12 @@ impl Env {
     /// a reference the html keeps (kept), content other than what read shows
     /// for that note. It returns the notes the html's references write (nil
     /// for none).
-    pub(crate) fn plan_notes(&self, c: &ParagraphHTML, field: &str, kept: &[KeptNote]) -> std::result::Result<Option<Rc<docx_build::ReadNotes>>, gostd::Error> {
+    pub(crate) fn plan_notes(
+        &self,
+        c: &ParagraphHTML,
+        field: &str,
+        kept: &[KeptNote],
+    ) -> std::result::Result<Option<Rc<docx_build::ReadNotes>>, gostd::Error> {
         if c.notes.is_empty() {
             return Ok(None);
         }
@@ -88,15 +112,29 @@ impl Env {
                 return Err(style_unreadable(&at, &id, &fault));
             }
             if !paragraph_style_declared(styles.as_deref(), &id) {
-                return Err(reject("not_found", &at, format!("{attr} {} is not a declared paragraph style of the document", quote(&id))));
+                return Err(reject(
+                    "not_found",
+                    &at,
+                    format!(
+                        "{attr} {} is not a declared paragraph style of the document",
+                        quote(&id)
+                    ),
+                ));
             }
             Ok(())
         };
         let aside = format!("{field}<aside>");
         // A kept note's content is only compared with read's, never built:
         // what a plan cannot write (revision marks, a table) may be in it.
-        let key = |kind, id: &str| KeptNote { kind, id: id.into(), ref_: String::new() };
-        let keep: BTreeMap<KeptNote, &str> = kept.iter().map(|k| (key(k.kind, &k.id), k.ref_.as_str())).collect();
+        let key = |kind, id: &str| KeptNote {
+            kind,
+            id: id.into(),
+            ref_: String::new(),
+        };
+        let keep: BTreeMap<KeptNote, &str> = kept
+            .iter()
+            .map(|k| (key(k.kind, &k.id), k.ref_.as_str()))
+            .collect();
         let mut fresh = Vec::new();
         let mut shown = None;
         let mut seen = BTreeSet::new();
@@ -108,11 +146,24 @@ impl Env {
             };
             let kind = k.kind.name();
             if !seen.insert(k.clone()) {
-                return Err(reject("invalid_operation", &aside, format!("two notes in <aside data-notes> have data-note-id {} ({kind}s)", quote(&n.id))));
+                return Err(reject(
+                    "invalid_operation",
+                    &aside,
+                    format!(
+                        "two notes in <aside data-notes> have data-note-id {} ({kind}s)",
+                        quote(&n.id)
+                    ),
+                ));
             }
             if shown.is_none() {
                 let notes = self.shown_notes();
-                shown = Some(notes.map_err(|err| reject("invalid_operation", &aside, format!("the document's notes cannot be compared with the html's: {err}")))?);
+                shown = Some(notes.map_err(|err| {
+                    reject(
+                        "invalid_operation",
+                        &aside,
+                        format!("the document's notes cannot be compared with the html's: {err}"),
+                    )
+                })?);
             }
             // A note read does not show compares as an empty one.
             let none = docx_html::Note::default();
@@ -127,8 +178,14 @@ impl Env {
                 ));
             }
         }
-        let opt = docx_build::ReadNotesOptions { para: Some(Rc::new(para)), no_tables: ERR_NOTE_TABLES.into(), ..Default::default() };
-        docx_build::new_read_notes(&fresh, &opt).map(Some).map_err(|err| note_rejection(&err, field))
+        let opt = docx_build::ReadNotesOptions {
+            para: Some(Rc::new(para)),
+            no_tables: ERR_NOTE_TABLES.into(),
+            ..Default::default()
+        };
+        docx_build::new_read_notes(&fresh, &opt)
+            .map(Some)
+            .map_err(|err| note_rejection(&err, field))
     }
 }
 
@@ -148,7 +205,11 @@ pub(crate) fn same_note(a: &docx_html::Note, b: &docx_html::Note) -> bool {
 fn same_items(a: &[Item], b: &[Item]) -> bool {
     a.len() == b.len()
         && a.iter().zip(b).all(|(a, b)| {
-            a.kind == b.kind && a.para == b.para && a.struct_ == b.struct_ && a.table == b.table && same_atom(&a.atom, &b.atom)
+            a.kind == b.kind
+                && a.para == b.para
+                && a.struct_ == b.struct_
+                && a.table == b.table
+                && same_atom(&a.atom, &b.atom)
         })
 }
 
@@ -198,16 +259,28 @@ impl Env {
     /// shows it now (the working package, earlier operations included), as
     /// ParseNotes lowers read's asides: what a kept note's content is
     /// compared with.
-    pub(crate) fn shown_notes(&self) -> std::result::Result<BTreeMap<KeptNote, docx_html::Note>, gostd::Error> {
+    pub(crate) fn shown_notes(
+        &self,
+    ) -> std::result::Result<BTreeMap<KeptNote, docx_html::Note>, gostd::Error> {
         let d = docx_model::new_document(&self.read_model(), [0; 32])?;
-        let opt = docx_view::Options { equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))), ..Default::default() };
+        let opt = docx_view::Options {
+            equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))),
+            ..Default::default()
+        };
         let mut out = BTreeMap::new();
         let r = docx_view::render_agent(&d, docx_view::View::Markup, &opt)?;
         let Some(at) = r.html.find("\n<aside data-notes=") else {
             return Ok(out);
         };
         for n in docx_html::parse_notes(&r.html[at..], Some(&docx_math::la_te_x_to_omml))? {
-            out.insert(KeptNote { kind: docx_build::kind_of(n.endnote), id: n.id.clone(), ref_: String::new() }, n);
+            out.insert(
+                KeptNote {
+                    kind: docx_build::kind_of(n.endnote),
+                    id: n.id.clone(),
+                    ref_: String::new(),
+                },
+                n,
+            );
         }
         Ok(out)
     }
@@ -220,13 +293,21 @@ impl Env {
 /// cannot stand in the paragraph at field<sup>, anything else as
 /// buildRejection maps it.
 pub(crate) fn note_rejection(err: &gostd::Error, field: &str) -> gostd::Error {
-    if let Some((at, msg)) = err.with_as(|e: &docx_build::NoteError| (e.at.clone(), e.msg.clone())) {
+    if let Some((at, msg)) = err.with_as(|e: &docx_build::NoteError| (e.at.clone(), e.msg.clone()))
+    {
         return reject("invalid_operation", &format!("{field}{at}"), msg);
     }
-    if let Some((prefix, err)) = err.with_as(|e: &docx_build::InNoteError| (e.prefix(), e.err.clone())) {
-        return amend_rejection(note_content_rejection(&err, field), |r| r.msg = format!("{prefix}{}", r.msg));
+    if let Some((prefix, err)) =
+        err.with_as(|e: &docx_build::InNoteError| (e.prefix(), e.err.clone()))
+    {
+        return amend_rejection(note_content_rejection(&err, field), |r| {
+            r.msg = format!("{prefix}{}", r.msg)
+        });
     }
-    if let Some(msg) = err.with_as(|e: &docx_build::ElementError| (e.element == "sup").then(|| e.msg.clone())).flatten() {
+    if let Some(msg) = err
+        .with_as(|e: &docx_build::ElementError| (e.element == "sup").then(|| e.msg.clone()))
+        .flatten()
+    {
         return reject("invalid_operation", &format!("{field}<sup>"), msg);
     }
     build_rejection(err, field)
@@ -240,10 +321,14 @@ pub(crate) fn note_content_rejection(err: &gostd::Error, field: &str) -> gostd::
     if is_rejection(err) {
         return err.clone();
     }
-    if let Some((element, msg)) = err.with_as(|e: &docx_build::ElementError| (e.element.clone(), e.message())) {
+    if let Some((element, msg)) =
+        err.with_as(|e: &docx_build::ElementError| (e.element.clone(), e.message()))
+    {
         return reject("invalid_operation", &format!("{field}<{element}>"), msg);
     }
-    if let Some((attr, msg)) = err.with_as(|e: &docx_build::AttributeError| (e.attr.clone(), e.message())) {
+    if let Some((attr, msg)) =
+        err.with_as(|e: &docx_build::AttributeError| (e.attr.clone(), e.message()))
+    {
         return reject("invalid_operation", &format!("{field}@{attr}"), msg);
     }
     build_rejection(err, field)

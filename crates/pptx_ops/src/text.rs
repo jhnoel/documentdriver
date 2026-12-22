@@ -52,7 +52,14 @@ impl TextSet {
             also.push(s + at.strip_prefix(&slide).unwrap_or(&at));
         }
         let spelled: Vec<&str> = also.iter().map(String::as_str).collect();
-        if let Err(err) = pptx_ops_text::set_at(&*h, &self.html, Some(Rc::new(h.rels())), &at, &self.delete, &spelled) {
+        if let Err(err) = pptx_ops_text::set_at(
+            &*h,
+            &self.html,
+            Some(Rc::new(h.rels())),
+            &at,
+            &self.delete,
+            &spelled,
+        ) {
             let field = if err.is(&pptx_ops_text::err_unsupported()) && !self.delete.is_empty() {
                 "delete" // the deletion is what the picture fallback cannot follow
             } else {
@@ -70,7 +77,11 @@ impl TextSet {
             // Listed as the input addressed the cell, before the plan's row
             // and column edits moved it.
             let gone = t.deleted_equations.borrow()[n..].to_vec();
-            let gone = input_addresses(&gone, &at, &t.input_cell(&ref_, self.cell.row, self.cell.col));
+            let gone = input_addresses(
+                &gone,
+                &at,
+                &t.input_cell(&ref_, self.cell.row, self.cell.col),
+            );
             t.deleted_equations.borrow_mut().splice(n.., gone);
         }
         Ok(())
@@ -84,11 +95,25 @@ impl Tx {
     /// and each one del deleted under the number the input gave it
     /// (contract section 4: deleted lists addresses as the input addressed
     /// them), however earlier operations of the plan renumbered them.
-    pub(crate) fn follow_equations(&self, at: &str, html: &str, ats: &[String], del: &[String]) -> Result<()> {
+    pub(crate) fn follow_equations(
+        &self,
+        at: &str,
+        html: &str,
+        ats: &[String],
+        del: &[String],
+    ) -> Result<()> {
         let (kept, gone) = pptx_ops_text::kept(html, ats, del)?;
         let prev = self.eq_origin.borrow().get(at).cloned().unwrap_or_default();
-        let origin = |k: i64| usize::try_from(k.wrapping_sub(1)).ok().and_then(|i| prev.get(i)).copied().unwrap_or(k);
-        let gone = gone.into_iter().map(|k| format!("{at}/equation:{}", origin(k)));
+        let origin = |k: i64| {
+            usize::try_from(k.wrapping_sub(1))
+                .ok()
+                .and_then(|i| prev.get(i))
+                .copied()
+                .unwrap_or(k)
+        };
+        let gone = gone
+            .into_iter()
+            .map(|k| format!("{at}/equation:{}", origin(k)));
         self.deleted_equations.borrow_mut().extend(gone);
         let next: Vec<i64> = kept.into_iter().map(origin).collect();
         if next.iter().zip(1..).all(|(&k, i)| k == i) {
@@ -122,7 +147,10 @@ impl Tx {
             return true;
         }
         let slide = slide_name(&ref_.part());
-        self.created_slides.borrow().iter().any(|s| ascii::equal_fold(s, &slide))
+        self.created_slides
+            .borrow()
+            .iter()
+            .any(|s| ascii::equal_fold(s, &slide))
     }
 
     /// DeletedEquations returns the addresses of the equations the plan's
@@ -141,9 +169,19 @@ impl Tx {
 /// returned as they are.
 pub(crate) fn placeholder_error(err: Error) -> Error {
     let ref_error = err.with_as(|re: &pptx_ops_text::RefError| {
-        let path = if re.delete >= 0 { cli::index("delete", re.delete) } else { "html".to_string() };
-        cli::err!(cli::CODE_NOT_FOUND, path, "{}: {}", gostd::fmt::q(&re.ref_), re.reason)
-            .with_hint("send each placeholder back as read shows it, its data-ref unchanged")
+        let path = if re.delete >= 0 {
+            cli::index("delete", re.delete)
+        } else {
+            "html".to_string()
+        };
+        cli::err!(
+            cli::CODE_NOT_FOUND,
+            path,
+            "{}: {}",
+            gostd::fmt::q(&re.ref_),
+            re.reason
+        )
+        .with_hint("send each placeholder back as read shows it, its data-ref unchanged")
     });
     let e = ref_error.or_else(|| {
         err.with_as(|me: &pptx_ops_text::MissingError| {
@@ -152,7 +190,11 @@ pub(crate) fn placeholder_error(err: Error) -> Error {
         })
     });
     match e {
-        Some(e) => cli::Error { cause: Some(err), ..e }.into(),
+        Some(e) => cli::Error {
+            cause: Some(err),
+            ..e
+        }
+        .into(),
         None => err,
     }
 }
@@ -213,7 +255,11 @@ pub(crate) fn replace_err(at: &str, err: Error) -> Error {
         return refuse_at("at", at, err);
     };
     let e = cli::err!(cli::CODE_NOT_FOUND, field, "{at}: {err}");
-    cli::Error { cause: Some(err), ..e }.into()
+    cli::Error {
+        cause: Some(err),
+        ..e
+    }
+    .into()
 }
 
 /// textAddr returns the address of a text operation's target as a plan

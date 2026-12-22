@@ -166,7 +166,10 @@ pub struct Finding {
 
 /// compareFindings compares two findings by part, kind and key for sorting.
 pub(crate) fn compare_findings(a: &Finding, b: &Finding) -> std::cmp::Ordering {
-    a.part.cmp(&b.part).then_with(|| a.kind.cmp(&b.kind)).then_with(|| a.key.cmp(&b.key))
+    a.part
+        .cmp(&b.part)
+        .then_with(|| a.kind.cmp(&b.kind))
+        .then_with(|| a.key.cmp(&b.key))
 }
 
 impl Finding {
@@ -226,7 +229,12 @@ impl Findings {
     /// add records one occurrence.
     pub(crate) fn add(&self, kind: &str, part: &str, key: &str, detail: &str) {
         let kp = [kind.to_string(), part.to_string()];
-        let mut k = Finding { kind: kind.into(), part: part.into(), key: key.into(), from: String::new() };
+        let mut k = Finding {
+            kind: kind.into(),
+            part: part.into(),
+            key: key.into(),
+            from: String::new(),
+        };
         let mut counts = self.counts.borrow_mut();
         if !key.is_empty() && !counts.contains_key(&k) {
             let mut keys = self.keys.borrow_mut();
@@ -248,7 +256,10 @@ impl Findings {
         let n = per_kind.entry(kp).or_insert(0);
         if *n < MAX_INSTANCES {
             *n += 1;
-            self.instances.borrow_mut().push(Instance { finding: k, detail: detail.into() });
+            self.instances.borrow_mut().push(Instance {
+                finding: k,
+                detail: detail.into(),
+            });
         }
     }
 
@@ -256,7 +267,10 @@ impl Findings {
     /// labelCopies and SheetName; the first name the workbook gives a part is kept.
     pub(crate) fn sheet(&self, part: &str, name: &str) {
         let k = opc::part_key(part);
-        self.sheets.borrow_mut().entry(k).or_insert_with(|| name.into());
+        self.sheets
+            .borrow_mut()
+            .entry(k)
+            .or_insert_with(|| name.into());
     }
 
     /// SheetName returns the name the checked workbook gives the worksheet at
@@ -293,14 +307,21 @@ impl Findings {
 
 /// identity returns k without its From, the key its count is kept under.
 pub(crate) fn identity(k: &Finding) -> Finding {
-    Finding { from: String::new(), ..k.clone() }
+    Finding {
+        from: String::new(),
+        ..k.clone()
+    }
 }
 
 impl Findings {
     /// Count returns how often the finding k occurs (k.From is ignored).
     pub fn count(&self, k: &Finding) -> i64 {
         let counts = self.counts.borrow();
-        let n = if k.from.is_empty() { counts.get(k) } else { counts.get(&identity(k)) };
+        let n = if k.from.is_empty() {
+            counts.get(k)
+        } else {
+            counts.get(&identity(k))
+        };
         n.copied().unwrap_or(0)
     }
 
@@ -381,7 +402,10 @@ impl gostd::ErrorValue for GateFailure {
 
 /// Gate is the commit rule: output may not have a finding input lacks. It
 /// returns nil or a *GateFailure.
-pub fn gate(input: &(impl opc::Input + ?Sized), output: &(impl opc::Input + ?Sized)) -> std::result::Result<(), gostd::Error> {
+pub fn gate(
+    input: &(impl opc::Input + ?Sized),
+    output: &(impl opc::Input + ?Sized),
+) -> std::result::Result<(), gostd::Error> {
     gate_findings(&check(input), &check(output))
 }
 
@@ -392,6 +416,15 @@ pub fn gate_findings(before: &Findings, after: &Findings) -> std::result::Result
         return Ok(());
     }
     let intro: BTreeSet<Finding> = introduced.iter().map(identity).collect();
-    let instances = after.instances.borrow().iter().filter(|i| intro.contains(&i.finding)).cloned().collect();
-    Err(gostd::Error::of(GateFailure { introduced, instances }))
+    let instances = after
+        .instances
+        .borrow()
+        .iter()
+        .filter(|i| intro.contains(&i.finding))
+        .cloned()
+        .collect();
+    Err(gostd::Error::of(GateFailure {
+        introduced,
+        instances,
+    }))
 }

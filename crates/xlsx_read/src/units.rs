@@ -16,7 +16,8 @@ pub(crate) const LIST_COND_FORMATS: usize = 3;
 pub(crate) const N_LISTS: usize = 4;
 
 /// listNames are the lists as the truncation note names them.
-pub(crate) static LIST_NAMES: [&str; N_LISTS] = ["merges", "hyperlinks", "validations", "conditional formats"];
+pub(crate) static LIST_NAMES: [&str; N_LISTS] =
+    ["merges", "hyperlinks", "validations", "conditional formats"];
 
 /// unitGeo is one list entry's areas, the first and last rows and the
 /// columns they span, and an upper estimate of its encoded size.
@@ -34,8 +35,17 @@ pub(crate) struct UnitGeo {
 /// newUnitGeo returns the geometry of an entry with areas boxes (at
 /// least one) and encoded size size.
 pub(crate) fn new_unit_geo(boxes: &[SheetBox], size: i64) -> UnitGeo {
-    let Some((b, rest)) = boxes.split_first() else { return UnitGeo::default() };
-    let mut g = UnitGeo { boxes: Vec::new(), first: b.r1, last: b.r2, left: b.c1, right: b.c2, size };
+    let Some((b, rest)) = boxes.split_first() else {
+        return UnitGeo::default();
+    };
+    let mut g = UnitGeo {
+        boxes: Vec::new(),
+        first: b.r1,
+        last: b.r2,
+        left: b.c1,
+        right: b.c2,
+        size,
+    };
     if !rest.is_empty() {
         g.boxes = boxes.to_vec();
     }
@@ -50,7 +60,15 @@ impl UnitGeo {
     /// meets reports whether one of the entry's areas meets rect.
     pub(crate) fn meets(&self, rect: SheetBox) -> bool {
         if self.boxes.is_empty() {
-            return meets(&[SheetBox { r1: self.first, c1: self.left, r2: self.last, c2: self.right }], rect);
+            return meets(
+                &[SheetBox {
+                    r1: self.first,
+                    c1: self.left,
+                    r2: self.last,
+                    c2: self.right,
+                }],
+                rect,
+            );
         }
         meets(&self.boxes, rect)
     }
@@ -88,7 +106,12 @@ impl PageUnits {
     /// (first row of their areas), summed per row: one pass over the lists
     /// and one sort, never a search per row.
     pub(crate) fn start_loads(&self, from: i64, to: i64) -> Vec<RowLoad> {
-        row_loads(self.geo.iter().flatten().filter(|g| g.first >= from && g.first <= to))
+        row_loads(
+            self.geo
+                .iter()
+                .flatten()
+                .filter(|g| g.first >= from && g.first <= to),
+        )
     }
 
     /// reach returns the last row and the columns spanned by the units that
@@ -119,7 +142,13 @@ impl PageUnits {
 
 /// row_loads returns, in row order, the units geo summed per first row.
 pub(crate) fn row_loads<'a>(geo: impl Iterator<Item = &'a UnitGeo>) -> Vec<RowLoad> {
-    let mut loads: Vec<RowLoad> = geo.map(|g| RowLoad { row: g.first, n: 1, bytes: g.size }).collect();
+    let mut loads: Vec<RowLoad> = geo
+        .map(|g| RowLoad {
+            row: g.first,
+            n: 1,
+            bytes: g.size,
+        })
+        .collect();
     loads.sort_unstable_by_key(|l| l.row);
     loads.dedup_by(|l, sum| {
         let same = l.row == sum.row;
@@ -133,7 +162,10 @@ pub(crate) fn row_loads<'a>(geo: impl Iterator<Item = &'a UnitGeo>) -> Vec<RowLo
 }
 
 /// reach_of is PageUnits::reach of the units geo.
-pub(crate) fn reach_of<'a>(geo: impl Iterator<Item = &'a UnitGeo>, from: i64) -> Option<(i64, i64, i64)> {
+pub(crate) fn reach_of<'a>(
+    geo: impl Iterator<Item = &'a UnitGeo>,
+    from: i64,
+) -> Option<(i64, i64, i64)> {
     geo.filter(|g| g.last >= from)
         .map(|g| (g.last, g.left, g.right))
         .reduce(|(last, left, right), (l, a, b)| (last.max(l), left.min(a), right.max(b)))
@@ -166,7 +198,14 @@ pub(crate) struct PageCut {
 /// the bytes maxBytes, once something was taken: a first row is always
 /// taken whole. scanCut is the row the scan itself stopped at (0: none);
 /// the cut is never after it.
-pub(crate) fn cut_rows(marks: &[RowMark], starts: &[RowLoad], limit: i64, max_bytes: i64, scan_cut: i64, scan_size: bool) -> PageCut {
+pub(crate) fn cut_rows(
+    marks: &[RowMark],
+    starts: &[RowLoad],
+    limit: i64,
+    max_bytes: i64,
+    scan_cut: i64,
+    scan_size: bool,
+) -> PageCut {
     let mut c = PageCut::default();
     let (mut count, mut bytes) = (0, 0);
     let (mut prev_n, mut prev_b) = (0, 0);
@@ -226,12 +265,21 @@ impl Book {
     /// (text its part, ix its Index): the merges that meet it, and the
     /// hyperlinks, validations and conditional formats as their builders
     /// give them, each entry with its geometry.
-    pub(crate) fn units(&self, sh: &SheetInfo, text: &str, ix: &xlsx_sheet::Index, page: SheetBox) -> PageUnits {
+    pub(crate) fn units(
+        &self,
+        sh: &SheetInfo,
+        text: &str,
+        ix: &xlsx_sheet::Index,
+        page: SheetBox,
+    ) -> PageUnits {
         // Each list and its geometry is sized once, to the entries that meet
         // the page: no regrowth and no list of areas per merge.
         let merges = ix.merges();
         let n = merges.iter().filter(|&&m| merge_box(m).meets(page)).count();
-        let mut u = PageUnits { merges: Vec::with_capacity(n), ..PageUnits::default() };
+        let mut u = PageUnits {
+            merges: Vec::with_capacity(n),
+            ..PageUnits::default()
+        };
         let mut geo = Vec::with_capacity(n);
         for &m in merges.iter() {
             let b = merge_box(m);
@@ -265,7 +313,11 @@ pub(crate) fn merge_box(m: xlsx_formula::Range) -> SheetBox {
 
 /// list_geo is the geometry of a list's entries, whose areas are boxes.
 fn list_geo<T: ToJson>(entries: &[T], boxes: &[Vec<SheetBox>]) -> Vec<UnitGeo> {
-    entries.iter().zip(boxes).map(|(e, b)| new_unit_geo(b, json_size(e))).collect()
+    entries
+        .iter()
+        .zip(boxes)
+        .map(|(e, b)| new_unit_geo(b, json_size(e)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -284,7 +336,15 @@ mod tests {
 
     /// marks_of is the marks of a scan of rows 1..rows with one cell each.
     fn marks_of(rows: i32) -> Vec<RowMark> {
-        (1..=rows).map(|r| RowMark { row: r, count: r, buf: r * 8, cells: r, bytes: r * 49 }).collect()
+        (1..=rows)
+            .map(|r| RowMark {
+                row: r,
+                count: r,
+                buf: r * 8,
+                cells: r,
+                bytes: r * 49,
+            })
+            .collect()
     }
 
     const NO_BUDGET: i64 = DEFAULT_MAX_OUTPUT;
@@ -297,20 +357,45 @@ mod tests {
         let starts = u.start_loads(1, 300);
         assert_eq!(starts.len(), 300);
         let cut = cut_rows(&marks_of(10), &starts, 100, NO_BUDGET, 0, false);
-        assert_eq!(cut, PageCut { row: 91, ..PageCut::default() });
+        assert_eq!(
+            cut,
+            PageCut {
+                row: 91,
+                ..PageCut::default()
+            }
+        );
         assert_eq!(u.reach(91), Some((300, 1, 2)));
-        let (kept, total) = u.keep(SheetBox { r1: 1, c1: 1, r2: 90, c2: 16384 });
+        let (kept, total) = u.keep(SheetBox {
+            r1: 1,
+            c1: 1,
+            r2: 90,
+            c2: 16384,
+        });
         assert_eq!(listed_note(kept, total), "90 of 300 merges listed");
         assert_eq!((u.merges.len(), u.merges[89].as_str()), (90, "90,1,90,2"));
         // No limit.
-        assert_eq!(cut_rows(&marks_of(10), &starts, 0, NO_BUDGET, 0, false), PageCut::default());
+        assert_eq!(
+            cut_rows(&marks_of(10), &starts, 0, NO_BUDGET, 0, false),
+            PageCut::default()
+        );
     }
 
     #[test]
     fn unit_spanning_the_cut() {
         let u = units_of(&[[5, 1, 8, 1]]);
         // Rows 1..4: 4; row 5: a cell and the merge (6); row 6 passes 6.
-        assert_eq!(cut_rows(&marks_of(10), &u.start_loads(1, 1048576), 6, NO_BUDGET, 0, false).row, 6);
+        assert_eq!(
+            cut_rows(
+                &marks_of(10),
+                &u.start_loads(1, 1048576),
+                6,
+                NO_BUDGET,
+                0,
+                false
+            )
+            .row,
+            6
+        );
         assert_eq!(u.reach(6), Some((8, 1, 1)));
         assert_eq!(u.reach(9), None);
         // The next page does not count it again.
@@ -322,27 +407,92 @@ mod tests {
         let mut areas = vec![[1, 2, 5, 2]; 300];
         areas.push([3, 1, 3, 1]);
         let starts = units_of(&areas).start_loads(1, 1048576);
-        assert_eq!(starts, [RowLoad { row: 1, n: 300, bytes: 3000 }, RowLoad { row: 3, n: 1, bytes: 10 }]);
-        assert_eq!(cut_rows(&marks_of(3), &starts, 100, NO_BUDGET, 0, false), PageCut { row: 2, size_cut: false, over_row: 1, over_n: 301 });
+        assert_eq!(
+            starts,
+            [
+                RowLoad {
+                    row: 1,
+                    n: 300,
+                    bytes: 3000
+                },
+                RowLoad {
+                    row: 3,
+                    n: 1,
+                    bytes: 10
+                }
+            ]
+        );
+        assert_eq!(
+            cut_rows(&marks_of(3), &starts, 100, NO_BUDGET, 0, false),
+            PageCut {
+                row: 2,
+                size_cut: false,
+                over_row: 1,
+                over_n: 301
+            }
+        );
     }
 
     #[test]
     fn budget_and_scan_cuts() {
         let starts = units_of(&[[2, 1, 2, 1], [50, 1, 50, 2]]).start_loads(1, 1048576);
-        assert_eq!(cut_rows(&marks_of(4), &starts, 0, 120, 0, false), PageCut { row: 3, size_cut: true, ..PageCut::default() });
+        assert_eq!(
+            cut_rows(&marks_of(4), &starts, 0, 120, 0, false),
+            PageCut {
+                row: 3,
+                size_cut: true,
+                ..PageCut::default()
+            }
+        );
         // The cut is never after the scan's.
-        assert_eq!(cut_rows(&marks_of(4), &starts, 0, NO_BUDGET, 5, true), PageCut { row: 5, size_cut: true, ..PageCut::default() });
-        assert_eq!(cut_rows(&marks_of(4), &starts, 5, NO_BUDGET, 5, false), PageCut { row: 5, ..PageCut::default() });
+        assert_eq!(
+            cut_rows(&marks_of(4), &starts, 0, NO_BUDGET, 5, true),
+            PageCut {
+                row: 5,
+                size_cut: true,
+                ..PageCut::default()
+            }
+        );
+        assert_eq!(
+            cut_rows(&marks_of(4), &starts, 5, NO_BUDGET, 5, false),
+            PageCut {
+                row: 5,
+                ..PageCut::default()
+            }
+        );
         assert_eq!(cut_rows(&[], &[], 1, 1, 0, false), PageCut::default());
     }
 
     #[test]
     fn several_areas() {
-        let boxes = [SheetBox { r1: 4, c1: 4, r2: 5, c2: 4 }, SheetBox { r1: 1, c1: 2, r2: 1, c2: 9 }];
+        let boxes = [
+            SheetBox {
+                r1: 4,
+                c1: 4,
+                r2: 5,
+                c2: 4,
+            },
+            SheetBox {
+                r1: 1,
+                c1: 2,
+                r2: 1,
+                c2: 9,
+            },
+        ];
         let g = new_unit_geo(&boxes, 7);
         assert_eq!((g.first, g.last, g.left, g.right, g.size), (1, 5, 2, 9, 7));
         // Inside the bounds, but in neither area.
-        assert!(!g.meets(SheetBox { r1: 2, c1: 2, r2: 3, c2: 9 }));
-        assert!(g.meets(SheetBox { r1: 5, c1: 1, r2: 9, c2: 4 }));
+        assert!(!g.meets(SheetBox {
+            r1: 2,
+            c1: 2,
+            r2: 3,
+            c2: 9
+        }));
+        assert!(g.meets(SheetBox {
+            r1: 5,
+            c1: 1,
+            r2: 9,
+            c2: 4
+        }));
     }
 }

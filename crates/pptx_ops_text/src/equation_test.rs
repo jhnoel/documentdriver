@@ -74,13 +74,29 @@ fn moved_equations_keep_their_bytes() {
         eq_ph(2)
     );
     set_eq(&f, &h, &[]).unwrap();
-    assert!(f.xml(0).contains(&format!("<a:t>The mean is  here.</a:t></a:r>{EQ_INLINE}</a:p>")), "{}", f.xml(0));
+    assert!(
+        f.xml(0).contains(&format!(
+            "<a:t>The mean is  here.</a:t></a:r>{EQ_INLINE}</a:p>"
+        )),
+        "{}",
+        f.xml(0)
+    );
     assert!(f.xml(0).contains(EQ_DISPLAY));
     // Across paragraphs: the display equation joins the last paragraph,
     // its own goes.
-    let h = format!("<p lang=\"en-US\">The mean is  here.{}</p><p lang=\"en-US\">After.{}</p>", eq_ph(1), eq_ph(2));
+    let h = format!(
+        "<p lang=\"en-US\">The mean is  here.{}</p><p lang=\"en-US\">After.{}</p>",
+        eq_ph(1),
+        eq_ph(2)
+    );
     set_eq(&f, &h, &[]).unwrap();
-    assert!(f.xml(0).contains(&format!("<a:t>After.</a:t></a:r>{EQ_DISPLAY}</a:p></p:txBody>")), "{}", f.xml(0));
+    assert!(
+        f.xml(0).contains(&format!(
+            "<a:t>After.</a:t></a:r>{EQ_DISPLAY}</a:p></p:txBody>"
+        )),
+        "{}",
+        f.xml(0)
+    );
     assert_eq!(shown(&f, 0), h);
     // Two equations swapped keep their own bytes.
     let f = Fake::new(&[&eq_sp()]);
@@ -90,8 +106,18 @@ fn moved_equations_keep_their_bytes() {
         eq_ph(1)
     );
     set_eq(&f, &h, &[]).unwrap();
-    assert!(f.xml(0).contains(&format!("The mean is </a:t></a:r>{EQ_DISPLAY}")), "{}", f.xml(0));
-    assert!(f.xml(0).contains(&format!("<a:pPr algn=\"ctr\"/>{EQ_INLINE}")), "{}", f.xml(0));
+    assert!(
+        f.xml(0)
+            .contains(&format!("The mean is </a:t></a:r>{EQ_DISPLAY}")),
+        "{}",
+        f.xml(0)
+    );
+    assert!(
+        f.xml(0)
+            .contains(&format!("<a:pPr algn=\"ctr\"/>{EQ_INLINE}")),
+        "{}",
+        f.xml(0)
+    );
 }
 
 #[test]
@@ -112,16 +138,28 @@ fn addresses_that_name_nothing_are_refused() {
     let html = eq_html();
     let cases: [(String, &[&str], i64); 6] = [
         (html.replace("equation:2", "equation:3"), &[], -1),
-        (html.replace("slide1/s3/equation:2", "slide1/s4/equation:2"), &[], -1),
+        (
+            html.replace("slide1/s3/equation:2", "slide1/s4/equation:2"),
+            &[],
+            -1,
+        ),
         (html.replace(&eq_ph(2), &eq_ph(1)), &[], -1),
         (html.clone(), &["slide1/s3/equation:9"], 0),
         (html.clone(), &["slide1/s3/equation:1"], 0),
-        (html.replace(&eq_ph(2), ""), &["slide1/s3/equation:2", "slide1/s3/equation:2"], 1),
+        (
+            html.replace(&eq_ph(2), ""),
+            &["slide1/s3/equation:2", "slide1/s3/equation:2"],
+            1,
+        ),
     ];
     for (h, del, want) in cases {
         let f = Fake::new(&[&eq_sp()]);
         let err = set_eq(&f, &h, del).unwrap_err();
-        assert_eq!(err.with_as(|e: &RefError| e.delete), Some(want), "{h}: {err}");
+        assert_eq!(
+            err.with_as(|e: &RefError| e.delete),
+            Some(want),
+            "{h}: {err}"
+        );
         assert_eq!(f.replaces.get(), 0);
     }
 }
@@ -131,8 +169,12 @@ fn addresses_that_name_nothing_are_refused() {
 /// that keep the equations where they are, not a move or a delete.
 #[test]
 fn a_picture_fallback_follows_text_edits_only() {
-    let choice = sp(&format!(r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr/>{EQ_DISPLAY}<a:endParaRPr lang="en-US"/></a:p></p:txBody>"#));
-    let picture = sp(r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p></p:txBody>"#);
+    let choice = sp(&format!(
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr/>{EQ_DISPLAY}<a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
+    ));
+    let picture = sp(
+        r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t> </a:t></a:r></a:p></p:txBody>"#,
+    );
     let f = Fake::new(&[&choice, &picture]);
     let read = shown(&f, 0);
     set_eq(&f, &read, &[]).unwrap();
@@ -142,8 +184,14 @@ fn a_picture_fallback_follows_text_edits_only() {
     assert_eq!(f.html(1), "<p></p><p>Note</p>");
     set_eq(&f, &format!("<p>Before {}</p><p>Note</p>", eq_ph(1)), &[]).unwrap();
     assert_eq!(f.html(1), "<p>Before </p><p>Note</p>");
-    let swapped = eq_html().replace("equation:1", "equation:x").replace("equation:2", "equation:1").replace("equation:x", "equation:2");
-    let cases: [(&str, &str, &[&str]); 2] = [(&choice, "<p>Note</p>", &["slide1/s3/equation:1"]), (&eq_sp(), &swapped, &[])];
+    let swapped = eq_html()
+        .replace("equation:1", "equation:x")
+        .replace("equation:2", "equation:1")
+        .replace("equation:x", "equation:2");
+    let cases: [(&str, &str, &[&str]); 2] = [
+        (&choice, "<p>Note</p>", &["slide1/s3/equation:1"]),
+        (&eq_sp(), &swapped, &[]),
+    ];
     for (choice, h, del) in cases {
         let f = Fake::new(&[choice, &picture]);
         let err = set_eq(&f, h, del).unwrap_err();
@@ -164,14 +212,27 @@ fn replace_does_not_cross_an_equation() {
     let err = replace_text(&f, "is \u{fffc} here", "x", false, 0).unwrap_err();
     assert!(err.is(&err_crossing()), "{err}");
     replace_text(&f, "mean", "median", false, 0).unwrap();
-    assert!(f.xml(0).contains(&format!("<a:t>The median is </a:t></a:r>{EQ_INLINE}")), "{}", f.xml(0));
+    assert!(
+        f.xml(0)
+            .contains(&format!("<a:t>The median is </a:t></a:r>{EQ_INLINE}")),
+        "{}",
+        f.xml(0)
+    );
 }
 
 #[test]
 fn eq_number_reads_only_the_given_address() {
     assert_eq!(eq_number("s1/equation:2", "s1", 2), Some(2));
     assert_eq!(eq_number("equation:2", "", 2), Some(2));
-    for r in ["s1/equation:3", "s1/equation:0", "s1/equation:01", "s1/equation:", "s2/equation:1", "equation:1", "s1equation:1"] {
+    for r in [
+        "s1/equation:3",
+        "s1/equation:0",
+        "s1/equation:01",
+        "s1/equation:",
+        "s2/equation:1",
+        "equation:1",
+        "s1equation:1",
+    ] {
         assert_eq!(eq_number(r, "s1", 2), None, "{r}");
     }
 }

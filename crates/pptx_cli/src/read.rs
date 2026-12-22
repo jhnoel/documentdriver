@@ -13,12 +13,42 @@ pub(crate) fn read_command() -> cli::Command {
         json: true,
         summary: "list the slides, or show one slide's objects".into(),
         flags: vec![
-            flag("slide", "slideN", &[], "show this slide's objects (a part name such as slide3)"),
-            flag("format", "json|svg", &["json", "svg"], "the view: JSON (default) or SVG"),
-            flag("detail", "sites|full", &["sites", "full"], "add connection sites, or every modelled property with its origin"),
-            flag("ids", "ids", &[], "only these objects and their descendants (slide3/s12,slide3/s13)"),
-            flag("region", "x,y,w,h", &[], "only objects whose box intersects this one"),
-            flag("units", "pt|emu", &["pt", "emu"], "units of lengths (default pt)"),
+            flag(
+                "slide",
+                "slideN",
+                &[],
+                "show this slide's objects (a part name such as slide3)",
+            ),
+            flag(
+                "format",
+                "json|svg",
+                &["json", "svg"],
+                "the view: JSON (default) or SVG",
+            ),
+            flag(
+                "detail",
+                "sites|full",
+                &["sites", "full"],
+                "add connection sites, or every modelled property with its origin",
+            ),
+            flag(
+                "ids",
+                "ids",
+                &[],
+                "only these objects and their descendants (slide3/s12,slide3/s13)",
+            ),
+            flag(
+                "region",
+                "x,y,w,h",
+                &[],
+                "only objects whose box intersects this one",
+            ),
+            flag(
+                "units",
+                "pt|emu",
+                &["pt", "emu"],
+                "units of lengths (default pt)",
+            ),
         ],
         help: r#"Without --slide, lists the slides in presentation order with part names,
 titles and object counts, each slide's speaker notes (the text of its notes
@@ -27,7 +57,8 @@ notes slide (slide.set_speaker_notes takes that value), and the slide layouts
 slide.add makes slides from. With --slide, prints the slide's objects in
 paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list,
-beside the slides). Read never writes."#.into(),
+beside the slides). Read never writes."#
+            .into(),
         ..Default::default()
     }
 }
@@ -35,8 +66,10 @@ beside the slides). Read never writes."#.into(),
 /// openDeck reads the deck file and opens it; base is the hash of its
 /// bytes.
 pub(crate) fn open_deck(path: &str) -> gostd::Result<(Rc<opc::Package>, Rc<Deck>, String)> {
-    let base = pptx_apply::hash_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the deck: {err}"))?;
-    let (p, d) = pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
+    let base = pptx_apply::hash_file(path)
+        .map_err(|err| cli::err!(cli::CODE_IO, "", "read the deck: {err}"))?;
+    let (p, d) =
+        pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     Ok((p, d, base))
 }
 
@@ -47,30 +80,59 @@ pub(crate) fn check_deck(path: &str) -> gostd::Result<()> {
     if readable.is_err() {
         return open_deck(path).map(drop); // for its error
     }
-    let (p, _) = pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
-    Ok(p.close().map_err(|err| cli::err!(cli::CODE_IO, "", "close the deck: {err}"))?)
+    let (p, _) =
+        pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
+    Ok(p.close()
+        .map_err(|err| cli::err!(cli::CODE_IO, "", "close the deck: {err}"))?)
 }
 
 /// readSlide resolves and reads one slide of an open deck.
 pub(crate) fn read_slide(d: &Deck, slide: &str, flag: &str) -> gostd::Result<Rc<Slide>> {
-    let part = d.resolve_slide(slide).map_err(|err| cli::wrap(cli::CODE_NOT_FOUND, flag, err))?;
-    d.read_slide(&part).map_err(|err| cli::because(cli::CODE_UNREADABLE_TARGET, flag, "the slide cannot be read", &err).into())
+    let part = d
+        .resolve_slide(slide)
+        .map_err(|err| cli::wrap(cli::CODE_NOT_FOUND, flag, err))?;
+    d.read_slide(&part).map_err(|err| {
+        cli::because(
+            cli::CODE_UNREADABLE_TARGET,
+            flag,
+            "the slide cannot be read",
+            &err,
+        )
+        .into()
+    })
 }
 
 /// runRead reads slides or one slide from the deck and writes JSON or SVG.
 pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
-    let mut opt = pptx_view::Options { detail: p.get("detail").into(), units: p.get("units").into(), ..Default::default() };
-    opt.ids.extend(p.get("ids").split(',').map(strings::trim_space).filter(|id| !id.is_empty()).map(String::from));
+    let mut opt = pptx_view::Options {
+        detail: p.get("detail").into(),
+        units: p.get("units").into(),
+        ..Default::default()
+    };
+    opt.ids.extend(
+        p.get("ids")
+            .split(',')
+            .map(strings::trim_space)
+            .filter(|id| !id.is_empty())
+            .map(String::from),
+    );
     let region = p.get("region");
     if !region.is_empty() {
-        opt.region = Some(cli::parse_region(region).map_err(|err| cli::wrap(cli::CODE_USAGE, "--region", err))?);
+        opt.region = Some(
+            cli::parse_region(region).map_err(|err| cli::wrap(cli::CODE_USAGE, "--region", err))?,
+        );
     }
     let (pkg, d, base) = open_deck(&p.args[0])?;
     let _open = Opened(pkg);
     if !p.has("slide") {
         for f in ["format", "detail", "ids", "region", "units"] {
             if p.has(f) && !(f == "format" && p.get(f) == "json") {
-                return Err(cli::err!(cli::CODE_USAGE, format!("--{f}"), "--{f} goes with --slide").into());
+                return Err(cli::err!(
+                    cli::CODE_USAGE,
+                    format!("--{f}"),
+                    "--{f} goes with --slide"
+                )
+                .into());
             }
         }
         let (list, som) = d.readable();
@@ -95,12 +157,12 @@ pub(crate) fn xml_command() -> cli::Command {
         args: vec!["deck.pptx".into(), "address".into()],
         summary: "print the source XML of one object".into(),
         help: format!(
-        r#"Prints the exact source bytes of one object, addressed as {} shows
+            r#"Prints the exact source bytes of one object, addressed as {} shows
 it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
 object inside mc:AlternateContent prints the whole AlternateContent
 element. The output is XML, not JSON."#,
-        cli::spell("pptx", "read")
-    ),
+            cli::spell("pptx", "read")
+        ),
         ..Default::default()
     }
 }

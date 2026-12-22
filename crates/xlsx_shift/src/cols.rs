@@ -26,7 +26,12 @@ pub(crate) fn shift_cols_(xml: &str, e: &Edit, hold: bool) -> Result<(String, Op
     if matches!(e.kind, EditKind::InsertRows | EditKind::DeleteRows) || xml.is_empty() {
         return Ok((xml.to_string(), None));
     }
-    if e.at < 1 || e.at > MAX_COLS || e.count < 1 || e.count > MAX_COLS || (e.kind == EditKind::DeleteCols && e.count > MAX_COLS - e.at + 1) {
+    if e.at < 1
+        || e.at > MAX_COLS
+        || e.count < 1
+        || e.count > MAX_COLS
+        || (e.kind == EditKind::DeleteCols && e.count > MAX_COLS - e.at + 1)
+    {
         bail!("invalid column edit");
     }
     let (root, runs) = xlsx_sheet::col_runs(xml)?;
@@ -52,13 +57,27 @@ pub(crate) fn shift_cols_(xml: &str, e: &Edit, hold: bool) -> Result<(String, Op
                 let mut start = run.start;
                 if hold {
                     start = lead;
-                    held.push(HeldCol { min: lo, max: hi, xml: sd_span(xml, lead, run.end).to_string(), tail: false });
+                    held.push(HeldCol {
+                        min: lo,
+                        max: hi,
+                        xml: sd_span(xml, lead, run.end).to_string(),
+                        tail: false,
+                    });
                 }
-                edits.push(SpanEdit { start, end: run.end, text: String::new() });
+                edits.push(SpanEdit {
+                    start,
+                    end: run.end,
+                    text: String::new(),
+                });
                 continue;
             }
             if hi > MAX_COLS && hold {
-                held.push(HeldCol { min: MAX_COLS + 1, max: hi, xml: sd_span(xml, run.start, run.end).to_string(), tail: true });
+                held.push(HeldCol {
+                    min: MAX_COLS + 1,
+                    max: hi,
+                    xml: sd_span(xml, run.start, run.end).to_string(),
+                    tail: true,
+                });
             }
             hi = hi.min(MAX_COLS);
         } else {
@@ -68,7 +87,11 @@ pub(crate) fn shift_cols_(xml: &str, e: &Edit, hold: bool) -> Result<(String, Op
                     lo -= e.count;
                     hi -= e.count;
                 } else if lo >= e.at && hi <= end_delete {
-                    edits.push(SpanEdit { start: run.start, end: run.end, text: String::new() });
+                    edits.push(SpanEdit {
+                        start: run.start,
+                        end: run.end,
+                        text: String::new(),
+                    });
                     continue;
                 } else {
                     lo = lo.min(e.at);
@@ -84,8 +107,16 @@ pub(crate) fn shift_cols_(xml: &str, e: &Edit, hold: bool) -> Result<(String, Op
         if lo == run.min && hi == run.max {
             continue;
         }
-        edits.push(SpanEdit { start: run.min_attr.value_start, end: run.min_attr.value_end, text: lo.to_string() });
-        edits.push(SpanEdit { start: run.max_attr.value_start, end: run.max_attr.value_end, text: hi.to_string() });
+        edits.push(SpanEdit {
+            start: run.min_attr.value_start,
+            end: run.min_attr.value_end,
+            text: lo.to_string(),
+        });
+        edits.push(SpanEdit {
+            start: run.max_attr.value_start,
+            end: run.max_attr.value_end,
+            text: hi.to_string(),
+        });
     }
     let mut out = String::new();
     let mut cols_tags = <[String; 2]>::default();
@@ -93,9 +124,18 @@ pub(crate) fn shift_cols_(xml: &str, e: &Edit, hold: bool) -> Result<(String, Op
         out = ooxml_xmlscan::apply(xml, &mut edits)?;
     } else if !held.is_empty() {
         let (_, end) = ooxml_xmlscan::element_end(xml, root)?;
-        cols_tags = [sd_span(xml, root.start, root.end).to_string(), sd_span(xml, prev_end, end).to_string()];
+        cols_tags = [
+            sd_span(xml, root.start, root.end).to_string(),
+            sd_span(xml, prev_end, end).to_string(),
+        ];
     }
-    let held = hold.then(|| Rc::new(Held { cols: held.into(), cols_tags: cols_tags.into(), ..Default::default() }));
+    let held = hold.then(|| {
+        Rc::new(Held {
+            cols: held.into(),
+            cols_tags: cols_tags.into(),
+            ..Default::default()
+        })
+    });
     Ok((out, held))
 }
 
@@ -107,10 +147,34 @@ mod tests {
     fn shifts_cols() {
         use EditKind::*;
         for (src, want, kind, at, count) in [
-            (r#"<cols><col min="2" max="5" width="9"/></cols>"#, r#"<cols><col min="2" max="3" width="9"/></cols>"#, DeleteCols, 3, 2),
-            (r#"<cols><col max='5' min='2'/></cols>"#, r#"<cols><col max='7' min='2'/></cols>"#, InsertCols, 3, 2),
-            (r#"<cols><col min="2" max="5"/></cols>"#, "", DeleteCols, 1, 8),
-            (r#"<cols><col min="2" max="5"/></cols>"#, r#"<cols><col min="2" max="5"/></cols>"#, InsertRows, 1, 1),
+            (
+                r#"<cols><col min="2" max="5" width="9"/></cols>"#,
+                r#"<cols><col min="2" max="3" width="9"/></cols>"#,
+                DeleteCols,
+                3,
+                2,
+            ),
+            (
+                r#"<cols><col max='5' min='2'/></cols>"#,
+                r#"<cols><col max='7' min='2'/></cols>"#,
+                InsertCols,
+                3,
+                2,
+            ),
+            (
+                r#"<cols><col min="2" max="5"/></cols>"#,
+                "",
+                DeleteCols,
+                1,
+                8,
+            ),
+            (
+                r#"<cols><col min="2" max="5"/></cols>"#,
+                r#"<cols><col min="2" max="5"/></cols>"#,
+                InsertRows,
+                1,
+                1,
+            ),
             (
                 r#"<cols><!-- <col min="1" max="1"/> --><col min="2" max="2"/></cols>"#,
                 r#"<cols><!-- <col min="1" max="1"/> --><col min="3" max="3"/></cols>"#,
@@ -118,11 +182,28 @@ mod tests {
                 2,
                 1,
             ),
-            (r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#, r#"<cols><col min="2" max="2"/></cols>"#, DeleteCols, 1, 1),
+            (
+                r#"<cols><col min="1" max="1"></col><col min="3" max="3"/></cols>"#,
+                r#"<cols><col min="2" max="2"/></cols>"#,
+                DeleteCols,
+                1,
+                1,
+            ),
             // A run to the last column keeps its end there.
-            (r#"<cols><col min="2" max="16384"/></cols>"#, r#"<cols><col min="3" max="16384"/></cols>"#, InsertCols, 2, 1),
+            (
+                r#"<cols><col min="2" max="16384"/></cols>"#,
+                r#"<cols><col min="3" max="16384"/></cols>"#,
+                InsertCols,
+                2,
+                1,
+            ),
         ] {
-            let e = Edit { kind, at, count, ..Default::default() };
+            let e = Edit {
+                kind,
+                at,
+                count,
+                ..Default::default()
+            };
             assert_eq!(shift_cols(src, &e).unwrap(), want, "{src} {e:?}");
         }
     }

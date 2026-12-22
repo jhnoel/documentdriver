@@ -24,7 +24,11 @@ pub struct Unlexed {
 
 impl gostd::ErrorValue for Unlexed {
     fn message(&self) -> String {
-        format!("the formula at {} ({}) does not lex cleanly, so the shift cannot rewrite it faithfully", self.where_, q(&self.text))
+        format!(
+            "the formula at {} ({}) does not lex cleanly, so the shift cannot rewrite it faithfully",
+            self.where_,
+            q(&self.text)
+        )
     }
 }
 

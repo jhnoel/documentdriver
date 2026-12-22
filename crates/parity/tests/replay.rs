@@ -17,20 +17,36 @@ fn binary() -> Option<PathBuf> {
 #[test]
 fn committed_cases() {
     let Some(bin) = binary() else {
-        eprintln!("skipped: documentdriver is not built (cargo build -p documentdriver, or set PARITY_BIN)");
+        eprintln!(
+            "skipped: documentdriver is not built (cargo build -p documentdriver, or set PARITY_BIN)"
+        );
         return;
     };
-    let store = Store { root: Path::new(env!("CARGO_MANIFEST_DIR")).join("cases") };
+    let store = Store {
+        root: Path::new(env!("CARGO_MANIFEST_DIR")).join("cases"),
+    };
     let cases = store.load().unwrap();
     assert!(!cases.is_empty());
-    let scratch = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("parity-{}", std::process::id()));
+    let scratch =
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("parity-{}", std::process::id()));
     let mut failed = Vec::new();
     for c in cases.iter().filter(|c| !c.soffice) {
         let diffs = run_case(&bin, &store, c, &scratch).unwrap();
         if !diffs.is_empty() {
-            failed.push(format!("{}\n  $ {}\n  {}", c.id, c.command_line(), diffs.join("\n  ")));
+            failed.push(format!(
+                "{}\n  $ {}\n  {}",
+                c.id,
+                c.command_line(),
+                diffs.join("\n  ")
+            ));
         }
     }
     std::fs::remove_dir_all(&scratch).unwrap();
-    assert!(failed.is_empty(), "{} of {} cases fail:\n{}", failed.len(), cases.len(), failed[..failed.len().min(10)].join("\n"));
+    assert!(
+        failed.is_empty(),
+        "{} of {} cases fail:\n{}",
+        failed.len(),
+        cases.len(),
+        failed[..failed.len().min(10)].join("\n")
+    );
 }

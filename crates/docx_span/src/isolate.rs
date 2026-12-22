@@ -73,7 +73,12 @@ pub fn isolate(h: &Handle, s: Span, ids: Ids) -> std::result::Result<Isolated, g
 /// isolate_from is isolate given para, the reading of the paragraph as it
 /// stands, and returns the reading after it: para itself when nothing had
 /// to be split.
-pub fn isolate_from(h: &Handle, mut para: Para, s: Span, ids: Ids) -> std::result::Result<(Isolated, Para), gostd::Error> {
+pub fn isolate_from(
+    h: &Handle,
+    mut para: Para,
+    s: Span,
+    ids: Ids,
+) -> std::result::Result<(Isolated, Para), gostd::Error> {
     let n = para.len();
     if s.start < 0 || s.end < s.start || s.end > n {
         let e = err_range();
@@ -89,7 +94,11 @@ pub fn isolate_from(h: &Handle, mut para: Para, s: Span, ids: Ids) -> std::resul
             para = read(s.para);
         }
     }
-    let units = if s.empty() { Vec::new() } else { units_of(&para, s)? };
+    let units = if s.empty() {
+        Vec::new()
+    } else {
+        units_of(&para, s)?
+    };
     Ok((Isolated { span: s, units }, para))
 }
 
@@ -98,7 +107,14 @@ pub fn isolate_from(h: &Handle, mut para: Para, s: Span, ids: Ids) -> std::resul
 /// start); markers at off go to the other side. para is the paragraph as
 /// it stands; cut reports whether it changed it, so para must be read again.
 /// With dry set it only checks that the split is possible.
-pub(crate) fn cut(h: &Handle, ids: Ids, para: &Para, off: i64, end: bool, dry: bool) -> std::result::Result<bool, gostd::Error> {
+pub(crate) fn cut(
+    h: &Handle,
+    ids: Ids,
+    para: &Para,
+    off: i64,
+    end: bool,
+    dry: bool,
+) -> std::result::Result<bool, gostd::Error> {
     let (p, segs) = (para.node, &para.segs);
     if let Some(s) = segs.iter().find(|s| s.start < off && off < s.end) {
         return split_inside(h, ids, p, s, off, dry);
@@ -155,7 +171,14 @@ pub(crate) fn in_alternate(n: Node, top: Node) -> bool {
 /// (after) or right before it, when the run holds other content on that
 /// side. A leaf outside any run (an equation) is already a boundary. It
 /// reports whether it split the run.
-pub(crate) fn split_around(h: &Handle, ids: Ids, p: Node, s: &Segment, after: bool, dry: bool) -> std::result::Result<bool, gostd::Error> {
+pub(crate) fn split_around(
+    h: &Handle,
+    ids: Ids,
+    p: Node,
+    s: &Segment,
+    after: bool,
+    dry: bool,
+) -> std::result::Result<bool, gostd::Error> {
     let Some(run) = s.run else {
         return Ok(false);
     };
@@ -164,8 +187,15 @@ pub(crate) fn split_around(h: &Handle, ids: Ids, p: Node, s: &Segment, after: bo
     let Some(i) = kids.iter().position(|&k| Some(k) == child) else {
         return Ok(false);
     };
-    let (rest, at) = if after { (&kids[i + 1..], i + 1) } else { (&kids[..i], i) };
-    if !rest.iter().any(|&c| docx_model::is_element(c) && !is_r_pr(c)) {
+    let (rest, at) = if after {
+        (&kids[i + 1..], i + 1)
+    } else {
+        (&kids[..i], i)
+    };
+    if !rest
+        .iter()
+        .any(|&c| docx_model::is_element(c) && !is_r_pr(c))
+    {
         return Ok(false);
     }
     splittable(run, p, at)?;
@@ -181,13 +211,23 @@ pub(crate) fn split_around(h: &Handle, ids: Ids, p: Node, s: &Segment, after: bo
 /// between the halves. A leaf outside a run is stray, with no offsets
 /// (model.BuildSegments), or a one-character equation: never split. It
 /// reports whether it split them.
-pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64, dry: bool) -> std::result::Result<bool, gostd::Error> {
+pub(crate) fn split_inside(
+    h: &Handle,
+    ids: Ids,
+    p: Node,
+    s: &Segment,
+    off: i64,
+    dry: bool,
+) -> std::result::Result<bool, gostd::Error> {
     if in_alternate(s.leaf, p) {
         return Err(err_alternate_content());
     }
     // Nested below the run, or text the read model normalises
     // differently (a CR in CDATA): no split point to trust.
-    let Some(run) = s.run.filter(|&r| s.leaf.parent() == Some(r) && s.leaf.text() == s.text) else {
+    let Some(run) = s
+        .run
+        .filter(|&r| s.leaf.parent() == Some(r) && s.leaf.text() == s.text)
+    else {
         return Err(err_nested_leaf());
     };
     let index_in_run = |n: Node| run.children().iter().position(|&k| k == n).unwrap_or(0);
@@ -196,7 +236,12 @@ pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64,
     if dry {
         return Ok(false);
     }
-    let b: usize = s.text.chars().take((off - s.start) as usize).map(char::len_utf8).sum();
+    let b: usize = s
+        .text
+        .chars()
+        .take((off - s.start) as usize)
+        .map(char::len_utf8)
+        .sum();
     let right = h.split_text(s.leaf, b as i64)?;
     for half in [s.leaf, right] {
         preserve_space(h, half)?;
@@ -255,7 +300,9 @@ pub(crate) fn mixed(p: &Para, s: Span) -> std::result::Result<(), gostd::Error> 
 /// show, model.ShownStray) stands between two characters of span s: a
 /// text operation never takes it in (ruling B89).
 pub fn holds_stray(p: &Para, s: Span) -> bool {
-    p.segs.iter().any(|g| g.stray && s.start < g.start && g.start < s.end)
+    p.segs
+        .iter()
+        .any(|g| g.stray && s.start < g.start && g.start < s.end)
 }
 
 /// Count is how many of an element's characters are inside a span and
@@ -269,7 +316,11 @@ struct Count {
 /// collect_units appends the maximal elements below n that are wholly
 /// inside the span, or hold no character (true), to ents, in document
 /// order.
-fn collect_units(n: Node, counts: &HashMap<Node, Count>, ents: &mut Vec<(Node, bool)>) -> std::result::Result<(), gostd::Error> {
+fn collect_units(
+    n: Node,
+    counts: &HashMap<Node, Count>,
+    ents: &mut Vec<(Node, bool)>,
+) -> std::result::Result<(), gostd::Error> {
     for c in n.elements() {
         let kind = docx_model::classify(c);
         if kind == LeafKind::KindProps || kind == LeafKind::KindStory {
@@ -321,11 +372,17 @@ pub(crate) fn units_of(p: &Para, s: Span) -> std::result::Result<Vec<Node>, gost
 
 /// renumberCopy gives the pending format change in run's properties (a
 /// copy a split made) a fresh revision id from ids, when ids is set.
-pub(crate) fn renumber_copy(h: &Handle, ids: Ids, run: Node) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn renumber_copy(
+    h: &Handle,
+    ids: Ids,
+    run: Node,
+) -> std::result::Result<(), gostd::Error> {
     let Some(ids) = ids else {
         return Ok(());
     };
-    let Some(ch) = docx_model::child_w(run, "rPr").and_then(|rpr| docx_model::child_w(rpr, "rPrChange")) else {
+    let Some(ch) =
+        docx_model::child_w(run, "rPr").and_then(|rpr| docx_model::child_w(rpr, "rPrChange"))
+    else {
         return Ok(());
     };
     for a in ch.attrs() {
@@ -371,7 +428,14 @@ mod tests {
                 r#"<w:r><w:t xml:space="preserve"> world</w:t></w:r>"#,
                 " world",
             ),
-            ("same leaf", "<w:p><w:r><w:t>abcdef</w:t></w:r></w:p>", 1, 5, "<w:r><w:t>bcde</w:t></w:r>", "bcde"),
+            (
+                "same leaf",
+                "<w:p><w:r><w:t>abcdef</w:t></w:r></w:p>",
+                1,
+                5,
+                "<w:r><w:t>bcde</w:t></w:r>",
+                "bcde",
+            ),
             (
                 "across a tab",
                 "<w:p><w:r><w:t>one</w:t><w:tab/><w:t>two</w:t></w:r></w:p>",
@@ -444,16 +508,37 @@ mod tests {
                 r#"<w:hyperlink r:id="r1"><w:r><w:t>link</w:t></w:r></w:hyperlink>|<w:r><w:t>s</w:t></w:r>"#,
                 "links",
             ),
-            ("astral characters", "<w:p><w:r><w:t>a😀b</w:t></w:r></w:p>", 1, 2, "<w:r><w:t>😀</w:t></w:r>", "😀"),
+            (
+                "astral characters",
+                "<w:p><w:r><w:t>a😀b</w:t></w:r></w:p>",
+                1,
+                2,
+                "<w:r><w:t>😀</w:t></w:r>",
+                "😀",
+            ),
         ] {
             let (x, p) = one(body);
             let views = [View::Current, View::Baseline, View::All];
             let before = views.map(|v| read(p).text(v));
-            let s = Span { para: p, start, end };
+            let s = Span {
+                para: p,
+                start,
+                end,
+            };
             let iso = isolate(&handle(&x), s, None).unwrap();
-            assert_eq!(iso.units.iter().map(|&u| xml(u)).collect::<Vec<_>>().join("|"), units, "{name}");
+            assert_eq!(
+                iso.units
+                    .iter()
+                    .map(|&u| xml(u))
+                    .collect::<Vec<_>>()
+                    .join("|"),
+                units,
+                "{name}"
+            );
             let segs = read(p).segs;
-            let held = segs.iter().filter(|g| iso.units.iter().any(|&u| docx_model::within(g.leaf, u)));
+            let held = segs
+                .iter()
+                .filter(|g| iso.units.iter().any(|&u| docx_model::within(g.leaf, u)));
             assert_eq!(held.map(|g| &*g.text).collect::<String>(), text, "{name}");
             assert_eq!(views.map(|v| read(p).text(v)), before, "{name}");
             // Isolating again changes nothing.
@@ -469,7 +554,14 @@ mod tests {
     #[test]
     fn isolate_refuses_or_preserves() {
         for (name, body, start, end, want, unknown) in [
-            ("bare text", "<w:p><w:t>bare</w:t></w:p>", 1, 2, Some(err_range()), 0),
+            (
+                "bare text",
+                "<w:p><w:t>bare</w:t></w:p>",
+                1,
+                2,
+                Some(err_range()),
+                0,
+            ),
             (
                 "alternate content",
                 r#"<w:p><mc:AlternateContent><mc:Choice Requires="x"><w:r><w:t>abc</w:t></w:r></mc:Choice><mc:Fallback><w:r><w:t>abc</w:t></w:r></mc:Fallback></mc:AlternateContent></w:p>"#,
@@ -478,7 +570,14 @@ mod tests {
                 Some(err_alternate_content()),
                 0,
             ),
-            ("range", "<w:p><w:r><w:t>ab</w:t></w:r></w:p>", 1, 3, Some(err_range()), 0),
+            (
+                "range",
+                "<w:p><w:r><w:t>ab</w:t></w:r></w:p>",
+                1,
+                3,
+                Some(err_range()),
+                0,
+            ),
             (
                 "zero-width unknown inside",
                 r#"<w:p><w:r><w:t>ab</w:t></w:r><x:mark xmlns:x="urn:example"/><w:r><w:t>cd</w:t></w:r></w:p>"#,
@@ -503,7 +602,14 @@ mod tests {
                 Some(err_unknown()),
                 0,
             ),
-            ("unknown w element whole", "<w:p><w:r><w:t>a</w:t><w:futureLeaf/><w:t>b</w:t></w:r></w:p>", 0, 2, None, 1),
+            (
+                "unknown w element whole",
+                "<w:p><w:r><w:t>a</w:t><w:futureLeaf/><w:t>b</w:t></w:r></w:p>",
+                0,
+                2,
+                None,
+                1,
+            ),
             (
                 "properties after content",
                 "<w:p><w:r><w:t>ab</w:t><w:rPr><w:b/></w:rPr><w:t>c</w:t></w:r></w:p>",
@@ -523,7 +629,18 @@ mod tests {
         ] {
             let (x, p) = one(body);
             let before = xml(p);
-            match (isolate(&handle(&x), Span { para: p, start, end }, None), want) {
+            match (
+                isolate(
+                    &handle(&x),
+                    Span {
+                        para: p,
+                        start,
+                        end,
+                    },
+                    None,
+                ),
+                want,
+            ) {
                 (Ok(iso), None) => assert_eq!(iso.unknown().len(), unknown, "{name}"),
                 (Err(err), Some(want)) => {
                     assert!(err.is(&want), "{name}: {err}");
@@ -538,11 +655,23 @@ mod tests {
     // with characters on both sides.
     #[test]
     fn stray_content_is_held_between_characters() {
-        let (_x, p) = one("<w:p><w:r><w:t>a</w:t></w:r><w:t>bare</w:t><w:r><w:t>b</w:t></w:r></w:p>");
+        let (_x, p) =
+            one("<w:p><w:r><w:t>a</w:t></w:r><w:t>bare</w:t><w:r><w:t>b</w:t></w:r></w:p>");
         let para = read(p);
         assert_eq!(para.text(View::All), "ab");
         for (start, end, want) in [(0, 2, true), (0, 1, false), (1, 2, false), (1, 1, false)] {
-            assert_eq!(holds_stray(&para, Span { para: p, start, end }), want, "[{start}, {end})");
+            assert_eq!(
+                holds_stray(
+                    &para,
+                    Span {
+                        para: p,
+                        start,
+                        end
+                    }
+                ),
+                want,
+                "[{start}, {end})"
+            );
         }
     }
 }

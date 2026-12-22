@@ -13,7 +13,9 @@ const NS_DECL: &str = "xmlns:p=\"http://schemas.openxmlformats.org/presentationm
 
 /// sp returns a shape element holding body (a p:txBody, or "" for none).
 pub(crate) fn sp(body: &str) -> String {
-    format!("<p:sp {NS_DECL}><p:nvSpPr><p:cNvPr id=\"2\" name=\"Box\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>{body}</p:sp>")
+    format!(
+        "<p:sp {NS_DECL}><p:nvSpPr><p:cNvPr id=\"2\" name=\"Box\"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/>{body}</p:sp>"
+    )
 }
 
 /// Fake implements Object over one document per branch, editing by
@@ -25,8 +27,13 @@ pub(crate) struct Fake {
 
 impl Fake {
     pub(crate) fn new(branches: &[&str]) -> Fake {
-        let docs = branches.iter().map(|b| ooxml_tree::parse(b.as_bytes()).expect("fixture"));
-        Fake { docs: RefCell::new(docs.collect()), replaces: Cell::new(0) }
+        let docs = branches
+            .iter()
+            .map(|b| ooxml_tree::parse(b.as_bytes()).expect("fixture"));
+        Fake {
+            docs: RefCell::new(docs.collect()),
+            replaces: Cell::new(0),
+        }
     }
     fn doc(&self, i: i64) -> Document {
         self.docs.borrow()[i as usize]
@@ -99,7 +106,8 @@ impl Object for Fake {
             let paras: Vec<Node> = body.elements_seq().filter(|&c| is(c, DML, "p")).collect();
             let (s, e) = match paras.as_slice() {
                 [] => {
-                    let anchor = child(body, DML, "lstStyle").or_else(|| child(body, DML, "bodyPr"));
+                    let anchor =
+                        child(body, DML, "lstStyle").or_else(|| child(body, DML, "bodyPr"));
                     let e = span(anchor.unwrap()).1;
                     (e, e)
                 }

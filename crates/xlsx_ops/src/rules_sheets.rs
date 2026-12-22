@@ -13,8 +13,18 @@ fn bad_alias(as_: &Option<String>) -> bool {
 /// sheet.add's rules.
 pub(crate) fn sheet_add_rules() -> Vec<Rule> {
     vec![
-        rule(NAME_RULE, "name", |o: &SheetAdd| !sheet_name_problem(&o.name).is_empty(), r#"{"op":"sheet.add","name":"Q1/Q2"}"#),
-        rule(ALIAS_RULE, "as", |o: &SheetAdd| bad_alias(&o.as_), r#"{"op":"sheet.add","name":"New","as":"1x"}"#),
+        rule(
+            NAME_RULE,
+            "name",
+            |o: &SheetAdd| !sheet_name_problem(&o.name).is_empty(),
+            r#"{"op":"sheet.add","name":"Q1/Q2"}"#,
+        ),
+        rule(
+            ALIAS_RULE,
+            "as",
+            |o: &SheetAdd| bad_alias(&o.as_),
+            r#"{"op":"sheet.add","name":"New","as":"1x"}"#,
+        ),
     ]
 }
 
@@ -59,7 +69,12 @@ pub(crate) fn sheet_duplicate_rules() -> Vec<Rule> {
             |o: &SheetDuplicate| !sheet_name_problem(&o.name).is_empty(),
             r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Q1/Q2"}"#,
         ),
-        rule(ALIAS_RULE, "as", |o: &SheetDuplicate| bad_alias(&o.as_), r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1x"}"#),
+        rule(
+            ALIAS_RULE,
+            "as",
+            |o: &SheetDuplicate| bad_alias(&o.as_),
+            r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1x"}"#,
+        ),
         rule(
             "to and position go together",
             "position",
@@ -106,17 +121,30 @@ pub(crate) fn sheet_name_problem(name: &str) -> &'static str {
 /// sheet.set's rules (designer-owned).
 pub(crate) fn sheet_set_rules() -> Vec<Rule> {
     vec![
-        rule("give state or freeze", "", |o: &SheetSet| o.state.is_none() && o.freeze.is_none(), r#"{"op":"sheet.set","at":"sheet:Budget"}"#),
+        rule(
+            "give state or freeze",
+            "",
+            |o: &SheetSet| o.state.is_none() && o.freeze.is_none(),
+            r#"{"op":"sheet.set","at":"sheet:Budget"}"#,
+        ),
         rule(
             "state must be visible, hidden or very_hidden",
             "state",
-            |o: &SheetSet| o.state.as_ref().is_some_and(|s| !STORED_STATE.contains_key(s.as_str())),
+            |o: &SheetSet| {
+                o.state
+                    .as_ref()
+                    .is_some_and(|s| !STORED_STATE.contains_key(s.as_str()))
+            },
             r#"{"op":"sheet.set","at":"sheet:Budget","state":"veryHidden"}"#,
         ),
         rule(
             "freeze must be a cell such as B2, without a sheet or $",
             "freeze",
-            |o: &SheetSet| o.freeze.as_ref().is_some_and(|f| xlsx_formula::parse_cell(f).is_none_or(|c| c.row_abs || c.col_abs)),
+            |o: &SheetSet| {
+                o.freeze.as_ref().is_some_and(|f| {
+                    xlsx_formula::parse_cell(f).is_none_or(|c| c.row_abs || c.col_abs)
+                })
+            },
             r#"{"op":"sheet.set","at":"sheet:Budget","freeze":"Budget!B2"}"#,
         ),
     ]
@@ -124,8 +152,19 @@ pub(crate) fn sheet_set_rules() -> Vec<Rule> {
 
 /// refusal_at is the Rejection of a sheet operation's at: code, message
 /// and detail.
-pub(crate) fn refusal_at(code: &str, msg: impl Into<String>, detail: impl Into<String>) -> gostd::Error {
-    Rejection { code: code.into(), field: "at".into(), msg: msg.into(), detail: detail.into(), matches: 0 }.into()
+pub(crate) fn refusal_at(
+    code: &str,
+    msg: impl Into<String>,
+    detail: impl Into<String>,
+) -> gostd::Error {
+    Rejection {
+        code: code.into(),
+        field: "at".into(),
+        msg: msg.into(),
+        detail: detail.into(),
+        matches: 0,
+    }
+    .into()
 }
 
 /// sheet.reorder's rules (designer-owned): the decoder checks the

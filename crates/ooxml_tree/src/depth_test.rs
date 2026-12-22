@@ -23,7 +23,10 @@ fn max_depth() {
     ] {
         let err = parse(input.as_bytes()).unwrap_err();
         assert!(err.find::<SyntaxError>().is_some());
-        assert!(err.to_string().contains("nested more than 512 deep"), "{err}");
+        assert!(
+            err.to_string().contains("nested more than 512 deep"),
+            "{err}"
+        );
         assert!(parse_fragment(input.as_bytes(), &BTreeMap::new()).is_err());
     }
 }
@@ -40,7 +43,10 @@ fn built_deeper_than_the_cap() {
     }
     root.append_child(top).unwrap();
     assert_eq!(root.find_all("", "none").len(), 0);
-    assert_eq!(root.bytes().len(), r#"<r><x:e xmlns:x="urn:x"></x:e></r>"#.len() + 199_999 * 11 + 6);
+    assert_eq!(
+        root.bytes().len(),
+        r#"<r><x:e xmlns:x="urn:x"></x:e></r>"#.len() + 199_999 * 11 + 6
+    );
 }
 
 /// Walk keeps document order and skips the descendants of a node the
@@ -48,10 +54,13 @@ fn built_deeper_than_the_cap() {
 #[test]
 fn walk_order_and_skip() {
     let mut got = Vec::new();
-    must_parse("<a><b><c/><d/></b><e><f/></e><g/></a>").root().unwrap().walk(&mut |n| {
-        got.push(n.name());
-        n.name() != "e"
-    });
+    must_parse("<a><b><c/><d/></b><e><f/></e><g/></a>")
+        .root()
+        .unwrap()
+        .walk(&mut |n| {
+            got.push(n.name());
+            n.name() != "e"
+        });
     assert_eq!(got.join(","), "a,b,c,d,e,g");
 }
 

@@ -12,7 +12,13 @@ use crate::*;
 
 /// aside_options are the parse options of a value that may hold asides.
 fn aside_options() -> htmlx::Options {
-    htmlx::Options { document: false, self_closing: EMPTY_MARKERS.clone(), strict: true, aside: true, ..Default::default() }
+    htmlx::Options {
+        document: false,
+        self_closing: EMPTY_MARKERS.clone(),
+        strict: true,
+        aside: true,
+        ..Default::default()
+    }
 }
 
 /// asideTag finds an <aside> start tag's opening, in any case: the first
@@ -20,8 +26,13 @@ fn aside_options() -> htmlx::Options {
 pub(crate) fn aside_tag(input: &str) -> Option<usize> {
     input.match_indices('<').map(|(at, _)| at).find(|at| {
         let mut rest = input[at + 1..].chars();
-        "aside".chars().all(|want| rest.next().is_some_and(|r| r.to_ascii_lowercase() == want || want == 's' && r == '\u{17f}'))
-            && matches!(rest.next(), Some('\t' | '\n' | '\x0c' | '\r' | ' ' | '/' | '>'))
+        "aside".chars().all(|want| {
+            rest.next()
+                .is_some_and(|r| r.to_ascii_lowercase() == want || want == 's' && r == '\u{17f}')
+        }) && matches!(
+            rest.next(),
+            Some('\t' | '\n' | '\x0c' | '\r' | ' ' | '/' | '>')
+        )
     })
 }
 
@@ -45,7 +56,9 @@ pub fn split_notes(input: &str) -> gostd::Result<(String, String)> {
         if tag == "aside" {
             seen = true;
         } else if seen && (!tag.is_empty() || !is_blank_text(&k)) {
-            gostd::bail!("<aside data-notes> comes after the paragraph's content, as read shows it: nothing but notes may follow it");
+            gostd::bail!(
+                "<aside data-notes> comes after the paragraph's content, as read shows it: nothing but notes may follow it"
+            );
         }
     }
     if !seen {
@@ -66,7 +79,11 @@ pub fn split_notes(input: &str) -> gostd::Result<(String, String)> {
 /// content the value's <aside data-notes> holds (ParseNotes).
 pub fn parse_fragment_note_refs(input: &str, eq: LatexToOMML<'_>) -> gostd::Result<Vec<Item>> {
     let root = parse_html(input, false)?;
-    let mut l = Lower { eq, plan_notes: true, ..Lower::default() };
+    let mut l = Lower {
+        eq,
+        plan_notes: true,
+        ..Lower::default()
+    };
     parse_events(&l.children(&root, false)?)
 }
 
@@ -74,9 +91,14 @@ pub fn parse_fragment_note_refs(input: &str, eq: LatexToOMML<'_>) -> gostd::Resu
 /// a paragraph's html into their notes, in order, each with its content
 /// as blocks (or its dialect error). Anything but an aside is refused.
 pub fn parse_notes(asides: &str, eq: LatexToOMML<'_>) -> gostd::Result<Vec<Note>> {
-    let root = htmlx::parse_html(asides, &aside_options()).map_err(|err| html_error("invalid HTML: ", err))?;
+    let root = htmlx::parse_html(asides, &aside_options())
+        .map_err(|err| html_error("invalid HTML: ", err))?;
     // A note is lowered as create lowers read's notes (document HTML).
-    let mut l = Lower { eq, document: true, ..Lower::default() };
+    let mut l = Lower {
+        eq,
+        document: true,
+        ..Lower::default()
+    };
     let mut notes = Vec::new();
     for k in kids(&root) {
         let tag = tag_of(&k);
@@ -84,7 +106,9 @@ pub fn parse_notes(asides: &str, eq: LatexToOMML<'_>) -> gostd::Result<Vec<Note>
             continue;
         }
         if tag != "aside" {
-            gostd::bail!("<aside data-notes> comes after the paragraph's content, as read shows it: nothing but notes may follow it");
+            gostd::bail!(
+                "<aside data-notes> comes after the paragraph's content, as read shows it: nothing but notes may follow it"
+            );
         }
         check_attrs(&k, true)?;
         let mut evs = l.notes(&k, false)?;
@@ -119,10 +143,20 @@ mod tests {
         let (content, asides) = split_notes(&input).expect("splits");
         assert_eq!(asides, aside);
         let items = parse_fragment_note_refs(&content, None).expect("parses");
-        assert!(items.iter().any(|it| it.atom.atom_object.as_ref().is_some_and(|o| o.note_id == some("1".to_string()))));
+        assert!(items.iter().any(|it| {
+            it.atom
+                .atom_object
+                .as_ref()
+                .is_some_and(|o| o.note_id == some("1".to_string()))
+        }));
         let notes = parse_notes(&asides, None).expect("parses");
         assert_eq!(notes.len(), 1);
-        assert!(notes[0].id == "1" && !notes[0].endnote && notes[0].err.is_none() && notes[0].items.len() == 3);
+        assert!(
+            notes[0].id == "1"
+                && !notes[0].endnote
+                && notes[0].err.is_none()
+                && notes[0].items.len() == 3
+        );
         assert!(split_notes(&format!("{aside}<p>b</p>")).is_err());
     }
 }

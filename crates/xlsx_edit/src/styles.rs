@@ -129,7 +129,9 @@ impl Workspace {
         if !ambiguous.is_empty() {
             // An index past the AlternateContent would name an entry
             // whose position is not derived (sml.Entries).
-            let detail = format!("the styles part's {ambiguous} holds an mc:AlternateContent whose branches differ in entries");
+            let detail = format!(
+                "the styles part's {ambiguous} holds an mc:AlternateContent whose branches differ in entries"
+            );
             return Err(unreadable(&part, detail));
         }
         let defaults = !part.is_empty() && xlsx_sml::main_child(root, "cellXfs").is_none();
@@ -155,7 +157,10 @@ impl Workspace {
 
 /// unreadable is *Unreadable at target, with detail.
 fn unreadable(target: &str, detail: impl Into<String>) -> Error {
-    Error::of(Unreadable { target: target.to_string(), detail: detail.into() })
+    Error::of(Unreadable {
+        target: target.to_string(),
+        detail: detail.into(),
+    })
 }
 
 /// countXfs is the number of xf entries of root's cellStyleXfs, -1 when
@@ -171,7 +176,14 @@ pub(crate) fn count_xfs(root: Node) -> i64 {
 /// stands on, in CT_Stylesheet's order: what a styles part without
 /// cellXfs is given, each only when the part lacks it, before the first
 /// entry a plan appends.
-pub(crate) const DEFAULT_LISTS: &[&str] = &["fonts", "fills", "borders", "cellStyleXfs", "cellXfs", "cellStyles"];
+pub(crate) const DEFAULT_LISTS: &[&str] = &[
+    "fonts",
+    "fills",
+    "borders",
+    "cellStyleXfs",
+    "cellXfs",
+    "cellStyles",
+];
 
 impl Styles {
     /// planDefaults plans against a styles part whose styleSheet has no
@@ -236,13 +248,19 @@ impl Styles {
         let bad = |detail: String| {
             let part = self.part.borrow().clone();
             if part.is_empty() {
-                return Err(unreadable(&self.w.wb, detail + " (the workbook has no styles part)"));
+                return Err(unreadable(
+                    &self.w.wb,
+                    detail + " (the workbook has no styles part)",
+                ));
             }
             Err(unreadable(&part, detail))
         };
         let t = self.table();
         let Some(tag) = usize::try_from(xf).ok().and_then(|i| t.xfs.get(i)) else {
-            return bad(format!("the cell's style {xf} is not in cellXfs ({} entries)", t.xfs.len()));
+            return bad(format!(
+                "the cell's style {xf} is not in cellXfs ({} entries)",
+                t.xfs.len()
+            ));
         };
         let Ok(tok) = ooxml_xmlscan::next(tag, 0) else {
             return bad(format!("cellXfs entry {xf} cannot be read"));
@@ -257,9 +275,12 @@ impl Styles {
                 continue;
             }
             // "0" is the schema default.
-            let v = ooxml_xmlscan::find_attr(tag, tok, attr).map_or(Cow::Borrowed("0"), |a| a.value(tag));
+            let v = ooxml_xmlscan::find_attr(tag, tok, attr)
+                .map_or(Cow::Borrowed("0"), |a| a.value(tag));
             if !strconv::atoi(&v).is_ok_and(|id| id >= 0 && id < n) {
-                return bad(format!("cellXfs entry {xf} has {attr}={v}, the list has {n}"));
+                return bad(format!(
+                    "cellXfs entry {xf} has {attr}={v}, the list has {n}"
+                ));
             }
         }
         Ok(())
@@ -294,7 +315,13 @@ impl Styles {
     /// new cellXfs entry whose index a style of the input already names is
     /// *Unreadable, nothing appended (xfNamedAt, ruling C18).
     pub(crate) fn apply(&self, p: &StylePlan) -> Result<i64> {
-        let new = [&p.new_num_fmt, &p.new_font, &p.new_fill, &p.new_border, &p.new_xf];
+        let new = [
+            &p.new_num_fmt,
+            &p.new_font,
+            &p.new_fill,
+            &p.new_border,
+            &p.new_xf,
+        ];
         if new.iter().all(|x| x.is_empty()) {
             return Ok(p.xf);
         }
@@ -339,7 +366,8 @@ impl Styles {
                 return Ok(h);
             };
             let name = x[1..].split([' ', '>']).next().unwrap_or_default();
-            self.w.insert_small(&part, h.elem(0), "x:CT_Stylesheet", name, &x)?;
+            self.w
+                .insert_small(&part, h.elem(0), "x:CT_Stylesheet", name, &x)?;
             self.missing.borrow_mut().remove(0);
         }
     }
@@ -349,7 +377,14 @@ impl Styles {
     /// container where CT_Stylesheet puts it when the part has none, and
     /// sets the container's count to its number of entries (sml.Entries). h is
     /// the open part (open).
-    pub(crate) fn append_member(&self, h: &ooxml_edit::Handle, container: &str, ctype: &str, member: &str, x: &str) -> Result<()> {
+    pub(crate) fn append_member(
+        &self,
+        h: &ooxml_edit::Handle,
+        container: &str,
+        ctype: &str,
+        member: &str,
+        x: &str,
+    ) -> Result<()> {
         if x.is_empty() {
             return Ok(());
         }
@@ -359,7 +394,8 @@ impl Styles {
             Some(c) => c,
             None => {
                 let empty = format!(r#"<{container} count="0"></{container}>"#);
-                self.w.insert_small(&part, root, "x:CT_Stylesheet", container, &empty)?;
+                self.w
+                    .insert_small(&part, root, "x:CT_Stylesheet", container, &empty)?;
                 match xlsx_sml::main_child(root, container) {
                     Some(c) => c,
                     None => gostd::bail!("edit: the {container} list was not inserted"),

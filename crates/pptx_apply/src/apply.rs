@@ -62,7 +62,10 @@ pub(crate) struct DeckFile<'a> {
 impl DeckFile<'_> {
     /// new is the deck file at path.
     pub(crate) fn new(path: &str) -> DeckFile<'_> {
-        DeckFile { path, open: OnceCell::new() }
+        DeckFile {
+            path,
+            open: OnceCell::new(),
+        }
     }
 
     /// open_read is the deck, as open_read opens it.
@@ -110,10 +113,16 @@ pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
     // The deck is opened as read opens it, so a file that is not one
     // is invalid_document saying what is wrong, before any operation
     // runs (contract section 10).
-    let (pkg, _) = pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
+    let (pkg, _) =
+        pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     pkg.close().map_err(|err| io_error("close the deck", err))?;
-    let tx_opts: Vec<_> = opt.ids.iter().map(|ids| pptx_ops::with_ids(ids.clone())).collect();
-    let tx = pptx_ops::begin(path, &tx_opts).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
+    let tx_opts: Vec<_> = opt
+        .ids
+        .iter()
+        .map(|ids| pptx_ops::with_ids(ids.clone()))
+        .collect();
+    let tx = pptx_ops::begin(path, &tx_opts)
+        .map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     let res = run_steps(path, base, &p, steps, &tx, opt);
     tx.rollback();
     res
@@ -123,7 +132,8 @@ pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
 /// never held whole.
 pub fn hash_file(path: &str) -> Result<String> {
     use std::io::Read;
-    let mut f = std::fs::File::open(gostd::os::path(path)).map_err(|err| gostd::errors::path_error("open", path, err))?;
+    let mut f = std::fs::File::open(gostd::os::path(path))
+        .map_err(|err| gostd::errors::path_error("open", path, err))?;
     let mut h = gostd::hash::Sha256::new();
     let mut b = vec![0; 64 << 10];
     loop {
@@ -147,13 +157,23 @@ fn run_steps(
     opt: &Options,
 ) -> Result<ApplyResult> {
     for (i, mut op) in steps.into_iter().enumerate() {
-        tx.run(&mut *op).map_err(|err| op_error(i as i64, err.unwrap_one().unwrap_or(err)))?;
+        tx.run(&mut *op)
+            .map_err(|err| op_error(i as i64, err.unwrap_one().unwrap_or(err)))?;
     }
-    let po = plan::Options { dry_run: opt.dry_run, ids: opt.ids.clone(), out: opt.out.clone(), ..Default::default() };
+    let po = plan::Options {
+        dry_run: opt.dry_run,
+        ids: opt.ids.clone(),
+        out: opt.out.clone(),
+        ..Default::default()
+    };
     let done = tx.finish(&po, &mut |snap| Ok(result(path, snap, p, tx, opt)?.result));
     let mut res = done.map_err(|err| {
         if err.is(&plan::err_undeclared()) {
-            return cli::Error { cause: Some(err.clone()), ..cli::Error::new(cli::CODE_INTERNAL, "", err.to_string()) }.into();
+            return cli::Error {
+                cause: Some(err.clone()),
+                ..cli::Error::new(cli::CODE_INTERNAL, "", err.to_string())
+            }
+            .into();
         }
         if err.find::<opc::PartError>().is_some() {
             // A member of the input that the save must copy is too
@@ -170,10 +190,14 @@ fn run_steps(
             res.saved = String::new();
             res.new_base = res.base.clone();
         } else if res.new_base.is_empty() {
-            res.new_base = hash_file(&res.saved).map_err(|err| io_error("read the saved deck", err))?;
+            res.new_base =
+                hash_file(&res.saved).map_err(|err| io_error("read the saved deck", err))?;
         }
     }
-    Ok(ApplyResult { units: p.units.clone(), result: res })
+    Ok(ApplyResult {
+        units: p.units.clone(),
+        result: res,
+    })
 }
 
 /// opError classifies the failure of operation i under the contract's
@@ -188,9 +212,17 @@ pub(crate) fn op_error(i: i64, err: gostd::Error) -> cli::Error {
         return own;
     }
     if err.is(&opc::err_limit()) {
-        return cli::because(cli::CODE_INVALID_DOCUMENT, "", "the deck exceeds a safety limit", &err);
+        return cli::because(
+            cli::CODE_INVALID_DOCUMENT,
+            "",
+            "the deck exceeds a safety limit",
+            &err,
+        );
     }
-    let mut e = cli::Error { cause: Some(err.clone()), ..cli::Error::new(cli::CODE_OPERATION_FAILED, &at, err.to_string()) };
+    let mut e = cli::Error {
+        cause: Some(err.clone()),
+        ..cli::Error::new(cli::CODE_OPERATION_FAILED, &at, err.to_string())
+    };
     if is_explained(&err) {
         // A part the operation needs cannot be read (a damaged zip
         // member, XML that is not well formed): its target is
@@ -227,10 +259,14 @@ pub(crate) fn op_error(i: i64, err: gostd::Error) -> cli::Error {
         e.code = cli::CODE_UNREADABLE_TARGET.into();
         e.path = format!("{at}.at");
         e.detail = err.to_string();
-        e.message = "the target stores a value this operation needs in a form that cannot be read".into();
+        e.message =
+            "the target stores a value this operation needs in a form that cannot be read".into();
     } else if err.is(&pptx_ops_edit::err_no_object()) || err.is(&pptx_ops_edit::err_bad_address()) {
         e.code = cli::CODE_NOT_FOUND.into();
-        e.hint = format!("addresses are as `{}` shows them, such as slide3/s17", cli::spell("pptx", "read"));
+        e.hint = format!(
+            "addresses are as `{}` shows them, such as slide3/s17",
+            cli::spell("pptx", "read")
+        );
     }
     e
 }
@@ -250,7 +286,13 @@ fn slide_key(slide: &str) -> String {
 }
 
 /// result builds the edit result comparing input and output decks.
-pub(crate) fn result(in_: &str, out: &str, p: &pptx_ops::Plan, tx: &pptx_ops::Tx, opt: &Options) -> Result<ApplyResult> {
+pub(crate) fn result(
+    in_: &str,
+    out: &str,
+    p: &pptx_ops::Plan,
+    tx: &pptx_ops::Tx,
+    opt: &Options,
+) -> Result<ApplyResult> {
     let (in_, out) = (&DeckFile::new(in_), &DeckFile::new(out));
     let mut res = plan::new_result();
     res.dry_run = true;
@@ -299,7 +341,11 @@ pub(crate) fn result(in_: &str, out: &str, p: &pptx_ops::Plan, tx: &pptx_ops::Tx
         let before: BTreeMap<&str, &Rc<Object>> = pre_objects.iter().map(|o| (&*o.id, o)).collect();
         let after = object_ids(&post);
         let moved = reordered(&pre, &post);
-        let vo = pptx_view::Options { units: p.units.clone(), slide: post.name.clone(), ..Default::default() };
+        let vo = pptx_view::Options {
+            units: p.units.clone(),
+            slide: post.name.clone(),
+            ..Default::default()
+        };
         for o in get(&post.objects) {
             if let Some(b) = before.get(&*o.id) {
                 if !moved.contains(&o.id) && reads_same(b, &o, &post.name)? {
@@ -328,20 +374,47 @@ pub(crate) fn result(in_: &str, out: &str, p: &pptx_ops::Plan, tx: &pptx_ops::Tx
     res.aliases.retain(|_, addr| match addr.split_once('/') {
         // A slide alias ($name, no object id) stays while its slide does.
         None | Some((_, "")) => true,
-        Some((slide, id)) => present.get(&lower(slide)).is_none_or(|ids| ids.contains(id)),
+        Some((slide, id)) => present
+            .get(&lower(slide))
+            .is_none_or(|ids| ids.contains(id)),
     });
     let mut kept = created.clone();
-    kept.extend(p.slides().iter().map(|s| slide_name(s)).filter(|s| !made.contains(&lower(s)) && !gone.contains(&lower(s))));
+    kept.extend(
+        p.slides()
+            .iter()
+            .map(|s| slide_name(s))
+            .filter(|s| !made.contains(&lower(s)) && !gone.contains(&lower(s))),
+    );
     let copies = copies_of(in_, tx, &kept)?;
     res.hazards = plan::mark_new(&hz_pre, &hz_post, &copies.created());
     name_sources(in_, &copies, &mut res.hazards)?;
-    res.deleted.extend(deleted_slides.iter().filter(|s| !made.contains(&lower(s))).cloned());
+    res.deleted.extend(
+        deleted_slides
+            .iter()
+            .filter(|s| !made.contains(&lower(s)))
+            .cloned(),
+    );
     // Each equation address is listed once.
     let mut listed = BTreeSet::new();
-    res.deleted.extend(tx.deleted_equations().into_iter().chain(cell_eqs).filter(|e| listed.insert(e.clone())));
+    res.deleted.extend(
+        tx.deleted_equations()
+            .into_iter()
+            .chain(cell_eqs)
+            .filter(|e| listed.insert(e.clone())),
+    );
     let restructured = !tx.moved_slides().is_empty() || !deleted_slides.is_empty() || created_any;
-    res.changed.extend(slide_changes(in_, out, restructured, &tx.noted_slides(), &created, opt)?);
-    Ok(ApplyResult { units: p.units.clone(), result: res })
+    res.changed.extend(slide_changes(
+        in_,
+        out,
+        restructured,
+        &tx.noted_slides(),
+        &created,
+        opt,
+    )?);
+    Ok(ApplyResult {
+        units: p.units.clone(),
+        result: res,
+    })
 }
 
 /// objectIDs returns the ids of every object of slide s.
@@ -362,7 +435,12 @@ type Indexed = (Opened, Rc<Deck>, BTreeMap<String, usize>);
 /// indexed opens the deck src and indexes its slides.
 fn indexed(src: &DeckFile) -> Result<Indexed> {
     let (open, d) = src.open_read()?;
-    let index = d.slides.iter().enumerate().map(|(i, s)| (lower(&short_name(s)), i + 1)).collect();
+    let index = d
+        .slides
+        .iter()
+        .enumerate()
+        .map(|(i, s)| (lower(&short_name(s)), i + 1))
+        .collect();
     Ok((open, d, index))
 }
 
@@ -458,10 +536,21 @@ pub(crate) fn reads_same(pre: &Object, post: &Object, slide: &str) -> Result<boo
 /// order relative to the others changed: those outside a longest run kept
 /// in order.
 pub(crate) fn reordered(pre: &Slide, post: &Slide) -> BTreeSet<String> {
-    let pos: BTreeMap<String, i64> = (0..).zip(pre.objects.borrow().iter()).map(|(i, o)| (o.id.clone(), i)).collect();
-    let (ids, seq): (Vec<String>, Vec<i64>) =
-        post.objects.borrow().iter().filter_map(|o| Some((o.id.clone(), *pos.get(&o.id)?))).unzip();
-    ids.into_iter().zip(lis(&seq)).filter(|(_, keep)| !keep).map(|(id, _)| id).collect()
+    let pos: BTreeMap<String, i64> = (0..)
+        .zip(pre.objects.borrow().iter())
+        .map(|(i, o)| (o.id.clone(), i))
+        .collect();
+    let (ids, seq): (Vec<String>, Vec<i64>) = post
+        .objects
+        .borrow()
+        .iter()
+        .filter_map(|o| Some((o.id.clone(), *pos.get(&o.id)?)))
+        .unzip();
+    ids.into_iter()
+        .zip(lis(&seq))
+        .filter(|(_, keep)| !keep)
+        .map(|(id, _)| id)
+        .collect()
 }
 
 /// lis marks the indices of one longest increasing subsequence of seq.
@@ -496,14 +585,26 @@ pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
 pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
     let t = get(&o.text)?;
     let b = o.box_.as_ref()?;
-    let [Some(l), Some(tp), Some(r), Some(bt)] = t.insets else { return None };
+    let [Some(l), Some(tp), Some(r), Some(bt)] = t.insets else {
+        return None;
+    };
     let pt = |e: f64| pptx_derive::format_num(e / pptx_model::EMU_PER_POINT as f64);
     let mut why = Vec::new();
     if l + r >= b.w {
-        why.push(format!("left + right insets {} + {} pt >= width {} pt", pt(l), pt(r), pt(b.w)));
+        why.push(format!(
+            "left + right insets {} + {} pt >= width {} pt",
+            pt(l),
+            pt(r),
+            pt(b.w)
+        ));
     }
     if tp + bt >= b.h {
-        why.push(format!("top + bottom insets {} + {} pt >= height {} pt", pt(tp), pt(bt), pt(b.h)));
+        why.push(format!(
+            "top + bottom insets {} + {} pt >= height {} pt",
+            pt(tp),
+            pt(bt),
+            pt(b.h)
+        ));
     }
     if why.is_empty() {
         return None;
@@ -511,7 +612,10 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
     Some(Hazard {
         kind: "inset-overflow".into(),
         id: format!("{slide}/{}", o.id),
-        detail: format!("{}: no room for text (insets are [left, top, right, bottom], not CSS order)", why.join("; ")),
+        detail: format!(
+            "{}: no room for text (insets are [left, top, right, bottom], not CSS order)",
+            why.join("; ")
+        ),
         new: false,
     })
 }
@@ -531,7 +635,10 @@ impl ApplyResult {
     /// JSON writes the result with one key per line, base and units first,
     /// and each changed object and hazard on its own line, like the JSON view.
     pub fn json(&self) -> Result<Vec<u8>> {
-        self.result.json(&[plan::Field { key: "units".into(), value: Rc::new(self.units.clone()) }])
+        self.result.json(&[plan::Field {
+            key: "units".into(),
+            value: Rc::new(self.units.clone()),
+        }])
     }
 }
 
@@ -557,23 +664,45 @@ mod tests {
     fn operation_failures_are_classified() {
         let show = |err: gostd::Error| {
             let e = op_error(2, err);
-            format!("{} {} {} | {} | {} | {}", e.code, e.path, e.message, e.hint, e.detail, e.matches)
+            format!(
+                "{} {} {} | {} | {} | {}",
+                e.code, e.path, e.message, e.hint, e.detail, e.matches
+            )
         };
         let own = cli::err!(cli::CODE_NOT_FOUND, "to", "no slide");
-        assert_eq!(show(errorf!(wrap gostd::Error::from(own.clone()); "x")), "not_found ops[2].to no slide |  |  | 0");
-        let many = pptx_ops_text::ManyError { find: "a".into(), matches: 3 };
+        assert_eq!(
+            show(errorf!(wrap gostd::Error::from(own.clone()); "x")),
+            "not_found ops[2].to no slide |  |  | 0"
+        );
+        let many = pptx_ops_text::ManyError {
+            find: "a".into(),
+            matches: 3,
+        };
         assert!(show(gostd::Error::of(many)).starts_with("ambiguous ops[2].select "));
         let rng = |field: &str, msg: &str| {
-            show(gostd::Error::of(pptx_ops_text::RangeError { field: field.into(), para: 0, msg: msg.into() }))
+            show(gostd::Error::of(pptx_ops_text::RangeError {
+                field: field.into(),
+                para: 0,
+                msg: msg.into(),
+            }))
         };
-        assert_eq!(rng("", "size 0"), "invalid_operation ops[2].html html: size 0 |  |  | 0");
-        assert_eq!(rng("geom", "geom is bad"), "invalid_operation ops[2].geom geom is bad |  |  | 0");
+        assert_eq!(
+            rng("", "size 0"),
+            "invalid_operation ops[2].html html: size 0 |  |  | 0"
+        );
+        assert_eq!(
+            rng("geom", "geom is bad"),
+            "invalid_operation ops[2].geom geom is bad |  |  | 0"
+        );
         let e = pptx_ops_edit::err_no_object();
         assert_eq!(
             show(errorf!(wrap e; "{}", q("s9"))),
             "not_found ops[2] \"s9\" | addresses are as `documentdriver pptx read` shows them, such as slide3/s17 |  | 0"
         );
-        assert_eq!(show(gostd::errors::new("odd")), "operation_failed ops[2] odd |  |  | 0");
+        assert_eq!(
+            show(gostd::errors::new("odd")),
+            "operation_failed ops[2] odd |  |  | 0"
+        );
     }
 
     #[test]
@@ -593,14 +722,39 @@ mod tests {
         let o = |insets| {
             let mut o = Object::default();
             o.id = "s4".into();
-            o.box_ = Some(Rc::new(geom::GeomBox { w: 1_270_000.0, h: 254_000.0, ..Default::default() }));
-            o.text = RefCell::new(Some(Rc::new(pptx_model::Text { insets, ..Default::default() })));
+            o.box_ = Some(Rc::new(geom::GeomBox {
+                w: 1_270_000.0,
+                h: 254_000.0,
+                ..Default::default()
+            }));
+            o.text = RefCell::new(Some(Rc::new(pptx_model::Text {
+                insets,
+                ..Default::default()
+            })));
             o
         };
-        assert!(inset_hazards("slide1", &o([Some(91440.0), Some(45720.0), Some(91440.0), Some(45720.0)])).is_none());
+        assert!(
+            inset_hazards(
+                "slide1",
+                &o([Some(91440.0), Some(45720.0), Some(91440.0), Some(45720.0)])
+            )
+            .is_none()
+        );
         assert!(inset_hazards("slide1", &o([Some(9e9), None, Some(9e9), Some(9e9)])).is_none());
-        let h = inset_hazards("slide1", &o([Some(635_000.0), Some(127_000.0), Some(635_000.0), Some(127_000.0)])).unwrap();
-        assert_eq!((h.kind.as_str(), h.id.as_str(), h.new), ("inset-overflow", "slide1/s4", false));
+        let h = inset_hazards(
+            "slide1",
+            &o([
+                Some(635_000.0),
+                Some(127_000.0),
+                Some(635_000.0),
+                Some(127_000.0),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(
+            (h.kind.as_str(), h.id.as_str(), h.new),
+            ("inset-overflow", "slide1/s4", false)
+        );
         assert_eq!(
             h.detail,
             "left + right insets 50 + 50 pt >= width 100 pt; top + bottom insets 10 + 10 pt >= height 20 pt: \

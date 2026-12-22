@@ -5,7 +5,10 @@ use crate::*;
 use gostd::strconv::quote;
 use laws::{Suite, Target, TempDir};
 use std::rc::Rc;
-use xlsx_ops::{CellSet, CellValue, Grid, RangeSet, Spec, ValueKind, at_cell, at_range, boolean, date_of, err, fx, null, num, str};
+use xlsx_ops::{
+    CellSet, CellValue, Grid, RangeSet, Spec, ValueKind, at_cell, at_range, boolean, date_of, err,
+    fx, null, num, str,
+};
 
 /// cells_book is a workbook whose cells store values in the forms a writer
 /// of this tool never produces, each read as a plain value or a formula: a
@@ -40,7 +43,11 @@ fn cells_book() -> Book {
 /// plain_book is cells_book without a calcChain, asking for a full
 /// calculation on load: the inverse law's writes change the sheet only.
 fn plain_book() -> Book {
-    Book { calc_chain: String::new(), calc_pr: r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#.into(), ..cells_book() }
+    Book {
+        calc_chain: String::new(),
+        calc_pr: r#"<calcPr calcId="191029" fullCalcOnLoad="1"/>"#.into(),
+        ..cells_book()
+    }
 }
 
 /// law_cells returns the JSON of each cell read shows in the cells view,
@@ -50,15 +57,27 @@ fn law_cells(path: &str) -> gostd::Result<Vec<(Target, String)>> {
     let data = file_bytes(path);
     let mut out = Vec::new();
     for s in law_sheets(path)? {
-        let request = xlsx_read::CellsRequest { sheet: xlsx_model::sheet_id(&s.name), ..Default::default() };
+        let request = xlsx_read::CellsRequest {
+            sheet: xlsx_model::sheet_id(&s.name),
+            ..Default::default()
+        };
         let shown = show_json(&*xlsx_read::cells(&data, &request, &Default::default())?.cells);
         let mut cells = Vec::new();
         for (key, v) in gostd::json::raw_object(shown.as_bytes())? {
-            let at = xlsx_formula::parse_cell(&key).ok_or_else(|| gostd::errorf!("read shows cell {}", quote(&key)))?;
+            let at = xlsx_formula::parse_cell(&key)
+                .ok_or_else(|| gostd::errorf!("read shows cell {}", quote(&key)))?;
             cells.push((at.row, at.col, v));
         }
         cells.sort_by_key(|c| (c.0, c.1));
-        out.extend(cells.into_iter().map(|(row, col, v)| (Target { part: s.part.clone(), addr: xlsx_model::cell(&s.name, row, col) }, v.as_str().to_string())));
+        out.extend(cells.into_iter().map(|(row, col, v)| {
+            (
+                Target {
+                    part: s.part.clone(),
+                    addr: xlsx_model::cell(&s.name, row, col),
+                },
+                v.as_str().to_string(),
+            )
+        }));
     }
     Ok(out)
 }
@@ -68,7 +87,9 @@ fn law_cells(path: &str) -> gostd::Result<Vec<(Target, String)>> {
 /// cannot send (a spill or array member, an array anchor).
 fn send_back_value(shown: &str) -> Option<String> {
     if !shown.starts_with(r#"{"f":"#) {
-        let member = shown.contains(r#""spill":"#) || shown.contains(r#""array":"#) || shown.starts_with(r#"{"v":"#);
+        let member = shown.contains(r#""spill":"#)
+            || shown.contains(r#""array":"#)
+            || shown.starts_with(r#"{"v":"#);
         return (!member).then(|| shown.to_string());
     }
     let e = gostd::json::raw_object(shown.as_bytes()).ok()?;
@@ -82,7 +103,10 @@ fn send_back_value(shown: &str) -> Option<String> {
 /// from read's output would be. A value read shows that its own plan
 /// refuses fails the test.
 fn cell_set_of(addr: &str, value: &str) -> CellSet {
-    let text = format!(r#"{{"ops":[{{"op":"cell.set","at":{},"value":{value}}}]}}"#, quote(addr));
+    let text = format!(
+        r#"{{"ops":[{{"op":"cell.set","at":{},"value":{value}}}]}}"#,
+        quote(addr)
+    );
     let (plan, errs) = xlsx_ops::parse_plan(text.as_bytes());
     assert!(errs.is_empty(), "plan {text}: {errs}");
     let spec: &dyn std::any::Any = &*plan.expect("a plan without errors").ops[0].spec;
@@ -95,9 +119,19 @@ fn cell_set_of(addr: &str, value: &str) -> CellSet {
 fn cells_suite() -> Suite<'static, String, LawOp> {
     Suite {
         name: "cell values".into(),
-        read: Box::new(|path| Ok(law_cells(path)?.into_iter().filter(|(_, v)| send_back_value(v).is_some()).collect())),
+        read: Box::new(|path| {
+            Ok(law_cells(path)?
+                .into_iter()
+                .filter(|(_, v)| send_back_value(v).is_some())
+                .collect())
+        }),
         show: Box::new(String::clone),
-        set: Box::new(|t, v| law_op(cell_set_of(&t.addr, &send_back_value(v).expect("a value a plan can send")))),
+        set: Box::new(|t, v| {
+            law_op(cell_set_of(
+                &t.addr,
+                &send_back_value(v).expect("a value a plan can send"),
+            ))
+        }),
         vary: Box::new(|rng, _, cur| {
             let v = quote(&format!("law {}", rng.int_n(10000)));
             if v == *cur { quote("law +") } else { v }
@@ -106,7 +140,12 @@ fn cells_suite() -> Suite<'static, String, LawOp> {
         refused: Box::new(|e| refusal(e).is_some_and(|e| e.code == cli::CODE_OPERATION_FAILED)),
         units: Rc::new(xlsx_edit::Units),
         owns: Box::new(|_, _| true),
-        fail: Box::new(|| law_op(CellSet { at: at_cell("'dd no such sheet'!A1"), value: num(1.0) })),
+        fail: Box::new(|| {
+            law_op(CellSet {
+                at: at_cell("'dd no such sheet'!A1"),
+                value: num(1.0),
+            })
+        }),
         undo: None,
         sticky: None,
         budget: 4,
@@ -119,13 +158,24 @@ fn cells_suite() -> Suite<'static, String, LawOp> {
 #[test]
 fn laws_cell_values() {
     let rep = check_books(&cells_suite(), &[plain_book()], 41);
-    let enough = rep.inverse_ok >= 3 && rep.identity_plans == 1 && rep.targets >= 12 && rep.atomic_plans > 0 && rep.sequence_pairs > 0;
+    let enough = rep.inverse_ok >= 3
+        && rep.identity_plans == 1
+        && rep.targets >= 12
+        && rep.atomic_plans > 0
+        && rep.sequence_pairs > 0;
     assert!(enough, "laws exercised too little: {rep:?}");
 }
 
 /// dry_run applies spec alone to the workbook at path without writing.
 fn dry_run(path: &str, spec: impl Spec) -> gostd::Result<ApplyResult> {
-    run(path, &mut xlsx_ops::new_plan(vec![Box::new(spec)]), &Options { dry_run: true, ..Default::default() })
+    run(
+        path,
+        &mut xlsx_ops::new_plan(vec![Box::new(spec)]),
+        &Options {
+            dry_run: true,
+            ..Default::default()
+        },
+    )
 }
 
 /// On cells_book (with a calcChain and no full calculation asked), each
@@ -139,28 +189,75 @@ fn cell_identity_no_op() {
     let mut sent = 0;
     for (t, v) in law_cells(&p).unwrap() {
         // The array formula's anchor and member are below.
-        let Some(value) = send_back_value(&v) else { continue };
+        let Some(value) = send_back_value(&v) else {
+            continue;
+        };
         sent += 1;
-        let res = dry_run(&p, cell_set_of(&t.addr, &value)).unwrap_or_else(|e| panic!("{} = {value}: {e}", t.addr));
+        let res = dry_run(&p, cell_set_of(&t.addr, &value))
+            .unwrap_or_else(|e| panic!("{} = {value}: {e}", t.addr));
         let no_op = res.parts.is_empty() && res.hazards.is_empty() && res.changed_ids.is_empty();
-        assert!(no_op, "{} = {value}: parts {:?}, hazards {:?}, changed {:?}; want a no-op", t.addr, res.parts, res.hazards, res.changed_ids);
+        assert!(
+            no_op,
+            "{} = {value}: parts {:?}, hazards {:?}, changed {:?}; want a no-op",
+            t.addr, res.parts, res.hazards, res.changed_ids
+        );
     }
     assert!(sent >= 13, "only {sent} cells read");
     // The whole sheet at once, null for the cells read leaves out (E2's
     // style-only cell among them).
     let values = Grid(vec![
-        vec![str("label"), num(10.0), fx("=B1*2"), err("#VALUE!"), date_of("2024-03-01"), boolean(true)],
-        vec![str("rich text"), num(1589036664.03), null(), fx("=B2+1"), null(), fx(r#"="a"&"b""#)],
+        vec![
+            str("label"),
+            num(10.0),
+            fx("=B1*2"),
+            err("#VALUE!"),
+            date_of("2024-03-01"),
+            boolean(true),
+        ],
+        vec![
+            str("rich text"),
+            num(1589036664.03),
+            null(),
+            fx("=B2+1"),
+            null(),
+            fx(r#"="a"&"b""#),
+        ],
         vec![null(), num(-0.5), null(), fx("=B3+1"), null(), null()],
     ]);
     let before = file_bytes(&p);
-    let res = law_run(&p, &p, &[law_op(RangeSet { at: at_range("Data!A1"), values })]).unwrap();
+    let res = law_run(
+        &p,
+        &p,
+        &[law_op(RangeSet {
+            at: at_range("Data!A1"),
+            values,
+        })],
+    )
+    .unwrap();
     let no_op = res.saved.is_empty() && res.hazards.is_empty() && res.changed_ids.is_empty();
-    assert!(no_op, "range.set of what read shows: saved {:?}, hazards {:?}, changed {:?}", res.saved, res.hazards, res.changed_ids);
-    assert!(file_bytes(&p) == before, "range.set of what read shows changed the file");
+    assert!(
+        no_op,
+        "range.set of what read shows: saved {:?}, hazards {:?}, changed {:?}",
+        res.saved, res.hazards, res.changed_ids
+    );
+    assert!(
+        file_bytes(&p) == before,
+        "range.set of what read shows changed the file"
+    );
     // An array formula's anchor sent back as itself does not cut it.
-    let res = dry_run(&p, RangeSet { at: at_range("Data!G2"), values: Grid(vec![vec![fx("=B2:B3")]]) }).unwrap();
-    assert!(res.parts.is_empty(), "range.set of an array anchor's own formula: parts {:?}; want a no-op", res.parts);
+    let res = dry_run(
+        &p,
+        RangeSet {
+            at: at_range("Data!G2"),
+            values: Grid(vec![vec![fx("=B2:B3")]]),
+        },
+    )
+    .unwrap();
+    assert!(
+        res.parts.is_empty(),
+        "range.set of an array anchor's own formula: parts {:?}; want a no-op",
+        res.parts
+    );
     // A different value still writes (the check is not a blanket skip).
     let others: [(CellValue, ValueKind); 6] = [
         (str("Label"), ValueKind::String),
@@ -172,7 +269,19 @@ fn cell_identity_no_op() {
     ];
     for (col, (value, kind)) in (1..).zip(others) {
         assert!(value.kind == kind);
-        let res = dry_run(&p, CellSet { at: at_cell(&xlsx_model::cell("Data", 1, col)), value }).unwrap();
-        assert!(!res.parts.is_empty() && res.changed_ids.len() == 1, "another value into column {col}: parts {:?}, changed {:?}; want a write", res.parts, res.changed_ids);
+        let res = dry_run(
+            &p,
+            CellSet {
+                at: at_cell(&xlsx_model::cell("Data", 1, col)),
+                value,
+            },
+        )
+        .unwrap();
+        assert!(
+            !res.parts.is_empty() && res.changed_ids.len() == 1,
+            "another value into column {col}: parts {:?}, changed {:?}; want a write",
+            res.parts,
+            res.changed_ids
+        );
     }
 }

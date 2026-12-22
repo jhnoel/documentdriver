@@ -21,11 +21,16 @@ pub(crate) fn rewrite<'a>(
         if out != t.text {
             if !changed {
                 changed = true;
-                let src_len = toks.last().map_or(0, |last| last.pos as usize + last.text.len());
+                let src_len = toks
+                    .last()
+                    .map_or(0, |last| last.pos as usize + last.text.len());
                 text.reserve(src_len + 8);
                 text.extend(toks[..i].iter().map(|p| p.text));
             }
-            outs.push(OutLen { i: i as i64, n: out.len() as i64 });
+            outs.push(OutLen {
+                i: i as i64,
+                n: out.len() as i64,
+            });
         }
         if changed {
             text.push_str(&out);
@@ -55,7 +60,9 @@ pub(crate) fn lexes_as(text: &str, toks: &[Token], outs: &[OutLen]) -> bool {
     let mut outs = outs.iter().peekable();
     let mut seen = Seen::default();
     for (k, t) in toks.iter().enumerate() {
-        let n = outs.next_if(|o| o.i == k as i64).map_or(t.text.len() as i64, |o| o.n);
+        let n = outs
+            .next_if(|o| o.i == k as i64)
+            .map_or(t.text.len() as i64, |o| o.n);
         // A token written as "": Lex makes no empty token.
         if n == 0 || next(text, i, &mut seen).1 != i + n {
             return false;

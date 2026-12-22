@@ -80,7 +80,10 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
 /// ones that are not well formed or name no main document, or a target
 /// the package does not hold) is MainDocumentPart's error.
 pub(crate) fn main_part(pkg: &Rc<opc::Package>) -> gostd::Result<String> {
-    Ok(format!("/{}", docx_model::open_package(pkg).main_document_part()?))
+    Ok(format!(
+        "/{}",
+        docx_model::open_package(pkg).main_document_part()?
+    ))
 }
 
 impl Workspace {

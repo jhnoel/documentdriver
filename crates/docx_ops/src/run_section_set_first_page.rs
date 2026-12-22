@@ -2,12 +2,18 @@ use crate::*;
 use std::rc::Rc;
 
 /// SetFirstPageMode is section.set_first_page (docxdriver's set_first_page_mode).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetFirstPageMode {
-    #[tag(json = "at", doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.", default_ = "null")]
+    #[tag(
+        json = "at",
+        doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.",
+        default_ = "null"
+    )]
     pub at: Option<SectionAddress>,
-    #[tag(json = "enabled", doc = "Whether the section's first page has its own header and footer (w:titlePg).")]
+    #[tag(
+        json = "enabled",
+        doc = "Whether the section's first page has its own header and footer (w:titlePg)."
+    )]
     pub enabled: bool,
 }
 
@@ -24,7 +30,9 @@ pub(crate) fn op_section_set_first_page() -> OpDef {
     OpDef {
         name: "section.set_first_page".into(),
         new: Some(Rc::new(|| Box::new(SetFirstPageMode::default()))),
-        rules: section_rules::<SetFirstPageMode>(r#"{"op":"section.set_first_page","at":"section:0","enabled":true}"#),
+        rules: section_rules::<SetFirstPageMode>(
+            r#"{"op":"section.set_first_page","at":"section:0","enabled":true}"#,
+        ),
         track_guards: vec!["a pending section property change by another author".into()],
         direct_guards: vec!["a pending section property change".into()],
         ..Default::default()

@@ -51,7 +51,10 @@ impl Attr {
 pub(crate) fn attr_at(src: &str, start: usize, k: usize) -> Option<Attr> {
     let b = src.as_bytes();
     let name_start = k;
-    let n = b.get(k..)?.iter().position(|&c| matches!(c, b'=' | b'<' | b'>' | b'/' | b'"' | b'\'') || is_space(c))?;
+    let n = b
+        .get(k..)?
+        .iter()
+        .position(|&c| matches!(c, b'=' | b'<' | b'>' | b'/' | b'"' | b'\'') || is_space(c))?;
     let name_end = k + n;
     if n == 0 || !(b[name_end] == b'=' || is_space(b[name_end])) {
         return None;

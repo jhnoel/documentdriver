@@ -29,7 +29,9 @@ pub fn entries(c: Node, member: &str) -> (Vec<Node>, bool) {
         if is_main(e.space()) && e.local() == member {
             out.push(e);
         } else if e.space() == NSMC && e.local() == "AlternateContent" {
-            let Some(fallback) = alternate_entries(e, member) else { return (out, false) };
+            let Some(fallback) = alternate_entries(e, member) else {
+                return (out, false);
+            };
             out.extend(fallback);
         }
     }
@@ -62,7 +64,10 @@ pub(crate) fn alternate_entries(ac: Node, member: &str) -> Option<Vec<Node>> {
         }
     }
     let fallback = fallback.unwrap_or_default();
-    counts.iter().all(|&n| n == fallback.len()).then_some(fallback)
+    counts
+        .iter()
+        .all(|&n| n == fallback.len())
+        .then_some(fallback)
 }
 
 #[cfg(test)]
@@ -75,32 +80,72 @@ mod tests {
     /// AlternateContent stops the indexing.
     #[test]
     fn entries_index_the_members() {
-        let head = format!(r#"<cellXfs xmlns="{NS_MAIN}" xmlns:mc="{NSMC}" xmlns:o="urn:test:other">"#);
+        let head =
+            format!(r#"<cellXfs xmlns="{NS_MAIN}" xmlns:mc="{NSMC}" xmlns:o="urn:test:other">"#);
         let xf = r#"<xf numFmtId="1"/>"#;
         let ac = |choice: &str, fallback: &str| {
-            format!(r#"<mc:AlternateContent><mc:Choice Requires="o">{choice}</mc:Choice>{fallback}</mc:AlternateContent>"#)
+            format!(
+                r#"<mc:AlternateContent><mc:Choice Requires="o">{choice}</mc:Choice>{fallback}</mc:AlternateContent>"#
+            )
         };
         let fb = format!("<mc:Fallback>{xf}</mc:Fallback>");
         for (name, body, n, ok, ids) in [
             ("plain", format!("{xf}{xf}"), 2, true, "11"),
             ("other namespace", format!("{xf}<o:xf/>{xf}"), 2, true, "11"),
-            ("alternate", format!("{xf}{}{xf}", ac(xf, r#"<mc:Fallback><xf numFmtId="2"/></mc:Fallback>"#)), 3, true, "121"),
+            (
+                "alternate",
+                format!(
+                    "{xf}{}{xf}",
+                    ac(xf, r#"<mc:Fallback><xf numFmtId="2"/></mc:Fallback>"#)
+                ),
+                3,
+                true,
+                "121",
+            ),
             (
                 "alternate of two",
-                ac(&format!("{xf}{xf}"), r#"<mc:Fallback><xf numFmtId="2"/><xf numFmtId="3"/></mc:Fallback>"#),
+                ac(
+                    &format!("{xf}{xf}"),
+                    r#"<mc:Fallback><xf numFmtId="2"/><xf numFmtId="3"/></mc:Fallback>"#,
+                ),
                 2,
                 true,
                 "23",
             ),
-            ("empty alternate", format!("{xf}{}{xf}", ac("<o:x/>", "<mc:Fallback/>")), 2, true, "11"),
-            ("branches differ", format!("{xf}{}{xf}", ac(&format!("{xf}{xf}"), &fb)), 1, false, "1"),
-            ("no fallback", format!("{xf}{}{xf}", ac(xf, "")), 1, false, "1"),
+            (
+                "empty alternate",
+                format!("{xf}{}{xf}", ac("<o:x/>", "<mc:Fallback/>")),
+                2,
+                true,
+                "11",
+            ),
+            (
+                "branches differ",
+                format!("{xf}{}{xf}", ac(&format!("{xf}{xf}"), &fb)),
+                1,
+                false,
+                "1",
+            ),
+            (
+                "no fallback",
+                format!("{xf}{}{xf}", ac(xf, "")),
+                1,
+                false,
+                "1",
+            ),
             ("nested", ac(&ac(xf, &fb), &fb), 0, false, ""),
         ] {
             let doc = ooxml_tree::parse(format!("{head}{body}</cellXfs>").as_bytes()).unwrap();
             let (got, got_ok) = entries(doc.root().unwrap(), "xf");
-            let got_ids: String = got.iter().map(|e| e.attr("numFmtId").unwrap_or_default()).collect();
-            assert_eq!((got.len(), got_ok, got_ids.as_str()), (n, ok, ids), "{name}");
+            let got_ids: String = got
+                .iter()
+                .map(|e| e.attr("numFmtId").unwrap_or_default())
+                .collect();
+            assert_eq!(
+                (got.len(), got_ok, got_ids.as_str()),
+                (n, ok, ids),
+                "{name}"
+            );
         }
     }
 }

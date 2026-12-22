@@ -21,7 +21,8 @@ impl Paragraphs {
     /// add appends paragraph p with address id, once.
     fn add(&mut self, shown: &HashMap<String, Sum>, id: &str, p: Node) {
         if !self.sums.contains_key(id) {
-            self.sums.insert(id.to_string(), paragraph_read(shown, id, p));
+            self.sums
+                .insert(id.to_string(), paragraph_read(shown, id, p));
             self.order.push(id.to_string());
         }
     }
@@ -47,11 +48,17 @@ pub(crate) fn agent_options(opt: &docx_view::Options) -> docx_view::Options {
 /// math.OMMLToLaTeX when it has none). It returns the whole-document
 /// render too, for the changed paragraphs' markup
 /// (view.AffectedMarkupOf).
-pub(crate) fn paragraphs_by_id(d: &Rc<docx_model::Document>, opt: &docx_view::Options) -> gostd::Result<(Paragraphs, Rc<Rendered>)> {
+pub(crate) fn paragraphs_by_id(
+    d: &Rc<docx_model::Document>,
+    opt: &docx_view::Options,
+) -> gostd::Result<(Paragraphs, Rc<Rendered>)> {
     let r = docx_view::render_agent(d, docx_view::View::Markup, &agent_options(opt))?;
     let (shown, stories) = shown_elements(&r.html);
     let index = d.para_ids();
-    let mut out = Paragraphs { stories, ..Default::default() };
+    let mut out = Paragraphs {
+        stories,
+        ..Default::default()
+    };
     for p in d.xml.all_paragraphs() {
         if let Some(id) = index.ids.get(&p) {
             out.add(&shown, &id.id, p);
@@ -88,12 +95,19 @@ fn is_tag(n: &htmlx::Node, tag: &str) -> bool {
 /// elements returns n's child elements, last first: the order to push them
 /// on a stack that is read in markup order.
 fn elements(n: &htmlx::Node) -> Vec<Rc<htmlx::Node>> {
-    n.kids.iter().rev().filter(|k| !k.tag.is_empty()).cloned().collect()
+    n.kids
+        .iter()
+        .rev()
+        .filter(|k| !k.tag.is_empty())
+        .cloned()
+        .collect()
 }
 
 /// cut is the bytes of html from offset start to offset end.
 fn cut(html: &str, start: i64, end: i64) -> &[u8] {
-    html.as_bytes().get(start as usize..end as usize).unwrap_or_default()
+    html.as_bytes()
+        .get(start as usize..end as usize)
+        .unwrap_or_default()
 }
 
 /// shownElements returns, for each paragraph of the agent markup html, by
@@ -123,20 +137,37 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
     }
     let mut out = HashMap::new();
     let html = &htmlx::normalize_newlines(html); // the string the offsets index
-    let Ok(root) = htmlx::parse_html(html, &htmlx::Options { aside: true, skip_text: true, ..Default::default() }) else {
+    let Ok(root) = htmlx::parse_html(
+        html,
+        &htmlx::Options {
+            aside: true,
+            skip_text: true,
+            ..Default::default()
+        },
+    ) else {
         return (out, BTreeMap::new());
     };
     let notes = note_reads(html, &root);
     let mut buf = Vec::new(); // reused: one paragraph's read at a time
     let mut story: BTreeMap<i64, Vec<u8>> = BTreeMap::new();
     let mut section = 0;
-    let mut stack = vec![Frame { n: root, parent: None, grand: None }];
+    let mut stack = vec![Frame {
+        n: root,
+        parent: None,
+        grand: None,
+    }];
     while let Some(Frame { n, parent, grand }) = stack.pop() {
         if is_tag(&n, "section") {
-            section = n.attr("data-section").and_then(|v| gostd::strconv::atoi(v).ok()).unwrap_or(0);
+            section = n
+                .attr("data-section")
+                .and_then(|v| gostd::strconv::atoi(v).ok())
+                .unwrap_or(0);
         }
         if (is_tag(&n, "header") || is_tag(&n, "footer")) && section > 0 {
-            story.entry(section).or_default().extend(unaddressed_read(html, &n, Some(&notes)));
+            story
+                .entry(section)
+                .or_default()
+                .extend(unaddressed_read(html, &n, Some(&notes)));
         }
         if is_paragraph_tag(&n.tag)
             && let Some(id) = n.attr("id")
@@ -160,9 +191,19 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
             }
             continue; // a paragraph holds no paragraph
         }
-        stack.extend(elements(&n).into_iter().map(|k| Frame { n: k, parent: Some(n.clone()), grand: parent.clone() }));
+        stack.extend(elements(&n).into_iter().map(|k| Frame {
+            n: k,
+            parent: Some(n.clone()),
+            grand: parent.clone(),
+        }));
     }
-    (out, story.into_iter().map(|(n, read)| (n, read_sum(&read))).collect())
+    (
+        out,
+        story
+            .into_iter()
+            .map(|(n, read)| (n, read_sum(&read)))
+            .collect(),
+    )
 }
 
 /// noteReads returns, by note (noteKey), what read shows of each note
@@ -177,7 +218,8 @@ pub(crate) fn note_reads(html: &str, root: &Rc<htmlx::Node>) -> HashMap<String, 
         if is_tag(&n, "div")
             && let (Some(kind), Some(id)) = (n.attr("data-note-body"), n.attr("data-note-id"))
         {
-            out.entry(note_key(kind, id)).or_insert_with(|| unaddressed_read(html, &n, None));
+            out.entry(note_key(kind, id))
+                .or_insert_with(|| unaddressed_read(html, &n, None));
             continue;
         }
         stack.extend(elements(&n));
@@ -196,7 +238,11 @@ pub(crate) fn note_key(kind: &str, id: &str) -> String {
 /// then the reads in notes of the notes referenced outside those
 /// paragraphs (appendNoteReads; none when notes is nil). An element
 /// without both offsets is read as unknown.
-pub(crate) fn unaddressed_read(html: &str, n: &Rc<htmlx::Node>, notes: Option<&HashMap<String, Vec<u8>>>) -> Vec<u8> {
+pub(crate) fn unaddressed_read(
+    html: &str,
+    n: &Rc<htmlx::Node>,
+    notes: Option<&HashMap<String, Vec<u8>>>,
+) -> Vec<u8> {
     if n.start < 0 || n.end < 0 {
         return b"unknown\0".to_vec();
     }
@@ -229,10 +275,19 @@ pub(crate) fn unaddressed_read(html: &str, n: &Rc<htmlx::Node>, notes: Option<&H
 /// note's read in notes ("" for a note read shows no body of). With
 /// skipAddressed, references inside a paragraph of n that has an id are
 /// left out: they are that paragraph's.
-pub(crate) fn append_note_reads(buf: &mut Vec<u8>, n: &Rc<htmlx::Node>, notes: &HashMap<String, Vec<u8>>, skip_addressed: bool) {
+pub(crate) fn append_note_reads(
+    buf: &mut Vec<u8>,
+    n: &Rc<htmlx::Node>,
+    notes: &HashMap<String, Vec<u8>>,
+    skip_addressed: bool,
+) {
     let mut stack = vec![n.clone()];
     while let Some(e) = stack.pop() {
-        if skip_addressed && !Rc::ptr_eq(&e, n) && is_paragraph_tag(&e.tag) && e.attr("id").is_some() {
+        if skip_addressed
+            && !Rc::ptr_eq(&e, n)
+            && is_paragraph_tag(&e.tag)
+            && e.attr("id").is_some()
+        {
             continue;
         }
         if is_tag(&e, "sup")
@@ -274,13 +329,18 @@ pub(crate) fn write_xml_text(h: &mut ReadHash, src: &str, element: &mut dyn FnMu
     let (mut from, mut i) = (0, 0);
     while i < src.len() as i64 {
         // The tree wrote it, so it lexes; else the rest is written as is.
-        let Ok(t) = ooxml_xmlscan::next(src, i) else { break };
+        let Ok(t) = ooxml_xmlscan::next(src, i) else {
+            break;
+        };
         if t.is_element() {
             let local = t.local(src);
             element(local);
             if local == "p" {
                 for a in ooxml_xmlscan::attrs(src, t) {
-                    if a.name(src).split_once(':').is_some_and(|(prefix, local)| local == "paraId" && prefix != "xmlns") {
+                    if a.name(src)
+                        .split_once(':')
+                        .is_some_and(|(prefix, local)| local == "paraId" && prefix != "xmlns")
+                    {
                         h.write(cut(src, from, a.start));
                         from = a.end();
                     }
@@ -294,9 +354,18 @@ pub(crate) fn write_xml_text(h: &mut ReadHash, src: &str, element: &mut dyn FnMu
 
 /// paragraphChanges compares the paragraphs by address (rulings R1, R3):
 /// new ones and those whose read differs, and those that went.
-pub(crate) fn paragraph_changes(before: &Paragraphs, after: &Paragraphs) -> (Vec<String>, Vec<String>) {
-    let changed = after.order.iter().filter(|id| before.sums.get(*id) != after.sums.get(*id));
-    let deleted = before.order.iter().filter(|id| !after.sums.contains_key(*id));
+pub(crate) fn paragraph_changes(
+    before: &Paragraphs,
+    after: &Paragraphs,
+) -> (Vec<String>, Vec<String>) {
+    let changed = after
+        .order
+        .iter()
+        .filter(|id| before.sums.get(*id) != after.sums.get(*id));
+    let deleted = before
+        .order
+        .iter()
+        .filter(|id| !after.sums.contains_key(*id));
     (changed.cloned().collect(), deleted.cloned().collect())
 }
 
@@ -304,7 +373,10 @@ pub(crate) fn paragraph_changes(before: &Paragraphs, after: &Paragraphs) -> (Vec
 /// result's changed and deleted lists do (paragraphsByID with read's
 /// default render): changed are the paragraphs of after that are new or
 /// whose read differs, deleted those of before that after lacks.
-pub fn compare(before: &Rc<docx_model::Document>, after: &Rc<docx_model::Document>) -> gostd::Result<(Vec<String>, Vec<String>)> {
+pub fn compare(
+    before: &Rc<docx_model::Document>,
+    after: &Rc<docx_model::Document>,
+) -> gostd::Result<(Vec<String>, Vec<String>)> {
     let (b, _) = paragraphs_by_id(before, &Default::default())?;
     let (a, _) = paragraphs_by_id(after, &Default::default())?;
     Ok(paragraph_changes(&b, &a))
@@ -315,8 +387,19 @@ pub fn compare(before: &Rc<docx_model::Document>, after: &Rc<docx_model::Documen
 /// footers and notes, each address once, without rendering.
 pub fn paragraph_count(d: &Rc<docx_model::Document>) -> i64 {
     let index = d.para_ids();
-    let mut seen: HashSet<String> = d.xml.all_paragraphs().iter().filter_map(|p| index.ids.get(p)).map(|id| id.id.clone()).collect();
-    seen.extend(docx_view::story_paragraphs(d).into_iter().filter(|p| !p.comment).map(|p| p.id));
+    let mut seen: HashSet<String> = d
+        .xml
+        .all_paragraphs()
+        .iter()
+        .filter_map(|p| index.ids.get(p))
+        .map(|id| id.id.clone())
+        .collect();
+    seen.extend(
+        docx_view::story_paragraphs(d)
+            .into_iter()
+            .filter(|p| !p.comment)
+            .map(|p| p.id),
+    );
     seen.len() as i64
 }
 
@@ -331,7 +414,17 @@ mod tests {
 
     #[test]
     fn paragraph_tags() {
-        for (tag, want) in [("p", true), ("h1", true), ("h6", true), ("h0", false), ("h7", false), ("hr", false), ("h10", false), ("", false), ("pre", false)] {
+        for (tag, want) in [
+            ("p", true),
+            ("h1", true),
+            ("h6", true),
+            ("h0", false),
+            ("h7", false),
+            ("hr", false),
+            ("h10", false),
+            ("", false),
+            ("pre", false),
+        ] {
             assert_eq!(is_paragraph_tag(tag), want, "{tag}");
         }
     }
@@ -343,7 +436,10 @@ mod tests {
             write_xml_text(&mut h, src, &mut |_| {});
             h.sum()
         };
-        assert_eq!(sum(r#"<w:p w14:paraId="0A1B2C3D"><w:r/></w:p>"#), sum("<w:p><w:r/></w:p>"));
+        assert_eq!(
+            sum(r#"<w:p w14:paraId="0A1B2C3D"><w:r/></w:p>"#),
+            sum("<w:p><w:r/></w:p>")
+        );
         assert_ne!(sum(r#"<w:p paraId="0A1B2C3D"/>"#), sum("<w:p/>"));
         assert_ne!(sum(r#"<w:tr w14:paraId="0A1B2C3D"/>"#), sum("<w:tr/>"));
         assert_ne!(sum(r#"<w:p xmlns:paraId="x"/>"#), sum("<w:p/>"));
@@ -351,7 +447,9 @@ mod tests {
 
     #[test]
     fn a_list_items_label_is_its_first_paragraphs() {
-        let list = |marker: &str| format!(r#"<ol><li data-marker="{marker}"><p id="A">a</p><p id="B">b</p></li></ol>"#);
+        let list = |marker: &str| {
+            format!(r#"<ol><li data-marker="{marker}"><p id="A">a</p><p id="B">b</p></li></ol>"#)
+        };
         assert_ne!(read(&list("1."), "A"), read(&list("2."), "A"));
         assert_eq!(read(&list("1."), "B"), read(&list("2."), "B"));
     }
@@ -359,7 +457,9 @@ mod tests {
     #[test]
     fn a_notes_unaddressed_content_is_its_references() {
         let doc = |note: &str| {
-            format!(r#"<p id="A">a<sup data-note="footnote" data-note-id="1">1</sup></p><aside><div data-note-body="footnote" data-note-id="1"><p id="N">n</p>{note}</div></aside>"#)
+            format!(
+                r#"<p id="A">a<sup data-note="footnote" data-note-id="1">1</sup></p><aside><div data-note-body="footnote" data-note-id="1"><p id="N">n</p>{note}</div></aside>"#
+            )
         };
         assert!(read(&doc(""), "A").is_some());
         assert_ne!(read(&doc("<p>x</p>"), "A"), read(&doc("<p>y</p>"), "A"));
@@ -368,10 +468,17 @@ mod tests {
 
     #[test]
     fn a_headers_unaddressed_content_is_its_sections() {
-        let doc = |id: &str, text: &str| format!(r#"<section data-section="2"><header><p{id}>{text}</p></header><p id="A">a</p></section>"#);
+        let doc = |id: &str, text: &str| {
+            format!(
+                r#"<section data-section="2"><header><p{id}>{text}</p></header><p id="A">a</p></section>"#
+            )
+        };
         let stories = |html: String| shown_elements(&html).1;
         assert_eq!(stories(doc("", "x")).keys().collect::<Vec<_>>(), [&2]);
         assert_ne!(stories(doc("", "x")), stories(doc("", "y")));
-        assert_eq!(stories(doc(r#" id="H""#, "x")), stories(doc(r#" id="H""#, "y")));
+        assert_eq!(
+            stories(doc(r#" id="H""#, "x")),
+            stories(doc(r#" id="H""#, "y"))
+        );
     }
 }

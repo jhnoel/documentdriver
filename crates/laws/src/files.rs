@@ -14,7 +14,11 @@ impl TempDir {
     #[allow(clippy::new_without_default)]
     pub fn new() -> TempDir {
         static N: AtomicUsize = AtomicUsize::new(0);
-        let dir = std::env::temp_dir().join(format!("laws-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed)));
+        let dir = std::env::temp_dir().join(format!(
+            "laws-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
         std::fs::create_dir(&dir).expect("a new temporary directory");
         TempDir(dir)
     }
@@ -26,7 +30,11 @@ impl TempDir {
 
     /// file is the path of name in the directory.
     pub fn file(&self, name: &str) -> String {
-        self.0.join(name).to_str().expect("a UTF-8 temporary path").to_string()
+        self.0
+            .join(name)
+            .to_str()
+            .expect("a UTF-8 temporary path")
+            .to_string()
     }
 }
 
@@ -57,7 +65,10 @@ pub fn private(src: &str) -> Private {
 
 /// ext is the extension of path with its dot, "" for none.
 pub(crate) fn ext(path: &str) -> String {
-    Path::new(path).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default()
+    Path::new(path)
+        .extension()
+        .map(|e| format!(".{}", e.to_string_lossy()))
+        .unwrap_or_default()
 }
 
 /// State is a file's bytes and mtime.
@@ -70,7 +81,10 @@ pub struct State {
 /// comparison.
 pub fn snapshot(path: &str) -> State {
     let b = std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-    State { b, modified: modified(path).unwrap_or_else(|e| panic!("{path}: {e}")) }
+    State {
+        b,
+        modified: modified(path).unwrap_or_else(|e| panic!("{path}: {e}")),
+    }
 }
 
 /// modified is the mtime of the file at path.
@@ -103,22 +117,31 @@ impl State {
     /// restore writes the state back to path.
     pub fn restore(&self, path: &str) {
         std::fs::write(path, &self.b).unwrap_or_else(|e| panic!("{path}: {e}"));
-        let f = std::fs::File::options().write(true).open(path).unwrap_or_else(|e| panic!("{path}: {e}"));
-        f.set_modified(self.modified).unwrap_or_else(|e| panic!("{path}: {e}"));
+        let f = std::fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
+        f.set_modified(self.modified)
+            .unwrap_or_else(|e| panic!("{path}: {e}"));
     }
 }
 
 /// copy_file copies src to dst, for an apply or settle that changes
 /// nothing and writes no output of its own.
 pub fn copy_file(src: &str, dst: &str) -> Result<()> {
-    std::fs::read(src).and_then(|b| std::fs::write(dst, b)).map_err(|e| gostd::errorf!("{}: {}", src, e))
+    std::fs::read(src)
+        .and_then(|b| std::fs::write(dst, b))
+        .map_err(|e| gostd::errorf!("{}: {}", src, e))
 }
 
 /// parts returns every part of the package at path, uncompressed, by
 /// name.
 pub fn parts(path: &str) -> Result<BTreeMap<String, Vec<u8>>> {
     let p = opc::open(path)?;
-    p.names().into_iter().map(|n| Ok((n.clone(), p.part(&n)?.bytes()?))).collect()
+    p.names()
+        .into_iter()
+        .map(|n| Ok((n.clone(), p.part(&n)?.bytes()?)))
+        .collect()
 }
 
 /// is_part reports whether a and b name one part.
@@ -130,7 +153,10 @@ pub(crate) fn is_part(a: &str, b: &str) -> bool {
 /// names and every part but except ("" for none; compared without case)
 /// byte for byte.
 pub fn same_parts(a: &str, b: &str, except: &str) -> std::result::Result<(), String> {
-    let (pa, pb) = (parts(a).map_err(|e| e.to_string())?, parts(b).map_err(|e| e.to_string())?);
+    let (pa, pb) = (
+        parts(a).map_err(|e| e.to_string())?,
+        parts(b).map_err(|e| e.to_string())?,
+    );
     let mut errs = Vec::new();
     for (n, x) in &pa {
         match pb.get(n) {
@@ -148,5 +174,9 @@ pub fn same_parts(a: &str, b: &str, except: &str) -> std::result::Result<(), Str
 
 /// join is the failures as one, none when there are none.
 pub(crate) fn join(errs: Vec<String>) -> std::result::Result<(), String> {
-    if errs.is_empty() { Ok(()) } else { Err(errs.join("\n")) }
+    if errs.is_empty() {
+        Ok(())
+    } else {
+        Err(errs.join("\n"))
+    }
 }

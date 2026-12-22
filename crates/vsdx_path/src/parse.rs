@@ -68,9 +68,15 @@ pub fn parse(shape: impl Into<Option<Node>>) -> Option<Geometry> {
         }
         let g = parse_section(c)?;
         let is_path = g.kind == POLYLINE || g.kind == CURVE;
-        let sub = Subpath { closed: g.closed, points: g.points.clone() };
+        let sub = Subpath {
+            closed: g.closed,
+            points: g.points.clone(),
+        };
         // Several sections are one polyline or curve's paths.
-        if out.as_ref().is_some_and(|out| out.kind != g.kind || !is_path) {
+        if out
+            .as_ref()
+            .is_some_and(|out| out.kind != g.kind || !is_path)
+        {
             return None;
         }
         let out = out.get_or_insert(g);
@@ -135,7 +141,11 @@ pub(crate) fn read_row(n: Node) -> Option<Row> {
     if n.attr("Del").is_some_and(|v| v == "1") {
         return None;
     }
-    let mut r = Row { typ, node: Some(n), ..Default::default() };
+    let mut r = Row {
+        typ,
+        node: Some(n),
+        ..Default::default()
+    };
     if r.typ == "Ellipse" {
         return Some(r);
     }
@@ -175,7 +185,10 @@ pub(crate) fn recognise(rows: &[Row], no_fill: bool) -> Option<Geometry> {
         && r.typ == "Ellipse"
     {
         let ok = !no_fill && r.node.is_some_and(ellipse_form);
-        return ok.then(|| Geometry { kind: ELLIPSE.to_string(), ..Default::default() });
+        return ok.then(|| Geometry {
+            kind: ELLIPSE.to_string(),
+            ..Default::default()
+        });
     }
     if rows.len() < 2 || rows[0].typ != "RelMoveTo" || rows[0].has[2] {
         return None;
@@ -212,9 +225,17 @@ pub(crate) fn recognise(rows: &[Row], no_fill: bool) -> Option<Geometry> {
         }
     }
     if kind == POLYLINE && closed && is_unit_square(&pts) {
-        return Some(Geometry { kind: RECT.to_string(), ..Default::default() });
+        return Some(Geometry {
+            kind: RECT.to_string(),
+            ..Default::default()
+        });
     }
-    Some(Geometry { kind: kind.to_string(), closed, points: pts, paths: Vec::new() })
+    Some(Geometry {
+        kind: kind.to_string(),
+        closed,
+        points: pts,
+        paths: Vec::new(),
+    })
 }
 
 /// unitSquare is the rect form's corners after its RelMoveTo, in order.

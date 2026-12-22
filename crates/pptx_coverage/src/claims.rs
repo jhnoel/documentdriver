@@ -85,7 +85,9 @@ impl Claim {
     /// Covers reports whether the claim covers value v (all values when it
     /// lists none).
     pub fn covers(&self, v: &str) -> bool {
-        self.values.as_ref().is_none_or(|vs| vs.iter().any(|x| x == v))
+        self.values
+            .as_ref()
+            .is_none_or(|vs| vs.iter().any(|x| x == v))
     }
 }
 
@@ -117,13 +119,19 @@ impl Pattern {
 
 /// Reports whether s starts with a match of ps whose rest satisfies then.
 fn match_pieces(ps: &[Piece], s: &[u8], then: &dyn Fn(&[u8]) -> bool) -> bool {
-    let Some((p, ps)) = ps.split_first() else { return then(s) };
+    let Some((p, ps)) = ps.split_first() else {
+        return then(s);
+    };
     // The length of the step s starts with.
     let step = |s: &[u8]| s.iter().position(|&c| c == b'/').unwrap_or(s.len());
     match p {
-        Piece::Text(t) => s.strip_prefix(&t[..]).is_some_and(|rest| match_pieces(ps, rest, then)),
+        Piece::Text(t) => s
+            .strip_prefix(&t[..])
+            .is_some_and(|rest| match_pieces(ps, rest, then)),
         Piece::Star => (0..=step(s)).any(|n| match_pieces(ps, &s[n..], then)),
-        Piece::Alt(alts) => alts.iter().any(|a| match_pieces(a, s, &|rest| match_pieces(ps, rest, then))),
+        Piece::Alt(alts) => alts
+            .iter()
+            .any(|a| match_pieces(a, s, &|rest| match_pieces(ps, rest, then))),
         Piece::LeadingSteps => {
             let mut s = s;
             loop {
@@ -162,7 +170,11 @@ pub(crate) fn compile_pattern(p: &str) -> Pattern {
     for (i, s) in split_steps(p).into_iter().enumerate() {
         if s == "**" {
             // Zero or more whole steps.
-            out.push(if i == 0 { Piece::LeadingSteps } else { Piece::Steps });
+            out.push(if i == 0 {
+                Piece::LeadingSteps
+            } else {
+                Piece::Steps
+            });
             continue;
         }
         if sep {
@@ -216,12 +228,17 @@ fn compile_step(mut s: &str) -> Vec<Piece> {
 /// Decide returns the first claim of dimension d (status claims, not
 /// facets) matching path, or nil.
 pub fn decide(d: &str, path: &str) -> Option<&'static Claim> {
-    CLAIMS.iter().find(|c| c.dim == d && c.facet.is_empty() && c.matches(path))
+    CLAIMS
+        .iter()
+        .find(|c| c.dim == d && c.facet.is_empty() && c.matches(path))
 }
 
 /// Facets returns the facet claims matching path.
 pub fn facets(path: &str) -> Vec<&'static Claim> {
-    CLAIMS.iter().filter(|c| !c.facet.is_empty() && c.matches(path)).collect()
+    CLAIMS
+        .iter()
+        .filter(|c| !c.facet.is_empty() && c.matches(path))
+        .collect()
 }
 
 #[cfg(test)]
@@ -262,7 +279,10 @@ mod tests {
     fn covers() {
         let c = Claim::default();
         assert!(c.covers("x"));
-        let c = Claim { values: Some(vec!["y".to_string()]), ..Claim::default() };
+        let c = Claim {
+            values: Some(vec!["y".to_string()]),
+            ..Claim::default()
+        };
         assert!(!c.covers("x") && c.covers("y"));
     }
 }

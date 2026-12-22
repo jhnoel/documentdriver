@@ -20,12 +20,24 @@ pub(crate) struct Chrome {
 
 /// headerStory is a section's header.
 pub(crate) fn header_story() -> Chrome {
-    Chrome { scope: "hdr", ref_: "headerReference", word: "header", rel: ctypes::REL_HEADER, ct: ctypes::CT_WORDPROCESSINGML_HEADER }
+    Chrome {
+        scope: "hdr",
+        ref_: "headerReference",
+        word: "header",
+        rel: ctypes::REL_HEADER,
+        ct: ctypes::CT_WORDPROCESSINGML_HEADER,
+    }
 }
 
 /// footerStory is a section's footer.
 pub(crate) fn footer_story() -> Chrome {
-    Chrome { scope: "ftr", ref_: "footerReference", word: "footer", rel: ctypes::REL_FOOTER, ct: ctypes::CT_WORDPROCESSINGML_FOOTER }
+    Chrome {
+        scope: "ftr",
+        ref_: "footerReference",
+        word: "footer",
+        rel: ctypes::REL_FOOTER,
+        ct: ctypes::CT_WORDPROCESSINGML_FOOTER,
+    }
 }
 
 /// kindOf is a story kind's w:type value; nil is the default.
@@ -36,7 +48,10 @@ pub(crate) fn kind_of(k: Option<&ChromeKind>) -> &str {
 /// is_on reports whether on/off element e is on: a w:val that is not
 /// "0", "false" or "off", or none.
 pub(crate) fn is_on(e: Node) -> bool {
-    !matches!(model::attr(e, "val").as_deref(), Some("0" | "false" | "off"))
+    !matches!(
+        model::attr(e, "val").as_deref(),
+        Some("0" | "false" | "off")
+    )
 }
 
 /// one_parsed is the one node of parsed, or the error msg, joined with
@@ -53,7 +68,10 @@ impl Env {
     /// storySection resolves a header or footer op's section (the section
     /// ops' resolver, section_target.go) to its w:sectPr, created for the
     /// body's implicit final section, and its 1-based number.
-    pub(crate) fn story_section(self: &Rc<Self>, at: Option<&SectionAddress>) -> gostd::Result<(Node, i64)> {
+    pub(crate) fn story_section(
+        self: &Rc<Self>,
+        at: Option<&SectionAddress>,
+    ) -> gostd::Result<(Node, i64)> {
         let mut t = self.section(at)?;
         Ok((t.ensure()?, t.n))
     }
@@ -68,7 +86,9 @@ impl Env {
 
 /// storyRef finds sect's explicit reference of story c and kind.
 pub(crate) fn story_ref(sect: Node, c: &Chrome, kind: &str) -> Option<Node> {
-    sect.elements_seq().find(|ch| model::is_w(*ch, c.ref_) && model::attr(*ch, "type").as_deref().unwrap_or("default") == kind)
+    sect.elements_seq().find(|ch| {
+        model::is_w(*ch, c.ref_) && model::attr(*ch, "type").as_deref().unwrap_or("default") == kind
+    })
 }
 
 impl Env {
@@ -77,33 +97,62 @@ impl Env {
     pub(crate) fn story_part(&self, ref_: Node) -> gostd::Result<Option<String>> {
         let ws = self.work();
         let rels = ws.package().rels(ws.document_part())?;
-        let Some(rel) = rels.get(&model::attr_or(ref_, "id")).filter(|r| !r.external()) else {
+        let Some(rel) = rels
+            .get(&model::attr_or(ref_, "id"))
+            .filter(|r| !r.external())
+        else {
             return Ok(None);
         };
         // A dangling target names no part.
-        Ok(rels.target_part(&rel).ok().filter(|name| ws.package().has(name)))
+        Ok(rels
+            .target_part(&rel)
+            .ok()
+            .filter(|name| ws.package().has(name)))
     }
 
     /// storyRoot returns part's working tree root.
     pub(crate) fn story_root(&self, part: &str) -> gostd::Result<Node> {
         let doc = self.work().tree(part)?;
-        doc.root().ok_or_else(|| gostd::errorf!("{} has no root element", part.strip_prefix('/').unwrap_or(part)))
+        doc.root().ok_or_else(|| {
+            gostd::errorf!(
+                "{} has no root element",
+                part.strip_prefix('/').unwrap_or(part)
+            )
+        })
     }
 
     /// newStory adds an empty story of c for sect's kind: a new part, its
     /// relationship, and the reference placed after sect's last reference
     /// (references lead CT_SectPr). It returns the part.
-    pub(crate) fn new_story(&self, h: &ooxml_edit::Handle, sect: Node, c: &Chrome, kind: &str) -> gostd::Result<String> {
+    pub(crate) fn new_story(
+        &self,
+        h: &ooxml_edit::Handle,
+        sect: Node,
+        c: &Chrome,
+        kind: &str,
+    ) -> gostd::Result<String> {
         let ws = self.work();
         let name = ws.part_name("word", c.word, ".xml");
         let rel_ns = &ooxml_edit::REL.uris[0];
-        let empty = format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:{} xmlns:w=\"{}\" xmlns:r=\"{rel_ns}\"/>", c.scope, model::NSW);
+        let empty = format!(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<w:{} xmlns:w=\"{}\" xmlns:r=\"{rel_ns}\"/>",
+            c.scope,
+            model::NSW
+        );
         let rid = ws.add_part(c.rel, c.ct, &name, &empty)?;
         self.declare_rel_prefix(ws.document_part())?;
-        let ns = BTreeMap::from([("w".to_string(), model::NSW.to_string()), ("r".to_string(), rel_ns.to_string())]);
+        let ns = BTreeMap::from([
+            ("w".to_string(), model::NSW.to_string()),
+            ("r".to_string(), rel_ns.to_string()),
+        ]);
         let markup = format!(r#"<w:{} w:type="{kind}" r:id="{rid}"/>"#, c.ref_);
-        let node = one_parsed(h.workspace().parse(sect, markup.as_bytes(), &ns), "ops: a story reference did not parse")?;
-        let after = sect.elements_seq().find(|ch| !model::is_w(*ch, "headerReference") && !model::is_w(*ch, "footerReference"));
+        let node = one_parsed(
+            h.workspace().parse(sect, markup.as_bytes(), &ns),
+            "ops: a story reference did not parse",
+        )?;
+        let after = sect.elements_seq().find(|ch| {
+            !model::is_w(*ch, "headerReference") && !model::is_w(*ch, "footerReference")
+        });
         h.place_at(sect, node, after)?;
         Ok(name)
     }
@@ -117,7 +166,14 @@ impl Env {
 /// addresses), and one it lacks (in a text box's paragraph) is left out:
 /// it stays with the placeholder that holds it. order lists the
 /// addresses in document order.
-pub(crate) fn story_content_refs(root: Node, shown: &BTreeMap<String, String>) -> (BTreeMap<String, Node>, BTreeMap<String, docx_model::Placeholder>, Vec<String>) {
+pub(crate) fn story_content_refs(
+    root: Node,
+    shown: &BTreeMap<String, String>,
+) -> (
+    BTreeMap<String, Node>,
+    BTreeMap<String, docx_model::Placeholder>,
+    Vec<String>,
+) {
     let (mut eqs, mut phs, mut order) = (BTreeMap::new(), BTreeMap::new(), Vec::new());
     let (mut ne, mut np) = (0, 0);
     for p in model::descendants(root, &mut |n| model::is_w(n, "p")) {
@@ -146,13 +202,19 @@ impl Env {
     /// header.set and footer.set take back.
     pub(crate) fn read_story(&self, part: &str) -> gostd::Result<docx_view::Story> {
         let d = model::new_document(&self.read_model(), self.source)?;
-        let opt = docx_view::Options { equation: Some(Rc::new(docx_math::omml_to_la_te_x)), ..Default::default() };
+        let opt = docx_view::Options {
+            equation: Some(Rc::new(docx_math::omml_to_la_te_x)),
+            ..Default::default()
+        };
         docx_view::read_story(&d, part.strip_prefix('/').unwrap_or(part), &opt)
     }
 
     /// settingsOn reports whether the settings part turns w:local on.
     pub(crate) fn settings_on(&self, local: &str) -> bool {
-        let Some(root) = self.settings_part().and_then(|part| self.story_root(&part).ok()) else {
+        let Some(root) = self
+            .settings_part()
+            .and_then(|part| self.story_root(&part).ok())
+        else {
             return false;
         };
         model::child_w(root, local).is_some_and(is_on)

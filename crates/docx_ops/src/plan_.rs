@@ -3,8 +3,7 @@ use cli::Encoded;
 use gostd::strconv::quote;
 
 /// Plan is a decoded, validated and normalised docx plan.
-#[derive(Default)]
-#[derive(godrive::Plan)]
+#[derive(Default, godrive::Plan)]
 pub struct Plan {
     /// Base is the hash of the document the plan was written against.
     #[tag(json = "base")]
@@ -24,8 +23,7 @@ pub struct Plan {
 }
 
 /// Op is one operation of a plan.
-#[derive(Default)]
-#[derive(godrive::Plan)]
+#[derive(Default, godrive::Plan)]
 pub struct Op {
     /// Name is the op tag; Spec is its fields.
     #[tag(go = "Name")]
@@ -37,14 +35,22 @@ pub struct Op {
 impl Op {
     /// Def returns the operation's table entry.
     pub fn def(&self) -> OpDef {
-        lookup(&self.name).cloned().unwrap_or_else(|| OpDef { name: self.name.clone(), ..Default::default() })
+        lookup(&self.name).cloned().unwrap_or_else(|| OpDef {
+            name: self.name.clone(),
+            ..Default::default()
+        })
     }
 
     /// DecodePlan implements cli.PlanDecoder: the op member names the
     /// operation, the others are its fields.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind != cli::Kind::Object {
-            bad(d, v, path, format!("an operation is an object, found {}", v.kind));
+            bad(
+                d,
+                v,
+                path,
+                format!("an operation is an object, found {}", v.kind),
+            );
             return;
         }
         let at = cli::join(path, "op");
@@ -56,12 +62,24 @@ impl Op {
             return;
         };
         let Some(def) = lookup(&name) else {
-            bad(d, t, &at, format!("unknown operation {} ({} lists them)", quote(&name), cli::spell("docx", "help ops")));
+            bad(
+                d,
+                t,
+                &at,
+                format!(
+                    "unknown operation {} ({} lists them)",
+                    quote(&name),
+                    cli::spell("docx", "help ops")
+                ),
+            );
             return;
         };
         let mut spec = def.new_spec();
         decode_spec(d, v, path, &mut *spec);
-        *self = Op { name, spec: Some(spec) };
+        *self = Op {
+            name,
+            spec: Some(spec),
+        };
     }
 
     /// encode_plan (Go's encodeJSON) returns the operation with its op name as an object.
@@ -76,8 +94,7 @@ impl Op {
 }
 
 /// Diagnostic is why a plan built from Go values was rejected.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct Diagnostic {
     /// Code is empty_plan, invalid_author, refused_in_mode, invalid_plan or
     /// invalid_operation.
@@ -101,9 +118,19 @@ impl gostd::ErrorValue for Diagnostic {
 /// styles, then each operation's rules; it normalises the operations it
 /// accepts.
 pub(crate) fn validate(p: &mut Plan) -> Option<Diagnostic> {
-    let fault = |code: &str, message: &str, path: &str| Some(Diagnostic { code: code.into(), message: message.into(), path: path.into() });
+    let fault = |code: &str, message: &str, path: &str| {
+        Some(Diagnostic {
+            code: code.into(),
+            message: message.into(),
+            path: path.into(),
+        })
+    };
     if p.ops.is_empty() {
-        return fault("empty_plan", "plan must contain at least one operation", "ops");
+        return fault(
+            "empty_plan",
+            "plan must contain at least one operation",
+            "ops",
+        );
     }
     if p.author.is_empty() {
         return fault("invalid_author", "author must not be empty", "author");
@@ -116,7 +143,11 @@ pub(crate) fn validate(p: &mut Plan) -> Option<Diagnostic> {
             continue;
         };
         if let Some((code, message, path)) = d.check(spec) {
-            return Some(Diagnostic { code, message, path: cli::join(&format!("ops[{i}]"), &path) });
+            return Some(Diagnostic {
+                code,
+                message,
+                path: cli::join(&format!("ops[{i}]"), &path),
+            });
         }
         if let Some(normalize) = &d.normalize {
             normalize(spec);

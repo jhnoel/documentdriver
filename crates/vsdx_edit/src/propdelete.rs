@@ -41,7 +41,17 @@ impl Workspace {
         }
         let section = self.ensure_property_section(&part, shape_node)?;
         let n = self.parse_del_row(section, row)?;
-        let pos = self.core.slot_end(section, "v:Section", &vsdx_ns().name(vsd::ELEM_ROW), true, None, None).map_err(wrap_edit)?;
+        let pos = self
+            .core
+            .slot_end(
+                section,
+                "v:Section",
+                &vsdx_ns().name(vsd::ELEM_ROW),
+                true,
+                None,
+                None,
+            )
+            .map_err(wrap_edit)?;
         self.core.insert(&part, pos, n, &[]).map_err(wrap_edit)
     }
 
@@ -51,13 +61,18 @@ impl Workspace {
             .core
             .parse(section, prop_del_fragment(row).as_bytes(), &BTreeMap::new())
             .map_err(|err| errorf!(wrap err; "vsdx edit: Del row {row}: {err}"))?;
-        single_elem(&nodes, vsd::ELEM_ROW).ok_or_else(|| errorf!("vsdx edit: Del row fragment is not a single Row element"))
+        single_elem(&nodes, vsd::ELEM_ROW)
+            .ok_or_else(|| errorf!("vsdx edit: Del row fragment is not a single Row element"))
     }
 
     /// masterDefinesRow reports whether the master shape of the shape
     /// shapeNode defines the Property row row, as PropState resolves it: the
     /// master shape's own row, not one it deletes.
-    pub(crate) fn master_defines_row(&self, shape_node: impl Into<Option<Node>>, row: &str) -> bool {
+    pub(crate) fn master_defines_row(
+        &self,
+        shape_node: impl Into<Option<Node>>,
+        row: &str,
+    ) -> bool {
         let is = prop_shape(shape_node);
         let Some(ms) = vsdx_inherit::new(&self.doc).master_shape(Some(&is)) else {
             return false;
@@ -65,7 +80,11 @@ impl Workspace {
         let Some(sheet) = ms.sheet.borrow().clone() else {
             return false;
         };
-        sheet.rows(vsd::SECTION_PROPERTY).iter().find(|key| key.row == row).is_some_and(|key| !sheet.deleted(key))
+        sheet
+            .rows(vsd::SECTION_PROPERTY)
+            .iter()
+            .find(|key| key.row == row)
+            .is_some_and(|key| !sheet.deleted(key))
     }
 }
 

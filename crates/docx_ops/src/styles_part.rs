@@ -17,7 +17,9 @@ impl Env {
         }
         match self.work().tree(&name) {
             Err(err) => (None, root_fault(&name, Some(&err), "w:styles")),
-            Ok(doc) if doc.root().is_some_and(|root| model::is_w(root, "styles")) => (Some(Rc::new(model::XML { doc })), String::new()),
+            Ok(doc) if doc.root().is_some_and(|root| model::is_w(root, "styles")) => {
+                (Some(Rc::new(model::XML { doc })), String::new())
+            }
             Ok(_) => (None, root_fault(&name, None, "w:styles")),
         }
     }
@@ -28,5 +30,12 @@ impl Env {
 /// the style cannot be looked up, so the operation's target is
 /// unreadable (rulings R6).
 pub(crate) fn style_unreadable(field: &str, id: &str, fault: &str) -> gostd::Error {
-    unreadable(field, format!("style {} cannot be looked up: the document's styles cannot be read", q(id)), fault)
+    unreadable(
+        field,
+        format!(
+            "style {} cannot be looked up: the document's styles cannot be read",
+            q(id)
+        ),
+        fault,
+    )
 }

@@ -30,13 +30,18 @@ pub struct Document {
 /// OpenDocument opens the package in b and parses its main document. Its
 /// errors are opc's (Open, and an *opc.MainPartError for the main
 /// document part), worded by cli.Explain as in the other tools (rule R7).
-pub fn open_document(b: &(impl opc::Input + ?Sized)) -> std::result::Result<Rc<Document>, gostd::Error> {
+pub fn open_document(
+    b: &(impl opc::Input + ?Sized),
+) -> std::result::Result<Rc<Document>, gostd::Error> {
     let b = b.shared();
     open_hashed(&b, gostd::hash::sha256(&b))
 }
 
 /// open_hashed is open_document for bytes whose SHA-256 the caller has.
-pub fn open_hashed(b: &(impl opc::Input + ?Sized), source: [u8; 32]) -> std::result::Result<Rc<Document>, gostd::Error> {
+pub fn open_hashed(
+    b: &(impl opc::Input + ?Sized),
+    source: [u8; 32],
+) -> std::result::Result<Rc<Document>, gostd::Error> {
     new_document(&open(b)?, source)
 }
 
@@ -56,7 +61,10 @@ pub fn recycle_document(d: Rc<Document>) {
 /// NewDocument returns the read model of an opened package whose input
 /// bytes hash to source (an edit workspace's package, after edits: its
 /// views read the working trees).
-pub fn new_document(pkg: &Rc<Package>, source: [u8; 32]) -> std::result::Result<Rc<Document>, gostd::Error> {
+pub fn new_document(
+    pkg: &Rc<Package>,
+    source: [u8; 32],
+) -> std::result::Result<Rc<Document>, gostd::Error> {
     let (_, xml) = pkg.main_document()?;
     Ok(Rc::new(Document {
         pkg: pkg.clone(),
@@ -82,7 +90,9 @@ impl Document {
         if let Some(ids) = resolved {
             return ids;
         }
-        let ids = self.xml.resolve_paragraph_ids(&self.pkg.document_part_name(), self.source);
+        let ids = self
+            .xml
+            .resolve_paragraph_ids(&self.pkg.document_part_name(), self.source);
         *self.ids.borrow_mut() = Some(ids.clone());
         for p in self.xml.all_paragraphs() {
             if ids.unstable.get(&p).copied().unwrap_or(false) {
@@ -102,7 +112,10 @@ impl Document {
     /// has_unstable_ids reports whether para_ids finds a stored w14:paraId
     /// that is no address, which it notes.
     pub fn has_unstable_ids(&self) -> bool {
-        self.xml.all_paragraphs().into_iter().any(|p| attr(p, "paraId").is_some_and(|v| !is_stored_para_id(&v)))
+        self.xml
+            .all_paragraphs()
+            .into_iter()
+            .any(|p| attr(p, "paraId").is_some_and(|v| !is_stored_para_id(&v)))
     }
 
     /// Scope is the body, or the document element when there is none.

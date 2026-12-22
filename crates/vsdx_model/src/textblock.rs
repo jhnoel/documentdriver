@@ -5,7 +5,8 @@ use vsdx_place::Frame;
 use vsdx_sheet::SheetCell;
 
 /// textBlockMargins are the margin cells in TextBlockInfo.Margins order.
-pub(crate) const TEXT_BLOCK_MARGINS: [&str; 4] = ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
+pub(crate) const TEXT_BLOCK_MARGINS: [&str; 4] =
+    ["LeftMargin", "TopMargin", "RightMargin", "BottomMargin"];
 
 /// textBlockCells reads one object's text block cells: the effective
 /// cell of name, with Local set when the shape or its master stores it
@@ -31,7 +32,15 @@ impl TextBlockCells<'_> {
 
 /// textBoxCells are the text transform cells; storing any of them
 /// places the block (TextBlockInfo.Box).
-pub(crate) const TEXT_BOX_CELLS: [&str; 7] = ["TxtPinX", "TxtPinY", "TxtWidth", "TxtHeight", "TxtLocPinX", "TxtLocPinY", "TxtAngle"];
+pub(crate) const TEXT_BOX_CELLS: [&str; 7] = [
+    "TxtPinX",
+    "TxtPinY",
+    "TxtWidth",
+    "TxtHeight",
+    "TxtLocPinX",
+    "TxtLocPinY",
+    "TxtAngle",
+];
 
 /// textBlockBox sets tb.Box when the shape or its master stores a text
 /// transform cell: place.TextBox of its effective cells, the frame the
@@ -58,7 +67,13 @@ pub(crate) fn text_block_box(
         let Some((cell, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) else {
             continue;
         };
-        if [vsdx_inherit::LOCAL, vsdx_inherit::INHERITED, vsdx_inherit::MASTER].contains(&origin) {
+        if [
+            vsdx_inherit::LOCAL,
+            vsdx_inherit::INHERITED,
+            vsdx_inherit::MASTER,
+        ]
+        .contains(&origin)
+        {
             stored = true;
         }
         if bad.is_none() && vsdx_vsd::number(&cell.v).is_none() {
@@ -76,7 +91,8 @@ pub(crate) fn text_block_box(
     let Ok(t) = t else {
         return;
     };
-    tb.box_.set(vsdx_place::text_box(text_cells(r, s, t), t, f, page_h));
+    tb.box_
+        .set(vsdx_place::text_box(text_cells(r, s, t), t, f, page_h));
     tb.has_box.set(true);
     c.local = true;
 }
@@ -84,7 +100,11 @@ pub(crate) fn text_block_box(
 /// textBlockOmit records that member of the text block, stored as v,
 /// is not shown.
 pub(crate) fn text_block_omit(o: &Object, member: &str, v: &str) {
-    let reason = if v == vsdx_vsd::VALUE_THEMED { "themed value not derived" } else { "not a number" };
+    let reason = if v == vsdx_vsd::VALUE_THEMED {
+        "themed value not derived"
+    } else {
+        "not a number"
+    };
     omit(o, format!("text_block.{member}"), reason);
 }
 
@@ -100,15 +120,30 @@ pub(crate) fn text_block_omit(o: &Object, member: &str, v: &str) {
 /// text. The origin is in origins.text_block when Local. A member that
 /// is themed or does not parse is left out with text_block.<member> in
 /// omitted, and one no sheet stores is left out silently.
-pub(crate) fn text_block_info_of(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64, all: bool) {
+pub(crate) fn text_block_info_of(
+    o: &Object,
+    r: &Resolver,
+    s: &Shape,
+    t: &ShapeTransform,
+    f: Frame,
+    page_h: f64,
+    all: bool,
+) {
     if o.kind != SHAPE && o.kind != GROUP && o.kind != CONNECTOR {
         return;
     }
     let mut tb = TextBlockInfo::default();
-    let mut c = TextBlockCells { r, s, local: false, best: Origin::default() };
+    let mut c = TextBlockCells {
+        r,
+        s,
+        local: false,
+        best: Origin::default(),
+    };
     if let Some(v) = c.cell(vsdx_vsd::CELL_VERTICAL_ALIGN) {
         let n = vsdx_vsd::number(&v.v);
-        let align = [(0.0, "top"), (1.0, "middle"), (2.0, "bottom")].into_iter().find(|(at, _)| n == Some(*at));
+        let align = [(0.0, "top"), (1.0, "middle"), (2.0, "bottom")]
+            .into_iter()
+            .find(|(at, _)| n == Some(*at));
         match align {
             Some((_, align)) => {
                 tb.v_align = align.into();
@@ -133,7 +168,11 @@ pub(crate) fn text_block_info_of(o: &Object, r: &Resolver, s: &Shape, t: &ShapeT
     tb.has_margins = got == 4;
     if let Some(v) = c.cell(vsdx_vsd::CELL_TEXT_BKGND) {
         let bg = vsdx_vsd::text_background(&v.v).and_then(|(none, hex, index)| {
-            if index >= 0 { Some((none, paint_color(r, &index.to_string())?)) } else { Some((none, hex)) }
+            if index >= 0 {
+                Some((none, paint_color(r, &index.to_string())?))
+            } else {
+                Some((none, hex))
+            }
         });
         match bg {
             None => text_block_omit(o, "background", &v.v),

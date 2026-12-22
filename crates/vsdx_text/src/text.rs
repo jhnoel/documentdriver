@@ -1,6 +1,5 @@
 use ooxml_tree::{Kind, Node};
 
-
 /// Body is a text body: its paragraphs in order, and whether the stored
 /// text ended in \n (Terminated), which a P2 write reproduces as Visio
 /// writes it.
@@ -48,7 +47,11 @@ pub fn parse(el: impl Into<Option<Node>>) -> (Body, i64) {
     let Some(el) = el.into() else {
         return (Body::default(), 0);
     };
-    let mut p = Parser { cp: -1, pp: -1, ..Parser::default() };
+    let mut p = Parser {
+        cp: -1,
+        pp: -1,
+        ..Parser::default()
+    };
     for c in el.children_seq() {
         match c.kind() {
             Kind::TextNode | Kind::CDataNode => p.text_node(&c.data()),
@@ -66,7 +69,12 @@ pub fn parse(el: impl Into<Option<Node>>) -> (Body, i64) {
                         let text = p.take(&c.text());
                         p.ensure();
                         p.terminated = false;
-                        p.push_run(Run { cp: p.cp, text, field, ..Run::default() });
+                        p.push_run(Run {
+                            cp: p.cp,
+                            text,
+                            field,
+                            ..Run::default()
+                        });
                     }
                 }
                 _ => p.skipped += 1,
@@ -78,7 +86,13 @@ pub fn parse(el: impl Into<Option<Node>>) -> (Body, i64) {
     if p.started && p.paras.last().is_some_and(|l| l.runs.is_empty()) {
         p.paras.pop();
     }
-    (Body { paras: p.paras, terminated: p.terminated }, p.skipped)
+    (
+        Body {
+            paras: p.paras,
+            terminated: p.terminated,
+        },
+        p.skipped,
+    )
 }
 
 /// Plain returns the body's text as find matches it and read's text
@@ -122,7 +136,10 @@ impl Parser {
     /// for it.
     fn ensure(&mut self) {
         if !self.started {
-            self.paras.push(Para { pp: self.pp, runs: Vec::new() });
+            self.paras.push(Para {
+                pp: self.pp,
+                runs: Vec::new(),
+            });
             self.pp = -1;
             self.started = true;
         }
@@ -141,7 +158,12 @@ impl Parser {
     fn flush(&mut self) {
         if !self.buf.is_empty() {
             let text = std::mem::take(&mut self.buf);
-            self.push_run(Run { cp: self.cp, text, field: -1, ..Run::default() });
+            self.push_run(Run {
+                cp: self.cp,
+                text,
+                field: -1,
+                ..Run::default()
+            });
         }
     }
 
@@ -233,7 +255,12 @@ impl Parser {
                 self.terminated = true;
             } else {
                 self.terminated = false;
-                self.push_run(Run { cp: self.cp, br: true, field: -1, ..Run::default() });
+                self.push_run(Run {
+                    cp: self.cp,
+                    br: true,
+                    field: -1,
+                    ..Run::default()
+                });
             }
             seg_start = i + r.len_utf8();
             seg_runes = 0;

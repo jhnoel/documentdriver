@@ -30,7 +30,11 @@ pub struct Story {
 /// (AliasSources), so header.set and footer.set take back exactly what
 /// read sends. A part that is absent or does not parse
 /// is a blank story.
-pub fn read_story(d: &Rc<docx_model::Document>, part: &str, opt: &Options) -> std::result::Result<Story, gostd::Error> {
+pub fn read_story(
+    d: &Rc<docx_model::Document>,
+    part: &str,
+    opt: &Options,
+) -> std::result::Result<Story, gostd::Error> {
     let r = new_renderer(d, &d.xml, View::Markup, opt, Overlay::default(), true);
     let story = r.story_para_ids(&d.para_ids().ids);
     r.story.replace(Some(Rc::new(story)));
@@ -42,7 +46,11 @@ pub fn read_story(d: &Rc<docx_model::Document>, part: &str, opt: &Options) -> st
     if sink.is_some_and(|s| !s.sources.borrow().is_empty()) {
         html = alias_sources(&html, &docx_model::asset_aliases(&d.pkg));
     }
-    Ok(Story { html, blank, refs: r.shown.take().unwrap_or_default() })
+    Ok(Story {
+        html,
+        blank,
+        refs: r.shown.take().unwrap_or_default(),
+    })
 }
 
 impl PartCtx {

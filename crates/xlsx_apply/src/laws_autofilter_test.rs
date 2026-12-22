@@ -4,7 +4,9 @@ use crate::testbook::{Book, Sheet};
 use laws::{Suite, Target, TempDir};
 use std::collections::HashMap;
 use std::rc::Rc;
-use xlsx_ops::{CustomFilter, FilterColumn, RangeDeleteAutoFilter, RangeSetAutoFilter, at_range, at_text};
+use xlsx_ops::{
+    CustomFilter, FilterColumn, RangeDeleteAutoFilter, RangeSetAutoFilter, at_range, at_text,
+};
 use xlsx_read::AutoFilterEntry;
 
 /// af_book is the filter workbook, its filters as the corpus stores them:
@@ -60,7 +62,10 @@ fn send_back_auto_filter(e: &AutoFilterEntry) -> RangeSetAutoFilter {
         .iter()
         .map(|c| {
             let values = (!c.values.is_empty()).then(|| c.values.clone());
-            let custom = c.custom.iter().map(|f| CustomFilter { operator: f.operator.clone(), value: f.value.clone() });
+            let custom = c.custom.iter().map(|f| CustomFilter {
+                operator: f.operator.clone(),
+                value: f.value.clone(),
+            });
             FilterColumn {
                 column: c.column.clone(),
                 blank: (values.is_some() || c.blank).then_some(c.blank),
@@ -70,7 +75,10 @@ fn send_back_auto_filter(e: &AutoFilterEntry) -> RangeSetAutoFilter {
             }
         })
         .collect();
-    RangeSetAutoFilter { at: at_range(&e.at), columns: (!columns.is_empty()).then_some(columns) }
+    RangeSetAutoFilter {
+        at: at_range(&e.at),
+        columns: (!columns.is_empty()).then_some(columns),
+    }
 }
 
 /// filter_databases returns, for each sheet of the workbook at path, the
@@ -80,16 +88,25 @@ fn send_back_auto_filter(e: &AutoFilterEntry) -> RangeSetAutoFilter {
 fn filter_databases(path: &str) -> gostd::Result<HashMap<String, String>> {
     let mut out = HashMap::new();
     for n in open_edit(path)?.defined_names()? {
-        if n.sheet.is_empty() || !gostd::strings::equal_fold(&n.name, xlsx_edit::FILTER_DATABASE) || out.contains_key(&n.sheet) {
+        if n.sheet.is_empty()
+            || !gostd::strings::equal_fold(&n.name, xlsx_edit::FILTER_DATABASE)
+            || out.contains_key(&n.sheet)
+        {
             continue;
         }
-        let Some((_, body)) = n.text.rsplit_once('!') else { continue };
-        let Some((r, false)) = xlsx_formula::parse_ref_body(&body.replace('$', "")) else { continue };
+        let Some((_, body)) = n.text.rsplit_once('!') else {
+            continue;
+        };
+        let Some((r, false)) = xlsx_formula::parse_ref_body(&body.replace('$', "")) else {
+            continue;
+        };
         if r.kind != xlsx_formula::RangeKind::Cells {
             continue;
         }
         let (r1, c1, r2, c2) = r.bounds();
-        if xlsx_ops::filter_database_text(&n.sheet, xlsx_sheet::SheetBox { r1, c1, r2, c2 }) == n.text {
+        if xlsx_ops::filter_database_text(&n.sheet, xlsx_sheet::SheetBox { r1, c1, r2, c2 })
+            == n.text
+        {
             let area = xlsx_model::area(&n.sheet, r1, c1, r2, c2);
             out.insert(n.sheet, area);
         }
@@ -105,8 +122,13 @@ fn filter_databases(path: &str) -> gostd::Result<HashMap<String, String>> {
 /// sheet without one by a filter at its name's area: neither touches a
 /// part other than the sheet (the untargeted law compares every other
 /// part). areas holds each sheet's name area (filter_databases).
-fn auto_filters_suite(areas: HashMap<String, String>) -> Suite<'static, Option<AutoFilterEntry>, LawOp> {
-    let areas: HashMap<String, String> = areas.into_iter().map(|(name, at)| (xlsx_model::sheet_id(&name), at)).collect();
+fn auto_filters_suite(
+    areas: HashMap<String, String>,
+) -> Suite<'static, Option<AutoFilterEntry>, LawOp> {
+    let areas: HashMap<String, String> = areas
+        .into_iter()
+        .map(|(name, at)| (xlsx_model::sheet_id(&name), at))
+        .collect();
     Suite {
         name: "auto filters".into(),
         read: Box::new(|path| {
@@ -115,31 +137,55 @@ fn auto_filters_suite(areas: HashMap<String, String>) -> Suite<'static, Option<A
             for s in law_sheets(path)? {
                 // A sheet whose filter read left out with a note (one it
                 // cannot read) is not a target.
-                let unread = s.cells.notes.iter().any(|n| n.kind == xlsx_model::NOTE_AUTO_FILTER);
+                let unread = s
+                    .cells
+                    .notes
+                    .iter()
+                    .any(|n| n.kind == xlsx_model::NOTE_AUTO_FILTER);
                 if s.cells.auto_filter.is_some() || (names.contains_key(&s.name) && !unread) {
-                    out.push((Target { part: s.part, addr: xlsx_model::sheet_id(&s.name) }, s.cells.auto_filter));
+                    out.push((
+                        Target {
+                            part: s.part,
+                            addr: xlsx_model::sheet_id(&s.name),
+                        },
+                        s.cells.auto_filter,
+                    ));
                 }
             }
             Ok(out)
         }),
         show: Box::new(|v| v.as_ref().map_or("none".into(), show_json)),
         set: Box::new(|t, v| match v {
-            None => law_op(RangeDeleteAutoFilter { at: at_text(&t.addr) }),
+            None => law_op(RangeDeleteAutoFilter {
+                at: at_text(&t.addr),
+            }),
             Some(e) => law_op(send_back_auto_filter(e)),
         }),
         vary: Box::new(move |_, t, cur| match cur {
             Some(_) => None,
-            None => Some(AutoFilterEntry { at: areas[&t.addr].clone(), ..Default::default() }),
+            None => Some(AutoFilterEntry {
+                at: areas[&t.addr].clone(),
+                ..Default::default()
+            }),
         }),
         apply: Box::new(law_apply),
         // The documented refusals: removing a filter with criteria, or a
         // filter at a stale name's area where a table now is.
         refused: Box::new(|e| {
-            refusal(e).is_some_and(|e| e.code == cli::CODE_OPERATION_FAILED && (e.detail.starts_with("auto_filter ") || e.message.contains("overlaps a table")))
+            refusal(e).is_some_and(|e| {
+                e.code == cli::CODE_OPERATION_FAILED
+                    && (e.detail.starts_with("auto_filter ")
+                        || e.message.contains("overlaps a table"))
+            })
         }),
         units: Rc::new(xlsx_edit::Units),
         owns: Box::new(|_, _| true),
-        fail: Box::new(|| law_op(RangeSetAutoFilter { at: at_range("'dd no such sheet'!A1:B2"), ..Default::default() })),
+        fail: Box::new(|| {
+            law_op(RangeSetAutoFilter {
+                at: at_range("'dd no such sheet'!A1:B2"),
+                ..Default::default()
+            })
+        }),
         undo: None,
         sticky: None,
         budget: 4,
@@ -154,13 +200,24 @@ fn laws_auto_filters() {
     let dir = TempDir::new();
     let areas = filter_databases(&af_book().write(&dir, "in.xlsx").unwrap()).unwrap();
     let rep = check_books(&auto_filters_suite(areas), &[af_book()], 91);
-    let counts = (rep.targets, rep.inverse_ok, rep.inverse_refused, rep.identity_plans);
-    assert!(counts == (3, 2, 1, 1) && rep.atomic_plans > 0 && rep.sequence_pairs > 0, "laws exercised too little: {rep:?}");
+    let counts = (
+        rep.targets,
+        rep.inverse_ok,
+        rep.inverse_refused,
+        rep.identity_plans,
+    );
+    assert!(
+        counts == (3, 2, 1, 1) && rep.atomic_plans > 0 && rep.sequence_pairs > 0,
+        "laws exercised too little: {rep:?}"
+    );
 }
 
 /// The suite's targets on the filter workbook are the two sheets with a
 /// filter and Stale (its name holds A1:B9), not Plain.
 #[test]
 fn laws_auto_filters_targets() {
-    assert_eq!(targets(&auto_filters_suite(HashMap::new()), &af_book()), ["sheet:Budget", "sheet:Filtered", "sheet:Stale"]);
+    assert_eq!(
+        targets(&auto_filters_suite(HashMap::new()), &af_book()),
+        ["sheet:Budget", "sheet:Filtered", "sheet:Stale"]
+    );
 }

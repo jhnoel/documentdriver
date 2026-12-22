@@ -80,15 +80,20 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
         let segs = docx_model::build_segments(p.node);
         let loc = |a: i64, b: i64| format!("p{}:{a}-{b}", p.index);
         let wrappers = docx_model::descendants(p.node, &mut |n| {
-            (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n)) && !docx_model::inside_p_pr(n, p.node)
+            (docx_model::is_rev_ins(n) || docx_model::is_rev_del(n))
+                && !docx_model::inside_p_pr(n, p.node)
         });
         // The span and text of the segments inside each wrapper.
-        let mut inside: HashMap<Node, Option<(i64, i64, String)>> = wrappers.iter().map(|&w| (w, None)).collect();
+        let mut inside: HashMap<Node, Option<(i64, i64, String)>> =
+            wrappers.iter().map(|&w| (w, None)).collect();
         if !wrappers.is_empty() {
             for s in &segs {
-                for n in std::iter::successors(Some(s.leaf), |n| n.parent()).take_while(|&n| n != p.node) {
+                for n in
+                    std::iter::successors(Some(s.leaf), |n| n.parent()).take_while(|&n| n != p.node)
+                {
                     if let Some(span) = inside.get_mut(&n) {
-                        let (start, end, text) = span.get_or_insert_with(|| (s.start, s.end, String::new()));
+                        let (start, end, text) =
+                            span.get_or_insert_with(|| (s.start, s.end, String::new()));
                         *start = (*start).min(s.start);
                         *end = (*end).max(s.end);
                         text.push_str(&s.text);
@@ -98,19 +103,52 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
         }
         for w in wrappers {
             let (start, end, text) = inside.remove(&w).flatten().unwrap_or_default();
-            let fallback = if docx_model::is_rev_ins(w) { "ins" } else { "del" };
+            let fallback = if docx_model::is_rev_ins(w) {
+                "ins"
+            } else {
+                "del"
+            };
             let kind = revision_kind(w).unwrap_or(fallback);
-            out.push(entry_for(w, Some(p.node), kind, p.index, loc(start, end), text));
+            out.push(entry_for(
+                w,
+                Some(p.node),
+                kind,
+                p.index,
+                loc(start, end),
+                text,
+            ));
         }
-        for m in [docx_model::paragraph_mark_ins(p.node), docx_model::paragraph_mark_del(p.node)].into_iter().flatten() {
+        for m in [
+            docx_model::paragraph_mark_ins(p.node),
+            docx_model::paragraph_mark_del(p.node),
+        ]
+        .into_iter()
+        .flatten()
+        {
             let kind = revision_kind(m).unwrap_or("ins");
             let n = docx_model::all_text(&segs).chars().count() as i64;
-            out.push(entry_for(m, Some(p.node), kind, p.index, loc(n, n), String::new()));
+            out.push(entry_for(
+                m,
+                Some(p.node),
+                kind,
+                p.index,
+                loc(n, n),
+                String::new(),
+            ));
         }
-        let props = docx_model::descendants(p.node, &mut |n| revision_kind(n).is_some_and(|k| !is_content_change(k)));
+        let props = docx_model::descendants(p.node, &mut |n| {
+            revision_kind(n).is_some_and(|k| !is_content_change(k))
+        });
         for n in props {
             let kind = revision_kind(n).unwrap_or_default();
-            out.push(entry_for(n, Some(p.node), kind, p.index, loc(0, 0), String::new()));
+            out.push(entry_for(
+                n,
+                Some(p.node),
+                kind,
+                p.index,
+                loc(0, 0),
+                String::new(),
+            ));
         }
     }
     for row in docx_model::descendants(container, &mut |n| docx_model::is_w(n, "tr")) {
@@ -132,10 +170,16 @@ pub(crate) fn collect_revisions(container: Node) -> Vec<RevisionEntry> {
 /// with that id. The notes are rendered only when a notes part holds a
 /// revision element, so a document without note revisions lists exactly
 /// what it listed before.
-pub(crate) fn list_revisions(st: &Rc<docx_model::Document>, opt: &Options) -> gostd::Result<Object> {
+pub(crate) fn list_revisions(
+    st: &Rc<docx_model::Document>,
+    opt: &Options,
+) -> gostd::Result<Object> {
     let (pkg, x) = (&st.pkg, &st.xml);
     let shown = if notes_have_revisions(pkg) {
-        let view_opt = docx_view::Options { equation: opt.equation.clone(), section_inventory: true };
+        let view_opt = docx_view::Options {
+            equation: opt.equation.clone(),
+            section_inventory: true,
+        };
         Some(docx_view::notes_shown_of(st, &view_opt).map_err(math_err)?)
     } else {
         None
@@ -165,14 +209,27 @@ pub(crate) fn list_revisions(st: &Rc<docx_model::Document>, opt: &Options) -> go
     let root = |name: &str| pkg.part(name).and_then(|px| px.root());
     let mut revisions: Vec<Value> = Vec::new();
     if let Some(b) = x.body() {
-        revisions.extend(collect_revisions(b).into_iter().map(|e| entry(e, "", String::new())));
+        revisions.extend(
+            collect_revisions(b)
+                .into_iter()
+                .map(|e| entry(e, "", String::new())),
+        );
     }
     for name in docx_view::chrome_part_names(pkg, x) {
         let Some(root) = root(&name) else { continue };
-        revisions.extend(collect_revisions(root).into_iter().map(|e| entry(e, &name, String::new())));
+        revisions.extend(
+            collect_revisions(root)
+                .into_iter()
+                .map(|e| entry(e, &name, String::new())),
+        );
     }
-    let Some(shown) = &shown else { return Ok(object! { "revisions" => revisions }) };
-    let ids: HashMap<Node, String> = docx_view::story_paragraphs(st).into_iter().map(|p| (p.node, p.id)).collect();
+    let Some(shown) = &shown else {
+        return Ok(object! { "revisions" => revisions });
+    };
+    let ids: HashMap<Node, String> = docx_view::story_paragraphs(st)
+        .into_iter()
+        .map(|p| (p.node, p.id))
+        .collect();
     let refs = note_reference_paragraphs(st);
     for name in [FOOTNOTES_PART, ENDNOTES_PART] {
         let Some(root) = root(name) else { continue };
@@ -213,7 +270,9 @@ pub(crate) fn note_revision_location(
 /// of the main document.
 pub(crate) fn note_reference_paragraphs(st: &docx_model::Document) -> HashMap<String, String> {
     let mut out = HashMap::new();
-    let Some(body) = st.xml.body() else { return out };
+    let Some(body) = st.xml.body() else {
+        return out;
+    };
     let ids = st.para_ids();
     body.walk(&mut |n| {
         let kind = if docx_model::is_w(n, "footnoteReference") {
@@ -227,7 +286,8 @@ pub(crate) fn note_reference_paragraphs(st: &docx_model::Document) -> HashMap<St
         if out.contains_key(&key) {
             return true;
         }
-        let para = std::iter::successors(n.parent(), |p| p.parent()).find(|&p| docx_model::is_w(p, "p"));
+        let para =
+            std::iter::successors(n.parent(), |p| p.parent()).find(|&p| docx_model::is_w(p, "p"));
         if let Some(a) = para.and_then(|p| ids.ids.get(&p)) {
             out.insert(key, a.id.clone());
         }

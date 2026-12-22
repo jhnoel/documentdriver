@@ -9,13 +9,20 @@ use std::rc::Rc;
 /// markup, the cells of rows the view removes. It walks rows the way
 /// renderTable does.
 pub(crate) fn hidden_cells(t: Node, v: View) -> HashSet<Node> {
-    let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"]).into_iter().map(cell_infos).collect();
+    let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"])
+        .into_iter()
+        .map(cell_infos)
+        .collect();
     let row_nodes = children_w(t, "tr");
     let mut hidden = HashSet::new();
     // The rows still covered below, by grid column.
     let mut covered: HashMap<u32, u32> = HashMap::new();
     for (ri, row) in rows.iter().enumerate() {
-        if v != View::Markup && row_nodes.get(ri).is_some_and(|&r| docx_model::row_goes(r, v == View::Final)) {
+        if v != View::Markup
+            && row_nodes
+                .get(ri)
+                .is_some_and(|&r| docx_model::row_goes(r, v == View::Final))
+        {
             hidden.extend(row.iter().map(|cell| cell.node));
             continue;
         }
@@ -92,7 +99,10 @@ pub(crate) struct BlockLayout {
 /// markup, the block lists (blockStep). In the markup view this is what
 /// read shows; ForDocument is exact in every view.
 pub fn new_visibility(v: View) -> Rc<Visibility> {
-    Rc::new(Visibility { view: v, ..Default::default() })
+    Rc::new(Visibility {
+        view: v,
+        ..Default::default()
+    })
 }
 
 /// ForDocument returns the Visibility of read's render of d in view v.
@@ -104,11 +114,16 @@ pub fn new_visibility(v: View) -> Rc<Visibility> {
 /// by removing its mark, is not shown under its own address. Other
 /// stories, and every story when no copy can be settled, are judged by
 /// NewVisibility's rules, which are how read renders them.
-pub fn for_document(d: &docx_model::Document, v: View) -> std::result::Result<Rc<Visibility>, gostd::Error> {
+pub fn for_document(
+    d: &docx_model::Document,
+    v: View,
+) -> std::result::Result<Rc<Visibility>, gostd::Error> {
     if v == View::Markup {
         return Ok(new_visibility(v));
     }
-    let Some(mut sm) = settle_main(d, v)? else { return Ok(new_visibility(v)) };
+    let Some(mut sm) = settle_main(d, v)? else {
+        return Ok(new_visibility(v));
+    };
     let copy_shown = new_visibility(v);
     let mut kept = HashMap::new();
     for c in sm.cp.all_paragraphs() {
@@ -116,10 +131,23 @@ pub fn for_document(d: &docx_model::Document, v: View) -> std::result::Result<Rc
             && copy_shown.shown(c)
         {
             let parts = sm.parts.remove(&c).unwrap_or_default();
-            kept.insert(o, Rendering { node: Some(c), parts, joined: false });
+            kept.insert(
+                o,
+                Rendering {
+                    node: Some(c),
+                    parts,
+                    joined: false,
+                },
+            );
         }
     }
-    Ok(Rc::new(Visibility { view: v, main: d.xml.root(), settled: Some(sm.cp), kept, ..Default::default() }))
+    Ok(Rc::new(Visibility {
+        view: v,
+        main: d.xml.root(),
+        settled: Some(sm.cp),
+        kept,
+        ..Default::default()
+    }))
 }
 
 impl Visibility {
@@ -152,9 +180,14 @@ impl Visibility {
             if !docx_model::is_w(n, "tc") {
                 continue;
             }
-            let table = std::iter::successors(n.parent(), |t| t.parent()).find(|&t| docx_model::is_w(t, "tbl"));
+            let table = std::iter::successors(n.parent(), |t| t.parent())
+                .find(|&t| docx_model::is_w(t, "tbl"));
             let Some(t) = table else { continue };
-            let known = self.tables.borrow().get(&t).map(|hidden| hidden.contains(&n));
+            let known = self
+                .tables
+                .borrow()
+                .get(&t)
+                .map(|hidden| hidden.contains(&n));
             let hides = known.unwrap_or_else(|| {
                 let hidden = hidden_cells(t, self.view);
                 let hides = hidden.contains(&n);
@@ -165,11 +198,17 @@ impl Visibility {
                 return None;
             }
         }
-        let own = Rendering { node: Some(p), parts: vec![p], joined: false };
+        let own = Rendering {
+            node: Some(p),
+            parts: vec![p],
+            joined: false,
+        };
         if self.view == View::Markup {
             return Some(own);
         }
-        let Some(c) = block_container(p) else { return Some(own) };
+        let Some(c) = block_container(p) else {
+            return Some(own);
+        };
         let known = self.blocks.borrow().contains_key(&c);
         if !known {
             let mut layout = BlockLayout::default();
@@ -188,14 +227,19 @@ impl Visibility {
             return None;
         }
         Some(match layout.groups.get(&p) {
-            Some(g) => Rendering { node: Some(p), parts: g.clone(), joined: true },
+            Some(g) => Rendering {
+                node: Some(p),
+                parts: g.clone(),
+                joined: true,
+            },
             None => own,
         })
     }
 
     /// inMain reports whether p lies in the main document s.kept judges.
     pub(crate) fn in_main(&self, p: Node) -> bool {
-        self.main.is_some() && std::iter::successors(Some(p), |n| n.parent()).any(|n| Some(n) == self.main)
+        self.main.is_some()
+            && std::iter::successors(Some(p), |n| n.parent()).any(|n| Some(n) == self.main)
     }
 }
 
@@ -204,8 +248,12 @@ impl Visibility {
 /// custom XML or alternate content wrapper, or nil.
 pub(crate) fn block_container(p: Node) -> Option<Node> {
     std::iter::successors(p.parent(), |n| n.parent()).find(|&n| {
-        !["sdt", "sdtContent", "customXml"].iter().any(|l| docx_model::is_w(n, l))
-            && !["AlternateContent", "Choice", "Fallback"].iter().any(|l| docx_model::is_local(n, l))
+        !["sdt", "sdtContent", "customXml"]
+            .iter()
+            .any(|l| docx_model::is_w(n, l))
+            && !["AlternateContent", "Choice", "Fallback"]
+                .iter()
+                .any(|l| docx_model::is_local(n, l))
     })
 }
 

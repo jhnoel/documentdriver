@@ -184,9 +184,15 @@ impl Tokenizer<'_> {
     /// Skips identifier characters until its quote, >, or end of input forces quirks.
     pub(crate) fn state_doctype_id(&mut self, public: bool, quote: char) {
         let (after, abrupt) = if public {
-            (State::AfterDoctypePublicId, "abrupt-doctype-public-identifier")
+            (
+                State::AfterDoctypePublicId,
+                "abrupt-doctype-public-identifier",
+            )
         } else {
-            (State::AfterDoctypeSystemId, "abrupt-doctype-system-identifier")
+            (
+                State::AfterDoctypeSystemId,
+                "abrupt-doctype-system-identifier",
+            )
         };
         match self.consume() {
             Some(c) if c == quote => self.state = after,

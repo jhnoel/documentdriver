@@ -54,7 +54,11 @@ pub struct ConvertOptions {
 /// source); paragraph marks and table rows stay, unmarked; property
 /// changes are accepted. It writes no revision. Every change goes through
 /// h, a region over scope.
-pub fn convert(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &ConvertOptions) -> std::result::Result<Converted, gostd::Error> {
+pub fn convert(
+    h: &Rc<ooxml_edit::Handle>,
+    scope: impl Into<Option<Node>>,
+    o: &ConvertOptions,
+) -> std::result::Result<Converted, gostd::Error> {
     let mut done = Converted::default();
     let Some(scope) = scope.into() else {
         return Ok(done);
@@ -65,7 +69,11 @@ pub fn convert(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &C
             return true;
         };
         let chosen = |n: Node| paragraphs.get(&n) == Some(&true);
-        if e.row { first_descendant(e.para, &mut |n| chosen(n)).is_some() } else { chosen(e.para) }
+        if e.row {
+            first_descendant(e.para, &mut |n| chosen(n)).is_some()
+        } else {
+            chosen(e.para)
+        }
     };
     let mut entries: Vec<ConvEntry> = Vec::new();
     let mut add = |e: ConvEntry| {
@@ -74,12 +82,32 @@ pub fn convert(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &C
         }
     };
     for p in docx_model::paragraphs_in(scope) {
-        let entry = |node| ConvEntry { node, para: p.node, mark: false, row: false, content: false, ins: false };
+        let entry = |node| ConvEntry {
+            node,
+            para: p.node,
+            mark: false,
+            row: false,
+            content: false,
+            ins: false,
+        };
         for w in content_wrappers(p.node) {
-            add(ConvEntry { content: true, ins: docx_model::is_rev_ins(w), ..entry(w) });
+            add(ConvEntry {
+                content: true,
+                ins: docx_model::is_rev_ins(w),
+                ..entry(w)
+            });
         }
-        for m in [docx_model::paragraph_mark_ins(p.node), docx_model::paragraph_mark_del(p.node)].into_iter().flatten() {
-            add(ConvEntry { mark: true, ..entry(m) });
+        for m in [
+            docx_model::paragraph_mark_ins(p.node),
+            docx_model::paragraph_mark_del(p.node),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            add(ConvEntry {
+                mark: true,
+                ..entry(m)
+            });
         }
         for r in docx_model::descendants(p.node, &mut is_record) {
             add(entry(r));
@@ -87,7 +115,14 @@ pub fn convert(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &C
     }
     for row in docx_model::descendants(scope, &mut |n| docx_model::is_w(n, "tr")) {
         if let Some(m) = docx_model::row_revision(row) {
-            add(ConvEntry { node: m, para: row, mark: false, row: true, content: false, ins: false });
+            add(ConvEntry {
+                node: m,
+                para: row,
+                mark: false,
+                row: true,
+                content: false,
+                ins: false,
+            });
         }
     }
     let chosen: HashSet<Node> = entries.iter().map(|e| e.node).collect();
@@ -96,11 +131,20 @@ pub fn convert(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &C
         .iter()
         .filter(|e| e.content && !e.ins)
         .map(|e| e.node)
-        .filter(|&n| ancestor_where(n, &mut |a| docx_model::is_rev_ins(a) && chosen.contains(&a)).is_some())
+        .filter(|&n| {
+            ancestor_where(n, &mut |a| docx_model::is_rev_ins(a) && chosen.contains(&a)).is_some()
+        })
         .collect();
     let gaps = replacement_gaps(&entries, &doubly_new);
-    let mut s = Settler::new(h, &Options { accept: true, ..Options::default() });
-    let note = |n: Node, done: &mut Converted| done.ids.extend(docx_model::attr(n, "id").map(Into::into));
+    let mut s = Settler::new(
+        h,
+        &Options {
+            accept: true,
+            ..Options::default()
+        },
+    );
+    let note =
+        |n: Node, done: &mut Converted| done.ids.extend(docx_model::attr(n, "id").map(Into::into));
     let note_move = |n: Node, s: &mut Settler| {
         if docx_model::is_local(n, "moveTo") || docx_model::is_local(n, "moveFrom") {
             s.moves.insert(docx_model::attr_or(n, "id").into());
@@ -154,7 +198,8 @@ pub fn convert(h: &Rc<ooxml_edit::Handle>, scope: impl Into<Option<Node>>, o: &C
         // One scan: accepting a record removes it with its snapshot,
         // which never brings another into view.
         let records = docx_model::descendants(scope, &mut |n| {
-            let cell = is_any_w(n, &["cellIns", "cellDel", "cellMerge"]) && docx_model::is_w(n.parent(), "tcPr");
+            let cell = is_any_w(n, &["cellIns", "cellDel", "cellMerge"])
+                && docx_model::is_w(n.parent(), "tcPr");
             (is_record(n) || cell) && picked(n)
         });
         for r in records {
@@ -196,9 +241,15 @@ pub(crate) fn wrapper_text(n: Node) -> Vec<char> {
 /// together. Each is the last run of the first and the first run of the
 /// second; a plain space goes between them.
 pub(crate) fn replacement_gaps(entries: &[ConvEntry], removed: &HashSet<Node>) -> Vec<[Node; 2]> {
-    let order: Vec<Node> = entries.iter().filter(|e| e.content && !removed.contains(&e.node)).map(|e| e.node).collect();
+    let order: Vec<Node> = entries
+        .iter()
+        .filter(|e| e.content && !removed.contains(&e.node))
+        .map(|e| e.node)
+        .collect();
     let content: HashSet<Node> = order.iter().copied().collect();
-    let word = |c: Option<&char>| c.is_some_and(|&c| gostd::unicode::is_letter(c) || gostd::unicode::is_number(c));
+    let word = |c: Option<&char>| {
+        c.is_some_and(|&c| gostd::unicode::is_letter(c) || gostd::unicode::is_number(c))
+    };
     let mut gaps = Vec::new();
     for left in order {
         let Some(right) = docx_model::next_element(left).filter(|r| content.contains(r)) else {
@@ -221,7 +272,11 @@ pub(crate) fn replacement_gaps(entries: &[ConvEntry], removed: &HashSet<Node>) -
 /// plainSpace puts one plain space run before right: left's run
 /// properties without the underline or strike conversion gave it
 /// (revisions.rs insert_plain_space).
-pub(crate) fn plain_space(h: &ooxml_edit::Handle, left: Node, right: Node) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn plain_space(
+    h: &ooxml_edit::Handle,
+    left: Node,
+    right: Node,
+) -> std::result::Result<(), gostd::Error> {
     let Some(parent) = right.parent() else {
         return Ok(());
     };
@@ -243,14 +298,22 @@ pub(crate) fn plain_space(h: &ooxml_edit::Handle, left: Node, right: Node) -> st
 /// formatRuns underlines (property "u") or strikes ("strike") every run
 /// in wrapper whose nearest revision wrapper it is, keeping an underline
 /// or strike the run already has (revisions.rs format_runs).
-pub(crate) fn format_runs(h: &ooxml_edit::Handle, wrapper: Node, property: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn format_runs(
+    h: &ooxml_edit::Handle,
+    wrapper: Node,
+    property: &str,
+) -> std::result::Result<(), gostd::Error> {
     let runs = docx_model::descendants(wrapper, &mut |n| {
         docx_model::is_w(n, "r")
-            && ancestor_where(n, &mut |a| a == wrapper || docx_model::is_rev_ins(a) || docx_model::is_rev_del(a)) == Some(wrapper)
+            && ancestor_where(n, &mut |a| {
+                a == wrapper || docx_model::is_rev_ins(a) || docx_model::is_rev_del(a)
+            }) == Some(wrapper)
     });
     // Whether rpr's toggle or underline child local is on.
     let on = |rpr: Node, local: &str| {
-        docx_model::child_w(rpr, local).is_some_and(|n| !["0", "false", "off", "none"].contains(&docx_model::attr_or(n, "val").as_ref()))
+        docx_model::child_w(rpr, local).is_some_and(|n| {
+            !["0", "false", "off", "none"].contains(&docx_model::attr_or(n, "val").as_ref())
+        })
     };
     for run in runs {
         let rpr = wrap(h.ensure_in(run, &docx_edit::w("rPr")))?;

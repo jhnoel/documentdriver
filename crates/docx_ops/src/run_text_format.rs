@@ -3,8 +3,7 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// FormatText is text.format (docxdriver's format_text).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct FormatText {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
@@ -12,7 +11,11 @@ pub struct FormatText {
     pub select: String,
     #[tag(json = "occurrence", default_ = "null")]
     pub occurrence: Option<Whole>,
-    #[tag(json = "style", doc = "Declared character style id.", default_ = "null")]
+    #[tag(
+        json = "style",
+        doc = "Declared character style id.",
+        default_ = "null"
+    )]
     pub style: Option<String>,
     #[tag(json = "bold", default_ = "null")]
     pub bold: Option<bool>,
@@ -32,7 +35,11 @@ pub struct FormatText {
     pub highlight: Option<HighlightColor>,
     #[tag(json = "font_size", default_ = "null")]
     pub font_size: Option<Points>,
-    #[tag(json = "clear", default_ = "[]", enum_ = "bold,italic,underline,strike,superscript,subscript,highlight,color,font_size,style")]
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        enum_ = "bold,italic,underline,strike,superscript,subscript,highlight,color,font_size,style"
+    )]
     pub clear: Vec<String>,
 }
 
@@ -68,7 +75,11 @@ impl FormatText {
     /// share w:vertAlign, the later winning.
     pub(crate) fn requested(&self) -> Vec<RunProp> {
         fn put(out: &mut Vec<RunProp>, name: &str, val: String, clear: bool) {
-            let p = RunProp { name: name.into(), val, clear };
+            let p = RunProp {
+                name: name.into(),
+                val,
+                clear,
+            };
             match out.iter_mut().find(|q| q.name == p.name) {
                 Some(q) => *q = p,
                 None => out.push(p),
@@ -91,11 +102,21 @@ impl FormatText {
             put(&mut out, "highlight", highlight.0.clone(), false);
         }
         if let Some(color) = &self.color {
-            put(&mut out, "color", gostd::strings::to_upper(gostd::strings::trim_prefix(color, "#")), false);
+            put(
+                &mut out,
+                "color",
+                gostd::strings::to_upper(gostd::strings::trim_prefix(color, "#")),
+                false,
+            );
         }
         if let Some(size) = self.font_size {
             let half_points = (size.float() * 2.0).round().max(1.0);
-            put(&mut out, "sz", gostd::strconv::format_float(half_points, 'f', -1, 64), false);
+            put(
+                &mut out,
+                "sz",
+                gostd::strconv::format_float(half_points, 'f', -1, 64),
+                false,
+            );
         }
         if let Some(style) = &self.style {
             put(&mut out, "rStyle", style.clone(), false);
@@ -124,9 +145,14 @@ impl FormatText {
 /// when it is absent and cleared, or present once with the requested
 /// value and no other attribute or content (a themed colour is rewritten).
 pub(crate) fn changes(run: Node, want: &[RunProp]) -> Vec<RunProp> {
-    let props = docx_model::child_w(run, "rPr").map(|rpr| rpr.elements()).unwrap_or_default();
+    let props = docx_model::child_w(run, "rPr")
+        .map(|rpr| rpr.elements())
+        .unwrap_or_default();
     let held = |p: &RunProp| {
-        let mut nodes = props.iter().copied().filter(|&c| docx_model::is_w(c, &p.name));
+        let mut nodes = props
+            .iter()
+            .copied()
+            .filter(|&c| docx_model::is_w(c, &p.name));
         let Some(n) = nodes.next() else {
             return p.clear;
         };
@@ -143,7 +169,11 @@ pub(crate) fn changes(run: Node, want: &[RunProp]) -> Vec<RunProp> {
             }
             _ => v.as_deref() == Some(p.val.as_str()),
         };
-        let attrs = n.attrs().iter().filter(|a| !a.name.starts_with("xmlns")).count();
+        let attrs = n
+            .attrs()
+            .iter()
+            .filter(|a| !a.name.starts_with("xmlns"))
+            .count();
         same && (attrs == 0 || (attrs == 1 && v.is_some())) && n.children().is_empty()
     };
     want.iter().filter(|p| !held(p)).cloned().collect()
@@ -159,17 +189,33 @@ impl FormatText {
     /// rule; docxdriver refuses the operation).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         if let Some(style) = &self.style
-            && !self.clear.iter().any(|c| c == "style") && !env.character_style(style) {
-                return Err(reject("not_found", "style", format!("unknown character style {}", gostd::fmt::q(style))));
-            }
+            && !self.clear.iter().any(|c| c == "style")
+            && !env.character_style(style)
+        {
+            return Err(reject(
+                "not_found",
+                "style",
+                format!("unknown character style {}", gostd::fmt::q(style)),
+            ));
+        }
         let t = env.text_target_of(&self.at)?;
         let (cs, ce, _) = select_one(t.p, &t.id, &self.select, self.occurrence.as_ref())?;
         let s = docx_span::read(t.p).select(docx_model::View::Current, cs, ce)?;
         ruby_guard(t.p, &t.id, s, "select")?;
         let want = self.requested();
-        let selected = |g: &docx_model::Segment| if g.start < s.end && g.end > s.start { g.run } else { None };
+        let selected = |g: &docx_model::Segment| {
+            if g.start < s.end && g.end > s.start {
+                g.run
+            } else {
+                None
+            }
+        };
         // The runs whose properties change, found before anything is split.
-        let touched = docx_span::read(t.p).segs.iter().filter_map(selected).any(|run| !changes(run, &want).is_empty());
+        let touched = docx_span::read(t.p)
+            .segs
+            .iter()
+            .filter_map(selected)
+            .any(|run| !changes(run, &want).is_empty());
         if !touched {
             return Ok(());
         }
@@ -190,7 +236,8 @@ impl FormatText {
                 Some(rpr) => rpr,
                 None => h.ensure_in(run, &docx_edit::w("rPr"))?,
             };
-            env.reviser().property(h, rpr, &mut || write_run_props(h, rpr, &ch))?;
+            env.reviser()
+                .property(h, rpr, &mut || write_run_props(h, rpr, &ch))?;
         }
         Ok(())
     }
@@ -201,7 +248,11 @@ impl FormatText {
 /// schema puts it. A font size is written in the form the size it
 /// replaces was in, or with none in the form of the part's conformance
 /// class (heldFontSize).
-pub(crate) fn write_run_props(h: &ooxml_edit::Handle, rpr: Node, ch: &[RunProp]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn write_run_props(
+    h: &ooxml_edit::Handle,
+    rpr: Node,
+    ch: &[RunProp],
+) -> std::result::Result<(), gostd::Error> {
     for p in ch {
         let mut val = p.val.clone();
         let mut held = false;
@@ -242,7 +293,8 @@ pub(crate) fn same_font_size(held: &str, want: &str) -> bool {
     let (Some(h), Some(w)) = (docx_model::hps_measure(held), docx_model::parse_i64(want)) else {
         return false;
     };
-    (0..=i64::MAX / docx_model::TWIPS_PER_HALF_POINT).contains(&w) && h == w * docx_model::TWIPS_PER_HALF_POINT
+    (0..=i64::MAX / docx_model::TWIPS_PER_HALF_POINT).contains(&w)
+        && h == w * docx_model::TWIPS_PER_HALF_POINT
 }
 
 /// heldFontSize is the w:val to write for a font size of want half points
@@ -254,5 +306,10 @@ pub(crate) fn held_font_size(c: Node, want: &str) -> String {
         return want.into();
     };
     let cur = docx_model::attr(c, "val");
-    docx_model::format_half_points(cur.as_deref().unwrap_or_default(), cur.is_some(), docx_model::is_strict(c), w)
+    docx_model::format_half_points(
+        cur.as_deref().unwrap_or_default(),
+        cur.is_some(),
+        docx_model::is_strict(c),
+        w,
+    )
 }

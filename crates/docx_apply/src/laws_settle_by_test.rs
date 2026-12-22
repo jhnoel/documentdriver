@@ -13,10 +13,16 @@ use std::rc::Rc;
 /// plan's ops: every revision, or those of the paragraphs ids; by author
 /// alone when author is not "".
 fn settle_ops(action: &str, author: &str, ids: Option<&[String]>) -> String {
-    let mut op = BTreeMap::from([("op".to_string(), Value::from(format!("revision.{action}").as_str()))]);
+    let mut op = BTreeMap::from([(
+        "op".to_string(),
+        Value::from(format!("revision.{action}").as_str()),
+    )]);
     match ids {
         None => op.insert("all".into(), Value::Bool(true)),
-        Some(ids) => op.insert("at".into(), Value::Array(ids.iter().map(|id| Value::from(id.as_str())).collect())),
+        Some(ids) => op.insert(
+            "at".into(),
+            Value::Array(ids.iter().map(|id| Value::from(id.as_str())).collect()),
+        ),
     };
     if !author.is_empty() {
         op.insert("author".into(), author.into());
@@ -38,13 +44,31 @@ struct RevisionFacts {
 /// facts_of are the facts of the document at path.
 fn facts_of(path: &str) -> RevisionFacts {
     let d = model::open_document(&read_file(path)).unwrap_or_else(|e| panic!("{path}: {e}"));
-    let mut authors: BTreeSet<String> = d.xml.revision_elements().into_iter().map(|n| model::attr_or(n, "author").into()).collect();
+    let mut authors: BTreeSet<String> = d
+        .xml
+        .revision_elements()
+        .into_iter()
+        .map(|n| model::attr_or(n, "author").into())
+        .collect();
     let all_authors = !authors.remove("");
-    let owners: HashSet<Node> = docx_revise::revisions(d.xml.body()).into_iter().flat_map(docx_revise::owners).collect();
+    let owners: HashSet<Node> = docx_revise::revisions(d.xml.body())
+        .into_iter()
+        .flat_map(docx_revise::owners)
+        .collect();
     let ids = d.para_ids();
-    let owning = d.xml.all_paragraphs().into_iter().filter(|p| owners.contains(p) && !ids.unstable.contains_key(p));
-    let owning = owning.filter_map(|p| Some(ids.ids.get(&p)?.id.clone())).collect();
-    RevisionFacts { authors: authors.into_iter().collect(), all_authors, owning }
+    let owning = d
+        .xml
+        .all_paragraphs()
+        .into_iter()
+        .filter(|p| owners.contains(p) && !ids.unstable.contains_key(p));
+    let owning = owning
+        .filter_map(|p| Some(ids.ids.get(&p)?.id.clone()))
+        .collect();
+    RevisionFacts {
+        authors: authors.into_iter().collect(),
+        all_authors,
+        owning,
+    }
 }
 
 /// The laws of settling by author and by paragraph on the inputs: the
@@ -57,7 +81,9 @@ fn settle_by_laws() {
     let (mut partitions, mut kept) = (0, 0);
     for input in law_inputs() {
         let f = facts_of(&input);
-        let ends = |f: &RevisionFacts| [f.owning.first(), f.owning.last()].map(|id| id.cloned().unwrap_or_default());
+        let ends = |f: &RevisionFacts| {
+            [f.owning.first(), f.owning.last()].map(|id| id.cloned().unwrap_or_default())
+        };
         for action in ["accept", "reject"] {
             let check = |author: &str, ids: Option<&[String]>| {
                 let ops = settle_ops(action, author, ids);
@@ -84,13 +110,37 @@ fn settle_by_laws() {
         }
         let first = body_paragraph_ids(&input).into_iter().next();
         let delete = |id: &String| format!(r#"[{{"op":"paragraph.delete","at":["{id}"]}}]"#);
-        let format = |id: &String| format!(r#"[{{"op":"paragraph.format","at":"{id}","alignment":"right"}}]"#);
-        for ops in [first.as_ref().map(delete), first.as_ref().map(format), f.owning.first().map(delete)].into_iter().flatten() {
-            let by_author = |src: &str, dst: &str| run_plan(src, dst, laws::DIRECT, &settle_ops("accept", LAW_AUTHOR, None));
-            ModeSuite { accept_authored: Some(Box::new(by_author)), ..joined_suite(format!("accept by author {ops}"), ops) }.check(&input);
+        let format = |id: &String| {
+            format!(r#"[{{"op":"paragraph.format","at":"{id}","alignment":"right"}}]"#)
+        };
+        for ops in [
+            first.as_ref().map(delete),
+            first.as_ref().map(format),
+            f.owning.first().map(delete),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            let by_author = |src: &str, dst: &str| {
+                run_plan(
+                    src,
+                    dst,
+                    laws::DIRECT,
+                    &settle_ops("accept", LAW_AUTHOR, None),
+                )
+            };
+            ModeSuite {
+                accept_authored: Some(Box::new(by_author)),
+                ..joined_suite(format!("accept by author {ops}"), ops)
+            }
+            .check(&input);
         }
     }
-    assert_eq!((partitions, kept), (2, 4), "the partitions and the paragraph settlings checked");
+    assert_eq!(
+        (partitions, kept),
+        (2, 4),
+        "the partitions and the paragraph settlings checked"
+    );
 }
 
 /// settled runs a settling plan; false when it is refused.
@@ -115,10 +165,15 @@ fn partition_law(input: &str, authors: &[String]) -> usize {
         let mut cur = input.to_string();
         for (i, author) in authors.iter().enumerate() {
             let next = dir.file(&format!("by{i}.docx"));
-            run_plan(&cur, &next, laws::DIRECT, &settle_ops(action, author, None)).unwrap_or_else(|e| panic!("{input}: {action} by {author}: {e}"));
+            run_plan(&cur, &next, laws::DIRECT, &settle_ops(action, author, None))
+                .unwrap_or_else(|e| panic!("{input}: {action} by {author}: {e}"));
             cur = next;
         }
-        assert_eq!(project_no_source(&all).unwrap(), project_no_source(&cur).unwrap(), "{input}: {action} author by author differs from {action} all");
+        assert_eq!(
+            project_no_source(&all).unwrap(),
+            project_no_source(&cur).unwrap(),
+            "{input}: {action} author by author differs from {action} all"
+        );
         compared += 1;
     }
     compared
@@ -136,7 +191,8 @@ fn kept_law(input: &str, targets: &[String]) -> usize {
     // A unit inside an owned paragraph (its section properties, a text
     // box's paragraphs) is the paragraph's.
     let owns = |e: Node| {
-        let mut around = std::iter::successors(Some(e), |n| n.parent()).filter(|&n| model::is_w(n, "p"));
+        let mut around =
+            std::iter::successors(Some(e), |n| n.parent()).filter(|&n| model::is_w(n, "p"));
         around.any(|p| stored_id(p).is_some_and(|id| owned.contains(&id)))
     };
     let mut checked = 0;
@@ -146,8 +202,21 @@ fn kept_law(input: &str, targets: &[String]) -> usize {
         if !settled(&src.path, &dst, &settle_ops(action, "", Some(targets))) {
             continue;
         }
-        let others = other_parts_same(&src.path, &dst, &[&part, &d.pkg.numbering_part_name(), "word/footnotes.xml", "word/endnotes.xml"]);
-        for res in [laws::kept(&src.path, &dst, &part, &*docx_edit::units(), &owns), others, notes_kept(&d, &src.path, &dst, &owned)] {
+        let others = other_parts_same(
+            &src.path,
+            &dst,
+            &[
+                &part,
+                &d.pkg.numbering_part_name(),
+                "word/footnotes.xml",
+                "word/endnotes.xml",
+            ],
+        );
+        for res in [
+            laws::kept(&src.path, &dst, &part, &*docx_edit::units(), &owns),
+            others,
+            notes_kept(&d, &src.path, &dst, &owned),
+        ] {
             res.unwrap_or_else(|e| panic!("{input}: {action} {targets:?}: {e}"));
         }
         checked += 1;
@@ -157,7 +226,8 @@ fn kept_law(input: &str, targets: &[String]) -> usize {
 
 /// stored_id is the paragraph's stored w14:paraId, in upper case.
 fn stored_id(p: Node) -> Option<String> {
-    p.attr_ns(docx_edit::w14().uris[0], "paraId").map(|id| id.to_uppercase())
+    p.attr_ns(docx_edit::w14().uris[0], "paraId")
+        .map(|id| id.to_uppercase())
 }
 
 /// owned_by is what settling the paragraphs ids may change, by stored id:
@@ -167,7 +237,10 @@ fn owned_by(d: &model::Document, ids: &[String]) -> HashSet<String> {
     let known = d.para_ids().ids.clone();
     let all = d.xml.all_paragraphs();
     let (mut owned, mut moves) = (HashSet::new(), HashSet::new());
-    for &p in all.iter().filter(|p| known.get(p).is_some_and(|id| ids.contains(&id.id))) {
+    for &p in all
+        .iter()
+        .filter(|p| known.get(p).is_some_and(|id| ids.contains(&id.id)))
+    {
         owned.insert(p);
         for q in std::iter::successors(Some(p), |&q| model::paragraph_join_target(q)) {
             owned.insert(q);
@@ -175,11 +248,33 @@ fn owned_by(d: &model::Document, ids: &[String]) -> HashSet<String> {
                 break;
             }
         }
-        let moved = model::descendants(p, &mut |n| model::is_w(n, "moveFrom") || model::is_w(n, "moveTo"));
-        moves.extend(moved.into_iter().chain(model::paragraph_mark_del(p)).chain(model::paragraph_mark_ins(p)).map(|n| model::attr_or(n, "id")));
+        let moved = model::descendants(p, &mut |n| {
+            model::is_w(n, "moveFrom") || model::is_w(n, "moveTo")
+        });
+        moves.extend(
+            moved
+                .into_iter()
+                .chain(model::paragraph_mark_del(p))
+                .chain(model::paragraph_mark_ins(p))
+                .map(|n| model::attr_or(n, "id")),
+        );
     }
-    let marker = |n: Node| ["moveFromRangeStart", "moveFromRangeEnd", "moveToRangeStart", "moveToRangeEnd"].iter().any(|m| model::is_w(n, m));
-    owned.extend(all.iter().filter(|&&p| !model::descendants(p, &mut |n| marker(n) && moves.contains(&model::attr_or(n, "id"))).is_empty()));
+    let marker = |n: Node| {
+        [
+            "moveFromRangeStart",
+            "moveFromRangeEnd",
+            "moveToRangeStart",
+            "moveToRangeEnd",
+        ]
+        .iter()
+        .any(|m| model::is_w(n, m))
+    };
+    owned.extend(all.iter().filter(|&&p| {
+        !model::descendants(p, &mut |n| {
+            marker(n) && moves.contains(&model::attr_or(n, "id"))
+        })
+        .is_empty()
+    }));
     // A complex field that spans paragraphs is one thing: settling the
     // revision that holds one of its parts drops the others (a field
     // without its end), so the paragraphs it spans go with an owned one.
@@ -228,7 +323,11 @@ fn other_parts_same(src: &str, dst: &str, except: &[&str]) -> Result<(), String>
         return Err("the part count changed".into());
     }
     for parts in [&mut a, &mut b] {
-        parts.retain(|n, _| !except.iter().any(|e| !e.is_empty() && opc::part_key(e) == opc::part_key(n)));
+        parts.retain(|n, _| {
+            !except
+                .iter()
+                .any(|e| !e.is_empty() && opc::part_key(e) == opc::part_key(n))
+        });
     }
     match a.iter().find(|(n, x)| b.get(*n) != Some(x)) {
         Some((n, _)) => Err(format!("part {n} changed")),
@@ -243,7 +342,9 @@ const NOTE_KINDS: [&str; 2] = ["footnote", "endnote"];
 fn note_refs(n: Node) -> HashSet<(&'static str, String)> {
     let mut out = HashSet::new();
     n.walk(&mut |n| {
-        let kind = NOTE_KINDS.into_iter().find(|kind| model::is_w(n, &format!("{kind}Reference")));
+        let kind = NOTE_KINDS
+            .into_iter()
+            .find(|kind| model::is_w(n, &format!("{kind}Reference")));
         out.extend(kind.map(|kind| (kind, model::attr_or(n, "id").into())));
         true
     });
@@ -254,27 +355,55 @@ fn note_refs(n: Node) -> HashSet<(&'static str, String)> {
 /// (the document d) only by the notes whose references the owned
 /// paragraphs held and settling removed: a note goes with its last
 /// reference (docs/contract.md, section 7).
-fn notes_kept(d: &model::Document, src: &str, dst: &str, owned: &HashSet<String>) -> Result<(), String> {
+fn notes_kept(
+    d: &model::Document,
+    src: &str,
+    dst: &str,
+    owned: &HashSet<String>,
+) -> Result<(), String> {
     let ids = d.para_ids().ids.clone();
-    let held = d.xml.all_paragraphs().into_iter().filter(|p| ids.get(p).is_some_and(|id| owned.contains(&id.id)));
+    let held = d
+        .xml
+        .all_paragraphs()
+        .into_iter()
+        .filter(|p| ids.get(p).is_some_and(|id| owned.contains(&id.id)));
     let held: HashSet<_> = held.flat_map(note_refs).collect();
     let [before, after] = [src, dst].map(|p| laws::parts(p).unwrap());
-    let trees = after.iter().filter(|(n, _)| n.ends_with(".xml")).filter_map(|(_, b)| ooxml_tree::parse(b).ok());
+    let trees = after
+        .iter()
+        .filter(|(n, _)| n.ends_with(".xml"))
+        .filter_map(|(_, b)| ooxml_tree::parse(b).ok());
     let left: HashSet<_> = trees.flat_map(|doc| note_refs(doc.node())).collect();
     for kind in NOTE_KINDS {
         let name = format!("word/{kind}s.xml");
-        let part = |parts: &BTreeMap<String, Vec<u8>>| parts.iter().find(|(n, _)| opc::part_key(n) == opc::part_key(&name)).map(|(_, b)| b.clone());
+        let part = |parts: &BTreeMap<String, Vec<u8>>| {
+            parts
+                .iter()
+                .find(|(n, _)| opc::part_key(n) == opc::part_key(&name))
+                .map(|(_, b)| b.clone())
+        };
         let notes = |part: &Option<Vec<u8>>| -> BTreeMap<String, Vec<u8>> {
-            let root = part.as_ref().and_then(|b| ooxml_tree::parse(b).ok()?.root());
-            let notes = root.into_iter().flat_map(|r| r.elements()).filter(|&e| model::is_w(e, kind));
-            notes.map(|e| (model::attr_or(e, "id").into(), e.bytes())).collect()
+            let root = part
+                .as_ref()
+                .and_then(|b| ooxml_tree::parse(b).ok()?.root());
+            let notes = root
+                .into_iter()
+                .flat_map(|r| r.elements())
+                .filter(|&e| model::is_w(e, kind));
+            notes
+                .map(|e| (model::attr_or(e, "id").into(), e.bytes()))
+                .collect()
         };
         let (was, is) = (part(&before), part(&after));
         let (old, new) = (notes(&was), notes(&is));
         for (id, note) in &old {
             let key = (kind, id.clone());
             match new.get(id) {
-                None if !held.contains(&key) || left.contains(&key) => return Err(format!("{kind} {id} went, though settling did not remove its reference")),
+                None if !held.contains(&key) || left.contains(&key) => {
+                    return Err(format!(
+                        "{kind} {id} went, though settling did not remove its reference"
+                    ));
+                }
                 Some(now) if now != note => return Err(format!("{kind} {id} changed")),
                 _ => {}
             }
@@ -301,12 +430,22 @@ const SMALL: &str = concat!(
 
 /// plan_json is a direct-mode plan of ops on the file at path.
 fn plan_json(path: &str, ops: &str) -> String {
-    format!(r#"{{"base":"{}","author":"{LAW_AUTHOR}","change_mode":"direct","ops":{ops}}}"#, docx_read::source_hash(&read_file(path)))
+    format!(
+        r#"{{"base":"{}","author":"{LAW_AUTHOR}","change_mode":"direct","ops":{ops}}}"#,
+        docx_read::source_hash(&read_file(path))
+    )
 }
 
 /// review runs the plan ops on the file at path without committing.
 fn review(path: &str, ops: &str) -> gostd::Result<ApplyResult> {
-    run_text(path, &plan_json(path, ops), Options { view: view_opt(), ..Default::default() })
+    run_text(
+        path,
+        &plan_json(path, ops),
+        Options {
+            view: view_opt(),
+            ..Default::default()
+        },
+    )
 }
 
 /// Settling by author and by paragraph on a small document: what is
@@ -314,14 +453,50 @@ fn review(path: &str, ops: &str) -> gostd::Result<ApplyResult> {
 /// and how many revisions are left.
 #[test]
 fn settle_by() {
-    let by = |action: &str, author: &str, ids: &[&str]| settle_ops(action, author, Some(&ids.iter().map(|id| id.to_string()).collect::<Vec<_>>()));
+    let by = |action: &str, author: &str, ids: &[&str]| {
+        settle_ops(
+            action,
+            author,
+            Some(&ids.iter().map(|id| id.to_string()).collect::<Vec<_>>()),
+        )
+    };
     for (name, ops, text, left) in [
-        ("accept Ann", settle_ops("accept", "Ann", None), "ab|c|de", 2),
-        ("reject Bob", settle_ops("reject", "Bob", None), "ab||d|e", 2),
-        ("accept one paragraph", by("accept", "", &["0000000A"]), "a|c|d|e", 2),
-        ("reject a paragraph by author", by("reject", "Bob", &["0000000A", "0000000B"]), "ab||d|e", 2),
-        ("accept a joining mark", by("accept", "", &["0000000C"]), "ab|c|de", 3),
-        ("nothing by that author", settle_ops("accept", "Cy", None), "ab|c|d|e", 4),
+        (
+            "accept Ann",
+            settle_ops("accept", "Ann", None),
+            "ab|c|de",
+            2,
+        ),
+        (
+            "reject Bob",
+            settle_ops("reject", "Bob", None),
+            "ab||d|e",
+            2,
+        ),
+        (
+            "accept one paragraph",
+            by("accept", "", &["0000000A"]),
+            "a|c|d|e",
+            2,
+        ),
+        (
+            "reject a paragraph by author",
+            by("reject", "Bob", &["0000000A", "0000000B"]),
+            "ab||d|e",
+            2,
+        ),
+        (
+            "accept a joining mark",
+            by("accept", "", &["0000000C"]),
+            "ab|c|de",
+            3,
+        ),
+        (
+            "nothing by that author",
+            settle_ops("accept", "Cy", None),
+            "ab|c|d|e",
+            4,
+        ),
     ] {
         let (dir, path) = write_docx(SMALL);
         let dst = dir.file("out.docx");
@@ -329,21 +504,62 @@ fn settle_by() {
         let out = read_file(&dst);
         let d = model::open_document(&out).unwrap();
         let paragraphs = model::paragraphs_in(d.xml.body().unwrap());
-        let got: Vec<String> = paragraphs.iter().map(|p| model::paragraph_text(p.node, model::View::All)).collect();
-        assert_eq!((got.join("|").as_str(), d.xml.revision_elements().len()), (text, left), "{name}");
-        assert_eq!(out == read_file(&path), left == 4, "{name}: only settling nothing writes nothing");
+        let got: Vec<String> = paragraphs
+            .iter()
+            .map(|p| model::paragraph_text(p.node, model::View::All))
+            .collect();
+        assert_eq!(
+            (got.join("|").as_str(), d.xml.revision_elements().len()),
+            (text, left),
+            "{name}"
+        );
+        assert_eq!(
+            out == read_file(&path),
+            left == 4,
+            "{name}: only settling nothing writes nothing"
+        );
     }
     for (name, ops, code, at) in [
-        ("author with one revision", r#"[{"op":"revision.accept","at":"revision:1","author":"Ann"}]"#, "invalid_operation", "ops[0].author"),
-        ("no paragraphs", r#"[{"op":"revision.reject","at":[]}]"#, "invalid_operation", "ops[0].at"),
-        ("author alone", r#"[{"op":"revision.accept","author":"Ann"}]"#, "invalid_operation", "ops[0].at"),
-        ("unknown paragraph", &by("accept", "", &["0000000F"]), "not_found", "ops[0].at"),
-        ("empty author", r#"[{"op":"revision.accept","all":true,"author":""}]"#, "invalid_plan", "ops[0].author"),
+        (
+            "author with one revision",
+            r#"[{"op":"revision.accept","at":"revision:1","author":"Ann"}]"#,
+            "invalid_operation",
+            "ops[0].author",
+        ),
+        (
+            "no paragraphs",
+            r#"[{"op":"revision.reject","at":[]}]"#,
+            "invalid_operation",
+            "ops[0].at",
+        ),
+        (
+            "author alone",
+            r#"[{"op":"revision.accept","author":"Ann"}]"#,
+            "invalid_operation",
+            "ops[0].at",
+        ),
+        (
+            "unknown paragraph",
+            &by("accept", "", &["0000000F"]),
+            "not_found",
+            "ops[0].at",
+        ),
+        (
+            "empty author",
+            r#"[{"op":"revision.accept","all":true,"author":""}]"#,
+            "invalid_plan",
+            "ops[0].author",
+        ),
     ] {
         let (_dir, path) = write_docx(SMALL);
         let r = review(&path, ops).unwrap();
         let d = r.diagnostic.unwrap_or_default();
-        assert_eq!((r.outcome, d.code.as_str(), d.path.as_str()), (REJECTED, code, at), "{name}: {}", d.message);
+        assert_eq!(
+            (r.outcome, d.code.as_str(), d.path.as_str()),
+            (REJECTED, code, at),
+            "{name}: {}",
+            d.message
+        );
     }
 }
 
@@ -354,9 +570,15 @@ fn settle_by() {
 fn settle_by_atomicity() {
     let [_, src, _] = law_inputs();
     let f = facts_of(&src);
-    assert!(!f.authors.is_empty() && !f.owning.is_empty(), "mixed.docx has no revisions to settle");
+    assert!(
+        !f.authors.is_empty() && !f.owning.is_empty(),
+        "mixed.docx has no revisions to settle"
+    );
     let fail = r#"{"op":"paragraph.format","at":"0FFFFFFF","alignment":"right"}"#;
-    for settle in [settle_ops("accept", &f.authors[0], None), settle_ops("reject", "", Some(&f.owning))] {
+    for settle in [
+        settle_ops("accept", &f.authors[0], None),
+        settle_ops("reject", "", Some(&f.owning)),
+    ] {
         let inner = &settle[1..settle.len() - 1];
         for ops in [format!("[{inner},{fail}]"), format!("[{fail},{inner}]")] {
             let doc = laws::private(&src);
@@ -364,19 +586,48 @@ fn settle_by_atomicity() {
             let r = review(&doc.path, &ops).unwrap();
             let code = r.diagnostic.unwrap_or_default().code;
             assert_eq!((r.outcome, code.as_str()), (REJECTED, "not_found"), "{ops}");
-            before.same(&doc.path).unwrap_or_else(|e| panic!("{ops}: {e}"));
+            before
+                .same(&doc.path)
+                .unwrap_or_else(|e| panic!("{ops}: {e}"));
         }
-        for stage in [opc::STAGE_CREATE, opc::STAGE_WRITE, opc::STAGE_SYNC, opc::STAGE_CLOSE, opc::STAGE_RENAME] {
+        for stage in [
+            opc::STAGE_CREATE,
+            opc::STAGE_WRITE,
+            opc::STAGE_SYNC,
+            opc::STAGE_CLOSE,
+            opc::STAGE_RENAME,
+        ] {
             let doc = laws::private(&src);
             let before = laws::snapshot(&doc.path);
-            let hook = move |st: &str, _: &str| if st == stage { Err(gostd::errorf!("injected at {}", st)) } else { Ok(()) };
+            let hook = move |st: &str, _: &str| {
+                if st == stage {
+                    Err(gostd::errorf!("injected at {}", st))
+                } else {
+                    Ok(())
+                }
+            };
             let restore = opc::set_fault_hook_for(&doc.path, Rc::new(hook));
-            let commit = Options { commit: true, now: "2026-01-01T00:00:00Z".into(), view: view_opt(), ..Default::default() };
-            let r = review(&doc.path, &settle)
-                .and_then(|r| if r.outcome == REJECTED { Ok(r) } else { run_text(&doc.path, &plan_json(&doc.path, &settle), commit) });
+            let commit = Options {
+                commit: true,
+                now: "2026-01-01T00:00:00Z".into(),
+                view: view_opt(),
+                ..Default::default()
+            };
+            let r = review(&doc.path, &settle).and_then(|r| {
+                if r.outcome == REJECTED {
+                    Ok(r)
+                } else {
+                    run_text(&doc.path, &plan_json(&doc.path, &settle), commit)
+                }
+            });
             restore();
-            assert!(!r.is_ok_and(|r| r.outcome == COMMITTED), "{settle}: committed with a fault at {stage}");
-            before.same(&doc.path).unwrap_or_else(|e| panic!("{settle}: fault at {stage}: {e}"));
+            assert!(
+                !r.is_ok_and(|r| r.outcome == COMMITTED),
+                "{settle}: committed with a fault at {stage}"
+            );
+            before
+                .same(&doc.path)
+                .unwrap_or_else(|e| panic!("{settle}: fault at {stage}: {e}"));
         }
     }
 }

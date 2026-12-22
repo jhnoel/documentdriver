@@ -36,7 +36,8 @@ impl plan::Units for Units {
     /// The main document, header and footer parts. Other parts (styles,
     /// numbering, comments, settings) are declared as a whole.
     fn has_units(&self, doc: Document) -> bool {
-        doc.root().is_some_and(|r| wml().has(r) && STORY_ROOTS.contains(&r.local()))
+        doc.root()
+            .is_some_and(|r| wml().has(r) && STORY_ROOTS.contains(&r.local()))
     }
     fn is_unit(&self, e: Node) -> bool {
         is_unit(e)
@@ -58,7 +59,13 @@ pub fn is_unit(e: impl Into<Option<Node>>) -> bool {
     let Some(e) = e.into() else { return false };
     // The name first: it rules out most elements at less cost than the
     // namespace.
-    if e.kind() != Kind::ElementNode || !matches!(e.local(), "body" | "p" | "tbl" | "tr" | "tc" | "sectPr" | "sdt" | "sdtContent") || !wml().has(e) {
+    if e.kind() != Kind::ElementNode
+        || !matches!(
+            e.local(),
+            "body" | "p" | "tbl" | "tr" | "tc" | "sectPr" | "sdt" | "sdtContent"
+        )
+        || !wml().has(e)
+    {
         return false;
     }
     let p = e.parent();
@@ -132,7 +139,8 @@ mod tests {
 
     /// document parses a main document in namespace uri.
     fn document(uri: &str) -> Document {
-        ooxml_tree::parse(format!(r#"<w:document xmlns:w="{uri}">{BODY}</w:document>"#).as_bytes()).unwrap()
+        ooxml_tree::parse(format!(r#"<w:document xmlns:w="{uri}">{BODY}</w:document>"#).as_bytes())
+            .unwrap()
     }
 
     #[test]
@@ -150,7 +158,16 @@ mod tests {
             // sdt: the block one and the row one, not the run one inside a
             // paragraph; sdtContent likewise. sectPr: in pPr and the body's,
             // not the one in w:sectPrChange.
-            let want = [("body", 1), ("p", 4), ("tbl", 1), ("tr", 2), ("tc", 2), ("sdt", 2), ("sdtContent", 2), ("sectPr", 2)];
+            let want = [
+                ("body", 1),
+                ("p", 4),
+                ("tbl", 1),
+                ("tr", 2),
+                ("tc", 2),
+                ("sdt", 2),
+                ("sdtContent", 2),
+                ("sectPr", 2),
+            ];
             assert_eq!(count, BTreeMap::from(want));
         }
     }
@@ -172,7 +189,11 @@ mod tests {
             ("sdt", 2, "w:CT_SdtRun"),
             ("body", 0, "w:CT_Body"),
         ] {
-            assert_eq!(type_(root.find_all(uri, local)[i]), Some(want), "{local} {i}");
+            assert_eq!(
+                type_(root.find_all(uri, local)[i]),
+                Some(want),
+                "{local} {i}"
+            );
         }
         assert_eq!(type_(root.find(uri, "tbl")), None);
     }

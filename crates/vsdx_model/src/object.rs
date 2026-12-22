@@ -34,5 +34,8 @@ pub(crate) fn fill_object(
 
 /// omit records that prop of o is not shown, and why.
 pub(crate) fn omit(o: &Object, prop: impl Into<String>, reason: impl Into<String>) {
-    o.omitted.borrow_mut().push(Omission { prop: prop.into(), reason: reason.into() });
+    o.omitted.borrow_mut().push(Omission {
+        prop: prop.into(),
+        reason: reason.into(),
+    });
 }

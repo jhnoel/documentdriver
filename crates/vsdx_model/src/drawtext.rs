@@ -64,24 +64,43 @@ pub struct CharStyle {
 /// cell that no sheet stores takes the value of Visio's default formula
 /// (the block is the shape's box, its pin at the centre); a margin or
 /// vertical alignment that is not derived is 0 or middle, with a note.
-pub(crate) fn text_block_of(d: &Drawing, r: &Resolver, s: &Shape, t: &Transform, f: Frame, page_h: f64) {
+pub(crate) fn text_block_of(
+    d: &Drawing,
+    r: &Resolver,
+    s: &Shape,
+    t: &Transform,
+    f: Frame,
+    page_h: f64,
+) {
     let (Some(node), _) = r.text(Some(s)) else {
         return;
     };
     let (body, _) = vsdx_text::parse(node);
     let (frame, w, h) = text_frame(r, s, t, f, page_h);
-    let mut tb = TextBlock { w, h, frame, v_align: "middle".into(), ..TextBlock::default() };
+    let mut tb = TextBlock {
+        w,
+        h,
+        frame,
+        v_align: "middle".into(),
+        ..TextBlock::default()
+    };
     for (margin, name) in tb.margin.iter_mut().zip(TEXT_BLOCK_MARGINS) {
         match shape_number(r, s, name) {
             Some(v) => *margin = v * PPI,
-            None => d.notes.borrow_mut().push(format!("{name} not derived: 0 used")),
+            None => d
+                .notes
+                .borrow_mut()
+                .push(format!("{name} not derived: 0 used")),
         }
     }
     match shape_number(r, s, vsdx_vsd::CELL_VERTICAL_ALIGN) {
         Some(0.0) => tb.v_align = "top".into(),
         Some(2.0) => tb.v_align = "bottom".into(),
         Some(_) => {}
-        None => d.notes.borrow_mut().push("VerticalAlign not derived: middle used".into()),
+        None => d
+            .notes
+            .borrow_mut()
+            .push("VerticalAlign not derived: middle used".into()),
     }
     let chars = row_keys(r, s, vsdx_vsd::SECTION_CHARACTER);
     let paras = row_keys(r, s, vsdx_vsd::SECTION_PARAGRAPH);
@@ -90,12 +109,22 @@ pub(crate) fn text_block_of(d: &Drawing, r: &Resolver, s: &Shape, t: &Transform,
         let mut tp = effective_para(r, s, paras.get(&p.pp.max(0)));
         for run in p.runs {
             if run.br {
-                tp.runs.push(TextRun { br: true, ..TextRun::default() });
+                tp.runs.push(TextRun {
+                    br: true,
+                    ..TextRun::default()
+                });
                 continue;
             }
             let ix = run.cp.max(0);
-            let style = styles.entry(ix).or_insert_with(|| effective_char(r, s, chars.get(&ix))).clone();
-            tp.runs.push(TextRun { text: run.text, br: false, style });
+            let style = styles
+                .entry(ix)
+                .or_insert_with(|| effective_char(r, s, chars.get(&ix)))
+                .clone();
+            tp.runs.push(TextRun {
+                text: run.text,
+                br: false,
+                style,
+            });
         }
         tb.paras.push(tp);
     }
@@ -120,7 +149,13 @@ pub(crate) fn text_cells(r: &Resolver, s: &Shape, t: &Transform) -> TextCells {
 
 /// textFrame returns the frame of the shape's text block and its width
 /// and height in points (place.TextFrame of its effective cells).
-pub(crate) fn text_frame(r: &Resolver, s: &Shape, t: &Transform, f: Frame, page_h: f64) -> (Affine, f64, f64) {
+pub(crate) fn text_frame(
+    r: &Resolver,
+    s: &Shape,
+    t: &Transform,
+    f: Frame,
+    page_h: f64,
+) -> (Affine, f64, f64) {
     vsdx_place::text_frame(text_cells(r, s, t), t, f, page_h)
 }
 
@@ -137,14 +172,24 @@ pub(crate) fn row_keys(r: &Resolver, s: &Shape, section: &str) -> HashMap<i64, K
 
 /// rowCell returns the effective cell name of row k; a row the shape
 /// has no key for (k zero) has no cells.
-pub(crate) fn row_cell(r: &Resolver, s: &Shape, k: Option<&Key>, name: &'static str) -> Option<SheetCell> {
+pub(crate) fn row_cell(
+    r: &Resolver,
+    s: &Shape,
+    k: Option<&Key>,
+    name: &'static str,
+) -> Option<SheetCell> {
     r.cell(Some(s), &k?.with_cell(name)).map(|(c, _)| c)
 }
 
 /// rowEffective returns the effective cell name of row k as
 /// inherit.Resolver.Effective gives it, a Themed cell's theme value
 /// included; a row the shape has no key for (k zero) has no cells.
-pub(crate) fn row_effective(r: &Resolver, s: &Shape, k: Option<&Key>, name: &'static str) -> Option<SheetCell> {
+pub(crate) fn row_effective(
+    r: &Resolver,
+    s: &Shape,
+    k: Option<&Key>,
+    name: &'static str,
+) -> Option<SheetCell> {
     let (c, _, ok, _) = r.effective(Some(s), &k?.with_cell(name));
     ok.then_some(c)
 }
@@ -163,7 +208,9 @@ pub(crate) fn effective_char(r: &Resolver, s: &Shape, k: Option<&Key>) -> CharSt
     {
         cs.size = v * PPI;
     }
-    if let Some(hex) = row_effective(r, s, k, vsdx_vsd::CELL_CHAR_COLOR).and_then(|c| paint_color(r, &c.v)) {
+    if let Some(hex) =
+        row_effective(r, s, k, vsdx_vsd::CELL_CHAR_COLOR).and_then(|c| paint_color(r, &c.v))
+    {
         cs.color = hex;
     }
     if let Some(v) = number(vsdx_vsd::CELL_CHAR_STYLE) {
@@ -180,7 +227,10 @@ pub(crate) fn effective_char(r: &Resolver, s: &Shape, k: Option<&Key>) -> CharSt
 /// without runs.
 pub(crate) fn effective_para(r: &Resolver, s: &Shape, k: Option<&Key>) -> TextPara {
     let number = |name| row_cell(r, s, k, name).and_then(|c| vsdx_vsd::number(&c.v));
-    let mut tp = TextPara { align: "center".into(), ..TextPara::default() };
+    let mut tp = TextPara {
+        align: "center".into(),
+        ..TextPara::default()
+    };
     match number(vsdx_vsd::CELL_PARA_HORZ_ALIGN) {
         Some(0.0) => tp.align = "left".into(),
         Some(2.0) => tp.align = "right".into(),
@@ -188,7 +238,9 @@ pub(crate) fn effective_para(r: &Resolver, s: &Shape, k: Option<&Key>) -> TextPa
         _ => {}
     }
     if row_cell(r, s, k, vsdx_vsd::CELL_PARA_BULLET).is_some_and(|c| formats_is_on(&c.v)) {
-        let own = row_cell(r, s, k, vsdx_vsd::CELL_PARA_BULLET_STR).map(|b| b.v).filter(|v| !v.is_empty());
+        let own = row_cell(r, s, k, vsdx_vsd::CELL_PARA_BULLET_STR)
+            .map(|b| b.v)
+            .filter(|v| !v.is_empty());
         tp.bullet = own.unwrap_or_else(|| "•".into()).into_owned();
     }
     if let Some(v) = number(vsdx_vsd::CELL_PARA_SP_LINE)

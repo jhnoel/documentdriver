@@ -52,9 +52,13 @@ impl Settler {
     pub(crate) fn remove_content(&self, n: Node) -> std::result::Result<(), gostd::Error> {
         let in_own_story = |d: Node| !below(d, Some(n), &mut other_story);
         let markers = docx_model::descendants(n, &mut |d| {
-            is_range_marker(d) && in_own_story(d) && !below(d, Some(n), &mut |a| docx_model::is_w(a, "r"))
+            is_range_marker(d)
+                && in_own_story(d)
+                && !below(d, Some(n), &mut |a| docx_model::is_w(a, "r"))
         });
-        let refs = docx_model::descendants(n, &mut |d| docx_model::is_w(d, "commentReference") && in_own_story(d));
+        let refs = docx_model::descendants(n, &mut |d| {
+            docx_model::is_w(d, "commentReference") && in_own_story(d)
+        });
         let orphans = broken_field_parts(n);
         if n.parent().is_none() {
             return Ok(());
@@ -96,7 +100,8 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
     if !cuts {
         return Vec::new();
     }
-    let story = ancestor_where(n, &mut |a| docx_model::is_w(a, "txbxContent")).or_else(|| root_of(n));
+    let story =
+        ancestor_where(n, &mut |a| docx_model::is_w(a, "txbxContent")).or_else(|| root_of(n));
     let Some(story) = story else {
         return Vec::new();
     };
@@ -133,7 +138,10 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
         match docx_model::attr_or(d, "fldCharType").as_ref() {
             "begin" => {
                 open.push(fields.len());
-                fields.push(Field { own: vec![d], ..Field::default() });
+                fields.push(Field {
+                    own: vec![d],
+                    ..Field::default()
+                });
             }
             "separate" => {
                 if let Some(&f) = open.last() {
@@ -189,8 +197,16 @@ impl Settler {
 /// tracked deletion (del: w:t to w:delText, w:instrText to w:delInstrText)
 /// or its rejection (the reverse). A text box is its own story with its own
 /// revisions, so leaves inside one are left alone.
-pub(crate) fn mark_leaves(h: &ooxml_edit::Handle, root: Node, del: bool) -> std::result::Result<(), gostd::Error> {
-    let names = if del { [("t", "delText"), ("instrText", "delInstrText")] } else { [("delText", "t"), ("delInstrText", "instrText")] };
+pub(crate) fn mark_leaves(
+    h: &ooxml_edit::Handle,
+    root: Node,
+    del: bool,
+) -> std::result::Result<(), gostd::Error> {
+    let names = if del {
+        [("t", "delText"), ("instrText", "delInstrText")]
+    } else {
+        [("delText", "t"), ("delInstrText", "instrText")]
+    };
     let mut leaves = Vec::new();
     root.walk(&mut |d| {
         if d == root {

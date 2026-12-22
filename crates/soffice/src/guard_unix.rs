@@ -49,8 +49,13 @@ pub(crate) struct Guard {
 /// run's LibreOffice pipe paths (removing stale ones now).
 pub(crate) fn new_guard(args: &[&str]) -> Result<Guard> {
     let pipes = run_pipes(args)?;
-    let (r, w) = std::io::pipe().map_err(|e| gostd::errorf!("soffice: watch pipe: {}", gostd::errors::io_text(&e)))?;
-    Ok(Guard { pipes, r: Some(r), w })
+    let (r, w) = std::io::pipe()
+        .map_err(|e| gostd::errorf!("soffice: watch pipe: {}", gostd::errors::io_text(&e)))?;
+    Ok(Guard {
+        pipes,
+        r: Some(r),
+        w,
+    })
 }
 
 impl Guard {
@@ -59,8 +64,15 @@ impl Guard {
     /// the child has its own (or failed to start), closes this process's.
     pub(crate) fn command(&mut self, path: &str, args: &[&str]) -> Command {
         let mut cmd = Command::new("/bin/sh");
-        cmd.args(["-c", WATCHDOG, "soffice-watchdog", &self.pipes.len().to_string()]);
-        cmd.args(self.pipes.iter().map(|p| gostd::os::path(p).into_owned())).arg(gostd::os::path(path).as_os_str()).args(args.iter().map(|a| gostd::os::path(*a).into_owned()));
+        cmd.args([
+            "-c",
+            WATCHDOG,
+            "soffice-watchdog",
+            &self.pipes.len().to_string(),
+        ]);
+        cmd.args(self.pipes.iter().map(|p| gostd::os::path(p).into_owned()))
+            .arg(gostd::os::path(path).as_os_str())
+            .args(args.iter().map(|a| gostd::os::path(*a).into_owned()));
         cmd.stdin(self.r.take().map_or_else(Stdio::null, Stdio::from));
         cmd
     }
@@ -69,7 +81,11 @@ impl Guard {
     /// the run's LibreOffice pipes that are left with no listener.
     pub(crate) fn close(self) -> Result<()> {
         drop(self.w);
-        let errs = self.pipes.iter().filter_map(|p| remove_stale(p).err()).collect();
+        let errs = self
+            .pipes
+            .iter()
+            .filter_map(|p| remove_stale(p).err())
+            .collect();
         gostd::errors::join(errs).map_or(Ok(()), Err)
     }
 }

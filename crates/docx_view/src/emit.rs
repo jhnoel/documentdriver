@@ -22,8 +22,14 @@ impl Emitter<'_> {
 
     /// wrapperOf returns the revision wrapper for n, unset when n is nil.
     pub(crate) fn wrapper_of(&self, n: Option<Node>) -> Wrapper {
-        let Some(n) = n else { return Wrapper::default() };
-        Wrapper { set: true, id: self.number(n), author: docx_model::attr_or(n, "author") }
+        let Some(n) = n else {
+            return Wrapper::default();
+        };
+        Wrapper {
+            set: true,
+            id: self.number(n),
+            author: docx_model::attr_or(n, "author"),
+        }
     }
 }
 
@@ -150,7 +156,10 @@ impl Emitter<'_> {
             put(self.out, &[" data-revision=\"", &escape_attr(&p.id), "\""]);
         }
         if p.has_author {
-            put(self.out, &[" data-author=\"", &escape_attr(&p.author), "\""]);
+            put(
+                self.out,
+                &[" data-author=\"", &escape_attr(&p.author), "\""],
+            );
         }
     }
 
@@ -182,12 +191,30 @@ impl Emitter<'_> {
                     self.out.push_str("</ins>");
                 }
                 if ins.set {
-                    put(self.out, &["<ins ", &ins.revision_attr(), "data-author=\"", &escape_attr(&ins.author), "\">"]);
+                    put(
+                        self.out,
+                        &[
+                            "<ins ",
+                            &ins.revision_attr(),
+                            "data-author=\"",
+                            &escape_attr(&ins.author),
+                            "\">",
+                        ],
+                    );
                 }
                 self.ins = ins.clone();
             }
             if del.set {
-                put(self.out, &["<del ", &del.revision_attr(), "data-author=\"", &escape_attr(&del.author), "\">"]);
+                put(
+                    self.out,
+                    &[
+                        "<del ",
+                        &del.revision_attr(),
+                        "data-author=\"",
+                        &escape_attr(&del.author),
+                        "\">",
+                    ],
+                );
             }
             self.del = del.clone();
         }
@@ -199,7 +226,10 @@ impl Emitter<'_> {
         put(self.out, &["<", tag]);
         if tag == "span" {
             if !f.character_style.is_empty() {
-                put(self.out, &[" data-style=\"", &escape_attr(&f.character_style), "\""]);
+                put(
+                    self.out,
+                    &[" data-style=\"", &escape_attr(&f.character_style), "\""],
+                );
                 if self.c.r.agent {
                     self.c.name_class(&f.character_style);
                 }
@@ -243,7 +273,11 @@ impl Emitter<'_> {
             self.pending = p.clone();
             return;
         }
-        let mut keep = fmt_stack(&self.fmt).iter().zip(&target).take_while(|(a, b)| a == b).count();
+        let mut keep = fmt_stack(&self.fmt)
+            .iter()
+            .zip(&target)
+            .take_while(|(a, b)| a == b)
+            .count();
         let e = &self.fmt;
         if e.character_style != f.character_style
             || e.highlight != f.highlight
@@ -271,7 +305,14 @@ impl Emitter<'_> {
     /// Empty text shows nothing, so it opens no wrapper or formatting
     /// (rulings B17, B24: a run without content contributes nothing to its
     /// paragraph's markup).
-    pub(crate) fn text(&mut self, s: &str, ins: &Wrapper, del: &Wrapper, f: &FmtState, p: &Pending) {
+    pub(crate) fn text(
+        &mut self,
+        s: &str,
+        ins: &Wrapper,
+        del: &Wrapper,
+        f: &FmtState,
+        p: &Pending,
+    ) {
         if s.is_empty() {
             return;
         }
@@ -308,7 +349,15 @@ impl Emitter<'_> {
         let (width, height) = (info.width.to_string(), info.height.to_string());
         let part = c.image_parts.get(&*info.rid);
         let Some(src) = c.images.get(&*info.rid) else {
-            put(self.out, &["<span data-image-unavailable=\"true\" data-image-rid=\"", &escape_attr(&info.rid), "\"", &ref_]);
+            put(
+                self.out,
+                &[
+                    "<span data-image-unavailable=\"true\" data-image-rid=\"",
+                    &escape_attr(&info.rid),
+                    "\"",
+                    &ref_,
+                ],
+            );
             if let Some(part) = part {
                 put(self.out, &[" data-image-part=\"", &escape_attr(part), "\""]);
             }
@@ -320,7 +369,10 @@ impl Emitter<'_> {
             }
             let mut alt = "[Image]";
             if info.has_alt {
-                put(self.out, &[" data-image-alt=\"", &escape_attr(&info.alt), "\""]);
+                put(
+                    self.out,
+                    &[" data-image-alt=\"", &escape_attr(&info.alt), "\""],
+                );
                 alt = &info.alt;
             }
             put(self.out, &[">", &escape_text(alt), "</span>"]);
@@ -347,12 +399,26 @@ impl Emitter<'_> {
     /// milestone writes a hidden span marking a comment range start or end.
     pub(crate) fn milestone(&mut self, start: bool, id: &str, ins: &Wrapper, del: &Wrapper) {
         self.keep(ins, del);
-        let attr = if start { "data-comment-start" } else { "data-comment-end" };
-        put(self.out, &["<span ", attr, "=\"", &escape_attr(id), "\" hidden></span>"]);
+        let attr = if start {
+            "data-comment-start"
+        } else {
+            "data-comment-end"
+        };
+        put(
+            self.out,
+            &["<span ", attr, "=\"", &escape_attr(id), "\" hidden></span>"],
+        );
     }
 
     /// noteRef writes a superscript footnote or endnote reference with its label.
-    pub(crate) fn note_ref(&mut self, n: Node, endnote: bool, id: &str, ins: &Wrapper, del: &Wrapper) {
+    pub(crate) fn note_ref(
+        &mut self,
+        n: Node,
+        endnote: bool,
+        id: &str,
+        ins: &Wrapper,
+        del: &Wrapper,
+    ) {
         self.keep(ins, del);
         let c = self.c;
         let kind = if endnote { "endnote" } else { "footnote" };
@@ -361,11 +427,33 @@ impl Emitter<'_> {
             // Agent markup links a note by data-note-id alone.
             c.sink.omitted.set(true);
         } else {
-            put(&mut href, &[" href=\"#", &escape_attr(&c.note_domid(kind, id)), "\""]);
+            put(
+                &mut href,
+                &[" href=\"#", &escape_attr(&c.note_domid(kind, id)), "\""],
+            );
         }
-        c.sink.refs.borrow_mut().insert(NoteKey { kind: kind.into(), id: id.to_string() }, true);
+        c.sink.refs.borrow_mut().insert(
+            NoteKey {
+                kind: kind.into(),
+                id: id.to_string(),
+            },
+            true,
+        );
         let ref_ = self.ref_attr(n);
-        put(self.out, &["<sup data-note=\"", kind, "\" data-note-id=\"", &escape_attr(id), "\"", &ref_, "><a", &href, ">"]);
+        put(
+            self.out,
+            &[
+                "<sup data-note=\"",
+                kind,
+                "\" data-note-id=\"",
+                &escape_attr(id),
+                "\"",
+                &ref_,
+                "><a",
+                &href,
+                ">",
+            ],
+        );
         match c.notes.get(endnote, id) {
             Some(note) => self.out.push_str(&escape_text(&note.label)),
             None => self.out.push_str(&escape_text(id)),
@@ -379,16 +467,30 @@ impl Emitter<'_> {
     /// current equations, as equation operations take it), when it is one of
     /// them, and data-loss, what the
     /// LaTeX leaves out (ContentLosses, separated by "; "), when there is any.
-    pub(crate) fn equation(&mut self, eq: Node, latex: &str, lost: &[String], ins: &Wrapper, del: &Wrapper) {
+    pub(crate) fn equation(
+        &mut self,
+        eq: Node,
+        latex: &str,
+        lost: &[String],
+        ins: &Wrapper,
+        del: &Wrapper,
+    ) {
         self.keep(ins, del);
-        let display = if docx_model::is_local(eq, "oMathPara") { "block" } else { "inline" };
+        let display = if docx_model::is_local(eq, "oMathPara") {
+            "block"
+        } else {
+            "inline"
+        };
         put(self.out, &["<equation display=\"", display, "\""]);
         if let Some(ref_) = self.equation_ref(eq) {
             self.c.shown_ref(eq, &ref_);
             put(self.out, &[" data-ref=\"", &escape_attr(&ref_), "\""]);
         }
         if !lost.is_empty() {
-            put(self.out, &[" data-loss=\"", &escape_attr(&lost.join("; ")), "\""]);
+            put(
+                self.out,
+                &[" data-loss=\"", &escape_attr(&lost.join("; ")), "\""],
+            );
         }
         put(self.out, &[">", &escape_text(latex), "</equation>"]);
     }
@@ -415,7 +517,12 @@ impl Emitter<'_> {
             return c.story_ref(n).map(|r| r.to_string());
         };
         let index = self.ph_index.get_or_insert_with(|| {
-            docx_model::placeholders(para).0.iter().zip(1..).filter_map(|(x, i)| Some((x.key?, i))).collect()
+            docx_model::placeholders(para)
+                .0
+                .iter()
+                .zip(1..)
+                .filter_map(|(x, i)| Some((x.key?, i)))
+                .collect()
         });
         Some(format!("{}/opaque:{}", id.id, index.get(&n)?))
     }
@@ -423,7 +530,9 @@ impl Emitter<'_> {
     /// refAttr is the data-ref attribute of the placeholder whose key is n,
     /// or "" when it has no address.
     pub(crate) fn ref_attr(&mut self, n: Node) -> String {
-        let Some(ref_) = self.placeholder_ref(n) else { return String::new() };
+        let Some(ref_) = self.placeholder_ref(n) else {
+            return String::new();
+        };
         self.c.shown_ref(n, &ref_);
         format!(" data-ref=\"{}\"", escape_attr(&ref_))
     }
@@ -433,14 +542,24 @@ impl Emitter<'_> {
     pub(crate) fn opaque(&mut self, n: Node, kind: &str, ins: &Wrapper, del: &Wrapper) {
         self.keep(ins, del);
         let ref_ = self.ref_attr(n);
-        put(self.out, &["<opaque", &ref_, " data-kind=\"", kind, "\"></opaque>"]);
+        put(
+            self.out,
+            &["<opaque", &ref_, " data-kind=\"", kind, "\"></opaque>"],
+        );
     }
 
     /// wrapped writes placeholder n, a wrapper whose content the HTML shows
     /// but cannot edit (a content control, a ruby, alternate content, an
     /// unknown element), as a span carrying its address and kind around its
     /// content.
-    pub(crate) fn wrapped(&mut self, n: Node, content: Option<Node>, kind: &str, ins: Option<Node>, del: Option<Node>) {
+    pub(crate) fn wrapped(
+        &mut self,
+        n: Node,
+        content: Option<Node>,
+        kind: &str,
+        ins: Option<Node>,
+        del: Option<Node>,
+    ) {
         self.finish();
         let ref_ = self.ref_attr(n);
         put(self.out, &["<span", &ref_, " data-kind=\"", kind, "\">"]);
@@ -455,7 +574,12 @@ impl Emitter<'_> {
     /// the paragraph being emitted.
     pub(crate) fn equation_index(&mut self, eq: Node) -> Option<i64> {
         let para = self.para?;
-        let index = self.eq_index.get_or_insert_with(|| docx_model::current_equations(para).into_iter().zip(1..).collect());
+        let index = self.eq_index.get_or_insert_with(|| {
+            docx_model::current_equations(para)
+                .into_iter()
+                .zip(1..)
+                .collect()
+        });
         index.get(&eq).copied()
     }
 
@@ -512,7 +636,13 @@ impl Emitter<'_> {
                     }
                 }
                 docx_model::Shown::ShownBranch => {
-                    self.wrapped(ch, docx_model::alternate_content_branch(ch), "alternate-content", ins, del);
+                    self.wrapped(
+                        ch,
+                        docx_model::alternate_content_branch(ch),
+                        "alternate-content",
+                        ins,
+                        del,
+                    );
                 }
                 docx_model::Shown::ShownContent => self.wrapper(ch, ins, del),
                 // ShownNot and ShownStray (content outside a run, B76 (d)):
@@ -527,7 +657,13 @@ impl Emitter<'_> {
     /// unknown element, or another wrapper whose content shows as it is.
     pub(crate) fn wrapper(&mut self, ch: Node, ins: Option<Node>, del: Option<Node>) {
         if docx_model::is_w(ch, "sdt") {
-            self.wrapped(ch, docx_model::child_w(ch, "sdtContent"), "content-control", ins, del);
+            self.wrapped(
+                ch,
+                docx_model::child_w(ch, "sdtContent"),
+                "content-control",
+                ins,
+                del,
+            );
         } else if docx_model::is_w(ch, "ruby") {
             self.wrapped(ch, Some(ch), "ruby", ins, del);
         } else if docx_model::is_rev_ins(ch) {
@@ -537,7 +673,11 @@ impl Emitter<'_> {
         } else if docx_model::is_w(ch, "hyperlink") {
             let href = self.c.links.get(&ch).map_or("", |h| h.as_str());
             self.finish();
-            let open = if safe_url(href) { "<a href=\"" } else { "<a href=\"#\" data-href=\"" };
+            let open = if safe_url(href) {
+                "<a href=\""
+            } else {
+                "<a href=\"#\" data-href=\""
+            };
             put(self.out, &[open, &escape_attr(href), "\">"]);
             self.content(ch, ins, del);
             self.finish();
@@ -565,9 +705,15 @@ impl Emitter<'_> {
     /// runPending is the run's w:rPr/w:rPrChange identity, if it has one,
     /// with the change's number (renderer.numbers).
     pub(crate) fn run_pending(&self, run: Node) -> Pending {
-        let change = docx_model::child_w(run, "rPr").and_then(|rpr| docx_model::child_w(rpr, "rPrChange"));
-        let Some(ch) = change else { return Pending::default() };
-        let mut p = Pending { set: true, ..Pending::default() };
+        let change =
+            docx_model::child_w(run, "rPr").and_then(|rpr| docx_model::child_w(rpr, "rPrChange"));
+        let Some(ch) = change else {
+            return Pending::default();
+        };
+        let mut p = Pending {
+            set: true,
+            ..Pending::default()
+        };
         if docx_model::attr(ch, "id").is_some_and(|v| !v.is_empty()) {
             p.id = self.number(ch);
             p.has_id = true;
@@ -581,8 +727,16 @@ impl Emitter<'_> {
 
     /// run emits run's children with its formatting and pending revision identity.
     pub(crate) fn run(&mut self, run: Node, ins: Option<Node>, del: Option<Node>) {
-        let f = self.c.r.styles.project_run(run, self.view == View::Original, self.direct);
-        let p = if self.view == View::Markup { self.run_pending(run) } else { Pending::default() };
+        let f = self
+            .c
+            .r
+            .styles
+            .project_run(run, self.view == View::Original, self.direct);
+        let p = if self.view == View::Markup {
+            self.run_pending(run)
+        } else {
+            Pending::default()
+        };
         let (iw, dw) = (self.wrapper_of(ins), self.wrapper_of(del));
         self.run_children(run, ins, del, &iw, &dw, &f, &p);
     }
@@ -592,7 +746,16 @@ impl Emitter<'_> {
     /// structure, not content.
     // The wrappers, format and insertion point are the run's, computed once.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn run_children(&mut self, n: Node, ins: Option<Node>, del: Option<Node>, iw: &Wrapper, dw: &Wrapper, f: &FmtState, p: &Pending) {
+    pub(crate) fn run_children(
+        &mut self,
+        n: Node,
+        ins: Option<Node>,
+        del: Option<Node>,
+        iw: &Wrapper,
+        dw: &Wrapper,
+        f: &FmtState,
+        p: &Pending,
+    ) {
         let hidden = self.hidden(ins, del);
         for ch in n.children_seq() {
             if docx_model::is_w(ch, "fldChar") {
@@ -636,7 +799,15 @@ impl Emitter<'_> {
 
     /// char emits a text or character leaf ch of a run (model.ShownText,
     /// model.ShownChar): its text, a tab, or a line break.
-    pub(crate) fn char(&mut self, ch: Node, s: docx_model::Shown, iw: &Wrapper, dw: &Wrapper, f: &FmtState, p: &Pending) {
+    pub(crate) fn char(
+        &mut self,
+        ch: Node,
+        s: docx_model::Shown,
+        iw: &Wrapper,
+        dw: &Wrapper,
+        f: &FmtState,
+        p: &Pending,
+    ) {
         if docx_model::is_w(ch, "br") {
             self.br(&docx_model::attr_or(ch, "type"), iw, dw);
         } else if docx_model::is_w(ch, "cr") {
@@ -663,10 +834,22 @@ impl Emitter<'_> {
                 self.image(&info, ch, iw, dw);
                 return;
             }
-            let kind = if docx_model::is_w(ch, "object") { "object" } else { "drawing" };
+            let kind = if docx_model::is_w(ch, "object") {
+                "object"
+            } else {
+                "drawing"
+            };
             self.opaque(ch, kind, iw, dw);
-        } else if docx_model::is_w(ch, "footnoteReference") || docx_model::is_w(ch, "endnoteReference") {
-            self.note_ref(ch, docx_model::is_w(ch, "endnoteReference"), &docx_model::attr_or(ch, "id"), iw, dw);
+        } else if docx_model::is_w(ch, "footnoteReference")
+            || docx_model::is_w(ch, "endnoteReference")
+        {
+            self.note_ref(
+                ch,
+                docx_model::is_w(ch, "endnoteReference"),
+                &docx_model::attr_or(ch, "id"),
+                iw,
+                dw,
+            );
         } else if docx_model::classify(ch) == docx_model::LeafKind::KindUnknown {
             self.opaque(ch, "unknown", iw, dw);
         } else {
@@ -695,9 +878,14 @@ mod tests {
 
     #[test]
     fn safe_urls() {
-        for (v, want) in
-            [("https://x", true), (" HTTP:x", true), ("#a", true), ("rel/x", false), ("javascript:x", false), ("http://\x01", false)]
-        {
+        for (v, want) in [
+            ("https://x", true),
+            (" HTTP:x", true),
+            ("#a", true),
+            ("rel/x", false),
+            ("javascript:x", false),
+            ("http://\x01", false),
+        ] {
             assert_eq!(safe_url(v), want, "{v:?}");
         }
     }
@@ -711,7 +899,13 @@ mod tests {
 
     #[test]
     fn format_tags() {
-        let f = FmtState { bold: true, strike: true, resets: RESET_ITALIC, vert: VertAlign::Superscript, ..FmtState::default() };
+        let f = FmtState {
+            bold: true,
+            strike: true,
+            resets: RESET_ITALIC,
+            vert: VertAlign::Superscript,
+            ..FmtState::default()
+        };
         assert_eq!(fmt_stack(&f), ["span", "b", "s", "sup"]);
         assert!(fmt_stack(&FmtState::default()).is_empty());
     }

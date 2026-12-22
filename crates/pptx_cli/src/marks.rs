@@ -20,10 +20,17 @@ pub(crate) fn slide_marks(deck: &str, part: &str, ids: &[String]) -> gostd::Resu
 /// derived box have no outline but keep their sites. ids filters as
 /// pptx read --ids does.
 pub(crate) fn marks_from_model(s: &Slide, ids: &[String]) -> Vec<Mark> {
-    let objs = if ids.is_empty() { s.objects.borrow().clone() } else { pptx_view::select(s, ids) };
+    let objs = if ids.is_empty() {
+        s.objects.borrow().clone()
+    } else {
+        pptx_view::select(s, ids)
+    };
     let mut marks = Vec::new();
     for o in objs {
-        let mut m = Mark { id: o.id.clone(), ..Default::default() };
+        let mut m = Mark {
+            id: o.id.clone(),
+            ..Default::default()
+        };
         if let Some(b) = &o.box_ {
             m.box_ = [pt(b.x), pt(b.y), pt(b.w), pt(b.h)];
             m.rot = b.rot;
@@ -66,8 +73,14 @@ pub(crate) fn conn_path(c: &Conn) -> Vec<[f64; 2]> {
             let t = f64::from(k) / 16.0;
             let u = 1.0 - t;
             path.push(pt_pair(Pt {
-                x: u * u * u * p0.x + 3.0 * u * u * t * p1.x + 3.0 * u * t * t * p2.x + t * t * t * p3.x,
-                y: u * u * u * p0.y + 3.0 * u * u * t * p1.y + 3.0 * u * t * t * p2.y + t * t * t * p3.y,
+                x: u * u * u * p0.x
+                    + 3.0 * u * u * t * p1.x
+                    + 3.0 * u * t * t * p2.x
+                    + t * t * t * p3.x,
+                y: u * u * u * p0.y
+                    + 3.0 * u * u * t * p1.y
+                    + 3.0 * u * t * t * p2.y
+                    + t * t * t * p3.y,
             }));
         }
         p0 = p3;
@@ -93,24 +106,44 @@ mod tests {
     use std::rc::Rc;
 
     fn at(x: f64, y: f64) -> Pt {
-        Pt { x: x * 12700.0, y: y * 12700.0 }
+        Pt {
+            x: x * 12700.0,
+            y: y * 12700.0,
+        }
     }
 
     #[test]
     fn connectors_are_marked_by_their_path() {
-        let mut c = Conn { from: at(0.0, 0.0), to: at(10.0, 10.0), elbows: vec![at(10.0, 0.0)], ..Default::default() };
+        let mut c = Conn {
+            from: at(0.0, 0.0),
+            to: at(10.0, 10.0),
+            elbows: vec![at(10.0, 0.0)],
+            ..Default::default()
+        };
         assert_eq!(conn_path(&c), [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0]]);
         c.curve = vec![at(0.0, 0.0), at(0.0, 5.0), at(10.0, 5.0), at(10.0, 10.0)];
         let path = conn_path(&c);
-        assert_eq!((path.len(), path[8], path[16]), (17, [5.0, 5.0], [10.0, 10.0]));
+        assert_eq!(
+            (path.len(), path[8], path[16]),
+            (17, [5.0, 5.0], [10.0, 10.0])
+        );
     }
 
     #[test]
     fn marks_follow_the_model() {
-        let site = |index, x| pptx_derive::Site { index, pt: at(x, 0.0), ..Default::default() };
+        let site = |index, x| pptx_derive::Site {
+            index,
+            pt: at(x, 0.0),
+            ..Default::default()
+        };
         let mut boxed = Object::default();
         boxed.id = "s1".into();
-        boxed.box_ = Some(Rc::new(geom::GeomBox { x: 12700.0, w: 25400.0, rot: 30.0, ..Default::default() }));
+        boxed.box_ = Some(Rc::new(geom::GeomBox {
+            x: 12700.0,
+            w: 25400.0,
+            rot: 30.0,
+            ..Default::default()
+        }));
         boxed.sites = RefCell::new(vec![site(0, 1.0), site(1, 2.0), site(3, 3.0)]);
         let mut conn = Object::default();
         conn.id = "s2".into();
@@ -121,9 +154,15 @@ mod tests {
         })));
         let mut bare = Object::default();
         bare.id = "s3".into();
-        let s = Slide { objects: RefCell::new([boxed, conn, bare].map(Rc::new).to_vec()), ..Default::default() };
+        let s = Slide {
+            objects: RefCell::new([boxed, conn, bare].map(Rc::new).to_vec()),
+            ..Default::default()
+        };
         let marks = marks_from_model(&s, &[]);
-        assert_eq!(marks.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(), ["s1", "s2"]);
+        assert_eq!(
+            marks.iter().map(|m| m.id.as_str()).collect::<Vec<_>>(),
+            ["s1", "s2"]
+        );
         assert_eq!((marks[0].box_, marks[0].rot), ([1.0, 0.0, 2.0, 0.0], 30.0));
         assert_eq!(marks[0].sites, [[1.0, 0.0], [2.0, 0.0]]);
         assert_eq!(marks[1].ends, [[4.0, 0.0]]);

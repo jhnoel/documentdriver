@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
 /// View is which projection of tracked changes to render.
@@ -24,7 +24,9 @@ pub fn named(name: &str) -> std::result::Result<View, gostd::Error> {
         "" | "markup" => Ok(View::Markup),
         "final" => Ok(View::Final),
         "original" => Ok(View::Original),
-        _ => Err(gostd::errors::new(format!("unknown view: {name} (expected markup, final, or original)"))),
+        _ => Err(gostd::errors::new(format!(
+            "unknown view: {name} (expected markup, final, or original)"
+        ))),
     }
 }
 
@@ -64,7 +66,11 @@ pub type EquationFunc = Rc<dyn Fn(Node) -> (String, bool, Vec<docx_math::Loss>)>
 /// layout hints) are not listed: nearly every Word equation has them, and
 /// an equation an edit leaves unchanged keeps its OMML, formatting and all.
 pub fn content_losses(losses: &[docx_math::Loss]) -> Vec<String> {
-    let mut out: Vec<String> = losses.iter().filter(|l| l.kind == docx_math::LOSS_CONTENT).map(|l| l.what.clone()).collect();
+    let mut out: Vec<String> = losses
+        .iter()
+        .filter(|l| l.kind == docx_math::LOSS_CONTENT)
+        .map(|l| l.what.clone())
+        .collect();
     out.sort();
     out.dedup();
     out
@@ -156,13 +162,22 @@ pub struct NoteSpan {
 }
 
 /// Render renders the document in view v.
-pub fn render(d: &Rc<docx_model::Document>, v: View, opt: &Options) -> std::result::Result<Rc<Rendered>, gostd::Error> {
+pub fn render(
+    d: &Rc<docx_model::Document>,
+    v: View,
+    opt: &Options,
+) -> std::result::Result<Rc<Rendered>, gostd::Error> {
     render_view(d, v, opt, false)
 }
 
 /// renderView renders the document in view v, in agent mode when agent is set
 /// (RenderAgent).
-pub(crate) fn render_view(d: &Rc<docx_model::Document>, v: View, opt: &Options, agent: bool) -> std::result::Result<Rc<Rendered>, gostd::Error> {
+pub(crate) fn render_view(
+    d: &Rc<docx_model::Document>,
+    v: View,
+    opt: &Options,
+    agent: bool,
+) -> std::result::Result<Rc<Rendered>, gostd::Error> {
     if v != View::Markup
         && let Some(out) = render_settled(d, v, opt, agent)?
     {
@@ -216,12 +231,17 @@ pub(crate) struct Renderer {
     /// each equation and placeholder it shows, by its story-wide one
     /// (partCtx.storyRef).
     pub(crate) shown: RefCell<Option<BTreeMap<String, String>>>,
-    /// skip_cells are table cells the markup leaves out (render_agent_blocks).
-    pub(crate) skip_cells: RefCell<HashSet<Node>>,
 }
 
 /// newRenderer returns a renderer for d with main as its main document part.
-pub(crate) fn new_renderer(d: &Rc<docx_model::Document>, main: &Rc<docx_model::XML>, v: View, opt: &Options, overlay: Overlay, agent: bool) -> Rc<Renderer> {
+pub(crate) fn new_renderer(
+    d: &Rc<docx_model::Document>,
+    main: &Rc<docx_model::XML>,
+    v: View,
+    opt: &Options,
+    overlay: Overlay,
+    agent: bool,
+) -> Rc<Renderer> {
     Rc::new(Renderer {
         doc: d.clone(),
         pkg: d.pkg.clone(),
@@ -241,7 +261,6 @@ pub(crate) fn new_renderer(d: &Rc<docx_model::Document>, main: &Rc<docx_model::X
         numbers: RefCell::default(),
         numbers_decided: Cell::new(false),
         shown: RefCell::default(),
-        skip_cells: RefCell::default(),
     })
 }
 
@@ -281,7 +300,11 @@ mod tests {
 
     #[test]
     fn content_losses_are_distinct_and_sorted() {
-        let loss = |kind: &str, what: &str, count| docx_math::Loss { kind: kind.into(), what: what.into(), count };
+        let loss = |kind: &str, what: &str, count| docx_math::Loss {
+            kind: kind.into(),
+            what: what.into(),
+            count,
+        };
         let got = content_losses(&[
             loss(docx_math::LOSS_FORMATTING, "w:rPr", 3),
             loss(docx_math::LOSS_CONTENT, "w:ins", 1),
@@ -296,6 +319,9 @@ mod tests {
     fn named_views() {
         assert_eq!(named("").unwrap(), View::Markup);
         assert_eq!(named("original").unwrap(), View::Original);
-        assert_eq!(named("x").unwrap_err().to_string(), "unknown view: x (expected markup, final, or original)");
+        assert_eq!(
+            named("x").unwrap_err().to_string(),
+            "unknown view: x (expected markup, final, or original)"
+        );
     }
 }

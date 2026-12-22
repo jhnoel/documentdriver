@@ -114,32 +114,48 @@ impl Image {
     /// shown is the part of the image shown: Crop, or all of it when Crop
     /// is empty.
     pub(crate) fn shown(&self) -> [f64; 4] {
-        if self.crop[2] <= 0.0 || self.crop[3] <= 0.0 { [0.0, 0.0, 1.0, 1.0] } else { self.crop }
+        if self.crop[2] <= 0.0 || self.crop[3] <= 0.0 {
+            [0.0, 0.0, 1.0, 1.0]
+        } else {
+            self.crop
+        }
     }
 }
 
 impl Path {
     /// MoveTo appends a move.
     pub fn move_to(mut self, pt: Pt) -> Path {
-        self.0.push(Seg { op: b'M', p: [pt, Pt::default(), Pt::default()] });
+        self.0.push(Seg {
+            op: b'M',
+            p: [pt, Pt::default(), Pt::default()],
+        });
         self
     }
 
     /// LineTo appends a line.
     pub fn line_to(mut self, pt: Pt) -> Path {
-        self.0.push(Seg { op: b'L', p: [pt, Pt::default(), Pt::default()] });
+        self.0.push(Seg {
+            op: b'L',
+            p: [pt, Pt::default(), Pt::default()],
+        });
         self
     }
 
     /// CubicTo appends a cubic Bézier.
     pub fn cubic_to(mut self, c1: Pt, c2: Pt, pt: Pt) -> Path {
-        self.0.push(Seg { op: b'C', p: [c1, c2, pt] });
+        self.0.push(Seg {
+            op: b'C',
+            p: [c1, c2, pt],
+        });
         self
     }
 
     /// Close appends a close.
     pub fn close(mut self) -> Path {
-        self.0.push(Seg { op: b'Z', ..Default::default() });
+        self.0.push(Seg {
+            op: b'Z',
+            ..Default::default()
+        });
         self
     }
 }

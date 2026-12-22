@@ -30,13 +30,18 @@ fn section_of(e: Node) -> usize {
     if !model::is_w(e, "sectPr") {
         return 0;
     }
-    let body = std::iter::successors(e.parent(), |p| p.parent()).filter(|&p| model::is_w(p, "body")).last();
+    let body = std::iter::successors(e.parent(), |p| p.parent())
+        .filter(|&p| model::is_w(p, "body"))
+        .last();
     let Some(body) = body else { return 0 };
     let own = |c: Node| match c {
         c if model::is_w(c, "p") || model::is_w(c, "tbl") => model::find_sect_pr(c),
         c => Some(c).filter(|&c| model::is_w(c, "sectPr")),
     };
-    body.children_seq().filter_map(own).position(|s| s == e).map_or(0, |i| i + 1)
+    body.children_seq()
+        .filter_map(own)
+        .position(|s| s == e)
+        .map_or(0, |i| i + 1)
 }
 
 /// apply_ops applies operations (JSON) as one plan in mode.
@@ -55,10 +60,23 @@ impl<V: Clone + Default> SectionLaw<V> {
                     return Err(gostd::errorf!("no body"));
                 }
                 let part = d.pkg.document_part_name();
-                let pending = |s| model::child_w(s, "sectPrChange").is_some_and(|c| model::attr_or(c, "author") != LAW_AUTHOR);
+                let pending = |s| {
+                    model::child_w(s, "sectPrChange")
+                        .is_some_and(|c| model::attr_or(c, "author") != LAW_AUTHOR)
+                };
                 let sections = docx_view::sect_pr_nodes(&d.xml).into_iter().enumerate();
                 let open = sections.filter(|&(_, s)| !((self.guarded)(mode) && pending(s)));
-                Ok(open.filter_map(|(i, s)| Some((Target { part: part.clone(), addr: format!("section:{}", i + 1) }, (self.read)(s)?))).collect())
+                Ok(open
+                    .filter_map(|(i, s)| {
+                        Some((
+                            Target {
+                                part: part.clone(),
+                                addr: format!("section:{}", i + 1),
+                            },
+                            (self.read)(s)?,
+                        ))
+                    })
+                    .collect())
             }),
             show: Box::new(self.show),
             set: Box::new(|t, v| (self.op)(&t.addr, v)),
@@ -80,11 +98,26 @@ impl<V: Clone + Default> SectionLaw<V> {
         let mut reports = Vec::new();
         for input in law_inputs() {
             let stored = stored_section_ids(&input);
-            reports.extend([laws::TRACK, laws::DIRECT].map(|mode| self.suite(mode).check(&stored.path, seed)));
+            reports.extend(
+                [laws::TRACK, laws::DIRECT].map(|mode| self.suite(mode).check(&stored.path, seed)),
+            );
         }
         let sum = |f: fn(&Report) -> usize| reports.iter().map(f).sum::<usize>();
-        assert_eq!([sum(|r| r.unreadable), sum(|r| r.targets), sum(|r| r.inverse_ok)], [0, targets, targets], "{}: {reports:?}", self.name);
-        assert!(sum(|r| r.sequence_pairs) > 0 && sum(|r| r.atomic_stages) > 0, "{}: {reports:?}", self.name);
+        assert_eq!(
+            [
+                sum(|r| r.unreadable),
+                sum(|r| r.targets),
+                sum(|r| r.inverse_ok)
+            ],
+            [0, targets, targets],
+            "{}: {reports:?}",
+            self.name
+        );
+        assert!(
+            sum(|r| r.sequence_pairs) > 0 && sum(|r| r.atomic_stages) > 0,
+            "{}: {reports:?}",
+            self.name
+        );
     }
 }
 
@@ -100,7 +133,9 @@ impl<V: Clone + Default> SectionLaw<V> {
 pub(crate) fn section_mode_suite(class: ModeClass, ops: &str) -> ModeSuite<'static> {
     ModeSuite {
         project: Box::new(|path| Ok(project_no_source(path)?.replace(r#""implicit":true,"#, ""))),
-        guarded: Some(Box::new(|_, e| refusal(e).is_some_and(|d| d.message.contains("pending property change")))),
+        guarded: Some(Box::new(|_, e| {
+            refusal(e).is_some_and(|d| d.message.contains("pending property change"))
+        })),
         ..mode_suite(ops, class, ops)
     }
 }
@@ -124,7 +159,8 @@ pub(crate) fn stored_section_ids(src: &str) -> Private {
     let tx = plan::begin(
         &copy.path,
         &mut |pkg| {
-            let ws = docx_edit::new(pkg, docx_edit::Options { source }).expect("the law inputs open");
+            let ws =
+                docx_edit::new(pkg, docx_edit::Options { source }).expect("the law inputs open");
             opened = Some(ws.clone());
             ws
         },
@@ -133,25 +169,33 @@ pub(crate) fn stored_section_ids(src: &str) -> Private {
     .unwrap();
     let ws = opened.expect("begin opens the workspace");
     let (part, uri) = (ws.document_part().to_string(), &docx_edit::w14().uris[0]);
-    let mut missing = model::XML { doc: ws.tree(&part).unwrap() }.all_paragraphs();
+    let mut missing = model::XML {
+        doc: ws.tree(&part).unwrap(),
+    }
+    .all_paragraphs();
     missing.retain(|p| p.attr_ns(uri, "paraId").is_none());
     if missing.is_empty() {
         tx.rollback();
         return copy;
     }
-    ws.core().ensure_root_namespace(&part, "w14", uri, true).unwrap();
+    ws.core()
+        .ensure_root_namespace(&part, "w14", uri, true)
+        .unwrap();
     for p in missing {
         if let Some(id) = ws.para_id(p) {
             ws.core().repair(&part, p, "w14:paraId", &id.id).unwrap();
         }
     }
-    tx.commit().unwrap_or_else(|e| panic!("{src}: storing the repaired ids: {e}"));
+    tx.commit()
+        .unwrap_or_else(|e| panic!("{src}: storing the repaired ids: {e}"));
     copy
 }
 
 /// MARGIN_NAMES are a section's page margins, in the order Margins holds
 /// them.
-const MARGIN_NAMES: [&str; 7] = ["top", "right", "bottom", "left", "header", "footer", "gutter"];
+const MARGIN_NAMES: [&str; 7] = [
+    "top", "right", "bottom", "left", "header", "footer", "gutter",
+];
 
 /// Margins are a section's seven page margins in twips.
 pub(crate) type Margins = [i64; 7];
@@ -172,13 +216,18 @@ pub(crate) static MARGIN_LAW: SectionLaw<Margins> = SectionLaw {
         let mar = model::child_w(sect, "pgMar")?;
         let mut m = Margins::default();
         for (v, name) in m.iter_mut().zip(MARGIN_NAMES) {
-            *v = model::twips_measure(&model::attr(mar, name)?).filter(|x| (0..=MAX_TWIPS).contains(x))?;
+            *v = model::twips_measure(&model::attr(mar, name)?)
+                .filter(|x| (0..=MAX_TWIPS).contains(x))?;
         }
         Some(m)
     },
     show: |m| format!("{m:?}"),
     op: |addr, m| {
-        let fields: String = MARGIN_NAMES.iter().zip(m).map(|(name, &v)| format!(r#","{name}":{}"#, pts(v))).collect();
+        let fields: String = MARGIN_NAMES
+            .iter()
+            .zip(m)
+            .map(|(name, &v)| format!(r#","{name}":{}"#, pts(v)))
+            .collect();
         format!(r#"{{"op":"section.set_margins","at":"{addr}"{fields}}}"#)
     },
     vary: |rng, m| {
@@ -245,7 +294,11 @@ static LAYOUT_LAW: SectionLaw<PageSize> = SectionLaw {
     op: |addr, p| {
         let (w, h) = if p.w == 0 { (12240, 15840) } else { (p.w, p.h) };
         let orientation = if p.landscape { "landscape" } else { "portrait" };
-        format!(r#"{{"op":"section.set_layout","at":"{addr}","width":{},"height":{},"orientation":"{orientation}"}}"#, pts(w), pts(h))
+        format!(
+            r#"{{"op":"section.set_layout","at":"{addr}","width":{},"height":{},"orientation":"{orientation}"}}"#,
+            pts(w),
+            pts(h)
+        )
     },
     vary: |rng, p| {
         let (mut p, d) = (*p, 20 * (1 + rng.int_n(20)));
@@ -266,14 +319,19 @@ fn section_layout_laws() {
 }
 
 /// FIRST_PAGE_LAW is section.set_first_page.
-static FIRST_PAGE_LAW: SectionLaw<bool> = SectionLaw {
-    name: "section.set_first_page",
-    guarded: |_| true,
-    read: |sect| Some(model::child_w(sect, "titlePg").is_some_and(|t| !matches!(model::attr_or(t, "val").as_ref(), "0" | "false" | "off"))),
-    show: bool::to_string,
-    op: |addr, on| format!(r#"{{"op":"section.set_first_page","at":"{addr}","enabled":{on}}}"#),
-    vary: |_, on| !on,
-};
+static FIRST_PAGE_LAW: SectionLaw<bool> =
+    SectionLaw {
+        name: "section.set_first_page",
+        guarded: |_| true,
+        read: |sect| {
+            Some(model::child_w(sect, "titlePg").is_some_and(|t| {
+                !matches!(model::attr_or(t, "val").as_ref(), "0" | "false" | "off")
+            }))
+        },
+        show: bool::to_string,
+        op: |addr, on| format!(r#"{{"op":"section.set_first_page","at":"{addr}","enabled":{on}}}"#),
+        vary: |_, on| !on,
+    };
 
 /// section.set_first_page keeps its laws on every input.
 #[test]

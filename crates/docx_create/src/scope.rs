@@ -4,7 +4,10 @@ use docx_html::INDENT_CHARS_ATTR;
 /// (the command's help is its introduction followed by Scope). TestScope
 /// builds every family it lists and checks every refusal path it lists.
 pub fn scope() -> String {
-    let (assets, help) = (cli::spell("docx", "read --kind assets"), cli::spell("docx", "help html"));
+    let (assets, help) = (
+        cli::spell("docx", "read --kind assets"),
+        cli::spell("docx", "help html"),
+    );
     format!(
         r#"Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
 the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph

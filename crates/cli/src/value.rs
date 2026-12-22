@@ -75,9 +75,17 @@ type Result<T> = std::result::Result<T, Error>;
 /// Error with a span.
 pub fn parse_json(text: &[u8]) -> Result<Rc<Value>> {
     if std::str::from_utf8(text).is_err() {
-        return Err(Error::new(CODE_INVALID_JSON, "", "the plan is not valid UTF-8"));
+        return Err(Error::new(
+            CODE_INVALID_JSON,
+            "",
+            "the plan is not valid UTF-8",
+        ));
     }
-    let mut p = JsonParser { s: text, i: 0, depth: 0 };
+    let mut p = JsonParser {
+        s: text,
+        i: 0,
+        depth: 0,
+    };
     p.space();
     let v = p.value()?;
     p.space();
@@ -98,7 +106,11 @@ impl JsonParser<'_> {
     fn fail(&self, at: usize, msg: impl Into<String>) -> Error {
         let at = at.min(self.s.len());
         let mut e = Error::new(CODE_INVALID_JSON, "", msg);
-        e.span = Some(span_of(self.s, at as i64, (at + 1).min(self.s.len()) as i64));
+        e.span = Some(span_of(
+            self.s,
+            at as i64,
+            (at + 1).min(self.s.len()) as i64,
+        ));
         e
     }
 
@@ -125,15 +137,31 @@ impl JsonParser<'_> {
             b'[' => return self.nested(Self::array),
             b'"' => {
                 let str = self.str()?;
-                return Ok(Value { kind: Kind::String, str, off: start as i64, end: self.i as i64, ..Value::default() });
+                return Ok(Value {
+                    kind: Kind::String,
+                    str,
+                    off: start as i64,
+                    end: self.i as i64,
+                    ..Value::default()
+                });
             }
             b'-' | b'0'..=b'9' => return self.number(),
             _ => {}
         }
-        for (text, kind, bool) in [("true", Kind::Bool, true), ("false", Kind::Bool, false), ("null", Kind::Null, false)] {
+        for (text, kind, bool) in [
+            ("true", Kind::Bool, true),
+            ("false", Kind::Bool, false),
+            ("null", Kind::Null, false),
+        ] {
             if self.s[self.i..].starts_with(text.as_bytes()) {
                 self.i += text.len();
-                return Ok(Value { kind, bool, off: start as i64, end: self.i as i64, ..Value::default() });
+                return Ok(Value {
+                    kind,
+                    bool,
+                    off: start as i64,
+                    end: self.i as i64,
+                    ..Value::default()
+                });
             }
         }
         Err(self.fail(self.i, "expected a JSON value"))
@@ -144,7 +172,10 @@ impl JsonParser<'_> {
     fn nested(&mut self, f: fn(&mut Self) -> Result<Value>) -> Result<Value> {
         self.depth += 1;
         if self.depth > MAX_DEPTH {
-            return Err(self.fail(self.i, format!("the JSON is nested more than {MAX_DEPTH} levels deep")));
+            return Err(self.fail(
+                self.i,
+                format!("the JSON is nested more than {MAX_DEPTH} levels deep"),
+            ));
         }
         let v = f(self)?;
         self.depth -= 1;
@@ -153,7 +184,11 @@ impl JsonParser<'_> {
 
     /// Parses a JSON object at the current position and returns it.
     fn object(&mut self) -> Result<Value> {
-        let mut v = Value { kind: Kind::Object, off: self.i as i64, ..Value::default() };
+        let mut v = Value {
+            kind: Kind::Object,
+            off: self.i as i64,
+            ..Value::default()
+        };
         self.i += 1;
         self.space();
         if self.peek() == Some(b'}') {
@@ -181,7 +216,11 @@ impl JsonParser<'_> {
             self.i += 1;
             self.space();
             let value = Rc::new(self.value()?);
-            v.members.push(Member { key, key_off: key_off as i64, value });
+            v.members.push(Member {
+                key,
+                key_off: key_off as i64,
+                value,
+            });
             self.space();
             match self.peek() {
                 None => return Err(self.fail(self.i, "the JSON ends inside an object")),
@@ -198,7 +237,11 @@ impl JsonParser<'_> {
 
     /// Parses a JSON array at the current position and returns it.
     fn array(&mut self) -> Result<Value> {
-        let mut v = Value { kind: Kind::Array, off: self.i as i64, ..Value::default() };
+        let mut v = Value {
+            kind: Kind::Array,
+            off: self.i as i64,
+            ..Value::default()
+        };
         self.i += 1;
         self.space();
         if self.peek() == Some(b']') {
@@ -262,7 +305,13 @@ impl JsonParser<'_> {
             }
         }
         let num = String::from_utf8_lossy(&self.s[start..self.i]).into_owned();
-        Ok(Value { kind: Kind::Number, num, off: start as i64, end: self.i as i64, ..Value::default() })
+        Ok(Value {
+            kind: Kind::Number,
+            num,
+            off: start as i64,
+            end: self.i as i64,
+            ..Value::default()
+        })
     }
 
     /// Parses a JSON string at the current position and returns its value.
@@ -279,7 +328,10 @@ impl JsonParser<'_> {
                     return Ok(String::from_utf8(b).unwrap_or_default());
                 }
                 Some(0..0x20) => {
-                    return Err(self.fail(self.i, "control character in a string; write it as an escape"));
+                    return Err(self.fail(
+                        self.i,
+                        "control character in a string; write it as an escape",
+                    ));
                 }
                 Some(b'\\') => {
                     let c = self.escape()?;
@@ -334,7 +386,10 @@ impl JsonParser<'_> {
             return None;
         }
         self.i += 4;
-        Some(h.iter().fold(0, |n, c| n * 16 + (*c as char).to_digit(16).unwrap_or(0)))
+        Some(
+            h.iter()
+                .fold(0, |n, c| n * 16 + (*c as char).to_digit(16).unwrap_or(0)),
+        )
     }
 }
 
@@ -351,5 +406,10 @@ pub fn span_of(text: &[u8], start: i64, end: i64) -> Span {
     };
     let (line, column) = lc(start);
     let (end_line, end_column) = lc(end);
-    Span { line, column, end_line, end_column }
+    Span {
+        line,
+        column,
+        end_line,
+        end_column,
+    }
 }

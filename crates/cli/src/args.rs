@@ -72,18 +72,30 @@ impl Parsed {
 
 /// The shared -o/--out flag, for commands that write a file.
 pub fn out_flag() -> Flag {
-    Flag { name: "out".into(), value: "file".into(), help: "write to this file (-o)".into(), ..Flag::default() }
+    Flag {
+        name: "out".into(),
+        value: "file".into(),
+        help: "write to this file (-o)".into(),
+        ..Flag::default()
+    }
 }
 
 /// out_flag for a command that always writes a file: the usage line shows
 /// -o without brackets.
 pub fn required_out_flag() -> Flag {
-    Flag { required: true, ..out_flag() }
+    Flag {
+        required: true,
+        ..out_flag()
+    }
 }
 
 /// The --pretty flag of the commands that print JSON.
 fn pretty_flag() -> Flag {
-    Flag { name: "pretty".into(), help: "indent the JSON".into(), ..Flag::default() }
+    Flag {
+        name: "pretty".into(),
+        help: "indent the JSON".into(),
+        ..Flag::default()
+    }
 }
 
 impl Command {
@@ -97,14 +109,20 @@ impl Command {
 
     /// Builds a usage error for the command, hinting at its help.
     fn usage_err(&self, tool: &str, path: &str, message: String) -> Error {
-        Error::new(CODE_USAGE, path, message).with_hint(format!("run `{}`", spell(tool, &format!("help {}", self.name))))
+        Error::new(CODE_USAGE, path, message).with_hint(format!(
+            "run `{}`",
+            spell(tool, &format!("help {}", self.name))
+        ))
     }
 
     /// Parses the arguments after the command name: --name value or
     /// --name=value anywhere, -o as --out, -h as --help, "--" ending flags,
     /// and "-" as a positional. Anything else is a usage error.
     pub fn parse(&self, tool: &str, args: &[String]) -> Result<Parsed, Error> {
-        let mut p = Parsed { format: tool.to_string(), ..Parsed::default() };
+        let mut p = Parsed {
+            format: tool.to_string(),
+            ..Parsed::default()
+        };
         let mut only_args = false;
         let mut it = args.iter();
         while let Some(a) = it.next() {
@@ -130,7 +148,9 @@ impl Command {
             };
             let at = format!("--{name}");
             let bad = |msg: String| Err(self.usage_err(tool, &at, msg));
-            let Some(f) = self.flag(name) else { return bad(format!("unknown flag --{name}")) };
+            let Some(f) = self.flag(name) else {
+                return bad(format!("unknown flag --{name}"));
+            };
             if p.has(&f.name) {
                 return bad(format!("--{name} is given twice"));
             }
@@ -145,12 +165,20 @@ impl Command {
                 return bad(format!("--{name} needs a value ({})", f.value));
             };
             if !f.enum_.is_empty() && !f.enum_.contains(&val) {
-                return bad(format!("--{name} is {}, not {}", f.enum_.join(" or "), q(&val)));
+                return bad(format!(
+                    "--{name} is {}, not {}",
+                    f.enum_.join(" or "),
+                    q(&val)
+                ));
             }
             p.values.insert(f.name, val);
         }
         if p.args.len() < self.args.len() {
-            return Err(self.usage_err(tool, "", format!("missing argument <{}>", self.args[p.args.len()])));
+            return Err(self.usage_err(
+                tool,
+                "",
+                format!("missing argument <{}>", self.args[p.args.len()]),
+            ));
         }
         if let Some(extra) = p.args.get(self.args.len() + self.optional.len()) {
             return Err(self.usage_err(tool, "", format!("unexpected argument {}", q(extra))));
@@ -178,7 +206,11 @@ impl Command {
             b += &format!(" [<{a}>]");
         }
         for f in self.shown_flags() {
-            b += &if f.required { format!(" {}", flag_spec(&f)) } else { format!(" [{}]", flag_spec(&f)) };
+            b += &if f.required {
+                format!(" {}", flag_spec(&f))
+            } else {
+                format!(" [{}]", flag_spec(&f))
+            };
         }
         b
     }
@@ -190,8 +222,11 @@ impl Command {
             b += &format!("\n{}\n", gostd::strings::trim_space(&self.help));
         }
         let flags = self.shown_flags();
-        let lines: Vec<String> =
-            flags.iter().filter(|f| !f.help.is_empty()).map(|f| format!("  {:<28} {}", flag_spec(f), f.help)).collect();
+        let lines: Vec<String> = flags
+            .iter()
+            .filter(|f| !f.help.is_empty())
+            .map(|f| format!("  {:<28} {}", flag_spec(f), f.help))
+            .collect();
         if !lines.is_empty() {
             b += &format!("\nflags:\n{}\n", lines.join("\n"));
         }
@@ -201,7 +236,11 @@ impl Command {
 
 /// Formats one flag for the usage line.
 fn flag_spec(f: &Flag) -> String {
-    let name = if f.name == "out" { "-o".to_string() } else { format!("--{}", f.name) };
+    let name = if f.name == "out" {
+        "-o".to_string()
+    } else {
+        format!("--{}", f.name)
+    };
     if f.value.is_empty() {
         name
     } else if !f.enum_.is_empty() {

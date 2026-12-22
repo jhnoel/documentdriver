@@ -17,13 +17,21 @@ impl Workspace {
     /// empty; a shape with no section gets one in schema order. It writes
     /// only the shape's own sheet: the caller refuses a shape whose master
     /// stores Hyperlink rows. A missing shape is an ErrNotFound error.
-    pub fn set_hyperlinks(&self, shape: &str, rows: &[HyperlinkRow]) -> std::result::Result<(), gostd::Error> {
+    pub fn set_hyperlinks(
+        &self,
+        shape: &str,
+        rows: &[HyperlinkRow],
+    ) -> std::result::Result<(), gostd::Error> {
         if rows.iter().any(|r| r.name.is_empty()) {
             return Err(gostd::errorf!("vsdx edit: a hyperlink row has no name"));
         }
         let (part, shape_node) = self.shape_for_prop(shape)?;
         let h = self.core.target(&part, shape, &[shape_node]);
-        let old = find_child(shape_node, vsdx_vsd::ELEM_SECTION, vsdx_vsd::SECTION_HYPERLINK);
+        let old = find_child(
+            shape_node,
+            vsdx_vsd::ELEM_SECTION,
+            vsdx_vsd::SECTION_HYPERLINK,
+        );
         if rows.is_empty() {
             return match old {
                 Some(old) => h.remove_node(old).map_err(wrap_edit),
@@ -37,16 +45,29 @@ impl Workspace {
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: Hyperlink section: {e}"))?;
         let section = match nodes[..] {
             [n] if is_elem(n, vsdx_vsd::ELEM_SECTION) => n,
-            _ => return Err(gostd::errorf!("vsdx edit: Hyperlink fragment is not a single Section element")),
+            _ => {
+                return Err(gostd::errorf!(
+                    "vsdx edit: Hyperlink fragment is not a single Section element"
+                ));
+            }
         };
         if let Some(old) = old {
             return h.replace_with(old, section).map_err(wrap_edit);
         }
         let pos = self
             .core
-            .slot_end(shape_node, "v:Shape", &vsdx_ns().name(vsdx_vsd::ELEM_SECTION), true, None, None)
+            .slot_end(
+                shape_node,
+                "v:Shape",
+                &vsdx_ns().name(vsdx_vsd::ELEM_SECTION),
+                true,
+                None,
+                None,
+            )
             .map_err(wrap_edit)?;
-        self.core.insert(&part, pos, section, &[]).map_err(wrap_edit)
+        self.core
+            .insert(&part, pos, section, &[])
+            .map_err(wrap_edit)
     }
 }
 
@@ -56,7 +77,10 @@ impl Workspace {
 pub(crate) fn hyperlink_section_fragment(rows: &[HyperlinkRow]) -> Vec<u8> {
     let mut b = format!("<Section N='{}'>", vsdx_vsd::SECTION_HYPERLINK);
     for r in rows {
-        b.push_str(&format!("<Row N='{}'>", ooxml_xmlscan::escape_attr(&r.name, b'\'')));
+        b.push_str(&format!(
+            "<Row N='{}'>",
+            ooxml_xmlscan::escape_attr(&r.name, b'\'')
+        ));
         for (cell, v) in vsdx_vsd::HYPERLINK_CELLS.iter().zip(&r.v) {
             b.push_str(&prop_cell_fragment(cell, v, ""));
         }

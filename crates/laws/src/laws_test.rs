@@ -34,7 +34,15 @@ fn docx(paras: &[&str]) -> (TempDir, String) {
     let rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#;
     let dir = TempDir::new();
     let path = dir.file("doc.docx");
-    let members = [("[Content_Types].xml", types), ("_rels/.rels", rels), ("word/document.xml", &body)].map(|(name, data)| opc::ZipMember { name: name.into(), body: data.into() });
+    let members = [
+        ("[Content_Types].xml", types),
+        ("_rels/.rels", rels),
+        ("word/document.xml", &body),
+    ]
+    .map(|(name, data)| opc::ZipMember {
+        name: name.into(),
+        body: data.into(),
+    });
     std::fs::write(&path, opc::build_zip(&members).unwrap()).unwrap();
     (dir, path)
 }
@@ -66,7 +74,11 @@ fn apply(src: &str, dst: &str, ops: &[Op]) -> Result<()> {
     if new != old {
         pkg.part(DOC)?.set_bytes(new.as_bytes());
     }
-    if dst == src { pkg.save() } else { pkg.save_as(dst) }
+    if dst == src {
+        pkg.save()
+    } else {
+        pkg.save_as(dst)
+    }
 }
 
 /// align_suite is the law suite of the test format; owner is the
@@ -78,23 +90,45 @@ fn align_suite(owner: usize) -> Suite<'static, String, Op> {
         read: Box::new(|path| {
             let t = text(path)?;
             let vals = t.split(r#"w:val=""#).skip(1).enumerate();
-            Ok(vals.map(|(k, s)| (Target { part: DOC.into(), addr: format!("p{k}") }, s.split_once('"').unwrap().0.into())).collect())
+            Ok(vals
+                .map(|(k, s)| {
+                    (
+                        Target {
+                            part: DOC.into(),
+                            addr: format!("p{k}"),
+                        },
+                        s.split_once('"').unwrap().0.into(),
+                    )
+                })
+                .collect())
         }),
         show: Box::new(|v| v.clone()),
         set: Box::new(move |t, v| Some((index(t), v.clone()))),
         vary: Box::new(|rng, _, cur| {
-            let others: Vec<&str> = ["left", "center", "right", "both"].into_iter().filter(|v| v != cur).collect();
+            let others: Vec<&str> = ["left", "center", "right", "both"]
+                .into_iter()
+                .filter(|v| v != cur)
+                .collect();
             others[rng.int_n(others.len() as i64) as usize].into()
         }),
         apply: Box::new(apply),
         refused: Box::new(|_| false),
         units: Rc::new(Blocks),
         owns: Box::new(move |t, e| {
-            let ps = e.parent().unwrap().children_seq().filter(|c| c.name() == "w:p");
+            let ps = e
+                .parent()
+                .unwrap()
+                .children_seq()
+                .filter(|c| c.name() == "w:p");
             e.name() == "w:p" && ps.take_while(|&c| c != e).count() == index(t) + owner
         }),
         fail: Box::new(|| None),
-        undo: Some(Box::new(move |_, t| (Some((index(t), "both".into())), Some((index(t), "left".into()))))),
+        undo: Some(Box::new(move |_, t| {
+            (
+                Some((index(t), "both".into())),
+                Some((index(t), "left".into())),
+            )
+        })),
         sticky: None,
         budget: 0,
     }
@@ -109,7 +143,16 @@ fn three() -> (TempDir, String) {
 #[test]
 fn suite_exercises_every_law() {
     let rep = align_suite(0).check(&three().1, 1);
-    assert_eq!((rep.identity_plans, rep.inverse_ok, rep.undo_plans, rep.sequence_pairs), (1, 3, 3, 1), "{rep:?}");
+    assert_eq!(
+        (
+            rep.identity_plans,
+            rep.inverse_ok,
+            rep.undo_plans,
+            rep.sequence_pairs
+        ),
+        (1, 3, 3, 1),
+        "{rep:?}"
+    );
     assert_eq!(rep.atomic_plans, 4);
     assert!(rep.atomic_stages >= 6, "{rep:?}");
 }
@@ -121,13 +164,32 @@ fn suite_reports_each_broken_law() {
         let mut s = align_suite(0);
         change(&mut s);
         let errs = s.run(&doc.1, 1).1;
-        assert!(errs.iter().any(|e| e.contains(want)), "want {want:?} in {errs:?}");
+        assert!(
+            errs.iter().any(|e| e.contains(want)),
+            "want {want:?} in {errs:?}"
+        );
     };
-    broken(&|s| s.set = Box::new(|t, _| Some((t.addr[1..].parse().unwrap(), "end".into()))), "identity plan: the file changed");
-    broken(&|s| s.set = Box::new(|t, _| Some((t.addr[1..].parse().unwrap(), "left".into()))), "reads back left");
+    broken(
+        &|s| s.set = Box::new(|t, _| Some((t.addr[1..].parse().unwrap(), "end".into()))),
+        "identity plan: the file changed",
+    );
+    broken(
+        &|s| s.set = Box::new(|t, _| Some((t.addr[1..].parse().unwrap(), "left".into()))),
+        "reads back left",
+    );
     broken(&|s| s.owns = align_suite(1).owns, "untargeted w:p changed");
-    broken(&|s| s.undo = Some(Box::new(|_, _| (Some((0, "both".into())), Some((0, "end".into()))))), "undo pair: the file changed");
-    broken(&|s| s.fail = Box::new(|| Some((0, "end".into()))), "a plan failing at operation 0 succeeded");
+    broken(
+        &|s| {
+            s.undo = Some(Box::new(|_, _| {
+                (Some((0, "both".into())), Some((0, "end".into())))
+            }))
+        },
+        "undo pair: the file changed",
+    );
+    broken(
+        &|s| s.fail = Box::new(|| Some((0, "end".into()))),
+        "a plan failing at operation 0 succeeded",
+    );
     // A writer that ignores the save stages is not atomic.
     let in_place = |src: &str, dst: &str, ops: &[Op]| {
         let dir = TempDir::new();
@@ -143,7 +205,9 @@ fn untargeted_catches_neighbours() {
     let (one, two) = (para("left", "one"), para("left", "two"));
     let a = docx(&[&one, &two]);
     let b = docx(&[&para("left", "ONE"), &two]);
-    let has = |s: &'static str| move |e: Node| e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s);
+    let has = |s: &'static str| {
+        move |e: Node| e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s)
+    };
     assert_eq!(untargeted(&a.1, &b.1, DOC, &Blocks, &has("one")), Ok(()));
     let err = untargeted(&a.1, &b.1, DOC, &Blocks, &has("two")).unwrap_err();
     assert!(err.contains("untargeted w:p changed"), "{err}");
@@ -155,9 +219,15 @@ fn untargeted_catches_neighbours() {
 fn kept_allows_owned_units_to_go() {
     let p = |t: &str| para("left", t);
     let a = docx(&[&p("one"), &p("two"), &p("three")]);
-    let has = |s: &'static str| move |e: Node| e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s);
+    let has = |s: &'static str| {
+        move |e: Node| e.name() == "w:p" && String::from_utf8_lossy(&e.bytes()).contains(s)
+    };
     let merged = docx(&[&p("onetwo"), "", &p("three")]);
-    assert_eq!(kept(&a.1, &merged.1, DOC, &Blocks, &|e| has("one")(e) || has("two")(e)), Ok(()));
+    assert_eq!(
+        kept(&a.1, &merged.1, DOC, &Blocks, &|e| has("one")(e)
+            || has("two")(e)),
+        Ok(())
+    );
     let gone = docx(&["", &p("two"), &p("three")]);
     assert_eq!(kept(&a.1, &gone.1, DOC, &Blocks, &has("one")), Ok(()));
     let err = kept(&a.1, &merged.1, DOC, &Blocks, &has("one")).unwrap_err();

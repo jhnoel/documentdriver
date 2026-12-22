@@ -4,7 +4,10 @@ use std::sync::LazyLock;
 /// slideSchemeColors are the scheme colour names a slide colour may take:
 /// a:ST_SchemeColorVal from the generated schema tables, without phClr.
 pub(crate) fn slide_scheme_colors() -> Vec<String> {
-    pptx_ops_edit::enum_("a:ST_SchemeColorVal").into_iter().filter(|v| v != "phClr").collect()
+    pptx_ops_edit::enum_("a:ST_SchemeColorVal")
+        .into_iter()
+        .filter(|v| v != "phClr")
+        .collect()
 }
 
 /// Builds the patterns of a claim, each a sum of fragments.
@@ -19,16 +22,13 @@ pub(crate) const COLORS: &str = "{a:srgbClr,a:schemeClr,a:sysClr,a:prstClr,a:hsl
 pub(crate) const SP_PR_OWNERS: &str = "{p:sp,p:cxnSp,p:pic}";
 
 /// nvProps are the objects' non-visual property elements.
-pub(crate) const NV_PROPS: &str =
-    "{p:sp/p:nvSpPr,p:cxnSp/p:nvCxnSpPr,p:grpSp/p:nvGrpSpPr,p:pic/p:nvPicPr,p:graphicFrame/p:nvGraphicFramePr}";
+pub(crate) const NV_PROPS: &str = "{p:sp/p:nvSpPr,p:cxnSp/p:nvCxnSpPr,p:grpSp/p:nvGrpSpPr,p:pic/p:nvPicPr,p:graphicFrame/p:nvGraphicFramePr}";
 
 /// colorBodies are the factored colour types.
-pub(crate) const COLOR_BODIES: &str =
-    "{(a:CT_SRgbColor),(a:CT_SchemeColor),(a:CT_SystemColor),(a:CT_PresetColor),(a:CT_HslColor),(a:CT_ScRgbColor)}";
+pub(crate) const COLOR_BODIES: &str = "{(a:CT_SRgbColor),(a:CT_SchemeColor),(a:CT_SystemColor),(a:CT_PresetColor),(a:CT_HslColor),(a:CT_ScRgbColor)}";
 
 /// levels are a list style's level elements.
-pub(crate) const LEVELS: &str =
-    "(a:CT_TextListStyle)/{a:defPPr,a:lvl1pPr,a:lvl2pPr,a:lvl3pPr,a:lvl4pPr,a:lvl5pPr,a:lvl6pPr,a:lvl7pPr,a:lvl8pPr,a:lvl9pPr}";
+pub(crate) const LEVELS: &str = "(a:CT_TextListStyle)/{a:defPPr,a:lvl1pPr,a:lvl2pPr,a:lvl3pPr,a:lvl4pPr,a:lvl5pPr,a:lvl6pPr,a:lvl7pPr,a:lvl8pPr,a:lvl9pPr}";
 
 /// slots are a colour scheme's slots.
 pub(crate) const SLOTS: &str = "{a:dk1,a:lt1,a:dk2,a:lt2,a:accent1,a:accent2,a:accent3,a:accent4,a:accent5,a:accent6,a:hlink,a:folHlink}";
@@ -113,7 +113,8 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
                 SP_PR_OWNERS + "/p:spPr/a:custGeom/{a:avLst,a:gdLst}",
                 SP_PR_OWNERS + "/p:spPr/a:custGeom/{a:avLst,a:gdLst}/a:gd",
                 SP_PR_OWNERS + "/p:spPr/a:custGeom/{a:avLst,a:gdLst}/a:gd/@{name,fmla}",
-                SP_PR_OWNERS + "/p:spPr/a:custGeom/a:pathLst/a:path/{a:moveTo,a:lnTo,a:cubicBezTo,a:quadBezTo,a:close}/**",
+                SP_PR_OWNERS
+                    + "/p:spPr/a:custGeom/a:pathLst/a:path/{a:moveTo,a:lnTo,a:cubicBezTo,a:quadBezTo,a:close}/**",
                 SP_PR_OWNERS + "/p:spPr/a:custGeom/a:ahLst/**",
                 SP_PR_OWNERS + "/p:spPr/a:custGeom/a:cxnLst/**",
                 SP_PR_OWNERS + "/p:spPr/a:custGeom/a:rect/**",
@@ -125,7 +126,10 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "derive.ColorCtx.ReadFill (fill codec's read half)",
             dim: READ,
             status: OMITTED_WITH_REASON,
-            paths: paths!["{p:sp/p:spPr,p:grpSp/p:grpSpPr}/a:grpFill", "p:cxnSp/p:spPr/a:grpFill",],
+            paths: paths![
+                "{p:sp/p:spPr,p:grpSp/p:grpSpPr}/a:grpFill",
+                "p:cxnSp/p:spPr/a:grpFill",
+            ],
             note: "a:grpFill without a derived enclosing group fill (a connector's fill is read from its own spPr only)",
             ..Claim::default()
         },
@@ -173,7 +177,10 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "style references (derive.ObjectStyle, StyleEntry)",
             dim: READ,
             status: OMITTED_WITH_REASON,
-            paths: paths!["p:sp/p:style/{a:fillRef,a:lnRef}/a:sysClr", "{p:cxnSp,p:pic}/p:style/a:lnRef/a:sysClr",],
+            paths: paths![
+                "p:sp/p:style/{a:fillRef,a:lnRef}/a:sysClr",
+                "{p:cxnSp,p:pic}/p:style/a:lnRef/a:sysClr",
+            ],
             note: "a system colour without lastClr as a style's placeholder colour: the hex is omitted",
             ..Claim::default()
         },
@@ -208,7 +215,11 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "model.picture",
             dim: READ,
             status: READ_MODELLED,
-            paths: paths!["p:pic/p:blipFill", "p:pic/p:blipFill/a:blip", "(a:CT_Blip)/@r:embed",],
+            paths: paths![
+                "p:pic/p:blipFill",
+                "p:pic/p:blipFill/a:blip",
+                "(a:CT_Blip)/@r:embed",
+            ],
             ..Claim::default()
         },
         Claim {
@@ -299,7 +310,8 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
                 "p:presentation/p:defaultTextStyle",
                 LEVELS,
                 LEVELS + "/@algn",
-                LEVELS + "/{a:buNone,a:buChar,a:buChar/@char,a:buAutoNum,a:buAutoNum/@type,a:buBlip}",
+                LEVELS
+                    + "/{a:buNone,a:buChar,a:buChar/@char,a:buAutoNum,a:buAutoNum/@type,a:buBlip}",
                 LEVELS + "/a:defRPr",
                 LEVELS + "/a:defRPr/@{b,i,u,sz}",
                 LEVELS + "/a:defRPr/a:solidFill",
@@ -370,14 +382,22 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "model.Deck (slide size), model.ReadSlide (shape tree)",
             dim: READ,
             status: READ_MODELLED,
-            paths: paths!["p:presentation/p:sldSz", "p:presentation/p:sldSz/@{cx,cy}", "p:sld/p:cSld", "p:sld/p:cSld/p:spTree",],
+            paths: paths![
+                "p:presentation/p:sldSz",
+                "p:presentation/p:sldSz/@{cx,cy}",
+                "p:sld/p:cSld",
+                "p:sld/p:cSld/p:spTree",
+            ],
             ..Claim::default()
         },
         Claim {
             by: "model.object (graphic frame type)",
             dim: READ,
             status: READ_MODELLED,
-            paths: paths!["p:graphicFrame/a:graphic", "p:graphicFrame/a:graphic/a:graphicData",],
+            paths: paths![
+                "p:graphicFrame/a:graphic",
+                "p:graphicFrame/a:graphic/a:graphicData",
+            ],
             ..Claim::default()
         },
         Claim {
@@ -512,7 +532,10 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "prop.Custom (custom: cxn sites and the text rectangle)",
             dim: WRITE,
             status: ROUND_TRIP_LAW,
-            paths: paths!["{p:sp,p:pic}/p:spPr/a:custGeom/a:cxnLst/**", "{p:sp,p:pic}/p:spPr/a:custGeom/a:rect/**",],
+            paths: paths![
+                "{p:sp,p:pic}/p:spPr/a:custGeom/a:cxnLst/**",
+                "{p:sp,p:pic}/p:spPr/a:custGeom/a:rect/**",
+            ],
             ..Claim::default()
         },
         Claim {
@@ -540,7 +563,9 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "prop.Name",
             dim: WRITE,
             status: ROUND_TRIP_LAW,
-            paths: paths!["{p:sp/p:nvSpPr,p:cxnSp/p:nvCxnSpPr,p:grpSp/p:nvGrpSpPr,p:pic/p:nvPicPr}/p:cNvPr/@name",],
+            paths: paths![
+                "{p:sp/p:nvSpPr,p:cxnSp/p:nvCxnSpPr,p:grpSp/p:nvGrpSpPr,p:pic/p:nvPicPr}/p:cNvPr/@name",
+            ],
             note: "graphic frames are read-only (design: Objects)",
             ..Claim::default()
         },
@@ -649,7 +674,11 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "prop.Body (text: anchor, wrap, insets, autofit, vert, columns and flags on object.set and object.add)",
             dim: WRITE,
             status: ROUND_TRIP_LAW,
-            paths: paths![BODY_ATTRS, AUTOFIT, "p:sp/p:txBody/a:bodyPr/a:normAutofit/@{fontScale,lnSpcReduction}",],
+            paths: paths![
+                BODY_ATTRS,
+                AUTOFIT,
+                "p:sp/p:txBody/a:bodyPr/a:normAutofit/@{fontScale,lnSpcReduction}",
+            ],
             note: "a new a:normAutofit holds only the scales a plan gives: PowerPoint applies the stored scale and does not recompute it on open",
             ..Claim::default()
         },
@@ -732,7 +761,10 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "prop.Transform carries",
             dim: WRITE,
             status: PRESERVED_RAW,
-            paths: paths!["{p:sp,p:pic}/p:spPr/a:xfrm/**", "p:grpSp/p:grpSpPr/a:xfrm/**",],
+            paths: paths![
+                "{p:sp,p:pic}/p:spPr/a:xfrm/**",
+                "p:grpSp/p:grpSpPr/a:xfrm/**",
+            ],
             ..Claim::default()
         },
         Claim {
@@ -747,7 +779,9 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             by: "prop.Name carries",
             dim: WRITE,
             status: PRESERVED_RAW,
-            paths: paths!["{p:sp/p:nvSpPr,p:cxnSp/p:nvCxnSpPr,p:grpSp/p:nvGrpSpPr,p:pic/p:nvPicPr}/p:cNvPr/**",],
+            paths: paths![
+                "{p:sp/p:nvSpPr,p:cxnSp/p:nvCxnSpPr,p:grpSp/p:nvGrpSpPr,p:pic/p:nvPicPr}/p:cNvPr/**",
+            ],
             ..Claim::default()
         },
         Claim {
@@ -773,7 +807,9 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
             dim: WRITE,
             status: PRESERVED_RAW,
             paths: paths!["p:sp/p:spPr/**", "p:grpSp/p:grpSpPr/**",],
-            except: paths!["{p:sp/p:spPr,p:grpSp/p:grpSpPr}/{a:noFill,a:solidFill,a:gradFill,a:blipFill,a:pattFill,a:grpFill}/**"],
+            except: paths![
+                "{p:sp/p:spPr,p:grpSp/p:grpSpPr}/{a:noFill,a:solidFill,a:gradFill,a:blipFill,a:pattFill,a:grpFill}/**"
+            ],
             ..Claim::default()
         },
         Claim {

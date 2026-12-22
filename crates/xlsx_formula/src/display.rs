@@ -51,7 +51,10 @@ pub(crate) fn display_with_counts(stored: &str) -> (Cow<'_, str>, BTreeMap<&'sta
             return (Cow::Borrowed(stored), BTreeMap::new());
         }
     }
-    let mut d = Disp { toks: &toks, ..Default::default() };
+    let mut d = Disp {
+        toks: &toks,
+        ..Default::default()
+    };
     d.run();
     if !d.changed {
         return (Cow::Borrowed(stored), d.counts);
@@ -86,7 +89,9 @@ pub(crate) fn strip_func_prefix(mut name: &str) -> &str {
 fn strip_fold<'a>(name: &'a str, p: &str) -> Option<&'a str> {
     // p is ASCII, and as many bytes of name fold to it only when they are too.
     let head = name.as_bytes().get(..p.len())?;
-    let rest = head.eq_ignore_ascii_case(p.as_bytes()).then(|| &name[p.len()..])?;
+    let rest = head
+        .eq_ignore_ascii_case(p.as_bytes())
+        .then(|| &name[p.len()..])?;
     starts_name(rest).then_some(rest)
 }
 
@@ -170,7 +175,10 @@ impl<'a> Disp<'_, 'a> {
         let anchor = equal_fold(base, "ANCHORARRAY");
         if pre.text.is_empty()
             && (anchor || equal_fold(base, "SINGLE"))
-            && self.toks.get(self.i + 1).is_some_and(|t| t.kind == Kind::LParen)
+            && self
+                .toks
+                .get(self.i + 1)
+                .is_some_and(|t| t.kind == Kind::LParen)
             && let Ok(cl) = usize::try_from(closes_at(self.toks, self.i as i64 + 1))
         {
             let arg = &self.toks[self.i + 2..cl];
@@ -208,7 +216,11 @@ impl<'a> Disp<'_, 'a> {
     /// renderSlice renders a token slice on its own, sharing d.counts so the
     /// rewrites inside a SINGLE argument are tallied too.
     pub(crate) fn render_slice(&mut self, toks: &[Token<'a>]) -> String {
-        let mut sub = Disp { toks, counts: std::mem::take(&mut self.counts), ..Default::default() };
+        let mut sub = Disp {
+            toks,
+            counts: std::mem::take(&mut self.counts),
+            ..Default::default()
+        };
         sub.run();
         self.counts = sub.counts;
         sub.b
@@ -272,14 +284,18 @@ pub(crate) fn is_ref_arg(t: &Token) -> bool {
     if t.kind != Kind::Ref {
         return false;
     }
-    let Some((_, body)) = split_qualified(t.text) else { return false };
+    let Some((_, body)) = split_qualified(t.text) else {
+        return false;
+    };
     matches!(parse_ref_body(body), Some((_, false)))
 }
 
 /// displayStructRef rewrites a table reference's "#This Row" item to the
 /// "@" display form.
 pub(crate) fn display_struct_ref(text: &str) -> Cow<'_, str> {
-    let Some(open) = text.find('[') else { return Cow::Borrowed(text) };
+    let Some(open) = text.find('[') else {
+        return Cow::Borrowed(text);
+    };
     let (table, spec) = text.split_at(open);
 
     // A lone "#This Row" item: "Tbl[#This Row]" -> "Tbl[@]".
@@ -295,7 +311,9 @@ pub(crate) fn display_struct_ref(text: &str) -> Cow<'_, str> {
     }
     // Excel's "space after comma" option stores "[#This Row], [Col]".
     let rest = spec[1 + KW.len()..].trim_start_matches(' ');
-    let Some(inner) = rest.strip_suffix(']') else { return Cow::Borrowed(text) };
+    let Some(inner) = rest.strip_suffix(']') else {
+        return Cow::Borrowed(text);
+    };
     if is_simple_column_item(inner) {
         return Cow::Owned(format!("{table}[@{}]", &inner[1..inner.len() - 1]));
     }
@@ -306,7 +324,10 @@ pub(crate) fn display_struct_ref(text: &str) -> Cow<'_, str> {
 /// whose name needs no brackets after "@": "[Col]" is simple, "[Col 2]"
 /// is not.
 pub(crate) fn is_simple_column_item(inner: &str) -> bool {
-    inner.strip_prefix('[').and_then(|s| s.strip_suffix(']')).is_some_and(simple_column_name)
+    inner
+        .strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .is_some_and(simple_column_name)
 }
 
 /// simpleColumnName reports whether s is a bare defined-name-shaped
@@ -319,7 +340,10 @@ pub(crate) fn simple_column_name(s: &str) -> bool {
 /// ignoring case, or -1.
 pub(crate) fn index_fold(s: &str, sub: &str) -> i64 {
     // sub is ASCII, and as many bytes of s fold to it only when they are too.
-    s.as_bytes().windows(sub.len()).position(|w| w.eq_ignore_ascii_case(sub.as_bytes())).map_or(-1, |i| i as i64)
+    s.as_bytes()
+        .windows(sub.len())
+        .position(|w| w.eq_ignore_ascii_case(sub.as_bytes()))
+        .map_or(-1, |i| i as i64)
 }
 
 #[cfg(test)]
@@ -345,9 +369,15 @@ mod tests {
             ("ANCHORARRAY(A1)", "A1#"),
             ("_xlfn.ANCHORARRAY(A1:B2)", "A1:B2#"),
             ("_xlfn.ANCHORARRAY(Sheet1!A1)", "Sheet1!A1#"),
-            ("_xlfn.ANCHORARRAY(OFFSET(G4,1,1))", "ANCHORARRAY(OFFSET(G4,1,1))"),
+            (
+                "_xlfn.ANCHORARRAY(OFFSET(G4,1,1))",
+                "ANCHORARRAY(OFFSET(G4,1,1))",
+            ),
             ("_xlfn.ANCHORARRAY(A1,B1)", "ANCHORARRAY(A1,B1)"),
-            ("_xlfn.ANCHORARRAY(Sheet2!#REF!)", "ANCHORARRAY(Sheet2!#REF!)"),
+            (
+                "_xlfn.ANCHORARRAY(Sheet2!#REF!)",
+                "ANCHORARRAY(Sheet2!#REF!)",
+            ),
             // SINGLE.
             ("_xlfn.SINGLE(A1)", "@A1"),
             ("_xlfn.SINGLE($A$1)", "@$A$1"),
@@ -366,7 +396,10 @@ mod tests {
             ("_xlfn.SINGLE(_xlfn.ANCHORARRAY(A1))", "@A1#"),
             ("_xlfn.SINGLE((_xlfn.ANCHORARRAY(A1)))", "@(A1#)"),
             ("_xlfn.SINGLE(SUM(_xlfn.ANCHORARRAY(F5)))", "@SUM(F5#)"),
-            ("_xlfn.SINGLE((_xlfn._xlws.SORT(_xlfn.ANCHORARRAY(F58))))", "@(SORT(F58#))"),
+            (
+                "_xlfn.SINGLE((_xlfn._xlws.SORT(_xlfn.ANCHORARRAY(F58))))",
+                "@(SORT(F58#))",
+            ),
             // Structured references.
             ("Tbl[[#This Row],[Col]]", "Tbl[@Col]"),
             ("[[#This Row],[Col 2]]", "[@[Col 2]]"),
@@ -374,9 +407,18 @@ mod tests {
             ("Tbl[[#This Row], [Col 2]]", "Tbl[@[Col 2]]"),
             ("Tbl[#This Row]", "Tbl[@]"),
             ("Sales[[#This Row],[Qty]]*2", "Sales[@Qty]*2"),
-            ("Tabelle1[[#This Row],[Belegdatum]]", "Tabelle1[@Belegdatum]"),
-            ("MyTable1[[#This Row],[This is the,second column]]", "MyTable1[@[This is the,second column]]"),
-            ("Tbl[[#This Row],[Field 2]:[Field 3]]", "Tbl[@[Field 2]:[Field 3]]"),
+            (
+                "Tabelle1[[#This Row],[Belegdatum]]",
+                "Tabelle1[@Belegdatum]",
+            ),
+            (
+                "MyTable1[[#This Row],[This is the,second column]]",
+                "MyTable1[@[This is the,second column]]",
+            ),
+            (
+                "Tbl[[#This Row],[Field 2]:[Field 3]]",
+                "Tbl[@[Field 2]:[Field 3]]",
+            ),
             ("Tbl[[#this row],[Col]]", "Tbl[@Col]"),
             ("Tbl[#All]", "Tbl[#All]"),
             ("Tbl[[#Headers],[A]:[B]]", "Tbl[[#Headers],[A]:[B]]"),
@@ -398,7 +440,12 @@ mod tests {
     /// formula is never mangled.
     #[test]
     fn lex_failure() {
-        for s in ["\"open _xlfn.FOO", "[open", "'no bang'", "\u{FFFD}_xlfn.FOO"] {
+        for s in [
+            "\"open _xlfn.FOO",
+            "[open",
+            "'no bang'",
+            "\u{FFFD}_xlfn.FOO",
+        ] {
             assert_eq!(display(s), s);
         }
     }
@@ -409,20 +456,37 @@ mod tests {
             "_xlfn.SINGLE(_xlfn.ANCHORARRAY(A1))+_xlfn.LET(_xlpm.x,1,Tbl[[#This Row],[Col]])+_xlfn.XLOOKUP(B1)",
         );
         assert_eq!(out, "@A1#+LET(x,1,Tbl[@Col])+XLOOKUP(B1)");
-        let want = [("anchorarray", 1), ("func prefix", 2), ("param prefix", 1), ("single", 1), ("struct ref", 1)];
+        let want = [
+            ("anchorarray", 1),
+            ("func prefix", 2),
+            ("param prefix", 1),
+            ("single", 1),
+            ("struct ref", 1),
+        ];
         assert_eq!(counts, BTreeMap::from(want));
     }
 
     /// The seeds of FuzzDisplay, and nesting past what Validate follows.
     #[test]
     fn idempotent_on_seeds() {
-        for s in ["SINGLE(SI)NGLE(0)", "_Xlfn._Xlfn.0(0", "0_Xlfn.E0_Xlfn.A(", "_Xlfn.0ANCHORARRAY(A1)", "_xlfn.é(1)", "_xlfnéé(1)"] {
+        for s in [
+            "SINGLE(SI)NGLE(0)",
+            "_Xlfn._Xlfn.0(0",
+            "0_Xlfn.E0_Xlfn.A(",
+            "_Xlfn.0ANCHORARRAY(A1)",
+            "_xlfn.é(1)",
+            "_xlfnéé(1)",
+        ] {
             let out = display(s);
             assert_eq!(display(&out), out, "{s:?}");
         }
         for depth in [MAX_DEPTH as usize, 1_000_000] {
             let s = "SINGLE(".repeat(depth) + "A1" + &")".repeat(depth);
-            let want = if depth == MAX_DEPTH as usize { "@".repeat(depth) + "A1" } else { s.clone() };
+            let want = if depth == MAX_DEPTH as usize {
+                "@".repeat(depth) + "A1"
+            } else {
+                s.clone()
+            };
             assert!(display(&s) == want, "depth {depth}");
         }
     }

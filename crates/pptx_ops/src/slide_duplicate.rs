@@ -71,7 +71,12 @@ impl Op for SlideDuplicate {
             return Err(slide_unreadable("at", msg, cli::explain(&err), err));
         }
         if let Err(err) = t.pkg.part(&part)?.tree() {
-            return Err(slide_unreadable("at", "the slide part is not well formed, so it cannot be copied", cli::explain(&err), err));
+            return Err(slide_unreadable(
+                "at",
+                "the slide part is not well formed, so it cannot be copied",
+                cli::explain(&err),
+                err,
+            ));
         }
         let pres = t.ws.presentation()?;
         let prels = t.pkg.rels(&pres)?;
@@ -94,7 +99,10 @@ impl Op for SlideDuplicate {
         }
         let id = next_slide_id(root, "at")?;
         let Some(src_rel) = prels.get(&rel_attr(src.el)) else {
-            return Err(errorf!("the slide list entry of {} has no relationship", slide_name(&part)));
+            return Err(errorf!(
+                "the slide list entry of {} has no relationship",
+                slide_name(&part)
+            ));
         };
         let (owned, _) = t.held_by(&part, &pres)?;
         let copies = t.copy_set(&part, &owned)?;
@@ -120,11 +128,19 @@ impl Op for SlideDuplicate {
         let rid = prels.add(&src_rel.type_, &rel_target(&pres, &copied), false)?;
         let cw = h.workspace();
         let cp = cw.copy(src.el)?;
-        let set = [node_attr(cp, "id", &id), node_attr(cp, &rel_attr_name(src.el), &rid)];
+        let set = [
+            node_attr(cp, "id", &id),
+            node_attr(cp, &rel_attr_name(src.el), &rid),
+        ];
         cw.insert(&pres, beside(at.el, position), cp, &set)?;
         if has_sections {
             let sc = cw.copy(secs[0])?;
-            cw.insert(&pres, beside(secs[0], position), sc, &[node_attr(sc, "id", &id)])?;
+            cw.insert(
+                &pres,
+                beside(secs[0], position),
+                sc,
+                &[node_attr(sc, "id", &id)],
+            )?;
         }
         t.ws.slides_changed();
         t.created_slides.borrow_mut().push(slide_name(&copied));
@@ -135,7 +151,11 @@ impl Op for SlideDuplicate {
 
 /// node_attr is an attribute to set on node when it is inserted.
 fn node_attr(node: Node, name: &str, value: &str) -> ooxml_edit::NodeAttr {
-    ooxml_edit::NodeAttr { node, name: name.into(), value: value.into() }
+    ooxml_edit::NodeAttr {
+        node,
+        name: name.into(),
+        value: value.into(),
+    }
 }
 
 /// beside is the position immediately before or after e.
@@ -151,7 +171,12 @@ pub(crate) fn beside(e: Node, position: &str) -> ooxml_edit::Position {
 pub(crate) fn rel_attr_name(e: Node) -> String {
     e.attrs()
         .into_iter()
-        .find(|a| a.name.split_once(':').is_some_and(|(_, local)| local == "id") && is_rel_attr(e, a))
+        .find(|a| {
+            a.name
+                .split_once(':')
+                .is_some_and(|(_, local)| local == "id")
+                && is_rel_attr(e, a)
+        })
         .map_or_else(|| "r:id".into(), |a| a.name.into())
 }
 
@@ -176,7 +201,9 @@ pub(crate) fn next_slide_id(root: impl Into<Option<Node>>, field: &str) -> gostd
         return Err(refuse(
             field,
             "",
-            format!("the slide list uses id {highest}; no slide id above it is left (the largest is {MAX_SLIDE_ID})"),
+            format!(
+                "the slide list uses id {highest}; no slide id above it is left (the largest is {MAX_SLIDE_ID})"
+            ),
         ));
     }
     Ok((highest + 1).to_string())
@@ -201,7 +228,9 @@ impl Tx {
                 if r.external() || SHARED_RELS.iter().any(|s| ooxml_ctypes::is(&r.type_, s)) {
                     continue;
                 }
-                let Ok(tp) = rels.target_part(&r) else { continue };
+                let Ok(tp) = rels.target_part(&r) else {
+                    continue;
+                };
                 if !self.pkg.has(&tp) {
                     continue;
                 }
@@ -209,11 +238,16 @@ impl Tx {
                 if !own.contains(&k) || seen.contains(&k) {
                     continue;
                 }
-                if ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_COMMENTS) && !self.legacy_comments(&tp) {
+                if ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_COMMENTS)
+                    && !self.legacy_comments(&tp)
+                {
                     return Err(refuse(
                         "at",
                         "",
-                        format!("{} has modern comments ({tp}); the tool does not copy them", slide_name(slide)),
+                        format!(
+                            "{} has modern comments ({tp}); the tool does not copy them",
+                            slide_name(slide)
+                        ),
                     ));
                 }
                 seen.insert(k);
@@ -226,7 +260,10 @@ impl Tx {
     /// legacyComments reports whether part is a PresentationML comments
     /// part (p:cmLst), by its content type.
     pub(crate) fn legacy_comments(&self, part: &str) -> bool {
-        self.pkg.part(part).and_then(|pt| pt.content_type()).is_ok_and(|ct| ct == ooxml_ctypes::CT_PRESENTATIONML_COMMENTS)
+        self.pkg
+            .part(part)
+            .and_then(|pt| pt.content_type())
+            .is_ok_and(|ct| ct == ooxml_ctypes::CT_PRESENTATIONML_COMMENTS)
     }
 
     /// newNames returns a new part name for each part to copy, by PartKey:
@@ -285,8 +322,18 @@ pub(crate) fn numbered(name: &str) -> (String, i64) {
     let file = path::split(name).1;
     let digits = file.strip_prefix(stem).unwrap_or(file);
     let digits = digits.strip_suffix(ext).unwrap_or(digits);
-    let n = strconv::atoi(digits).ok().filter(|n| (0..=1 << 30).contains(n)).unwrap_or(0);
-    (format!("{}|{}", ascii::lower(&format!("{dir}{stem}")), ascii::lower(ext)), n)
+    let n = strconv::atoi(digits)
+        .ok()
+        .filter(|n| (0..=1 << 30).contains(n))
+        .unwrap_or(0);
+    (
+        format!(
+            "{}|{}",
+            ascii::lower(&format!("{dir}{stem}")),
+            ascii::lower(ext)
+        ),
+        n,
+    )
 }
 
 /// slideCopy is one slide.duplicate's copying state: the new names, the
@@ -322,7 +369,9 @@ impl SlideCopyInner {
         let name = prels
             .all()
             .iter()
-            .filter(|r| !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_COMMENT_AUTHORS))
+            .filter(|r| {
+                !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_COMMENT_AUTHORS)
+            })
             .find_map(|r| prels.target_part(r).ok().filter(|tp| self.t.pkg.has(tp)));
         let Some(name) = name else {
             return Err(refuse(
@@ -334,8 +383,13 @@ impl SlideCopyInner {
                 ),
             ));
         };
-        let h = (self.t.ws.part_region(&name))
-            .map_err(|err| refuse("at", "", format!("the comment authors part {name} cannot be read: {err}")))?;
+        let h = (self.t.ws.part_region(&name)).map_err(|err| {
+            refuse(
+                "at",
+                "",
+                format!("the comment authors part {name} cannot be read: {err}"),
+            )
+        })?;
         for e in h.elem(0).elements_seq().filter(|e| is(*e, PML, "cmAuthor")) {
             let id = e.attr("id").unwrap_or_default();
             let last = e.attr("lastIdx").unwrap_or_default();
@@ -343,7 +397,10 @@ impl SlideCopyInner {
                 return Err(refuse(
                     "at",
                     "",
-                    format!("comment author {id} has no readable lastIdx ({}) to number copied comments after", q(&last)),
+                    format!(
+                        "comment author {id} has no readable lastIdx ({}) to number copied comments after",
+                        q(&last)
+                    ),
                 ));
             };
             self.author_el.insert(id.to_string(), e);
@@ -356,9 +413,15 @@ impl SlideCopyInner {
     /// raiseLastIdx writes the lastIdx of every author whose comments were
     /// copied.
     pub(crate) fn raise_last_idx(&self) -> gostd::Result<()> {
-        let Some(authors) = &self.cm_authors else { return Ok(()) };
+        let Some(authors) = &self.cm_authors else {
+            return Ok(());
+        };
         for id in &self.raised {
-            authors.set_node_attr(self.author_el.get(id).copied(), "lastIdx", &self.last_idx[id].to_string())?;
+            authors.set_node_attr(
+                self.author_el.get(id).copied(),
+                "lastIdx",
+                &self.last_idx[id].to_string(),
+            )?;
         }
         Ok(())
     }
@@ -375,8 +438,15 @@ impl SlideCopyInner {
         if t.pkg.is_xml(src) {
             match self.rewrite(src, &data, &mut used) {
                 Ok(out) => data = out.into_bytes(),
-                Err(err) if t.legacy_comments(src) || opc::part_key(src) == opc::part_key(&self.slide) => {
-                    return Err(refuse("at", "", format!("{src} cannot be read to copy it: {err}")));
+                Err(err)
+                    if t.legacy_comments(src)
+                        || opc::part_key(src) == opc::part_key(&self.slide) =>
+                {
+                    return Err(refuse(
+                        "at",
+                        "",
+                        format!("{src} cannot be read to copy it: {err}"),
+                    ));
                 }
                 Err(err) => {
                     // A part the slide holds that is not well formed cannot be
@@ -388,7 +458,11 @@ impl SlideCopyInner {
                 }
             }
         }
-        let name = self.names.get(&opc::part_key(src)).cloned().unwrap_or_default();
+        let name = self
+            .names
+            .get(&opc::part_key(src))
+            .cloned()
+            .unwrap_or_default();
         t.ws.declare_part(opc::CONTENT_TYPES_NAME);
         t.pkg.add_part(&name, &data, &ct)?;
         t.ws.declare_part(&name);
@@ -402,7 +476,12 @@ impl SlideCopyInner {
     /// relationships with their ids, each internal one to a copied part
     /// retargeted to the copy, and one to the source slide from a part other
     /// than the slide that no attribute uses (used) to the copied slide.
-    pub(crate) fn copy_rels(&self, src: &str, name: &str, used: &BTreeSet<String>) -> gostd::Result<()> {
+    pub(crate) fn copy_rels(
+        &self,
+        src: &str,
+        name: &str,
+        used: &BTreeSet<String>,
+    ) -> gostd::Result<()> {
         let t = &self.t;
         let rels = t.pkg.rels(src)?;
         let slide_key = opc::part_key(&self.slide);
@@ -411,13 +490,21 @@ impl SlideCopyInner {
             if r.external() {
                 continue;
             }
-            let Ok(tp) = rels.target_part(&r) else { continue };
+            let Ok(tp) = rels.target_part(&r) else {
+                continue;
+            };
             let k = opc::part_key(&tp);
             if k == slide_key && (opc::part_key(src) == slide_key || used.contains(&r.id)) {
                 continue; // a link to the source slide keeps jumping there
             }
-            let Some(to) = self.names.get(&k).filter(|to| !to.is_empty()) else { continue };
-            let mut v = if r.target.starts_with('/') { to.clone() } else { rel_target(name, to) };
+            let Some(to) = self.names.get(&k).filter(|to| !to.is_empty()) else {
+                continue;
+            };
+            let mut v = if r.target.starts_with('/') {
+                to.clone()
+            } else {
+                rel_target(name, to)
+            };
             if let Some(i) = r.target.find(['#', '?']) {
                 v += &r.target[i..];
             }
@@ -431,7 +518,10 @@ impl SlideCopyInner {
                 return None;
             }
             let v = retarget.get(&*n.attr("Id").unwrap_or_default())?;
-            Some(AttrValue { name: "Target", value: v.clone() })
+            Some(AttrValue {
+                name: "Target",
+                value: v.clone(),
+            })
         })?;
         let rn = opc::rels_name(name);
         t.pkg.add_part(&rn, out.as_bytes(), &ct)?;
@@ -443,7 +533,12 @@ impl SlideCopyInner {
     /// and p14:creationId given a new value and, in a comments part, every
     /// comment renumbered after its author's lastIdx (replies' p15:parentCm
     /// following), recording in used every attribute value the part holds.
-    pub(crate) fn rewrite(&mut self, src: &str, data: &[u8], used: &mut BTreeSet<String>) -> gostd::Result<String> {
+    pub(crate) fn rewrite(
+        &mut self,
+        src: &str,
+        data: &[u8],
+        used: &mut BTreeSet<String>,
+    ) -> gostd::Result<String> {
         let renum = match self.cm_authors {
             Some(_) if self.t.legacy_comments(src) => Some(self.renumber(src, data)?),
             _ => None,
@@ -458,10 +553,22 @@ impl SlideCopyInner {
             let attr = |name| n.attr(name).unwrap_or_default().into_owned();
             let value = |name, value| Some(AttrValue { name, value });
             if n.local() == "creationId" && A16.contains(&space) {
-                return value("id", guids.entry(attr("id")).or_insert_with(|| ids.guid()).clone());
+                return value(
+                    "id",
+                    guids
+                        .entry(attr("id"))
+                        .or_insert_with(|| ids.guid())
+                        .clone(),
+                );
             }
             if n.local() == "creationId" && P14.contains(&space) {
-                return value("val", creation.entry(attr("val")).or_insert_with(|| creation_value(&ids.guid())).clone());
+                return value(
+                    "val",
+                    creation
+                        .entry(attr("val"))
+                        .or_insert_with(|| creation_value(&ids.guid()))
+                        .clone(),
+                );
             }
             let renum = renum.as_ref()?;
             if n.local() == "cm" && PML.contains(&space) {
@@ -473,7 +580,10 @@ impl SlideCopyInner {
                 return value("idx", idx.to_string());
             }
             if n.local() == "parentCm" && P15.contains(&space) {
-                return value("idx", parent.get(&(attr("authorId"), attr("idx")))?.to_string());
+                return value(
+                    "idx",
+                    parent.get(&(attr("authorId"), attr("idx")))?.to_string(),
+                );
             }
             None
         })
@@ -483,7 +593,11 @@ impl SlideCopyInner {
     /// document order, the next index after its author's lastIdx, raising
     /// it. It refuses a comment whose author the comment authors do not
     /// list.
-    pub(crate) fn renumber(&mut self, src: &str, data: &[u8]) -> gostd::Result<BTreeMap<String, Vec<i64>>> {
+    pub(crate) fn renumber(
+        &mut self,
+        src: &str,
+        data: &[u8],
+    ) -> gostd::Result<BTreeMap<String, Vec<i64>>> {
         let mut out: BTreeMap<String, Vec<i64>> = BTreeMap::new();
         let mut missing = String::new();
         rewrite_attrs(data, None, &mut |space, n| {
@@ -504,7 +618,10 @@ impl SlideCopyInner {
             return Err(refuse(
                 "at",
                 "",
-                format!("a comment of {src} names author {}, which the comment authors do not list", q(&missing)),
+                format!(
+                    "a comment of {src} names author {}, which the comment authors do not list",
+                    q(&missing)
+                ),
             ));
         }
         Ok(out)
@@ -550,7 +667,8 @@ impl ooxml_tree::Visitor for AttrRewriter<'_> {
         if let Some(a) = (self.pick)(self.ns.space(n), n)
             && let Some((start, end)) = n.attr_span(a.name)
         {
-            let text = ooxml_xmlscan::escape_attr(&a.value, self.src[start as usize - 1]).into_owned();
+            let text =
+                ooxml_xmlscan::escape_attr(&a.value, self.src[start as usize - 1]).into_owned();
             self.edits.push(ooxml_xmlscan::Edit { start, end, text });
         }
         Ok(())
@@ -572,8 +690,18 @@ impl ooxml_tree::Visitor for AttrRewriter<'_> {
 /// attributes pick names, per element (given the element's namespace),
 /// replaced; bytes outside them are copied. When used is not nil it
 /// receives every attribute value of the document.
-pub(crate) fn rewrite_attrs(src: &[u8], used: Option<&mut BTreeSet<String>>, pick: AttrPick<'_>) -> gostd::Result<String> {
-    let mut r = AttrRewriter { src, ns: Default::default(), used, pick, edits: Vec::new() };
+pub(crate) fn rewrite_attrs(
+    src: &[u8],
+    used: Option<&mut BTreeSet<String>>,
+    pick: AttrPick<'_>,
+) -> gostd::Result<String> {
+    let mut r = AttrRewriter {
+        src,
+        ns: Default::default(),
+        used,
+        pick,
+        edits: Vec::new(),
+    };
     ooxml_tree::scan(src, &mut r)?;
     let mut edits = r.edits;
     // What Scan accepts is UTF-8.
@@ -597,7 +725,11 @@ mod tests {
     fn numbers_split_off_part_names() {
         for (name, key, n) in [
             ("/ppt/slides/slide12.xml", "/ppt/slides/slide|.xml", 12),
-            ("/ppt/embeddings/Microsoft_Excel_Worksheet.xlsx", "/ppt/embeddings/microsoft_excel_worksheet|.xlsx", 0),
+            (
+                "/ppt/embeddings/Microsoft_Excel_Worksheet.xlsx",
+                "/ppt/embeddings/microsoft_excel_worksheet|.xlsx",
+                0,
+            ),
             ("/a/x99999999999.bin", "/a/x|.bin", 0),
             ("/a/x1073741825.bin", "/a/x|.bin", 0),
             ("/a/7", "/a/|", 7),
@@ -608,9 +740,18 @@ mod tests {
 
     #[test]
     fn creation_values_are_never_zero() {
-        assert_eq!(creation_value("{0000000A-2FA1-4D3B-A3A4-6A1F4E0C9A11}"), "10");
-        assert_eq!(creation_value("{00000000-2FA1-4D3B-A3A4-6A1F4E0C9A11}"), "1");
-        assert_eq!(creation_value("{FFFFFFFF-2FA1-4D3B-A3A4-6A1F4E0C9A11}"), "4294967295");
+        assert_eq!(
+            creation_value("{0000000A-2FA1-4D3B-A3A4-6A1F4E0C9A11}"),
+            "10"
+        );
+        assert_eq!(
+            creation_value("{00000000-2FA1-4D3B-A3A4-6A1F4E0C9A11}"),
+            "1"
+        );
+        assert_eq!(
+            creation_value("{FFFFFFFF-2FA1-4D3B-A3A4-6A1F4E0C9A11}"),
+            "4294967295"
+        );
     }
 
     #[test]
@@ -619,10 +760,17 @@ mod tests {
         let mut used = BTreeSet::new();
         let out = rewrite_attrs(src.as_bytes(), Some(&mut used), &mut |space, n| {
             assert_eq!(space, "u");
-            (n.local() == "a").then(|| AttrValue { name: "x", value: "it's \"new\"".into() })
+            (n.local() == "a").then(|| AttrValue {
+                name: "x",
+                value: "it's \"new\"".into(),
+            })
         });
         let out = out.unwrap();
-        assert!(out.starts_with("<a xmlns='u' x = 'it&") && out.ends_with("\"new\"'><b x=\"é\"/>\n</a>"), "{out}");
+        assert!(
+            out.starts_with("<a xmlns='u' x = 'it&")
+                && out.ends_with("\"new\"'><b x=\"é\"/>\n</a>"),
+            "{out}"
+        );
         assert!(used.contains("old") && used.contains("é"));
     }
 }

@@ -12,17 +12,24 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
         size: usize,
         cells: Vec<(usize, usize, usize)>,
     }
-    let Some(Value::Array(tables)) = value.get_mut("tables") else { return Ok(()) };
+    let Some(Value::Array(tables)) = value.get_mut("tables") else {
+        return Ok(());
+    };
     let mut ordered: Vec<Shared> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
     for (ti, table) in tables.iter().enumerate() {
         for (ri, row) in items(table, "rows").iter().enumerate() {
             for (ci, cell) in items(row, "cells").iter().enumerate() {
-                let Some(props @ Value::Object(_)) = cell.get("properties") else { continue };
+                let Some(props @ Value::Object(_)) = cell.get("properties") else {
+                    continue;
+                };
                 let key = encode(props, false)?;
                 let size = key.len();
                 let i = *seen.entry(key).or_insert_with(|| {
-                    ordered.push(Shared { size, cells: Vec::new() });
+                    ordered.push(Shared {
+                        size,
+                        cells: Vec::new(),
+                    });
                     ordered.len() - 1
                 });
                 ordered[i].cells.push((ti, ri, ci));
@@ -52,7 +59,9 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
     // Compare complete rows after interning cells. References always point
     // directly at the first full row and never cross a table boundary.
     for table in tables.iter_mut() {
-        let Some(rows) = items_mut(table, "rows") else { continue };
+        let Some(rows) = items_mut(table, "rows") else {
+            continue;
+        };
         let mut first: HashMap<String, i64> = HashMap::new();
         for (i, row) in rows.iter_mut().enumerate() {
             let key = encode(row, false)?;
@@ -94,16 +103,27 @@ mod tests {
     /// Cell properties are interned without merging different cells.
     #[test]
     fn shares_properties() {
-        let cell = |i: i64, props: Object| Value::from(object! { "grid_column" => i, "properties" => props });
+        let cell = |i: i64, props: Object| {
+            Value::from(object! { "grid_column" => i, "properties" => props })
+        };
         let mut cells: Vec<Value> =
             (1..=6).map(|i| cell(i, object! { "tcW" => object! { "w" => "1200", "type" => "dxa" }, "shd" => object! {} })).collect();
         cells.push(cell(7, object! { "tcW" => object! { "w" => "1201" } }));
-        let mut value = object! { "tables" => vec![object! { "rows" => vec![object! { "cells" => cells }] }] };
+        let mut value =
+            object! { "tables" => vec![object! { "rows" => vec![object! { "cells" => cells }] }] };
         share_cell_properties(&mut value).unwrap();
         let got = encode(&value.into(), false).unwrap();
-        assert!(got.starts_with(r#"{"cell_properties":[{"shd":{},"tcW":{"type":"dxa","w":"1200"}}],"tables":"#), "{got}");
+        assert!(
+            got.starts_with(
+                r#"{"cell_properties":[{"shd":{},"tcW":{"type":"dxa","w":"1200"}}],"tables":"#
+            ),
+            "{got}"
+        );
         assert_eq!(got.matches(r#""properties":0"#).count(), 6, "{got}");
-        assert!(got.contains(r#""properties":{"tcW":{"w":"1201"}}"#), "{got}");
+        assert!(
+            got.contains(r#""properties":{"tcW":{"w":"1201"}}"#),
+            "{got}"
+        );
     }
 
     /// Identical rows point to the first occurrence in their own table and
@@ -111,11 +131,15 @@ mod tests {
     #[test]
     fn row_references() {
         let row = |span: i64| object! { "cells" => vec![object! { "grid_column" => 1, "grid_span" => span }] };
-        let table = |spans: &[i64]| object! { "rows" => spans.iter().map(|&s| row(s)).collect::<Vec<_>>() };
+        let table =
+            |spans: &[i64]| object! { "rows" => spans.iter().map(|&s| row(s)).collect::<Vec<_>>() };
         let mut value = object! { "tables" => vec![table(&[2, 3, 2, 2]), table(&[2, 2])] };
         share_cell_properties(&mut value).unwrap();
         let same = || object! { "same_as_row" => 1 };
-        let want = vec![object! { "rows" => vec![row(2), row(3), same(), same()] }, object! { "rows" => vec![row(2), same()] }];
+        let want = vec![
+            object! { "rows" => vec![row(2), row(3), same(), same()] },
+            object! { "rows" => vec![row(2), same()] },
+        ];
         assert_eq!(value, object! { "tables" => want });
     }
 }

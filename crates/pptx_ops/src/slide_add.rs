@@ -45,18 +45,34 @@ impl Tx {
     /// layouts returns the layouts the masters of the presentation's
     /// p:sldMasterIdLst list in their p:sldLayoutIdLst, in order, each once.
     /// A master that cannot be read lists none, as read leaves it out.
-    pub(crate) fn layouts(&self, root: impl Into<Option<Node>>, prels: &opc::Rels) -> Vec<LayoutRef> {
+    pub(crate) fn layouts(
+        &self,
+        root: impl Into<Option<Node>>,
+        prels: &opc::Rels,
+    ) -> Vec<LayoutRef> {
         let mut out = Vec::new();
         let mut seen = BTreeSet::new();
         for mid in pptx_derive::list_rids(root, "sldMasterIdLst", "sldMasterId") {
-            let Some(master) = self.rel_part(prels, &mid, ooxml_ctypes::REL_SLIDE_MASTER) else { continue };
-            let Ok(mrels) = self.pkg.rels(&master) else { continue };
-            let Ok(doc) = self.pkg.part(&master).and_then(|pt| pt.tree()) else { continue };
+            let Some(master) = self.rel_part(prels, &mid, ooxml_ctypes::REL_SLIDE_MASTER) else {
+                continue;
+            };
+            let Ok(mrels) = self.pkg.rels(&master) else {
+                continue;
+            };
+            let Ok(doc) = self.pkg.part(&master).and_then(|pt| pt.tree()) else {
+                continue;
+            };
             for lid in pptx_derive::list_rids(doc.root(), "sldLayoutIdLst", "sldLayoutId") {
-                let Some(layout) = self.rel_part(&mrels, &lid, ooxml_ctypes::REL_SLIDE_LAYOUT) else { continue };
+                let Some(layout) = self.rel_part(&mrels, &lid, ooxml_ctypes::REL_SLIDE_LAYOUT)
+                else {
+                    continue;
+                };
                 if seen.insert(opc::part_key(&layout)) {
                     let rel_type = mrels.get(&lid).unwrap_or_default().type_;
-                    out.push(LayoutRef { part: layout, rel_type });
+                    out.push(LayoutRef {
+                        part: layout,
+                        rel_type,
+                    });
                 }
             }
         }
@@ -86,19 +102,32 @@ pub(crate) fn layout_at(list: &[LayoutRef], arg: &str) -> gostd::Result<LayoutRe
             return Ok(l.clone());
         }
         let base = path::base(&l.part);
-        if strings::equal_fold(base, arg) || strings::equal_fold(base.strip_suffix(".xml").unwrap_or(base), arg) {
+        if strings::equal_fold(base, arg)
+            || strings::equal_fold(base.strip_suffix(".xml").unwrap_or(base), arg)
+        {
             found.push(l);
         }
     }
     match found[..] {
-        [] => Err(cli::err!(cli::CODE_NOT_FOUND, "layout", "the deck has no slide layout {}", q(arg))
-            .with_hint(format!("layouts are as `{}` lists them, such as slideLayout2", cli::spell("pptx", "read")))
-            .into()),
+        [] => Err(cli::err!(
+            cli::CODE_NOT_FOUND,
+            "layout",
+            "the deck has no slide layout {}",
+            q(arg)
+        )
+        .with_hint(format!(
+            "layouts are as `{}` lists them, such as slideLayout2",
+            cli::spell("pptx", "read")
+        ))
+        .into()),
         [l] => Ok(l.clone()),
         _ => Err(refuse(
             "layout",
             "give the layout's part name",
-            format!("{} layouts are named {arg}; the tool does not choose one", found.len()),
+            format!(
+                "{} layouts are named {arg}; the tool does not choose one",
+                found.len()
+            ),
         )),
     }
 }
@@ -117,7 +146,12 @@ impl Op for SlideAdd {
         let root = h.elem(0);
         let lay = layout_at(&t.layouts(root, &prels), &self.layout)?;
         let ldoc = t.pkg.part(&lay.part)?.tree().map_err(|err| {
-            slide_unreadable("layout", "the layout is not well formed, so its placeholders cannot be read", err.to_string(), err)
+            slide_unreadable(
+                "layout",
+                "the layout is not well formed, so its placeholders cannot be read",
+                err.to_string(),
+                err,
+            )
         })?;
         let (_, has_sections) = section_slides(root, "");
         // The entry of To in the slide list, and in the sections when the
@@ -144,16 +178,28 @@ impl Op for SlideAdd {
         let id = next_slide_id(root, "layout")?;
         let name = t.new_slide_name()?;
         let ids = t.ids();
-        let data = new_slide_xml(ldoc.root(), &mut || ids.guid())
-            .map_err(|err| refuse("layout", "", format!("a slide cannot be made from {}: {err}", lay.part)))?;
+        let data = new_slide_xml(ldoc.root(), &mut || ids.guid()).map_err(|err| {
+            refuse(
+                "layout",
+                "",
+                format!("a slide cannot be made from {}: {err}", lay.part),
+            )
+        })?;
         t.ws.declare_part(opc::CONTENT_TYPES_NAME);
-        t.pkg.add_part(&name, &data, ooxml_ctypes::CT_APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_PRESENTATIONML_SLIDE_XML)?;
+        t.pkg.add_part(
+            &name,
+            &data,
+            ooxml_ctypes::CT_APPLICATION_VND_OPENXMLFORMATS_OFFICEDOCUMENT_PRESENTATIONML_SLIDE_XML,
+        )?;
         t.ws.declare_part(&name);
         let srels = t.pkg.rels(&name)?;
         t.ws.declare_part(&srels.name());
         srels.add(&lay.rel_type, &rel_target(&name, &lay.part), false)?;
         let Some(slide_rel) = ooxml_ctypes::rebase(&lay.rel_type, ooxml_ctypes::REL_SLIDE) else {
-            return Err(errorf!("layout relationship type {} has no vocabulary", q(&lay.rel_type)));
+            return Err(errorf!(
+                "layout relationship type {} has no vocabulary",
+                q(&lay.rel_type)
+            ));
         };
         t.ws.declare_part(&prels.name());
         let rid = prels.add(&slide_rel, &rel_target(&pres, &name), false)?;
@@ -179,7 +225,14 @@ impl SlideAdd {
     /// section lists the new slide id in its section: beside To's entry
     /// (secs, the one entry the sections have for To), or at the end of the
     /// last section.
-    pub(crate) fn section(&self, cw: &ooxml_edit::Workspace, pres: &str, root: Node, secs: &[Node], id: &str) -> gostd::Result<()> {
+    pub(crate) fn section(
+        &self,
+        cw: &ooxml_edit::Workspace,
+        pres: &str,
+        root: Node,
+        secs: &[Node],
+        id: &str,
+    ) -> gostd::Result<()> {
         if !self.to.is_empty() {
             return insert_section_entry(cw, pres, beside(secs[0], &self.position), id);
         }
@@ -198,7 +251,11 @@ impl SlideAdd {
             return Ok(()); // an empty section list: the slide has no section to join
         };
         let Some(lst) = pptx_derive::child(last, P14, "sldIdLst") else {
-            return Err(refuse("layout", "", "the last section of the deck has no slide list (p14:sldIdLst) to put the new slide in"));
+            return Err(refuse(
+                "layout",
+                "",
+                "the last section of the deck has no slide list (p14:sldIdLst) to put the new slide in",
+            ));
         };
         insert_section_entry(cw, pres, ooxml_edit::into(lst), id)
     }
@@ -206,18 +263,36 @@ impl SlideAdd {
 
 /// insertEntry inserts a new slide list entry, p:sldId with the slide id
 /// and relationship id, at p, in the prefixes in scope there.
-pub(crate) fn insert_entry(cw: &ooxml_edit::Workspace, pres: &str, p: ooxml_edit::Position, id: &str, rid: &str) -> gostd::Result<()> {
+pub(crate) fn insert_entry(
+    cw: &ooxml_edit::Workspace,
+    pres: &str,
+    p: ooxml_edit::Position,
+    id: &str,
+    rid: &str,
+) -> gostd::Result<()> {
     let c = container(p)?;
     let pfx = c.lookup_namespace(c.space()).unwrap_or_default();
     let (rel, decl) = rel_prefix(c);
     let rid = ooxml_xmlscan::escape_attr(rid, b'"');
-    let n = parse_one(cw, c, &format!("<{}{decl} id=\"{id}\" {rel}:id=\"{rid}\"/>", qname(pfx, "sldId")))?;
+    let n = parse_one(
+        cw,
+        c,
+        &format!(
+            "<{}{decl} id=\"{id}\" {rel}:id=\"{rid}\"/>",
+            qname(pfx, "sldId")
+        ),
+    )?;
     cw.insert(pres, p, n, &[])
 }
 
 /// insertSectionEntry inserts a new p14:sldId with the slide id at p, in
 /// a section's slide list.
-pub(crate) fn insert_section_entry(cw: &ooxml_edit::Workspace, pres: &str, p: ooxml_edit::Position, id: &str) -> gostd::Result<()> {
+pub(crate) fn insert_section_entry(
+    cw: &ooxml_edit::Workspace,
+    pres: &str,
+    p: ooxml_edit::Position,
+    id: &str,
+) -> gostd::Result<()> {
     let c = container(p)?;
     let pfx = c.lookup_namespace(c.space()).unwrap_or_default();
     let n = parse_one(cw, c, &format!("<{} id=\"{id}\"/>", qname(pfx, "sldId")))?;
@@ -227,7 +302,8 @@ pub(crate) fn insert_section_entry(cw: &ooxml_edit::Workspace, pres: &str, p: oo
 /// container is the element p is a position in; every position made here
 /// has one.
 fn container(p: ooxml_edit::Position) -> gostd::Result<Node> {
-    p.container().ok_or_else(|| errorf!("no list to put the slide list entry in"))
+    p.container()
+        .ok_or_else(|| errorf!("no list to put the slide list entry in"))
 }
 
 /// parseOne parses frag, one element, as content of c.
@@ -242,7 +318,10 @@ pub(crate) fn parse_one(cw: &ooxml_edit::Workspace, c: Node, frag: &str) -> gost
 /// relPrefix returns the prefix the relationships namespace has in scope
 /// at c, or "r" with the declaration to add when it has none.
 pub(crate) fn rel_prefix(c: Node) -> (String, String) {
-    match REL.iter().find_map(|u| c.lookup_namespace(u).filter(|p| !p.is_empty())) {
+    match REL
+        .iter()
+        .find_map(|u| c.lookup_namespace(u).filter(|p| !p.is_empty()))
+    {
         Some(p) => (p.into(), String::new()),
         None => ("r".into(), format!(" xmlns:r=\"{}\"", REL[0])),
     }
@@ -280,21 +359,36 @@ impl Tx {
 /// empty text body; the slide's p14:creationId; and the master's colour
 /// map. The namespaces are those the layout uses (transitional or
 /// strict). guid supplies the creation ids.
-pub(crate) fn new_slide_xml(layout: impl Into<Option<Node>>, guid: &mut dyn FnMut() -> String) -> gostd::Result<Vec<u8>> {
+pub(crate) fn new_slide_xml(
+    layout: impl Into<Option<Node>>,
+    guid: &mut dyn FnMut() -> String,
+) -> gostd::Result<Vec<u8>> {
     use ooxml_xmlscan::escape_attr;
     let layout = layout.into();
     let ns = |fam: &[&'static str]| {
-        fam.iter().find(|u| layout.is_some_and(|l| l.lookup_namespace(u).is_some())).copied().unwrap_or(fam[0])
+        fam.iter()
+            .find(|u| layout.is_some_and(|l| l.lookup_namespace(u).is_some()))
+            .copied()
+            .unwrap_or(fam[0])
     };
     let mut b = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n");
-    b += &format!(r#"<p:sld xmlns:a="{}" xmlns:r="{}" xmlns:p="{}">"#, ns(DML), ns(REL), ns(PML));
+    b += &format!(
+        r#"<p:sld xmlns:a="{}" xmlns:r="{}" xmlns:p="{}">"#,
+        ns(DML),
+        ns(REL),
+        ns(PML)
+    );
     b += r#"<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"#;
     b += r#"<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>"#;
     for (id, sp) in (2..).zip(pptx_derive::new_slide_placeholders(layout)) {
         let attr = |n: Option<Node>, name: &str| n.and_then(|n| n.attr(name));
-        let lname = attr(pptx_derive::path(sp, PML, &["nvSpPr", "cNvPr"]), "name").unwrap_or_default();
+        let lname =
+            attr(pptx_derive::path(sp, PML, &["nvSpPr", "cNvPr"]), "name").unwrap_or_default();
         let ph = pptx_derive::path(sp, PML, &["nvSpPr", "nvPr", "ph"]);
-        b += &format!(r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{}">"#, escape_attr(&placeholder_name(&lname, id), b'"'));
+        b += &format!(
+            r#"<p:sp><p:nvSpPr><p:cNvPr id="{id}" name="{}">"#,
+            escape_attr(&placeholder_name(&lname, id), b'"')
+        );
         b += &format!(
             r#"<a:extLst><a:ext uri="{EXT_OBJECT_CREATION_ID}"><a16:creationId xmlns:a16="{}" id="{}"/></a:ext></a:extLst></p:cNvPr>"#,
             A16[0],
@@ -340,21 +434,42 @@ mod tests {
 
     #[test]
     fn placeholder_names_are_renumbered() {
-        for (name, id, want) in [("Title 1", 2, "Title 1"), ("Text Placeholder 12", 4, "Text Placeholder 3"), (" 7", 2, ""), ("", 3, ""), ("Körper", 3, "Körper 2")] {
+        for (name, id, want) in [
+            ("Title 1", 2, "Title 1"),
+            ("Text Placeholder 12", 4, "Text Placeholder 3"),
+            (" 7", 2, ""),
+            ("", 3, ""),
+            ("Körper", 3, "Körper 2"),
+        ] {
             assert_eq!(placeholder_name(name, id), want);
         }
     }
 
     #[test]
     fn layouts_resolve_by_part_address_or_file_name() {
-        let l = |p: &str| LayoutRef { part: p.into(), rel_type: "t".into() };
-        let list = [l("/ppt/slideLayouts/slideLayout1.xml"), l("/ppt/slideLayouts/slideLayout2.xml"), l("/other/slideLayout2.xml")];
-        for arg in ["slideLayout1", "SLIDELAYOUT1.XML", "ppt/slideLayouts/slideLayout1.xml", "/ppt/slideLayouts/slideLayout1.xml"] {
+        let l = |p: &str| LayoutRef {
+            part: p.into(),
+            rel_type: "t".into(),
+        };
+        let list = [
+            l("/ppt/slideLayouts/slideLayout1.xml"),
+            l("/ppt/slideLayouts/slideLayout2.xml"),
+            l("/other/slideLayout2.xml"),
+        ];
+        for arg in [
+            "slideLayout1",
+            "SLIDELAYOUT1.XML",
+            "ppt/slideLayouts/slideLayout1.xml",
+            "/ppt/slideLayouts/slideLayout1.xml",
+        ] {
             assert_eq!(layout_at(&list, arg).unwrap(), list[0], "{arg}");
         }
         assert_eq!(layout_at(&list, "other/slideLayout2.xml").unwrap(), list[2]);
         let err = layout_at(&list, "slideLayout2").unwrap_err().to_string();
-        assert_eq!(err, "operation_failed layout: 2 layouts are named slideLayout2; the tool does not choose one");
+        assert_eq!(
+            err,
+            "operation_failed layout: 2 layouts are named slideLayout2; the tool does not choose one"
+        );
         let err = layout_at(&list, "x").unwrap_err().to_string();
         assert_eq!(err, "not_found layout: the deck has no slide layout \"x\"");
     }

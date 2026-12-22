@@ -1,4 +1,4 @@
-use gostd::{errorf, errors, strconv, Error, Result};
+use gostd::{Error, Result, errorf, errors, strconv};
 use std::cell::RefCell;
 use std::rc::Rc;
 use xlsx_edit::SheetKind;
@@ -41,7 +41,8 @@ pub struct Value {
 /// resolved (a t="s" value becomes t="str" with its text), so the values
 /// can be spliced into a workbook with other shared strings.
 pub fn values(xlsx: &[u8]) -> Result<Vec<Value>> {
-    let pkg = opc::open_bytes(xlsx, opc::Limits::default()).map_err(|e| errorf!(wrap e; "recalc: open workbook: {e}"))?;
+    let pkg = opc::open_bytes(xlsx, opc::Limits::default())
+        .map_err(|e| errorf!(wrap e; "recalc: open workbook: {e}"))?;
     let values = formula_values(&pkg);
     // An in-memory package has no file to close.
     drop(pkg.close());
@@ -91,7 +92,9 @@ fn formula_values(pkg: &Rc<opc::Package>) -> Result<Vec<Value>> {
             })),
             ..ScanOptions::default()
         };
-        src.text().and_then(|src| xlsx_sheet::scan(src, &opt)).map_err(fail)?;
+        src.text()
+            .and_then(|src| xlsx_sheet::scan(src, &opt))
+            .map_err(fail)?;
         if let Some(e) = problem.take() {
             return Err(fail(e));
         }
@@ -124,7 +127,9 @@ pub(crate) mod tests {
         const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         const CT: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml";
         const RELS: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
-        let ns = format!(r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{REL}""#);
+        let ns = format!(
+            r#"xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="{REL}""#
+        );
         let mut types = format!(
             r#"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="{CT}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="{CT}.styles+xml"/><Override PartName="/xl/sharedStrings.xml" ContentType="{CT}.sharedStrings+xml"/>"#
         );
@@ -134,10 +139,17 @@ pub(crate) mod tests {
         let (mut entries, mut members) = (String::new(), Vec::new());
         for (i, (name, rows)) in sheets.iter().enumerate() {
             let n = i + 1;
-            types += &format!(r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="{CT}.worksheet+xml"/>"#);
-            rels += &format!(r#"<Relationship Id="rId{n}" Type="{REL}/worksheet" Target="worksheets/sheet{n}.xml"/>"#);
+            types += &format!(
+                r#"<Override PartName="/xl/worksheets/sheet{n}.xml" ContentType="{CT}.worksheet+xml"/>"#
+            );
+            rels += &format!(
+                r#"<Relationship Id="rId{n}" Type="{REL}/worksheet" Target="worksheets/sheet{n}.xml"/>"#
+            );
             entries += &format!(r#"<sheet name="{name}" sheetId="{n}" r:id="rId{n}"/>"#);
-            members.push((format!("xl/worksheets/sheet{n}.xml"), format!("<worksheet {ns}><sheetData>{rows}</sheetData></worksheet>")));
+            members.push((
+                format!("xl/worksheets/sheet{n}.xml"),
+                format!("<worksheet {ns}><sheetData>{rows}</sheetData></worksheet>"),
+            ));
         }
         let items: String = sst.iter().map(|s| format!("<si>{s}</si>")).collect();
         let n = sst.len();
@@ -158,27 +170,50 @@ pub(crate) mod tests {
             ]
             .map(|(name, body)| (name.to_string(), body)),
         );
-        let members: Vec<_> = members.into_iter().map(|(name, body)| opc::ZipMember { name, body: format!("{DECL}{body}") }).collect();
+        let members: Vec<_> = members
+            .into_iter()
+            .map(|(name, body)| opc::ZipMember {
+                name,
+                body: format!("{DECL}{body}"),
+            })
+            .collect();
         opc::build_zip(&members).unwrap()
     }
 
     fn value(sheet: &str, row: i64, col: i64, t: &str, v: &str) -> Value {
-        Value { sheet: sheet.into(), row, col, t: t.into(), v: v.into() }
+        Value {
+            sheet: sheet.into(),
+            row,
+            col,
+            t: t.into(),
+            v: v.into(),
+        }
     }
 
     #[test]
     fn formula_cells() {
         let rows = r#"<row r="1"><c r="A1"><v>2</v></c><c r="B1"><f>A1*2</f><v>4</v></c><c r="C1" t="s"><f>"s"</f><v>0</v></c></row>"#;
         let got = values(&book(&[("A", rows)], &["<t>s</t>"], "")).unwrap();
-        assert_eq!(got, [value("A", 1, 2, "", "4"), value("A", 1, 3, "str", "s")]);
+        assert_eq!(
+            got,
+            [value("A", 1, 2, "", "4"), value("A", 1, 3, "str", "s")]
+        );
     }
 
     #[test]
     fn sheets_and_types() {
         let first = r#"<row r="2"><c r="A2" t="b"><f>TRUE()</f><v>1</v></c><c r="B2"><f>1</f></c><c r="C2"><v>7</v></c></row>"#;
         let second = r#"<row r="1"><c r="A1" t="s"><f>"x"</f><v>0</v></c><c r="B1" t="e"><f>1/0</f><v>#DIV/0!</v></c></row>"#;
-        let data = book(&[("First", first), ("Second", second)], &["<r><t>one</t></r><r><t>&amp;two</t></r>"], "");
-        let want = [value("First", 2, 1, "b", "1"), value("Second", 1, 1, "str", "one&two"), value("Second", 1, 2, "e", "#DIV/0!")];
+        let data = book(
+            &[("First", first), ("Second", second)],
+            &["<r><t>one</t></r><r><t>&amp;two</t></r>"],
+            "",
+        );
+        let want = [
+            value("First", 2, 1, "b", "1"),
+            value("Second", 1, 1, "str", "one&two"),
+            value("Second", 1, 2, "e", "#DIV/0!"),
+        ];
         assert_eq!(values(&data).unwrap(), want);
         assert!(values(b"").is_err(), "invalid workbook accepted");
     }

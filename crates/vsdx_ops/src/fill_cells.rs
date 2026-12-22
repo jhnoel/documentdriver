@@ -6,7 +6,11 @@ use crate::*;
 /// background, FillBkgndTrans 1, then FillPattern (1 for a solid fill,
 /// the pattern number otherwise). A solid fill writes no background.
 pub(crate) fn fill_cells(f: &PaintSpec, hex: &str) -> Vec<vsdx_edit::EditCell> {
-    let cell = |n: &str, v: &str| vsdx_edit::EditCell { n: n.into(), v: v.into(), ..Default::default() };
+    let cell = |n: &str, v: &str| vsdx_edit::EditCell {
+        n: n.into(),
+        v: v.into(),
+        ..Default::default()
+    };
     let mut cells = vec![cell(vsdx_vsd::CELL_FILL_FOREGND, hex)];
     if f.pattern.is_empty() {
         cells.push(cell(vsdx_vsd::CELL_FILL_PATTERN, "1"));

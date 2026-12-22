@@ -3,8 +3,7 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// DeleteTable is table.delete (docxdriver's edit_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteTable {
     #[tag(json = "at")]
     pub at: String,
@@ -37,13 +36,24 @@ impl DeleteTable {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let t = env.resolve_table(&self.at)?;
         if t.row.is_some() || t.column != 0 {
-            return Err(reject("not_found", "at", format!("{} does not name a table", self.at)));
+            return Err(reject(
+                "not_found",
+                "at",
+                format!("{} does not name a table", self.at),
+            ));
         }
         let table = t.table.expect("a resolved address names a table");
         env.guard_table(table, &self.at)?;
         let rows = table_rows(table);
         if rows.is_empty() {
-            return Err(reject("unreadable_target", "at", format!("{} has no rows (w:tr): there is nothing a deletion could mark", self.at)));
+            return Err(reject(
+                "unreadable_target",
+                "at",
+                format!(
+                    "{} has no rows (w:tr): there is nothing a deletion could mark",
+                    self.at
+                ),
+            ));
         }
         let (h, _) = env.table_region(table, &self.at)?;
         let container = table.parent();
@@ -53,9 +63,11 @@ impl DeleteTable {
             // The story keeps a closing paragraph once the table goes: a tracked
             // inserted one, which rejecting removes with the deletion.
             if let Some(c) = container
-                && !docx_model::is_w(c, "body") && last_block(c) == Some(table) {
-                    close_story(env, &h, c, true)?;
-                }
+                && !docx_model::is_w(c, "body")
+                && last_block(c) == Some(table)
+            {
+                close_story(env, &h, c, true)?;
+            }
             for tr in rows {
                 env.delete_row_tracked(&h, tr)?;
             }
@@ -70,7 +82,12 @@ impl DeleteTable {
 /// closeStory gives a cell or text box that a removed table left without
 /// a closing paragraph (a story other than the body must end with one) an
 /// empty paragraph.
-pub(crate) fn close_story(env: &Env, h: &Rc<ooxml_edit::Handle>, c: impl Into<Option<Node>>, tracked: bool) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn close_story(
+    env: &Env,
+    h: &Rc<ooxml_edit::Handle>,
+    c: impl Into<Option<Node>>,
+    tracked: bool,
+) -> std::result::Result<(), gostd::Error> {
     let c = match c.into() {
         Some(c) if !docx_model::is_w(c, "body") => c,
         _ => return Ok(()),
@@ -85,7 +102,9 @@ pub(crate) fn close_story(env: &Env, h: &Rc<ooxml_edit::Handle>, c: impl Into<Op
         // A text box's content (w:txbxContent under a DrawingML or VML
         // shape) has no tabulated parent: the paragraph goes in at the end.
         let (main, _) = env.main()?;
-        env.work().core().insert(&main, ooxml_edit::into(c), p, &[])?;
+        env.work()
+            .core()
+            .insert(&main, ooxml_edit::into(c), p, &[])?;
     }
     if tracked {
         env.reviser().mark_paragraph(h, p, "ins")?;
@@ -95,5 +114,8 @@ pub(crate) fn close_story(env: &Env, h: &Rc<ooxml_edit::Handle>, c: impl Into<Op
 
 /// lastBlock returns c's last paragraph or table child, or nil.
 pub(crate) fn last_block(c: Node) -> Option<Node> {
-    c.elements().into_iter().rev().find(|&el| docx_model::is_w(el, "p") || docx_model::is_w(el, "tbl"))
+    c.elements()
+        .into_iter()
+        .rev()
+        .find(|&el| docx_model::is_w(el, "p") || docx_model::is_w(el, "tbl"))
 }

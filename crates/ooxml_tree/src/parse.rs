@@ -2,7 +2,10 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings::bytes::index_byte;
 use gostd::{Error, Result};
-use ooxml_xmlscan::{any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name, valid_q_name};
+use ooxml_xmlscan::{
+    any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name,
+    valid_q_name,
+};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
@@ -19,7 +22,10 @@ pub struct SyntaxError {
 
 impl gostd::ErrorValue for SyntaxError {
     fn message(&self) -> String {
-        format!("xml: line {} (offset {}): {}", self.line, self.offset, self.msg)
+        format!(
+            "xml: line {} (offset {}): {}",
+            self.line, self.offset, self.msg
+        )
     }
 }
 
@@ -133,13 +139,24 @@ pub fn parse_fragment(b: &[u8], ns: &BTreeMap<String, String>) -> Result<Vec<Nod
     let src = keep(utf8(b)?.to_string());
     let source = new_source(src);
     let holder = document_node(new_node(), source);
-    let res = Parser::new(src, Mode::Tree { source, doc: holder }).run(true);
+    let res = Parser::new(
+        src,
+        Mode::Tree {
+            source,
+            doc: holder,
+        },
+    )
+    .run(true);
     if let Err(e) = res {
         give_back(holder);
         return Err(e);
     }
     let out = holder.children();
-    let hints = if ns.is_empty() { None } else { Some(hints_of(ns)) };
+    let hints = if ns.is_empty() {
+        None
+    } else {
+        Some(hints_of(ns))
+    };
     for &c in &out {
         holder.unlink(c);
         if c.0.kind.get() == Kind::ElementNode && hints.is_some() {
@@ -182,7 +199,13 @@ fn hints_of(ns: &BTreeMap<String, String>) -> Rc<[NsDecl]> {
         {
             return hints.clone();
         }
-        let hints: Rc<[NsDecl]> = ns.iter().map(|(p, uri)| NsDecl { prefix: intern(p), uri: intern(uri) }).collect();
+        let hints: Rc<[NsDecl]> = ns
+            .iter()
+            .map(|(p, uri)| NsDecl {
+                prefix: intern(p),
+                uri: intern(uri),
+            })
+            .collect();
         *last = Some((ns.clone(), hints.clone()));
         hints
     })
@@ -198,7 +221,11 @@ fn document_node(n: Node, source: &'static Source) -> Node {
 /// too_large refuses a source longer than maxSource.
 fn too_large(len: usize, what: &str) -> Result<()> {
     if len > MAX_SOURCE {
-        return Err(Error::of(SyntaxError { offset: 0, line: 1, msg: format!("{what} larger than 2 GiB") }));
+        return Err(Error::of(SyntaxError {
+            offset: 0,
+            line: 1,
+            msg: format!("{what} larger than 2 GiB"),
+        }));
     }
     Ok(())
 }
@@ -218,7 +245,11 @@ const INVALID_CHAR: &str = "invalid character or UTF-8 encoding";
 fn syntax_error(src: &[u8], off: usize, msg: impl Into<String>) -> Error {
     let before = &src[..off.min(src.len())];
     let line = 1 + before.iter().filter(|&&c| c == b'\n').count();
-    Error::of(SyntaxError { offset: off as i64, line: line as i64, msg: msg.into() })
+    Error::of(SyntaxError {
+        offset: off as i64,
+        line: line as i64,
+        msg: msg.into(),
+    })
 }
 
 /// maxSource is the largest input Parse takes: node offsets are int32.
@@ -235,7 +266,10 @@ enum Mode<'a, 'v> {
     /// Attaches them below doc.
     Tree { source: &'static Source, doc: Node },
     /// Gives them to v: no tree is kept.
-    Scan { source: &'static Source, v: &'v mut dyn Visitor },
+    Scan {
+        source: &'static Source,
+        v: &'v mut dyn Visitor,
+    },
     /// Gives them to a visitor, as substrings of the source.
     Borrowed(&'v mut dyn ScanVisitor<'a>),
     /// Makes none.
@@ -313,9 +347,15 @@ impl<'a, 'v> Parser<'a, 'v> {
                 give_back(n);
                 res
             }
-            Mode::Borrowed(v) => {
-                v.leaf(ScanNode { src: self.src, kind, qname: "", start, end, tag_end: end, decls: false })
-            }
+            Mode::Borrowed(v) => v.leaf(ScanNode {
+                src: self.src,
+                kind,
+                qname: "",
+                start,
+                end,
+                tag_end: end,
+                decls: false,
+            }),
             Mode::Check | Mode::Tokens => Ok(()),
         }
     }
@@ -364,7 +404,9 @@ impl<'a, 'v> Parser<'a, 'v> {
                 }
                 [b'<', b'!', ..] if rest.starts_with("<![CDATA[") => {
                     if at_top {
-                        return Err(self.errorf(start, "CDATA section outside the document element"));
+                        return Err(
+                            self.errorf(start, "CDATA section outside the document element")
+                        );
                     }
                     let Some(end) = rest[9..].find("]]>") else {
                         return Err(self.errorf(start, "unterminated CDATA section"));
@@ -380,7 +422,9 @@ impl<'a, 'v> Parser<'a, 'v> {
                     saw_doctype = true;
                     Kind::DoctypeNode
                 }
-                [b'<', b'!', ..] => return Err(self.errorf(start, "unsupported markup declaration")),
+                [b'<', b'!', ..] => {
+                    return Err(self.errorf(start, "unsupported markup declaration"));
+                }
                 [b'<', ..] => {
                     if at_top && !fragment && saw_root {
                         return Err(self.errorf(start, "more than one document element"));
@@ -393,9 +437,15 @@ impl<'a, 'v> Parser<'a, 'v> {
                     let end = index_byte(rest.as_bytes(), b'<').map_or(src.len(), |i| start + i);
                     let text = &src[start..end];
                     if at_top && !fragment {
-                        let t = if start == 0 { text.strip_prefix(BOM).unwrap_or(text) } else { text };
+                        let t = if start == 0 {
+                            text.strip_prefix(BOM).unwrap_or(text)
+                        } else {
+                            text
+                        };
                         if !t.trim_start_matches(SPACE).is_empty() {
-                            return Err(self.errorf(start, "character data outside the document element"));
+                            return Err(
+                                self.errorf(start, "character data outside the document element")
+                            );
                         }
                     } else {
                         self.check_char_data(start, text)?;
@@ -424,11 +474,17 @@ impl<'a, 'v> Parser<'a, 'v> {
         let end = end + start + 4;
         let target = pi_target(&src[start..end]);
         if !valid_name(target) || target.contains(':') {
-            return Err(self.errorf(start, format!("invalid processing instruction target {}", q(target))));
+            return Err(self.errorf(
+                start,
+                format!("invalid processing instruction target {}", q(target)),
+            ));
         }
         let body = &src[start + 2 + target.len()..end - 2];
         if !body.is_empty() && !is_space(body.as_bytes()[0]) {
-            let msg = format!("processing instruction target {} not followed by space", q(target));
+            let msg = format!(
+                "processing instruction target {} not followed by space",
+                q(target)
+            );
             return Err(self.errorf(start, msg));
         }
         if target.eq_ignore_ascii_case("xml") {
@@ -487,7 +543,11 @@ impl<'a, 'v> Parser<'a, 'v> {
             let (name, rest) = s.split_once('=').ok_or_else(malformed)?;
             let name = name.trim_end_matches(SPACE);
             let rest = rest.trim_start_matches(SPACE);
-            let quote = rest.chars().next().filter(|c| matches!(c, '"' | '\'')).ok_or_else(malformed)?;
+            let quote = rest
+                .chars()
+                .next()
+                .filter(|c| matches!(c, '"' | '\''))
+                .ok_or_else(malformed)?;
             let (val, rest) = rest[1..].split_once(quote).ok_or_else(malformed)?;
             s = rest;
             first.get_or_insert(name);
@@ -495,8 +555,13 @@ impl<'a, 'v> Parser<'a, 'v> {
                 "version" if !val.starts_with("1.") => {
                     return fail(format!("unsupported XML version {}", q(val)));
                 }
-                "encoding" if !val.eq_ignore_ascii_case("UTF-8") && !val.eq_ignore_ascii_case("UTF8") => {
-                    return fail(format!("unsupported encoding {} (only UTF-8 is read)", q(val)));
+                "encoding"
+                    if !val.eq_ignore_ascii_case("UTF-8") && !val.eq_ignore_ascii_case("UTF8") =>
+                {
+                    return fail(format!(
+                        "unsupported encoding {} (only UTF-8 is read)",
+                        q(val)
+                    ));
                 }
                 "standalone" if val != "yes" && val != "no" => {
                     return fail(format!("invalid standalone value {}", q(val)));
@@ -610,7 +675,10 @@ impl<'a, 'v> Parser<'a, 'v> {
                 _ => {}
             }
             if ws_start == self.pos {
-                return Err(self.errorf(self.pos, format!("missing whitespace before attribute in <{name}>")));
+                return Err(self.errorf(
+                    self.pos,
+                    format!("missing whitespace before attribute in <{name}>"),
+                ));
             }
             let name_start = self.pos;
             let aname = self.read_name()?;
@@ -622,17 +690,25 @@ impl<'a, 'v> Parser<'a, 'v> {
             self.skip_space();
             let quote = self.peek();
             if quote != b'"' && quote != b'\'' {
-                return Err(self.errorf(self.pos, format!("expected quoted value for attribute {aname}")));
+                return Err(self.errorf(
+                    self.pos,
+                    format!("expected quoted value for attribute {aname}"),
+                ));
             }
             self.pos += 1;
             let src = self.src;
             let Some(len) = index_byte(&src.as_bytes()[self.pos..], quote) else {
-                return Err(self.errorf(self.pos, format!("unterminated value for attribute {aname}")));
+                return Err(self.errorf(
+                    self.pos,
+                    format!("unterminated value for attribute {aname}"),
+                ));
             };
             let raw = &src[self.pos..self.pos + len];
             if any_byte(raw.as_bytes(), |c| c == b'<' || c == b'&') {
                 if let Some(i) = raw.find('<') {
-                    return Err(self.errorf(self.pos + i, format!("< in value of attribute {aname}")));
+                    return Err(
+                        self.errorf(self.pos + i, format!("< in value of attribute {aname}"))
+                    );
                 }
                 self.check_refs(self.pos, raw)?;
             }
@@ -658,7 +734,9 @@ impl<'a, 'v> Parser<'a, 'v> {
         let outer = self.scopes.len();
         if self.ns_err.is_none()
             && !matches!(self.mode, Mode::Tokens)
-            && let Err(e) = self.scopes.check_element(name, &self.tag_attrs, (decls, prefixed), fragment)
+            && let Err(e) =
+                self.scopes
+                    .check_element(name, &self.tag_attrs, (decls, prefixed), fragment)
         {
             if !matches!(self.mode, Mode::Tree { .. }) {
                 return Err(e);
@@ -687,9 +765,19 @@ impl<'a, 'v> Parser<'a, 'v> {
                 n.set(F_DECLS, true);
                 let mut ns = n.ext().ns.borrow_mut();
                 ns.reserve_exact(decls);
-                ns.extend((AttrIter { n: Some(n), own: false, pos: n.name_end() }).filter_map(|a| {
-                    Some(NsDecl { prefix: decl_of(a.name)?, uri: keep_cow(decode_attr(a.raw)) })
-                }));
+                ns.extend(
+                    (AttrIter {
+                        n: Some(n),
+                        own: false,
+                        pos: n.name_end(),
+                    })
+                    .filter_map(|a| {
+                        Some(NsDecl {
+                            prefix: decl_of(a.name)?,
+                            uri: keep_cow(decode_attr(a.raw)),
+                        })
+                    }),
+                );
             }
             n
         };
@@ -735,7 +823,14 @@ impl<'a, 'v> Parser<'a, 'v> {
         if self_close {
             self.scopes.unwind(outer);
         } else {
-            self.stack.push(Open { name, start, node, tag_end: end, decls: decls > 0, outer });
+            self.stack.push(Open {
+                name,
+                start,
+                node,
+                tag_end: end,
+                decls: decls > 0,
+                outer,
+            });
         }
         Ok(())
     }
@@ -746,7 +841,11 @@ impl<'a, 'v> Parser<'a, 'v> {
         // Most often the name of the innermost element, checked already.
         let rest = &self.src[self.pos..];
         let name = match self.stack.last() {
-            Some(o) if rest.strip_prefix(o.name).is_some_and(|r| r.starts_with('>')) => {
+            Some(o)
+                if rest
+                    .strip_prefix(o.name)
+                    .is_some_and(|r| r.starts_with('>')) =>
+            {
                 self.pos += o.name.len();
                 o.name
             }

@@ -307,9 +307,23 @@ pub static LAYER_CELLS: [&str; 11] = [
 /// (docs/contract.md §3, Line ends) to their names; ArrowIndex is the
 /// reverse. An index not in the table is shown as its stored string
 /// (ArrowStored decides what a plan's arrow writes).
-pub static ARROW_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([("0", "none"), ("10", "dot"), ("4", "triangle"), ("5", "stealth")]));
+pub static ARROW_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| {
+    BTreeMap::from([
+        ("0", "none"),
+        ("10", "dot"),
+        ("4", "triangle"),
+        ("5", "stealth"),
+    ])
+});
 
-pub static ARROW_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([("dot", "10"), ("none", "0"), ("stealth", "5"), ("triangle", "4")]));
+pub static ARROW_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| {
+    BTreeMap::from([
+        ("dot", "10"),
+        ("none", "0"),
+        ("stealth", "5"),
+        ("triangle", "4"),
+    ])
+});
 
 /// FillPatternNames maps the stored FillPattern numbers the contract
 /// names (docs/contract.md §3, Pattern fills) to their names;
@@ -320,37 +334,43 @@ pub static ARROW_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLoc
 /// (libvisio) draws each as the hatch the name says, except dots (8)
 /// and cross_hatch_fine (24), which it draws as a dense triple hatch.
 /// That Visio draws them so is Visio unconfirmed (VE19).
-pub static FILL_PATTERN_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
-    ("19", "horizontal_fine"),
-    ("2", "hatch_up"),
-    ("20", "vertical_fine"),
-    ("21", "hatch_down_fine"),
-    ("22", "hatch_up_fine"),
-    ("23", "grid_fine"),
-    ("24", "cross_hatch_fine"),
-    ("3", "grid"),
-    ("4", "cross_hatch"),
-    ("5", "hatch_down"),
-    ("6", "horizontal"),
-    ("7", "vertical"),
-    ("8", "dots"),
-]));
+pub static FILL_PATTERN_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        BTreeMap::from([
+            ("19", "horizontal_fine"),
+            ("2", "hatch_up"),
+            ("20", "vertical_fine"),
+            ("21", "hatch_down_fine"),
+            ("22", "hatch_up_fine"),
+            ("23", "grid_fine"),
+            ("24", "cross_hatch_fine"),
+            ("3", "grid"),
+            ("4", "cross_hatch"),
+            ("5", "hatch_down"),
+            ("6", "horizontal"),
+            ("7", "vertical"),
+            ("8", "dots"),
+        ])
+    });
 
-pub static FILL_PATTERN_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
-    ("cross_hatch", "4"),
-    ("cross_hatch_fine", "24"),
-    ("dots", "8"),
-    ("grid", "3"),
-    ("grid_fine", "23"),
-    ("hatch_down", "5"),
-    ("hatch_down_fine", "21"),
-    ("hatch_up", "2"),
-    ("hatch_up_fine", "22"),
-    ("horizontal", "6"),
-    ("horizontal_fine", "19"),
-    ("vertical", "7"),
-    ("vertical_fine", "20"),
-]));
+pub static FILL_PATTERN_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> =
+    LazyLock::new(|| {
+        BTreeMap::from([
+            ("cross_hatch", "4"),
+            ("cross_hatch_fine", "24"),
+            ("dots", "8"),
+            ("grid", "3"),
+            ("grid_fine", "23"),
+            ("hatch_down", "5"),
+            ("hatch_down_fine", "21"),
+            ("hatch_up", "2"),
+            ("hatch_up_fine", "22"),
+            ("horizontal", "6"),
+            ("horizontal_fine", "19"),
+            ("vertical", "7"),
+            ("vertical_fine", "20"),
+        ])
+    });
 
 /// FillPatternMin and FillPatternMax bound the stored FillPattern
 /// numbers that are patterns (MS-VSDX FillPattern cell: 0 none, 1

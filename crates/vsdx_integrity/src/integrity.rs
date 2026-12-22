@@ -1,14 +1,16 @@
 use gostd::{bail, errorf};
 use ooxml_ctypes::{
-    CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN, CTMS_VISIO_DRAWING_MAIN, CTMS_VISIO_MASTER, CTMS_VISIO_MASTERS, CTMS_VISIO_PAGE, CTMS_VISIO_PAGES,
+    CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN, CTMS_VISIO_DRAWING_MAIN, CTMS_VISIO_MASTER,
+    CTMS_VISIO_MASTERS, CTMS_VISIO_PAGE, CTMS_VISIO_PAGES,
 };
 use ooxml_tree::{Document, Node};
 use std::cmp::Ordering;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
-use vsdx_vsd::{master_id, page_id, shape_id, ELEM_CONNECT, ELEM_CONNECTS, ELEM_SHAPE, ELEM_SHAPES};
-
+use vsdx_vsd::{
+    ELEM_CONNECT, ELEM_CONNECTS, ELEM_SHAPE, ELEM_SHAPES, master_id, page_id, shape_id,
+};
 
 /// Finding is one structural defect: its kind (duplicate-shape-id,
 /// dangling-connect, unresolved-master, unresolved-style,
@@ -80,14 +82,26 @@ pub(crate) fn compare_findings(a: &Finding, b: &Finding) -> Ordering {
 impl Checker {
     /// add records one finding of kind at at in part.
     pub(crate) fn add(&mut self, kind: &str, part: &str, at: &str, detail: String) {
-        self.findings.push(Finding { kind: kind.to_string(), part: part.to_string(), at: at.to_string(), detail });
+        self.findings.push(Finding {
+            kind: kind.to_string(),
+            part: part.to_string(),
+            at: at.to_string(),
+            detail,
+        });
     }
 
     /// checkContentTypes reports a duplicate Override for one part in
     /// [Content_Types].xml.
     pub(crate) fn check_content_types(&mut self) {
-        let types = self.pkg.part(opc::CONTENT_TYPES_NAME).and_then(|pt| pt.tree());
-        let Some(root) = types.ok().and_then(|doc| doc.root()).filter(|root| root.local() == "Types") else {
+        let types = self
+            .pkg
+            .part(opc::CONTENT_TYPES_NAME)
+            .and_then(|pt| pt.tree());
+        let Some(root) = types
+            .ok()
+            .and_then(|doc| doc.root())
+            .filter(|root| root.local() == "Types")
+        else {
             return;
         };
         // The first spelling of each part, and whether it is reported.
@@ -106,7 +120,9 @@ impl Checker {
                 Entry::Occupied(mut e) => {
                     let (first, emitted) = e.get_mut();
                     if !std::mem::replace(emitted, true) {
-                        let detail = format!("part {first} has more than one Override in [Content_Types].xml");
+                        let detail = format!(
+                            "part {first} has more than one Override in [Content_Types].xml"
+                        );
                         self.add("duplicate-override", opc::CONTENT_TYPES_NAME, first, detail);
                     }
                 }
@@ -134,17 +150,26 @@ impl Checker {
                     continue;
                 };
                 if !self.pkg.has(&target) {
-                    let detail = format!("relationship {} of {source} targets missing part {target}", rel.id);
+                    let detail = format!(
+                        "relationship {} of {source} targets missing part {target}",
+                        rel.id
+                    );
                     self.add("missing-part", &rels.name(), &target, detail);
                 }
-                match seen.entry((opc::part_key(&target), ooxml_ctypes::last(&rel.type_).to_string())) {
+                match seen.entry((
+                    opc::part_key(&target),
+                    ooxml_ctypes::last(&rel.type_).to_string(),
+                )) {
                     Entry::Vacant(e) => {
                         e.insert((rel.id, false));
                     }
                     Entry::Occupied(mut e) => {
                         let (first, emitted) = e.get_mut();
                         if !std::mem::replace(emitted, true) {
-                            let detail = format!("source {source} has relationships {first} and {} of one type to {target}", rel.id);
+                            let detail = format!(
+                                "source {source} has relationships {first} and {} of one type to {target}",
+                                rel.id
+                            );
                             self.add("duplicate-rel", &rels.name(), &target, detail);
                         }
                     }
@@ -163,22 +188,43 @@ impl Checker {
         let Ok(ct) = self.pkg.content_types() else {
             return;
         };
-        let override_ = |part: &str| if part.is_empty() { None } else { ct.override_(part) };
+        let override_ = |part: &str| {
+            if part.is_empty() {
+                None
+            } else {
+                ct.override_(part)
+            }
+        };
         if self.d.kind.get() == vsdx_doc::DRAWING {
             let part = self.doc_part.clone();
             if let Ok(got) = self.pkg.part(&part).and_then(|pt| pt.content_type())
-                && !matches!(got.as_str(), "" | CTMS_VISIO_DRAWING_MAIN | CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN) {
-                    let detail = format!("document part content type {got} does not match the drawing kind");
-                    self.add("kind-mismatch", &part, &part, detail);
-                }
+                && !matches!(
+                    got.as_str(),
+                    "" | CTMS_VISIO_DRAWING_MAIN | CTMS_VISIO_DRAWING_MACRO_ENABLED_MAIN
+                )
+            {
+                let detail =
+                    format!("document part content type {got} does not match the drawing kind");
+                self.add("kind-mismatch", &part, &part, detail);
+            }
         }
         let part = self.pages_part.clone();
         if let Some(got) = override_(&part).filter(|got| got != CTMS_VISIO_PAGES) {
-            self.add("kind-mismatch", &part, &part, format!("pages part content type {got} is not the Visio pages type"));
+            self.add(
+                "kind-mismatch",
+                &part,
+                &part,
+                format!("pages part content type {got} is not the Visio pages type"),
+            );
         }
         let part = self.masters_part.clone();
         if let Some(got) = override_(&part).filter(|got| got != CTMS_VISIO_MASTERS) {
-            self.add("kind-mismatch", &part, &part, format!("masters part content type {got} is not the Visio masters type"));
+            self.add(
+                "kind-mismatch",
+                &part,
+                &part,
+                format!("masters part content type {got} is not the Visio masters type"),
+            );
         }
         let d = self.d.clone();
         for e in d.pages.borrow().iter() {
@@ -212,7 +258,12 @@ impl Checker {
                 self.add("duplicate-page-id", &pages_part, &page_id(e.id, 1), detail);
             }
             if e.part.is_empty() {
-                self.add("missing-part", &pages_part, &at, format!("{at} has no part: its Rel does not resolve"));
+                self.add(
+                    "missing-part",
+                    &pages_part,
+                    &at,
+                    format!("{at} has no part: its Rel does not resolve"),
+                );
             }
             if e.has_back && !page_ids.contains(&e.back_page) {
                 let detail = format!("{at} has BackPage {}, which names no page", e.back_page);
@@ -226,7 +277,12 @@ impl Checker {
         for e in d.masters.borrow().iter() {
             if e.part.is_empty() {
                 let at = master_id(e.id);
-                self.add("missing-part", &masters_part, &at, format!("{at} has no part: its Rel does not resolve"));
+                self.add(
+                    "missing-part",
+                    &masters_part,
+                    &at,
+                    format!("{at} has no part: its Rel does not resolve"),
+                );
             }
         }
         let part = self.doc_part.clone();
@@ -238,7 +294,10 @@ impl Checker {
                 ("TextStyle", ss.text_style, ss.has_text),
             ] {
                 if present && !styles.contains_key(&id) {
-                    let detail = format!("style sheet {} has {name} {id}, which names no style sheet", ss.id);
+                    let detail = format!(
+                        "style sheet {} has {name} {id}, which names no style sheet",
+                        ss.id
+                    );
                     self.add("unresolved-style", &part, &part, detail);
                 }
             }
@@ -250,9 +309,15 @@ impl Checker {
     pub(crate) fn check_styles(&mut self, elem: Node, part: &str, at: &str) {
         for name in ["LineStyle", "FillStyle", "TextStyle"] {
             if let Some(id) = attr_uint(elem, name)
-                && !self.d.styles.borrow().contains_key(&id) {
-                    self.add("unresolved-style", part, at, format!("{at} has {name} {id}, which names no style sheet"));
-                }
+                && !self.d.styles.borrow().contains_key(&id)
+            {
+                self.add(
+                    "unresolved-style",
+                    part,
+                    at,
+                    format!("{at} has {name} {id}, which names no style sheet"),
+                );
+            }
         }
     }
 
@@ -286,13 +351,26 @@ impl Checker {
             let Ok(tree_doc) = self.d.page_contents(Some(e)) else {
                 continue;
             };
-            self.walk_contents(tree_doc, &e.part, &page_id(e.id, *dup), true, &mut ShapeState::default());
+            self.walk_contents(
+                tree_doc,
+                &e.part,
+                &page_id(e.id, *dup),
+                true,
+                &mut ShapeState::default(),
+            );
         }
     }
 
     /// walkContents walks the shapes of one page or master contents tree
     /// and then its connects, in stored order.
-    pub(crate) fn walk_contents(&mut self, tree_doc: Document, part: &str, container: &str, is_page: bool, st: &mut ShapeState) {
+    pub(crate) fn walk_contents(
+        &mut self,
+        tree_doc: Document,
+        part: &str,
+        container: &str,
+        is_page: bool,
+        st: &mut ShapeState,
+    ) {
         let Some(root) = tree_doc.root() else {
             return;
         };
@@ -315,7 +393,15 @@ impl Checker {
     /// walkShapes walks the Shape elements of shapes, recursing into a
     /// shape's nested Shapes. master is the master of the enclosing
     /// instance (a shape's own Master overrides it for its children).
-    pub(crate) fn walk_shapes(&mut self, shapes: Node, part: &str, container: &str, master: Option<u32>, is_page: bool, st: &mut ShapeState) {
+    pub(crate) fn walk_shapes(
+        &mut self,
+        shapes: Node,
+        part: &str,
+        container: &str,
+        master: Option<u32>,
+        is_page: bool,
+        st: &mut ShapeState,
+    ) {
         for child in shapes.elements_seq() {
             if !is_main(child, ELEM_SHAPE) {
                 continue;
@@ -331,20 +417,38 @@ impl Checker {
                 let count = st.counts.entry(id).or_default();
                 *count += 1;
                 if *count == 2 {
-                    let detail = format!("shape ID {id} is used by more than one shape on {container}");
+                    let detail =
+                        format!("shape ID {id} is used by more than one shape on {container}");
                     self.add("duplicate-shape-id", part, &at, detail);
                 }
             }
             let own = attr_uint(child, "Master");
             let eff_master = own.or(master);
             if let Some(own) = own.filter(|own| !self.master_ids.contains(own)) {
-                self.add("unresolved-master", part, &at, format!("{at} has Master {own}, which names no master"));
+                self.add(
+                    "unresolved-master",
+                    part,
+                    &at,
+                    format!("{at} has Master {own}, which names no master"),
+                );
             }
             if let Some(ms) = attr_uint(child, "MasterShape").filter(|_| is_page) {
                 match eff_master {
-                    None => self.add("unresolved-master", part, &at, format!("{at} has MasterShape {ms} with no master")),
-                    Some(m) if self.master_shapes.get(&m).is_some_and(|ids| !ids.contains(&ms)) => {
-                        let detail = format!("{at} has MasterShape {ms}, which names no shape of master {m}");
+                    None => self.add(
+                        "unresolved-master",
+                        part,
+                        &at,
+                        format!("{at} has MasterShape {ms} with no master"),
+                    ),
+                    Some(m)
+                        if self
+                            .master_shapes
+                            .get(&m)
+                            .is_some_and(|ids| !ids.contains(&ms)) =>
+                    {
+                        let detail = format!(
+                            "{at} has MasterShape {ms}, which names no shape of master {m}"
+                        );
                         self.add("unresolved-master", part, &at, detail);
                     }
                     Some(_) => {}
@@ -364,14 +468,26 @@ impl Checker {
     /// here: it is the read model's dangling-glue hazard (fixture V5's
     /// s4, whose end is glued to the absent s9), not a structural defect
     /// of the row itself.
-    pub(crate) fn check_connects(&mut self, connects: Node, part: &str, container: &str, st: &ShapeState) {
+    pub(crate) fn check_connects(
+        &mut self,
+        connects: Node,
+        part: &str,
+        container: &str,
+        st: &ShapeState,
+    ) {
         for child in connects.elements_seq() {
             if !is_main(child, ELEM_CONNECT) {
                 continue;
             }
-            if let Some(from) = attr_uint(child, "FromSheet").filter(|from| !st.ids.contains(from)) {
+            if let Some(from) = attr_uint(child, "FromSheet").filter(|from| !st.ids.contains(from))
+            {
                 let detail = format!("Connect FromSheet {from} names no shape on {container}");
-                self.add("dangling-connect", part, &shape_id(container, from, 1), detail);
+                self.add(
+                    "dangling-connect",
+                    part,
+                    &shape_id(container, from, 1),
+                    detail,
+                );
             }
         }
     }
@@ -391,8 +507,14 @@ pub(crate) fn part_by_rel_type(p: &Rc<opc::Package>, source: &str, want: &str) -
     let Ok(rels) = p.rels(source) else {
         return String::new();
     };
-    let found = rels.all().into_iter().filter(|rel| !rel.external() && ooxml_ctypes::is(&rel.type_, want));
-    found.filter_map(|rel| rels.target_part(&rel).ok()).next().unwrap_or_default()
+    let found = rels
+        .all()
+        .into_iter()
+        .filter(|rel| !rel.external() && ooxml_ctypes::is(&rel.type_, want));
+    found
+        .filter_map(|rel| rels.target_part(&rel).ok())
+        .next()
+        .unwrap_or_default()
 }
 
 /// isMain reports whether n is an element of local name in a Visio

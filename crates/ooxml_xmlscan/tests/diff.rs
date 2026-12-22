@@ -20,8 +20,15 @@ struct Recorder(Vec<Event>);
 
 impl Visitor for Recorder {
     fn start(&mut self, n: Node) -> gostd::Result<()> {
-        let attrs = n.attrs_seq().map(|(k, v)| (k.to_string(), v.to_string())).collect();
-        self.0.push(Event::Start(n.span().unwrap().0, n.name().to_string(), attrs));
+        let attrs = n
+            .attrs_seq()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        self.0.push(Event::Start(
+            n.span().unwrap().0,
+            n.name().to_string(),
+            attrs,
+        ));
         Ok(())
     }
     fn end(&mut self, n: Node) -> gostd::Result<()> {
@@ -49,7 +56,10 @@ fn scan_events(src: &str) -> Vec<Event> {
     let (mut out, mut open, mut i) = (Vec::new(), Vec::new(), 0);
     while i < src.len() as i64 {
         let t = next(src, i).unwrap_or_else(|e| panic!("next at {i}: {e}"));
-        assert!(t.start == i && t.end > i, "next at {i}: no progress ({t:?})");
+        assert!(
+            t.start == i && t.end > i,
+            "next at {i}: no progress ({t:?})"
+        );
         match t.kind {
             Kind::StartTag | Kind::EmptyTag => {
                 let mut all = Vec::new();
@@ -64,7 +74,10 @@ fn scan_events(src: &str) -> Vec<Event> {
                     open.push(t.start);
                 }
             }
-            Kind::EndTag => out.push(Event::End(open.pop().expect("an end tag closes nothing"), t.end)),
+            Kind::EndTag => out.push(Event::End(
+                open.pop().expect("an end tag closes nothing"),
+                t.end,
+            )),
             kind => out.push(Event::Leaf(kind, t.start, t.end)),
         }
         i = t.end;
@@ -87,9 +100,22 @@ fn differential(src: &'static str, what: &str) {
     if src.len() > 1 << 20 {
         return;
     }
-    let ends: BTreeMap<i64, i64> = got.iter().filter_map(|e| if let Event::End(s, e) = e { Some((*s, *e)) } else { None }).collect();
+    let ends: BTreeMap<i64, i64> = got
+        .iter()
+        .filter_map(|e| {
+            if let Event::End(s, e) = e {
+                Some((*s, *e))
+            } else {
+                None
+            }
+        })
+        .collect();
     for (start, end) in ends {
-        assert_eq!(element_end(src, next(src, start).unwrap()).unwrap().1, end, "{what}");
+        assert_eq!(
+            element_end(src, next(src, start).unwrap()).unwrap().1,
+            end,
+            "{what}"
+        );
     }
 }
 
@@ -107,10 +133,17 @@ fn differential_fixtures() {
         differential(src, src);
     }
     let mut files = Vec::new();
-    packages(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata"), &mut files);
+    packages(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata"),
+        &mut files,
+    );
     assert!(!files.is_empty(), "no fixture packages found");
     for p in files {
-        assert!(check_package(&p) > 0, "{}: no XML part checked", p.display());
+        assert!(
+            check_package(&p) > 0,
+            "{}: no XML part checked",
+            p.display()
+        );
     }
 }
 
@@ -120,7 +153,11 @@ fn packages(dir: &Path, out: &mut Vec<PathBuf>) {
         let p = e.unwrap().path();
         if p.is_dir() {
             packages(&p, out);
-        } else if p.extension().is_some_and(|x| ["xlsx", "xlsm", "pptx", "pptm", "docx", "docm"].iter().any(|e| x.eq_ignore_ascii_case(e))) {
+        } else if p.extension().is_some_and(|x| {
+            ["xlsx", "xlsm", "pptx", "pptm", "docx", "docm"]
+                .iter()
+                .any(|e| x.eq_ignore_ascii_case(e))
+        }) {
             out.push(p);
         }
     }
@@ -140,7 +177,10 @@ fn check_package(p: &Path) -> usize {
         if ooxml_tree::check(&data).is_ok()
             && let Ok(src) = String::from_utf8(data)
         {
-            differential(Box::leak(src.into_boxed_str()), &format!("{} {name}", p.display()));
+            differential(
+                Box::leak(src.into_boxed_str()),
+                &format!("{} {name}", p.display()),
+            );
             n += 1;
         }
     }
@@ -152,8 +192,32 @@ fn check_package(p: &Path) -> usize {
 #[test]
 fn next_on_any_text() {
     let pieces = [
-        "<a>", "</a>", "<a/>", "<a b=\"1\"", " c='&amp;'", ">", "/>", "<!--", "-->", "<![CDATA[", "]]>", "<!DOCTYPE r [", "]>", "<?x", "?>", "&#65;", "é",
-        "\r\n", "'", "\"", "=", " ", "<", "xmlns:x=\"u\"", "]]", "<x:r x:s=\"1\">",
+        "<a>",
+        "</a>",
+        "<a/>",
+        "<a b=\"1\"",
+        " c='&amp;'",
+        ">",
+        "/>",
+        "<!--",
+        "-->",
+        "<![CDATA[",
+        "]]>",
+        "<!DOCTYPE r [",
+        "]>",
+        "<?x",
+        "?>",
+        "&#65;",
+        "é",
+        "\r\n",
+        "'",
+        "\"",
+        "=",
+        " ",
+        "<",
+        "xmlns:x=\"u\"",
+        "]]",
+        "<x:r x:s=\"1\">",
     ];
     let mut seed = 1u64;
     let mut rnd = |n: usize| {
@@ -175,7 +239,10 @@ fn next_on_any_text() {
                 i += 1;
                 continue;
             };
-            assert!(t.start == i && t.end > i && t.end <= s.len() as i64, "{s:?} at {i}: {t:?}");
+            assert!(
+                t.start == i && t.end > i && t.end <= s.len() as i64,
+                "{s:?} at {i}: {t:?}"
+            );
             t.local(&s);
             for a in attrs(&s, t) {
                 a.value(&s);
@@ -183,8 +250,16 @@ fn next_on_any_text() {
             }
             element_end(&s, t).ok();
             let edits = [
-                AttrEdit { name: "r".to_string(), value: "A1".to_string(), remove: false },
-                AttrEdit { name: "b".to_string(), value: String::new(), remove: true },
+                AttrEdit {
+                    name: "r".to_string(),
+                    value: "A1".to_string(),
+                    remove: false,
+                },
+                AttrEdit {
+                    name: "b".to_string(),
+                    value: String::new(),
+                    remove: true,
+                },
             ];
             assert_eq!(edit_tag(&s, t, &edits).is_ok(), t.is_element());
             i = t.end;

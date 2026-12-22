@@ -34,24 +34,42 @@ pub(crate) fn unreadable_prop(obj: &Object) -> &'static str {
     if bad_pt(&obj.to.borrow()) {
         return "to";
     }
-    if obj.line.borrow().as_deref().is_some_and(|l| l.has_w && !finite(&[l.w])) {
-        return "line";
-    }
-    if obj.shadow.borrow().as_deref().is_some_and(|s| s.has_offset && !finite(&s.offset)) {
-        return "shadow";
-    }
-    if obj.paths.borrow().iter().flatten().any(|p| !finite_pts(&p.points)) {
-        return "paths";
-    }
     if obj
-        .text_block
+        .line
         .borrow()
         .as_deref()
-        .is_some_and(|tb| (tb.has_box.get() && bad_box(&tb.box_.get())) || (tb.has_margins && !finite(&tb.margins)))
+        .is_some_and(|l| l.has_w && !finite(&[l.w]))
     {
+        return "line";
+    }
+    if obj
+        .shadow
+        .borrow()
+        .as_deref()
+        .is_some_and(|s| s.has_offset && !finite(&s.offset))
+    {
+        return "shadow";
+    }
+    if obj
+        .paths
+        .borrow()
+        .iter()
+        .flatten()
+        .any(|p| !finite_pts(&p.points))
+    {
+        return "paths";
+    }
+    if obj.text_block.borrow().as_deref().is_some_and(|tb| {
+        (tb.has_box.get() && bad_box(&tb.box_.get())) || (tb.has_margins && !finite(&tb.margins))
+    }) {
         return "text_block";
     }
-    if obj.sites.borrow().iter().any(|s| !finite(&[s.pt.x, s.pt.y])) {
+    if obj
+        .sites
+        .borrow()
+        .iter()
+        .any(|s| !finite(&[s.pt.x, s.pt.y]))
+    {
         return "sites";
     }
     ""
@@ -69,17 +87,26 @@ pub(crate) fn drop_unreadable(p: &Page) {
             return true;
         }
         dropped.insert(obj.id.clone());
-        note(p, &obj.id, format!("the object is left out: its {prop} is not a finite number in points"));
+        note(
+            p,
+            &obj.id,
+            format!("the object is left out: its {prop} is not a finite number in points"),
+        );
         false
     });
     if !dropped.is_empty() {
-        p.connections.borrow_mut().retain(|c| !dropped.contains(&c.connector));
+        p.connections
+            .borrow_mut()
+            .retain(|c| !dropped.contains(&c.connector));
     }
 }
 
 /// note adds a note at address at to p.
 pub(crate) fn note(p: &Page, at: &str, reason: impl Into<String>) {
-    p.notes.borrow_mut().push(vsdx_doc::Note { at: at.into(), reason: reason.into() });
+    p.notes.borrow_mut().push(vsdx_doc::Note {
+        at: at.into(),
+        reason: reason.into(),
+    });
 }
 
 /// finiteSize reports whether a page size in inches is finite in points.

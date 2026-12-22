@@ -17,7 +17,10 @@ pub struct PartRels {
 impl Handle {
     /// Rels returns the relationships of the handle's part.
     pub fn rels(&self) -> PartRels {
-        PartRels { w: self.w.clone(), part: self.ref_.part.clone() }
+        PartRels {
+            w: self.w.clone(),
+            part: self.ref_.part.clone(),
+        }
     }
 }
 
@@ -63,7 +66,10 @@ impl PartRels {
             let Some(i) = rel.type_.rfind('/') else {
                 continue;
             };
-            if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external() && rel.target == target {
+            if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK)
+                && rel.external()
+                && rel.target == target
+            {
                 return Ok(rel.id);
             }
             if base.is_empty() && rel.type_.starts_with("http") {
@@ -71,10 +77,17 @@ impl PartRels {
             }
         }
         if base.is_empty() {
-            gostd::bail!("{} has no relationship whose type gives the relationship namespace for a hyperlink", self.part);
+            gostd::bail!(
+                "{} has no relationship whose type gives the relationship namespace for a hyperlink",
+                self.part
+            );
         }
         self.w.declare_part(&rels.name());
-        rels.add(&(base + ooxml_ctypes::last(ooxml_ctypes::REL_HYPERLINK)), target, true)
+        rels.add(
+            &(base + ooxml_ctypes::last(ooxml_ctypes::REL_HYPERLINK)),
+            target,
+            true,
+        )
     }
 
     /// Prune removes each relationship in rids that no attribute in the

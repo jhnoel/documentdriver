@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// ClearFooter is footer.delete (docxdriver's clear_footer).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ClearFooter {
     #[tag(json = "at")]
     pub at: SectionAddress,

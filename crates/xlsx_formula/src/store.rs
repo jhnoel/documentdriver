@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
-use gostd::{strings, Error, Result};
+use gostd::{Error, Result, strings};
 
 /// Store converts a formula as Excel shows it and a plan writes it (no
 /// leading "=") to the form a workbook stores (chunk K4a, this file: the
@@ -36,7 +36,10 @@ pub fn store(display: &str) -> Result<String> {
             Kind::LParen => stack.push(Kind::RParen),
             Kind::LBrace => stack.push(Kind::RBrace),
             Kind::RParen | Kind::RBrace if stack.pop() != Some(t.kind) => {
-                return Err(Error::of(refuse(t.pos, format!("unmatched bracket {}", q(t.text)))));
+                return Err(Error::of(refuse(
+                    t.pos,
+                    format!("unmatched bracket {}", q(t.text)),
+                )));
             }
             _ => {}
         }
@@ -48,7 +51,9 @@ pub fn store(display: &str) -> Result<String> {
     let mut b = String::with_capacity(display.len());
     for (i, t) in toks.iter().enumerate() {
         match (t.kind, split_qualified(t.text)) {
-            (Kind::Func, Some((pre, rest))) if split_prefix(rest).0.is_empty() && strip_func_prefix(rest) == rest => {
+            (Kind::Func, Some((pre, rest)))
+                if split_prefix(rest).0.is_empty() && strip_func_prefix(rest) == rest =>
+            {
                 if let Some(f) = lookup_function(rest) {
                     b.push_str(&pre.text);
                     b.push_str(f.prefix);
@@ -56,8 +61,11 @@ pub fn store(display: &str) -> Result<String> {
                     continue;
                 }
             }
-            (Kind::Name, Some((pre, rest))) if pre.text.is_empty() && split_prefix(rest).0.is_empty() => {
-                let bound = |p: &Binding| i >= p.start && i < p.end && strings::equal_fold(rest, p.name);
+            (Kind::Name, Some((pre, rest)))
+                if pre.text.is_empty() && split_prefix(rest).0.is_empty() =>
+            {
+                let bound =
+                    |p: &Binding| i >= p.start && i < p.end && strings::equal_fold(rest, p.name);
                 if bindings.iter().any(bound) {
                     b.push_str(PREFIX_PARAM);
                 }
@@ -124,7 +132,11 @@ fn param_bindings<'a>(toks: &[Token<'a>]) -> Vec<Binding<'a>> {
             if next >= end || toks[next].kind != Kind::Comma {
                 continue;
             }
-            bindings.push(Binding { name: split_prefix(toks[start].text).1, start, end });
+            bindings.push(Binding {
+                name: split_prefix(toks[start].text).1,
+                start,
+                end,
+            });
         }
     }
     bindings
@@ -158,20 +170,29 @@ mod tests {
             ("[@[Col 2]]", "[[#This Row],[Col 2]]"),
             ("Tbl[@]", "Tbl[#This Row]"),
             ("SUM(Sheet2!A1:B2)", "SUM(Sheet2!A1:B2)"),
-            ("LET(a,1,b , a+1,a*b)+a", "_xlfn.LET(_xlpm.a,1,_xlpm.b , _xlpm.a+1,_xlpm.a*_xlpm.b)+a"),
+            (
+                "LET(a,1,b , a+1,a*b)+a",
+                "_xlfn.LET(_xlpm.a,1,_xlpm.b , _xlpm.a+1,_xlpm.a*_xlpm.b)+a",
+            ),
         ] {
             let got = store(s).unwrap();
             assert_eq!(got, want, "{s:?}");
             assert_eq!(display(&got), display(s), "{s:?}");
         }
         for s in ["A1#", "SUM(A1#)", "(1", "\"unterminated"] {
-            assert!(store(s).unwrap_err().downcast_ref::<Refusal>().is_some(), "{s:?}");
+            assert!(
+                store(s).unwrap_err().downcast_ref::<Refusal>().is_some(),
+                "{s:?}"
+            );
         }
     }
 
     #[test]
     fn finds_spills() {
-        assert_eq!(spills("1+_xlfn.SEQUENCE(3)").as_deref(), Some("_xlfn.SEQUENCE"));
+        assert_eq!(
+            spills("1+_xlfn.SEQUENCE(3)").as_deref(),
+            Some("_xlfn.SEQUENCE")
+        );
         assert_eq!(spills(r#"SUM(A1:A3)&"SEQUENCE(""#), None);
     }
 }

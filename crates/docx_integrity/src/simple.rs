@@ -36,10 +36,18 @@ impl ContentModel {
         if !st.enum_.is_empty() && !st.enum_.contains(&value) {
             return false;
         }
-        if st.patterns.iter().any(|p| self.pattern(p).is_some_and(|re| !re.matches(value))) {
+        if st
+            .patterns
+            .iter()
+            .any(|p| self.pattern(p).is_some_and(|re| !re.matches(value)))
+        {
             return false;
         }
-        let length = if builtin == "hexBinary" { value.len() / 2 } else { value.chars().count() } as i64;
+        let length = if builtin == "hexBinary" {
+            value.len() / 2
+        } else {
+            value.chars().count()
+        } as i64;
         if st.length > 0 && length != st.length
             || st.min_len > 0 && length < st.min_len
             || st.max_len > 0 && length > st.max_len
@@ -99,7 +107,10 @@ pub(crate) fn integer_range(builtin: &str) -> Option<(i128, i128)> {
 
 /// builtinValid checks the lexical form of an XSD built-in type.
 pub(crate) fn builtin_valid(builtin: &str, raw: &str) -> bool {
-    if matches!(builtin, "string" | "anySimpleType" | "normalizedString" | "anyURI") {
+    if matches!(
+        builtin,
+        "string" | "anySimpleType" | "normalizedString" | "anyURI"
+    ) {
         return true;
     }
     let value = gostd::strings::trim_space(raw);
@@ -119,10 +130,13 @@ pub(crate) fn builtin_valid(builtin: &str, raw: &str) -> bool {
         // XSD 1.0 spells the specials INF, -INF and NaN only; docxdriver
         // also accepted Rust's inf, infinity and nan in any case and sign.
         "double" | "float" => {
-            matches!(value, "INF" | "-INF" | "NaN") || !value.contains(['i', 'I', 'n', 'N']) && value.parse::<f64>().is_ok()
+            matches!(value, "INF" | "-INF" | "NaN")
+                || !value.contains(['i', 'I', 'n', 'N']) && value.parse::<f64>().is_ok()
         }
         "hexBinary" => value.len().is_multiple_of(2) && is_hex_string(value),
-        "base64Binary" => value.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/= \n\r\t".contains(&c)),
+        "base64Binary" => value
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"+/= \n\r\t".contains(&c)),
         "NCName" | "ID" | "IDREF" => is_nc_name(value),
         "dateTime" => is_date_time(value),
         // token and NMTOKEN too.
@@ -153,8 +167,15 @@ pub(crate) fn is_date_time(v: &str) -> bool {
         Some(rest) => (true, rest),
         None => (false, v),
     };
-    let mut parts = rest.split('T').next().unwrap_or("").split('-').map(|p| p.parse::<i64>().ok());
-    let (Some(Some(year)), Some(Some(month)), Some(Some(day))) = (parts.next(), parts.next(), parts.next()) else {
+    let mut parts = rest
+        .split('T')
+        .next()
+        .unwrap_or("")
+        .split('-')
+        .map(|p| p.parse::<i64>().ok());
+    let (Some(Some(year)), Some(Some(month)), Some(Some(day))) =
+        (parts.next(), parts.next(), parts.next())
+    else {
         return true; // a year beyond int64: the pattern is all docxdriver had
     };
     day <= days_in(if negative { -year } else { year }, month)
@@ -224,8 +245,16 @@ mod tests {
             ("integer", "-5", true),
             ("integer", "+-5", false),
             ("integer", "", false),
-            ("integer", "123456789012345678901234567890123456789012345", true),
-            ("nonNegativeInteger", "123456789012345678901234567890123456789012345", false),
+            (
+                "integer",
+                "123456789012345678901234567890123456789012345",
+                true,
+            ),
+            (
+                "nonNegativeInteger",
+                "123456789012345678901234567890123456789012345",
+                false,
+            ),
             ("nonNegativeInteger", "-0", true),
             ("long", "9223372036854775808", false),
             ("unsignedLong", "18446744073709551615", true),

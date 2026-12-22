@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// InsertRows is row.insert (docxdriver's edit_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertRows {
     #[tag(json = "at")]
     pub at: String,
@@ -41,14 +40,24 @@ impl InsertRows {
         let t = env.resolve_table(&self.at)?;
         let row = match t.row {
             Some(row) if t.cell.is_none() => row,
-            _ => return Err(reject("not_found", "at", format!("{} does not name a row", self.at))),
+            _ => {
+                return Err(reject(
+                    "not_found",
+                    "at",
+                    format!("{} does not name a row", self.at),
+                ));
+            }
         };
         let table = t.table.expect("a resolved address names a table");
         env.guard_table(table, &self.at)?;
         let (g, width) = regular_table(table, &self.at)?;
         let count = self.count.int();
         if (g.rows.len() as i64).wrapping_add(count) > STRUCTURAL_LIMIT {
-            return Err(reject("operation_failed", "count", format!("the table would have more than {STRUCTURAL_LIMIT} rows")));
+            return Err(reject(
+                "operation_failed",
+                "count",
+                format!("the table would have more than {STRUCTURAL_LIMIT} rows"),
+            ));
         }
         let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();
@@ -56,7 +65,11 @@ impl InsertRows {
         let mut cursor = row;
         for i in 1..=count {
             let (r, cells) = blank_row(env, row, width)?;
-            let pos = if self.position.0 == "after" { ooxml_edit::just_after(cursor) } else { ooxml_edit::before(row) };
+            let pos = if self.position.0 == "after" {
+                ooxml_edit::just_after(cursor)
+            } else {
+                ooxml_edit::before(row)
+            };
             core.insert(&main, pos, r, &[])?;
             cursor = r;
             if env.mode.0 == MODE_TRACK {

@@ -32,10 +32,16 @@ pub fn build_zip_of<'a>(members: impl IntoIterator<Item = (&'a str, &'a [u8])>) 
     let mut zw = Writer::new(Vec::new());
     let modified = Some(zip_stamp().unix());
     for (name, body) in members {
-        zw.create_header(FileHeader { name: name.as_bytes().to_vec(), method: DEFLATE, modified, ..Default::default() })
-            .and_then(|()| zw.write_all(body).map_err(Error::from))
-            .map_err(|e| gostd::errorf!(wrap e; "opc: zip member {name}: {e}"))?;
+        zw.create_header(FileHeader {
+            name: name.as_bytes().to_vec(),
+            method: DEFLATE,
+            modified,
+            ..Default::default()
+        })
+        .and_then(|()| zw.write_all(body).map_err(Error::from))
+        .map_err(|e| gostd::errorf!(wrap e; "opc: zip member {name}: {e}"))?;
     }
-    zw.close().map_err(|e| gostd::errorf!(wrap e; "opc: finish zip: {e}"))?;
+    zw.close()
+        .map_err(|e| gostd::errorf!(wrap e; "opc: finish zip: {e}"))?;
     Ok(zw.into_inner())
 }

@@ -76,7 +76,11 @@ mod tests {
             ("Dark", "Darker!A2:G2", false),
             ("Dark", r#""Dark!A1""#, false),
             ("Dark", "Other!A2+(", false),
-            ("Dark", "Other!A2:G2</xm:f><xm:sqref>Dark</xm:sqref><xm:f>Other!A3", false),
+            (
+                "Dark",
+                "Other!A2:G2</xm:f><xm:sqref>Dark</xm:sqref><xm:f>Other!A3",
+                false,
+            ),
             ("Q 1", "'Q 1'!A2:G2", true),
             ("Q 1", "'q 1'!$A$2:$G$2", true),
             ("Bob's", "'Bob''s'!A1:A3", true),
@@ -85,7 +89,11 @@ mod tests {
             ("Q 1", "<![CDATA['Q 1'!A2:G2]]>", true),
             ("Dark", "Dark!A2+(", true),
         ] {
-            assert_eq!(ext_lst_names_sheet(&sparkline(f), gone), want, "{gone}: {f}");
+            assert_eq!(
+                ext_lst_names_sheet(&sparkline(f), gone),
+                want,
+                "{gone}: {f}"
+            );
         }
     }
 

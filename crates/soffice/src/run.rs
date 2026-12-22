@@ -33,7 +33,11 @@ impl ErrorValue for ExitError {
         {
             use std::os::unix::process::ExitStatusExt;
             if let Some(sig) = self.0.signal() {
-                let core = if self.0.core_dumped() { " (core dumped)" } else { "" };
+                let core = if self.0.core_dumped() {
+                    " (core dumped)"
+                } else {
+                    ""
+                };
                 return format!("signal: {}{core}", signal_text(sig));
             }
         }
@@ -78,7 +82,12 @@ fn signal_text(sig: i32) -> String {
 /// -env:UserInstallation profile, left behind when it was killed, is
 /// removed. On Unix the group is also killed when the calling process dies
 /// before run returns (see guard).
-pub fn run(timeout: gostd::time::Duration, dir: &str, name: &str, args: &[&str]) -> (Vec<u8>, Result<()>) {
+pub fn run(
+    timeout: gostd::time::Duration,
+    dir: &str,
+    name: &str,
+    args: &[&str],
+) -> (Vec<u8>, Result<()>) {
     let started = gostd::os::look_path(name).and_then(|path| Ok((abs(&path)?, new_guard(args)?)));
     let (path, mut guard) = match started {
         Ok(s) => s,
@@ -87,7 +96,10 @@ pub fn run(timeout: gostd::time::Duration, dir: &str, name: &str, args: &[&str])
     let buf = Arc::new(Mutex::new(Vec::new()));
     let ran = run_guarded(timeout, dir, &path, args, &mut guard, &buf);
     let out = std::mem::take(&mut *buf.lock().unwrap_or_else(PoisonError::into_inner));
-    let errs = [ran, guard.close()].into_iter().filter_map(Result::err).collect();
+    let errs = [ran, guard.close()]
+        .into_iter()
+        .filter_map(Result::err)
+        .collect();
     (out, gostd::errors::join(errs).map_or(Ok(()), Err))
 }
 
@@ -131,7 +143,9 @@ fn run_guarded(
     let copy = move || {
         let mut chunk = [0; 32 << 10];
         while let Ok(n @ 1..) = out.read(&mut chunk) {
-            to.lock().unwrap_or_else(PoisonError::into_inner).extend_from_slice(&chunk[..n]);
+            to.lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .extend_from_slice(&chunk[..n]);
         }
         drop(done);
     };
@@ -139,9 +153,15 @@ fn run_guarded(
 
     let mut err = match &copying {
         Ok(_) => wait(&mut child, deadline, &ended),
-        Err(e) => Err(gostd::errorf!("soffice: read the output: {}", gostd::errors::io_text(e))),
+        Err(e) => Err(gostd::errorf!(
+            "soffice: read the output: {}",
+            gostd::errors::io_text(e)
+        )),
     };
-    if copying.is_ok() && ended.recv_timeout(WAIT_DELAY) == Err(RecvTimeoutError::Timeout) && err.is_ok() {
+    if copying.is_ok()
+        && ended.recv_timeout(WAIT_DELAY) == Err(RecvTimeoutError::Timeout)
+        && err.is_ok()
+    {
         err = Err(err_wait_delay());
     }
     // soffice may leave its child behind even on success; reap the group.
@@ -152,7 +172,9 @@ fn run_guarded(
     }
     if Instant::now() >= deadline {
         let e = err_deadline_exceeded();
-        return Err(gostd::errorf!(wrap e; "timed out after {}: {e}", gostd::time::duration_string(timeout)));
+        return Err(
+            gostd::errorf!(wrap e; "timed out after {}: {e}", gostd::time::duration_string(timeout)),
+        );
     }
     err
 }
@@ -166,7 +188,11 @@ fn wait(child: &mut std::process::Child, deadline: Instant, ended: &Receiver<()>
     let mut killed: Option<Instant> = None;
     loop {
         if let Some(status) = child.try_wait()? {
-            return if status.success() { Ok(()) } else { Err(Error::of(ExitError(status))) };
+            return if status.success() {
+                Ok(())
+            } else {
+                Err(Error::of(ExitError(status)))
+            };
         }
         let now = Instant::now();
         match killed {
@@ -179,13 +205,21 @@ fn wait(child: &mut std::process::Child, deadline: Instant, ended: &Receiver<()>
             Some(at) if now >= at + WAIT_DELAY => child.kill()?,
             _ => {}
         }
-        let left = if killed.is_none() { deadline - now } else { step };
+        let left = if killed.is_none() {
+            deadline - now
+        } else {
+            step
+        };
         let pause = step.min(left);
         if ended.recv_timeout(pause) == Err(RecvTimeoutError::Disconnected) {
             // The output has ended: the command is exiting, or runs on
             // without any.
             if let Some(status) = child.try_wait()? {
-                return if status.success() { Ok(()) } else { Err(Error::of(ExitError(status))) };
+                return if status.success() {
+                    Ok(())
+                } else {
+                    Err(Error::of(ExitError(status)))
+                };
             }
             std::thread::sleep(pause);
         }

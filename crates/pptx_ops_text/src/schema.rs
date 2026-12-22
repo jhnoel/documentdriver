@@ -5,13 +5,15 @@ use std::sync::LazyLock;
 /// from the edit layer's generated schema table (edit.ChildOrder), the one
 /// table Handle.Ensure places children by.
 pub(crate) fn p_pr_slots() -> &'static [Vec<String>] {
-    static SLOTS: LazyLock<Vec<Vec<String>>> = LazyLock::new(|| drawing_ml_order("a:CT_TextParagraphProperties"));
+    static SLOTS: LazyLock<Vec<Vec<String>>> =
+        LazyLock::new(|| drawing_ml_order("a:CT_TextParagraphProperties"));
     &SLOTS
 }
 
 /// The child order of a:rPr, as p_pr_slots is that of a:pPr.
 pub(crate) fn r_pr_slots() -> &'static [Vec<String>] {
-    static SLOTS: LazyLock<Vec<Vec<String>>> = LazyLock::new(|| drawing_ml_order("a:CT_TextCharacterProperties"));
+    static SLOTS: LazyLock<Vec<Vec<String>>> =
+        LazyLock::new(|| drawing_ml_order("a:CT_TextCharacterProperties"));
     &SLOTS
 }
 
@@ -27,7 +29,10 @@ pub(crate) fn drawing_ml_order(typ: &str) -> Vec<Vec<String>> {
         Some(l) => l.to_string(),
         None => panic!("text: {typ} child {n} is not DrawingML"),
     };
-    slots.iter().map(|s| s.iter().map(local).collect()).collect()
+    slots
+        .iter()
+        .map(|s| s.iter().map(local).collect())
+        .collect()
 }
 
 /// Attribute order of a:pPr and a:rPr in the schema (ECMA-376
@@ -72,5 +77,8 @@ pub(crate) static R_PR_ATTRS: &[&str] = &[
 
 /// slotIndex returns the slot of local name in slots, -1 if absent.
 pub(crate) fn slot_index(slots: &[Vec<String>], local: &str) -> i64 {
-    slots.iter().position(|s| s.iter().any(|n| n == local)).map_or(-1, |k| k as i64)
+    slots
+        .iter()
+        .position(|s| s.iter().any(|n| n == local))
+        .map_or(-1, |k| k as i64)
 }

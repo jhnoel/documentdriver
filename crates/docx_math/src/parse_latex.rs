@@ -43,8 +43,14 @@ pub(crate) fn parse_equation(src: &str, display: bool) -> Result<Equation> {
             "{}: character {} at byte {i} cannot appear in an equation", err_invalid_la_te_x(), U(first_rune(r))
         ));
     }
-    let mut p = Parser { s: src.chars().collect(), ..Parser::default() };
-    let mut eq = Equation { display, lines: Vec::new() };
+    let mut p = Parser {
+        s: src.chars().collect(),
+        ..Parser::default()
+    };
+    let mut eq = Equation {
+        display,
+        lines: Vec::new(),
+    };
     loop {
         eq.lines.push(p.parse_list(Style::default(), Term::Line)?);
         if p.eof() {
@@ -103,17 +109,28 @@ pub(crate) enum AtomKind {
 impl Atom {
     /// plain returns a plain atom of nodes.
     fn plain(nodes: List) -> Atom {
-        Atom { nodes, ..Atom::default() }
+        Atom {
+            nodes,
+            ..Atom::default()
+        }
     }
 
     /// of returns an atom of the given kind holding node n.
     fn of(kind: AtomKind, n: Node) -> Atom {
-        Atom { nodes: vec![n], kind, ..Atom::default() }
+        Atom {
+            nodes: vec![n],
+            kind,
+            ..Atom::default()
+        }
     }
 
     /// big_op returns the atom of the large operator chr.
     fn big_op(chr: String) -> Atom {
-        Atom { kind: AtomKind::BigOp, chr, ..Atom::default() }
+        Atom {
+            kind: AtomKind::BigOp,
+            chr,
+            ..Atom::default()
+        }
     }
 }
 
@@ -121,8 +138,7 @@ impl Atom {
 const CELLS_ONLY: &str = "& is only allowed in matrix, aligned, cases and split";
 
 /// LINES_ONLY is the message for a \\ where no line or row can end.
-const LINES_ONLY: &str =
-    "\\\\ is only allowed between the lines of display math and in matrix, aligned, cases and split";
+const LINES_ONLY: &str = "\\\\ is only allowed between the lines of display math and in matrix, aligned, cases and split";
 
 impl Parser {
     /// errorf returns a parsing error wrapping ErrInvalidLaTeX at the current position.
@@ -175,7 +191,11 @@ impl Parser {
         }
         let rest = &self.s[i + 1..];
         let letters = rest.iter().take_while(|c| c.is_ascii_alphabetic()).count();
-        let n = if letters == 0 { rest.len().min(1) } else { letters };
+        let n = if letters == 0 {
+            rest.len().min(1)
+        } else {
+            letters
+        };
         (rest[..n].iter().collect(), i + 1 + n)
     }
 
@@ -209,7 +229,10 @@ impl Parser {
             || match c {
                 '}' | '&' => true,
                 ']' => t == Term::Opt,
-                '\\' => matches!(self.command_here().as_str(), "\\" | "end" | "right" | "middle"),
+                '\\' => matches!(
+                    self.command_here().as_str(),
+                    "\\" | "end" | "right" | "middle"
+                ),
                 _ => false,
             }
     }
@@ -217,7 +240,11 @@ impl Parser {
     /// nested runs f one nesting level deeper, or fails when that is too deep.
     fn nested<T>(&mut self, f: impl FnOnce(&mut Parser) -> Result<T>) -> Result<T> {
         self.depth += 1;
-        let r = if self.depth > MAX_LA_TE_X_DEPTH { Err(self.too_deep()) } else { f(self) };
+        let r = if self.depth > MAX_LA_TE_X_DEPTH {
+            Err(self.too_deep())
+        } else {
+            f(self)
+        };
         self.depth -= 1;
         r
     }
@@ -304,7 +331,15 @@ impl Parser {
             return Err(self.unexpected_in("]"));
         }
         self.pos += 1;
-        if let [Node::Box(MathBox { op_emu: false, no_break: false, diff: false, base })] = &mut l[..] {
+        if let [
+            Node::Box(MathBox {
+                op_emu: false,
+                no_break: false,
+                diff: false,
+                base,
+            }),
+        ] = &mut l[..]
+        {
             l = std::mem::take(base);
         }
         Ok(Some(l))
@@ -336,7 +371,11 @@ impl Parser {
                 continue;
             }
             let Some(i) = allowed.iter().position(|a| *a == f) else {
-                return Err(self.errorf(format_args!("unknown flag {} (allowed: {})", Q(f), allowed.join(", "))));
+                return Err(self.errorf(format_args!(
+                    "unknown flag {} (allowed: {})",
+                    Q(f),
+                    allowed.join(", ")
+                )));
             };
             out[i] = true;
         }
@@ -388,7 +427,11 @@ impl Parser {
         loop {
             let c = self.next();
             if (matches!(c, '\'' | '^') && sup.is_some()) || (c == '_' && sub.is_some()) {
-                return Err(self.errorf(if c == '_' { "double subscript" } else { "double superscript" }));
+                return Err(self.errorf(if c == '_' {
+                    "double subscript"
+                } else {
+                    "double superscript"
+                }));
             }
             if !matches!(c, '\'' | '^' | '_') {
                 break;
@@ -410,7 +453,15 @@ impl Parser {
                 let (sub, sup) = (sub.unwrap_or_default(), sup.unwrap_or_default());
                 let (has_sub, has_sup) = (!sub.is_empty(), !sup.is_empty());
                 let body = self.nary_body(st)?;
-                l.push(Node::Nary(Nary { chr: a.chr, lim_loc, sub, sup, body, has_sub, has_sup }));
+                l.push(Node::Nary(Nary {
+                    chr: a.chr,
+                    lim_loc,
+                    sub,
+                    sup,
+                    body,
+                    has_sub,
+                    has_sup,
+                }));
                 return Ok(());
             }
             AtomKind::Name | AtomKind::LimitName => {
@@ -418,7 +469,9 @@ impl Parser {
                 let limit = |upper, base, lim| vec![Node::Limit(Limit { upper, base, lim })];
                 let name = match (sub, sup) {
                     (None, None) => a.nodes,
-                    (Some(sub), Some(sup)) if limits => limit(true, limit(false, a.nodes, sub), sup),
+                    (Some(sub), Some(sup)) if limits => {
+                        limit(true, limit(false, a.nodes, sub), sup)
+                    }
                     (Some(sub), None) if limits => limit(false, a.nodes, sub),
                     (None, Some(sup)) if limits => limit(true, a.nodes, sup),
                     (sub, sup) => vec![script(a.nodes, sub, sup)],
@@ -434,9 +487,17 @@ impl Parser {
             AtomKind::GroupChr => {
                 let top = matches!(&a.nodes[..], [Node::Group(g)] if g.top);
                 match (sub, sup) {
-                    (Some(lim), None) if !top => l.push(Node::Limit(Limit { upper: false, base: a.nodes, lim })),
+                    (Some(lim), None) if !top => l.push(Node::Limit(Limit {
+                        upper: false,
+                        base: a.nodes,
+                        lim,
+                    })),
                     (None, Some(lim)) if top && primes == 0 => {
-                        l.push(Node::Limit(Limit { upper: true, base: a.nodes, lim }));
+                        l.push(Node::Limit(Limit {
+                            upper: true,
+                            base: a.nodes,
+                            lim,
+                        }));
                     }
                     (None, None) => append_all(l, a.nodes),
                     (sub, sup) => l.push(script(a.nodes, sub, sup)),
@@ -448,7 +509,10 @@ impl Parser {
         if sub.is_some() || sup.is_some() {
             l.push(script(a.nodes, sub, sup));
         } else if a.braced {
-            l.push(Node::Box(MathBox { base: a.nodes, ..MathBox::default() }));
+            l.push(Node::Box(MathBox {
+                base: a.nodes,
+                ..MathBox::default()
+            }));
         } else {
             append_all(l, a.nodes);
         }
@@ -479,8 +543,8 @@ impl Parser {
     /// atBoundary reports whether the next token ends a large operator's body.
     pub(crate) fn at_boundary(&mut self) -> bool {
         match self.next() {
-            '+' | '-' | '=' | '<' | '>' | ',' | ';' | '\u{2212}' | '\u{b1}' | '\u{2213}' | '\u{2264}' | '\u{2265}'
-            | '\u{2260}' | '\u{2248}' | '\u{2261}' => true,
+            '+' | '-' | '=' | '<' | '>' | ',' | ';' | '\u{2212}' | '\u{b1}' | '\u{2213}'
+            | '\u{2264}' | '\u{2265}' | '\u{2260}' | '\u{2248}' | '\u{2261}' => true,
             '\\' => BOUNDARY_COMMANDS.contains(&self.command_here().as_str()),
             _ => false,
         }
@@ -494,12 +558,20 @@ impl Parser {
                 return Err(p.errorf("missing argument"));
             }
             match c {
-                '{' => return Ok(Atom { braced: true, ..Atom::plain(p.group(st)?) }),
+                '{' => {
+                    return Ok(Atom {
+                        braced: true,
+                        ..Atom::plain(p.group(st)?)
+                    });
+                }
                 '}' => return Err(p.errorf("unexpected }")),
                 '&' => return Err(p.errorf(CELLS_ONLY)),
                 '_' | '^' => return Err(p.errorf(format_args!("{c} needs a base here"))),
                 '$' | '#' => {
-                    return Err(p.errorf(format_args!("{} is not allowed in an equation; write \\{c}", Q(c))));
+                    return Err(p.errorf(format_args!(
+                        "{} is not allowed in an equation; write \\{c}",
+                        Q(c)
+                    )));
                 }
                 '\\' => return p.command(st),
                 _ => {}
@@ -533,21 +605,37 @@ impl Parser {
             return Ok(Atom::big_op(chr.to_string()));
         }
         if is_named(name) {
-            let kind = if LIMIT_NAMES.contains_key(name) { AtomKind::LimitName } else { AtomKind::Name };
+            let kind = if LIMIT_NAMES.contains_key(name) {
+                AtomKind::LimitName
+            } else {
+                AtomKind::Name
+            };
             return Ok(Atom::of(kind, Node::Run(Run::upright(name))));
         }
         if let Some(chr) = accent_command(name) {
             let base = self.argument(st)?;
-            return Ok(Atom::plain(vec![Node::Accent(Accent { chr: chr.to_string(), base })]));
+            return Ok(Atom::plain(vec![Node::Accent(Accent {
+                chr: chr.to_string(),
+                base,
+            })]));
         }
         if let Some((chr, top)) = GROUP_NAMES.get(name).copied() {
             let base = self.argument(st)?;
-            return Ok(Atom::of(AtomKind::GroupChr, Node::Group(Group { chr: chr.to_string(), top, base })));
+            return Ok(Atom::of(
+                AtomKind::GroupChr,
+                Node::Group(Group {
+                    chr: chr.to_string(),
+                    top,
+                    base,
+                }),
+            ));
         }
         match name {
             "left" => self.left_right(st),
             "genfrac" => self.genfrac(st),
-            "limits" | "nolimits" => Err(self.errorf(format_args!("\\{name} must follow a large operator"))),
+            "limits" | "nolimits" => {
+                Err(self.errorf(format_args!("\\{name} must follow a large operator")))
+            }
             "end" => Err(self.errorf("\\end without \\begin")),
             "right" | "middle" => Err(self.errorf(format_args!("\\{name} without \\left"))),
             "\\" => Err(self.errorf(LINES_ONLY)),
@@ -574,7 +662,11 @@ impl Parser {
                 if text.is_empty() {
                     return Ok(Some(Atom::default()));
                 }
-                Node::Run(Run { plain: true, lit: st.lit, ..Run::upright(text) })
+                Node::Run(Run {
+                    plain: true,
+                    lit: st.lit,
+                    ..Run::upright(text)
+                })
             }
             "operatorname" => {
                 let mut kind = AtomKind::Name;
@@ -582,7 +674,10 @@ impl Parser {
                     self.pos += 1;
                     kind = AtomKind::LimitName;
                 }
-                return Ok(Some(Atom::of(kind, Node::Run(Run::upright(self.name_arg()?)))));
+                return Ok(Some(Atom::of(
+                    kind,
+                    Node::Run(Run::upright(self.name_arg()?)),
+                )));
             }
             "mathop" => return Ok(Some(Atom::big_op(self.char_arg()?))),
             "frac" | "dfrac" | "tfrac" | "cfrac" => self.frac(FRAC_BAR, st)?,
@@ -591,22 +686,44 @@ impl Parser {
             "binom" | "dbinom" | "tbinom" => Delim::around("(", ")", self.frac(FRAC_NO_BAR, st)?),
             "sqrt" => {
                 let deg = self.optional(st)?.unwrap_or_default();
-                Node::Radical(Radical { has_deg: !deg.is_empty(), deg, body: self.argument(st)? })
+                Node::Radical(Radical {
+                    has_deg: !deg.is_empty(),
+                    deg,
+                    body: self.argument(st)?,
+                })
             }
-            "docxaccent" => Node::Accent(Accent { chr: self.char_arg()?, base: self.argument(st)? }),
-            "overline" | "underline" => Node::Bar(Bar { top: name == "overline", base: self.argument(st)? }),
+            "docxaccent" => Node::Accent(Accent {
+                chr: self.char_arg()?,
+                base: self.argument(st)?,
+            }),
+            "overline" | "underline" => Node::Bar(Bar {
+                top: name == "overline",
+                base: self.argument(st)?,
+            }),
             "docxovergroup" | "docxundergroup" => {
                 let chr = self.char_arg()?;
-                let g = Group { chr, top: name == "docxovergroup", base: self.argument(st)? };
+                let g = Group {
+                    chr,
+                    top: name == "docxovergroup",
+                    base: self.argument(st)?,
+                };
                 return Ok(Some(Atom::of(AtomKind::GroupChr, Node::Group(g))));
             }
             "underset" | "overset" | "stackrel" => {
                 let (lim, base) = self.two(st)?;
-                Node::Limit(Limit { upper: name != "underset", base, lim })
+                Node::Limit(Limit {
+                    upper: name != "underset",
+                    base,
+                    lim,
+                })
             }
             "prescript" => {
                 let (sup, sub) = self.two(st)?;
-                Node::Prescript(Prescript { sub, sup, base: self.argument(st)? })
+                Node::Prescript(Prescript {
+                    sub,
+                    sup,
+                    base: self.argument(st)?,
+                })
             }
             "phantom" | "vphantom" | "hphantom" | "smash" => {
                 let flat = name == "hphantom" || name == "smash";
@@ -622,9 +739,19 @@ impl Parser {
             "docxphantom" => {
                 let [show, zero_wid, zero_asc, zero_desc, transp] =
                     self.flag_list(["show", "zeroWid", "zeroAsc", "zeroDesc", "transp"])?;
-                Node::Phantom(Phantom { show, zero_wid, zero_asc, zero_desc, transp, base: self.argument(st)? })
+                Node::Phantom(Phantom {
+                    show,
+                    zero_wid,
+                    zero_asc,
+                    zero_desc,
+                    transp,
+                    base: self.argument(st)?,
+                })
             }
-            "boxed" => Node::BorderBox(BorderBox { base: self.argument(st)?, ..BorderBox::default() }),
+            "boxed" => Node::BorderBox(BorderBox {
+                base: self.argument(st)?,
+                ..BorderBox::default()
+            }),
             "cancel" | "bcancel" | "xcancel" => Node::BorderBox(BorderBox {
                 hide: [true; 4],
                 strike: [false, false, name != "bcancel", name != "cancel"],
@@ -636,14 +763,21 @@ impl Parser {
             }
             "docxbox" => {
                 let [op_emu, no_break, diff] = self.flag_list(["opEmu", "noBreak", "diff"])?;
-                Node::Box(MathBox { op_emu, no_break, diff, base: self.argument(st)? })
+                Node::Box(MathBox {
+                    op_emu,
+                    no_break,
+                    diff,
+                    base: self.argument(st)?,
+                })
             }
             "docxfunc" => {
                 let (name, arg) = self.two(st)?;
                 Node::Function(Function { name, arg })
             }
             "docxlit" => return Ok(Some(Atom::plain(self.argument(Style { lit: true, ..st })?))),
-            "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" => return Ok(Some(Atom::default())),
+            "displaystyle" | "textstyle" | "scriptstyle" | "scriptscriptstyle" => {
+                return Ok(Some(Atom::default()));
+            }
             _ => return Ok(None),
         };
         Ok(Some(Atom::plain(vec![node])))
@@ -671,7 +805,11 @@ impl Parser {
             .and_then(|v| u32::try_from(v).ok())
             .and_then(char::from_u32)
             .filter(|c| ooxml_xmlscan::is_xml_char(*c))
-            .ok_or_else(|| self.errorf(format_args!("\\unicode{{{code}}} is not a character an equation can hold")))
+            .ok_or_else(|| {
+                self.errorf(format_args!(
+                    "\\unicode{{{code}}} is not a character an equation can hold"
+                ))
+            })
     }
 
     /// textArg reads the argument of \text in text mode.
@@ -706,7 +844,11 @@ impl Parser {
                         "textasciicircum" => b.push('^'),
                         "textasciitilde" => b.push('~'),
                         "unicode" => b.push(self.unicode_arg()?),
-                        _ => return Err(self.errorf(format_args!("\\{name} is not allowed in \\text"))),
+                        _ => {
+                            return Err(
+                                self.errorf(format_args!("\\{name} is not allowed in \\text"))
+                            );
+                        }
                     }
                 }
                 _ => b.push(c),
@@ -731,9 +873,20 @@ impl Parser {
         let end = self.braced_delimiter()?;
         let thickness = self.text_arg()?;
         self.text_arg()?; // the math style, which the grammar does not carry
-        let f = self.frac(if zero_length(&thickness) { FRAC_NO_BAR } else { FRAC_BAR }, st)?;
+        let f = self.frac(
+            if zero_length(&thickness) {
+                FRAC_NO_BAR
+            } else {
+                FRAC_BAR
+            },
+            st,
+        )?;
         let bare = beg.is_empty() && end.is_empty();
-        Ok(Atom::plain(vec![if bare { f } else { Delim::around(beg, end, f) }]))
+        Ok(Atom::plain(vec![if bare {
+            f
+        } else {
+            Delim::around(beg, end, f)
+        }]))
     }
 
     /// bracedDelimiter reads {} or {delimiter}, as \genfrac takes them.
@@ -742,7 +895,11 @@ impl Parser {
             return Err(self.errorf("\\genfrac needs {delimiter}"));
         }
         self.pos += 1;
-        let d = if self.next() == '}' { String::new() } else { self.delimiter()? };
+        let d = if self.next() == '}' {
+            String::new()
+        } else {
+            self.delimiter()?
+        };
         if self.next() != '}' {
             return Err(self.unexpected_in("}"));
         }
@@ -758,10 +915,17 @@ impl Parser {
         }
         if c != '\\' {
             self.pos += 1;
-            return Ok(if c == '.' { String::new() } else { c.to_string() });
+            return Ok(if c == '.' {
+                String::new()
+            } else {
+                c.to_string()
+            });
         }
         let name = self.read_command();
-        if let Some((ch, _)) = DELIMITER_NAMES.iter().find(|(_, n)| n.strip_prefix('\\') == Some(&name)) {
+        if let Some((ch, _)) = DELIMITER_NAMES
+            .iter()
+            .find(|(_, n)| n.strip_prefix('\\') == Some(&name))
+        {
             return Ok(ch.to_string());
         }
         if let Some(r) = symbol_command(&name) {
@@ -775,7 +939,10 @@ impl Parser {
 
     /// leftRight reads a left-delimited expression and returns its delimiter atom.
     pub(crate) fn left_right(&mut self, st: Style) -> Result<Atom> {
-        let mut d = Delim { beg: self.delimiter()?, ..Delim::default() };
+        let mut d = Delim {
+            beg: self.delimiter()?,
+            ..Delim::default()
+        };
         let mut sep: Option<String> = None;
         loop {
             d.entries.push(self.parse_list(st, Term::Delim)?);
@@ -783,7 +950,9 @@ impl Parser {
                 self.read_command();
                 let next = self.delimiter()?;
                 if sep.as_ref().is_some_and(|sep| *sep != next) {
-                    return Err(self.errorf("every \\middle of one \\left...\\right must be the same"));
+                    return Err(
+                        self.errorf("every \\middle of one \\left...\\right must be the same")
+                    );
                 }
                 sep = Some(next);
             } else if self.look_command("right") {
@@ -805,7 +974,9 @@ impl Parser {
         let arg = self.text_arg()?;
         let env_name = trim_space(&arg);
         let kind = match env_name {
-            "split" if !top => return Err(self.errorf("split is only allowed as a line of an equation")),
+            "split" if !top => {
+                return Err(self.errorf("split is only allowed as a line of an equation"));
+            }
             "split" => Env::Split,
             "aligned" | "gathered" | "cases" => Env::EqArray,
             _ => match MATRIX_ENVS.iter().find(|(name, _)| *name == env_name) {
@@ -835,7 +1006,11 @@ impl Parser {
             } else if self.look_command("\\") {
                 self.read_command();
                 if kind == Env::Split {
-                    let aln_at = if self.look_command("docxalnat") { self.aln_at()? } else { 0 };
+                    let aln_at = if self.look_command("docxalnat") {
+                        self.aln_at()?
+                    } else {
+                        0
+                    };
                     cell.push(Node::LineBreak(LineBreak { aln_at }));
                     continue;
                 }
@@ -845,7 +1020,9 @@ impl Parser {
                 self.read_command();
                 let end_name = self.text_arg()?;
                 if trim_space(&end_name) != env_name {
-                    return Err(self.errorf(format_args!("\\begin{{{env_name}}} ended by \\end{{{end_name}}}")));
+                    return Err(self.errorf(format_args!(
+                        "\\begin{{{env_name}}} ended by \\end{{{end_name}}}"
+                    )));
                 }
                 if kind == Env::Split {
                     append_all(l, cell);
@@ -898,11 +1075,21 @@ fn finish_env(env_name: &str, kind: Env, rows: Vec<Vec<List>>) -> Node {
     match kind {
         Env::Matrix((beg, end)) => {
             let m = Node::Matrix(Matrix { rows });
-            if env_name == "matrix" { m } else { Delim::around(*beg, *end, m) }
+            if env_name == "matrix" {
+                m
+            } else {
+                Delim::around(*beg, *end, m)
+            }
         }
         _ => {
-            let a = Node::EqArr(EqArr { rows: rows.into_iter().flatten().map(|r| align_row(r).0).collect() });
-            if env_name == "cases" { Delim::around("{", "", a) } else { a }
+            let a = Node::EqArr(EqArr {
+                rows: rows.into_iter().flatten().map(|r| align_row(r).0).collect(),
+            });
+            if env_name == "cases" {
+                Delim::around("{", "", a)
+            } else {
+                a
+            }
         }
     }
 }
@@ -910,17 +1097,34 @@ fn finish_env(env_name: &str, kind: Env, rows: Vec<Vec<List>>) -> Node {
 /// script returns base with the scripts given.
 fn script(base: List, sub: Option<List>, sup: Option<List>) -> Node {
     let (has_sub, has_sup) = (sub.is_some(), sup.is_some());
-    Node::Script(Script { base, sub: sub.unwrap_or_default(), sup: sup.unwrap_or_default(), has_sub, has_sup })
+    Node::Script(Script {
+        base,
+        sub: sub.unwrap_or_default(),
+        sup: sup.unwrap_or_default(),
+        has_sub,
+        has_sup,
+    })
 }
 
 /// BOUNDARY_COMMANDS are the commands that end a large operator's unbraced body.
-const BOUNDARY_COMMANDS: [&str; 14] =
-    ["pm", "mp", "leq", "geq", "le", "ge", "neq", "ne", "approx", "equiv", "lt", "gt", "sim", "to"];
+const BOUNDARY_COMMANDS: [&str; 14] = [
+    "pm", "mp", "leq", "geq", "le", "ge", "neq", "ne", "approx", "equiv", "lt", "gt", "sim", "to",
+];
 
 /// charRun makes the run for one character in style st.
 pub(crate) fn char_run(c: char, st: Style) -> Run {
-    let sty = if st.sty.is_empty() { default_sty(c) } else { st.sty };
-    Run { text: c.to_string(), sty, scr: st.scr.to_string(), plain: false, lit: st.lit }
+    let sty = if st.sty.is_empty() {
+        default_sty(c)
+    } else {
+        st.sty
+    };
+    Run {
+        text: c.to_string(),
+        sty,
+        scr: st.scr.to_string(),
+        plain: false,
+        lit: st.lit,
+    }
 }
 
 /// char_atom returns the atom of one character in style st.
@@ -939,37 +1143,99 @@ pub(crate) fn runs_of(text: &str, st: Style) -> List {
 
 /// symbolCommand returns the symbol rune for command name, if it is known.
 pub(crate) fn symbol_command(name: &str) -> Option<char> {
-    let named = || SYMBOL_NAMES.iter().find(|(_, n)| **n == name).map(|(r, _)| *r);
+    let named = || {
+        SYMBOL_NAMES
+            .iter()
+            .find(|(_, n)| **n == name)
+            .map(|(r, _)| *r)
+    };
     SYMBOL_ALIASES.get(name).copied().or_else(named)
 }
 
 /// naryCommand returns the operator character for command name, if it is known.
 pub(crate) fn nary_command(name: &str) -> Option<&'static str> {
-    NARY_NAMES.iter().find(|(_, n)| **n == name).map(|(c, _)| *c)
+    NARY_NAMES
+        .iter()
+        .find(|(_, n)| **n == name)
+        .map(|(c, _)| *c)
 }
 
 /// accentCommand returns the combining character for command name, if it is known.
 pub(crate) fn accent_command(name: &str) -> Option<&'static str> {
-    let named = || ACCENT_NAMES.iter().find(|(_, n)| **n == name).map(|(c, _)| *c);
+    let named = || {
+        ACCENT_NAMES
+            .iter()
+            .find(|(_, n)| **n == name)
+            .map(|(c, _)| *c)
+    };
     ACCENT_ALIASES.get(name).copied().or_else(named)
 }
 
 /// zeroLength reports whether a \genfrac thickness is given and zero.
 pub(crate) fn zero_length(s: &str) -> bool {
     let s = trim_space(s);
-    let end = s.bytes().position(|c| !c.is_ascii_digit() && c != b'.').unwrap_or(s.len());
+    let end = s
+        .bytes()
+        .position(|c| !c.is_ascii_digit() && c != b'.')
+        .unwrap_or(s.len());
     gostd::strconv::parse_float(&s[..end], 64).is_ok_and(|v| v == 0.0)
 }
 
 /// STRUCTURE_COMMANDS are the commands that no symbol table lists.
 const STRUCTURE_COMMANDS: &[&str] = &[
-    "unicode", "text", "textrm", "textnormal", "mbox", "operatorname", "mathop", "frac", "dfrac",
-    "tfrac", "cfrac", "sfrac", "docxlinfrac", "binom", "dbinom", "tbinom", "genfrac", "sqrt", "left",
-    "middle", "right", "docxaccent", "overline", "underline", "docxovergroup", "docxundergroup",
-    "underset", "overset", "stackrel", "prescript", "phantom", "vphantom", "hphantom", "smash",
-    "docxphantom", "boxed", "cancel", "bcancel", "xcancel", "docxboxed", "docxbox", "docxfunc",
-    "displaystyle", "textstyle", "scriptstyle", "scriptscriptstyle", "limits", "nolimits", "begin",
-    "end", "\\", "docxalnat", "docxlit",
+    "unicode",
+    "text",
+    "textrm",
+    "textnormal",
+    "mbox",
+    "operatorname",
+    "mathop",
+    "frac",
+    "dfrac",
+    "tfrac",
+    "cfrac",
+    "sfrac",
+    "docxlinfrac",
+    "binom",
+    "dbinom",
+    "tbinom",
+    "genfrac",
+    "sqrt",
+    "left",
+    "middle",
+    "right",
+    "docxaccent",
+    "overline",
+    "underline",
+    "docxovergroup",
+    "docxundergroup",
+    "underset",
+    "overset",
+    "stackrel",
+    "prescript",
+    "phantom",
+    "vphantom",
+    "hphantom",
+    "smash",
+    "docxphantom",
+    "boxed",
+    "cancel",
+    "bcancel",
+    "xcancel",
+    "docxboxed",
+    "docxbox",
+    "docxfunc",
+    "displaystyle",
+    "textstyle",
+    "scriptstyle",
+    "scriptscriptstyle",
+    "limits",
+    "nolimits",
+    "begin",
+    "end",
+    "\\",
+    "docxalnat",
+    "docxlit",
 ];
 
 /// SupportedCommands lists the LaTeX commands the grammar reads, sorted.
@@ -998,25 +1264,61 @@ mod tests {
 
     /// The OMML of latex without its namespace declaration.
     fn omml(latex: &str, display: bool) -> String {
-        la_te_x_to_omml(latex, display).unwrap().replacen(&format!(" xmlns:m=\"{OMMLNS}\""), "", 1)
+        la_te_x_to_omml(latex, display)
+            .unwrap()
+            .replacen(&format!(" xmlns:m=\"{OMMLNS}\""), "", 1)
     }
 
     #[test]
     fn latex_to_omml() {
         for (latex, want) in [
-            (r"x^{a}_{b}", "<m:sSubSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>b</m:t></m:r></m:sub><m:sup><m:r><m:t>a</m:t></m:r></m:sup></m:sSubSup>"),
-            (r"\sum_{i=1}^{n} x_{i}+y", "<m:nary><m:naryPr><m:chr m:val=\"\u{2211}\"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:sSub><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>i</m:t></m:r></m:sub></m:sSub></m:e></m:nary><m:r><m:t>+y</m:t></m:r>"),
-            (r"\sum^{n}{x}", "<m:nary><m:naryPr><m:chr m:val=\"\u{2211}\"/><m:subHide m:val=\"1\"/></m:naryPr><m:sub></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary>"),
-            (r"\lim_{n}{a}", r#"<m:func><m:fName><m:limLow><m:e><m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>lim</m:t></m:r></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limLow></m:fName><m:e><m:r><m:t>a</m:t></m:r></m:e></m:func>"#),
-            (r"\mathbb{R}\mathbf{v}\text{if }x", r#"<m:r><m:rPr><m:scr m:val="double-struck"/></m:rPr><m:t>R</m:t></m:r><m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>v</m:t></m:r><m:r><m:rPr><m:nor/></m:rPr><m:t xml:space="preserve">if </m:t></m:r><m:r><m:t>x</m:t></m:r>"#),
-            (r"a\,b\quad c\!d", "<m:r><m:t>a\u{2009}b\u{2003}cd</m:t></m:r>"),
+            (
+                r"x^{a}_{b}",
+                "<m:sSubSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>b</m:t></m:r></m:sub><m:sup><m:r><m:t>a</m:t></m:r></m:sup></m:sSubSup>",
+            ),
+            (
+                r"\sum_{i=1}^{n} x_{i}+y",
+                "<m:nary><m:naryPr><m:chr m:val=\"\u{2211}\"/></m:naryPr><m:sub><m:r><m:t>i=1</m:t></m:r></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:sSub><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sub><m:r><m:t>i</m:t></m:r></m:sub></m:sSub></m:e></m:nary><m:r><m:t>+y</m:t></m:r>",
+            ),
+            (
+                r"\sum^{n}{x}",
+                "<m:nary><m:naryPr><m:chr m:val=\"\u{2211}\"/><m:subHide m:val=\"1\"/></m:naryPr><m:sub></m:sub><m:sup><m:r><m:t>n</m:t></m:r></m:sup><m:e><m:r><m:t>x</m:t></m:r></m:e></m:nary>",
+            ),
+            (
+                r"\lim_{n}{a}",
+                r#"<m:func><m:fName><m:limLow><m:e><m:r><m:rPr><m:sty m:val="p"/></m:rPr><m:t>lim</m:t></m:r></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limLow></m:fName><m:e><m:r><m:t>a</m:t></m:r></m:e></m:func>"#,
+            ),
+            (
+                r"\mathbb{R}\mathbf{v}\text{if }x",
+                r#"<m:r><m:rPr><m:scr m:val="double-struck"/></m:rPr><m:t>R</m:t></m:r><m:r><m:rPr><m:sty m:val="b"/></m:rPr><m:t>v</m:t></m:r><m:r><m:rPr><m:nor/></m:rPr><m:t xml:space="preserve">if </m:t></m:r><m:r><m:t>x</m:t></m:r>"#,
+            ),
+            (
+                r"a\,b\quad c\!d",
+                "<m:r><m:t>a\u{2009}b\u{2003}cd</m:t></m:r>",
+            ),
             (r"x<y\&z", "<m:r><m:t>x&lt;y&amp;z</m:t></m:r>"),
-            (r"\begin{aligned}a &= b \\ c &= d\end{aligned}", "<m:eqArr><m:e><m:r><m:t>a&amp;=b</m:t></m:r></m:e><m:e><m:r><m:t>c&amp;=d</m:t></m:r></m:e></m:eqArr>"),
-            (r"\begin{pmatrix}1 & 0\end{pmatrix}", "<m:d><m:e><m:m><m:mr><m:e><m:r><m:t>1</m:t></m:r></m:e><m:e><m:r><m:t>0</m:t></m:r></m:e></m:mr></m:m></m:e></m:d>"),
-            (r"\begin{split}a &= b \\ &= c\end{split}", "<m:r><m:t>a</m:t></m:r><m:r><m:rPr><m:aln/></m:rPr><m:t>=b</m:t></m:r><m:r><m:rPr><m:brk/><m:aln/></m:rPr><m:t>=c</m:t></m:r>"),
-            (r"\underbrace{a}_{n}", "<m:limLow><m:e><m:groupChr><m:groupChrPr><m:chr m:val=\"\u{23df}\"/><m:pos m:val=\"bot\"/><m:vertJc m:val=\"top\"/></m:groupChrPr><m:e><m:r><m:t>a</m:t></m:r></m:e></m:groupChr></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limLow>"),
+            (
+                r"\begin{aligned}a &= b \\ c &= d\end{aligned}",
+                "<m:eqArr><m:e><m:r><m:t>a&amp;=b</m:t></m:r></m:e><m:e><m:r><m:t>c&amp;=d</m:t></m:r></m:e></m:eqArr>",
+            ),
+            (
+                r"\begin{pmatrix}1 & 0\end{pmatrix}",
+                "<m:d><m:e><m:m><m:mr><m:e><m:r><m:t>1</m:t></m:r></m:e><m:e><m:r><m:t>0</m:t></m:r></m:e></m:mr></m:m></m:e></m:d>",
+            ),
+            (
+                r"\begin{split}a &= b \\ &= c\end{split}",
+                "<m:r><m:t>a</m:t></m:r><m:r><m:rPr><m:aln/></m:rPr><m:t>=b</m:t></m:r><m:r><m:rPr><m:brk/><m:aln/></m:rPr><m:t>=c</m:t></m:r>",
+            ),
+            (
+                r"\underbrace{a}_{n}",
+                "<m:limLow><m:e><m:groupChr><m:groupChrPr><m:chr m:val=\"\u{23df}\"/><m:pos m:val=\"bot\"/><m:vertJc m:val=\"top\"/></m:groupChrPr><m:e><m:r><m:t>a</m:t></m:r></m:e></m:groupChr></m:e><m:lim><m:r><m:t>n</m:t></m:r></m:lim></m:limLow>",
+            ),
         ] {
-            assert_eq!(omml(latex, false), format!("<m:oMath>{want}</m:oMath>"), "{latex}");
+            assert_eq!(
+                omml(latex, false),
+                format!("<m:oMath>{want}</m:oMath>"),
+                "{latex}"
+            );
         }
         assert_eq!(
             omml(r"a=b \\ c=d", true),
@@ -1027,10 +1329,18 @@ mod tests {
     #[test]
     fn errors() {
         for (latex, display, want) in [
-            (r"a \\ b", false, r"at character 2: \\ starts a new line, which only display math ($$...$$) has"),
+            (
+                r"a \\ b",
+                false,
+                r"at character 2: \\ starts a new line, which only display math ($$...$$) has",
+            ),
             (r"\frac{a}{b \\ c}", true, r"\\ is only allowed"),
             ("a & b", false, "at character 2: & is only allowed"),
-            (r"\foo", false, r"at character 0: unknown command \foo; supported commands: \  \! \# \$ \% \& \, "),
+            (
+                r"\foo",
+                false,
+                r"at character 0: unknown command \foo; supported commands: \  \! \# \$ \% \& \, ",
+            ),
             ("x^", false, "at character 2: missing argument"),
             ("x^{a}^{b}", false, "at character 5: double superscript"),
             ("x_{a}_{b}", false, "double subscript"),
@@ -1038,33 +1348,76 @@ mod tests {
             (r"\frac{", false, "missing }"),
             (r"\right)", false, r"\right without its \left"),
             (r"\left(x", false, r"missing \right"),
-            (r"\begin{array}x\end{array}", false, "unknown environment array"),
-            (r"\begin{matrix}x\end{pmatrix}", false, r"\begin{matrix} ended by \end{pmatrix}"),
-            ("a\0b", false, "invalid LaTeX: character U+0000 at byte 1 cannot appear in an equation"),
+            (
+                r"\begin{array}x\end{array}",
+                false,
+                "unknown environment array",
+            ),
+            (
+                r"\begin{matrix}x\end{pmatrix}",
+                false,
+                r"\begin{matrix} ended by \end{pmatrix}",
+            ),
+            (
+                "a\0b",
+                false,
+                "invalid LaTeX: character U+0000 at byte 1 cannot appear in an equation",
+            ),
             (r"\text{\alpha}", false, r"\alpha is not allowed in \text"),
-            (r"\frac{\begin{split}a\end{split}}{b}", false, "split is only allowed"),
-            (r"\docxbox[x, ]{a}", false, r#"unknown flag "x" (allowed: opEmu, noBreak, diff)"#),
-            (r"\unicode{xD800}", false, "is not a character an equation can hold"),
+            (
+                r"\frac{\begin{split}a\end{split}}{b}",
+                false,
+                "split is only allowed",
+            ),
+            (
+                r"\docxbox[x, ]{a}",
+                false,
+                r#"unknown flag "x" (allowed: opEmu, noBreak, diff)"#,
+            ),
+            (
+                r"\unicode{xD800}",
+                false,
+                "is not a character an equation can hold",
+            ),
             ("$", false, r"'$' is not allowed in an equation; write \$"),
         ] {
             let err = la_te_x_to_omml(latex, display).unwrap_err();
-            assert!(err.is(&err_invalid_la_te_x()) && err.to_string().contains(want), "{latex}: {err}");
+            assert!(
+                err.is(&err_invalid_la_te_x()) && err.to_string().contains(want),
+                "{latex}: {err}"
+            );
         }
     }
 
     /// Runs f with a main thread's stack: an unoptimised build needs more
     /// than a test thread has.
     fn deep(f: impl FnOnce() + Send + 'static) {
-        std::thread::Builder::new().stack_size(8 << 20).spawn(f).unwrap().join().unwrap();
+        std::thread::Builder::new()
+            .stack_size(8 << 20)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap();
     }
 
     /// Nesting is bounded, with braces and without.
     #[test]
     fn nesting() {
         deep(|| {
-            for s in ["{", r"\sqrt", r"\sum", r"\sum{", r"\frac{", r"\left(", r"\begin{matrix}"] {
+            for s in [
+                "{",
+                r"\sqrt",
+                r"\sum",
+                r"\sum{",
+                r"\frac{",
+                r"\left(",
+                r"\begin{matrix}",
+            ] {
                 let err = parse_equation(&s.repeat(100_000), false).unwrap_err();
-                assert!(err.to_string().contains("nested more than 256 deep"), "{s}: {err}");
+                assert!(
+                    err.to_string().contains("nested more than 256 deep"),
+                    "{s}: {err}"
+                );
             }
         });
     }
@@ -1074,8 +1427,20 @@ mod tests {
     fn deepest() {
         deep(|| {
             let latex = r"\sum".repeat(255) + &"{".repeat(127) + &"}".repeat(127);
-            assert_eq!(canonical_la_te_x(&latex, false).unwrap().matches(r"\sum").count(), 255);
-            assert_eq!(la_te_x_to_omml(&latex, true).unwrap().matches("<m:box>").count(), 126);
+            assert_eq!(
+                canonical_la_te_x(&latex, false)
+                    .unwrap()
+                    .matches(r"\sum")
+                    .count(),
+                255
+            );
+            assert_eq!(
+                la_te_x_to_omml(&latex, true)
+                    .unwrap()
+                    .matches("<m:box>")
+                    .count(),
+                126
+            );
         });
     }
 
@@ -1083,14 +1448,33 @@ mod tests {
     #[test]
     fn canonical() {
         for latex in [
-            r"\frac12", r"\sqrt[{a]b}]{x}", r"\int_0^1 x\,dx", r"\sum\nolimits_{k}{k}", r"\mathop{\star}_{i}{x}",
-            r"\left(a\middle|b\right)", r"\left.x\right\rangle", r"\genfrac{[}{]}{0pt}{}{a}{b}", r"\docxlinfrac{a+b}{2}",
+            r"\frac12",
+            r"\sqrt[{a]b}]{x}",
+            r"\int_0^1 x\,dx",
+            r"\sum\nolimits_{k}{k}",
+            r"\mathop{\star}_{i}{x}",
+            r"\left(a\middle|b\right)",
+            r"\left.x\right\rangle",
+            r"\genfrac{[}{]}{0pt}{}{a}{b}",
+            r"\docxlinfrac{a+b}{2}",
             r"\begin{cases}1 & x>0 \\ 0 & \text{otherwise}\end{cases}",
-            r"\begin{split}a &= b+c \\\docxalnat{1} &= d\end{split}", r"\underbrace{a+b}_{n}\overbrace{c}^{m}",
-            r"\sin^{2}{x}", r"\operatorname*{tr}_{i}{A}", r"\sin x", r"\smash{w}\xcancel{w}",
-            r"\mathbb{R}\mathsf{x}\mathrm{d}x\boldsymbol{\alpha}", r"a\ b\,c\:d\;e\quad f\qquad g~h\!i", r"f''(x)",
-            r"{}_{a}^{b}X", r"{{x}}_{i}", r"\docxaccent{\unicode{x304}}{x}", r"\docxovergroup{\to}{x}",
-            r"\docxphantom[show,transp]{x}", r"\docxboxed[hideTop,strikeH]{x}", r"\text{a  b}", r"\docxlit{\text{x}y}",
+            r"\begin{split}a &= b+c \\\docxalnat{1} &= d\end{split}",
+            r"\underbrace{a+b}_{n}\overbrace{c}^{m}",
+            r"\sin^{2}{x}",
+            r"\operatorname*{tr}_{i}{A}",
+            r"\sin x",
+            r"\smash{w}\xcancel{w}",
+            r"\mathbb{R}\mathsf{x}\mathrm{d}x\boldsymbol{\alpha}",
+            r"a\ b\,c\:d\;e\quad f\qquad g~h\!i",
+            r"f''(x)",
+            r"{}_{a}^{b}X",
+            r"{{x}}_{i}",
+            r"\docxaccent{\unicode{x304}}{x}",
+            r"\docxovergroup{\to}{x}",
+            r"\docxphantom[show,transp]{x}",
+            r"\docxboxed[hideTop,strikeH]{x}",
+            r"\text{a  b}",
+            r"\docxlit{\text{x}y}",
         ] {
             let eq = parse_equation(latex, false).unwrap();
             let c = write_equation(&eq);

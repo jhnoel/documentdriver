@@ -27,7 +27,10 @@ fn u32_at(b: &[u8], i: usize) -> Option<usize> {
 
 /// The members of a zip in directory order, or `None` when `b` is not one.
 pub fn zip_members(b: &[u8]) -> Option<Vec<ZipMember>> {
-    let end = (0..=b.len().checked_sub(22)?).rev().take(66_000).find(|&i| b[i..].starts_with(b"PK\x05\x06"))?;
+    let end = (0..=b.len().checked_sub(22)?)
+        .rev()
+        .take(66_000)
+        .find(|&i| b[i..].starts_with(b"PK\x05\x06"))?;
     let count = u16_at(b, end + 10)?;
     let mut at = u32_at(b, end + 16)?;
     let mut out = Vec::with_capacity(count);
@@ -35,7 +38,11 @@ pub fn zip_members(b: &[u8]) -> Option<Vec<ZipMember>> {
         if !b.get(at..)?.starts_with(b"PK\x01\x02") {
             return None;
         }
-        let (n, x, c) = (u16_at(b, at + 28)?, u16_at(b, at + 30)?, u16_at(b, at + 32)?);
+        let (n, x, c) = (
+            u16_at(b, at + 28)?,
+            u16_at(b, at + 30)?,
+            u16_at(b, at + 32)?,
+        );
         out.push(ZipMember {
             versions: u32_at(b, at + 4)? as u32,
             flags: u16_at(b, at + 8)? as u16,
@@ -85,6 +92,13 @@ impl ZipMember {
         .iter()
         .find(|(_, a, b)| a != b)
         .map(|(n, a, b)| format!("same content, {n} got {a:#x}, want {b:#x}"))
-        .or_else(|| (self.extra != want.extra).then(|| format!("same content, extra field got {:02x?}, want {:02x?}", self.extra, want.extra)))
+        .or_else(|| {
+            (self.extra != want.extra).then(|| {
+                format!(
+                    "same content, extra field got {:02x?}, want {:02x?}",
+                    self.extra, want.extra
+                )
+            })
+        })
     }
 }

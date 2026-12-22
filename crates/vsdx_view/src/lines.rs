@@ -76,7 +76,9 @@ impl View {
             self.note("line colour not derived: drawn black");
         }
         let (mut head, mut tail) = (None, None);
-        if ob.kind == vsdx_model::CONNECTOR || matches!(ob.geom.borrow().as_str(), "polyline" | "curve") {
+        if ob.kind == vsdx_model::CONNECTOR
+            || matches!(ob.geom.borrow().as_str(), "polyline" | "curve")
+        {
             let (begin, end) = (l.begin.borrow().clone(), l.end.borrow().clone());
             head = arrow_of(begin.as_deref(), w);
             tail = arrow_of(end.as_deref(), w);
@@ -176,7 +178,11 @@ pub(crate) fn arrow_of(e: Option<&vsdx_model::LineEnd>, w: f64) -> Option<Arrow>
     }
     let win = w / POINTS_PER_INCH as f64;
     let width = max(0.1 / (win * win + 1.0) + 2.54 * win, 0.05) * POINTS_PER_INCH as f64;
-    let mut a = Arrow { index: e.arrow.clone(), length: width, ..Arrow::default() };
+    let mut a = Arrow {
+        index: e.arrow.clone(),
+        length: width,
+        ..Arrow::default()
+    };
     match e.arrow.as_str() {
         "stealth" => {
             // m10 0-10 20q10,-5 20,0z: a quadratic base through (10, 15).
@@ -198,12 +204,19 @@ pub(crate) fn arrow_of(e: Option<&vsdx_model::LineEnd>, w: f64) -> Option<Arrow>
             a.centred = true;
             for i in 0..N {
                 let (sin, cos) = sincos(std::f64::consts::TAU * f64::from(i) / f64::from(N));
-                a.shape.push(Pt { x: 10.0 + 10.0 * cos, y: 10.0 + 10.0 * sin });
+                a.shape.push(Pt {
+                    x: 10.0 + 10.0 * cos,
+                    y: 10.0 + 10.0 * sin,
+                });
             }
         }
         _ => {
             a.fallback = e.arrow != "triangle";
-            a.shape = vec![Pt { x: 10.0, y: 0.0 }, Pt { x: 0.0, y: 20.0 }, Pt { x: 20.0, y: 20.0 }];
+            a.shape = vec![
+                Pt { x: 10.0, y: 0.0 },
+                Pt { x: 0.0, y: 20.0 },
+                Pt { x: 20.0, y: 20.0 },
+            ];
             a.back = 0.9;
         }
     }
@@ -221,7 +234,10 @@ impl Arrow {
             kind: render::FILL_ITEM,
             path: render::polygon(&self.outline(pts)),
             color: color.into(),
-            attrs: vec![attr("data-role", "arrowhead"), attr("data-arrow", &self.index)],
+            attrs: vec![
+                attr("data-role", "arrowhead"),
+                attr("data-arrow", &self.index),
+            ],
             ..render::Item::default()
         };
         (trimmed, it)
@@ -244,13 +260,20 @@ impl Arrow {
         let (nx, ny) = (-uy, ux);
         let s = self.length / 20.0;
         // How far behind the end point the box's base is.
-        let behind = if self.centred { self.length / 2.0 } else { self.length };
+        let behind = if self.centred {
+            self.length / 2.0
+        } else {
+            self.length
+        };
         self.shape
             .iter()
             .map(|p| {
                 let along = (20.0 - p.y) * s; // from the base toward the tip
                 let across = (p.x - 10.0) * s;
-                Pt { x: tip.x - ux * (behind - along) + nx * across, y: tip.y - uy * (behind - along) + ny * across }
+                Pt {
+                    x: tip.x - ux * (behind - along) + nx * across,
+                    y: tip.y - uy * (behind - along) + ny * across,
+                }
             })
             .collect()
     }
@@ -266,7 +289,10 @@ pub(crate) fn point_back(pts: &[Pt], d: f64) -> (Pt, Vec<Pt>) {
         let seg = hypot(b.x - a.x, b.y - a.y);
         if seg >= left && seg > 0.0 {
             let t = (seg - left) / seg;
-            let p = Pt { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+            let p = Pt {
+                x: a.x + (b.x - a.x) * t,
+                y: a.y + (b.y - a.y) * t,
+            };
             let mut cut = pts[..i].to_vec();
             cut.push(p);
             return (p, cut);
@@ -296,11 +322,21 @@ impl View {
         let mut crop = [0.0, 0.0, 1.0, 1.0];
         if pic.has_crop.get() {
             let c = pic.crop.get();
-            crop = [c[0] / 100.0, c[1] / 100.0, 1.0 - (c[0] + c[2]) / 100.0, 1.0 - (c[1] + c[3]) / 100.0];
+            crop = [
+                c[0] / 100.0,
+                c[1] / 100.0,
+                1.0 - (c[0] + c[2]) / 100.0,
+                1.0 - (c[1] + c[3]) / 100.0,
+            ];
         }
         self.add(render::Item {
             kind: render::IMAGE_ITEM,
-            image: Some(Rc::new(render::Image { frame, type_, data, crop })),
+            image: Some(Rc::new(render::Image {
+                frame,
+                type_,
+                data,
+                crop,
+            })),
             attrs: vec![attr("data-role", "picture"), attr("data-image", &pic.image)],
             ..render::Item::default()
         });
@@ -308,7 +344,11 @@ impl View {
 
     /// text lays out a text block and draws it, over its text background
     /// when info (the object's text block cells) shows a colour.
-    pub(crate) fn text(&mut self, tb: &vsdx_model::TextBlock, info: Option<&vsdx_model::TextBlockInfo>) {
+    pub(crate) fn text(
+        &mut self,
+        tb: &vsdx_model::TextBlock,
+        info: Option<&vsdx_model::TextBlockInfo>,
+    ) {
         let mut b = render::TextBox {
             frame: tb.frame,
             w: tb.w,
@@ -368,21 +408,37 @@ mod tests {
     #[test]
     fn dot_arrow() {
         let w = 1.0;
-        let a = arrow_of(Some(&vsdx_model::LineEnd { arrow: "dot".into(), ..Default::default() }), w).unwrap();
+        let a = arrow_of(
+            Some(&vsdx_model::LineEnd {
+                arrow: "dot".into(),
+                ..Default::default()
+            }),
+            w,
+        )
+        .unwrap();
         assert!(!a.fallback);
         let win = w / 72.0;
         let want_r = 0.7 * max(0.1 / (win * win + 1.0) + 2.54 * win, 0.05) * 72.0 / 2.0;
         let pt = |x, y| Pt { x, y };
-        for line in [vec![pt(0.0, 0.0), pt(100.0, 0.0)], vec![pt(5.0, 5.0), pt(5.0, 80.0), pt(60.0, 20.0)]] {
+        for line in [
+            vec![pt(0.0, 0.0), pt(100.0, 0.0)],
+            vec![pt(5.0, 5.0), pt(5.0, 80.0), pt(60.0, 20.0)],
+        ] {
             let tip = line[line.len() - 1];
             let (_, trimmed) = point_back(&line, a.length * a.back);
             let end = trimmed[trimmed.len() - 1];
-            assert!(hypot(end.x - tip.x, end.y - tip.y) <= 1e-9, "line to {tip:?} ends at {end:?}");
+            assert!(
+                hypot(end.x - tip.x, end.y - tip.y) <= 1e-9,
+                "line to {tip:?} ends at {end:?}"
+            );
             let out = a.outline(&line);
             assert_eq!(out.len(), 32);
             for p in out {
                 let r = hypot(p.x - tip.x, p.y - tip.y);
-                assert!((r - want_r).abs() <= 1e-6, "outline point {p:?} is {r} from the end, want {want_r}");
+                assert!(
+                    (r - want_r).abs() <= 1e-6,
+                    "outline point {p:?} is {r} from the end, want {want_r}"
+                );
             }
         }
     }
@@ -391,12 +447,24 @@ mod tests {
     /// outline of its own falls back to the triangle's.
     #[test]
     fn arrow_shapes() {
-        let of = |arrow: &str| arrow_of(Some(&vsdx_model::LineEnd { arrow: arrow.into(), ..Default::default() }), 1.0);
+        let of = |arrow: &str| {
+            arrow_of(
+                Some(&vsdx_model::LineEnd {
+                    arrow: arrow.into(),
+                    ..Default::default()
+                }),
+                1.0,
+            )
+        };
         assert!(arrow_of(None, 1.0).is_none());
         for none in ["", "none", "0"] {
             assert!(of(none).is_none());
         }
-        let (triangle, other, stealth) = (of("triangle").unwrap(), of("13").unwrap(), of("stealth").unwrap());
+        let (triangle, other, stealth) = (
+            of("triangle").unwrap(),
+            of("13").unwrap(),
+            of("stealth").unwrap(),
+        );
         assert!(!triangle.fallback && other.fallback && !stealth.fallback);
         assert_eq!(triangle.shape, other.shape);
         assert_eq!(stealth.shape.len(), 10);
@@ -408,7 +476,13 @@ mod tests {
     fn point_back_cuts() {
         let pt = |x, y| Pt { x, y };
         let line = [pt(0.0, 0.0), pt(10.0, 0.0), pt(10.0, 4.0)];
-        assert_eq!(point_back(&line, 6.0), (pt(8.0, 0.0), vec![pt(0.0, 0.0), pt(8.0, 0.0)]));
-        assert_eq!(point_back(&line, 20.0), (pt(0.0, 0.0), vec![pt(0.0, 0.0), pt(0.0, 0.0)]));
+        assert_eq!(
+            point_back(&line, 6.0),
+            (pt(8.0, 0.0), vec![pt(0.0, 0.0), pt(8.0, 0.0)])
+        );
+        assert_eq!(
+            point_back(&line, 20.0),
+            (pt(0.0, 0.0), vec![pt(0.0, 0.0), pt(0.0, 0.0)])
+        );
     }
 }

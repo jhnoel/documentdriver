@@ -47,7 +47,10 @@ pub(crate) struct Layout {
 /// from the last indexed row's start to its end). It reads the head, the
 /// last row and the tail only.
 pub(crate) fn locate_layout(src: &str, ix: &xlsx_sheet::Index) -> gostd::Result<Layout> {
-    let mut l = Layout { sd: -1, ..Default::default() };
+    let mut l = Layout {
+        sd: -1,
+        ..Default::default()
+    };
     let mut i = 0;
     let root = loop {
         let n = ooxml_xmlscan::next(src, i).map_err(|_| err_lex())?;
@@ -83,7 +86,11 @@ pub(crate) fn locate_layout(src: &str, ix: &xlsx_sheet::Index) -> gostd::Result<
                 return Ok(l);
             }
             Kind::StartTag | Kind::EmptyTag => {
-                let mut c = Child { local: n.local(src).to_string(), start: n.start, end: 0 };
+                let mut c = Child {
+                    local: n.local(src).to_string(),
+                    start: n.start,
+                    end: 0,
+                };
                 if c.local == "sheetData" && l.sd < 0 {
                     l.sd = l.children.len() as i64;
                     c.end = sheet_data_end(src, n, ix, &mut l)?;
@@ -112,7 +119,12 @@ pub(crate) fn xmlns_for(prefix: &str) -> String {
 /// content when there is none) and must meet only text, comments and
 /// sheetData's end tag; a row the index does not hold (one Scan skipped)
 /// is errLex.
-pub(crate) fn sheet_data_end(src: &str, n: ooxml_xmlscan::Token, ix: &xlsx_sheet::Index, l: &mut Layout) -> gostd::Result<i64> {
+pub(crate) fn sheet_data_end(
+    src: &str,
+    n: ooxml_xmlscan::Token,
+    ix: &xlsx_sheet::Index,
+    l: &mut Layout,
+) -> gostd::Result<i64> {
     if n.kind == Kind::EmptyTag {
         l.sd_empty = true;
         return Ok(n.end);
@@ -132,7 +144,9 @@ pub(crate) fn sheet_data_end(src: &str, n: ooxml_xmlscan::Token, ix: &xlsx_sheet
                 l.sd_inner_end = c.start;
                 return Ok(c.end);
             }
-            Kind::StartTag | Kind::EmptyTag => bail!(wrap err_lex(); "{}: sheetData holds an element the index skipped", err_lex()),
+            Kind::StartTag | Kind::EmptyTag => {
+                bail!(wrap err_lex(); "{}: sheetData holds an element the index skipped", err_lex())
+            }
             _ => i = c.end,
         }
     }
@@ -152,7 +166,10 @@ impl Layout {
         let Some(want) = worksheet_rank(local) else {
             bail!("edit: {local} is not a worksheet child");
         };
-        let after = self.children.iter().find(|c| worksheet_rank(&c.local).is_some_and(|r| r > want));
+        let after = self
+            .children
+            .iter()
+            .find(|c| worksheet_rank(&c.local).is_some_and(|r| r > want));
         Ok(after.map_or(self.content_end, |c| c.start))
     }
 }
@@ -204,7 +221,15 @@ pub(crate) fn locate_row(src: &str, ix: &xlsx_sheet::Index, i: i64) -> gostd::Re
         return Err(err_lex());
     }
     let (content_end, end) = ooxml_xmlscan::element_end(src, n).map_err(|_| err_lex())?;
-    Ok(RowSpan { num, start: n.start, tag_end: n.end, end, empty: n.kind == Kind::EmptyTag, inner_start: n.end, inner: content_end })
+    Ok(RowSpan {
+        num,
+        start: n.start,
+        tag_end: n.end,
+        end,
+        empty: n.kind == Kind::EmptyTag,
+        inner_start: n.end,
+        inner: content_end,
+    })
 }
 
 /// rowChildren returns the element children of row r: its cells, with
@@ -239,7 +264,11 @@ pub(crate) fn row_children(src: &str, r: RowSpan) -> gostd::Result<(Vec<CellSpan
             };
             col = c.col;
         }
-        cells.push(CellSpan { col, start: n.start, end });
+        cells.push(CellSpan {
+            col,
+            start: n.start,
+            end,
+        });
         prev = col;
     }
     Ok((cells, other))

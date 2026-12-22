@@ -3,14 +3,17 @@ use std::sync::LazyLock;
 
 /// twipsPerUnit are the twips in one of each universal measure unit
 /// (ECMA-376 s:ST_UniversalMeasure): mm, cm, in, pt, pc and pi.
-pub(crate) static TWIPS_PER_UNIT: LazyLock<std::collections::BTreeMap<&'static str, f64>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("cm", 566.9291338582677),
-    ("in", 1440.0),
-    ("mm", 56.69291338582677),
-    ("pc", 240.0),
-    ("pi", 240.0),
-    ("pt", 20.0),
-]));
+pub(crate) static TWIPS_PER_UNIT: LazyLock<std::collections::BTreeMap<&'static str, f64>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("cm", 566.9291338582677),
+            ("in", 1440.0),
+            ("mm", 56.69291338582677),
+            ("pc", 240.0),
+            ("pi", 240.0),
+            ("pt", 20.0),
+        ])
+    });
 
 /// universal splits a string that ends in a universal measure's unit into
 /// what stands before the unit and the twips in one of it.
@@ -95,7 +98,9 @@ pub(crate) fn decimal(num: &str) -> Option<f64> {
     if !ok {
         return None;
     }
-    gostd::strconv::parse_float(num, 64).ok().filter(|f| !f.is_infinite())
+    gostd::strconv::parse_float(num, 64)
+        .ok()
+        .filter(|f| !f.is_infinite())
 }
 
 /// Width is a table, cell or margin width (CT_TblWidth) as read
@@ -120,7 +125,10 @@ pub fn table_width(w: &str, has_w: bool, typ: &str) -> Option<Width> {
     if !has_w {
         return None;
     }
-    let mut width = Width { type_: typ.to_string(), ..Width::default() };
+    let mut width = Width {
+        type_: typ.to_string(),
+        ..Width::default()
+    };
     match typ {
         "dxa" => width.twips = twips_measure(w)?,
         "pct" => width.percent = percent_or_fiftieths(w)?,
@@ -237,17 +245,49 @@ mod tests {
         ] {
             assert_eq!(twips_measure(s), Some(want), "{s}");
         }
-        for s in ["", "pt", "1.pt", ".5pt", "1e3pt", "1 pt", "1PT", "1px", "abc", "1.5", "99999999999999999999in", "1é", "é€"] {
+        for s in [
+            "",
+            "pt",
+            "1.pt",
+            ".5pt",
+            "1e3pt",
+            "1 pt",
+            "1PT",
+            "1px",
+            "abc",
+            "1.5",
+            "99999999999999999999in",
+            "1é",
+            "é€",
+        ] {
             assert_eq!(twips_measure(s), None, "{s}");
         }
     }
 
     #[test]
     fn half_point_sizes() {
-        for (s, want) in [("22", 220), ("20pt", 400), ("10.5pt", 210), ("0.25in", 360), ("+3", 30), ("24.0", 240), ("11.3pt", 226), ("1mm", 57)] {
+        for (s, want) in [
+            ("22", 220),
+            ("20pt", 400),
+            ("10.5pt", 210),
+            ("0.25in", 360),
+            ("+3", 30),
+            ("24.0", 240),
+            ("11.3pt", 226),
+            ("1mm", 57),
+        ] {
             assert_eq!(hps_measure(s), Some(want), "{s}");
         }
-        for s in ["", "-2", "-1pt", "abc", "21.5", "1e2", "inf", "9223372036854775807"] {
+        for s in [
+            "",
+            "-2",
+            "-1pt",
+            "abc",
+            "21.5",
+            "1e2",
+            "inf",
+            "9223372036854775807",
+        ] {
             assert_eq!(hps_measure(s), None, "{s}");
         }
         assert_eq!((half_points(210), half_points(226)), (Some(21), None));
@@ -263,9 +303,25 @@ mod tests {
             ("0pt", "nil", 0, 0.0),
             ("50%", "auto", 0, 0.0),
         ] {
-            assert_eq!(table_width(w, true, typ), Some(Width { type_: typ.into(), twips, percent }), "{w} {typ}");
+            assert_eq!(
+                table_width(w, true, typ),
+                Some(Width {
+                    type_: typ.into(),
+                    twips,
+                    percent
+                }),
+                "{w} {typ}"
+            );
         }
-        for (w, typ) in [("50%", "dxa"), ("12pt", "pct"), ("abc", "dxa"), ("1e3", "dxa"), ("100", ""), ("100", "px"), ("2500.5", "pct")] {
+        for (w, typ) in [
+            ("50%", "dxa"),
+            ("12pt", "pct"),
+            ("abc", "dxa"),
+            ("1e3", "dxa"),
+            ("100", ""),
+            ("100", "px"),
+            ("2500.5", "pct"),
+        ] {
             assert_eq!(table_width(w, true, typ), None, "{w} {typ}");
         }
         assert_eq!(table_width("", false, "auto"), None);
@@ -302,10 +358,29 @@ mod tests {
 
     #[test]
     fn points_round_trip() {
-        for v in [0, 1, 19, 20, 21, 108, 259, 1417, -1, -20, -283, 1 << 40, -(1 << 40), 2000000, -2000000] {
+        for v in [
+            0,
+            1,
+            19,
+            20,
+            21,
+            108,
+            259,
+            1417,
+            -1,
+            -20,
+            -283,
+            1 << 40,
+            -(1 << 40),
+            2000000,
+            -2000000,
+        ] {
             assert_eq!(twips_measure(&points_measure(v)), Some(v));
         }
-        assert_eq!((points_measure(-1), points_measure(108)), ("-0.05pt".into(), "5.40pt".into()));
+        assert_eq!(
+            (points_measure(-1), points_measure(108)),
+            ("-0.05pt".into(), "5.40pt".into())
+        );
         points_measure(i64::MIN);
     }
 }

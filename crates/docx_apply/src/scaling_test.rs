@@ -11,7 +11,8 @@ use std::fmt::Write as _;
 /// W is the declaration of the w namespace, W14 of w14's.
 const W: &str = r#" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
 const W14: &str = r#" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml""#;
-const IGNORABLE: &str = r#" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14""#;
+const IGNORABLE: &str =
+    r#" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14""#;
 
 /// check runs both scaling checks of name; test is the calling test.
 fn check(test: &str, name: &str, setup: Setup) {
@@ -26,15 +27,24 @@ fn types(overrides: &[(&str, &str)]) -> String {
         r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="{}"/><Default Extension="xml" ContentType="application/xml"/>"#,
         ctypes::CT_PACKAGE_RELATIONSHIPS
     );
-    for (part, ct) in [("document", ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN)].iter().chain(overrides) {
-        write!(s, r#"<Override PartName="/word/{part}.xml" ContentType="{ct}"/>"#).unwrap();
+    for (part, ct) in [("document", ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN)]
+        .iter()
+        .chain(overrides)
+    {
+        write!(
+            s,
+            r#"<Override PartName="/word/{part}.xml" ContentType="{ct}"/>"#
+        )
+        .unwrap();
     }
     s + "</Types>"
 }
 
 /// rels is a relationships part holding items.
 fn rels(items: &str) -> String {
-    format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{items}</Relationships>"#)
+    format!(
+        r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{items}</Relationships>"#
+    )
 }
 
 /// rel is one relationship.
@@ -44,7 +54,13 @@ fn rel(id: &str, kind: &str, target: &str, mode: &str) -> String {
 
 /// package writes parts to doc.docx in a new directory.
 fn package(parts: &[(&str, String)]) -> (TempDir, String) {
-    let members: Vec<opc::ZipMember> = parts.iter().map(|(name, body)| opc::ZipMember { name: name.to_string(), body: format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>{body}") }).collect();
+    let members: Vec<opc::ZipMember> = parts
+        .iter()
+        .map(|(name, body)| opc::ZipMember {
+            name: name.to_string(),
+            body: format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>{body}"),
+        })
+        .collect();
     let dir = TempDir::new();
     let path = dir.file("doc.docx");
     std::fs::write(&path, opc::build_zip(&members).unwrap()).unwrap();
@@ -55,8 +71,19 @@ fn package(parts: &[(&str, String)]) -> (TempDir, String) {
 fn docx(ns: &str, body: &str) -> (TempDir, String) {
     package(&[
         ("[Content_Types].xml", types(&[])),
-        ("_rels/.rels", rels(&rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", ""))),
-        ("word/document.xml", format!("<w:document{ns}><w:body>{body}<w:sectPr/></w:body></w:document>")),
+        (
+            "_rels/.rels",
+            rels(&rel(
+                "rId1",
+                ctypes::REL_OFFICE_DOCUMENT,
+                "word/document.xml",
+                "",
+            )),
+        ),
+        (
+            "word/document.xml",
+            format!("<w:document{ns}><w:body>{body}<w:sectPr/></w:body></w:document>"),
+        ),
     ])
 }
 
@@ -101,21 +128,44 @@ const NOTHING: &str = "nothing";
 /// applying is the operation to measure: the plan ops on the document doc,
 /// committed to another file. want is a part it must change, "" for any and
 /// NOTHING for a plan whose operations undo each other.
-fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -> Result<Box<dyn Fn() -> Result<()>>> {
-    let text = format!(r#"{{"base":"{}","author":"Ann","change_mode":"{mode}","ops":[{ops}]}}"#, base(&doc.1));
+fn applying(
+    doc: (TempDir, String),
+    mode: &str,
+    ops: &str,
+    want: &'static str,
+) -> Result<Box<dyn Fn() -> Result<()>>> {
+    let text = format!(
+        r#"{{"base":"{}","author":"Ann","change_mode":"{mode}","ops":[{ops}]}}"#,
+        base(&doc.1)
+    );
     let out = doc.0.file("out.docx");
     Ok(Box::new(move || {
         let doc = &doc; // all of it: its directory goes when it does
         let (plan, errs) = docx_ops::parse_plan(text.as_bytes());
         let plan = plan.ok_or_else(|| gostd::errorf!("{}", errs))?;
-        let r = run(&doc.1, plan, &Options { commit: true, out: out.clone(), now: "2026-01-01T00:00:00Z".into(), view: view_opt(), ..Default::default() })?;
+        let r = run(
+            &doc.1,
+            plan,
+            &Options {
+                commit: true,
+                out: out.clone(),
+                now: "2026-01-01T00:00:00Z".into(),
+                view: view_opt(),
+                ..Default::default()
+            },
+        )?;
         let changed = match want {
             NOTHING => r.parts.is_empty(),
             "" => !r.parts.is_empty(),
             want => r.parts.iter().any(|p| p == want),
         };
         if r.outcome != COMMITTED || !changed {
-            return Err(gostd::errorf!("{} {:?}: {:?}", r.outcome, r.parts, r.diagnostic));
+            return Err(gostd::errorf!(
+                "{} {:?}: {:?}",
+                r.outcome,
+                r.parts,
+                r.diagnostic
+            ));
         }
         Ok(())
     }))
@@ -123,15 +173,22 @@ fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -
 
 #[test]
 fn reads() {
-    let opt = || docx_read::Options { equation: view_opt().equation, ..Default::default() };
+    let opt = || docx_read::Options {
+        equation: view_opt().equation,
+        ..Default::default()
+    };
     let input = |n| std::fs::read(large(n).1).unwrap();
     check("reads", "docx read", &|n| {
         let b = input(n);
-        Ok(Box::new(move || docx_read::read(&b, "document", "", &opt()).map(drop)))
+        Ok(Box::new(move || {
+            docx_read::read(&b, "document", "", &opt()).map(drop)
+        }))
     });
     check("reads", "docx find", &|n| {
         let b = input(n);
-        Ok(Box::new(move || docx_read::find(&b, "ordinary text", false, "", &opt()).map(drop)))
+        Ok(Box::new(move || {
+            docx_read::find(&b, "ordinary text", false, "", &opt()).map(drop)
+        }))
     });
 }
 
@@ -145,25 +202,73 @@ fn operations() {
     let direct = ["document.set_even_odd_headers"];
     for (name, before, fields) in [
         ("paragraph.format", "", r#""at":"MID","alignment":"center""#),
-        ("paragraph.insert", "", r#""at":"MID","position":"after","html":"<b>new</b> text""#),
+        (
+            "paragraph.insert",
+            "",
+            r#""at":"MID","position":"after","html":"<b>new</b> text""#,
+        ),
         ("paragraph.delete", "", r#""at":["MID"]"#),
-        ("paragraph.replace", "", r#""at":"NEXT","html":"new <i>text</i>""#),
-        ("header.set", "", r#""at":"section:1","html":"<p>Header <b>text</b></p>""#),
+        (
+            "paragraph.replace",
+            "",
+            r#""at":"NEXT","html":"new <i>text</i>""#,
+        ),
+        (
+            "header.set",
+            "",
+            r#""at":"section:1","html":"<p>Header <b>text</b></p>""#,
+        ),
         ("list.set", "", r#""at":["MID"],"format":"bullet""#),
-        ("cell.format", "", r##""at":"TABLE/row:1/cell:1","format":{"fill":"#ABCDEF"}"##),
-        ("text.replace", "", r#""at":"MID","select":"ordinary text","with":"plain words""#),
-        ("text.revise", "", r#""all":true,"within":"Paragraph NUM opens","edits":[{"select":"opens","with":"starts"}]"#),
-        ("text.format", "", r#""at":"MID","select":"ordinary","italic":true"#),
-        ("bookmark.add", "", r#""at":"MID","name":"Middle","select":"ordinary""#),
+        (
+            "cell.format",
+            "",
+            r##""at":"TABLE/row:1/cell:1","format":{"fill":"#ABCDEF"}"##,
+        ),
+        (
+            "text.replace",
+            "",
+            r#""at":"MID","select":"ordinary text","with":"plain words""#,
+        ),
+        (
+            "text.revise",
+            "",
+            r#""all":true,"within":"Paragraph NUM opens","edits":[{"select":"opens","with":"starts"}]"#,
+        ),
+        (
+            "text.format",
+            "",
+            r#""at":"MID","select":"ordinary","italic":true"#,
+        ),
+        (
+            "bookmark.add",
+            "",
+            r#""at":"MID","name":"Middle","select":"ordinary""#,
+        ),
         ("section.set_margins", "", r#""top":36,"left":90"#),
-        ("section.set_layout", "", r#""orientation":"landscape","columns":2"#),
+        (
+            "section.set_layout",
+            "",
+            r#""orientation":"landscape","columns":2"#,
+        ),
         ("section.set_first_page", "", r#""enabled":true"#),
-        ("document.set_even_odd_headers", "", r#""even_and_odd":true"#),
+        (
+            "document.set_even_odd_headers",
+            "",
+            r#""even_and_odd":true"#,
+        ),
         ("revision.convert_to_formatting", "", r#""all":true"#),
         ("revision.accept", "", r#""all":true,"author":"Bob""#),
         ("revision.reject", "", r#""at":["MID"]"#),
-        ("comment.reply", COMMENT, r#""at":"comment:0","text":"reply""#),
-        ("comment.set_status", COMMENT, r#""at":"comment:0","status":"resolved""#),
+        (
+            "comment.reply",
+            COMMENT,
+            r#""at":"comment:0","text":"reply""#,
+        ),
+        (
+            "comment.set_status",
+            COMMENT,
+            r#""at":"comment:0","status":"resolved""#,
+        ),
         ("comment.delete", COMMENT, r#""at":"comment:0""#),
     ] {
         check("operations", &format!("docx apply {name}"), &|n| {
@@ -173,8 +278,21 @@ fn operations() {
                 .replace("NEXT", &format!("{:08X}", mid + 1))
                 .replace("NUM", &mid.to_string())
                 .replace("TABLE", &format!("table:{}", mid / 100));
-            let want = if name == "comment.delete" { NOTHING } else { "" };
-            applying(large(n), if direct.contains(&name) { DIRECT } else { TRACK }, &ops, want)
+            let want = if name == "comment.delete" {
+                NOTHING
+            } else {
+                ""
+            };
+            applying(
+                large(n),
+                if direct.contains(&name) {
+                    DIRECT
+                } else {
+                    TRACK
+                },
+                &ops,
+                want,
+            )
         });
     }
 }
@@ -182,14 +300,33 @@ fn operations() {
 /// A plan costs what its operations do, not the document once for each.
 #[test]
 fn bulk() {
-    let at = |n: usize| (0..n / 50).map(|k| format!(r#""{:08X}""#, 1 + k * 50)).collect::<Vec<_>>();
+    let at = |n: usize| {
+        (0..n / 50)
+            .map(|k| format!(r#""{:08X}""#, 1 + k * 50))
+            .collect::<Vec<_>>()
+    };
     check("bulk", "docx apply bulk paragraph.format", &|n| {
-        applying(large(n), TRACK, &format!(r#"{{"op":"paragraph.format","at":[{}],"alignment":"center"}}"#, at(n).join(",")), "")
+        applying(
+            large(n),
+            TRACK,
+            &format!(
+                r#"{{"op":"paragraph.format","at":[{}],"alignment":"center"}}"#,
+                at(n).join(",")
+            ),
+            "",
+        )
     });
-    check("bulk", "docx apply paragraph.format by operation count", &|n| {
-        let ops: Vec<String> = at(n).iter().map(|id| format!(r#"{{"op":"paragraph.format","at":{id},"alignment":"center"}}"#)).collect();
-        applying(large(n), TRACK, &ops.join(","), "")
-    });
+    check(
+        "bulk",
+        "docx apply paragraph.format by operation count",
+        &|n| {
+            let ops: Vec<String> = at(n)
+                .iter()
+                .map(|id| format!(r#"{{"op":"paragraph.format","at":{id},"alignment":"center"}}"#))
+                .collect();
+            applying(large(n), TRACK, &ops.join(","), "")
+        },
+    );
 }
 
 /// A paragraph inserted into a document whose root declares w14 without an
@@ -197,22 +334,54 @@ fn bulk() {
 /// of the part decides whether it stays.
 #[test]
 fn root_namespaces() {
-    for (name, alias, delete) in [("kept", "", ""), ("made and deleted", r#","as":"n""#, r#",{"op":"paragraph.delete","at":["$n"]}"#)] {
-        check("root_namespaces", &format!("docx apply paragraph.insert, root without mc:Ignorable, {name}"), &|n| {
-            // The deletion leaves nothing to write, which is a success too.
-            let ops = format!(r#"{{"op":"paragraph.insert","at":"{:08X}","position":"after","html":"new text"{alias}}}{delete}"#, n / 2);
-            let doc = docx(&[W, W14].concat(), &large_body(n));
-            if delete.is_empty() {
-                return applying(doc, DIRECT, &ops, "");
-            }
-            let text = format!(r#"{{"base":"{}","change_mode":"direct","ops":[{ops}]}}"#, base(&doc.1));
-            Ok(Box::new(move || {
-                let doc = &doc;
-                let plan = docx_ops::parse_plan(text.as_bytes()).0.expect("the plan is valid");
-                let r = run(&doc.1, plan, &Options { commit: true, out: doc.0.file("out.docx"), view: view_opt(), ..Default::default() })?;
-                if r.outcome == COMMITTED { Ok(()) } else { Err(gostd::errorf!("{}: {:?}", r.outcome, r.diagnostic)) }
-            }))
-        });
+    for (name, alias, delete) in [
+        ("kept", "", ""),
+        (
+            "made and deleted",
+            r#","as":"n""#,
+            r#",{"op":"paragraph.delete","at":["$n"]}"#,
+        ),
+    ] {
+        check(
+            "root_namespaces",
+            &format!("docx apply paragraph.insert, root without mc:Ignorable, {name}"),
+            &|n| {
+                // The deletion leaves nothing to write, which is a success too.
+                let ops = format!(
+                    r#"{{"op":"paragraph.insert","at":"{:08X}","position":"after","html":"new text"{alias}}}{delete}"#,
+                    n / 2
+                );
+                let doc = docx(&[W, W14].concat(), &large_body(n));
+                if delete.is_empty() {
+                    return applying(doc, DIRECT, &ops, "");
+                }
+                let text = format!(
+                    r#"{{"base":"{}","change_mode":"direct","ops":[{ops}]}}"#,
+                    base(&doc.1)
+                );
+                Ok(Box::new(move || {
+                    let doc = &doc;
+                    let plan = docx_ops::parse_plan(text.as_bytes())
+                        .0
+                        .expect("the plan is valid");
+                    let r = run(
+                        &doc.1,
+                        plan,
+                        &Options {
+                            commit: true,
+                            out: doc.0.file("out.docx"),
+                            view: view_opt(),
+                            ..Default::default()
+                        },
+                    )?;
+                    if r.outcome == COMMITTED {
+                        Ok(())
+                    } else {
+                        Err(gostd::errorf!("{}: {:?}", r.outcome, r.diagnostic))
+                    }
+                }))
+            },
+        );
     }
 }
 
@@ -221,20 +390,50 @@ fn root_namespaces() {
 /// and deletions.
 #[test]
 fn siblings() {
-    let doc = |units: String| docx(&[W, W14, IGNORABLE].concat(), &format!(r#"<w:p w14:paraId="00000001">{units}</w:p>"#));
+    let doc = |units: String| {
+        docx(
+            &[W, W14, IGNORABLE].concat(),
+            &format!(r#"<w:p w14:paraId="00000001">{units}</w:p>"#),
+        )
+    };
     check("siblings", "docx apply text.replace over n runs", &|n| {
-        let runs = (0..n).map(|i| format!(r#"<w:r><w:rPr><w:sz w:val="{}"/></w:rPr><w:t>a</w:t></w:r>"#, 20 + i)).collect();
-        applying(doc(runs), TRACK, &format!(r#"{{"op":"text.replace","at":"00000001","select":"{}","with":"{}"}}"#, "a".repeat(n), "b".repeat(n)), "")
+        let runs = (0..n)
+            .map(|i| {
+                format!(
+                    r#"<w:r><w:rPr><w:sz w:val="{}"/></w:rPr><w:t>a</w:t></w:r>"#,
+                    20 + i
+                )
+            })
+            .collect();
+        applying(
+            doc(runs),
+            TRACK,
+            &format!(
+                r#"{{"op":"text.replace","at":"00000001","select":"{}","with":"{}"}}"#,
+                "a".repeat(n),
+                "b".repeat(n)
+            ),
+            "",
+        )
     });
-    check("siblings", "docx apply revision.convert_to_formatting over n revisions", &|n| {
-        let revisions = (1..=n)
+    check(
+        "siblings",
+        "docx apply revision.convert_to_formatting over n revisions",
+        &|n| {
+            let revisions = (1..=n)
             .map(|i| {
                 let (tag, text) = if i % 2 == 1 { ("ins", "t") } else { ("del", "delText") };
                 format!(r#"<w:{tag} w:id="{i}" w:author="Bob" w:date="2020-01-01T00:00:00Z"><w:r><w:{text}>a</w:{text}></w:r></w:{tag}>"#)
             })
             .collect();
-        applying(doc(revisions), TRACK, r#"{"op":"revision.convert_to_formatting","all":true}"#, "")
-    });
+            applying(
+                doc(revisions),
+                TRACK,
+                r#"{"op":"revision.convert_to_formatting","all":true}"#,
+                "",
+            )
+        },
+    );
 }
 
 /// story_docx writes a package whose default header holds n paragraphs,
@@ -245,17 +444,63 @@ fn story_docx(n: usize) -> (TempDir, String) {
     let each = |f: &dyn Fn(usize) -> String| (0..n).map(f).collect::<String>();
     let r = r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
     let ns = [W, W14, IGNORABLE].concat();
-    let header = each(&|i| format!(r#"<w:p><w:pPr><w:pStyle w:val="S{i}"/></w:pPr><w:hyperlink r:id="rId{i}"><w:r><w:t>link {i}</w:t></w:r></w:hyperlink></w:p>"#));
-    let styles = each(&|i| format!(r#"<w:style w:type="paragraph" w:styleId="S{i}"><w:name w:val="S{i}"/><w:pPr><w:jc w:val="center"/></w:pPr></w:style>"#));
-    let links = each(&|i| rel(&format!("rId{i}"), ctypes::REL_HYPERLINK, &format!("http://example.com/{i}"), r#" TargetMode="External""#));
+    let header = each(&|i| {
+        format!(
+            r#"<w:p><w:pPr><w:pStyle w:val="S{i}"/></w:pPr><w:hyperlink r:id="rId{i}"><w:r><w:t>link {i}</w:t></w:r></w:hyperlink></w:p>"#
+        )
+    });
+    let styles = each(&|i| {
+        format!(
+            r#"<w:style w:type="paragraph" w:styleId="S{i}"><w:name w:val="S{i}"/><w:pPr><w:jc w:val="center"/></w:pPr></w:style>"#
+        )
+    });
+    let links = each(&|i| {
+        rel(
+            &format!("rId{i}"),
+            ctypes::REL_HYPERLINK,
+            &format!("http://example.com/{i}"),
+            r#" TargetMode="External""#,
+        )
+    });
     package(&[
-        ("[Content_Types].xml", types(&[("styles", ctypes::CT_WORDPROCESSINGML_STYLES), ("header1", ctypes::CT_WORDPROCESSINGML_HEADER)])),
-        ("_rels/.rels", rels(&rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", ""))),
-        ("word/_rels/document.xml.rels", rels(&(rel("rId1", ctypes::REL_HEADER, "header1.xml", "") + &rel("rId2", ctypes::REL_STYLES, "styles.xml", "")))),
-        ("word/document.xml", format!(r#"<w:document{ns}{r}><w:body><w:p><w:r><w:t>body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:body></w:document>"#)),
-        ("word/styles.xml", format!("<w:styles{ns}>{styles}</w:styles>")),
+        (
+            "[Content_Types].xml",
+            types(&[
+                ("styles", ctypes::CT_WORDPROCESSINGML_STYLES),
+                ("header1", ctypes::CT_WORDPROCESSINGML_HEADER),
+            ]),
+        ),
+        (
+            "_rels/.rels",
+            rels(&rel(
+                "rId1",
+                ctypes::REL_OFFICE_DOCUMENT,
+                "word/document.xml",
+                "",
+            )),
+        ),
+        (
+            "word/_rels/document.xml.rels",
+            rels(
+                &(rel("rId1", ctypes::REL_HEADER, "header1.xml", "")
+                    + &rel("rId2", ctypes::REL_STYLES, "styles.xml", "")),
+            ),
+        ),
+        (
+            "word/document.xml",
+            format!(
+                r#"<w:document{ns}{r}><w:body><w:p><w:r><w:t>body</w:t></w:r></w:p><w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr></w:body></w:document>"#
+            ),
+        ),
+        (
+            "word/styles.xml",
+            format!("<w:styles{ns}>{styles}</w:styles>"),
+        ),
         ("word/_rels/header1.xml.rels", rels(&links)),
-        ("word/header1.xml", format!("<w:hdr{ns}{r}>{header}</w:hdr>")),
+        (
+            "word/header1.xml",
+            format!("<w:hdr{ns}{r}>{header}</w:hdr>"),
+        ),
     ])
 }
 
@@ -263,32 +508,76 @@ fn story_docx(n: usize) -> (TempDir, String) {
 /// pairs and compares every paragraph.
 #[test]
 fn story_keep() {
-    check("story_keep", "docx apply header.set (kept paragraphs)", &|n| {
-        let doc = story_docx(n);
-        let opt = docx_read::Options { equation: view_opt().equation, ..Default::default() };
-        let read = docx_read::read(&std::fs::read(&doc.1).unwrap(), "document", "", &opt)?.object();
-        let Some(gostd::json::Value::String(markup)) = read.get("markup") else { panic!("read has no markup") };
-        let header = markup.split_once("<header").and_then(|(_, m)| m.split_once('>')).and_then(|(_, m)| m.split_once("</header>")).expect("read shows the header").0;
-        let edited = header.replacen(">link 0<", ">linked 0<", 1);
-        assert_ne!(edited, header, "read's markup has no first link text");
-        let html = docx_read::encode(&gostd::json::Value::String(edited), false)?;
-        applying(doc, DIRECT, &format!(r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#), "/word/header1.xml")
-    });
+    check(
+        "story_keep",
+        "docx apply header.set (kept paragraphs)",
+        &|n| {
+            let doc = story_docx(n);
+            let opt = docx_read::Options {
+                equation: view_opt().equation,
+                ..Default::default()
+            };
+            let read =
+                docx_read::read(&std::fs::read(&doc.1).unwrap(), "document", "", &opt)?.object();
+            let Some(gostd::json::Value::String(markup)) = read.get("markup") else {
+                panic!("read has no markup")
+            };
+            let header = markup
+                .split_once("<header")
+                .and_then(|(_, m)| m.split_once('>'))
+                .and_then(|(_, m)| m.split_once("</header>"))
+                .expect("read shows the header")
+                .0;
+            let edited = header.replacen(">link 0<", ">linked 0<", 1);
+            assert_ne!(edited, header, "read's markup has no first link text");
+            let html = docx_read::encode(&gostd::json::Value::String(edited), false)?;
+            applying(
+                doc,
+                DIRECT,
+                &format!(
+                    r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#
+                ),
+                "/word/header1.xml",
+            )
+        },
+    );
 }
 
 /// header.set with the text of every linked paragraph of the header
 /// changed: each paragraph is replaced and keeps its link's relationship.
 #[test]
 fn story_links() {
-    check("story_links", "docx apply header.set (every linked paragraph changed)", &|n| {
-        let doc = story_docx(n);
-        let opt = docx_read::Options { equation: view_opt().equation, ..Default::default() };
-        let read = docx_read::read(&std::fs::read(&doc.1).unwrap(), "document", "", &opt)?.object();
-        let Some(gostd::json::Value::String(markup)) = read.get("markup") else { panic!("read has no markup") };
-        let header = markup.split_once("<header").and_then(|(_, m)| m.split_once('>')).and_then(|(_, m)| m.split_once("</header>")).expect("read shows the header").0;
-        let edited = header.replace(">link ", ">linked ");
-        assert_ne!(edited, header, "read's markup has no link text");
-        let html = docx_read::encode(&gostd::json::Value::String(edited), false)?;
-        applying(doc, DIRECT, &format!(r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#), "/word/header1.xml")
-    });
+    check(
+        "story_links",
+        "docx apply header.set (every linked paragraph changed)",
+        &|n| {
+            let doc = story_docx(n);
+            let opt = docx_read::Options {
+                equation: view_opt().equation,
+                ..Default::default()
+            };
+            let read =
+                docx_read::read(&std::fs::read(&doc.1).unwrap(), "document", "", &opt)?.object();
+            let Some(gostd::json::Value::String(markup)) = read.get("markup") else {
+                panic!("read has no markup")
+            };
+            let header = markup
+                .split_once("<header")
+                .and_then(|(_, m)| m.split_once('>'))
+                .and_then(|(_, m)| m.split_once("</header>"))
+                .expect("read shows the header")
+                .0;
+            let edited = header.replace(">link ", ">linked ");
+            assert_ne!(edited, header, "read's markup has no link text");
+            let html = docx_read::encode(&gostd::json::Value::String(edited), false)?;
+            applying(
+                doc,
+                DIRECT,
+                &format!(
+                    r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#
+                ),
+                "/word/header1.xml",
+            )
+        },
+    );
 }

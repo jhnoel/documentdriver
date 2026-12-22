@@ -2,6 +2,7 @@
 //! character references and `UnescapeString`.
 use std::borrow::Cow;
 
+#[rustfmt::skip] // a table, one entry a line
 mod entities;
 use entities::ENTITIES;
 
@@ -39,7 +40,10 @@ fn unescape_entity<'a>(s: &'a str, out: &mut String) -> &'a str {
         return unescape_number(s, out);
     }
     let b = s.as_bytes();
-    let end = 1 + b[1..].iter().take_while(|c| c.is_ascii_alphanumeric()).count();
+    let end = 1 + b[1..]
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric())
+        .count();
     let name = &s[1..end];
     let semicolon = b.get(end) == Some(&b';');
     match entity(name) {
@@ -54,7 +58,9 @@ fn unescape_entity<'a>(s: &'a str, out: &mut String) -> &'a str {
         _ => {}
     }
     // The longest reference without a semicolon the name starts with.
-    let longest = (name.len() + usize::from(semicolon)).saturating_sub(1).min(LONGEST_WITHOUT_SEMICOLON);
+    let longest = (name.len() + usize::from(semicolon))
+        .saturating_sub(1)
+        .min(LONGEST_WITHOUT_SEMICOLON);
     for j in (2..=longest).rev() {
         if let Some((text, true)) = entity(&name[..j]) {
             out.push_str(text);
@@ -73,7 +79,11 @@ fn unescape_number<'a>(s: &'a str, out: &mut String) -> &'a str {
         out.push('&');
         return &s[1..];
     }
-    let (base, mut i) = if matches!(b[2], b'x' | b'X') { (16, 3) } else { (10, 2) };
+    let (base, mut i) = if matches!(b[2], b'x' | b'X') {
+        (16, 3)
+    } else {
+        (10, 2)
+    };
     let mut x = 0i32; // wraps, as Go's rune does
     while let Some(d) = b.get(i).and_then(|&c| (c as char).to_digit(base)) {
         x = x.wrapping_mul(base as i32).wrapping_add(d as i32);
@@ -89,7 +99,10 @@ fn unescape_number<'a>(s: &'a str, out: &mut String) -> &'a str {
     out.push(match x {
         0 => '\u{fffd}',
         0x80..=0x9f => WINDOWS_1252[(x - 0x80) as usize],
-        _ => u32::try_from(x).ok().and_then(char::from_u32).unwrap_or('\u{fffd}'),
+        _ => u32::try_from(x)
+            .ok()
+            .and_then(char::from_u32)
+            .unwrap_or('\u{fffd}'),
     });
     &s[i..]
 }
@@ -111,8 +124,16 @@ mod tests {
     fn table_is_sorted() {
         assert_eq!(ENTITIES.len(), 2123);
         assert_eq!(ENTITIES.iter().filter(|e| e.2).count(), 106);
-        assert!(ENTITIES.windows(2).all(|w| w[0].0.cmp(w[1].0) == Ordering::Less));
-        assert!(ENTITIES.iter().all(|e| !e.2 || e.0.len() <= LONGEST_WITHOUT_SEMICOLON));
+        assert!(
+            ENTITIES
+                .windows(2)
+                .all(|w| w[0].0.cmp(w[1].0) == Ordering::Less)
+        );
+        assert!(
+            ENTITIES
+                .iter()
+                .all(|e| !e.2 || e.0.len() <= LONGEST_WITHOUT_SEMICOLON)
+        );
     }
 
     #[test]

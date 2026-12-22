@@ -55,7 +55,12 @@ pub(crate) fn paragraph_entries(
 /// with the content the LaTeX leaves out) and its style. The caller adds
 /// what depends on the paragraph's story (a body paragraph's index and
 /// list facts, another story's name).
-pub(crate) fn paragraph_entry(p: Node, text: String, id: Option<&str>, opt: &Options) -> gostd::Result<Object> {
+pub(crate) fn paragraph_entry(
+    p: Node,
+    text: String,
+    id: Option<&str>,
+    opt: &Options,
+) -> gostd::Result<Object> {
     let mut e = Object::new();
     let current = docx_model::paragraph_text(p, View::Current);
     if current != text {
@@ -67,7 +72,9 @@ pub(crate) fn paragraph_entry(p: Node, text: String, id: Option<&str>, opt: &Opt
     }
     let eqs = docx_model::current_equations(p);
     if !eqs.is_empty() {
-        let Some(equation) = &opt.equation else { return Err(err_no_equation()) };
+        let Some(equation) = &opt.equation else {
+            return Err(err_no_equation());
+        };
         let mut list: Vec<Value> = Vec::with_capacity(eqs.len());
         for (i, eq) in eqs.into_iter().enumerate() {
             let n = i as i64 + 1;

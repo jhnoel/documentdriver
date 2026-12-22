@@ -40,7 +40,9 @@ pub(crate) fn child_elem(n: Option<Node>, local: &str) -> Option<Node> {
 /// local, namespace declarations included (DocxXml::attr).
 pub(crate) fn attr(n: Option<Node>, local: &str) -> Option<Cow<'static, str>> {
     let n = n.filter(|n| n.kind() == Kind::ElementNode)?;
-    n.attrs_seq().find(|(name, _)| local_name(name) == local).map(|(_, value)| value)
+    n.attrs_seq()
+        .find(|(name, _)| local_name(name) == local)
+        .map(|(_, value)| value)
 }
 
 /// textContent concatenates the decoded text and CDATA of n and its
@@ -57,7 +59,11 @@ pub(crate) fn append_text(b: &mut String, n: Node, depth: i64) {
         Kind::TextNode => decode_text(b, n.raw_string()),
         Kind::CDataNode => {
             let r = n.raw_string();
-            normalize_line_ends(b, r.get("<![CDATA[".len()..r.len().saturating_sub("]]>".len())).unwrap_or(""));
+            normalize_line_ends(
+                b,
+                r.get("<![CDATA[".len()..r.len().saturating_sub("]]>".len()))
+                    .unwrap_or(""),
+            );
         }
         Kind::ElementNode | Kind::DocumentNode => {
             if depth > ooxml_tree::MAX_DEPTH {
@@ -115,10 +121,13 @@ pub(crate) fn reference(name: &str) -> String {
     if let Some(num) = name.strip_prefix('#') {
         let (num, base) = num.strip_prefix('x').map_or((num, 10), |hex| (hex, 16));
         if let Ok(v) = gostd::strconv::parse_int(num, base, 32)
-            && (0..=char::MAX as i64).contains(&v) {
-                // A surrogate becomes U+FFFD.
-                return char::from_u32(v as u32).unwrap_or(char::REPLACEMENT_CHARACTER).to_string();
-            }
+            && (0..=char::MAX as i64).contains(&v)
+        {
+            // A surrogate becomes U+FFFD.
+            return char::from_u32(v as u32)
+                .unwrap_or(char::REPLACEMENT_CHARACTER)
+                .to_string();
+        }
     }
     format!("&{name};")
 }
@@ -145,7 +154,9 @@ pub(crate) fn escape_attr(s: &str) -> String {
 
 /// isAlphabetic is the Alphabetic property, as Go's Unicode tables have it.
 pub(crate) fn is_alphabetic(r: char) -> bool {
-    unicode::is_letter(r) || unicode::is(unicode::NL, r) || unicode::is(unicode::OTHER_ALPHABETIC, r)
+    unicode::is_letter(r)
+        || unicode::is(unicode::NL, r)
+        || unicode::is(unicode::OTHER_ALPHABETIC, r)
 }
 
 /// onOff reads an ST_OnOff property element (ECMA-376 Part 1, 22.9.2):

@@ -9,7 +9,11 @@ pub fn asset_url(part: &str, b: &[u8]) -> String {
 
 /// The [`asset_url`] of an image part whose bytes have the SHA-256 sum.
 fn digest_url(part: &str, sum: &[u8; 32]) -> String {
-    format!("assets/{}.{}", gostd::hex::encode_to_string(sum), image_ext(part))
+    format!(
+        "assets/{}.{}",
+        gostd::hex::encode_to_string(sum),
+        image_ext(part)
+    )
 }
 
 impl Package {
@@ -59,8 +63,12 @@ pub struct Asset {
 pub fn assets(pkg: &Package, payloads: bool) -> Vec<Asset> {
     let mut by_url: BTreeMap<String, Asset> = BTreeMap::new();
     for name in &pkg.names {
-        let Some(mime) = image_mime(name) else { continue };
-        let Some((url, size)) = pkg.asset(name) else { continue };
+        let Some(mime) = image_mime(name) else {
+            continue;
+        };
+        let Some((url, size)) = pkg.asset(name) else {
+            continue;
+        };
         let a = by_url.entry(url).or_default();
         a.mime = mime.to_string();
         a.size = size;
@@ -86,7 +94,10 @@ pub fn asset_aliases(pkg: &Package) -> BTreeMap<String, String> {
 
 /// Aliases maps the URL of each of assets to its alias.
 pub fn aliases(assets: &[Asset]) -> BTreeMap<String, String> {
-    assets.iter().map(|a| (a.url.clone(), a.alias.clone())).collect()
+    assets
+        .iter()
+        .map(|a| (a.url.clone(), a.alias.clone()))
+        .collect()
 }
 
 #[cfg(test)]
@@ -95,7 +106,10 @@ mod tests {
 
     #[test]
     fn assets_share_bytes() {
-        let member = |name: &str, body: &str| opc::ZipMember { name: name.into(), body: body.into() };
+        let member = |name: &str, body: &str| opc::ZipMember {
+            name: name.into(),
+            body: body.into(),
+        };
         let b = opc::build_zip(&[
             member("word/media/b.png", "same"),
             member("word/media/a.png", "same"),
@@ -107,13 +121,22 @@ mod tests {
         let pkg = open(&b).unwrap();
         let got = assets(&pkg, true);
         let want = BTreeMap::from([
-            (asset_url("a.png", b"same"), vec!["word/media/a.png", "word/media/b.png"]),
+            (
+                asset_url("a.png", b"same"),
+                vec!["word/media/a.png", "word/media/b.png"],
+            ),
             (asset_url("c.jpg", b"same"), vec!["word/media/c.JPG"]),
             (asset_url("d.png", b"other"), vec!["word/media/d.png"]),
         ]);
         assert_eq!(got.len(), want.len());
         for (i, (a, (url, parts))) in got.iter().zip(&want).enumerate() {
-            assert_eq!((&a.url, a.parts.iter().map(String::as_str).collect::<Vec<_>>()), (url, parts.clone()));
+            assert_eq!(
+                (
+                    &a.url,
+                    a.parts.iter().map(String::as_str).collect::<Vec<_>>()
+                ),
+                (url, parts.clone())
+            );
             assert_eq!(a.alias, format!("assets/i{}.{}", i + 1, image_ext(url)));
             assert_eq!(a.size, a.data.len() as i64);
         }

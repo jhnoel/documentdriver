@@ -14,7 +14,9 @@ pub(crate) fn text_of_into(o: &Object, r: &Resolver, s: &Shape, form: &mut vsdx_
     o.text.replace(vsdx_text::plain(&body));
     o.has_text.set(true);
     set_origin(o, "html", origin);
-    o.omitted.borrow_mut().extend(missing_row_notes(&body, form, &have));
+    o.omitted
+        .borrow_mut()
+        .extend(missing_row_notes(&body, form, &have));
 }
 
 /// missingRowNotes returns one omission on html for each Character or
@@ -29,7 +31,11 @@ pub(crate) fn missing_row_notes(
     let mut out = Vec::new();
     let (mut seen_char, mut seen_para) = (HashSet::new(), HashSet::new());
     for p in &body.paras {
-        if p.pp >= 0 && !form.para.contains_key(&p.pp) && !have.para.contains(&p.pp) && seen_para.insert(p.pp) {
+        if p.pp >= 0
+            && !form.para.contains_key(&p.pp)
+            && !have.para.contains(&p.pp)
+            && seen_para.insert(p.pp)
+        {
             out.push(missing_row_note(vsdx_vsd::SECTION_PARAGRAPH, p.pp));
         }
         for run in &p.runs {

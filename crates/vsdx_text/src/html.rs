@@ -1,7 +1,6 @@
 use crate::*;
 use ooxml_xmlscan::{escape_attr, escape_text};
 
-
 /// CharFormat is the formatting of one Character row as the HTML shows
 /// it, each "" when no sheet on the inheritance chain sets it: Bold,
 /// Italic, Underline and Strike are "on" or "off"; Size in points
@@ -125,7 +124,13 @@ pub fn render(b: &Body, f: &Formats, shape: &str) -> String {
 /// so far: adjacent text runs that show the same formatting are merged
 /// (their boundary is not shown), a break and a field close the open
 /// run, and a field shows as bare <opaque> however it is formatted.
-pub(crate) fn render_runs(w: &mut String, runs: &[Run], f: &Formats, shape: &str, mut fields: i64) -> i64 {
+pub(crate) fn render_runs(
+    w: &mut String,
+    runs: &[Run],
+    f: &Formats,
+    shape: &str,
+    mut fields: i64,
+) -> i64 {
     // The format of the open run, and whether it wrote a span.
     let mut open: Option<(CharFormat, bool)> = None;
     let finish = |w: &mut String, open: &mut Option<(CharFormat, bool)>| {
@@ -238,7 +243,12 @@ pub(crate) fn write_char_styles(sb: &mut String, cf: &CharFormat) -> i64 {
         add_style(sb, &mut n, "color", &cf.color);
     }
     if !cf.font.is_empty() {
-        add_style(sb, &mut n, "font-family", &format!("'{}'", css_str(&cf.font)));
+        add_style(
+            sb,
+            &mut n,
+            "font-family",
+            &format!("'{}'", css_str(&cf.font)),
+        );
     }
     n
 }

@@ -20,5 +20,8 @@ pub fn find(env: &str, name: &str, extra: &[&str]) -> String {
         return p;
     }
     let file = |p: &&&str| std::fs::metadata(gostd::os::path(*p)).is_ok_and(|st| !st.is_dir());
-    extra.iter().find(file).map_or_else(String::new, |p| p.to_string())
+    extra
+        .iter()
+        .find(file)
+        .map_or_else(String::new, |p| p.to_string())
 }

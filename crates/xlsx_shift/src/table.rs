@@ -1,7 +1,7 @@
 use crate::*;
+use gostd::Result;
 use gostd::errorf;
 use gostd::fmt::q;
-use gostd::Result;
 use ooxml_xmlscan as xmlscan;
 use xlsx_formula::{EditKind, RangeKind};
 
@@ -15,7 +15,10 @@ use xlsx_formula::{EditKind, RangeKind};
 /// lexer conventions of the sheet code (no tree: the function is pure
 /// over bytes) and copies every byte it does not rewrite.
 pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
-    let own = xlsx_formula::Sheets { own: e.sheet.clone(), ..Default::default() };
+    let own = xlsx_formula::Sheets {
+        own: e.sheet.clone(),
+        ..Default::default()
+    };
     // Validate the edit even when no reference needs moving.
     xlsx_formula::shift("", &own, e)?;
     struct Ref<'a> {
@@ -49,7 +52,12 @@ pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
             _ => false,
         };
         if wanted && let Some(a) = xmlscan::find_attr(xml, t, "ref") {
-            refs.push(Ref { start: a.value_start, end: a.value_end, value: a.raw(xml), element: name });
+            refs.push(Ref {
+                start: a.value_start,
+                end: a.value_end,
+                value: a.raw(xml),
+                element: name,
+            });
         }
         if t.kind == xmlscan::Kind::StartTag {
             stack.push(name);
@@ -73,11 +81,17 @@ pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
         EditKind::InsertCols => e.at > lo_col && e.at <= hi_col,
         EditKind::DeleteCols => e.at <= hi_col && end >= lo_col,
         EditKind::DeleteRows => {
-            e.at <= lo_row && end >= lo_row || e.at <= hi_row && end > lo_row && e.at <= lo_row + 1 && end >= hi_row
+            e.at <= lo_row && end >= lo_row
+                || e.at <= hi_row && end > lo_row && e.at <= lo_row + 1 && end >= hi_row
         }
         EditKind::InsertRows => false,
     };
-    let refused = || Refused { construct: format!("a table on {}", e.sheet) }.into();
+    let refused = || {
+        Refused {
+            construct: format!("a table on {}", e.sheet),
+        }
+        .into()
+    };
     if cut {
         return Err(refused());
     }
@@ -91,7 +105,11 @@ pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
             return Err(refused());
         }
         if shifted != a.value {
-            edits.push(xmlscan::Edit { start: a.start, end: a.end, text: shifted });
+            edits.push(xmlscan::Edit {
+                start: a.start,
+                end: a.end,
+                text: shifted,
+            });
         }
     }
     xmlscan::apply(xml, &mut edits)
@@ -113,13 +131,26 @@ mod tests {
         };
         let src = table_xml(["C3:E8", "C3:E8", "C4:E8", "D4:D8"]);
         for (name, e, want) in [
-            ("grow", edit(InsertRows, 5, 2), table_xml(["C3:E10", "C3:E10", "C4:E10", "D4:D10"])),
-            ("left", edit(InsertCols, 3, 1), table_xml(["D3:F8", "D3:F8", "D4:F8", "E4:E8"])),
+            (
+                "grow",
+                edit(InsertRows, 5, 2),
+                table_xml(["C3:E10", "C3:E10", "C4:E10", "D4:D10"]),
+            ),
+            (
+                "left",
+                edit(InsertCols, 3, 1),
+                table_xml(["D3:F8", "D3:F8", "D4:F8", "E4:E8"]),
+            ),
             ("right", edit(DeleteCols, 6, 1), src.clone()),
         ] {
             assert_eq!(table(&src, &e).unwrap(), want, "{name}");
         }
-        for e in [edit(DeleteCols, 2, 2), edit(DeleteRows, 3, 1), edit(DeleteRows, 4, 5), edit(InsertCols, 4, 1)] {
+        for e in [
+            edit(DeleteCols, 2, 2),
+            edit(DeleteRows, 3, 1),
+            edit(DeleteRows, 4, 5),
+            edit(InsertCols, 4, 1),
+        ] {
             assert!(is_refused(table(&src, &e)), "{e:?}");
         }
     }

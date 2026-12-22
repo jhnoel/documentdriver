@@ -36,11 +36,23 @@ impl Patch {
             return Ok(());
         }
         let parent = vec![0; edits.len()];
-        let mut c = Checker { src: &self.orig, p: self, edits: &edits, frames: Vec::new(), next_id: 0, i: 0, j: 0, parent, err: None };
+        let mut c = Checker {
+            src: &self.orig,
+            p: self,
+            edits: &edits,
+            frames: Vec::new(),
+            next_id: 0,
+            i: 0,
+            j: 0,
+            parent,
+            err: None,
+        };
         if let Err(err) = ooxml_tree::scan_borrowed(&self.orig, &mut c)
             && !err.is(&err_placed())
         {
-            return Err(c.err.unwrap_or_else(|| gostd::errorf!(wrap err; "splice: original: {err}")));
+            return Err(c
+                .err
+                .unwrap_or_else(|| gostd::errorf!(wrap err; "splice: original: {err}")));
         }
         if let Some(e) = edits.get(c.i) {
             return Err(span_err(e.span, "starts"));
@@ -75,7 +87,12 @@ impl Patch {
         pieces.push(&orig[at..]);
         pieces.retain(|p| !p.is_empty());
         for (q, piece) in pieces.iter().enumerate() {
-            let right: Vec<u8> = pieces[q..].iter().flat_map(|p| p.iter()).take(2).copied().collect();
+            let right: Vec<u8> = pieces[q..]
+                .iter()
+                .flat_map(|p| p.iter())
+                .take(2)
+                .copied()
+                .collect();
             if q > 0 && bytes::contains(&[&left[..], &right].concat(), b"]]>") {
                 return Err(gostd::errorf!(wrap err_replacement();
                     "{}: \"]]>\" in character data where a replacement meets the original", err_replacement()));
@@ -130,10 +147,16 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for Checker<'a> {
         if tag.ends_with(b"/>") {
             return Ok(()); // self-closing: no content, End follows
         }
-        let mut f = Frame { id: self.next_id, decls: Vec::new() };
+        let mut f = Frame {
+            id: self.next_id,
+            decls: Vec::new(),
+        };
         self.next_id += 1;
         if bytes::contains(tag, b"xmlns") {
-            f.decls = n.attrs_seq().filter(|(name, _)| *name == "xmlns" || name.starts_with("xmlns:")).collect();
+            f.decls = n
+                .attrs_seq()
+                .filter(|(name, _)| *name == "xmlns" || name.starts_with("xmlns:"))
+                .collect();
         }
         self.frames.push(f);
         self.boundary(end)
@@ -180,12 +203,19 @@ impl Checker<'_> {
             }
             self.parent[self.i] = id;
             if let Err(err) = self.check_repl(&e.repl) {
-                let msg = format!("{}: replacement of [{}, {}): {err}", err_replacement(), e.span.start, e.span.end);
+                let msg = format!(
+                    "{}: replacement of [{}, {}): {err}",
+                    err_replacement(),
+                    e.span.start,
+                    e.span.end
+                );
                 return self.fail(gostd::errors::wrapping(msg, vec![err_replacement(), err]));
             }
             self.i += 1;
         }
-        while let Some(Edit { span, .. }) = self.edits[..self.i].get(self.j).filter(|e| e.span.end <= x) {
+        while let Some(Edit { span, .. }) =
+            self.edits[..self.i].get(self.j).filter(|e| e.span.end <= x)
+        {
             if span.end < x {
                 return self.fail(span_err(*span, "ends"));
             }

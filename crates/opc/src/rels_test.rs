@@ -13,15 +13,25 @@ fn add_without_package_rels() {
             "[Content_Types].xml",
             r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/></Types>"#,
         ),
-        ("word/document.xml", r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#),
+        (
+            "word/document.xml",
+            r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#,
+        ),
     ]);
     for (source, msg) in [
         ("/", "opc: package has no /_rels/.rels"),
-        ("/word/document.xml", "opc: cannot create a relationships part: package has no /_rels/.rels to model it on"),
+        (
+            "/word/document.xml",
+            "opc: cannot create a relationships part: package has no /_rels/.rels to model it on",
+        ),
     ] {
         let p = open_mem(&data);
         let before = p.names();
-        let err = p.rels(source).unwrap().add("http://example.com/t", "x.xml", false).unwrap_err();
+        let err = p
+            .rels(source)
+            .unwrap()
+            .add("http://example.com/t", "x.xml", false)
+            .unwrap_err();
         assert!(err.is(&err_no_package_rels()));
         assert_eq!(err.to_string(), msg);
         assert_eq!(p.names(), before);
@@ -32,9 +42,14 @@ fn add_without_package_rels() {
 /// target), b reaches c and a missing part, and nothing reaches d. A
 /// malformed relationships part hangs off c when broken is set.
 fn graph(broken: bool) -> Rc<Package> {
-    let rel = |id: &str, target: &str, mode: &str| format!(r#"<Relationship Id="{id}" Type="urn:t" Target="{target}"{mode}/>"#);
+    let rel = |id: &str, target: &str, mode: &str| {
+        format!(r#"<Relationship Id="{id}" Type="urn:t" Target="{target}"{mode}/>"#)
+    };
     let rels = |rs: &[String]| {
-        format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#, rs.concat())
+        format!(
+            r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{}</Relationships>"#,
+            rs.concat()
+        )
     };
     let root = rels(&[rel("r1", "x/a.xml", "")]);
     let a = rels(&[
@@ -74,7 +89,10 @@ fn names(m: &BTreeMap<String, String>) -> String {
 fn reach() {
     let p = graph(false);
     let (got, ok) = p.reach("/", None, None);
-    assert_eq!((names(&got).as_str(), ok), ("/x/a.xml /x/b.xml /x/c.xml", true));
+    assert_eq!(
+        (names(&got).as_str(), ok),
+        ("/x/a.xml /x/b.xml /x/c.xml", true)
+    );
     let (got, ok) = p.reach("/x/b.xml", None, None);
     assert_eq!((names(&got).as_str(), ok), ("/x/b.xml /x/c.xml", true));
     let mut seen = Vec::new();
@@ -86,10 +104,21 @@ fn reach() {
     // c is still reached from a directly; b's own relationship to c is
     // not walked, so it is not visited.
     assert_eq!(names(&got), "/x/a.xml /x/c.xml");
-    assert_eq!(seen, ["/>/x/a.xml", "/x/a.xml>/x/b.xml", "/x/a.xml>/x/c.xml", "/x/a.xml>/x/a.xml"]);
+    assert_eq!(
+        seen,
+        [
+            "/>/x/a.xml",
+            "/x/a.xml>/x/b.xml",
+            "/x/a.xml>/x/c.xml",
+            "/x/a.xml>/x/a.xml"
+        ]
+    );
     let (got, ok) = p.reach("/x/none.xml", None, None);
     assert!(ok && got.is_empty());
-    assert!(!graph(true).reach("/", None, None).1, "an unreadable relationships part was not reported");
+    assert!(
+        !graph(true).reach("/", None, None).1,
+        "an unreadable relationships part was not reported"
+    );
 }
 
 /// Get answers from its id index only while the index is true.
@@ -106,7 +135,9 @@ fn get_index() {
     // the index still holds the element it changed.
     let element = |id: &str| -> Node {
         target(id); // index id's element
-        rels.elements().find(|e| e.attr("Id").as_deref() == Some(id)).unwrap()
+        rels.elements()
+            .find(|e| e.attr("Id").as_deref() == Some(id))
+            .unwrap()
     };
     element("r2").set_attr("Id", "r7").unwrap();
     assert_eq!([target("r2"), target("r7")], ["-", "/x/c.xml"]);
@@ -122,16 +153,36 @@ fn set_target() {
     let pt = p.part(&rels.name()).unwrap();
     let orig = String::from_utf8(pt.original().unwrap()).unwrap();
     rels.set_target("r2", "/x/c.xml").unwrap();
-    assert!(!p.modified().unwrap(), "setting the current target modified the package");
+    assert!(
+        !p.modified().unwrap(),
+        "setting the current target modified the package"
+    );
     rels.set_target("r2", "#'New Name'!A1").unwrap();
     assert_eq!(rels.get("r2").unwrap().target, "#'New Name'!A1");
     let got = String::from_utf8(pt.tree().unwrap().bytes()).unwrap();
-    assert_eq!(got, orig.replacen(r#"Target="/x/c.xml""#, r##"Target="#'New Name'!A1""##, 1));
+    assert_eq!(
+        got,
+        orig.replacen(r#"Target="/x/c.xml""#, r##"Target="#'New Name'!A1""##, 1)
+    );
     assert!(p.modified().unwrap());
     rels.set_target("r2", "/x/c.xml").unwrap();
-    assert!(!p.modified().unwrap(), "setting the target back left the package modified");
-    assert!(rels.set_target("r9", "x").unwrap_err().is(&err_no_relationship()));
+    assert!(
+        !p.modified().unwrap(),
+        "setting the target back left the package modified"
+    );
+    assert!(
+        rels.set_target("r9", "x")
+            .unwrap_err()
+            .is(&err_no_relationship())
+    );
     let none = p.rels("/x/d.xml").unwrap();
-    assert!(none.set_target("r1", "x").unwrap_err().is(&err_no_relationship()));
-    assert!(!p.has(&none.name()), "SetTarget created a relationships part");
+    assert!(
+        none.set_target("r1", "x")
+            .unwrap_err()
+            .is(&err_no_relationship())
+    );
+    assert!(
+        !p.has(&none.name()),
+        "SetTarget created a relationships part"
+    );
 }

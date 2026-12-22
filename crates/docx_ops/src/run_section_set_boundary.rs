@@ -4,14 +4,18 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 /// SetSectionBoundary is section.set_boundary (docxdriver's set_section_boundary).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetSectionBoundary {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
     #[tag(json = "remove", default_ = "false")]
     pub remove: bool,
-    #[tag(json = "break_type", default_ = "null", enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn", schema = "w:ST_SectionMark")]
+    #[tag(
+        json = "break_type",
+        default_ = "null",
+        enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
+        schema = "w:ST_SectionMark"
+    )]
     pub break_type: Option<String>,
 }
 
@@ -49,16 +53,32 @@ impl SetSectionBoundary {
     /// refused: settle them first.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         if env.mode.0 == MODE_TRACK {
-            return Err(reject("refused_in_mode", "", "section.set_boundary cannot be tracked: Word records no revision for adding or removing a section break; use a direct plan"));
+            return Err(reject(
+                "refused_in_mode",
+                "",
+                "section.set_boundary cannot be tracked: Word records no revision for adding or removing a section break; use a direct plan",
+            ));
         }
         let (part, x) = env.main()?;
         let (p, id) = env.body_paragraph(&self.at, "section.set_boundary")?;
         let Some(body) = x.body().filter(|b| p.parent() == Some(*b)) else {
-            return Err(reject("operation_failed", "at", format!("paragraph {id} is not a body-level paragraph: section boundaries are body paragraphs")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "paragraph {id} is not a body-level paragraph: section boundaries are body paragraphs"
+                ),
+            ));
         };
         let ppr = docx_model::child_w(p, "pPr");
         if ppr.is_some_and(|n| docx_model::child_w(n, "pPrChange").is_some()) {
-            return Err(reject("operation_failed", "at", format!("paragraph {id} has a pending paragraph property change; settle it before editing a section boundary")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "paragraph {id} has a pending paragraph property change; settle it before editing a section boundary"
+                ),
+            ));
         }
         let existing = ppr.and_then(|n| docx_model::child_w(n, "sectPr"));
         let h = env.story(&part, body);
@@ -66,7 +86,12 @@ impl SetSectionBoundary {
             h.ensure_in(body, &docx_edit::w("sectPr"))?;
         }
         let nodes = docx_view::sect_pr_nodes(&x);
-        let order: HashMap<Node, usize> = body.elements().into_iter().enumerate().map(|(i, c)| (c, i)).collect();
+        let order: HashMap<Node, usize> = body
+            .elements()
+            .into_iter()
+            .enumerate()
+            .map(|(i, c)| (c, i))
+            .collect();
         let position = |n: Option<Node>| n.and_then(|n| order.get(&n).copied()).unwrap_or(0);
         // The section holding p: the first boundary at or after it.
         let next = nodes.iter().position(|s| {
@@ -77,21 +102,41 @@ impl SetSectionBoundary {
             owner == Some(body) || position(owner) >= position(Some(p))
         });
         let Some(next) = next else {
-            return Err(gostd::errors::new("ops: the document has no final section properties"));
+            return Err(gostd::errors::new(
+                "ops: the document has no final section properties",
+            ));
         };
         let following = nodes[next];
         if docx_model::child_w(following, "sectPrChange").is_some() {
-            return Err(reject("operation_failed", "at", format!("the section holding {id} has a pending section property change; settle it first")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "the section holding {id} has a pending section property change; settle it first"
+                ),
+            ));
         }
         if self.remove {
             let Some(existing) = existing else {
-                return Err(reject("not_found", "at", format!("paragraph {id} ends no section: there is no boundary to remove")));
+                return Err(reject(
+                    "not_found",
+                    "at",
+                    format!("paragraph {id} ends no section: there is no boundary to remove"),
+                ));
             };
             let Some(&after) = nodes.get(next + 1) else {
-                return Err(gostd::errors::new("ops: a paragraph's section boundary has no section after it"));
+                return Err(gostd::errors::new(
+                    "ops: a paragraph's section boundary has no section after it",
+                ));
             };
             if docx_model::child_w(after, "sectPrChange").is_some() {
-                return Err(reject("operation_failed", "at", format!("the section after {id} has a pending section property change; settle it before merging")));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "the section after {id} has a pending section property change; settle it before merging"
+                    ),
+                ));
             }
             carry_stories(&h, existing, after)?;
             h.remove_node(existing)?;
@@ -100,7 +145,11 @@ impl SetSectionBoundary {
             return Ok(());
         }
         if existing.is_some() {
-            return Err(reject("operation_failed", "at", format!("paragraph {id} already ends a section (section:{id})")));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!("paragraph {id} already ends a section (section:{id})"),
+            ));
         }
         let clone = h.workspace().copy(following)?;
         h.workspace().record_copy(clone, following);
@@ -117,9 +166,18 @@ impl SetSectionBoundary {
 /// footer reference of old whose kind next has none of, after next's own
 /// references (sections.rs: the merged section keeps the stories it
 /// showed).
-pub(crate) fn carry_stories(h: &ooxml_edit::Handle, old: Node, next: Node) -> std::result::Result<(), gostd::Error> {
-    let is_ref = |n: Node| docx_model::is_w(n, "headerReference") || docx_model::is_w(n, "footerReference");
-    let has = |name: &str, kind: &str| next.elements().into_iter().any(|c| docx_model::is_w(c, name) && ref_kind(c) == kind);
+pub(crate) fn carry_stories(
+    h: &ooxml_edit::Handle,
+    old: Node,
+    next: Node,
+) -> std::result::Result<(), gostd::Error> {
+    let is_ref =
+        |n: Node| docx_model::is_w(n, "headerReference") || docx_model::is_w(n, "footerReference");
+    let has = |name: &str, kind: &str| {
+        next.elements()
+            .into_iter()
+            .any(|c| docx_model::is_w(c, name) && ref_kind(c) == kind)
+    };
     for c in old.elements() {
         if !is_ref(c) || has(c.local(), &ref_kind(c)) {
             continue;

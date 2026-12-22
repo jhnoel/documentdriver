@@ -8,7 +8,12 @@ pub(crate) fn build(parts: &[(&str, &str)]) -> Vec<u8> {
         for v in [20u16, 0, 0, 0, 0x2821] {
             entry.extend(v.to_le_bytes());
         }
-        for v in [gostd::hash::crc32(body.as_bytes()), body.len() as u32, body.len() as u32, name.len() as u32] {
+        for v in [
+            gostd::hash::crc32(body.as_bytes()),
+            body.len() as u32,
+            body.len() as u32,
+            name.len() as u32,
+        ] {
             entry.extend(v.to_le_bytes());
         }
         dir.extend(b"PK\x01\x02\x14\x00");
@@ -44,7 +49,10 @@ pub(crate) fn doc(body: &str, more: &[(&str, &str)]) -> Vec<u8> {
         docx_model::NSW14,
         docx_model::NSMC
     );
-    let mut parts = vec![("word/document.xml", main.as_str()), ("_rels/.rels", rels.as_str())];
+    let mut parts = vec![
+        ("word/document.xml", main.as_str()),
+        ("_rels/.rels", rels.as_str()),
+    ];
     parts.extend(more);
     build(&parts)
 }

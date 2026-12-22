@@ -2,14 +2,19 @@ use crate::*;
 use std::rc::Rc;
 
 /// CommentAdd is comment.add.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentAdd {
     #[tag(json = "at", doc = "The cell the comment is on: Budget!B2.")]
     pub at: CellAddress,
-    #[tag(json = "text", doc = "The comment's text, as read --kind comments shows it; new lines are kept.")]
+    #[tag(
+        json = "text",
+        doc = "The comment's text, as read --kind comments shows it; new lines are kept."
+    )]
     pub text: String,
-    #[tag(json = "author", doc = "The name the comment is by, as read --kind comments shows it.")]
+    #[tag(
+        json = "author",
+        doc = "The name the comment is by, as read --kind comments shows it."
+    )]
     pub author: String,
 }
 
@@ -58,12 +63,24 @@ impl Spec for CommentAdd {
         st.refuse_threaded(a.row, a.col)?;
         let found = st.find(a.row, a.col)?;
         let at = xlsx_model::cell(&s.name(), a.row, a.col);
-        let failed = |msg: String, detail: String| Err(Rejection { detail, ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+        let failed = |msg: String, detail: String| {
+            Err(Rejection {
+                detail,
+                ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+            }
+            .into())
+        };
         if found.is_some() {
-            return failed(format!("{at} already has a comment; use comment.set to change its text"), format!("comment {at}"));
+            return failed(
+                format!("{at} already has a comment; use comment.set to change its text"),
+                format!("comment {at}"),
+            );
         }
         if (st.part.is_empty() || st.vml_part.is_empty()) && s.strict() {
-            return failed("the tool does not add comments parts or VML drawings to a Strict workbook".into(), String::new());
+            return failed(
+                "the tool does not add comments parts or VML drawings to a Strict workbook".into(),
+                String::new(),
+            );
         }
         // The VML first: everything that can refuse is checked before a
         // part changes (the plan rolls back regardless).
@@ -72,7 +89,10 @@ impl Spec for CommentAdd {
                 return Err(st.vml_unreadable(err));
             }
             if st.vml.note(a.row, a.col).1 > 0 {
-                return failed(format!("the VML drawing already has a note shape on {at} without a comment"), format!("note shape {at}"));
+                return failed(
+                    format!("the VML drawing already has a note shape on {at} without a comment"),
+                    format!("note shape {at}"),
+                );
             }
             let mut fresh = 0;
             if st.vml.id_map.is_empty() {
@@ -87,7 +107,12 @@ impl Spec for CommentAdd {
         };
         let ref_ = comment_ref(a.row, a.col);
         if st.part.is_empty() {
-            s.add_comments_part(&new_comments(&s.namespace(), &self.author, &ref_, &self.text)?)?;
+            s.add_comments_part(&new_comments(
+                &s.namespace(),
+                &self.author,
+                &ref_,
+                &self.text,
+            )?)?;
         } else {
             add_to_comments(env, &st, &ref_, self)?;
         }
@@ -105,7 +130,12 @@ impl Spec for CommentAdd {
 
 /// addToComments puts the comment into the sheet's comments part,
 /// appending its author when the part does not list it.
-pub(crate) fn add_to_comments(env: &Env, st: &CommentState, ref_: &str, o: &CommentAdd) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn add_to_comments(
+    env: &Env,
+    st: &CommentState,
+    ref_: &str,
+    o: &CommentAdd,
+) -> std::result::Result<(), gostd::Error> {
     let list = &st.list;
     let (id, author) = match list.authors.iter().position(|name| *name == o.author) {
         Some(k) => (k, String::new()),
@@ -123,10 +153,19 @@ pub(crate) fn add_to_comments(env: &Env, st: &CommentState, ref_: &str, o: &Comm
 pub(crate) fn next_id_block(env: &Env) -> std::result::Result<i64, gostd::Error> {
     let mut block = 0;
     for p in env.ws.parts_of_type(ooxml_ctypes::CT_VML_DRAWING)? {
-        let ids = env.ws.part_text(&p).and_then(|x| vmlid_blocks(&x)).map_err(|err| {
-            let msg = format!("the VML drawing {p} cannot be read, so a free shape id block is unknown");
-            Rejection { detail: err.to_string(), ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg) }
-        })?;
+        let ids = env
+            .ws
+            .part_text(&p)
+            .and_then(|x| vmlid_blocks(&x))
+            .map_err(|err| {
+                let msg = format!(
+                    "the VML drawing {p} cannot be read, so a free shape id block is unknown"
+                );
+                Rejection {
+                    detail: err.to_string(),
+                    ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+                }
+            })?;
         block = ids.into_iter().fold(block, i64::max);
     }
     Ok(block.wrapping_add(1))
@@ -135,7 +174,11 @@ pub(crate) fn next_id_block(env: &Env) -> std::result::Result<i64, gostd::Error>
 /// legacyElement returns a <legacyDrawing r:id=rid/> in prefix p, with
 /// the relationships prefix root (the worksheet's start tag) binds, or
 /// declaring one when it binds none.
-pub(crate) fn legacy_element(p: &str, root: &str, rid: &str) -> std::result::Result<String, gostd::Error> {
+pub(crate) fn legacy_element(
+    p: &str,
+    root: &str,
+    rid: &str,
+) -> std::result::Result<String, gostd::Error> {
     let (mut prefix, ns) = rel_prefix(&[root]);
     let mut w = ooxml_splice::Writer::default();
     w.start(&format!("{p}legacyDrawing"));

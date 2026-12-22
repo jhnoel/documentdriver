@@ -5,14 +5,25 @@ use std::rc::Rc;
 
 /// AcceptRevisions is revision.accept (docxdriver's revision_settle with
 /// action accept).
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct AcceptRevisions {
-    #[tag(json = "at", doc = "One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.", default_ = "null")]
+    #[tag(
+        json = "at",
+        doc = "One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.",
+        default_ = "null"
+    )]
     pub at: Option<RevisionScope>,
-    #[tag(json = "all,omitzero", doc = "Every revision of the document.", default_ = "false")]
+    #[tag(
+        json = "all,omitzero",
+        doc = "Every revision of the document.",
+        default_ = "false"
+    )]
     pub all: bool,
-    #[tag(json = "author", doc = "Only this author's revisions (with all or paragraphs).", default_ = "null")]
+    #[tag(
+        json = "author",
+        doc = "Only this author's revisions (with all or paragraphs).",
+        default_ = "null"
+    )]
     pub author: Option<RevisionAuthor>,
 }
 
@@ -27,7 +38,10 @@ pub(crate) fn op_revision_accept() -> OpDef {
     OpDef {
         name: "revision.accept".into(),
         new: Some(Rc::new(|| Box::new(AcceptRevisions::default()))),
-        rules: revision_rules(|a: &AcceptRevisions| (a.at.clone(), a.all, a.author.clone()), "revision.accept"),
+        rules: revision_rules(
+            |a: &AcceptRevisions| (a.at.clone(), a.all, a.author.clone()),
+            "revision.accept",
+        ),
         track: Track::Untracked,
         direct: Direct::Same,
         ..Default::default()
@@ -52,7 +66,12 @@ impl Env {
     /// narrowed to one author's when author is given. A rejection then drops
     /// the list definitions it orphaned. It writes no revision, so both change
     /// modes run it alike.
-    pub(crate) fn settle(self: &Rc<Self>, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn settle(
+        self: &Rc<Self>,
+        at: Option<&RevisionScope>,
+        author: Option<&RevisionAuthor>,
+        accept: bool,
+    ) -> std::result::Result<(), gostd::Error> {
         let (main, x) = self.main()?;
         let snap = self.read_model();
         let main_name = main.strip_prefix('/').unwrap_or(&main);
@@ -62,7 +81,11 @@ impl Env {
             roots.extend(self.word_parts(main_name, &numbering));
             docx_revise::referenced_num_ids(&roots)
         };
-        let before = if accept { Default::default() } else { referenced() };
+        let before = if accept {
+            Default::default()
+        } else {
+            referenced()
+        };
         match at {
             Some(at) if !at.id.is_empty() => self.settle_one(&snap, &main, &x, &at.id, accept)?,
             _ => {
@@ -90,7 +113,14 @@ impl Env {
     /// header or footer the sections use, or a footnote or endnote read
     /// shows; none is not_found, only in notes read does not show
     /// operation_failed).
-    pub(crate) fn settle_one(self: &Rc<Self>, snap: &Rc<docx_model::Package>, main: &str, x: &docx_model::XML, id: &str, accept: bool) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn settle_one(
+        self: &Rc<Self>,
+        snap: &Rc<docx_model::Package>,
+        main: &str,
+        x: &docx_model::XML,
+        id: &str,
+        accept: bool,
+    ) -> std::result::Result<(), gostd::Error> {
         let (part, px, rev) = self.revision_at(snap, main, x, id)?;
         self.settle_part(&part, &px, Some(Rc::new(move |n| n == rev)), accept)?;
         Ok(())
@@ -104,7 +134,15 @@ impl Env {
     /// notes part is opened as a region only when it has a revision to settle
     /// under a narrowed selection, so that an untouched part stays
     /// undeclared. It returns how many revisions it settled.
-    pub(crate) fn settle_selected(self: &Rc<Self>, snap: &docx_model::Package, main: &str, x: &docx_model::XML, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<i64, gostd::Error> {
+    pub(crate) fn settle_selected(
+        self: &Rc<Self>,
+        snap: &docx_model::Package,
+        main: &str,
+        x: &docx_model::XML,
+        at: Option<&RevisionScope>,
+        author: Option<&RevisionAuthor>,
+        accept: bool,
+    ) -> std::result::Result<i64, gostd::Error> {
         let mut paragraphs: Option<HashMap<Node, bool>> = None;
         if let Some(at) = at.filter(|at| at.id.is_empty()) {
             let set = paragraphs.insert(HashMap::new());
@@ -123,7 +161,9 @@ impl Env {
             let Some(px) = self.part(&part) else {
                 continue;
             };
-            if sel.is_some() && !docx_revise::scope(&px).is_some_and(|scope| has_revision(scope, sel.as_deref())) {
+            if sel.is_some()
+                && !docx_revise::scope(&px).is_some_and(|scope| has_revision(scope, sel.as_deref()))
+            {
                 continue;
             }
             count += self.settle_part(&part, &px, sel.clone(), accept)?;
@@ -134,7 +174,13 @@ impl Env {
     /// settle_part settles the revisions sel picks (None: all) in the story
     /// of part, whose tree is x, with the workspace's join hook, and returns
     /// how many it settled.
-    fn settle_part(self: &Rc<Self>, part: &str, x: &docx_model::XML, select: Option<Rc<dyn Fn(Node) -> bool>>, accept: bool) -> std::result::Result<i64, gostd::Error> {
+    fn settle_part(
+        self: &Rc<Self>,
+        part: &str,
+        x: &docx_model::XML,
+        select: Option<Rc<dyn Fn(Node) -> bool>>,
+        accept: bool,
+    ) -> std::result::Result<i64, gostd::Error> {
         let Some(scope) = docx_revise::scope(x) else {
             return Ok(0);
         };
@@ -142,7 +188,9 @@ impl Env {
         let o = docx_revise::Options {
             accept,
             select,
-            join: Some(Rc::new(move |h: &ooxml_edit::Handle, survivor, absorbed| env.join(h, survivor, absorbed))),
+            join: Some(Rc::new(
+                move |h: &ooxml_edit::Handle, survivor, absorbed| env.join(h, survivor, absorbed),
+            )),
             drop_emptied_links: true,
             ..Default::default()
         };
@@ -164,7 +212,12 @@ impl Env {
     /// footer, the notes) with the workspace (identity and the gone id), before
     /// settling moves the content: one identity rule in every story (ruling
     /// B37).
-    pub(crate) fn join(&self, h: &ooxml_edit::Handle, survivor: Node, absorbed: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn join(
+        &self,
+        h: &ooxml_edit::Handle,
+        survivor: Node,
+        absorbed: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         self.work().join_paragraphs(h, survivor, absorbed)?;
         Ok(())
     }

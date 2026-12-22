@@ -77,9 +77,15 @@ impl SizeError {
     pub fn describe(&self, length: &mut dyn FnMut(f64) -> String) -> String {
         let (emu, min, max) = (length(self.emu), length(self.min), length(self.max));
         if self.stored {
-            return format!("{} is {emu}, outside the {min} to {max} the schema allows", self.what);
+            return format!(
+                "{} is {emu}, outside the {min} to {max} the schema allows",
+                self.what
+            );
         }
-        format!("{} would be {emu}, outside the {min} to {max} a table frame holds", self.what)
+        format!(
+            "{} would be {emu}, outside the {min} to {max} a table frame holds",
+            self.what
+        )
     }
 }
 
@@ -97,7 +103,13 @@ pub(crate) fn extent(l: Line) -> &'static str {
 /// (ErrTableUnreadable with a *SizeError).
 pub(crate) fn check_sizes(b: &TableBranch, l: Line) -> std::result::Result<(), gostd::Error> {
     let unreadable = |what: String, emu: i64, min: i64| {
-        let err = gostd::Error::of(SizeError { what, emu: emu as f64, min: min as f64, max: MAX_EMU as f64, stored: true });
+        let err = gostd::Error::of(SizeError {
+            what,
+            emu: emu as f64,
+            min: min as f64,
+            max: MAX_EMU as f64,
+            stored: true,
+        });
         gostd::errorf!(wrap err_table_unreadable(), err; "{}: {err}", err_table_unreadable())
     };
     let (cur, sizes) = b.sizes(l);
@@ -106,7 +118,11 @@ pub(crate) fn check_sizes(b: &TableBranch, l: Line) -> std::result::Result<(), g
     }
     for (i, v) in sizes.iter().enumerate() {
         if v.0 < MIN_COORD || v.0 > MAX_EMU {
-            return Err(unreadable(format!("{l} {}'s {}", i + 1, extent(l)), v.0, MIN_COORD));
+            return Err(unreadable(
+                format!("{l} {}'s {}", i + 1, extent(l)),
+                v.0,
+                MIN_COORD,
+            ));
         }
     }
     Ok(())
@@ -131,37 +147,69 @@ impl Workspace {
     /// cells) and the frame's size must be readable, since an edit changes
     /// them all: ErrTableUnreadable otherwise. ErrNoObject for an object that
     /// is not a table.
-    pub(crate) fn table_branches(&self, ref_: &Ref) -> std::result::Result<(Vec<TableBranch>, Vec<Node>), gostd::Error> {
+    pub(crate) fn table_branches(
+        &self,
+        ref_: &Ref,
+    ) -> std::result::Result<(Vec<TableBranch>, Vec<Node>), gostd::Error> {
         let e = self.find(&ref_.part, &ref_.id, ref_.ord)?;
         let br = counterparts(e)?;
         let mut out = Vec::with_capacity(br.len());
         for &b in &br {
-            let tbl = if pptx_derive::is(b, pptx_derive::PML, "graphicFrame") { pptx_derive::table_elem(b) } else { None };
+            let tbl = if pptx_derive::is(b, pptx_derive::PML, "graphicFrame") {
+                pptx_derive::table_elem(b)
+            } else {
+                None
+            };
             let tbl = match tbl {
-                None => gostd::bail!(wrap err_no_object(); "{}: the object is not a table, so it has no rows or columns", err_no_object()),
-                Some(None) => gostd::bail!(wrap err_table_unreadable(); "{}: the frame has no a:tbl", err_table_unreadable()),
+                None => {
+                    gostd::bail!(wrap err_no_object(); "{}: the object is not a table, so it has no rows or columns", err_no_object())
+                }
+                Some(None) => {
+                    gostd::bail!(wrap err_table_unreadable(); "{}: the frame has no a:tbl", err_table_unreadable())
+                }
                 Some(Some(tbl)) => tbl,
             };
             let grid = pptx_derive::read_table(tbl);
-            if let Some(err) = [&grid.cells_err, &grid.cols_err, &grid.rows_err].into_iter().flatten().next() {
+            if let Some(err) = [&grid.cells_err, &grid.cols_err, &grid.rows_err]
+                .into_iter()
+                .flatten()
+                .next()
+            {
                 gostd::bail!(wrap err_table_unreadable(), err; "{}: {err}", err_table_unreadable());
             }
             let ext = pptx_derive::path(b, pptx_derive::PML, &["xfrm"]);
             let ext = pptx_derive::child(ext, pptx_derive::DML, "ext");
-            let (cx, cy) = (pptx_derive::attr_emu(ext, "cx"), pptx_derive::attr_emu(ext, "cy"));
+            let (cx, cy) = (
+                pptx_derive::attr_emu(ext, "cx"),
+                pptx_derive::attr_emu(ext, "cy"),
+            );
             let (ext, cx, cy) = match (ext, cx, cy) {
                 (Some(ext), Ok(cx), Ok(cy)) => (ext, cx, cy),
                 (_, cx, cy) => {
-                    let err = gostd::errors::join(cx.err().into_iter().chain(cy.err()).collect()).unwrap_or_else(pptx_derive::err_absent);
+                    let err = gostd::errors::join(cx.err().into_iter().chain(cy.err()).collect())
+                        .unwrap_or_else(pptx_derive::err_absent);
                     gostd::bail!(wrap err_table_unreadable(), err; "{}: the frame's size: {err}", err_table_unreadable());
                 }
             };
-            let rows = tbl.elements_seq().filter(|&c| pptx_derive::is(c, pptx_derive::DML, "tr")).collect();
+            let rows = tbl
+                .elements_seq()
+                .filter(|&c| pptx_derive::is(c, pptx_derive::DML, "tr"))
+                .collect();
             let mut cols = Vec::new();
             if let Some(g) = pptx_derive::child(tbl, pptx_derive::DML, "tblGrid") {
-                cols.extend(g.elements_seq().filter(|&c| pptx_derive::is(c, pptx_derive::DML, "gridCol")));
+                cols.extend(
+                    g.elements_seq()
+                        .filter(|&c| pptx_derive::is(c, pptx_derive::DML, "gridCol")),
+                );
             }
-            out.push(TableBranch { ext, grid, rows, cols, cx, cy });
+            out.push(TableBranch {
+                ext,
+                grid,
+                rows,
+                cols,
+                cx,
+                cy,
+            });
         }
         Ok((out, br))
     }
@@ -228,8 +276,20 @@ pub(crate) fn anchors(g: &pptx_derive::Table, l: Line) -> Vec<AnchorInner> {
             }
             let (r, c) = (r as i64, c as i64);
             out.push(match l {
-                Line::Rows => AnchorInner { cell, along: r, over: c, span: cell.row_span, cross: cell.grid_span },
-                Line::Columns => AnchorInner { cell, along: c, over: r, span: cell.grid_span, cross: cell.row_span },
+                Line::Rows => AnchorInner {
+                    cell,
+                    along: r,
+                    over: c,
+                    span: cell.row_span,
+                    cross: cell.grid_span,
+                },
+                Line::Columns => AnchorInner {
+                    cell,
+                    along: c,
+                    over: r,
+                    span: cell.grid_span,
+                    cross: cell.row_span,
+                },
             });
         }
     }
@@ -260,7 +320,15 @@ impl Workspace {
     /// hMerge). The frame's a:ext grows by the new lines' size. A copied
     /// a16:rowId or a16:colId gets a new value from ids, unique in the table
     /// (unusedID).
-    pub fn insert_lines(&self, ref_: &Ref, l: Line, at: i64, count: i64, after: bool, ids: &mut dyn FnMut(&str) -> u32) -> std::result::Result<(), gostd::Error> {
+    pub fn insert_lines(
+        &self,
+        ref_: &Ref,
+        l: Line,
+        at: i64,
+        count: i64,
+        after: bool,
+        ids: &mut dyn FnMut(&str) -> u32,
+    ) -> std::result::Result<(), gostd::Error> {
         let (brs, frames) = self.table_branches(ref_)?;
         for b in &brs {
             if at < 1 || at > b.count(l) {
@@ -280,7 +348,9 @@ impl Workspace {
             let mut k = 0;
             let mut next = || {
                 if k == fresh.len() {
-                    let v = unused_id(&used, &mut |attempt| ids(&format!("{ref_}/{l}/{k}/{attempt}")));
+                    let v = unused_id(&used, &mut |attempt| {
+                        ids(&format!("{ref_}/{l}/{k}/{attempt}"))
+                    });
                     used.insert(v);
                     fresh.push(v);
                 }
@@ -318,7 +388,17 @@ pub(crate) fn unused_id(used: &HashSet<u32>, candidate: &mut dyn FnMut(i64) -> u
 impl Workspace {
     /// insertBranch is InsertLines on one branch; at is 0-based.
     #[allow(clippy::too_many_arguments)]
-    pub(crate) fn insert_branch(&self, h: &ooxml_edit::Handle, part: &str, b: &TableBranch, l: Line, at: i64, count: i64, after: bool, next: &mut dyn FnMut() -> u32) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn insert_branch(
+        &self,
+        h: &ooxml_edit::Handle,
+        part: &str,
+        b: &TableBranch,
+        l: Line,
+        at: i64,
+        count: i64,
+        after: bool,
+        next: &mut dyn FnMut() -> u32,
+    ) -> std::result::Result<(), gostd::Error> {
         // the boundary the new lines go in: before line p
         let p = if after { at + 1 } else { at };
         // Regions the insertion falls strictly inside grow; the new cells in
@@ -326,14 +406,24 @@ impl Workspace {
         let mut crossed: HashMap<i64, &str> = HashMap::new(); // index across the axis -> merge flags of a new cell
         for a in anchors(&b.grid, l) {
             if a.along < p && p < a.along + a.span {
-                h.set_node_attr(a.cell.elem, span_attr(l), &a.span.wrapping_add(count).to_string())?;
+                h.set_node_attr(
+                    a.cell.elem,
+                    span_attr(l),
+                    &a.span.wrapping_add(count).to_string(),
+                )?;
                 for o in a.over..a.over + a.cross {
                     crossed.insert(o, merge_flags(l, o == a.over));
                 }
             }
         }
         let flags = |i: usize| crossed.get(&(i as i64)).copied().unwrap_or("");
-        let start = |tmpl: Node| if after { ooxml_edit::just_after(tmpl) } else { ooxml_edit::before(tmpl) };
+        let start = |tmpl: Node| {
+            if after {
+                ooxml_edit::just_after(tmpl)
+            } else {
+                ooxml_edit::before(tmpl)
+            }
+        };
         let ix = at as usize;
         let size = match l {
             Line::Rows => {
@@ -344,7 +434,10 @@ impl Workspace {
                     self.core.insert(part, pos, cp, &[])?;
                     pos = ooxml_edit::just_after(cp);
                     fresh_id(h, cp, "rowId", next)?;
-                    let cells: Vec<Node> = cp.elements_seq().filter(|&tc| pptx_derive::is(tc, pptx_derive::DML, "tc")).collect();
+                    let cells: Vec<Node> = cp
+                        .elements_seq()
+                        .filter(|&tc| pptx_derive::is(tc, pptx_derive::DML, "tc"))
+                        .collect();
                     for (c, tc) in cells.into_iter().enumerate() {
                         self.empty_cell(h, part, tc, flags(c))?;
                     }
@@ -397,13 +490,24 @@ pub(crate) fn grown(b: &TableBranch, l: Line, size: pptx_derive::EMU, count: i64
 
 /// resize sets the frame's a:ext along l to v, refusing a size outside
 /// ST_PositiveCoordinate (a *SizeError).
-pub(crate) fn resize(h: &ooxml_edit::Handle, b: &TableBranch, l: Line, v: f64) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn resize(
+    h: &ooxml_edit::Handle,
+    b: &TableBranch,
+    l: Line,
+    v: f64,
+) -> std::result::Result<(), gostd::Error> {
     let attr = match l {
         Line::Columns => "cx",
         Line::Rows => "cy",
     };
     if v < 0.0 || v > MAX_EMU as f64 {
-        return Err(gostd::Error::of(SizeError { what: format!("the table's {}", extent(l)), emu: v, min: 0.0, max: MAX_EMU as f64, stored: false }));
+        return Err(gostd::Error::of(SizeError {
+            what: format!("the table's {}", extent(l)),
+            emu: v,
+            min: 0.0,
+            max: MAX_EMU as f64,
+            stored: false,
+        }));
     }
     h.set_node_attr(b.ext, attr, &(v as i64).to_string())
 }
@@ -427,7 +531,9 @@ pub(crate) fn line_id(e: Node) -> Option<Node> {
     let lst = pptx_derive::child(e, pptx_derive::DML, "extLst")?;
     for ext in lst.elements_seq() {
         for c in ext.elements_seq() {
-            if pptx_derive::is(c, pptx_derive::A16, "rowId") || pptx_derive::is(c, pptx_derive::A16, "colId") {
+            if pptx_derive::is(c, pptx_derive::A16, "rowId")
+                || pptx_derive::is(c, pptx_derive::A16, "colId")
+            {
                 return Some(c);
             }
         }
@@ -437,7 +543,12 @@ pub(crate) fn line_id(e: Node) -> Option<Node> {
 
 /// freshID gives the copied row or grid column e a new a16 id (local
 /// rowId or colId), when it has one.
-pub(crate) fn fresh_id(h: &ooxml_edit::Handle, e: Node, local: &str, next: &mut dyn FnMut() -> u32) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn fresh_id(
+    h: &ooxml_edit::Handle,
+    e: Node,
+    local: &str,
+    next: &mut dyn FnMut() -> u32,
+) -> std::result::Result<(), gostd::Error> {
     match line_id(e) {
         Some(id) if id.local() == local => h.set_node_attr(id, "val", &next().to_string()),
         _ => Ok(()),
@@ -450,7 +561,13 @@ impl Workspace {
     /// removed, its text body reduced to the first paragraph's a:pPr and
     /// a:endParaRPr after a:bodyPr and a:lstStyle; a cell without a text body
     /// gets an empty one, first in the cell as CT_TableCell orders it.
-    pub(crate) fn empty_cell(&self, h: &ooxml_edit::Handle, part: &str, tc: Node, flags: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn empty_cell(
+        &self,
+        h: &ooxml_edit::Handle,
+        part: &str,
+        tc: Node,
+        flags: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         for a in ["gridSpan", "rowSpan", "hMerge", "vMerge"] {
             h.remove_node_attr(tc, a)?;
         }
@@ -478,7 +595,9 @@ impl Workspace {
             }
             first = false;
             for pc in c.elements_seq() {
-                if !pptx_derive::is(pc, pptx_derive::DML, "pPr") && !pptx_derive::is(pc, pptx_derive::DML, "endParaRPr") {
+                if !pptx_derive::is(pc, pptx_derive::DML, "pPr")
+                    && !pptx_derive::is(pc, pptx_derive::DML, "endParaRPr")
+                {
                     drop.push(pc);
                 }
             }
@@ -495,17 +614,36 @@ impl Workspace {
 
     /// newCellBody gives the new cell tc an empty text body, first in the
     /// cell.
-    pub(crate) fn new_cell_body(&self, part: &str, tc: Node) -> std::result::Result<(), gostd::Error> {
-        self.insert_fragment(part, tc, tc.first_element(), "<%[1]stxBody><%[1]sbodyPr/><%[1]slstStyle/><%[1]sp/></%[1]stxBody>")
+    pub(crate) fn new_cell_body(
+        &self,
+        part: &str,
+        tc: Node,
+    ) -> std::result::Result<(), gostd::Error> {
+        self.insert_fragment(
+            part,
+            tc,
+            tc.first_element(),
+            "<%[1]stxBody><%[1]sbodyPr/><%[1]slstStyle/><%[1]sp/></%[1]stxBody>",
+        )
     }
 
     /// insertFragment parses layout (a format with %[1]s for the DrawingML
     /// prefix of in, "a:" or "" for a default namespace) in the scope of in
     /// and inserts it before before, or at the end of in when before is nil.
-    pub(crate) fn insert_fragment(&self, part: &str, in_: Node, before: Option<Node>, layout: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn insert_fragment(
+        &self,
+        part: &str,
+        in_: Node,
+        before: Option<Node>,
+        layout: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         let name = in_.name();
         let prefix = name.find(':').map_or("", |i| &name[..=i]);
-        let nodes = self.core.parse(in_, layout.replace("%[1]s", prefix).as_bytes(), &Default::default())?;
+        let nodes = self.core.parse(
+            in_,
+            layout.replace("%[1]s", prefix).as_bytes(),
+            &Default::default(),
+        )?;
         let [n] = nodes[..] else {
             gostd::bail!("a new cell body did not parse as one element");
         };
@@ -525,7 +663,13 @@ impl Workspace {
     /// The frame's a:ext shrinks by the deleted lines' size, or becomes the
     /// remaining lines' size when it is smaller than the deleted ones
     /// (shrunk).
-    pub fn delete_lines(&self, ref_: &Ref, l: Line, at: i64, count: i64) -> std::result::Result<(), gostd::Error> {
+    pub fn delete_lines(
+        &self,
+        ref_: &Ref,
+        l: Line,
+        at: i64,
+        count: i64,
+    ) -> std::result::Result<(), gostd::Error> {
         let (brs, frames) = self.table_branches(ref_)?;
         for b in &brs {
             let n = b.count(l);
@@ -554,7 +698,12 @@ impl Workspace {
 
 /// checkCut refuses deleting lines [lo, lo+count) along l when a merged
 /// region's anchor is among them while the region reaches past them.
-pub(crate) fn check_cut(g: &pptx_derive::Table, l: Line, lo: i64, count: i64) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn check_cut(
+    g: &pptx_derive::Table,
+    l: Line,
+    lo: i64,
+    count: i64,
+) -> std::result::Result<(), gostd::Error> {
     let hi = lo + count;
     for a in anchors(g, l) {
         if a.along >= lo && a.along < hi && a.along + a.span > hi {
@@ -572,7 +721,13 @@ pub(crate) fn check_cut(g: &pptx_derive::Table, l: Line, lo: i64, count: i64) ->
 
 /// deleteBranch is DeleteLines on one branch, checked by checkCut; lo is
 /// 0-based.
-pub(crate) fn delete_branch(h: &ooxml_edit::Handle, b: &TableBranch, l: Line, lo: i64, count: i64) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn delete_branch(
+    h: &ooxml_edit::Handle,
+    b: &TableBranch,
+    l: Line,
+    lo: i64,
+    count: i64,
+) -> std::result::Result<(), gostd::Error> {
     let hi = lo + count;
     for a in anchors(&b.grid, l) {
         if a.along >= lo {

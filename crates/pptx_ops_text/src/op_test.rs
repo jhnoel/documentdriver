@@ -13,11 +13,20 @@ const DIAGRAM_HTML: &str = r##"<p style="text-align:center" lang="en-US"><b>API<
 fn must_set(f: &Fake, h: &str) {
     set(f, h).unwrap_or_else(|e| panic!("set({h:?}): {e}"));
     let got = read_body(f.body(0));
-    assert!(equal(&got, &parse(h).unwrap()), "after set({h:?}): {}", render(&got));
+    assert!(
+        equal(&got, &parse(h).unwrap()),
+        "after set({h:?}): {}",
+        render(&got)
+    );
 }
 
 fn para_xml(f: &Fake, i: usize) -> String {
-    let p = f.body(0).elements_seq().filter(|&c| is(c, DML, "p")).nth(i).unwrap();
+    let p = f
+        .body(0)
+        .elements_seq()
+        .filter(|&c| is(c, DML, "p"))
+        .nth(i)
+        .unwrap();
     String::from_utf8(p.bytes()).unwrap()
 }
 
@@ -96,13 +105,22 @@ fn set_new_body_and_shrink() {
 #[test]
 fn set_multi_branch() {
     let choice = sp(DIAGRAM_BODY);
-    let fallback = choice.replacen(r#"lang="en-US" b="1""#, r#"lang="en-US" altLang="en-GB" b="1""#, 1);
+    let fallback = choice.replacen(
+        r#"lang="en-US" b="1""#,
+        r#"lang="en-US" altLang="en-GB" b="1""#,
+        1,
+    );
     let f = Fake::new(&[&choice, &fallback]);
     let h = r##"<p lang="en-US"><b>API!</b></p><ul><li style="margin-left:22.5pt;text-indent:-22.5pt" data-char="•" data-bu-font="'Arial'" lang="en-US">bullet</li></ul>"##;
     must_set(&f, h);
     assert_eq!((f.html(0).as_str(), f.html(1).as_str()), (h, h));
     // Branch 1 carries its own rPr.
-    assert!(f.xml(1).contains(r#"lang="en-US" altLang="en-GB" b="1"/><a:t>API!"#), "{}", f.xml(1));
+    assert!(
+        f.xml(1)
+            .contains(r#"lang="en-US" altLang="en-GB" b="1"/><a:t>API!"#),
+        "{}",
+        f.xml(1)
+    );
 }
 
 /// Read shows the projected branch, so sending its html back touches no
@@ -130,7 +148,11 @@ fn set_errors() {
         assert!(err.is(&want), "{h}: {err}");
     };
     fails(&f, r#"<p data-bullet="picture">x</p>"#, err_inexpressible());
-    fails(&f, r#"<p><span data-fill="gradFill">x</span></p>"#, err_inexpressible());
+    fails(
+        &f,
+        r#"<p><span data-fill="gradFill">x</span></p>"#,
+        err_inexpressible(),
+    );
     fails(&f, "<p>x</b>", err_grammar());
     assert_eq!(f.replaces.get(), 0, "a failed set wrote");
     let math = r#"<p:txBody><a:bodyPr/><a:p><mc:AlternateContent><mc:Choice Requires="a14"><a14:m/></mc:Choice><mc:Fallback><a:r><a:t>x²</a:t></a:r></mc:Fallback></mc:AlternateContent></a:p></p:txBody>"#;
@@ -150,14 +172,15 @@ fn set_keeps_uncreatable_properties() {
     assert!(f.xml(0).contains(want), "{}", f.xml(0));
 }
 
-
-
 #[test]
 fn replaces() {
     let f = Fake::new(&[&sp(DIAGRAM_BODY)]);
     let before = f.xml(0);
     assert_eq!(replace_text(&f, "Gateway", "Proxy", false, 0).unwrap(), 1);
-    assert_eq!(f.xml(0), before.replacen("> Gateway &amp; co<", "> Proxy &amp; co<", 1));
+    assert_eq!(
+        f.xml(0),
+        before.replacen("> Gateway &amp; co<", "> Proxy &amp; co<", 1)
+    );
     // Spanning two runs: merged into the first, keeping its formatting.
     assert_eq!(replace_text(&f, "PI Pro", "pp", false, 0).unwrap(), 1);
     let want = r#"<a:r><a:rPr lang="en-US" b="1"/><a:t>Appxy &amp; co</a:t></a:r><a:br>"#;
@@ -176,7 +199,10 @@ fn replaces() {
     assert_eq!(replace_text(&f, "bullet", "bullet", false, 0).unwrap(), 1);
     assert_eq!(f.replaces.get(), writes, "self replace wrote");
     let err = replace_text(&f, "l", "L", false, 3).unwrap_err();
-    assert_eq!(err.to_string(), r#""l" occurs 2 times, so there is no occurrence 3"#);
+    assert_eq!(
+        err.to_string(),
+        r#""l" occurs 2 times, so there is no occurrence 3"#
+    );
     assert_eq!(replace_text(&f, "l", "L", true, 0).unwrap(), 2);
     assert!(f.html(0).contains("buLLet"), "{}", f.html(0));
 }
@@ -189,7 +215,8 @@ fn replace_keeps_fields() {
     let err = replace_text(&f, "e 3", "x", false, 0).unwrap_err();
     assert!(err.is(&err_crossing()), "{err}");
     replace_text(&f, "9", "10", false, 0).unwrap();
-    let want = r#"<a:fld id="{1}" type="slidenum"><a:t>3</a:t></a:fld><a:r><a:t> of 10</a:t></a:r>"#;
+    let want =
+        r#"<a:fld id="{1}" type="slidenum"><a:t>3</a:t></a:fld><a:r><a:t> of 10</a:t></a:r>"#;
     assert!(f.xml(0).contains(want), "{}", f.xml(0));
 }
 

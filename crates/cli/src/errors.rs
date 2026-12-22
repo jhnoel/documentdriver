@@ -72,7 +72,12 @@ pub struct Error {
 impl Error {
     /// Returns an error; [`err!`] formats its message (cli.Errorf).
     pub fn new(code: &str, path: &str, message: impl Into<String>) -> Error {
-        Error { code: code.into(), path: path.into(), message: message.into(), ..Error::default() }
+        Error {
+            code: code.into(),
+            path: path.into(),
+            message: message.into(),
+            ..Error::default()
+        }
     }
 
     /// Returns the error with its hint set.
@@ -243,12 +248,21 @@ pub fn wrap(code: &str, path: &str, err: gostd::Error) -> gostd::Error {
     if err.find::<Errors>().is_some() || err.find::<Error>().is_some() {
         return err;
     }
-    Error { cause: Some(err.clone()), ..Error::new(code, path, explain(&err)) }.into()
+    Error {
+        cause: Some(err.clone()),
+        ..Error::new(code, path, explain(&err))
+    }
+    .into()
 }
 
 /// The first text `f` gives in err's chain.
 fn in_chain(err: &gostd::Error, f: &dyn Fn(&dyn ErrorValue) -> Option<String>) -> Option<String> {
-    f(err.value()).or_else(|| err.value().unwrap_errors().iter().find_map(|e| in_chain(e, f)))
+    f(err.value()).or_else(|| {
+        err.value()
+            .unwrap_errors()
+            .iter()
+            .find_map(|e| in_chain(e, f))
+    })
 }
 
 /// Returns the detail of the first error in err's chain that has one
@@ -261,7 +275,11 @@ pub fn explain_detail(err: &gostd::Error) -> String {
 /// Returns an Error with code, path and message msg, whose detail is what
 /// err says is wrong (explain).
 pub fn because(code: &str, path: &str, msg: &str, err: &gostd::Error) -> Error {
-    Error { detail: explain(err), cause: Some(err.clone()), ..Error::new(code, path, msg) }
+    Error {
+        detail: explain(err),
+        cause: Some(err.clone()),
+        ..Error::new(code, path, msg)
+    }
 }
 
 /// Returns the explanation of the first error in err's chain that has one
@@ -279,7 +297,11 @@ impl Errors {
     /// The exit code for the entries: 2 when the command line is wrong, 1
     /// otherwise.
     pub fn exit_code(&self) -> i64 {
-        if self.iter().all(|e| e.code == CODE_USAGE) { EXIT_USAGE } else { EXIT_FAILED }
+        if self.iter().all(|e| e.code == CODE_USAGE) {
+            EXIT_USAGE
+        } else {
+            EXIT_FAILED
+        }
     }
 }
 
@@ -304,8 +326,13 @@ pub fn write_errors(stderr: &mut dyn Write, format: &str, err: &gostd::Error) ->
             e.detail = explain_detail(cause);
         }
     }
-    let mut b = marshal(&ErrorsObject { format, errors: &es })
-        .unwrap_or_else(|_| br#"{"errors":[{"code":"internal","message":"cannot encode the errors"}]}"#.to_vec());
+    let mut b = marshal(&ErrorsObject {
+        format,
+        errors: &es,
+    })
+    .unwrap_or_else(|_| {
+        br#"{"errors":[{"code":"internal","message":"cannot encode the errors"}]}"#.to_vec()
+    });
     b.push(b'\n');
     // Nothing to do when stderr is gone.
     drop(stderr.write_all(&b));

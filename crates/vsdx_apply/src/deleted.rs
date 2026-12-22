@@ -12,7 +12,12 @@ use vsdx_vsd::Address;
 /// positional). An address on an input page that cannot be read is
 /// kept. The input is read only when something was deleted, and
 /// only the pages the deletions are on.
-pub(crate) fn input_deleted(input: Input, base: &str, units: &str, deleted: &[String]) -> Result<Vec<String>> {
+pub(crate) fn input_deleted(
+    input: Input,
+    base: &str,
+    units: &str,
+    deleted: &[String],
+) -> Result<Vec<String>> {
     let mut out = Vec::with_capacity(deleted.len());
     if deleted.is_empty() {
         return Ok(out);
@@ -33,7 +38,9 @@ pub(crate) fn input_deleted(input: Input, base: &str, units: &str, deleted: &[St
                 continue;
             }
             if addr.kind != vsdx_vsd::KIND_PAGE {
-                let in_ = page_read.entry(page).or_insert_with_key(|page| read_page_parts(input, base, page, units).ok());
+                let in_ = page_read
+                    .entry(page)
+                    .or_insert_with_key(|page| read_page_parts(input, base, page, units).ok());
                 if in_.as_ref().is_some_and(|in_| !input_has(in_, &addr, a)) {
                     continue;
                 }
@@ -51,7 +58,11 @@ pub(crate) fn input_has(in_: &PageParts, addr: &Address, a: &str) -> bool {
     match addr.kind {
         vsdx_vsd::KIND_LAYER => in_.layers.contains(a),
         vsdx_vsd::KIND_PROP => in_.props.contains_key(a),
-        vsdx_vsd::KIND_FIELD => in_.objects.contains_key(&vsdx_vsd::shape_id(&container_of(addr), addr.shape, addr.dup)),
+        vsdx_vsd::KIND_FIELD => in_.objects.contains_key(&vsdx_vsd::shape_id(
+            &container_of(addr),
+            addr.shape,
+            addr.dup,
+        )),
         _ => in_.objects.contains_key(a),
     }
 }
@@ -63,7 +74,12 @@ pub(crate) fn input_has(in_: &PageParts, addr: &Address, a: &str) -> bool {
 /// longer exist). Other addresses are kept as they are; an output page
 /// that cannot be read keeps its layer addresses. Only the pages of
 /// layer addresses are read, once each.
-pub(crate) fn output_lacks(sealed: Input, base: &str, units: &str, deleted: &[String]) -> Vec<String> {
+pub(crate) fn output_lacks(
+    sealed: Input,
+    base: &str,
+    units: &str,
+    deleted: &[String],
+) -> Vec<String> {
     let mut out = Vec::new();
     // A page that cannot be read is None: the deletion is kept.
     let mut page_read = BTreeMap::new();
@@ -88,7 +104,11 @@ pub(crate) fn output_lacks(sealed: Input, base: &str, units: &str, deleted: &[St
 /// a deleted page, a row of a deleted object): an alias to what a later
 /// op deleted leaves the result's aliases. Aliases an op defines after
 /// the deletion are not marked.
-pub(crate) fn mark_dead_aliases(aliases: &BTreeMap<String, String>, del: &[String], dead: &mut BTreeSet<String>) {
+pub(crate) fn mark_dead_aliases(
+    aliases: &BTreeMap<String, String>,
+    del: &[String],
+    dead: &mut BTreeSet<String>,
+) {
     if del.is_empty() {
         return;
     }
@@ -100,7 +120,9 @@ pub(crate) fn mark_dead_aliases(aliases: &BTreeMap<String, String>, del: &[Strin
                 dead.insert(name.clone());
                 break;
             }
-            let Some((parent, _)) = p.rsplit_once('/') else { break };
+            let Some((parent, _)) = p.rsplit_once('/') else {
+                break;
+            };
             p = parent;
         }
     }
@@ -118,7 +140,9 @@ mod tests {
     /// An alias dies with its unit or with a unit above it.
     #[test]
     fn dead_aliases() {
-        let mut aliases = [("p", "page1"), ("s", "page1/s2"), ("t", "page10/s2")].map(|(k, v)| (k.into(), v.into())).into();
+        let mut aliases = [("p", "page1"), ("s", "page1/s2"), ("t", "page10/s2")]
+            .map(|(k, v)| (k.into(), v.into()))
+            .into();
         let mut dead = BTreeSet::new();
         mark_dead_aliases(&aliases, &[], &mut dead);
         assert!(dead.is_empty());

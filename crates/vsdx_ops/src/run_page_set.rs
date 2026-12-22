@@ -13,7 +13,10 @@ use vsdx_vsd as vsd;
 
 /// The error for the operation's target when it cannot be read.
 fn unreadable(target: &str, detail: impl Into<String>) -> gostd::Error {
-    gostd::Error::of(vsdx_edit::Unreadable { target: target.to_string(), detail: detail.into() })
+    gostd::Error::of(vsdx_edit::Unreadable {
+        target: target.to_string(),
+        detail: detail.into(),
+    })
 }
 
 /// Reports whether n is the element local of the main namespace.
@@ -28,14 +31,23 @@ fn is_elem(n: Node, local: &str) -> bool {
 pub(crate) fn resolve_page(at: &str, aliases: &BTreeMap<String, String>) -> Result<String> {
     let resolved = resolve_alias(at, aliases, "at")?;
     if !vsd::parse(&resolved).is_ok_and(|a| a.kind == vsd::KIND_PAGE && !a.in_master) {
-        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{resolved} is not a page address").into());
+        return Err(cli::err!(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            "{resolved} is not a page address"
+        )
+        .into());
     }
     Ok(resolved)
 }
 
 /// sizeInches returns the plan size in inches (units pt or in).
 pub(crate) fn size_inches(size: &[f64], units: &str) -> (f64, f64) {
-    let per_inch = if units == "in" { 1.0 } else { vsd::POINTS_PER_INCH as f64 };
+    let per_inch = if units == "in" {
+        1.0
+    } else {
+        vsd::POINTS_PER_INCH as f64
+    };
     let at = |i: usize| size.get(i).copied().unwrap_or(0.0) / per_inch;
     (at(0), at(1))
 }
@@ -47,7 +59,10 @@ pub(crate) fn size_inches(size: &[f64], units: &str) -> (f64, f64) {
 pub(crate) fn shown_size(size: &[f64], units: &str, old_w: f64, old_h: f64) -> (f64, f64) {
     let (mut w, mut h) = size_inches(size, units);
     let in_ = units == "in";
-    let same = |i: usize, old: f64| size.get(i).is_some_and(|&v| vsd::same_shown(v, in_, &vsd::show_inches(old, in_)));
+    let same = |i: usize, old: f64| {
+        size.get(i)
+            .is_some_and(|&v| vsd::same_shown(v, in_, &vsd::show_inches(old, in_)))
+    };
     if same(0, old_w) {
         w = old_w;
     }
@@ -83,7 +98,9 @@ pub(crate) fn orientation_int(o: &str) -> i64 {
 }
 
 /// openDoc opens the workspace package for styles and part names.
-pub(crate) fn open_doc(ws: &vsdx_edit::Workspace) -> Result<(Rc<vsdx_doc::Document>, Rc<vsdx_inherit::Resolver>)> {
+pub(crate) fn open_doc(
+    ws: &vsdx_edit::Workspace,
+) -> Result<(Rc<vsdx_doc::Document>, Rc<vsdx_inherit::Resolver>)> {
     let d = vsdx_doc::open(&ws.package()).map_err(|err| errorf!(wrap err; "vsdx page: {err}"))?;
     let r = vsdx_inherit::new(&d);
     Ok((d, r))
@@ -92,7 +109,10 @@ pub(crate) fn open_doc(ws: &vsdx_edit::Workspace) -> Result<(Rc<vsdx_doc::Docume
 /// pagesPartName returns the pages.xml part of the drawing.
 pub(crate) fn pages_part_name(ws: &vsdx_edit::Workspace, d: &vsdx_doc::Document) -> Result<String> {
     let part = d.part.borrow().clone();
-    let rels = ws.package().rels(&part).map_err(|err| errorf!(wrap err; "vsdx page: {err}"))?;
+    let rels = ws
+        .package()
+        .rels(&part)
+        .map_err(|err| errorf!(wrap err; "vsdx page: {err}"))?;
     for rel in rels.all() {
         if rel.external() || !ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_PAGES) {
             continue;
@@ -113,19 +133,32 @@ pub(crate) fn shape_id_of(n: Node) -> Option<u32> {
 /// pageElem returns the dup-th Page with stored ID id in root.
 pub(crate) fn page_elem(root: Node, id: u32, dup: i64) -> Option<Node> {
     let nth = usize::try_from(dup.checked_sub(1)?).ok()?;
-    root.elements_seq().filter(|&c| is_elem(c, vsd::ELEM_PAGE) && shape_id_of(c) == Some(id)).nth(nth)
+    root.elements_seq()
+        .filter(|&c| is_elem(c, vsd::ELEM_PAGE) && shape_id_of(c) == Some(id))
+        .nth(nth)
 }
 
 /// pageSheetOf returns the PageSheet child of a Page element.
 pub(crate) fn page_sheet_of(elem: impl Into<Option<Node>>) -> Option<Node> {
-    elem.into()?.elements_seq().find(|&c| is_elem(c, vsd::ELEM_PAGE_SHEET))
+    elem.into()?
+        .elements_seq()
+        .find(|&c| is_elem(c, vsd::ELEM_PAGE_SHEET))
 }
 
 /// pageFacts returns the effective size and print value of a sheet.
-pub(crate) fn page_facts(r: &vsdx_inherit::Resolver, page_sheet: impl Into<Option<Node>>) -> (f64, f64, bool, i64) {
+pub(crate) fn page_facts(
+    r: &vsdx_inherit::Resolver,
+    page_sheet: impl Into<Option<Node>>,
+) -> (f64, f64, bool, i64) {
     let sheet = page_sheet.into().map(|ps| vsdx_sheet::index(ps).0);
-    let shape = vsdx_inherit::Shape { sheet: RefCell::new(sheet), ..Default::default() };
-    let number = |name: &str| r.cell(Some(&shape), &shape_cell(name.to_string())).and_then(|(c, _)| vsd::number(&c.v));
+    let shape = vsdx_inherit::Shape {
+        sheet: RefCell::new(sheet),
+        ..Default::default()
+    };
+    let number = |name: &str| {
+        r.cell(Some(&shape), &shape_cell(name.to_string()))
+            .and_then(|(c, _)| vsd::number(&c.v))
+    };
     let (Some(w), Some(h)) = (number(vsd::CELL_PAGE_WIDTH), number(vsd::CELL_PAGE_HEIGHT)) else {
         return (0.0, 0.0, false, 0);
     };
@@ -143,13 +176,23 @@ fn print_value(f: Option<f64>) -> i64 {
 
 /// inheritedPrint returns the effective print of a new page.
 pub(crate) fn inherited_print(r: &vsdx_inherit::Resolver) -> i64 {
-    print_value(r.cell(None, &shape_cell(vsd::CELL_ORIENTATION)).and_then(|(c, _)| vsd::number(&c.v)))
+    print_value(
+        r.cell(None, &shape_cell(vsd::CELL_ORIENTATION))
+            .and_then(|(c, _)| vsd::number(&c.v)),
+    )
 }
 
 /// pagePartOf resolves the contents part of a Page element.
-pub(crate) fn page_part_of(ws: &vsdx_edit::Workspace, pages_part: &str, elem: impl Into<Option<Node>>) -> String {
+pub(crate) fn page_part_of(
+    ws: &vsdx_edit::Workspace,
+    pages_part: &str,
+    elem: impl Into<Option<Node>>,
+) -> String {
     let part = || {
-        let rel = elem.into()?.elements_seq().find(|&c| is_elem(c, vsd::ELEM_REL))?;
+        let rel = elem
+            .into()?
+            .elements_seq()
+            .find(|&c| is_elem(c, vsd::ELEM_REL))?;
         let rel_id = rel.attr_ns(vsd::NS_REL, "id").filter(|id| !id.is_empty())?;
         let rels = ws.package().rels(pages_part).ok()?;
         rels.target_part(&rels.get(&rel_id)?).ok()
@@ -160,8 +203,12 @@ pub(crate) fn page_part_of(ws: &vsdx_edit::Workspace, pages_part: &str, elem: im
 /// topObjects returns the top-level object addresses on contents.
 pub(crate) fn top_objects(contents: impl Into<Option<Document>>, container: &str) -> Vec<String> {
     let mut out = Vec::new();
-    let Some(root) = contents.into().and_then(|d| d.root()) else { return out };
-    let Some(shapes) = root.elements_seq().find(|&c| is_elem(c, vsd::ELEM_SHAPES)) else { return out };
+    let Some(root) = contents.into().and_then(|d| d.root()) else {
+        return out;
+    };
+    let Some(shapes) = root.elements_seq().find(|&c| is_elem(c, vsd::ELEM_SHAPES)) else {
+        return out;
+    };
     walk_page_shapes(root, container, &mut |addr, n| {
         if n.parent() == Some(shapes) {
             out.push(addr.to_string());
@@ -171,12 +218,19 @@ pub(crate) fn top_objects(contents: impl Into<Option<Document>>, container: &str
 }
 
 /// staleDependents returns "addr Cell" for ThePage! dependents.
-pub(crate) fn stale_dependents(contents: impl Into<Option<Document>>, container: &str, w_changed: bool, h_changed: bool) -> Vec<String> {
+pub(crate) fn stale_dependents(
+    contents: impl Into<Option<Document>>,
+    container: &str,
+    w_changed: bool,
+    h_changed: bool,
+) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     if !w_changed && !h_changed {
         return out;
     }
-    let Some(root) = contents.into().and_then(|d| d.root()) else { return out };
+    let Some(root) = contents.into().and_then(|d| d.root()) else {
+        return out;
+    };
     let mut seen: HashMap<u32, i64> = HashMap::new();
     let mut cur = String::new();
     root.walk(&mut |n| {
@@ -200,8 +254,12 @@ pub(crate) fn stale_dependents(contents: impl Into<Option<Document>>, container:
         if cur.is_empty() || out.len() >= 10 || !is_elem(n, vsd::ELEM_CELL) {
             return true;
         }
-        let Some(f) = n.attr("F").filter(|f| f.contains("ThePage!")) else { return true };
-        if h_changed && f.contains(vsd::CELL_PAGE_HEIGHT) || w_changed && f.contains(vsd::CELL_PAGE_WIDTH) {
+        let Some(f) = n.attr("F").filter(|f| f.contains("ThePage!")) else {
+            return true;
+        };
+        if h_changed && f.contains(vsd::CELL_PAGE_HEIGHT)
+            || w_changed && f.contains(vsd::CELL_PAGE_WIDTH)
+        {
             out.push(format!("{cur} {}", n.attr("N").unwrap_or_default()));
         }
         true
@@ -211,7 +269,11 @@ pub(crate) fn stale_dependents(contents: impl Into<Option<Document>>, container:
 
 /// formulaOK reports whether f is in the decision (c) allow list.
 pub(crate) fn formula_ok(f: &str) -> bool {
-    if matches!(f, "" | vsd::FORMULA_INHERITED | vsd::FORMULA_NONE | "THEMEVAL()") || f.starts_with("THEMEGUARD(") {
+    if matches!(
+        f,
+        "" | vsd::FORMULA_INHERITED | vsd::FORMULA_NONE | "THEMEVAL()"
+    ) || f.starts_with("THEMEGUARD(")
+    {
         return true;
     }
     let t = gostd::strings::trim_space(f);
@@ -219,19 +281,33 @@ pub(crate) fn formula_ok(f: &str) -> bool {
         return true;
     }
     match gostd::strings::fields(t)[..] {
-        [n, unit] => vsd::number(n).is_some() && matches!(unit, "IN" | "FT" | "MM" | "CM" | "M" | "PT" | "DEG" | "RAD"),
+        [n, unit] => {
+            vsd::number(n).is_some()
+                && matches!(unit, "IN" | "FT" | "MM" | "CM" | "M" | "PT" | "DEG" | "RAD")
+        }
         _ => false,
     }
 }
 
 /// unwritableCells returns the first cell of names outside the
 /// allow list, for the formula refusal form.
-pub(crate) fn unwritable_cells(page_sheet: impl Into<Option<Node>>, names: &[&str]) -> Vec<FormulaCell> {
-    let Some(page_sheet) = page_sheet.into() else { return Vec::new() };
+pub(crate) fn unwritable_cells(
+    page_sheet: impl Into<Option<Node>>,
+    names: &[&str],
+) -> Vec<FormulaCell> {
+    let Some(page_sheet) = page_sheet.into() else {
+        return Vec::new();
+    };
     let (sh, _) = vsdx_sheet::index(page_sheet);
     for &name in names {
-        if let Some(c) = sh.cell(&shape_cell(name.to_string())).filter(|c| !formula_ok(&c.f)) {
-            return vec![FormulaCell { name: name.to_string(), formula: c.f.into_owned() }];
+        if let Some(c) = sh
+            .cell(&shape_cell(name.to_string()))
+            .filter(|c| !formula_ok(&c.f))
+        {
+            return vec![FormulaCell {
+                name: name.to_string(),
+                formula: c.f.into_owned(),
+            }];
         }
     }
     Vec::new()
@@ -243,13 +319,25 @@ impl PageSetSpec {
     /// Changed: the page when it wrote, and the objects whose layers read
     /// shows differently; deleted: the layer addresses that no longer
     /// resolve (a deleted layer, a renamed layer's old name).
-    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, src: Rc<dyn ids::Source>) -> Result<(String, Vec<String>, Vec<String>, String)> {
+    pub fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &BTreeMap<String, String>,
+        units: &str,
+        src: Rc<dyn ids::Source>,
+    ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         let addr = resolve_page(&self.at, aliases)?;
         let (mut changed, mut stale) = (Vec::new(), String::new());
         if self.size.is_some() || !self.orientation.is_empty() {
             (_, changed, _, stale) = self.run_size(ws, aliases, units, &*src)?;
         }
-        let wrote = apply_background(ws, aliases, &addr, self.background.as_ref(), &self.background_page)?;
+        let wrote = apply_background(
+            ws,
+            aliases,
+            &addr,
+            self.background.as_ref(),
+            &self.background_page,
+        )?;
         if wrote && !changed.contains(&addr) {
             changed.insert(0, addr.clone());
         }
@@ -273,21 +361,46 @@ impl PageSetSpec {
     }
 
     /// runSize applies page.set's size and orientation.
-    pub(crate) fn run_size(&self, ws: &vsdx_edit::Workspace, aliases: &BTreeMap<String, String>, units: &str, _src: &dyn ids::Source) -> Result<(String, Vec<String>, Vec<String>, String)> {
+    pub(crate) fn run_size(
+        &self,
+        ws: &vsdx_edit::Workspace,
+        aliases: &BTreeMap<String, String>,
+        units: &str,
+        _src: &dyn ids::Source,
+    ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         let addr = resolve_page(&self.at, aliases)?;
         if self.size.as_ref().is_some_and(|size| !size_okay(size)) {
-            return Err(cli::err!(cli::CODE_INVALID_OPERATION, "size", "size must be two positive numbers").into());
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                "size",
+                "size must be two positive numbers"
+            )
+            .into());
         }
         if !matches!(self.orientation.as_str(), "" | "portrait" | "landscape") {
-            return Err(cli::err!(cli::CODE_INVALID_OPERATION, "orientation", "orientation must be portrait or landscape").into());
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                "orientation",
+                "orientation must be portrait or landscape"
+            )
+            .into());
         }
         let (d, r) = open_doc(ws)?;
         let part = pages_part_name(ws, &d)?;
-        let pages = ws.core().tree(&part).map_err(|err| unreadable(&addr, err.to_string()))?;
-        let Some(a) = vsd::parse(&addr).ok().filter(|a| a.kind == vsd::KIND_PAGE && !a.in_master) else {
+        let pages = ws
+            .core()
+            .tree(&part)
+            .map_err(|err| unreadable(&addr, err.to_string()))?;
+        let Some(a) = vsd::parse(&addr)
+            .ok()
+            .filter(|a| a.kind == vsd::KIND_PAGE && !a.in_master)
+        else {
             return Err(errorf!("vsdx page: {addr}: want a page address (page0)"));
         };
-        let Some(elem) = pages.root().and_then(|root| page_elem(root, a.container, a.page_dup)) else {
+        let Some(elem) = pages
+            .root()
+            .and_then(|root| page_elem(root, a.container, a.page_dup))
+        else {
             let err = vsdx_edit::err_not_found();
             return Err(errorf!(wrap err; "{err}: {addr}"));
         };
@@ -314,15 +427,27 @@ impl PageSetSpec {
             }
         } else {
             if self.orientation.is_empty() {
-                return Err(cli::err!(cli::CODE_INVALID_OPERATION, "", "page.set needs orientation or size").into());
+                return Err(cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    "",
+                    "page.set needs orientation or size"
+                )
+                .into());
             }
             let derived = orientation_of(old_w, old_h);
-            (new_w, new_h) = if derived.is_empty() || self.orientation == derived { (old_w, old_h) } else { (old_h, old_w) };
+            (new_w, new_h) = if derived.is_empty() || self.orientation == derived {
+                (old_w, old_h)
+            } else {
+                (old_h, old_w)
+            };
             desired = orientation_int(&self.orientation);
         }
         let size_changed = new_w != old_w || new_h != old_h;
         let derived = orientation_of(old_w, old_h);
-        if !size_changed && (self.orientation.is_empty() || !derived.is_empty() && orientation_int(&derived) == desired) {
+        if !size_changed
+            && (self.orientation.is_empty()
+                || !derived.is_empty() && orientation_int(&derived) == desired)
+        {
             // The size read shows, sent back alone, is a no-op: it does not
             // align the print orientation either. Read's own size and
             // orientation sent back: the page's shape does not change, so
@@ -333,16 +458,28 @@ impl PageSetSpec {
         if size_changed {
             scaled_refusal(&r, Some(&d), a.container, a.page_dup, &addr, "size")?;
         }
-        let cell = |n: &str, v: String| EditCell { n: n.to_string(), v, ..Default::default() };
+        let cell = |n: &str, v: String| EditCell {
+            n: n.to_string(),
+            v,
+            ..Default::default()
+        };
         let mut cells = Vec::new();
         if size_changed {
             // An error when a cell is refused.
-            formula_refusal(&addr, "size", &unwritable_cells(page_sheet, &[vsd::CELL_PAGE_WIDTH, vsd::CELL_PAGE_HEIGHT]))?;
+            formula_refusal(
+                &addr,
+                "size",
+                &unwritable_cells(page_sheet, &[vsd::CELL_PAGE_WIDTH, vsd::CELL_PAGE_HEIGHT]),
+            )?;
             cells.push(cell(vsd::CELL_PAGE_WIDTH, vsd::format_inches(new_w)));
             cells.push(cell(vsd::CELL_PAGE_HEIGHT, vsd::format_inches(new_h)));
         }
         if desired != 0 && desired != old_print {
-            formula_refusal(&addr, "orientation", &unwritable_cells(page_sheet, &[vsd::CELL_ORIENTATION]))?;
+            formula_refusal(
+                &addr,
+                "orientation",
+                &unwritable_cells(page_sheet, &[vsd::CELL_ORIENTATION]),
+            )?;
             cells.push(cell(vsd::CELL_ORIENTATION, itoa(desired)));
         }
         if cells.is_empty() {
@@ -352,7 +489,11 @@ impl PageSetSpec {
         let mut changed = vec![addr.clone()];
         if size_changed {
             let content_part = page_part_of(ws, &part, elem);
-            let contents = if content_part.is_empty() { None } else { ws.core().tree(&content_part).ok() };
+            let contents = if content_part.is_empty() {
+                None
+            } else {
+                ws.core().tree(&content_part).ok()
+            };
             let container = vsd::page_id(a.container, a.page_dup);
             let kept = stale_dependents(contents, &container, new_w != old_w, new_h != old_h);
             if !kept.is_empty() {
@@ -372,9 +513,17 @@ pub(crate) fn orientation_mismatch(size: &[f64], shape: &str, asked: &str) -> cl
     let at = |i: usize| v_f64(size.get(i).copied().unwrap_or(0.0));
     let (w, h) = (at(0), at(1));
     if shape.is_empty() {
-        return cli::err!(cli::CODE_INVALID_OPERATION, "orientation", "size [{w} {h}] is square: a square size takes no orientation");
+        return cli::err!(
+            cli::CODE_INVALID_OPERATION,
+            "orientation",
+            "size [{w} {h}] is square: a square size takes no orientation"
+        );
     }
-    cli::err!(cli::CODE_INVALID_OPERATION, "orientation", "size [{w} {h}] is {shape}, not {asked}")
+    cli::err!(
+        cli::CODE_INVALID_OPERATION,
+        "orientation",
+        "size [{w} {h}] is {shape}, not {asked}"
+    )
 }
 
 #[cfg(test)]
@@ -383,18 +532,40 @@ mod tests {
 
     #[test]
     fn formula_allow_list() {
-        for f in ["", "Inh", "No Formula", "THEMEVAL()", "THEMEGUARD(RGB(1,2,3))", " 8.5 ", "8.5 IN", "210  MM"] {
+        for f in [
+            "",
+            "Inh",
+            "No Formula",
+            "THEMEVAL()",
+            "THEMEGUARD(RGB(1,2,3))",
+            " 8.5 ",
+            "8.5 IN",
+            "210  MM",
+        ] {
             assert!(formula_ok(f), "{f}");
         }
-        for f in ["THEMEVAL(1)", "Width*0.5", "8.5 in", "8.5 IN IN", "x IN", "8.5IN"] {
+        for f in [
+            "THEMEVAL(1)",
+            "Width*0.5",
+            "8.5 in",
+            "8.5 IN IN",
+            "x IN",
+            "8.5IN",
+        ] {
             assert!(!formula_ok(f), "{f}");
         }
     }
 
     #[test]
     fn orientation_messages() {
-        assert_eq!(orientation_mismatch(&[8.5, 8.5], "", "portrait").message, "size [8.5 8.5] is square: a square size takes no orientation");
-        assert_eq!(orientation_mismatch(&[1e21, 792.0], "landscape", "portrait").message, "size [1e+21 792] is landscape, not portrait");
+        assert_eq!(
+            orientation_mismatch(&[8.5, 8.5], "", "portrait").message,
+            "size [8.5 8.5] is square: a square size takes no orientation"
+        );
+        assert_eq!(
+            orientation_mismatch(&[1e21, 792.0], "landscape", "portrait").message,
+            "size [1e+21 792] is landscape, not portrait"
+        );
         assert!(!size_okay(&[1.0]) && !size_okay(&[1.0, f64::INFINITY]) && size_okay(&[1.0, 2.0]));
     }
 }

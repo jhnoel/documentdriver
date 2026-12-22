@@ -20,5 +20,6 @@ impl Resolver {
 /// when the shape has no sheet, no node or no Text child. Chunk H3.
 pub(crate) fn text_child(s: Option<&Shape>) -> Option<Node> {
     let node = s?.sheet.borrow().as_ref()?.node?;
-    node.elements_seq().find(|child| child.local() == vsdx_vsd::ELEM_TEXT)
+    node.elements_seq()
+        .find(|child| child.local() == vsdx_vsd::ELEM_TEXT)
 }

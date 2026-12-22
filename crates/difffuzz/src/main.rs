@@ -14,6 +14,7 @@
 
 #![forbid(unsafe_code)]
 
+mod badtext;
 mod mutate;
 mod program;
 mod seeds;
@@ -27,7 +28,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N] [--from N] [--count N] [--show N] [--save <dir>] [target]...
-       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply
+       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply|badtext
 
 --count  cases per target (default 2000), from number --from (default 0)
 --show   differences to explain per target (default 3)
@@ -41,14 +42,15 @@ const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N
 /// An input one side takes this long over is reported.
 const SLOW: Duration = Duration::from_secs(2);
 
-/// The targets that run whole programs: over changed recorded cases, and
-/// over made-up workbooks.
+/// The targets that run whole programs: over changed recorded cases,
+/// over made-up workbooks, and over applies on text that is not UTF-8.
 const PROGRAM: &str = "program";
 const XLSX_APPLY: &str = "xlsxapply";
+const BAD_TEXT: &str = "badtext";
 
 /// Reports whether a target runs whole programs.
 fn is_program(target: &str) -> bool {
-    target == PROGRAM || target == XLSX_APPLY
+    matches!(target, PROGRAM | XLSX_APPLY | BAD_TEXT)
 }
 
 struct Options {
@@ -88,7 +90,10 @@ fn parse() -> Result<Options, String> {
     let mut args = std::env::args().skip(1);
     while let Some(a) = args.next() {
         let mut value = || args.next().ok_or_else(|| format!("{a} needs a value"));
-        let number = |s: String| s.parse::<u64>().map_err(|_| format!("{s:?} is not a number"));
+        let number = |s: String| {
+            s.parse::<u64>()
+                .map_err(|_| format!("{s:?} is not a number"))
+        };
         match a.as_str() {
             "--go" => o.go = value()?.into(),
             "--root" => o.root = value()?.into(),
@@ -104,7 +109,12 @@ fn parse() -> Result<Options, String> {
             "--reasons" => o.reasons = true,
             "--filter" => o.filter = value()?,
             t if is_program(t) || targets::NAMES.contains(&t) => o.targets.push(a),
-            _ => return Err(format!("unknown argument {a}; the targets are {}, {PROGRAM} and {XLSX_APPLY}", targets::NAMES.join(", "))),
+            _ => {
+                return Err(format!(
+                    "unknown argument {a}; the targets are {}, {PROGRAM}, {XLSX_APPLY} and {BAD_TEXT}",
+                    targets::NAMES.join(", ")
+                ));
+            }
         }
     }
     if o.targets.is_empty() {
@@ -125,11 +135,18 @@ struct Go {
 
 impl Go {
     fn start(path: &PathBuf) -> std::io::Result<Go> {
-        let mut child = Command::new(path).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn()?;
+        let mut child = Command::new(path)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()?;
         let (Some(to), Some(from)) = (child.stdin.take(), child.stdout.take()) else {
             return Err(std::io::Error::other("the Go side has no pipes"));
         };
-        Ok(Go { child, to: BufWriter::new(to), from: BufReader::new(from) })
+        Ok(Go {
+            child,
+            to: BufWriter::new(to),
+            from: BufReader::new(from),
+        })
     }
     fn ask(&mut self, target: &str, b: &[u8]) -> std::io::Result<Vec<u8>> {
         self.to.write_all(&[target.len() as u8])?;
@@ -155,8 +172,16 @@ impl Drop for Go {
 /// Both outcomes around their first difference.
 fn explain(go: &[u8], rust: &[u8]) -> String {
     let at = go.iter().zip(rust).take_while(|(a, b)| a == b).count();
-    let near = |b: &[u8]| String::from_utf8_lossy(&b[at.saturating_sub(80)..b.len().min(at + 120)]).into_owned();
-    format!("  first difference at byte {at} (go has {}, rust {})\n  go:   {:?}\n  rust: {:?}", go.len(), rust.len(), near(go), near(rust))
+    let near = |b: &[u8]| {
+        String::from_utf8_lossy(&b[at.saturating_sub(80)..b.len().min(at + 120)]).into_owned()
+    };
+    format!(
+        "  first difference at byte {at} (go has {}, rust {})\n  go:   {:?}\n  rust: {:?}",
+        go.len(),
+        rust.len(),
+        near(go),
+        near(rust)
+    )
 }
 
 /// Reports whether two outcomes are the same, but for two known differences
@@ -168,12 +193,19 @@ fn same(target: &str, go: &[u8], rust: &[u8]) -> bool {
     if go == rust {
         return true;
     }
-    let split = |b: &[u8]| b.windows(7).rposition(|w| w == b"error: ").unwrap_or(b.len());
+    let split = |b: &[u8]| {
+        b.windows(7)
+            .rposition(|w| w == b"error: ")
+            .unwrap_or(b.len())
+    };
     match target {
         "zip" => gostd::fmt::s_bytes(go).as_bytes() == rust,
         "inflate" => {
             let ((g, ge), (r, re)) = (go.split_at(split(go)), rust.split_at(split(rust)));
-            !ge.is_empty() && ge == re && g.len().abs_diff(r.len()) <= 258 && (g.starts_with(r) || r.starts_with(g))
+            !ge.is_empty()
+                && ge == re
+                && g.len().abs_diff(r.len()) <= 258
+                && (g.starts_with(r) || r.starts_with(g))
         }
         _ => false,
     }
@@ -217,14 +249,22 @@ fn run(o: &Options, target: &str) -> std::io::Result<u64> {
         }
         differ += 1;
         if differ <= o.show {
-            println!("{target} {n} ({} bytes):\n{}", b.len(), explain(&want, &got));
+            println!(
+                "{target} {n} ({} bytes):\n{}",
+                b.len(),
+                explain(&want, &got)
+            );
         }
         if let Some(dir) = &o.save {
             std::fs::create_dir_all(dir)?;
             std::fs::write(dir.join(format!("{target}-{}-{n}", o.seed)), &b)?;
         }
     }
-    println!("{target}: {} cases from {} seeds, {errors} end in an error, {differ} differ", o.count, seeds.len());
+    println!(
+        "{target}: {} cases from {} seeds, {errors} end in an error, {differ} differ",
+        o.count,
+        seeds.len()
+    );
     Ok(differ)
 }
 
@@ -241,7 +281,11 @@ fn main() -> ExitCode {
     }
     let mut differ = 0;
     for t in &o.targets {
-        match if is_program(t) { program::run(&o, t) } else { run(&o, t) } {
+        match if is_program(t) {
+            program::run(&o, t)
+        } else {
+            run(&o, t)
+        } {
             Ok(n) => differ += n,
             Err(e) => {
                 eprintln!("difffuzz: {t}: {e}");

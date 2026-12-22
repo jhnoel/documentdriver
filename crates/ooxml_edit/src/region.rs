@@ -47,17 +47,25 @@ impl Region {
             if self.members.contains(&p) || (p != e && Some(p) == self.root) {
                 return Ok(());
             }
-            if self.container.is_some() && p.parent() == self.container && self.created_since(w, p) {
+            if self.container.is_some() && p.parent() == self.container && self.created_since(w, p)
+            {
                 return Ok(());
             }
         }
-        Err(wrapf!(err_outside(), "{} is not in region {label}", e.name()))
+        Err(wrapf!(
+            err_outside(),
+            "{} is not in region {label}",
+            e.name()
+        ))
     }
 
     /// createdSince reports whether the workspace created e after the range
     /// opened.
     pub(crate) fn created_since(&self, w: &Workspace, e: Node) -> bool {
-        w.created.borrow().get(&e).is_some_and(|c| c.seq >= self.since)
+        w.created
+            .borrow()
+            .get(&e)
+            .is_some_and(|c| c.seq >= self.since)
     }
 }
 
@@ -84,13 +92,17 @@ impl Workspace {
             true
         });
         self.ws.declare_units(part, &units);
-        debug_assert!(self.all_declared(part, u), "a unit inside one declared whole is not declared");
+        debug_assert!(
+            self.all_declared(part, u),
+            "a unit inside one declared whole is not declared"
+        );
     }
 
     /// all_declared reports whether every unit of u is declared a target and
     /// a container: the declarations of a walk that skips nothing.
     fn all_declared(&self, part: &str, u: Node) -> bool {
-        let sets = [self.ws.targets(part), self.ws.containers(part)].map(|s| s.into_iter().collect::<HashSet<_>>());
+        let sets = [self.ws.targets(part), self.ws.containers(part)]
+            .map(|s| s.into_iter().collect::<HashSet<_>>());
         let mut all = true;
         u.walk(&mut |n| {
             if n.kind() == Kind::ElementNode && (n == u || self.is_unit(n)) {
@@ -108,7 +120,13 @@ impl Workspace {
     /// between the units may change, a removed bookmark between two joined
     /// paragraphs); every unit from first to last, and every unit inside
     /// them, likewise. label names the region in errors.
-    pub fn range(self: &Rc<Self>, part: &str, label: &str, first: impl Into<Option<Node>>, last: impl Into<Option<Node>>) -> Result<Rc<Handle>> {
+    pub fn range(
+        self: &Rc<Self>,
+        part: &str,
+        label: &str,
+        first: impl Into<Option<Node>>,
+        last: impl Into<Option<Node>>,
+    ) -> Result<Rc<Handle>> {
         let (Some(first), Some(last)) = (first.into(), last.into()) else {
             return Err(err_region());
         };
@@ -136,7 +154,12 @@ impl Workspace {
             }
         }
         let since = self.order.borrow().len();
-        let reg = Region { members: members.into_iter().collect(), root: None, container: Some(c), since };
+        let reg = Region {
+            members: members.into_iter().collect(),
+            root: None,
+            container: Some(c),
+            since,
+        };
         Ok(self.handle(part, label, &[c], Some(reg)))
     }
 
@@ -148,7 +171,15 @@ impl Workspace {
         self.ws.declare_target(part, root);
         self.ws.declare_container(part, root);
         self.declare_all(part, root);
-        self.handle(part, label, &[root], Some(Region { root: Some(root), ..Region::default() }))
+        self.handle(
+            part,
+            label,
+            &[root],
+            Some(Region {
+                root: Some(root),
+                ..Region::default()
+            }),
+        )
     }
 
     /// Part opens a region over the whole of part's root element, declaring
@@ -169,7 +200,15 @@ impl Workspace {
 /// is recorded only in it.
 pub fn private(f: &Format, root: Node) -> Rc<Handle> {
     let w = Rc::new(Workspace::over(None, f));
-    w.handle("private", "private copy", &[root], Some(Region { root: Some(root), ..Region::default() }))
+    w.handle(
+        "private",
+        "private copy",
+        &[root],
+        Some(Region {
+            root: Some(root),
+            ..Region::default()
+        }),
+    )
 }
 
 impl Handle {

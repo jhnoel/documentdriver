@@ -68,7 +68,9 @@ impl Scanner<'_, '_> {
                         }
                     } else if depth == 3
                         && cell_ok
-                        && (self.lex_main(src, t, default_main, "v") || self.lex_main(src, t, default_main, "is") || self.lex_main(src, t, default_main, "f"))
+                        && (self.lex_main(src, t, default_main, "v")
+                            || self.lex_main(src, t, default_main, "is")
+                            || self.lex_main(src, t, default_main, "f"))
                     {
                         cell_has = true;
                     }
@@ -92,7 +94,15 @@ impl Scanner<'_, '_> {
     /// skimClose ends the element at depth inside sheetData for skimRows: a
     /// cell that held a value, an inline string or a formula widens the
     /// used range, as endCell does.
-    pub(crate) fn skim_close(&self, depth: i64, row_ok: bool, cell_ok: &mut bool, cell_has: bool, row: i64, col: i64) {
+    pub(crate) fn skim_close(
+        &self,
+        depth: i64,
+        row_ok: bool,
+        cell_ok: &mut bool,
+        cell_has: bool,
+        row: i64,
+        col: i64,
+    ) {
         if depth == 2 && row_ok && *cell_ok {
             if cell_has {
                 self.ix.use_cell(row, col);
@@ -109,7 +119,11 @@ impl Scanner<'_, '_> {
         if t.local(src) != local {
             return false;
         }
-        match t.name(src).strip_suffix(local).and_then(|p| p.strip_suffix(':')) {
+        match t
+            .name(src)
+            .strip_suffix(local)
+            .and_then(|p| p.strip_suffix(':'))
+        {
             None | Some("") => default_main,
             Some(prefix) => self.ns.lookup(prefix).is_some_and(xlsx_sml::is_main),
         }
@@ -134,7 +148,9 @@ pub(crate) fn skim_row(src: &str, t: Token, last_row: i64) -> Option<i64> {
 pub(crate) fn skim_cell(src: &str, t: Token, row: i64, last_col: i64) -> Option<i64> {
     let mut col = last_col + 1;
     if let Some(a) = xmlscan::find_attr(src, t, "r") {
-        col = xlsx_formula::parse_cell(&a.value(src)).filter(|r| r.row == row)?.col;
+        col = xlsx_formula::parse_cell(&a.value(src))
+            .filter(|r| r.row == row)?
+            .col;
     }
     ((1..=MAX_COLS).contains(&col) && col > last_col).then_some(col)
 }

@@ -20,7 +20,12 @@ impl Env {
     ///
     /// It never refuses: a cell that cannot be decoded is not unchanged, and
     /// the write goes the usual way.
-    pub(crate) fn unchanged(&self, s: &xlsx_edit::Sheet, c: &xlsx_edit::EditCell, v: &CellValue) -> bool {
+    pub(crate) fn unchanged(
+        &self,
+        s: &xlsx_edit::Sheet,
+        c: &xlsx_edit::EditCell,
+        v: &CellValue,
+    ) -> bool {
         let rc = &c.raw;
         if !c.exists {
             return v.kind == ValueKind::Empty;
@@ -29,7 +34,10 @@ impl Env {
         // read (a note says why), only its value: that value is what writes
         // back as itself.
         if rc.f.present && (!rc.f.text.is_empty() || rc.f.type_ == FormulaType::Shared) {
-            return v.kind == ValueKind::Formula && current_formula(s, c).is_some_and(|text| !text.is_empty() && xlsx_formula::display(&text) == v.text);
+            return v.kind == ValueKind::Formula
+                && current_formula(s, c).is_some_and(|text| {
+                    !text.is_empty() && xlsx_formula::display(&text) == v.text
+                });
         }
         if v.kind == ValueKind::Empty {
             return !rc.has_v && !rc.has_is;
@@ -60,7 +68,12 @@ impl Env {
         xlsx_read::ValueSource {
             sst: Some(Rc::new(move || ws.sst().ok().flatten())),
             date1904: self.ws.date1904(),
-            kind: styles.map(|st| Rc::new(move |xf| st.num_fmt(xf).map(|(_, code)| (xlsx_numfmt::classify(&code), code.into()))) as Rc<dyn Fn(i64) -> _>),
+            kind: styles.map(|st| {
+                Rc::new(move |xf| {
+                    st.num_fmt(xf)
+                        .map(|(_, code)| (xlsx_numfmt::classify(&code), code.into()))
+                }) as Rc<dyn Fn(i64) -> _>
+            }),
         }
     }
 }
@@ -83,13 +96,27 @@ pub(crate) fn current_formula(s: &xlsx_edit::Sheet, c: &xlsx_edit::EditCell) -> 
     // ordered): the candidates precede the child.
     let (row, col) = index.with_masters(|masters| {
         let i = masters.partition_point(|m| (m.row, m.col) < (c.row, c.col));
-        masters[..i].iter().rev().find(|m| m.si == f.si).map(|m| (m.row, m.col))
+        masters[..i]
+            .iter()
+            .rev()
+            .find(|m| m.si == f.si)
+            .map(|m| (m.row, m.col))
     })?;
     let cur = s.cell(row, col).ok()?;
     let mf = &cur.raw.f;
-    if !cur.exists || !mf.present || mf.type_ != FormulaType::Shared || !mf.siok || mf.si != f.si || mf.text.is_empty() {
+    if !cur.exists
+        || !mf.present
+        || mf.type_ != FormulaType::Shared
+        || !mf.siok
+        || mf.si != f.si
+        || mf.text.is_empty()
+    {
         return None;
     }
-    let at = |row, col| xlsx_formula::FormulaCell { row, col, ..Default::default() };
+    let at = |row, col| xlsx_formula::FormulaCell {
+        row,
+        col,
+        ..Default::default()
+    };
     xlsx_formula::translate(&mf.text, at(row, col), at(c.row, c.col)).ok()
 }

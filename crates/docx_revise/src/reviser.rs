@@ -81,7 +81,12 @@ pub(crate) struct Authored {
 
 /// New returns a Reviser for author, stamping now, in mode.
 pub fn new(author: &str, now: gostd::time::Time, mode: Mode) -> Rc<Reviser> {
-    Rc::new(Reviser { author: author.to_string(), date: now.utc().format(DATE_LAYOUT), mode, ..Reviser::default() })
+    Rc::new(Reviser {
+        author: author.to_string(),
+        date: now.utc().format(DATE_LAYOUT),
+        mode,
+        ..Reviser::default()
+    })
 }
 
 /// Floor is the document-wide revision id counter Finish numbers from:
@@ -144,7 +149,12 @@ pub(crate) fn push_attrs(frag: &mut Vec<u8>, attrs: &[[String; 2]]) {
 
 /// parse_one parses frag, written to be placed at or under at, as one
 /// element; failed says what does not parse.
-pub(crate) fn parse_one(h: &ooxml_edit::Handle, at: Node, frag: &[u8], failed: &str) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn parse_one(
+    h: &ooxml_edit::Handle,
+    at: Node,
+    frag: &[u8],
+    failed: &str,
+) -> std::result::Result<Node, gostd::Error> {
     let e = err_revise();
     match h.workspace().parse(at, frag, &Default::default()) {
         Ok(nodes) if nodes.len() == 1 => Ok(nodes[0]),
@@ -155,7 +165,9 @@ pub(crate) fn parse_one(h: &ooxml_edit::Handle, at: Node, frag: &[u8], failed: &
 
 /// by_handle groups nodes by the handle they come with, in the order the
 /// handles are first used.
-pub(crate) fn by_handle(entries: impl Iterator<Item = (Rc<ooxml_edit::Handle>, Node)>) -> Vec<(Rc<ooxml_edit::Handle>, Vec<Node>)> {
+pub(crate) fn by_handle(
+    entries: impl Iterator<Item = (Rc<ooxml_edit::Handle>, Node)>,
+) -> Vec<(Rc<ooxml_edit::Handle>, Vec<Node>)> {
     let mut out: Vec<(Rc<ooxml_edit::Handle>, Vec<Node>)> = Vec::new();
     let mut index: HashMap<*const ooxml_edit::Handle, usize> = HashMap::new();
     for (h, n) in entries {
@@ -172,7 +184,9 @@ impl Reviser {
     /// attrs are the revision attributes of a new revision element at n (w:id
     /// first, as Word writes them; Finish gives the id).
     pub(crate) fn attrs(&self, n: Node) -> Vec<[String; 2]> {
-        [("id", "0"), ("author", &self.author), ("date", &self.date)].map(|(local, v)| [w_name(n, local), v.to_string()]).to_vec()
+        [("id", "0"), ("author", &self.author), ("date", &self.date)]
+            .map(|(local, v)| [w_name(n, local), v.to_string()])
+            .to_vec()
     }
 
     /// note records an authored revision element in the ledger.
@@ -182,12 +196,19 @@ impl Reviser {
 
     /// mark places revision element w:kind under container c where the schema
     /// puts it, stamps it and records it. c must not have one already.
-    pub(crate) fn mark(&self, h: &Rc<ooxml_edit::Handle>, c: Node, kind: &str) -> std::result::Result<Node, gostd::Error> {
+    pub(crate) fn mark(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        c: Node,
+        kind: &str,
+    ) -> std::result::Result<Node, gostd::Error> {
         if docx_model::child_w(c, kind).is_some() {
             let e = err_revise();
             return Err(errorf!(wrap e; "{e}: {} already has a w:{kind}", c.name()));
         }
-        let m = h.ensure_in(c, &docx_edit::w(kind.to_string())).map_err(revise_failed)?;
+        let m = h
+            .ensure_in(c, &docx_edit::w(kind.to_string()))
+            .map_err(revise_failed)?;
         for [name, value] in self.attrs(c) {
             h.set_node_attr(m, &name, &value).map_err(revise_failed)?;
         }
@@ -217,14 +238,30 @@ impl Reviser {
 
     /// Insert wraps nodes, consecutive siblings already placed in a paragraph
     /// (runs, hyperlinks, fields), in one w:ins and returns it.
-    pub fn insert(&self, h: &Rc<ooxml_edit::Handle>, nodes: &[Node]) -> std::result::Result<Node, gostd::Error> {
+    pub fn insert(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        nodes: &[Node],
+    ) -> std::result::Result<Node, gostd::Error> {
         contiguous(nodes)?;
         self.wrap(h, "ins", nodes)
     }
 
     /// wrap wraps nodes in a new revision element w:kind and records it.
-    pub(crate) fn wrap(&self, h: &Rc<ooxml_edit::Handle>, kind: &str, nodes: &[Node]) -> std::result::Result<Node, gostd::Error> {
-        let w = h.wrap(nodes[0], nodes[nodes.len() - 1], &docx_edit::w(kind.to_string()), &self.attrs(nodes[0])).map_err(revise_failed)?;
+    pub(crate) fn wrap(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        kind: &str,
+        nodes: &[Node],
+    ) -> std::result::Result<Node, gostd::Error> {
+        let w = h
+            .wrap(
+                nodes[0],
+                nodes[nodes.len() - 1],
+                &docx_edit::w(kind.to_string()),
+                &self.attrs(nodes[0]),
+            )
+            .map_err(revise_failed)?;
         self.note(h, w);
         Ok(w)
     }
@@ -254,7 +291,10 @@ pub(crate) fn contiguous(nodes: &[Node]) -> std::result::Result<(), gostd::Error
             return fail("content is not contiguous");
         }
         let from = i.map_or(0, |i| i + 1);
-        if kids[from..j.unwrap_or(from)].iter().any(|&between| docx_model::is_element(between)) {
+        if kids[from..j.unwrap_or(from)]
+            .iter()
+            .any(|&between| docx_model::is_element(between))
+        {
             return fail("content is not contiguous");
         }
         i = j;
@@ -270,7 +310,11 @@ impl Reviser {
     /// instead, and an insertion it empties goes too. A hyperlink the deleted
     /// nodes lie in is noted: Finish removes it if the operation leaves it
     /// without content.
-    pub fn delete(&self, h: &Rc<ooxml_edit::Handle>, nodes: &[Node]) -> std::result::Result<(), gostd::Error> {
+    pub fn delete(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        nodes: &[Node],
+    ) -> std::result::Result<(), gostd::Error> {
         contiguous(nodes)?;
         let mut group: Vec<Node> = Vec::new();
         let flush = |group: &mut Vec<Node>| -> std::result::Result<(), gostd::Error> {
@@ -298,13 +342,22 @@ impl Reviser {
 
     /// container returns e's property container w:local, creating it where
     /// the schema puts it when e has none and remembering that it did.
-    pub(crate) fn container(&self, h: &Rc<ooxml_edit::Handle>, e: Node, local: &str) -> std::result::Result<Node, gostd::Error> {
+    pub(crate) fn container(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        e: Node,
+        local: &str,
+    ) -> std::result::Result<Node, gostd::Error> {
         if let Some(c) = docx_model::child_w(e, local) {
             return Ok(c);
         }
-        let c = h.ensure_in(e, &docx_edit::w(local.to_string())).map_err(revise_failed)?;
+        let c = h
+            .ensure_in(e, &docx_edit::w(local.to_string()))
+            .map_err(revise_failed)?;
         // Innermost first: a w:rPr is created after its w:pPr.
-        self.shells.borrow_mut().insert(0, Shell { h: h.clone(), n: c });
+        self.shells
+            .borrow_mut()
+            .insert(0, Shell { h: h.clone(), n: c });
         Ok(c)
     }
 
@@ -326,7 +379,12 @@ impl Reviser {
     /// or deleted ("del"), in p's w:pPr/w:rPr, creating them as needed. A
     /// deleted mark the author inserted is not recorded: the paragraphs join
     /// at once.
-    pub fn mark_paragraph(&self, h: &Rc<ooxml_edit::Handle>, p: Node, kind: &str) -> std::result::Result<Option<Node>, gostd::Error> {
+    pub fn mark_paragraph(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        p: Node,
+        kind: &str,
+    ) -> std::result::Result<Option<Node>, gostd::Error> {
         if kind != "ins" && kind != "del" {
             let e = err_revise();
             return Err(errorf!(wrap e; "{e}: paragraph mark kind {}", gostd::fmt::q(kind)));
@@ -335,7 +393,11 @@ impl Reviser {
             && let Some(own) = docx_model::paragraph_mark_ins(p)
             && docx_model::attr_or(own, "author") == self.author
         {
-            let o = Options { select: Some(Rc::new(move |n| n == own)), join: self.join.borrow().clone(), ..Options::default() };
+            let o = Options {
+                select: Some(Rc::new(move |n| n == own)),
+                join: self.join.borrow().clone(),
+                ..Options::default()
+            };
             settle(h, p.parent(), &o)?;
             return Ok(None);
         }
@@ -347,7 +409,12 @@ impl Reviser {
     /// MarkRow records that table row tr was inserted ("ins") or deleted
     /// ("del"), in its w:trPr. Deleting a row the author inserted removes it
     /// (and its table with its last row).
-    pub fn mark_row(&self, h: &Rc<ooxml_edit::Handle>, tr: Node, kind: &str) -> std::result::Result<Option<Node>, gostd::Error> {
+    pub fn mark_row(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        tr: Node,
+        kind: &str,
+    ) -> std::result::Result<Option<Node>, gostd::Error> {
         if kind != "ins" && kind != "del" {
             let e = err_revise();
             return Err(errorf!(wrap e; "{e}: row mark kind {}", gostd::fmt::q(kind)));
@@ -357,7 +424,14 @@ impl Reviser {
             && docx_model::is_w(m, "ins")
             && docx_model::attr_or(m, "author") == self.author
         {
-            settle(h, tr.parent(), &Options { select: Some(Rc::new(move |n| n == m)), ..Options::default() })?;
+            settle(
+                h,
+                tr.parent(),
+                &Options {
+                    select: Some(Rc::new(move |n| n == m)),
+                    ..Options::default()
+                },
+            )?;
             return Ok(None);
         }
         let trpr = self.container(h, tr, "trPr")?;
@@ -368,15 +442,37 @@ impl Reviser {
 /// recordOf is the property-change record of each property container, and
 /// the container's children a snapshot leaves out (they have their own
 /// revisions or are not base properties).
-pub(crate) static RECORD_OF: LazyLock<HashMap<&'static str, (&'static str, &'static [&'static str])>> = LazyLock::new(|| HashMap::from([
-    ("pPr", ("pPrChange", &["rPr", "sectPr", "pPrChange"][..])),
-    ("rPr", ("rPrChange", &["rPrChange", "ins", "del", "moveFrom", "moveTo"][..])),
-    ("sectPr", ("sectPrChange", &["headerReference", "footerReference", "sectPrChange"][..])),
-    ("tblGrid", ("tblGridChange", &["tblGridChange"][..])),
-    ("tblPr", ("tblPrChange", &["tblPrChange"][..])),
-    ("tcPr", ("tcPrChange", &["tcPrChange", "cellIns", "cellDel", "cellMerge"][..])),
-    ("trPr", ("trPrChange", &["trPrChange", "ins", "del"][..])),
-]));
+pub(crate) static RECORD_OF: LazyLock<
+    HashMap<&'static str, (&'static str, &'static [&'static str])>,
+> = LazyLock::new(|| {
+    HashMap::from([
+        ("pPr", ("pPrChange", &["rPr", "sectPr", "pPrChange"][..])),
+        (
+            "rPr",
+            (
+                "rPrChange",
+                &["rPrChange", "ins", "del", "moveFrom", "moveTo"][..],
+            ),
+        ),
+        (
+            "sectPr",
+            (
+                "sectPrChange",
+                &["headerReference", "footerReference", "sectPrChange"][..],
+            ),
+        ),
+        ("tblGrid", ("tblGridChange", &["tblGridChange"][..])),
+        ("tblPr", ("tblPrChange", &["tblPrChange"][..])),
+        (
+            "tcPr",
+            (
+                "tcPrChange",
+                &["tcPrChange", "cellIns", "cellDel", "cellMerge"][..],
+            ),
+        ),
+        ("trPr", ("trPrChange", &["trPrChange", "ins", "del"][..])),
+    ])
+});
 
 /// base returns the children of property container bag that a snapshot
 /// holds.
@@ -401,9 +497,17 @@ impl Reviser {
     /// pending change). A record this plan made whose snapshot the change
     /// brings the properties back to goes: it would record nothing. It
     /// reports whether the properties changed.
-    pub fn property(&self, h: &Rc<ooxml_edit::Handle>, bag: Node, mutate: &mut dyn FnMut() -> std::result::Result<(), gostd::Error>) -> std::result::Result<bool, gostd::Error> {
+    pub fn property(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        bag: Node,
+        mutate: &mut dyn FnMut() -> std::result::Result<(), gostd::Error>,
+    ) -> std::result::Result<bool, gostd::Error> {
         let local = bag.local();
-        let Some(&(record, keep)) = RECORD_OF.get(local).filter(|_| docx_model::is_w(bag, local)) else {
+        let Some(&(record, keep)) = RECORD_OF
+            .get(local)
+            .filter(|_| docx_model::is_w(bag, local))
+        else {
             let e = err_revise();
             return Err(errorf!(wrap e; "{e}: {} is not a property container", bag.name()));
         };
@@ -422,7 +526,10 @@ impl Reviser {
         // The record is parsed whole, its snapshot the base properties'
         // bytes before the change, and placed where the schema puts it.
         let mut frag = format!("<w:{record}").into_bytes();
-        push_attrs(&mut frag, &record_attrs(bag, record, &self.author, &self.date));
+        push_attrs(
+            &mut frag,
+            &record_attrs(bag, record, &self.author, &self.date),
+        );
         frag.extend_from_slice(format!("><w:{local}>").as_bytes());
         frag.extend_from_slice(&before);
         frag.extend_from_slice(format!("</w:{local}></w:{record}>").as_bytes());
@@ -444,7 +551,12 @@ impl Reviser {
 /// this plan made it (edit.Workspace.Made) and bag's base
 /// properties are again those of its snapshot: accepting or rejecting it
 /// would give the same properties. A record the input had stays.
-pub(crate) fn drop_reverted(h: &ooxml_edit::Handle, bag: Node, rec: Node, keep: &[&str]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn drop_reverted(
+    h: &ooxml_edit::Handle,
+    bag: Node,
+    rec: Node,
+    keep: &[&str],
+) -> std::result::Result<(), gostd::Error> {
     let Some(snap) = docx_model::child_w(rec, bag.local()) else {
         return Ok(());
     };
@@ -508,7 +620,8 @@ impl Reviser {
             }
             // Each revision is numbered through the handle it was authored
             // with, for the same reason.
-            let handle: HashMap<Node, Rc<ooxml_edit::Handle>> = entries.into_iter().map(|a| (a.n, a.h)).collect();
+            let handle: HashMap<Node, Rc<ooxml_edit::Handle>> =
+                entries.into_iter().map(|a| (a.n, a.h)).collect();
             let (top, ordered, seen) = revision_ids(root, &|n| handle.contains_key(&n));
             self.visited.set(self.visited.get() + seen);
             let floor = self.floor.borrow().clone().filter(|_| !ordered.is_empty());
@@ -517,7 +630,9 @@ impl Reviser {
                 next = next.max(floor.next_revision_id().map_err(revise_failed)?);
             }
             for n in ordered {
-                handle[&n].set_node_attr(n, &w_name(n, "id"), &next.to_string()).map_err(revise_failed)?;
+                handle[&n]
+                    .set_node_attr(n, &w_name(n, "id"), &next.to_string())
+                    .map_err(revise_failed)?;
                 next = next.wrapping_add(1);
                 total += 1;
             }
@@ -574,7 +689,9 @@ pub(crate) static REVISION_ID_TAGS: &[&str] = &[
 /// isRevisionIDTag reports whether n is one of the revisionIDTags (as
 /// model.IsW: by local name, then in no namespace or WordprocessingML).
 pub(crate) fn is_revision_id_tag(n: Node) -> bool {
-    docx_model::is_element(n) && REVISION_ID_TAGS.contains(&n.local()) && docx_model::is_w(n, n.local())
+    docx_model::is_element(n)
+        && REVISION_ID_TAGS.contains(&n.local())
+        && docx_model::is_w(n, n.local())
 }
 
 /// revisionIDs walks root once: it returns the highest decimal revision id
@@ -621,7 +738,9 @@ pub(crate) mod tests {
     /// body_of is the body x now has.
     pub(crate) fn body_of(x: &XML) -> String {
         let out = String::from_utf8(x.doc.bytes()).unwrap();
-        out.trim_start_matches(&head()).trim_end_matches(TAIL).to_string()
+        out.trim_start_matches(&head())
+            .trim_end_matches(TAIL)
+            .to_string()
     }
 
     /// private is a region over a private copy of the parsed part x.
@@ -649,15 +768,25 @@ pub(crate) mod tests {
     }
 
     fn paras(x: &XML) -> Vec<Node> {
-        docx_model::paragraphs_in(x.body().unwrap()).iter().map(|p| p.node).collect()
+        docx_model::paragraphs_in(x.body().unwrap())
+            .iter()
+            .map(|p| p.node)
+            .collect()
     }
 
     fn runs(p: Node) -> Vec<Node> {
-        docx_model::descendants(p, &mut |n| docx_model::is_w(n, "r") && n.parent() == Some(p))
+        docx_model::descendants(p, &mut |n| {
+            docx_model::is_w(n, "r") && n.parent() == Some(p)
+        })
     }
 
     /// justify records a change of the first paragraph's w:jc to val.
-    fn justify(r: &Reviser, h: &Rc<ooxml_edit::Handle>, x: &XML, val: &str) -> std::result::Result<bool, gostd::Error> {
+    fn justify(
+        r: &Reviser,
+        h: &Rc<ooxml_edit::Handle>,
+        x: &XML,
+        val: &str,
+    ) -> std::result::Result<bool, gostd::Error> {
         let ppr = docx_model::child_w(paras(x)[0], "pPr").unwrap();
         let jc = docx_model::child_w(ppr, "jc").unwrap();
         r.property(h, ppr, &mut || h.set_node_attr(jc, "w:val", val))
@@ -678,7 +807,13 @@ pub(crate) mod tests {
         let mut body = body.to_string();
         loop {
             let mut next = body.clone();
-            for empty in ["<w:rPr></w:rPr>", "<w:pPr></w:pPr>", "<w:rPr/>", "<w:pPr/>", "<w:trPr></w:trPr>"] {
+            for empty in [
+                "<w:rPr></w:rPr>",
+                "<w:pPr></w:pPr>",
+                "<w:rPr/>",
+                "<w:pPr/>",
+                "<w:trPr></w:trPr>",
+            ] {
                 next = next.replace(empty, "");
             }
             if next == body {
@@ -705,12 +840,27 @@ pub(crate) mod tests {
         // Ann's revisions dated by the clock are the authored ones.
         let x = parse(&track);
         let select = |n: Node| docx_model::attr_or(n, "date") == "2026-01-02T03:04:05Z";
-        let accept = Options { accept: true, drop_emptied_links: true, select: Some(Rc::new(select)), ..Options::default() };
+        let accept = Options {
+            accept: true,
+            drop_emptied_links: true,
+            select: Some(Rc::new(select)),
+            ..Options::default()
+        };
         settle(&private(&x), scope(&x), &accept).unwrap();
         // Direct drops the empty containers it created for a mark; settling
         // the tracked output may leave them.
-        assert_eq!(bare(&body_of(&x)), bare(&direct), "{}: accept(track) != direct", a.name);
-        assert_eq!(rejected(&track), rejected(a.rejected), "{}: reject(track) != reject(input)", a.name);
+        assert_eq!(
+            bare(&body_of(&x)),
+            bare(&direct),
+            "{}: accept(track) != direct",
+            a.name
+        );
+        assert_eq!(
+            rejected(&track),
+            rejected(a.rejected),
+            "{}: reject(track) != reject(input)",
+            a.name
+        );
     }
 
     fn authorings() -> Vec<Authoring> {
@@ -758,7 +908,10 @@ pub(crate) mod tests {
                 body: r#"<w:p><w:pPr><w:jc w:val="left"/><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>"#,
                 rejected: r#"<w:p><w:pPr><w:jc w:val="left"/><w:rPr><w:b/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p>"#,
                 track: r#"<w:p><w:pPr><w:jc w:val="right"/><w:rPr><w:b/></w:rPr><w:pPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr><w:r><w:t>a</w:t></w:r></w:p>"#,
-                run: |r, h, x| justify(r, h, x, "right").map(|changed| assert!(changed, "property reported no change")),
+                run: |r, h, x| {
+                    justify(r, h, x, "right")
+                        .map(|changed| assert!(changed, "property reported no change"))
+                },
             },
             Authoring {
                 name: "unchanged properties record nothing",
@@ -773,7 +926,9 @@ pub(crate) mod tests {
                 rejected: r#"<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr><w:tr><w:trPr><w:ins w:id="4" w:author="Ann"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
                 track: r#"<w:tbl><w:tr><w:trPr><w:del w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
                 run: |r, h, x| {
-                    let rows = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, "tr"));
+                    let rows = docx_model::descendants(x.body().unwrap(), &mut |n| {
+                        docx_model::is_w(n, "tr")
+                    });
                     r.mark_row(h, rows[0], "del")?;
                     r.mark_row(h, rows[1], "del").map(drop)
                 },
@@ -788,15 +943,13 @@ pub(crate) mod tests {
 
     #[test]
     fn inserted_marks_keep_the_change_mode_laws() {
-        check(
-            &Authoring {
-                name: "inserted mark on a paragraph without properties",
-                body: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p/>",
-                rejected: "<w:p><w:r><w:t>a</w:t></w:r></w:p>",
-                track: r#"<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>"#,
-                run: |r, h, x| r.mark_paragraph(h, paras(x)[0], "ins").map(drop),
-            },
-        );
+        check(&Authoring {
+            name: "inserted mark on a paragraph without properties",
+            body: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p/>",
+            rejected: "<w:p><w:r><w:t>a</w:t></w:r></w:p>",
+            track: r#"<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>"#,
+            run: |r, h, x| r.mark_paragraph(h, paras(x)[0], "ins").map(drop),
+        });
     }
 
     #[test]
@@ -860,9 +1013,13 @@ pub(crate) mod tests {
 
     #[test]
     fn deletion_refuses_content_controls() {
-        let x = parse("<w:p><w:sdt><w:sdtContent><w:r><w:t>a</w:t></w:r></w:sdtContent></w:sdt></w:p><w:p/>");
+        let x = parse(
+            "<w:p><w:sdt><w:sdtContent><w:r><w:t>a</w:t></w:r></w:sdtContent></w:sdt></w:p><w:p/>",
+        );
         let before = body_of(&x);
-        let err = ann(Mode::Track).delete_paragraphs(&private(&x), &paras(&x)[..1]).unwrap_err();
+        let err = ann(Mode::Track)
+            .delete_paragraphs(&private(&x), &paras(&x)[..1])
+            .unwrap_err();
         assert!(err.is(&err_structured_tag()));
         assert_eq!(body_of(&x), before);
     }
@@ -873,7 +1030,11 @@ pub(crate) mod tests {
     #[test]
     fn direct_drops_created_shells() {
         for (name, body, want) in [
-            ("no properties", "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p/>", "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p/>"),
+            (
+                "no properties",
+                "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p/>",
+                "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p/>",
+            ),
             (
                 "empty pPr of the source",
                 "<w:p><w:pPr/><w:r><w:t>a</w:t></w:r></w:p><w:p/>",
@@ -920,9 +1081,12 @@ pub(crate) mod tests {
             let x = parse(body);
             let r = ann(Mode::Track);
             let h = private(&x);
-            let bag = path.iter().fold(x.body().unwrap(), |n, step| docx_model::child_w(n, step).unwrap());
+            let bag = path.iter().fold(x.body().unwrap(), |n, step| {
+                docx_model::child_w(n, step).unwrap()
+            });
             let child = docx_model::child_w(bag, local).unwrap();
-            r.property(&h, bag, &mut || h.set_node_attr(child, "w:w", "200")).unwrap();
+            r.property(&h, bag, &mut || h.set_node_attr(child, "w:w", "200"))
+                .unwrap();
             r.finish().unwrap();
             let got = body_of(&x);
             assert!(got.contains(want), "want {want} in {got}");
@@ -944,7 +1108,12 @@ pub(crate) mod tests {
                 nodes += 1;
                 true
             });
-            assert!(r.visited.get() <= nodes, "{}: visited {} nodes of a part of {nodes}", a.name, r.visited.get());
+            assert!(
+                r.visited.get() <= nodes,
+                "{}: visited {} nodes of a part of {nodes}",
+                a.name,
+                r.visited.get()
+            );
             walked += i32::from(r.visited.get() > 0);
         }
         assert!(walked >= 4, "only {walked} authorings numbered revisions");

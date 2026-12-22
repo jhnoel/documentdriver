@@ -58,7 +58,12 @@ fn placement_with_unknown_siblings() {
     assert_eq!(xml(p), r#"<w:p><w:pPr/><x:ext xmlns:x="urn:x"/></w:p>"#);
     // SlotEnd and AppendEach place runs after the known pPr and the
     // unknown element attached to it.
-    ws.target(DOC_PART, "p", &[p]).append_each(&path(&[]), &w("r"), &[]).unwrap();
-    assert_eq!(xml(p), r#"<w:p><w:pPr/><x:ext xmlns:x="urn:x"/><w:r/></w:p>"#);
+    ws.target(DOC_PART, "p", &[p])
+        .append_each(&path(&[]), &w("r"), &[])
+        .unwrap();
+    assert_eq!(
+        xml(p),
+        r#"<w:p><w:pPr/><x:ext xmlns:x="urn:x"/><w:r/></w:p>"#
+    );
     fails(h.ensure_in(p, &w("tbl")), err_not_a_child());
 }

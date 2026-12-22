@@ -10,13 +10,12 @@ prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
 address is a picture (page0/s5) or a media part as read shows it in
 image (/visio/media/image1.png); anything else is not_found. It is the
 only way vsdx gives out image bytes: read never inlines them. It
-writes only -o (docs/contract.md, sections 1 and 5)."#.to_string();
+writes only -o (docs/contract.md, sections 1 and 5)."#
+        .to_string();
     cli::Command {
         name: "media".into(),
         args: vec!["drawing.vsdx".into(), "address".into()],
-        flags: vec![
-            cli::required_out_flag(),
-        ],
+        flags: vec![cli::required_out_flag()],
         json: true,
         summary: "write the bytes of one image to a file".into(),
         help,
@@ -35,7 +34,8 @@ pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let input = read_input(&p.args[0])?;
     let (mut tmp, name) = gostd::os::create_temp(&gostd::path::dir(out), ".vsdx-media-", "")
         .map_err(|err| cli::err!(cli::CODE_IO, "-o", "write the image: {err}"))?;
-    let res = vsdx_read::media(&input, &cli::hash(&input), &p.args[1], &mut tmp).map_err(invalid_document);
+    let res = vsdx_read::media(&input, &cli::hash(&input), &p.args[1], &mut tmp)
+        .map_err(invalid_document);
     drop(tmp);
     let res = res.and_then(|res| rename(&name, out).map(|()| res));
     // Gone when it was renamed into place.
@@ -55,5 +55,10 @@ fn rename(temp: &str, out: &str) -> Result<()> {
             Err(e) => io_text(&e),
         }
     };
-    Err(cli::err!(cli::CODE_IO, "-o", "write the image: rename {temp} {out}: {fault}").into())
+    Err(cli::err!(
+        cli::CODE_IO,
+        "-o",
+        "write the image: rename {temp} {out}: {fault}"
+    )
+    .into())
 }

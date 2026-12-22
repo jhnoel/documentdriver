@@ -10,7 +10,10 @@ use ooxml_tree::Node;
 /// the link, after the link's deleted characters. Characters already
 /// deleted are passed over in finding the first. With no live character
 /// in s, it is s's end and no link.
-pub(crate) fn first_character_range(para: &docx_span::Para, s: docx_span::Span) -> (i64, Option<Node>) {
+pub(crate) fn first_character_range(
+    para: &docx_span::Para,
+    s: docx_span::Span,
+) -> (i64, Option<Node>) {
     let mut end = s.end;
     let mut link = None;
     let mut first = true;

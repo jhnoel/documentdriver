@@ -62,12 +62,14 @@ impl Op for GroupCreate {
             }
         }
         let b = prop::frame_bounds(&hs).map_err(|e| refuse_at("at", "", e))?;
-        let g = t.ws.group_objects(&part, &refs, GRP_SP_TEMPLATE, &template_ns()).map_err(|e| {
-            match e.with_as(|me: &edit::MemberError| (me.index, me.err.clone())) {
-                Some((index, err)) => refuse_at(&cli::index("at", index), "", err),
-                None => refuse_at("at", "", e),
-            }
-        })?;
+        let g =
+            t.ws.group_objects(&part, &refs, GRP_SP_TEMPLATE, &template_ns())
+                .map_err(|e| {
+                    match e.with_as(|me: &edit::MemberError| (me.index, me.err.clone())) {
+                        Some((index, err)) => refuse_at(&cli::index("at", index), "", err),
+                        None => refuse_at("at", "", e),
+                    }
+                })?;
         t.mark_made(&g, false); // the group only: its children are the input's
         t.bind(&self.spec.alias, &g)?;
         let h = t.ws.target(&g)?;
@@ -75,7 +77,13 @@ impl Op for GroupCreate {
         let (x, y) = (EMU(b.x0), EMU(b.y0));
         let (w, ht) = (EMU(b.x1.wrapping_sub(b.x0)), EMU(b.y1.wrapping_sub(b.y0)));
         let f = pptx_derive::StoredGroupXfrm {
-            stored_xfrm: pptx_derive::StoredXfrm { x, y, w, h: ht, ..Default::default() },
+            stored_xfrm: pptx_derive::StoredXfrm {
+                x,
+                y,
+                w,
+                h: ht,
+                ..Default::default()
+            },
             ch_x: x,
             ch_y: y,
             ch_w: w,
@@ -146,7 +154,8 @@ impl GroupUngroup {
             bakes.push((ch, stored));
         }
         for (h, stored) in &bakes {
-            prop::write_stored(h, stored).map_err(|e| gostd::errorf!(wrap e; "{}: {e}", h.ref_()))?;
+            prop::write_stored(h, stored)
+                .map_err(|e| gostd::errorf!(wrap e; "{}: {e}", h.ref_()))?;
         }
         t.ws.ungroup(&r)
     }
@@ -156,14 +165,19 @@ impl GroupUngroup {
 /// which the tool cannot carry over to the children without deciding.
 pub(crate) fn ungroupable(g: Node) -> Result<()> {
     let e = err_inexpressible();
-    if let Some(c) = pptx_derive::child(pptx_derive::child(g, pptx_derive::PML, "nvGrpSpPr"), pptx_derive::PML, "cNvPr")
-        && pptx_derive::attr_bool(c, "hidden").is_ok_and(|v| v)
+    if let Some(c) = pptx_derive::child(
+        pptx_derive::child(g, pptx_derive::PML, "nvGrpSpPr"),
+        pptx_derive::PML,
+        "cNvPr",
+    ) && pptx_derive::attr_bool(c, "hidden").is_ok_and(|v| v)
     {
         bail!(wrap e; "{e}: the group is hidden; ungrouping would show its children");
     }
     if let Some(pr) = pptx_derive::child(g, pptx_derive::PML, "grpSpPr") {
         for name in ["effectLst", "effectDag", "scene3d"] {
-            if pptx_derive::child(pr, pptx_derive::DML, name).is_some_and(|el| name != "effectLst" || el.has_elements()) {
+            if pptx_derive::child(pr, pptx_derive::DML, name)
+                .is_some_and(|el| name != "effectLst" || el.has_elements())
+            {
                 bail!(wrap e; "{e}: the group has a:{name}, which applies to the group as a whole");
             }
         }
@@ -189,7 +203,12 @@ pub(crate) fn ungroupable(g: Node) -> Result<()> {
 /// to that group, not to the one around it.
 pub(crate) fn takes_group_fill(o: Node) -> bool {
     if pptx_derive::is(o, pptx_derive::PML, "grpSp") {
-        return pptx_derive::child(pptx_derive::child(o, pptx_derive::PML, "grpSpPr"), pptx_derive::DML, "grpFill").is_some();
+        return pptx_derive::child(
+            pptx_derive::child(o, pptx_derive::PML, "grpSpPr"),
+            pptx_derive::DML,
+            "grpFill",
+        )
+        .is_some();
     }
     let mut found = false;
     o.walk(&mut |n| {
@@ -233,7 +252,8 @@ impl GroupFit {
             bail!("{r} is not a group");
         }
         let h = t.ws.target(&r)?;
-        let (frames, changed) = prop::fit_frames(&h).map_err(|e| gostd::errorf!(wrap e; "{r}: {e}"))?;
+        let (frames, changed) =
+            prop::fit_frames(&h).map_err(|e| gostd::errorf!(wrap e; "{r}: {e}"))?;
         if !changed {
             return Ok(());
         }

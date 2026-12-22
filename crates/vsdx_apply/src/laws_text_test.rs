@@ -14,9 +14,21 @@ use vsdx_ops::{HyperlinkSpec, PropSetSpec, TextBgSpec, TextBlockSpec, TextSetSpe
 pub(crate) fn text_suite() -> LawSuite<String> {
     suite(
         "text",
-        |lp| lp.objects().iter().filter(|o| o.has_text.get() && writable(o)).map(|o| (lp.target(o), o.html.borrow().clone())).collect(),
+        |lp| {
+            lp.objects()
+                .iter()
+                .filter(|o| o.has_text.get() && writable(o))
+                .map(|o| (lp.target(o), o.html.borrow().clone()))
+                .collect()
+        },
         String::clone,
-        |t, v| Rc::new(TextSetSpec { at: t.addr.clone(), html: v.clone(), ..Default::default() }),
+        |t, v| {
+            Rc::new(TextSetSpec {
+                at: t.addr.clone(),
+                html: v.clone(),
+                ..Default::default()
+            })
+        },
         |rng, _, _| format!("<p>Law {}</p>", rng.int_n(10000)),
     )
 }
@@ -44,9 +56,16 @@ fn block_of(o: &Object) -> Option<BlockValue> {
         (block.box_, block.angle) = (vec![b.x, b.y, b.w, b.h], Some(b.rot));
     }
     if tb.has_bg {
-        block.background = Some(Rc::new(TextBgSpec { none: tb.bg_none, hex: tb.bg_hex.clone(), transparency: Some(tb.bg_trans) }));
+        block.background = Some(Rc::new(TextBgSpec {
+            none: tb.bg_none,
+            hex: tb.bg_hex.clone(),
+            transparency: Some(tb.bg_trans),
+        }));
     }
-    Some(BlockValue { block, shape: o.box_.borrow().as_deref().copied() })
+    Some(BlockValue {
+        block,
+        shape: o.box_.borrow().as_deref().copied(),
+    })
 }
 
 /// text_block_suite: object.set text_block, one target per object with
@@ -56,7 +75,15 @@ pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
         let b = &v.block;
         let mut s = format!("{} {:?}", b.v_align, b.margins);
         if let Some(angle) = b.angle {
-            s += &format!(" box {} at {}", b.box_.iter().map(|x| format_num(*x)).collect::<Vec<_>>().join(" "), format_num(norm_deg(angle)));
+            s += &format!(
+                " box {} at {}",
+                b.box_
+                    .iter()
+                    .map(|x| format_num(*x))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                format_num(norm_deg(angle))
+            );
         }
         match b.background.as_deref() {
             None => s,
@@ -72,7 +99,11 @@ pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
             _ => "top",
         };
         let m = rng.int_n(20) as f64;
-        let mut block = TextBlockSpec { v_align: next.into(), margins: vec![m, m + 1.0, m + 2.0, m + 3.0], ..Default::default() };
+        let mut block = TextBlockSpec {
+            v_align: next.into(),
+            margins: vec![m, m + 1.0, m + 2.0, m + 3.0],
+            ..Default::default()
+        };
         if let Some(angle) = now.angle {
             // Move the block 6 pt right and turn it 15 degrees.
             block.box_ = now.box_.clone();
@@ -85,14 +116,30 @@ pub(crate) fn text_block_suite() -> LawSuite<BlockValue> {
         }
         let filled = now.background.as_ref().is_some_and(|bg| !bg.none);
         block.background = Some(Rc::new(match filled {
-            true => TextBgSpec { none: true, transparency: Some(0.0), ..Default::default() },
-            false => TextBgSpec { hex: "#FFFF00".into(), transparency: Some(25.0), none: false },
+            true => TextBgSpec {
+                none: true,
+                transparency: Some(0.0),
+                ..Default::default()
+            },
+            false => TextBgSpec {
+                hex: "#FFFF00".into(),
+                transparency: Some(25.0),
+                none: false,
+            },
         }));
-        BlockValue { block, shape: cur.shape }
+        BlockValue {
+            block,
+            shape: cur.shape,
+        }
     };
     suite(
         "text_block",
-        |lp| lp.objects().iter().filter_map(|o| Some((lp.target(o), block_of(o)?))).collect(),
+        |lp| {
+            lp.objects()
+                .iter()
+                .filter_map(|o| Some((lp.target(o), block_of(o)?)))
+                .collect()
+        },
         show,
         |t, v| set_op(&t.addr, |s| s.text_block = Some(v.block.clone())),
         vary,
@@ -112,7 +159,12 @@ pub(crate) fn prop_suite() -> LawSuite<PropValue> {
     let read = |lp: &LawPage| {
         let mut out = Vec::new();
         for o in lp.objects().iter().filter(|o| writable(o)) {
-            for p in o.props.borrow().iter().filter(|p| !p.linked && p.value != Value::Null) {
+            for p in o
+                .props
+                .borrow()
+                .iter()
+                .filter(|p| !p.linked && p.value != Value::Null)
+            {
                 let ok = match &*p.type_ {
                     "number" | "currency" => matches!(p.value, Value::Float(_)),
                     "boolean" => matches!(p.value, Value::Bool(_)),
@@ -120,7 +172,13 @@ pub(crate) fn prop_suite() -> LawSuite<PropValue> {
                     _ => true,
                 };
                 if ok {
-                    out.push((lp.at(&p.id), PropValue { kind: p.type_.clone(), value: p.value.clone() }));
+                    out.push((
+                        lp.at(&p.id),
+                        PropValue {
+                            kind: p.type_.clone(),
+                            value: p.value.clone(),
+                        },
+                    ));
                 }
             }
         }
@@ -132,7 +190,11 @@ pub(crate) fn prop_suite() -> LawSuite<PropValue> {
             Value::Bool(b) => Value::Bool(!b),
             Value::Object(m) => {
                 let date = match m.get("date") {
-                    Some(Value::String(s)) if s.len() >= 4 => format!("{}{}", if s.starts_with("2025") { 2026 } else { 2025 }, &s[4..]),
+                    Some(Value::String(s)) if s.len() >= 4 => format!(
+                        "{}{}",
+                        if s.starts_with("2025") { 2026 } else { 2025 },
+                        &s[4..]
+                    ),
                     _ => "2025-01-01T00:00:00".into(),
                 };
                 Value::Object(BTreeMap::from([("date".into(), Value::String(date))]))
@@ -140,13 +202,21 @@ pub(crate) fn prop_suite() -> LawSuite<PropValue> {
             Value::String(s) if !s.is_empty() => Value::String(format!("{s} law")),
             _ => Value::String("law".into()),
         };
-        PropValue { kind: cur.kind.clone(), value }
+        PropValue {
+            kind: cur.kind.clone(),
+            value,
+        }
     };
     suite(
         "prop",
         read,
         |v: &PropValue| format!("{}={:?}", v.kind, v.value),
-        |t, v| Rc::new(PropSetSpec { at: t.addr.clone(), value: v.value.clone() }),
+        |t, v| {
+            Rc::new(PropSetSpec {
+                at: t.addr.clone(),
+                value: v.value.clone(),
+            })
+        },
         vary,
     )
 }
@@ -180,7 +250,12 @@ pub(crate) fn hyperlinks_suite() -> LawSuite<Vec<HyperlinkSpec>> {
         let mut address = format!("https://example.com/law/{}", rng.int_n(10000));
         let mut out = cur.clone();
         match out.first_mut() {
-            None => out.push(HyperlinkSpec { name: "Row_1".into(), address, description: "law".into(), ..Default::default() }),
+            None => out.push(HyperlinkSpec {
+                name: "Row_1".into(),
+                address,
+                description: "law".into(),
+                ..Default::default()
+            }),
             Some(link) => {
                 if link.address == address {
                     address += "/2";
@@ -194,7 +269,11 @@ pub(crate) fn hyperlinks_suite() -> LawSuite<Vec<HyperlinkSpec>> {
         "hyperlinks",
         |lp| {
             let linkable = |o: &&Rc<Object>| writable(o) || o.kind == vsdx_model::PICTURE;
-            lp.objects().iter().filter(linkable).filter_map(|o| Some((lp.target(o), links_of(o)?))).collect()
+            lp.objects()
+                .iter()
+                .filter(linkable)
+                .filter_map(|o| Some((lp.target(o), links_of(o)?)))
+                .collect()
         },
         |v: &Vec<HyperlinkSpec>| format!("{v:?}"),
         |t, v| set_op(&t.addr, |s| s.hyperlinks = Some(v.clone())),
@@ -205,15 +284,42 @@ pub(crate) fn hyperlinks_suite() -> LawSuite<Vec<HyperlinkSpec>> {
 #[test]
 fn hyperlinks_that_are_stored() {
     let section = |address: &str, before: &str| {
-        let cells = [("Description", "Docs"), ("Address", address), ("SubAddress", "Page-2"), ("ExtraInfo", ""), ("Frame", ""), ("SortKey", ""), ("NewWindow", "1"), ("Default", "0"), ("Invisible", "0")];
-        let cells: String = cells.iter().map(|(n, v)| format!("<Cell N='{n}' V='{v}'/>")).collect();
+        let cells = [
+            ("Description", "Docs"),
+            ("Address", address),
+            ("SubAddress", "Page-2"),
+            ("ExtraInfo", ""),
+            ("Frame", ""),
+            ("SortKey", ""),
+            ("NewWindow", "1"),
+            ("Default", "0"),
+            ("Invisible", "0"),
+        ];
+        let cells: String = cells
+            .iter()
+            .map(|(n, v)| format!("<Cell N='{n}' V='{v}'/>"))
+            .collect();
         format!("<Section N='Hyperlink'><Row N='Row_1'>{cells}</Row></Section>{before}")
     };
     let (chars, props) = ("<Section N='Character'>", "<Section N='Property'>");
-    let local = patched("v1-minimal", &[("visio/pages/page1.xml", chars, &section("https://example.com/v1", chars))]);
+    let local = patched(
+        "v1-minimal",
+        &[(
+            "visio/pages/page1.xml",
+            chars,
+            &section("https://example.com/v1", chars),
+        )],
+    );
     exercised(hyperlinks_suite().check(&local.path, 27));
     // The instances inherit the master's list, and refuse another.
-    let inherited = patched("v2-master", &[("visio/masters/master1.xml", props, &section("https://example.com/v2", props))]);
+    let inherited = patched(
+        "v2-master",
+        &[(
+            "visio/masters/master1.xml",
+            props,
+            &section("https://example.com/v2", props),
+        )],
+    );
     let r = hyperlinks_suite().check(&inherited.path, 28);
     assert!(r.inverse_refused > 0, "{r:?}");
 }

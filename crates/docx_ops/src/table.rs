@@ -56,6 +56,10 @@ pub fn ops() -> &'static [OpDef] {
 impl OpDef {
     /// Description is the operation's description.
     pub fn description(&self) -> String {
-        OP_DOCS.get(self.name.as_str()).copied().unwrap_or_default().to_string()
+        OP_DOCS
+            .get(self.name.as_str())
+            .copied()
+            .unwrap_or_default()
+            .to_string()
     }
 }

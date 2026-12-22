@@ -33,10 +33,17 @@ pub fn notes_shown(r: Option<&Rendered>) -> ShownNotes {
     let mut s = ShownNotes::default();
     let Some(r) = r else { return s };
     s.numbers = r.numbers.clone();
-    for g in r.regions.iter().filter(|g| g.kind == RegionKind::RegionNote) {
+    for g in r
+        .regions
+        .iter()
+        .filter(|g| g.kind == RegionKind::RegionNote)
+    {
         for note in g.paragraphs.iter().filter_map(|&p| note_of(p)) {
             if s.set.insert(note) {
-                s.order.push(ShownNote { part: g.part.clone(), note });
+                s.order.push(ShownNote {
+                    part: g.part.clone(),
+                    note,
+                });
             }
         }
     }
@@ -45,7 +52,10 @@ pub fn notes_shown(r: Option<&Rendered>) -> ShownNotes {
 
 /// NotesShownOf renders d as agents read it (RenderAgent, the Markup
 /// view, opt) and returns NotesShown of that render.
-pub fn notes_shown_of(d: &Rc<docx_model::Document>, opt: &Options) -> std::result::Result<ShownNotes, gostd::Error> {
+pub fn notes_shown_of(
+    d: &Rc<docx_model::Document>,
+    opt: &Options,
+) -> std::result::Result<ShownNotes, gostd::Error> {
     Ok(notes_shown(Some(&*render_agent(d, View::Markup, opt)?)))
 }
 

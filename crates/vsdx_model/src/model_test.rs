@@ -24,7 +24,10 @@ fn shape_of(src: &'static str) -> Rc<Shape> {
 
 /// omission is an Omission of prop.
 fn omission(prop: &str, reason: &str) -> Omission {
-    Omission { prop: prop.into(), reason: reason.into() }
+    Omission {
+        prop: prop.into(),
+        reason: reason.into(),
+    }
 }
 
 #[test]
@@ -38,18 +41,36 @@ fn cell_key_forms() {
     };
     for (key, want) in [
         (shape_cell("PinX"), "PinX"),
-        (named_row_cell("Property", "Cost", "Value"), "Prop.Cost.Value"),
+        (
+            named_row_cell("Property", "Cost", "Value"),
+            "Prop.Cost.Value",
+        ),
         (named_row_cell("Control", "Row_1", "X"), "Controls.Row_1.X"),
-        (named_row_cell("User", "visVersion", "Value"), "User.visVersion.Value"),
+        (
+            named_row_cell("User", "visVersion", "Value"),
+            "User.visVersion.Value",
+        ),
         (indexed_row_cell("Geometry", 0, 2, "X"), "Geometry1.X2"),
         (no_fill, "Geometry1.NoFill"),
         (indexed_row_cell("Connection", -1, 0, "X"), "Connections.X1"),
         (indexed_row_cell("Character", -1, 1, "Size"), "Char.Size[2]"),
-        (indexed_row_cell("Paragraph", -1, 0, "HorzAlign"), "Para.HorzAlign[1]"),
+        (
+            indexed_row_cell("Paragraph", -1, 0, "HorzAlign"),
+            "Para.HorzAlign[1]",
+        ),
         (indexed_row_cell("Layer", -1, 0, "Name"), "Layer[1].Name"),
-        (named_row_cell("Hyperlink", "Row_1", "Address"), "Hyperlink.Row_1.Address"),
-        (named_row_cell("Actions", "Row_1", "Menu"), "Actions.Row_1.Menu"),
-        (indexed_row_cell("Tabs", -1, 0, "Position"), "Tabs.Position[1]"),
+        (
+            named_row_cell("Hyperlink", "Row_1", "Address"),
+            "Hyperlink.Row_1.Address",
+        ),
+        (
+            named_row_cell("Actions", "Row_1", "Menu"),
+            "Actions.Row_1.Menu",
+        ),
+        (
+            indexed_row_cell("Tabs", -1, 0, "Position"),
+            "Tabs.Position[1]",
+        ),
         (indexed_row_cell("Field", -1, 0, "Value"), "Fields.Value[1]"),
         (indexed_row_cell("Geometry", 1, 1, "Y"), "Geometry2.Y1"),
         (indexed_row_cell("Connection", -1, 2, "Y"), "Connections.Y3"),
@@ -86,7 +107,10 @@ fn raw_cells_keep_stored_order() {
          <Section N='Character'><Row><Cell N='Size' V='9'/></Row></Section></Shape>",
     );
     let got = raw_cells(s.sheet.borrow().as_deref());
-    let got: Vec<_> = got.iter().map(|c| (c.key.as_str(), c.v.as_str(), c.u.as_str())).collect();
+    let got: Vec<_> = got
+        .iter()
+        .map(|c| (c.key.as_str(), c.v.as_str(), c.u.as_str()))
+        .collect();
     let want = [
         ("PinX", "2", ""),
         ("Char.Style[1]", "1", ""),
@@ -144,14 +168,18 @@ fn style_resolver() -> Rc<Resolver> {
 fn formats_over_a_style() {
     let r = style_resolver();
     let char = |cells: &str, want: CharFormat| {
-        let src = format!("<Shape ID='1' TextStyle='9'><Section N='Character'><Row IX='0'>{cells}</Row></Section></Shape>");
+        let src = format!(
+            "<Shape ID='1' TextStyle='9'><Section N='Character'><Row IX='0'>{cells}</Row></Section></Shape>"
+        );
         let mut got = Formats::default();
         formats_into(&r, &shape_of(src.leak()), &mut got);
         assert_eq!(got.char.get(&0), Some(&want), "{cells}");
         assert!(got.para.is_empty());
     };
     let para = |cells: &str, want: ParaFormat| {
-        let src = format!("<Shape ID='1' TextStyle='9'><Section N='Paragraph'><Row IX='0'>{cells}</Row></Section></Shape>");
+        let src = format!(
+            "<Shape ID='1' TextStyle='9'><Section N='Paragraph'><Row IX='0'>{cells}</Row></Section></Shape>"
+        );
         let mut got = Formats::default();
         formats_into(&r, &shape_of(src.leak()), &mut got);
         assert_eq!(got.para.get(&0), Some(&want), "{cells}");
@@ -159,31 +187,121 @@ fn formats_over_a_style() {
     };
     let c = CharFormat::default;
     let p = ParaFormat::default;
-    char("<Cell N='Style' V='0'/>", CharFormat { bold: "off".into(), ..c() });
-    let bits = CharFormat { bold: "off".into(), italic: "on".into(), underline: "on".into(), ..c() };
+    char(
+        "<Cell N='Style' V='0'/>",
+        CharFormat {
+            bold: "off".into(),
+            ..c()
+        },
+    );
+    let bits = CharFormat {
+        bold: "off".into(),
+        italic: "on".into(),
+        underline: "on".into(),
+        ..c()
+    };
     char("<Cell N='Style' V='6'/>", bits);
-    char("<Cell N='Strikethru' V='1'/>", CharFormat { strike: "on".into(), ..c() });
+    char(
+        "<Cell N='Strikethru' V='1'/>",
+        CharFormat {
+            strike: "on".into(),
+            ..c()
+        },
+    );
     char("<Cell N='Strikethru' V='0'/>", c());
     char("<Cell N='Size' V='0.1666666666666667'/>", c());
-    char("<Cell N='Size' V='0.1388888888888889'/>", CharFormat { size: "10".into(), ..c() });
+    char(
+        "<Cell N='Size' V='0.1388888888888889'/>",
+        CharFormat {
+            size: "10".into(),
+            ..c()
+        },
+    );
     char("<Cell N='Size' V='0.1388888888888889' F='Inh'/>", c());
     char("<Cell N='Style' V='6' F='Inh'/>", c());
-    char("<Cell N='Color' V='2'/>", CharFormat { color: "#FF0000".into(), ..c() });
+    char(
+        "<Cell N='Color' V='2'/>",
+        CharFormat {
+            color: "#FF0000".into(),
+            ..c()
+        },
+    );
     char("<Cell N='Font' V='Themed'/>", c());
-    char("<Cell N='Font' V='Arial'/>", CharFormat { font: "Arial".into(), ..c() });
+    char(
+        "<Cell N='Font' V='Arial'/>",
+        CharFormat {
+            font: "Arial".into(),
+            ..c()
+        },
+    );
     char("<Cell N='Font' V='A;B'/>", c());
     para("<Cell N='HorzAlign' V='0' F='Inh'/>", p());
-    para("<Cell N='HorzAlign' V='0'/>", ParaFormat { align: "left".into(), ..p() });
+    para(
+        "<Cell N='HorzAlign' V='0'/>",
+        ParaFormat {
+            align: "left".into(),
+            ..p()
+        },
+    );
     para("<Cell N='HorzAlign' V='4'/>", p());
-    let bullet = ParaFormat { bullet: true, bullet_char: "•".into(), ..p() };
-    para("<Cell N='Bullet' V='1'/><Cell N='BulletStr' V='•'/>", bullet);
-    para("<Cell N='IndLeft' V='0.25'/>", ParaFormat { margin_left: "18pt".into(), ..p() });
-    para("<Cell N='IndRight' V='0.125'/>", ParaFormat { margin_right: "9pt".into(), ..p() });
-    para("<Cell N='IndFirst' V='-0.25'/>", ParaFormat { indent: "-18pt".into(), ..p() });
-    para("<Cell N='SpBefore' V='0.0833333333333333'/>", ParaFormat { space_before: "6pt".into(), ..p() });
-    para("<Cell N='SpAfter' V='0.0833333333333333'/>", ParaFormat { space_after: "6pt".into(), ..p() });
-    para("<Cell N='SpLine' V='-1.2'/>", ParaFormat { line_height: "120%".into(), ..p() });
-    para("<Cell N='SpLine' V='0.2'/>", ParaFormat { line_height: "14.4pt".into(), ..p() });
+    let bullet = ParaFormat {
+        bullet: true,
+        bullet_char: "•".into(),
+        ..p()
+    };
+    para(
+        "<Cell N='Bullet' V='1'/><Cell N='BulletStr' V='•'/>",
+        bullet,
+    );
+    para(
+        "<Cell N='IndLeft' V='0.25'/>",
+        ParaFormat {
+            margin_left: "18pt".into(),
+            ..p()
+        },
+    );
+    para(
+        "<Cell N='IndRight' V='0.125'/>",
+        ParaFormat {
+            margin_right: "9pt".into(),
+            ..p()
+        },
+    );
+    para(
+        "<Cell N='IndFirst' V='-0.25'/>",
+        ParaFormat {
+            indent: "-18pt".into(),
+            ..p()
+        },
+    );
+    para(
+        "<Cell N='SpBefore' V='0.0833333333333333'/>",
+        ParaFormat {
+            space_before: "6pt".into(),
+            ..p()
+        },
+    );
+    para(
+        "<Cell N='SpAfter' V='0.0833333333333333'/>",
+        ParaFormat {
+            space_after: "6pt".into(),
+            ..p()
+        },
+    );
+    para(
+        "<Cell N='SpLine' V='-1.2'/>",
+        ParaFormat {
+            line_height: "120%".into(),
+            ..p()
+        },
+    );
+    para(
+        "<Cell N='SpLine' V='0.2'/>",
+        ParaFormat {
+            line_height: "14.4pt".into(),
+            ..p()
+        },
+    );
 }
 
 /// letter is a page of 8.5 by 11 inches holding o.
@@ -200,8 +318,18 @@ fn letter(id: &str, o: Object) -> Page {
 
 /// boxed is an object with a box.
 fn boxed(x: f64, y: f64, w: f64, h: f64) -> Object {
-    let b = GeomBox { x, y, w, h, ..GeomBox::default() };
-    Object { id: "page0/s1".into(), box_: RefCell::new(Some(Rc::new(b))), ..Object::default() }
+    let b = GeomBox {
+        x,
+        y,
+        w,
+        h,
+        ..GeomBox::default()
+    };
+    Object {
+        id: "page0/s1".into(),
+        box_: RefCell::new(Some(Rc::new(b))),
+        ..Object::default()
+    }
 }
 
 /// ends is a connector with a from end and, when some, a to end.
@@ -218,24 +346,71 @@ fn ends(from: (f64, f64), to: Option<(f64, f64)>) -> Object {
 
 #[test]
 fn off_page_objects() {
-    let child = Object { parent: "page0/s1".into(), ..boxed(108.0, -54.0, 72.0, 36.0) };
+    let child = Object {
+        parent: "page0/s1".into(),
+        ..boxed(108.0, -54.0, 72.0, 36.0)
+    };
     let no_size = letter("page0", boxed(108.0, -54.0, 72.0, 36.0));
     no_size.has_size.set(false);
     for (name, page, want) in [
-        ("wholly above", letter("page0", boxed(108.0, -54.0, 72.0, 36.0)), "[108,-54,72,36]"),
-        ("partly left", letter("page0", boxed(-36.0, 100.0, 72.0, 36.0)), ""),
-        ("partly top", letter("page0", boxed(100.0, -18.0, 72.0, 36.0)), ""),
-        ("partly right", letter("page0", boxed(580.0, 100.0, 72.0, 36.0)), ""),
-        ("partly bottom", letter("page0", boxed(100.0, 770.0, 72.0, 36.0)), ""),
-        ("wholly right", letter("page0", boxed(612.0, 100.0, 72.0, 36.0)), "[612,100,72,36]"),
+        (
+            "wholly above",
+            letter("page0", boxed(108.0, -54.0, 72.0, 36.0)),
+            "[108,-54,72,36]",
+        ),
+        (
+            "partly left",
+            letter("page0", boxed(-36.0, 100.0, 72.0, 36.0)),
+            "",
+        ),
+        (
+            "partly top",
+            letter("page0", boxed(100.0, -18.0, 72.0, 36.0)),
+            "",
+        ),
+        (
+            "partly right",
+            letter("page0", boxed(580.0, 100.0, 72.0, 36.0)),
+            "",
+        ),
+        (
+            "partly bottom",
+            letter("page0", boxed(100.0, 770.0, 72.0, 36.0)),
+            "",
+        ),
+        (
+            "wholly right",
+            letter("page0", boxed(612.0, 100.0, 72.0, 36.0)),
+            "[612,100,72,36]",
+        ),
         ("group child", letter("page0", child), ""),
-        ("master", letter("master2", boxed(108.0, -54.0, 72.0, 36.0)), ""),
+        (
+            "master",
+            letter("master2", boxed(108.0, -54.0, 72.0, 36.0)),
+            "",
+        ),
         ("no size", no_size, ""),
         ("no box or ends", letter("page0", Object::default()), ""),
-        ("both above", letter("page0", ends((100.0, -100.0), Some((200.0, -20.0)))), "[100,-100,100,80]"),
-        ("one on page", letter("page0", ends((100.0, -100.0), Some((200.0, 100.0)))), ""),
-        ("across", letter("page0", ends((-100.0, 100.0), Some((800.0, 100.0)))), ""),
-        ("one end only", letter("page0", ends((100.0, -100.0), None)), ""),
+        (
+            "both above",
+            letter("page0", ends((100.0, -100.0), Some((200.0, -20.0)))),
+            "[100,-100,100,80]",
+        ),
+        (
+            "one on page",
+            letter("page0", ends((100.0, -100.0), Some((200.0, 100.0)))),
+            "",
+        ),
+        (
+            "across",
+            letter("page0", ends((-100.0, 100.0), Some((800.0, 100.0)))),
+            "",
+        ),
+        (
+            "one end only",
+            letter("page0", ends((100.0, -100.0), None)),
+            "",
+        ),
     ] {
         off_page(&page);
         let got = page.hazards.take();
@@ -244,7 +419,15 @@ fn off_page_objects() {
             continue;
         }
         let detail = format!("box {want} lies outside the page [0,0,612,792]");
-        assert_eq!(got, [Hazard { kind: "off-page".into(), id: "page0/s1".into(), detail }], "{name}");
+        assert_eq!(
+            got,
+            [Hazard {
+                kind: "off-page".into(),
+                id: "page0/s1".into(),
+                detail
+            }],
+            "{name}"
+        );
     }
 }
 
@@ -258,7 +441,11 @@ fn scale_text_units() {
         (("1", "MM"), ("25.4", "MM"), "1 mm = 25.4 mm", true),
         (("", "IN"), ("1", "FT"), "", false),
     ] {
-        let cell = |(v, u): (&'static str, &'static str)| SheetCell { v: v.into(), u: u.into(), ..SheetCell::default() };
+        let cell = |(v, u): (&'static str, &'static str)| SheetCell {
+            v: v.into(),
+            u: u.into(),
+            ..SheetCell::default()
+        };
         let (page, drawing) = (cell(page), cell(drawing));
         assert_eq!(scale_text(&page, &drawing), want);
         assert_eq!(scaled(&page, &drawing), is_scaled);
@@ -267,16 +454,35 @@ fn scale_text_units() {
 
 #[test]
 fn layer_members_note_a_missing_row() {
-    let layer = |index, id: &str| Layer { index, id: id.into(), ..Layer::default() };
-    let p = Page { id: RefCell::new("page0".into()), ..Page::default() };
-    p.layers.replace(vec![layer(0, "page0/layer:Flowchart"), layer(1, "page0/layer:Connector")]);
-    assert_eq!(layer_members(&p, "0;1"), strings(&["page0/layer:Flowchart", "page0/layer:Connector"]));
+    let layer = |index, id: &str| Layer {
+        index,
+        id: id.into(),
+        ..Layer::default()
+    };
+    let p = Page {
+        id: RefCell::new("page0".into()),
+        ..Page::default()
+    };
+    p.layers.replace(vec![
+        layer(0, "page0/layer:Flowchart"),
+        layer(1, "page0/layer:Connector"),
+    ]);
+    assert_eq!(
+        layer_members(&p, "0;1"),
+        strings(&["page0/layer:Flowchart", "page0/layer:Connector"])
+    );
     assert!(layer_members(&p, "").is_empty());
     assert!(p.notes.borrow().is_empty());
-    assert_eq!(layer_members(&p, "0;7"), strings(&["page0/layer:Flowchart"]));
+    assert_eq!(
+        layer_members(&p, "0;7"),
+        strings(&["page0/layer:Flowchart"])
+    );
     let notes = p.notes.take();
     assert_eq!(notes.len(), 1);
-    assert_eq!((notes[0].at.as_str(), notes[0].reason.as_str()), ("page0", "layer index 7 has no layer row"));
+    assert_eq!(
+        (notes[0].at.as_str(), notes[0].reason.as_str()),
+        ("page0", "layer index 7 has no layer row")
+    );
 }
 
 /// prop is a local Prop named name of page0/s9.
@@ -329,10 +535,16 @@ fn props_of_every_type() {
         prop("Odd", "string", text("z")),
         prop("Fixed", "fixed_list", text("pick")),
         prop("Dur", "duration", text("PT1H")),
-        Prop { format: "#,##0".into(), ..prop("Str", "string", text("")) },
+        Prop {
+            format: "#,##0".into(),
+            ..prop("Str", "string", text(""))
+        },
         prop("Bare", "string", text("plain")),
         prop("When", "date", date("2024-01-02T03:04:05")),
-        Prop { unit: "MM".into(), ..prop("Len", "number", Value::Float(3.5)) },
+        Prop {
+            unit: "MM".into(),
+            ..prop("Len", "number", Value::Float(3.5))
+        },
         prop("Money", "currency", Value::Float(4.25)),
     ];
     assert_eq!(props, want);
@@ -342,8 +554,14 @@ fn props_of_every_type() {
         omission("page0/s9/prop:Bool", r#"value "yes" is not a boolean"#),
         omission("page0/s9/prop:NoDate", r#"date value "" is not a date"#),
         omission("page0/s9/prop:NoVal", r#"value "" is not a number"#),
-        omission("page0/s9/prop:Odd", r#"type "9" is not a known property type"#),
-        omission("page0/s9/prop:Str", r#"Invisible value "x" is not a boolean"#),
+        omission(
+            "page0/s9/prop:Odd",
+            r#"type "9" is not a known property type"#,
+        ),
+        omission(
+            "page0/s9/prop:Str",
+            r#"Invisible value "x" is not a boolean"#,
+        ),
     ];
     assert_eq!(omitted, want);
 }
@@ -374,12 +592,18 @@ fn painted(src: &'static str) -> Object {
 #[test]
 fn paint_of_local_cells() {
     let o = painted("<Shape ID='1'/>");
-    assert!(o.fill.borrow().is_none() && o.line.borrow().is_none() && o.omitted.borrow().is_empty());
+    assert!(
+        o.fill.borrow().is_none() && o.line.borrow().is_none() && o.omitted.borrow().is_empty()
+    );
 
-    let o = painted("<Shape ID='1'><Cell N='FillPattern' V='x'/><Cell N='LinePattern' V='0'/></Shape>");
+    let o =
+        painted("<Shape ID='1'><Cell N='FillPattern' V='x'/><Cell N='LinePattern' V='0'/></Shape>");
     assert!(o.fill.borrow().is_none());
     assert!(o.line.borrow().as_deref().is_some_and(|l| l.none));
-    assert_eq!(*o.omitted.borrow(), [omission("fill", "FillPattern not a number")]);
+    assert_eq!(
+        *o.omitted.borrow(),
+        [omission("fill", "FillPattern not a number")]
+    );
 
     let o = painted(
         "<Shape ID='1'><Cell N='FillPattern' V='30'/><Cell N='FillForegnd' V='#102030'/>\
@@ -389,7 +613,10 @@ fn paint_of_local_cells() {
     assert!(fill.unshown.get() && fill.hex == "#102030");
     let line = o.line.borrow().clone().unwrap();
     assert!(line.has_w && (line.w - 1.5).abs() < 1e-9 && line.color.is_empty());
-    let want = [omission("fill", "gradient fill not derived"), omission("line", "colour 255 not resolved")];
+    let want = [
+        omission("fill", "gradient fill not derived"),
+        omission("line", "colour 255 not resolved"),
+    ];
     assert_eq!(*o.omitted.borrow(), want);
 }
 
@@ -409,8 +636,19 @@ fn geometry_of_a_cell_that_is_no_number() {
     let s = shape_of("<Shape ID='1'><Cell N='PinX' V='Themed'/></Shape>");
     let r = Resolver::default();
     assert_eq!(transform_of(&r, &s).err(), Some("PinX"));
-    let o = Object { kind: SHAPE.into(), ..Object::default() };
-    geometry(&o, &r, &s, &transform_of(&r, &s), vsdx_place::page(), 11.0, &Options::default());
+    let o = Object {
+        kind: SHAPE.into(),
+        ..Object::default()
+    };
+    geometry(
+        &o,
+        &r,
+        &s,
+        &transform_of(&r, &s),
+        vsdx_place::page(),
+        11.0,
+        &Options::default(),
+    );
     assert!(o.box_.borrow().is_none());
     assert_eq!(*o.omitted.borrow(), [omission("box", "PinX not a number")]);
 }
@@ -432,36 +670,69 @@ fn site_numbers() {
 
 #[test]
 fn missing_rows_are_noted_once() {
-    let run = |cp| vsdx_text::Run { cp, ..vsdx_text::Run::default() };
+    let run = |cp| vsdx_text::Run {
+        cp,
+        ..vsdx_text::Run::default()
+    };
     let para = |pp, runs| vsdx_text::Para { pp, runs };
     let body = vsdx_text::Body {
-        paras: vec![para(3, vec![run(2), run(-1), run(2), run(0)]), para(3, vec![run(1)])],
+        paras: vec![
+            para(3, vec![run(2), run(-1), run(2), run(0)]),
+            para(3, vec![run(1)]),
+        ],
         ..vsdx_text::Body::default()
     };
     let mut form = Formats::default();
     form.char.insert(0, CharFormat::default());
-    let have = FormatRows { char: vec![1], para: Vec::new() };
-    let row = |name| omission("html", &format!("{name} the text names is not stored: its format is not shown"));
-    assert_eq!(missing_row_notes(&body, &form, &have), [row("Paragraph row 3"), row("Character row 2")]);
+    let have = FormatRows {
+        char: vec![1],
+        para: Vec::new(),
+    };
+    let row = |name| {
+        omission(
+            "html",
+            &format!("{name} the text names is not stored: its format is not shown"),
+        )
+    };
+    assert_eq!(
+        missing_row_notes(&body, &form, &have),
+        [row("Paragraph row 3"), row("Character row 2")]
+    );
 }
 
 #[test]
 fn unreadable_objects_are_dropped() {
     let p = letter("page0", boxed(f64::INFINITY, 0.0, 1.0, 1.0));
-    p.objects.borrow_mut().push(Rc::new(Object { id: "page0/s2".into(), ..Object::default() }));
-    let conn = |connector: &str| Connection { connector: connector.into(), ..Connection::default() };
-    p.connections.replace(vec![conn("page0/s1"), conn("page0/s2")]);
+    p.objects.borrow_mut().push(Rc::new(Object {
+        id: "page0/s2".into(),
+        ..Object::default()
+    }));
+    let conn = |connector: &str| Connection {
+        connector: connector.into(),
+        ..Connection::default()
+    };
+    p.connections
+        .replace(vec![conn("page0/s1"), conn("page0/s2")]);
     drop_unreadable(&p);
     assert_eq!(p.objects.borrow().len(), 1);
     assert_eq!(*p.connections.borrow(), [conn("page0/s2")]);
     let notes = p.notes.borrow();
     assert_eq!(notes.len(), 1);
-    assert_eq!(notes[0].reason, "the object is left out: its box is not a finite number in points");
+    assert_eq!(
+        notes[0].reason,
+        "the object is left out: its box is not a finite number in points"
+    );
 }
 
 #[test]
 fn crop_numbers() {
-    for (v, want) in [(0.004, 0.0), (-0.004, 0.0), (1.005, 1.0), (12.345678, 12.35), (-12.345678, -12.35)] {
+    for (v, want) in [
+        (0.004, 0.0),
+        (-0.004, 0.0),
+        (1.005, 1.0),
+        (12.345678, 12.35),
+        (-12.345678, -12.35),
+    ] {
         assert_eq!(round2(v), want, "{v}");
     }
     assert_eq!(round2(f64::NAN), i64::MIN as f64 / 100.0);
@@ -480,7 +751,10 @@ fn header_px_needs_a_known_type() {
 
 #[test]
 fn head_writer_keeps_the_head() {
-    let mut w = HeadWriter { max: 4, ..HeadWriter::default() };
+    let mut w = HeadWriter {
+        max: 4,
+        ..HeadWriter::default()
+    };
     assert_eq!(w.write(b"abc").ok(), Some(3));
     assert_eq!(w.write(b"def").ok(), Some(3));
     assert_eq!(w.b, b"abcd");
@@ -498,5 +772,8 @@ fn counter_clockwise_turns() {
 fn inner_declarations_win() {
     let outer = Decls::from([("xmlns", "a"), ("xmlns:r", "b")]);
     let merged = merge_decls(&outer, &Decls::from([("xmlns:r", "c"), ("xmlns:x", "d")]));
-    assert_eq!(merged, Decls::from([("xmlns", "a"), ("xmlns:r", "c"), ("xmlns:x", "d")]));
+    assert_eq!(
+        merged,
+        Decls::from([("xmlns", "a"), ("xmlns:r", "c"), ("xmlns:x", "d")])
+    );
 }

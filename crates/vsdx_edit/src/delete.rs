@@ -24,8 +24,17 @@ impl Workspace {
     /// created it and it is left empty (deleteMadeShapes). It returns
     /// the deleted addresses in document order and the freed survivors'
     /// addresses. A missing shape is an ErrNotFound error.
-    pub fn delete_shape(&self, shape: &str) -> std::result::Result<(Vec<String>, Vec<String>), gostd::Error> {
-        let PageShape { a, part, root, idx, node: target } = self.page_shape(shape)?;
+    pub fn delete_shape(
+        &self,
+        shape: &str,
+    ) -> std::result::Result<(Vec<String>, Vec<String>), gostd::Error> {
+        let PageShape {
+            a,
+            part,
+            root,
+            idx,
+            node: target,
+        } = self.page_shape(shape)?;
         let page_addr = vsdx_vsd::page_id(a.container, a.page_dup);
         let mut subtree = std::collections::HashSet::new();
         target.walk(&mut |n| {
@@ -72,7 +81,9 @@ impl Workspace {
             if !to_deleted || from_deleted {
                 continue;
             }
-            let Some(from_shape) = idx.find(from_id, 1) else { continue };
+            let Some(from_shape) = idx.find(from_id, 1) else {
+                continue;
+            };
             if seen_changed.insert(from_shape) {
                 changed_shapes.push(from_shape);
             }
@@ -80,7 +91,10 @@ impl Workspace {
             if from_cell != vsdx_vsd::FROM_CELL_BEGIN && from_cell != vsdx_vsd::FROM_CELL_END {
                 continue;
             }
-            let fe = FreeEnd { shape: Some(from_shape), begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN };
+            let fe = FreeEnd {
+                shape: Some(from_shape),
+                begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN,
+            };
             if seen_free.insert(fe) {
                 frees.push(fe);
             }
@@ -117,8 +131,15 @@ impl Workspace {
     /// not store, or stores with no formula, are left alone (object.delete
     /// for the survivors of a deleted shape, object.duplicate for a
     /// copy's ends glued outside it).
-    pub(crate) fn free_ends(&self, part: &str, page_addr: &str, frees: &[FreeEnd], targets: &std::collections::BTreeMap<u32, bool>) -> std::result::Result<(), gostd::Error> {
-        let mut shape_handles: std::collections::HashMap<Node, Rc<ooxml_edit::Handle>> = std::collections::HashMap::new();
+    pub(crate) fn free_ends(
+        &self,
+        part: &str,
+        page_addr: &str,
+        frees: &[FreeEnd],
+        targets: &std::collections::BTreeMap<u32, bool>,
+    ) -> std::result::Result<(), gostd::Error> {
+        let mut shape_handles: std::collections::HashMap<Node, Rc<ooxml_edit::Handle>> =
+            std::collections::HashMap::new();
         for fe in frees {
             let Some(shape) = fe.shape else { continue };
             let h = shape_handles
@@ -132,12 +153,18 @@ impl Workspace {
                 })
                 .clone();
             let names = if fe.begin {
-                [vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y, CELL_BEG_TRIGGER]
+                [
+                    vsdx_vsd::CELL_BEGIN_X,
+                    vsdx_vsd::CELL_BEGIN_Y,
+                    CELL_BEG_TRIGGER,
+                ]
             } else {
                 [vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y, CELL_END_TRIGGER]
             };
             for name in names {
-                let Some(cell) = find_cell(shape, name) else { continue };
+                let Some(cell) = find_cell(shape, name) else {
+                    continue;
+                };
                 let Some(f) = cell.attr("F") else { continue };
                 let mut strip = formula_refs_deleted(&f, targets);
                 if name != CELL_BEG_TRIGGER && name != CELL_END_TRIGGER {
@@ -181,11 +208,16 @@ pub(crate) fn connect_id(c: Node, name: &str) -> Option<u32> {
 /// formulaRefsDeleted reports whether formula f names a deleted shape
 /// through a Sheet.N! reference (the PAR(PNT(Sheet.N!...) and
 /// _XFTRIGGER(Sheet.N!...) forms).
-pub(crate) fn formula_refs_deleted(f: &str, deleted: &std::collections::BTreeMap<u32, bool>) -> bool {
+pub(crate) fn formula_refs_deleted(
+    f: &str,
+    deleted: &std::collections::BTreeMap<u32, bool>,
+) -> bool {
     let b = f.as_bytes();
     let mut i = 0;
     while i < b.len() {
-        let Some(at) = f[i..].find("Sheet.") else { return false };
+        let Some(at) = f[i..].find("Sheet.") else {
+            return false;
+        };
         let pos = i + at;
         let start = pos + 6;
         if pos > 0 && (b[pos - 1] == b'_' || b[pos - 1].is_ascii_alphanumeric()) {
@@ -201,9 +233,10 @@ pub(crate) fn formula_refs_deleted(f: &str, deleted: &std::collections::BTreeMap
             continue;
         }
         if let Ok(u) = gostd::strconv::parse_uint(&f[start..j], 10, 32)
-            && deleted.contains_key(&(u as u32)) {
-                return true;
-            }
+            && deleted.contains_key(&(u as u32))
+        {
+            return true;
+        }
         i = j;
     }
     false
@@ -217,7 +250,10 @@ mod tests {
     fn formula_refs() {
         let deleted = std::collections::BTreeMap::from([(7, true)]);
         for (f, want) in [
-            ("PAR(PNT(Sheet.7!Connections.X1,Sheet.7!Connections.Y1))", true),
+            (
+                "PAR(PNT(Sheet.7!Connections.X1,Sheet.7!Connections.Y1))",
+                true,
+            ),
             ("_XFTRIGGER(Sheet.7!EventXFMod)", true),
             ("Sheet.70!PinX+Sheet.7", true),
             ("Sheet.70!PinX", false),

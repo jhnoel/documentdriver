@@ -8,7 +8,9 @@ pub(crate) fn input_sections(d: &docx_model::Document) -> HashSet<String> {
     let mut out = HashSet::new();
     for s in docx_view::sect_pr_nodes(&d.xml) {
         // The body's own sectPr is section:final.
-        let Some(ppr) = s.parent().filter(|p| docx_model::is_w(*p, "pPr")) else { continue };
+        let Some(ppr) = s.parent().filter(|p| docx_model::is_w(*p, "pPr")) else {
+            continue;
+        };
         if let Some(id) = ppr.parent().and_then(|p| index.ids.get(&p)) {
             out.insert(format!("section:{}", id.id));
         }
@@ -24,7 +26,11 @@ pub(crate) fn input_sections(d: &docx_model::Document) -> HashSet<String> {
 /// once. Other addresses are kept as reported.
 pub(crate) fn input_removed(removed: &[String], sections: &HashSet<String>) -> Vec<String> {
     let mut listed = HashSet::new();
-    removed.iter().filter(|a| !a.starts_with("section:") || sections.contains(*a) && listed.insert(*a)).cloned().collect()
+    removed
+        .iter()
+        .filter(|a| !a.starts_with("section:") || sections.contains(*a) && listed.insert(*a))
+        .cloned()
+        .collect()
 }
 
 #[cfg(test)]
@@ -33,8 +39,18 @@ mod tests {
 
     #[test]
     fn removed_sections_are_the_inputs_once() {
-        let removed = ["section:A", "0A1B2C3D/equation:1", "section:B", "section:A", "0A1B2C3D/equation:1"].map(String::from);
+        let removed = [
+            "section:A",
+            "0A1B2C3D/equation:1",
+            "section:B",
+            "section:A",
+            "0A1B2C3D/equation:1",
+        ]
+        .map(String::from);
         let got = input_removed(&removed, &["section:A".to_string()].into());
-        assert_eq!(got, ["section:A", "0A1B2C3D/equation:1", "0A1B2C3D/equation:1"]);
+        assert_eq!(
+            got,
+            ["section:A", "0A1B2C3D/equation:1", "0A1B2C3D/equation:1"]
+        );
     }
 }

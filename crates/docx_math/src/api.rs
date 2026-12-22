@@ -34,7 +34,12 @@ gostd::sentinel! {
 /// $...$ and \(...\) are inline, $$...$$ and \[...\] display.
 pub fn split_delimiters(s: &str) -> gostd::Result<(String, bool)> {
     let t = gostd::strings::trim_space(s);
-    for (open, close, display) in [("$$", "$$", true), ("\\[", "\\]", true), ("\\(", "\\)", false), ("$", "$", false)] {
+    for (open, close, display) in [
+        ("$$", "$$", true),
+        ("\\[", "\\]", true),
+        ("\\(", "\\)", false),
+        ("$", "$", false),
+    ] {
         // The suffix is looked for after the prefix: the two never overlap.
         if let Some(body) = t.strip_prefix(open).and_then(|r| r.strip_suffix(close)) {
             if open == "$" && body.replace("\\$", "").contains('$') {
@@ -48,7 +53,11 @@ pub fn split_delimiters(s: &str) -> gostd::Result<(String, bool)> {
 
 /// Delimit wraps LaTeX in $...$ (inline) or $$...$$ (display).
 pub fn delimit(latex: &str, display: bool) -> String {
-    if display { format!("$${latex}$$") } else { format!("${latex}$") }
+    if display {
+        format!("$${latex}$$")
+    } else {
+        format!("${latex}$")
+    }
 }
 
 #[cfg(test)]
@@ -65,11 +74,18 @@ mod tests {
             (r" $a\$b$ ", r"a\$b", false),
             ("$$", "", false),
         ] {
-            assert_eq!(split_delimiters(s).unwrap(), (latex.to_string(), display), "{s}");
+            assert_eq!(
+                split_delimiters(s).unwrap(),
+                (latex.to_string(), display),
+                "{s}"
+            );
         }
         for s in ["x", "$x", "$a$b$", "$", "$$$"] {
             assert!(split_delimiters(s).is_err(), "{s}");
         }
-        assert_eq!((delimit("x", false), delimit("x", true)), ("$x$".to_string(), "$$x$$".to_string()));
+        assert_eq!(
+            (delimit("x", false), delimit("x", true)),
+            ("$x$".to_string(), "$$x$$".to_string())
+        );
     }
 }

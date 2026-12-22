@@ -23,7 +23,10 @@ pub(crate) fn face_class(face: &str) -> MetricClass {
         "" | "calibri" | "carlito" => MetricClass::Calibri,
         f if f.starts_with("calibri ") => MetricClass::Calibri,
         "georgia" | "cambria" | "caladea" | "book antiqua" => MetricClass::Serif,
-        f if f.contains("times") || (f.contains("serif") && !f.contains("sans")) || f.contains("garamond") => {
+        f if f.contains("times")
+            || (f.contains("serif") && !f.contains("sans"))
+            || f.contains("garamond") =>
+        {
             MetricClass::Serif
         }
         _ => MetricClass::Sans,

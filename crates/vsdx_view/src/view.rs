@@ -54,10 +54,20 @@ pub fn build(p: &vsdx_model::Page, o: &Options) -> (render::Scene, Vec<vsdx_doc:
         cur: render::Group::default(),
         at: String::new(),
     };
-    let visible: HashMap<String, bool> = p.layers.borrow().iter().map(|l| (l.id.clone(), l.visible)).collect();
+    let visible: HashMap<String, bool> = p
+        .layers
+        .borrow()
+        .iter()
+        .map(|l| (l.id.clone(), l.visible))
+        .collect();
     let objects = p.objects.borrow().clone();
     for ob in &objects {
-        if !ob.layers.is_empty() && !ob.layers.iter().any(|id| visible.get(id).is_some_and(|v| *v)) {
+        if !ob.layers.is_empty()
+            && !ob
+                .layers
+                .iter()
+                .any(|id| visible.get(id).is_some_and(|v| *v))
+        {
             continue;
         }
         v.object(ob);
@@ -68,7 +78,10 @@ pub fn build(p: &vsdx_model::Page, o: &Options) -> (render::Scene, Vec<vsdx_doc:
 impl View {
     /// note records a note on the current object.
     pub(crate) fn note(&mut self, reason: impl Into<String>) {
-        self.notes.push(vsdx_doc::Note { at: self.at.clone(), reason: reason.into() });
+        self.notes.push(vsdx_doc::Note {
+            at: self.at.clone(),
+            reason: reason.into(),
+        });
     }
 
     /// add appends an item to the current object's group.
@@ -83,7 +96,11 @@ impl View {
         if !ob.master.is_empty() {
             attrs.push(attr("data-master", &ob.master));
         }
-        self.cur = render::Group { id: ob.id.clone(), attrs, items: Vec::new() };
+        self.cur = render::Group {
+            id: ob.id.clone(),
+            attrs,
+            items: Vec::new(),
+        };
         self.marks(ob);
         let done = std::mem::take(&mut self.cur);
         self.scene.groups.push(done);
@@ -121,7 +138,12 @@ impl View {
 /// pathOf converts a model path to a render path, closing it when it
 /// is closed.
 pub(crate) fn path_of(p: &vsdx_model::DrawPath) -> render::Path {
-    let out = render::Path(p.segs.iter().map(|s| render::Seg { op: s.op, p: s.p }).collect());
+    let out = render::Path(
+        p.segs
+            .iter()
+            .map(|s| render::Seg { op: s.op, p: s.p })
+            .collect(),
+    );
     if p.closed { out.close() } else { out }
 }
 
@@ -149,11 +171,19 @@ impl View {
             && sh.has_color
             && sh.has_offset
         {
-            let op = if sh.has_trans { 1.0 - sh.transparency / 100.0 } else { 1.0 };
+            let op = if sh.has_trans {
+                1.0 - sh.transparency / 100.0
+            } else {
+                1.0
+            };
             if op > 0.0 {
                 self.add(render::Item {
                     opacity: op,
-                    ..fill_item(offset(&area, sh.offset), &sh.color, vec![attr("data-role", "shadow")])
+                    ..fill_item(
+                        offset(&area, sh.offset),
+                        &sh.color,
+                        vec![attr("data-role", "shadow")],
+                    )
                 });
             }
         }
@@ -167,7 +197,11 @@ impl View {
             return;
         }
         if !bg_hex.is_empty() {
-            self.add(fill_item(area.clone(), &bg_hex, vec![attr("data-role", "pattern-bg")]));
+            self.add(fill_item(
+                area.clone(),
+                &bg_hex,
+                vec![attr("data-role", "pattern-bg")],
+            ));
         } else if !f.bg_none.get() {
             self.note("pattern background not derived: drawn clear");
         }
@@ -182,8 +216,18 @@ impl View {
 
 /// offset returns p moved by d.
 pub(crate) fn offset(p: &render::Path, d: [f64; 2]) -> render::Path {
-    let moved = |pt: geom::Pt| geom::Pt { x: pt.x + d[0], y: pt.y + d[1] };
-    render::Path(p.0.iter().map(|s| render::Seg { op: s.op, p: s.p.map(moved) }).collect())
+    let moved = |pt: geom::Pt| geom::Pt {
+        x: pt.x + d[0],
+        y: pt.y + d[1],
+    };
+    render::Path(
+        p.0.iter()
+            .map(|s| render::Seg {
+                op: s.op,
+                p: s.p.map(moved),
+            })
+            .collect(),
+    )
 }
 
 /// hatchSpec is how a FillPattern is drawn: hatch line angles (degrees
@@ -227,14 +271,24 @@ pub(crate) fn pattern_spec(n: i64) -> Option<HatchSpec> {
         24 => (&[-45.0, 45.0], FINE),
         _ => return None,
     };
-    Some(HatchSpec { angles: angles.to_vec(), spacing, dots: angles.is_empty() })
+    Some(HatchSpec {
+        angles: angles.to_vec(),
+        spacing,
+        dots: angles.is_empty(),
+    })
 }
 
 impl View {
     /// pattern draws a pattern fill's foreground over area: hatch lines or
     /// dots computed and clipped here, as plain strokes and fills.
     pub(crate) fn pattern(&mut self, name: &str, area: &render::Path, fg: &str) {
-        let n = atoi(vsdx_vsd::FILL_PATTERN_INDEX.get(name).copied().unwrap_or(name)).unwrap_or(0);
+        let n = atoi(
+            vsdx_vsd::FILL_PATTERN_INDEX
+                .get(name)
+                .copied()
+                .unwrap_or(name),
+        )
+        .unwrap_or(0);
         let spec = match pattern_spec(n) {
             Some(spec) => spec,
             None if !(vsdx_vsd::FILL_PATTERN_MIN..=vsdx_vsd::FILL_PATTERN_MAX).contains(&n) => {
@@ -243,7 +297,11 @@ impl View {
             }
             None => {
                 self.note(format!("fill pattern {name} drawn as dots (approximate)"));
-                HatchSpec { dots: true, spacing: FINE * (1.0 + (n - 9) as f64 / 4.0), ..HatchSpec::default() }
+                HatchSpec {
+                    dots: true,
+                    spacing: FINE * (1.0 + (n - 9) as f64 / 4.0),
+                    ..HatchSpec::default()
+                }
             }
         };
         let mut polys = render::flatten(area, 0.1);
@@ -285,7 +343,13 @@ pub(crate) fn attr(name: &str, value: &str) -> [String; 2] {
 
 /// fillItem returns a filled path.
 fn fill_item(path: render::Path, color: &str, attrs: Vec<[String; 2]>) -> render::Item {
-    render::Item { kind: render::FILL_ITEM, path, color: color.into(), attrs, ..render::Item::default() }
+    render::Item {
+        kind: render::FILL_ITEM,
+        path,
+        color: color.into(),
+        attrs,
+        ..render::Item::default()
+    }
 }
 
 #[cfg(test)]
@@ -298,7 +362,10 @@ mod tests {
     fn pattern_specs() {
         for ix in vsdx_vsd::FILL_PATTERN_INDEX.values() {
             let n = atoi(ix).unwrap();
-            assert!(pattern_spec(n).is_some_and(|s| s.dots == s.angles.is_empty()), "pattern {n}");
+            assert!(
+                pattern_spec(n).is_some_and(|s| s.dots == s.angles.is_empty()),
+                "pattern {n}"
+            );
         }
         assert!((9..=18).all(|n| pattern_spec(n).is_none()));
     }

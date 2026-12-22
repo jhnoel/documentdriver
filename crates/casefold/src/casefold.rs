@@ -15,7 +15,11 @@ pub fn simple(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut copied = 0;
     for (i, c) in s.char_indices() {
-        let f = if c.is_ascii() { c.to_ascii_lowercase() } else { fold_rune(c) };
+        let f = if c.is_ascii() {
+            c.to_ascii_lowercase()
+        } else {
+            fold_rune(c)
+        };
         if f != c {
             out.push_str(&s[copied..i]);
             out.push(f);

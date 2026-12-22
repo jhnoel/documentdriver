@@ -5,7 +5,8 @@ use std::path::Path;
 
 const TYPES: &str = "[Content_Types].xml";
 const RELS: &str = "_rels/.rels";
-const RELS_OPEN: &str = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
+const RELS_OPEN: &str =
+    r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#;
 
 /// Case is one file the program cannot open: read and apply both give one
 /// invalid_document error, with no path, whose message is this one, or
@@ -18,7 +19,11 @@ pub struct Case {
 
 /// case is a Case.
 fn case(name: &'static str, file: String, message: impl Into<String>) -> Case {
-    Case { name, file, message: message.into() }
+    Case {
+        name,
+        file,
+        message: message.into(),
+    }
 }
 
 /// The failures the formats word alike: a text file, an OLE compound file (a
@@ -28,9 +33,21 @@ fn package_cases(ext: &str) -> Vec<Case> {
     let many = opc::build_zip_of(names.iter().map(|n| (n.as_str(), &b"<a/>"[..]))).unwrap();
     let file = |name: &str, b: &[u8]| temp_file(&format!("{name}.{ext}"), b);
     vec![
-        case("text file", file("text", b"not a package, just text\n"), "the file is not a zip package"),
-        case("compound file", file("compound", &compound()), "the file is not a zip package but an OLE compound file: a legacy binary Office file, or an encrypted or password-protected one"),
-        case("20,001 entries", file("many", &many), "the package exceeds a safety limit: 20001 zip entries (limit 20000)"),
+        case(
+            "text file",
+            file("text", b"not a package, just text\n"),
+            "the file is not a zip package",
+        ),
+        case(
+            "compound file",
+            file("compound", &compound()),
+            "the file is not a zip package but an OLE compound file: a legacy binary Office file, or an encrypted or password-protected one",
+        ),
+        case(
+            "20,001 entries",
+            file("many", &many),
+            "the package exceeds a safety limit: 20001 zip entries (limit 20000)",
+        ),
     ]
 }
 
@@ -48,12 +65,38 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
     let with = |name: &str, body: &str| changed(&src, &[(name, Some(body))]);
     let (two, rel) = two_main_rels(&src, part);
     vec![
-        case("no main relationship", with(RELS, &format!("{RELS_OPEN}</Relationships>")), format!("the package has no {kind} part")),
-        case("relationships not well formed", with(RELS, "<Relationships"), "_rels/.rels is not well-formed XML (line "),
-        case("two main relationships", with(RELS, &two), format!("the package has 2 {rel} relationships; it may have one")),
-        case("main part missing", changed(&src, &[(part, None)]), format!("the package has no {kind} part: its relationship names {part}, which is not in the package")),
-        case("main part not well formed", with(part, "<a"), format!("{part} is not well-formed XML (line 1: ")),
-        case("main part under another root", with(part, "<x/>"), format!("{part} has no {root} root")),
+        case(
+            "no main relationship",
+            with(RELS, &format!("{RELS_OPEN}</Relationships>")),
+            format!("the package has no {kind} part"),
+        ),
+        case(
+            "relationships not well formed",
+            with(RELS, "<Relationships"),
+            "_rels/.rels is not well-formed XML (line ",
+        ),
+        case(
+            "two main relationships",
+            with(RELS, &two),
+            format!("the package has 2 {rel} relationships; it may have one"),
+        ),
+        case(
+            "main part missing",
+            changed(&src, &[(part, None)]),
+            format!(
+                "the package has no {kind} part: its relationship names {part}, which is not in the package"
+            ),
+        ),
+        case(
+            "main part not well formed",
+            with(part, "<a"),
+            format!("{part} is not well-formed XML (line 1: "),
+        ),
+        case(
+            "main part under another root",
+            with(part, "<x/>"),
+            format!("{part} has no {root} root"),
+        ),
     ]
 }
 
@@ -63,25 +106,54 @@ fn main_part_cases(f: &Format) -> Vec<Case> {
 fn two_main_rels(src: &str, part: &str) -> (String, String) {
     let body = String::from_utf8(parts(src).remove(RELS).unwrap()).unwrap();
     let doc = ooxml_tree::parse(body.as_bytes()).unwrap();
-    let is_main = |e: &ooxml_tree::Node| e.attr("Target").is_some_and(|t| t.trim_start_matches('/') == part);
-    let main = doc.root().unwrap().elements_seq().find(is_main).expect("the main relationship");
+    let is_main = |e: &ooxml_tree::Node| {
+        e.attr("Target")
+            .is_some_and(|t| t.trim_start_matches('/') == part)
+    };
+    let main = doc
+        .root()
+        .unwrap()
+        .elements_seq()
+        .find(is_main)
+        .expect("the main relationship");
     let raw = String::from_utf8(main.bytes().to_vec()).unwrap();
     let id = main.attr("Id").unwrap();
     let again = raw.replacen(&format!("Id=\"{id}\""), &format!("Id=\"{id}Again\""), 1);
     assert_ne!(again, raw, "a second Id");
-    let kind = main.attr("Type").unwrap().rsplit('/').next().unwrap().to_string();
+    let kind = main
+        .attr("Type")
+        .unwrap()
+        .rsplit('/')
+        .next()
+        .unwrap()
+        .to_string();
     (body.replacen(&raw, &format!("{raw}{again}"), 1), kind)
 }
 
 /// check fails unless e is the error of c.
 pub fn check(what: &str, c: &Case, e: &Fault) {
     let prefix = c.message.ends_with("(line ") || c.message.ends_with(": ");
-    let same = if prefix { e.message.starts_with(&c.message) } else { e.message == c.message };
+    let same = if prefix {
+        e.message.starts_with(&c.message)
+    } else {
+        e.message == c.message
+    };
     let text = format!("{} {}", e.message, e.detail);
-    assert!(e.code == "invalid_document" && e.path.is_empty() && same, "{what}: {}: {e:?}, want invalid_document {:?}", c.name, c.message);
+    assert!(
+        e.code == "invalid_document" && e.path.is_empty() && same,
+        "{what}: {}: {e:?}, want invalid_document {:?}",
+        c.name,
+        c.message
+    );
     let dir = Path::new(&c.file).parent().unwrap().to_str().unwrap();
-    for p in ["model:", "vsdx:", "pptx:", "docx:", "xlsx:", "read:", "apply:", dir] {
-        assert!(!text.contains(p), "{what}: {}: carries {p:?}: {e:?}", c.name);
+    for p in [
+        "model:", "vsdx:", "pptx:", "docx:", "xlsx:", "read:", "apply:", dir,
+    ] {
+        assert!(
+            !text.contains(p),
+            "{what}: {}: carries {p:?}: {e:?}",
+            c.name
+        );
     }
 }
 
@@ -93,7 +165,11 @@ fn open_failures() {
         let plan = f.plan(&(f.edit)(&(f.base)()));
         for c in package_cases(f.name).into_iter().chain(main_part_cases(f)) {
             check(f.name, &c, &fails(f.name, &[f.name, "read", &c.file]));
-            check(f.name, &c, &fails(f.name, &[f.name, "apply", &c.file, &plan, "--dry-run"]));
+            check(
+                f.name,
+                &c,
+                &fails(f.name, &[f.name, "apply", &c.file, &plan, "--dry-run"]),
+            );
         }
     }
 }
@@ -107,11 +183,23 @@ fn open_failures_of_decks() {
     let external = r#"<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="http://example.com/p.xml" TargetMode="External"/>"#;
     let deep = "<a>".repeat(600) + &"</a>".repeat(600);
     let own = vec![
-        case("external relationship", with(RELS, &format!("{RELS_OPEN}{external}</Relationships>")), "the package has no presentation part"),
-        case("presentation too deep", with("ppt/presentation.xml", &deep), "ppt/presentation.xml is not well-formed XML (line 1: "),
+        case(
+            "external relationship",
+            with(RELS, &format!("{RELS_OPEN}{external}</Relationships>")),
+            "the package has no presentation part",
+        ),
+        case(
+            "presentation too deep",
+            with("ppt/presentation.xml", &deep),
+            "ppt/presentation.xml is not well-formed XML (line 1: ",
+        ),
     ];
     let (plan, png) = (f.plan(&(f.edit)("")), format!("{}/x.png", temp_dir()));
-    for c in package_cases("pptx").into_iter().chain(main_part_cases(f)).chain(own) {
+    for c in package_cases("pptx")
+        .into_iter()
+        .chain(main_part_cases(f))
+        .chain(own)
+    {
         for args in [
             &["pptx", "read", &c.file][..],
             &["pptx", "apply", &c.file, &plan, "--dry-run"],
@@ -129,14 +217,27 @@ fn open_failures_of_decks() {
 fn open_errors_by_relative_path() {
     for f in &FORMATS {
         let (dir, plan) = (temp_dir(), f.set_title("T"));
-        for (name, b, want) in [("compound", compound(), "OLE compound file"), ("noise", b"not a package at all".to_vec(), "not a zip package")] {
+        for (name, b, want) in [
+            ("compound", compound(), "OLE compound file"),
+            (
+                "noise",
+                b"not a package at all".to_vec(),
+                "not a zip package",
+            ),
+        ] {
             let file = format!("{name}.{}", f.name);
             std::fs::write(format!("{dir}/{file}"), b).unwrap();
             for path in [file.clone(), format!("{dir}/{file}")] {
-                for args in [&[f.name, "read", &path][..], &[f.name, "apply", &path, &plan, "--dry-run"]] {
+                for args in [
+                    &[f.name, "read", &path][..],
+                    &[f.name, "apply", &path, &plan, "--dry-run"],
+                ] {
                     let e = fails_in(name, &dir, args);
                     let text = format!("{} {}", e.message, e.detail);
-                    assert!(e.code == "invalid_document" && text.contains(want) && !text.contains(&dir), "{args:?}: {e:?}");
+                    assert!(
+                        e.code == "invalid_document" && text.contains(want) && !text.contains(&dir),
+                        "{args:?}: {e:?}"
+                    );
                 }
             }
         }
@@ -157,17 +258,33 @@ fn content_types_defects() {
         if f.name == "vsdx" {
             register.push(f.plan(r#"{"ops":[{"op":"page.add","name":"New"}]}"#));
         }
-        for (name, body) in [("missing", None), ("truncated", Some(&types[..types.len() / 2])), ("another root", Some(r#"<x xmlns="y"/>"#))] {
+        for (name, body) in [
+            ("missing", None),
+            ("truncated", Some(&types[..types.len() / 2])),
+            ("another root", Some(r#"<x xmlns="y"/>"#)),
+        ] {
             let what = format!("{}: {name}", f.name);
             let file = changed(&src, &[(TYPES, body)]);
             let read = ok(&what, &[f.name, "read", &file]);
-            assert!(notes(&read).iter().any(|(at, reason)| at == TYPES && !reason.is_empty()), "{what}: no note: {read}");
+            assert!(
+                notes(&read)
+                    .iter()
+                    .any(|(at, reason)| at == TYPES && !reason.is_empty()),
+                "{what}: no note: {read}"
+            );
             let out = f.out();
             ok(&what, &[f.name, "apply", &file, &edit, "-o", &out]);
-            assert_eq!(parts(&out).get(TYPES), parts(&file).get(TYPES), "{what}: apply changed the stream");
+            assert_eq!(
+                parts(&out).get(TYPES),
+                parts(&file).get(TYPES),
+                "{what}: apply changed the stream"
+            );
             for plan in &register {
                 let e = fails(&what, &[f.name, "apply", &file, plan, "--dry-run"]);
-                assert!(e.code == "unreadable_target" && e.path == "ops[0]", "{what}: {e:?}");
+                assert!(
+                    e.code == "unreadable_target" && e.path == "ops[0]",
+                    "{what}: {e:?}"
+                );
             }
         }
     }

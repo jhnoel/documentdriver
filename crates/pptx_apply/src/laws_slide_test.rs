@@ -17,18 +17,32 @@ use std::rc::Rc;
 /// refused reports whether e is a refusal the slide operations document:
 /// operation_failed or unreadable_target.
 pub(crate) fn refused(e: &gostd::Error) -> bool {
-    e.with_as(|e: &cli::Error| [cli::CODE_OPERATION_FAILED, cli::CODE_UNREADABLE_TARGET].contains(&&*e.code)).unwrap_or(false)
+    e.with_as(|e: &cli::Error| {
+        [cli::CODE_OPERATION_FAILED, cli::CODE_UNREADABLE_TARGET].contains(&&*e.code)
+    })
+    .unwrap_or(false)
 }
 
 /// refusal_kind names a refusal for the counts: its code and the start of
 /// its message, without the number of a slide.
 fn refusal_kind(e: &gostd::Error) -> String {
-    let (code, message) = e.with_as(|e: &cli::Error| (e.code.clone(), e.message.clone())).unwrap_or_default();
-    let mut words = message.split([';', '(']).next().unwrap_or_default().trim().split("slide");
+    let (code, message) = e
+        .with_as(|e: &cli::Error| (e.code.clone(), e.message.clone()))
+        .unwrap_or_default();
+    let mut words = message
+        .split([';', '('])
+        .next()
+        .unwrap_or_default()
+        .trim()
+        .split("slide");
     let mut kind = format!("{code}: {}", words.next().unwrap_or_default());
     for w in words {
         let rest = w.trim_start_matches(|c: char| c.is_ascii_digit());
-        kind += if rest.len() < w.len() { "slideN" } else { "slide" };
+        kind += if rest.len() < w.len() {
+            "slideN"
+        } else {
+            "slide"
+        };
         kind += rest;
     }
     kind
@@ -41,7 +55,13 @@ pub(crate) fn apply_fixed(src: &str, dst: &str, ops: &[String]) -> Result<()> {
     let ids = ids::fixed(7, gostd::time::date(2000, 1, 1, 0, 0, 0, 0));
     let tx = pptx_ops::begin(src, &[pptx_ops::with_ids(ids)])?;
     let run = ops.into_iter().try_for_each(|mut op| tx.run(&mut *op));
-    let done = run.and_then(|()| if src == dst { tx.commit() } else { tx.commit_to(dst) });
+    let done = run.and_then(|()| {
+        if src == dst {
+            tx.commit()
+        } else {
+            tx.commit_to(dst)
+        }
+    });
     tx.rollback();
     done
 }
@@ -73,7 +93,11 @@ fn source_of(name: &str) -> Option<String> {
 fn rels_of(p: &opc::Package, source: &str) -> Option<BTreeMap<String, String>> {
     let rels = p.rels(source).ok()?;
     let internal = rels.all().into_iter().filter(|r| !r.external());
-    Some(internal.filter_map(|r| Some((r.id.clone(), opc::part_key(&rels.target_part(&r).ok()?)))).collect())
+    Some(
+        internal
+            .filter_map(|r| Some((r.id.clone(), opc::part_key(&rels.target_part(&r).ok()?))))
+            .collect(),
+    )
 }
 
 impl Pkg {
@@ -91,7 +115,13 @@ impl Pkg {
                 Err(_) => drop(bad.insert(key)),
             }
         }
-        Ok(Pkg { p, deck, parts, bad, rels })
+        Ok(Pkg {
+            p,
+            deck,
+            parts,
+            bad,
+            rels,
+        })
     }
 
     /// slides are the slides' addresses in presentation order.
@@ -101,7 +131,12 @@ impl Pkg {
 
     /// unread are the slides the read model cannot read, with the reason.
     pub(crate) fn unread(&self) -> BTreeMap<String, String> {
-        let why = |s: &String| self.deck.read_slide(s).err().map(|e| (s.clone(), e.to_string()));
+        let why = |s: &String| {
+            self.deck
+                .read_slide(s)
+                .err()
+                .map(|e| (s.clone(), e.to_string()))
+        };
         self.deck.slides.iter().filter_map(why).collect()
     }
 
@@ -122,21 +157,31 @@ impl Pkg {
 
     /// rels_from are the internal relationships of a part.
     pub(crate) fn rels_from(&self, name: &str) -> BTreeMap<String, String> {
-        self.rels.get(&opc::part_key(name)).cloned().unwrap_or_default()
+        self.rels
+            .get(&opc::part_key(name))
+            .cloned()
+            .unwrap_or_default()
     }
 
     /// reach are the parts reached from source without passing through the
     /// part with the key without ("" for none), and whether every
     /// relationship on the way could be read.
     pub(crate) fn reach(&self, source: &str, without: &str) -> (BTreeSet<String>, bool) {
-        let (parts, complete) = self.p.0.reach(source, Some(&mut |n: &str| opc::part_key(n) == without), None);
+        let (parts, complete) = self.p.0.reach(
+            source,
+            Some(&mut |n: &str| opc::part_key(n) == without),
+            None,
+        );
         (parts.into_keys().collect(), complete)
     }
 
     /// dangling are the internal relationships to a part the package does
     /// not have, as source, id and target.
     pub(crate) fn dangling(&self) -> BTreeSet<(&str, &str, &str)> {
-        let all = self.rels.iter().flat_map(|(s, m)| m.iter().map(move |(id, to)| (&**s, &**id, &**to)));
+        let all = self
+            .rels
+            .iter()
+            .flat_map(|(s, m)| m.iter().map(move |(id, to)| (&**s, &**id, &**to)));
         all.filter(|(_, _, to)| !self.has(to)).collect()
     }
 
@@ -149,7 +194,9 @@ impl Pkg {
     /// part, its relationships and the content types.
     pub(crate) fn index_parts(&self) -> Vec<String> {
         let pres = &self.deck.pres_part;
-        [&**pres, &opc::rels_name(pres), opc::CONTENT_TYPES_NAME].map(opc::part_key).to_vec()
+        [&**pres, &opc::rels_name(pres), opc::CONTENT_TYPES_NAME]
+            .map(opc::part_key)
+            .to_vec()
     }
 }
 
@@ -172,15 +219,22 @@ pub(crate) fn untargeted(a: &Pkg, b: &Pkg, may: &[String]) -> Vec<String> {
 /// one_more fails unless the presentation of b has every relationship of
 /// a's and one more.
 pub(crate) fn one_more(a: &Pkg, b: &Pkg) -> Option<String> {
-    let (x, y) = (a.rels_from(&a.deck.pres_part), b.rels_from(&a.deck.pres_part));
+    let (x, y) = (
+        a.rels_from(&a.deck.pres_part),
+        b.rels_from(&a.deck.pres_part),
+    );
     let kept = x.iter().all(|(id, to)| y.get(id) == Some(to));
-    (!kept || y.len() != x.len() + 1).then(|| format!("the presentation's relationships {x:?} became {y:?}"))
+    (!kept || y.len() != x.len() + 1)
+        .then(|| format!("the presentation's relationships {x:?} became {y:?}"))
 }
 
 /// new_dangling are the relationships of b to a missing part that a did not
 /// have.
 pub(crate) fn new_dangling(a: &Pkg, b: &Pkg) -> Vec<String> {
-    b.dangling().difference(&a.dangling()).map(|d| format!("a relationship targets a missing part: {d:?}")).collect()
+    b.dangling()
+        .difference(&a.dangling())
+        .map(|d| format!("a relationship targets a missing part: {d:?}"))
+        .collect()
 }
 
 /// holds fails with every broken law of errs.
@@ -209,16 +263,34 @@ pub(crate) fn applied(path: &str, op: &str, suite: &str, c: &mut Counts) -> Opti
 pub(crate) fn check_atomic(path: &str, op: &str) -> usize {
     let before = laws::snapshot(path);
     let op = op.to_string();
-    assert!(apply_plan(path, path, &[op.clone(), failing()]).is_err(), "a plan failing after {op} succeeded");
-    before.same(path).unwrap_or_else(|e| panic!("a plan failing after {op}: {e}"));
-    let stages = [opc::STAGE_CREATE, opc::STAGE_WRITE, opc::STAGE_SYNC, opc::STAGE_RENAME];
+    assert!(
+        apply_plan(path, path, &[op.clone(), failing()]).is_err(),
+        "a plan failing after {op} succeeded"
+    );
+    before
+        .same(path)
+        .unwrap_or_else(|e| panic!("a plan failing after {op}: {e}"));
+    let stages = [
+        opc::STAGE_CREATE,
+        opc::STAGE_WRITE,
+        opc::STAGE_SYNC,
+        opc::STAGE_RENAME,
+    ];
     for stage in stages {
-        let fault = move |st: &str, _: &str| if st == stage { Err(gostd::errorf!("injected at {st}")) } else { Ok(()) };
+        let fault = move |st: &str, _: &str| {
+            if st == stage {
+                Err(gostd::errorf!("injected at {st}"))
+            } else {
+                Ok(())
+            }
+        };
         let restore = opc::set_fault_hook_for(path, Rc::new(fault));
         let res = apply_plan(path, path, std::slice::from_ref(&op));
         restore();
         assert!(res.is_err(), "{op}: a fault at {stage} was not reported");
-        before.same(path).unwrap_or_else(|e| panic!("{op}: fault at {stage}: {e}"));
+        before
+            .same(path)
+            .unwrap_or_else(|e| panic!("{op}: fault at {stage}: {e}"));
     }
     1 + stages.len()
 }
@@ -229,7 +301,8 @@ pub(crate) fn sequenced(path: &str, a: &str, b: &str) -> Option<Pkg> {
     let dir = TempDir::new();
     let (one, two) = (dir.file("one.pptx"), dir.file("two.pptx"));
     let [a, b] = [a, b].map(String::from);
-    apply_fixed(path, &two, std::slice::from_ref(&a)).unwrap_or_else(|e| panic!("sequencing: {a}: {e}"));
+    apply_fixed(path, &two, std::slice::from_ref(&a))
+        .unwrap_or_else(|e| panic!("sequencing: {a}: {e}"));
     let both = apply_fixed(path, &one, &[a.clone(), b.clone()]);
     let then = apply_fixed(&two, &two, std::slice::from_ref(&b));
     match (both, then) {
@@ -238,8 +311,15 @@ pub(crate) fn sequenced(path: &str, a: &str, b: &str) -> Option<Pkg> {
         (x, y) => panic!("sequencing {a}, {b}: {:?} / {:?}", x.err(), y.err()),
     }
     let [x, y] = [one, two].map(|path| Pkg::open(&path).unwrap());
-    let differ: Vec<_> = x.keys().chain(y.keys()).filter(|k| x.parts.get(*k) != y.parts.get(*k) || !x.has(k) || !y.has(k)).collect();
-    assert!(differ.is_empty(), "sequencing {a}, {b}: [a, b] and [a] then [b] differ in {differ:?}");
+    let differ: Vec<_> = x
+        .keys()
+        .chain(y.keys())
+        .filter(|k| x.parts.get(*k) != y.parts.get(*k) || !x.has(k) || !y.has(k))
+        .collect();
+    assert!(
+        differ.is_empty(),
+        "sequencing {a}, {b}: [a, b] and [a] then [b] differ in {differ:?}"
+    );
     Some(x)
 }
 
@@ -259,8 +339,17 @@ fn order_suite(budget: usize) -> Suite<'static, String, String> {
             if keep.borrow().is_empty() {
                 *keep.borrow_mut() = slides.clone();
             }
-            let place = |i: usize| if i > 0 { format!("after {}", slides[i - 1]) } else { format!("before {}", slides[1]) };
-            let target = |s: &String| Target { part: deck.pres_part.clone(), addr: s.clone() };
+            let place = |i: usize| {
+                if i > 0 {
+                    format!("after {}", slides[i - 1])
+                } else {
+                    format!("before {}", slides[1])
+                }
+            };
+            let target = |s: &String| Target {
+                part: deck.pres_part.clone(),
+                addr: s.clone(),
+            };
             // One slide alone has no place to give.
             let placed = slides.iter().enumerate().filter(|_| slides.len() > 1);
             Ok(placed.map(|(i, s)| (target(s), place(i))).collect())
@@ -268,13 +357,22 @@ fn order_suite(budget: usize) -> Suite<'static, String, String> {
         show: Box::new(String::clone),
         set: Box::new(|t, v| {
             let (position, to) = v.split_once(' ').unwrap();
-            op("slide.reorder", &t.addr, &[("to", to.into()), ("position", position.into())])
+            op(
+                "slide.reorder",
+                &t.addr,
+                &[("to", to.into()), ("position", position.into())],
+            )
         }),
         // The candidates read back as set: after any slide but itself and
         // its predecessor, or, when it is not first, before the first.
         vary: Box::new(move |rng, t, cur| {
             let first = first.borrow();
-            let mut to: Vec<String> = first.iter().filter(|s| **s != t.addr).map(|s| format!("after {s}")).filter(|v| v != cur).collect();
+            let mut to: Vec<String> = first
+                .iter()
+                .filter(|s| **s != t.addr)
+                .map(|s| format!("after {s}"))
+                .filter(|v| v != cur)
+                .collect();
             if !cur.starts_with("before ") {
                 to.push(format!("before {}", first[0]));
             }
@@ -301,7 +399,8 @@ pub(crate) fn delete_op(slide: &str) -> String {
 fn lost_only(a: &Pkg, b: &Pkg, source: &str, gone: &str) -> Option<String> {
     let (x, y) = (a.rels_from(source), b.rels_from(source));
     let lost = x.iter().any(|(id, to)| !y.contains_key(id) && to != gone);
-    (lost || y.len() >= x.len()).then(|| format!("the relationships of {source}, {x:?}, became {y:?}"))
+    (lost || y.len() >= x.len())
+        .then(|| format!("the relationships of {source}, {x:?}, became {y:?}"))
 }
 
 /// delete_laws are the broken laws of the slide.delete of slide s that made
@@ -322,25 +421,47 @@ fn delete_laws(a: &Pkg, b: &Pkg, s: &str) -> Vec<String> {
     let mut errs = new_dangling(a, b);
     let left: Vec<String> = a.slides().into_iter().filter(|x| x != s).collect();
     if b.slides() != left || !b.unread().is_empty() {
-        errs.push(format!("slides {:?}, want {left:?}; unreadable: {:?}", b.slides(), b.unread()));
+        errs.push(format!(
+            "slides {:?}, want {left:?}; unreadable: {:?}",
+            b.slides(),
+            b.unread()
+        ));
     }
     let part = a.deck.resolve_slide(s).unwrap();
     let key = opc::part_key(&part);
     let (alive, complete) = a.reach("/", &key);
     let may = a.index_parts();
-    errs.extend(a.keys().filter(|k| alive.contains(*k) && !b.has(k)).map(|k| format!("part {k}, reached without {s}, is gone")));
+    errs.extend(
+        a.keys()
+            .filter(|k| alive.contains(*k) && !b.has(k))
+            .map(|k| format!("part {k}, reached without {s}, is gone")),
+    );
     for (k, x) in &a.parts {
-        let Some(y) = b.parts.get(k).filter(|y| *y != x && !may.contains(k)) else { continue };
+        let Some(y) = b.parts.get(k).filter(|y| *y != x && !may.contains(k)) else {
+            continue;
+        };
         match source_of(&x.0).filter(|_| x.0 == y.0) {
             Some(source) => errs.extend(lost_only(a, b, &source, &key)),
             None => errs.push(format!("untargeted part {k} changed")),
         }
     }
     let (before, after) = (a.targeted(), b.targeted());
-    let mine: BTreeSet<String> = if complete { &a.reach(&part, "").0 - &alive } else { BTreeSet::new() };
+    let mine: BTreeSet<String> = if complete {
+        &a.reach(&part, "").0 - &alive
+    } else {
+        BTreeSet::new()
+    };
     let orphan = |k: &&String| !after.contains(k) && (before.contains(k) || mine.contains(*k));
-    errs.extend(b.keys().filter(orphan).map(|k| format!("part {k} survived with nothing referring to it")));
-    errs.extend(b.bad.difference(&a.bad).map(|k| format!("part {k} does not read in the output")));
+    errs.extend(
+        b.keys()
+            .filter(orphan)
+            .map(|k| format!("part {k} survived with nothing referring to it")),
+    );
+    errs.extend(
+        b.bad
+            .difference(&a.bad)
+            .map(|k| format!("part {k} does not read in the output")),
+    );
     errs
 }
 
@@ -360,7 +481,9 @@ pub(crate) fn thorough(budget: usize) -> bool {
 /// its last slide, one plan each, and with second its second slide too.
 fn delete_deck(src: &str, second: bool, c: &mut Counts) {
     let doc = private(src);
-    let Ok(before) = Pkg::open(&doc.path) else { return c.add("slide.delete unreadable", 1) };
+    let Ok(before) = Pkg::open(&doc.path) else {
+        return c.add("slide.delete unreadable", 1);
+    };
     let slides = before.slides();
     let mut targets = ends(&slides);
     if second && slides.len() > 2 {
@@ -368,8 +491,13 @@ fn delete_deck(src: &str, second: bool, c: &mut Counts) {
     }
     let mut done = Vec::new();
     for s in targets {
-        let Some(after) = applied(&doc.path, &delete_op(&s), "slide.delete", c) else { continue };
-        holds(&format!("{src}: delete {s}"), &delete_laws(&before, &after, &s));
+        let Some(after) = applied(&doc.path, &delete_op(&s), "slide.delete", c) else {
+            continue;
+        };
+        holds(
+            &format!("{src}: delete {s}"),
+            &delete_laws(&before, &after, &s),
+        );
         c.add("slide.delete ok", 1);
         done.push(delete_op(&s));
     }
@@ -387,7 +515,10 @@ fn delete_deck(src: &str, second: bool, c: &mut Counts) {
 /// deck runs the slide order and slide delete laws on the deck at path.
 pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let mut c = Counts::default();
-    c.report("slide order", order_suite(budget).check(path, path.len() as u64));
+    c.report(
+        "slide order",
+        order_suite(budget).check(path, path.len() as u64),
+    );
     delete_deck(path, thorough(budget), &mut c);
     c
 }
@@ -395,14 +526,29 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
 /// slide_fixtures are the decks the slide laws run on: the committed
 /// fixtures, the four-slide deck and its variant with a chart.
 pub(crate) fn slide_fixtures() -> Vec<String> {
-    all().into_iter().map(|(_, path)| path).chain([slides(), slides_chart()]).collect()
+    all()
+        .into_iter()
+        .map(|(_, path)| path)
+        .chain([slides(), slides_chart()])
+        .collect()
 }
 
 /// The slide order and slide delete laws on the slide fixtures.
 #[test]
 fn slide_laws() {
     let mut c = Counts::default();
-    slide_fixtures().iter().for_each(|path| c.merge(deck(path, 1000)));
-    c.want(&["slide order identity_plans", "slide order inverse_ok", "slide order atomic_stages", "slide order sequence_pairs"]);
-    c.want(&["slide.delete ok", "slide.delete atomic", "slide.delete sequenced"]);
+    slide_fixtures()
+        .iter()
+        .for_each(|path| c.merge(deck(path, 1000)));
+    c.want(&[
+        "slide order identity_plans",
+        "slide order inverse_ok",
+        "slide order atomic_stages",
+        "slide order sequence_pairs",
+    ]);
+    c.want(&[
+        "slide.delete ok",
+        "slide.delete atomic",
+        "slide.delete sequenced",
+    ]);
 }

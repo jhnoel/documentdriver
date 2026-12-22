@@ -86,7 +86,10 @@ impl WriteSet {
         }
         let k = part_key(part);
         for m in [&self.targets, &self.containers] {
-            m.borrow_mut().entry(k.clone()).or_default().extend(nodes.iter().map(|&n| (n, true)));
+            m.borrow_mut()
+                .entry(k.clone())
+                .or_default()
+                .extend(nodes.iter().map(|&n| (n, true)));
         }
         self.parts.borrow_mut().insert(k, true);
     }
@@ -110,7 +113,11 @@ impl WriteSet {
         let k = part_key(part);
         self.parts.borrow_mut().insert(k.clone(), true);
         let mut roots = self.roots.borrow_mut();
-        let d = roots.entry(k).or_default().entry(prefix.to_string()).or_default();
+        let d = roots
+            .entry(k)
+            .or_default()
+            .entry(prefix.to_string())
+            .or_default();
         d.uri = uri.to_string();
         d.ignorable = d.ignorable || ignorable;
     }
@@ -125,7 +132,11 @@ impl WriteSet {
         let k = part_key(part);
         self.parts.borrow_mut().insert(k.clone(), true);
         let mut repairs = self.repairs.borrow_mut();
-        let names = repairs.entry(k).or_default().entry(n).or_insert_with(|| Vec::with_capacity(1));
+        let names = repairs
+            .entry(k)
+            .or_default()
+            .entry(n)
+            .or_insert_with(|| Vec::with_capacity(1));
         if let Err(at) = names.binary_search(&qname) {
             names.insert(at, ooxml_tree::intern(qname));
         }
@@ -140,7 +151,11 @@ impl WriteSet {
     pub fn declare_spliced(&self, part: &str, spans: &[Span]) {
         let k = part_key(part);
         self.parts.borrow_mut().insert(k.clone(), true);
-        self.spliced.borrow_mut().entry(k).or_default().extend_from_slice(spans);
+        self.spliced
+            .borrow_mut()
+            .entry(k)
+            .or_default()
+            .extend_from_slice(spans);
     }
 }
 
@@ -154,7 +169,9 @@ pub struct RepairedAttr {
 /// byOffset sorts nodes by their original byte offset, nodes built since
 /// last, so listings are deterministic.
 pub(crate) fn by_offset(nodes: impl Iterator<Item = Node>) -> Vec<Node> {
-    let mut out: Vec<(i64, Node)> = nodes.map(|n| (n.span().map_or(i64::MAX, |s| s.0), n)).collect();
+    let mut out: Vec<(i64, Node)> = nodes
+        .map(|n| (n.span().map_or(i64::MAX, |s| s.0), n))
+        .collect();
     out.sort_by_key(|(at, _)| *at);
     out.into_iter().map(|(_, n)| n).collect()
 }
@@ -168,13 +185,19 @@ impl WriteSet {
     /// Targets returns the declared target units of part, in original byte
     /// order.
     pub fn targets(&self, part: &str) -> Vec<Node> {
-        self.targets.borrow().get(&part_key(part)).map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
+        self.targets
+            .borrow()
+            .get(&part_key(part))
+            .map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
     }
 
     /// Containers returns the declared container units of part, in original
     /// byte order.
     pub fn containers(&self, part: &str) -> Vec<Node> {
-        self.containers.borrow().get(&part_key(part)).map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
+        self.containers
+            .borrow()
+            .get(&part_key(part))
+            .map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
     }
 
     /// each_unit calls f with each declared target of part and each declared
@@ -182,7 +205,11 @@ impl WriteSet {
     pub fn each_unit(&self, part: &str, f: &mut dyn FnMut(Node)) {
         let k = part_key(part);
         for m in [&self.targets, &self.containers] {
-            m.borrow().get(&k).into_iter().flat_map(|m| m.keys()).for_each(|&n| f(n));
+            m.borrow()
+                .get(&k)
+                .into_iter()
+                .flat_map(|m| m.keys())
+                .for_each(|&n| f(n));
         }
     }
 
@@ -195,13 +222,22 @@ impl WriteSet {
         };
         by_offset(m.keys().copied())
             .into_iter()
-            .flat_map(|n| m[&n].iter().map(move |q| RepairedAttr { node: n, q_name: q.to_string() }))
+            .flat_map(|n| {
+                m[&n].iter().map(move |q| RepairedAttr {
+                    node: n,
+                    q_name: q.to_string(),
+                })
+            })
             .collect()
     }
 
     /// RootNamespaces returns the root namespace declarations of part, by
     /// prefix.
     pub fn root_namespaces(&self, part: &str) -> BTreeMap<String, RootNamespace> {
-        self.roots.borrow().get(&part_key(part)).cloned().unwrap_or_default()
+        self.roots
+            .borrow()
+            .get(&part_key(part))
+            .cloned()
+            .unwrap_or_default()
     }
 }

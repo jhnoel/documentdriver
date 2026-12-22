@@ -2,18 +2,27 @@ use crate::*;
 use gostd::path;
 use ooxml_ctypes as ctypes;
 
-
 impl Sheet {
     /// AddTablePart adds a table part holding text in the tables directory
     /// beside the sheet's (tables/tableN.xml, the first free N, as Excel
     /// names them), with its content type override and the sheet's table
     /// relationship, and returns the part and the relationship id.
-    pub fn add_table_part(&self, text: &str) -> std::result::Result<(String, String), gostd::Error> {
+    pub fn add_table_part(
+        &self,
+        text: &str,
+    ) -> std::result::Result<(String, String), gostd::Error> {
         let (dir, prefix) = self.parts_dir();
-        let (n, part) = first_free(&self.w.pkg, |n| path::join(&[&dir, "tables", &format!("table{n}.xml")]));
-        self.w.add_part(&part, text.as_bytes(), ctypes::CT_SPREADSHEETML_TABLE)?;
+        let (n, part) = first_free(&self.w.pkg, |n| {
+            path::join(&[&dir, "tables", &format!("table{n}.xml")])
+        });
+        self.w
+            .add_part(&part, text.as_bytes(), ctypes::CT_SPREADSHEETML_TABLE)?;
         let rid = self.add_rel(ctypes::REL_TABLE, &format!("{prefix}tables/table{n}.xml"))?;
-        let made = TableMade { sheet: self.part_name(), rid: rid.clone(), part: part.clone() };
+        let made = TableMade {
+            sheet: self.part_name(),
+            rid: rid.clone(),
+            part: part.clone(),
+        };
         self.w.made.borrow_mut().push(made);
         Ok((part, rid))
     }
@@ -55,6 +64,10 @@ impl Sheet {
             return None;
         }
         let base = self.base.borrow();
-        Some(occ.iter().map(|c| &base[c.start as usize..c.end as usize]).collect())
+        Some(
+            occ.iter()
+                .map(|c| &base[c.start as usize..c.end as usize])
+                .collect(),
+        )
     }
 }

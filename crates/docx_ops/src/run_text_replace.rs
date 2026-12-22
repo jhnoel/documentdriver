@@ -2,18 +2,24 @@ use crate::*;
 use std::rc::Rc;
 
 /// ReplaceText is text.replace (docxdriver's replace_text).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceText {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
     #[tag(json = "select")]
     pub select: String,
-    #[tag(json = "with", doc = "Plain text: a tab is \\t, a line break \\n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.")]
+    #[tag(
+        json = "with",
+        doc = "Plain text: a tab is \\t, a line break \\n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here."
+    )]
     pub with: String,
     #[tag(json = "occurrence", default_ = "null")]
     pub occurrence: Option<Whole>,
-    #[tag(json = "all,omitzero", doc = "Replace every match of `select` in the paragraph. Not with `occurrence`.", default_ = "false")]
+    #[tag(
+        json = "all,omitzero",
+        doc = "Replace every match of `select` in the paragraph. Not with `occurrence`.",
+        default_ = "false"
+    )]
     pub all: bool,
 }
 
@@ -48,7 +54,13 @@ impl ReplaceText {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let t = env.text_target_of(&self.at)?;
         check_with("with", &self.with)?;
-        let edit = |cs, ce| TextEditInner { cs, ce, with: self.with.clone(), sel: "select".into(), field: "with".into() };
+        let edit = |cs, ce| TextEditInner {
+            cs,
+            ce,
+            with: self.with.clone(),
+            sel: "select".into(),
+            field: "with".into(),
+        };
         let edits: Vec<TextEditInner> = if self.all {
             let ms = span_find(t.p, &self.select);
             if ms.is_empty() {

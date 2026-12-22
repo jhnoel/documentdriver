@@ -41,10 +41,19 @@ const BOX_TABLE: &str = concat!(
 /// each_table_input runs f on every law input with a table in its body,
 /// with its place in the list.
 fn each_table_input(mut f: impl FnMut(&str, u64)) {
-    let made = [GRID_BODY.to_string(), TABLE_BODY.to_string(), format!("{BOX_TABLE}{TABLE_BODY}")].map(|body| write_docx(&body));
+    let made = [
+        GRID_BODY.to_string(),
+        TABLE_BODY.to_string(),
+        format!("{BOX_TABLE}{TABLE_BODY}"),
+    ]
+    .map(|body| write_docx(&body));
     let [rich, mixed, sections] = law_inputs();
     let files = [mixed, sections, rich];
-    for (i, path) in files.iter().chain(made.iter().map(|(_, path)| path)).enumerate() {
+    for (i, path) in files
+        .iter()
+        .chain(made.iter().map(|(_, path)| path))
+        .enumerate()
+    {
         f(path, i as u64);
     }
 }
@@ -54,19 +63,30 @@ type Unit = (String, Node);
 
 /// elements_w are n's child elements w:local.
 fn elements_w(n: Node, local: &str) -> Vec<Node> {
-    n.elements().into_iter().filter(|&c| model::is_w(c, local)).collect()
+    n.elements()
+        .into_iter()
+        .filter(|&c| model::is_w(c, local))
+        .collect()
 }
 
 /// children_at are the child elements w:local of a unit, addressed as its
 /// kind 1, 2, ....
 fn children_at((at, n): &Unit, local: &str, kind: &str) -> Vec<Unit> {
-    elements_w(*n, local).into_iter().enumerate().map(|(i, c)| (format!("{at}/{kind}:{}", i + 1), c)).collect()
+    elements_w(*n, local)
+        .into_iter()
+        .enumerate()
+        .map(|(i, c)| (format!("{at}/{kind}:{}", i + 1), c))
+        .collect()
 }
 
 /// body_tables are the tables of a body, by address.
 fn body_tables(body: Node) -> Vec<Unit> {
     let tables = model::descendants(body, &mut |n| model::is_w(n, "tbl"));
-    tables.into_iter().enumerate().map(|(i, t)| (format!("table:{}", i + 1), t)).collect()
+    tables
+        .into_iter()
+        .enumerate()
+        .map(|(i, t)| (format!("table:{}", i + 1), t))
+        .collect()
 }
 
 /// shown_tables returns the body tables read lists in the document at
@@ -75,10 +95,17 @@ fn body_tables(body: Node) -> Vec<Unit> {
 /// listed table that is no body table's address is a broken law.
 fn shown_tables(path: &str) -> Result<(Vec<Unit>, String)> {
     let d = model::open_document(&read_file(path))?;
-    let listed: Vec<String> = listing(path, "document", "tables")?.iter().filter_map(|t| t.get("id").and_then(Value::as_str).map(String::from)).collect();
+    let listed: Vec<String> = listing(path, "document", "tables")?
+        .iter()
+        .filter_map(|t| t.get("id").and_then(Value::as_str).map(String::from))
+        .collect();
     let mut shown = d.xml.body().map(body_tables).unwrap_or_default();
     shown.retain(|(at, _)| listed.contains(at));
-    assert_eq!(shown.len(), listed.len(), "{path}: a table read lists is not a law target");
+    assert_eq!(
+        shown.len(),
+        listed.len(),
+        "{path}: a table read lists is not a law target"
+    );
     Ok((shown, d.pkg.document_part_name()))
 }
 
@@ -93,16 +120,35 @@ struct TableUnits {
 /// table_units lists the units of the shown tables, without the merged
 /// cells (their own law is the grid's).
 fn table_units(shown: &[Unit]) -> TableUnits {
-    let merged = |tc: Node| model::child_w(tc, "tcPr").is_some_and(|pr| ["vMerge", "hMerge"].iter().any(|m| model::child_w(pr, m).is_some()));
-    let rows: Vec<Unit> = shown.iter().flat_map(|t| children_at(t, "tr", "row")).collect();
-    let cells = rows.iter().flat_map(|r| children_at(r, "tc", "cell")).filter(|(_, tc)| !merged(*tc)).collect();
-    TableUnits { tables: shown.to_vec(), rows, cells }
+    let merged = |tc: Node| {
+        model::child_w(tc, "tcPr").is_some_and(|pr| {
+            ["vMerge", "hMerge"]
+                .iter()
+                .any(|m| model::child_w(pr, m).is_some())
+        })
+    };
+    let rows: Vec<Unit> = shown
+        .iter()
+        .flat_map(|t| children_at(t, "tr", "row"))
+        .collect();
+    let cells = rows
+        .iter()
+        .flat_map(|r| children_at(r, "tc", "cell"))
+        .filter(|(_, tc)| !merged(*tc))
+        .collect();
+    TableUnits {
+        tables: shown.to_vec(),
+        rows,
+        cells,
+    }
 }
 
 /// input_units is table_units of a law input: none when the document
 /// cannot be read.
 fn input_units(path: &str) -> TableUnits {
-    shown_tables(path).map(|(shown, _)| table_units(&shown)).unwrap_or_default()
+    shown_tables(path)
+        .map(|(shown, _)| table_units(&shown))
+        .unwrap_or_default()
 }
 
 /// unit_address is the address of a table, row or cell unit e in its
@@ -111,9 +157,19 @@ fn unit_address(e: Node) -> Option<String> {
     let root = std::iter::successors(Some(e), |n| n.parent()).last()?;
     let body = *model::descendants(root, &mut |n| model::is_w(n, "body")).first()?;
     let tables = body_tables(body);
-    let rows: Vec<Unit> = tables.iter().flat_map(|t| children_at(t, "tr", "row")).collect();
-    let cells: Vec<Unit> = rows.iter().flat_map(|r| children_at(r, "tc", "cell")).collect();
-    [tables, rows, cells].into_iter().flatten().find(|(_, n)| *n == e).map(|(at, _)| at)
+    let rows: Vec<Unit> = tables
+        .iter()
+        .flat_map(|t| children_at(t, "tr", "row"))
+        .collect();
+    let cells: Vec<Unit> = rows
+        .iter()
+        .flat_map(|r| children_at(r, "tc", "cell"))
+        .collect();
+    [tables, rows, cells]
+        .into_iter()
+        .flatten()
+        .find(|(_, n)| *n == e)
+        .map(|(at, _)| at)
 }
 
 /// FormatLaw is one property of a format operation under the five laws.
@@ -140,7 +196,9 @@ fn prop_child(n: Node, container: &str, tag: &str) -> Option<Node> {
 /// whole_points is a measure in twentieths of a point as points, None when
 /// it is not a whole number of them.
 fn whole_points(twentieths: &str) -> Option<String> {
-    model::parse_u32(twentieths).filter(|v| v % 20 == 0).map(|v| (v / 20).to_string())
+    model::parse_u32(twentieths)
+        .filter(|v| v % 20 == 0)
+        .map(|v| (v / 20).to_string())
 }
 
 /// read_fill is a cell's fill.
@@ -148,10 +206,15 @@ fn read_fill(n: Node) -> Option<String> {
     if prop_child(n, "tcPr", "tcPrChange").is_some() {
         return None;
     }
-    let Some(shd) = prop_child(n, "tcPr", "shd") else { return Some(String::new()) };
+    let Some(shd) = prop_child(n, "tcPr", "shd") else {
+        return Some(String::new());
+    };
     let fill = model::attr(shd, "fill")?;
-    let themed = ["themeFill", "themeFillTint", "themeFillShade"].iter().any(|a| model::attr(shd, a).is_some());
-    let exact = fill.len() == 6 && fill.to_uppercase() == fill && !model::attr_or(shd, "val").is_empty();
+    let themed = ["themeFill", "themeFillTint", "themeFillShade"]
+        .iter()
+        .any(|a| model::attr(shd, a).is_some());
+    let exact =
+        fill.len() == 6 && fill.to_uppercase() == fill && !model::attr_or(shd, "val").is_empty();
     (exact && !themed).then(|| format!("#{fill}"))
 }
 
@@ -160,7 +223,9 @@ fn read_height(n: Node) -> Option<String> {
     if model::row_revision(n).is_some() || prop_child(n, "trPr", "trPrChange").is_some() {
         return None;
     }
-    let Some(h) = prop_child(n, "trPr", "trHeight") else { return Some(String::new()) };
+    let Some(h) = prop_child(n, "trPr", "trHeight") else {
+        return Some(String::new());
+    };
     whole_points(&model::attr_or(h, "val"))
 }
 
@@ -169,7 +234,9 @@ fn read_width(n: Node) -> Option<String> {
     if prop_child(n, "tblPr", "tblPrChange").is_some() {
         return None;
     }
-    let Some(w) = prop_child(n, "tblPr", "tblW") else { return Some(String::new()) };
+    let Some(w) = prop_child(n, "tblPr", "tblW") else {
+        return Some(String::new());
+    };
     match (&*model::attr_or(w, "type"), &*model::attr_or(w, "w")) {
         ("auto", "0") => Some("auto".into()),
         ("dxa", v) => whole_points(v),
@@ -200,7 +267,13 @@ const FORMAT_LAWS: [FormatLaw; 3] = [
         key: "width",
         pick: |u| u.tables,
         read: read_width,
-        json: |v| if v == "auto" { r#"{"unit":"auto"}"#.into() } else { format!(r#"{{"unit":"points","value":{v}}}"#) },
+        json: |v| {
+            if v == "auto" {
+                r#"{"unit":"auto"}"#.into()
+            } else {
+                format!(r#"{{"unit":"points","value":{v}}}"#)
+            }
+        },
         vary: |rng| (100 + rng.int_n(300)).to_string(),
     },
 ];
@@ -209,7 +282,11 @@ impl FormatLaw {
     /// set is the op that gives the unit at the value v.
     fn set(&self, at: &str, v: &str) -> String {
         let (op, key) = (self.op, self.key);
-        let format = if v.is_empty() { format!(r#""clear":["{key}"]"#) } else { format!(r#""{key}":{}"#, (self.json)(v)) };
+        let format = if v.is_empty() {
+            format!(r#""clear":["{key}"]"#)
+        } else {
+            format!(r#""{key}":{}"#, (self.json)(v))
+        };
         format!(r#"{{"op":"{op}","at":"{at}","format":{{{format}}}}}"#)
     }
 
@@ -220,7 +297,17 @@ impl FormatLaw {
             read: Box::new(|path| {
                 let (shown, part) = shown_tables(path)?;
                 let units = (self.pick)(table_units(&shown)).into_iter();
-                Ok(units.filter_map(|(addr, n)| Some((Target { part: part.clone(), addr }, (self.read)(n)?))).collect())
+                Ok(units
+                    .filter_map(|(addr, n)| {
+                        Some((
+                            Target {
+                                part: part.clone(),
+                                addr,
+                            },
+                            (self.read)(n)?,
+                        ))
+                    })
+                    .collect())
             }),
             show: Box::new(String::clone),
             set: Box::new(|t, v| self.set(&t.addr, v)),
@@ -232,11 +319,15 @@ impl FormatLaw {
                     }
                 }
             }),
-            apply: Box::new(|src, dst, ops| run_plan(src, dst, laws::DIRECT, &format!("[{}]", ops.join(",")))),
+            apply: Box::new(|src, dst, ops| {
+                run_plan(src, dst, laws::DIRECT, &format!("[{}]", ops.join(",")))
+            }),
             refused: Box::new(|e| refusal(e).is_some()),
             units: docx_edit::units(),
             owns: Box::new(|t, e| unit_address(e).is_some_and(|at| at == t.addr)),
-            fail: Box::new(|| r##"{"op":"cell.format","at":"table:9999/row:1/cell:1","format":{"fill":"#000000"}}"##.into()),
+            fail: Box::new(|| {
+                r##"{"op":"cell.format","at":"table:9999/row:1/cell:1","format":{"fill":"#000000"}}"##.into()
+            }),
             undo: None,
             sticky: None,
             budget: 6,
@@ -251,14 +342,22 @@ impl FormatLaw {
 /// one, or input as it is when none does.
 fn stored_table_ids(input: &str) -> Private {
     let units = input_units(input);
-    let format = |op: &str, units: &[Unit], json: &str| -> Vec<String> { units.iter().map(|(at, _)| format!(r#"[{{"op":"{op}","at":"{at}","format":{json}}}]"#)).collect() };
+    let format = |op: &str, units: &[Unit], json: &str| -> Vec<String> {
+        units
+            .iter()
+            .map(|(at, _)| format!(r#"[{{"op":"{op}","at":"{at}","format":{json}}}]"#))
+            .collect()
+    };
     let tries = [
         format("cell.format", &units.cells, r##"{"fill":"#123456"}"##),
         format("row.format", &units.rows, r#"{"height":17}"#),
         format("table.format", &units.tables, r#"{"layout":"fixed"}"#),
     ];
     let doc = private(input);
-    let _saved = tries.iter().flatten().any(|ops| run_plan(&doc.path, &doc.path, laws::DIRECT, ops).is_ok());
+    let _saved = tries
+        .iter()
+        .flatten()
+        .any(|ops| run_plan(&doc.path, &doc.path, laws::DIRECT, ops).is_ok());
     doc
 }
 
@@ -276,13 +375,21 @@ fn table_format_laws() {
         let sum = |count: fn(&Report) -> usize| reports.iter().map(count).sum::<usize>();
         let name = format!("{} {}", law.op, law.key);
         assert_eq!(sum(|r| r.unreadable), 0, "{name}");
-        assert!(sum(|r| r.identity_plans) > 0 && sum(|r| r.inverse_ok) > 0 && sum(|r| r.atomic_stages) > 0, "{name}: {reports:?}");
+        assert!(
+            sum(|r| r.identity_plans) > 0
+                && sum(|r| r.inverse_ok) > 0
+                && sum(|r| r.atomic_stages) > 0,
+            "{name}: {reports:?}"
+        );
     }
 }
 
 /// table_suite is a table operation's change-mode law for one plan.
 fn table_suite<'a>(name: &str, class: ModeClass, ops: &[String]) -> ModeSuite<'a> {
-    ModeSuite { class, ..same_modes(name, format!("[{}]", ops.join(","))) }
+    ModeSuite {
+        class,
+        ..same_modes(name, format!("[{}]", ops.join(",")))
+    }
 }
 
 /// The change-mode law of the three format operations on the first table,
@@ -297,7 +404,11 @@ fn table_format_mode_laws() {
                 &units.tables,
                 r##"{"width":{"unit":"percent","value":80},"alignment":"center","borders":{"top":{"style":"single","color":"#FF0000","width":1.5}},"padding":{"left":4}}"##,
             ),
-            ("row.format", &units.rows, r#"{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}"#),
+            (
+                "row.format",
+                &units.rows,
+                r#"{"height":24,"height_rule":"at_least","repeating_header":true,"allow_split":false}"#,
+            ),
             (
                 "cell.format",
                 &units.cells,
@@ -305,7 +416,12 @@ fn table_format_mode_laws() {
             ),
         ] {
             if let Some((at, _)) = units.first() {
-                table_suite(op, ModeClass::AcceptAuthored, &[format!(r#"{{"op":"{op}","at":"{at}","format":{format}}}"#)]).check(input);
+                table_suite(
+                    op,
+                    ModeClass::AcceptAuthored,
+                    &[format!(r#"{{"op":"{op}","at":"{at}","format":{format}}}"#)],
+                )
+                .check(input);
             }
         }
     });
@@ -316,10 +432,13 @@ fn table_format_mode_laws() {
 fn first_merged(shown: &[Unit]) -> Option<String> {
     let merged = |tc: Node| {
         prop_child(tc, "tcPr", "gridSpan").is_some_and(|gs| model::attr_or(gs, "val") != "1")
-            || prop_child(tc, "tcPr", "vMerge").is_some_and(|vm| model::attr_or(vm, "val") == "restart")
+            || prop_child(tc, "tcPr", "vMerge")
+                .is_some_and(|vm| model::attr_or(vm, "val") == "restart")
     };
     let rows = shown.iter().flat_map(|t| children_at(t, "tr", "row"));
-    rows.flat_map(|r| children_at(&r, "tc", "cell")).find(|(_, tc)| merged(*tc)).map(|(at, _)| at)
+    rows.flat_map(|r| children_at(&r, "tc", "cell"))
+        .find(|(_, tc)| merged(*tc))
+        .map(|(at, _)| at)
 }
 
 /// The change-mode law of every structural table operation on the first
@@ -330,27 +449,69 @@ fn first_merged(shown: &[Unit]) -> Option<String> {
 fn table_structure_mode_laws() {
     let mut split = 0;
     each_table_input(|input, _| {
-        let Ok((shown, _)) = shown_tables(input) else { return };
+        let Ok((shown, _)) = shown_tables(input) else {
+            return;
+        };
         let Some((tb, _)) = shown.first() else { return };
         let mut suites = vec![
-            ("row.insert", ModeClass::AcceptAuthored, vec![format!(r#"{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":2,"as":"r"}}"#)]),
-            ("row.delete", ModeClass::AcceptAuthored, vec![format!(r#"{{"op":"row.delete","at":"{tb}/row:1","count":1}}"#)]),
+            (
+                "row.insert",
+                ModeClass::AcceptAuthored,
+                vec![format!(
+                    r#"{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":2,"as":"r"}}"#
+                )],
+            ),
+            (
+                "row.delete",
+                ModeClass::AcceptAuthored,
+                vec![format!(
+                    r#"{{"op":"row.delete","at":"{tb}/row:1","count":1}}"#
+                )],
+            ),
             (
                 "row.insert then row.delete",
                 ModeClass::AcceptAuthored,
                 vec![
-                    format!(r#"{{"op":"row.insert","at":"{tb}/row:1","position":"before","count":1}}"#),
+                    format!(
+                        r#"{{"op":"row.insert","at":"{tb}/row:1","position":"before","count":1}}"#
+                    ),
                     format!(r#"{{"op":"row.delete","at":"{tb}/row:1","count":1}}"#),
                 ],
             ),
-            ("table.delete", ModeClass::AcceptAuthored, vec![format!(r#"{{"op":"table.delete","at":"{tb}"}}"#)]),
-            ("column.insert", ModeClass::OnlyDirect, vec![format!(r#"{{"op":"column.insert","at":"{tb}/column:1","position":"after","count":1,"as":"c"}}"#)]),
-            ("column.delete", ModeClass::OnlyDirect, vec![format!(r#"{{"op":"column.delete","at":"{tb}/column:1","count":1}}"#)]),
-            ("cell.merge", ModeClass::OnlyDirect, vec![format!(r#"{{"op":"cell.merge","at":"{tb}/row:1/cell:1","row_span":2,"column_span":2}}"#)]),
+            (
+                "table.delete",
+                ModeClass::AcceptAuthored,
+                vec![format!(r#"{{"op":"table.delete","at":"{tb}"}}"#)],
+            ),
+            (
+                "column.insert",
+                ModeClass::OnlyDirect,
+                vec![format!(
+                    r#"{{"op":"column.insert","at":"{tb}/column:1","position":"after","count":1,"as":"c"}}"#
+                )],
+            ),
+            (
+                "column.delete",
+                ModeClass::OnlyDirect,
+                vec![format!(
+                    r#"{{"op":"column.delete","at":"{tb}/column:1","count":1}}"#
+                )],
+            ),
+            (
+                "cell.merge",
+                ModeClass::OnlyDirect,
+                vec![format!(
+                    r#"{{"op":"cell.merge","at":"{tb}/row:1/cell:1","row_span":2,"column_span":2}}"#
+                )],
+            ),
         ];
         if let Some(at) = first_merged(&shown) {
             split += 1;
-            suites.push(("cell.split", ModeClass::OnlyDirect, vec![format!(r#"{{"op":"cell.split","at":"{at}"}}"#)]));
+            suites.push((
+                "cell.split",
+                ModeClass::OnlyDirect,
+                vec![format!(r#"{{"op":"cell.split","at":"{at}"}}"#)],
+            ));
         }
         for (name, class, ops) in suites {
             table_suite(name, class, &ops).check(input);
@@ -366,17 +527,30 @@ fn table_structure_inverse() {
     let mut checked = 0;
     each_table_input(|input, _| {
         let units = input_units(input);
-        let Some((tb, _)) = units.tables.first() else { return };
-        let rows = format!(r#"[{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":2}},{{"op":"row.delete","at":"{tb}/row:2","count":2}}]"#);
-        let columns = format!(r#"[{{"op":"column.insert","at":"{tb}/column:1","position":"before","count":1}},{{"op":"column.delete","at":"{tb}/column:1","count":1}}]"#);
-        for (mode, ops) in [(laws::TRACK, &rows), (laws::DIRECT, &rows), (laws::DIRECT, &columns)] {
+        let Some((tb, _)) = units.tables.first() else {
+            return;
+        };
+        let rows = format!(
+            r#"[{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":2}},{{"op":"row.delete","at":"{tb}/row:2","count":2}}]"#
+        );
+        let columns = format!(
+            r#"[{{"op":"column.insert","at":"{tb}/column:1","position":"before","count":1}},{{"op":"column.delete","at":"{tb}/column:1","count":1}}]"#
+        );
+        for (mode, ops) in [
+            (laws::TRACK, &rows),
+            (laws::DIRECT, &rows),
+            (laws::DIRECT, &columns),
+        ] {
             let doc = private(input);
             match run_plan(&doc.path, &doc.path, mode, ops) {
                 Err(e) if refusal(&e).is_some() => continue,
                 r => r.unwrap_or_else(|e| panic!("{input} {mode}: {e}")),
             }
             checked += 1;
-            assert!(read_file(&doc.path) == read_file(input), "{input} {mode}: {ops} wrote the file");
+            assert!(
+                read_file(&doc.path) == read_file(input),
+                "{input} {mode}: {ops} wrote the file"
+            );
         }
     });
     assert!(checked > 0, "every inverse plan was refused");
@@ -390,13 +564,19 @@ fn table_structure_inverse() {
 fn insert_table_mode_laws() {
     each_table_input(|input, _| {
         let ids = body_paragraph_ids(input);
-        let (Some(first), Some(last)) = (ids.first(), ids.last()) else { return };
+        let (Some(first), Some(last)) = (ids.first(), ids.last()) else {
+            return;
+        };
         let after = [
-            format!(r#"{{"op":"table.insert","at":"{first}","position":"after","rows":2,"columns":3,"cells":[["one","<b>two</b>"],["","","<i>six</i>"]],"as":"t"}}"#),
+            format!(
+                r#"{{"op":"table.insert","at":"{first}","position":"after","rows":2,"columns":3,"cells":[["one","<b>two</b>"],["","","<i>six</i>"]],"as":"t"}}"#
+            ),
             r#"{"op":"paragraph.format","at":"$t_r1c2","alignment":"center"}"#.to_string(),
         ];
         table_suite("table.insert", ModeClass::AcceptAuthored, &after).check(input);
-        let before = [format!(r#"{{"op":"table.insert","at":"{last}","position":"before","rows":1,"columns":1}}"#)];
+        let before = [format!(
+            r#"{{"op":"table.insert","at":"{last}","position":"before","rows":1,"columns":1}}"#
+        )];
         table_suite("table.insert before", ModeClass::AcceptAuthored, &before).check(input);
     });
 }

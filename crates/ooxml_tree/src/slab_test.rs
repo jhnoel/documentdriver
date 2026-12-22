@@ -40,7 +40,10 @@ fn nodes_are_distinct() {
 #[test]
 #[cfg(not(feature = "recycle-check"))] // which uses no node again
 fn scan_reuses_nodes() {
-    let src = keep(format!(r#"<r xmlns:p="urn:p" p:a="1">{}</r>"#, "<a><b>t</b></a><!--c-->".repeat(5000)));
+    let src = keep(format!(
+        r#"<r xmlns:p="urn:p" p:a="1">{}</r>"#,
+        "<a><b>t</b></a><!--c-->".repeat(5000)
+    ));
     let mut v = Scanned(HashSet::new(), Vec::new());
     for _ in 0..50 {
         scan_string(src, &mut v).unwrap();

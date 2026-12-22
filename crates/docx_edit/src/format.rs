@@ -25,6 +25,14 @@ pub fn format() -> ooxml_edit::Format {
         // Run properties: EG_RPrBase is a repeated choice in both the
         // transitional and the strict schema (ECMA-376 5th edition), so
         // neither fixes their order; new ones go in declaration order.
-        property_choices: ["w:CT_RPr", "w:CT_ParaRPr", "w:CT_RPrOriginal", "w:CT_ParaRPrOriginal"].into_iter().map(|t| (t.into(), true)).collect(),
+        property_choices: [
+            "w:CT_RPr",
+            "w:CT_ParaRPr",
+            "w:CT_RPrOriginal",
+            "w:CT_ParaRPrOriginal",
+        ]
+        .into_iter()
+        .map(|t| (t.into(), true))
+        .collect(),
     }
 }

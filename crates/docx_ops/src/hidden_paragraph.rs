@@ -13,6 +13,8 @@ pub(crate) fn hidden_paragraph(p: Node, id: &str) -> std::result::Result<(), gos
     Err(reject(
         "not_found",
         "at",
-        format!("paragraph not found: {id} is in a vertically merged cell that read shows as part of the cell above it; address the paragraphs of that cell"),
+        format!(
+            "paragraph not found: {id} is in a vertically merged cell that read shows as part of the cell above it; address the paragraphs of that cell"
+        ),
     ))
 }

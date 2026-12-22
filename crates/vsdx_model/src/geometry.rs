@@ -13,11 +13,26 @@ pub(crate) const PPI: f64 = vsdx_vsd::POINTS_PER_INCH as f64;
 /// Connection rows, through place.Box, place.Point and place.Site, and
 /// sets the box and ends origins. A cell that is absent or not a number
 /// omits the property with its reason. Chunk M2a.
-pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64, opt: &Options) {
-    let one_d = o.kind == CONNECTOR || r.cell(Some(s), &vsdx_sheet::shape_cell(vsdx_vsd::CELL_BEGIN_X)).is_some();
+pub(crate) fn geometry(
+    o: &Object,
+    r: &Resolver,
+    s: &Shape,
+    t: &ShapeTransform,
+    f: Frame,
+    page_h: f64,
+    opt: &Options,
+) {
+    let one_d = o.kind == CONNECTOR
+        || r.cell(Some(s), &vsdx_sheet::shape_cell(vsdx_vsd::CELL_BEGIN_X))
+            .is_some();
     if one_d {
         for (prop, end, x, y) in [
-            ("from", &o.from, vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y),
+            (
+                "from",
+                &o.from,
+                vsdx_vsd::CELL_BEGIN_X,
+                vsdx_vsd::CELL_BEGIN_Y,
+            ),
             ("to", &o.to, vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y),
         ] {
             match end_point(r, s, f, page_h, x, y) {
@@ -75,7 +90,11 @@ pub(crate) fn transform_of(r: &Resolver, s: &Shape) -> ShapeTransform {
 /// reason is "" on success, otherwise the omission reason naming the cell
 /// ("PinX not stored" when no sheet stores it, "PinX not a number" when
 /// the stored V does not parse).
-pub(crate) fn num_cell(r: &Resolver, s: &Shape, name: &'static str) -> Result<(f64, Origin), String> {
+pub(crate) fn num_cell(
+    r: &Resolver,
+    s: &Shape,
+    name: &'static str,
+) -> Result<(f64, Origin), String> {
     let Some((cell, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) else {
         return Err(format!("{name} not stored"));
     };
@@ -132,8 +151,14 @@ pub(crate) fn sites_of(r: &Resolver, s: &Shape, f: Frame, t: &Transform, page_h:
         if row.key.row_ix < 0 {
             continue;
         }
-        if let (Some(x), Some(y)) = (row_number(r, s, &row.key, "X"), row_number(r, s, &row.key, "Y")) {
-            sites.push(Site { n: row.key.row_ix.wrapping_add(1), pt: vsdx_place::site(f, t, x, y, page_h) });
+        if let (Some(x), Some(y)) = (
+            row_number(r, s, &row.key, "X"),
+            row_number(r, s, &row.key, "Y"),
+        ) {
+            sites.push(Site {
+                n: row.key.row_ix.wrapping_add(1),
+                pt: vsdx_place::site(f, t, x, y, page_h),
+            });
         }
     }
     sites
@@ -144,9 +169,18 @@ pub(crate) fn sites_of(r: &Resolver, s: &Shape, f: Frame, t: &Transform, page_h:
 /// no such row or its X or Y cannot be read. It is sitesOf for the one
 /// site, so a caller that needs only one site (the glue pass) builds no
 /// site list.
-pub(crate) fn site_at(r: &Resolver, s: &Shape, f: Frame, t: &Transform, page_h: f64, n: i64) -> Option<Pt> {
+pub(crate) fn site_at(
+    r: &Resolver,
+    s: &Shape,
+    f: Frame,
+    t: &Transform,
+    page_h: f64,
+    n: i64,
+) -> Option<Pt> {
     let rows = r.rows(Some(s), vsdx_vsd::SECTION_CONNECTION);
-    let row = rows.iter().find(|row| row.key.row_ix.wrapping_add(1) == n)?;
+    let row = rows
+        .iter()
+        .find(|row| row.key.row_ix.wrapping_add(1) == n)?;
     let x = row_number(r, s, &row.key, "X")?;
     let y = row_number(r, s, &row.key, "Y")?;
     Some(vsdx_place::site(f, t, x, y, page_h))
@@ -154,7 +188,12 @@ pub(crate) fn site_at(r: &Resolver, s: &Shape, f: Frame, t: &Transform, page_h: 
 
 /// rowNumber reads the effective number of cell cellName of the row
 /// named by key for s, reporting false when it is absent or not a number.
-pub(crate) fn row_number(r: &Resolver, s: &Shape, key: &Key, cell_name: &'static str) -> Option<f64> {
+pub(crate) fn row_number(
+    r: &Resolver,
+    s: &Shape,
+    key: &Key,
+    cell_name: &'static str,
+) -> Option<f64> {
     let (cell, _) = r.cell(Some(s), &key.with_cell(cell_name))?;
     vsdx_vsd::number(&cell.v)
 }

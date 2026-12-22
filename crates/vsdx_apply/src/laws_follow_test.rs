@@ -37,9 +37,16 @@ fn glued_to(objects: &[Rc<Object>], target: &Object) -> (Vec<(String, bool)>, Ve
     let (mut ends, mut connectors) = (Vec::new(), Vec::new());
     for o in objects {
         for (name, glue, end) in [("from", &o.from_glue, &o.from), ("to", &o.to_glue, &o.to)] {
-            let (Some((id, n)), Some(end)) = (point_glue(&glue.borrow()), end.borrow().clone()) else { continue };
+            let (Some((id, n)), Some(end)) = (point_glue(&glue.borrow()), end.borrow().clone())
+            else {
+                continue;
+            };
             if id == shape_id_of(&target.id) {
-                let on = target.sites.borrow().iter().any(|s| s.n == n && (s.pt.x - end.x).hypot(s.pt.y - end.y) <= TOLERANCE);
+                let on = target
+                    .sites
+                    .borrow()
+                    .iter()
+                    .any(|s| s.n == n && (s.pt.x - end.x).hypot(s.pt.y - end.y) <= TOLERANCE);
                 ends.push((format!("{} {name}", o.id), on));
                 connectors.push(shape_id_of(&o.id).to_string());
             }
@@ -51,8 +58,23 @@ fn glued_to(objects: &[Rc<Object>], target: &Object) -> (Vec<(String, bool)>, Ve
 /// asks_nothing reports whether moving addr by 1 pt applies and leaves
 /// nothing for Visio to recalculate: every glued end follows.
 fn asks_nothing(path: &str, addr: &str) -> bool {
-    let plan = Plan { ops: vec![Rc::new(ObjectMoveSpec { at: addr.into(), dx: 1.0, dy: 0.0 })], ..Default::default() };
-    run(path, Some(&plan), &Options { dry_run: true, ..Default::default() }).is_ok_and(|r| r.hazards.iter().all(|h| h.kind != "stale-values"))
+    let plan = Plan {
+        ops: vec![Rc::new(ObjectMoveSpec {
+            at: addr.into(),
+            dx: 1.0,
+            dy: 0.0,
+        })],
+        ..Default::default()
+    };
+    run(
+        path,
+        Some(&plan),
+        &Options {
+            dry_run: true,
+            ..Default::default()
+        },
+    )
+    .is_ok_and(|r| r.hazards.iter().all(|h| h.kind != "stale-values"))
 }
 
 /// follow_targets are the shapes and groups of lp with point-glued ends on
@@ -61,16 +83,29 @@ fn asks_nothing(path: &str, addr: &str) -> bool {
 fn follow_targets(path: &str, lp: &LawPage) -> Vec<(Target, FollowValue)> {
     let mut out = Vec::new();
     let (objects, twice) = (lp.objects(), lp.duplicate_ids());
-    for o in objects.iter().filter(|o| !lp.scaled && boxed(o) && !twice.contains(&shape_id_of(&o.id))) {
+    for o in objects
+        .iter()
+        .filter(|o| !lp.scaled && boxed(o) && !twice.contains(&shape_id_of(&o.id)))
+    {
         let Some(rect) = rect_of(o) else { continue };
         let (mut ends, mut connectors) = glued_to(&objects, o);
-        for child in objects.iter().filter(|c| c.parent == o.id && o.kind == vsdx_model::GROUP) {
+        for child in objects
+            .iter()
+            .filter(|c| c.parent == o.id && o.kind == vsdx_model::GROUP)
+        {
             let (e, c) = glued_to(&objects, child);
             ends.extend(e);
             connectors.extend(c);
         }
         if !ends.is_empty() && asks_nothing(path, &o.id) {
-            out.push((lp.at(&format!("{}#{}", o.id, connectors.join(","))), FollowValue { rect, ends, member: !o.parent.is_empty() }));
+            out.push((
+                lp.at(&format!("{}#{}", o.id, connectors.join(","))),
+                FollowValue {
+                    rect,
+                    ends,
+                    member: !o.parent.is_empty(),
+                },
+            ));
         }
     }
     out
@@ -80,8 +115,16 @@ fn follow_targets(path: &str, lp: &LawPage) -> Vec<(Target, FollowValue)> {
 /// connector its address names. The Connects is never owned: following
 /// keeps every row.
 fn owns_followers(t: &Target, e: Node) -> bool {
-    let ids = t.addr.split_once('#').map(|(_, ids)| ids).unwrap_or_default();
-    owns_shape(t, e) || e.local() == vsdx_vsd::ELEM_SHAPE && ids.split(',').any(|id| !id.is_empty() && id == attr(e, "ID"))
+    let ids = t
+        .addr
+        .split_once('#')
+        .map(|(_, ids)| ids)
+        .unwrap_or_default();
+    owns_shape(t, e)
+        || e.local() == vsdx_vsd::ELEM_SHAPE
+            && ids
+                .split(',')
+                .any(|id| !id.is_empty() && id == attr(e, "ID"))
 }
 
 /// follow_suite: object.set box moves the target and every end must read
@@ -100,7 +143,12 @@ fn follow_suite() -> LawSuite<FollowValue> {
             v
         },
     );
-    s.read = Box::new(|path| Ok(law_pages(path)?.iter().flat_map(|lp| follow_targets(path, lp)).collect()));
+    s.read = Box::new(|path| {
+        Ok(law_pages(path)?
+            .iter()
+            .flat_map(|lp| follow_targets(path, lp))
+            .collect())
+    });
     s.units = Rc::new(GlueUnits);
     s.owns = Box::new(owns_followers);
     s.undo = Some(Box::new(move_pair));
@@ -111,7 +159,9 @@ fn follow_suite() -> LawSuite<FollowValue> {
 /// grouped is a drawing with a group of two rectangles and, outside it, a
 /// third one and two connectors glued to the group's children.
 fn grouped() -> Drawing {
-    let connector = |from: &str, to: &str| add_op(|s| (s.kind, s.from_glue, s.to_glue) = ("connector".into(), from.into(), to.into()));
+    let connector = |from: &str, to: &str| {
+        add_op(|s| (s.kind, s.from_glue, s.to_glue) = ("connector".into(), from.into(), to.into()))
+    };
     drawn(&[
         add_shape("p", "rect", [144.0, 72.0, 72.0, 36.0]),
         add_shape("q", "rect", [144.0, 216.0, 72.0, 36.0]),

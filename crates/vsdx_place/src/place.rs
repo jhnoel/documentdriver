@@ -51,7 +51,11 @@ pub struct Frame {
 
 /// Page is the page's own space.
 pub fn page() -> Frame {
-    Frame { m: geom::identity(), flip_x: false, flip_y: false }
+    Frame {
+        m: geom::identity(),
+        flip_x: false,
+        flip_y: false,
+    }
 }
 
 impl Frame {
@@ -99,5 +103,8 @@ pub fn point(f: Frame, x: f64, y: f64, page_height: f64) -> Pt {
 /// Site returns where a point of the shape's local space (a Connection
 /// row's X, Y) is in the view. Chunk P1.
 pub fn site(f: Frame, t: &Transform, x: f64, y: f64, page_height: f64) -> Pt {
-    t.local().then(f.m).then(view(page_height)).apply(Pt { x, y })
+    t.local()
+        .then(f.m)
+        .then(view(page_height))
+        .apply(Pt { x, y })
 }

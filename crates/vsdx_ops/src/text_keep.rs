@@ -43,7 +43,12 @@ fn holding(pieces: &[Piece], texts: &[usize], at: usize) -> Option<usize> {
 /// paragraph takes, or an unknown element), a put-back marker would cut
 /// a reference or a CDATA section, or the edited element does not read
 /// back as applyReplace's body (the final check).
-pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, matches: &[ReplaceMatch], with: &str) -> Option<Vec<u8>> {
+pub(crate) fn replace_in_stored(
+    stored: Option<Node>,
+    body: &vsdx_text::Body,
+    matches: &[ReplaceMatch],
+    with: &str,
+) -> Option<Vec<u8>> {
     let stored = stored?;
     // The body's text as the stored text nodes hold it (fields are fld
     // elements, outside them), and where each run starts in it.
@@ -71,7 +76,15 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
     let mut texts = Vec::new();
     let mut all = String::new();
     for n in stored.children_seq() {
-        let mut pc = Piece { n, start: all.len(), have: "".into(), want: String::new(), edits: false, dropped: false, mark: None };
+        let mut pc = Piece {
+            n,
+            start: all.len(),
+            have: "".into(),
+            want: String::new(),
+            edits: false,
+            dropped: false,
+            mark: None,
+        };
         if matches!(n.kind(), Kind::TextNode | Kind::CDataNode) {
             pc.have = n.data();
             pc.want = pc.have.to_string();
@@ -98,10 +111,19 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
         // the next paragraph) keeps that run's format by the marker put
         // back where the run ends.
         if m.ks != m.ke && needs_mark(body, *m) {
-            let is_mark = |p: &&Piece| p.n.kind() == Kind::ElementNode && p.n.local() == vsdx_vsd::ELEM_CHAR_MARK;
-            let mark = pieces[i + 1..j.max(i + 1)].iter().rev().find(is_mark).map(|p| p.n);
+            let is_mark = |p: &&Piece| {
+                p.n.kind() == Kind::ElementNode && p.n.local() == vsdx_vsd::ELEM_CHAR_MARK
+            };
+            let mark = pieces[i + 1..j.max(i + 1)]
+                .iter()
+                .rev()
+                .find(is_mark)
+                .map(|p| p.n);
             let end = run_at[m.para][m.ke] + body.paras[m.para].runs[m.ke].text.len();
-            if matches.get(k + 1).is_some_and(|next| run_at[next.para][next.ks] + next.os < end) {
+            if matches
+                .get(k + 1)
+                .is_some_and(|next| run_at[next.para][next.ks] + next.os < end)
+            {
                 return None;
             }
             let q = holding(&pieces, &texts, end - 1)?;
@@ -137,7 +159,13 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
         } else if cdata {
             keep_cdata(pc.n.raw_string(), &pc.have, &pc.want)
         } else {
-            keep_raw_text(pc.n.raw_string(), &pc.have, &pc.want, &ooxml_xmlscan::escape_text(&pc.want)).into_bytes()
+            keep_raw_text(
+                pc.n.raw_string(),
+                &pc.have,
+                &pc.want,
+                &ooxml_xmlscan::escape_text(&pc.want),
+            )
+            .into_bytes()
         };
         if let Some((mark, tail)) = &pc.mark {
             b = keep_mark(&b, &pc.want, mark, *tail, cdata)?;
@@ -148,11 +176,20 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
     // The check: the edited element reads as the emitted one would (the
     // same paragraphs, runs and markers), else it is left to the emitted
     // form.
-    let ns = std::collections::BTreeMap::from([(stored.prefix().to_string(), stored.space().to_string())]);
+    let ns = std::collections::BTreeMap::from([(
+        stored.prefix().to_string(),
+        stored.space().to_string(),
+    )]);
     let nodes = ooxml_tree::parse_fragment(&out, &ns).ok()?;
-    let &[node] = nodes.as_slice() else { return None };
+    let &[node] = nodes.as_slice() else {
+        return None;
+    };
     let got = vsdx_text::parse(node).0;
-    same_body(&stored_form(&got), &stored_form(&apply_replace(body, matches, with))).then_some(out)
+    same_body(
+        &stored_form(&got),
+        &stored_form(&apply_replace(body, matches, with)),
+    )
+    .then_some(out)
 }
 
 /// needsMark reports whether the run after the run match m ends in,
@@ -165,7 +202,9 @@ pub(crate) fn needs_mark(body: &vsdx_text::Body, m: ReplaceMatch) -> bool {
     if runs[m.ks].cp == cp {
         return false;
     }
-    let after = runs.get(m.ke + 1).or_else(|| body.paras[m.para + 1..].iter().find_map(|p| p.runs.first()));
+    let after = runs
+        .get(m.ke + 1)
+        .or_else(|| body.paras[m.para + 1..].iter().find_map(|p| p.runs.first()));
     after.is_some_and(|r| r.cp == cp)
 }
 
@@ -173,7 +212,13 @@ pub(crate) fn needs_mark(body: &vsdx_text::Body, m: ReplaceMatch) -> bool {
 /// section when cdata) decoding to want, with mark inserted where tail
 /// bytes of want remain after it; a cut that falls inside a reference,
 /// or inside a CDATA section, reports false.
-pub(crate) fn keep_mark(b: &[u8], want: &str, mark: &[u8], tail: usize, cdata: bool) -> Option<Vec<u8>> {
+pub(crate) fn keep_mark(
+    b: &[u8],
+    want: &str,
+    mark: &[u8],
+    tail: usize,
+    cdata: bool,
+) -> Option<Vec<u8>> {
     if tail == 0 {
         return Some([b, mark].concat());
     }
@@ -191,7 +236,8 @@ pub(crate) fn keep_mark(b: &[u8], want: &str, mark: &[u8], tail: usize, cdata: b
 pub(crate) fn stored_form(body: &vsdx_text::Body) -> vsdx_text::Body {
     let mut out = body.clone();
     for p in &mut out.paras {
-        p.runs.retain(|r| r.br || r.field >= 0 || !r.ref_.is_empty() || !r.text.is_empty());
+        p.runs
+            .retain(|r| r.br || r.field >= 0 || !r.ref_.is_empty() || !r.text.is_empty());
     }
     if out.paras.last().is_some_and(|p| p.runs.is_empty()) && !out.terminated {
         out.paras.pop();
@@ -207,7 +253,10 @@ pub(crate) fn stored_form(body: &vsdx_text::Body) -> vsdx_text::Body {
 pub(crate) fn droppable(n: Node) -> bool {
     match n.kind() {
         Kind::TextNode | Kind::CDataNode | Kind::CommentNode | Kind::PINode => true,
-        Kind::ElementNode => vsdx_vsd::is_main(n.space()) && (n.local() == vsdx_vsd::ELEM_CHAR_MARK || n.local() == vsdx_vsd::ELEM_TAB_MARK),
+        Kind::ElementNode => {
+            vsdx_vsd::is_main(n.space())
+                && (n.local() == vsdx_vsd::ELEM_CHAR_MARK || n.local() == vsdx_vsd::ELEM_TAB_MARK)
+        }
         _ => false,
     }
 }
@@ -224,7 +273,10 @@ pub(crate) fn portable_text(eff: Node, node: Node) -> bool {
     let mut ok = true;
     eff.walk(&mut |n| {
         if ok && n.kind() == Kind::ElementNode {
-            ok = n.prefix().is_empty() && !n.attr_names_seq().any(|name| name == "xmlns" || (name.contains(':') && !name.starts_with("xml:")));
+            ok = n.prefix().is_empty()
+                && !n.attr_names_seq().any(|name| {
+                    name == "xmlns" || (name.contains(':') && !name.starts_with("xml:"))
+                });
         }
         ok
     });
@@ -273,7 +325,12 @@ pub(crate) fn keep_raw_text(raw: &str, have: &str, want: &str, fallback: &str) -
     let (p, s) = common_ends(have, want);
     match (raw_cut(raw, have, p), raw_cut(raw, have, have.len() - s)) {
         (Some(start), Some(end)) if start <= end => {
-            format!("{}{}{}", &raw[..start], ooxml_xmlscan::escape_text(&want[p..want.len() - s]), &raw[end..])
+            format!(
+                "{}{}{}",
+                &raw[..start],
+                ooxml_xmlscan::escape_text(&want[p..want.len() - s]),
+                &raw[end..]
+            )
         }
         _ => fallback.to_string(),
     }
@@ -288,7 +345,12 @@ pub(crate) fn common_ends(have: &str, want: &str) -> (usize, usize) {
     while !have.is_char_boundary(p) || !want.is_char_boundary(p) {
         p -= 1;
     }
-    let mut s = h[p..].iter().rev().zip(w[p..].iter().rev()).take_while(|(a, b)| a == b).count();
+    let mut s = h[p..]
+        .iter()
+        .rev()
+        .zip(w[p..].iter().rev())
+        .take_while(|(a, b)| a == b)
+        .count();
     while !have.is_char_boundary(h.len() - s) {
         s -= 1;
     }
@@ -326,7 +388,9 @@ pub(crate) fn raw_cut(raw: &str, have: &str, at: usize) -> Option<usize> {
     }
     let (head, tail) = have.as_bytes().split_at(at);
     (lo..=raw.len().min(lo + 12)).find(|&l| {
-        raw.is_char_boundary(l) && decode(&raw[..l]).as_bytes() == head && decode(&raw[l..]).as_bytes() == tail
+        raw.is_char_boundary(l)
+            && decode(&raw[..l]).as_bytes() == head
+            && decode(&raw[l..]).as_bytes() == tail
     })
 }
 
@@ -337,7 +401,15 @@ mod tests {
 
     #[test]
     fn keep_raw_text_decodes() {
-        let raws = ["Shape A\r\n", "a &amp; b\r\nc", "x&#13;y", "&lt;&gt;&#x20AC;\r\n\r\n", "\r\n", "é&#233;é", "plain"];
+        let raws = [
+            "Shape A\r\n",
+            "a &amp; b\r\nc",
+            "x&#13;y",
+            "&lt;&gt;&#x20AC;\r\n\r\n",
+            "\r\n",
+            "é&#233;é",
+            "plain",
+        ];
         let edits: [fn(&str) -> String; 8] = [
             |s| format!("Q{s}"),
             |s| format!("{s}Q"),
@@ -356,18 +428,32 @@ mod tests {
                 assert_eq!(ooxml_xmlscan::decode_text(&got), want, "{raw:?} {got:?}");
             }
         }
-        assert_eq!(keep_raw_text("Shape A\r\n", "Shape A\n", "QQZ A\n", "QQZ A\n"), "QQZ A\r\n");
-        assert_eq!(keep_raw_text("a&#32;b\r\n", "a b\n", "a c\n", "a c\n"), "a&#32;c\r\n");
+        assert_eq!(
+            keep_raw_text("Shape A\r\n", "Shape A\n", "QQZ A\n", "QQZ A\n"),
+            "QQZ A\r\n"
+        );
+        assert_eq!(
+            keep_raw_text("a&#32;b\r\n", "a b\n", "a c\n", "a c\n"),
+            "a&#32;c\r\n"
+        );
     }
 
     /// merge_runs joins adjacent text runs of one cp in each paragraph.
     fn merge_runs(body: Body) -> Body {
-        let mut out = Body { terminated: body.terminated, ..Default::default() };
+        let mut out = Body {
+            terminated: body.terminated,
+            ..Default::default()
+        };
         for p in body.paras {
-            let mut q = Para { pp: p.pp, ..Default::default() };
+            let mut q = Para {
+                pp: p.pp,
+                ..Default::default()
+            };
             for r in p.runs {
                 match q.runs.last_mut() {
-                    Some(l) if !r.br && r.field < 0 && !l.br && l.field < 0 && l.cp == r.cp => l.text += &r.text,
+                    Some(l) if !r.br && r.field < 0 && !l.br && l.field < 0 && l.cp == r.cp => {
+                        l.text += &r.text
+                    }
                     _ => q.runs.push(r),
                 }
             }
@@ -382,38 +468,68 @@ mod tests {
     #[test]
     fn replace_in_stored_matches_emitted() {
         let pieces = [
-            "ab", "b\r\nc", "a&#98;c", "<![CDATA[ba]]>", "<!--x-->", "<cp IX='1'/>", "<cp IX='0'/>", "<tp IX='0'/>",
-            "<pp IX='1'/>", " ", "c", "&amp;b", "\n", "<?p q?>", "é", "<![CDATA[é\r\nb]]>",
+            "ab",
+            "b\r\nc",
+            "a&#98;c",
+            "<![CDATA[ba]]>",
+            "<!--x-->",
+            "<cp IX='1'/>",
+            "<cp IX='0'/>",
+            "<tp IX='0'/>",
+            "<pp IX='1'/>",
+            " ",
+            "c",
+            "&amp;b",
+            "\n",
+            "<?p q?>",
+            "é",
+            "<![CDATA[é\r\nb]]>",
         ];
         let mut state = 7u64;
         let mut next = |n: usize| {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             (state >> 33) as usize % n
         };
         let (mut edited, mut emitted) = (0, 0);
         for _ in 0..400 {
-            let inner: String = (0..2 + next(7)).map(|_| pieces[next(pieces.len())]).collect();
+            let inner: String = (0..2 + next(7))
+                .map(|_| pieces[next(pieces.len())])
+                .collect();
             let src = format!("<Text xmlns='{}'>{inner}</Text>", vsdx_vsd::NS_MAIN2012);
             let stored = ooxml_tree::parse(src.as_bytes()).unwrap().root().unwrap();
             let body = vsdx_text::parse(stored).0;
             let plain = vsdx_text::plain(&body);
             for (i, _) in plain.char_indices() {
                 for n in 1..=4 {
-                    let Some(sel) = plain.get(i..i + n) else { continue };
-                    let Ok(matches) = replace_matches(&body, sel) else { continue };
+                    let Some(sel) = plain.get(i..i + n) else {
+                        continue;
+                    };
+                    let Ok(matches) = replace_matches(&body, sel) else {
+                        continue;
+                    };
                     for with in ["".to_string(), "Q<&".to_string(), format!("{sel}z")] {
-                        let Some(got) = replace_in_stored(Some(stored), &body, &matches, &with) else {
+                        let Some(got) = replace_in_stored(Some(stored), &body, &matches, &with)
+                        else {
                             emitted += 1;
                             continue;
                         };
                         edited += 1;
                         let out = vsdx_text::parse(ooxml_tree::parse(&got).unwrap().root()).0;
                         let want = apply_replace(&body, &matches, &with);
-                        assert_eq!(merge_runs(stored_form(&out)), merge_runs(stored_form(&want)), "{src:?} {sel:?} {with:?}");
+                        assert_eq!(
+                            merge_runs(stored_form(&out)),
+                            merge_runs(stored_form(&want)),
+                            "{src:?} {sel:?} {with:?}"
+                        );
                     }
                 }
             }
         }
-        assert!(edited > 0 && emitted > 0, "edited {edited}, emitted {emitted}");
+        assert!(
+            edited > 0 && emitted > 0,
+            "edited {edited}, emitted {emitted}"
+        );
     }
 }

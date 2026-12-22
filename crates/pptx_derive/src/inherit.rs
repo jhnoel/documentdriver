@@ -15,17 +15,28 @@ pub struct PhRef {
 /// ReadPh reads the p:ph of a shape's non-visual properties, if any. sp is
 /// the object element (p:sp, p:pic, p:graphicFrame...).
 pub fn read_ph(sp: Node) -> Option<PhRef> {
-    let nv = sp.elements_seq().find(|&nv| in_(nv, PML) && nv.local().len() >= 3 && nv.local().starts_with("nv"))?;
+    let nv = sp
+        .elements_seq()
+        .find(|&nv| in_(nv, PML) && nv.local().len() >= 3 && nv.local().starts_with("nv"))?;
     let ph = path(nv, PML, &["nvPr", "ph"])?;
     let typ = ph.attr("type");
-    Some(PhRef { has_type: typ.is_some(), type_: typ.unwrap_or_default().into_owned(), idx: attr_or_empty(ph, "idx") })
+    Some(PhRef {
+        has_type: typ.is_some(),
+        type_: typ.unwrap_or_default().into_owned(),
+        idx: attr_or_empty(ph, "idx"),
+    })
 }
 
 impl PhRef {
     /// EffType is the placeholder type with the schema default applied: a p:ph
     /// without a type attribute is "obj" (ECMA-376 ST_PlaceholderType).
     pub fn eff_type(&self) -> String {
-        if self.type_.is_empty() { "obj" } else { &self.type_ }.to_string()
+        if self.type_.is_empty() {
+            "obj"
+        } else {
+            &self.type_
+        }
+        .to_string()
     }
 }
 
@@ -61,19 +72,32 @@ pub fn find_placeholder(sp_tree: impl Into<Option<Node>>, ref_: &PhRef) -> Optio
 /// reference when there is one. ref is the last reference matched (the
 /// layout's when found), and ok reports whether the object is a
 /// placeholder at all.
-pub fn placeholder_chain(obj: Node, layout_tree: impl Into<Option<Node>>, master_tree: impl Into<Option<Node>>) -> (Vec<Link>, PhRef, bool) {
-    let mut chain = vec![Link { elem: Some(obj), origin: FROM_SLIDE.into() }];
+pub fn placeholder_chain(
+    obj: Node,
+    layout_tree: impl Into<Option<Node>>,
+    master_tree: impl Into<Option<Node>>,
+) -> (Vec<Link>, PhRef, bool) {
+    let mut chain = vec![Link {
+        elem: Some(obj),
+        origin: FROM_SLIDE.into(),
+    }];
     let Some(mut ref_) = read_ph(obj) else {
         return (chain, PhRef::default(), false);
     };
     if let Some(l) = find_placeholder(layout_tree, &ref_) {
-        chain.push(Link { elem: Some(l), origin: FROM_LAYOUT.into() });
+        chain.push(Link {
+            elem: Some(l),
+            origin: FROM_LAYOUT.into(),
+        });
         if let Some(lr) = read_ph(l) {
             ref_ = lr;
         }
     }
     if let Some(m) = find_placeholder(master_tree, &ref_) {
-        chain.push(Link { elem: Some(m), origin: FROM_MASTER.into() });
+        chain.push(Link {
+            elem: Some(m),
+            origin: FROM_MASTER.into(),
+        });
     }
     (chain, ref_, true)
 }
@@ -134,7 +158,9 @@ pub(crate) fn find_placeholder_(sp_tree: impl Into<Option<Node>>, ref_: &PhRef) 
 pub fn master_text_style(ph_type: &str) -> String {
     match ph_type {
         "title" | "ctrTitle" => "titleStyle",
-        "body" | "subTitle" | "obj" | "chart" | "tbl" | "dgm" | "media" | "clipArt" | "pic" => "bodyStyle",
+        "body" | "subTitle" | "obj" | "chart" | "tbl" | "dgm" | "media" | "clipArt" | "pic" => {
+            "bodyStyle"
+        }
         _ => "otherStyle",
     }
     .to_string()
@@ -174,9 +200,21 @@ pub fn bounds_box(x: geom::GeomBox) -> geom::GeomBox {
     }
     if (45.0..135.0).contains(&r) {
         let (cx, cy) = (x.x + x.w / 2.0, x.y + x.h / 2.0);
-        return Xfrm { x: cx - x.h / 2.0, y: cy - x.w / 2.0, w: x.h, h: x.w, ..Default::default() };
+        return Xfrm {
+            x: cx - x.h / 2.0,
+            y: cy - x.w / 2.0,
+            w: x.h,
+            h: x.w,
+            ..Default::default()
+        };
     }
-    Xfrm { x: x.x, y: x.y, w: x.w, h: x.h, ..Default::default() }
+    Xfrm {
+        x: x.x,
+        y: x.y,
+        w: x.w,
+        h: x.h,
+        ..Default::default()
+    }
 }
 
 /// OutsideFrame reports how far, in the group's parent units (EMU at the

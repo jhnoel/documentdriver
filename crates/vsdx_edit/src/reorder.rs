@@ -16,9 +16,23 @@ impl Workspace {
     /// anchor the page does not have is an ErrNotFound error, an anchor in
     /// another parent (or on another page) is an ErrDifferentParent error,
     /// and a page part that cannot be read is an Unreadable error.
-    pub fn reorder_shape(&self, at: &str, to: &str, position: &str) -> std::result::Result<bool, gostd::Error> {
-        let PageShape { a, part, idx, node: moving, .. } = self.page_shape(at)?;
-        let Some(container) = moving.parent().filter(|&c| is_elem(c, vsdx_vsd::ELEM_SHAPES)) else {
+    pub fn reorder_shape(
+        &self,
+        at: &str,
+        to: &str,
+        position: &str,
+    ) -> std::result::Result<bool, gostd::Error> {
+        let PageShape {
+            a,
+            part,
+            idx,
+            node: moving,
+            ..
+        } = self.page_shape(at)?;
+        let Some(container) = moving
+            .parent()
+            .filter(|&c| is_elem(c, vsdx_vsd::ELEM_SHAPES))
+        else {
             return Err(gostd::errorf!("vsdx edit: {at} has no Shapes parent"));
         };
         let different = || {
@@ -27,10 +41,19 @@ impl Workspace {
         };
         let pos = if to == "front" || to == "back" {
             if !position.is_empty() {
-                return Err(gostd::errorf!("vsdx edit: position goes with a shape in to, not front or back"));
+                return Err(gostd::errorf!(
+                    "vsdx edit: position goes with a shape in to, not front or back"
+                ));
             }
             self.core
-                .slot_end(container, "v:Shapes", &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE), to == "front", moving, None)
+                .slot_end(
+                    container,
+                    "v:Shapes",
+                    &vsdx_ns().name(vsdx_vsd::ELEM_SHAPE),
+                    to == "front",
+                    moving,
+                    None,
+                )
                 .map_err(wrap_edit)?
         } else {
             let b = want_page_shape(to)?;
@@ -42,7 +65,9 @@ impl Workspace {
             };
             if anchor == moving {
                 let e = err_different_parent();
-                return Err(gostd::errorf!(wrap e; "{e}: {to} cannot be placed relative to itself"));
+                return Err(
+                    gostd::errorf!(wrap e; "{e}: {to} cannot be placed relative to itself"),
+                );
             }
             if anchor.parent() != Some(container) {
                 return Err(different());
@@ -50,7 +75,11 @@ impl Workspace {
             match position {
                 "before" => ooxml_edit::before(anchor),
                 "after" => ooxml_edit::after(anchor, moving),
-                _ => return Err(gostd::errorf!("vsdx edit: position (before or after) is needed with a shape in to")),
+                _ => {
+                    return Err(gostd::errorf!(
+                        "vsdx edit: position (before or after) is needed with a shape in to"
+                    ));
+                }
             }
         };
         if pos.container() != Some(container) {

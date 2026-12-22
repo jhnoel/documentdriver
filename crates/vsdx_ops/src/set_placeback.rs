@@ -26,7 +26,14 @@ pub(crate) struct PlaceVerdict {
 /// inches is whether the plan's units are inches: lengths then compare
 /// as read shows them in inches (every digit), as shownLength does.
 /// never back.
-pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolver>, groups: &mut GroupPlaces, part: &str, el: impl Into<Option<Node>>, inches: bool) -> PlaceVerdict {
+pub(crate) fn place_back(
+    ws: &vsdx_edit::Workspace,
+    r: &Rc<vsdx_inherit::Resolver>,
+    groups: &mut GroupPlaces,
+    part: &str,
+    el: impl Into<Option<Node>>,
+    inches: bool,
+) -> PlaceVerdict {
     let Some(el) = el.into() else {
         return PlaceVerdict::default();
     };
@@ -59,25 +66,43 @@ pub(crate) fn place_back(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolve
         return PlaceVerdict::default();
     }
     let (Some(t_cur), Some(t_in)) = (t_cur, t_in) else {
-        return PlaceVerdict { shape: one_d, text: false };
+        return PlaceVerdict {
+            shape: one_d,
+            text: false,
+        };
     };
     if !one_d {
-        match (vsdx_place::box_(f, &t_cur, height), vsdx_place::box_(f, &t_in, height)) {
+        match (
+            vsdx_place::box_(f, &t_cur, height),
+            vsdx_place::box_(f, &t_in, height),
+        ) {
             (Ok(b_cur), Ok(b_in)) if same_box(b_cur, b_in, inches) => {}
             _ => return PlaceVerdict::default(),
         }
     }
     let txt_cur = vsdx_place::text_box(current_text_cells(&st_cur, &t_cur), &t_cur, f, height);
     let txt_in = vsdx_place::text_box(current_text_cells(&st_in, &t_in), &t_in, f, height);
-    PlaceVerdict { shape: true, text: same_box(txt_cur, txt_in, inches) }
+    PlaceVerdict {
+        shape: true,
+        text: same_box(txt_cur, txt_in, inches),
+    }
 }
 
 /// sameEnds reports whether the 1-D shapes cur and in have their begin
 /// and end points in the same place in read's form (two decimals of a
 /// point on the page), in frame f of a page height tall, in the
 /// plan's units (inches: read's full-precision inches).
-pub(crate) fn same_ends(cur: &Rc<StyleShape>, in_: &Rc<StyleShape>, f: vsdx_place::Frame, height: f64, inches: bool) -> bool {
-    let ends = [(vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y), (vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y)];
+pub(crate) fn same_ends(
+    cur: &Rc<StyleShape>,
+    in_: &Rc<StyleShape>,
+    f: vsdx_place::Frame,
+    height: f64,
+    inches: bool,
+) -> bool {
+    let ends = [
+        (vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y),
+        (vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y),
+    ];
     ends.into_iter().all(|(nx, ny)| {
         let point = |st: &StyleShape| {
             let (x, y) = (style_number_cell(st, nx), style_number_cell(st, ny));
@@ -96,7 +121,10 @@ pub(crate) fn same_ends(cur: &Rc<StyleShape>, in_: &Rc<StyleShape>, f: vsdx_plac
 /// precision when inches).
 pub(crate) fn same_box(a: geom::GeomBox, b: geom::GeomBox, inches: bool) -> bool {
     let lengths = [(a.x, b.x), (a.y, b.y), (a.w, b.w), (a.h, b.h)];
-    if lengths.into_iter().any(|(p, q)| vsdx_vsd::show_points(p, inches) != vsdx_vsd::show_points(q, inches)) {
+    if lengths
+        .into_iter()
+        .any(|(p, q)| vsdx_vsd::show_points(p, inches) != vsdx_vsd::show_points(q, inches))
+    {
         return false;
     }
     if geom::format_num(a.rot) != geom::format_num(b.rot) {
@@ -110,8 +138,12 @@ pub(crate) fn same_box(a: geom::GeomBox, b: geom::GeomBox, inches: bool) -> bool
 pub(crate) fn page_height_of(r: &vsdx_inherit::Resolver, part: &str) -> Option<f64> {
     let key = opc::part_key(part);
     let doc = r.doc()?;
-    let pages: Vec<(String, Node)> =
-        doc.pages.borrow().iter().filter_map(|e| Some((e.part.clone(), e.page_sheet?))).collect();
+    let pages: Vec<(String, Node)> = doc
+        .pages
+        .borrow()
+        .iter()
+        .filter_map(|e| Some((e.part.clone(), e.page_sheet?)))
+        .collect();
     let (_, sheet) = pages.into_iter().find(|(p, _)| opc::part_key(p) == key)?;
     add_page_height(r, sheet).ok()
 }
@@ -140,7 +172,11 @@ impl GroupPlace {
     /// The place of group g, in a group whose members inherit master under.
     fn of(r: &vsdx_inherit::Resolver, g: Node, under: Option<u32>) -> GroupPlace {
         let h = add_head(g, under.unwrap_or_default(), under.is_some());
-        GroupPlace { under, transform: add_transform(r, Some(&h)), master: h.has_master.get().then(|| h.master.get()) }
+        GroupPlace {
+            under,
+            transform: add_transform(r, Some(&h)),
+            master: h.has_master.get().then(|| h.master.get()),
+        }
     }
 }
 
@@ -149,14 +185,21 @@ impl GroupPlace {
 /// sub-shapes resolve against, walking el's group ancestors, at most
 /// tree.MaxDepth of them. False when a group's transform is not
 /// derived. places holds the groups read so far.
-pub(crate) fn place_frame(r: &vsdx_inherit::Resolver, places: &mut GroupPlaces, el: Node) -> Option<(vsdx_place::Frame, u32, bool)> {
+pub(crate) fn place_frame(
+    r: &vsdx_inherit::Resolver,
+    places: &mut GroupPlaces,
+    el: Node,
+) -> Option<(vsdx_place::Frame, u32, bool)> {
     let mut groups: Vec<Node> = Vec::new();
     let mut p = el.parent();
     while let Some(shapes) = p.filter(|_| groups.len() as i64 <= ooxml_tree::MAX_DEPTH) {
         if shapes.local() != vsdx_vsd::ELEM_SHAPES {
             break;
         }
-        let Some(g) = shapes.parent().filter(|g| g.local() == vsdx_vsd::ELEM_SHAPE) else {
+        let Some(g) = shapes
+            .parent()
+            .filter(|g| g.local() == vsdx_vsd::ELEM_SHAPE)
+        else {
             break;
         };
         groups.push(g);
@@ -165,11 +208,16 @@ pub(crate) fn place_frame(r: &vsdx_inherit::Resolver, places: &mut GroupPlaces, 
     let few_places = places.len() <= CHECKED_PLACES;
     let (mut f, mut master) = (vsdx_place::page(), None);
     for &g in groups.iter().rev() {
-        let place = places.entry(g).or_insert_with(|| GroupPlace::of(r, g, master));
+        let place = places
+            .entry(g)
+            .or_insert_with(|| GroupPlace::of(r, g, master));
         if place.under != master {
             *place = GroupPlace::of(r, g, master);
         }
-        debug_assert!(!few_places || *place == GroupPlace::of(r, g, master), "a group's cells changed since its place was read");
+        debug_assert!(
+            !few_places || *place == GroupPlace::of(r, g, master),
+            "a group's cells changed since its place was read"
+        );
         f = f.child(place.transform.as_ref()?);
         master = place.master;
     }

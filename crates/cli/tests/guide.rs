@@ -36,7 +36,11 @@ impl ParagraphTargets {
 struct TextReplace {
     #[tag(json = "at", default_ = "null")]
     at: Option<ParagraphTargets>,
-    #[tag(json = "all,omitzero", default_ = "false", doc = "Replace every match within the scope.")]
+    #[tag(
+        json = "all,omitzero",
+        default_ = "false",
+        doc = "Replace every match within the scope."
+    )]
     all: bool,
     #[tag(json = "with", chars = "xml")]
     with: String,
@@ -62,7 +66,12 @@ impl PaintSpec {
                     d.value(h, &cli::join(path, "hex"), &mut self.hex);
                 }
             }
-            _ => d.fail(CODE_INVALID_PLAN, path, v, format!("expected a string or an object, found {}", v.kind)),
+            _ => d.fail(
+                CODE_INVALID_PLAN,
+                path,
+                v,
+                format!("expected a string or an object, found {}", v.kind),
+            ),
         }
     }
 }
@@ -149,18 +158,35 @@ fn decodes() {
     let text = r#"{"op":"x","at":"a","box":[1,2,3,4.5],"color":{"hex":"r","mods":[{"a": 1},"b"]},"colors":[{},{"hex":"z"}],
         "fill":"none","position":"before","rule":"at_least","value":{"b":[1,"x"]},"raw":[1, 2]}"#;
     assert_eq!(decode(text, &mut s), "");
-    assert_eq!((s.at.as_str(), s.transform.box_.v, s.transform.box_.set, s.transform.rot.set), ("a", [1.0, 2.0, 3.0, 4.5], true, false));
+    assert_eq!(
+        (
+            s.at.as_str(),
+            s.transform.box_.v,
+            s.transform.box_.set,
+            s.transform.rot.set
+        ),
+        ("a", [1.0, 2.0, 3.0, 4.5], true, false)
+    );
     let c = s.color.as_ref().unwrap();
-    assert_eq!((c.hex.v.as_str(), c.mods.v[0].as_str(), c.mods.v.len()), ("r", r#"{"a": 1}"#, 2));
+    assert_eq!(
+        (c.hex.v.as_str(), c.mods.v[0].as_str(), c.mods.v.len()),
+        ("r", r#"{"a": 1}"#, 2)
+    );
     assert!(!s.colors[0].hex.set && s.colors[1].hex.set && s.fill.as_ref().unwrap().none);
-    assert_eq!((s.position.0.as_str(), s.rule, s.raw.v.as_str()), ("before", Rule::AtLeast, "[1, 2]"));
+    assert_eq!(
+        (s.position.0.as_str(), s.rule, s.raw.v.as_str()),
+        ("before", Rule::AtLeast, "[1, 2]")
+    );
     assert_eq!(json::to_string(&s.value).unwrap(), r#"{"b":[1,"x"]}"#);
 }
 
 #[test]
 fn faults() {
     let mut s = SetSpec::default();
-    let got = decode(r#"{"nope":1,"box":[1,2],"rot":null,"colors":[{"hex":1}],"fill":3,"position":"x","rule":"y"}"#, &mut s);
+    let got = decode(
+        r#"{"nope":1,"box":[1,2],"rot":null,"colors":[{"hex":1}],"fill":3,"position":"x","rule":"y"}"#,
+        &mut s,
+    );
     let want = "invalid_plan ops[0].nope: unknown field \"nope\"; \
         invalid_plan ops[0].box: expected a list of 4, found 2; \
         invalid_plan ops[0].rot: null is not a value; leave the field out; \
@@ -183,14 +209,23 @@ fn encodes() {
     let mut s = TextReplace::default();
     assert_eq!(decode(r#"{"at":"P","with":"w","level":3}"#, &mut s), "");
     let str = |s: &str| Encoded::String(s.into());
-    let want = [("at", str("P")), ("with", str("w")), ("level", Encoded::U64(3))].map(|(k, v)| (k.to_string(), v));
+    let want = [
+        ("at", str("P")),
+        ("with", str("w")),
+        ("level", Encoded::U64(3)),
+    ]
+    .map(|(k, v)| (k.to_string(), v));
     assert_eq!(s.encode_struct(), Encoded::Object(want.into()));
 }
 
 #[test]
 fn docs() {
     let docs = cli::field_docs(&SetSpec::default(), None);
-    let doc = cli::OpDoc { name: "object.set".into(), fields: docs, ..Default::default() };
+    let doc = cli::OpDoc {
+        name: "object.set".into(),
+        fields: docs,
+        ..Default::default()
+    };
     let want = "object.set
 
 fields:
@@ -210,14 +245,27 @@ fields:
   raw                list of integer, optional
 ";
     assert_eq!(cli::op_help(&doc), want);
-    let docs = cli::field_docs(&TextReplace::default(), Some(&|t| t.deref().name().to_string()));
-    assert_eq!((docs[0].type_.as_str(), docs[1].default.as_str(), docs[0].default.as_str()), ("ParagraphTargets", "false", ""));
+    let docs = cli::field_docs(
+        &TextReplace::default(),
+        Some(&|t| t.deref().name().to_string()),
+    );
+    assert_eq!(
+        (
+            docs[0].type_.as_str(),
+            docs[1].default.as_str(),
+            docs[0].default.as_str()
+        ),
+        ("ParagraphTargets", "false", "")
+    );
     assert_eq!(docs[3].enum_, ["1", "2"]);
 }
 
 #[test]
 fn visits() {
-    let mut s: Box<dyn Spec> = Box::new(SetSpec { position: Position("$a".into()), ..Default::default() });
+    let mut s: Box<dyn Spec> = Box::new(SetSpec {
+        position: Position("$a".into()),
+        ..Default::default()
+    });
     s.visit_mut(&mut |f, x| {
         if let Some(p) = x.downcast_mut::<Position>() {
             assert_eq!(f.name, "position");
@@ -231,7 +279,12 @@ fn visits() {
             assert_eq!(p.0, "b");
         }
     });
-    assert_eq!(names, ["at", "box", "rot", "color", "colors", "fill", "position", "rule", "value", "raw"]);
+    assert_eq!(
+        names,
+        [
+            "at", "box", "rot", "color", "colors", "fill", "position", "rule", "value", "raw"
+        ]
+    );
 }
 
 #[test]
@@ -241,9 +294,18 @@ fn index() {
         new: fn() -> Box<dyn Spec>,
     }
     let defs = [
-        Def { name: "a", new: || Box::new(SetSpec::default()) },
-        Def { name: "b", new: || Box::new(TextReplace::default()) },
-        Def { name: "a", new: || Box::new(TextReplace::default()) },
+        Def {
+            name: "a",
+            new: || Box::new(SetSpec::default()),
+        },
+        Def {
+            name: "b",
+            new: || Box::new(TextReplace::default()),
+        },
+        Def {
+            name: "a",
+            new: || Box::new(TextReplace::default()),
+        },
     ];
     let x = cli::OpIndex::new(&defs, |d| d.name.into(), |d| (d.new)().plan_type_id());
     assert!(std::ptr::eq(x.lookup("a").unwrap(), &defs[0]));
@@ -282,7 +344,10 @@ fn json_tags() {
         untagged: i64,
     }
     let o = Out {
-        head: Head { base: "<b>".into(), n: Some(0) },
+        head: Head {
+            base: "<b>".into(),
+            n: Some(0),
+        },
         items: vec![],
         none: vec![],
         zero: false,
@@ -292,5 +357,8 @@ fn json_tags() {
         size: "".into(),
         untagged: 1,
     };
-    assert_eq!(cli::marshal(&o).unwrap(), br#"{"base":"<b>","n":0,"items":[],"Named":1.5,"Plain":"at_least"}"#);
+    assert_eq!(
+        cli::marshal(&o).unwrap(),
+        br#"{"base":"<b>","n":0,"items":[],"Named":1.5,"Plain":"at_least"}"#
+    );
 }

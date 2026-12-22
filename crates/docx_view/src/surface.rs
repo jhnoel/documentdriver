@@ -29,7 +29,11 @@ impl Renderer {
     /// body blocks, then the footnote and endnote bodies the surface links to.
     /// ids are the main document's paragraph addresses. A filter, when not
     /// nil, limits what is emitted (renderFilter).
-    pub(crate) fn render_parts(self: &Rc<Self>, ids: &ParaIDs, f: Option<&RenderFilter<'_>>) -> Rendered {
+    pub(crate) fn render_parts(
+        self: &Rc<Self>,
+        ids: &ParaIDs,
+        f: Option<&RenderFilter<'_>>,
+    ) -> Rendered {
         let x = &self.main;
         let no_story = self.story.borrow().is_none();
         if no_story {
@@ -49,7 +53,10 @@ impl Renderer {
         ctx.para_ids = ids.clone();
         let ctx = ctx;
         *self.doc_sink.borrow_mut() = Some(ctx.sink.clone());
-        let mut out = Rendered { numbers: self.numbers.borrow().clone(), ..Default::default() };
+        let mut out = Rendered {
+            numbers: self.numbers.borrow().clone(),
+            ..Default::default()
+        };
         let Some(b) = x.body() else { return out };
         let sect_nodes = sect_pr_nodes(x);
         let chrome = chrome_map(&self.pkg, x);
@@ -59,7 +66,8 @@ impl Renderer {
             let n = si as i64 + 1;
             let cs = chrome.get(si);
             let sect = sect_nodes.get(si).map(|&sect| {
-                let old = docx_model::child_w(sect, "sectPrChange").and_then(|ch| docx_model::child_w(ch, "sectPr"));
+                let old = docx_model::child_w(sect, "sectPrChange")
+                    .and_then(|ch| docx_model::child_w(ch, "sectPr"));
                 old.filter(|_| self.view == View::Original).unwrap_or(sect)
             });
             let title_page = match sect {
@@ -78,14 +86,23 @@ impl Renderer {
                 for (child, attr, key) in SECTION_META {
                     let c = docx_model::child_w(sect, child);
                     if let Some(v) = c.and_then(|c| docx_model::attr(c, attr)) {
-                        let v = v.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+                        let v = v
+                            .replace('&', "&amp;")
+                            .replace('"', "&quot;")
+                            .replace('<', "&lt;");
                         put(&mut html, &[" data-", key, "=\"", &v, "\""]);
                     }
                 }
             }
             html.push('>');
             let end = html.len() as i64;
-            out.regions.push(Region { kind: RegionKind::RegionSection, start, end, section: n, ..Default::default() });
+            out.regions.push(Region {
+                kind: RegionKind::RegionSection,
+                start,
+                end,
+                section: n,
+                ..Default::default()
+            });
             // A section's slots are in canonical order (ChromeMap).
             for slot in cs.iter().flat_map(|cs| &cs.slots) {
                 if slot.explicit && f.is_none_or(|f| f.chrome.contains(&slot.part)) {
@@ -115,14 +132,30 @@ impl Renderer {
                 }
                 let start = body_html.len() as i64;
                 body_html.push_str(text);
-                out.blocks.push(Block { start, end: body_html.len() as i64, ..blk });
+                out.blocks.push(Block {
+                    start,
+                    end: body_html.len() as i64,
+                    ..blk
+                });
             }
             html.push_str("\n</section>");
         }
         // A filtered render emits no notes.
         if f.is_none() {
-            ctx.note_asides("footnote", FOOTNOTES_PART, &notes.footnotes, &mut html, &mut out);
-            ctx.note_asides("endnote", ENDNOTES_PART, &notes.endnotes, &mut html, &mut out);
+            ctx.note_asides(
+                "footnote",
+                FOOTNOTES_PART,
+                &notes.footnotes,
+                &mut html,
+                &mut out,
+            );
+            ctx.note_asides(
+                "endnote",
+                ENDNOTES_PART,
+                &notes.endnotes,
+                &mut html,
+                &mut out,
+            );
         }
         if self.agent {
             out.style_ids = ctx.sink.classes.borrow().clone();
@@ -137,17 +170,37 @@ impl Renderer {
 impl PartCtx {
     /// note_asides writes the aside of one kind of note: the bodies of the
     /// notes the surface links to, in id order.
-    fn note_asides(&self, kind: &str, part: &str, notes: &BTreeMap<String, NoteBody>, html: &mut String, out: &mut Rendered) {
+    fn note_asides(
+        &self,
+        kind: &str,
+        part: &str,
+        notes: &BTreeMap<String, NoteBody>,
+        html: &mut String,
+        out: &mut Rendered,
+    ) {
         let agent = self.r.agent;
         let mut ids: Vec<&String> = if agent {
             // The full markup's links, which agent markup leaves out.
             let refs = self.sink.refs.borrow();
-            notes.keys().filter(|id| refs.contains_key(&NoteKey { kind: kind.into(), id: id.to_string() })).collect()
+            notes
+                .keys()
+                .filter(|id| {
+                    refs.contains_key(&NoteKey {
+                        kind: kind.into(),
+                        id: id.to_string(),
+                    })
+                })
+                .collect()
         } else {
             let link = format!("href=\"#{}", self.note_domid(kind, ""));
-            let targets = html.match_indices(&link).filter_map(|(i, _)| html[i + link.len()..].split('"').next());
+            let targets = html
+                .match_indices(&link)
+                .filter_map(|(i, _)| html[i + link.len()..].split('"').next());
             let linked: HashSet<&str> = targets.collect();
-            notes.keys().filter(|id| linked.contains(id.as_str())).collect()
+            notes
+                .keys()
+                .filter(|id| linked.contains(id.as_str()))
+                .collect()
         };
         if ids.is_empty() {
             return;
@@ -164,9 +217,21 @@ impl PartCtx {
                     self.sink.add(sink);
                 }
             } else {
-                put(html, &[" id=\"", &escape_attr(&self.note_domid(kind, id)), "\""]);
+                put(
+                    html,
+                    &[" id=\"", &escape_attr(&self.note_domid(kind, id)), "\""],
+                );
             }
-            put(html, &[" data-note-body=\"", kind, "\" data-note-id=\"", &escape_attr(id), "\">"]);
+            put(
+                html,
+                &[
+                    " data-note-body=\"",
+                    kind,
+                    "\" data-note-id=\"",
+                    &escape_attr(id),
+                    "\">",
+                ],
+            );
             let at = html.len() as i64;
             html.push_str(&b.html);
             let mut region = |at: i64, blk: &Block| {
@@ -186,7 +251,12 @@ impl PartCtx {
                 }
             }
             html.push_str("</div>");
-            out.notes.push(NoteSpan { kind: kind.into(), id: id.clone(), start, end: html.len() as i64 });
+            out.notes.push(NoteSpan {
+                kind: kind.into(),
+                id: id.clone(),
+                start,
+                end: html.len() as i64,
+            });
         }
         html.push_str("</aside>");
     }
@@ -230,14 +300,21 @@ pub(crate) fn partition_sections(b: Node) -> Vec<Vec<Node>> {
 
 impl Renderer {
     /// emitChromeSlot writes slot's header or footer element and its region into out.
-    pub(crate) fn emit_chrome_slot(self: &Rc<Self>, slot: &ChromeSlot, n: i64, html: &mut String, out: &mut Rendered) {
+    pub(crate) fn emit_chrome_slot(
+        self: &Rc<Self>,
+        slot: &ChromeSlot,
+        n: i64,
+        html: &mut String,
+        out: &mut Rendered,
+    ) {
         let (tag, kind) = if slot.scope == "hdr" {
             ("header", RegionKind::RegionHeader)
         } else {
             ("footer", RegionKind::RegionFooter)
         };
         let (inner, paragraphs, blank, s) = self.render_chrome_inner(&slot.part);
-        if !blank && self.agent
+        if !blank
+            && self.agent
             && let (Some(doc), Some(s)) = (&*self.doc_sink.borrow(), &s)
         {
             doc.add(s);
@@ -255,12 +332,22 @@ impl Renderer {
             put(html, &["\n", &inner, "\n"]);
         }
         put(html, &["</", tag, ">"]);
-        out.regions.push(Region { kind, start, end: html.len() as i64, part: slot.part.clone(), section: n, paragraphs });
+        out.regions.push(Region {
+            kind,
+            start,
+            end: html.len() as i64,
+            part: slot.part.clone(),
+            section: n,
+            paragraphs,
+        });
     }
 
     /// renderChromeInner renders a header or footer part, reporting whether
     /// it is blank and what its markup holds (sink).
-    pub(crate) fn render_chrome_inner(self: &Rc<Self>, part: &str) -> (String, Vec<Node>, bool, Option<Rc<Sink>>) {
+    pub(crate) fn render_chrome_inner(
+        self: &Rc<Self>,
+        part: &str,
+    ) -> (String, Vec<Node>, bool, Option<Rc<Sink>>) {
         let x = self.part(part);
         let Some((x, root)) = x.as_ref().and_then(|x| Some((x, x.root()?))) else {
             return (String::new(), Vec::new(), true, None);
@@ -268,10 +355,15 @@ impl Renderer {
         let mut ctx = self.new_part_ctx(x, part);
         ctx.para_ids = self.story.borrow().clone().unwrap_or_default();
         let rendered = ctx.render_blocks(root);
-        let paras = rendered.blocks.iter().flat_map(|b| b.paragraphs.iter().copied()).collect();
+        let paras = rendered
+            .blocks
+            .iter()
+            .flat_map(|b| b.paragraphs.iter().copied())
+            .collect();
         // Agent markup that left something out is not the full markup's
         // blank part, whatever it reads.
-        let blank = matches!(rust_trim(&rendered.html), "" | "<p></p>" | "<p/>") && !ctx.sink.omitted.get();
+        let blank =
+            matches!(rust_trim(&rendered.html), "" | "<p></p>" | "<p/>") && !ctx.sink.omitted.get();
         let html = if blank { String::new() } else { rendered.html };
         (html, paras, blank, Some(ctx.sink))
     }
@@ -300,7 +392,12 @@ pub(crate) struct NoteBodies {
 impl NoteBodies {
     /// get returns the note body for id, choosing footnotes or endnotes by endnote.
     pub(crate) fn get(&self, endnote: bool, id: &str) -> Option<&NoteBody> {
-        if endnote { &self.endnotes } else { &self.footnotes }.get(id)
+        if endnote {
+            &self.endnotes
+        } else {
+            &self.footnotes
+        }
+        .get(id)
     }
 }
 
@@ -315,10 +412,17 @@ impl Renderer {
     }
 
     /// loadNotePart returns regular notes of part by id, rendering bodies when bodies is set.
-    pub(crate) fn load_note_part(self: &Rc<Self>, part: &str, tag: &str, bodies: bool) -> BTreeMap<String, NoteBody> {
+    pub(crate) fn load_note_part(
+        self: &Rc<Self>,
+        part: &str,
+        tag: &str,
+        bodies: bool,
+    ) -> BTreeMap<String, NoteBody> {
         let mut out = BTreeMap::new();
         let x = self.part(part);
-        let Some((x, root)) = x.as_ref().and_then(|x| Some((x, x.root()?))) else { return out };
+        let Some((x, root)) = x.as_ref().and_then(|x| Some((x, x.root()?))) else {
+            return out;
+        };
         let mut ctx = bodies.then(|| {
             let mut ctx = self.new_part_ctx(x, part);
             ctx.para_ids = self.story.borrow().clone().unwrap_or_default();
@@ -332,7 +436,10 @@ impl Renderer {
             if id.is_empty() {
                 continue;
             }
-            let mut b = NoteBody { label: id.clone(), ..Default::default() };
+            let mut b = NoteBody {
+                label: id.clone(),
+                ..Default::default()
+            };
             if let Some(ctx) = &mut ctx {
                 ctx.sink = new_sink();
                 let rendered = ctx.render_blocks(note);
@@ -366,8 +473,11 @@ impl Renderer {
             if !seen.insert((endnote, id.clone())) {
                 return true;
             }
-            let (counter, bodies) =
-                if endnote { (&mut end, &mut notes.endnotes) } else { (&mut foot, &mut notes.footnotes) };
+            let (counter, bodies) = if endnote {
+                (&mut end, &mut notes.endnotes)
+            } else {
+                (&mut foot, &mut notes.footnotes)
+            };
             *counter += 1;
             if let Some(b) = bodies.get_mut(&*id) {
                 b.label = itoa(*counter);

@@ -6,7 +6,11 @@ use std::collections::BTreeMap;
 /// ($r/prop:Cost, $r/field:1, $p/s5, $p/layer:Name). A raw that is no
 /// alias is kept. A $name no earlier operation defined is not_found
 /// at field, naming the alias ($undefined), not the whole raw.
-pub fn resolve_alias(raw: &str, aliases: &BTreeMap<String, String>, field: &str) -> std::result::Result<String, gostd::Error> {
+pub fn resolve_alias(
+    raw: &str,
+    aliases: &BTreeMap<String, String>,
+    field: &str,
+) -> std::result::Result<String, gostd::Error> {
     if !raw.starts_with('$') {
         return Ok(raw.to_string());
     }
@@ -40,7 +44,9 @@ pub(crate) fn alias_char(c: u8) -> bool {
 /// continuation of a page or shape address: what may follow page0 or
 /// page0/s1. An empty suffix (a bare $name) is valid.
 pub(crate) fn suffix_valid(suffix: &str) -> bool {
-    suffix.is_empty() || vsdx_vsd::parse(&format!("page0{suffix}")).is_ok() || vsdx_vsd::parse(&format!("page0/s1{suffix}")).is_ok()
+    suffix.is_empty()
+        || vsdx_vsd::parse(&format!("page0{suffix}")).is_ok()
+        || vsdx_vsd::parse(&format!("page0/s1{suffix}")).is_ok()
 }
 
 /// suffixShapeValid reports whether suffix could leave a shape

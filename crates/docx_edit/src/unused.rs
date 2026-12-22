@@ -1,8 +1,8 @@
 use crate::*;
 use gostd::path;
 use ooxml_ctypes::{
-    REL_COMMENTS, REL_COMMENTS_EXTENDED, REL_COMMENTS_EXTENSIBLE, REL_COMMENTS_IDS, REL_ENDNOTES, REL_FOOTER, REL_FOOTNOTES, REL_HEADER,
-    REL_HYPERLINK, REL_IMAGE, REL_SETTINGS,
+    REL_COMMENTS, REL_COMMENTS_EXTENDED, REL_COMMENTS_EXTENSIBLE, REL_COMMENTS_IDS, REL_ENDNOTES,
+    REL_FOOTER, REL_FOOTNOTES, REL_HEADER, REL_HYPERLINK, REL_IMAGE, REL_SETTINGS,
 };
 use ooxml_tree::{Document, Kind, Node};
 use std::collections::HashMap;
@@ -27,8 +27,13 @@ pub(crate) static ID_TYPES: &[&str] = &[REL_HEADER, REL_FOOTER, REL_HYPERLINK, R
 /// a part this plan made through one is unused when its root holds no
 /// element (a comment part whose comments were deleted, a settings part
 /// whose setting was turned off again).
-pub(crate) static EMPTY_TYPES: &[&str] =
-    &[REL_COMMENTS, REL_COMMENTS_EXTENDED, REL_COMMENTS_IDS, REL_COMMENTS_EXTENSIBLE, REL_SETTINGS];
+pub(crate) static EMPTY_TYPES: &[&str] = &[
+    REL_COMMENTS,
+    REL_COMMENTS_EXTENDED,
+    REL_COMMENTS_IDS,
+    REL_COMMENTS_EXTENSIBLE,
+    REL_SETTINGS,
+];
 
 /// notesTypes are the notes relationship types: a notes part this plan
 /// made is unused when its root holds only the separator notes it was
@@ -89,7 +94,9 @@ impl Workspace {
     /// comment was added and deleted again).
     pub(crate) fn drop_empty_new_rels(&self) -> gostd::Result<()> {
         for key in self.core.declared().parts() {
-            let Some((_, rels, pt)) = self.declared_rels(&key)? else { continue };
+            let Some((_, rels, pt)) = self.declared_rels(&key)? else {
+                continue;
+            };
             if !rels.all().is_empty() {
                 continue;
             }
@@ -107,7 +114,9 @@ impl Workspace {
     pub(crate) fn drop_unused_once(&self) -> gostd::Result<bool> {
         let mut dropped = false;
         for key in self.core.declared().parts() {
-            let Some((source, rels, pt)) = self.declared_rels(&key)? else { continue };
+            let Some((source, rels, pt)) = self.declared_rels(&key)? else {
+                continue;
+            };
             for rel in self.unused_rels(&source, &rels, &pt)? {
                 rels.remove(&rel.id);
                 dropped = true;
@@ -117,7 +126,9 @@ impl Workspace {
                 if rel.external() {
                     continue;
                 }
-                let Ok(target) = rels.target_part(&rel) else { continue };
+                let Ok(target) = rels.target_part(&rel) else {
+                    continue;
+                };
                 if !self.is_made(&target) || !self.pkg.has(&target) {
                     continue;
                 }
@@ -132,7 +143,12 @@ impl Workspace {
     /// unusedRels returns the relationships of source that this plan added
     /// (their elements are not in the relationships part's input bytes) and
     /// that are unused. A part of source's that cannot be read keeps them.
-    pub(crate) fn unused_rels(&self, source: &str, rels: &opc::Rels, pt: &opc::Part) -> gostd::Result<Vec<opc::Relationship>> {
+    pub(crate) fn unused_rels(
+        &self,
+        source: &str,
+        rels: &opc::Rels,
+        pt: &opc::Part,
+    ) -> gostd::Result<Vec<opc::Relationship>> {
         let doc = pt.tree()?;
         let mut added = Vec::new();
         let mut ids = HashMap::new();
@@ -163,7 +179,9 @@ impl Workspace {
             if !(is_type(&rel.type_, EMPTY_TYPES) || notes) || rel.external() {
                 continue;
             }
-            let Ok(target) = rels.target_part(&rel) else { continue };
+            let Ok(target) = rels.target_part(&rel) else {
+                continue;
+            };
             if !self.is_made(&target) || !self.pkg.has(&target) {
                 continue;
             }
@@ -181,7 +199,9 @@ impl Workspace {
 /// relElement returns the Relationship element of the relationships
 /// document doc whose Id is id, or nil.
 pub(crate) fn rel_element(doc: Document, id: &str) -> Option<Node> {
-    doc.root()?.elements_seq().find(|e| e.attr("Id").unwrap_or_default() == id)
+    doc.root()?
+        .elements_seq()
+        .find(|e| e.attr("Id").unwrap_or_default() == id)
 }
 
 /// markReferenced sets ids[v] for each attribute value v under n that is
@@ -208,8 +228,15 @@ impl Workspace {
     pub(crate) fn targeted(&self, name: &str) -> gostd::Result<bool> {
         let key = plan::part_key(name);
         for k in self.core.declared().parts() {
-            let Some((_, rels, _)) = self.declared_rels(&k)? else { continue };
-            let hit = |rel: &opc::Relationship| !rel.external() && rels.target_part(rel).is_ok_and(|t| plan::part_key(&t) == key);
+            let Some((_, rels, _)) = self.declared_rels(&k)? else {
+                continue;
+            };
+            let hit = |rel: &opc::Relationship| {
+                !rel.external()
+                    && rels
+                        .target_part(rel)
+                        .is_ok_and(|t| plan::part_key(&t) == key)
+            };
             if rels.all().iter().any(hit) {
                 return Ok(true);
             }
@@ -223,7 +250,10 @@ impl Workspace {
     pub(crate) fn drop_part(&self, name: &str) -> gostd::Result<()> {
         let rels = self.pkg.rels(name)?;
         let internal = rels.all().into_iter().filter(|rel| !rel.external());
-        let related: Vec<String> = internal.filter_map(|rel| rels.target_part(&rel).ok()).filter(|t| self.is_made(t)).collect();
+        let related: Vec<String> = internal
+            .filter_map(|rel| rels.target_part(&rel).ok())
+            .filter(|t| self.is_made(t))
+            .collect();
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
         self.pkg.delete_part(name)?;

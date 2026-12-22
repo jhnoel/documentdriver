@@ -44,12 +44,23 @@ impl Key {
     pub(crate) fn tag(&self) -> u32 {
         let ends = |s: &str| {
             let b = s.as_bytes();
-            let (first, last) = (b.first().copied().unwrap_or(0), b.last().copied().unwrap_or(0));
-            u32::from_le_bytes([first, last, b.get(b.len() / 2).copied().unwrap_or(0), b.len() as u8])
+            let (first, last) = (
+                b.first().copied().unwrap_or(0),
+                b.last().copied().unwrap_or(0),
+            );
+            u32::from_le_bytes([
+                first,
+                last,
+                b.get(b.len() / 2).copied().unwrap_or(0),
+                b.len() as u8,
+            ])
         };
         let mix = |h: u32, v: u32| (h ^ v).wrapping_mul(0x9e37_79b1).rotate_left(13);
         let h = mix(ends(&self.cell), ends(&self.section));
-        mix(mix(h, ends(&self.row)), (self.row_ix as u32) ^ (self.section_ix as u32).rotate_left(16))
+        mix(
+            mix(h, ends(&self.row)),
+            (self.row_ix as u32) ^ (self.section_ix as u32).rotate_left(16),
+        )
     }
 }
 
@@ -62,36 +73,75 @@ pub struct Lookup<'a> {
 
 impl<'a> From<&'a Key> for Lookup<'a> {
     fn from(key: &'a Key) -> Lookup<'a> {
-        Lookup { key, tag: key.tag() }
+        Lookup {
+            key,
+            tag: key.tag(),
+        }
     }
 }
 
 /// Hashes every field, as equality compares every field.
 impl Hash for Key {
     fn hash<H: Hasher>(&self, h: &mut H) {
-        (self.section_ix, self.row_ix, &self.section, &self.row, &self.cell).hash(h);
+        (
+            self.section_ix,
+            self.row_ix,
+            &self.section,
+            &self.row,
+            &self.cell,
+        )
+            .hash(h);
     }
 }
 
 /// ShapeCell returns the key of a shape-level cell.
 pub fn shape_cell(name: impl Into<Text>) -> Key {
-    Key { section_ix: -1, row_ix: -1, cell: name.into(), ..Default::default() }
+    Key {
+        section_ix: -1,
+        row_ix: -1,
+        cell: name.into(),
+        ..Default::default()
+    }
 }
 
 /// NamedRowCell returns the key of a cell of a named row (Prop.Cost's
 /// Value is NamedRowCell("Property", "Cost", "Value")).
-pub fn named_row_cell(section: impl Into<Text>, row: impl Into<Text>, cell: impl Into<Text>) -> Key {
-    Key { section: section.into(), section_ix: -1, row: row.into(), row_ix: -1, cell: cell.into() }
+pub fn named_row_cell(
+    section: impl Into<Text>,
+    row: impl Into<Text>,
+    cell: impl Into<Text>,
+) -> Key {
+    Key {
+        section: section.into(),
+        section_ix: -1,
+        row: row.into(),
+        row_ix: -1,
+        cell: cell.into(),
+    }
 }
 
 /// IndexedRowCell returns the key of a cell of an indexed row.
-pub fn indexed_row_cell(section: impl Into<Text>, section_ix: i64, row_ix: i64, cell: impl Into<Text>) -> Key {
-    Key { section: section.into(), section_ix, row: Text::default(), row_ix, cell: cell.into() }
+pub fn indexed_row_cell(
+    section: impl Into<Text>,
+    section_ix: i64,
+    row_ix: i64,
+    cell: impl Into<Text>,
+) -> Key {
+    Key {
+        section: section.into(),
+        section_ix,
+        row: Text::default(),
+        row_ix,
+        cell: cell.into(),
+    }
 }
 
 impl Key {
     /// WithCell returns k, which names a row, with its cell set to name.
     pub fn with_cell(&self, name: impl Into<Text>) -> Key {
-        Key { cell: name.into(), ..self.clone() }
+        Key {
+            cell: name.into(),
+            ..self.clone()
+        }
     }
 }

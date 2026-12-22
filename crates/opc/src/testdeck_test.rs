@@ -68,7 +68,11 @@ pub fn quirky() -> String {
         }
     }
     ms.push(png());
-    ms.push(Member { name: "customXml/item1.xml".into(), data: CUSTOM_XML.into(), method: STORE });
+    ms.push(Member {
+        name: "customXml/item1.xml".into(),
+        data: CUSTOM_XML.into(),
+        method: STORE,
+    });
     write("quirky.pptx", &ms, true, "fixture comment")
 }
 
@@ -97,7 +101,11 @@ pub fn all() -> Vec<(&'static str, String)> {
 }
 
 pub fn png() -> Member {
-    Member { name: "ppt/media/image1.png".into(), data: PNG.into(), method: STORE }
+    Member {
+        name: "ppt/media/image1.png".into(),
+        data: PNG.into(),
+        method: STORE,
+    }
 }
 
 pub fn read_deck(name: &str) -> Vec<Member> {
@@ -107,8 +115,17 @@ pub fn read_deck(name: &str) -> Vec<Member> {
             if path.is_dir() {
                 walk(root, &path, out);
             } else {
-                let name = path.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
-                out.push(Member { name, data: fs::read(&path).unwrap(), method: DEFLATE });
+                let name = path
+                    .strip_prefix(root)
+                    .unwrap()
+                    .to_str()
+                    .unwrap()
+                    .replace('\\', "/");
+                out.push(Member {
+                    name,
+                    data: fs::read(&path).unwrap(),
+                    method: DEFLATE,
+                });
             }
         }
     }
@@ -121,7 +138,12 @@ pub fn read_deck(name: &str) -> Vec<Member> {
 
 pub fn write(name: &str, ms: &[Member], quirky: bool, comment: &str) -> String {
     let mut zw = Writer::new(Vec::new());
-    let quirky_header = |name: &str, method| FileHeader { name: name.into(), method, modified: Some(QUIRKY_TIME), ..Default::default() };
+    let quirky_header = |name: &str, method| FileHeader {
+        name: name.into(),
+        method,
+        modified: Some(QUIRKY_TIME),
+        ..Default::default()
+    };
     if quirky {
         zw.create_header(quirky_header("ppt/", STORE)).unwrap();
     }
@@ -131,7 +153,11 @@ pub fn write(name: &str, ms: &[Member], quirky: bool, comment: &str) -> String {
             zw.write_all(&m.data).unwrap();
             continue;
         }
-        let body = if m.method == DEFLATE { flate::deflate(&m.data, 9).unwrap() } else { m.data.clone() };
+        let body = if m.method == DEFLATE {
+            flate::deflate(&m.data, 9).unwrap()
+        } else {
+            m.data.clone()
+        };
         zw.create_raw(FileHeader {
             name: m.name.clone().into(),
             method: m.method,

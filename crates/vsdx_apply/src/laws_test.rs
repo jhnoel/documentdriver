@@ -61,18 +61,40 @@ pub(crate) fn law_pages(path: &str) -> Result<Vec<LawPage>> {
     let pkg = opc::open(path)?;
     let d = vsdx_doc::open(&pkg)?;
     let rels = pkg.rels(&d.part.borrow())?;
-    let pages_rel = rels.all().into_iter().find(|r| !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_PAGES));
+    let pages_rel = rels
+        .all()
+        .into_iter()
+        .find(|r| !r.external() && ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_PAGES));
     let pages_part = match pages_rel {
         Some(r) => rels.target_part(&r)?,
         None => "/visio/pages/pages.xml".into(),
     };
-    let detail = vsdx_read::Options { detail: "full".into(), ..Default::default() };
+    let detail = vsdx_read::Options {
+        detail: "full".into(),
+        ..Default::default()
+    };
     let mut out = Vec::new();
     for (i, entry) in sum.pages.iter().enumerate() {
-        let Ok(page) = vsdx_read::page_model(&data, &entry.id, &detail) else { continue };
-        let part = d.pages.borrow().get(i).map(|e| e.part.clone()).unwrap_or_default();
-        let scaled = page.notes.borrow().iter().any(|n| n.reason.starts_with("drawing scale"));
-        out.push(LawPage { page, part, pages_part: pages_part.clone(), scaled });
+        let Ok(page) = vsdx_read::page_model(&data, &entry.id, &detail) else {
+            continue;
+        };
+        let part = d
+            .pages
+            .borrow()
+            .get(i)
+            .map(|e| e.part.clone())
+            .unwrap_or_default();
+        let scaled = page
+            .notes
+            .borrow()
+            .iter()
+            .any(|n| n.reason.starts_with("drawing scale"));
+        out.push(LawPage {
+            page,
+            part,
+            pages_part: pages_part.clone(),
+            scaled,
+        });
     }
     Ok(out)
 }
@@ -95,12 +117,18 @@ impl LawPage {
 
     /// at is addr on this page as a law's target.
     pub fn at(&self, addr: &str) -> Target {
-        Target { part: self.part.clone(), addr: addr.into() }
+        Target {
+            part: self.part.clone(),
+            addr: addr.into(),
+        }
     }
 
     /// own is the page itself as a law's target.
     pub fn own(&self) -> Target {
-        Target { part: self.pages_part.clone(), addr: self.id() }
+        Target {
+            part: self.pages_part.clone(),
+            addr: self.id(),
+        }
     }
 
     /// placeable are the objects whose geometry a suite may write: none on
@@ -114,7 +142,9 @@ impl LawPage {
             return Vec::new();
         }
         let (glued, twice) = (self.glue_targets(), self.duplicate_ids());
-        let ok = |o: &Rc<Object>| !glued.contains(&shape_id_of(&o.id)) && !twice.contains(&shape_id_of(&o.id));
+        let ok = |o: &Rc<Object>| {
+            !glued.contains(&shape_id_of(&o.id)) && !twice.contains(&shape_id_of(&o.id))
+        };
         self.objects().into_iter().filter(ok).collect()
     }
 
@@ -123,7 +153,12 @@ impl LawPage {
     fn glue_targets(&self) -> HashSet<u32> {
         let mut out = HashSet::new();
         for c in self.page.connections.borrow().iter() {
-            out.extend([&c.from, &c.to].map(|a| shape_id_of(a)).into_iter().filter(|&id| id != 0));
+            out.extend(
+                [&c.from, &c.to]
+                    .map(|a| shape_id_of(a))
+                    .into_iter()
+                    .filter(|&id| id != 0),
+            );
         }
         for o in self.objects() {
             for g in [&o.from_glue, &o.to_glue] {
@@ -141,7 +176,10 @@ impl LawPage {
         for o in self.objects() {
             *seen.entry(shape_id_of(&o.id)).or_default() += 1;
         }
-        seen.into_iter().filter(|(_, n)| *n > 1).map(|(id, _)| id).collect()
+        seen.into_iter()
+            .filter(|(_, n)| *n > 1)
+            .map(|(id, _)| id)
+            .collect()
     }
 
     /// size_named reports whether a cell formula on the page names the
@@ -149,7 +187,9 @@ impl LawPage {
     /// adds the recalculation part.
     pub fn size_named(&self) -> bool {
         let names = |f: &str| f.contains("ThePage!PageWidth") || f.contains("ThePage!PageHeight");
-        self.objects().iter().any(|o| o.cells.iter().any(|c| names(&c.f)))
+        self.objects()
+            .iter()
+            .any(|o| o.cells.iter().any(|c| names(&c.f)))
     }
 }
 
@@ -172,9 +212,29 @@ pub(crate) fn shape_addr(addr: &str) -> String {
 
 /// law_run applies ops as one plan, in units, to src, writing dst (in
 /// place when dst is src).
-pub(crate) fn law_run(src: &str, dst: &str, ops: &[LawOp], units: &str) -> Result<plan::PlanResult> {
-    let out = if dst == src { String::new() } else { dst.into() };
-    run(src, Some(&Plan { units: units.into(), ops: ops.to_vec(), ..Default::default() }), &Options { out, ..Default::default() })
+pub(crate) fn law_run(
+    src: &str,
+    dst: &str,
+    ops: &[LawOp],
+    units: &str,
+) -> Result<plan::PlanResult> {
+    let out = if dst == src {
+        String::new()
+    } else {
+        dst.into()
+    };
+    run(
+        src,
+        Some(&Plan {
+            units: units.into(),
+            ops: ops.to_vec(),
+            ..Default::default()
+        }),
+        &Options {
+            out,
+            ..Default::default()
+        },
+    )
 }
 
 /// law_apply is law_run in points for a suite, which reads the file
@@ -186,13 +246,16 @@ pub(crate) fn law_apply(src: &str, dst: &str, ops: &[LawOp]) -> Result<()> {
 /// law_fail is an operation that fails when applied: it names a shape the
 /// drawing does not have.
 pub(crate) fn law_fail() -> LawOp {
-    set_op("page0/s999999", |s| s.box_ = Some(vec![0.0, 0.0, 72.0, 36.0]))
+    set_op("page0/s999999", |s| {
+        s.box_ = Some(vec![0.0, 0.0, 72.0, 36.0])
+    })
 }
 
 /// law_refused reports whether err is a refusal the contract documents
 /// for an operation (operation_failed). Any other code is a broken law.
 pub(crate) fn law_refused(err: &Error) -> bool {
-    err.with_as::<cli::Error, _>(|e| e.code == cli::CODE_OPERATION_FAILED).unwrap_or(false)
+    err.with_as::<cli::Error, _>(|e| e.code == cli::CODE_OPERATION_FAILED)
+        .unwrap_or(false)
 }
 
 /// attr is attribute name of e, "" when it has none.
@@ -203,7 +266,9 @@ pub(crate) fn attr(e: Node, name: &str) -> String {
 /// owns_shape reports whether unit e is the Shape a target names.
 pub(crate) fn owns_shape(t: &Target, e: Node) -> bool {
     let is_shape = e.kind() == Kind::ElementNode && e.local() == vsdx_vsd::ELEM_SHAPE;
-    is_shape && vsdx_vsd::parse(&shape_addr(&t.addr)).is_ok_and(|a| a.kind == vsdx_vsd::KIND_SHAPE && attr(e, "ID") == a.shape.to_string())
+    is_shape
+        && vsdx_vsd::parse(&shape_addr(&t.addr))
+            .is_ok_and(|a| a.kind == vsdx_vsd::KIND_SHAPE && attr(e, "ID") == a.shape.to_string())
 }
 
 /// owns_glue is owns_shape, and the Connects container holding the
@@ -227,11 +292,17 @@ impl plan::Units for GlueUnits {
     }
 
     fn has_units(&self, doc: ooxml_tree::Document) -> bool {
-        doc.root().is_some_and(|r| r.local() == vsdx_vsd::ELEM_PAGE_CONTENTS || r.local() == vsdx_vsd::ELEM_MASTER_CONTENTS)
+        doc.root().is_some_and(|r| {
+            r.local() == vsdx_vsd::ELEM_PAGE_CONTENTS || r.local() == vsdx_vsd::ELEM_MASTER_CONTENTS
+        })
     }
 
     fn is_unit(&self, e: Node) -> bool {
-        let names = [vsdx_vsd::ELEM_SHAPE, vsdx_vsd::ELEM_SHAPES, vsdx_vsd::ELEM_CONNECTS];
+        let names = [
+            vsdx_vsd::ELEM_SHAPE,
+            vsdx_vsd::ELEM_SHAPES,
+            vsdx_vsd::ELEM_CONNECTS,
+        ];
         e.kind() == Kind::ElementNode && vsdx_vsd::is_main(e.space()) && names.contains(&e.local())
     }
 }
@@ -354,7 +425,12 @@ fn origin_of(path: &str, t: &Target, prop: &str) -> String {
                 }
             } else if o.id == shape_addr(&t.addr) {
                 let prop = t.addr.split_once('#').map_or(prop, |(_, end)| end);
-                return o.origins.borrow().get(prop).map(|v| v.to_string()).unwrap_or_default();
+                return o
+                    .origins
+                    .borrow()
+                    .get(prop)
+                    .map(|v| v.to_string())
+                    .unwrap_or_default();
             }
         }
     }
@@ -364,7 +440,10 @@ fn origin_of(path: &str, t: &Target, prop: &str) -> String {
 /// stores_cell reports whether the object of t stores the cell key itself.
 fn stores_cell(path: &str, t: &Target, key: &str) -> bool {
     let pages = law_pages(path).unwrap();
-    pages.iter().flat_map(LawPage::objects).any(|o| o.id == shape_addr(&t.addr) && o.cells.iter().any(|c| c.key == key))
+    pages
+        .iter()
+        .flat_map(LawPage::objects)
+        .any(|o| o.id == shape_addr(&t.addr) && o.cells.iter().any(|c| c.key == key))
 }
 
 /// origin_local sets a varied value on the first three targets of s on
@@ -384,8 +463,14 @@ fn origin_local<V: Clone>(s: LawSuite<V>, prop: &str, cell: Option<&str>) {
                 continue;
             }
             let origin = origin_of(&dst, t, prop);
-            let ok = origin.is_empty() || origin == vsdx_inherit::LOCAL || cell.is_some_and(|c| stores_cell(&dst, t, c));
-            assert!(ok, "{name}: {}: {prop} reads back with origin {origin}", t.addr);
+            let ok = origin.is_empty()
+                || origin == vsdx_inherit::LOCAL
+                || cell.is_some_and(|c| stores_cell(&dst, t, c));
+            assert!(
+                ok,
+                "{name}: {}: {prop} reads back with origin {origin}",
+                t.addr
+            );
             checked += 1;
         }
     }
@@ -408,20 +493,43 @@ fn a_varied_value_is_local() {
 fn the_untargeted_law_catches_a_neighbours_change() {
     let d = fixture("v1-minimal");
     let two = d.dir.file("two.vsdx");
-    law_apply(&d.path, &two, &[add_shape("", "rect", [216.0, 126.0, 72.0, 36.0])]).unwrap();
-    let t = Target { part: "/visio/pages/page1.xml".into(), addr: "page0/s1".into() };
+    law_apply(
+        &d.path,
+        &two,
+        &[add_shape("", "rect", [216.0, 126.0, 72.0, 36.0])],
+    )
+    .unwrap();
+    let t = Target {
+        part: "/visio/pages/page1.xml".into(),
+        addr: "page0/s1".into(),
+    };
     let after = |id: &str, x: f64| {
         let dst = d.dir.file(&format!("{id}.vsdx"));
-        law_apply(&two, &dst, &[set_op(&format!("page0/{id}"), |s| s.box_ = Some(vec![x, 126.0, 72.0, 36.0]))]).unwrap();
-        laws::untargeted(&two, &dst, &t.part, &*vsdx_edit::units(), &|e| owns_shape(&t, e))
+        law_apply(
+            &two,
+            &dst,
+            &[set_op(&format!("page0/{id}"), |s| {
+                s.box_ = Some(vec![x, 126.0, 72.0, 36.0])
+            })],
+        )
+        .unwrap();
+        laws::untargeted(&two, &dst, &t.part, &*vsdx_edit::units(), &|e| {
+            owns_shape(&t, e)
+        })
     };
-    assert!(after("s2", 217.0).is_err(), "the neighbour's box changed unnoticed");
+    assert!(
+        after("s2", 217.0).is_err(),
+        "the neighbour's box changed unnoticed"
+    );
     after("s1", 109.0).unwrap();
 }
 
 /// exercised fails when r shows too little: no targets, or no varied
 /// value read back.
 pub(crate) fn exercised(r: Report) -> Report {
-    assert!(r.targets > 0 && r.inverse_ok > 0, "exercised too little: {r:?}");
+    assert!(
+        r.targets > 0 && r.inverse_ok > 0,
+        "exercised too little: {r:?}"
+    );
     r
 }

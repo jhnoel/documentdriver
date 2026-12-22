@@ -1,4 +1,3 @@
-
 /// Layer is one row of a page's Layer section in read's form
 /// (docs/contract.md §8): its Name, its index (the row's IX, which
 /// LayerMember stores) and the Visible, Print and Lock booleans (false
@@ -34,7 +33,9 @@ pub const NO_LAYER_COLOR: &str = "255";
 /// or with no Name), which read leaves out. A nil sheet has none.
 pub fn page_layers(ps: Option<&vsdx_sheet::Sheet>) -> (Vec<Layer>, i64) {
     let (mut shown, mut skipped) = (Vec::new(), 0);
-    let Some(ps) = ps else { return (shown, skipped) };
+    let Some(ps) = ps else {
+        return (shown, skipped);
+    };
     for key in ps.rows(vsdx_vsd::SECTION_LAYER) {
         if ps.deleted(&key) {
             skipped += 1;
@@ -45,7 +46,8 @@ pub fn page_layers(ps: Option<&vsdx_sheet::Sheet>) -> (Vec<Layer>, i64) {
             skipped += 1;
             continue;
         };
-        let flag = |name: &'static str| cell(name).and_then(|v| vsdx_vsd::bool(&v)).unwrap_or(false);
+        let flag =
+            |name: &'static str| cell(name).and_then(|v| vsdx_vsd::bool(&v)).unwrap_or(false);
         shown.push(Layer {
             name,
             name_univ: cell(vsdx_vsd::CELL_LAYER_NAME_UNIV).unwrap_or_default(),
@@ -65,7 +67,9 @@ pub fn page_layers(ps: Option<&vsdx_sheet::Sheet>) -> (Vec<Layer>, i64) {
 /// layer index when MemberIndex takes it. It allocates nothing, as read
 /// calls it on every shape.
 pub fn member_tokens(v: &str) -> impl Iterator<Item = &str> {
-    v.split(';').map(gostd::strings::trim_space).filter(|tok| !tok.is_empty())
+    v.split(';')
+        .map(gostd::strings::trim_space)
+        .filter(|tok| !tok.is_empty())
 }
 
 /// MemberIndex returns the layer index a LayerMember token names, and
@@ -103,14 +107,32 @@ pub struct LayerPaint {
 /// ColorTrans from a fraction to percent.
 pub fn layer_color(d: &vsdx_doc::Document, l: &Layer) -> LayerPaint {
     match l.color.as_str() {
-        "" => return LayerPaint { absent: true, ..Default::default() },
-        NO_LAYER_COLOR => return LayerPaint { none: true, ..Default::default() },
+        "" => {
+            return LayerPaint {
+                absent: true,
+                ..Default::default()
+            };
+        }
+        NO_LAYER_COLOR => {
+            return LayerPaint {
+                none: true,
+                ..Default::default()
+            };
+        }
         _ => {}
     }
     let Some(hex) = d.color(&l.color) else {
-        return LayerPaint { underived: true, ..Default::default() };
+        return LayerPaint {
+            underived: true,
+            ..Default::default()
+        };
     };
     // An empty color_trans is not a number either.
     let trans = vsdx_vsd::number(&l.color_trans);
-    LayerPaint { hex, trans: trans.map_or(0.0, |v| v * 100.0), has_trans: trans.is_some(), ..Default::default() }
+    LayerPaint {
+        hex,
+        trans: trans.map_or(0.0, |v| v * 100.0),
+        has_trans: trans.is_some(),
+        ..Default::default()
+    }
 }

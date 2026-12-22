@@ -25,9 +25,14 @@ impl Styles {
         if self.dxfs_in.borrow().recorded {
             return;
         }
-        let xml = xlsx_sml::main_child(h.elem(0), "dxfs").map(|c| String::from_utf8_lossy(&c.bytes()).into_owned());
+        let xml = xlsx_sml::main_child(h.elem(0), "dxfs")
+            .map(|c| String::from_utf8_lossy(&c.bytes()).into_owned());
         let entries = self.table().dxfs.len();
-        *self.dxfs_in.borrow_mut() = DxfsInput { recorded: true, entries, xml };
+        *self.dxfs_in.borrow_mut() = DxfsInput {
+            recorded: true,
+            entries,
+            xml,
+        };
     }
 }
 
@@ -72,10 +77,16 @@ impl Workspace {
         for &e in &entries[keep..] {
             h.remove_node(e)?;
         }
-        Rc::make_mut(&mut *st.table.borrow_mut()).dxfs.truncate(keep);
+        Rc::make_mut(&mut *st.table.borrow_mut())
+            .dxfs
+            .truncate(keep);
         if keep > input.entries {
             // Some made entries stay: the count is the true number (C5).
-            return h.set_attr(&ooxml_edit::Path(vec![sml().name("dxfs")]), "count", &keep.to_string());
+            return h.set_attr(
+                &ooxml_edit::Path(vec![sml().name("dxfs")]),
+                "count",
+                &keep.to_string(),
+            );
         }
         match input.xml {
             None => h.remove_node(c)?,
@@ -105,7 +116,10 @@ impl Workspace {
         let rels = self.pkg.rels(&self.wb)?;
         let key = opc::part_key(&part);
         for r in rels.all() {
-            if rels.target_part(&r).is_ok_and(|p| !r.external() && opc::part_key(&p) == key) {
+            if rels
+                .target_part(&r)
+                .is_ok_and(|p| !r.external() && opc::part_key(&p) == key)
+            {
                 rels.remove(&r.id);
             }
         }
@@ -131,14 +145,24 @@ impl Workspace {
         let all = || (from..st.table().dxfs.len() as i64).collect();
         let part = st.part.borrow().clone();
         let mut done = HashSet::from([opc::part_key(&part)]);
-        let open: Vec<(String, Rc<Sheet>)> = self.open.borrow().iter().map(|(k, s)| (k.clone(), s.clone())).collect();
+        let open: Vec<(String, Rc<Sheet>)> = self
+            .open
+            .borrow()
+            .iter()
+            .map(|(k, s)| (k.clone(), s.clone()))
+            .collect();
         for (k, s) in open {
             done.insert(k);
             // The texts that may name an entry: one without "xfId" names none.
             let (mut input, mut cur) = (Vec::new(), Vec::new());
             if s.added || s.gen_.get() > 0 {
                 if !s.added {
-                    input.extend(s.part.original_rc()?.filter(|x| x.contains("xfId")).map(|x| x.to_string()));
+                    input.extend(
+                        s.part
+                            .original_rc()?
+                            .filter(|x| x.contains("xfId"))
+                            .map(|x| x.to_string()),
+                    );
                 }
                 if s.base.borrow().contains("xfId") {
                     cur.push(s.base.borrow().to_string());
@@ -148,7 +172,13 @@ impl Workspace {
                 let was = edited.iter().filter_map(|local| s.base_element(local));
                 input.extend(was.filter(|x| x.contains("xfId")).map(|x| x.to_string()));
             }
-            cur.extend(s.elems.borrow().values().filter(|x| x.contains("xfId")).map(|x| x.to_string()));
+            cur.extend(
+                s.elems
+                    .borrow()
+                    .values()
+                    .filter(|x| x.contains("xfId"))
+                    .map(|x| x.to_string()),
+            );
             if !diff_dxf_tags(&input, &cur, from, &mut named) {
                 return Ok(all());
             }
@@ -163,7 +193,12 @@ impl Workspace {
             }
             let b = pt.bytes()?;
             let orig = pt.original_rc()?.unwrap_or_default();
-            if !diff_dxf_tags(&[&*orig], &[&*String::from_utf8_lossy(&b)], from, &mut named) {
+            if !diff_dxf_tags(
+                &[&*orig],
+                &[&*String::from_utf8_lossy(&b)],
+                from,
+                &mut named,
+            ) {
                 return Ok(all());
             }
         }
@@ -174,10 +209,17 @@ impl Workspace {
 /// diff_dxf_tags marks in named the ids of the tags of cur not matched by
 /// an equal tag of input (a multiset), and reports false when one cannot
 /// be lexed.
-fn diff_dxf_tags(input: &[impl AsRef<str>], cur: &[impl AsRef<str>], from: i64, named: &mut BTreeSet<i64>) -> bool {
+fn diff_dxf_tags(
+    input: &[impl AsRef<str>],
+    cur: &[impl AsRef<str>],
+    from: i64,
+    named: &mut BTreeSet<i64>,
+) -> bool {
     let mut held: HashMap<String, usize> = HashMap::new();
     let lexed = input.iter().all(|x| {
-        scan_dxf_tags(x.as_ref(), from, &mut |tag, _| *held.entry(tag.to_string()).or_default() += 1)
+        scan_dxf_tags(x.as_ref(), from, &mut |tag, _| {
+            *held.entry(tag.to_string()).or_default() += 1
+        })
     });
     lexed
         && cur.iter().all(|x| {
@@ -233,13 +275,19 @@ mod tests {
         let cur = [rule(5) + &rule(5) + &rule(5), rule(7) + &rule(1)];
         assert!(diff_dxf_tags(&input, &cur, 2, &mut named));
         assert_eq!(named, BTreeSet::from([5, 7]));
-        assert!(!diff_dxf_tags(&[""], &[r#"<cfRule dxfId="3"#], 2, &mut named));
+        assert!(!diff_dxf_tags(
+            &[""],
+            &[r#"<cfRule dxfId="3"#],
+            2,
+            &mut named
+        ));
     }
 
     #[test]
     fn scans_attributes_ending_in_dxf_id() {
         let mut got = Vec::new();
-        let src = r#"<t headerRowDxfId="4" x:dxfId="3" cellXfId="9" dataDxfId="x"><c dxfId="2"/></t>"#;
+        let src =
+            r#"<t headerRowDxfId="4" x:dxfId="3" cellXfId="9" dataDxfId="x"><c dxfId="2"/></t>"#;
         assert!(scan_dxf_tags(src, 3, &mut |tag, ids| got.push((tag.len(), ids.to_vec()))));
         assert_eq!(got, [(src.find("<c").unwrap(), vec![4, 3])]);
     }

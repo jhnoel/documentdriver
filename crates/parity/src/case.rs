@@ -56,7 +56,10 @@ fn unescape(s: &str) -> String {
 impl Case {
     /// Parses a case file's text; `id` is its directory below the root.
     pub fn parse(id: &str, text: &str) -> Result<Case, String> {
-        let mut c = Case { id: id.to_string(), ..Case::default() };
+        let mut c = Case {
+            id: id.to_string(),
+            ..Case::default()
+        };
         for line in text.split('\n').filter(|l| !l.is_empty()) {
             let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
             let pair = || {
@@ -70,7 +73,11 @@ impl Case {
                 "out" => c.outputs.push(pair()?),
                 "dir" => c.dirs.push(unescape(rest)),
                 "stdin" => c.stdin = Some(rest.to_string()),
-                "exit" => c.exit = rest.parse().map_err(|_| format!("{id}: bad line {line:?}"))?,
+                "exit" => {
+                    c.exit = rest
+                        .parse()
+                        .map_err(|_| format!("{id}: bad line {line:?}"))?
+                }
                 "stdout" => c.stdout = rest.to_string(),
                 "stderr" => c.stderr = rest.to_string(),
                 "ops" => c.ops = rest.split(' ').map(str::to_string).collect(),
@@ -91,7 +98,9 @@ impl Case {
         let mut s = String::from("documentdriver");
         for a in &self.args {
             s.push(' ');
-            let plain = !a.is_empty() && a.bytes().all(|b| b.is_ascii_alphanumeric() || b"-_./=:,$".contains(&b));
+            let plain = !a.is_empty()
+                && a.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_./=:,$".contains(&b));
             if plain {
                 s.push_str(a);
             } else {
@@ -113,12 +122,16 @@ pub struct Store {
 impl Store {
     /// The path of a blob.
     pub fn blob_path(&self, hash: &str) -> PathBuf {
-        self.root.join("blobs").join(hash.get(..2).unwrap_or("")).join(hash)
+        self.root
+            .join("blobs")
+            .join(hash.get(..2).unwrap_or(""))
+            .join(hash)
     }
 
     /// A blob's bytes.
     pub fn blob(&self, hash: &str) -> io::Result<Vec<u8>> {
-        fs::read(self.blob_path(hash)).map_err(|e| io::Error::new(e.kind(), format!("blob {hash}: {e}")))
+        fs::read(self.blob_path(hash))
+            .map_err(|e| io::Error::new(e.kind(), format!("blob {hash}: {e}")))
     }
 
     /// Every case below the root, in id order.
@@ -137,7 +150,8 @@ impl Store {
                 } else if e.file_name() == "case" {
                     let id = dir.strip_prefix(&self.root).unwrap_or(&dir);
                     let id = id.to_string_lossy().replace('\\', "/");
-                    let text = fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+                    let text = fs::read_to_string(&path)
+                        .map_err(|e| format!("{}: {e}", path.display()))?;
                     out.push(Case::parse(&id, &text)?);
                 }
             }

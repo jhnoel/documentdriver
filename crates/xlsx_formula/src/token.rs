@@ -55,8 +55,25 @@ pub enum Kind {
 }
 
 pub(crate) static KIND_NAMES: [&str; 19] = [
-    "invalid", "space", "number", "string", "bool", "error", "ref", "name", "func", "structref", "op", "comma",
-    "semicolon", "lparen", "rparen", "lbrace", "rbrace", "hash", "at",
+    "invalid",
+    "space",
+    "number",
+    "string",
+    "bool",
+    "error",
+    "ref",
+    "name",
+    "func",
+    "structref",
+    "op",
+    "comma",
+    "semicolon",
+    "lparen",
+    "rparen",
+    "lbrace",
+    "rbrace",
+    "hash",
+    "at",
 ];
 
 impl Kind {
@@ -85,8 +102,16 @@ pub fn join(toks: &[Token]) -> String {
 /// errorLiterals are the error constants a formula may contain: the seven
 /// of ECMA-376 Part 1 §18.17.2 (formula grammar, error-constant) and
 /// #GETTING_DATA, which [MS-XLSX] §2.2.2 adds.
-pub(crate) static ERROR_LITERALS: [&str; 8] =
-    ["#NULL!", "#DIV/0!", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#N/A", "#GETTING_DATA"];
+pub(crate) static ERROR_LITERALS: [&str; 8] = [
+    "#NULL!",
+    "#DIV/0!",
+    "#VALUE!",
+    "#REF!",
+    "#NAME?",
+    "#NUM!",
+    "#N/A",
+    "#GETTING_DATA",
+];
 
 /// PrefixFuture marks a function newer than the 2007 file format.
 pub const PREFIX_FUTURE: &str = "_xlfn.";

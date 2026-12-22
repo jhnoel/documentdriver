@@ -16,7 +16,9 @@ pub(crate) fn paint(o: &Object, r: &Resolver, s: &Shape) {
     paint_line(o, r, s);
     let open_path = {
         let geom = o.geom.borrow();
-        (*geom == vsdx_path::POLYLINE || *geom == vsdx_path::CURVE) && !o.closed.get() && o.paths.borrow().is_none()
+        (*geom == vsdx_path::POLYLINE || *geom == vsdx_path::CURVE)
+            && !o.closed.get()
+            && o.paths.borrow().is_none()
     };
     if o.kind == CONNECTOR || open_path {
         paint_line_ends(o, r, s);
@@ -60,11 +62,18 @@ pub(crate) fn paint_fill(o: &Object, r: &Resolver, s: &Shape) {
             return;
         }
         let Some(n) = vsdx_vsd::number(&pattern.v) else {
-            omit(o, "fill", format!("{} not a number", vsdx_vsd::CELL_FILL_PATTERN));
+            omit(
+                o,
+                "fill",
+                format!("{} not a number", vsdx_vsd::CELL_FILL_PATTERN),
+            );
             return;
         };
         if n == 0.0 {
-            o.fill.replace(Some(Rc::new(Paint { none: true, ..Paint::default() })));
+            o.fill.replace(Some(Rc::new(Paint {
+                none: true,
+                ..Paint::default()
+            })));
             set_origin(o, "fill", origin);
             return;
         }
@@ -74,7 +83,17 @@ pub(crate) fn paint_fill(o: &Object, r: &Resolver, s: &Shape) {
     }
     // left_out records why the fill is left out: the pattern's reason when
     // read shows no fill of that pattern at all, else why.
-    let left_out = |why: String| omit(o, "fill", if unshown.is_empty() { why } else { unshown.clone() });
+    let left_out = |why: String| {
+        omit(
+            o,
+            "fill",
+            if unshown.is_empty() {
+                why
+            } else {
+                unshown.clone()
+            },
+        )
+    };
     let Some((fore, fore_origin, fore_why)) = effective(r, s, vsdx_vsd::CELL_FILL_FOREGND) else {
         if pattern_ok {
             left_out(format!("{} not stored", vsdx_vsd::CELL_FILL_FOREGND));
@@ -89,7 +108,10 @@ pub(crate) fn paint_fill(o: &Object, r: &Resolver, s: &Shape) {
         left_out(format!("colour {} not resolved", fore.v));
         return;
     };
-    let fill = Rc::new(Paint { hex, ..Paint::default() });
+    let fill = Rc::new(Paint {
+        hex,
+        ..Paint::default()
+    });
     o.fill.replace(Some(fill.clone()));
     if !unshown.is_empty() {
         fill.unshown.set(true);
@@ -97,10 +119,15 @@ pub(crate) fn paint_fill(o: &Object, r: &Resolver, s: &Shape) {
         return;
     }
     let mut best = box_origin(&[pattern_origin, fore_origin]);
-    let (min, max) = (vsdx_vsd::FILL_PATTERN_MIN as f64, vsdx_vsd::FILL_PATTERN_MAX as f64);
+    let (min, max) = (
+        vsdx_vsd::FILL_PATTERN_MIN as f64,
+        vsdx_vsd::FILL_PATTERN_MAX as f64,
+    );
     if pattern_n >= min && pattern_n <= max && pattern_n == pattern_n.trunc() {
         let key = vsdx_vsd::format_inches(pattern_n);
-        let name = vsdx_vsd::FILL_PATTERN_NAMES.get(key.as_str()).map(|name| name.to_string());
+        let name = vsdx_vsd::FILL_PATTERN_NAMES
+            .get(key.as_str())
+            .map(|name| name.to_string());
         fill.pattern.replace(name.unwrap_or(key));
         best = box_origin(&[best, paint_background(o, &fill, r, s)]);
     }
@@ -133,9 +160,16 @@ pub(crate) fn fill_unshown(n: f64, v: &str) -> String {
 pub(crate) fn paint_background(o: &Object, fill: &Paint, r: &Resolver, s: &Shape) -> Origin {
     let mut best = Origin::default();
     let mut trans = 0.0;
-    if let Some((t, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(vsdx_vsd::CELL_FILL_BKGND_TRANS)) {
+    if let Some((t, origin)) = r.cell(
+        Some(s),
+        &vsdx_sheet::shape_cell(vsdx_vsd::CELL_FILL_BKGND_TRANS),
+    ) {
         let Some(v) = vsdx_vsd::number(&t.v) else {
-            omit(o, "fill.bg", shadow_reason(&t.v, &themed_why(r, s, vsdx_vsd::CELL_FILL_BKGND_TRANS)));
+            omit(
+                o,
+                "fill.bg",
+                shadow_reason(&t.v, &themed_why(r, s, vsdx_vsd::CELL_FILL_BKGND_TRANS)),
+            );
             return best;
         };
         trans = v;
@@ -146,7 +180,11 @@ pub(crate) fn paint_background(o: &Object, fill: &Paint, r: &Resolver, s: &Shape
         return best;
     }
     let Some((bg, origin, why)) = effective(r, s, vsdx_vsd::CELL_FILL_BKGND) else {
-        omit(o, "fill.bg", format!("{} not stored", vsdx_vsd::CELL_FILL_BKGND));
+        omit(
+            o,
+            "fill.bg",
+            format!("{} not stored", vsdx_vsd::CELL_FILL_BKGND),
+        );
         return best;
     };
     let hex = paint_color(r, &bg.v).filter(|_| bg.v != vsdx_vsd::VALUE_THEMED);
@@ -157,7 +195,11 @@ pub(crate) fn paint_background(o: &Object, fill: &Paint, r: &Resolver, s: &Shape
     fill.bg_hex.replace(hex);
     if trans > 0.0 {
         let shown = vsdx_vsd::format_inches(trans);
-        omit(o, "fill.bg", format!("{} {shown} not shown", vsdx_vsd::CELL_FILL_BKGND_TRANS));
+        omit(
+            o,
+            "fill.bg",
+            format!("{} {shown} not shown", vsdx_vsd::CELL_FILL_BKGND_TRANS),
+        );
     }
     box_origin(&[best, origin])
 }
@@ -181,11 +223,18 @@ pub(crate) fn paint_line(o: &Object, r: &Resolver, s: &Shape) {
             return;
         }
         let Some(n) = vsdx_vsd::number(&pattern.v) else {
-            omit(o, "line", format!("{} not a number", vsdx_vsd::CELL_LINE_PATTERN));
+            omit(
+                o,
+                "line",
+                format!("{} not a number", vsdx_vsd::CELL_LINE_PATTERN),
+            );
             return;
         };
         if n == 0.0 {
-            o.line.replace(Some(Rc::new(Line { none: true, ..Line::default() })));
+            o.line.replace(Some(Rc::new(Line {
+                none: true,
+                ..Line::default()
+            })));
             set_origin(o, "line", origin);
             return;
         }
@@ -205,7 +254,11 @@ pub(crate) fn paint_line(o: &Object, r: &Resolver, s: &Shape) {
             line.has_w = true;
             best = box_origin(&[best, origin]);
         } else {
-            omit(o, "line", format!("{} not a number", vsdx_vsd::CELL_LINE_WEIGHT));
+            omit(
+                o,
+                "line",
+                format!("{} not a number", vsdx_vsd::CELL_LINE_WEIGHT),
+            );
         }
     }
     if let Some((color, origin, why)) = color {
@@ -250,8 +303,18 @@ pub(crate) fn paint_line_ends(o: &Object, r: &Resolver, s: &Shape) {
         return;
     }
     for (begin, prop, arrow, size) in [
-        (true, "line.begin", vsdx_vsd::CELL_BEGIN_ARROW, vsdx_vsd::CELL_BEGIN_ARROW_SIZE),
-        (false, "line.end", vsdx_vsd::CELL_END_ARROW, vsdx_vsd::CELL_END_ARROW_SIZE),
+        (
+            true,
+            "line.begin",
+            vsdx_vsd::CELL_BEGIN_ARROW,
+            vsdx_vsd::CELL_BEGIN_ARROW_SIZE,
+        ),
+        (
+            false,
+            "line.end",
+            vsdx_vsd::CELL_END_ARROW,
+            vsdx_vsd::CELL_END_ARROW_SIZE,
+        ),
     ] {
         let Some((cell, mut best, why)) = effective(r, s, arrow) else {
             continue;
@@ -268,8 +331,13 @@ pub(crate) fn paint_line_ends(o: &Object, r: &Resolver, s: &Shape) {
             continue;
         }
         let key = vsdx_vsd::format_inches(n);
-        let name = vsdx_vsd::ARROW_NAMES.get(key.as_str()).map(|name| name.to_string());
-        let mut end = LineEnd { arrow: name.unwrap_or(key), ..LineEnd::default() };
+        let name = vsdx_vsd::ARROW_NAMES
+            .get(key.as_str())
+            .map(|name| name.to_string());
+        let mut end = LineEnd {
+            arrow: name.unwrap_or(key),
+            ..LineEnd::default()
+        };
         if let Some((sz, origin, why)) = effective(r, s, size) {
             if sz.v == vsdx_vsd::VALUE_THEMED {
                 omit(o, format!("{prop}.size"), why);
@@ -302,7 +370,11 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
         return;
     }
     let Some(n) = vsdx_vsd::number(&pattern.v) else {
-        omit(o, "shadow", format!("{} not a number", vsdx_vsd::CELL_SHDW_PATTERN));
+        omit(
+            o,
+            "shadow",
+            format!("{} not a number", vsdx_vsd::CELL_SHDW_PATTERN),
+        );
         return;
     };
     if n == 0.0 {
@@ -335,7 +407,10 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
     }
     let number = |name| cell(name).and_then(|(c, origin)| Some((vsdx_vsd::number(&c.v)?, origin)));
     if number(vsdx_vsd::CELL_SHAPE_SHDW_TYPE).is_some_and(|(n, _)| n == 1.0) {
-        let offset = (number(vsdx_vsd::CELL_SHAPE_SHDW_OFFSET_X), number(vsdx_vsd::CELL_SHAPE_SHDW_OFFSET_Y));
+        let offset = (
+            number(vsdx_vsd::CELL_SHAPE_SHDW_OFFSET_X),
+            number(vsdx_vsd::CELL_SHAPE_SHDW_OFFSET_Y),
+        );
         if let (Some((x, xo)), Some((y, yo))) = offset {
             sh.offset = [x * PPI, -y * PPI];
             sh.has_offset = true;
@@ -369,7 +444,12 @@ pub(crate) fn shadow_reason(v: &str, why: &str) -> String {
     if v != vsdx_vsd::VALUE_THEMED {
         return format!("value {v} not derived");
     }
-    if why.is_empty() { vsdx_inherit::THEMED_NOT_DERIVED } else { why }.to_string()
+    if why.is_empty() {
+        vsdx_inherit::THEMED_NOT_DERIVED
+    } else {
+        why
+    }
+    .to_string()
 }
 
 /// themedWhy returns the reason Effective gives for cell name of s, ""

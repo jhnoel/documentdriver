@@ -18,7 +18,12 @@ impl Sheet {
             out.push_tag(out.entries[i].key.tag());
         }
         if let Some(cells) = &mut out.cells {
-            *cells = out.entries.iter().enumerate().map(|(i, e)| (e.key.clone(), i)).collect();
+            *cells = out
+                .entries
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (e.key.clone(), i))
+                .collect();
         }
         Some(Rc::new(out))
     }

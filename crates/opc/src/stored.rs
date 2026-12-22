@@ -1,7 +1,7 @@
 use crate::*;
+use gostd::Result;
 use gostd::flate::{err_eof, err_unexpected_eof};
 use gostd::zip::{File, RawData};
-use gostd::Result;
 use std::borrow::Cow;
 use std::rc::Rc;
 
@@ -33,7 +33,9 @@ impl Package {
     /// storedMember returns the zip entry of part name when the part is an
     /// original member whose content is still the stored one, or nil.
     pub(crate) fn stored_member(&self, name: &str) -> Option<Rc<File>> {
-        let m = self.member(name).filter(|m| !m.deleted.get() && !m.replaced.get())?;
+        let m = self
+            .member(name)
+            .filter(|m| !m.deleted.get() && !m.replaced.get())?;
         if m.patch.borrow().is_some() || m.doc.get().is_some_and(|d| d.modified()) {
             return None;
         }

@@ -31,7 +31,12 @@ pub(crate) fn field_instructions(group: &[Node], v: View) -> HashMap<Node, Strin
             }
             if docx_model::is_w(n, "fldChar") {
                 match &*docx_model::attr_or(n, "fldCharType") {
-                    "begin" => stack.push(Open { begin: n, instr: String::new(), code: true, deleted: in_deletion(n, p) }),
+                    "begin" => stack.push(Open {
+                        begin: n,
+                        instr: String::new(),
+                        code: true,
+                        deleted: in_deletion(n, p),
+                    }),
                     "separate" => {
                         if let Some(top) = stack.last_mut() {
                             top.code = false;
@@ -86,7 +91,9 @@ impl PartCtx {
         if !instr.is_empty() {
             return format!(" data-field=\"{}\"", escape_attr(instr));
         }
-        let at = p.and_then(|p| self.para_ids.get(&p)).map_or("document", |id| id.id.as_str());
+        let at = p
+            .and_then(|p| self.para_ids.get(&p))
+            .map_or("document", |id| id.id.as_str());
         self.r.pkg.note(at, FIELD_NO_INSTRUCTION);
         String::new()
     }
@@ -118,7 +125,9 @@ mod tests {
         ] {
             let xml = format!(r#"<w:p xmlns:w="{}">{body}</w:p>"#, docx_model::NSW);
             let d = ooxml_tree::parse(xml.as_bytes()).unwrap();
-            let got: Vec<String> = field_instructions(&[d.root().unwrap()], v).into_values().collect();
+            let got: Vec<String> = field_instructions(&[d.root().unwrap()], v)
+                .into_values()
+                .collect();
             assert_eq!(got, [want], "{v:?}");
         }
     }

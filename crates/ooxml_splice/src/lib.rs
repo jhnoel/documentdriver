@@ -15,9 +15,9 @@
 #![forbid(unsafe_code)]
 
 mod check;
+mod patch;
 #[cfg(test)]
 mod splice_test;
-mod patch;
 mod text;
 mod writer;
 

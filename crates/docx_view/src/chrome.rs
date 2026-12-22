@@ -43,7 +43,11 @@ pub fn chrome_map(pkg: &docx_model::Package, x: &docx_model::XML) -> Vec<ChromeS
     let mut out = Vec::new();
     for sect in sect_pr_nodes(x) {
         let title_page = on_off(docx_model::child_w(sect, "titlePg"));
-        let mut s = ChromeSection { n: out.len() as i64 + 1, title_page, slots: Vec::new() };
+        let mut s = ChromeSection {
+            n: out.len() as i64 + 1,
+            title_page,
+            slots: Vec::new(),
+        };
         for ((scope, reference), chains) in scopes.iter().zip(&mut chains) {
             for (kind, chain) in SLOT_KINDS.iter().zip(chains) {
                 let own = sect.children_seq().find(|&r| {
@@ -72,7 +76,8 @@ pub fn chrome_map(pkg: &docx_model::Package, x: &docx_model::XML) -> Vec<ChromeS
 
 /// onOff reports whether an on/off element is present and not turned off.
 pub(crate) fn on_off(n: impl Into<Option<Node>>) -> bool {
-    n.into().is_some_and(|n| docx_model::attr(n, "val").is_none_or(|v| !is_off(&v)))
+    n.into()
+        .is_some_and(|n| docx_model::attr(n, "val").is_none_or(|v| !is_off(&v)))
 }
 
 /// ChromePartNames is every header and footer part the sections use, each
@@ -92,7 +97,18 @@ pub fn chrome_part_names(pkg: &docx_model::Package, x: &docx_model::XML) -> Vec<
 /// SectPrNodes returns every w:sectPr of the body's sections in order: those
 /// body blocks carry, then a final body-level one.
 pub fn sect_pr_nodes(x: &docx_model::XML) -> Vec<Node> {
-    let Some(body) = x.body() else { return Vec::new() };
-    let own = |c: Node| if docx_model::is_w(c, "sectPr") { Some(c) } else { docx_model::find_sect_pr(c) };
-    effective_story_children(body, &["p", "tbl", "sectPr"]).into_iter().filter_map(own).collect()
+    let Some(body) = x.body() else {
+        return Vec::new();
+    };
+    let own = |c: Node| {
+        if docx_model::is_w(c, "sectPr") {
+            Some(c)
+        } else {
+            docx_model::find_sect_pr(c)
+        }
+    };
+    effective_story_children(body, &["p", "tbl", "sectPr"])
+        .into_iter()
+        .filter_map(own)
+        .collect()
 }

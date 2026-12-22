@@ -25,7 +25,10 @@ gostd::sentinel! {
 /// styles (they are not in the repository's schemas), so a built-in
 /// style is accepted only where the workbook already names it. A styles
 /// part that does not parse is unreadable_target at style.
-pub(crate) fn table_style_names(env: &Env, book: &BookTables) -> gostd::Result<(Vec<String>, String)> {
+pub(crate) fn table_style_names(
+    env: &Env,
+    book: &BookTables,
+) -> gostd::Result<(Vec<String>, String)> {
     let (mut allowed, mut def) = (Vec::new(), String::new());
     let mut add = |n: &str| {
         if !n.is_empty() && !allowed.iter().any(|a: &String| equal_fold(a, n)) {
@@ -36,12 +39,22 @@ pub(crate) fn table_style_names(env: &Env, book: &BookTables) -> gostd::Result<(
     if !part.is_empty() {
         let Some(root) = env.ws.small_tree(&part).ok().and_then(|doc| doc.root()) else {
             let msg = "the styles part cannot be read, so its table styles are unknown";
-            return Err(Rejection { detail: part, ..refuse(cli::CODE_UNREADABLE_TARGET, "style", msg) }.into());
+            return Err(Rejection {
+                detail: part,
+                ..refuse(cli::CODE_UNREADABLE_TARGET, "style", msg)
+            }
+            .into());
         };
         if let Some(ts) = root.child(root.space(), "tableStyles") {
-            def = ts.attr("defaultTableStyle").unwrap_or_default().into_owned();
+            def = ts
+                .attr("defaultTableStyle")
+                .unwrap_or_default()
+                .into_owned();
             add(&def);
-            for e in ts.elements_seq().filter(|e| e.is(root.space(), "tableStyle")) {
+            for e in ts
+                .elements_seq()
+                .filter(|e| e.is(root.space(), "tableStyle"))
+            {
                 add(&e.attr("name").unwrap_or_default());
             }
         }
@@ -56,6 +69,12 @@ pub(crate) fn table_style_names(env: &Env, book: &BookTables) -> gostd::Result<(
 pub(crate) fn styles_part(env: &Env) -> gostd::Result<String> {
     let pkg = env.ws.package();
     let rels = pkg.rels(&env.ws.workbook_part())?;
-    let styles = rels.all().into_iter().filter(|r| !r.external() && ctypes::is(&r.type_, ctypes::REL_STYLES));
-    Ok(styles.filter_map(|r| rels.target_part(&r).ok()).find(|p| pkg.has(p)).unwrap_or_default())
+    let styles = rels
+        .all()
+        .into_iter()
+        .filter(|r| !r.external() && ctypes::is(&r.type_, ctypes::REL_STYLES));
+    Ok(styles
+        .filter_map(|r| rels.target_part(&r).ok())
+        .find(|p| pkg.has(p))
+        .unwrap_or_default())
 }

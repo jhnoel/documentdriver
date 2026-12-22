@@ -8,7 +8,14 @@ pub(crate) fn create_command() -> cli::Command {
         args: vec!["doc.html|-".into()],
         json: true,
         summary: "make a new document from HTML".into(),
-        flags: vec![cli::out_flag(), cli::Flag { name: "dry-run".into(), help: "check the HTML and write nothing".into(), ..Default::default() }],
+        flags: vec![
+            cli::out_flag(),
+            cli::Flag {
+                name: "dry-run".into(),
+                help: "check the HTML and write nothing".into(),
+                ..Default::default()
+            },
+        ],
         help: [
             "Makes a new Word document whose body is the HTML (a file, or - for
 stdin) and writes it to the file named by -o, which is required unless
@@ -57,20 +64,37 @@ fn html_text(b: &[u8]) -> gostd::Result<&str> {
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let (out, dry_run) = (p.get("out"), p.has("dry-run"));
     if out.is_empty() && !dry_run {
-        return Err(cli::err!(cli::CODE_USAGE, "--out", "create needs -o, the document to write").into());
+        return Err(cli::err!(
+            cli::CODE_USAGE,
+            "--out",
+            "create needs -o, the document to write"
+        )
+        .into());
     }
     let html = if p.args[0] == "-" {
         let mut b = Vec::new();
-        std::io::stdin().read_to_end(&mut b).map(|_| b).map_err(|e| gostd::errors::path_error("read", "/dev/stdin", e))
+        std::io::stdin()
+            .read_to_end(&mut b)
+            .map(|_| b)
+            .map_err(|e| gostd::errors::path_error("read", "/dev/stdin", e))
     } else {
         docx_apply::read_input(&p.args[0])
     };
     let html = html.map_err(|err| cli::err!(cli::CODE_IO, "", "read the HTML: {err}"))?;
-    let doc = docx_create::build(html_text(&html)?).map_err(|err| match err.with_as(docx_create::Error::clone) {
-        Some(refused) => cli::Error { cause: Some(err), ..cli::Error::new(&refused.code, &refused.path, refused.msg) }.into(),
-        None => err,
+    let doc = docx_create::build(html_text(&html)?).map_err(|err| {
+        match err.with_as(docx_create::Error::clone) {
+            Some(refused) => cli::Error {
+                cause: Some(err),
+                ..cli::Error::new(&refused.code, &refused.path, refused.msg)
+            }
+            .into(),
+            None => err,
+        }
     })?;
-    let mut result = CreateResult { dry_run, ..Default::default() };
+    let mut result = CreateResult {
+        dry_run,
+        ..Default::default()
+    };
     if !dry_run {
         opc::write_file(out, &doc, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
         (result.saved, result.new_base) = (out.into(), cli::hash(&doc));
@@ -84,16 +108,30 @@ mod tests {
 
     #[test]
     fn the_first_byte_that_cannot_be_stored_is_named() {
-        let fault = |b: &[u8]| html_text(b).unwrap_err().with_as(cli::Error::clone).unwrap();
+        let fault = |b: &[u8]| {
+            html_text(b)
+                .unwrap_err()
+                .with_as(cli::Error::clone)
+                .unwrap()
+        };
         for (html, want) in [
             (&b"<p>a\xffb</p>"[..], "html is not valid UTF-8 at byte 4"),
             (b"<p>\xe2\x82</p>", "html is not valid UTF-8 at byte 3"),
             (b"\xff\x01", "html is not valid UTF-8 at byte 0"),
-            (b"<p>a\x01b\xff</p>", "html holds the character U+0001 at byte 4, which a document cannot store (XML has no such character)"),
+            (
+                b"<p>a\x01b\xff</p>",
+                "html holds the character U+0001 at byte 4, which a document cannot store (XML has no such character)",
+            ),
         ] {
             let e = fault(html);
-            assert_eq!((e.code.as_str(), e.path.as_str(), e.message.as_str()), ("invalid_operation", "html", want));
+            assert_eq!(
+                (e.code.as_str(), e.path.as_str(), e.message.as_str()),
+                ("invalid_operation", "html", want)
+            );
         }
-        assert_eq!(html_text("<p>\u{fffd}</p>".as_bytes()).unwrap(), "<p>\u{fffd}</p>");
+        assert_eq!(
+            html_text("<p>\u{fffd}</p>".as_bytes()).unwrap(),
+            "<p>\u{fffd}</p>"
+        );
     }
 }

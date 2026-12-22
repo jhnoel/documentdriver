@@ -46,8 +46,18 @@ impl Workspace {
     /// page shares (ErrSharedID), a formula naming a shape by name
     /// (ErrForeignRef), outside glue from a cell other than an end
     /// (ErrOutsideGlue). A missing shape is ErrNotFound.
-    pub fn duplicate_shape(&self, shape: &str, guid: &mut dyn FnMut() -> String) -> std::result::Result<Vec<String>, gostd::Error> {
-        let PageShape { a, part, root, idx, node } = self.page_shape(shape)?;
+    pub fn duplicate_shape(
+        &self,
+        shape: &str,
+        guid: &mut dyn FnMut() -> String,
+    ) -> std::result::Result<Vec<String>, gostd::Error> {
+        let PageShape {
+            a,
+            part,
+            root,
+            idx,
+            node,
+        } = self.page_shape(shape)?;
         let Some(container) = node.parent() else {
             return Err(gostd::errorf!("vsdx edit: {shape} has no container"));
         };
@@ -58,11 +68,15 @@ impl Workspace {
         let mut old_ids = Vec::with_capacity(orig.len());
         for (k, &n) in orig.iter().enumerate() {
             let Some(id) = shape_id(n) else {
-                return Err(gostd::errorf!("vsdx edit: a shape in {shape} has no readable ID"));
+                return Err(gostd::errorf!(
+                    "vsdx edit: a shape in {shape} has no readable ID"
+                ));
             };
             if idx.by_id.borrow().get(&id).map_or(0, Vec::len) != 1 {
                 let e = err_shared_id();
-                return Err(gostd::errorf!(wrap e; "{e}: {}", vsdx_vsd::shape_id(&page_addr, id, 1)));
+                return Err(
+                    gostd::errorf!(wrap e; "{e}: {}", vsdx_vsd::shape_id(&page_addr, id, 1)),
+                );
             }
             ids.insert(id, next.wrapping_add(k as u32));
             old_ids.push(id);
@@ -70,7 +84,9 @@ impl Workspace {
         let cp = self.core.copy(node).map_err(wrap_edit)?;
         let copies = shapes_of(cp);
         if copies.len() != orig.len() {
-            return Err(gostd::errorf!("vsdx edit: the copy does not match the original"));
+            return Err(gostd::errorf!(
+                "vsdx edit: the copy does not match the original"
+            ));
         }
         let mut set = Vec::new();
         let mut addrs = Vec::new();
@@ -110,7 +126,8 @@ impl Workspace {
         }
         let (inner, frees, outside) = duplicate_connects(root, &ids, &copy_of)?;
         let prev_last = idx.lasts.borrow().get(&container).copied();
-        self.core.insert(&part, ooxml_edit::just_after(node), cp, &set)?;
+        self.core
+            .insert(&part, ooxml_edit::just_after(node), cp, &set)?;
         idx.add_tree(cp);
         if prev_last != Some(node) {
             // The copy stands just after the original: it is the last
@@ -148,7 +165,11 @@ pub(crate) fn shapes_of(n: Node) -> Vec<Node> {
 
 /// CopiedConnects is what duplicate_connects finds: the rows inside the
 /// copy, the ends to free, and the shape ids those were glued to.
-pub(crate) type CopiedConnects = (Vec<Node>, Vec<FreeEnd>, std::collections::BTreeMap<u32, bool>);
+pub(crate) type CopiedConnects = (
+    Vec<Node>,
+    Vec<FreeEnd>,
+    std::collections::BTreeMap<u32, bool>,
+);
 
 /// duplicateConnects sorts the page's Connect rows for a copy whose
 /// shapes' old IDs map to new ones by ids (copyOf the copied Shape of
@@ -158,13 +179,19 @@ pub(crate) type CopiedConnects = (Vec<Node>, Vec<FreeEnd>, std::collections::BTr
 /// and outside the IDs those ends were glued to. A row from a copied
 /// shape to outside the copy by a cell other than BeginX or EndX is
 /// ErrOutsideGlue. Rows from outside the copy are not the copy's.
-pub(crate) fn duplicate_connects(root: Node, ids: &std::collections::BTreeMap<u32, u32>, copy_of: &std::collections::BTreeMap<u32, Node>) -> gostd::Result<CopiedConnects> {
+pub(crate) fn duplicate_connects(
+    root: Node,
+    ids: &std::collections::BTreeMap<u32, u32>,
+    copy_of: &std::collections::BTreeMap<u32, Node>,
+) -> gostd::Result<CopiedConnects> {
     let mut inner = Vec::new();
     let mut frees = Vec::new();
     let mut seen = std::collections::HashSet::new();
     let mut outside = std::collections::BTreeMap::new();
     for c in connect_rows(root) {
-        let Some(from) = connect_id(c, "FromSheet") else { continue };
+        let Some(from) = connect_id(c, "FromSheet") else {
+            continue;
+        };
         if !ids.contains_key(&from) {
             continue;
         }
@@ -176,12 +203,17 @@ pub(crate) fn duplicate_connects(root: Node, ids: &std::collections::BTreeMap<u3
         let from_cell = c.attr("FromCell").unwrap_or_default();
         if from_cell != vsdx_vsd::FROM_CELL_BEGIN && from_cell != vsdx_vsd::FROM_CELL_END {
             let e = err_outside_glue();
-            return Err(gostd::errorf!(wrap e; "{e}: Connect FromSheet {from} FromCell {from_cell} ToSheet {to}"));
+            return Err(
+                gostd::errorf!(wrap e; "{e}: Connect FromSheet {from} FromCell {from_cell} ToSheet {to}"),
+            );
         }
         if to_ok {
             outside.insert(to, true);
         }
-        let fe = FreeEnd { shape: copy_of.get(&from).copied(), begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN };
+        let fe = FreeEnd {
+            shape: copy_of.get(&from).copied(),
+            begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN,
+        };
         if fe.shape.is_some() && seen.insert(fe) {
             frees.push(fe);
         }
@@ -193,7 +225,12 @@ impl Workspace {
     /// insertConnectCopies appends a copy of each Connect row of rows to
     /// its own Connects element (the end of its Connect slot, each after
     /// the previous copy), with FromSheet and ToSheet renumbered by ids.
-    pub(crate) fn insert_connect_copies(&self, part: &str, rows: &[Node], ids: &std::collections::BTreeMap<u32, u32>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn insert_connect_copies(
+        &self,
+        part: &str,
+        rows: &[Node],
+        ids: &std::collections::BTreeMap<u32, u32>,
+    ) -> std::result::Result<(), gostd::Error> {
         let mut prev: Option<Node> = None;
         let new_id = |r: Node, name: &str| {
             let (old, _) = connect_id_value(r, name);
@@ -202,12 +239,22 @@ impl Workspace {
         for &r in rows {
             let Some(connects) = r.parent() else { continue };
             let cp = self.core.copy(r).map_err(wrap_edit)?;
-            let set = [node_attr(cp, "FromSheet", new_id(r, "FromSheet")), node_attr(cp, "ToSheet", new_id(r, "ToSheet"))];
+            let set = [
+                node_attr(cp, "FromSheet", new_id(r, "FromSheet")),
+                node_attr(cp, "ToSheet", new_id(r, "ToSheet")),
+            ];
             let pos = match prev {
                 Some(p) if p.parent() == Some(connects) => ooxml_edit::after(p, None),
                 _ => self
                     .core
-                    .slot_end(connects, "v:Connects", &vsdx_ns().name(vsdx_vsd::ELEM_CONNECT), true, None, None)
+                    .slot_end(
+                        connects,
+                        "v:Connects",
+                        &vsdx_ns().name(vsdx_vsd::ELEM_CONNECT),
+                        true,
+                        None,
+                        None,
+                    )
                     .map_err(wrap_edit)?,
             };
             self.core.insert(part, pos, cp, &set)?;

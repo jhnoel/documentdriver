@@ -8,8 +8,7 @@ use std::rc::Rc;
 use xlsx_edit::{NameText, SheetKind, SheetRef, Unreadable, Workspace};
 
 /// SheetDelete is sheet.delete.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SheetDelete {
     #[tag(json = "at", doc = "The sheet to delete: sheet:Budget, or $name.")]
     pub at: SheetAddress,
@@ -100,14 +99,30 @@ impl Spec for SheetDelete {
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         let ws = &env.ws;
         let Some(ref_) = ws.sheet_ref(&self.at.name) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("sheet {} not found", self.at.name)).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!("sheet {} not found", self.at.name),
+            )
+            .into());
         };
         let sheets = ws.sheets();
         if sheets.len() == 1 {
-            return Err(refuse(cli::CODE_OPERATION_FAILED, "at", format!("{} is the only sheet; a workbook keeps one", ref_.name)).into());
+            return Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                "at",
+                format!("{} is the only sheet; a workbook keeps one", ref_.name),
+            )
+            .into());
         }
-        if !sheets.iter().any(|s| s.index != ref_.index && s.state == "visible") {
-            let msg = format!("{} is the last visible sheet; a workbook keeps one visible", ref_.name);
+        if !sheets
+            .iter()
+            .any(|s| s.index != ref_.index && s.state == "visible")
+        {
+            let msg = format!(
+                "{} is the last visible sheet; a workbook keeps one visible",
+                ref_.name
+            );
             return Err(refuse(cli::CODE_OPERATION_FAILED, "at", msg).into());
         }
         let content_types = ws.package().content_types()?;
@@ -119,17 +134,29 @@ impl Spec for SheetDelete {
                 table_parts += 1;
             }
             if !OWNED_KINDS.contains(&&typ[..]) {
-                return Err(delete_refused(format!("the sheet holds a part of type {typ} ({part})")));
+                return Err(delete_refused(format!(
+                    "the sheet holds a part of type {typ} ({part})"
+                )));
             }
             owned.insert(opc::part_key(&part));
         }
         let mut guard = DeleteParts::default();
         // The parts are found by the relationships that use them, in one
         // walk (RelTargets), not by a content-type lookup per part.
-        if !ws.rel_targets(&[ct::REL_VBA_PROJECT]).ok_or_else(unreadable_rels)?.is_empty() {
-            return Err(delete_refused("the workbook has a VBA project, whose document modules name its sheets"));
+        if !ws
+            .rel_targets(&[ct::REL_VBA_PROJECT])
+            .ok_or_else(unreadable_rels)?
+            .is_empty()
+        {
+            return Err(delete_refused(
+                "the workbook has a VBA project, whose document modules name its sheets",
+            ));
         }
-        for rel in [ct::REL_CHART, ct::REL_CHART_EX, ct::REL_PIVOT_CACHE_DEFINITION] {
+        for rel in [
+            ct::REL_CHART,
+            ct::REL_CHART_EX,
+            ct::REL_PIVOT_CACHE_DEFINITION,
+        ] {
             for (key, part) in ws.rel_targets(&[rel]).ok_or_else(unreadable_rels)? {
                 if rel == ct::REL_PIVOT_CACHE_DEFINITION {
                     guard.pivot_caches.push(ws.part_text(&part)?);
@@ -141,7 +168,12 @@ impl Spec for SheetDelete {
         guard.workbook = ws.part_text(&ws.workbook_part())?;
         let mut tables = Vec::new();
         if ref_.kind == SheetKind::KindWorksheet {
-            tables.extend(ws.tables(&ref_.name).map_err(|e| from_edit(e, "at"))?.into_iter().map(|t| t.name));
+            tables.extend(
+                ws.tables(&ref_.name)
+                    .map_err(|e| from_edit(e, "at"))?
+                    .into_iter()
+                    .map(|t| t.name),
+            );
             if tables.len() < table_parts {
                 // A table that cannot be read would go with the sheet while
                 // references to its name stayed.
@@ -169,7 +201,10 @@ impl Spec for SheetDelete {
                     // A sheet that cannot be edited but names nothing the
                     // delete reaches is left alone (§10); its tables are
                     // still checked.
-                    let affects = |text: &str| xlsx_formula::drop_sheet(text, &order, &ref_.name, &tables).map_or(true, |d| d.text != text);
+                    let affects = |text: &str| {
+                        xlsx_formula::drop_sheet(text, &order, &ref_.name, &tables)
+                            .map_or(true, |d| d.text != text)
+                    };
                     if !ws.leaves_alone(&sr.name, &err, &affects) {
                         return Err(from_edit(err, "at"));
                     }
@@ -183,13 +218,22 @@ impl Spec for SheetDelete {
             table_formulas_guard(env, &sr.name, &order, &ref_.name, &tables)?;
             let cells = drop_in_sheet(&s.text()?, &order, &ref_.name, &tables)?;
             depends |= cells.depends;
-            let mut sd = SheetDrop { name: sr.name.clone(), changed: cells.rewrites.len() as i64, cells, elems: Vec::new() };
+            let mut sd = SheetDrop {
+                name: sr.name.clone(),
+                changed: cells.rewrites.len() as i64,
+                cells,
+                elems: Vec::new(),
+            };
             for local in ["conditionalFormatting", "dataValidations"] {
-                let Some(xml) = s.element(local)? else { continue };
+                let Some(xml) = s.element(local)? else {
+                    continue;
+                };
                 let (out, ed) = drop_element(local, &xml, &order, &ref_.name, &tables)?;
                 depends |= ed.depends;
                 for area in &ed.ref_blocks {
-                    env.ref_errors.borrow_mut().push(xlsx_formula::sheet_prefix(&sr.name, "") + area);
+                    env.ref_errors
+                        .borrow_mut()
+                        .push(xlsx_formula::sheet_prefix(&sr.name, "") + area);
                 }
                 if ed.count > 0 {
                     sd.elems.push((local, out));
@@ -211,7 +255,9 @@ impl Spec for SheetDelete {
                 s.set_formula_text(f.row, f.col, &f.text)?;
             }
             for [row, col] in &sd.cells.ref_errors {
-                env.ref_errors.borrow_mut().push(xlsx_model::cell(&sd.name, *row, *col));
+                env.ref_errors
+                    .borrow_mut()
+                    .push(xlsx_model::cell(&sd.name, *row, *col));
             }
             for (local, out) in &sd.elems {
                 s.set_element(local, out)?;
@@ -221,19 +267,29 @@ impl Spec for SheetDelete {
         drop(drops);
 
         let before = ws.active_tabs()?;
-        let del = ws.delete_sheet(ref_.index).map_err(|e| from_edit(e, "at"))?;
-        env.deleted.borrow_mut().push(xlsx_model::sheet_id(&ref_.name));
+        let del = ws
+            .delete_sheet(ref_.index)
+            .map_err(|e| from_edit(e, "at"))?;
+        env.deleted
+            .borrow_mut()
+            .push(xlsx_model::sheet_id(&ref_.name));
         for n in &del.names {
-            env.deleted.borrow_mut().push(xlsx_model::name_id(&ref_.name, n));
+            env.deleted
+                .borrow_mut()
+                .push(xlsx_model::name_id(&ref_.name, n));
         }
         let mut edits = Vec::new();
         for (i, n) in ws.defined_names()?.iter().enumerate() {
-            let d = xlsx_formula::drop_sheet(&n.text, &order, &ref_.name, &tables).map_err(drop_refusal)?;
+            let d = xlsx_formula::drop_sheet(&n.text, &order, &ref_.name, &tables)
+                .map_err(drop_refusal)?;
             depends |= d.depends;
             if d.text == n.text {
                 continue;
             }
-            edits.push(NameText { index: i as i64, text: d.text });
+            edits.push(NameText {
+                index: i as i64,
+                text: d.text,
+            });
             let id = xlsx_model::name_id(&n.sheet, &n.name);
             env.changed_name(&id);
             if d.ref_error {
@@ -257,23 +313,40 @@ impl Spec for SheetDelete {
 /// read: a part that reads the sheet (a chart, a pivot cache, a VBA
 /// project) could go unseen.
 pub(crate) fn unreadable_rels() -> Error {
-    delete_refused("a relationships part cannot be read, so what reads the sheet cannot all be found")
+    delete_refused(
+        "a relationships part cannot be read, so what reads the sheet cannot all be found",
+    )
 }
 
 /// tableFormulasGuard refuses the delete when a table on sheet other has
 /// a calculated-column or totals-row formula that names the deleted sheet
 /// or one of its tables: table formulas are not rewritten.
-pub(crate) fn table_formulas_guard(env: &Env, other: &str, order: &[String], name: &str, tables: &[String]) -> Result<()> {
+pub(crate) fn table_formulas_guard(
+    env: &Env,
+    other: &str,
+    order: &[String],
+    name: &str,
+    tables: &[String],
+) -> Result<()> {
     for t in env.ws.tables(other).map_err(|e| from_edit(e, "at"))? {
         let text = env.ws.part_text(&t.part)?;
-        let read = xlsx_sheet::formula_texts("table", &text, &mut |_, _, _, f| match xlsx_formula::drop_sheet(f, order, name, tables) {
-            Ok(d) if d.text == f && !d.depends => Ok(()),
-            _ => Err(delete_refused(format!("a column formula of table {} reads the sheet", t.name))),
+        let read = xlsx_sheet::formula_texts("table", &text, &mut |_, _, _, f| {
+            match xlsx_formula::drop_sheet(f, order, name, tables) {
+                Ok(d) if d.text == f && !d.depends => Ok(()),
+                _ => Err(delete_refused(format!(
+                    "a column formula of table {} reads the sheet",
+                    t.name
+                ))),
+            }
         });
         if let Err(err) = read {
             return Err(err.find::<Rejection>().unwrap_or_else(|| {
                 let detail = format!("table {}'s column formulas cannot be read", t.name);
-                refusal_at(cli::CODE_UNREADABLE_TARGET, "a table cannot be read", detail)
+                refusal_at(
+                    cli::CODE_UNREADABLE_TARGET,
+                    "a table cannot be read",
+                    detail,
+                )
             }));
         }
     }
@@ -300,7 +373,12 @@ pub(crate) fn sheet_has_formulas(env: &Env, ref_: &SheetRef) -> Result<bool> {
         }
         Ok(())
     };
-    let opt = xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() };
+    let opt = xlsx_sheet::ScanOptions {
+        from: 1,
+        to: xlsx_formula::MAX_ROWS,
+        row: Some(Rc::new(row)),
+        ..Default::default()
+    };
     xlsx_sheet::scan(&text, &opt)?;
     Ok(found.get())
 }
@@ -315,16 +393,26 @@ pub(crate) fn activate_visible(env: &Env, before: &[i64], deleted: i64) -> Resul
     let tabs = ws.active_tabs()?;
     let sheets = ws.sheets();
     for (view, tab) in tabs.into_iter().enumerate() {
-        let Some(on) = usize::try_from(tab).ok().and_then(|i| sheets.get(i)) else { continue };
+        let Some(on) = usize::try_from(tab).ok().and_then(|i| sheets.get(i)) else {
+            continue;
+        };
         if before.get(view) != Some(&deleted) && on.state == "visible" {
             continue;
         }
-        let next = if on.state == "visible" { tab } else { nearest_visible(&sheets, tab) };
+        let next = if on.state == "visible" {
+            tab
+        } else {
+            nearest_visible(&sheets, tab)
+        };
         ws.set_active_tab(view as i64, next)?;
         let sheet = &sheets[next as usize];
         // A sheet that cannot be edited becomes the active tab
         // without tabSelected: its defect does not block (§10).
-        if sheet.kind == SheetKind::KindWorksheet && ws.sheet(&sheet.name).is_err_and(|e| e.find::<Unreadable>().is_some()) {
+        if sheet.kind == SheetKind::KindWorksheet
+            && ws
+                .sheet(&sheet.name)
+                .is_err_and(|e| e.find::<Unreadable>().is_some())
+        {
             continue;
         }
         select_tab(env, sheet, true)?;
@@ -384,27 +472,50 @@ pub(crate) fn may_hold_links(ws: &Workspace, sr: &SheetRef, touched: &[String]) 
     }
     // A failed write is a match, or a part that cannot be read: cellLinks
     // decides.
-    let mut w = ContainsWriter { needle: b"hyperlink", tail: Vec::new() };
-    ws.package().part(&sr.part).and_then(|pt| pt.write_to(&mut w)).is_err()
+    let mut w = ContainsWriter {
+        needle: b"hyperlink",
+        tail: Vec::new(),
+    };
+    ws.package()
+        .part(&sr.part)
+        .and_then(|pt| pt.write_to(&mut w))
+        .is_err()
 }
 
 /// cellLinks returns the internal cell hyperlinks of worksheet sr (as
 /// the overlay leaves them) whose location names reports true for; none
 /// when the sheet or its hyperlinks cannot be read.
-pub(crate) fn cell_links(ws: &Rc<Workspace>, sr: &SheetRef, names: &dyn Fn(&str) -> bool) -> Vec<DanglingLink> {
-    let Ok(s) = ws.sheet(&sr.name) else { return Vec::new() };
+pub(crate) fn cell_links(
+    ws: &Rc<Workspace>,
+    sr: &SheetRef,
+    names: &dyn Fn(&str) -> bool,
+) -> Vec<DanglingLink> {
+    let Ok(s) = ws.sheet(&sr.name) else {
+        return Vec::new();
+    };
     let xml = s.element("hyperlinks");
     let decls = s.root_declarations();
     ws.release(&sr.name);
-    let Ok(Some(xml)) = xml else { return Vec::new() };
-    let Ok(list) = xlsx_sheet::read_hyperlinks(&xml, &decls) else { return Vec::new() };
+    let Ok(Some(xml)) = xml else {
+        return Vec::new();
+    };
+    let Ok(list) = xlsx_sheet::read_hyperlinks(&xml, &decls) else {
+        return Vec::new();
+    };
     let mut out = Vec::new();
     for h in list.links {
         if !h.rid.is_empty() || h.location.is_empty() || !names(&h.location) {
             continue; // an external link's location is a place in its target
         }
-        let id = if h.area_ok { xlsx_model::qualified(&sr.name, h.area) } else { xlsx_model::sheet_id(&sr.name) };
-        out.push(DanglingLink { id, detail: h.location });
+        let id = if h.area_ok {
+            xlsx_model::qualified(&sr.name, h.area)
+        } else {
+            xlsx_model::sheet_id(&sr.name)
+        };
+        out.push(DanglingLink {
+            id,
+            detail: h.location,
+        });
     }
     out
 }
@@ -413,16 +524,27 @@ pub(crate) fn cell_links(ws: &Rc<Workspace>, sr: &SheetRef, names: &dyn Fn(&str)
 /// hold (DanglingLinks) that names reports true for, id the sheet, in
 /// the order of sr's relationships; a part or relationships part that
 /// cannot be read gives none.
-pub(crate) fn part_links(ws: &Workspace, sr: &SheetRef, names: &dyn Fn(&str) -> bool) -> Vec<DanglingLink> {
-    let Ok(rels) = ws.package().rels(&sr.part) else { return Vec::new() };
+pub(crate) fn part_links(
+    ws: &Workspace,
+    sr: &SheetRef,
+    names: &dyn Fn(&str) -> bool,
+) -> Vec<DanglingLink> {
+    let Ok(rels) = ws.package().rels(&sr.part) else {
+        return Vec::new();
+    };
     let id = xlsx_model::sheet_id(&sr.name);
     let mut out = Vec::new();
     for r in rels.all() {
         if r.external() {
             continue;
         }
-        let Ok(target) = rels.target_part(&r) else { continue };
-        let text = |read: &dyn Fn(&str) -> Vec<String>| ws.part_text(&target).map_or_else(|_| Vec::new(), |t| read(&t));
+        let Ok(target) = rels.target_part(&r) else {
+            continue;
+        };
+        let text = |read: &dyn Fn(&str) -> Vec<String>| {
+            ws.part_text(&target)
+                .map_or_else(|_| Vec::new(), |t| read(&t))
+        };
         let mut found = Vec::new();
         if ct::is(&r.type_, ct::REL_DRAWING) {
             found = drawing_links(ws, &target);
@@ -432,7 +554,15 @@ pub(crate) fn part_links(ws: &Workspace, sr: &SheetRef, names: &dyn Fn(&str) -> 
         } else if ct::is(&r.type_, ct::REL_VML_DRAWING) {
             found = text(&vml_formulas);
         }
-        out.extend(found.into_iter().filter(|f| names(f)).map(|detail| DanglingLink { id: id.clone(), detail }));
+        out.extend(
+            found
+                .into_iter()
+                .filter(|f| names(f))
+                .map(|detail| DanglingLink {
+                    id: id.clone(),
+                    detail,
+                }),
+        );
     }
     out
 }
@@ -441,9 +571,15 @@ pub(crate) fn part_links(ws: &Workspace, sr: &SheetRef, names: &dyn Fn(&str) -> 
 /// hyperlinks (relationship targets "#Sheet!A1"); none when its
 /// relationships cannot be read.
 pub(crate) fn drawing_links(ws: &Workspace, part: &str) -> Vec<String> {
-    let Ok(rels) = ws.package().rels(part) else { return Vec::new() };
+    let Ok(rels) = ws.package().rels(part) else {
+        return Vec::new();
+    };
     let internal = |r: &opc::Relationship| !r.external() && ct::is(&r.type_, ct::REL_HYPERLINK);
-    rels.all().iter().filter(|r| internal(r)).filter_map(|r| r.target.strip_prefix('#').map(str::to_string)).collect()
+    rels.all()
+        .iter()
+        .filter(|r| internal(r))
+        .filter_map(|r| r.target.strip_prefix('#').map(str::to_string))
+        .collect()
 }
 
 /// linkFormulas returns the formulas a drawing part's shapes link their
@@ -451,7 +587,10 @@ pub(crate) fn drawing_links(ws: &Workspace, part: &str) -> Vec<String> {
 /// formControlPr formula attributes (formControlAttrs; control true), in
 /// document order; none when src does not scan.
 pub(crate) fn link_formulas(src: &str, control: bool) -> Vec<String> {
-    let mut v = LinkFormulaVisitor { control, found: Vec::new() };
+    let mut v = LinkFormulaVisitor {
+        control,
+        found: Vec::new(),
+    };
     match ooxml_tree::scan_borrowed(src, &mut v) {
         Ok(()) => v.found,
         Err(_) => Vec::new(),
@@ -473,7 +612,13 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for LinkFormulaVisitor {
             (true, "formControlPr") => FORM_CONTROL_ATTRS,
             _ => return Ok(()),
         };
-        self.found.extend(attrs.iter().filter_map(|a| n.attr(a)).filter(|f| !f.is_empty()).map(|f| f.into_owned()));
+        self.found.extend(
+            attrs
+                .iter()
+                .filter_map(|a| n.attr(a))
+                .filter(|f| !f.is_empty())
+                .map(|f| f.into_owned()),
+        );
         Ok(())
     }
 
@@ -498,10 +643,14 @@ pub(crate) fn vml_formulas(src: &str) -> Vec<String> {
     let mut in_fmla = false;
     let mut pos = 0;
     while pos < src.len() as i64 {
-        let Ok(t) = ooxml_xmlscan::next(src, pos) else { return Vec::new() };
+        let Ok(t) = ooxml_xmlscan::next(src, pos) else {
+            return Vec::new();
+        };
         pos = t.end;
         if t.kind == Kind::Text && in_fmla {
-            out.push(ooxml_xmlscan::decode_text(&src[t.start as usize..t.end as usize]).into_owned());
+            out.push(
+                ooxml_xmlscan::decode_text(&src[t.start as usize..t.end as usize]).into_owned(),
+            );
         }
         in_fmla = t.kind == Kind::StartTag && t.local(src).starts_with("Fmla");
     }
@@ -558,19 +707,25 @@ mod tests {
     use std::io::Write;
 
     fn write_in(c: &mut ContainsWriter, s: &str, step: usize) -> std::io::Result<()> {
-        s.as_bytes().chunks(step).try_for_each(|p| c.write(p).map(|_| ()))
+        s.as_bytes()
+            .chunks(step)
+            .try_for_each(|p| c.write(p).map(|_| ()))
     }
 
     /// The needle is found at every split of the stream into writes, and
     /// never when it is absent.
     #[test]
     fn contains_writer() {
-        let new = || ContainsWriter { needle: b"hyperlink", tail: Vec::new() };
+        let new = || ContainsWriter {
+            needle: b"hyperlink",
+            tail: Vec::new(),
+        };
         for text in ["<hyperlinks>", "xx<x:hyperlink ref=\"A1\"/>", "hyperlink"] {
             for split in 0..=text.len() {
                 for step in [1, 2, 3, text.len()] {
                     let mut c = new();
-                    let res = write_in(&mut c, &text[..split], step).and_then(|()| write_in(&mut c, &text[split..], step));
+                    let res = write_in(&mut c, &text[..split], step)
+                        .and_then(|()| write_in(&mut c, &text[split..], step));
                     assert!(res.is_err(), "{text:?} split at {split}, step {step}");
                 }
             }
@@ -584,8 +739,17 @@ mod tests {
     fn control_formulas() {
         let vml = r#"<xml><x:ClientData><x:FmlaLink>A&amp;B!$A$1</x:FmlaLink><br><x:Row>1</x:Row></x:ClientData></xml>"#;
         assert_eq!(vml_formulas(vml), ["A&B!$A$1"]);
-        assert_eq!(link_formulas(r#"<d><sp textlink="Gone!A1"/><sp textlink=""/><pic textlink="No!A1"/></d>"#, false), ["Gone!A1"]);
-        assert_eq!(link_formulas(r#"<formControlPr fmlaRange="B!A1" fmlaLink="A!A1"/>"#, true), ["A!A1", "B!A1"]);
+        assert_eq!(
+            link_formulas(
+                r#"<d><sp textlink="Gone!A1"/><sp textlink=""/><pic textlink="No!A1"/></d>"#,
+                false
+            ),
+            ["Gone!A1"]
+        );
+        assert_eq!(
+            link_formulas(r#"<formControlPr fmlaRange="B!A1" fmlaLink="A!A1"/>"#, true),
+            ["A!A1", "B!A1"]
+        );
         assert!(link_formulas("<d><sp textlink='A!A1'/>", false).is_empty());
     }
 }

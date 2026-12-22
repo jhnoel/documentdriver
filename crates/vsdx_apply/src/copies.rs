@@ -27,7 +27,9 @@ pub(crate) fn copy_pairs(ws: &Workspace, parts: &[String]) -> Result<BTreeMap<Sh
         if !is_page_part(&ws.package(), part) {
             continue;
         }
-        let created = core.created_in(part).map_err(|err| errorf!(wrap err; "apply: copies in {part}: {err}"))?;
+        let created = core
+            .created_in(part)
+            .map_err(|err| errorf!(wrap err; "apply: copies in {part}: {err}"))?;
         let key = opc::part_key(part);
         for top in created {
             top.walk(&mut |n| {
@@ -37,7 +39,16 @@ pub(crate) fn copy_pairs(ws: &Workspace, parts: &[String]) -> Result<BTreeMap<Sh
                 if let Some(src) = input_source(ws, n)
                     && let (Some(cid), Some(sid)) = (shape_id(n), shape_id(src))
                 {
-                    out.insert(ShapeRef { part: key.clone(), id: cid }, ShapeRef { part: key.clone(), id: sid });
+                    out.insert(
+                        ShapeRef {
+                            part: key.clone(),
+                            id: cid,
+                        },
+                        ShapeRef {
+                            part: key.clone(),
+                            id: sid,
+                        },
+                    );
                 }
                 true
             });
@@ -48,12 +59,16 @@ pub(crate) fn copy_pairs(ws: &Workspace, parts: &[String]) -> Result<BTreeMap<Sh
 
 /// Reports whether part is a page part the plan left in the drawing.
 fn is_page_part(pkg: &Rc<opc::Package>, part: &str) -> bool {
-    pkg.part(part).and_then(|pt| pt.content_type()).is_ok_and(|ct| ct == ooxml_ctypes::CTMS_VISIO_PAGE)
+    pkg.part(part)
+        .and_then(|pt| pt.content_type())
+        .is_ok_and(|ct| ct == ooxml_ctypes::CTMS_VISIO_PAGE)
 }
 
 /// Reports whether n is a Shape element.
 fn is_shape(n: Node) -> bool {
-    n.kind() == ooxml_tree::Kind::ElementNode && n.local() == vsdx_vsd::ELEM_SHAPE && vsdx_vsd::is_main(n.space())
+    n.kind() == ooxml_tree::Kind::ElementNode
+        && n.local() == vsdx_vsd::ELEM_SHAPE
+        && vsdx_vsd::is_main(n.space())
 }
 
 /// inputSource returns the element of the input that n was copied from,
@@ -80,7 +95,9 @@ pub(crate) fn input_source(ws: &Workspace, n: Node) -> Option<Node> {
 /// ID is absent or not a 32-bit unsigned number.
 pub(crate) fn shape_id(n: Node) -> Option<u32> {
     let raw = n.attr("ID")?;
-    gostd::strconv::parse_uint(&raw, 10, 32).ok().map(|id| id as u32)
+    gostd::strconv::parse_uint(&raw, 10, 32)
+        .ok()
+        .map(|id| id as u32)
 }
 
 /// carriedHazards returns the hazards of the findings carried into
@@ -116,15 +133,26 @@ pub(crate) struct CopyOrigin {
 /// copyOrigins returns, for each copy of copies (copyPairs), its output
 /// address mapped to its origin. A copy on a part that is not a page of
 /// the drawing is left out.
-pub(crate) fn copy_origins(ws: &Workspace, copies: &BTreeMap<ShapeRef, ShapeRef>) -> BTreeMap<String, CopyOrigin> {
+pub(crate) fn copy_origins(
+    ws: &Workspace,
+    copies: &BTreeMap<ShapeRef, ShapeRef>,
+) -> BTreeMap<String, CopyOrigin> {
     let mut out = BTreeMap::new();
     if copies.is_empty() {
         return out;
     }
     let page_at = page_addrs(ws);
     for (c, s) in copies {
-        let Some(page) = page_at.get(&c.part) else { continue };
-        out.insert(vsdx_vsd::shape_id(page, c.id, 1), CopyOrigin { page: page.clone(), source: s.id });
+        let Some(page) = page_at.get(&c.part) else {
+            continue;
+        };
+        out.insert(
+            vsdx_vsd::shape_id(page, c.id, 1),
+            CopyOrigin {
+                page: page.clone(),
+                source: s.id,
+            },
+        );
     }
     out
 }
@@ -140,7 +168,9 @@ pub(crate) fn page_addrs(ws: &Workspace) -> BTreeMap<String, String> {
         let count = counts.entry(page.id).or_default();
         *count += 1;
         if !page.part.is_empty() {
-            page_at.entry(opc::part_key(&page.part)).or_insert_with(|| vsdx_vsd::page_id(page.id, *count));
+            page_at
+                .entry(opc::part_key(&page.part))
+                .or_insert_with(|| vsdx_vsd::page_id(page.id, *count));
         }
     }
     page_at
@@ -166,8 +196,12 @@ pub(crate) fn created_shapes(ws: &Workspace, parts: &[String]) -> Result<BTreeMa
         // an element the plan later removed (a copied group ungrouped)
         // is under no recorded element.
         let page_at = page_at.get_or_insert_with(|| page_addrs(ws));
-        let Some(page) = page_at.get(&opc::part_key(part)) else { continue };
-        let doc = core.tree(part).map_err(|err| errorf!(wrap err; "apply: shapes made in {part}: {err}"))?;
+        let Some(page) = page_at.get(&opc::part_key(part)) else {
+            continue;
+        };
+        let doc = core
+            .tree(part)
+            .map_err(|err| errorf!(wrap err; "apply: shapes made in {part}: {err}"))?;
         let Some(root) = doc.root() else { continue };
         root.walk(&mut |n| {
             if n.kind() != ooxml_tree::Kind::ElementNode {
@@ -191,9 +225,15 @@ pub(crate) fn created_shapes(ws: &Workspace, parts: &[String]) -> Result<BTreeMa
 /// its detail by naming that source. Whether the hazard is new is
 /// plan.MarkNew's, from the created shapes (createdShapes), copies
 /// included: one rule.
-pub(crate) fn mark_copies(hazards: &mut [Hazard], input: &[Hazard], origins: &BTreeMap<String, CopyOrigin>) {
+pub(crate) fn mark_copies(
+    hazards: &mut [Hazard],
+    input: &[Hazard],
+    origins: &BTreeMap<String, CopyOrigin>,
+) {
     for h in hazards {
-        let Some(o) = origins.get(&h.id) else { continue };
+        let Some(o) = origins.get(&h.id) else {
+            continue;
+        };
         if let Some(src) = source_hazard(input, &h.kind, o) {
             h.detail += &copied_from(&src);
         }
@@ -206,7 +246,10 @@ pub(crate) fn source_hazard(input: &[Hazard], kind: &str, o: &CopyOrigin) -> Opt
     let on_source = |h: &&Hazard| {
         h.kind == kind
             && vsdx_vsd::parse(&h.id).is_ok_and(|a| {
-                a.kind == vsdx_vsd::KIND_SHAPE && !a.in_master && a.shape == o.source && container_of(&a) == o.page
+                a.kind == vsdx_vsd::KIND_SHAPE
+                    && !a.in_master
+                    && a.shape == o.source
+                    && container_of(&a) == o.page
             })
     };
     input.iter().find(on_source).map(|h| h.id.clone())

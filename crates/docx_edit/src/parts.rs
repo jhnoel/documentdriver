@@ -16,9 +16,20 @@ impl Workspace {
 
     /// AddPartFrom is AddPart with the part's bytes and the relationship from
     /// part source (a header's picture is related from the header).
-    pub fn add_part_from(&self, source: &str, rel: &str, ct: &str, name: &str, data: &[u8]) -> gostd::Result<String> {
+    pub fn add_part_from(
+        &self,
+        source: &str,
+        rel: &str,
+        ct: &str,
+        name: &str,
+        data: &[u8],
+    ) -> gostd::Result<String> {
         self.pkg.registers_types()?;
-        let name = &if name.starts_with('/') { name.to_string() } else { format!("/{name}") };
+        let name = &if name.starts_with('/') {
+            name.to_string()
+        } else {
+            format!("/{name}")
+        };
         if self.pkg.has(name) {
             gostd::bail!("edit: {name} already exists");
         }
@@ -64,7 +75,11 @@ mod tests {
             ("/word/document.xml", "/other/x.xml", "/other/x.xml"),
             ("/document.xml", "/x.xml", "x.xml"),
         ] {
-            assert_eq!(rel_target(source, name), want, "rel_target({source}, {name})");
+            assert_eq!(
+                rel_target(source, name),
+                want,
+                "rel_target({source}, {name})"
+            );
         }
     }
 }

@@ -26,7 +26,11 @@ pub fn snake(name: &str) -> String {
 /// Finds the name in names whose snake form is key; None when none or the
 /// key is not in snake form of any.
 pub fn unsnake<S: AsRef<str>>(key: &str, names: &[S]) -> Option<String> {
-    names.iter().map(S::as_ref).find(|n| snake(n) == key).map(str::to_string)
+    names
+        .iter()
+        .map(S::as_ref)
+        .find(|n| snake(n) == key)
+        .map(str::to_string)
 }
 
 /// The simple inverse of snake: each underscore is dropped and the letter

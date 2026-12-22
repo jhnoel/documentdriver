@@ -59,7 +59,11 @@ pub(crate) struct Run {
 impl Run {
     /// upright returns an upright run of text.
     pub(crate) fn upright(text: impl Into<String>) -> Run {
-        Run { text: text.into(), sty: "p", ..Run::default() }
+        Run {
+            text: text.into(),
+            sty: "p",
+            ..Run::default()
+        }
     }
 
     /// same_style reports whether r and o differ at most in their text.
@@ -133,7 +137,12 @@ pub(crate) struct Delim {
 impl Delim {
     /// around returns the delimiters beg and end around the single node n.
     pub(crate) fn around(beg: impl Into<String>, end: impl Into<String>, n: Node) -> Node {
-        Node::Delim(Delim { beg: beg.into(), end: end.into(), sep: "|".into(), entries: vec![vec![n]] })
+        Node::Delim(Delim {
+            beg: beg.into(),
+            end: end.into(),
+            sep: "|".into(),
+            entries: vec![vec![n]],
+        })
     }
 }
 
@@ -210,12 +219,18 @@ pub(crate) struct BorderBox {
 impl BorderBox {
     /// flags pairs each of BORDER_FLAGS with whether it is set.
     pub(crate) fn flags(&self) -> impl Iterator<Item = (&'static str, bool)> {
-        BORDER_FLAGS.into_iter().zip(self.hide.into_iter().chain(self.strike))
+        BORDER_FLAGS
+            .into_iter()
+            .zip(self.hide.into_iter().chain(self.strike))
     }
 
     /// from_flags returns the border box with the flags of BORDER_FLAGS that f sets.
     pub(crate) fn from_flags(mut f: impl FnMut(usize) -> bool, base: List) -> BorderBox {
-        BorderBox { hide: std::array::from_fn(&mut f), strike: std::array::from_fn(|i| f(i + 4)), base }
+        BorderBox {
+            hide: std::array::from_fn(&mut f),
+            strike: std::array::from_fn(|i| f(i + 4)),
+            base,
+        }
     }
 }
 
@@ -289,7 +304,16 @@ pub(crate) fn align_row(l: List) -> (List, bool) {
                 append_run(&mut out, Run::upright("&"));
                 dropped = dropped || r.plain || r.lit || !r.scr.is_empty() || r.sty != "p";
             }
-            append_run(&mut out, Run { text: piece.to_string(), sty: r.sty, scr: r.scr.clone(), plain: r.plain, lit: r.lit });
+            append_run(
+                &mut out,
+                Run {
+                    text: piece.to_string(),
+                    sty: r.sty,
+                    scr: r.scr.clone(),
+                    plain: r.plain,
+                    lit: r.lit,
+                },
+            );
         }
     }
     (out, dropped)
@@ -298,10 +322,31 @@ pub(crate) fn align_row(l: List) -> (List, bool) {
 /// appendStyled adds text whose characters take their style from sty (""
 /// for each character's default), splitting it where the effective style
 /// changes.
-pub(crate) fn append_styled(l: &mut List, text: &str, sty: &'static str, scr: &str, plain: bool, lit: bool) {
-    let run = |text: &str, sty| Run { text: text.to_string(), sty, scr: scr.to_string(), plain: false, lit };
+pub(crate) fn append_styled(
+    l: &mut List,
+    text: &str,
+    sty: &'static str,
+    scr: &str,
+    plain: bool,
+    lit: bool,
+) {
+    let run = |text: &str, sty| Run {
+        text: text.to_string(),
+        sty,
+        scr: scr.to_string(),
+        plain: false,
+        lit,
+    };
     if plain {
-        append_run(l, Run { text: text.to_string(), plain: true, lit, ..Run::upright("") });
+        append_run(
+            l,
+            Run {
+                text: text.to_string(),
+                plain: true,
+                lit,
+                ..Run::upright("")
+            },
+        );
         return;
     }
     if !sty.is_empty() {

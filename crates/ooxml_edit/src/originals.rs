@@ -21,14 +21,17 @@ impl Workspace {
     /// none: an element is of the input when it was parsed with doc.
     pub(crate) fn input_of(&self, doc: Document, n: Node) -> Option<Node> {
         let replaced = self.replaced.borrow();
-        std::iter::successors(Some(n), |m| replaced.get(m).copied()).find(|m| m.span_in(doc).is_some())
+        std::iter::successors(Some(n), |m| replaced.get(m).copied())
+            .find(|m| m.span_in(doc).is_some())
     }
 }
 
 /// input_bytes returns the bytes input element n had in doc, "" for an
 /// element that is not doc's.
 pub(crate) fn input_bytes(doc: Document, n: Node) -> &'static str {
-    n.span_in(doc).and_then(|(s, e)| doc.original_string().get(s as usize..e as usize)).unwrap_or("")
+    n.span_in(doc)
+        .and_then(|(s, e)| doc.original_string().get(s as usize..e as usize))
+        .unwrap_or("")
 }
 
 impl Handle {
@@ -87,10 +90,11 @@ impl Handle {
         let Some(parent) = n.parent() else {
             return Err(errorf!("edit: Restore takes an attached element"));
         };
-        let nodes = match ooxml_tree::parse_fragment(input_bytes(doc, m).as_bytes(), &in_scope(parent)) {
-            Ok(nodes) => nodes,
-            Err(e) => return Err(errorf!(wrap e; "edit: restoring {}: {e}", n.name())),
-        };
+        let nodes =
+            match ooxml_tree::parse_fragment(input_bytes(doc, m).as_bytes(), &in_scope(parent)) {
+                Ok(nodes) => nodes,
+                Err(e) => return Err(errorf!(wrap e; "edit: restoring {}: {e}", n.name())),
+            };
         let &[c] = nodes.as_slice() else {
             return Err(errorf!("edit: restored bytes did not parse as one element"));
         };

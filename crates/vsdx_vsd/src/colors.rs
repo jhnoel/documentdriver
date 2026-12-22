@@ -20,30 +20,9 @@
 /// looks up TextBkgnd - 1), so a TextBkgnd value is not passed here
 /// unadjusted.
 pub(crate) static BUILTIN_COLORS: [&str; 24] = [
-    "#000000",
-    "#FFFFFF",
-    "#FF0000",
-    "#00FF00",
-    "#0000FF",
-    "#FFFF00",
-    "#FF00FF",
-    "#00FFFF",
-    "#800000",
-    "#008000",
-    "#000080",
-    "#808000",
-    "#800080",
-    "#008080",
-    "#C0C0C0",
-    "#E6E6E6",
-    "#CDCDCD",
-    "#B3B3B3",
-    "#9A9A9A",
-    "#808080",
-    "#666666",
-    "#4D4D4D",
-    "#333333",
-    "#1A1A1A",
+    "#000000", "#FFFFFF", "#FF0000", "#00FF00", "#0000FF", "#FFFF00", "#FF00FF", "#00FFFF",
+    "#800000", "#008000", "#000080", "#808000", "#800080", "#008080", "#C0C0C0", "#E6E6E6",
+    "#CDCDCD", "#B3B3B3", "#9A9A9A", "#808080", "#666666", "#4D4D4D", "#333333", "#1A1A1A",
 ];
 
 /// BuiltinColor returns the colour of Visio's built-in palette entry ix

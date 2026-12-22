@@ -12,16 +12,22 @@ pub(crate) fn list_styles(pkg: &Rc<docx_model::Package>) -> Result<Object, Strin
     if !pkg.has(&name) {
         return Ok(object! { "styles" => Vec::<Value>::new() });
     }
-    let x = pkg.xml(&name).map_err(|err| format!("styles.xml parse failed: {err}"))?;
+    let x = pkg
+        .xml(&name)
+        .map_err(|err| format!("styles.xml parse failed: {err}"))?;
     let catalog = docx_view::load_styles(pkg).catalog();
     let mut styles: Vec<Value> = Vec::new();
     x.doc.node().walk(&mut |n| {
         if !docx_model::is_w(n, "style") {
             return true;
         }
-        let Some(id) = docx_model::attr(n, "styleId") else { return true };
+        let Some(id) = docx_model::attr(n, "styleId") else {
+            return true;
+        };
         let typ = docx_model::attr(n, "type").unwrap_or("paragraph".into());
-        let css = catalog.get(&*id).filter(|_| typ == "paragraph" || typ == "character");
+        let css = catalog
+            .get(&*id)
+            .filter(|_| typ == "paragraph" || typ == "character");
         let mut e = object! { "id" => id, "type" => typ };
         if let Some(css) = css {
             e.insert("css".into(), css.as_str().into());
