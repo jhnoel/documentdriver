@@ -996,6 +996,7 @@ dependencies = [
  "godrive",
  "gostd",
  "ids",
+ "ooxml_ctypes",
  "ooxml_xmlscan",
  "opc",
  "plan",

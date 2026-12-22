@@ -227,6 +227,7 @@ impl Checker<'_> {
             b.push('"');
         }
         b.push('>');
+        b.reserve_exact(repl.len() + "</_>".len()); // repl can be a whole sheet
         b.push_str(repl);
         b.push_str("</_>");
         ooxml_tree::check(b.as_bytes())
