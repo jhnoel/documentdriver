@@ -664,7 +664,10 @@ fn fold_operations(
     f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
-    f.deleted.extend(input_removed(&removed, &input.sections));
+    f.deleted.extend(input_removed(
+        &input_content(&removed, &input.facts.has),
+        &input.sections,
+    ));
     opt.mark("output read");
     Ok(f)
 }
