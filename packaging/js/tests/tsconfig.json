@@ -1,0 +1,6 @@
+{
+  // The published types in a Node project, which has no DOM library.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022"], "allowJs": false, "checkJs": false, "typeRoots": ["../../../bin/jssdk/node_modules/@types"] },
+  "include": ["types.ts"]
+}

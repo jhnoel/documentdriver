@@ -416,7 +416,7 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 }
 
 // dropReverted removes property-change record rec of container bag when
-// this plan made it (it is not in the part's input bytes) and bag's base
+// this plan made it (edit.Workspace.Made) and bag's base
 // properties are again those of its snapshot: accepting or rejecting it
 // would give the same properties. A record the input had stays.
 func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
@@ -431,11 +431,9 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 	if !bytes.Equal(was.Bytes(), baseBytes(bag, keep)) {
 		return nil
 	}
-	doc, err := h.Workspace().Tree(h.Part())
-	if err != nil {
-		return err
-	}
-	if _, _, ok := rec.SpanIn(doc); ok {
+	// Asked of the workspace, not of the part's tree: a private copy has
+	// no part (paragraph.replace's unchanged).
+	if !h.Workspace().Made(rec) {
 		return nil
 	}
 	return h.RemoveNode(rec)

@@ -177,10 +177,11 @@ func (r *Reviser) OwnParagraph(p *tree.Node) bool {
 // PreviousJoinable returns the paragraph whose mark a deletion of tail
 // takes when tail's own mark cannot join forward (previous_joinable): the
 // nearest earlier paragraph, past milestones and the deletion's targets
-// whose marks are deleted. It is nil when that is not a paragraph (a
+// whose marks are deleted, and in track mode past the paragraphs the
+// author deleted before, which direct mode has removed by then (R9). It is nil when that is not a paragraph (a
 // table, the start of the story), ends a section (joining it would remove
 // the break) or has a revised mark.
-func PreviousJoinable(tail *tree.Node, targets map[*tree.Node]bool) *tree.Node {
+func (r *Reviser) PreviousJoinable(tail *tree.Node, targets map[*tree.Node]bool) *tree.Node {
 	for n := tail.PrevSibling(); n != nil; n = n.PrevSibling() {
 		if !model.IsElement(n) || slices.ContainsFunc(model.BodyMilestones, func(l string) bool { return model.IsW(n, l) }) {
 			continue
@@ -189,6 +190,9 @@ func PreviousJoinable(tail *tree.Node, targets map[*tree.Node]bool) *tree.Node {
 			return nil
 		}
 		if targets[n] && model.ParagraphMarkDel(n) != nil {
+			continue
+		}
+		if r.mode == Track && r.ownDeletedMark(n) && !docxedit.HasContent(n) {
 			continue
 		}
 		if model.ParagraphMarkIns(n) != nil || model.ParagraphMarkDel(n) != nil {
@@ -222,8 +226,10 @@ func concat(nodes []*tree.Node) []byte {
 // AdoptProperties gives paragraph target a copy of source's paragraph
 // properties (adopt_paragraph_properties), recording target's own in a
 // w:pPrChange when they differ; target's mark run properties and section
-// break stay. It reports false, changing nothing, when the properties
-// differ and target already has a pending property change.
+// break stay. A pending property change of the author's own keeps its
+// record: the properties before any change (Property). It reports false,
+// changing nothing, when the properties differ and target already has
+// another author's pending property change.
 func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bool, error) {
 	oldNodes, nextNodes := pprBase(target), pprBase(source)
 	old, next := concat(oldNodes), concat(nextNodes)
@@ -231,8 +237,13 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 		return true, nil
 	}
 	ppr := model.ChildW(target, "pPr")
-	if ppr != nil && model.ChildW(ppr, "pPrChange") != nil {
-		return false, nil
+	if ppr != nil {
+		if rec := model.ChildW(ppr, "pPrChange"); rec != nil {
+			if model.AttrOr(rec, "author") != r.author {
+				return false, nil
+			}
+			return true, r.readopt(h, ppr, oldNodes, nextNodes)
+		}
 	}
 	if ppr == nil {
 		var err error
@@ -279,6 +290,54 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 	}
 	r.note(h, change)
 	return true, nil
+}
+
+// readopt replaces the base properties old of ppr, which holds the
+// author's property-change record, with copies of next.
+func (r *Reviser) readopt(h *edit.Handle, ppr *tree.Node, old, next []*tree.Node) error {
+	_, err := r.Property(h, ppr, func() error {
+		for _, c := range old {
+			if err := h.RemoveNode(c); err != nil {
+				return fmt.Errorf("%w: %w", ErrRevise, err)
+			}
+		}
+		for _, c := range next {
+			cp, err := h.Workspace().Copy(c)
+			if err != nil {
+				return fmt.Errorf("%w: %w", ErrRevise, err)
+			}
+			if err := h.PlaceNew(ppr, cp); err != nil {
+				return fmt.Errorf("%w: %w", ErrRevise, err)
+			}
+		}
+		return nil
+	})
+	return err
+}
+
+// ownDeletedMark reports whether the author deleted paragraph p's mark.
+func (r *Reviser) ownDeletedMark(p *tree.Node) bool {
+	m := model.ParagraphMarkDel(p)
+	return m != nil && model.AttrOr(m, "author") == r.author
+}
+
+// AdoptedBy returns the deleted paragraph that took live paragraph p's
+// mark (DeleteParagraphs' tail): p has content and the author deleted its
+// mark, and the paragraph its text ends in once the deleted marks after
+// it join has no live content. It is nil when there is none.
+func (r *Reviser) AdoptedBy(p *tree.Node) *tree.Node {
+	if !docxedit.HasContent(p) || !r.ownDeletedMark(p) {
+		return nil
+	}
+	n := p
+	for r.ownDeletedMark(n) {
+		next := model.ParagraphJoinTarget(n)
+		if next == nil || docxedit.HasContent(next) {
+			return nil
+		}
+		n = next
+	}
+	return n
 }
 
 // Deletion is what DeleteParagraphs did.
@@ -334,10 +393,19 @@ func (r *Reviser) DeleteParagraphs(h *edit.Handle, ps []*tree.Node) (Deletion, e
 			continue
 		}
 		d.Marked++
+		// A live paragraph whose mark an earlier tail deletion took: once
+		// its content goes too, that tail needs the mark before it.
+		var adopter *tree.Node
+		if r.mode == Track {
+			adopter = r.AdoptedBy(p)
+		}
 		if err := r.DeleteContent(h, p); err != nil {
 			return d, err
 		}
 		if model.ParagraphMarkDel(p) != nil {
+			if adopter != nil {
+				tails = append(tails, adopter)
+			}
 			continue
 		}
 		if !EndsSection(p) && model.ParagraphJoinTarget(p) != nil {
@@ -350,7 +418,7 @@ func (r *Reviser) DeleteParagraphs(h *edit.Handle, ps []*tree.Node) (Deletion, e
 		tails = append(tails, p)
 	}
 	for _, tail := range tails {
-		prev := PreviousJoinable(tail, targets)
+		prev := r.PreviousJoinable(tail, targets)
 		if prev == nil {
 			d.KeptEmpty++
 			continue
