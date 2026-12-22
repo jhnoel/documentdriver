@@ -1,0 +1,13 @@
+[package]
+name = "sdkworker"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+docx_cli = { path = "../docx_cli" }
+gostd = { path = "../gostd" }
+opc = { path = "../opc" }
+pptx_cli = { path = "../pptx_cli" }
+vsdx_cli = { path = "../vsdx_cli" }
+xlsx_cli = { path = "../xlsx_cli" }
