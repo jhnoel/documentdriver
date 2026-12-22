@@ -149,7 +149,7 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
     let mut res = CellsResult {
         base: b.base.clone(),
         sheet: sheet_id.clone(),
-        view: req.view.string().into(),
+        view: req.view.string(),
         values_stale: b.full_calc_on_load,
         ..empty_result()
     };
