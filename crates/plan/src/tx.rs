@@ -314,7 +314,7 @@ impl Tx {
     /// the bytes written. Once sealed, Run refuses. Any failure leaves every
     /// file untouched. The sealed bytes are held in memory, so a format whose
     /// packages carry large media (pptx) keeps Finish.
-    pub fn finish_sealed(&self, opt: &Options, build: &mut dyn FnMut(&[u8]) -> Result<PlanResult>) -> Result<PlanResult> {
+    pub fn finish_sealed(&self, opt: &Options, build: &mut dyn FnMut(&Rc<Vec<u8>>) -> Result<PlanResult>) -> Result<PlanResult> {
         if self.done.get() {
             return Err(err_tx_done());
         }
@@ -323,7 +323,7 @@ impl Tx {
         let pkg = self.pkg()?;
         let sealed = if opt.unchecked { pkg.seal_unchecked() } else { pkg.seal() }.map_err(commit_error)?;
         self.sealed.set(true);
-        let mut res = build(sealed.bytes())?;
+        let mut res = build(&sealed.shared())?;
         res.dry_run = opt.dry_run;
         if opt.dry_run {
             return Ok(res);

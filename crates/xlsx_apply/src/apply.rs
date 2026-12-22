@@ -33,7 +33,7 @@ pub struct Options {
 
 /// Gate is a commit gate: the findings of the output (its second
 /// argument) on the input, or a GateFailure.
-pub(crate) type Gate = dyn Fn(&[u8], &[u8], &Scope) -> Result<Rc<Findings>>;
+pub(crate) type Gate = dyn Fn(&Rc<Vec<u8>>, &Rc<Vec<u8>>, &Scope) -> Result<Rc<Findings>>;
 
 /// RecalcOptions are the --recalc step's (internal/xlsx/recalc.Options).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -89,7 +89,7 @@ pub struct ApplyResult {
     /// Parts are the changed parts, sorted.
     pub parts: Vec<String>,
     /// Output is the sealed package as written (nil for a no-op).
-    pub output: Vec<u8>,
+    pub output: Rc<Vec<u8>>,
 }
 
 /// Run runs plan p (decoded and checked by ops.ParsePlan) against the
@@ -238,7 +238,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
         opt.mark("gate");
         let found = found.inspect_err(|err| gate_err = Some(err.clone()))?;
         res.hazards.append(&mut finding_hazards(&found, &scope.parts));
-        res.output = sealed.to_vec();
+        res.output = sealed.clone();
         Ok(plan::new_result())
     });
     if let Some(err) = gate_err {
