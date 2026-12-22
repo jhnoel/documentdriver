@@ -294,6 +294,10 @@ pub fn load_styles(pkg: &Rc<docx_model::Package>) -> Rc<Styles> {
     Rc::new(s)
 }
 
+/// maxStyleChain is the most styles of a w:basedOn chain that are read:
+/// the style itself and its nearest bases. A longer one gets a note.
+const MAX_STYLE_CHAIN: usize = 64;
+
 impl Styles {
     /// DefaultParagraphStyle is the paragraph style marked w:default, which
     /// unstyled paragraphs use.
@@ -320,7 +324,8 @@ impl Styles {
             .or_else(|| self.has_def.then(|| self.def.clone()))
     }
 
-    /// chain returns the style elements of id's w:basedOn chain, base first.
+    /// chain returns the style elements of id's w:basedOn chain, base first,
+    /// at most the maxStyleChain nearest.
     pub(crate) fn chain(&self, id: &str) -> Rc<[Node]> {
         let known = self.chains.borrow().get(id).cloned();
         if let Some(c) = known {
@@ -334,6 +339,12 @@ impl Styles {
                 break;
             };
             if !seen.insert(n) {
+                break;
+            }
+            if nodes.len() == MAX_STYLE_CHAIN {
+                if let Some(pkg) = &self.pkg {
+                    pkg.note(&pkg.styles_part_name(), &format!("a style has more than {MAX_STYLE_CHAIN} styles in its w:basedOn chain: read shows what the nearest {MAX_STYLE_CHAIN} give"));
+                }
                 break;
             }
             nodes.push(n);
@@ -741,6 +752,27 @@ impl Styles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A chain gives its nearest MAX_STYLE_CHAIN styles, base first.
+    #[test]
+    fn long_style_chain() {
+        let w = docx_model::NSW;
+        let mut xml = format!(r#"<w:styles xmlns:w="{w}"><w:style w:styleId="S0"/>"#);
+        for i in 1..=MAX_STYLE_CHAIN {
+            let base = i - 1;
+            xml += &format!(r#"<w:style w:styleId="S{i}"><w:basedOn w:val="S{base}"/></w:style>"#);
+        }
+        let doc = ooxml_tree::parse((xml + "</w:styles>").as_bytes()).unwrap();
+        let mut s = Styles::default();
+        for n in doc.root().unwrap().elements_seq() {
+            s.nodes.insert(docx_model::attr(n, "styleId").unwrap(), n);
+        }
+        for (last, first) in [(MAX_STYLE_CHAIN - 1, "S0"), (MAX_STYLE_CHAIN, "S1")] {
+            let chain = s.chain(&format!("S{last}"));
+            assert_eq!(chain.len(), MAX_STYLE_CHAIN);
+            assert_eq!(docx_model::attr_or(chain[0], "styleId"), first);
+        }
+    }
 
     /// A w:pPr that is added or removed is seen, wherever it goes, though
     /// the paragraph had none when it was asked before.
