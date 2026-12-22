@@ -27,6 +27,11 @@ pub trait Workspace {
     /// Verify checks the working copy against the declared write set
     /// (usually Verify with the format's Units).
     fn verify(&self) -> Result<()>;
+
+    /// Release is called once the transaction is finished. A workspace
+    /// whose views of the working copy hold it in turn drops them here:
+    /// they would keep each other, and the package, for ever.
+    fn release(&self) {}
 }
 
 /// Tx is a plan's working copy of one package. Operations run in memory;
@@ -137,7 +142,9 @@ impl Tx {
         // save_and_close re-tokenises every modified XML part before it creates
         // the temporary file, renames only after a complete, synced write, and
         // runs nothing that can fail after the rename.
-        self.pkg()?.save_and_close().map_err(commit_error)
+        let saved = self.pkg()?.save_and_close();
+        self.release();
+        saved.map_err(commit_error)
     }
 
     /// CommitTo is Commit writing to dst instead of the file the working copy
@@ -157,6 +164,7 @@ impl Tx {
         let saved = pkg.save_as(dst);
         // The package was only read: closing it cannot lose anything.
         drop(pkg.close());
+        self.release();
         saved.map_err(commit_error)
     }
 
@@ -341,8 +349,12 @@ impl Tx {
     /// trees can be collected while the caller still holds the Tx.
     pub(crate) fn release(&self) {
         if self.done.get() {
-            *self.pkg.borrow_mut() = None;
-            *self.ws.borrow_mut() = None;
+            self.pkg.take();
+            // Taken before it is told, so that it may use the transaction.
+            let ws = self.ws.take();
+            if let Some(ws) = ws {
+                ws.release();
+            }
         }
     }
 }
