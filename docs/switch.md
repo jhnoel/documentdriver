@@ -34,7 +34,7 @@ the generators are still Go.
 | `make ci` | the whole gate; `git push` needs its pass |
 | `make parity`, `make fuzz` | compare the Go and the Rust program |
 | `make go-check` | every check of the Go side |
-| `make release`, `make ship` | as before, but on a Mac only (`RELEASING.md`) |
+| `make release`, `make ship` | as before, but on a Mac only (`RELEASING.md`, On the owner's Mac) |
 
 A pass of `make ci` recorded before the switch does not count.
 

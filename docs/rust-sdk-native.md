@@ -186,23 +186,21 @@ everyone as the component `rust-mingw`, with the compiler and under the
 same release manifest. The script fetches that one archive and checks its sha256.
 Nothing in it is run. The program needs only DLLs that are part of Windows.
 
-**What works, under Wine 9**: 1,433 of the 1,538 parity cases. The other 105:
+**What works, under Wine 9**: 1,496 of the 1,538 parity cases, with two fixes that
+are written and tested there but not in the program, because Windows is not a
+release target. The history has them as commits `7501079e` and `33e4146b`.
 
-| Cases | Difference |
-|---:|---|
-| 63 | `apply` without `-o` cannot replace its input: "access denied" |
-| 40 | an error quotes the system's words: "file not found." for "no such file or directory" |
-| 2 | the same, for reading a directory |
+- **`apply` without `-o`** fails without the first: "access denied". The program
+  renames the new file over its input while it still has that open. The Go
+  program fails on the same 63 parity cases. The fix closes the input just before
+  the rename. It must still be tried on Windows itself, also on a network drive.
+- **The last bit of a power** is the second. `f64::mul_add` uses MinGW's `fma` there,
+  which is not correctly rounded, and `math::pow` is built on it: 21% of 100,000
+  random powers differed. Colours are rounded and hide it; a Visio formula with
+  `^` may not.
 
-- **Replacing the input.** The program still has the file open when it renames the
-  new one over it. Rust asks Windows for a rename that allows this, which
-  Windows 10 has on NTFS and Wine 9 seems not to. So it may work on Windows, and
-  must be tried there, also on a network drive. To be sure of it, `opc` would
-  have to close the file before the rename. The SDKs are not affected: they
-  always write to a new file.
-- **Fixed on this branch**: an output path with backslashes was taken as one
-  name, so no output could be written outside the current directory with one.
-  Both SDKs failed on it.
+The other 42 cases end with the right exit code and differ only in the system's
+words for a file error.
 
 **The SDKs**, with Windows Python 3.13 and Node 22 under Wine: the JavaScript SDK's
 31 main tests pass, and 36 of the 38 format and surface tests of the Python SDK. The
@@ -210,7 +208,7 @@ other two use a shell script in LibreOffice's place, as most tests of the two
 runtimes do, so those say little here (58 of 69 pass in Python, 1 of 11 in
 JavaScript). LibreOffice itself was not tried.
 
-**What a Windows release would still take**, all outside the program:
+**What a Windows release would still take**, beside those fixes:
 
 - `targets` in `tools/release`: `win_amd64` for the wheel, and `win32` with
   `x64` for npm, as a new optional dependency of `documentdriver`.
@@ -295,8 +293,11 @@ programs.
 
 ### At switch-over
 
-- Done: `tools/release` compiles the Rust program.
-  A release needs a Mac, or the file from one.
+- Done: `tools/release` compiles the Rust program. A release needs a Mac, or
+  the file from one.
+- Done: no program names a directory of its builder. The builds replace such
+  paths, also ones with a space, `tools/release` refuses a program that has one,
+  and `rust-check.sh repro` builds with two cargo homes.
 - It still reads the format and command names, and the generated files it
   requires, from the Go packages. They must come from the Rust tables, for
   example from `sdkgen -- --json`, before the Go program goes.

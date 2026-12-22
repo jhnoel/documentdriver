@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"os"
@@ -103,11 +104,41 @@ func buildPrograms(root, version, dir string) error {
 	return nil
 }
 
-// readProgram returns the program for t from the directory programs.
-func readProgram(programs, version string, t target) ([]byte, error) {
+// readProgram returns the program for t from the directory programs. It must
+// not name the directories private, those of the machine that built it.
+func readProgram(programs, version string, t target, private []string) ([]byte, error) {
 	b, err := os.ReadFile(filepath.Join(programs, programName(version, t))) //nolint:gosec // G304: the directory the caller named or the build's own
 	if err != nil {
 		return nil, fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
 	}
+	if err := checkNoPaths(b, private); err != nil {
+		return nil, fmt.Errorf("the program for %s/%s: %w", t.GOOS, t.GOARCH, err)
+	}
 	return b, nil
+}
+
+// privateDirs are the directories of this machine no program may name: the
+// home directory, cargo's and the checkout.
+func privateDirs(root string) ([]string, error) {
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil, fmt.Errorf("find the home directory: %w", err)
+	}
+	return []string{home, os.Getenv("CARGO_HOME"), root}, nil
+}
+
+// checkNoPaths fails when program names something below one of dirs: a
+// panic message names its source file, which tells who built the program and
+// makes it differ from one machine to the next.
+func checkNoPaths(program []byte, dirs []string) error {
+	for _, dir := range dirs {
+		dir = filepath.Clean(dir)
+		if dir == "." || dir == string(filepath.Separator) {
+			continue // unset, or no directory that gives anything away
+		}
+		if bytes.Contains(program, []byte(dir+string(filepath.Separator))) {
+			return fmt.Errorf("it names a path below %s", dir)
+		}
+	}
+	return nil
 }

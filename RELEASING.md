@@ -101,6 +101,22 @@ on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
 each, collect the files in one directory, and run
 `go run ./tools/release -version VERSION -out dist -programs DIR`.
 
+### On the owner's Mac
+
+Once: `xcode-select --install`, [rustup](https://rustup.rs), Go, uv and Node 20 or
+later. The compiler and its targets install themselves. Then, for each release, in a
+clean checkout of `main`:
+
+```sh
+make release VERSION=0.6.0         # builds all four programs, packs and checks them
+make release-check VERSION=0.6.0   # does it twice more and compares
+make release-smoke VERSION=0.6.0   # installs and runs this Mac's wheel
+make jssdk-smoke VERSION=0.6.0     # and the npm packages
+```
+
+The Linux programs have not been built on a Mac yet. If one does not build there,
+build it on Linux and pack with `-programs`, as above.
+
 ## Cutting a release
 
 The short way, on a clean `main` with everything for the release merged:

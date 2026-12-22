@@ -145,6 +145,10 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 	if err != nil {
 		return err
 	}
+	private, err := privateDirs(root)
+	if err != nil {
+		return err
+	}
 	if err := os.MkdirAll(out, 0o755); err != nil { //nolint:gosec // G301: a release directory others read
 		return fmt.Errorf("create %s: %w", out, err)
 	}
@@ -153,7 +157,7 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 	for _, t := range targets {
 		name := binaryName(version, t)
 		p := filepath.Join(out, name)
-		bin, err := readProgram(programs, version, t)
+		bin, err := readProgram(programs, version, t, private)
 		if err != nil {
 			return err
 		}
@@ -173,7 +177,7 @@ func buildRelease(root, version, pyVersion, out, programs string) error {
 		}
 		files = append(files, name)
 	}
-	wasm, err := readProgram(programs, version, wasmTarget)
+	wasm, err := readProgram(programs, version, wasmTarget, private)
 	if err != nil {
 		return err
 	}

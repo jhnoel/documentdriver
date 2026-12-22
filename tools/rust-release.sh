@@ -34,9 +34,17 @@ target="$(cd "$target" && pwd)"
 src="$(pwd -P)"
 # Nothing of this machine reaches the program: neither its paths nor what
 # the caller's environment asks of the compiler.
-unset RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_RUSTFLAGS CARGO_BUILD_TARGET
-for v in $(compgen -e | grep -E '^CARGO_(PROFILE|TARGET)_' || true); do [ "$v" = CARGO_TARGET_DIR ] || unset "$v"; done
-remap="--remap-path-prefix=$src=/src --remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+for v in $(compgen -e | grep -E '^(RUSTFLAGS|RUSTC.*|RUSTUP_TOOLCHAIN|CARGO_ENCODED_RUSTFLAGS|CARGO_INCREMENTAL|CARGO_(BUILD|PROFILE|TARGET)_.*)$' || true); do [ "$v" = CARGO_TARGET_DIR ] || unset "$v"; done
+# The last is what the compiler writes itself when it has no rust-src.
+remap=(
+  "--remap-path-prefix=$src=/src"
+  "--remap-path-prefix=${CARGO_HOME:-$HOME/.cargo}=/cargo"
+  "--remap-path-prefix=$(rustc --print sysroot)/lib/rustlib/src/rust=/rustc/$(rustc -vV | sed -n 's/^commit-hash: //p')"
+)
+
+# Joins the arguments by the separator of CARGO_ENCODED_RUSTFLAGS: unlike
+# RUSTFLAGS, it takes a path with a space in it.
+encode() { local IFS=$'\x1f'; echo "$*"; }
 
 # Rust publishes, beside the compiler, what a Windows program is linked
 # with; rustup installs it on Windows only. The hash is that of the release
@@ -57,21 +65,21 @@ mingw() {
 sha256() { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
 
 for t in "$@"; do
-  lld="-C linker=rust-lld -C strip=symbols"
+  flags=(-Cstrip=symbols -Clinker=rust-lld)
   suffix="" made=documentdriver
   case "$t" in
-    linux-amd64) triple=x86_64-unknown-linux-musl flags="$lld" ;;
-    linux-arm64) triple=aarch64-unknown-linux-musl flags="$lld" ;;
+    linux-amd64) triple=x86_64-unknown-linux-musl ;;
+    linux-arm64) triple=aarch64-unknown-linux-musl ;;
     windows-amd64)
       triple=x86_64-pc-windows-gnu suffix=.exe made=documentdriver.exe
       rustup target add "$triple"
       libs="$(mingw)"
-      flags="$lld -L native=$libs -C link-arg=$(rustc --print sysroot)/lib/rustlib/$triple/lib/self-contained/crt2.o -C link-arg=--no-insert-timestamp"
+      flags+=("-Lnative=$libs" "-Clink-arg=$(rustc --print sysroot)/lib/rustlib/$triple/lib/self-contained/crt2.o" -Clink-arg=--no-insert-timestamp)
       ;;
-    wasip1-wasm) triple=wasm32-wasip1 suffix=.wasm made=documentdriver.wasm flags="" ;;
+    wasip1-wasm) triple=wasm32-wasip1 suffix=.wasm made=documentdriver.wasm ;;
     darwin-arm64)
       [ "$(uname -s)" = Darwin ] || { echo "rust-release: darwin-arm64 is built on a Mac" >&2; exit 1; }
-      triple=aarch64-apple-darwin flags="-C strip=symbols"
+      triple=aarch64-apple-darwin flags=(-Cstrip=symbols)
       export MACOSX_DEPLOYMENT_TARGET=11.0
       ;;
     *) echo "rust-release: no target $t" >&2; exit 2 ;;
@@ -82,7 +90,7 @@ for t in "$@"; do
     CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" tools/build-wasm.sh "$out/documentdriver-$version-$t$suffix"
     continue
   fi
-  CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" RUSTFLAGS="$flags $remap" \
+  CARGO_TARGET_DIR="$target/rust-release" DOCUMENTDRIVER_VERSION="$version" CARGO_ENCODED_RUSTFLAGS="$(encode "${flags[@]}" "${remap[@]}")" \
     cargo build --release --locked -q -p documentdriver --target "$triple"
   cp "$target/rust-release/$triple/release/$made" "$out/documentdriver-$version-$t$suffix"
 done
