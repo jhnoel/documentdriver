@@ -318,14 +318,14 @@ pub(crate) fn paragraph_style_declared(styles: Option<&docx_model::XML>, id: &st
 /// default paragraph style (layout.rs next_paragraph_style).
 pub(crate) fn next_paragraph_style(styles: Option<&docx_model::XML>, style: &str) -> (String, String) {
     let all = paragraph_styles(styles);
-    let is_default = |s: &&Node| matches!(docx_model::attr_or(**s, "default").as_str(), "1" | "true" | "on");
-    let def = all.iter().find(is_default).map_or(String::new(), |s| docx_model::attr_or(*s, "styleId"));
+    let is_default = |s: &&Node| matches!(docx_model::attr_or(**s, "default").as_ref(), "1" | "true" | "on");
+    let def = all.iter().find(is_default).map_or(String::new(), |s| docx_model::attr_or(*s, "styleId").into_owned());
     let id = if style.is_empty() { def.as_str() } else { style };
     if id.is_empty() {
         return (String::new(), def);
     }
     let named = all.iter().find(|s| docx_model::attr_or(**s, "styleId") == id);
-    let next = named.and_then(|s| docx_model::child_w(*s, "next")).map_or(String::new(), |n| docx_model::attr_or(n, "val"));
+    let next = named.and_then(|s| docx_model::child_w(*s, "next")).map_or(String::new(), |n| docx_model::attr_or(n, "val").into_owned());
     (next, def)
 }
 
@@ -358,7 +358,7 @@ fn one_node(parsed: std::result::Result<Vec<Node>, gostd::Error>, msg: &str) -> 
 /// pending change).
 pub(crate) fn inherit_properties(h: &ooxml_edit::Handle, styles: Option<&docx_model::XML>, anchor: Node, p: Node, before: bool) -> std::result::Result<(), gostd::Error> {
     let appr = docx_model::child_w(anchor, "pPr");
-    let style = appr.and_then(|a| docx_model::child_w(a, "pStyle")).map_or(String::new(), |ps| docx_model::attr_or(ps, "val"));
+    let style = appr.and_then(|a| docx_model::child_w(a, "pStyle")).map_or(String::new(), |ps| docx_model::attr_or(ps, "val").into_owned());
     if !before {
         let (next, def) = next_paragraph_style(styles, &style);
         let current = if style.is_empty() { &def } else { &style };
@@ -421,7 +421,7 @@ impl Env {
     pub(crate) fn declare_rel_prefix(&self, part: &str) -> std::result::Result<(), gostd::Error> {
         let rel = ooxml_edit::rel();
         let mut uri = &rel.uris[0];
-        if let Some(root) = self.work().tree(part)?.and_then(|doc| doc.root()) {
+        if let Some(root) = self.work().tree(part)?.root() {
             if rel.uris.iter().any(|uri| root.lookup_namespace(uri).is_some_and(|p| !p.is_empty())) {
                 return Ok(());
             }

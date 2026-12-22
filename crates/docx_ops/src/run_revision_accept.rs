@@ -154,9 +154,9 @@ impl Env {
         if !ws.package().has(name) {
             return None;
         }
-        let doc = ws.tree(name).ok()??;
+        let doc = ws.tree(name).ok()?;
         doc.root()?;
-        Some(Rc::new(docx_model::XML { doc: Some(doc) }))
+        Some(Rc::new(docx_model::XML { doc }))
     }
 
     /// join records a paragraph join of any story (the body, a header, a

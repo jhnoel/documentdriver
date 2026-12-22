@@ -61,7 +61,7 @@ impl Env {
                 continue;
             }
             let fault = match ws.tree(name) {
-                Ok(doc) if doc.and_then(|d| d.root()).is_some() => continue,
+                Ok(doc) if doc.root().is_some() => continue,
                 Ok(_) => root_fault(name, None, "root element"),
                 Err(err) => root_fault(name, Some(&err), "root element"),
             };

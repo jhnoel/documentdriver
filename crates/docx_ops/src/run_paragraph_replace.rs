@@ -144,7 +144,7 @@ impl ReplaceParagraph {
     /// or failure there is "changed": the real run then refuses or writes as
     /// before.
     pub(crate) fn unchanged(&self, env: &Env, part: &str, p: Node, id: &str) -> bool {
-        let Some(root) = env.work().tree(part).ok().flatten().and_then(|doc| doc.root()) else {
+        let Some(root) = env.work().tree(part).ok().and_then(|doc| doc.root()) else {
             return false;
         };
         let orig = p.bytes();
@@ -783,7 +783,7 @@ pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>
         let own = without_shown_indent(&own, &styles.resolved_paragraph(&style, has, child_w(p, "pPr")));
         let chars = without_shown_chars(a.indent_chars.v, &styles.resolved_indent_chars(&style, has, child_w(p, "pPr")));
         // The CSS was checked before any change.
-        css = docx_html::paragraph_properties_with(&own, chars, Some(&mut |n: &str| docx_model::side(p, n))).unwrap_or_default();
+        css = docx_html::paragraph_properties_with(&own, chars, Some(&mut |n: &str| docx_model::side(p, n).to_string())).unwrap_or_default();
     }
     let omitted = omitted_properties(a, p, styles, &style, has);
     if style == current && css.is_empty() && omitted.is_empty() {
@@ -830,7 +830,7 @@ pub(crate) fn replace_paragraph_properties(env: &Env, h: &Rc<ooxml_edit::Handle>
 /// heldStyle returns the style id paragraph p's own w:pStyle names, or
 /// "" when it names none.
 pub(crate) fn held_style(p: Node) -> String {
-    docx_model::paragraph_style(p).unwrap_or_default()
+    docx_model::paragraph_style(p).unwrap_or_default().into_owned()
 }
 
 /// mergeAttrs gives the existing property element old the attribute
