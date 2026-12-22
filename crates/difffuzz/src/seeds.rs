@@ -16,13 +16,16 @@ pub fn is_text(target: &str) -> bool {
     )
 }
 
+/// Inputs to mutate, and tokens to mutate them with.
+type Seeds = (Vec<Vec<u8>>, &'static [&'static [u8]]);
+
 /// The seeds of a target, in a fixed order, and the tokens to mutate with.
 /// Those made at random are made from `seed`.
 pub fn load(
     root: &Path,
     target: &str,
     seed: u64,
-) -> io::Result<(Vec<Vec<u8>>, &'static [&'static [u8]])> {
+) -> io::Result<Seeds> {
     let mut seeds = Vec::new();
     let dict = match target {
         "xml" | "scan" | "lex" | "codec" => {

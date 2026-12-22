@@ -91,6 +91,9 @@ func (o *SetList) Run(env *Env) error {
 		if _, err := env.Rev.Property(h, ppr, func() error { return membership(h, ppr, assigned, o.Level, o.Remove) }); err != nil {
 			return err
 		}
+		if err := env.syncAdoption(part, p); err != nil {
+			return err
+		}
 	}
 	return nil
 }

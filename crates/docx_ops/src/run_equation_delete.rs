@@ -36,7 +36,7 @@ impl DeleteEquation {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let (h, p, eq, id, n) = env.equation_target(&self.at, "equation.delete", "deleting")?;
         let reference = format!("{id}/equation:{n}");
-        if sole_content(p, eq) {
+        if env.sole_content(p, eq) {
             DeleteParagraphs { at: vec![self.at.paragraph.clone()] }
                 .run(env)
                 .map_err(|err| amend_rejection(err, |r| r.field = "at".into()))?;
@@ -49,16 +49,20 @@ impl DeleteEquation {
     }
 }
 
-/// soleContent reports whether equation eq is all that paragraph p holds
-/// (its only element besides its properties) and p is a paragraph
-/// paragraph.delete takes: a top-level paragraph of the body, a header
-/// or a footer. Then equation.delete deletes the paragraph. A paragraph
-/// with any other content, or one in a table cell, a text box or a note,
-/// keeps its paragraph.
-pub(crate) fn sole_content(p: Node, eq: Node) -> bool {
-    let par = p.parent();
-    if !docx_model::is_w(par, "body") && !docx_model::is_w(par, "hdr") && !docx_model::is_w(par, "ftr") {
-        return false;
+impl Env {
+    /// soleContent reports whether equation eq is all that paragraph p holds
+    /// (its only element besides its properties) and p is a paragraph
+    /// paragraph.delete takes: a top-level paragraph of the body, a header
+    /// or a footer. Then equation.delete deletes the paragraph. A paragraph
+    /// with any other content, or one in a table cell, a text box or a note,
+    /// keeps its paragraph. In track mode what the author has already deleted
+    /// is not content: direct mode has removed it by then (R9).
+    pub(crate) fn sole_content(&self, p: Node, eq: Node) -> bool {
+        let par = p.parent();
+        if !docx_model::is_w(par, "body") && !docx_model::is_w(par, "hdr") && !docx_model::is_w(par, "ftr") {
+            return false;
+        }
+        let deleted = |c| self.mode.0 == MODE_TRACK && docx_model::is_w(c, "del") && docx_model::attr_or(c, "author") == self.author;
+        p.elements().into_iter().all(|c| c == eq || docx_model::is_w(c, "pPr") || deleted(c))
     }
-    p.elements().into_iter().all(|c| c == eq || docx_model::is_w(c, "pPr"))
 }

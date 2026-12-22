@@ -18,6 +18,9 @@ pub struct Options {
     /// MaxOutput bounds the encoded cells of a read and the matches of a
     /// find, in bytes; 0 means DefaultMaxOutput. Tests lower it.
     pub max_output: i64,
+    /// skip_base leaves the results' base empty, for a caller that does not
+    /// use it: the hash reads the whole package once more.
+    pub skip_base: bool,
 }
 
 /// DefaultMaxOutput is the output budget of one read or find: 64 MiB. A
@@ -99,7 +102,7 @@ pub struct DefinedName {
 /// and is not safe for concurrent use.
 #[derive(Clone)]
 pub struct Book {
-    /// Base is cli.Hash(input).
+    /// Base is cli.Hash(input), or "" with Options.skip_base.
     pub base: String,
     /// Sheets are the <sheet> entries in tab order; Names the
     /// <definedName> entries in document order.
@@ -157,7 +160,7 @@ pub struct Book {
 /// failing to parse is invalid_document (no sheet can be found).
 pub(crate) fn open_book(input: &Rc<Vec<u8>>, opt: &Options) -> Result<Rc<Book>> {
     let pkg = opc::open_shared(input, opt.limits).map_err(|err| cannot_open(&err))?;
-    match read_book(input, &pkg) {
+    match read_book(input, &pkg, opt) {
         Ok(b) => Ok(Rc::new(b)),
         Err(err) => {
             // An in-memory package holds nothing to release.
@@ -169,7 +172,7 @@ pub(crate) fn open_book(input: &Rc<Vec<u8>>, opt: &Options) -> Result<Rc<Book>> 
 
 /// read_book is open_book on the opened package, which the caller closes
 /// when this fails.
-fn read_book(input: &[u8], pkg: &Rc<opc::Package>) -> Result<Book> {
+fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book> {
     let fail = |msg: &str, cause: Option<&Error>| invalid_document(msg, cause);
 
     // A package the workbook cannot be found in is worded by opc, as in
@@ -228,7 +231,7 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>) -> Result<Book> {
         .map(|n| DefinedName { name: n.name, local: n.local, text: n.text, hidden: n.hidden })
         .collect();
     Ok(Book {
-        base: cli::hash(input),
+        base: if opt.skip_base { String::new() } else { cli::hash(input) },
         sheets,
         names,
         date1904: flag("workbookPr", "date1904"),

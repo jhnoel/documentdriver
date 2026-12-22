@@ -159,6 +159,7 @@ impl Bench {
             .args(args)
             .current_dir(&self.dir)
             .env("DD_SOFFICE", "/nonexistent")
+            .env("PPTX_SOFFICE", "/nonexistent")
             .output()
             .unwrap();
         assert!(memory == "unlimited" || start.elapsed() < TIME, "{format}: took {:?}", start.elapsed());
@@ -296,13 +297,11 @@ fn nesting_depth() {
         let per = f.nest.0.matches('<').count() - f.nest.0.matches("/>").count();
         for depth in [500 / per, 505 / per] {
             let deep = f.nest.0.repeat(depth) + &f.nest.1.repeat(depth);
-            for part in [f.part] {
-                b.all(f, "deepest", &f.with_part(part, |s| {
-                    let at = s.rfind("</").unwrap();
-                    let at = s[..at].rfind("</").unwrap_or(at);
-                    format!("{}{deep}{}", &s[..at], &s[at..])
-                }));
-            }
+            b.all(f, "deepest", &f.with_part(f.part, |s| {
+                let at = s.rfind("</").unwrap();
+                let at = s[..at].rfind("</").unwrap_or(at);
+                format!("{}{deep}{}", &s[..at], &s[at..])
+            }));
         }
     }
 }

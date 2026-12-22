@@ -1,0 +1,1 @@
+{"base":"sha256:e0d24307a232ab9ad6e30b7c489866c5e6c3593d7aec3cbb9cd6a9ff4b6cf946","author":"Ann","change_mode":"track","ops":[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"new","as":"n"},{"op":"paragraph.replace","at":"$n","html":"newer"}]}

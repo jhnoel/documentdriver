@@ -12,6 +12,7 @@ import (
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -117,6 +118,15 @@ func (o *InsertParagraph) Run(env *Env) error {
 	}
 	before := o.Position == "before"
 	reg := env.WS.Registry()
+
+	if !before && reg.InsertAfter(anchor) == anchor {
+		// The deleted paragraphs that took the anchor's mark stay beside
+		// it: between them, a new paragraph would take the anchor's text
+		// when the deletion is accepted.
+		if tail := env.Rev.AdoptedBy(anchor); tail != nil && !revise.EndsSection(tail) {
+			reg.NoteInsertedAfter(anchor, tail)
+		}
+	}
 
 	// The new paragraphs are placed empty, side by side, then filled
 	// through one region over them all.

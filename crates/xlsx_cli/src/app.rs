@@ -55,6 +55,9 @@ pub(crate) fn create_command() -> cli::Command {
     }
 }
 
+/// Topic writes the text of a help topic.
+type Topic = Rc<dyn Fn() -> String>;
+
 /// App returns the xlsx application, released as version.
 pub fn app(version: &str) -> Rc<cli::App> {
     let handlers: [(&str, cli::Handler); 4] = [
@@ -63,7 +66,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         ("apply", Rc::new(run_apply)),
         ("create", Rc::new(run_create)),
     ];
-    let topics: [(&str, Rc<dyn Fn() -> String>); 3] =
+    let topics: [(&str, Topic); 3] =
         [("values", Rc::new(values_help)), ("ops", Rc::new(ops_help)), ("hazards", Rc::new(hazards_help))];
     Rc::new(cli::App {
         tool: "xlsx".into(),

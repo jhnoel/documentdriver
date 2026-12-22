@@ -77,6 +77,7 @@ impl SetList {
             let h = env.work().core().range(&part, &format!("list.set at {id}"), *p, *p)?;
             let ppr = h.ensure_in(*p, &docx_edit::w("pPr"))?;
             env.reviser().property(&h, ppr, &mut || membership(&h, ppr, &assigned, self.level, self.remove))?;
+            env.sync_adoption(&part, *p)?;
         }
         Ok(())
     }

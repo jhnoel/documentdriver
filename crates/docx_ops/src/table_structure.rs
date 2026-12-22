@@ -264,7 +264,9 @@ impl Env {
     /// deleteRowTracked records the deletion of row tr: the live content of
     /// each of its paragraphs goes into w:del and the row is marked deleted
     /// (w:trPr/w:del). A row the author inserted and has not settled is
-    /// removed instead (Word's rule; the Reviser's MarkRow).
+    /// removed instead (Word's rule; the Reviser's MarkRow). A row already
+    /// marked deleted keeps its mark, as DeleteParagraphs keeps a
+    /// paragraph's.
     pub(crate) fn delete_row_tracked(&self, h: &Rc<ooxml_edit::Handle>, tr: Node) -> gostd::Result<()> {
         if model::row_revision(tr).is_some_and(|m| model::is_w(m, "ins") && model::attr_or(m, "author") == self.author) {
             self.reviser().mark_row(h, tr, "del")?;
@@ -274,6 +276,9 @@ impl Env {
             if let Err(err) = self.reviser().delete_content(h, p) {
                 return Err(refuse_at("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change", deletion_fault(&err)));
             }
+        }
+        if model::child_w(tr, "trPr").is_some_and(|pr| model::child_w(pr, "del").is_some()) {
+            return Ok(());
         }
         self.reviser().mark_row(h, tr, "del")?;
         Ok(())

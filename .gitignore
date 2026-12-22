@@ -16,3 +16,4 @@
 /eval/corpus/manifest.jsonl
 /tools/conformance/ooxml-schemas/
 /target
+__pycache__/

@@ -15,6 +15,7 @@ mod validate;
 mod xml;
 
 pub use app::*;
+pub use apply::op_docs;
 pub(crate) use apply::*;
 pub(crate) use create::*;
 pub(crate) use diff::*;

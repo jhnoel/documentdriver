@@ -12,7 +12,12 @@ crate::sentinel! {
 
 /// `os.TempDir`: `$TMPDIR`, or `/tmp`.
 pub fn temp_dir() -> String {
-    std::env::temp_dir().to_string_lossy().into_owned()
+    // std's own function panics on WASI.
+    #[cfg(target_os = "wasi")]
+    let dir = std::env::var_os("TMPDIR").filter(|d| !d.is_empty()).unwrap_or_else(|| "/tmp".into());
+    #[cfg(not(target_os = "wasi"))]
+    let dir = std::env::temp_dir();
+    dir.to_string_lossy().into_owned()
 }
 
 /// A temporary directory, removed with its contents when dropped (Go's
@@ -78,7 +83,7 @@ pub fn read_file(path: &str) -> Result<Vec<u8>> {
 /// directory when ""), named prefix, a random number and suffix, readable
 /// by its owner only; and its path.
 pub fn create_temp(dir: &str, prefix: &str, suffix: &str) -> Result<(File, String)> {
-    let mut start = if dir.is_empty() { std::env::temp_dir().to_string_lossy().into_owned() } else { dir.to_string() };
+    let mut start = if dir.is_empty() { temp_dir() } else { dir.to_string() };
     if !start.ends_with(std::path::is_separator) {
         start.push(std::path::MAIN_SEPARATOR);
     }
