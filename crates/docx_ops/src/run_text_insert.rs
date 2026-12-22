@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// InsertText is text.insert (the contract's own; docxdriver has no counterpart).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -25,14 +21,18 @@ pub struct InsertText {
 
 impl Spec for InsertText {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opTextInsert is text.insert's entry in the operation table.
-// PORT: the Go variable opTextInsert (run_text_insert.go:19); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_text_insert() -> OpDef {
-    todo!()
+    OpDef {
+        name: "text.insert".into(),
+        new: Some(Rc::new(|| Box::new(InsertText::default()))),
+        rules: insert_text_rules(),
+        ..Default::default()
+    }
 }
 
 impl InsertText {
@@ -47,6 +47,27 @@ impl InsertText {
     /// and the references of new footnotes and endnotes (insertPieces) go in
     /// at the point as one insertion, the notes into their notes parts.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let t = env.text_target_of(&self.at)?;
+        if let Some(with) = &self.with {
+            check_with("with", with)?;
+        }
+        let pieces = match &self.html {
+            Some(html) => Some(insert_pieces(html)?),
+            None => None,
+        };
+        let mut point = 0;
+        if let Some(select) = &self.select {
+            let (cs, ce, _) = select_one(t.p, &t.id, select, self.occurrence.as_ref())?;
+            point = if self.position.0 == "after" { ce } else { cs };
+        } else if self.position.0 == "after" {
+            point = docx_span::read(t.p).text(docx_model::View::Current).chars().count() as i64;
+        }
+        let field = anchor_field(self.select.as_ref());
+        if let Some(pieces) = pieces {
+            return env.insert_pieces(&t, point, &pieces, &field);
+        }
+        // The rules require one of with and html.
+        let with = self.with.clone().unwrap_or_default();
+        env.edit_text(&t, &[TextEditInner { cs: point, ce: point, with, sel: field, field: "with".into() }])
     }
 }

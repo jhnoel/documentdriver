@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// BookmarkMove is bookmark.move (docxdriver's bookmark_move).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -21,14 +17,20 @@ pub struct BookmarkMove {
 
 impl Spec for BookmarkMove {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opBookmarkMove is bookmark.move's entry in the operation table.
-// PORT: the Go variable opBookmarkMove (run_bookmark_move.go:16); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_bookmark_move() -> OpDef {
-    todo!()
+    OpDef {
+        name: "bookmark.move".into(),
+        new: Some(Rc::new(|| Box::new(BookmarkMove::default()))),
+        rules: bookmark_move_rules(),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl BookmarkMove {
@@ -36,6 +38,17 @@ impl BookmarkMove {
     /// (bookmarks.rs move_to): its markers are removed and placed anew with its
     /// id and name, as bookmark.add places them.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let name = self.at.name().unwrap_or_default();
+        let (b, _) = env.find_bookmark(&name)?;
+        let (part, p, pid) = env.text_paragraph(&self.to).map_err(|err| {
+            amend_rejection(err, |r| {
+                if r.field == "at" {
+                    r.field = "to".into();
+                }
+            })
+        })?;
+        let h = env.story_handle(&b.part)?;
+        remove_bookmark(&h, &b)?;
+        env.place_bookmark(&part, p, &pid, &b.id, &b.name, self.select.as_ref(), self.occurrence.as_ref())
     }
 }
