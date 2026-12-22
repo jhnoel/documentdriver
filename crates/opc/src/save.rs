@@ -128,7 +128,7 @@ impl Package {
             return Ok(false);
         }
         self.check_unchanged_on_disk()?;
-        self.write(&self.path, &changes)?;
+        self.write(&self.path, &changes, true)?;
         Ok(true)
     }
 
@@ -144,9 +144,18 @@ impl Package {
         let changes = self.pending()?;
         if !changes.any {
             let zr = self.zr.borrow().clone();
-            return self.write_to(dst, &|w| zr.copy_to(w));
+            return self.write_to(dst, false, &|w| self.copy_all(&zr, w));
         }
-        self.write(dst, &changes)
+        self.write(dst, &changes, false)
+    }
+
+    /// copy_all writes the bytes of the package's file, as they are, to w.
+    /// It fails when the file no longer holds as many as when it was opened.
+    pub(crate) fn copy_all(&self, zr: &gostd::zip::Reader, w: &mut dyn Write) -> Result<()> {
+        if zr.copy_to(w)? < zr.size() {
+            return Err(err_changed_on_disk());
+        }
+        Ok(())
     }
 }
 
@@ -245,16 +254,23 @@ impl Package {
         Ok(())
     }
 
-    /// write builds the new zip into dst atomically.
-    pub(crate) fn write(&self, dst: &str, changes: &Changes) -> Result<()> {
-        self.write_to(dst, &|w| self.write_changes(w, changes))
+    /// write builds the new zip into dst atomically, the package's own file
+    /// when in_place.
+    pub(crate) fn write(&self, dst: &str, changes: &Changes, in_place: bool) -> Result<()> {
+        self.write_to(dst, in_place, &|w| self.write_changes(w, changes))
     }
 
     /// write_to writes what fill gives into dst atomically, and hashes it on
-    /// the way when hash_saves asked for that.
-    fn write_to(&self, dst: &str, fill: &dyn Fn(&mut dyn Write) -> Result<()>) -> Result<()> {
+    /// the way when hash_saves asked for that. In place, the file must still be
+    /// the one opened when the new one takes its place.
+    fn write_to(
+        &self,
+        dst: &str,
+        in_place: bool,
+        fill: &dyn Fn(&mut dyn Write) -> Result<()>,
+    ) -> Result<()> {
         self.saved.set(None);
-        atomic_write(dst, &self.path, self.perm(), &mut |w| {
+        let mut fill = |w: &mut dyn Write| {
             if !self.hash_saves.get() {
                 return fill(w);
             }
@@ -265,7 +281,10 @@ impl Package {
             fill(&mut tee)?;
             self.saved.set(Some(tee.hash.sum()));
             Ok(())
-        })
+        };
+        let before = || self.check_unchanged_on_disk();
+        let before: Option<&dyn Fn() -> Result<()>> = if in_place { Some(&before) } else { None };
+        atomic_write(dst, &self.path, self.perm(), &mut fill, before)
     }
 
     /// hash_saves makes the saves from now on hash the file they write, for
@@ -299,8 +318,8 @@ impl Package {
         let mut members = changes.members.iter().peekable();
         for zf in &zr.file {
             match members.next_if(|(m, _)| m.zf.as_ref().is_some_and(|f| Rc::ptr_eq(f, zf))) {
-                None => copy_member(&mut zw, zf).map_err(|e| {
-                    if e.find::<PartError>().is_some() {
+                None => copy_member(&mut zw, &zr, zf).map_err(|e| {
+                    if e.find::<PartError>().is_some() || e.is(&err_changed_on_disk()) {
                         return e;
                     }
                     gostd::errorf!(wrap e; "opc: copying {}: {e}", member_name(&zf.name))
@@ -323,8 +342,8 @@ impl Package {
             (Some(Payload::Data(b)), _) => write_member(zw, self.header_for(m), b),
             // The input's own member is damaged: say which part.
             (None, Some(zf)) => {
-                return copy_member(zw, zf).map_err(|err| {
-                    if err.find::<PartError>().is_some() {
+                return copy_member(zw, &self.zr.borrow(), zf).map_err(|err| {
+                    if err.find::<PartError>().is_some() || err.is(&err_changed_on_disk()) {
                         return err;
                     }
                     Error::of(PartError {
@@ -362,7 +381,7 @@ impl Write for Tee<'_> {
 /// so dst is either the whole of data or untouched; a dst writes_into names
 /// takes the bytes itself. A failure is a *WriteError for dst.
 pub fn write_file(dst: &str, data: &[u8], perm: u32) -> Result<()> {
-    atomic_write(dst, "", perm, &mut |w| Ok(w.write_all(data)?))
+    atomic_write(dst, "", perm, &mut |w| Ok(w.write_all(data)?), None)
 }
 
 /// writes_into reports whether a save to path writes into what is there
@@ -393,11 +412,14 @@ fn write_into(at: &FaultScope, data: &[u8]) -> Result<()> {
 /// member, a part that does not serialise), which is returned as it is.
 /// A device or a pipe (writes_into) is never replaced: it gets the bytes
 /// once fill has given all of them.
+/// before is called directly before the rename, and its failure, which stops
+/// the save, is returned as it is too.
 pub(crate) fn atomic_write(
     dst: &str,
     src: &str,
     perm: u32,
     fill: &mut dyn FnMut(&mut dyn Write) -> Result<()>,
+    before: Option<&dyn Fn() -> Result<()>>,
 ) -> Result<()> {
     let fail = |err: Error| {
         Error::of(WriteError {
@@ -440,6 +462,9 @@ pub(crate) fn atomic_write(
     step(STAGE_SYNC, "sync", &|f| f.sync_all()).map_err(fail)?;
     fault(&at, STAGE_CLOSE, &tmp.name).map_err(fail)?;
     fault(&at, STAGE_RENAME, &tmp.name).map_err(fail)?;
+    if let Some(before) = before {
+        before()?;
+    }
     rename(&tmp.name, dst).map_err(fail)?;
     tmp.renamed = true;
     // The file is in place: nothing after this point may report failure.
@@ -657,24 +682,27 @@ impl<W: Write> Write for Tally<W> {
 /// field, which the writer would duplicate; then the same raw copy is done
 /// with that field removed. A member whose data the archive does not hold
 /// whole is a *PartError: its copy would declare bytes that are not there,
-/// and the package could not be opened again.
-fn copy_member(zw: &mut ZipWriter, zf: &File) -> Result<()> {
-    let raw = zf.raw()?;
+/// and the package could not be opened again. One the archive of zr no longer
+/// holds, because its file was shortened, is ErrChangedOnDisk.
+fn copy_member(zw: &mut ZipWriter, zr: &gostd::zip::Reader, zf: &File) -> Result<()> {
+    let raw = match zf.raw() {
+        Err(_) if zr.is_shortened() => return Err(err_changed_on_disk()),
+        raw => raw?,
+    };
     if !raw.is_whole() {
         return Err(Error::of(PartError {
             name: format!("/{}", member_name(&zf.name)),
             err: gostd::zip::err_format(),
         }));
     }
-    let extra = strip_zip64(&zf.extra);
-    if extra.len() == zf.extra.len() {
-        return zw.copy(zf);
-    }
     zw.create_raw(FileHeader {
-        extra,
+        extra: strip_zip64(&zf.extra),
         ..zf.header.clone()
     })?;
-    raw.copy_to(zw)
+    if raw.copy_to(zw)? < zf.compressed_size64 {
+        return Err(err_changed_on_disk());
+    }
+    Ok(())
 }
 
 /// stripZip64 returns extra without zip64 extended-information fields

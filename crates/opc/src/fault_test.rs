@@ -259,3 +259,102 @@ fn save_keeps_permissions() {
         0o640
     );
 }
+
+/// large_stored is a package with a part and a stored member of 1 MiB, in a
+/// directory of its own.
+fn large_stored() -> String {
+    let types = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#;
+    let large = vec![7; 1 << 20];
+    let zip = plain_zip(&[
+        ("[Content_Types].xml", types.as_bytes(), 0),
+        ("a.xml", b"<a/>", 0),
+        ("media/large.bin", &large, 0),
+    ]);
+    let path = testdeck::temp_file("large.zip", &zip);
+    age_file(&path);
+    path
+}
+
+/// must_open_changed opens the package at path and changes its part /a.xml.
+fn must_open_changed(path: &str) -> Rc<Package> {
+    let p = must_open(path);
+    let part = p.part("/a.xml").unwrap();
+    part.original().unwrap(); // read before the file changes
+    part.set_bytes(b"<b/>");
+    p
+}
+
+/// What another program does to the file at path, and the bytes it leaves.
+type Change = fn(&str, &mut Vec<u8>);
+
+/// A file that another program changes while it is being saved, at any
+/// stage before the rename, is left as that program wrote it.
+#[test]
+fn save_keeps_file_changed_meanwhile() {
+    let changes: [Change; 3] = [
+        |path, b| {
+            b.truncate(b.len() / 2);
+            let f = fs::File::options().write(true).open(path).unwrap();
+            f.set_len(b.len() as u64).unwrap();
+        },
+        |path, b| {
+            let middle = b.len() / 2;
+            b[middle] = 8;
+            fs::write(path, b).unwrap();
+        },
+        |path, b| {
+            fs::write(format!("{path}.new"), b).unwrap();
+            fs::rename(format!("{path}.new"), path).unwrap();
+        },
+    ];
+    let saves: [fn(&Package) -> gostd::Result<()>; 3] = [
+        |p| p.save(),
+        |p| p.save_and_close(),
+        |p| p.commit_sealed(&p.seal()?, ""),
+    ];
+    for stage in STAGES {
+        for (how, change) in changes.into_iter().enumerate() {
+            for (n, save) in saves.into_iter().enumerate() {
+                let path = large_stored();
+                let p = must_open_changed(&path);
+                let left = Rc::new(RefCell::new(None));
+                let (at, out) = (path.clone(), left.clone());
+                let _f = Fault(set_fault_hook(Rc::new(move |st, _| {
+                    if st == stage && out.borrow().is_none() {
+                        let mut b = fs::read(&at).unwrap();
+                        change(&at, &mut b);
+                        out.replace(Some(b));
+                    }
+                    Ok(())
+                })));
+                let err = save(&p).unwrap_err();
+                assert!(err.is(&err_changed_on_disk()), "{stage}/{how}/{n}: {err}");
+                assert!(
+                    Some(fs::read(&path).unwrap()) == *left.borrow(),
+                    "{stage}/{how}/{n}: the other program's file is gone"
+                );
+                assert_eq!(dir_entries(gostd::path::split(&path).0), ["large.zip"]);
+            }
+        }
+    }
+}
+
+/// A save to another file, or into memory, fails when the source was
+/// shortened, and writes nothing.
+#[test]
+fn shortened_source_is_not_copied() {
+    for open in [must_open, must_open_changed] {
+        for len in [500_000, 20] {
+            let path = large_stored();
+            let p = open(&path);
+            let f = fs::File::options().write(true).open(&path).unwrap();
+            f.set_len(len).unwrap();
+            let dir = testdeck::temp_dir();
+            let err = p.save_as(&format!("{dir}/out.zip")).unwrap_err();
+            assert!(err.is(&err_changed_on_disk()), "{len}: {err}");
+            assert!(dir_entries(&dir).is_empty());
+            let err = p.seal().map(drop).unwrap_err();
+            assert!(err.is(&err_changed_on_disk()), "{len}: {err}");
+        }
+    }
+}

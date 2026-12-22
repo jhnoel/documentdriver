@@ -179,7 +179,7 @@ fn all(r: crate::Result<Reader>) -> Vec<String> {
     for f in &r.file {
         let pieces = f.raw().and_then(|raw| {
             let mut b = Vec::new();
-            raw.copy_to(&mut b).map(|()| b)
+            raw.copy_to(&mut b).map(|_| b)
         });
         let whole = f.open_raw().map(|b| b.into_owned());
         assert_eq!(format!("{pieces:?}"), format!("{whole:?}"));
