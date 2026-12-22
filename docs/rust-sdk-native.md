@@ -40,9 +40,8 @@ mean nothing. Times marked † are from before the faster SHA-256 in `gostd`.
 `-- --json` prints the tables, so the second option's use is there without a
 command. 1,864 lines against 2,581 in Go, tests left out of both. The check
 runs as a cargo test, and it failed as it should when a file was altered.
-Not ported: the Go generators' own unit tests, and `TestSettings`, which
-compares the plan settings with the plan decoders. The second should be
-ported before the Go tables go.
+A second test holds the plan-wide settings to the four plan decoders.
+Not ported: the Go generators' other unit tests.
 
 ## 2. Where the time of a call goes
 

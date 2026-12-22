@@ -11,3 +11,8 @@ gostd = { path = "../gostd" }
 pptx_cli = { path = "../pptx_cli" }
 vsdx_cli = { path = "../vsdx_cli" }
 xlsx_cli = { path = "../xlsx_cli" }
+
+[dev-dependencies]
+pptx_ops = { path = "../pptx_ops" }
+vsdx_ops = { path = "../vsdx_ops" }
+xlsx_ops = { path = "../xlsx_ops" }

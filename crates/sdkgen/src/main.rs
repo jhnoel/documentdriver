@@ -18,6 +18,8 @@ mod py_plan;
 mod py_spec;
 mod pytext;
 mod tables;
+#[cfg(test)]
+mod tables_test;
 mod tree;
 
 /// What a generator gives: a file, or the fact it cannot write faithfully.

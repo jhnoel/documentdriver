@@ -701,8 +701,11 @@ dependencies = [
  "docx_ops",
  "gostd",
  "pptx_cli",
+ "pptx_ops",
  "vsdx_cli",
+ "vsdx_ops",
  "xlsx_cli",
+ "xlsx_ops",
 ]
 
 [[package]]
