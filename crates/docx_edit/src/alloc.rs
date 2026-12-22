@@ -419,9 +419,8 @@ impl Workspace {
                 true
             });
         }
-        let next = top.wrapping_add(1);
-        if next <= i64::from(i32::MAX) {
-            return Ok(next.to_string());
+        if top < i64::from(i32::MAX) {
+            return Ok((top + 1).to_string());
         }
         let mut id = 0;
         while used.contains(&id) {

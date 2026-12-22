@@ -133,3 +133,26 @@ fn replacement_css_without_the_style() {
         assert!(got.contains(&want), "{mode}: {got}");
     }
 }
+
+/// With the largest 64-bit id in use, a new bookmark takes the smallest
+/// unused one; at the end of the 32-bit range too.
+#[test]
+fn bookmark_id_after_the_largest() {
+    for (top, id) in [
+        (i64::MAX, 1),
+        (i32::MAX.into(), 1),
+        (i64::from(i32::MAX) - 1, i32::MAX),
+    ] {
+        let (_dir, path) = after(
+            &format!(
+                r#"<w:p w14:paraId="0000000A"><w:bookmarkStart w:id="0" w:name="a"/><w:bookmarkEnd w:id="0"/><w:bookmarkStart w:id="{top}" w:name="b"/><w:bookmarkEnd w:id="{top}"/></w:p>"#
+            ),
+            DIRECT,
+            r#"[{"op":"bookmark.add","at":"0000000A","name":"c"}]"#,
+        )
+        .unwrap();
+        let got = main_xml(&path);
+        let want = format!(r#"<w:bookmarkStart w:id="{id}" w:name="c"/>"#);
+        assert!(got.contains(&want), "after {top}: {got}");
+    }
+}
