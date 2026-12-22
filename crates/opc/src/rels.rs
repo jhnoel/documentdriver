@@ -122,7 +122,6 @@ impl Package {
             doc: Cell::new(doc),
             next: Cell::default(),
             by_id: RefCell::default(),
-            exact: Cell::default(),
             avoid: OnceCell::new(),
             removed: RefCell::default(),
         });
