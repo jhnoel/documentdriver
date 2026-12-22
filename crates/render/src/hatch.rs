@@ -11,11 +11,16 @@ pub const MAX_HATCH_MARKS: i64 = 20000;
 
 pub(crate) const MAX_HATCH_WORK: f64 = 100_000_000.0;
 
+/// maxHatchPieces bounds the pieces Hatch cuts its lines into, for an
+/// outline that crosses each line many times.
+const MAX_HATCH_PIECES: usize = 200_000;
+
 /// Hatch returns the parallel lines of a hatch clipped to area (closed
 /// polylines, non-zero winding): lines at angle degrees (clockwise from
 /// the x axis, y down), spacing apart, through the page origin so that
 /// neighbouring areas line up, as a path of open two-point subpaths.
-/// cut is true when MaxHatchMarks stopped it.
+/// cut is true when MaxHatchMarks or maxHatchPieces stopped it, or lines
+/// too far from the origin to be told apart.
 pub fn hatch(area: &[Poly], angle: f64, spacing: f64) -> (Path, bool) {
     let mut p = Path::default();
     if !(spacing > 0.0) || area.is_empty() {
@@ -46,6 +51,9 @@ pub fn hatch(area: &[Poly], angle: f64, spacing: f64) -> (Path, bool) {
     let mut xs: Vec<(f64, i64)> = Vec::new();
     let mut next = first;
     while next <= last {
+        if p.0.len() >= 2 * MAX_HATCH_PIECES {
+            return (p, true);
+        }
         let k = next;
         next = k + 1.0;
         if next == k {

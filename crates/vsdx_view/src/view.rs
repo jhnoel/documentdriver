@@ -35,6 +35,8 @@ pub(crate) struct View {
     /// the object being drawn's group, moved into the scene when done
     pub(crate) cur: render::Group,
     pub(crate) at: String,
+    /// what the patterns drawn so far cost
+    pub(crate) spent: render::Budget,
 }
 
 /// Build returns the scene of page p (built with model.Options.Draw)
@@ -53,6 +55,7 @@ pub fn build(p: &vsdx_model::Page, o: &Options) -> (render::Scene, Vec<vsdx_doc:
         notes: p.notes.borrow().clone(),
         cur: render::Group::default(),
         at: String::new(),
+        spent: render::Budget::default(),
     };
     let visible: HashMap<String, bool> = p
         .layers
@@ -304,13 +307,21 @@ impl View {
                 }
             }
         };
+        if self.spent.spent() {
+            self.note(format!(
+                "fill pattern {name} not drawn: the drawing's patterns need too many marks"
+            ));
+            return;
+        }
         let mut polys = render::flatten(area, 0.1);
         for p in &mut polys {
             p.closed = true;
         }
         let attrs = vec![attr("data-role", "pattern"), attr("data-pattern", name)];
         if spec.dots {
+            self.spent.filled(&polys, spec.spacing, true);
             let (p, cut) = render::dots(&polys, spec.spacing, DOT_SIZE);
+            self.spent.drew(&p);
             if cut {
                 self.note("pattern dots cut at the bound");
             }
@@ -319,7 +330,9 @@ impl View {
         }
         let mut all = render::Path::default();
         for a in spec.angles {
+            self.spent.filled(&polys, spec.spacing, false);
             let (p, cut) = render::hatch(&polys, a, spec.spacing);
+            self.spent.drew(&p);
             if cut {
                 self.note("pattern lines cut at the bound");
             }

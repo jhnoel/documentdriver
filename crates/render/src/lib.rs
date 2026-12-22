@@ -5,6 +5,7 @@
 // `!(x > 0.0)` is how a NaN is refused with the rest.
 #![allow(clippy::neg_cmp_op_on_partial_ord)]
 
+mod budget;
 mod faces;
 mod flags;
 mod flatten;
@@ -21,6 +22,7 @@ mod svg;
 #[cfg(test)]
 mod tests;
 
+pub use budget::*;
 pub use faces::*;
 pub use flags::*;
 pub use flatten::*;

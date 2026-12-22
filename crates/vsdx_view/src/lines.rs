@@ -110,6 +110,13 @@ impl View {
                 self.note(format!("line pattern {} drawn solid", l.dash));
             }
         }
+        if !pattern.is_empty() && self.spent.spent() {
+            pattern.clear();
+            self.note(format!(
+                "line pattern {} drawn solid: the drawing's patterns need too many marks",
+                l.dash
+            ));
+        }
         let mut attrs = vec![attr("data-role", "line")];
         if !l.dash.is_empty() {
             attrs.push(attr("data-dash", &l.dash));
@@ -120,6 +127,9 @@ impl View {
                 "line pattern {} drawn solid: the line is too long to dash",
                 l.dash
             ));
+        }
+        if !pattern.is_empty() {
+            self.spent.drew(&path);
         }
         self.add(render::Item {
             kind: render::STROKE_ITEM,

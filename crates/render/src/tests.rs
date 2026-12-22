@@ -89,6 +89,48 @@ fn dash_long_line() {
     }
 }
 
+/// A drawing's patterns are counted together: many areas, each within its
+/// own bounds, spend the drawing's budget by their segments and by the
+/// work of placing them.
+#[test]
+fn budget() {
+    let area = rectangle(1000.0, 1000.0);
+    let path = |n: usize| Path(dash(&area, &[]).0.0.into_iter().cycle().take(n).collect());
+    let (mut small, mut drawn, mut worked) =
+        (Budget::default(), Budget::default(), Budget::default());
+    small.filled(&area, 4.0, true);
+    small.drew(&path(1000));
+    assert!(!small.spent());
+    for _ in 0..20 {
+        drawn.drew(&path(100_000));
+        worked.filled(&area, 0.2, true);
+    }
+    assert!(drawn.spent() && worked.spent());
+}
+
+/// An outline crossing every line many times is cut at a bound on the
+/// pieces, not only on the lines.
+#[test]
+fn hatch_comb() {
+    let mut pts = vec![pt(0.0, 2000.0)];
+    for i in 0..500 {
+        let x = f64::from(i) * 4.0;
+        pts.extend([
+            pt(x, 0.0),
+            pt(x + 2.0, 0.0),
+            pt(x + 2.0, 1999.0),
+            pt(x + 4.0, 1999.0),
+        ]);
+    }
+    pts.push(pt(2000.0, 2000.0));
+    let (p, cut) = hatch(&[Poly { pts, closed: true }], 0.0, 1.0);
+    assert!(
+        cut && (400_000..=402_000).contains(&p.0.len()),
+        "{}",
+        p.0.len()
+    );
+}
+
 /// Horizontal hatching of a 90 by 80 rectangle, 7.2 apart: the lines
 /// y = 7.2k for k = 1..11 (the edges themselves are not drawn).
 #[test]
