@@ -260,8 +260,8 @@ mod tests {
 
     #[test]
     fn skeletons() {
-        let (skel, texts) = formula_skeleton("table", "<table><calculatedColumnFormula>A!B1</calculatedColumnFormula></table>").unwrap();
-        assert_eq!((skel.as_str(), texts), ("<table><calculatedColumnFormula></calculatedColumnFormula></table>", vec!["A!B1".to_string()]));
+        let (skel, texts) = formula_skeleton("table", "<table><tableColumns><tableColumn><calculatedColumnFormula>A!B1</calculatedColumnFormula></tableColumn></tableColumns></table>").unwrap();
+        assert_eq!((skel.as_str(), texts), ("<table><tableColumns><tableColumn><calculatedColumnFormula></calculatedColumnFormula></tableColumn></tableColumns></table>", vec!["A!B1".to_string()]));
         let (skel, texts) = formula_skeleton("hyperlinks", r#"<w><hyperlinks><hyperlink ref="A1" location="A!B1"/></hyperlinks></w>"#).unwrap();
         assert_eq!((skel.as_str(), texts), (r#"<w><hyperlinks><hyperlink ref="A1" location=""/></hyperlinks></w>"#, vec!["A!B1".to_string()]));
         assert!(formula_skeleton("hyperlinks", "<w>").is_none());

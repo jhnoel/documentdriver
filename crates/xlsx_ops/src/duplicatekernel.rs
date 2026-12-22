@@ -98,8 +98,7 @@ pub(crate) struct DupVisitor<'a> {
 impl ooxml_tree::Visitor for DupVisitor<'_> {
     /// Start edits element n's start tag when it carries a codeName or
     /// tabSelected to drop or a GUID to replace, and notes an x14:id.
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> Result<()> {
         self.ns.push(n);
         let local = n.local();
         let x14 = self.ns.space(n) == xlsx_sml::NSX14;

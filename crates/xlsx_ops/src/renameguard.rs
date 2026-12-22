@@ -120,8 +120,7 @@ pub(crate) struct RenameGuardVisitor<'a> {
 
 impl ooxml_tree::Visitor for RenameGuardVisitor<'_> {
     /// Start tracks nesting and notes references to the old sheet name.
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> Result<()> {
         self.depth += 1;
         let old = self.old;
         let is_old = |attr: &str| n.attr(attr).is_some_and(|v| equal_fold(&v, old));

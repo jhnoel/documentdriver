@@ -77,7 +77,7 @@ fn convert(xlsx: &[u8], opt: &Options, bin: &str, dir: &str) -> Result<Vec<Value
         &output_dir,
         &input,
     ];
-    if let (_, Some(e)) = soffice::run(timeout, "", bin, &args) {
+    if let (_, Err(e)) = soffice::run(timeout, "", bin, &args) {
         return Err(errorf!(wrap e; "recalc: conversion: {e}"));
     }
     let output = filepath::join(&[&output_dir, "workbook.xlsx"]);

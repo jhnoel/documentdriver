@@ -96,10 +96,10 @@ mod tests {
     #[test]
     fn drop_held_defaults() {
         let t = xlsx_cellfmt::Lists {
-            fonts: vec![r#"<font><color rgb="FFAA00BB"/></font>"#.to_string()],
+            fonts: vec!["<font/>".to_string(), r#"<font><color rgb="FFAA00BB"/></font>"#.to_string()],
             fills: vec!["<fill><patternFill patternType=\"none\"/></fill>".to_string()],
             borders: vec!["<border/>".to_string()],
-            xfs: vec![r#"<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>"#.to_string()],
+            xfs: vec![r#"<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/>"#.to_string()],
             ..Default::default()
         };
         let f = CellFormat { number_format: some("General"), bold: Some(false), color: some("aa00bb"), align: some("general"), border: some("none"), ..Default::default() };

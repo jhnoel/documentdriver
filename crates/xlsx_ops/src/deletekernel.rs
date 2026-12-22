@@ -159,8 +159,10 @@ pub(crate) struct PivotTableSource<'a> {
 
 impl ooxml_tree::Visitor for PivotTableSource<'_> {
     /// Start checks a worksheetSource@name against the tables.
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n.filter(|n| n.local() == "worksheetSource" && self.found.is_empty()) else { return Ok(()) };
+    fn start(&mut self, n: Node) -> Result<()> {
+        if n.local() != "worksheetSource" || !self.found.is_empty() {
+            return Ok(());
+        }
         if let Some(s) = n.attr("name") {
             if let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
                 self.found = t;

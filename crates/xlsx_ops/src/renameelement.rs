@@ -117,8 +117,10 @@ impl ooxml_tree::Visitor for RenameElementVisitor<'_> {
     /// whose decoded value fn changes, keeping the attribute's
     /// quote: the replacement is xmlscan.EscapeAttr of the changed decoded
     /// value, at the raw span tree.Node.AttrSpan returns.
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n.filter(|n| n.local() == "hyperlink") else { return Ok(()) };
+    fn start(&mut self, n: Node) -> Result<()> {
+        if n.local() != "hyperlink" {
+            return Ok(());
+        }
         let Some(value) = n.attr("location") else { return Ok(()) };
         let changed = (self.fn_)(&value);
         if changed == value {
