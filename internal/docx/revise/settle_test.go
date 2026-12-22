@@ -76,6 +76,9 @@ func TestSettle(t *testing.T) {
 		{"rejected empty table grid change only drops the record",
 			`<w:tbl><w:tblGrid><w:gridCol w:w="5"/><w:tblGridChange w:id="1"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`, false,
 			`<w:tbl><w:tblGrid><w:gridCol w:w="5"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`},
+		{"rejected inserted row leaves the table its rows in a content control",
+			`<w:tbl><w:tr><w:trPr><w:ins w:id="1"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>`, false,
+			`<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>`},
 	} {
 		if got := settled(t, c.body, c.accept); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)

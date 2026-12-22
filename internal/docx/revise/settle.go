@@ -209,7 +209,7 @@ func (s *settler) resolveRow(row *tree.Node) error {
 		if err := s.remove(row); err != nil {
 			return err
 		}
-		if table != nil && model.ChildW(table, "tr") == nil {
+		if table != nil && !hasRow(table) {
 			return s.remove(table)
 		}
 		return nil
@@ -443,6 +443,12 @@ func rowCells(row *tree.Node) []*tree.Node {
 	return model.Descendants(row, func(n *tree.Node) bool { return model.IsW(n, "tc") && ancestor(n, "tr") == row })
 }
 
+// hasRow reports whether table has a row of its own, directly or in a
+// content control; the rows of tables nested in it do not count.
+func hasRow(table *tree.Node) bool {
+	return firstDescendant(table, func(n *tree.Node) bool { return model.IsW(n, "tr") && ancestor(n, "tbl") == table }) != nil
+}
+
 // removeCell removes a cell (and a content control holding only it); a row
 // left without cells goes, and a table left without rows becomes an empty
 // paragraph. A row that remains is padded at the end.
@@ -474,7 +480,7 @@ func (s *settler) removeCell(cell *tree.Node) error {
 	if table == nil || table.Parent() == nil {
 		return nil
 	}
-	if model.Descendants(table, func(n *tree.Node) bool { return model.IsW(n, "tr") && ancestor(n, "tbl") == table }) != nil {
+	if hasRow(table) {
 		return nil
 	}
 	// The table becomes an empty paragraph in its place.
