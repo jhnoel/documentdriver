@@ -1,6 +1,7 @@
+use crate::sstcache::{SstCache, SstItem};
 use crate::*;
 use ooxml_tree::{ScanNode, ScanStack, ScanVisitor};
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 /// SST is an index of sharedStrings.xml: one byte offset per <si> item,
@@ -28,6 +29,8 @@ pub struct SST {
     /// that lookups stay linear (TestSSTLookupLinear); never read
     /// otherwise.
     pub(crate) fed: Cell<i64>,
+    /// cache holds long items already decoded.
+    pub(crate) cache: RefCell<SstCache>,
 }
 
 /// OpenSST indexes the shared strings part src in one streaming pass. The
@@ -61,6 +64,7 @@ pub fn open_sst(src: &'static str) -> std::result::Result<Rc<SST>, gostd::Error>
         root_ns: ix.root_ns,
         wrap,
         fed: Cell::new(0),
+        cache: RefCell::default(),
     }))
 }
 
@@ -74,21 +78,24 @@ impl SST {
     /// item itself scanned cleanly when the index was built, so decoding it
     /// cannot fail otherwise.
     pub fn text(&self, i: i64) -> std::result::Result<String, gostd::Error> {
-        Ok(xlsx_sml::unescape_x(&self.decode(i)?.0).into_owned())
+        Ok(self.decode(i)?.text.to_string())
     }
 
     /// Rich reports whether item i (0-based) is rich text: it has <r> runs, so
     /// its formatting lives in the runs and Text flattens it. The error is as
     /// Text's.
     pub fn rich(&self, i: i64) -> std::result::Result<bool, gostd::Error> {
-        Ok(self.decode(i)?.1)
+        Ok(self.decode(i)?.runs)
     }
 
-    /// decode returns the text of item i, escapes undecoded, and whether it
-    /// has runs (Text and Rich).
-    pub(crate) fn decode(&self, i: i64) -> std::result::Result<(String, bool), gostd::Error> {
+    /// decode is item i, from the cache or with a fresh decoder (Text and
+    /// Rich).
+    pub(crate) fn decode(&self, i: i64) -> std::result::Result<SstItem, gostd::Error> {
         if i < 0 || i >= self.len() {
             return Err(gostd::errorf!("sheet: shared string {i} of {}", self.len()));
+        }
+        if let Some(item) = self.cache.borrow().get(i) {
+            return Ok(item);
         }
         // The item's span: from its start tag to the next item's start (or,
         // for the last item, its own end). Bounding it matters: the
@@ -97,8 +104,8 @@ impl SST {
         // the item's end and the next start (space, comments, a foreign
         // element) is never reached unwrapped (the decoder stops at the
         // item's end) and is well-formed content inside the wrapper.
-        let i = i as usize;
-        let item = &self.src[self.off[i] as usize..self.off[i + 1] as usize];
+        let at = i as usize;
+        let item = &self.src[self.off[at] as usize..self.off[at + 1] as usize];
         let wrapped;
         let mut d = SiDecoder {
             base: 2,
@@ -128,7 +135,14 @@ impl SST {
             Err(err) if !err.is(&err_item_done()) => {
                 Err(gostd::errorf!(wrap err; "sheet: shared string {i}: {err}"))
             }
-            _ => Ok((d.text, d.runs)),
+            _ => {
+                let decoded = SstItem {
+                    text: xlsx_sml::unescape_x(&d.text).into(),
+                    runs: d.runs,
+                };
+                self.cache.borrow_mut().add(i, item.len(), &decoded);
+                Ok(decoded)
+            }
         }
     }
 
