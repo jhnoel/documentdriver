@@ -116,6 +116,9 @@ type Workspace struct {
 	// by part name, each with its source part: Finish drops those left
 	// empty (dropEmptyNewRels).
 	newRels map[string]string
+	// partRefs counts the relationships that target each part, by key
+	// (PartShared): nil until asked for, and after a sheet is deleted.
+	partRefs map[string]int
 
 	// dropped are the table parts the plan removed and made the table
 	// parts it added, in op order: Finish puts back a removed table the

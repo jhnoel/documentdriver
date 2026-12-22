@@ -144,6 +144,7 @@ func (w *Workspace) DeleteSheet(index int) (SheetDeletion, error) {
 	if err != nil {
 		return SheetDeletion{}, err
 	}
+	w.partRefs = nil
 	ref := w.sheets[index]
 	entry, err := w.sheetEntry(index)
 	if err != nil {

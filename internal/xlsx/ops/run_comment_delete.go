@@ -31,6 +31,7 @@ var opCommentDelete = OpDef{
 //     sheet's legacyDrawing names. A drawing left with no shape (other
 //     than the shape layout and types) goes with its relationship and
 //     the legacyDrawing element.
+//   - A comments part or drawing another sheet uses too is refused.
 //   - Changed: the cell, as a range unit.
 func (o *CommentDelete) Run(env *Env) error {
 	a := o.At
@@ -51,6 +52,9 @@ func (o *CommentDelete) Run(env *Env) error {
 	}
 	if i < 0 {
 		return Refuse(cli.CodeNotFound, "at", "%s has no comment", model.Cell(s.Name(), a.Row, a.Col))
+	}
+	if err := st.refuseShared(st.Part, st.VMLPart); err != nil {
+		return err
 	}
 	if st.VMLPart != "" && st.VMLErr != nil {
 		return st.vmlUnreadable()

@@ -51,6 +51,9 @@ func (o *CommentSet) Run(env *Env) error {
 	if st.List.Comments[i].Text == o.Text {
 		return nil
 	}
+	if err := st.refuseShared(st.Part); err != nil {
+		return err
+	}
 	out, err := CommentsSetText(st.XML, st.List, i, o.Text)
 	if err != nil {
 		return unreadableComments(s, err.Error())

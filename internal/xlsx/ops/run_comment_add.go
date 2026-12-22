@@ -73,6 +73,9 @@ func (o *CommentAdd) Run(env *Env) error {
 	if (st.Part == "" || st.VMLPart == "") && s.Strict() {
 		return Refuse(cli.CodeOperationFailed, "at", "the tool does not add comments parts or VML drawings to a Strict workbook")
 	}
+	if err := st.refuseShared(st.Part, st.VMLPart); err != nil {
+		return err
+	}
 	// The VML first: everything that can refuse is checked before a
 	// part changes (the plan rolls back regardless).
 	var vml string
