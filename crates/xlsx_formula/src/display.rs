@@ -45,9 +45,10 @@ pub(crate) fn display_with_counts(stored: &str) -> (Cow<'_, str>, BTreeMap<&'sta
             Kind::RParen => depth -= 1,
             _ => {}
         }
-        // Validate refuses such a formula, so it is shown as stored; the
-        // renderer recurses into nested SINGLE calls.
-        if depth > MAX_DEPTH {
+        // Validate refuses parentheses nested deeper than MaxDepth or closed
+        // before they open, so such a formula is shown as stored: rendering
+        // it first would recurse into its nested SINGLE calls.
+        if !(0..=MAX_DEPTH).contains(&depth) {
             return (Cow::Borrowed(stored), BTreeMap::new());
         }
     }
@@ -349,6 +350,26 @@ pub(crate) fn index_fold(s: &str, sub: &str) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Calls nested as deep as Validate follows are rewritten; one level
+    /// more is shown as stored, and so is a formula whose closing
+    /// parentheses come first, without rendering its calls.
+    #[test]
+    fn display_depth() {
+        let nest = |n: usize| format!("{}A1{}", "SINGLE(".repeat(n), ")".repeat(n));
+        let max = MAX_DEPTH as usize;
+        assert_eq!(display(&nest(max)), "@".repeat(max) + "A1");
+        // So deep that rendering the calls would overflow the stack.
+        let deep = 200_000;
+        for s in [
+            nest(max + 1),
+            format!("){}", nest(2)),
+            ")".repeat(deep) + &nest(deep),
+        ] {
+            let (got, counts) = display_with_counts(&s);
+            assert!(got == s && counts.is_empty(), "{s:.40}");
+        }
+    }
 
     #[test]
     fn display_forms() {
