@@ -168,7 +168,7 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'n> {
     /// value, at the span of the attribute's raw one.
     fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         self.ns.push(n);
-        if n.local() != "hyperlink" || !link_rid(&self.ns, n).is_empty() {
+        if n.local() != "hyperlink" || !xlsx_sml::link_rid(&self.ns, n).is_empty() {
             return Ok(());
         }
         let Some(value) = n.attr("location") else {
@@ -201,14 +201,6 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameElementVisitor<'n> {
     fn leaf(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
-}
-
-/// link_rid returns the relationship id (r:id) of element n, its namespace
-/// scope pushed on ns; "" for none (a hyperlink inside the workbook).
-pub(crate) fn link_rid<'n>(ns: &ScanStack, n: ScanNode<'n>) -> Cow<'n, str> {
-    ns.attr_ns(n, xlsx_sml::NS_REL, "id")
-        .or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"))
-        .unwrap_or_default()
 }
 
 /// linkRenames is what a rename did to one sheet's hyperlinks: the

@@ -142,17 +142,6 @@ pub(crate) fn names_sheet(f: &str, old: &str) -> bool {
         })
 }
 
-/// pivot_source reports whether n names a pivot cache's source by sheet or
-/// name: a worksheetSource, or a consolidation's rangeSet in this workbook
-/// (one with a relationship is in another).
-pub(crate) fn pivot_source(ns: &ScanStack, n: ScanNode) -> bool {
-    match n.local() {
-        "worksheetSource" => true,
-        "rangeSet" => link_rid(ns, n).is_empty(),
-        _ => false,
-    }
-}
-
 /// formControlAttrs are the formControlPr attributes that hold formulas.
 pub(crate) static FORM_CONTROL_ATTRS: &[&str] = &["fmlaLink", "fmlaRange", "fmlaGroup", "fmlaTxbx"];
 
@@ -182,7 +171,7 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for RenameGuardVisitor<'n> {
                 self.formula_depth = self.depth;
                 self.text.clear();
             }
-            ("pivot cache", _) if pivot_source(&self.ns, n) => {
+            ("pivot cache", _) if xlsx_sml::pivot_source(&self.ns, n) => {
                 self.found = self.found || is_old("sheet")
             }
             ("drawing", "sp") => self.found = self.found || names_old("textlink"),

@@ -26,7 +26,7 @@ pub struct Parts<'a> {
 /// list that lives outside the sheet's own XML (each a *Refused naming
 /// it): a pivot table on the sheet (a pivotTable relationship type in
 /// SheetRelTypes) or a pivot cache whose worksheetSource, or a rangeSet
-/// of whose consolidation, names the sheet at or after the point; drawing anchors (xdr:from/xdr:to rows or
+/// of whose consolidation, in this workbook, names the sheet at or after the point; drawing anchors (xdr:from/xdr:to rows or
 /// columns) at or after the point; VML anchors (x:Anchor, x:Row,
 /// x:Column) and comments (comment@ref, threaded comment@ref) at or
 /// after the point; an external link part whose sheetNames list the
@@ -56,6 +56,7 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
                 kind,
                 sheet,
                 edit: e,
+                ns: Default::default(),
                 stack: Vec::new(),
                 text: String::new(),
                 hit: false,
@@ -78,6 +79,7 @@ pub(crate) struct GuardVisitor<'g, 'a> {
     pub(crate) kind: &'g str,
     pub(crate) sheet: &'g str,
     pub(crate) edit: &'g xlsx_formula::Edit,
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
     pub(crate) stack: Vec<&'a str>,
     pub(crate) text: String,
     pub(crate) hit: bool,
@@ -88,9 +90,10 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
     fn start(&mut self, n: ScanNode<'a>) -> Result<()> {
         let name = n.local();
         self.stack.push(name);
+        self.ns.push(n);
         self.text.clear();
         match self.kind {
-            "pivot cache" if matches!(name, "worksheetSource" | "rangeSet") => {
+            "pivot cache" if xlsx_sml::pivot_source(&self.ns, n) => {
                 if strings::equal_fold(&n.attr("sheet").unwrap_or_default(), self.sheet) {
                     match n.attr("ref") {
                         None => self.hit = true,
@@ -137,6 +140,7 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
             }
         }
         self.stack.pop();
+        self.ns.pop();
         Ok(())
     }
 
@@ -290,6 +294,22 @@ mod tests {
             };
             let got = guard(&p, sheet, &edit(InsertRows, at, 1));
             assert_eq!(is_refused(got), refuse, "{sheet} at {at}");
+        }
+    }
+
+    // A pivot cache's source in another workbook does not count as a range
+    // of the sheet it shares a name with.
+    #[test]
+    fn other_workbook() {
+        for name in ["rangeSet", "worksheetSource"] {
+            let cache = format!(
+                r#"<cache xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><{name} ref="A1:B9" sheet="Data" r:id="rId1"/></cache>"#
+            );
+            let p = Parts {
+                pivot_caches: vec![&cache],
+                ..Default::default()
+            };
+            guard(&p, "Data", &edit(InsertRows, 3, 1)).unwrap();
         }
     }
 }

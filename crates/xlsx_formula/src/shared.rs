@@ -597,7 +597,9 @@ mod tests {
         };
         let mut same = 0;
         for _ in 0..20000 {
-            let text: Vec<&str> = (0..1 + below(3)).map(|_| REFS[below(24) as usize]).collect();
+            let text: Vec<&str> = (0..1 + below(3))
+                .map(|_| REFS[below(24) as usize])
+                .collect();
             let kinds = [
                 EditKind::InsertRows,
                 EditKind::DeleteRows,
@@ -626,9 +628,16 @@ mod tests {
                 ..Default::default()
             };
             let refused = group_members(&g).unwrap().into_iter().any(|m| {
-                let one = Range { kind: RangeKind::Cells, from: m, to: m, single: true };
+                let one = Range {
+                    kind: RangeKind::Cells,
+                    from: m,
+                    to: m,
+                    single: true,
+                };
                 !(sh.own == e.sheet && shift_range(one, &e).1)
-                    && translate(&g.text, g.master, m).and_then(|t| shift(&t, &sh, &e)).is_err()
+                    && translate(&g.text, g.master, m)
+                        .and_then(|t| shift(&t, &sh, &e))
+                        .is_err()
             });
             let d = decide_shared(&g, &sh, &e);
             assert_eq!(d.is_err(), refused, "{g:?} {e:?}");

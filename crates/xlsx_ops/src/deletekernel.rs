@@ -181,7 +181,7 @@ pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()
     Ok(())
 }
 
-/// pivotTableSource finds a pivot_source whose name is one of tables.
+/// pivotTableSource finds an xlsx_sml::pivot_source whose name is one of tables.
 pub(crate) struct PivotTableSource<'a> {
     pub(crate) ns: ScanStack<'a>,
     pub(crate) tables: &'a [String],
@@ -189,10 +189,10 @@ pub(crate) struct PivotTableSource<'a> {
 }
 
 impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'n> {
-    /// Start checks a pivot_source's name against the tables.
+    /// Start checks an xlsx_sml::pivot_source's name against the tables.
     fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         self.ns.push(n);
-        if !pivot_source(&self.ns, n) || !self.found.is_empty() {
+        if !xlsx_sml::pivot_source(&self.ns, n) || !self.found.is_empty() {
             return Ok(());
         }
         if let Some(s) = n.attr("name")
