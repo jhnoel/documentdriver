@@ -1,9 +1,11 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::strconv::{atoi, itoa};
+use gostd::{Result, errorf};
+use ooxml_tree::{Kind, Node};
+use ooxml_xmlscan::escape_attr;
+use std::collections::BTreeMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_vsd as vsd;
 
 /// LayerEdit is one change to a page's Layer section: the row with
 /// index IX gets Cells set (an existing row), is removed (Remove), or is
@@ -16,6 +18,15 @@ pub struct LayerEdit {
     pub remove: bool,
 }
 
+/// single_elem returns the one element of local name local that nodes
+/// must be, or nil.
+pub(crate) fn single_elem(nodes: &[Node], local: &str) -> Option<Node> {
+    match nodes {
+        [n] if n.kind() == Kind::ElementNode && is_elem(*n, local) => Some(*n),
+        _ => None,
+    }
+}
+
 impl Workspace {
     /// SetLayers applies edits, in order, to the Layer section of the page
     /// sheet of page (page0) in pages.xml: an existing row (matched by its
@@ -26,14 +37,55 @@ impl Workspace {
     /// checks nothing about membership or numbering: the caller refuses a
     /// removal shapes depend on. A missing page or row is an ErrNotFound
     /// error, a page without a page sheet an ErrNoPageSheet one.
-    pub fn set_layers(&self, page: &str, edits: &[LayerEdit]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_layers(&self, page: &str, edits: &[LayerEdit]) -> Result<()> {
+        if edits.is_empty() {
+            return Ok(());
+        }
+        let (part, h, ps) = self.layer_target(page)?;
+        let mut sec = find_child(ps, vsd::ELEM_SECTION, vsd::SECTION_LAYER);
+        for e in edits {
+            if e.new {
+                let s = match sec {
+                    Some(s) => s,
+                    None => self.ensure_section_in(&part, ps, "v:PageSheet", vsd::SECTION_LAYER)?,
+                };
+                sec = Some(s);
+                self.append_row(&part, s, &layer_row_fragment(e.ix, &e.cells))?;
+                continue;
+            }
+            let Some(row) = layer_row(sec, e.ix) else {
+                return Err(not_found_at(&format!("{page} layer row {}", e.ix)));
+            };
+            if e.remove {
+                h.remove_node(row).map_err(wrap_edit)?;
+                continue;
+            }
+            for c in &e.cells {
+                self.set_row_cell(&part, &h, row, c)?;
+            }
+        }
+        if let Some(sec) = sec {
+            if child(sec, vsd::ELEM_ROW).is_none() && child(sec, vsd::ELEM_CELL).is_none() {
+                h.remove_node(sec).map_err(wrap_edit)?;
+            }
+        }
+        Ok(())
     }
 
     /// layerTarget returns the pages part, a handle declaring the page
     /// sheet of page (page0) as the write's target, and the page sheet.
-    pub(crate) fn layer_target(&self, page: &str) -> std::result::Result<(String, Rc<ooxml_edit::Handle>, Node), gostd::Error> {
-        todo!()
+    pub(crate) fn layer_target(&self, page: &str) -> Result<(String, Rc<ooxml_edit::Handle>, Node)> {
+        let a = vsd::parse(page).map_err(wrap_edit)?;
+        if a.kind != vsd::KIND_PAGE || a.in_master || self.pages_part.is_empty() {
+            return Err(not_found_at(page));
+        }
+        let part = self.pages_part.clone();
+        let d = self.core.tree(&part).map_err(|err| unreadable(page, &err.to_string()))?;
+        let Some(ps) = d.and_then(|d| d.root()).and_then(|root| find_page_sheet(root, a.container, a.page_dup)) else {
+            return Err(errorf!(wrap err_no_page_sheet(); "{}: {}", err_no_page_sheet(), page));
+        };
+        let h = self.core.target(&part, page, &[ps]);
+        Ok((part, h, ps))
     }
 
     /// RenumberLayers gives the Layer rows of the page sheet of page
@@ -44,34 +96,82 @@ impl Workspace {
     /// rewrites the memberships that name them and refuses what it cannot
     /// rewrite. A page with no Layer section, or a row of the section with
     /// an IX that is not a number, is an ErrNotFound error.
-    pub fn renumber_layers(&self, page: &str, to: &std::collections::BTreeMap<i64, i64>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn renumber_layers(&self, page: &str, to: &std::collections::BTreeMap<i64, i64>) -> Result<()> {
+        let (_, h, ps) = self.layer_target(page)?;
+        let Some(sec) = find_child(ps, vsd::ELEM_SECTION, vsd::SECTION_LAYER) else {
+            return Err(not_found_at(&format!("{page} layer section")));
+        };
+        let mut rows: Vec<(Node, i64)> = Vec::new();
+        for r in sec.elements_seq() {
+            if !is_elem(r, vsd::ELEM_ROW) {
+                continue;
+            }
+            let v = r.attr("IX").unwrap_or_default();
+            let Ok(mut ix) = atoi(&v) else {
+                return Err(not_found_at(&format!("{page} layer row IX {}", gostd::fmt::q(&v))));
+            };
+            if let Some(&nx) = to.get(&ix) {
+                if nx != ix {
+                    h.set_node_attr(r, "IX", &itoa(nx)).map_err(wrap_edit)?;
+                    ix = nx;
+                }
+            }
+            rows.push((r, ix));
+        }
+        let mut sorted = rows.clone();
+        sorted.sort_by_key(|r| r.1);
+        let from = rows.iter().zip(&sorted).take_while(|(a, b)| a.0 == b.0).count();
+        for r in &sorted[from..] {
+            h.append(sec, r.0).map_err(wrap_edit)?;
+        }
+        Ok(())
     }
 }
 
 /// layerRow returns the Row child of the Layer section sec whose IX is
 /// ix, or nil (also when sec is nil).
 pub(crate) fn layer_row(sec: impl Into<Option<Node>>, ix: i64) -> Option<Node> {
-    todo!()
+    let want = itoa(ix);
+    sec.into()?.elements_seq().find(|r| is_elem(*r, vsd::ELEM_ROW) && r.attr("IX").unwrap_or_default() == want)
 }
 
 /// layerRowFragment returns a Layer Row of index ix holding cells, as
 /// XML.
 pub(crate) fn layer_row_fragment(ix: i64, cells: &[EditCell]) -> Vec<u8> {
-    todo!()
+    let mut b = format!("<Row IX='{ix}'>");
+    for c in cells {
+        b.push_str(&prop_cell_fragment(&c.n, &c.v, &c.u));
+    }
+    b.push_str("</Row>");
+    b.into_bytes()
 }
 
 impl Workspace {
     /// appendRow parses frag, one Row element, under the section sec of
     /// part and inserts it at the end of the section's rows.
-    pub(crate) fn append_row(&self, part: &str, sec: Node, frag: &[u8]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn append_row(&self, part: &str, sec: Node, frag: &[u8]) -> Result<()> {
+        let nodes = self.core.parse(sec, frag, &BTreeMap::new()).map_err(|err| errorf!(wrap err; "vsdx edit: layer row: {err}"))?;
+        let Some(n) = single_elem(&nodes, vsd::ELEM_ROW) else {
+            return Err(errorf!("vsdx edit: layer row fragment is not a single Row element"));
+        };
+        let pos = self.core.slot_end(sec, "v:Section", &vsdx_ns().name(vsd::ELEM_ROW), true, None, None).map_err(wrap_edit)?;
+        self.core.insert(part, pos, n, &[]).map_err(wrap_edit)
     }
 
     /// ensureSectionIn returns the Section named name of the sheet element
     /// el (schema type typ, v:PageSheet), creating an empty one at the end
     /// of el's sections when it has none.
-    pub(crate) fn ensure_section_in(&self, part: &str, el: Node, typ: &str, name: &str) -> std::result::Result<Node, gostd::Error> {
-        todo!()
+    pub(crate) fn ensure_section_in(&self, part: &str, el: Node, typ: &str, name: &str) -> Result<Node> {
+        if let Some(s) = find_child(el, vsd::ELEM_SECTION, name) {
+            return Ok(s);
+        }
+        let frag = format!("<Section N='{}'/>", escape_attr(name, b'\''));
+        let nodes = self.core.parse(el, frag.as_bytes(), &BTreeMap::new()).map_err(|err| errorf!(wrap err; "vsdx edit: {name} section: {err}"))?;
+        let Some(n) = single_elem(&nodes, vsd::ELEM_SECTION) else {
+            return Err(errorf!("vsdx edit: section fragment is not a single Section element"));
+        };
+        let pos = self.core.slot_end(el, typ, &vsdx_ns().name(vsd::ELEM_SECTION), true, None, None).map_err(wrap_edit)?;
+        self.core.insert(part, pos, n, &[]).map_err(wrap_edit)?;
+        Ok(n)
     }
 }
