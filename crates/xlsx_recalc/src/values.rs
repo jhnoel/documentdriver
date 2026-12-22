@@ -70,8 +70,11 @@ fn formula_values(pkg: &Rc<opc::Package>) -> Result<Vec<Value>> {
         let opt = ScanOptions {
             from: 1,
             to: xlsx_formula::MAX_ROWS,
-            problem: Some(Rc::new(move |_, _, _, detail: &str| {
-                told.replace(Some(errors::new(detail)));
+            problem: Some(Rc::new(move |p, _, _, detail: &str| {
+                // A merge holds no value.
+                if p != xlsx_sheet::PROBLEM_MERGE {
+                    told.replace(Some(errors::new(detail)));
+                }
             })),
             row: Some(Rc::new(move |row: &Row| {
                 for c in row.cells.iter().filter(|c| c.f.present && c.has_v) {

@@ -3,7 +3,7 @@
 use crate::laws_test::*;
 use crate::testbook::{Book, Sheet};
 use laws::TempDir;
-use xlsx_ops::{CellMerge, CellSet, Grid, RangeClear, RangeSet, at_cell, at_range, num};
+use xlsx_ops::{CellMerge, CellSet, CellSplit, Grid, RangeClear, RangeSet, at_cell, at_range, num};
 
 /// sheet_after applies ops to the sheet S as one plan and returns its text,
 /// or the refusal's code and path.
@@ -79,4 +79,28 @@ fn cleared_array_frees_its_cells() {
     ];
     let x = sheet_after(&sheet, &ops).unwrap();
     assert!(x.contains(r#"<c r="A2"><v>7</v></c>"#) && x.contains(r#"<mergeCell ref="A1:B1"/>"#));
+}
+
+/// A mergeCell whose ref does not parse refuses the merge operations alone;
+/// cells are edited and the element stays.
+#[test]
+fn unreadable_merge_ref() {
+    const MERGES: &str =
+        r#"<mergeCells count="2"><mergeCell ref="bogus"/><mergeCell ref="C1:D1"/></mergeCells>"#;
+    let sheet = Sheet {
+        rows: r#"<row r="1"><c r="A1"><v>1</v></c></row>"#.into(),
+        tail: MERGES.into(),
+        ..Default::default()
+    };
+    let x = sheet_after(&sheet, &[set("S!A1", 2.0)]).unwrap();
+    assert!(x.contains(r#"<c r="A1"><v>2</v></c>"#) && x.contains(MERGES));
+    let split = law_op(CellSplit {
+        at: at_range("S!C1:D1"),
+    });
+    for op in [merge("S!A3:B3"), split] {
+        assert_eq!(
+            sheet_after(&sheet, &[op]),
+            refused("unreadable_target", "at")
+        );
+    }
 }

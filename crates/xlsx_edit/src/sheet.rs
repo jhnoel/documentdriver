@@ -247,9 +247,10 @@ impl Sheet {
         let target = xlsx_model::sheet_id(&self.name());
         let skipped = RefCell::new(String::new());
         let opt = xlsx_sheet::ScanOptions {
-            problem: Some(Rc::new(|_, row, _, detail: &str| {
+            problem: Some(Rc::new(|p, row, _, detail: &str| {
                 let mut first = skipped.borrow_mut();
-                if first.is_empty() {
+                // mergeCells is read by the ops that need it.
+                if first.is_empty() && p != xlsx_sheet::PROBLEM_MERGE {
                     *first = if row > 0 {
                         format!("row {row}: {detail}")
                     } else {
