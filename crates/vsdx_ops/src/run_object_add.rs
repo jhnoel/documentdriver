@@ -1287,10 +1287,10 @@ fn write_names(b: &mut String, name: &str) {
 }
 
 /// stored_type is the Type attribute of a master shape, "Shape" when it
-/// stores none.
+/// stores none, escaped for a single-quoted attribute.
 fn stored_type(n: Node) -> String {
     match n.attr("Type") {
-        Some(t) if !t.is_empty() => t.into_owned(),
+        Some(t) if !t.is_empty() => ooxml_xmlscan::escape_attr(&t, b'\'').into_owned(),
         _ => "Shape".to_string(),
     }
 }
@@ -1332,7 +1332,7 @@ pub(crate) fn add_instance_shape(
     } else {
         b.push_str(&format!(
             " MasterShape='{}'>",
-            master_node.attr("ID").unwrap_or_default()
+            ooxml_xmlscan::escape_attr(&master_node.attr("ID").unwrap_or_default(), b'\'')
         ));
     }
     write_nested(b, master_node, next, master_id);

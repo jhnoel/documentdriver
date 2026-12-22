@@ -105,3 +105,36 @@ fn instance_ids() {
         "{err}"
     );
 }
+
+/// An instance stores the Type and ID of its master's shapes as attribute
+/// text, whatever characters they hold.
+#[test]
+fn instance_attributes_escaped() {
+    const ODD: &str = "a&apos; b=&apos;&lt;&amp;";
+    const LEFT: &str = "<Shape ID='6' NameU='Left' Name='Left' Type='Shape'";
+    let d = patched(
+        "v2-master",
+        &[
+            (
+                "visio/masters/master1.xml",
+                "Type='Shape'",
+                &format!("Type='{ODD}'"),
+            ),
+            (
+                "visio/masters/master2.xml",
+                LEFT,
+                &format!("<Shape ID='{ODD}' NameU='Left' Name='Left' Type='{ODD}'"),
+            ),
+        ],
+    );
+    for (master, want) in [
+        ("master2", format!(" Type='{ODD}' Master='2'>")),
+        ("master3", format!(" Type='{ODD}' MasterShape='{ODD}'")),
+    ] {
+        let plan = format!(
+            r#"{{"ops":[{{"op":"object.add","at":"page0","master":"{master}","box":[100,100,80,40]}}]}}"#
+        );
+        let (_, page) = apply(&d, &plan).unwrap();
+        assert!(page.contains(&want), "{master}: no {want}: {page}");
+    }
+}
