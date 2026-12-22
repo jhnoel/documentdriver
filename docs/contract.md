@@ -55,7 +55,7 @@ SIL Open Font License 1.1, DejaVu Sans under the Bitstream Vera and
 Arev licences) with their notices and licence texts, so they travel
 with the binary; the wheel carries the same files under
 `.dist-info/licenses` (`License-Expression: Apache-2.0 AND OFL-1.1 AND
-Bitstream-Vera AND LicenseRef-Arev`).
+Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause`).
 
 ```
 documentdriver xlsx read  <file> [--range A] [--sheet sheet:Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]

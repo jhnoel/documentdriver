@@ -96,7 +96,7 @@ def check_licences():
     embedded fonts' licence files, under the combined expression."""
     meta = metadata.metadata("documentdriver")
     expr = meta.get("License-Expression")
-    want = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev"
+    want = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause"
     assert expr == want, "License-Expression %r, want %r" % (expr, want)
     named = meta.get_all("License-File") or []
     files = {str(f): f for f in (metadata.files("documentdriver") or [])}

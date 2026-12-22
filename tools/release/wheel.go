@@ -36,14 +36,16 @@ const licenseFile = "LICENSE"
 
 // licenseFiles are the licence files every wheel carries in
 // .dist-info/licenses, each named by a License-File line: the
-// repository's license, and the licences and provenance of the fonts
-// the vsdx binary embeds (internal/render/fonts), at their source path
-// and their name in the wheel.
+// repository's license, the licences and provenance of the fonts the
+// vsdx binary embeds (internal/render/fonts), and the licence of Go,
+// whose runtime and standard library every binary holds, at their
+// source path and their name in the wheel.
 var licenseFiles = []struct{ Source, Name string }{
 	{licenseFile, licenseFile},
 	{"internal/render/fonts/OFL.txt", "fonts/OFL.txt"},
 	{"internal/render/fonts/LICENSE-DejaVu.txt", "fonts/LICENSE-DejaVu.txt"},
 	{"internal/render/fonts/PROVENANCE.md", "fonts/PROVENANCE.md"},
+	{"packaging/licenses/LICENSE-go.txt", "go/LICENSE.txt"},
 }
 
 // licenseExpression is the SPDX expression of everything a wheel
@@ -51,8 +53,8 @@ var licenseFiles = []struct{ Source, Name string }{
 // Liberation under the SIL Open Font License 1.1 and DejaVu Sans under
 // the Bitstream Vera licence and, for its glyphs from the Arev fonts,
 // the Arev licence, which has no SPDX identifier (LicenseRef-Arev,
-// PEP 639); DejaVu's own changes are public domain.
-const licenseExpression = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev"
+// PEP 639); DejaVu's own changes are public domain. BSD-3-Clause is Go's.
+const licenseExpression = "Apache-2.0 AND OFL-1.1 AND Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause"
 
 // projectURL is the public source repository, the wheel's Project-URL.
 const projectURL = "https://github.com/jhnoel/documentdriver"
