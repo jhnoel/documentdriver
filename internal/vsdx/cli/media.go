@@ -1,11 +1,13 @@
 package vsdxcli
 
 import (
+	"bytes"
 	"io"
 	"os"
 	"path/filepath"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/read"
 )
 
@@ -26,9 +28,8 @@ writes only -o (docs/contract.md, sections 1 and 5).`,
 	}
 }
 
-// runMedia is the media handler: the part is streamed into a
-// temporary file next to -o, renamed into place once complete, so a
-// failed extraction leaves no partial file.
+// runMedia is the media handler: a failed extraction leaves no partial
+// file (saveMedia).
 func runMedia(p *cli.Parsed, stdout io.Writer) error {
 	out := p.Get("out")
 	if out == "" {
@@ -38,20 +39,11 @@ func runMedia(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(out), ".vsdx-media-*")
+	res, err := saveMedia(out, func(w io.Writer) (*read.MediaResult, error) {
+		return read.Media(input, cli.Hash(input), p.Args[1], w)
+	})
 	if err != nil {
-		return cli.Errorf(cli.CodeIO, "-o", "write the image: %v", err)
-	}
-	defer os.Remove(tmp.Name())
-	res, err := read.Media(input, cli.Hash(input), p.Args[1], tmp)
-	if cerr := tmp.Close(); err == nil && cerr != nil {
-		err = cli.Errorf(cli.CodeIO, "-o", "write the image: %v", cerr)
-	}
-	if err != nil {
-		return cli.Wrap(cli.CodeInvalidDocument, "", err)
-	}
-	if err := os.Rename(tmp.Name(), out); err != nil {
-		return cli.Errorf(cli.CodeIO, "-o", "write the image: %v", err)
+		return err
 	}
 	res.Saved = out
 	j, err := cli.Marshal(res)
@@ -59,4 +51,37 @@ func runMedia(p *cli.Parsed, stdout io.Writer) error {
 		return err
 	}
 	return p.WriteResult(stdout, j)
+}
+
+// saveMedia streams what extract writes into a temporary file next to
+// out, renamed into place once complete. A device or a pipe is not
+// replaced: it gets the bytes once extract has given all of them.
+func saveMedia(out string, extract func(io.Writer) (*read.MediaResult, error)) (*read.MediaResult, error) {
+	if opc.WritesInto(out) {
+		var buf bytes.Buffer
+		res, err := extract(&buf)
+		if err != nil {
+			return nil, cli.Wrap(cli.CodeInvalidDocument, "", err)
+		}
+		if err := opc.WriteFile(out, buf.Bytes(), 0o600); err != nil {
+			return nil, cli.Wrap(cli.CodeIO, "-o", err)
+		}
+		return res, nil
+	}
+	tmp, err := os.CreateTemp(filepath.Dir(out), ".vsdx-media-*")
+	if err != nil {
+		return nil, cli.Errorf(cli.CodeIO, "-o", "write the image: %v", err)
+	}
+	defer os.Remove(tmp.Name())
+	res, err := extract(tmp)
+	if cerr := tmp.Close(); err == nil && cerr != nil {
+		err = cli.Errorf(cli.CodeIO, "-o", "write the image: %v", cerr)
+	}
+	if err != nil {
+		return nil, cli.Wrap(cli.CodeInvalidDocument, "", err)
+	}
+	if err := os.Rename(tmp.Name(), out); err != nil {
+		return nil, cli.Errorf(cli.CodeIO, "-o", "write the image: %v", err)
+	}
+	return res, nil
 }
