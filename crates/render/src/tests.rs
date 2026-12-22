@@ -400,6 +400,27 @@ fn rasterise_far_shapes() {
     }
 }
 
+/// Shapes wholly beyond the picture in x or in y draw nothing.
+#[test]
+fn rasterise_shapes_beyond() {
+    for v in [1e19, -1e19, 1e300, f64::INFINITY, f64::NAN] {
+        for path in [
+            polygon(&[pt(v, 1.0), pt(1.5 * v, 1.0), pt(v, 5.0)]),
+            polygon(&[pt(1.0, v), pt(1.0, 1.5 * v), pt(5.0, v)]),
+        ] {
+            let item = |kind| Item {
+                kind,
+                path: path.clone(),
+                width: 1.0,
+                ..Default::default()
+            };
+            let items = vec![item(FILL_ITEM), item(STROKE_ITEM)];
+            let (img, _) = rasterise(&scene(10.0, 10.0, items), 1.0).unwrap();
+            assert!(img.pix.iter().all(|&p| p == 255), "{v}");
+        }
+    }
+}
+
 #[test]
 fn rasterise_refuses_sizes() {
     let err = |w, h, scale| {
