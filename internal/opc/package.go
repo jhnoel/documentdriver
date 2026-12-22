@@ -342,6 +342,14 @@ type payload struct {
 	patch *splice.Patch
 }
 
+// size returns the length of what the payload writes.
+func (pl payload) size() uint64 {
+	if pl.patch != nil {
+		return uint64(pl.patch.Len()) //nolint:gosec // G115: a length is never negative
+	}
+	return uint64(len(pl.data))
+}
+
 // changed reports whether the member's bytes differ from the original, and
 // returns what to write.
 func (m *member) changed() (bool, payload, error) {

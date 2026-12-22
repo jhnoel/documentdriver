@@ -232,8 +232,13 @@ func (p *Package) WriteZip(w io.Writer) error {
 	return p.writeZip(w, changes)
 }
 
-// writeZip writes the zip of the members with changes applied.
+// writeZip writes the zip of the members with changes applied. Every save
+// goes through it, so it is where one the package's own limits would not
+// let be read back is refused (checkSave, Limits.checkRatio).
 func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
+	if err := p.checkSave(changes); err != nil {
+		return err
+	}
 	zw := zip.NewWriter(w)
 	byZip := make(map[*zip.File]*member, len(p.members))
 	for _, m := range p.members {
@@ -245,14 +250,17 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 		var err error
 		if pl, ok := changes[m]; ok {
 			if pl.patch != nil {
-				err = writePatch(zw, p.headerFor(m), pl.patch)
+				err = writePatch(zw, p.headerFor(m), pl.patch, p.budget.limits)
 			} else {
-				err = writeMember(zw, p.headerFor(m), pl.data)
+				err = writeMember(zw, p.headerFor(m), pl.data, p.budget.limits)
 			}
 		} else if err = p.copyMember(zw, m.zf); errors.Is(err, ErrChangedOnDisk) {
 			return err
 		} else if err != nil {
 			// The input's own member is damaged: say which part.
+			return &PartError{Name: m.name, Err: err}
+		}
+		if errors.Is(err, ErrLimit) {
 			return &PartError{Name: m.name, Err: err}
 		}
 		if err != nil {
@@ -447,8 +455,9 @@ func (p *Package) headerFor(m *member) zip.FileHeader {
 }
 
 // writeMember compresses data with the header's method and writes it with
-// sizes and CRC in the local header (no data descriptor).
-func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte) error {
+// sizes and CRC in the local header (no data descriptor). A ratio past l
+// is refused.
+func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte, l Limits) error {
 	var body []byte
 	switch fh.Method {
 	case zip.Store:
@@ -473,6 +482,9 @@ func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte) error {
 	fh.CRC32 = crc32.ChecksumIEEE(data)
 	fh.CompressedSize64 = uint64(len(body))
 	fh.UncompressedSize64 = uint64(len(data))
+	if err := l.checkRatio(fh.UncompressedSize64, fh.CompressedSize64); err != nil {
+		return err
+	}
 	w, err := zw.CreateRaw(&fh)
 	if err != nil {
 		return err
@@ -489,7 +501,7 @@ func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte) error {
 // byte for byte the one writeMember writes for the same content. Memory
 // over time: the second pass costs a compression, not a copy of the
 // member.
-func writePatch(zw *zip.Writer, fh zip.FileHeader, p *splice.Patch) error {
+func writePatch(zw *zip.Writer, fh zip.FileHeader, p *splice.Patch, l Limits) error {
 	crc := crc32.NewIEEE()
 	n := uint64(p.Len()) //nolint:gosec // G115: a length is never negative
 	fh.Flags &^= 0x8
@@ -510,6 +522,9 @@ func writePatch(zw *zip.Writer, fh zip.FileHeader, p *splice.Patch) error {
 		return fmt.Errorf("unsupported compression method %d", fh.Method)
 	}
 	fh.CRC32 = crc.Sum32()
+	if err := l.checkRatio(fh.UncompressedSize64, fh.CompressedSize64); err != nil {
+		return err
+	}
 	w, err := zw.CreateRaw(&fh)
 	if err != nil {
 		return err
