@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::errors::new as new_error;
+use gostd::{errorf, fmt::q, strconv, strings};
+use ooxml_tree::{Node, Visitor};
+use xlsx_sml::{NSVML, NSVML_EXCEL, NSVML_OFFICE};
 
 /// VMLShape is one top-level element of a VML drawing other than
 /// o:shapelayout and v:shapetype.
@@ -53,7 +52,16 @@ impl VML {
     /// Note returns the index of the note shape on cell (row, col)
     /// (1-based), or -1; n counts the note shapes on it.
     pub fn note(&self, row: i64, col: i64) -> (i64, i64) {
-        todo!()
+        let mut found = (-1, 0);
+        for (k, s) in self.shapes.iter().enumerate() {
+            if s.note && s.cell_ok && s.row == row && s.col == col {
+                if found.0 < 0 {
+                    found.0 = k as i64;
+                }
+                found.1 += 1;
+            }
+        }
+        found
     }
 }
 
@@ -62,7 +70,15 @@ impl VML {
 /// one), an o:idmap whose data is not a list of numbers, or a note shape
 /// whose x:Row or x:Column is not a number.
 pub fn read_vml(xml: &str) -> std::result::Result<VML, gostd::Error> {
-    todo!()
+    let mut v = VmlVisitor::default();
+    scan_text(xml, &mut v)?;
+    if let Some(err) = v.err {
+        return Err(err);
+    }
+    if !v.root {
+        return Err(new_error("sheet: the VML drawing has no xml root"));
+    }
+    Ok(v.m)
 }
 
 /// vmlVisitor is ReadVML's scan.
@@ -77,7 +93,7 @@ pub(crate) struct VmlVisitor {
     /// read.
     pub(crate) cur: VMLShape,
     pub(crate) client: i64,
-    pub(crate) field: String,
+    pub(crate) field: &'static str,
     pub(crate) text: String,
     pub(crate) row: String,
     pub(crate) col: String,
@@ -86,39 +102,147 @@ pub(crate) struct VmlVisitor {
     pub(crate) err: Option<gostd::Error>,
 }
 
-impl ooxml_tree::Visitor for VmlVisitor {
+impl Visitor for VmlVisitor {
     fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.end(n)
     }
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.leaf(n)
     }
     fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        n.map_or(Ok(()), |n| self.start(n))
     }
 }
 
 impl VmlVisitor {
     /// Start reads the root's declarations, idmap, shapetypes and shapes.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.ns.push(n);
+        self.depth += 1;
+        let space = self.ns.space(n);
+        let local = n.local();
+        if self.depth == 1 {
+            if !n.prefix().is_empty() || local != "xml" {
+                self.err = Some(new_error("sheet: the VML drawing's root is not an xml element"));
+                return Ok(());
+            }
+            self.root = true;
+            n.declarations(&mut |prefix, uri| match uri {
+                NSVML => self.m.v = prefix.to_string(),
+                NSVML_OFFICE => self.m.o = prefix.to_string(),
+                NSVML_EXCEL => self.m.x = prefix.to_string(),
+                _ => {}
+            });
+        } else if space == NSVML_OFFICE && local == "idmap" {
+            let data = attr_in(&self.ns, n, NSVML, "data").unwrap_or_default();
+            for f in strings::fields_func(&data, |r| r == ',' || r == ' ') {
+                match strconv::atoi(f) {
+                    Ok(k) if k >= 0 => self.m.id_map.push(k),
+                    _ => {
+                        self.err = Some(errorf!("sheet: VML idmap data {}", q(&data)));
+                        return Ok(());
+                    }
+                }
+            }
+        } else if self.depth == 2 && space == NSVML && local == "shapetype" {
+            if attr(n, "id") == "_x0000_t202" && !self.m.note_type {
+                (self.m.note_type, self.note_type) = (true, true);
+            }
+        } else if self.depth == 2 && !(space == NSVML_OFFICE && local == "shapelayout") {
+            self.cur = VMLShape { type_: attr(n, "type").into_owned(), ..Default::default() };
+            self.row.clear();
+            self.col.clear();
+            if let Some(Ok(k)) = attr(n, "id").strip_prefix("_x0000_s").map(strconv::atoi) {
+                self.m.max_shape_id = self.m.max_shape_id.max(k);
+            }
+        } else if self.depth > 2 && space == NSVML_EXCEL && local == "ClientData" {
+            if attr(n, "ObjectType") == "Note" {
+                (self.cur.note, self.client) = (true, self.depth);
+            }
+        } else if self.client > 0
+            && self.depth == self.client + 1
+            && space == NSVML_EXCEL
+            && (local == "Row" || local == "Column")
+        {
+            self.field = local;
+            self.text.clear();
+        }
+        Ok(())
     }
 }
 
 /// attrIn returns the attribute local of n in namespace uri, or an
 /// unprefixed one of that name.
 pub(crate) fn attr_in(ns: &ooxml_tree::NSStack, n: Node, uri: &str, local: &str) -> Option<String> {
-    todo!()
+    ns.attr_ns(n, uri, local).or_else(|| n.attr(local)).map(|v| v.into_owned())
 }
 
 impl VmlVisitor {
     /// End records a shape and a note's row and column.
     pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if !self.field.is_empty() && self.depth == self.client + 1 {
+            let text = strings::trim_space(&self.text).to_string();
+            if self.field == "Row" {
+                self.row = text;
+            } else {
+                self.col = text;
+            }
+            self.field = "";
+        } else if self.depth == self.client {
+            self.client = 0;
+        } else if self.depth == 2 && self.root {
+            self.end_top(n);
+        } else if self.depth == 1 {
+            let end = n.span().map_or(0, |span| span.1);
+            let et = n.end_tag();
+            if et.is_empty() {
+                self.err = Some(new_error("sheet: the VML drawing's root is self-closing"));
+            }
+            self.m.content_end = end - et.len() as i64;
+        }
+        self.depth -= 1;
+        self.ns.pop();
+        Ok(())
+    }
+
+    /// end_top closes a child of the root: the note type or a shape.
+    fn end_top(&mut self, n: Node) {
+        let local = n.local();
+        let space = self.ns.space(n);
+        let (start, end) = n.span().unwrap_or_default();
+        if space == NSVML && local == "shapetype" {
+            if self.note_type {
+                (self.m.note_type_start, self.m.note_type_end) = (start, end);
+                self.note_type = false;
+            }
+            return;
+        }
+        if space == NSVML_OFFICE && local == "shapelayout" {
+            return;
+        }
+        (self.cur.start, self.cur.end) = (start, end);
+        if self.cur.note {
+            match (strconv::atoi(&self.row), strconv::atoi(&self.col)) {
+                (Ok(r), Ok(c)) if r >= 0 && c >= 0 => {
+                    (self.cur.row, self.cur.col, self.cur.cell_ok) = (r.wrapping_add(1), c.wrapping_add(1), true);
+                }
+                _ => {
+                    self.err = Some(errorf!(
+                        "sheet: a VML note's row {} or column {} is not a number",
+                        q(&self.row),
+                        q(&self.col)
+                    ));
+                }
+            }
+        }
+        self.m.shapes.push(self.cur.clone());
     }
 
     /// Leaf collects x:Row and x:Column text.
     pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if !self.field.is_empty() && is_text(n) {
+            self.text.push_str(&n.data());
+        }
+        Ok(())
     }
 }

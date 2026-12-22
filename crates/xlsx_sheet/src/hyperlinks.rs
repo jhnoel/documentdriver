@@ -27,7 +27,7 @@ pub struct Hyperlink {
 /// hyperlinkOf reads the attributes of a <hyperlink> start tag n, its
 /// namespace scope pushed on ns.
 pub(crate) fn hyperlink_of(ns: &ooxml_tree::NSStack, n: Node) -> Hyperlink {
-    let ref_ = attr(n, "ref");
+    let ref_ = attr(n, "ref").into_owned();
     let area = xlsx_formula::parse_area(&ref_);
     let rid = ns.attr_ns(n, xlsx_sml::NS_REL, "id").or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"));
     Hyperlink {
@@ -35,9 +35,9 @@ pub(crate) fn hyperlink_of(ns: &ooxml_tree::NSStack, n: Node) -> Hyperlink {
         area: area.unwrap_or_default(),
         area_ok: area.is_some(),
         rid: rid.unwrap_or_default().into_owned(),
-        location: attr(n, "location"),
-        display: attr(n, "display"),
-        tooltip: attr(n, "tooltip"),
+        location: attr(n, "location").into_owned(),
+        display: attr(n, "display").into_owned(),
+        tooltip: attr(n, "tooltip").into_owned(),
         start: 0,
         end: 0,
     }
@@ -72,7 +72,7 @@ pub struct HyperlinkList {
 pub fn read_hyperlinks(xml: &str, decls: &str) -> std::result::Result<HyperlinkList, gostd::Error> {
     let head = format!("<w{decls}>");
     let mut v = LinkVisitor { base: head.len() as i64, ..Default::default() };
-    ooxml_tree::scan(format!("{head}{xml}</w>").as_bytes(), &mut v)?;
+    scan_text(&format!("{head}{xml}</w>"), &mut v)?;
     if let Some(err) = v.err {
         return Err(err);
     }

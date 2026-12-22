@@ -1,8 +1,9 @@
 use crate::*;
+use gostd::{Error, Result};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Workspace is what the gate reads of a plan's edit workspace: the
 /// working trees, whose nodes keep their identity across the edit (an
@@ -11,55 +12,75 @@ use std::sync::LazyLock;
 /// (SourceOf: the element a created one was copied or split from). The
 /// edit core's *edit.Workspace satisfies it.
 pub trait Workspace {
-    fn created_in(&self, part: &str) -> std::result::Result<Vec<Node>, gostd::Error>;
+    fn created_in(&self, part: &str) -> Result<Vec<Node>>;
     fn declared(&self) -> ooxml_edit::Declared;
     fn source_of(&self, n: Node) -> Option<Node>;
-    fn tree(&self, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error>;
+    fn tree(&self, part: &str) -> Result<ooxml_tree::Document>;
 }
 
 impl Workspace for ooxml_edit::Workspace {
-    fn created_in(&self, part: &str) -> std::result::Result<Vec<Node>, gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn created_in(&self, part: &str) -> Result<Vec<Node>> {
+        ooxml_edit::Workspace::created_in(self, part)
     }
     fn declared(&self) -> ooxml_edit::Declared {
-        todo!() // PORT: call the method of the same name
+        ooxml_edit::Workspace::declared(self)
     }
     fn source_of(&self, n: Node) -> Option<Node> {
-        todo!() // PORT: call the method of the same name
+        ooxml_edit::Workspace::source_of(self, n)
     }
-    fn tree(&self, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn tree(&self, part: &str) -> Result<ooxml_tree::Document> {
+        ooxml_edit::Workspace::tree(self, part)
     }
 }
 
 /// OpLog records which operation first declared or created each element,
 /// so that a refusal names the operation that introduced the fault. Call
-/// Record after each operation that succeeded. The zero value is not
-/// usable; use NewOpLog. A nil *OpLog records nothing.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+/// Record after each operation that succeeded. An empty log names no
+/// operation.
+#[derive(Clone, Default)]
 pub struct OpLog {
-    pub(crate) nodes: RefCell<std::collections::HashMap<Node, i64>>,
+    pub(crate) nodes: RefCell<HashMap<Node, i64>>,
     /// by plan.PartKey
-    pub(crate) parts: RefCell<std::collections::BTreeMap<String, i64>>,
+    pub(crate) parts: RefCell<BTreeMap<String, i64>>,
 }
 
 /// NewOpLog returns an empty log.
 pub fn new_op_log() -> Rc<OpLog> {
-    todo!()
+    Rc::new(OpLog::default())
 }
 
 impl OpLog {
     /// Record attributes to operation op everything ws declared or created
     /// that no earlier operation did: its declared parts, target and container
     /// units, and the elements it created in parts that have units.
-    pub fn record(&self, op: i64, ws: &dyn Workspace) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn record(&self, op: i64, ws: &dyn Workspace) -> Result<()> {
+        let d = ws.declared();
+        for part in d.parts() {
+            self.parts.borrow_mut().entry(part.clone()).or_insert(op);
+            let (targets, containers) = (d.targets(&part), d.containers(&part));
+            if targets.is_empty() && containers.is_empty() {
+                continue; // declared as a whole: attributed by part
+            }
+            let created = ws.created_in(&part)?;
+            let mut nodes = self.nodes.borrow_mut();
+            for n in created.into_iter().chain(targets).chain(containers) {
+                nodes.entry(n).or_insert(op);
+            }
+        }
+        Ok(())
     }
 
     /// opOf returns the operation of n's nearest recorded ancestor-or-self,
     /// else of its part, else -1.
-    pub(crate) fn op_of(&self, part: &str, n: impl Into<Option<Node>>) -> i64 {
-        todo!()
+    pub(crate) fn op_of(&self, part: &str, n: Option<Node>) -> i64 {
+        let mut at = n;
+        while let Some(p) = at {
+            if let Some(op) = self.nodes.borrow().get(&p).copied() {
+                return op;
+            }
+            at = p.parent();
+        }
+        self.parts.borrow().get(&plan::part_key(part)).copied().unwrap_or(-1)
     }
 }
 
@@ -78,7 +99,12 @@ pub struct Introduction {
 impl Introduction {
     /// String names the introduction in one line.
     pub fn string(&self) -> String {
-        todo!()
+        let part = if self.finding.part.is_empty() { "package" } else { &self.finding.part };
+        let message = &self.finding.message;
+        if self.node.is_empty() {
+            return format!("{part}: {message}");
+        }
+        format!("{part}: {}: {message}", self.node)
     }
 
     /// Detail names the introduction in one line for an agent: the part as
@@ -87,14 +113,23 @@ impl Introduction {
     /// it, never as a prefix ("word/document.xml, w:p: w:p has unexpected
     /// attribute w:x (schema)").
     pub fn detail(&self) -> String {
-        todo!()
+        let part = self.finding.part.strip_prefix('/').unwrap_or(&self.finding.part);
+        let mut at = if part.is_empty() { "the package".to_string() } else { part.to_string() };
+        if !self.node.is_empty() {
+            at.push_str(", ");
+            at.push_str(&self.node);
+        }
+        match self.finding.message.split_once(": ") {
+            Some((kind, what)) => format!("{at}: {what} ({kind})"),
+            None => format!("{at}: {}", self.finding.message),
+        }
     }
 }
 
 /// GateEdit is the commit rule of a plan, with its faults attributed to
 /// what the plan did. before and after are the input and output packages;
 /// ws is the plan's workspace after its last operation, whose trees after
-/// was written from; log (may be nil) names operations.
+/// was written from; log (may be empty) names operations.
 ///
 /// A finding of after is refused only when all of these hold:
 ///
@@ -118,8 +153,8 @@ impl Introduction {
 /// any input part had being known. Pre-existing faults never count.
 ///
 /// It returns nil or a *GateFailure with Located set.
-pub fn gate_edit(before: &[u8], after: &[u8], ws: Rc<dyn Workspace>, log: &Rc<OpLog>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn gate_edit(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog) -> Result<()> {
+    gate_edit_report(before, after, ws, log, opc::default_limits()).map(|_| ())
 }
 
 /// GateEditReport is GateEdit with explicit reading limits (zero fields
@@ -129,9 +164,12 @@ pub fn gate_edit(before: &[u8], after: &[u8], ws: Rc<dyn Workspace>, log: &Rc<Op
 /// part whose bytes differ between the packages, and for a part added or
 /// removed (the gate then checks whole packages); a part outside that is
 /// listed only as far as the scoped check read it.
-pub fn gate_edit_report(before: &[u8], after: &[u8], ws: Rc<dyn Workspace>, log: &Rc<OpLog>, l: opc::Limits) -> std::result::Result<Rc<Findings>, gostd::Error> {
-    todo!()
+pub fn gate_edit_report(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog, l: opc::Limits) -> Result<Rc<Findings>> {
+    gate_edit_report_at(before, after, ws, log, l, None)
 }
+
+/// Mark is called with the name of each checkpoint a gate reaches.
+pub type Mark = Rc<dyn Fn(&str)>;
 
 /// GateOptions control the plan gate (GateEditWith).
 #[derive(Clone, Default)]
@@ -142,7 +180,7 @@ pub struct GateOptions {
     /// Mark (when not nil) is called once each package's check is done,
     /// while its view is held: the checkpoints of the memory budget
     /// (laws.WithinMemory).
-    pub mark: Option<Rc<dyn Fn(&str)>>,
+    pub mark: Option<Mark>,
     /// Sealed says after is the workspace's own package as sealed
     /// (opc.Package.Seal) after its last change, so the working trees
     /// account for every part of it without serialising them again.
@@ -154,8 +192,8 @@ pub struct GateOptions {
 
 /// GateEditReportAt is GateEditReport that calls mark (when not nil) once
 /// each package's check is done (GateOptions.Mark).
-pub fn gate_edit_report_at(before: &[u8], after: &[u8], ws: Rc<dyn Workspace>, log: &Rc<OpLog>, l: opc::Limits, mark: Option<Rc<dyn Fn(&str)>>) -> std::result::Result<Rc<Findings>, gostd::Error> {
-    todo!()
+pub fn gate_edit_report_at(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog, l: opc::Limits, mark: Option<Mark>) -> Result<Rc<Findings>> {
+    gate_edit_with(before, after, ws, log, &GateOptions { limits: l, mark, ..Default::default() })
 }
 
 /// GateEditWith is GateEditReport with options.
@@ -166,81 +204,230 @@ pub fn gate_edit_report_at(before: &[u8], after: &[u8], ws: Rc<dyn Workspace>, l
 /// excuse, so an output without findings is accepted without reading the
 /// input. The answer is the eager one (a law of the apply tests and of
 /// the attribution tests).
-pub fn gate_edit_with(before: &[u8], after: &[u8], ws: Rc<dyn Workspace>, log: &Rc<OpLog>, o: &GateOptions) -> std::result::Result<Rc<Findings>, gostd::Error> {
-    todo!()
+pub fn gate_edit_with(before: &[u8], after: &[u8], ws: &dyn Workspace, log: &OpLog, o: &GateOptions) -> Result<Rc<Findings>> {
+    let mark = |at: &str| {
+        if let Some(mark) = &o.mark {
+            mark(at);
+        }
+    };
+    let l = with_defaults(o.limits);
+    let (in_, out) = (unzip(before, l), unzip(after, l));
+    let scope = changed_scope(&in_, &out);
+    let check_in = || {
+        // Of the input, only what attribution reads is kept (its findings
+        // and where its elements start), not its parsed parts.
+        let found = check_(&in_, scope.as_ref());
+        let docs = found.docs.take();
+        let mut starts = HashMap::new();
+        for (name, d) in docs {
+            if let Some(offsets) = d.element_starts() {
+                starts.insert(name, offsets);
+            }
+        }
+        mark("gate input checked");
+        (found, starts)
+    };
+    let eager = o.eager.then(check_in);
+    let found = check_(&out, scope.as_ref());
+    mark("gate output checked");
+    if found.empty() {
+        // Nothing to refuse: every introduction is an output instance.
+        found.docs.take();
+        return Ok(found);
+    }
+    let (in_found, in_starts) = eager.unwrap_or_else(check_in);
+    let mut g = Attribution {
+        ws,
+        log,
+        before: in_.clone(),
+        scoped: scope.is_some(),
+        sealed: o.sealed,
+        in_all: count_all(&in_found),
+        in_: in_found,
+        out: found.clone(),
+        in_parts: entry_map(&in_),
+        out_parts: entry_map(&out),
+        corr: HashMap::new(),
+        in_at: NodeCounts::new(),
+        out_at: NodeCounts::new(),
+        full_all: None,
+        full_in: None,
+        in_starts,
+        known_schema: None,
+        index: BTreeMap::new(),
+        unlocated_in: HashMap::new(),
+        unlocated_out: HashMap::new(),
+        unlocated_order: Vec::new(),
+    };
+    let located = g.run();
+    found.docs.take(); // only the findings are returned
+    if located.is_empty() {
+        return Ok(found);
+    }
+    let introduced: BTreeSet<Finding> = located.iter().map(|i| i.finding.clone()).collect();
+    Err(Error::of(GateFailure { introduced: introduced.into_iter().collect(), located }))
 }
 
 /// entryMap returns a package's entries by name (the last of duplicates;
 /// a package with duplicate names is never located by part anyway).
-pub(crate) fn entry_map(a: &Archive) -> std::collections::BTreeMap<String, String> {
-    todo!()
+pub(crate) fn entry_map(a: &Archive) -> BTreeMap<&str, &Entry> {
+    a.entries.iter().map(|e| (e.name.as_str(), e)).collect()
 }
 
-#[derive(Clone)]
-pub(crate) struct Attribution {
-    pub(crate) ws: Rc<dyn Workspace>,
-    pub(crate) log: Rc<OpLog>,
+/// NodeCounts counts instances per error kind and element.
+pub(crate) type NodeCounts = HashMap<Finding, HashMap<i64, i64>>;
+
+/// count_at returns how often counts has the error kind k at element node.
+fn count_at(counts: &NodeCounts, k: &Finding, node: i64) -> i64 {
+    counts.get(k).and_then(|nodes| nodes.get(&node)).copied().unwrap_or(0)
+}
+
+/// count_instance counts inst once at each of its elements.
+fn count_instance(counts: &mut NodeCounts, inst: &Instance) {
+    if inst.nodes.is_empty() {
+        return;
+    }
+    if !counts.contains_key(&inst.finding) {
+        counts.insert(inst.finding.clone(), HashMap::new());
+    }
+    if let Some(nodes) = counts.get_mut(&inst.finding) {
+        for n in &inst.nodes {
+            *nodes.entry(*n).or_default() += 1;
+        }
+    }
+}
+
+pub(crate) struct Attribution<'a> {
+    pub(crate) ws: &'a dyn Workspace,
+    pub(crate) log: &'a OpLog,
     pub(crate) before: Rc<Archive>,
     pub(crate) scoped: bool,
     pub(crate) sealed: bool,
-    pub(crate) in_: Option<Rc<Findings>>,
-    pub(crate) out: Option<Rc<Findings>>,
-    pub(crate) in_parts: std::collections::BTreeMap<String, String>,
-    pub(crate) out_parts: std::collections::BTreeMap<String, String>,
-    pub(crate) corr: std::collections::BTreeMap<String, Rc<Correspondence>>,
+    pub(crate) in_: Rc<Findings>,
+    pub(crate) out: Rc<Findings>,
+    pub(crate) in_parts: BTreeMap<&'a str, &'a Entry>,
+    pub(crate) out_parts: BTreeMap<&'a str, &'a Entry>,
+    /// corr has the parts that are located; a part it maps to none is
+    /// compared by count.
+    pub(crate) corr: HashMap<String, Option<Rc<Correspondence>>>,
     /// inAt and outAt count instances per part, message and element.
-    pub(crate) in_at: std::collections::BTreeMap<NodeKey, i64>,
-    pub(crate) out_at: std::collections::BTreeMap<NodeKey, i64>,
+    pub(crate) in_at: NodeCounts,
+    pub(crate) out_at: NodeCounts,
     /// inAll counts every input instance per part, message and element;
     /// fullAll the same over the whole input (fullIn), built when a scoped
     /// check needs it.
-    pub(crate) in_all: std::collections::BTreeMap<NodeKey, i64>,
-    pub(crate) full_all: std::collections::BTreeMap<NodeKey, i64>,
+    pub(crate) in_all: NodeCounts,
+    pub(crate) full_all: Option<NodeCounts>,
     pub(crate) full_in: Option<Rc<Findings>>,
     /// inStarts are the element offsets of the input parts check parsed
     /// as they are.
-    pub(crate) in_starts: std::collections::BTreeMap<String, Vec<i64>>,
+    pub(crate) in_starts: HashMap<String, Rc<Vec<i64>>>,
     /// schema messages of the whole input
-    pub(crate) known_schema: std::collections::BTreeMap<String, bool>,
+    pub(crate) known_schema: Option<HashSet<String>>,
     /// index maps an input element of a part (its byte offset in the
-    /// part) to its position, for the parts whose working trees were read.
-    pub(crate) index: std::collections::BTreeMap<String, Rc<PartIndex>>,
+    /// part) to its position, for the parts whose working trees were read
+    /// (none for a tree that does not have the input's bytes).
+    pub(crate) index: BTreeMap<String, Option<Rc<PartIndex>>>,
     /// unlocatedIn and unlocatedOut count the findings compared by count,
     /// unlocatedOrder lists the output's in the order found.
-    pub(crate) unlocated_in: std::collections::BTreeMap<Finding, i64>,
-    pub(crate) unlocated_out: std::collections::BTreeMap<Finding, i64>,
+    pub(crate) unlocated_in: HashMap<Finding, i64>,
+    pub(crate) unlocated_out: HashMap<Finding, i64>,
     pub(crate) unlocated_order: Vec<Finding>,
-}
-
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NodeKey {
-    pub(crate) part: String,
-    pub(crate) message: String,
-    pub(crate) node: i64,
 }
 
 /// correspondence maps the elements of an output part (document order) to
 /// the input: origin is the input element's position, or -1 for an
 /// element the edit created; nodes are the working tree's elements (nil
 /// for a part the edit left unchanged).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Default)]
 pub(crate) struct Correspondence {
     pub(crate) origin: Vec<i64>,
-    pub(crate) nodes: Vec<Node>,
+    pub(crate) nodes: Vec<Option<Node>>,
 }
 
 /// partIndex is a part's working tree and its input elements' positions
 /// by start offset in the input bytes.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct PartIndex {
-    pub(crate) cur: Option<ooxml_tree::Document>,
-    pub(crate) offsets: std::collections::BTreeMap<i64, i64>,
+    pub(crate) cur: ooxml_tree::Document,
+    pub(crate) offsets: HashMap<i64, i64>,
 }
 
-impl Attribution {
+impl Attribution<'_> {
     /// run matches output instances to inputs and returns the introductions.
     pub(crate) fn run(&mut self) -> Vec<Introduction> {
-        todo!()
+        let (in_, found) = (self.in_.instances(), self.out.instances());
+        // Which output parts are located: decided before the inputs are
+        // indexed, since a part without correspondence is counted on both
+        // sides.
+        for inst in &found {
+            let part = &inst.finding.part;
+            if !inst.nodes.is_empty() && !self.corr.contains_key(part) {
+                let c = self.correspond(part);
+                self.corr.insert(part.clone(), c);
+            }
+        }
+        for inst in &in_ {
+            if inst.nodes.is_empty() || self.located(&inst.finding.part).is_none() {
+                *self.unlocated_in.entry(inst.finding.clone()).or_default() += 1;
+            } else {
+                count_instance(&mut self.in_at, inst);
+            }
+        }
+        for inst in &found {
+            if inst.nodes.is_empty() || self.located(&inst.finding.part).is_none() {
+                let n = self.unlocated_out.entry(inst.finding.clone()).or_default();
+                if *n == 0 {
+                    self.unlocated_order.push(inst.finding.clone());
+                }
+                *n += 1;
+            } else {
+                count_instance(&mut self.out_at, inst);
+            }
+        }
+
+        let mut out = Vec::new();
+        let mut seen: HashMap<&Finding, HashSet<i64>> = HashMap::new();
+        for inst in &found {
+            let part = &inst.finding.part;
+            if inst.nodes.is_empty() {
+                continue;
+            }
+            let Some(c) = self.located(part) else { continue };
+            let Some(doc) = self.out.docs.borrow().get(part).cloned() else { continue };
+            // The elements that make the instance new. When created elements do
+            // (a new paragraph repeating an existing id), they alone are named:
+            // the existing ones are only what they collided with.
+            let mut news = Vec::new();
+            for &n in &inst.nodes {
+                let Some(&origin) = usize::try_from(n).ok().and_then(|n| c.origin.get(n)) else { continue };
+                if n < doc.size() && self.contributes(inst, &c, n) {
+                    news.push((n, origin < 0));
+                }
+            }
+            if news.iter().any(|(_, created)| *created) {
+                news.retain(|(_, created)| *created);
+            }
+            for (n, created) in news {
+                if !seen.entry(&inst.finding).or_default().insert(n) {
+                    continue;
+                }
+                let Some(e) = doc.at(n) else { continue };
+                out.push(Introduction {
+                    finding: inst.finding.clone(),
+                    node: describe(&e, created),
+                    op: self.log.op_of(part, c.nodes.get(n as usize).copied().flatten()),
+                });
+            }
+        }
+        out.extend(self.counted());
+        out.sort_by(|a, b| compare_findings(&a.finding, &b.finding).then_with(|| a.node.cmp(&b.node)));
+        out
+    }
+
+    /// located returns the correspondence of a part whose findings are
+    /// located, or none when they are compared by count.
+    fn located(&self, part: &str) -> Option<Rc<Correspondence>> {
+        self.corr.get(part).cloned().flatten()
     }
 
     /// contributes reports whether element n of an output instance makes it
@@ -248,39 +435,147 @@ impl Attribution {
     /// input counterpart had, or a created element that is no copy of an input
     /// element with the message.
     pub(crate) fn contributes(&mut self, inst: &Instance, c: &Correspondence, n: i64) -> bool {
-        todo!()
+        let k = &inst.finding;
+        let origin = c.origin[n as usize];
+        if origin >= 0 {
+            return count_at(&self.out_at, k, n) > count_at(&self.in_at, k, origin);
+        }
+        // Follow the provenance to an input element (bounded: a chain longer
+        // than the elements created is a cycle, which the core never makes).
+        let mut seen = HashSet::new();
+        let mut source = c.nodes[n as usize].and_then(|n| self.ws.source_of(n));
+        while let Some(s) = source {
+            if !seen.insert(s) {
+                break;
+            }
+            if let Some((part, o)) = self.input_origin(&k.part, s) {
+                return !self.input_has(&Finding { part, message: k.message.clone() }, o);
+            }
+            source = self.ws.source_of(s);
+        }
+        true
     }
 
     /// inputOrigin returns the part and input position of s when s is an
     /// element parsed from the input: from the part being checked first, then
     /// from the other parts whose trees the gate or the plan read.
     pub(crate) fn input_origin(&mut self, part: &str, s: Node) -> Option<(String, i64)> {
-        todo!()
+        if let Some(o) = self.origin_in(part, s) {
+            return Some((part.to_string(), o));
+        }
+        let mut names: BTreeSet<String> = self.index.keys().cloned().collect();
+        names.extend(self.ws.declared().parts().iter().map(|key| key.strip_prefix('/').unwrap_or(key).to_string()));
+        for p in names {
+            let same: Vec<String> = self.in_parts.keys().filter(|name| **name != part && gostd::strings::equal_fold(name, &p)).map(|name| name.to_string()).collect();
+            for name in same {
+                if let Some(o) = self.origin_in(&name, s) {
+                    return Some((name, o));
+                }
+            }
+        }
+        None
+    }
+
+    /// origin_in returns the input position of s when s was parsed from the
+    /// input's part.
+    fn origin_in(&mut self, part: &str, s: Node) -> Option<i64> {
+        let ix = self.part_index(part)?;
+        let (start, _) = s.span_in(ix.cur)?;
+        ix.offsets.get(&start).copied()
     }
 
     /// partIndex returns the index of a part present in the input whose
     /// working tree still has the input's bytes as its original, or nil.
     pub(crate) fn part_index(&mut self, part: &str) -> Option<Rc<PartIndex>> {
-        todo!()
+        if let Some(ix) = self.index.get(part) {
+            return ix.clone();
+        }
+        let ix = self.new_part_index(part).map(Rc::new);
+        self.index.insert(part.to_string(), ix.clone());
+        ix
+    }
+
+    /// new_part_index builds the index part_index caches.
+    fn new_part_index(&self, part: &str) -> Option<PartIndex> {
+        let e = self.in_parts.get(part)?;
+        let cur = self.ws.tree(part).ok()?;
+        let src = cur.original_string();
+        if src.as_bytes() != entry_bytes(e) {
+            return None;
+        }
+        let mut offsets = HashMap::new();
+        if let Some(starts) = self.in_starts.get(part) {
+            // The input check parsed the part as it is: its elements'
+            // offsets are these, in document order.
+            offsets.extend(starts.iter().copied().zip(0..));
+            return Some(PartIndex { cur, offsets });
+        }
+        let mut i = 0;
+        walk_elements(ooxml_tree::parse_string(src).ok()?, &mut |n| {
+            offsets.insert(n.span().map_or(0, |(start, _)| start), i);
+            i += 1;
+        });
+        Some(PartIndex { cur, offsets })
+    }
+
+    /// full_input returns the findings of the whole input, read once.
+    fn full_input(&mut self) -> Rc<Findings> {
+        if let Some(f) = &self.full_in {
+            return f.clone();
+        }
+        let f = check_(&self.before, None);
+        f.docs.take();
+        self.full_in = Some(f.clone());
+        f
     }
 
     /// inputHas reports whether the input had the message at the element,
     /// reading the whole input when a scoped check did not cover the part.
-    pub(crate) fn input_has(&mut self, k: &NodeKey) -> bool {
-        todo!()
+    pub(crate) fn input_has(&mut self, k: &Finding, node: i64) -> bool {
+        if count_at(&self.in_all, k, node) > 0 {
+            return true;
+        }
+        if !self.scoped {
+            return false;
+        }
+        if self.full_all.is_none() {
+            self.full_all = Some(count_all(&self.full_input()));
+        }
+        self.full_all.as_ref().is_some_and(|all| count_at(all, k, node) > 0)
     }
 }
 
 /// countAll counts every located instance of f per part, message and
 /// element.
-pub(crate) fn count_all(f: &Findings) -> std::collections::BTreeMap<NodeKey, i64> {
-    todo!()
+pub(crate) fn count_all(f: &Findings) -> NodeCounts {
+    let mut out = NodeCounts::new();
+    for inst in f.instances.borrow().iter() {
+        count_instance(&mut out, inst);
+    }
+    out
 }
 
-impl Attribution {
+impl Attribution<'_> {
     /// counted compares the unlocated findings by count per part and message.
     pub(crate) fn counted(&mut self) -> Vec<Introduction> {
-        todo!()
+        let mut out = Vec::new();
+        for k in std::mem::take(&mut self.unlocated_order) {
+            if self.unlocated_out.get(&k) <= self.unlocated_in.get(&k) {
+                continue;
+            }
+            if k.message.starts_with(SCHEMA) {
+                if self.known_schema.is_none() {
+                    let full = if self.scoped { self.full_input() } else { self.in_.clone() };
+                    self.known_schema = Some(full.messages().into_iter().collect());
+                }
+                if self.known_schema.as_ref().is_some_and(|known| known.contains(&k.message)) {
+                    continue;
+                }
+            }
+            let op = self.log.op_of(&k.part, None);
+            out.push(Introduction { finding: k, node: String::new(), op });
+        }
+        out
     }
 
     /// correspond maps an output part's elements to the input through the
@@ -289,17 +584,90 @@ impl Attribution {
     /// was written as bytes rather than through its tree, the workspace cannot
     /// parse it, or it was replaced wholesale.
     pub(crate) fn correspond(&mut self, part: &str) -> Option<Rc<Correspondence>> {
-        todo!()
+        let out = entry_bytes(self.out_parts.get(part)?);
+        let size = self.out.docs.borrow().get(part).cloned()?.size();
+        let existed = self.in_parts.get(part).copied();
+        if existed.is_some_and(|e| entry_bytes(e) == out) {
+            // Unchanged: every element is its own counterpart.
+            return Some(Rc::new(Correspondence { origin: (0..size).collect(), nodes: vec![None; size as usize] }));
+        }
+        let cur = self.ws.tree(part).ok()?;
+        if !self.sealed && cur.bytes() != out {
+            return None;
+        }
+        // A part replaced wholesale has no index: no identity.
+        let ix = if existed.is_some() { Some(self.part_index(part)?) } else { None };
+        let mut c = Correspondence::default();
+        walk_elements(cur, &mut |n| {
+            let origin = ix.as_ref().and_then(|ix| ix.offsets.get(&n.span_in(cur)?.0).copied());
+            c.origin.push(origin.unwrap_or(-1));
+            c.nodes.push(Some(n));
+        });
+        if size != c.origin.len() as i64 {
+            return None;
+        }
+        Some(Rc::new(c))
     }
 }
 
 /// walkElements calls fn on every element of d in document order.
 pub(crate) fn walk_elements(d: ooxml_tree::Document, fn_: &mut dyn FnMut(Node)) {
-    todo!()
+    let Some(root) = d.root() else { return };
+    root.walk(&mut |n| {
+        if n.kind() != ooxml_tree::Kind::ElementNode {
+            return false;
+        }
+        fn_(n);
+        true
+    });
 }
 
 /// describe names an element for a refusal: its name, "new" when the edit
 /// created it, and the paragraph it is in when that has a w14:paraId.
 pub(crate) fn describe(e: &Element, created: bool) -> String {
-    todo!()
+    let mut name = label(&e.ns, &e.local);
+    if created {
+        name = format!("new {name}");
+    }
+    if e.is(W_NS, "p") {
+        return match e.attr(W14_NS, "paraId") {
+            Some(id) => format!("{name} {id}"),
+            None => name,
+        };
+    }
+    let paragraph = std::iter::successors(e.up(), |p| p.up()).find(|p| p.is(W_NS, "p"));
+    match paragraph.and_then(|p| p.attr(W14_NS, "paraId").map(|id| id.to_string())) {
+        Some(id) => format!("{name} in paragraph {id}"),
+        None => name,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn introduction(part: &str, node: &str, message: &str) -> Introduction {
+        Introduction { finding: Finding { part: part.to_string(), message: message.to_string() }, node: node.to_string(), op: -1 }
+    }
+
+    #[test]
+    fn introductions_read_as_one_line() {
+        let i = introduction("/word/document.xml", "w:p", "schema: w:p has unexpected attribute w:x");
+        assert_eq!(i.string(), "/word/document.xml: w:p: schema: w:p has unexpected attribute w:x");
+        assert_eq!(i.detail(), "word/document.xml, w:p: w:p has unexpected attribute w:x (schema)");
+        let i = introduction("", "", "not a zip");
+        assert_eq!((i.string().as_str(), i.detail().as_str()), ("package: not a zip", "the package: not a zip"));
+    }
+
+    #[test]
+    fn instances_count_per_element() {
+        let f = Findings::default();
+        f.add("a", "m", &[1, 2]);
+        f.add("a", "m", &[2]);
+        f.add("a", "m", &[]);
+        let all = count_all(&f);
+        let k = |part: &str| Finding { part: part.to_string(), message: "m".to_string() };
+        assert_eq!([1, 2, 3].map(|n| count_at(&all, &k("a"), n)), [1, 2, 0]);
+        assert_eq!(count_at(&all, &k("b"), 1), 0);
+    }
 }
