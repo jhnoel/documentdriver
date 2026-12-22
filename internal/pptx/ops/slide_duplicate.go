@@ -192,25 +192,46 @@ func relAttr(e *tree.Node) string {
 }
 
 // nextSlideID returns one more than the largest p:sldId@id of the slide
-// list (256 for an empty list), refusing at field when that is past
-// ST_SlideId.
+// list and of the ids the sections list (256 for none), refusing at field
+// when that is past ST_SlideId.
 func nextSlideID(root *tree.Node, field string) (string, error) {
-	highest := int64(255)
+	highest, uses := int64(255), "the slide list uses"
 	if lst := derive.Child(root, derive.PML, "sldIdLst"); lst != nil {
 		for e := range lst.ElementsSeq() {
 			if !derive.Is(e, derive.PML, "sldId") {
 				continue
 			}
 			v, _ := e.Attr("id")
-			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > highest {
+			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && n > highest {
 				highest = n
 			}
 		}
 	}
+	if n := highestSectionID(root); n > highest {
+		highest, uses = n, "the sections (p14:sectionLst) list"
+	}
 	if highest >= maxSlideID {
-		return "", refuse(field, "", "the slide list uses id %d; no slide id above it is left (the largest is %d)", highest, maxSlideID)
+		return "", refuse(field, "", "%s id %d; no slide id above it is left (the largest is %d)", uses, highest, maxSlideID)
 	}
 	return strconv.FormatInt(highest+1, 10), nil
+}
+
+// highestSectionID returns the largest slide id the presentation's
+// sections list, 0 for none. An id a section lists for a slide that is
+// gone is not free: a new slide with it would be in that section too. A
+// value past ST_SlideId is no slide's id and does not count.
+func highestSectionID(root *tree.Node) int64 {
+	var highest int64
+	root.Walk(func(n *tree.Node) bool {
+		if derive.Is(n, derive.P14, "sldId") && derive.Is(n.Parent(), derive.P14, "sldIdLst") {
+			v, _ := n.Attr("id")
+			if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && id <= maxSlideID {
+				highest = max(highest, id)
+			}
+		}
+		return n.Kind() == tree.ElementNode
+	})
+	return highest
 }
 
 // copySet returns the parts the copy gets its own copy of, the slide
