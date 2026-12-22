@@ -50,7 +50,7 @@ impl Env {
             raw: c.raw,
             style,
             date1904: self.ws.date1904(),
-            anchors: s.index().map(|ix| ix.anchors()).unwrap_or_default(),
+            anchors: s.anchors(),
             tables,
             ..CellFacts::default()
         })

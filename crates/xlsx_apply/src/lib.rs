@@ -56,6 +56,8 @@ mod comments_ids_test;
 #[cfg(test)]
 mod comments_shared_test;
 #[cfg(test)]
+mod damaged_books_test;
+#[cfg(test)]
 mod hyperlinks_dollar_test;
 #[cfg(test)]
 mod hyperlinks_missing_rel_test;

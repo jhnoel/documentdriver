@@ -43,7 +43,7 @@ impl RangeClear {
         };
         let a = &self.at;
         let s = env.sheet(&a.sheet, "at")?;
-        for anchor in s.index().map(|ix| ix.anchors()).unwrap_or_default().iter() {
+        for anchor in s.anchors().iter() {
             let (r1, c1, r2, c2) = anchor.ref_.bounds();
             let meets = a.r1 <= r2 && a.r2 >= r1 && a.c1 <= c2 && a.c2 >= c1;
             if meets && (a.r1 > r1 || a.r2 < r2 || a.c1 > c1 || a.c2 < c2) {

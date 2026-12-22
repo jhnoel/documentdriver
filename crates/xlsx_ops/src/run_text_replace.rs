@@ -166,7 +166,7 @@ impl TextReplace {
             .into());
         }
         let tables = env.ws.tables(&s.name()).map_err(at)?;
-        let anchors = s.index().map(|ix| ix.anchors()).unwrap_or_default();
+        let anchors = s.anchors();
         let refused = |msg: &str, detail| {
             Err(Rejection {
                 detail,

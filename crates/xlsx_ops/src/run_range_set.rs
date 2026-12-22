@@ -59,7 +59,7 @@ impl RangeSet {
         if env.all_unchanged(&s, r1, c1, &self.values)? {
             return Ok(());
         }
-        for a in s.index().map(|ix| ix.anchors()).unwrap_or_default().iter() {
+        for a in s.anchors().iter() {
             let (ar1, ac1, ar2, ac2) = a.ref_.bounds();
             let meets = r1 <= ar2 && r2 >= ar1 && c1 <= ac2 && c2 >= ac1;
             if meets && !(r1 <= ar1 && c1 <= ac1 && r2 >= ar2 && c2 >= ac2) {

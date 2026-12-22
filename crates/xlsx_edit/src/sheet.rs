@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind, column_name};
+use xlsx_sheet::FormulaType;
 
 /// Sheet is one worksheet open for editing: its text, its index and the
 /// overlay of the plan's edits to it.
@@ -81,6 +82,9 @@ pub(crate) struct PendingCell {
     /// fills is set for a cell that is not empty: the dimension grows
     /// to cover it (grownDimension).
     pub(crate) fills: bool,
+    /// anchor is set for a cell with an array or data-table formula
+    /// (anchors).
+    pub(crate) anchor: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -687,6 +691,8 @@ impl Sheet {
                     xml: xml.into(),
                     del: false,
                     fills: !raw.empty(),
+                    anchor: raw.f.type_ == FormulaType::Array
+                        || raw.f.type_ == FormulaType::DataTable,
                 },
             );
         }

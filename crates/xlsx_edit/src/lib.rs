@@ -58,6 +58,7 @@
 //! the detail). Anything else is a bug or an I/O failure.
 #![forbid(unsafe_code)]
 
+mod anchors;
 mod borderkernel;
 mod cell;
 mod cellplaces;
