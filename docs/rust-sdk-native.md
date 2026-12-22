@@ -281,7 +281,7 @@ time in ms, and the most memory held in MB:
 |---|---|---|
 | **One static musl file** | no floor, today's packages, least memory, no new input, rustup's files only | about 30% slower than glibc on longer x86-64 documents |
 | glibc and musl files | fastest where most users are | twice the Linux packages, a floor, pinned system files, a choice at run time for old npm |
-| One static glibc file | fast, no floor, today's packages | the same pinned files for `libc.a`; glibc is LGPL, and linking it statically brings duties (offering what is needed to relink) that need a lawyer's reading; built here for x86-64 only |
+| One static glibc file | fast, no floor, today's packages | two pinned packages per processor, the LGPL's duties; see the option below |
 
 **Recommendation: one static musl file per processor.** On short documents, where a
 call is mostly process start, it is as fast as any; on long ones it still takes
@@ -290,6 +290,58 @@ functions above and measure again before adding a second build.
 
 All 1,538 parity cases pass on the x86-64 musl, glibc 2.27 and static glibc
 programs.
+
+### The option: a static file with glibc
+
+`tools/rust-release.sh VERSION OUT linux-amd64-glibc linux-arm64-glibc` builds it. It
+is not a default target and `tools/release` does not take it: whether it replaces the
+musl file is the owner's decision.
+
+**What it is linked with**: glibc 2.31-0ubuntu9.18 and the unwinder of gcc
+9.4.0-1ubuntu1~20.04.2, from Ubuntu 20.04's packages `libc6-dev` and `libgcc-9-dev`.
+The script downloads them (about 6 MB for each processor), checks their sha256 and
+takes 13 files. Nothing in them is run, and `rust-lld` links, so neither the build
+machine's libc nor a C compiler matters.
+
+| | musl | static glibc |
+|---|---:|---:|
+| x86-64, MB | 27.5 | 28.4 |
+| arm64, MB | 23.5 | 24.1 |
+| `docx read`, small, ms | 2.6 | 2.7 |
+| medium | 45 | 32 |
+| long | 290 | 219 |
+| long, most memory, MB | 29 | 38 |
+
+- **Checked**: all 1,538 parity cases on both processors (arm64 under emulation); two
+  builds from different directories, one with a space, are the same bytes; no
+  private path; `docx` read, create and validate in a root with nothing but the
+  program, `/dev/urandom` and `/tmp`. The musl file needs `/dev/urandom` too.
+- **Not checked**: Alpine itself, whose download the build environment does not allow.
+  The bare root asks for more, as the file uses nothing of the system's libc. Also a
+  build on a Mac, and the speed on arm64.
+- **Shared files**: a static file linked with glibc 2.39 opened no name service,
+  locale or character set file in a trace of every command but `render` and
+  `--recalc`. That was not repeated with 2.31.
+- **arm64 loads at a fixed address**: Ubuntu 20.04 has no start file for a static
+  arm64 program that does not. The address space is less random, a small loss of
+  hardening. A later glibc has the file, but its packages need `zstd` to unpack, and
+  are still replaced in the archive by updates.
+- **Security fixes**: Ubuntu 20.04 gets no more public updates. That keeps the files in
+  place, but a flaw found in glibc from now on means moving to another version.
+
+**Licences** it would add to `packaging/licenses`:
+
+- glibc 2.31: LGPL-2.1-or-later (`COPYING.LIB`), and its `LICENSES` file for the parts
+  under other terms. The start files `rcrt1.o`, `crt1.o`, `crti.o` and `crtn.o` have an
+  exception that allows linking them without conditions.
+- gcc 9.4: `libgcc.a`, `libgcc_eh.a`, `crtbegin*.o` and `crtend*.o` are GPL-3.0-or-later
+  with the GCC Runtime Library Exception 3.1, which leaves the program's own licence
+  alone.
+- The LGPL asks for more than a notice when linked statically: say that glibc is in it,
+  pass on its text, offer glibc's source of that version, and let the user link
+  the program with a changed glibc. The public sources and this script do the
+  last; the offer of the source would be new. Have it read by a lawyer before a
+  release. musl is MIT and asks for the notice only.
 
 ### At switch-over
 

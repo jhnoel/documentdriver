@@ -7,11 +7,14 @@
 #
 #   linux-amd64    static, with musl
 #   linux-arm64    static, with musl
+#   linux-amd64-glibc, linux-arm64-glibc
+#                  static, with Ubuntu 20.04's glibc: an option that is
+#                  not part of a release (docs/rust-sdk-native.md)
 #   windows-amd64  with the import libraries of Rust's rust-mingw component
 #   wasip1-wasm    the WebAssembly build, by tools/build-wasm.sh
 #   darwin-arm64   on a Mac only: it needs Apple's linker and SDK
 #
-# The default is every target this machine can build. The compiler is the one
+# The default is every target this machine can build but the options. The compiler is the one
 # rust-toolchain.toml names; its own linker links all but the Mac program, so
 # no C toolchain is needed. Two builds of a commit give the same bytes,
 # wherever the sources and the cargo directory are.
@@ -61,6 +64,64 @@ mingw() {
   echo "$dir/rust-mingw/lib/rustlib/x86_64-pc-windows-gnu/lib/self-contained"
 }
 
+# Unpacks, below the target directory, the two packages a static program is
+# linked with for ARCH: glibc's static library and start files, and gcc's
+# unwinder. Ubuntu 20.04 gets no more updates in the archive, so the
+# files stay as they are; the hashes are those of its signed index. Prints the
+# directory with the files it takes from them.
+glibc() {
+  local arch="$1" base libc_sha256 gcc_sha256 cpu libm=libm.a start=(rcrt1.o crtbeginS.o crtendS.o)
+  local dir="$target/glibc-2.31-0ubuntu9.18-$arch"
+  case "$arch" in
+    amd64)
+      base=https://archive.ubuntu.com/ubuntu cpu=x86_64
+      libm=libm-2.31.a # libm.a is a script that names this one
+      libc_sha256=11029900f2315b93ce487792ae1bf15f0927e5e50880c091e6a440b14d4e164a
+      gcc_sha256=f21b9daeefa0712b6c6f035face86f5ae9cef5079ae61570b84ebda0352db77e
+      ;;
+    arm64)
+      base=https://ports.ubuntu.com/ubuntu-ports cpu=aarch64
+      start=(crt1.o crtbeginT.o crtend.o) # it has no rcrt1.o
+      libc_sha256=a690787a4ed5ad1bb9ce6aebe0bef3300e483e7ed97d11a6af3cdb107e642292
+      gcc_sha256=d1dba58a4b1befd34d69765ef68576ac26c4bf3fc2daa9569111fa2264a54b81
+      ;;
+  esac
+  mkdir -p "$dir/lib"
+  deb "$base/pool/main/g/glibc/libc6-dev_2.31-0ubuntu9.18_$arch.deb" "$libc_sha256" "$dir" \
+    "./usr/lib/$cpu-linux-gnu/" "${start[0]}" crti.o crtn.o libc.a libpthread.a libdl.a librt.a libutil.a "$libm" || return 1
+  [ "$libm" = libm.a ] || mv "$dir/lib/$libm" "$dir/lib/libm.a" || return 1
+  deb "$base/pool/main/g/gcc-9/libgcc-9-dev_9.4.0-1ubuntu1~20.04.2_$arch.deb" "$gcc_sha256" "$dir" \
+    "./usr/lib/gcc/$cpu-linux-gnu/9/" "${start[1]}" "${start[2]}" libgcc.a libgcc_eh.a || return 1
+  echo "$dir/lib"
+}
+
+# deb URL SHA256 DIR FROM NAME... downloads a Debian package to DIR and puts
+# the files NAME of its directory FROM into DIR/lib. A package is an ar
+# archive, which not every tar reads: 60-byte headers with the name first and
+# the size at 48, each member at an even offset.
+deb() {
+  local url="$1" want="$2" dir="$3" from="$4" at=8 header size
+  local file="$dir/${url##*/}" members=()
+  shift 4
+  [ -f "$file" ] || { curl -fsSL -o "$file.part" "$url" && mv "$file.part" "$file"; } || return 1
+  echo "$want  $file" | sha256 >&2 || { echo "rust-release: $file is not the pinned one" >&2; return 1; }
+  while [ $# -gt 0 ]; do members+=("$from$1") && shift; done
+  while header="$(dd if="$file" bs=1 skip="$at" count=60 2>/dev/null)" && [ -n "$header" ]; do
+    size="${header:48:10}" size="${size%% *}" at=$((at + 60))
+    case "$header" in
+      data.tar.xz*)
+        rm -rf "$dir/usr"
+        dd if="$file" bs="$at" skip=1 2>/dev/null | tar -xJf - -C "$dir" "${members[@]}" || return 1
+        mv "$dir/$from"* "$dir/lib/" && rm -r "$dir/usr"
+        return
+        ;;
+    esac
+    at=$((at + size + size % 2))
+  done
+  echo "rust-release: $file has no data.tar.xz" >&2
+  return 1
+}
+
 # Checks the digests on stdin.
 sha256() { if command -v sha256sum >/dev/null; then sha256sum -c -; else shasum -a 256 -c -; fi; }
 
@@ -70,6 +131,18 @@ for t in "$@"; do
   case "$t" in
     linux-amd64) triple=x86_64-unknown-linux-musl ;;
     linux-arm64) triple=aarch64-unknown-linux-musl ;;
+    linux-*-glibc)
+      arch="${t#linux-}" arch="${arch%-glibc}"
+      case "$arch" in amd64) cpu=x86_64 ;; arm64) cpu=aarch64 ;; *) echo "rust-release: no target $t" >&2; exit 2 ;; esac
+      triple=$cpu-unknown-linux-gnu
+      libs="$(glibc "$arch")"
+      # What a C compiler adds by itself, the start files: of a program that
+      # runs at any address or, for arm64, at a fixed one.
+      flags+=(-Ctarget-feature=+crt-static "-Lnative=$libs")
+      start=(rcrt1.o crti.o crtbeginS.o crtendS.o crtn.o)
+      [ "$arch" = amd64 ] || { start=(crt1.o crti.o crtbeginT.o crtend.o crtn.o) && flags+=(-Crelocation-model=static); }
+      for o in "${start[@]}"; do flags+=("-Clink-arg=$libs/$o"); done
+      ;;
     windows-amd64)
       triple=x86_64-pc-windows-gnu suffix=.exe made=documentdriver.exe
       rustup target add "$triple"
