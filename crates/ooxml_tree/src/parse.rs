@@ -132,7 +132,7 @@ pub fn parse_fragment(b: &[u8], ns: &BTreeMap<String, String>) -> Result<Vec<Nod
     too_large(b.len(), "fragment")?;
     let src = keep(utf8(b)?.to_string());
     let source = new_source(src);
-    let holder = document_node(spare_node(), source);
+    let holder = document_node(new_node(), source);
     let res = Parser::new(src, Mode::Tree { source, doc: holder }).run(true);
     if let Err(e) = res {
         give_back(holder);
@@ -308,7 +308,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                 Ok(())
             }
             Mode::Scan { source, v } => {
-                let n = fill(spare_node(), *source);
+                let n = fill(new_node(), *source);
                 let res = v.leaf(n);
                 give_back(n);
                 res
@@ -700,7 +700,7 @@ impl<'a, 'v> Parser<'a, 'v> {
                 Some(n)
             }
             Mode::Scan { source, v } => {
-                let n = fill(spare_node(), source);
+                let n = fill(new_node(), source);
                 n.0.end.set(0); // Start sees no end yet, also of a self-closing element
                 let mut res = v.start(n);
                 if self_close && res.is_ok() {
