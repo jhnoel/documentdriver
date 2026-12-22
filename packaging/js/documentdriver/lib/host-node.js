@@ -6,10 +6,11 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import * as fs from "node:fs/promises";
 import { createRequire } from "node:module";
-import { basename, dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { EngineFailure } from "./errors.js";
 import { nativeBackend } from "./native.js";
+import { VERSION } from "./version.js";
 import { wasmBackend } from "./wasm.js";
 
 const require = createRequire(import.meta.url);
@@ -33,7 +34,7 @@ export async function writeFile(path, bytes) {
     if (!was) return fs.writeFile(target, bytes);
     target = await fs.realpath(target);
   }
-  const temp = join(dirname(target), `.${basename(target).slice(0, 100)}.${randomUUID()}`);
+  const temp = join(dirname(target), `.documentdriver-${randomUUID()}`);
   try {
     await fs.writeFile(temp, bytes, { flag: "wx" });
     if (was) await fs.chmod(temp, was.mode & 0o7777);
@@ -44,8 +45,8 @@ export async function writeFile(path, bytes) {
   }
 }
 
-/** Options for the native program do something here. */
-export const nativeOptions = true;
+/** The absolute form of a path setting of the native program, which runs in a directory of its own. @type {((path: string) => string) | undefined} */
+export const absolute = (path) => resolve(path);
 
 /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
 export function createBackend(options) {
@@ -65,9 +66,8 @@ export function createBackend(options) {
  * @returns {string | undefined}
  */
 function findBinary() {
-  const { version } = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8"));
-  if (version === "0.0.0") {
-    const built = process.env.DOCUMENTDRIVER_BINARY || fileURLToPath(new URL("../../../../bin/documentdriver", import.meta.url));
+  if (/^0\.0\.0$/.test(VERSION)) {
+    const built = process.env.DOCUMENTDRIVER_BINARY ? resolve(process.env.DOCUMENTDRIVER_BINARY) : fileURLToPath(new URL("../../../../bin/documentdriver", import.meta.url));
     if (!existsSync(built)) throw new EngineFailure(`${built} does not exist: run make build, or set DOCUMENTDRIVER_BINARY`);
     return built;
   }
@@ -79,7 +79,7 @@ function findBinary() {
     return undefined;
   }
   const found = JSON.parse(readFileSync(manifest, "utf8")).version;
-  if (found !== version) throw new EngineFailure(`${name} is version ${found}, and documentdriver is ${version}: install both at one version`);
+  if (found !== VERSION) throw new EngineFailure(`${name} is version ${found}, and documentdriver is ${VERSION}: install both at one version`);
   return join(dirname(manifest), "bin", "documentdriver");
 }
 
@@ -92,6 +92,7 @@ async function compile(source) {
     })).default;
   }
   if (source instanceof WebAssembly.Module) return source;
+  if (typeof source === "string" && /^(https?|file):/i.test(source)) source = new URL(source);
   if (typeof source === "string" || (source instanceof URL && source.protocol === "file:")) source = await fs.readFile(source);
   else if (source instanceof URL) source = await fetch(source);
   if (source instanceof Response) {

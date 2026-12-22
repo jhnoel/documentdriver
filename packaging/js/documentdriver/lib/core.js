@@ -2,6 +2,7 @@
 // of commands, flags and formats come from the generated modules.
 
 import * as host from "#host";
+import { unlessAborted } from "./abort.js";
 import { EngineError, EngineFailure } from "./errors.js";
 
 /**
@@ -54,7 +55,11 @@ export class Engine {
     }
     const { wasm } = this.#settings;
     for (const name of /** @type {const} */ (["binary", "env", "inherit", "scratch"])) {
-      if (this.#settings[name] !== undefined && (wasm || !host.nativeOptions)) throw new TypeError(`${name} is a setting of the native program, not of the WebAssembly build`);
+      if (this.#settings[name] !== undefined && (wasm || !host.absolute)) throw new TypeError(`${name} is a setting of the native program, not of the WebAssembly build`);
+    }
+    for (const name of /** @type {const} */ (["binary", "scratch"])) {
+      const path = this.#settings[name];
+      if (path !== undefined) this.#settings[name] = host.absolute?.(string(name, path));
     }
   }
 
@@ -98,7 +103,7 @@ export class Engine {
   /** @param {import("../index.js").Source} source @param {{signal?: AbortSignal}} [options] @returns {Promise<string>} */
   async recognise(source, options = {}) {
     checkOptions(options, ["signal"], "recognise");
-    return this._recognise(await load(source), options.signal);
+    return this._recognise(await load(source, options.signal), options.signal);
   }
 
   /**
@@ -182,7 +187,7 @@ export function defineFormat(format, methods) {
     /** @param {import("../index.js").Source} source @param {{engine?: Engine, signal?: AbortSignal}} [options] */
     async open(source, options = {}) {
       checkOptions(options, ["engine", "signal"], "open");
-      const bytes = await load(source);
+      const bytes = await load(source, options.signal);
       options.signal?.throwIfAborted();
       return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
     },
@@ -203,7 +208,7 @@ export function defineFormat(format, methods) {
 export async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");
   const engine = options.engine ?? defaultEngine();
-  const bytes = await load(source);
+  const bytes = await load(source, options.signal);
   const [base, format] = await Promise.all([baseOf(bytes), engine._recognise(bytes, options.signal)]);
   const Document = classes[format];
   if (!Document) throw new EngineFailure(`the program names a format this package does not have: ${format}`);
@@ -213,8 +218,8 @@ export async function openAny(classes, source, options = {}) {
 /** An engine's method, for the functions of the package that take an engine. @param {"version" | "help" | "recognise"} name */
 export function shortcut(name) {
   return async (/** @type {any[]} */ ...given) => {
-    const last = given.at(-1);
-    const options = isOptions(last) ? given.pop() : {};
+    // A source may be a plain object too: it is never the options.
+    const options = given.length > (name === "recognise" ? 1 : 0) && isOptions(given.at(-1)) ? given.pop() : {};
     const { engine = defaultEngine(), ...rest } = options;
     while (given.length < { version: 0, help: 2, recognise: 1 }[name]) given.push(undefined);
     return /** @type {any} */ (engine)[name](...given, rest);
@@ -241,7 +246,7 @@ async function call(Document, spec, doc, given) {
   const engine = doc?.engine ?? options.engine ?? defaultEngine();
   /** The bytes of another document: a Document of the format, or a source. @param {any} value */
   const other = async (value) => {
-    if (!(value instanceof BaseDocument)) return load(value);
+    if (!(value instanceof BaseDocument)) return load(value, options.signal);
     if (value.format !== format) throw new TypeError(`a ${value.format} document where a ${format} one is needed`);
     return BaseDocument._bytes(value);
   };
@@ -266,7 +271,8 @@ async function call(Document, spec, doc, given) {
   }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     if (!/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
-    return /** @type {[string, Uint8Array]} */ ([name, await load(source)]);
+    if (encoder.encode(name).length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
+    return /** @type {[string, Uint8Array]} */ ([name, await load(source, options.signal)]);
   }));
   const writes = ["file", "apply", "create"].includes(spec.shape);
   // A dry run of create asks for the file it does not write.
@@ -306,6 +312,8 @@ function bare(name, flag, value) {
 /** @param {string} name @param {unknown} value */
 function string(name, value) {
   if (typeof value !== "string") throw new TypeError(`${name} is a string`);
+  // It would end the argument there.
+  if (value.includes("\0")) throw new TypeError(`${name} has a NUL character`);
   return value;
 }
 
@@ -319,7 +327,7 @@ function flagText(name, kind, value) {
     case "number": return number(value);
     case "strings":
     case "numbers": {
-      if (kind === "strings" && typeof value === "string") return value;
+      if (kind === "strings" && typeof value === "string") return string(name, value);
       if (!Array.isArray(value)) throw new TypeError(`${name} is a list`);
       // An empty flag would mean no filter, the opposite of an empty list.
       if (value.length === 0) throw new TypeError(`${name} is empty: leave it out for no filter`);
@@ -358,31 +366,53 @@ function asBytes(v) {
   return ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() : new Uint8Array(v).slice();
 }
 
-/** The bytes of a source. @param {any} source @returns {Promise<Uint8Array>} */
-async function load(source) {
-  if (typeof source === "string" || source instanceof URL) return host.readFile(source);
+/** The bytes of a source. @param {any} source @param {AbortSignal} [signal] @returns {Promise<Uint8Array>} */
+async function load(source, signal) {
+  signal?.throwIfAborted();
+  if (typeof source === "string" || source instanceof URL) return unlessAborted(host.readFile(source), signal);
   if (isBytes(source)) return asBytes(source);
   if (typeof source?.arrayBuffer === "function") {
     if (source.ok === false) throw new TypeError(`the response is no document: HTTP status ${source.status}`);
-    return new Uint8Array(await source.arrayBuffer());
+    return new Uint8Array(await unlessAborted(source.arrayBuffer(), signal));
   }
-  if (source?.[Symbol.asyncIterator] || typeof source?.getReader === "function") {
-    return new Uint8Array(await new Response(source.getReader ? source : streamOf(source)).arrayBuffer());
+  if (typeof source?.getReader === "function") {
+    const reader = source.getReader();
+    return drain(() => reader.read(), (why) => reader.cancel(why), signal);
+  }
+  if (source?.[Symbol.asyncIterator]) {
+    const it = source[Symbol.asyncIterator]();
+    // A Node stream is destroyed: its iterator would wait for the chunk that does not come.
+    return drain(() => it.next(), async () => { source.destroy?.(); await it.return?.(); }, signal);
   }
   throw new TypeError("a document is a path, a file URL, bytes, a Blob, a Response or a stream");
 }
 
-/** @param {AsyncIterable<Uint8Array>} chunks */
-function streamOf(chunks) {
-  const it = chunks[Symbol.asyncIterator]();
-  return new ReadableStream({
-    async pull(controller) {
-      const { done, value } = await it.next();
-      if (done) controller.close();
-      else controller.enqueue(new Uint8Array(value));
-    },
-    async cancel() { await it.return?.(); },
-  });
+/**
+ * The chunks of a stream as one; a stream not read to its end is cancelled.
+ * @param {() => Promise<{done?: boolean, value?: any}>} next @param {(why: unknown) => Promise<unknown>} cancel @param {AbortSignal} [signal]
+ */
+async function drain(next, cancel, signal) {
+  /** @type {Uint8Array[]} */ const chunks = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await unlessAborted(Promise.resolve(next()), signal);
+      if (done) break;
+      if (!isBytes(value)) throw new TypeError("a stream of a document gives bytes, not text or objects");
+      chunks.push(asBytes(value));
+      size += value.byteLength;
+    }
+  } catch (e) {
+    cancel(e).catch(() => {}); // the first failure is the one to report
+    throw e;
+  }
+  const whole = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    whole.set(chunk, at);
+    at += chunk.length;
+  }
+  return whole;
 }
 
 /** Whether a last argument is an options object, not a value. @param {any} v */

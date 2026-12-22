@@ -3,6 +3,7 @@
 
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { Readable } from "node:stream";
 import { describe, it } from "node:test";
 import { Engine, EngineError, EngineFailure, docx, help, open, pptx, recognise, version, vsdx, xlsx } from "../documentdriver/index.js";
 
@@ -123,6 +124,34 @@ for (const [name, engine] of Object.entries(engines)) {
       await assert.rejects(open(new Response("gone", { status: 404 }), { engine }), TypeError);
     });
 
+    it("stops reading a source when the signal aborts, and cancels it", async () => {
+      let cancelled = 0;
+      const web = new ReadableStream({ cancel() { cancelled++; } });
+      const node = new Readable({ read() {} });
+      const never = { arrayBuffer: () => new Promise(() => {}) };
+      const reason = new Error("enough");
+      for (const source of /** @type {any[]} */ ([web, node, never])) {
+        const controller = new AbortController();
+        setTimeout(() => controller.abort(reason), 20);
+        await assert.rejects(docx.open(source, { engine, signal: controller.signal }), (e) => e === reason);
+      }
+      assert.deepEqual([cancelled, node.destroyed], [1, true]);
+      await assert.rejects(docx.open("/nonexistent", { engine, signal: AbortSignal.abort(reason) }), (e) => e === reason);
+    });
+
+    it("takes any bytes a stream gives, and nothing else", async () => {
+      const bytes = (await report()).toBytes();
+      for (const chunk of [new DataView(bytes.buffer), bytes.buffer]) {
+        const web = new ReadableStream({ start(c) { c.enqueue(chunk); c.close(); } });
+        async function* one() { yield chunk; }
+        for (const source of /** @type {any[]} */ ([web, one()])) assert.deepEqual((await docx.open(source, { engine })).toBytes(), bytes);
+      }
+      async function* text() { yield "PK"; }
+      await assert.rejects(docx.open(/** @type {any} */ (text()), { engine }), TypeError);
+      assert.equal(await recognise({ arrayBuffer: async () => bytes.buffer }, { engine }), "docx");
+      if (name === "native") assert.equal(await recognise({ arrayBuffer: async () => bytes.buffer }), "docx");
+    });
+
     it("does not see a change the caller makes to bytes after opening them", async () => {
       const bytes = (await report()).toBytes();
       const doc = await docx.open(bytes, { engine });
@@ -190,6 +219,9 @@ describe("a malformed call", () => {
       () => doc.find("a", /** @type {any} */ ({ ignorecase: true })),
       () => doc.find("a", /** @type {any} */ ({ ignoreCase: "yes" })),
       () => doc.find("a", /** @type {any} */ ({ engine: new Engine() })),
+      () => doc.find("a\0b"),
+      () => doc.read(/** @type {any} */ ({ view: "final\0" })),
+      () => deck.apply({ ops: [] }, { files: { ["x".repeat(256)]: new Uint8Array() } }),
       () => doc.diff(/** @type {any} */ (deck)),
       () => doc.apply(/** @type {any} */ ([])),
       () => doc.apply(/** @type {any} */ (undefined)),

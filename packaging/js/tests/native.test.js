@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmod, mkdtemp, mkdir, readdir, readFile, readlink, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { after, before, describe, it } from "node:test";
 import { pathToFileURL } from "node:url";
 import { Engine, EngineFailure, EngineTimeout, docx } from "../documentdriver/index.js";
@@ -35,6 +35,47 @@ describe("native", () => {
     await assert.rejects(engine.version(), EngineTimeout);
     assert(performance.now() - start < 3000);
     assert.equal(alive(Number(await readFile(pidFile, "utf8"))), false);
+  });
+
+  it("stops a call whose program ended and left its pipes to another", async () => {
+    const engine = await fake("gone", "sleep 5 &\necho '{}'", { timeout: 300 });
+    const start = performance.now();
+    await assert.rejects(engine.version(), EngineTimeout);
+    const reason = new Error("enough");
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(reason), 200);
+    await assert.rejects((await fake("gone2", "sleep 5 &\necho '{}'")).version({ signal: controller.signal }), (e) => e === reason);
+    assert(performance.now() - start < 3000);
+  });
+
+  it("takes relative paths, from where the engine is made", async () => {
+    await fake("near", "echo '{\"near\":true}'");
+    const engine = new Engine({ binary: relative(process.cwd(), join(dir, "near")), scratch: relative(process.cwd(), scratch) });
+    assert.deepEqual(await engine.version(), { near: true });
+    const { document: doc } = await docx.create("<p>a</p>", { engine: new Engine({ scratch: relative(process.cwd(), scratch) }) });
+    assert.equal((await doc.read()).format, "docx");
+  });
+
+  it("fails each call, not the process, when no more files can be opened", () => {
+    const script = `import { docx, EngineFailure } from ${JSON.stringify(new URL("../documentdriver/index.js", import.meta.url).href)};
+      const { document } = await docx.create("<p>a</p>");
+      const all = await Promise.allSettled(Array.from({ length: 120 }, () => document.read()));
+      const failed = all.filter((r) => r.status === "rejected");
+      const odd = failed.find((r) => !(r.reason instanceof EngineFailure || r.reason.name === "EngineError"));
+      if (odd) throw odd.reason;
+      console.log(failed.length > 0);`;
+    const out = execFileSync("/bin/sh", ["-c", 'ulimit -n 100; exec "$0" --input-type=module -e "$1"', process.execPath, script], { timeout: 50_000, encoding: "utf8", env: { ...process.env, TMPDIR: scratch } });
+    assert.equal(out, "true\n");
+  });
+
+  it("reports arguments the system does not take", async () => {
+    const { document: doc } = await docx.create("<p>a</p>");
+    await assert.rejects(doc.find("q".repeat(200_000)), (/** @type {any} */ e) => e instanceof EngineFailure || process.platform !== "linux");
+  });
+
+  it("finds the WebAssembly build by file URL, as text too", async () => {
+    const url = pathToFileURL(/** @type {string} */ (process.env.DOCUMENTDRIVER_WASM));
+    for (const wasm of [url, url.href]) assert.equal((await new Engine({ wasm }).version()).tool, "documentdriver");
   });
 
   it("stops a call when its signal aborts, with the signal's reason", async () => {
@@ -74,7 +115,8 @@ describe("native", () => {
     assert.equal(await readlink(link), "a.docx");
     assert.equal((await stat(path)).mode & 0o777, 0o640);
     assert.equal((await docx.open(path)).base, next.base);
-    assert.deepEqual((await readdir(dir)).filter((n) => n.startsWith(".a")), []);
+    assert.deepEqual((await readdir(dir)).filter((n) => n.startsWith(".documentdriver-")), []);
+    await doc.save(join(dir, "报".repeat(80) + ".docx")); // 245 bytes
     await assert.rejects(doc.save(join(dir, "none", "a.docx")), { code: "ENOENT" });
     await assert.rejects(doc.save(dir), { code: "EISDIR" });
   });

@@ -4,7 +4,7 @@
 import { spawn } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve as absolute } from "node:path";
 import { EngineFailure, EngineTimeout } from "./errors.js";
 
 /**
@@ -15,18 +15,18 @@ import { EngineFailure, EngineTimeout } from "./errors.js";
 export function nativeBackend(binary, { inherit, env, scratch }) {
   return async ({ args, stdin, files, out, ...limits }) => {
     limits.signal?.throwIfAborted();
-    const dir = await mkdtemp(join(scratch ?? tmpdir(), "documentdriver-"));
+    const dir = await mkdtemp(join(absolute(scratch ?? tmpdir()), "documentdriver-")).catch(noFiles);
     try {
       const work = join(dir, "work"), temp = join(dir, "tmp"), made = join(dir, "out");
-      await Promise.all([mkdir(work), mkdir(temp)]);
-      /** @type {Promise<void>[]} */ const writes = [];
+      await all([mkdir(work), mkdir(temp)]);
+      /** @type {Promise<unknown>[]} */ const writes = [];
       const put = (/** @type {string} */ path, /** @type {Uint8Array} */ bytes) => {
         writes.push(writeFile(path, bytes, { mode: 0o600, flag: "wx" }));
         return path;
       };
       const argv = args.map((a, i) => (typeof a === "string" ? a : put(join(dir, `doc${i}`), a)));
       for (const [name, bytes] of files) put(join(work, name), bytes);
-      await Promise.all(writes);
+      await all(writes);
       if (out) argv.splice(argv.indexOf("--"), 0, `--out=${made}`);
       /** @type {Record<string, string>} */ const whole = {};
       for (const name of inherit) {
@@ -36,9 +36,19 @@ export function nativeBackend(binary, { inherit, env, scratch }) {
       const ended = await run(binary, argv, { cwd: work, env: { ...whole, ...env, TMPDIR: temp } }, stdin, limits);
       return { ...ended, out: out && ended.code === 0 ? await readIfMade(made) : undefined };
     } finally {
-      await rm(dir, { recursive: true, force: true, maxRetries: 3 });
+      await rm(dir, { recursive: true, force: true, maxRetries: 10 });
     }
   };
+}
+
+/** Reports a private file that could not be made, as when too many files are open. @param {any} e @returns {never} */
+function noFiles(e) {
+  throw new EngineFailure(`the call's private files cannot be written: ${e.message}`, { cause: e });
+}
+
+/** Waits for every write, failed or not, so that none is under way when the directory goes. @param {Promise<unknown>[]} writes */
+async function all(writes) {
+  for (const w of await Promise.allSettled(writes)) if (w.status === "rejected") noFiles(w.reason);
 }
 
 /** The file's bytes, or undefined when a plan that changes nothing made none. @param {string} path */
@@ -60,7 +70,13 @@ async function readIfMade(path) {
 function run(binary, args, place, stdin, { max, timeout, signal }) {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const child = spawn(binary, args, { ...place, stdio: "pipe", windowsHide: true });
+    const cannotRun = (/** @type {any} */ e) => new EngineFailure(`the program cannot run: ${e.message}`, { cause: e });
+    /** @type {import("node:child_process").ChildProcessWithoutNullStreams} */ let child;
+    try {
+      child = spawn(binary, args, { ...place, stdio: "pipe", windowsHide: true });
+    } catch (e) { // such as arguments longer than the system takes
+      return reject(cannotRun(e));
+    }
     /** @type {any} */ let timer;
     /** @type {(() => void) | undefined} */ let failed;
     let over = false;
@@ -71,7 +87,9 @@ function run(binary, args, place, stdin, { max, timeout, signal }) {
     };
     // Something the program started may hold its pipes open: a program that is stopped is not waited on for them.
     const kill = () => {
-      child.once("exit", () => { child.stdout.destroy(); child.stderr.destroy(); });
+      const release = () => { child.stdout.destroy(); child.stderr.destroy(); };
+      if (child.exitCode !== null || child.signalCode !== null) return release();
+      child.once("exit", release);
       child.kill("SIGKILL");
     };
     const abort = () => stop(() => reject(signal?.reason));
@@ -87,11 +105,12 @@ function run(binary, args, place, stdin, { max, timeout, signal }) {
       });
       return () => Buffer.concat(chunks);
     };
-    const stdout = collect(child.stdout), stderr = collect(child.stderr);
     child.on("error", (e) => {
-      failed ??= () => reject(new EngineFailure(`the program cannot run: ${e.message}`, { cause: e }));
+      failed ??= () => reject(cannotRun(e));
       if (child.pid === undefined) end(null, null);
     });
+    if (!child.stdout) return; // no pipes could be made: the error event follows
+    const stdout = collect(child.stdout), stderr = collect(child.stderr);
     child.on("close", end);
     if (Number.isFinite(timeout)) timer = setTimeout(() => stop(() => reject(new EngineTimeout(timeout))), Math.min(timeout, 0x7fffffff));
     signal?.addEventListener("abort", abort, { once: true });

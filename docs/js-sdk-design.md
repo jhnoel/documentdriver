@@ -50,6 +50,7 @@ differs, and why.
 | `lib/host-node.js`, `lib/host-web.js` | What the platform has; `package.json` `imports` chooses one as `#host` |
 | `lib/native.js` | A call as a process |
 | `lib/wasm.js`, `lib/wasi.js` | A call as a WebAssembly instance, over a file system in memory |
+| `lib/version.js` | The version, which the release writes; right in a bundle, where package.json is another's |
 | `lib/types.d.ts` | The types that are the same for every format |
 
 A backend is one function from a request (arguments, with bytes where a
@@ -74,7 +75,7 @@ printed and the file made.
   and runs no script. npm's lockfile holds its hash. In a checkout
   (version 0.0.0) it is `$DOCUMENTDRIVER_BINARY` or `bin/documentdriver`.
 - **What the SDK checks itself** is what it must convert: sources, option
-  names and kinds, file names. Those are `TypeError`s, as is an empty
+  names and kinds, file names, and that no argument holds a NUL. Those are `TypeError`s, as is an empty
   list for a filter, which the program would read as no filter. The
   program checks everything else.
 - `saved`, the path of a private file, is left out of results; `written`

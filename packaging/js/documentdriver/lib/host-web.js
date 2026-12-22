@@ -13,8 +13,8 @@ export async function writeFile(path, _bytes) {
   throw new TypeError(`cannot save to ${JSON.stringify(String(path))}: there are no files here; use toBytes()`);
 }
 
-/** Options that do nothing here. */
-export const nativeOptions = false;
+/** There is no native program here, nor settings of it. @type {((path: string) => string) | undefined} */
+export const absolute = undefined;
 
 /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
 export function createBackend(options) {

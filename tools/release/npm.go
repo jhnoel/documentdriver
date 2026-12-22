@@ -31,6 +31,9 @@ const npmScope = "@documentdriver/"
 // package and of the ones it depends on.
 const npmPlaceholder = `"0.0.0"`
 
+// npmVersionFile is the SDK's module that holds its version.
+const npmVersionFile = "lib/version.js"
+
 // wasmTarget is the WebAssembly build. It has no wheel and no release
 // file of its own.
 var wasmTarget = target{GOOS: "wasip1", GOARCH: "wasm"}
@@ -112,6 +115,7 @@ func npmBinaryManifest(version string, t target) []byte {
   "description": %q,
   "license": %q,
   "repository": { "type": "git", "url": "git+%s.git" },
+  "publishConfig": { "access": "public" },
   "os": [%q],
   "cpu": [%q]
 }
@@ -119,7 +123,8 @@ func npmBinaryManifest(version string, t target) []byte {
 }
 
 // readNpmSource reads the files of a source package, with the release's
-// version, and the licence and the repository, in its package.json.
+// version in its package.json and version module, and the licence and
+// the repository in the first.
 func readNpmSource(dir, version string) ([]wheelFile, error) {
 	var files []wheelFile
 	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
@@ -133,6 +138,9 @@ func readNpmSource(dir, version string) ([]wheelFile, error) {
 		rel, err := filepath.Rel(dir, p)
 		if err != nil {
 			return err
+		}
+		if filepath.ToSlash(rel) == npmVersionFile {
+			b = bytes.ReplaceAll(b, []byte(npmPlaceholder), []byte(`"`+version+`"`))
 		}
 		if rel == "package.json" {
 			text := strings.ReplaceAll(string(b), npmPlaceholder, `"`+version+`"`)
@@ -229,6 +237,9 @@ func verifyNpm(tgz []byte, pkg, version string) error {
 		want = append(want[:2], "index.js", "index.d.ts", "lib/codes.d.ts")
 		for _, f := range formatNames() {
 			want = append(want, f+".js", f+".d.ts")
+		}
+		if !strings.Contains(files[npmVersionFile], `"`+version+`"`) {
+			return fmt.Errorf("%s does not have the version", npmVersionFile)
 		}
 	default:
 		if modes["bin/"+cli.ProgramName]&0o111 != 0o111 {

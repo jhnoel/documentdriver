@@ -1,6 +1,7 @@
 // The backend over the WebAssembly build: each call runs in an instance
 // of its own, on the caller's thread, and leaves nothing behind.
 
+import { unlessAborted } from "./abort.js";
 import { EngineFailure } from "./errors.js";
 import { execute } from "./wasi.js";
 
@@ -11,10 +12,11 @@ import { execute } from "./wasi.js";
 export function wasmBackend(compile) {
   /** @type {Promise<WebAssembly.Module> | undefined} */ let compiled;
   return async ({ args, stdin, files, out, max, signal }) => {
-    const module = await (compiled ??= compile().catch((e) => {
+    signal?.throwIfAborted();
+    const module = await unlessAborted(compiled ??= compile().catch((e) => {
       compiled = undefined;
       throw e instanceof EngineFailure ? e : new EngineFailure(`the WebAssembly build cannot be loaded: ${e}`, { cause: e });
-    }));
+    }), signal);
     signal?.throwIfAborted();
     /** @type {import("./wasi.js").WasmRequest} */
     const request = { args: [], files: [], dirs: ["/doc", "/tmp"], dir: "/work", stdin, max };

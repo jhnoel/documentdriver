@@ -78,4 +78,11 @@ makes it the engine for plans you do not trust, in Node as well:
 `new Engine({ wasm: true })`. It cannot run LibreOffice, which `recalc`
 and most rendering need.
 
+## Bundling for Node
+
+Leave `documentdriver` and `@documentdriver/*` out of a server bundle
+(esbuild `--external:documentdriver`, or your bundler's list of external
+packages): the program is a file of those packages, and has to be
+installed beside the bundle.
+
 Node 20 or later. ES modules; `require()` works from Node 22.12.

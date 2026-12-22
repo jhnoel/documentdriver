@@ -26,12 +26,12 @@ export type Files = { readonly [name: string]: Source };
 
 /** What every call takes. */
 export interface CallOptions {
-  /** Stops the call, which then throws the signal's reason. */
+  /** Stops the call, reading its sources included, which then throws the signal's reason. */
   signal?: AbortSignal;
 }
 
-/** Where to find the WebAssembly build: true for that of @documentdriver/wasm, a URL (or, in Node, a path), a Response, bytes, or a compiled module. */
-export type WasmSource = true | string | URL | Response | BufferSource | WebAssembly.Module;
+/** Where to find the WebAssembly build: true for that of @documentdriver/wasm, a URL (or, in Node, a path), a Response, bytes, or a compiled WebAssembly.Module, which is the object (not every project has a type for it). */
+export type WasmSource = true | string | URL | Response | ArrayBufferView | ArrayBufferLike | object;
 
 /** An engine's settings. */
 export interface EngineOptions {
@@ -41,7 +41,7 @@ export interface EngineOptions {
   maxResult?: number;
   /** Run the WebAssembly build. It reaches no file, network or environment but what the call is given. */
   wasm?: WasmSource;
-  /** Native only: the program to run, instead of the package's. */
+  /** Native only: the path of the program to run, instead of the package's. */
   binary?: string;
   /** Native only: variables for the program's environment, over the inherited ones. */
   env?: Readonly<Record<string, string>>;

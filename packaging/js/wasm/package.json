@@ -4,6 +4,7 @@
   "description": "documentdriver as WebAssembly, for browsers and for platforms without a native build.",
   "type": "module",
   "sideEffects": false,
+  "publishConfig": { "access": "public" },
   "exports": {
     ".": { "types": "./index.d.ts", "default": "./index.js" },
     "./documentdriver.wasm": "./documentdriver.wasm",

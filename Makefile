@@ -293,7 +293,7 @@ jssdk: build
 		echo "$(TYPESCRIPT_VERSION) $(NODE_TYPES_VERSION)" >"$(JSSDK)/tools"; }
 	@export DOCUMENTDRIVER_BINARY="$(BIN)/documentdriver" DOCUMENTDRIVER_WASM="$(JSSDK)/documentdriver.wasm"; \
 	node --test --test-reporter=spec packaging/js/tests/*.test.js >"$(JSSDK)/tests.log" 2>&1 & tests=$$!; \
-	"$(JSSDK)/node_modules/.bin/tsc" -p packaging/js >"$(JSSDK)/types.log" 2>&1 & types=$$!; \
+	{ "$(JSSDK)/node_modules/.bin/tsc" -p packaging/js && "$(JSSDK)/node_modules/.bin/tsc" -p packaging/js/tests; } >"$(JSSDK)/types.log" 2>&1 & types=$$!; \
 	failed=""; \
 	wait $$tests || failed="$$failed tests"; \
 	wait $$types || failed="$$failed types"; \
