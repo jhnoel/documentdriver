@@ -8,6 +8,8 @@ pub(crate) struct Frame<'a> {
     pub(crate) local: &'a str,
     /// this element started a subtree the scan ignores
     pub(crate) skipped: bool,
+    /// the default namespace in the element is the main one
+    pub(crate) default_main: bool,
 }
 
 /// utf16Len is the length of s in UTF-16 code units, Excel's character
