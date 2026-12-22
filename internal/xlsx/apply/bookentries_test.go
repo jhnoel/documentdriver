@@ -1,12 +1,14 @@
 package apply
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
@@ -58,6 +60,35 @@ func entriesRun(t *testing.T, book xlsxtest.Book, change func(name, body string)
 		t.Fatal(err)
 	}
 	return out, nil
+}
+
+// entriesRefused checks that err is an operation_failed at path.
+func entriesRefused(t *testing.T, err error, path string) {
+	t.Helper()
+	var e *cli.Error
+	if !errors.As(err, &e) || e.Code != cli.CodeOperationFailed || e.Path != path {
+		t.Errorf("got %v, want operation_failed at %s", err, path)
+	}
+}
+
+// TestNameAddTableName: a defined name is not a table's name, in the
+// input or made by the plan, in any scope and case.
+func TestNameAddTableName(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		book := xlsxtest.Book{Sheets: []xlsxtest.Sheet{
+			{Name: "Data", Rows: `<row r="1"><c r="A1" t="inlineStr"><is><t>H</t></is></c></row><row r="2"><c r="A2"><v>1</v></c></row>`,
+				Tables: []string{`<table id="1" name="Sales" displayName="Sales" ref="A1:A2"><autoFilter ref="A1:A2"/><tableColumns count="1"><tableColumn id="1" name="H"/></tableColumns></table>`}},
+			{Name: "Other"},
+		}}
+		_, err := entriesRun(t, book, nil, &ops.NameAdd{Name: "SALES", RefersTo: "=1"})
+		entriesRefused(t, err, "ops[0].name")
+		_, err = entriesRun(t, book, nil, &ops.NameAdd{Name: "sales", RefersTo: "=1", Scope: &ops.NameScope{Sheet: "Other"}})
+		entriesRefused(t, err, "ops[0].name")
+		_, err = entriesRun(t, book, nil, &ops.NameAdd{Name: "Free", RefersTo: "=1"}, &ops.TableDelete{At: ops.AtTable("table:Sales")}, &ops.NameAdd{Name: "Sales", RefersTo: "=1"})
+		if err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // TestStrictSheetRelationship: a sheet added to a Strict workbook, new

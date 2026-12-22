@@ -126,6 +126,10 @@ type Workspace struct {
 	dropped []tableDrop
 	made    []tableMade
 
+	// tableNames are the workbook's table names by their simple case
+	// fold, nil until TableNamed reads them.
+	tableNames map[string]string
+
 	// namesIn and sheetsIn are the input's definedNames and sheets
 	// elements (nil for none), and sheetParts the keys of every sheet
 	// part the input or the plan has: the parts whose change is a change
@@ -368,6 +372,7 @@ func (w *Workspace) RecalcRequested() bool {
 func (w *Workspace) AddPart(name string, data []byte, contentType string) error {
 	w.core.DeclarePart(name)
 	w.core.DeclarePart(opc.ContentTypesName)
+	w.tableNames = nil
 	_, err := w.pkg.AddPart(name, data, contentType)
 	return err
 }
@@ -376,6 +381,7 @@ func (w *Workspace) AddPart(name string, data []byte, contentType string) error 
 func (w *Workspace) DeletePart(name string) error {
 	w.core.DeclarePart(name)
 	w.core.DeclarePart(opc.ContentTypesName)
+	w.tableNames = nil
 	return w.pkg.DeletePart(name)
 }
 

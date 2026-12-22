@@ -24,8 +24,9 @@ var opNameAdd = OpDef{
 	Rules:   nameAddRules,
 }
 
-// Run (chunk G13): a name that exists in the same scope (ignoring case)
-// is operation_failed (path name); a scope sheet that does not exist is
+// Run (chunk G13): a name that exists in the same scope (ignoring case),
+// or that a table of the workbook has (table.add's rule), is
+// operation_failed (path name); a scope sheet that does not exist is
 // not_found (path scope). It appends <definedName name localSheetId?>
 // with the stored formula (formula.Store, no "=") to definedNames
 // (created in x:CT_Workbook order), and marks values (MarkValues).
@@ -51,6 +52,9 @@ func (o *NameAdd) Run(env *Env) error {
 		if strings.EqualFold(n.Name, o.Name) && strings.EqualFold(n.Sheet, scope) && (scope != "" || n.LocalID < 0) {
 			return Refuse(cli.CodeOperationFailed, "name", "the name %s already exists", o.Name)
 		}
+	}
+	if table, ok := env.WS.TableNamed(o.Name); ok {
+		return &Rejection{Code: cli.CodeOperationFailed, Field: "name", Msg: "the table " + table + " has the name; a defined name is unique among table names, ignoring case", Detail: "table " + table}
 	}
 	body, ok := strings.CutPrefix(o.RefersTo, "=")
 	if !ok || body == "" {

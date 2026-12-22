@@ -3,6 +3,7 @@ package edit
 import (
 	"fmt"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -164,6 +165,32 @@ func (w *Workspace) Tables(sheetName string) ([]TableRef, error) {
 		out = append(out, TableRef{Name: tbl.Name, Part: p, Sheet: ref.Name, Ref: tbl.Ref, HeaderRows: tbl.HeaderRows, TotalsRows: tbl.TotalsRows, Columns: tbl.Columns})
 	}
 	return out, nil
+}
+
+// TableNamed returns the stored name of the workbook's table named name
+// (ignoring case), and false when no worksheet has one. A worksheet
+// whose tables cannot be read is passed over. The names are read once
+// and again after a part is added or deleted.
+func (w *Workspace) TableNamed(name string) (string, bool) {
+	if w.tableNames == nil {
+		w.tableNames = map[string]string{}
+		for _, s := range w.sheets {
+			if s.Kind != KindWorksheet {
+				continue
+			}
+			tables, err := w.Tables(s.Name)
+			if err != nil {
+				continue
+			}
+			for _, t := range tables {
+				if key := casefold.Simple(t.Name); w.tableNames[key] == "" {
+					w.tableNames[key] = t.Name
+				}
+			}
+		}
+	}
+	stored := w.tableNames[casefold.Simple(name)]
+	return stored, stored != ""
 }
 
 // WorkbookTree returns the workbook part's tree for reading. Changes go
