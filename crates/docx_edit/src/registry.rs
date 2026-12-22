@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::fmt::q;
+use gostd::strings::{equal_fold, to_upper};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Registry is the workspace's map from a plan's addresses to nodes,
 /// bound when the workspace opens so that an earlier operation never
@@ -21,23 +22,22 @@ use std::sync::LazyLock;
 ///   - the visible text every main-document paragraph had at open, for the
 ///     diagnostic that a selector matched the paragraph only before an
 ///     earlier operation changed it.
-#[derive(Clone)]
 pub struct Registry {
     pub(crate) w: Rc<Workspace>,
-    pub(crate) tables: RefCell<std::collections::BTreeMap<String, Node>>,
-    pub(crate) pos: RefCell<std::collections::HashMap<Node, String>>,
-    pub(crate) paras: RefCell<std::collections::BTreeMap<String, Node>>,
-    pub(crate) aliases: RefCell<std::collections::BTreeMap<String, String>>,
-    pub(crate) groups: RefCell<std::collections::BTreeMap<String, Vec<String>>>,
-    pub(crate) base: std::collections::HashMap<Node, String>,
+    pub(crate) tables: RefCell<HashMap<String, Node>>,
+    pub(crate) pos: RefCell<HashMap<Node, String>>,
+    pub(crate) paras: RefCell<HashMap<String, Node>>,
+    pub(crate) aliases: RefCell<BTreeMap<String, String>>,
+    pub(crate) groups: RefCell<BTreeMap<String, Vec<String>>>,
+    pub(crate) base: HashMap<Node, String>,
     /// absorbed address -> surviving address
-    pub(crate) joined: RefCell<std::collections::BTreeMap<String, String>>,
-    pub(crate) after: RefCell<std::collections::HashMap<Node, Node>>,
+    pub(crate) joined: RefCell<HashMap<String, String>>,
+    pub(crate) after: RefCell<HashMap<Node, Node>>,
     /// story is the address of every paragraph of the other stories
     /// with a stored w14:paraId, as read numbers them (join.go's
-    /// storyAddresses); nil until the first join outside the main
+    /// storyAddresses); None until the first join outside the main
     /// document part needs it.
-    pub(crate) story: RefCell<std::collections::HashMap<Node, String>>,
+    pub(crate) story: RefCell<Option<HashMap<Node, String>>>,
 }
 
 gostd::sentinel! {
@@ -62,14 +62,36 @@ gostd::sentinel! {
 }
 
 /// newRegistry binds the registry over the workspace as it opened.
-pub(crate) fn new_registry(w: &Rc<Workspace>) -> std::result::Result<Rc<Registry>, gostd::Error> {
-    todo!()
+pub(crate) fn new_registry(w: &Rc<Workspace>) -> gostd::Result<Rc<Registry>> {
+    let mut r = Registry {
+        w: w.clone(),
+        tables: Default::default(),
+        pos: Default::default(),
+        paras: Default::default(),
+        aliases: Default::default(),
+        groups: Default::default(),
+        base: HashMap::new(),
+        joined: Default::default(),
+        after: Default::default(),
+        story: RefCell::new(None),
+    };
+    r.refresh()?;
+    let tables = r.pos.borrow().iter().map(|(n, a)| (a.clone(), *n)).collect();
+    r.tables.replace(tables);
+    let x = docx_model::XML { doc: w.tree(&w.doc)? };
+    for p in x.all_paragraphs() {
+        if let Some(id) = w.para_id(p) {
+            r.paras.borrow_mut().insert(id.id, p);
+        }
+        r.base.insert(p, docx_model::paragraph_text(p, docx_model::View::Current));
+    }
+    Ok(Rc::new(r))
 }
 
 impl Workspace {
     /// Registry returns the workspace's address registry.
-    pub fn registry(&self) -> Option<Rc<Registry>> {
-        todo!()
+    pub fn registry(&self) -> &Rc<Registry> {
+        self.reg.get().expect("new sets the registry")
     }
 }
 
@@ -79,52 +101,115 @@ impl Registry {
     /// tables in document order, nested ones included, rows and cells as
     /// children. Call it after an operation that inserts, deletes or moves
     /// tables, rows, cells or paragraphs.
-    pub fn refresh(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn refresh(&self) -> gostd::Result<()> {
+        let doc = self.w.tree(&self.w.doc)?;
+        let mut pos = HashMap::new();
+        if let Some(body) = (docx_model::XML { doc }).body() {
+            let mut ti = 0;
+            body.walk(&mut |t| {
+                if t == body || !docx_model::is_w(t, "tbl") {
+                    return true;
+                }
+                ti += 1;
+                let at = format!("table:{ti}");
+                let rows = t.elements_seq().filter(|&e| docx_model::is_w(e, "tr"));
+                for (ri, row) in rows.enumerate() {
+                    let ra = format!("{at}/row:{}", ri + 1);
+                    let cells = row.elements_seq().filter(|&e| docx_model::is_w(e, "tc"));
+                    for (ci, c) in cells.enumerate() {
+                        pos.insert(c, format!("{ra}/cell:{}", ci + 1));
+                    }
+                    pos.insert(row, ra);
+                }
+                pos.insert(t, at);
+                true
+            });
+        }
+        self.pos.replace(pos);
+        Ok(())
     }
 
     /// attached reports whether n is still in the main document's tree.
     pub(crate) fn attached(&self, n: Node) -> bool {
-        todo!()
+        let Ok(doc) = self.w.tree(&self.w.doc) else { return false };
+        let mut p = n;
+        while let Some(up) = p.parent() {
+            p = up;
+        }
+        p == doc.node()
     }
 
     /// Table resolves a table, row or cell handle (a positional address as
     /// the document was opened, or an alias bound since) to its node and its
     /// current positional address.
-    pub fn table(&self, handle: &str) -> std::result::Result<(Node, String), gostd::Error> {
-        todo!()
+    pub fn table(&self, handle: &str) -> gostd::Result<(Node, String)> {
+        let n = self.tables.borrow().get(handle).copied();
+        let Some(n) = n else {
+            let e = err_unknown_handle();
+            return Err(gostd::errorf!(wrap e; "{e} {}", q(handle)));
+        };
+        let at = self.pos.borrow().get(&n).cloned();
+        match at {
+            Some(at) if self.attached(n) => Ok((n, at)),
+            _ => {
+                let e = err_deleted_handle();
+                Err(gostd::errorf!(wrap e; "table handle {}: {e}", q(handle)))
+            }
+        }
     }
 
     /// BindTable binds alias ("$name" in plans) to table t and every row and
     /// cell under it by its suffix ("$name/row:1/cell:2"), as they stand now
     /// (call Refresh first). It fails when the name is taken.
-    pub fn bind_table(&self, alias: &str, t: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn bind_table(&self, alias: &str, t: Node) -> gostd::Result<()> {
+        let at = self.pos.borrow().get(&t).cloned();
+        let Some(at) = at else {
+            gostd::bail!("edit: table for alias {} is not in the body", q(alias));
+        };
+        self.claim(alias)?;
+        let name = format!("${alias}");
+        self.aliases.borrow_mut().insert(alias.into(), name.clone());
+        let prefix = format!("{at}/");
+        let mut tables = self.tables.borrow_mut();
+        for (n, a) in self.pos.borrow().iter() {
+            if *a == at {
+                tables.insert(name.clone(), *n);
+            } else if let Some(suffix) = a.strip_prefix(&prefix) {
+                tables.insert(format!("{name}/{suffix}"), *n);
+            }
+        }
+        Ok(())
     }
 
     /// BindTableSuffixes binds "$alias/<suffix>" to each node (the rows or
     /// columns' cells an edit_table insertion made), without claiming alias
     /// itself.
-    pub fn bind_table_suffixes(&self, alias: &str, nodes: &std::collections::BTreeMap<String, Node>) {
-        todo!()
+    pub fn bind_table_suffixes(&self, alias: &str, nodes: &BTreeMap<String, Node>) {
+        self.tables.borrow_mut().extend(nodes.iter().map(|(s, n)| (format!("${alias}/{s}"), *n)));
     }
 
     /// Handles returns, sorted, every table, row and cell handle bound under
     /// prefix ("$r/" gives "$r/row:1", "$r/row:1/cell:1", ...), deleted
     /// ones included.
     pub fn handles(&self, prefix: &str) -> Vec<String> {
-        todo!()
+        let mut out: Vec<String> = self.tables.borrow().keys().filter(|h| h.starts_with(prefix)).cloned().collect();
+        out.sort_unstable();
+        out
     }
 
     /// claim reserves name for an alias or group.
-    pub(crate) fn claim(&self, name: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn claim(&self, name: &str) -> gostd::Result<()> {
+        if self.taken(name) {
+            let e = err_duplicate_name();
+            return Err(gostd::errorf!(wrap e; "{e}: {}", q(name)));
+        }
+        Ok(())
     }
 
     /// BindParagraph records created paragraph p under id (its new
     /// w14:paraId), so later operations address it.
     pub fn bind_paragraph(&self, id: &str, p: Node) {
-        todo!()
+        self.paras.borrow_mut().insert(to_upper(id), p);
     }
 
     /// Paragraph returns the main-document paragraph with paraId id (any
@@ -132,67 +217,102 @@ impl Registry {
     /// paragraph that carries the id. It reports false when there is none or
     /// it was deleted.
     pub fn paragraph(&self, id: &str) -> Option<Node> {
-        todo!()
+        let id = to_upper(id);
+        if self.joined.borrow().contains_key(&id) {
+            return None;
+        }
+        let bound = self.paras.borrow().get(&id).copied();
+        if let Some(p) = bound {
+            return self.attached(p).then_some(p);
+        }
+        let doc = self.w.tree(&self.w.doc).ok()?;
+        let p = (docx_model::XML { doc })
+            .all_paragraphs()
+            .into_iter()
+            .find(|&p| docx_model::attr(p, "paraId").is_some_and(|v| equal_fold(&v, &id)) && self.w.core.created(p))?;
+        self.paras.borrow_mut().insert(id, p);
+        Some(p)
     }
 
     /// DefineAlias binds a paragraph alias to paraId id. It fails when the
     /// name is taken by an alias or a group.
-    pub fn define_alias(&self, name: &str, id: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn define_alias(&self, name: &str, id: &str) -> gostd::Result<()> {
+        self.claim(name)?;
+        self.aliases.borrow_mut().insert(name.into(), id.into());
+        Ok(())
     }
 
     /// DefineGroup binds a group alias (a list insert_paragraph's as) to its
     /// paragraphs' ids, in order.
-    pub fn define_group(&self, name: &str, ids: &[String]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn define_group(&self, name: &str, ids: &[String]) -> gostd::Result<()> {
+        self.claim(name)?;
+        self.groups.borrow_mut().insert(name.into(), ids.to_vec());
+        Ok(())
     }
 
     /// Alias returns the paraId (or, for a table alias, "$name") an alias
     /// names.
-    pub fn alias(&self, name: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn alias(&self, name: &str) -> gostd::Result<String> {
+        let v = self.aliases.borrow().get(name).cloned();
+        v.ok_or_else(|| {
+            let e = err_unknown_alias();
+            gostd::errorf!(wrap e; "{e} ${name}")
+        })
     }
 
     /// Group returns the paraIds of a group alias.
     pub fn group(&self, name: &str) -> Option<Vec<String>> {
-        todo!()
+        self.groups.borrow().get(name).cloned()
     }
 
     /// Taken reports whether name is already taken: an alias or a group.
     pub fn taken(&self, name: &str) -> bool {
-        todo!()
+        self.aliases.borrow().contains_key(name) || self.groups.borrow().contains_key(name)
     }
 
     /// Aliases returns every alias and its value, and every group, for a plan
     /// report.
-    pub fn aliases(&self) -> (std::collections::BTreeMap<String, String>, std::collections::BTreeMap<String, Vec<String>>) {
-        todo!()
+    pub fn aliases(&self) -> (BTreeMap<String, String>, BTreeMap<String, Vec<String>>) {
+        (self.aliases.borrow().clone(), self.groups.borrow().clone())
     }
 
     /// BaseText returns the visible text (insertions shown, deletions hidden)
     /// paragraph p had when the workspace opened, and false for a paragraph
     /// created since.
     pub fn base_text(&self, p: Node) -> Option<String> {
-        todo!()
+        self.base.get(&p).cloned()
     }
 
     /// Section resolves a section handle to its w:sectPr: "section:final" is
     /// the body's own, "section:<paraId>" the one in the properties of the
     /// paragraph that ends the section.
-    pub fn section(&self, handle: &str) -> std::result::Result<Node, gostd::Error> {
-        todo!()
+    pub fn section(&self, handle: &str) -> gostd::Result<Node> {
+        let Some(id) = handle.strip_prefix("section:") else {
+            gostd::bail!("invalid section_handle");
+        };
+        let holder = if id == "final" {
+            let doc = self.w.tree(&self.w.doc)?;
+            (docx_model::XML { doc }).body()
+        } else {
+            self.paragraph(id).and_then(|p| docx_model::child_w(p, "pPr"))
+        };
+        holder.and_then(|n| docx_model::child_w(n, "sectPr")).ok_or_else(err_no_section)
     }
 
     /// join records that paragraph id gone was joined into the paragraph now
     /// identified as keep (node survivor).
     pub(crate) fn join(&self, gone: &str, keep: &str, survivor: Node) {
-        todo!()
+        let (gone, keep) = (to_upper(gone), to_upper(keep));
+        self.joined.borrow_mut().insert(gone.clone(), keep.clone());
+        let mut paras = self.paras.borrow_mut();
+        paras.insert(keep, survivor);
+        paras.remove(&gone);
     }
 
     /// Joined reports the id a paragraph joined away by an earlier operation
     /// of the plan now lives on: an address naming id is refused, and the
     /// refusal can name the survivor.
     pub fn joined(&self, id: &str) -> Option<String> {
-        todo!()
+        self.joined.borrow().get(&to_upper(id)).cloned()
     }
 }

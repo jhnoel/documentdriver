@@ -16,8 +16,6 @@
 //! change goes through the core's Handle, its structural verbs and unit
 //! placement (enforced by internal/archtest).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod alloc;
 mod comment_splits;
@@ -41,24 +39,17 @@ mod unreadable;
 mod unused;
 mod workspace;
 
-pub use alloc::*;
+pub(crate) use alloc::*;
 pub use comment_splits::*;
 pub use comment_thread::*;
 pub use comments::*;
-pub use cursor::*;
 pub use format::*;
-pub use implied::*;
 pub use join::*;
 pub use names::*;
-pub use notes::*;
-pub use notes_unused::*;
-pub use paraid::*;
-pub use parts::*;
-pub use rangemarkers::*;
+pub(crate) use notes_unused::*;
+pub(crate) use paraid::*;
+pub(crate) use rangemarkers::*;
 pub use registry::*;
-pub use settings::*;
-pub use strict::*;
 pub use units::*;
 pub use unreadable::*;
-pub use unused::*;
 pub use workspace::*;
