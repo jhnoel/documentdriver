@@ -295,7 +295,7 @@ programs.
 
 ### At switch-over
 
-- Done: `tools/release` compiles the Rust program. The
+- Done: `tools/release` compiles the Rust program.
   A release needs a Mac, or the file from one.
 - It still reads the format and command names, and the generated files it
   requires, from the Go packages. They must come from the Rust tables, for
