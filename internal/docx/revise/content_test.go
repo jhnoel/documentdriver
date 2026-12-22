@@ -34,3 +34,17 @@ func TestBrokenFieldPartsScale(t *testing.T) {
 		}, nil
 	})
 }
+
+// TestRejectNestedDeletion: rejecting a deletion leaves another author's
+// deletion in it pending, its text still deleted text.
+func TestRejectNestedDeletion(t *testing.T) {
+	x := parse(t, `<w:p><w:del w:id="1" w:author="Ann"><w:r><w:delText>a</w:delText></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:del></w:p>`)
+	ann := func(n *tree.Node) bool { return model.AttrOr(n, "author") == "Ann" }
+	if _, err := Settle(private(x), Scope(x), Options{Select: ann}); err != nil {
+		t.Fatal(err)
+	}
+	const want = `<w:p><w:r><w:t>a</w:t></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:p>`
+	if got := bodyOf(x); got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}

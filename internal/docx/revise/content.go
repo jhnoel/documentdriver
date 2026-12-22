@@ -227,7 +227,8 @@ func (s *settler) undeleteLeaves(root *tree.Node) error {
 // markLeaves renames the run leaves under root (root excluded) for a
 // tracked deletion (del: w:t to w:delText, w:instrText to w:delInstrText)
 // or its rejection (the reverse). A text box is its own story with its own
-// revisions, so leaves inside one are left alone.
+// revisions, so leaves inside one are left alone; so are those of a
+// deletion in the rejected one, which is pending until it is settled.
 func markLeaves(h *edit.Handle, root *tree.Node, del bool) error {
 	from, to := [2]string{"delText", "delInstrText"}, [2]string{"t", "instrText"}
 	if del {
@@ -239,6 +240,9 @@ func markLeaves(h *edit.Handle, root *tree.Node, del bool) error {
 	}
 	var leaves []leaf
 	root.Walk(func(d *tree.Node) bool {
+		if !del && model.IsRevDel(d) {
+			return false
+		}
 		if d == root {
 			return true
 		}
