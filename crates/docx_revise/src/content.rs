@@ -204,7 +204,8 @@ impl Settler {
 /// markLeaves renames the run leaves under root (root excluded) for a
 /// tracked deletion (del: w:t to w:delText, w:instrText to w:delInstrText)
 /// or its rejection (the reverse). A text box is its own story with its own
-/// revisions, so leaves inside one are left alone.
+/// revisions, so leaves inside one are left alone; so are those of a
+/// deletion in the rejected one, which is pending until it is settled.
 pub(crate) fn mark_leaves(
     h: &ooxml_edit::Handle,
     root: Node,
@@ -217,6 +218,9 @@ pub(crate) fn mark_leaves(
     };
     let mut leaves = Vec::new();
     root.walk(&mut |d| {
+        if !del && docx_model::is_rev_del(d) {
+            return false;
+        }
         if d == root {
             return true;
         }
@@ -238,7 +242,7 @@ pub(crate) fn mark_leaves(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::reviser::tests::parse;
+    use crate::reviser::tests::{body_of, parse, private};
 
     // The parts of nested fields that one deletion cuts are each listed
     // once, at a cost linear in the number of fields.
@@ -251,7 +255,32 @@ mod tests {
                 .repeat(n),
             r#"<w:fldChar w:fldCharType="end"/>"#.repeat(n)
         ));
-        let del = docx_model::descendants(x.body().unwrap(), &mut |d| docx_model::is_w(d, "del"))[0];
+        let del =
+            docx_model::descendants(x.body().unwrap(), &mut |d| docx_model::is_w(d, "del"))[0];
         assert_eq!(broken_field_parts(del).len(), 2 * n);
+    }
+
+    // Rejecting a deletion leaves another author's deletion in it pending,
+    // its text still deleted text.
+    #[test]
+    fn reject_nested_deletion() {
+        let x = parse(
+            r#"<w:p><w:del w:id="1" w:author="Ann"><w:r><w:delText>a</w:delText></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:del></w:p>"#,
+        );
+        crate::settle(
+            &private(&x),
+            crate::scope(&x),
+            &Options {
+                select: Some(std::rc::Rc::new(|n| {
+                    docx_model::attr_or(n, "author") == "Ann"
+                })),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:r><w:t>a</w:t></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:p>"#
+        );
     }
 }
