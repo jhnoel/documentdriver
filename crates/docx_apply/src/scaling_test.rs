@@ -315,6 +315,35 @@ fn revisions() {
     );
 }
 
+/// Edits of one paragraph cost in proportion to their number: neither making
+/// one nor settling it reads the paragraph again, be its text one run or
+/// many, in a hyperlink or not.
+#[test]
+fn revisions_of_one_paragraph() {
+    let run = "<w:r><w:t>old</w:t></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
+    for (name, mode, open, one, close) in [
+        ("one run", TRACK, "<w:r><w:t>", "old ", "end</w:t></w:r>"),
+        ("many runs", DIRECT, "", run, ""),
+        (
+            "a hyperlink",
+            TRACK,
+            "<w:hyperlink w:anchor=\"a\">",
+            run,
+            "</w:hyperlink>",
+        ),
+    ] {
+        let name = format!("docx apply text.revise, one paragraph, {name}");
+        check("revisions_of_one_paragraph", &name, &|n| {
+            applying(
+                docx(W, &format!("<w:p>{open}{}{close}</w:p>", one.repeat(n))),
+                mode,
+                r#"{"op":"text.revise","all":true,"edits":[{"select":"old","with":"new","all":true}]}"#,
+                "",
+            )
+        });
+    }
+}
+
 /// A plan costs what its operations do, not the document once for each.
 #[test]
 fn bulk() {
