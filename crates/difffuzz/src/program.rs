@@ -1,5 +1,6 @@
-//! The whole-program target: a recorded command line (`crates/parity`) with
-//! one of its inputs mutated, run by both programs in the same directory.
+//! The whole-program targets: a recorded command line (`crates/parity`) with
+//! one of its inputs mutated, or a made-up case (`sheets`), run by both
+//! programs in the same directory.
 
 use crate::Options;
 use crate::mutate::{self, Rng};
@@ -303,15 +304,37 @@ fn save(dir: &Path, c: &Case, inputs: &BTreeMap<String, Vec<u8>>, stdin: &Option
     Ok(())
 }
 
+/// An input of a case: its files by name, and its standard input.
+type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
+
+/// A recorded case, one of its inputs changed.
+fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inputs)> {
+    let c = r.pick(cases);
+    let mut inputs = BTreeMap::new();
+    for (name, h) in &c.inputs {
+        inputs.insert(name.clone(), store.blob(h)?);
+    }
+    let mut stdin = c.stdin.as_ref().map(|h| store.blob(h)).transpose()?;
+    if c.args.iter().any(|a| a == "apply") {
+        inputs.values_mut().chain(&mut stdin).filter(|b| !b.starts_with(b"PK")).for_each(unbind);
+    }
+    if r.below(3) == 0 {
+        swap(r, c, cases, store, &mut inputs)?;
+    }
+    change(r, c, &mut inputs, &mut stdin);
+    Ok((c.clone(), (inputs, stdin)))
+}
+
 /// Runs the target on `--jobs` threads and returns the number of
 /// differences, which it prints grouped by what differs.
-pub fn run(o: &Options) -> io::Result<u64> {
+pub fn run(o: &Options, target: &str) -> io::Result<u64> {
     let Some((go_bin, rust_bin)) = o.go_program.as_ref().zip(o.program.as_ref()) else {
         return Err(io::Error::other("the target needs --go-program and --program"));
     };
     let (go_bin, rust_bin) = (std::fs::canonicalize(go_bin)?, std::fs::canonicalize(rust_bin)?);
     let store = Store { root: o.cases.clone().unwrap_or_else(|| o.root.join("crates/parity/cases")) };
-    let cases = seeds(&store, &o.filter)?;
+    let made_up = target == crate::XLSX_APPLY;
+    let cases = if made_up { Vec::new() } else { seeds(&store, &o.filter)? };
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -323,19 +346,13 @@ pub fn run(o: &Options) -> io::Result<u64> {
                 return if scratch.exists() { std::fs::remove_dir_all(&scratch) } else { Ok(()) };
             }
             let mut r = Rng::new(o.seed, n);
-            let c = r.pick(&cases);
-            let mut inputs = BTreeMap::new();
-            for (name, h) in &c.inputs {
-                inputs.insert(name.clone(), store.blob(h)?);
-            }
-            let mut stdin = c.stdin.as_ref().map(|h| store.blob(h)).transpose()?;
-            if c.args.iter().any(|a| a == "apply") {
-                inputs.values_mut().chain(&mut stdin).filter(|b| !b.starts_with(b"PK")).for_each(unbind);
-            }
-            if r.below(3) == 0 {
-                swap(&mut r, c, &cases, &store, &mut inputs)?;
-            }
-            change(&mut r, c, &mut inputs, &mut stdin);
+            let (c, (inputs, stdin)) = if made_up {
+                let (c, inputs) = crate::sheets::case(&mut r)?;
+                (c, (inputs, None))
+            } else {
+                recorded(&mut r, &cases, &store)?
+            };
+            let c = &c;
             if inputs.values().any(|b| b.len() > MAX_INPUT) {
                 continue;
             }
@@ -348,12 +365,16 @@ pub fn run(o: &Options) -> io::Result<u64> {
                 }
             }
             let Some((what, why)) = compare(&go, &rust) else { continue };
+            // A plan that changes many places is expected to take Go longer.
+            if made_up && go.took > rust.took && (what.starts_with("slow") || what == "GO CRASH timeout") {
+                continue;
+            }
             let group = c.group().to_string();
             let Ok(mut found) = found.lock() else { return Ok(()) };
             let e = found.entry(format!("{what} [{group}]")).or_insert((0, n, why));
             e.0 += 1;
             if let Some(dir) = o.save.as_ref().filter(|_| e.0 <= o.show) {
-                save(&dir.join(format!("program-{}-{n}", o.seed)), c, &inputs, &stdin, &what, &go, &rust)?;
+                save(&dir.join(format!("{target}-{}-{n}", o.seed)), c, &inputs, &stdin, &what, &go, &rust)?;
             }
         }
     };
@@ -376,7 +397,7 @@ pub fn run(o: &Options) -> io::Result<u64> {
     }
     let found = found.into_inner().unwrap_or_default();
     for (what, (times, n, why)) in &found {
-        println!("program {n} ({times} times): {what}\n{why}");
+        println!("{target} {n} ({times} times): {what}\n{why}");
     }
     let mut reasons: Vec<(String, u64)> = reasons.into_inner().unwrap_or_default().into_iter().collect();
     reasons.sort_by_key(|(_, n)| std::cmp::Reverse(*n));
@@ -384,6 +405,6 @@ pub fn run(o: &Options) -> io::Result<u64> {
         println!("{n:6} {what}");
     }
     let differ = found.values().map(|f| f.0).sum();
-    println!("program: {} cases from {} command lines, {} fail, {differ} differ", o.count, cases.len(), errors.into_inner());
+    println!("{target}: {} cases from {} command lines, {} fail, {differ} differ", o.count, cases.len(), errors.into_inner());
     Ok(differ)
 }
