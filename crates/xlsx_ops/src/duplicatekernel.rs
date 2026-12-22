@@ -215,15 +215,17 @@ pub fn duplicate_name_text(text: &str, from: &str, to: &str) -> Option<String> {
     let mut out = String::with_capacity(text.len());
     let mut changed = false;
     for t in &toks {
-        if matches!(t.kind, Kind::Ref | Kind::Name | Kind::Func) {
-            if let Some((p, rest)) = xlsx_formula::split_qualified(t.text) {
-                if p.has_sheet() && !p.has_book && !p.three_d() && equal_fold(&p.first, from) {
-                    out.push_str(&xlsx_formula::sheet_prefix(to, ""));
-                    out.push_str(rest);
-                    changed = true;
-                    continue;
-                }
-            }
+        if matches!(t.kind, Kind::Ref | Kind::Name | Kind::Func)
+            && let Some((p, rest)) = xlsx_formula::split_qualified(t.text)
+            && p.has_sheet()
+            && !p.has_book
+            && !p.three_d()
+            && equal_fold(&p.first, from)
+        {
+            out.push_str(&xlsx_formula::sheet_prefix(to, ""));
+            out.push_str(rest);
+            changed = true;
+            continue;
         }
         out.push_str(t.text);
     }

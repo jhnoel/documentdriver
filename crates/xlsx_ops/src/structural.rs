@@ -12,7 +12,7 @@ impl Env {
             return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("the workbook has no sheet {sheet_name}")).into());
         };
         ed.sheet = sheet.name.clone();
-        let rep = xlsx_shift::apply(&self.ws, &mut ed).map_err(|e| {
+        let rep = xlsx_shift::apply(&self.ws, &ed).map_err(|e| {
             let refused = e.with_as(|r: &xlsx_shift::Refused| Rejection {
                 code: cli::CODE_OPERATION_FAILED.into(),
                 field: "at".into(),
