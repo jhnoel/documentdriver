@@ -441,7 +441,7 @@ impl Reviser {
 }
 
 /// dropReverted removes property-change record rec of container bag when
-/// this plan made it (it is not in the part's input bytes) and bag's base
+/// this plan made it (edit.Workspace.Made) and bag's base
 /// properties are again those of its snapshot: accepting or rejecting it
 /// would give the same properties. A record the input had stays.
 pub(crate) fn drop_reverted(h: &ooxml_edit::Handle, bag: Node, rec: Node, keep: &[&str]) -> std::result::Result<(), gostd::Error> {
@@ -451,8 +451,9 @@ pub(crate) fn drop_reverted(h: &ooxml_edit::Handle, bag: Node, rec: Node, keep: 
     if concat(&snap.elements()) != base_bytes(bag, keep) {
         return Ok(());
     }
-    let doc = h.workspace().tree(h.part())?;
-    if rec.span_in(doc).is_some() {
+    // Asked of the workspace, not of the part's tree: a private copy has no
+    // part (paragraph.replace's unchanged).
+    if !h.workspace().made(rec) {
         return Ok(());
     }
     h.remove_node(rec)

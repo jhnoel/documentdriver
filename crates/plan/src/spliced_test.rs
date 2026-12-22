@@ -25,7 +25,8 @@ fn span(start: i64, end: i64) -> Span {
 /// the declared spans commit, and the saved part is the patch's result.
 #[test]
 fn test_declare_spliced_commits() {
-    let cases: [(&str, fn(Span) -> Vec<Span>); 4] = [
+    type Spans = fn(Span) -> Vec<Span>;
+    let cases: [(&str, Spans); 4] = [
         ("exact", |sp| vec![sp]),
         ("wider", |sp| vec![span(sp.start - 5, sp.end + 5)]),
         ("touching halves", |sp| {

@@ -27,7 +27,9 @@ plan sets units.",
     .concat()
 }
 
-/// opDocs returns documentation for every implemented vsdx plan operation.
+/// opDocs returns the reference of every operation `vsdx help ops` lists, as
+/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// plan builder from.
 pub fn op_docs() -> Vec<cli::OpDoc> {
     let examples = doc_examples();
     let mut out = Vec::new();

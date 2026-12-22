@@ -16,12 +16,12 @@ mod read;
 mod values;
 
 pub use app::*;
-pub use help::op_docs;
 use apply::*;
 use create::*;
 use find::*;
 use flags::*;
 use hazards::*;
+pub use help::op_docs;
 use help::*;
 use read::*;
 use values::*;

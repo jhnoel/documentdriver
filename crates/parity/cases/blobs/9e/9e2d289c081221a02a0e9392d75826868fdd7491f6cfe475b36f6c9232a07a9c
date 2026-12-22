@@ -1,0 +1,1 @@
+{"base":"sha256:2cd8e4682d011c0e1b9d38f915164e0a0bdb4df88d184a4e2fb910a530698f04","author":"Law Author","change_mode":"track","ops":[{"op":"equation.delete","at":"0000000B/equation:2"},{"op":"equation.delete","at":"0000000B/equation:1"}]}

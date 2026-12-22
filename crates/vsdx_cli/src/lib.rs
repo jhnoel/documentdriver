@@ -18,12 +18,12 @@ mod render_;
 mod xml;
 
 pub use app::*;
-pub use help::op_docs;
 pub(crate) use apply::*;
 pub(crate) use compact::*;
 pub(crate) use create::*;
 pub(crate) use find::*;
 pub(crate) use fonts::*;
+pub use help::op_docs;
 pub(crate) use help::*;
 pub(crate) use media::*;
 pub(crate) use read::*;
