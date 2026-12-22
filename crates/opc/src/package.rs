@@ -452,7 +452,7 @@ impl Member {
         } else {
             match self.original_text()? {
                 Some(s) => ooxml_tree::parse_string(s), // shares the original's bytes
-                None => ooxml_tree::parse(&*self.original()?),
+                None => ooxml_tree::parse(&self.original()?),
             }
         };
         let doc = parsed.map_err(|err| self.unreadable(err))?;
