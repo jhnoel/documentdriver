@@ -114,7 +114,7 @@ the type words of plan fields in `tools/jssdkgen/types.go`.
 
 ## 6. Inside an embedded engine
 
-Agents' scripts run in small sandboxed interpreters ("code mode"), of
+Agents' scripts often run in small sandboxed interpreters, of
 which QuickJS, native or compiled for WASI, is the one this is built for.
 It has the language and none of a platform, and no WebAssembly, so the
 engine cannot run inside it: the host runs it.
