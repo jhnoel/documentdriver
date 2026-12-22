@@ -1,4 +1,5 @@
 use crate::*;
+use std::cell::OnceCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 use vsdx_sheet::{Key, Sheet};
@@ -81,6 +82,19 @@ pub(crate) struct RowMerger {
     pub(crate) maps: Option<RowMaps>,
     pub(crate) own_rows: Vec<Key>,
     pub(crate) master_rows: Vec<Key>,
+    /// own_rows and master_rows as sets, once a long one is searched
+    pub(crate) own_set: OnceCell<HashSet<Key>>,
+    pub(crate) master_set: OnceCell<HashSet<Key>>,
+}
+
+/// holds reports whether keys holds key; past the threshold it searches
+/// set, which it fills with keys first.
+fn holds(keys: &[Key], set: &OnceCell<HashSet<Key>>, key: &Key) -> bool {
+    if keys.len() <= MERGE_MAP_THRESHOLD {
+        return keys.contains(key);
+    }
+    set.get_or_init(|| keys.iter().cloned().collect())
+        .contains(key)
 }
 
 /// The merged rows by key, with their places, and the blocked keys.
@@ -185,8 +199,11 @@ impl RowMerger {
     /// row. Chunk H3.
     pub(crate) fn protected(&self, key: &Key, origin: Origin) -> bool {
         match origin {
-            MASTER => self.own_rows.contains(key),
-            STYLE => self.own_rows.contains(key) || self.master_rows.contains(key),
+            MASTER => holds(&self.own_rows, &self.own_set, key),
+            STYLE => {
+                holds(&self.own_rows, &self.own_set, key)
+                    || holds(&self.master_rows, &self.master_set, key)
+            }
             _ => false,
         }
     }
