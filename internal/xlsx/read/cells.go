@@ -322,7 +322,7 @@ func entrySize(e model.Entry) int {
 type pendingCell struct {
 	row, col int
 	e        model.Entry
-	si       int
+	master   int
 	shared   bool
 }
 
@@ -362,7 +362,7 @@ func (r *reader) cells(num int, cells []sheet.RawCell) error {
 		if !ok || !e.Shown(r.view) {
 			continue
 		}
-		r.pending = append(r.pending, pendingCell{row: rc.Row, col: rc.Col, e: e, si: rc.F.SI, shared: rc.F.Present && rc.F.Type == sheet.Shared && rc.F.SIOK && e.Formula != ""})
+		r.pending = append(r.pending, pendingCell{row: rc.Row, col: rc.Col, e: e, master: rc.Master, shared: rc.F.Present && rc.F.Type == sheet.Shared && rc.F.SIOK && e.Formula != ""})
 		rowBytes += entrySize(e)
 		if r.bytes+rowBytes > r.maxBytes {
 			// Stop holding more of this row: it cannot be added.
@@ -380,7 +380,7 @@ func (r *reader) cells(num int, cells []sheet.RawCell) error {
 	r.bytes += rowBytes
 	for _, c := range r.pending {
 		if r.group != nil && c.shared {
-			r.group.add(c.si, c)
+			r.group.add(r.group.of(r.conv.ix, c.master), c)
 		} else {
 			r.out.Add(c.row, c.col, c.e, r.view)
 		}
@@ -393,20 +393,23 @@ func (r *reader) cells(num int, cells []sheet.RawCell) error {
 // grouper collects the shared-formula cells of a --group read (chunk 6).
 // Cells keeps writing every other cell to CellMap as it reads; a shared
 // cell (F.Type sheet.Shared, master or child, with a derivable formula)
-// goes to add instead, keyed by its si. Cell order in CellMap is then no
+// goes to add instead, keyed by its group (of). Cell order in CellMap is then no
 // longer strictly row-major (ungrouped shared cells are written after
 // the scan, in row-major order among themselves); --group's output says
 // so in help (approved).
 type grouper struct {
-	bySI map[int][]pendingCell
+	// cells holds the cells of each group; last is the master of each si
+	// read last, with its group.
+	cells map[int][]pendingCell
+	last  map[int]masterGroup
 }
 
-// add records a shared-formula cell of group si.
-func (g *grouper) add(si int, c pendingCell) {
-	if g.bySI == nil {
-		g.bySI = make(map[int][]pendingCell)
+// add records a shared-formula cell of a group.
+func (g *grouper) add(group int, c pendingCell) {
+	if g.cells == nil {
+		g.cells = make(map[int][]pendingCell)
 	}
-	g.bySI[si] = append(g.bySI[si], c)
+	g.cells[group] = append(g.cells[group], c)
 }
 
 // finish returns the groups, in the order of their top-left cells
@@ -416,16 +419,16 @@ func (g *grouper) add(si int, c pendingCell) {
 // in the range and they fill their bounding rectangle exactly; At is
 // that rectangle (model.Area) and F the top-left member's formula.
 func (g *grouper) finish(sheet string, out *CellMap, view model.View, cut int) []Group {
-	if len(g.bySI) == 0 {
+	if len(g.cells) == 0 {
 		return nil
 	}
 	if cut > 0 {
-		for si, members := range g.bySI {
+		for group, members := range g.cells {
 			members = slices.DeleteFunc(members, func(c pendingCell) bool { return c.row >= cut })
 			if len(members) == 0 {
-				delete(g.bySI, si)
+				delete(g.cells, group)
 			} else {
-				g.bySI[si] = members
+				g.cells[group] = members
 			}
 		}
 	}
@@ -436,7 +439,7 @@ func (g *grouper) finish(sheet string, out *CellMap, view model.View, cut int) [
 	}
 	var groups []group
 	var loose []pendingCell
-	for _, members := range g.bySI {
+	for _, members := range g.cells {
 		top := members[0]
 		r1, c1, r2, c2 := top.row, top.col, top.row, top.col
 		for _, m := range members[1:] {
