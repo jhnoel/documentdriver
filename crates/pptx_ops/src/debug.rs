@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::Result;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DebugSetAttr sets an attribute on every element a selector matches in
 /// one part. It backs `pptx debug set-attr` and is explicitly unsafe, like
@@ -24,22 +21,13 @@ pub struct DebugSetAttr {
 }
 
 impl Op for DebugSetAttr {
-    fn name(&mut self) -> String {
-        todo!() // PORT: call the method of the same name
-    }
-    fn apply(&mut self, _arg0: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl DebugSetAttr {
-    /// Name implements Op.
-    pub fn name(&self) -> String {
-        todo!()
+    fn name(&self) -> String {
+        "debug.set-attr".into()
     }
 
     /// apply sets the attribute on every matched element and records the match count.
-    pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
+        self.matched = t.ws.raw_set_attr(&self.part, &self.selector, &self.attr, &self.value)?;
+        Ok(())
     }
 }

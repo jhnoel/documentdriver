@@ -18,6 +18,8 @@ mod render;
 mod scene;
 mod sort;
 mod svg;
+#[cfg(test)]
+mod tests;
 
 pub use faces::*;
 pub use flags::*;

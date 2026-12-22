@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::Result;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DocumentSetPropertiesSpec is document.set_properties: the deck's core
 /// properties (docProps/core.xml), as read's properties show them. It
@@ -29,21 +26,26 @@ pub struct DocumentSetPropertiesSpec {
 
 impl PlanOp for DocumentSetPropertiesSpec {
     fn op_name(&self) -> String {
-        todo!() // PORT: call the method of the same name
+        "document.set_properties".into()
     }
 }
 
 impl DocumentSetPropertiesSpec {
-    /// opName returns "document.set_properties" for a
-    /// DocumentSetPropertiesSpec operation.
-    pub(crate) fn op_name(&self) -> String {
-        todo!()
-    }
-
     /// values returns the properties the spec sets, by key (coreprops.Of):
     /// the fields the plan gives.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
-        todo!()
+        fn ptr(o: &Opt<String>) -> Option<&str> {
+            o.set.then_some(o.v.as_str())
+        }
+        ooxml_coreprops::of(
+            ptr(&self.title),
+            ptr(&self.subject),
+            ptr(&self.creator),
+            ptr(&self.keywords),
+            ptr(&self.description),
+            ptr(&self.category),
+            ptr(&self.content_status),
+        )
     }
 }
 
@@ -57,18 +59,8 @@ pub struct DocumentSetProperties {
 }
 
 impl Op for DocumentSetProperties {
-    fn name(&mut self) -> String {
-        todo!() // PORT: call the method of the same name
-    }
-    fn apply(&mut self, _arg0: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl DocumentSetProperties {
-    /// Name implements Op.
-    pub fn name(&self) -> String {
-        todo!()
+    fn name(&self) -> String {
+        "document.set_properties".into()
     }
 
     /// apply sets the values through the edit core. A new part is added
@@ -78,7 +70,14 @@ impl DocumentSetProperties {
     /// *cli.Error (unreadable_target, operation_failed), at the field where
     /// one property is at fault; the edit result reports them at the
     /// operation.
-    pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
+        let cw = t.ws.core();
+        ooxml_coreprops::set(&t.pkg, &cw, &self.values, &mut |name, data, ct, rel| {
+            t.ws.declare_part(opc::CONTENT_TYPES_NAME);
+            t.pkg.add_part(name, data, ct)?;
+            t.ws.declare_part(name);
+            ooxml_coreprops::relate(&t.pkg, &cw, rel, name)
+        })?;
+        Ok(())
     }
 }

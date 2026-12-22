@@ -207,7 +207,7 @@ impl SvgWriter<'_> {
 /// svgText drops the characters XML 1.0 cannot hold (controls other
 /// than tab, newline and carriage return, surrogates, U+FFFE and
 /// U+FFFF) and turns tabs and line ends into spaces.
-fn svg_text(s: &str) -> String {
+pub(crate) fn svg_text(s: &str) -> String {
     s.chars()
         .filter_map(|r| match r {
             '\t' | '\n' | '\r' => Some(' '),

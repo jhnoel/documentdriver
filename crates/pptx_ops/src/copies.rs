@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::Result;
+use pptx_ops_edit as edit;
+use std::collections::{BTreeMap, HashSet};
 
 impl Tx {
     /// ObjectCopies returns, for slide (an address such as slide3), every
@@ -13,8 +11,15 @@ impl Tx {
     /// (edit.Workspace.CreatedObjects). On a slide slide.duplicate made,
     /// that source is an object of the copy, which SlideCopies maps on to
     /// its own source.
-    pub fn object_copies(&self, slide: &str) -> std::result::Result<std::collections::BTreeMap<String, String>, gostd::Error> {
-        todo!()
+    pub fn object_copies(&self, slide: &str) -> Result<BTreeMap<String, String>> {
+        let part = self.slide_part(slide)?;
+        let name = edit::slide_name(&part);
+        let mut out = BTreeMap::new();
+        for (c, s) in self.ws.created_objects(&part)? {
+            let source = if s.is_zero() { String::new() } else { format!("{name}/{}", s.short()) };
+            out.insert(format!("{name}/{}", c.short()), source);
+        }
+        Ok(out)
     }
 }
 
@@ -36,7 +41,27 @@ impl Tx {
     /// the source still is even if a later operation deleted it (a detached
     /// entry no longer resolves its r:id prefix). An entry whose source has
     /// no id is left out.
-    pub fn slide_copies(&self) -> std::result::Result<Vec<SlideCopy>, gostd::Error> {
-        todo!()
+    pub fn slide_copies(&self) -> Result<Vec<SlideCopy>> {
+        let created = self.created_slides.borrow().clone();
+        if created.is_empty() {
+            return Ok(Vec::new());
+        }
+        let pres = self.ws.presentation()?;
+        let prels = self.pkg.rels(&pres)?;
+        let doc = self.ws.core().tree(&pres)?;
+        let made: HashSet<String> = created.iter().map(|s| ascii::lower(s)).collect();
+        let mut out = Vec::new();
+        for e in self.slide_entries(doc.root(), &prels) {
+            if !made.contains(&ascii::lower(&edit::slide_name(&e.part))) {
+                continue;
+            }
+            let Some(src) = self.ws.input_source(e.el) else {
+                continue;
+            };
+            if let Some(id) = src.attr("id") {
+                out.push(SlideCopy { slide: edit::slide_name(&e.part), source_id: id.into_owned() });
+            }
+        }
+        Ok(out)
     }
 }
