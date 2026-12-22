@@ -206,13 +206,14 @@ impl Workspace {
     }
 }
 
-/// nextPagePart returns the next free part name dir/page<n>.xml (n from
-/// 1) that the package does not hold.
+/// nextPagePart returns the next free part name dir/page<n>.xml, n from 1:
+/// one that the package does not hold and did not hold when it was opened.
+/// A new page is a new part, never a replacement of a deleted page's part.
 pub(crate) fn next_page_part(pkg: &opc::Package, dir: &str) -> String {
     let mut n = 1;
     loop {
         let cand = gostd::path::join(&[dir, &format!("page{n}.xml")]);
-        if !pkg.has(&cand) {
+        if !pkg.has(&cand) && !pkg.in_input(&cand) {
             return cand;
         }
         n += 1;

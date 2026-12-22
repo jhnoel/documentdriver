@@ -522,6 +522,13 @@ impl Package {
         self.member(name).is_some_and(|m| !m.deleted.get())
     }
 
+    /// in_input reports whether the package had the part when it was opened,
+    /// deleted since or not. A part added under such a name takes the place
+    /// of the input's part.
+    pub fn in_input(&self, name: &str) -> bool {
+        self.member(name).is_some_and(|m| m.zf.is_some())
+    }
+
     /// Part returns the part with the given name ("/ppt/slides/slide1.xml"; the
     /// leading slash is optional).
     pub fn part(&self, name: &str) -> Result<Rc<Part>> {
