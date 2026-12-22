@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 )
 
@@ -27,5 +28,17 @@ func TestNewCellStyle(t *testing.T) {
 		if x := r.sheet(1); !strings.Contains(x, tc.want) {
 			t.Errorf("row%s, column %q: %s", tc.row, tc.col, x)
 		}
+	}
+}
+
+// TestDateBefore1904: a date before the 1904 date system's first day is
+// refused in a workbook that uses it, and written from that day on.
+func TestDateBefore1904(t *testing.T) {
+	b := book("")
+	b.Date1904 = true
+	runOps(t, b, &ops.CellSet{At: ops.AtCell("Budget!A1"), Value: ops.DateOf("1903-12-31")}).refused(0, cli.CodeInvalidOperation, "at")
+	r := runOps(t, b, &ops.CellSet{At: ops.AtCell("Budget!A1"), Value: ops.DateOf("1904-01-02")}).ok()
+	if x := r.sheet(1); !strings.Contains(x, "<v>1</v>") {
+		t.Error(x)
 	}
 }
