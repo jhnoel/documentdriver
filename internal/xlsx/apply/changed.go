@@ -104,7 +104,7 @@ func rangeUnits(units []ops.Unit, data []byte) ([]json.RawMessage, error) {
 	out := make([]json.RawMessage, len(units))
 	err := read.Ranges(data, ids, read.RangesRequest{Limit: read.DefaultLimit}, read.Options{}, func(i int, r read.RangeRead, err error) error {
 		if err != nil {
-			return nil //nolint:nilerr // a range read cannot show is left out
+			return nil // a range read cannot show is left out
 		}
 		b, err := cli.Marshal(rangeUnit{ID: ids[i], Cells: r.Cells, Truncated: r.Truncated})
 		out[places[i]] = b
@@ -312,7 +312,7 @@ func shownLinks(data []byte, ids []string) (map[string]string, error) {
 	out := make(map[string]string, len(ids))
 	err := read.Ranges(data, ids, read.RangesRequest{Limit: read.DefaultLimit, Hyperlinks: true}, read.Options{}, func(i int, r read.RangeRead, err error) error {
 		if err != nil {
-			return nil //nolint:nilerr // a range read cannot show reads differently
+			return nil // a range read cannot show reads differently
 		}
 		b, err := cli.Marshal(linkRange{Cells: r.Cells, Truncated: r.Truncated, Hyperlinks: r.Hyperlinks})
 		if err != nil {
