@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// NameDelete is name.delete.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,14 +11,16 @@ pub struct NameDelete {
 
 impl Spec for NameDelete {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        NameDelete::run(self, env)
     }
 }
 
 /// opNameDelete is name.delete's entry in the operation table.
-// PORT: the Go variable opNameDelete (run_name_delete.go:9); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_name_delete() -> OpDef {
-    todo!()
+    new_op::<NameDelete>(
+        "name.delete",
+        "Deletes a defined name. Formulas that use it then show #NAME?.",
+    )
 }
 
 impl NameDelete {
@@ -30,6 +28,9 @@ impl NameDelete {
     /// (and an emptied definedNames, R7) and marks values. Deleted: the
     /// name.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.ws.delete_defined_name(&self.at.name, &self.at.sheet).map_err(|e| from_edit(e, "at"))?;
+        env.ws.mark_values();
+        env.deleted.borrow_mut().push(self.at.raw.clone());
+        Ok(())
     }
 }

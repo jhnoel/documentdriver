@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Held is the formatting a plan's inserts pushed past the sheet's last
 /// row or column (ruling B52): a plan's intermediate states are not
@@ -68,7 +65,7 @@ pub struct HeldCol {
 impl Held {
     /// Empty reports whether h holds nothing.
     pub fn empty(&self) -> bool {
-        todo!()
+        self.rows.borrow().is_empty() && self.cells.borrow().is_empty() && self.cols.borrow().is_empty()
     }
 }
 
@@ -76,12 +73,12 @@ impl Sheet {
     /// Held returns what the plan's inserts pushed past the sheet's grid
     /// and still hold (nil when nothing).
     pub fn held(&self) -> Option<Rc<Held>> {
-        todo!()
+        self.held.borrow().clone()
     }
 
     /// SetHeld replaces what the sheet holds past its grid (nil or an empty
     /// Held: nothing).
-    pub fn set_held(&self, h: &Rc<Held>) {
-        todo!()
+    pub fn set_held(&self, h: impl Into<Option<Rc<Held>>>) {
+        *self.held.borrow_mut() = h.into().filter(|h| !h.empty());
     }
 }

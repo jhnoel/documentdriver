@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RangeSet is range.set.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -17,14 +13,17 @@ pub struct RangeSet {
 
 impl Spec for RangeSet {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        RangeSet::run(self, env)
     }
 }
 
 /// opRangeSet is range.set's entry in the operation table.
-// PORT: the Go variable opRangeSet (run_range_set.go:16); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_range_set() -> OpDef {
-    todo!()
+    let op = new_op::<RangeSet>(
+        "range.set",
+        "Sets a rectangle of cells to rows of values, top row first. at is the range, which values must fill exactly, or its top-left cell, from which values extend. null leaves a cell empty, and \"\" writes an empty string.",
+    );
+    OpDef { rules: range_set_rules(), ..op }
 }
 
 impl RangeSet {
@@ -37,7 +36,35 @@ impl RangeSet {
     /// back as itself does not cut it). Changed: the range, when a cell was
     /// written.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let s = env.sheet(&self.at.sheet, "at")?;
+        let (r1, c1) = (self.at.r1, self.at.c1);
+        let grid = &self.values.0;
+        let Some(width) = grid.first().map(Vec::len).filter(|w| *w > 0) else {
+            return Err(refuse(cli::CODE_INVALID_OPERATION, "values", "values must contain a nonempty rectangle").into());
+        };
+        let (r2, c2) = (r1 + grid.len() as i64 - 1, c1 + width as i64 - 1);
+        if env.all_unchanged(&s, r1, c1, &self.values)? {
+            return Ok(());
+        }
+        for a in s.index().map(|ix| ix.anchors()).unwrap_or_default().iter() {
+            let (ar1, ac1, ar2, ac2) = a.ref_.bounds();
+            let meets = r1 <= ar2 && r2 >= ar1 && c1 <= ac2 && c2 >= ac1;
+            if meets && !(r1 <= ar1 && c1 <= ac1 && r2 >= ar2 && c2 >= ac2) {
+                let r = refuse(cli::CODE_OPERATION_FAILED, "at", "the range cuts an array formula or data table");
+                let detail = format!("an array formula at {}", xlsx_model::area(&s.name(), ar1, ac1, ar2, ac2));
+                return Err(Rejection { detail, ..r }.into());
+            }
+        }
+        let mut wrote = false;
+        for (row, values) in (r1..).zip(grid) {
+            for (col, v) in (c1..).zip(values) {
+                wrote |= env.write_value(&s, row, col, v, "at")?;
+            }
+        }
+        if wrote {
+            env.changed_range(&s.name(), r1, c1, r2, c2);
+        }
+        Ok(())
     }
 }
 
@@ -47,6 +74,14 @@ impl Env {
     /// first cell that differs, so a write that changes its first cell pays
     /// for one check.
     pub(crate) fn all_unchanged(&self, s: &xlsx_edit::Sheet, r1: i64, c1: i64, grid: &Grid) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+        for (row, values) in (r1..).zip(&grid.0) {
+            for (col, v) in (c1..).zip(values) {
+                let c = s.cell(row, col).map_err(|e| from_edit(e, "at"))?;
+                if !self.unchanged(s, &c, v) {
+                    return Ok(false);
+                }
+            }
+        }
+        Ok(true)
     }
 }

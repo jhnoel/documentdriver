@@ -10,6 +10,8 @@ use std::sync::LazyLock;
 /// run's -env:UserInstallation profile, left behind when it was killed, is
 /// removed. On Unix the group is also killed when the calling process dies
 /// before Run returns (see guard).
-pub fn run(timeout: gostd::time::Duration, dir: &str, name: &str, args: &[&str]) -> std::result::Result<Vec<u8>, gostd::Error> {
+///
+/// The output is returned beside the error: callers show it with either.
+pub fn run(timeout: gostd::time::Duration, dir: &str, name: &str, args: &[&str]) -> (Vec<u8>, Option<gostd::Error>) {
     todo!()
 }

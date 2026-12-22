@@ -2,8 +2,8 @@
 //! PNG) and draws id, site and glue overlays from the model in the same
 //! coordinate system. The render is for checking, not proof.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// `!(x > 0.0)` is how a NaN is refused with the rest.
+#![allow(clippy::neg_cmp_op_on_partial_ord)]
 
 mod faces;
 mod flags;
@@ -16,12 +16,13 @@ mod overlay;
 mod raster;
 mod render;
 mod scene;
+mod sort;
 mod svg;
 
 pub use faces::*;
 pub use flags::*;
 pub use flatten::*;
-pub use font7x13::*;
+use font7x13::*;
 pub use hatch::*;
 pub use layout::*;
 pub use metrics::*;

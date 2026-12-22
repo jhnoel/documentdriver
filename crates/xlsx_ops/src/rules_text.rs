@@ -1,12 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// text.replace's rules (designer-owned).
-// PORT: the Go variable textReplaceRules (rules_text.go:4); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn text_replace_rules() -> Vec<Rule> {
-    todo!()
+    vec![
+        rule("select must not be empty", "select", |o: &TextReplace| o.select.is_empty(), r#"{"op":"text.replace","at":"sheet:Budget","select":"","with":"x"}"#),
+        rule("occurrence and all cannot both be given", "occurrence", |o: &TextReplace| o.occurrence.is_some() && o.all, r#"{"op":"text.replace","at":"sheet:Budget","select":"a","with":"b","occurrence":1,"all":true}"#),
+        rule("occurrence counts from 1", "occurrence", |o: &TextReplace| o.occurrence == Some(0), r#"{"op":"text.replace","at":"sheet:Budget","select":"a","with":"b","occurrence":0}"#),
+    ]
 }

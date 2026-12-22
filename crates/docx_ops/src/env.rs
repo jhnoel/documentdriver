@@ -129,7 +129,7 @@ impl Env {
 
     /// Main returns the main document part's name and working tree.
     pub fn main(&self) -> std::result::Result<(String, Rc<docx_model::XML>), gostd::Error> {
-        let part = self.work().document_part();
+        let part = self.work().document_part().to_string();
         let doc = self.work().tree(&part)?;
         Ok((part, Rc::new(docx_model::XML { doc })))
     }

@@ -14,6 +14,7 @@ ooxml_splice = { path = "../ooxml_splice" }
 ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
+plan = { path = "../plan" }
 xlsx_cellfmt = { path = "../xlsx_cellfmt" }
 xlsx_formula = { path = "../xlsx_formula" }
 xlsx_model = { path = "../xlsx_model" }

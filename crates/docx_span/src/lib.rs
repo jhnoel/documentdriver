@@ -33,10 +33,7 @@
 //! saw differently. Line ends are normalised alike on both sides
 //! (model.TextContent).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
-// PORT: not generated: race_test.go (build constraints exclude it).
 mod blocker;
 mod diff;
 mod isolate;
