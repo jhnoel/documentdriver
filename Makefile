@@ -526,18 +526,22 @@ excel-smoke:
 # documents get tools/conformance/docx-strict-plans.json in both modes
 # (CONFORMANCE_ARGS=--no-docx-strict leaves them out); without the cache
 # one line says Strict validation is skipped and the exit is unaffected.
+# CONFORMANCE_CLI names the program to check, such as the Rust one; without
+# it the Go program is built and checked. The fixture decks come from Go in
+# both cases.
 # Usage:
-#   make conformance [CONFORMANCE_ARGS="--jobs 4"]
+#   make conformance [CONFORMANCE_ARGS="--jobs 4"] [CONFORMANCE_CLI=target/release/documentdriver]
 CONFORMANCE_ARGS ?=
+CONFORMANCE_CLI ?=
 
 conformance:
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@command -v dotnet >/dev/null || { echo "dotnet (SDK 10 or later) is required for the Open XML SDK validator: brew install dotnet"; exit 1; }
-	go build -o bin/documentdriver ./cmd/documentdriver
+	$(if $(CONFORMANCE_CLI),,go build -o bin/documentdriver ./cmd/documentdriver)
 	@set -e; d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
 	TESTDECK_EXPORT="$$d" go test ./internal/testdeck -run '^TestExport$$' -count=1 >/dev/null; \
 	docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \
-	uv run --script tools/conformance/ooxml-conformance.py --cli bin/documentdriver --decks "$$d" \
+	uv run --script tools/conformance/ooxml-conformance.py --cli "$(or $(CONFORMANCE_CLI),bin/documentdriver)" --decks "$$d" \
 		--repo-plans eval/plans --tasks eval/tasks --corpus "$$(go run ./tools/corpusdir)" \
 		--docx $$docx $(CONFORMANCE_ARGS)
 	uv run --script tools/conformance/test_ooxml_conformance.py
