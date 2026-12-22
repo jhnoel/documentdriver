@@ -1,9 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// refuseAt places err, an operation's failure, at the plan field it is
 /// about (at, to, at[1], from_glue, ...), relative to the operation, with
@@ -14,7 +8,25 @@ use std::sync::LazyLock;
 /// ambiguous or out-of-range text match, a value outside what its type
 /// allows, a value of the target that cannot be read, which is at at).
 /// An address that names nothing is not_found at field; anything else
-/// is operation_failed there.
-pub(crate) fn refuse_at(field: &str, addr: &str, err: Option<&gostd::Error>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+/// is operation_failed there. Use it as `.map_err(|e| refuse_at(f, a, e))`.
+pub(crate) fn refuse_at(field: &str, addr: &str, err: gostd::Error) -> gostd::Error {
+    if err.find::<cli::Error>().is_some()
+        || err.find::<pptx_ops_text::ManyError>().is_some()
+        || err.find::<pptx_ops_text::RangeError>().is_some()
+        || err.is(&pptx_ops_prop::err_not_derived())
+        || err.is(&pptx_ops_text::err_no_match())
+    {
+        return err;
+    }
+    let mut code = cli::CODE_OPERATION_FAILED;
+    if err.is(&pptx_ops_edit::err_no_object()) || err.is(&pptx_ops_edit::err_bad_address()) {
+        code = cli::CODE_NOT_FOUND;
+    }
+    let mut msg = err.to_string();
+    if !addr.is_empty() {
+        msg = format!("{addr}: {msg}");
+    }
+    let mut e = cli::Error::new(code, field, msg);
+    e.cause = Some(err);
+    e.into()
 }

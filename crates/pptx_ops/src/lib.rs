@@ -3,8 +3,6 @@
 //! hazards (stale-connector, dangling-glue, group-frame, inset-overflow) and the parts touched.
 //! Hazards are reported, never fixed.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod copies;
 mod debug;
@@ -33,17 +31,17 @@ pub use document_properties::*;
 pub use group::*;
 pub use object::*;
 pub use pathspec::*;
-pub use picture::*;
+pub(crate) use picture::*;
 pub use plan_::*;
-pub use refusal::*;
+pub(crate) use refusal::*;
 pub use set::*;
 pub use slide::*;
 pub use slide_add::*;
 pub use slide_duplicate::*;
 pub use slide_notes::*;
 pub use table::*;
-pub use table_lines::*;
+pub(crate) use table_lines::*;
 pub use table_shape::*;
 pub use text::*;
 pub use tx::*;
-pub use validate::*;
+pub(crate) use validate::*;
