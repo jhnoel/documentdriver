@@ -80,6 +80,8 @@ fn report_peak(setup: Setup, n: usize) -> ! {
     let before = status_kb("VmRSS:");
     run().unwrap_or_else(|e| panic!("run at {n}: {e}"));
     println!("\n{PEAK}{}", status_kb("VmHWM:").saturating_sub(before));
+    // Exiting drops nothing; the operation may hold temporary files.
+    drop(run);
     std::process::exit(0)
 }
 

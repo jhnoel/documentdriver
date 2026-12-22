@@ -21,3 +21,9 @@ ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
 plan = { path = "../plan" }
+
+[dev-dependencies]
+docx_span = { path = "../docx_span" }
+laws = { path = "../laws" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_edit = { path = "../ooxml_edit" }
