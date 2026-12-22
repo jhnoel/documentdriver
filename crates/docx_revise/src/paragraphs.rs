@@ -283,7 +283,7 @@ impl Reviser {
             }
         }
         frag.extend_from_slice(format!("<{change}").as_bytes());
-        push_attrs(&mut frag, &self.attrs(ppr));
+        push_attrs(&mut frag, &self.attrs(|local| w_name(ppr, local)));
         frag.extend_from_slice(format!("><{props}>").as_bytes());
         frag.extend_from_slice(&old);
         frag.extend_from_slice(format!("</{props}></{change}></{props}>").as_bytes());

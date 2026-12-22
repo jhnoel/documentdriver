@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
 /// JoinFn is called before a join moves the content of the second paragraph
@@ -608,7 +608,7 @@ impl Settler {
         frag.extend_from_slice(b"</w:trPr>");
         kept.retain(|c| c.kind() == Kind::ElementNode);
         let ws = self.h.workspace();
-        let nodes = ws.parse(row, &frag, &Default::default())?;
+        let nodes = ws.parse(row, &frag, &word_ns())?;
         let [made] = nodes[..] else {
             return Err(gostd::errors::new(
                 "revise: the rebuilt row properties did not parse as one element",
@@ -656,10 +656,16 @@ impl Settler {
 /// element at n: with the prefix bound to the main namespace there, or
 /// unqualified when that namespace is the default one.
 pub(crate) fn w_name(n: Node, local: &str) -> String {
-    match n.lookup_namespace(docx_model::NSW) {
-        Some(p) if !p.is_empty() => format!("{p}:{local}"),
-        _ => format!("w:{local}"),
-    }
+    let prefix = [docx_model::NSW, docx_model::NS_STRICT_W]
+        .into_iter()
+        .find_map(|uri| n.lookup_namespace(uri).filter(|p| !p.is_empty()));
+    format!("{}:{local}", prefix.as_deref().unwrap_or("w"))
+}
+
+/// wordNS binds the prefix w of a fragment to parse to the main namespace,
+/// whatever prefix the document has for it.
+pub(crate) fn word_ns() -> BTreeMap<String, String> {
+    BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())])
 }
 
 #[cfg(test)]

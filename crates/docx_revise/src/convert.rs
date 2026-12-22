@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Converted is what Convert did, by revision kind.
@@ -292,8 +292,7 @@ pub(crate) fn plain_space(
         }
     }
     frag.extend_from_slice(b"<w:t xml:space=\"preserve\"> </w:t></w:r>");
-    let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
-    let nodes = wrap(h.workspace().parse(parent, &frag, &ns))?;
+    let nodes = wrap(h.workspace().parse(parent, &frag, &word_ns()))?;
     wrap(h.place_at(parent, nodes[0], right))
 }
 

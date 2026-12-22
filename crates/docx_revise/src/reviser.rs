@@ -162,7 +162,7 @@ pub(crate) fn parse_one(
     failed: &str,
 ) -> std::result::Result<Node, gostd::Error> {
     let e = err_revise();
-    match h.workspace().parse(at, frag, &Default::default()) {
+    match h.workspace().parse(at, frag, &word_ns()) {
         Ok(nodes) if nodes.len() == 1 => Ok(nodes[0]),
         Ok(_) => Err(errorf!(wrap e; "{e}: {failed}: %!w(<nil>)")),
         Err(err) => Err(errorf!(wrap e, err; "{e}: {failed}: {err}")),
@@ -186,12 +186,20 @@ pub(crate) fn by_handle(
     out
 }
 
+/// detachedName is the qualified name of WordprocessingML attribute local on
+/// a new element that has no place yet: with the prefix w, which a new
+/// element's name has until it is placed.
+fn detached_name(local: &str) -> String {
+    format!("w:{local}")
+}
+
 impl Reviser {
-    /// attrs are the revision attributes of a new revision element at n (w:id
-    /// first, as Word writes them; Finish gives the id).
-    pub(crate) fn attrs(&self, n: Node) -> Vec<[String; 2]> {
+    /// attrs are the revision attributes of a new revision element (w:id
+    /// first, as Word writes them; Finish gives the id), their names as q
+    /// gives them for a local name.
+    pub(crate) fn attrs(&self, q: impl Fn(&str) -> String) -> Vec<[String; 2]> {
         [("id", "0"), ("author", &self.author), ("date", &self.date)]
-            .map(|(local, v)| [w_name(n, local), v.to_string()])
+            .map(|(local, v)| [q(local), v.to_string()])
             .to_vec()
     }
 
@@ -215,7 +223,7 @@ impl Reviser {
         let m = h
             .ensure_in(c, &docx_edit::w(kind.to_string()))
             .map_err(revise_failed)?;
-        for [name, value] in self.attrs(c) {
+        for [name, value] in self.attrs(|local| w_name(c, local)) {
             h.set_node_attr(m, &name, &value).map_err(revise_failed)?;
         }
         self.note(h, m);
@@ -265,7 +273,7 @@ impl Reviser {
                 nodes[0],
                 nodes[nodes.len() - 1],
                 &docx_edit::w(kind.to_string()),
-                &self.attrs(nodes[0]),
+                &self.attrs(detached_name),
             )
             .map_err(revise_failed)?;
         self.note(h, w);
@@ -711,7 +719,7 @@ impl Reviser {
                     }
                 }
                 handle[&n]
-                    .set_node_attr(n, &w_name(n, "id"), &id.to_string())
+                    .set_node_attr(n, &id_name(n), &id.to_string())
                     .map_err(revise_failed)?;
                 total += 1;
             }
@@ -796,6 +804,14 @@ pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec
         true
     });
     (top, ordered, seen)
+}
+
+/// idName is the qualified name of the w:id attribute of revision element
+/// n: the one it has, or else the name for a new one.
+fn id_name(n: Node) -> String {
+    n.attr_names_seq()
+        .find(|name| name.ends_with(":id") && !name.starts_with("xmlns:"))
+        .map_or_else(|| w_name(n, "id"), |name| name.to_string())
 }
 
 /// usedRevisionIDs returns the decimal revision ids under root.
@@ -1254,6 +1270,49 @@ pub(crate) mod tests {
                 .map(|p| docx_model::attr_or(p.elements()[0], "id").into_owned())
                 .collect();
             assert_eq!(got, want, "above {id}");
+        }
+    }
+
+    // New revisions and property records are well-formed revisions
+    // whatever prefixes the document binds to the main namespace.
+    #[test]
+    fn revisions_under_any_prefix() {
+        let w = docx_model::NSW;
+        let strict = docx_model::NS_STRICT_W;
+        for (p, decls) in [
+            ("w:", format!(r#"xmlns:w="{w}""#)),
+            ("x:", format!(r#"xmlns:x="{w}""#)),
+            ("x:", format!(r#"xmlns:x="{strict}""#)),
+            ("x:", format!(r#"xmlns:x="{w}" xmlns:w="{w}""#)),
+            ("w:", format!(r#"xmlns:x="{w}" xmlns:w="{w}""#)),
+            ("x:", format!(r#"xmlns:x="{w}" xmlns:w="urn:o""#)),
+            ("", format!(r#"xmlns="{w}""#)),
+            ("", format!(r#"xmlns="{w}" xmlns:q="{w}""#)),
+            ("", format!(r#"xmlns="{w}" xmlns:w="urn:o""#)),
+        ] {
+            let doc = r#"<w:document DECLS><w:body><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>a</w:t></w:r></w:p></w:body></w:document>"#
+                .replace("w:", p)
+                .replace("DECLS", &decls);
+            let x = docx_model::parse_xml(doc.as_bytes()).unwrap();
+            let (h, r) = (private(&x), ann(Mode::Track));
+            let [ppr, run] = paras(&x)[0].elements()[..] else {
+                panic!("{decls}: not two children");
+            };
+            r.delete(&h, &[run]).unwrap();
+            r.property(&h, ppr, &mut || h.remove_node(ppr.elements()[0]))
+                .unwrap();
+            r.mark_paragraph(&h, paras(&x)[0], "ins").unwrap();
+            r.finish().unwrap();
+            let x = docx_model::parse_xml(&x.doc.bytes()).unwrap();
+            let mut got = Vec::new();
+            x.root().unwrap().walk(&mut |n| {
+                if is_revision_id_tag(n) {
+                    assert_eq!(docx_model::attr_or(n, "author"), "Ann", "{decls}");
+                    got.push(format!("{} {}", n.local(), docx_model::attr_or(n, "id")));
+                }
+                true
+            });
+            assert_eq!(got, ["ins 1", "pPrChange 2", "del 3"], "{decls}");
         }
     }
 
