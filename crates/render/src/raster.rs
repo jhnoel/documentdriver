@@ -69,7 +69,7 @@ struct Canvas {
     img: Rgba,
     scale: f64,
     acc: Vec<f32>,
-    glyphs: HashMap<GlyphKey, Path>,
+    glyphs: HashMap<GlyphKey, GlyphShape>,
 }
 
 /// parseHex parses "#RRGGBB", black when it does not parse.
@@ -369,6 +369,64 @@ struct GlyphKey {
     glyph: i64,
 }
 
+/// glyphShape is a glyph's outline in design units and the box of its
+/// points, control points included.
+struct GlyphShape {
+    path: Path,
+    lo: Pt,
+    hi: Pt,
+}
+
+/// newGlyphShape returns p with the box of its points.
+fn new_glyph_shape(path: Path) -> GlyphShape {
+    let mut lo = Pt {
+        x: f64::INFINITY,
+        y: f64::INFINITY,
+    };
+    let mut hi = Pt {
+        x: f64::NEG_INFINITY,
+        y: f64::NEG_INFINITY,
+    };
+    for s in &path.0 {
+        let n = match s.op {
+            b'C' => 3,
+            b'Z' => 0,
+            _ => 1,
+        };
+        for q in &s.p[..n] {
+            (lo.x, lo.y) = (min(lo.x, q.x), min(lo.y, q.y));
+            (hi.x, hi.y) = (max(hi.x, q.x), max(hi.y, q.y));
+        }
+    }
+    GlyphShape { path, lo, hi }
+}
+
+impl GlyphShape {
+    /// farOff reports whether the glyph placed by m (design units to pixels)
+    /// lies wholly beyond a picture of w by h pixels by more than the
+    /// picture's own width or height, where nothing of it can show. A glyph
+    /// nearer than that is kept, so that text crossing an edge is summed
+    /// exactly as a whole; so is one at a place that is not finite.
+    fn far_off(&self, m: geom::Affine, w: f64, h: f64) -> bool {
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        let (lo, hi) = (self.lo, self.hi);
+        for (x, y) in [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)] {
+            let p = m.apply(Pt { x, y });
+            (x0, y0) = (min(x0, p.x), min(y0, p.y));
+            (x1, y1) = (max(x1, p.x), max(y1, p.y));
+        }
+        if !(x1 - x0 < f64::INFINITY) || !(y1 - y0 < f64::INFINITY) {
+            return false;
+        }
+        x1 < -w || x0 > 2.0 * w || y1 < -h || y0 > 2.0 * h
+    }
+}
+
 impl Canvas {
     /// text fills a text line's glyph outlines (glyphFor: each run's face,
     /// weight and slant, falling back by coverage), each at its advance,
@@ -420,14 +478,24 @@ impl Canvas {
     }
 
     /// glyph returns the outline of glyph g of f placed by m (design units to
-    /// pixels) as flattened polygons, decoding each glyph once per canvas.
+    /// pixels) as flattened polygons, decoding each glyph once per canvas;
+    /// none for a glyph farOff the picture.
     fn glyph(&mut self, f: &'static Font<'static>, g: i64, m: geom::Affine) -> Vec<Poly> {
-        let p = self
+        let b = self.img.bounds();
+        let shape = self
             .glyphs
             .entry(GlyphKey { font: f, glyph: g })
-            .or_insert_with(|| f.outline(g).map(|cs| contour_path(&cs)).unwrap_or_default());
+            .or_insert_with(|| {
+                new_glyph_shape(f.outline(g).map(|cs| contour_path(&cs)).unwrap_or_default())
+            });
+        if shape.path.0.is_empty() || shape.far_off(m, b.dx() as f64, b.dy() as f64) {
+            return Vec::new();
+        }
         let placed = Path(
-            p.0.iter()
+            shape
+                .path
+                .0
+                .iter()
                 .map(|s| Seg {
                     op: s.op,
                     p: s.p.map(|p| m.apply(p)),
@@ -579,5 +647,81 @@ impl Canvas {
             }
         }
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::rc::Rc;
+
+    /// The canvas a test draws on, w by h pixels at scale 1.
+    fn canvas(w: i64, h: i64) -> Canvas {
+        Canvas {
+            img: Rgba::new(rect(0, 0, w, h)),
+            scale: 1.0,
+            acc: Vec::new(),
+            glyphs: HashMap::new(),
+        }
+    }
+
+    /// Text far off the page on any side changes no pixel and its glyphs
+    /// give no outline, while a glyph just past an edge still does.
+    #[test]
+    fn far_text() {
+        let line = |x, y| Item {
+            kind: TEXT_ITEM,
+            text: Some(Rc::new(TextLine {
+                frame: geom::identity(),
+                x,
+                y,
+                anchor: "start".into(),
+                spans: vec![Span {
+                    text: "Vag".into(),
+                    family: "Arial".into(),
+                    size: 20.0,
+                    color: "#000000".into(),
+                    ..Default::default()
+                }],
+            })),
+            ..Default::default()
+        };
+        let draw = |items: &[Item]| {
+            let mut c = canvas(40, 30);
+            for it in items {
+                assert_eq!(c.item(it), "");
+            }
+            c.img.pix
+        };
+        let want = draw(&[line(-5.0, 20.0)]);
+        assert!(want != draw(&[]));
+        let got = draw(&[
+            line(1e6, 20.0),
+            line(-1e6, 20.0),
+            line(-5.0, 20.0),
+            line(4.0, 1e6),
+            line(4.0, -1e6),
+        ]);
+        assert!(got == want);
+        let mut c = canvas(40, 30);
+        let (f, g) = glyph_for(face_class("Arial"), false, false, 'V').unwrap();
+        for (x, y, kept) in [
+            (4.0, 20.0, true),
+            (45.0, 20.0, true),
+            (-25.0, 20.0, true),
+            (90.0, 20.0, false),
+            (-70.0, 20.0, false),
+            (4.0, 90.0, false),
+            (4.0, -40.0, false),
+        ] {
+            let m = geom::Affine {
+                a: 0.01,
+                d: -0.01,
+                e: x,
+                f: y,
+                ..Default::default()
+            };
+            assert_eq!(!c.glyph(f, g, m).is_empty(), kept, "{x} {y}");
+        }
     }
 }
