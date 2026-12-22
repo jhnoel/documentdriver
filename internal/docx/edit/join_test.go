@@ -122,3 +122,16 @@ func TestHasContent(t *testing.T) {
 		}
 	}
 }
+
+// TestTypeInInsertion: a hyperlink has its type in an insertion too, whose
+// own type is not tabulated, so its content can be placed.
+func TestTypeInInsertion(t *testing.T) {
+	x, err := model.ParseXML([]byte(`<w:p` + nsDecl + `><w:ins w:id="1"><w:hyperlink w:anchor="a"><w:r/></w:hyperlink></w:ins></w:p>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	link := x.Root().FirstElement().FirstElement()
+	if got, ok := Type(link); !ok || got != "w:CT_Hyperlink" {
+		t.Errorf("Type(%s) = %q, %v", link.Name(), got, ok)
+	}
+}

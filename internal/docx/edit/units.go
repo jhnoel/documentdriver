@@ -113,6 +113,10 @@ func typeOf(e *tree.Node) string {
 		// A run is w:CT_R wherever it stands, also under parents whose
 		// type is not tabulated.
 		return "w:CT_R"
+	case "hyperlink":
+		// Likewise: it can stand in an insertion, whose type is not
+		// tabulated.
+		return "w:CT_Hyperlink"
 	case "body":
 		return "w:CT_Body"
 	}
