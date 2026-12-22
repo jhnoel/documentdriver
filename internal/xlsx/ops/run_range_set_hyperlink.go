@@ -220,8 +220,12 @@ func dropUnusedLinkRels(s *edit.Sheet, list sheet.HyperlinkList, removed []int, 
 		if outside[rid] {
 			continue
 		}
-		if _, ok, err := linkTarget(s, rid); err != nil || !ok {
+		_, ok, err := linkTarget(s, rid)
+		if err != nil {
 			return err
+		}
+		if !ok {
+			continue
 		}
 		if err := s.RemoveRel(rid); err != nil {
 			return linkRelsErr(err)
