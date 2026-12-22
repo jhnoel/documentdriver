@@ -35,7 +35,7 @@ pub fn drop_in_sheet(
     name: &str,
     tables: &[String],
 ) -> Result<Dropped> {
-    if !src.contains('!') && !mentions_table(src, tables) {
+    if !src.contains('!') && !may_mention(src, &[tables, &["!".to_string()]].concat()) {
         return Ok(Dropped::default());
     }
     let out = RefCell::new(Dropped::default());
@@ -116,15 +116,6 @@ pub(crate) fn drop_refusal(err: Error) -> Error {
 /// construct that refuses it.
 pub(crate) fn delete_refused(detail: impl Into<String>) -> Error {
     refusal_at(cli::CODE_OPERATION_FAILED, "sheet delete refused", detail)
-}
-
-/// mentionsTable reports whether src holds any of tables, ignoring case.
-pub(crate) fn mentions_table(src: &str, tables: &[String]) -> bool {
-    if tables.is_empty() {
-        return false;
-    }
-    let folded = casefold::simple(src);
-    tables.iter().any(|t| folded.contains(&casefold::simple(t)))
 }
 
 /// DeleteParts are the texts DeleteGuard reads (the glue fills them with

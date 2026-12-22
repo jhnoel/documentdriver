@@ -46,6 +46,7 @@ mod deletekernel;
 mod duplicatekernel;
 mod env;
 mod hyperlinkkernel;
+mod mention;
 mod mergekernel;
 #[cfg(test)]
 mod namedsources_test;
@@ -133,6 +134,7 @@ pub use deletekernel::*;
 pub use duplicatekernel::*;
 pub use env::*;
 pub use hyperlinkkernel::*;
+pub(crate) use mention::*;
 pub use mergekernel::*;
 pub use opdef::*;
 pub use plan_::*;
