@@ -292,7 +292,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
 /// read_file reads the file at path; its error is a PathError.
 pub(crate) fn read_file(path: &str) -> Result<Vec<u8>> {
     use std::io::Read;
-    let mut f = std::fs::File::open(path).map_err(|e| gostd::errors::path_error("open", path, e))?;
+    let mut f = std::fs::File::open(gostd::os::path(path)).map_err(|e| gostd::errors::path_error("open", path, e))?;
     let mut b = Vec::new();
     f.read_to_end(&mut b).map_err(|e| gostd::errors::path_error("read", path, e))?;
     Ok(b)

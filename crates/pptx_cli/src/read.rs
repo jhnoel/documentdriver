@@ -43,7 +43,7 @@ pub(crate) fn open_deck(path: &str) -> gostd::Result<(Rc<opc::Package>, Rc<Deck>
 /// check_deck fails as open_deck does for a file that is no deck, without
 /// hashing it.
 pub(crate) fn check_deck(path: &str) -> gostd::Result<()> {
-    let readable = std::fs::File::open(path).and_then(|mut f| f.read(&mut [0]));
+    let readable = std::fs::File::open(gostd::os::path(path)).and_then(|mut f| f.read(&mut [0]));
     if readable.is_err() {
         return open_deck(path).map(drop); // for its error
     }

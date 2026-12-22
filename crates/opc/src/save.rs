@@ -149,7 +149,7 @@ impl Package {
 
 /// stat returns the metadata of the file at path.
 fn stat(path: &str) -> Result<fs::Metadata> {
-    fs::metadata(path).map_err(|e| path_error("stat", path, e))
+    fs::metadata(gostd::os::path(path)).map_err(|e| path_error("stat", path, e))
 }
 
 /// same_file reports whether two paths, with their metadata, are one file.
@@ -163,7 +163,7 @@ fn same_file((_, a): (&str, &fs::Metadata), (_, b): (&str, &fs::Metadata)) -> bo
 /// std has no stable file identity here, so it goes by the resolved paths.
 #[cfg(not(unix))]
 fn same_file((a, _): (&str, &fs::Metadata), (b, _): (&str, &fs::Metadata)) -> bool {
-    matches!((fs::canonicalize(a), fs::canonicalize(b)), (Ok(a), Ok(b)) if a == b)
+    matches!((fs::canonicalize(gostd::os::path(a)), fs::canonicalize(gostd::os::path(b))), (Ok(a), Ok(b)) if a == b)
 }
 
 /// perm_of returns the permission bits of a file.
@@ -202,7 +202,7 @@ fn chmod(f: &fs::File, perm: u32) -> io::Result<()> {
 /// samePath reports whether paths a and b name the same file, or false when b is absent.
 pub(crate) fn same_path(a: &str, b: &str) -> Result<bool> {
     let ai = stat(a)?;
-    match fs::metadata(b) {
+    match fs::metadata(gostd::os::path(b)) {
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(false),
         Err(e) => Err(path_error("stat", b, e)),
         Ok(bi) => Ok(same_file((a, &ai), (b, &bi))),
@@ -371,7 +371,7 @@ pub(crate) fn atomic_write(dst: &str, src: &str, perm: u32, fill: &mut dyn FnMut
     // The file is in place: nothing after this point may report failure.
     if fault(&at, STAGE_DIR_SYNC, dst).is_ok() {
         // Best effort: persist the rename.
-        drop(fs::File::open(dir).and_then(|d| d.sync_all()));
+        drop(fs::File::open(gostd::os::path(dir)).and_then(|d| d.sync_all()));
     }
     Ok(())
 }
@@ -398,7 +398,7 @@ impl TempFile {
             o.read(true).write(true).create_new(true);
             #[cfg(unix)]
             std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-            match o.open(&name) {
+            match o.open(gostd::os::path(&name)) {
                 Ok(file) => return Ok(TempFile { file, name, renamed: false }),
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists && tries < 10_000 => tries += 1,
                 Err(e) => return Err(path_error("open", &name, e)),
@@ -411,7 +411,7 @@ impl Drop for TempFile {
     fn drop(&mut self) {
         if !self.renamed {
             // Already failing: best effort.
-            drop(fs::remove_file(&self.name));
+            drop(fs::remove_file(gostd::os::path(&self.name)));
         }
     }
 }
@@ -419,10 +419,10 @@ impl Drop for TempFile {
 /// rename moves the file at old over the one at new, which must not be a
 /// directory.
 fn rename(old: &str, new: &str) -> Result<()> {
-    let moved = if fs::symlink_metadata(new).is_ok_and(|m| m.is_dir()) {
+    let moved = if fs::symlink_metadata(gostd::os::path(new)).is_ok_and(|m| m.is_dir()) {
         Err(io::Error::new(io::ErrorKind::AlreadyExists, "file exists"))
     } else {
-        fs::rename(old, new)
+        fs::rename(gostd::os::path(old), gostd::os::path(new))
     };
     moved.map_err(|err| Error::of(LinkError { old: old.into(), new: new.into(), err }))
 }

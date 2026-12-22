@@ -679,6 +679,9 @@ fn escape_rune(out: &mut String, r: char, quote: char) {
 
 /// `strconv.Quote`: `s` as a double-quoted Go string literal.
 pub fn quote(s: &str) -> String {
+    if let std::borrow::Cow::Owned(b) = crate::os::bytes(s) {
+        return quote_bytes(&b);
+    }
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     s.chars().for_each(|r| escape_rune(&mut out, r, '"'));

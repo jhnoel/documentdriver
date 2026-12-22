@@ -69,7 +69,7 @@ impl std::ops::Deref for Renderer {
 /// is missing, with ErrNoSoffice or ErrNoRasteriser.
 pub fn new() -> Result<Renderer> {
     let path = std::env::var_os("PPTX_SOFFICE").unwrap_or_default();
-    match render::new(&path.to_string_lossy()) {
+    match render::new(&gostd::os::text(&path)) {
         Ok(renderer) => Ok(Renderer { renderer }),
         Err(err) if err.is(&render::err_no_soffice()) => Err(err_no_soffice()),
         Err(err) => Err(err),

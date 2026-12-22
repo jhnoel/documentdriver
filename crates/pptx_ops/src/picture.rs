@@ -198,7 +198,7 @@ impl Tx {
         let name = if v.starts_with('/') { v.to_string() } else { format!("/{v}") };
         let in_deck = v.starts_with('/') && self.pkg.has(&name);
         let data = if in_deck {
-            if std::fs::metadata(v).is_ok() {
+            if std::fs::metadata(gostd::os::path(v)).is_ok() {
                 bail!("{} names both a part of the deck and a local file", q(v));
             }
             self.pkg.part(&name)?.bytes()?

@@ -64,7 +64,7 @@ impl Encoder {
     /// Writes a string.
     pub fn string(&mut self, s: &str) {
         self.buf.push(b'"');
-        self.escaped(s.as_bytes(), true);
+        self.escaped(crate::os::shown(s).as_bytes(), true);
         self.buf.push(b'"');
     }
     /// Writes string content: with `all`, every escape a string needs; else

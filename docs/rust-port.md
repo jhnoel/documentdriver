@@ -95,6 +95,10 @@ restructure logic, reorder checks or "fix" Go behaviour. Port the leaf
 unit tests that pin tricky behaviour; whole-document behaviour is covered
 by the recorded parity cases (`crates/parity`).
 
+A path held as a string may stand for one that is not UTF-8. Every call of
+the file system takes it through `gostd::os::path`, and a path or variable
+from the system becomes a string through `gostd::os::text`.
+
 ## Known differences
 
 - docx: labels of numbers above 32,767 are not built when they are Roman

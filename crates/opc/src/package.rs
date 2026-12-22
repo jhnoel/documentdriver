@@ -269,7 +269,7 @@ pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
 /// open_file opens the file at path and reads its zip directory: what the
 /// file held when its size was taken, never an endless device.
 pub(crate) fn open_file(path: &str, l: Limits) -> Result<Contents> {
-    let f = fs::File::open(path).map_err(|e| path_error("open", path, e))?;
+    let f = fs::File::open(gostd::os::path(path)).map_err(|e| path_error("open", path, e))?;
     let info = f.metadata().map_err(|e| path_error("stat", path, e))?;
     let mut start = Vec::new();
     if info.len() > 0 {

@@ -111,7 +111,7 @@ fn under_media(value: &str) -> bool {
 pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), Box<cli::Error>> {
     let io = |e: Error| Box::new(cli::err!(cli::CODE_IO, "", "image {value}: {e}"));
     // A NUL cannot reach the system: Go reports it as EINVAL.
-    let stat = if value.contains('\0') { Err(std::io::Error::from_raw_os_error(22)) } else { std::fs::metadata(value) };
+    let stat = if value.contains('\0') { Err(std::io::Error::from_raw_os_error(22)) } else { std::fs::metadata(gostd::os::path(value)) };
     let st = match stat {
         Ok(st) => st,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && under_media(value) => {
@@ -125,7 +125,7 @@ pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), 
     if st.len() > MAX_IMAGE_FILE {
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value} is over 16 MiB").into());
     }
-    let b = std::fs::read(value).map_err(|e| io(path_error("open", value, e)))?;
+    let b = std::fs::read(gostd::os::path(value)).map_err(|e| io(path_error("open", value, e)))?;
     let n = b.len() as i64;
     let mut input = sniff_image(b).map_err(|e| Box::new(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value}: {e}")))?;
     input.file = true;

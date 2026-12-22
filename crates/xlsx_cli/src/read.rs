@@ -79,7 +79,7 @@ fn usage(flag: &str, msg: String) -> gostd::Error {
 pub(crate) fn read_input(p: &cli::Parsed) -> Result<Vec<u8>> {
     let path = &p.args[0];
     let read = || {
-        let mut f = std::fs::File::open(path).map_err(|e| path_error("open", path, e))?;
+        let mut f = std::fs::File::open(gostd::os::path(path)).map_err(|e| path_error("open", path, e))?;
         let mut b = Vec::new();
         f.read_to_end(&mut b).map_err(|e| path_error("read", path, e))?;
         Ok(b)

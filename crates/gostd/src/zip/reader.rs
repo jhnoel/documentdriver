@@ -382,7 +382,7 @@ impl Reader {
 
     /// Go's `zip.OpenReader`.
     pub fn open_file(path: &str) -> Result<Reader> {
-        let file = fs::File::open(path).map_err(|e| errors::path_error("open", path, e))?;
+        let file = fs::File::open(crate::os::path(path)).map_err(|e| errors::path_error("open", path, e))?;
         let info = file
             .metadata()
             .map_err(|e| errors::path_error("stat", path, e))?;
