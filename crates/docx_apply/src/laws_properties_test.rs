@@ -199,7 +199,7 @@ fn set_properties_new_part() {
 
 /// with_part writes a copy of the package at src, with the part name
 /// holding body, to dst.
-fn with_part(src: &str, dst: &str, name: &str, body: &str) {
+pub(crate) fn with_part(src: &str, dst: &str, name: &str, body: &str) {
     let mut parts = laws::parts(src).unwrap();
     parts.retain(|n, _| opc::part_key(n) != opc::part_key(name));
     let member = |name: &str, body: Vec<u8>| opc::ZipMember {
