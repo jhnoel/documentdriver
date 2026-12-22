@@ -2,7 +2,6 @@
 //! many ranges is what a read of each returns.
 use crate::fixtures_test::{Fx, FxSheet, XMLNS};
 use crate::*;
-use std::rc::Rc;
 use xlsx_formula::column_name;
 
 const ROWS: usize = 40;
@@ -301,42 +300,4 @@ fn a_long_unit_among_short_ones() {
     .map(String::from);
     assert_eq!(check(&data, &ids, 0, 0), [0, 0]);
     assert!(check(&data, &ids, 4, 0)[0] > 0);
-}
-
-/// A BookReader gives what the functions give, however often it is asked, and
-/// its reads share the tree of a part.
-#[test]
-fn a_book_reader_shares_trees() {
-    let data = Rc::new(book());
-    let opt = Options::default();
-    let r = BookReader::new(&data, &opt);
-    let shown = |v: gostd::Result<String>| v.map_err(|err| err.to_string());
-    let json = |b: gostd::Result<Vec<u8>>| b.map(|b| String::from_utf8_lossy(&b).into_owned());
-    for _ in 0..2 {
-        assert_eq!(
-            shown(r.workbook().and_then(|v| json(cli::marshal(&v)))),
-            shown(workbook(&data, &opt).and_then(|v| json(cli::marshal(&v)))),
-        );
-        for name in ["Busy", "Chart", "Broken", "None"] {
-            let req = CellsRequest {
-                sheet: format!("sheet:{name}"),
-                styles: true,
-                ..CellsRequest::default()
-            };
-            assert_eq!(
-                shown(r.cells(&req).and_then(|v| json(cli::marshal(&v)))),
-                shown(cells(&data, &req, &opt).and_then(|v| json(cli::marshal(&v)))),
-            );
-            assert_eq!(
-                shown(r.comments(name).and_then(|v| json(cli::marshal(&v)))),
-                shown(comments(&data, name, &opt).and_then(|v| json(cli::marshal(&v)))),
-            );
-        }
-    }
-    let root = || {
-        let b = r.open().unwrap();
-        let wb = xlsx_sml::workbook_part(&b.pkg).unwrap();
-        b.pkg.part(&wb).unwrap().tree().unwrap().root().unwrap()
-    };
-    assert!(root() == root());
 }

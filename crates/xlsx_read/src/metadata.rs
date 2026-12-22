@@ -89,6 +89,7 @@ impl Book {
     /// none, or when it is unreadable (a NotePart note).
     pub fn metadata(&self) -> Option<Rc<Metadata>> {
         if self.meta_done.replace(true) {
+            self.meta_note.tell(&self.notes);
             return self.meta.borrow().clone();
         }
         let part = self.target(ooxml_ctypes::REL_SHEET_METADATA);
@@ -99,8 +100,8 @@ impl Book {
             Ok(meta) => *self.meta.borrow_mut() = Some(meta),
             Err(err) => {
                 self.record_limit(&err);
-                self.notes.add(
-                    xlsx_model::NOTE_PART,
+                self.meta_note.fail(
+                    &self.notes,
                     &part,
                     "the metadata part cannot be read; array kinds may be unknown",
                 );

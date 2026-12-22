@@ -86,6 +86,9 @@ mod properties;
 mod ranges;
 #[cfg(test)]
 mod ranges_test;
+mod reader;
+#[cfg(test)]
+mod reader_test;
 mod resolve;
 mod result;
 mod styleregions;
@@ -104,6 +107,7 @@ pub use find::*;
 pub use metadata::*;
 pub(crate) use properties::*;
 pub use ranges::*;
+pub use reader::*;
 pub use result::*;
 pub use styleregions::*;
 pub use styles::*;

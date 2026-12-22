@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::{Error, Result};
 use ooxml_tree::{Document, Node};
-use std::cell::{Cell, OnceCell, RefCell};
+use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -127,10 +127,13 @@ pub struct Book {
     /// is noted once and stays nil).
     pub(crate) styles: RefCell<Option<Rc<Styles>>>,
     pub(crate) styles_done: Cell<bool>,
+    pub(crate) styles_note: PartNote,
     pub(crate) sst: RefCell<Option<Rc<xlsx_sheet::SST>>>,
     pub(crate) sst_done: Cell<bool>,
+    pub(crate) sst_note: PartNote,
     pub(crate) meta: RefCell<Option<Rc<Metadata>>>,
     pub(crate) meta_done: Cell<bool>,
+    pub(crate) meta_note: PartNote,
     /// by sheet part
     pub(crate) tables: RefCell<BTreeMap<String, Vec<Table>>>,
     /// last is the sheet part read last: the next one's read forgets it.
@@ -164,77 +167,13 @@ pub struct Book {
 /// failing to parse is invalid_document (no sheet can be found).
 pub(crate) fn open_book(input: &Rc<Vec<u8>>, opt: &Options) -> Result<Rc<Book>> {
     let pkg = opc::open_shared(input, opt.limits).map_err(|err| cannot_open(&err))?;
-    book_of(input, &pkg, opt)
-}
-
-/// book_of is open_book on the opened package, which it closes when it
-/// fails.
-fn book_of(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Rc<Book>> {
-    match read_book(input, pkg, opt) {
+    match read_book(input, &pkg, opt) {
         Ok(b) => Ok(Rc::new(b)),
         Err(err) => {
             // An in-memory package holds nothing to release.
             drop(pkg.close());
             Err(err)
         }
-    }
-}
-
-/// BookReader makes several reads of one package. Each gives what the
-/// function of its name gives, notes and limits included, but they share the
-/// trees of the parts, which stay for the life of the process.
-pub struct BookReader<'a> {
-    input: &'a Rc<Vec<u8>>,
-    opt: &'a Options,
-    pkg: OnceCell<Rc<opc::Package>>,
-}
-
-impl<'a> BookReader<'a> {
-    /// new returns the reader of input; nothing is opened yet.
-    pub fn new(input: &'a Rc<Vec<u8>>, opt: &'a Options) -> BookReader<'a> {
-        BookReader {
-            input,
-            opt,
-            pkg: OnceCell::new(),
-        }
-    }
-
-    /// open is open_book on a package that shares its trees with the others
-    /// open gives.
-    pub(crate) fn open(&self) -> Result<Rc<Book>> {
-        let pkg = match self.pkg.get() {
-            Some(pkg) => pkg,
-            None => {
-                let pkg =
-                    opc::open_shared(self.input, self.opt.limits).map_err(|e| cannot_open(&e))?;
-                self.pkg.get_or_init(|| pkg)
-            }
-        };
-        book_of(self.input, &pkg.read_again(), self.opt)
-    }
-
-    /// workbook is the function workbook.
-    pub fn workbook(&self) -> Result<WorkbookResult> {
-        let b = self.open()?;
-        let res = summary(&b);
-        b.close();
-        res
-    }
-
-    /// cells is the function cells.
-    pub fn cells(&self, req: &CellsRequest) -> Result<CellsResult> {
-        let b = self.open()?;
-        let res = read_cells(&b, req, self.opt);
-        b.close();
-        res
-    }
-
-    /// comments is the function comments.
-    pub fn comments(&self, sheet_name: &str) -> Result<CommentsResult> {
-        let b = self.open()?;
-        let res = b.comments(sheet_name);
-        b.close();
-        res
     }
 }
 
@@ -343,11 +282,14 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
         rels,
         styles: RefCell::default(),
         styles_done: Cell::default(),
+        styles_note: PartNote::default(),
         sst: RefCell::default(),
         sst_done: Cell::default(),
+        sst_note: PartNote::default(),
         last: RefCell::default(),
         meta: RefCell::default(),
         meta_done: Cell::default(),
+        meta_note: PartNote::default(),
         tables: RefCell::default(),
         fatal: RefCell::default(),
     })
@@ -413,6 +355,34 @@ pub(crate) fn read_sheets(
         });
     }
     out
+}
+
+/// partNote is the NotePart note of a lazy load that failed: the part,
+/// why, and whether Notes has it. A Book that serves several reads
+/// (BookReader) gives it in each read that asks for the part.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PartNote {
+    note: RefCell<Option<(String, &'static str)>>,
+    pub(crate) told: Cell<bool>,
+}
+
+impl PartNote {
+    /// fail records that part could not be read and why, and adds the note
+    /// to notes.
+    pub(crate) fn fail(&self, notes: &xlsx_model::Notes, part: &str, why: &'static str) {
+        self.note.replace(Some((part.to_string(), why)));
+        self.tell(notes);
+    }
+
+    /// tell adds the note to notes, once until told is cleared; it does
+    /// nothing for a load that did not fail.
+    pub(crate) fn tell(&self, notes: &xlsx_model::Notes) {
+        if let Some((part, why)) = &*self.note.borrow()
+            && !self.told.replace(true)
+        {
+            notes.add(xlsx_model::NOTE_PART, part, why);
+        }
+    }
 }
 
 impl Book {
@@ -509,6 +479,7 @@ impl Book {
     /// at the part name, once). The part's text is held while the Book is.
     pub fn sst(&self) -> Option<Rc<xlsx_sheet::SST>> {
         if self.sst_done.replace(true) {
+            self.sst_note.tell(&self.notes);
             return self.sst.borrow().clone();
         }
         let part = self.target(ooxml_ctypes::REL_SHARED_STRINGS);
@@ -517,7 +488,7 @@ impl Book {
         }
         let sst = self.open_sst(&part);
         if let Err(reason) = &sst {
-            self.notes.add(xlsx_model::NOTE_PART, &part, reason);
+            self.sst_note.fail(&self.notes, &part, reason);
         }
         *self.sst.borrow_mut() = sst.ok();
         self.sst.borrow().clone()
