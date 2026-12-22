@@ -77,11 +77,13 @@ impl GroupUngroupSpec {
                 if c.local() != vsdx_vsd::ELEM_SHAPE || vsdx_vsd::deleted(c) {
                     continue;
                 }
-                if let Some(n) = c
-                    .attr("ID")
-                    .and_then(|id| gostd::strconv::parse_uint(&id, 10, 32).ok())
+                if c.attr("ID")
+                    .is_some_and(|id| gostd::strconv::parse_uint(&id, 10, 32).is_ok())
                 {
-                    wanted.insert(vsdx_vsd::shape_id(&page_addr, n as u32, 1), true);
+                    let child = ws
+                        .shape_addr(&a, c)
+                        .or_else(|e| move_edit_error(&e).and(Err(e)))?;
+                    wanted.insert(child, true);
                 }
             }
         }
@@ -95,7 +97,7 @@ impl GroupUngroupSpec {
         // An unturned, unflipped group moves its children by its corner
         // alone: they are moved in exact decimals.
         let corner = group_origin_of(&st, &gloc.t);
-        let children = match ws.ungroup(&addr) {
+        let mut children = match ws.ungroup(&addr) {
             Ok(children) => children,
             Err(e) if e.is(&vsdx_edit::err_glued()) => {
                 return Err(failed(format!(
@@ -107,20 +109,29 @@ impl GroupUngroupSpec {
             }
             Err(e) => return move_edit_error(&e).and(Err(e)),
         };
-        let mut rewrites: Vec<(&String, Vec<vsdx_edit::EditCell>)> = Vec::new();
-        for ch in &children {
-            let Some(loc) = located.get(ch).filter(|l| l.ok) else {
+        let mut rewrites: Vec<Vec<vsdx_edit::EditCell>> = Vec::new();
+        for ch in &mut children {
+            let Some((loc, node)) = located
+                .get(ch)
+                .filter(|l| l.ok)
+                .and_then(|l| Some((l, l.node?)))
+            else {
                 return Err(failed(format!(
                     "{addr}: the transform of its child {ch} is not derived"
                 )));
             };
+            // A repeated ID can have another duplicate number without the
+            // group.
+            *ch = ws
+                .shape_addr(&a, node)
+                .or_else(|e| move_edit_error(&e).and(Err(e)))?;
             let ca = vsdx_vsd::parse(ch).map_err(|e| cli::err!(cli::CODE_INTERNAL, "", "{e}"))?;
             let cst = load_shape_sheet(ws, &ca, ch)?;
             let cells = ungroup_cells(&cst, loc, outer, pg.height, a.shape, corner.as_ref())
                 .map_err(|e| failed(format!("{addr}: child {ch}: {e}")))?;
-            rewrites.push((ch, cells));
+            rewrites.push(cells);
         }
-        for (at, cells) in rewrites {
+        for (at, cells) in children.iter().zip(rewrites) {
             ws.set_cells(at, &cells).or_else(|e| move_edit_error(&e))?;
         }
         Ok((String::new(), children, vec![addr], String::new()))

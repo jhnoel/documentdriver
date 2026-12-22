@@ -700,6 +700,27 @@ impl ShapeIndex {
     }
 }
 
+impl Workspace {
+    /// ShapeAddr returns the address of shape n of the page that holds the
+    /// address at: its stored ID and its duplicate number, so a shape whose
+    /// ID the page repeats is named as read names it.
+    pub fn shape_addr(
+        &self,
+        at: &vsdx_vsd::Address,
+        n: Node,
+    ) -> std::result::Result<String, gostd::Error> {
+        let (part, root) = self.page_root(&page_of(at))?;
+        let page = vsdx_vsd::page_id(at.container, at.page_dup);
+        let Some(id) = shape_id(n) else {
+            return Err(gostd::errorf!(
+                "vsdx edit: a shape of {page} has no readable ID"
+            ));
+        };
+        let dup = self.shape_index_for(&part, root).dup_of(id, n);
+        Ok(vsdx_vsd::shape_id(&page, id, dup))
+    }
+}
+
 gostd::sentinel! {
     /// ErrIDSpace is returned when a page has no shape ID left for a new
     /// shape: a live shape already holds the largest ID (4294967295) or
