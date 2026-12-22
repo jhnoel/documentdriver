@@ -85,7 +85,7 @@ impl Workspace {
     }
 
     /// Tree returns the working tree of a part.
-    pub fn tree(&self, part: &str) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub fn tree(&self, part: &str) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 

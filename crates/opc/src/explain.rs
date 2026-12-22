@@ -151,7 +151,7 @@ impl Package {
     /// "" when no relationship names one) and checks its root with isRoot. A part that
     /// is missing, cannot be read, is not well formed or whose root isRoot
     /// refuses is a *MainPartError of kind, whose root is root.
-    pub fn main_tree(self: &Rc<Self>, name: &str, kind: &str, root: &str, is_root: &mut dyn FnMut(Node) -> bool) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub fn main_tree(self: &Rc<Self>, name: &str, kind: &str, root: &str, is_root: &mut dyn FnMut(Node) -> bool) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 }

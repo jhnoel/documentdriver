@@ -282,7 +282,7 @@ impl Part {
 
     /// Tree parses the part on first use and returns its tree. Edits to the tree
     /// are saved with the package.
-    pub fn tree(&self) -> std::result::Result<Option<Document>, gostd::Error> {
+    pub fn tree(&self) -> std::result::Result<Document, gostd::Error> {
         todo!()
     }
 

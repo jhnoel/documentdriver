@@ -7,8 +7,6 @@
 //! Create). The writes insert the bytes through the edit layer; create's
 //! template uses the page forms.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod connector;
 mod emit;
@@ -20,6 +18,9 @@ mod text_rows;
 pub use connector::*;
 pub use emit::*;
 pub use page::*;
-pub use path::*;
+pub(crate) use path::*;
 pub use text::*;
 pub use text_rows::*;
+
+#[cfg(test)]
+mod emit_test;
