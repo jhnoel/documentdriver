@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::errors::new as new_error;
 use gostd::{errorf, strconv};
-use ooxml_tree::{Node, Visitor};
+use ooxml_tree::{ScanNode, ScanStack, ScanVisitor};
 use std::cell::Cell;
 use std::collections::BTreeMap;
 
@@ -66,7 +66,7 @@ impl CommentsPart {
 /// edited safely (a reader notes it and leaves its comments out).
 pub fn read_comments(xml: &str) -> std::result::Result<CommentsPart, gostd::Error> {
     let mut v = CommentsVisitor { authors_at: -1, list_at: -1, ..Default::default() };
-    scan_text(xml, &mut v)?;
+    ooxml_tree::scan_borrowed(xml, &mut v)?;
     if let Some(err) = v.err {
         return Err(err);
     }
@@ -84,9 +84,9 @@ pub fn read_comments(xml: &str) -> std::result::Result<CommentsPart, gostd::Erro
 /// and commentList at 2, author and comment at 3, text at 4, its t and r
 /// at 5 and r's t at 6.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct CommentsVisitor {
-    pub(crate) ns: ooxml_tree::NSStack,
-    pub(crate) stack: Vec<Frame>,
+pub(crate) struct CommentsVisitor<'a> {
+    pub(crate) ns: ScanStack<'a>,
+    pub(crate) stack: Vec<Frame<'a>>,
     pub(crate) root: bool,
     pub(crate) authors_at: i64,
     pub(crate) list_at: i64,
@@ -99,21 +99,21 @@ pub(crate) struct CommentsVisitor {
     pub(crate) err: Option<gostd::Error>,
 }
 
-impl Visitor for CommentsVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+impl<'a> ScanVisitor<'a> for CommentsVisitor<'a> {
+    fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.end(n)
     }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.start(n)
     }
 }
 
-impl CommentsVisitor {
+impl<'a> CommentsVisitor<'a> {
     /// Start records the root, the two lists and each author and comment.
-    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
@@ -175,7 +175,7 @@ impl CommentsVisitor {
     }
 
     /// End closes an author or a comment and records its span.
-    pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         let d = self.stack.len();
         let Some(f) = self.stack.pop() else {
             return Ok(());
@@ -184,7 +184,7 @@ impl CommentsVisitor {
         if !f.main {
             return Ok(());
         }
-        let (start, end) = n.span().unwrap_or_default();
+        let (start, end) = n.span();
         if d == 2 && (f.local == "authors" || f.local == "commentList") {
             let et = n.end_tag();
             let empty = et.is_empty();
@@ -211,7 +211,7 @@ impl CommentsVisitor {
     }
 
     /// Leaf appends the text of a t (or of an author).
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         if self.in_t && is_text(n) {
             self.text.push_str(&n.data());
         }
@@ -244,7 +244,7 @@ pub struct ThreadedComment {
 /// ThreadedComments.
 pub fn read_threaded(xml: &str) -> std::result::Result<Vec<ThreadedComment>, gostd::Error> {
     let mut v = ThreadedVisitor::default();
-    scan_text(xml, &mut v)?;
+    ooxml_tree::scan_borrowed(xml, &mut v)?;
     match v.err {
         Some(err) => Err(err),
         None => Ok(v.list),
@@ -263,21 +263,21 @@ pub(crate) struct ThreadedVisitor {
     pub(crate) err: Option<gostd::Error>,
 }
 
-impl Visitor for ThreadedVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+impl<'a> ScanVisitor<'a> for ThreadedVisitor {
+    fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.end(n)
     }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.start(n)
     }
 }
 
 impl ThreadedVisitor {
     /// Start reads a threadedComment's attributes.
-    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn start(&mut self, n: ScanNode) -> std::result::Result<(), gostd::Error> {
         self.depth += 1;
         let local = n.local();
         match self.depth {
@@ -304,7 +304,7 @@ impl ThreadedVisitor {
     }
 
     /// End closes a threadedComment.
-    pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn end(&mut self, n: ScanNode) -> std::result::Result<(), gostd::Error> {
         match self.depth {
             2 if n.local() == "threadedComment" => {
                 self.cur.text = self.text.clone();
@@ -318,7 +318,7 @@ impl ThreadedVisitor {
     }
 
     /// Leaf appends a threaded comment's text.
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn leaf(&mut self, n: ScanNode) -> std::result::Result<(), gostd::Error> {
         if self.in_t && is_text(n) {
             self.text.push_str(&n.data());
         }
@@ -333,7 +333,7 @@ pub fn read_persons(xml: &str) -> std::result::Result<BTreeMap<String, String>, 
     let mut out = BTreeMap::new();
     let depth = Cell::new(0);
     let mut err = None;
-    scan_text(
+    ooxml_tree::scan_borrowed(
         xml,
         &mut VisitFuncs {
             start: &mut |n| {
@@ -358,22 +358,22 @@ pub fn read_persons(xml: &str) -> std::result::Result<BTreeMap<String, String>, 
 /// visitFuncs is a tree.Visitor of two functions, for scans that need
 /// only start tags and depth.
 pub(crate) struct VisitFuncs<'a> {
-    pub(crate) start: &'a mut dyn FnMut(Node),
+    pub(crate) start: &'a mut dyn FnMut(ScanNode),
     pub(crate) end: &'a mut dyn FnMut(),
 }
 
-impl Visitor for VisitFuncs<'_> {
+impl<'a> ScanVisitor<'a> for VisitFuncs<'_> {
     /// End calls end.
-    fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn end(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         (self.end)();
         Ok(())
     }
     /// Leaf ignores text.
-    fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         Ok(())
     }
     /// Start calls start.
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         (self.start)(n);
         Ok(())
     }

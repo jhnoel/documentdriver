@@ -150,7 +150,7 @@ impl Finder {
                     row: Some(Rc::new(move |sr: &Row| f.row(&conv, sr))),
                     ..ScanOptions::default()
                 };
-                let scanned = xlsx_sheet::scan(text, &opt);
+                let scanned = text.text().and_then(|text| xlsx_sheet::scan(text, &opt));
                 self.book.err().map_err(over_limit)?;
                 scanned.map(drop)
             }
