@@ -670,7 +670,7 @@ class Plan(_Plan):
           select must be non-empty
           occurrence must be positive
           superscript and subscript cannot both be enabled
-          color must be #RRGGBB
+          color must be #RRGGBB with A to F in upper case
           text.format requires a property
           text.format clear contains an unknown property
         """
@@ -930,7 +930,7 @@ class Plan(_Plan):
           column_widths cannot be cleared: the grid must retain its dimensions
           table percentage width must be > 0 and <= 100
           unsupported table border style
-          border color must be #RRGGBB
+          border color must be #RRGGBB with A to F in upper case
           border width must be 0.25..12 points in quarter-point increments
           format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
           layout must be autofit or fixed
@@ -1111,10 +1111,10 @@ class Plan(_Plan):
           table, row and cell lengths must be between 0 and 1584 points
           table percentage width must be > 0 and <= 100
           unsupported table border style
-          border color must be #RRGGBB
+          border color must be #RRGGBB with A to F in upper case
           border width must be 0.25..12 points in quarter-point increments
           format.clear lists only width, borders, fill, padding, vertical_alignment
-          cell fill must be #RRGGBB
+          cell fill must be #RRGGBB with A to F in upper case
           vertical_alignment must be top, center or bottom
           cell.format requires a property
         """
