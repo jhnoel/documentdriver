@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Node;
 
-/// rubyGuard refuses a selection of paragraph p (id its address) that
+/// rubyGuard refuses a selection of paragraph para (id its address) that
 /// overlaps a ruby's text, its annotation or its base, in part or whole,
 /// and an insertion point (an empty s) strictly inside one: read shows a
 /// ruby as one placeholder whose text cannot be edited, and an edit there
@@ -9,16 +9,6 @@ use ooxml_tree::Node;
 /// is outside it. The refusal is operation_failed at field, naming the
 /// ruby by its placeholder address.
 pub(crate) fn ruby_guard(
-    p: Node,
-    id: &str,
-    s: docx_span::Span,
-    field: &str,
-) -> std::result::Result<(), gostd::Error> {
-    ruby_guard_in(&docx_span::read(p), id, s, field)
-}
-
-/// ruby_guard_in is ruby_guard given para, the reading of the paragraph.
-pub(crate) fn ruby_guard_in(
     para: &docx_span::Para,
     id: &str,
     s: docx_span::Span,

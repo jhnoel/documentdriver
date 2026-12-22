@@ -300,10 +300,11 @@ impl Env {
             return h.place_at(p, marker(p, false)?, None);
         };
         let (cs, ce, _) = select_one(p, pid, sel, occurrence)?;
-        let s = docx_span::read(p).select(docx_model::View::Current, cs, ce)?;
-        ruby_guard(p, pid, s, "select")?;
-        let iso = match docx_span::isolate(&h, s, Some(&*self.revision_ids(part))) {
-            Ok(iso) => iso,
+        let para = docx_span::read(p);
+        let s = para.select(docx_model::View::Current, cs, ce)?;
+        ruby_guard(&para, pid, s, "select")?;
+        let iso = match docx_span::isolate_from(&h, para, s, Some(&*self.revision_ids(part))) {
+            Ok((iso, _)) => iso,
             Err(err) if err.is(&docx_span::err_range()) => return Err(err),
             Err(err) => {
                 let msg = format!("blocked in paragraph {pid}: the selection cannot be isolated");

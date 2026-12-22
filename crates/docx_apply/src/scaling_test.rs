@@ -297,6 +297,24 @@ fn operations() {
     }
 }
 
+/// A revision of every paragraph costs in proportion to their number:
+/// neither finding nor settling one paragraph's edits goes through them all.
+#[test]
+fn revisions() {
+    check(
+        "revisions",
+        "docx apply text.revise, every paragraph",
+        &|n| {
+            applying(
+                large(n),
+                TRACK,
+                r#"{"op":"text.revise","all":true,"edits":[{"select":"ordinary","with":"plain","all":true}]}"#,
+                "",
+            )
+        },
+    );
+}
+
 /// A plan costs what its operations do, not the document once for each.
 #[test]
 fn bulk() {

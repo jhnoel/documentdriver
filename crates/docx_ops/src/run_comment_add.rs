@@ -157,7 +157,7 @@ impl CommentAdd {
         let (p, id) = env.body_paragraph(&self.at, "comment.add")?;
         let s = self.anchor(p, &id)?;
         if self.select.is_some() {
-            ruby_guard(p, &id, s, "select")?;
+            ruby_guard(&docx_span::read(p), &id, s, "select")?;
         }
         env.comment_parts()?;
         let h = ws.core().range(&main, &format!("paragraph {id}"), p, p)?;

@@ -200,8 +200,9 @@ impl FormatText {
         }
         let t = env.text_target_of(&self.at)?;
         let (cs, ce, _) = select_one(t.p, &t.id, &self.select, self.occurrence.as_ref())?;
-        let s = docx_span::read(t.p).select(docx_model::View::Current, cs, ce)?;
-        ruby_guard(t.p, &t.id, s, "select")?;
+        let para = docx_span::read(t.p);
+        let s = para.select(docx_model::View::Current, cs, ce)?;
+        ruby_guard(&para, &t.id, s, "select")?;
         let want = self.requested();
         let selected = |g: &docx_model::Segment| {
             if g.start < s.end && g.end > s.start {
@@ -211,7 +212,7 @@ impl FormatText {
             }
         };
         // The runs whose properties change, found before anything is split.
-        let touched = docx_span::read(t.p)
+        let touched = para
             .segs
             .iter()
             .filter_map(selected)
@@ -219,9 +220,9 @@ impl FormatText {
         if !touched {
             return Ok(());
         }
-        t.isolate(s, "select")?;
+        let (_, para) = t.isolate_from(para, s, "select")?;
         let mut runs: Vec<Node> = Vec::new();
-        for run in docx_span::read(t.p).segs.iter().filter_map(selected) {
+        for run in para.segs.iter().filter_map(selected) {
             if !runs.contains(&run) {
                 runs.push(run);
             }

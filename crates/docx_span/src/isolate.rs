@@ -272,28 +272,38 @@ pub(crate) fn mixed(p: &Para, s: Span) -> std::result::Result<(), gostd::Error> 
     if s.empty() {
         return Ok(());
     }
-    // The elements around characters inside the span, in document order,
-    // and those around characters outside it.
-    let (mut inside, mut seen, mut outside) = (Vec::new(), HashSet::new(), HashSet::new());
-    for g in p.segs.iter().filter(|g| g.start != g.end) {
-        let is_in = g.start >= s.start && g.end <= s.end;
+    // The elements a split may not cut that hold a character of the span, in
+    // document order, and the refusal of each; most spans have none.
+    let inside = |g: &Segment| g.start >= s.start && g.end <= s.end;
+    let mut held: Vec<(Node, fn() -> gostd::Error)> = Vec::new();
+    let mut seen = HashSet::new();
+    for g in p.segs.iter().filter(|g| g.start != g.end && inside(g)) {
         for a in above(g.leaf, p.node) {
-            if !is_in {
-                outside.insert(a);
-            } else if seen.insert(a) {
-                inside.push(a);
+            let fault = if docx_model::is_local(a, "AlternateContent") || in_alternate(a, p.node) {
+                err_alternate_content
+            } else if docx_model::classify(a) == LeafKind::KindUnknown {
+                err_unknown
+            } else {
+                continue;
+            };
+            if seen.insert(a) {
+                held.push((a, fault));
             }
         }
     }
-    for a in inside.into_iter().filter(|a| outside.contains(a)) {
-        if docx_model::is_local(a, "AlternateContent") || in_alternate(a, p.node) {
-            return Err(err_alternate_content());
-        }
-        if docx_model::classify(a) == LeafKind::KindUnknown {
-            return Err(err_unknown());
-        }
+    if held.is_empty() {
+        return Ok(());
     }
-    Ok(())
+    let cut: HashSet<Node> = p
+        .segs
+        .iter()
+        .filter(|g| g.start != g.end && !inside(g))
+        .flat_map(|g| above(g.leaf, p.node))
+        .collect();
+    match held.into_iter().find(|(a, _)| cut.contains(a)) {
+        Some((_, fault)) => Err(fault()),
+        None => Ok(()),
+    }
 }
 
 /// HoldsStray reports whether a stray segment of p (content read does not
@@ -305,40 +315,38 @@ pub fn holds_stray(p: &Para, s: Span) -> bool {
         .any(|g| g.stray && s.start < g.start && g.start < s.end)
 }
 
-/// Count is how many of an element's characters are inside a span and
-/// how many outside it, by segment.
-#[derive(Copy, Clone, Default)]
-struct Count {
-    inside: i64,
-    outside: i64,
-}
-
-/// collect_units appends the maximal elements below n that are wholly
-/// inside the span, or hold no character (true), to ents, in document
-/// order.
+/// collect_units appends to ents, in document order, the maximal elements
+/// from from to its sibling to (None: the last one) that are wholly inside
+/// the span, or hold no character (true). parted has each element that
+/// holds a character of the span, and whether it holds one outside it too.
 fn collect_units(
-    n: Node,
-    counts: &HashMap<Node, Count>,
+    from: Option<Node>,
+    to: Option<Node>,
+    parted: &HashMap<Node, bool>,
     ents: &mut Vec<(Node, bool)>,
 ) -> std::result::Result<(), gostd::Error> {
-    for c in n.elements() {
+    let mut next = from;
+    while let Some(c) = next {
+        next = if Some(c) == to {
+            None
+        } else {
+            c.next_sibling()
+        };
+        if !docx_model::is_element(c) {
+            continue;
+        }
         let kind = docx_model::classify(c);
         if kind == LeafKind::KindProps || kind == LeafKind::KindStory {
             continue;
         }
-        match counts.get(&c) {
+        match parted.get(&c) {
             None => ents.push((c, true)),
-            Some(k) if k.outside == 0 => ents.push((c, false)),
-            Some(k) if k.inside > 0 => {
-                if docx_model::is_local(c, "AlternateContent") {
-                    return Err(err_alternate_content());
-                }
-                if kind == LeafKind::KindUnknown {
-                    return Err(err_unknown());
-                }
-                collect_units(c, counts, ents)?;
+            Some(false) => ents.push((c, false)),
+            Some(true) if docx_model::is_local(c, "AlternateContent") => {
+                return Err(err_alternate_content());
             }
-            Some(_) => {}
+            Some(true) if kind == LeafKind::KindUnknown => return Err(err_unknown()),
+            Some(true) => collect_units(c.first_child(), None, parted, ents)?,
         }
     }
     Ok(())
@@ -347,20 +355,39 @@ fn collect_units(
 /// unitsOf returns the maximal elements wholly inside span s of an isolated
 /// paragraph.
 pub(crate) fn units_of(p: &Para, s: Span) -> std::result::Result<Vec<Node>, gostd::Error> {
-    let mut counts: HashMap<Node, Count> = HashMap::new();
-    for g in p.segs.iter().filter(|g| g.start != g.end) {
-        let inside = g.start >= s.start && g.end <= s.end;
-        for a in std::iter::once(g.leaf).chain(above(g.leaf, p.node)) {
-            let c = counts.entry(a).or_default();
-            if inside {
-                c.inside += 1;
-            } else {
-                c.outside += 1;
+    let inside = |g: &Segment| g.start >= s.start && g.end <= s.end;
+    let path = |g: &Segment| std::iter::once(g.leaf).chain(above(g.leaf, p.node));
+    // Each element on the way from the paragraph to a character of the span,
+    // and whether it holds a character outside it too. The span's characters
+    // are consecutive, so an element that holds none of them and lies between
+    // two of them holds no character at all.
+    let mut parted: HashMap<Node, bool> = HashMap::new();
+    // The paragraph's children that hold the span's ends.
+    let (mut first, mut last) = (None, None);
+    for g in p.segs.iter().filter(|g| g.start != g.end && inside(g)) {
+        for a in path(g) {
+            if parted.contains_key(&a) {
+                break;
+            }
+            parted.insert(a, false);
+            if a.parent() == Some(p.node) {
+                last = Some(a);
+                first = first.or(last);
+            }
+        }
+    }
+    if first.is_none() {
+        return Ok(Vec::new());
+    }
+    for g in p.segs.iter().filter(|g| g.start != g.end && !inside(g)) {
+        for a in path(g) {
+            if let Some(out) = parted.get_mut(&a) {
+                *out = true;
             }
         }
     }
     let mut ents = Vec::new();
-    collect_units(p.node, &counts, &mut ents)?;
+    collect_units(first, last, &parted, &mut ents)?;
     // The zero-width elements before the first unit and after the last stay
     // outside.
     let Some(first) = ents.iter().position(|&(_, zero)| !zero) else {
