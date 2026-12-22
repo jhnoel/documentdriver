@@ -42,9 +42,9 @@ var (
 	// unreadable_target (a defect of the input, ruling C2).
 	structuralRefuses = []string{
 		"a multi-cell array formula or a dynamic-array spill the shift cuts",
-		"a data table the shift cuts",
+		"a data table the shift cuts, or whose input cell a delete removes",
 		"a pivot table or pivot cache source on the sheet",
-		"a table crossed by a column shift; deleting a table's header row or its last data row",
+		"a table crossed by a column shift; deleting a table's header row, its totals row or its last data row",
 		"x14 extension references (sparklines, x14 conditional formatting and data validation) on the edited sheet at or after the shift",
 		"a reference to the sheet from another workbook (external link)",
 		"drawing anchors and chart ranges at or after the shift (charts, images, shapes)",

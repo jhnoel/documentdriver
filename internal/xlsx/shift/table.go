@@ -13,7 +13,7 @@ import (
 // for e: a row edit moves or grows table@ref, autoFilter@ref and
 // sortState@ref (and sortCondition@ref) (R9); a column edit that
 // crosses the table, a delete of its header row, of its totals row or
-// of its last data row (cutsTableRows), and a row delete that removes it whole are *Refused. A column
+// of its last data row (cutTableRows), and a row delete that removes it whole are *Refused. A column
 // edit wholly left of the table moves it; wholly right leaves it. The
 // output is xml itself when nothing changes. It reads the part with the
 // lexer conventions of the sheet code (no tree: the function is pure
@@ -73,7 +73,12 @@ func Table(xml string, e formula.Edit) (string, error) {
 	loRow, hiRow := min(r.From.Row, r.To.Row), max(r.From.Row, r.To.Row)
 	loCol, hiCol := min(r.From.Col, r.To.Col), max(r.From.Col, r.To.Col)
 	end := e.At + e.Count - 1
-	if (e.Kind == formula.InsertCols && e.At > loCol && e.At <= hiCol) || (e.Kind == formula.DeleteCols && e.At <= hiCol && end >= loCol) || (e.Kind == formula.DeleteRows && cutsTableRows(loRow, hiRow, header, totals, e.At, end)) {
+	if e.Kind == formula.DeleteRows {
+		if rows := cutTableRows(loRow, hiRow, header, totals, e.At, end); rows != "" {
+			return "", &Refused{Construct: rows + "a table on " + e.Sheet}
+		}
+	}
+	if (e.Kind == formula.InsertCols && e.At > loCol && e.At <= hiCol) || (e.Kind == formula.DeleteCols && e.At <= hiCol && end >= loCol) {
 		return "", &Refused{Construct: "a table on " + e.Sheet}
 	}
 	var edits []xmlscan.Edit
@@ -107,12 +112,20 @@ func tableCount(xml string, t xmlscan.Token, name string, def int) int {
 	return def
 }
 
-// cutsTableRows reports whether deleting rows at to end takes what a
-// table on rows lo to hi cannot lose: a row of its header, a row of its
-// totals, or every data row between them (header and totals are its row
-// counts).
-func cutsTableRows(lo, hi, header, totals, at, end int) bool {
+// cutTableRows names what deleting rows at to end takes that a table on
+// rows lo to hi cannot lose: a row of its header, a row of its totals, or
+// every data row between them (header and totals are its row counts); ""
+// for nothing.
+func cutTableRows(lo, hi, header, totals, at, end int) string {
 	hits := func(first, last int) bool { return first <= last && at <= last && end >= first }
 	first, last := min(lo+header, hi+1), max(hi-totals, lo-1)
-	return hits(lo, first-1) || hits(last+1, hi) || first <= last && at <= first && end >= last
+	switch {
+	case hits(lo, first-1):
+		return "the header row of "
+	case hits(last+1, hi):
+		return "the totals row of "
+	case first <= last && at <= first && end >= last:
+		return "the last data row of "
+	}
+	return ""
 }
