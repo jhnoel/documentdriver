@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -264,5 +265,52 @@ func TestWheelLicences(t *testing.T) {
 		if _, err := verifyWheel(bad, "1.2.3", tags); err == nil || !strings.Contains(err.Error(), pkg.Licenses[i].Name) {
 			t.Errorf("a wheel without %s: verifyWheel = %v, want an error naming it", pkg.Licenses[i].Name, err)
 		}
+	}
+}
+
+// TestWheelPackageFiles checks that verifyWheel refuses a wheel whose
+// import package lacks py.typed or a generated module, or holds a file
+// that is not Python, and that the description shows the SDK before run().
+func TestWheelPackageFiles(t *testing.T) {
+	pkg := testPackage(t)
+	bins := map[string][]byte{"documentdriver": []byte("the binary")}
+	tags := []string{"macosx_11_0_arm64"}
+	verify := func(files []wheelFile) error {
+		t.Helper()
+		w, err := makeWheel("1.2.3", tags, pyPackage{Files: files, Licenses: pkg.Licenses}, bins)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = verifyWheel(w, "1.2.3", tags)
+		return err
+	}
+	required, err := requiredPackageFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(required, "documentdriver/py.typed") {
+		t.Errorf("required files %v lack documentdriver/py.typed", required)
+	}
+	for _, name := range required {
+		short := slices.DeleteFunc(slices.Clone(pkg.Files), func(f wheelFile) bool { return f.Name == name })
+		if err := verify(short); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("a wheel without %s: verifyWheel = %v, want an error naming it", name, err)
+		}
+	}
+	if err := verify(append(slices.Clone(pkg.Files), wheelFile{Name: "documentdriver/docx/_stub.pyi"})); err != nil {
+		t.Errorf("a wheel with a type stub: %v", err)
+	}
+	for _, name := range []string{"documentdriver/notes.txt", "documentdriver/docx/py.typed", "documentdriver/x.pyc"} {
+		if err := verify(append(slices.Clone(pkg.Files), wheelFile{Name: name})); err == nil || !strings.Contains(err.Error(), name) {
+			t.Errorf("a wheel with %s: verifyWheel = %v, want an error naming it", name, err)
+		}
+	}
+	meta := string(metadata("1.2.3"))
+	if !strings.Contains(meta, "\nClassifier: Typing :: Typed\n") {
+		t.Error("METADATA lacks Classifier: Typing :: Typed")
+	}
+	sdk, low := strings.Index(meta, "docx.open("), strings.Index(meta, "documentdriver.run(")
+	if sdk < 0 || low < sdk {
+		t.Errorf("the description shows the SDK at %d and run() at %d, want the SDK first", sdk, low)
 	}
 }

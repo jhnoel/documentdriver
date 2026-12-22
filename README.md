@@ -26,8 +26,8 @@ the file's name, and `"format"` in the result says which it was.
 
 ## Install
 
-One package gives you both: the `documentdriver` command and a Python
-package that runs it. Wheels exist for macOS arm64 and Linux x86_64 and
+One package gives you both: the `documentdriver` command and a Python SDK
+over it. Wheels exist for macOS arm64 and Linux x86_64 and
 aarch64 (glibc and musl); each carries the one static program, with no
 dependencies.
 
@@ -49,6 +49,42 @@ pip install documentdriver                 # or: uv add documentdriver
 ```
 
 ```python
+from documentdriver import docx
+from documentdriver.errors import StaleBaseError
+
+doc = docx.open("report.docx")              # a path, bytes or a binary file object
+hits = doc.find("draft")
+plan = docx.Plan(change_mode="track", author="Ada", base=doc.base)
+for m in hits["matches"]:
+    plan.text_replace(at=m["id"], select="draft", with_="final", all=True)
+plan.paragraph_insert(at=hits["matches"][-1]["id"], position="after",
+                      html="<p>Reviewed.</p>", as_="note")
+plan.comment_add(at="$note", text="Check the date")
+
+res = doc.apply(plan, changed="ids")        # all or nothing; doc itself never changes
+res.aliases                                 # {"note": "0FB23078"}
+edited = res.document                       # the edited document
+edited.save("report-edited.docx")
+
+try:
+    edited.apply(plan)                      # the plan was written for doc
+except StaleBaseError as e:
+    print(e.path, e.message)                # "base" and why
+```
+
+`documentdriver.docx`, `pptx`, `vsdx` and `xlsx` each have a `Document`
+with one method per command (`read`, `find`, `apply`, `render`, …) and a
+`Plan` with one method per operation, both typed. `documentdriver.open()`
+takes the format from the document. A result is the program's JSON as a
+read-only mapping; a refusal raises the class of its error code from
+`documentdriver.errors`, an `EngineError`.
+[docs/python-sdk-design.md](docs/python-sdk-design.md) has an example per
+format and the full mapping.
+
+`documentdriver.run()` is the low-level call, with the arguments of the
+command line:
+
+```python
 import documentdriver
 
 with open("report.docx", "rb") as f:
@@ -65,7 +101,7 @@ result, edited = documentdriver.run("docx", ["apply", "report.docx", "-", "-o", 
 
 `run()` makes one call in a private directory and returns the parsed
 result and the output file's bytes, or raises `EngineError` with the
-contract's errors (`code`, `path`, `message`, `hint`). The package is
+contract's errors (`code`, `path`, `message`, `hint`). The Python package is
 standard library only (Python 3.8 and later); [RELEASING.md](RELEASING.md)
 describes it in full.
 
@@ -124,6 +160,7 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 | `internal/laws`, `internal/archtest` | The law harness and the architecture rules |
 | `eval` | pptxbench: corpus, tasks, graders, the agent arms and the Pi extension |
 | `tools` | Dev-only: conformance gate, generators |
+| `tools/pysdkgen` | Generates the Python SDK's per-format modules from the command and operation tables ([docs/python-sdk-design.md](docs/python-sdk-design.md)) |
 | `tools/release`, `packaging/python` | Release builds, the `documentdriver` wheels and SHA256SUMS ([RELEASING.md](RELEASING.md)) |
 
 ## Build and check
@@ -132,6 +169,7 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 make build   # bin/documentdriver
 make check   # vet, tests, gofmt, no-require
 make ci      # the full local gate (see AGENTS.md)
+make pysdk   # the Python SDK's tests and type check (needs uv)
 make release VERSION=0.1.0   # dist/: binary per platform, wheels, SHA256SUMS (RELEASING.md)
 ```
 

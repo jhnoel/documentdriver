@@ -17,7 +17,15 @@ CI.
 | `SHA256SUMS` | The SHA-256 of every file above, in `sha256sum -c` format |
 
 The wheel's import package (`packaging/python/documentdriver`, standard
-library only, Python 3.8 and later) is small:
+library only, Python 3.8 and later) is a typed SDK over the program.
+`documentdriver.docx`, `pptx`, `vsdx` and `xlsx` each have a `Document`
+(`open`, `save`, and one method per command), a `Plan` (one method per
+operation) and, where the format has it, `create`; `documentdriver.errors`
+has one `EngineError` subclass per error code, and `py.typed` marks the
+package as typed. These modules are generated from the program's tables
+(`tools/pysdkgen`), so a wheel's SDK has exactly the commands and
+operations of its program; `docs/python-sdk-design.md` describes it.
+Below it is the low-level API:
 
 - `documentdriver.run(tool, args, files=None, *, stdin=None, output=None,
   parse=True, raw=False, timeout=60)` runs one command in a new private
@@ -36,8 +44,8 @@ library only, Python 3.8 and later) is small:
   contract's errors object raises `EngineError` (a `ValueError` with
   `errors`, `exit_code`, `code` and `path`); anything else the contract
   does not allow raises `RuntimeError`. It knows the contract's streams
-  and exit codes, not its commands or operations: those stay in
-  `help`.
+  and exit codes, not its commands or operations: those are the SDK's,
+  and in `help`.
 - Installing the wheel puts the program on PATH as `documentdriver`
   (since 0.4.2; before, it was only inside the package), and
   `python -m documentdriver` runs it.
@@ -58,8 +66,8 @@ be empty), and `read` gives `selections.paragraphs` as `[address, text]`
 pairs instead of objects with `at` and `selectable_text`. The release note of the first version with one
 program says so.
 
-`packaging/python/smoke.py` (`make release-smoke`) checks both on the
-installed wheel.
+`packaging/python/smoke.py` (`make release-smoke`) checks the SDK and the
+low-level API on the installed wheel.
 
 Versions are `MAJOR.MINOR.PATCH`, optionally with one pre-release label.
 The program reports the version as given; the wheel uses its PEP 440
@@ -97,7 +105,9 @@ the raw binaries to a download host (step 4).
 
 The steps one by one:
 
-1. Merge everything for the release to `main` and run `make ci` there.
+1. Merge everything for the release to `main` and run `make ci` there. It
+   includes `make pysdk`: the SDK's tests under Python 3.8 and the newest
+   Python uv has, and `mypy --strict`.
 2. Build and check, from a clean checkout of the commit:
 
    ```sh
@@ -108,7 +118,8 @@ The steps one by one:
 
    `make release` checks what it wrote: every digest in `SHA256SUMS`, each
    wheel's `RECORD` (every entry's hash and size, nothing missing or
-   extra), the `WHEEL` tag, the recorded digests, and `--version` and every
+   extra), its import package (`py.typed` and every generated module, and
+   nothing but Python files), the `WHEEL` tag, the recorded digests, and `--version` and every
    format's `help` of the program for this machine, raw and unpacked from
    its wheel.
    `go run ./tools/release -version 0.1.0 -check` repeats the check alone.

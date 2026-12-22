@@ -4,7 +4,8 @@ Run with the interpreter of a venv the wheel was pip-installed into:
     python smoke.py <release version> <PEP 440 version>
 It checks the installed distribution's version, that binary() returns
 a runnable program reporting the release version, that run() round-trips
-results, outputs and the contract's errors, and that the SHA-256
+results, outputs and the contract's errors, that the SDK creates, reads,
+edits, renders and saves documents of every format, and that the SHA-256
 self-check refuses a binary whose recorded digest differs. Dev only; it
 is not part of the wheel.
 """
@@ -15,10 +16,15 @@ import os
 import subprocess
 import sys
 import sysconfig
+import tempfile
 import zipfile
 from importlib import metadata
 
 import documentdriver
+from documentdriver import docx, pptx, vsdx, xlsx
+from documentdriver.errors import NotFoundError, StaleBaseError, UsageError
+
+DECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "testdata", "soffice", "diagram.pptx")
 
 
 def main():
@@ -43,6 +49,7 @@ def main():
     refuses(lambda: documentdriver.command("documentdriver"), "no format")
 
     check_run(release)
+    check_sdk()
 
     # The self-check: a recorded digest that differs must refuse the binary.
     documentdriver._checked.clear()
@@ -185,6 +192,54 @@ def check_run(release):
         else:
             raise AssertionError("run() accepted file name %r" % bad)
     print("ok run(): results, outputs, errors and file names")
+
+
+def raises(error, path, call):
+    """call() raises exactly the class error, at path."""
+    try:
+        call()
+    except documentdriver.EngineError as e:
+        assert type(e) is error and e.path == path, (type(e), e.errors)
+    else:
+        raise AssertionError("no %s" % error.__name__)
+
+
+def check_sdk():
+    """The SDK on the installed wheel: every format, one refusal of each kind, and the type marker."""
+    assert os.path.isfile(os.path.join(os.path.dirname(documentdriver.__file__), "py.typed")), "the package has no py.typed"
+
+    doc = docx.create("<h1>Report</h1><p>This is a draft.</p>").document
+    at = doc.find("draft")["matches"][0]["id"]
+    plan = docx.Plan(change_mode="track", author="Ada", base=doc.base).text_replace(at=at, select="draft", with_="final")
+    edited = doc.apply(plan).document
+    with tempfile.TemporaryDirectory() as directory:
+        path = os.path.join(directory, "edited.docx")
+        edited.save(path)
+        reopened = docx.open(path)
+        assert reopened.base == edited.base != doc.base, (reopened.base, edited.base, doc.base)
+        assert reopened.find("final", view="final")["matches"], "the edit is not in the saved document"
+    raises(StaleBaseError, "base", lambda: edited.apply(plan))
+    raises(NotFoundError, "ops[0].select", lambda: doc.apply(
+        docx.Plan(change_mode="direct").text_replace(at=at, select="zzz", with_="x")))
+    raises(UsageError, "--kind", lambda: doc.read(kind="nope"))
+
+    book = xlsx.create(xlsx.Plan().range_set(at="Sheet1!A1", values=[[1, "x", None, True]])).document
+    cells = book.read(range="Sheet1!A1:D1", view="values")["cells"]
+    assert cells == {"A1": 1, "B1": "x", "D1": True}, cells
+
+    drawing = vsdx.create(vsdx.Plan().object_add(at="page0", geom="rect", box=[72, 72, 144, 72], as_="a")).document
+    shot = drawing.render(page="page0", renderer="svg")
+    assert shot["px"] == [918, 1188] and shot.content[:4] == b"\x89PNG", shot.raw
+
+    deck = pptx.open(DECK)
+    assert deck.read()["slides"][0]["objects"] == 7, deck.read().raw
+    same = deck.apply(pptx.Plan().object_move(at="slide1/s4", dx=0, dy=0))
+    assert not same.written and same.document is deck, same.raw
+
+    for module, document in [(docx, doc), (xlsx, book), (vsdx, drawing), (pptx, deck)]:
+        opened = documentdriver.open(document.to_bytes())
+        assert type(opened) is module.Document and opened.base == document.base, type(opened)
+    print("ok SDK: docx, pptx, vsdx and xlsx documents, plans, render and errors")
 
 
 if __name__ == "__main__":
