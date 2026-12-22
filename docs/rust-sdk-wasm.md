@@ -189,8 +189,9 @@ are done.**
 4. `packaging/js/smoke.js` draws a Visio page on the WebAssembly engine, so
    that `make jssdk-smoke` finds fonts that were not packed.
 5. `make jssdk` tests this build in place of Go's.
-6. Two builds of a commit must be equal, as for the native program: the
-   `repro` step of `tools/rust-check.sh` does not build this one.
+6. Two builds of a commit must be equal, as for the native program. They
+   were, in three directories on one machine; the `repro` step of
+   `tools/rust-check.sh` does not check this build yet.
 
 ## Not tested
 
