@@ -147,7 +147,7 @@ pub fn custom_paths(c: &CustomGeom, w: f64, h: f64, kx: f64, ky: f64, num: &mut 
 
 /// pathScale returns the scale from a path's own coordinate space (its w
 /// and h, the shape's extent when absent or zero) to the shape's extent.
-pub(crate) fn path_scale(g: &Guides, p: &CustomPath, w: f64, h: f64) -> std::result::Result<(f64, f64), gostd::Error> {
+pub(crate) fn path_scale(g: &Guides<'_>, p: &CustomPath, w: f64, h: f64) -> std::result::Result<(f64, f64), gostd::Error> {
     let (mut sx, mut sy) = (1.0, 1.0);
     if !p.w.is_empty() {
         let pw = g.value(&p.w)?;

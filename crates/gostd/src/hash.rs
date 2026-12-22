@@ -144,52 +144,79 @@ const SHA_K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-fn sha_blocks(h: &mut [u32; 8], blocks: &[[u8; 64]]) {
+/// SHA_K by the sixteen rounds that go through the message schedule once.
+const SHA_K16: [[u32; 16]; 4] = {
+    let mut k = [[0; 16]; 4];
+    let mut i = 0;
+    while i < 64 {
+        k[i / 16][i % 16] = SHA_K[i];
+        i += 1;
+    }
+    k
+};
+
+/// Hashes full blocks. Every round is written out with the schedule in
+/// sixteen variables, which the compiler keeps in registers where it can;
+/// indexing them instead, or looping over the rounds, costs a fifth of the
+/// speed or more.
+fn sha_blocks(st: &mut [u32; 8], blocks: &[[u8; 64]]) {
     for p in blocks {
-        let mut w = [0u32; 16];
-        for (w, c) in w.iter_mut().zip(p.as_chunks::<4>().0) {
-            *w = u32::from_be_bytes(*c);
-        }
-        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
+        let words = p.as_chunks::<4>().0;
+        let [mut w0, mut w1, mut w2, mut w3, mut w4, mut w5, mut w6, mut w7, mut w8, mut w9, mut w10, mut w11, mut w12, mut w13, mut w14, mut w15] =
+            std::array::from_fn(|i| u32::from_be_bytes(words[i]));
+        let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *st;
+        // The round of word $w, with the constant $k[$i].
         macro_rules! round {
-            ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident $i:expr) => {
-                let t1 = $h
+            ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident, $w:ident $w1:ident $w9:ident $w14:ident $i:literal, $k:ident) => {
+                let t = $h
+                    .wrapping_add($w.wrapping_add($k[$i]))
                     .wrapping_add($e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25))
-                    .wrapping_add($g ^ ($e & ($f ^ $g)))
-                    .wrapping_add(SHA_K[$i])
-                    .wrapping_add(w[$i & 15]);
-                let t2 = ($a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22))
-                    .wrapping_add(($a & $b) | ($c & ($a | $b)));
-                $d = $d.wrapping_add(t1);
-                $h = t1.wrapping_add(t2);
+                    .wrapping_add($g ^ ($e & ($f ^ $g)));
+                $d = $d.wrapping_add(t);
+                $h = t
+                    .wrapping_add($a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22))
+                    .wrapping_add($a & $b)
+                    .wrapping_add($c & ($a ^ $b));
             };
         }
-        let mut i = 0;
-        while i < 64 {
-            if i >= 16 {
-                for j in 0..16 {
-                    let x = w[(j + 1) & 15];
-                    let y = w[(j + 14) & 15];
-                    w[j] = w[j]
-                        .wrapping_add(x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3))
-                        .wrapping_add(w[(j + 9) & 15])
-                        .wrapping_add(y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10));
-                }
-            }
-            for k in [i, i + 8] {
-                round!(a b c d e f g hh k);
-                round!(hh a b c d e f g k + 1);
-                round!(g hh a b c d e f k + 2);
-                round!(f g hh a b c d e k + 3);
-                round!(e f g hh a b c d k + 4);
-                round!(d e f g hh a b c k + 5);
-                round!(c d e f g hh a b k + 6);
-                round!(b c d e f g hh a k + 7);
-            }
-            i += 16;
+        // The same with the word that follows $w sixteen rounds later,
+        // from those 1, 9 and 14 after it.
+        macro_rules! next {
+            ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident, $w:ident $w1:ident $w9:ident $w14:ident $i:literal, $k:ident) => {
+                $w = $w
+                    .wrapping_add($w1.rotate_right(7) ^ $w1.rotate_right(18) ^ ($w1 >> 3))
+                    .wrapping_add($w9)
+                    .wrapping_add($w14.rotate_right(17) ^ $w14.rotate_right(19) ^ ($w14 >> 10));
+                round!($a $b $c $d $e $f $g $h, $w $w1 $w9 $w14 $i, $k);
+            };
         }
-        for (h, v) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
-            *h = h.wrapping_add(v);
+        macro_rules! sixteen {
+            ($step:ident $k:ident) => {
+                $step!(a b c d e f g h, w0 w1 w9 w14 0, $k);
+                $step!(h a b c d e f g, w1 w2 w10 w15 1, $k);
+                $step!(g h a b c d e f, w2 w3 w11 w0 2, $k);
+                $step!(f g h a b c d e, w3 w4 w12 w1 3, $k);
+                $step!(e f g h a b c d, w4 w5 w13 w2 4, $k);
+                $step!(d e f g h a b c, w5 w6 w14 w3 5, $k);
+                $step!(c d e f g h a b, w6 w7 w15 w4 6, $k);
+                $step!(b c d e f g h a, w7 w8 w0 w5 7, $k);
+                $step!(a b c d e f g h, w8 w9 w1 w6 8, $k);
+                $step!(h a b c d e f g, w9 w10 w2 w7 9, $k);
+                $step!(g h a b c d e f, w10 w11 w3 w8 10, $k);
+                $step!(f g h a b c d e, w11 w12 w4 w9 11, $k);
+                $step!(e f g h a b c d, w12 w13 w5 w10 12, $k);
+                $step!(d e f g h a b c, w13 w14 w6 w11 13, $k);
+                $step!(c d e f g h a b, w14 w15 w7 w12 14, $k);
+                $step!(b c d e f g h a, w15 w0 w8 w13 15, $k);
+            };
+        }
+        let [k0, k1, k2, k3] = &SHA_K16;
+        sixteen!(round k0);
+        sixteen!(next k1);
+        sixteen!(next k2);
+        sixteen!(next k3);
+        for (s, v) in st.iter_mut().zip([a, b, c, d, e, f, g, h]) {
+            *s = s.wrapping_add(v);
         }
     }
 }
@@ -449,6 +476,90 @@ mod tests {
                 (c.sum(), s.sum(), m.sum()),
                 (crc32(&data), sha256(&data), md5(&data))
             );
+        }
+    }
+
+    /// The vectors of FIPS 180-4 and its examples: one block, two, many.
+    #[test]
+    fn sha256_vectors() {
+        let two = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
+        for (b, want) in [
+            (&b""[..], "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
+            (&two[..], "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
+            (&[b'a'; 1_000_000][..], "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"),
+        ] {
+            assert_eq!(hex::encode_to_string(&sha256(b)), want);
+        }
+    }
+
+    /// Random blocks from random states hash as the plain loop over the
+    /// rounds hashes them.
+    #[test]
+    fn sha256_rounds() {
+        let mut x = 1u64;
+        let mut next = || {
+            x = x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (x >> 32) as u32
+        };
+        for _ in 0..2000 {
+            let n = next() % 9;
+            let blocks: Vec<[u8; 64]> = (0..n).map(|_| std::array::from_fn(|_| next() as u8)).collect();
+            let mut got: [u32; 8] = std::array::from_fn(|_| next());
+            let mut want = got;
+            sha_blocks(&mut got, &blocks);
+            sha_blocks_looped(&mut want, &blocks);
+            assert_eq!(got, want);
+        }
+    }
+
+    /// The compression function as a loop, to compare with.
+    fn sha_blocks_looped(h: &mut [u32; 8], blocks: &[[u8; 64]]) {
+        for p in blocks {
+            let mut w = [0u32; 16];
+            for (w, c) in w.iter_mut().zip(p.as_chunks::<4>().0) {
+                *w = u32::from_be_bytes(*c);
+            }
+            let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut hh] = *h;
+            macro_rules! round {
+                ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident $i:expr) => {
+                    let t1 = $h
+                        .wrapping_add($e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25))
+                        .wrapping_add($g ^ ($e & ($f ^ $g)))
+                        .wrapping_add(SHA_K[$i])
+                        .wrapping_add(w[$i & 15]);
+                    let t2 = ($a.rotate_right(2) ^ $a.rotate_right(13) ^ $a.rotate_right(22))
+                        .wrapping_add(($a & $b) | ($c & ($a | $b)));
+                    $d = $d.wrapping_add(t1);
+                    $h = t1.wrapping_add(t2);
+                };
+            }
+            let mut i = 0;
+            while i < 64 {
+                if i >= 16 {
+                    for j in 0..16 {
+                        let x = w[(j + 1) & 15];
+                        let y = w[(j + 14) & 15];
+                        w[j] = w[j]
+                            .wrapping_add(x.rotate_right(7) ^ x.rotate_right(18) ^ (x >> 3))
+                            .wrapping_add(w[(j + 9) & 15])
+                            .wrapping_add(y.rotate_right(17) ^ y.rotate_right(19) ^ (y >> 10));
+                    }
+                }
+                for k in [i, i + 8] {
+                    round!(a b c d e f g hh k);
+                    round!(hh a b c d e f g k + 1);
+                    round!(g hh a b c d e f k + 2);
+                    round!(f g hh a b c d e k + 3);
+                    round!(e f g hh a b c d k + 4);
+                    round!(d e f g hh a b c k + 5);
+                    round!(c d e f g hh a b k + 6);
+                    round!(b c d e f g hh a k + 7);
+                }
+                i += 16;
+            }
+            for (h, v) in h.iter_mut().zip([a, b, c, d, e, f, g, hh]) {
+                *h = h.wrapping_add(v);
+            }
         }
     }
 }

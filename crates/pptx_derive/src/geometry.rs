@@ -73,7 +73,7 @@ pub struct CustomCmd {
 
 impl CustomGeom {
     /// guides builds evaluated guides from the custom geometry's adjusts.
-    pub(crate) fn guides(&self, w: f64, h: f64) -> std::result::Result<Guides, gostd::Error> {
+    pub(crate) fn guides(&self, w: f64, h: f64) -> std::result::Result<Guides<'_>, gostd::Error> {
         let av: Vec<Guide> = self.av.iter().map(|a| Guide { name: &a.name, fmla: &a.fmla }).collect();
         let gd: Vec<Guide> = self.gd.iter().map(|a| Guide { name: &a.name, fmla: &a.fmla }).collect();
         new_guides(w, h, &av, &[], &gd)
@@ -90,7 +90,7 @@ pub fn custom_sites(c: &CustomGeom, w: f64, h: f64, m: geom::Affine) -> std::res
 }
 
 /// sites positions connection sites from guide definitions.
-pub(crate) fn sites(g: &Guides, defs: &[CxnDef<'_>], m: geom::Affine) -> std::result::Result<Vec<Site>, gostd::Error> {
+pub(crate) fn sites(g: &Guides<'_>, defs: &[CxnDef<'_>], m: geom::Affine) -> std::result::Result<Vec<Site>, gostd::Error> {
     let site = |i: usize, d: &CxnDef| -> gostd::Result<Site> {
         let p = g.point(&[d.x, d.y])?;
         let ang = g.value(d.ang)?;
