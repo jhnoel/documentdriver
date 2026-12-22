@@ -89,7 +89,7 @@ impl Workspace {
             if !rels.all().is_empty() {
                 continue;
             }
-            if pt.original_string()?.is_some() {
+            if pt.original_rc()?.is_some() {
                 continue; // the input's, though empty: it stays
             }
             self.core.declare_part(opc::CONTENT_TYPES_NAME);

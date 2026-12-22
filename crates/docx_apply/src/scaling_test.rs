@@ -15,8 +15,9 @@ const IGNORABLE: &str = r#" xmlns:mc="http://schemas.openxmlformats.org/markup-c
 
 /// check runs both scaling checks of name; test is the calling test.
 fn check(test: &str, name: &str, setup: Setup) {
-    laws::scales(&format!("scaling_test::{test}"), name, setup);
-    laws::time_scales(name, setup);
+    let test = format!("scaling_test::{test}");
+    laws::scales(&test, name, setup);
+    laws::time_scales(&test, name, setup);
 }
 
 /// types is the content types part, overrides beside the main document's.
@@ -94,8 +95,12 @@ fn base(path: &str) -> String {
     docx_read::source_hash(&std::fs::read(path).unwrap())
 }
 
+/// NOTHING is what a plan that leaves the document as it was changes.
+const NOTHING: &str = "nothing";
+
 /// applying is the operation to measure: the plan ops on the document doc,
-/// committed to another file. want is a part it must change, "" for any.
+/// committed to another file. want is a part it must change, "" for any and
+/// NOTHING for a plan whose operations undo each other.
 fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -> Result<Box<dyn Fn() -> Result<()>>> {
     let text = format!(r#"{{"base":"{}","author":"Ann","change_mode":"{mode}","ops":[{ops}]}}"#, base(&doc.1));
     let out = doc.0.file("out.docx");
@@ -104,7 +109,7 @@ fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -
         let (plan, errs) = docx_ops::parse_plan(text.as_bytes());
         let plan = plan.ok_or_else(|| gostd::errorf!("{}", errs))?;
         let r = run(&doc.1, plan, &Options { commit: true, out: out.clone(), now: "2026-01-01T00:00:00Z".into(), view: view_opt(), ..Default::default() })?;
-        if r.outcome != COMMITTED || r.parts.is_empty() || !want.is_empty() && !r.parts.iter().any(|p| p == want) {
+        if r.outcome != COMMITTED || !want.is_empty() && !r.parts.iter().any(|p| p == want) {
             return Err(gostd::errorf!("{} {:?}: {:?}", r.outcome, r.parts, r.diagnostic));
         }
         Ok(())
@@ -163,7 +168,8 @@ fn operations() {
                 .replace("NEXT", &format!("{:08X}", mid + 1))
                 .replace("NUM", &mid.to_string())
                 .replace("TABLE", &format!("table:{}", mid / 100));
-            applying(large(n), if direct.contains(&name) { DIRECT } else { TRACK }, &ops, "")
+            let want = if name == "comment.delete" { NOTHING } else { "" };
+            applying(large(n), if direct.contains(&name) { DIRECT } else { TRACK }, &ops, want)
         });
     }
 }

@@ -39,3 +39,25 @@ pub(crate) use hazards::*;
 pub(crate) use rebase::*;
 pub(crate) use recalc::*;
 pub(crate) use xfdangling::*;
+#[cfg(test)]
+mod laws_autofilter_test;
+#[cfg(test)]
+mod laws_cells_test;
+#[cfg(test)]
+mod laws_comments_test;
+#[cfg(test)]
+mod laws_condformats_test;
+#[cfg(test)]
+mod laws_duplicate_test;
+#[cfg(test)]
+mod laws_hyperlinks_test;
+#[cfg(test)]
+mod laws_properties_test;
+#[cfg(test)]
+mod laws_tables_test;
+#[cfg(test)]
+mod laws_test;
+#[cfg(test)]
+mod laws_validations_test;
+#[cfg(test)]
+mod testbook;
