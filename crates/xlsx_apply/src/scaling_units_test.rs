@@ -39,7 +39,7 @@ fn scaling_auto_filter() {
         dry_run(|| auto_filter_book(n * UNIT_ROWS), vec![Box::new(xlsx_ops::RangeSetAutoFilter { at, ..Default::default() })])
     };
     scales(test, "range.set_auto_filter, many rows and names", &set);
-    time_scales("range.set_auto_filter, many rows and names", &set);
+    time_scales(test, "range.set_auto_filter, many rows and names", &set);
     scales(test, "range.delete_auto_filter, many rows and names", &|n| {
         dry_run(|| auto_filter_book(n * UNIT_ROWS), vec![Box::new(xlsx_ops::RangeDeleteAutoFilter { at: at_text("sheet:Budget") })])
     });
@@ -157,7 +157,7 @@ fn scaling_cond_formats() {
         let dxf = Some(CondDxf { fill: Some("00FF00".into()), ..Default::default() });
         set(n, CondRule { type_: "cell_is".into(), operator: Some("less_than".into()), formulas: vec!["=0".into()], dxf, ..Default::default() })
     });
-    time_scales("range.set_conditional_format, many conditional formats", &|n| set(n, CondRule { type_: "unique_values".into(), ..Default::default() }));
+    time_scales(test, "range.set_conditional_format, many conditional formats", &|n| set(n, CondRule { type_: "unique_values".into(), ..Default::default() }));
     scales(test, "range.delete_conditional_format, every conditional format", &|n| {
         let at = at_sqref(&area("Budget", 1, 1, (n * UNIT_ROWS) as i64, 10));
         dry_run(|| cond_format_book(n * UNIT_ROWS), vec![Box::new(xlsx_ops::RangeDeleteConditionalFormat { at })])
@@ -253,7 +253,7 @@ fn scaling_tables() {
     });
     let delete = |n: usize| dry_run(|| table_book(n * UNIT_ROWS, true), vec![Box::new(xlsx_ops::TableDelete { at: at_table("table:Sales") })]);
     scales(test, "table.delete, many formulas and names", &delete);
-    time_scales("table.delete, many formulas and names", &delete);
+    time_scales(test, "table.delete, many formulas and names", &delete);
 }
 
 /// validation_book is a sheet of rows rows of 10 columns with a whole

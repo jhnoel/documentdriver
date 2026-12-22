@@ -19,9 +19,9 @@ pub(crate) fn scales(test: &str, name: &str, setup: Setup) {
     laws::scales(test, &format!("xlsx apply {name}"), setup);
 }
 
-/// time_scales checks the time of name.
-pub(crate) fn time_scales(name: &str, setup: Setup) {
-    laws::time_scales(&format!("xlsx apply {name}"), setup);
+/// time_scales checks the time of name; test is as for scales.
+pub(crate) fn time_scales(test: &str, name: &str, setup: Setup) {
+    laws::time_scales(test, &format!("xlsx apply {name}"), setup);
 }
 
 /// built is the file of book, built on a thread of its own: a thread has a
@@ -155,7 +155,7 @@ fn scaling_changed_names() {
         }))
     };
     scales("scaling_test::scaling_changed_names", "changed names", &setup);
-    time_scales("changed names", &setup);
+    time_scales("scaling_test::scaling_changed_names", "changed names", &setup);
 }
 
 /// range_grid is range.set's values for rows rows of 8 cells: strings in
@@ -199,7 +199,7 @@ fn scaling_sheet_names() {
     let check = |name: &str, op: &dyn Fn() -> Box<dyn Spec>| {
         let setup = |n| dry_run(|| other_names_book(n), vec![op()]);
         scales("scaling_test::scaling_sheet_names", name, &setup);
-        time_scales(name, &setup);
+        time_scales("scaling_test::scaling_sheet_names", name, &setup);
     };
     let at = || at_sheet(&xlsx_model::sheet_id("Other"));
     check("sheet.rename, many names", &|| Box::new(xlsx_ops::SheetRename { at: at(), name: "Renamed".into() }));
@@ -268,5 +268,51 @@ fn scaling_sheet_duplicate_names() {
         dry_run(|| names_book(n), vec![Box::new(copy)])
     };
     scales("scaling_test::scaling_sheet_duplicate_names", name, setup);
-    time_scales(name, setup);
+    time_scales("scaling_test::scaling_sheet_duplicate_names", name, setup);
+}
+
+/// Reading back what a text.replace changed is one scan of the sheet for
+/// all its changed cells, not one each: n rows whose every other text
+/// changes, no two changed cells next to each other.
+#[test]
+fn scaling_changed_cells() {
+    let (test, name) = ("scaling_test::scaling_changed_cells", "text.replace, every other row");
+    let setup: Setup = &|n| {
+        let text = |r: usize| if r.is_multiple_of(2) { "old text" } else { "other" };
+        let rows = (1..=n).map(|r| format!(r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>{}</t></is></c><c r="B{r}"><v>{r}</v></c></row>"#, text(r))).collect();
+        let op = xlsx_ops::TextReplace { at: xlsx_ops::at_text("sheet:Budget"), select: "old".into(), with: "new".into(), all: true, ..Default::default() };
+        dry_run(|| Book { sheets: vec![sheet("Budget", rows)], ..Book::default() }, vec![Box::new(op)])
+    };
+    scales(test, name, setup);
+    time_scales(test, name, setup);
+}
+
+/// Renaming a sheet that n hyperlinks of another point to reports each
+/// link's cell, and compares it with the input's, in one scan of each.
+#[test]
+fn scaling_changed_links() {
+    let (test, name) = ("scaling_test::scaling_changed_links", "sheet.rename, many hyperlinks to it");
+    let setup: Setup = &|n| {
+        let links: String = (1..=n).map(|r| format!(r#"<hyperlink ref="A{r}" location="Other!A{r}"/>"#)).collect();
+        let tail = format!("<hyperlinks>{links}</hyperlinks>");
+        let book = || Book { sheets: vec![Sheet { tail, ..sheet("Budget", grid(n, 1)) }, sheet("Other", grid(1, 1))], ..Book::default() };
+        dry_run(book, vec![Box::new(xlsx_ops::SheetRename { at: at_sheet("sheet:Other"), name: "Renamed".into() })])
+    };
+    scales(test, name, setup);
+    time_scales(test, name, setup);
+}
+
+/// Writes after a delete that left a #REF! in n formulas do not look
+/// through all n each: n/4 cell.set.
+#[test]
+fn scaling_writes_among_ref_errors() {
+    let (test, name) = ("scaling_test::scaling_writes_among_ref_errors", "cell.set, many ref-errors");
+    let setup: Setup = &|n| {
+        let rows = (1..=n).map(|r| format!(r#"<row r="{r}"><c r="A{r}"><f>Other!$A$2+{r}</f><v>1</v></c></row>"#)).collect();
+        let mut specs: Vec<Box<dyn Spec>> = vec![Box::new(xlsx_ops::RowDelete { at: at_rows("Other!2:2") })];
+        specs.extend((1..=n / 4).map(|r| Box::new(xlsx_ops::CellSet { at: at_cell(&format!("Budget!A{r}")), value: num(1.0) }) as Box<dyn Spec>));
+        dry_run(|| Book { sheets: vec![sheet("Budget", rows), sheet("Other", grid(3, 1))], ..Book::default() }, specs)
+    };
+    scales(test, name, setup);
+    time_scales(test, name, setup);
 }
