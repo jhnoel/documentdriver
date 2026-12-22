@@ -193,6 +193,10 @@ impl GeomWalker<'_> {
         if self.seg.len() < 2 {
             return;
         }
+        if !self.seg.iter().all(|s| finite_pts(&s.p)) {
+            self.note("geometry with a point that is not finite not drawn");
+            return;
+        }
         let segs = std::mem::take(&mut self.seg);
         let (start, end) = (segs[0].p[0], segs[segs.len() - 1].end());
         let closed = (end.x - start.x).abs() < 1e-6 && (end.y - start.y).abs() < 1e-6;

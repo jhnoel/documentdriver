@@ -393,9 +393,9 @@ pub(crate) fn paint_shadow(o: &Object, r: &Resolver, s: &Shape) {
         }
     }
     if let Some((t, origin)) = cell(vsdx_vsd::CELL_SHDW_FOREGND_TRANS) {
-        match vsdx_vsd::number(&t.v) {
+        match vsdx_vsd::scaled(&t.v, 100.0) {
             Some(v) => {
-                sh.transparency = v * 100.0;
+                sh.transparency = v;
                 sh.has_trans = true;
                 best = box_origin(&[best, origin]);
             }

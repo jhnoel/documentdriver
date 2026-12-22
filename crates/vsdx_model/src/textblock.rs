@@ -184,8 +184,8 @@ pub(crate) fn text_block_info_of(
                 tb.has_bg = true;
                 tb.bg_hex = hex;
                 if let Some(t) = c.cell(vsdx_vsd::CELL_TEXT_BKGND_TRANS) {
-                    match vsdx_vsd::number(&t.v) {
-                        Some(n) => tb.bg_trans = n * 100.0,
+                    match vsdx_vsd::scaled(&t.v, 100.0) {
+                        Some(n) => tb.bg_trans = n,
                         None => {
                             text_block_omit(o, "background", &t.v);
                             tb.has_bg = false;

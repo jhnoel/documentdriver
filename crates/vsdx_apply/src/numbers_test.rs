@@ -1,6 +1,6 @@
 //! Numbers at their edges: a weight in the plan's units, a page size
-//! that is 0 when stored, a dash.
-use crate::testdrawing::fixture;
+//! that is 0 when stored, a dash, values no view can show.
+use crate::testdrawing::{fixture, patched};
 use crate::*;
 
 /// applied is the JSON of page0 after plan ran on the fixture name.
@@ -115,5 +115,54 @@ fn dash_numbers() {
             [(cli::CODE_INVALID_OPERATION, "ops[0].line.dash", &*want)],
             "{dash}"
         );
+    }
+}
+
+/// A stored value that is finite, and not in percent or in points, is not
+/// derived: the page reads without it, in JSON and drawn.
+#[test]
+fn values_that_are_not_finite_when_shown() {
+    const PAGE: &str = "visio/pages/page1.xml";
+    let read = |cells: &str| {
+        let shape = format!(
+            "<Shape ID='90' Type='Shape'><Cell N='PinX' V='1'/><Cell N='PinY' V='1'/><Cell N='Width' V='1'/><Cell N='Height' V='1'/><Cell N='LocPinX' V='0.5'/><Cell N='LocPinY' V='0.5'/><Cell N='Angle' V='0'/><Cell N='FlipX' V='0'/><Cell N='FlipY' V='0'/><Cell N='LinePattern' V='1'/><Cell N='ShdwPattern' V='1'/><Cell N='ShdwForegnd' V='#112233'/><Cell N='TextBkgnd' V='#112233'/>{cells}<Text>abc def</Text></Shape></Shapes>"
+        );
+        let d = patched("v1-minimal", &[(PAGE, "</Shapes>", &shape)]);
+        let data = std::fs::read(&d.path).unwrap();
+        let mut svg = Vec::new();
+        vsdx_read::write_page_svg(&mut svg, &data, "sha256:x", "page0", &Default::default())
+            .unwrap_or_else(|e| panic!("{cells}: {e}"));
+        (read_page(&data), String::from_utf8(svg).unwrap())
+    };
+    for (cells, lacks) in [
+        ("<Cell N='ShdwForegndTrans' V='1E+307'/>", "transparency"),
+        ("<Cell N='TextBkgndTrans' V='1E+307'/>", "background\":"),
+        ("<Cell N='LeftMargin' V='1E+307'/>", "margins\":"),
+        ("<Cell N='TxtPinX' V='1E+308'/>", "never"),
+        (
+            "<Section N='Character'><Row IX='0'><Cell N='Size' V='1E+307'/></Row></Section>",
+            "font-size",
+        ),
+        (
+            "<Section N='Paragraph'><Row IX='0'><Cell N='SpLine' V='-1E+307'/><Cell N='IndLeft' V='1E+307'/></Row></Section>",
+            "style=",
+        ),
+        (
+            "<Section N='Paragraph'><Row IX='0'><Cell N='SpLine' V='-1E+306'/></Row></Section><Section N='Character'><Row IX='0'><Cell N='Size' V='100'/></Row></Section>",
+            "never",
+        ),
+        (
+            "<Section N='Geometry' IX='0'><Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0'/></Row><Row T='LineTo' IX='2'><Cell N='X' V='1E+307'/><Cell N='Y' V='1'/></Row></Section>",
+            "never",
+        ),
+    ] {
+        let (page, svg) = read(cells);
+        for text in [&page, &svg] {
+            assert!(
+                !text.contains("Inf") && !text.contains("NaN"),
+                "{cells}: {text}"
+            );
+        }
+        assert!(!page.contains(lacks), "{cells} shows {lacks}: {page}");
     }
 }
