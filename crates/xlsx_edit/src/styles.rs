@@ -240,8 +240,8 @@ impl Styles {
     }
 
     /// checkBase is *Unreadable when cellXfs entry xf cannot be the base of a
-    /// new entry: it does not exist, or names a font, fill or cell style the
-    /// part does not have. A new entry would copy the broken reference, a
+    /// new entry: it does not exist, or names a font, fill, border or cell
+    /// style the part does not have. A new entry would copy the broken reference, a
     /// fault the input had once made twice (the gate counts it introduced);
     /// the target is too broken to edit safely (contract §10).
     pub(crate) fn check_base(&self, xf: i64) -> Result<()> {
@@ -265,9 +265,15 @@ impl Styles {
         let Ok(tok) = ooxml_xmlscan::next(tag, 0) else {
             return bad(format!("cellXfs entry {xf} cannot be read"));
         };
+        // A part without borders gets its first with the edit.
+        let borders = match t.borders.len() as i64 {
+            0 => -1,
+            n => n,
+        };
         let lists = [
             ("fontId", t.fonts.len() as i64),
             ("fillId", t.fills.len() as i64),
+            ("borderId", borders),
             ("xfId", self.cell_style_xfs.get()),
         ];
         for (attr, n) in lists {
@@ -410,5 +416,34 @@ impl Styles {
         let (entries, _) = xlsx_sml::entries(c, member);
         let path = ooxml_edit::Path(vec![sml().name(container.to_string())]);
         h.set_attr(&path, "count", &entries.len().to_string())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::sheet::tests::open_book;
+    use crate::*;
+    use std::rc::Rc;
+
+    /// An entry that names a border the part does not have is no base for a
+    /// new one; a part without borders has none to check.
+    #[test]
+    fn check_base_border() {
+        let st = open_book("", "<sheetData/>", "", "").styles().unwrap();
+        let mut table = StyleTable {
+            fonts: vec!["<font/>".into()],
+            fills: vec!["<fill/>".into()],
+            xfs: vec![
+                r#"<xf fontId="0" fillId="0" borderId="0"/>"#.into(),
+                r#"<xf fontId="0" fillId="0" borderId="9"/>"#.into(),
+            ],
+            ..Default::default()
+        };
+        *st.table.borrow_mut() = Rc::new(table.clone());
+        assert!(st.check_base(1).is_ok());
+        table.borders = vec!["<border/>".into()];
+        *st.table.borrow_mut() = Rc::new(table);
+        assert!(st.check_base(0).is_ok());
+        assert!(st.check_base(1).unwrap_err().find::<Unreadable>().is_some());
     }
 }
