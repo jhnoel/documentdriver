@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::strings;
+use gostd::{strings, unicode};
 
 /// Prefix is the qualifier in front of a Ref, Name or Func token, split
 /// into its parts.
@@ -111,15 +111,26 @@ pub(crate) fn unquote(q: &str) -> String {
 }
 
 /// NeedsQuote reports whether a sheet name must be quoted in a reference:
-/// it is empty, does not start with a letter, "_" or "\", holds a
-/// character a name may not, or reads as a cell reference in A1 or R1C1
-/// form (LooksLikeCellRef). It errs towards quoting, which is always
-/// valid.
+/// ReadsBare is false for it, it holds a character other than letters and
+/// digits of any script, "_" and ".", or it is the word TRUE or FALSE. It
+/// errs towards quoting, which is always valid.
 pub fn needs_quote(sheet: &str) -> bool {
-    if sheet.is_empty() || looks_like_cell_ref(sheet) {
-        return true;
-    }
-    !sheet.starts_with(is_name_start) || !sheet.chars().all(is_name_char)
+    let plain = |r| matches!(r, '_' | '.') || unicode::is_letter(r) || unicode::is_digit(r);
+    !reads_bare(sheet)
+        || strings::equal_fold(sheet, "TRUE")
+        || strings::equal_fold(sheet, "FALSE")
+        || !sheet.chars().all(plain)
+}
+
+/// ReadsBare reports whether a sheet name written without quotes is read
+/// as one: it starts with a letter, "_" or "\", holds only characters a
+/// name may, and does not read as a cell reference in A1 or R1C1 form
+/// (LooksLikeCellRef). It takes more names than are written bare
+/// (NeedsQuote).
+pub fn reads_bare(sheet: &str) -> bool {
+    !looks_like_cell_ref(sheet)
+        && sheet.starts_with(is_name_start)
+        && sheet.chars().all(is_name_char)
 }
 
 /// SheetPrefix writes the prefix for a sheet or a 3-D span (last may be
@@ -236,6 +247,13 @@ mod tests {
             "My Sheet", "2024", "A1", "R1C1", "R", "It's", "a-b", "", ".x",
         ] {
             assert!(needs_quote(s), "{s:?}");
+        }
+        // Names read without quotes and written with them.
+        for s in ["Q1–Q2", "a\\b", "TRUE", "False"] {
+            assert!(reads_bare(s) && needs_quote(s), "{s:?}");
+        }
+        for s in ["年度", "Δ_1.b"] {
+            assert!(!needs_quote(s), "{s:?}");
         }
         assert_eq!(sheet_prefix("It's", ""), "'It''s'!");
         assert_eq!(sheet_prefix("Jan", "Mar 2"), "'Jan:Mar 2'!");

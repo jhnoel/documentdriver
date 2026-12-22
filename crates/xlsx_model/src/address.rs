@@ -275,7 +275,7 @@ pub(crate) fn parse_sheet_part(
     if part.contains(':') {
         return Err(address_err(input, "3-D spans are not accepted"));
     }
-    if xlsx_formula::needs_quote(part) {
+    if !xlsx_formula::reads_bare(part) {
         return Err(address_err(input, "the sheet name must be quoted"));
     }
     Ok(part.into())
