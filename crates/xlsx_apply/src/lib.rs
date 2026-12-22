@@ -58,6 +58,8 @@ mod comments_shared_test;
 #[cfg(test)]
 mod hyperlinks_dollar_test;
 #[cfg(test)]
+mod hyperlinks_missing_rel_test;
+#[cfg(test)]
 mod laws_autofilter_test;
 #[cfg(test)]
 mod laws_cells_test;

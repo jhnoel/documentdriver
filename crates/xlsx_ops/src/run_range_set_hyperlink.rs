@@ -241,7 +241,7 @@ pub(crate) fn drop_unused_link_rels(
             continue;
         }
         if link_target(s, rid)?.is_none() {
-            return Ok(());
+            continue;
         }
         s.remove_rel(rid).map_err(link_rels_err)?;
     }
