@@ -332,3 +332,13 @@ fn dropped_package_is_freed() {
     assert!(weak.upgrade().is_none());
     assert_eq!(live_packages(), before);
 }
+
+/// A text is kept once, and another of the same length and checksum is not
+/// taken for it.
+#[test]
+fn equal_texts_are_kept_once() {
+    let a = keep_text("one text".into(), 7);
+    assert!(std::ptr::eq(a, keep_text("one text".into(), 7)));
+    assert_eq!(keep_text("two text".into(), 7), "two text");
+    assert_eq!(a, "one text");
+}
