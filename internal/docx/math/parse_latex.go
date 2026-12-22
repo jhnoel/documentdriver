@@ -189,14 +189,15 @@ func (p *parser) parseList(st style, t term) (list, error) {
 	if p.depth > maxLaTeXDepth {
 		return nil, p.errorf("nested more than %d deep", maxLaTeXDepth)
 	}
-	var l list
+	var l listBuilder
 	for !p.atStop(t) {
-		var err error
-		if l, err = p.parseItem(l, st, t == termLine); err != nil {
+		item, err := p.parseItem(nil, st, t == termLine)
+		if err != nil {
 			return nil, err
 		}
+		l.add(item)
 	}
-	return l, nil
+	return l.list(), nil
 }
 
 // group reads a braced group.
@@ -496,17 +497,18 @@ func (p *parser) naryBody(st style) (list, error) {
 	if p.operands > maxLaTeXDepth {
 		return nil, p.errorf("nested more than %d deep", maxLaTeXDepth)
 	}
-	var body list
+	var body listBuilder
 	for !p.atStop(termGroup) {
-		if len(body) > 0 && p.atBoundary() {
+		if !body.empty() && p.atBoundary() {
 			break
 		}
-		var err error
-		if body, err = p.parseItem(body, st, false); err != nil {
+		item, err := p.parseItem(nil, st, false)
+		if err != nil {
 			return nil, err
 		}
+		body.add(item)
 	}
-	return body, nil
+	return body.list(), nil
 }
 
 var boundaryCommands = map[string]bool{
