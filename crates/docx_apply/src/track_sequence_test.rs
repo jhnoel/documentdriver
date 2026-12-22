@@ -2,7 +2,7 @@
 //! changed. The rule is R9's: accepting every change leaves what the same
 //! operations leave in direct mode; and rejecting every change gives the
 //! input's text and properties back.
-use crate::laws_test::{read_file, run_plan, settle_file, view_opt, write_docx};
+use crate::laws_test::{main_xml, read_file, run_plan, settle_file, view_opt, write_docx};
 use laws::{DIRECT, TRACK, TempDir};
 
 /// para is a body paragraph with id, property XML and content XML.
@@ -52,12 +52,6 @@ fn apply_steps(body: &str, mode: &str, steps: &[String]) -> (TempDir, String) {
             .unwrap_or_else(|e| panic!("{mode} [{ops}]: {e}"));
     }
     doc
-}
-
-/// main_xml is the main document part of the file at path.
-fn main_xml(path: &str) -> String {
-    let d = docx_model::open_document(&read_file(path)).unwrap();
-    String::from_utf8(d.xml.root().unwrap().bytes().to_vec()).unwrap()
 }
 
 /// unaddressed is read's markup of the file at path without its addresses,

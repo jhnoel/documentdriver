@@ -166,6 +166,12 @@ pub(crate) fn read_file(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"))
 }
 
+/// main_xml is the main document part of the file at path.
+pub(crate) fn main_xml(path: &str) -> String {
+    let d = docx_model::open_document(&read_file(path)).unwrap();
+    String::from_utf8(d.xml.root().unwrap().bytes()).unwrap()
+}
+
 /// run_plan reviews and commits ops (a JSON array) in mode on a copy of src
 /// written to dst.
 pub(crate) fn run_plan(src: &str, dst: &str, mode: &str, ops: &str) -> Result<()> {
