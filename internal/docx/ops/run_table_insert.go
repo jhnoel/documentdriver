@@ -2,6 +2,7 @@ package ops
 
 import (
 	"errors"
+	"slices"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
@@ -25,6 +26,17 @@ type InsertTable struct {
 var opTableInsert = OpDef{
 	Name: "table.insert", New: func() Spec { return &InsertTable{} },
 	Rules: insertTableRules, TrackGuards: []string{"inserting after the last block of a table cell"},
+}
+
+// onlyMarkers reports whether no block follows in the cell from ref, its
+// next element, on: only markers (bookmark ends, range ends) or nothing.
+func onlyMarkers(ref *tree.Node) bool {
+	for n := ref; n != nil; n = model.NextElement(n) {
+		if !slices.ContainsFunc(model.BodyMilestones, func(l string) bool { return model.IsW(n, l) }) {
+			return false
+		}
+	}
+	return true
 }
 
 // Run inserts a rows x columns table before or after a paragraph of the
@@ -86,7 +98,7 @@ func (o *InsertTable) Run(env *Env) error {
 	if !before {
 		ref = model.NextElement(reg.InsertAfter(p))
 	}
-	endsCell := model.IsW(c, "tc") && ref == nil
+	endsCell := model.IsW(c, "tc") && onlyMarkers(ref)
 	if endsCell && env.Mode == ModeTrack {
 		return reject("refused_in_mode", "", "table.insert cannot be tracked as the last block of a table cell: the cell needs a new paragraph after it, which rejecting cannot take away; insert before the paragraph or use a change_mode direct plan")
 	}

@@ -199,3 +199,30 @@ func TestCopiedContainerNamespaces(t *testing.T) {
 		}
 	}
 }
+
+// TestInsertTableBeforeMarkers: a table inserted after the last paragraph
+// of a cell is followed by a new one, also with a bookmark's end behind
+// the paragraph; tracked it is refused in both cases.
+func TestInsertTableBeforeMarkers(t *testing.T) {
+	op := `{"op":"table.insert","at":"00000022","position":"after","rows":1,"columns":1}`
+	for _, end := range []string{"", `<w:bookmarkEnd w:id="1"/>`} {
+		body := strings.Replace(gridBody, `<w:p w14:paraId="00000022">`, `<w:bookmarkStart w:id="1" w:name="x"/><w:p w14:paraId="00000022">`, 1)
+		body = strings.Replace(body, `<w:t>B2</w:t></w:r></w:p>`, `<w:t>B2</w:t></w:r></w:p>`+end, 1)
+		if end == "" {
+			body = strings.Replace(body, `<w:bookmarkStart w:id="1" w:name="x"/>`, "", 1)
+		}
+		path := writeDocx(t, body)
+		if _, refused, _ := contractRun(t, path, "track", op); refused != "refused_in_mode ops[0]" {
+			t.Errorf("tracked before %q: refused %q", end, refused)
+		}
+		if _, refused, msg := contractRun(t, path, "direct", op); refused != "" {
+			t.Errorf("direct before %q: %s: %s", end, refused, msg)
+			continue
+		}
+		got := tableXML(t, path)
+		i := strings.LastIndex(got, "</w:tbl>"+end+"<w:p")
+		if i < 0 || !strings.HasSuffix(got, "</w:p></w:tc></w:tr></w:tbl>") && !strings.HasSuffix(got, "/></w:tc></w:tr></w:tbl>") {
+			t.Errorf("before %q the cell does not end in a paragraph:\n%s", end, got)
+		}
+	}
+}
