@@ -352,10 +352,17 @@ pub(crate) fn first_free(pkg: &opc::Package, name: impl Fn(i64) -> String) -> (i
     }
 }
 
-/// text_of returns a part's bytes as text. An XML part is UTF-8; bytes
-/// that are not are replaced rather than refused.
+/// text_of returns a part's bytes as text. The first byte that is not
+/// UTF-8 becomes U+0001, which XML refuses: whatever parses the text refuses
+/// it where it would refuse the bytes, and it is never written back.
 pub(crate) fn text_of(b: Vec<u8>) -> String {
-    String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    String::from_utf8(b).unwrap_or_else(|e| {
+        let (good, bad) = e.as_bytes().split_at(e.utf8_error().valid_up_to());
+        let mut text = String::from_utf8_lossy(good).into_owned();
+        text.push('\u{1}');
+        text.push_str(&String::from_utf8_lossy(&bad[1..]));
+        text
+    })
 }
 
 #[cfg(test)]
@@ -367,6 +374,16 @@ mod tests {
         let x = blank_worksheet(xlsx_sml::NS_STRICT);
         assert!(x.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"><dimension ref=\"A1\"/>"));
         assert!(x.ends_with("header=\"0.3\" footer=\"0.3\"/></worksheet>"));
+    }
+
+    /// A byte that is not UTF-8 is refused where the bytes would be.
+    #[test]
+    fn bytes_that_are_not_text_do_not_parse() {
+        for bad in [&b"<x>\xc4\xb0\n<y a=\"\xed\xa0\x80\"/></x>"[..], b"<x>\n\xff</x>", b"<x/>\xc3"] {
+            let raw = ooxml_tree::check(bad).unwrap_err().to_string();
+            assert_eq!(ooxml_tree::check(text_of(bad.to_vec()).as_bytes()).unwrap_err().to_string(), raw);
+        }
+        assert_eq!(text_of("<x>\u{130}</x>".into()), "<x>\u{130}</x>");
     }
 
     #[test]

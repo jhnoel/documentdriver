@@ -151,6 +151,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     for (i, op) in p.ops.iter_mut().enumerate() {
         let i = i as i64;
         let env = Rc::new(xlsx_ops::Env::new(ws.clone(), i, tx.0.ids()));
+        ws.set_op(i);
         xlsx_ops::resolve_aliases(&mut *op.spec, &res.aliases).map_err(|err| op_refusal(i, err))?;
         let spec = &*op.spec;
         let alias = xlsx_ops::alias_of(spec);
@@ -215,7 +216,7 @@ pub fn run(path: &str, p: &mut xlsx_ops::Plan, opt: &Options) -> Result<ApplyRes
     res.deleted = shown_lines(&input, deleted)?;
     let dangling = dangling_hazards(&ws, &gone);
     opt.mark("operations done");
-    ws.finish().map_err(finish_refusal)?;
+    ws.finish().map_err(|err| finish_refusal(err, ws.at_fault()))?;
     let mut changed = ws.package().changed_parts()?;
     if changed.is_empty() {
         // A plan that changes nothing writes nothing.
@@ -381,10 +382,11 @@ pub(crate) fn op_refusal(i: i64, err: Error) -> Error {
 }
 
 /// finishRefusal maps a failure of Workspace.Finish (the flush, the
-/// recalculation policy).
-pub(crate) fn finish_refusal(err: Error) -> Error {
+/// recalculation policy), at the operation at fault when one is known.
+pub(crate) fn finish_refusal(err: Error, op: Option<i64>) -> Error {
+    let path = op.map_or_else(|| "ops".into(), |op| cli::index("ops", op));
     let refused = err.with_as(|u: &xlsx_edit::Unreadable| {
-        let e = cli::err!(cli::CODE_UNREADABLE_TARGET, "ops", "{} cannot be edited safely", u.target);
+        let e = cli::err!(cli::CODE_UNREADABLE_TARGET, &path, "{} cannot be edited safely", u.target);
         e.with_detail(u.detail.clone()).into()
     });
     refused.unwrap_or_else(|| gostd::errorf!(wrap err; "apply: finish: {err}"))
