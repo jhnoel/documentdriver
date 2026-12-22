@@ -132,10 +132,10 @@ mod tests {
         }
     }
 
-    /// A new list's ids are one more than the part's largest, in 64 bits:
-    /// after the last one comes 0.
+    /// A new list's ids are one more than the part's largest in the 32-bit
+    /// signed range: ids above it do not count.
     #[test]
-    fn ids_wrap() {
+    fn ids_stay_in_range() {
         let xml = |name: &str, body: String| opc::ZipMember {
             name: name.into(),
             body,
@@ -166,7 +166,7 @@ mod tests {
         let new = new_list_in(&ws);
         let levels = template_levels("decimal", 1);
         let nums: Vec<String> = (0..3).map(|_| new("", &levels).unwrap()).collect();
-        assert_eq!(nums, ["18446744073709551615", "0", "1"]);
+        assert_eq!(nums, ["1", "2", "3"]);
         let root = ws.tree("/word/numbering.xml").unwrap().root().unwrap();
         let ids = |name: &str, id: &str| -> Vec<String> {
             root.elements_seq()

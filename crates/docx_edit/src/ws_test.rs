@@ -250,3 +250,30 @@ fn removed_note_takes_its_comments() {
     assert_eq!(ids(&ws, "/word/commentsExtended.xml"), "");
     ws.verify().unwrap();
 }
+
+/// New ids stay in the 32-bit signed range: a larger id in the part does
+/// not count, and after the largest come the smallest unused ones.
+#[test]
+fn ids_stay_in_range() {
+    for (defined, want) in [
+        ("7", [8, 9, 10]),
+        ("7 2147483648 18446744073709551615", [8, 9, 10]),
+        ("2 2147483646", [2147483647, 1, 3]),
+        ("1 2147483647", [2, 3, 4]),
+    ] {
+        let nums: String = defined
+            .split(' ')
+            .map(|id| format!(r#"<w:num w:numId="{id}"/>"#))
+            .collect();
+        let ws = open(
+            "<w:p/>",
+            &[("rId1", ctypes::REL_NUMBERING, "numbering.xml")],
+            &[(
+                "word/numbering.xml",
+                format!("<w:numbering{NS}>{nums}</w:numbering>"),
+            )],
+        );
+        let mut ids = ws.num_ids("/word/numbering.xml").unwrap();
+        assert_eq!([(); 3].map(|()| ids.next_id()), want, "beside {defined}");
+    }
+}

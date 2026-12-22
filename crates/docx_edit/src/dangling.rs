@@ -109,13 +109,21 @@ static DEFINITIONS: [Definitions; ID_KINDS] = [
     },
 ];
 
+/// MAX_ID is the largest id a new definition gets: Word reads these ids as
+/// 32-bit signed numbers.
+const MAX_ID: u64 = i32::MAX as u64;
+
 /// IDs hands out fresh ids of one kind of numbered definition: one more
 /// than the largest defined, then counting up, passing over the ids the
 /// document uses without a definition (danglingIDs) and those handed out.
+/// Defined ids above maxID do not count, and after maxID come the
+/// smallest unused ones.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IDs {
+    low: u64,
     floor: u64,
     next: u64,
+    defined: HashSet<u64>,
     dangling: Rc<HashSet<u64>>,
     given: HashSet<u64>,
 }
@@ -123,13 +131,17 @@ pub struct IDs {
 impl IDs {
     /// Next returns a fresh id.
     pub fn next_id(&mut self) -> u64 {
-        while self.dangling.contains(&self.next) || self.given.contains(&self.next) {
-            self.next = self.next.wrapping_add(1);
+        loop {
+            if self.next > MAX_ID {
+                self.next = self.low;
+            }
+            let id = self.next;
+            self.next += 1;
+            if !self.defined.contains(&id) && !self.dangling.contains(&id) && self.given.insert(id)
+            {
+                return id;
+            }
         }
-        let id = self.next;
-        self.given.insert(id);
-        self.next = id.wrapping_add(1);
-        id
     }
 
     /// Claim takes id, one the plan names, and reports whether it was free:
@@ -192,10 +204,23 @@ impl Workspace {
         local: &str,
         low: u64,
     ) -> gostd::Result<IDs> {
-        let next = self.next_child_id(part, keep, local)?.max(low);
+        let (mut next, mut defined) = (low, HashSet::new());
+        if let Some(r) = self.tree(part)?.root() {
+            for c in r.elements_seq().filter(|&c| keep(c)) {
+                if let Some(v) = parse_uint(&attr_or(c, local), 10, 64)
+                    .ok()
+                    .filter(|&v| v <= MAX_ID)
+                {
+                    defined.insert(v);
+                    next = next.max(v + 1);
+                }
+            }
+        }
         Ok(IDs {
+            low,
             floor: next,
             next,
+            defined,
             dangling: self.dangling_ids(k)?,
             given: HashSet::new(),
         })

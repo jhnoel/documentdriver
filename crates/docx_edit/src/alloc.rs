@@ -429,27 +429,6 @@ impl Workspace {
         Ok(id.to_string())
     }
 
-    /// nextChildID returns one more than the largest decimal value of attribute
-    /// local on the children of part's root that keep reports true, or zero
-    /// when there is none.
-    pub(crate) fn next_child_id(
-        &self,
-        part: &str,
-        keep: &dyn Fn(Node) -> bool,
-        local: &str,
-    ) -> gostd::Result<u64> {
-        let doc = self.tree(part)?;
-        let mut next = 0;
-        if let Some(r) = doc.root() {
-            for c in r.elements_seq().filter(|&c| keep(c)) {
-                if let Ok(v) = parse_uint(&attr_or(c, local), 10, 64) {
-                    next = next.max(v.wrapping_add(1));
-                }
-            }
-        }
-        Ok(next)
-    }
-
     /// NumberingPart returns the main document's numbering part, and false
     /// when it has none.
     pub fn numbering_part(&self) -> gostd::Result<Option<String>> {
