@@ -1070,6 +1070,7 @@ func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 		return err
 	}
 	rs, cells, other := rc.span, rc.cells, rc.other
+	s.holdPlaces(r.num, cells, r.cells)
 	adds := false
 	for _, c := range r.cells {
 		if !c.p.del {
