@@ -140,3 +140,16 @@ func TestHideChartsheet(t *testing.T) {
 		}
 	})
 }
+
+// TestDuplicateScopedNamesOnce: a sheet with one name twice, ignoring
+// case, is not copied.
+func TestDuplicateScopedNamesOnce(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		book := xlsxtest.Book{
+			DefinedNames: `<definedName name="Rate" localSheetId="0">1</definedName><definedName name="RATE" localSheetId="0">2</definedName><definedName name="rate">3</definedName>`,
+			Sheets:       []xlsxtest.Sheet{{Name: "A"}, {Name: "B"}},
+		}
+		_, err := entriesRun(t, book, nil, &ops.SheetDuplicate{At: ops.AtSheet("sheet:A"), Name: "C"})
+		entriesRefused(t, err, "ops[0].at")
+	})
+}

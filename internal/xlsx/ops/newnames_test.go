@@ -11,3 +11,12 @@ func TestNewNameWords(t *testing.T) {
 		}
 	}
 }
+
+// TestNewSheetNameCharacters: a sheet name holds characters XML allows.
+func TestNewSheetNameCharacters(t *testing.T) {
+	for name, want := range map[string]bool{"a\uFFFEb": false, "a\uFFFF": false, "a\uFFFDb": true, "Größe 😀": true} {
+		if got := sheetNameProblem(name) == ""; got != want {
+			t.Errorf("sheetNameProblem(%q) = %q", name, sheetNameProblem(name))
+		}
+	}
+}

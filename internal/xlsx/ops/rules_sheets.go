@@ -90,6 +90,9 @@ func sheetNameProblem(name string) string {
 		if r < 0x20 {
 			return "holds a control character"
 		}
+		if r == 0xFFFE || r == 0xFFFF {
+			return "holds a character XML does not allow"
+		}
 	}
 	return ""
 }
