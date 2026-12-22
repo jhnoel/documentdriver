@@ -11,23 +11,23 @@ pub fn zip_stamp() -> Time {
 }
 
 /// ZipMember is one member of a zip BuildZip writes: its name in the zip
-/// (no leading slash) and its content.
+/// (no leading slash) and its content, text unless a caller names bytes.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct ZipMember {
+pub struct ZipMember<B = String> {
     pub name: String,
-    pub body: String,
+    pub body: B,
 }
 
 /// BuildZip returns the bytes of a new zip holding members in order, each
 /// deflated and stamped ZipStamp: a template package or a test fixture.
 /// It is the one zip writer outside the package's own Save (archtest
 /// TestZipThroughOPC).
-pub fn build_zip(members: &[ZipMember]) -> Result<Vec<u8>> {
+pub fn build_zip<B: AsRef<[u8]>>(members: &[ZipMember<B>]) -> Result<Vec<u8>> {
     let mut zw = Writer::new(Vec::new());
     let modified = Some(zip_stamp().unix());
     for m in members {
         zw.create_header(FileHeader { name: m.name.as_bytes().to_vec(), method: DEFLATE, modified, ..Default::default() })
-            .and_then(|()| zw.write_all(m.body.as_bytes()).map_err(Error::from))
+            .and_then(|()| zw.write_all(m.body.as_ref()).map_err(Error::from))
             .map_err(|e| gostd::errorf!(wrap e; "opc: zip member {}: {e}", m.name))?;
     }
     zw.close().map_err(|e| gostd::errorf!(wrap e; "opc: finish zip: {e}"))?;
