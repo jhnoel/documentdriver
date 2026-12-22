@@ -1,0 +1,6 @@
+arg xlsx
+arg help
+arg fonts
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr feb4cb4a4da8edcfd4d51991c5efa8d93205963ac58f168a0e25850c35a43904

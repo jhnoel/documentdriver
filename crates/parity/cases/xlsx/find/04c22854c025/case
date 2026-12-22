@@ -1,0 +1,12 @@
+arg xlsx
+arg find
+arg in.xlsx
+arg 
+arg --ignore-case
+arg --limit
+arg 2
+arg --pretty
+in 0fc572a813a57855459d1287bdf661e60deccbac340fcfc8ccff7474703a075b in.xlsx
+exit 0
+stdout bebc413f2b6d19676a77cd13d2c95f1242f892c37283d26d240e0c5a2652884b
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

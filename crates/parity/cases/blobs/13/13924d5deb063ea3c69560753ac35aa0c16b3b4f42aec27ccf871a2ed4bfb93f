@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--scale","message":"docx read: unknown flag --scale","hint":"run `documentdriver docx help read`"}]}

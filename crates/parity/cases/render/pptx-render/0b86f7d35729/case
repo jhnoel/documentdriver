@@ -1,0 +1,6 @@
+arg pptx
+arg render
+arg x.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 8eb499be22743c837d78f6fc6c69a3d2a1c4960719a69f2c5815b860e1355bb6

@@ -1,0 +1,1 @@
+{"ops":[{"op":"object.add","at":"page0","kind":"picture","image":"missing.png","box":[0,0,1,1]},{"op":"object.set","at":"bogus","name":"x"}]}

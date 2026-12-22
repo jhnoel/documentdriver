@@ -1,0 +1,1 @@
+{"ops":[{"op":"range.set_conditional_format","at":"Shared!E5","rules":[{"type":"unique_values","priority":9,"stop_if_true":true}]}]}

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--ignore-case","message":"docx find: --ignore-case takes no value","hint":"run `documentdriver docx help find`"}]}

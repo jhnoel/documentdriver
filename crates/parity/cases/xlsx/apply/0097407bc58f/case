@@ -1,0 +1,15 @@
+arg xlsx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg out.xlsx
+arg in.xlsx
+arg plan.json
+in 47c9488c3de2714e912252e10fd02cdc0c6f64aded043c944fe349dd8d0fb340 in.xlsx
+in 9ed4671b2bc632a3fa7dd7dda5caa24885269b19fcf729da19bd6e596c5cfe82 plan.json
+ops sheet.delete
+exit 0
+stdout a889d092eb2add68c3fff7319137386ce84c0d9653abc61615ff9dcc190ec2f3
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 589836d81739dc9b186ac1017ccc235efb85d9b4e65ebdc8a31148c08de7130e out.xlsx

@@ -1,0 +1,14 @@
+arg pptx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg in.pptx
+arg plan.json
+arg -o
+arg out.pptx
+in 1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b in.pptx
+in 1c2f1a0177cdb43579ab7f871bf9a4fa8e277a747180f0a8d8c89f82af9441bc plan.json
+ops slide.delete
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr c272b3b547ceea700e5f8e0098c794ff632ead42ae355aad3b7b11a14edf5c31

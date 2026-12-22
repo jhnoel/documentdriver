@@ -1,0 +1,9 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --sheet
+arg sheet:Sheet1
+in 6dd70e7a8021e079cc235d11541427992f2bc89f67f3b15f1824f39fc0bb3889 in.xlsx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr c43fff0fc5169fb2008fa60b2addde4a6dc8456b4cca2256925bfa93f1e2e06f

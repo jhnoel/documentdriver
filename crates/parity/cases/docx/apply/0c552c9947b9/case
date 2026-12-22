@@ -1,0 +1,13 @@
+arg docx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --dry-run
+arg in.docx
+arg plan.json
+in bdab19a460600b427ac9480e6231e673153293188a7f12ab09bfa335b7bfecd5 in.docx
+in 2712a200e3a1349ca1964a08db3ddd04b21550acedfc9c933a7545531a837e72 plan.json
+ops cell.merge
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 7a3e92ef095a001aa95394dca6261cf352e8bc2716fa8cfba0c92ec66543ad81

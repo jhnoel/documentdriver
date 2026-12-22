@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"invalid_operation","path":"--kind","message":"not yet supported: --kind names (workbook and comments are)"}]}

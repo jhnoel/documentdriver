@@ -1,0 +1,13 @@
+arg apply
+arg in.pptx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg nodir/out.pptx
+in 27b2047937bf3f70f56d45fed448543b36fedb7d425ad792c9a1407e0a34a27b in.pptx
+in f2a8b7ef09e89ac07b5d4148f7c85a11fca00e61d5cfe53d14ed1254b97fa41e plan.json
+ops object.move
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr d588d118096a923ff0cf3261e71e7409f5ecc9621c32c0759766bbf2ff40cf6e
