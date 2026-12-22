@@ -1,9 +1,12 @@
 //! Edits of workbooks with defects: what the input holds is refused at the
 //! operation, or left as it is, and never written wrong.
+use crate::laws_test::refusal;
 use crate::testbook::{Book, Sheet, parts};
 use crate::*;
 use laws::TempDir;
 use xlsx_ops::*;
+
+const ROW1: &str = r#"<row r="1"><c r="A1"><v>1</v></c></row>"#;
 
 /// dry applies spec to the workbook data without writing.
 fn dry(data: &[u8], spec: Box<dyn Spec>) -> gostd::Result<ApplyResult> {
@@ -18,6 +21,14 @@ fn dry(data: &[u8], spec: Box<dyn Spec>) -> gostd::Result<ApplyResult> {
             ..Default::default()
         },
     )
+}
+
+/// refused is the contract error spec fails with on b.
+fn refused(b: &Book, spec: Box<dyn Spec>) -> cli::Error {
+    let Err(err) = dry(&b.bytes().unwrap(), spec) else {
+        panic!("want a refusal");
+    };
+    refusal(&err).unwrap_or_else(|| panic!("got {err}, want a refusal"))
 }
 
 /// rezip is b's package with every old of the part name replaced by new.
@@ -38,6 +49,55 @@ fn one(s: Sheet) -> Book {
             ..s
         }],
         ..Default::default()
+    }
+}
+
+/// Formatting columns of a sheet whose col runs overlap or do not parse is
+/// unreadable_target, as inserting one is.
+#[test]
+fn column_runs_unreadable() {
+    for cols in [
+        r#"<cols><col min="1" max="3" width="9"/><col min="2" max="5" width="12"/></cols>"#,
+        r#"<cols><col width="3"/></cols>"#,
+    ] {
+        let b = one(Sheet {
+            head: cols.into(),
+            rows: ROW1.into(),
+            ..Default::default()
+        });
+        let want = refused(
+            &b,
+            Box::new(ColumnInsert {
+                at: at_cols("S!B:B"),
+                position: Position(BEFORE.into()),
+                ..Default::default()
+            }),
+        );
+        let specs: [Box<dyn Spec>; 2] = [
+            Box::new(ColumnFormat {
+                at: at_cols("S!B:B"),
+                width: Some(20.0),
+                ..Default::default()
+            }),
+            Box::new(RangeFormat {
+                at: at_range("S!A:C"),
+                bold: Some(true),
+                ..Default::default()
+            }),
+        ];
+        for spec in specs {
+            let e = refused(&b, spec);
+            assert_eq!(
+                (e.code.as_str(), e.path.as_str(), &e.message, &e.detail),
+                (
+                    cli::CODE_UNREADABLE_TARGET,
+                    "ops[0].at",
+                    &want.message,
+                    &want.detail
+                ),
+                "{cols}"
+            );
+        }
     }
 }
 

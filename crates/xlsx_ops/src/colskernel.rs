@@ -1,3 +1,4 @@
+use crate::*;
 use gostd::strconv;
 use ooxml_xmlscan::{AttrEdit, Kind, Token};
 
@@ -8,6 +9,21 @@ fn set(name: &str, value: impl Into<String>) -> AttrEdit {
         value: value.into(),
         remove: false,
     }
+}
+
+/// colsRefusal is the refusal for SetColumns's error err on sheet s: its
+/// col runs do not parse, are out of order or overlap, as the input has
+/// them.
+pub(crate) fn cols_refusal(s: &xlsx_edit::Sheet, err: gostd::Error) -> gostd::Error {
+    let msg = format!(
+        "{} cannot be edited safely",
+        xlsx_model::sheet_id(&s.name())
+    );
+    Rejection {
+        detail: err.to_string(),
+        ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+    }
+    .into()
 }
 
 /// SetColumns returns cols (the sheet's <cols> element as Sheet.Element

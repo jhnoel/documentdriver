@@ -218,8 +218,8 @@ impl Spec for RangeFormat {
                 for run in bases.chunk_by(|x, y| x == y) {
                     let end = c + run.len() as i64 - 1;
                     let n = format(run[0]).map_err(at)?;
-                    cols =
-                        set_columns(&cols, &s.prefix(), c, end, None, None, Some(n)).map_err(at)?;
+                    cols = set_columns(&cols, &s.prefix(), c, end, None, None, Some(n))
+                        .map_err(|err| cols_refusal(&s, err))?;
                     c = end + 1;
                 }
                 if cols != orig {
