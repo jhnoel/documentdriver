@@ -692,7 +692,11 @@ func (s *ObjectAddSpec) addShape(ws *edit.Workspace, r *inherit.Resolver, d *doc
 	if err != nil {
 		return "", nil, nil, "", err
 	}
-	newID, err := ws.NextShapeID(pageAddr)
+	need := 1
+	if s.Master != "" {
+		need = instanceShapes(d, masterID)
+	}
+	newID, err := ws.NextShapeIDs(pageAddr, need)
 	if err != nil {
 		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
@@ -835,6 +839,31 @@ func addMasterShape(_ *edit.Workspace, d *doc.Document, _ *inherit.Resolver, new
 	return addInstanceFrag(topShape, d, newID, masterID, name, place.Transform{PinX: x, PinY: y}, false), nil
 }
 
+// instanceShapes returns how many shapes an instance of the master
+// holds, its nested ones included: the IDs addInstanceShape gives. It
+// is 1 for a master with no readable shape, which is refused later.
+func instanceShapes(d *doc.Document, masterID uint32) int {
+	top, err := addMasterTopShape(d, masterID)
+	if err != nil {
+		return 1
+	}
+	return countInstanceShapes(top)
+}
+
+// countInstanceShapes counts the shapes addInstanceShape writes for
+// masterNode. It recurses as deep as the tokenizer lets a tree nest.
+func countInstanceShapes(masterNode *tree.Node) int {
+	count := 1
+	if nested := addShapesChild(masterNode); nested != nil {
+		for n := nested.FirstChild(); n != nil; n = n.NextSibling() {
+			if n.Kind() == tree.ElementNode && n.Local() == vsd.ElemShape {
+				count += countInstanceShapes(n)
+			}
+		}
+	}
+	return count
+}
+
 // addInstanceFrag writes one master instance and its nested instances.
 func addInstanceFrag(topShape *tree.Node, _ *doc.Document, newID, masterID uint32, name string, tr place.Transform, hasSize bool) []byte {
 	var b strings.Builder
@@ -902,7 +931,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	if s.To == nil && s.ToGlue == "" {
 		return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "to", "%s is a 1-D master: give from and to", vsd.MasterID(masterID))
 	}
-	newID, err := ws.NextShapeID(pageAddr)
+	newID, err := ws.NextShapeIDs(pageAddr, instanceShapes(d, masterID))
 	if err != nil {
 		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}

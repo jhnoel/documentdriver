@@ -512,6 +512,13 @@ func (w *Workspace) ensureChild(part, label string, container *tree.Node, local 
 // names or held earlier in the transaction (ruling D11; shapeIndex.next).
 // Chunk E1.
 func (w *Workspace) NextShapeID(page string) (uint32, error) {
+	return w.NextShapeIDs(page, 1)
+}
+
+// NextShapeIDs returns the first of need consecutive free shape IDs of
+// a page, as NextShapeID gives one: the IDs of a shape and the shapes
+// nested in it, which InsertShape then inserts.
+func (w *Workspace) NextShapeIDs(page string, need int) (uint32, error) {
 	a, err := vsd.Parse(page)
 	if err != nil {
 		return 0, fmt.Errorf("vsdx edit: %w", err)
@@ -523,7 +530,7 @@ func (w *Workspace) NextShapeID(page string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	return w.shapeIndexFor(part, d.Root()).next(vsd.PageID(a.Container, a.PageDup), 1)
+	return w.shapeIndexFor(part, d.Root()).next(vsd.PageID(a.Container, a.PageDup), need)
 }
 
 // InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -567,16 +574,16 @@ func (w *Workspace) InsertShape(page, parent string, frag []byte) (string, error
 		}
 		container, label = g, parent
 	}
-	id, err := idx.next(vsd.PageID(a.Container, a.PageDup), 1)
-	if err != nil {
-		return "", err
-	}
 	nodes, err := w.core.Parse(container, frag, nil)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: fragment: %w", err)
 	}
 	if len(nodes) != 1 || nodes[0].Kind() != tree.ElementNode || !isElem(nodes[0], vsd.ElemShape) {
 		return "", errors.New("vsdx edit: fragment is not a single Shape element")
+	}
+	id, err := idx.next(vsd.PageID(a.Container, a.PageDup), len(shapesOf(nodes[0])))
+	if err != nil {
+		return "", err
 	}
 	shapes, err := w.ensureChild(part, label, container, vsd.ElemShapes)
 	if err != nil {

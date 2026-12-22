@@ -1,9 +1,11 @@
 package apply
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -50,6 +52,45 @@ func TestGroupChildRepeatedID(t *testing.T) {
 			}
 			if last := string(res.Changed[len(res.Changed)-1]); !strings.Contains(last, `"page0/s1~2"`) {
 				t.Errorf("changed %s, want page0/s1~2", last)
+			}
+		})
+	}
+}
+
+// TestInstanceIDs checks the IDs of an instance of a group master: one
+// run of new IDs for the group and its two sub-shapes, past an ID a
+// deleted shape of the page holds, and a refusal when the run does not
+// fit below 4294967295.
+func TestInstanceIDs(t *testing.T) {
+	const add = `{"ops":[{"op":"object.add","at":"page0","master":"master3","box":[100,100,80,40],"as":"n"}]}`
+	const sub = "<Shape ID='4' Type='Shape' MasterShape='6'/>"
+	for _, c := range []struct{ name, shape, alias, ids, refusal string }{
+		{"after the highest", sub, "page0/s6", "6 7 8", ""},
+		{"past a deleted shape", sub + "<Shape ID='7' Type='Shape' Del='1'/>", "page0/s8", "8 9 10", ""},
+		{"the last three", strings.Replace(sub, "'4'", "'4294967292'", 1), "page0/s4294967293", "4294967293 4294967294 4294967295", ""},
+		{"too few left", strings.Replace(sub, "'4'", "'4294967293'", 1), "", "", "page0 has no 3 shape IDs above 4294967293 (held by page0/s4294967293)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			in := vsdxtest.Patched(t, "v2-master", map[string][2]string{"visio/pages/page1.xml": {sub, c.shape}})
+			res, out, err := runPlan(t, in, add)
+			if c.refusal != "" {
+				ce, ok := errors.AsType[*cli.Error](err)
+				if !ok || ce.Code != cli.CodeOperationFailed || ce.Message != c.refusal {
+					t.Fatalf("got %v, want operation_failed: %s", err, c.refusal)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("apply: %v", err)
+			}
+			if got := res.Aliases["n"]; got != c.alias {
+				t.Errorf("new shape %s, want %s", got, c.alias)
+			}
+			page := pageXMLOf(t, out)
+			for id := range strings.FieldsSeq(c.ids) {
+				if n := strings.Count(page, "<Shape ID='"+id+"'"); n != 1 {
+					t.Errorf("%d shapes have ID %s, want 1", n, id)
+				}
 			}
 		})
 	}
