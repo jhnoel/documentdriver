@@ -84,3 +84,45 @@ func TestShownAddressesEdited(t *testing.T) {
 		}
 	}
 }
+
+// TestFormatDividedMerge: cell.format formats every cell of a vertical
+// merge as read shows it, and refuses one with a cell inside a content
+// control or custom XML, or one such a cell moves to another column. A
+// control elsewhere in the table changes nothing.
+func TestFormatDividedMerge(t *testing.T) {
+	top := `<w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p w14:paraId="00000011"/></w:tc>`
+	on := func(id string) string {
+		return `<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p w14:paraId="000000` + id + `"/></w:tc>`
+	}
+	control := func(s string) string { return `<w:sdt><w:sdtContent>` + s + `</w:sdtContent></w:sdt>` }
+	other := func(id string) string { return addressedCell(id, "") }
+	first, second := `<w:tr>`+top+other("12")+`</w:tr>`, `<w:tr>`+on("21")+other("22")+`</w:tr>`
+	for _, c := range []struct {
+		name, rows, at string
+		formatted      int
+	}{
+		{"a direct merge", first + second, "cell:1", 2},
+		{"a control behind the merge", first + second + control(addressedRow("31", "32")), "cell:1", 2},
+		{"a control beside the merge", `<w:tr>` + top + control(other("12")) + `</w:tr>` + second, "cell:1", 2},
+		{"a row in a control", first + control(second), "cell:1", 0},
+		{"a row in a control within", first + control(second) + `<w:tr>` + on("31") + other("32") + `</w:tr>`, "cell:1", 0},
+		{"a row in custom XML", first + `<w:customXml w:element="e">` + second + `</w:customXml>`, "cell:1", 0},
+		{"a cell in a control", first + `<w:tr>` + control(on("21")) + other("22") + `</w:tr>`, "cell:1", 0},
+		{"a control before the merge", `<w:tr>` + control(other("12")) + top + `</w:tr><w:tr>` + on("21") + on("22") + `</w:tr>`, "cell:1", 0},
+	} {
+		for _, mode := range []string{"track", "direct"} {
+			path := writeDocx(t, addressedTable(c.rows)+`<w:p w14:paraId="0000000A"/>`)
+			_, refused, msg := contractRun(t, path, mode, `{"op":"cell.format","at":"table:1/row:1/`+c.at+`","format":{"fill":"#ABCDEF"}}`)
+			want := ""
+			if c.formatted == 0 {
+				want = "operation_failed ops[0].at"
+			}
+			if refused != want {
+				t.Errorf("%s, %s: refused %q (%s), want %q", c.name, mode, refused, msg, want)
+			}
+			if got := mainXML(t, path); strings.Count(got, `w:fill="ABCDEF"`) != c.formatted {
+				t.Errorf("%s, %s: not %d cells formatted:\n%s", c.name, mode, c.formatted, got)
+			}
+		}
+	}
+}

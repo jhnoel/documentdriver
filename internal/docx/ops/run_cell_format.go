@@ -1,9 +1,11 @@
 package ops
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -64,14 +66,38 @@ func (env *Env) logicalCell(at string) (*tableTarget, []*tree.Node, error) {
 	return t, cells, nil
 }
 
+// shownRun returns the cells of the logical cell that starts at tc as
+// read shows table t: the rows and cells inside content controls and
+// custom XML, which no address counts, are laid on the grid too. It is
+// nil when the merge cannot be followed.
+func shownRun(t, tc *tree.Node) []*tree.Node {
+	g := &tableGrid{tbl: t}
+	ri, ci := -1, -1
+	for _, tr := range view.TableRows(t) {
+		r := layCells(tr, view.RowCells(tr))
+		if i := r.index(tc); i >= 0 {
+			ri, ci = len(g.rows), i
+		}
+		g.rows = append(g.rows, r)
+	}
+	if ri < 0 {
+		return nil
+	}
+	cells, _, _ := g.verticalRun(ri, ci)
+	return cells
+}
+
 // Run formats a logical cell (tables.rs format_cell): its width, borders,
 // margins, fill and vertical alignment, on every physical cell of a
 // vertical merge, each recorded as a w:tcPrChange; direct mode accepts
 // them. A cell with a pending property change is refused.
 func (o *FormatCell) Run(env *Env) error {
-	_, cells, err := env.logicalCell(o.At)
+	t, cells, err := env.logicalCell(o.At)
 	if err != nil {
 		return err
+	}
+	if !slices.Equal(cells, shownRun(t.table, t.cell)) {
+		return reject("operation_failed", "at", "%s is a vertical merge that a content control or custom XML in the table divides; it cannot be formatted as one cell", o.At)
 	}
 	for _, c := range cells {
 		if pendingRecord(model.ChildW(c, "tcPr"), "tcPrChange") {

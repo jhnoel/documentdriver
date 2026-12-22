@@ -112,6 +112,14 @@ func effectiveStoryChildren(container *tree.Node, names ...string) []*tree.Node 
 	return out
 }
 
+// TableRows returns the rows of table t read shows, those inside content
+// controls and custom XML included.
+func TableRows(t *tree.Node) []*tree.Node { return effectiveStoryChildren(t, "tr") }
+
+// RowCells returns the cells of row tr read shows, those inside content
+// controls and custom XML included.
+func RowCells(tr *tree.Node) []*tree.Node { return effectiveStoryChildren(tr, "tc") }
+
 // isAnyW reports whether n is a W element named one of names.
 func isAnyW(n *tree.Node, names []string) bool {
 	for _, name := range names {
@@ -645,7 +653,7 @@ type cellInfo struct {
 func cellInfos(row *tree.Node) []cellInfo {
 	var cells []cellInfo
 	var grid uint32
-	for _, cell := range effectiveStoryChildren(row, "tc") {
+	for _, cell := range RowCells(row) {
 		ci := cellInfo{node: cell, gridStart: grid, colspan: 1}
 		if tcpr := model.ChildW(cell, "tcPr"); tcpr != nil {
 			for prop := range tcpr.ChildrenSeq() {
@@ -694,7 +702,7 @@ func rowspanOf(rows [][]cellInfo, ri int, gridStart uint32) uint32 {
 // properties, revision and address are read from its own node: only the
 // table's child rows have an address (tablePositions).
 func shownRows(t *tree.Node) (nodes []*tree.Node, cells [][]cellInfo) {
-	nodes = effectiveStoryChildren(t, "tr")
+	nodes = TableRows(t)
 	for _, r := range nodes {
 		cells = append(cells, cellInfos(r))
 	}
@@ -704,7 +712,7 @@ func shownRows(t *tree.Node) (nodes []*tree.Node, cells [][]cellInfo) {
 // tableSettledAway reports whether settling v's revisions removes every
 // row of the table.
 func tableSettledAway(t *tree.Node, v View) bool {
-	rows := effectiveStoryChildren(t, "tr")
+	rows := TableRows(t)
 	if len(rows) == 0 {
 		return false
 	}
