@@ -191,12 +191,11 @@ pub(crate) fn table_room(env: &Env, s: &xlsx_edit::Sheet, box_: SheetBox, book: 
             return refused(format!("overlaps merged cells {at}; a table has none"), format!("merged cells {at}"));
         }
     }
-    if let Some((_, f)) = sheet_auto_filter(s)? {
-        if !f.ref_ok || box_.meets(f.box_) {
-            let at = filter_at(&name, &f);
-            let msg = format!("overlaps the sheet's filter at {at}; a table has a filter of its own (range.delete_auto_filter removes the sheet's)");
-            return refused(msg, format!("auto_filter {at}"));
-        }
+    if let Some((_, f)) = sheet_auto_filter(s)?
+        && (!f.ref_ok || box_.meets(f.box_)) {
+        let at = filter_at(&name, &f);
+        let msg = format!("overlaps the sheet's filter at {at}; a table has a filter of its own (range.delete_auto_filter removes the sheet's)");
+        return refused(msg, format!("auto_filter {at}"));
     }
     for an in s.index().map(|ix| ix.anchors()).unwrap_or_default() {
         let b = box_of(an.ref_);
