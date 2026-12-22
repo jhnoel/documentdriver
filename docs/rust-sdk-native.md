@@ -153,27 +153,73 @@ separate glibc and musl builds, for Python and for Node. Not worth it.
 
 ## 5. Shipping
 
-| Target | Go, MB (compressed) | Rust, MB (compressed) | Built here with |
-|---|---:|---:|---|
-| Linux x86-64 | 25.1 (10.5) | 27.5 (11.8) | rustup target, `rust-lld` |
-| Linux arm64 | 23.2 (9.7) | 23.5 (11.0) | the same; run under emulation |
-| macOS arm64 | 23.7 (9.9) | 24.1 (11.0) | the same and a hand-written library stub; not run |
-| Windows x86-64 | not released | did not link | needs MinGW's or Microsoft's import libraries |
+`tools/rust-release.sh VERSION OUT` builds the programs, and
+`go run ./tools/release -version VERSION -programs OUT` puts them in the wheels
+and npm packages. Neither publishes anything, and `make release` still builds
+the Go program.
+
+| Target | Go, MB (compressed) | Rust, MB (compressed) | Linked with | Built twice, same bytes | Run here | Needs another machine |
+|---|---:|---:|---|---|---|---|
+| Linux x86-64 | 25.1 (10.5) | 27.5 (11.8) | `rust-lld` | yes | yes: all parity cases, wheel and npm packages installed and used | no |
+| Linux arm64 | 23.2 (9.7) | 23.5 (11.0) | `rust-lld` | yes | under emulation: all parity cases | a run and a timing on arm64 |
+| macOS arm64 | 23.7 (9.9) | 24.1 (11.0) | here only with a hand-written library stub | no | no | **a Mac, to build and to run** |
+| Windows x86-64 | not released | 26.7 (11.8) | `rust-lld` and Rust's `rust-mingw` libraries | yes | under Wine 9 | **Windows, to run** |
+| WebAssembly | | 21.3 (8.1) | Rust's own linker | yes | in Node: `rust-check.sh wasm`, npm package used | no |
 
 Compressed is DEFLATE, which is nearly all of a wheel or npm package. The
-packages grow by about 1.3 MB; 6.6 MB of the program is fonts.
+packages grow by about 1.3 MB; 6.6 MB of the program is fonts. Nothing but the
+pinned Rust toolchain is needed for the targets built here: `rust-toolchain.toml`
+names compiler 1.97.0, whose pinned and unpinned builds are the same file.
 
-- **Linux**: see below.
-- **macOS** linked here with undefined symbols left to the loader, and
-  `rust-lld` put the ad-hoc signature arm64 needs. That shows the size, not
-  that it runs. Build it on a Mac, or with Apple's SDK, for a release.
-- **Reproducible builds**: two clean builds of the x86-64 static file, from
-  different directories, were identical with `--locked`, the linker above
-  and `--remap-path-prefix` for the source and cargo directories.
-  `rust-toolchain.toml` now pins the compiler to 1.97.0, the version in use:
-  the pinned and the unpinned build of one commit are the same file, and
-  `tools/rust-check.sh repro` passes. The arm64 and macOS builds were not
-  made twice.
+**macOS.** The script builds this target on a Mac only, with Apple's linker. The
+file it makes goes into the `-programs` directory beside the others. Linking it
+on Linux worked with undefined symbols left to the loader, and `rust-lld` put in
+the ad-hoc signature arm64 needs; that shows the size, not that it runs.
+Notarising, if wanted, needs the owner's Apple account.
+
+### Windows
+
+**Why it did not link.** Rust's Windows target needs import libraries (`kernel32`,
+`msvcrt`, `gcc_eh` and others) and a start-up object. `rustup` ships the object,
+but puts the libraries only on a Windows machine. Rust publishes them for
+everyone as the component `rust-mingw`, with the compiler and under the
+same release manifest. The script fetches that one archive and checks its sha256.
+Nothing in it is run. The program needs only DLLs that are part of Windows.
+
+**What works, under Wine 9**: 1,433 of the 1,538 parity cases. The other 105:
+
+| Cases | Difference |
+|---:|---|
+| 63 | `apply` without `-o` cannot replace its input: "access denied" |
+| 40 | an error quotes the system's words: "file not found." for "no such file or directory" |
+| 2 | the same, for reading a directory |
+
+- **Replacing the input.** The program still has the file open when it renames the
+  new one over it. Rust asks Windows for a rename that allows this, which
+  Windows 10 has on NTFS and Wine 9 seems not to. So it may work on Windows, and
+  must be tried there, also on a network drive. To be sure of it, `opc` would
+  have to close the file before the rename. The SDKs are not affected: they
+  always write to a new file.
+- **Fixed on this branch**: an output path with backslashes was taken as one
+  name, so no output could be written outside the current directory with one.
+  Both SDKs failed on it.
+
+**The SDKs**, with Windows Python 3.13 and Node 22 under Wine: the JavaScript SDK's
+31 main tests pass, and 36 of the 38 format and surface tests of the Python SDK. The
+other two use a shell script in LibreOffice's place, as most tests of the two
+runtimes do, so those say little here (58 of 69 pass in Python, 1 of 11 in
+JavaScript). LibreOffice itself was not tried.
+
+**What a Windows release would still take**, all outside the program:
+
+- `targets` in `tools/release`: `win_amd64` for the wheel, and `win32` with
+  `x64` for npm, as a new optional dependency of `documentdriver`.
+- `documentdriver.exe` as the file's name in both packages, and in Python's
+  `binary()` and JavaScript's `findBinary()`, which look for `documentdriver`.
+- `python -m documentdriver` returns 0 when the program fails: Windows has no
+  real `exec`, so it must run the program and pass the code on.
+- Stand-ins for the shell scripts in the tests, and a Windows machine to run them.
+- A decision on code signing; an unsigned program may be stopped or warned about.
 
 ### Linux: glibc or musl
 
@@ -230,8 +276,8 @@ time in ms, and the most memory held in MB:
   15%, the JSON `write_string` 11%, `render_filtered` 9%, `render_parts` 7%,
   `digits_of` 6%. Reserving room first and pushing text directly would remove
   some; not tried.
-- musl's arm64 `memcpy` is a different, longer one (396 bytes of code), so arm64 should lose less.
-  That is a guess: there was no arm64 machine, and emulation cannot time it.
+- musl's arm64 `memcpy` is a different, longer one (396 bytes of code), so arm64
+  should lose less. That is a guess: there was no arm64 machine, and emulation cannot time it.
 
 | Option | For | Against |
 |---|---|---|
@@ -244,19 +290,24 @@ call is mostly process start, it is as fast as any; on long ones it still takes
 three quarters of Go's time. Cut the short copies in the four or five
 functions above and measure again before adding a second build.
 
-Builds made here: `RUSTFLAGS="-C linker=rust-lld -C strip=symbols"` with
-`--target <processor>-unknown-linux-musl`. All 1,538 parity cases pass on the
-x86-64 musl, glibc 2.27 and static glibc programs.
+All 1,538 parity cases pass on the x86-64 musl, glibc 2.27 and static glibc
+programs.
 
-At switch-over in `tools/release` (Go, 1,315 lines):
+### At switch-over
 
-- `build.go` runs `go build`: it must run cargo for each target with the flags
-  above, and set the version by `DOCUMENTDRIVER_VERSION`.
-- It imports `internal/cli`, the four format command packages,
-  `internal/repo` and the font licences of `internal/render/fonts`. Those
-  names must come from the Rust tables, for example from `sdkgen -- --json`.
-- Archive writing can stay. Porting the tool is optional: `gostd` has Go's
-  DEFLATE, so identical archives are possible, but nothing asks for them.
+- `tools/release` compiles the Go program unless `-programs` is given. The
+  Rust programs then become the default, and a release needs the file from
+  a Mac first.
+- It still reads the format and command names, and the generated files it
+  requires, from the Go packages. They must come from the Rust tables, for
+  example from `sdkgen -- --json`, before the Go program goes.
+- **Licences.** The packages carry the repository's licence and the fonts'. The
+  Rust programs also hold `gostd`, which follows Go's library
+  (`crates/gostd/LICENSE-GO`), Rust's standard library, `miniz_oxide` and
+  `adler2`, and, by target, musl or MinGW's runtime. Their notices should go
+  into the packages, and `licenseExpression` should be checked against them.
+- Archive writing can stay in Go. `gostd` has Go's DEFLATE, so a port could
+  give identical archives, but nothing asks for it.
 - Two Python tests, `test_timeout` and `test_run_failures`, expect a 1 ms
   limit to expire. The Rust program sometimes finishes first (1 of 15 idle
   runs). They need a slow stand-in program.
@@ -282,9 +333,8 @@ Typed `fill` and `line` are the best first step: small, and seen by every user o
 
 ## Not tested
 
-The macOS program was built but never run; the arm64 ones ran only under
-emulation, so nothing is known of their speed; Windows was not built. No
-measurement on macOS, on a slow disk, or with many calls at once. Only `docx`
-was timed. Memory growth was measured on `docx read` and short runs of
-`apply`. No wheel or npm package was made with the Rust program; sizes are of
-the program file. The savings in hashing are estimates.
+The macOS program was built but never run. The arm64 ones ran only under
+emulation and the Windows one only under Wine, so nothing is known of their
+speed. There is no measurement on a slow disk or with many calls at once, and
+only `docx` was timed. Memory growth was measured on `docx read` and short runs
+of `apply`. The savings in hashing are estimates.
