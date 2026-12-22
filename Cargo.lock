@@ -43,6 +43,8 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "xlsx_model",
+ "xlsx_read",
 ]
 
 [[package]]
