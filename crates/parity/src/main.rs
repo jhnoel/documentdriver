@@ -10,13 +10,14 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const USAGE: &str = "usage: parity --bin <path> --cases <dir> [--filter substr]... [--jobs N] [--limit N]
-              [--shard i/n] [--show K] [--soffice] [--failed file] [--list]
+              [--shard i/n] [--show K] [--soffice] [--skip id]... [--failed file] [--list]
        parity --cases <dir> --extract <case id> --to <dir>
 
 --filter   run the cases whose id, command line or op names hold the text (all given must match)
 --limit    run at most N cases, spread evenly over the selection
 --show     explain the first K failures (default 10)
 --soffice  also run the cases that start LibreOffice
+--skip     leave out the case with this id
 --failed   write the failing case ids to this file
 --list     print the selected cases instead of running them
 --extract  write a case's inputs, streams and expected files into a directory
@@ -32,6 +33,7 @@ struct Options {
     shard: (usize, usize),
     show: usize,
     soffice: bool,
+    skip: Vec<String>,
     failed: Option<PathBuf>,
     list: bool,
     extract: Option<String>,
@@ -60,6 +62,7 @@ fn parse() -> Result<Options, String> {
                 }
             }
             "--soffice" => o.soffice = true,
+            "--skip" => o.skip.push(value()?),
             "--failed" => o.failed = Some(value()?.into()),
             "--list" => o.list = true,
             "--extract" => o.extract = Some(value()?),
@@ -128,6 +131,12 @@ fn run() -> Result<bool, String> {
     cases.retain(|c| soffice || !c.soffice);
     if cases.len() < all {
         println!("skipped {} LibreOffice cases ({})", all - cases.len(), if o.soffice { "it is not installed" } else { "no --soffice" });
+    }
+
+    for id in &o.skip {
+        let before = cases.len();
+        cases.retain(|c| c.id != *id);
+        println!("{} {id}, as asked", if cases.len() < before { "skipped" } else { "not selected, so not skipped:" });
     }
 
     let next = AtomicUsize::new(0);
