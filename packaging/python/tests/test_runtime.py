@@ -751,6 +751,15 @@ class EngineTest(ScratchTest):
         with open(pid_file) as f, self.assertRaises(ProcessLookupError):
             os.kill(int(f.read()), 0)
 
+    def test_timeout_without_threads(self) -> None:
+        """Where no thread can be started, as at interpreter exit, calls work and the time limit still holds."""
+        doc = self.report()
+        with mock.patch("threading.Thread.start", side_effect=RuntimeError):
+            self.assertEqual(len(doc.find("draft")["matches"]), 2)
+            slow = self.engine.replace(binary=self.program("exec sleep 60\n"), timeout=0.5)
+            with self.assertRaises(EngineTimeout):
+                doc.with_engine(slow).find("draft")
+
     def test_result_limit(self) -> None:
         """A result over max_result is an EngineFailure."""
         doc = self.report()

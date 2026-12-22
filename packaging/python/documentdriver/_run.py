@@ -11,6 +11,7 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 import weakref
 from types import TracebackType
@@ -238,6 +239,42 @@ class _PrivateDirectory:
         self.remove()
 
 
+def _wait(process: Any, stdin: Optional[bytes], timeout: Optional[float]) -> None:
+    """Feed stdin and wait for the program, which is killed after timeout seconds; TimeoutExpired then.
+
+    subprocess's own time limit asks again and again whether the program
+    has ended, sleeping twice as long each time, up to 50 ms: as long as
+    a small call takes. This waits for the end itself, and a timer
+    thread does the killing.
+    """
+    if timeout is None:
+        process.communicate(stdin)
+        return
+    expired = threading.Event()
+
+    def expire() -> None:
+        """Kill the program: its time is up."""
+        expired.set()
+        process.kill()
+
+    timer = threading.Timer(min(timeout, threading.TIMEOUT_MAX), expire)
+    timer.daemon = True
+    try:
+        timer.start()
+        started = True
+    except RuntimeError:  # no thread can be started, as when the interpreter is exiting
+        started = False
+    if not started:
+        process.communicate(stdin, timeout=timeout)
+        return
+    try:
+        process.communicate(stdin)
+    finally:
+        timer.cancel()
+    if expired.is_set() and process.returncode != 0:
+        raise subprocess.TimeoutExpired(process.args, timeout)
+
+
 def _execute(argv: Sequence[Union[str, bytes]], private: str, *, env: Mapping[str, str], stdin: Optional[bytes],
              timeout: Optional[float], stdout_cap: int, stderr_cap: int, label: str) -> Tuple[int, bytes, bytes]:
     """Run argv once in private/work and return its exit code, stdout and stderr.
@@ -258,7 +295,7 @@ def _execute(argv: Sequence[Union[str, bytes]], private: str, *, env: Mapping[st
             raise EngineFailure("%s: cannot run the binary: %s" % (label, error)) from None
         # Not subprocess.run, which does not wait for the program after a KeyboardInterrupt.
         try:
-            process.communicate(stdin, timeout=timeout)
+            _wait(process, stdin, timeout)
         except BaseException as stopped:
             process.kill()
             process.wait()
