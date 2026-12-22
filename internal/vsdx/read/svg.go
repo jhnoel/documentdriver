@@ -23,6 +23,10 @@ const maxBackgroundDepth = 8
 // embeds; a larger picture is left out with a note.
 const maxPictureBytes = 64 << 20
 
+// maxDrawingPictureBytes is the most bytes the pictures of one drawing
+// may hold together, a picture counted as often as it is drawn.
+const maxDrawingPictureBytes = 256 << 20
+
 // PageScene builds the drawing view of one page (or master) of input:
 // its objects, kept by o.IDs and o.Region as read keeps them, drawn
 // from the read model (built with model.Options.Draw) over the
@@ -65,7 +69,7 @@ func PageScene(input []byte, base, address string, o Options) (*render.Scene, []
 		return nil, nil, &cli.Error{Code: cli.CodeUnreadableTarget, Path: "--page", Message: "the page has no size to draw"}
 	}
 	p.Objects = selectObjects(p, o)
-	vo := view.Options{Media: mediaReader(pkg)}
+	vo := view.Options{Media: mediaReader(pkg, maxDrawingPictureBytes)}
 	backs := backgrounds(d, r, p)
 	scene, notes := view.Build(p, vo)
 	var all []doc.Note
@@ -134,24 +138,46 @@ func backgrounds(d *doc.Document, r *inherit.Resolver, p *model.Page) background
 }
 
 // mediaReader returns a view.Media reading parts of pkg, at most
-// maxPictureBytes each.
-func mediaReader(pkg *opc.Package) view.Media {
-	return func(part string) ([]byte, string, bool) {
-		if !pkg.Has(part) {
-			return nil, "", false
-		}
-		pt, err := pkg.Part(part)
-		if err != nil {
-			return nil, "", false
-		}
-		typ, _ := pt.ContentType()
-		var buf bytes.Buffer
-		lw := &limitWriter{w: &buf, left: maxPictureBytes}
-		if _, err := pt.WriteTo(lw); err != nil || lw.over {
-			return nil, "", false
-		}
-		return buf.Bytes(), typ, true
+// maxPictureBytes each and left together, a part counted for every use
+// and read once.
+func mediaReader(pkg *opc.Package, left int) view.Media {
+	type picture struct {
+		data []byte
+		typ  string
+		ok   bool
 	}
+	known := map[string]picture{}
+	return func(part string) ([]byte, string, bool) {
+		p, seen := known[part]
+		if !seen {
+			p.data, p.typ, p.ok = readPicture(pkg, part, min(maxPictureBytes, left))
+			known[part] = p
+		}
+		if !p.ok || len(p.data) > left {
+			return nil, "", false
+		}
+		left -= len(p.data)
+		return p.data, p.typ, true
+	}
+}
+
+// readPicture returns the bytes and content type of a part of pkg, false
+// for one that cannot be read or holds more than limit bytes.
+func readPicture(pkg *opc.Package, part string, limit int) ([]byte, string, bool) {
+	if !pkg.Has(part) {
+		return nil, "", false
+	}
+	pt, err := pkg.Part(part)
+	if err != nil {
+		return nil, "", false
+	}
+	typ, _ := pt.ContentType()
+	var buf bytes.Buffer
+	lw := &limitWriter{w: &buf, left: limit}
+	if _, err := pt.WriteTo(lw); err != nil || lw.over {
+		return nil, "", false
+	}
+	return buf.Bytes(), typ, true
 }
 
 // limitWriter writes at most left bytes to w and records whether more

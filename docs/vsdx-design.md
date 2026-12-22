@@ -1434,8 +1434,9 @@ Grounding and choices:
   `image/jpeg` and `image/gif`.
 - **Bounds on untrusted input**: 4096 drawn geometry rows per object,
   256 pieces per curve, 20,000 hatch lines or dots and 10^8 hatch
-  tests per area, 64 MiB per embedded picture, 40 million raster
-  pixels, 4096 text lines per block; each cut is a note.
+  tests per area, 64 MiB per embedded picture and 256 MiB for all
+  pictures a drawing shows (one drawn twice counts twice), 40 million
+  raster pixels, 4096 text lines per block; each cut is a note.
 
 Evidence (2026-11-25): `TestRenderPatternsAndPaths` runs its checks
 (pattern ink, hatch slant, clear and white backgrounds, curve sample
