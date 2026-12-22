@@ -95,23 +95,27 @@ func newGuides(w, h float64, av []guide, adj []Adjust, gd []guide) (*Guides, err
 	return g, nil
 }
 
-// define evaluates a guide formula and stores its value.
+// define evaluates a guide formula and stores its value, which must be
+// finite.
 func (g *Guides) define(name, fmla string) error {
 	v, err := g.Eval(fmla)
 	if err != nil {
 		return fmt.Errorf("guide %s: %w", name, err)
 	}
+	if !finite(v) {
+		return fmt.Errorf("guide %s: %q: result is not finite", name, fmla)
+	}
 	g.vals[name] = v
 	return nil
 }
 
-// Value returns a guide reference's value: a guide or builtin name, or an
-// integer literal.
+// Value returns a guide reference's value: a guide or builtin name, or a
+// finite literal.
 func (g *Guides) Value(ref string) (float64, error) {
 	if v, ok := g.vals[ref]; ok {
 		return v, nil
 	}
-	if f, err := strconv.ParseFloat(ref, 64); err == nil {
+	if f, err := strconv.ParseFloat(ref, 64); err == nil && finite(f) {
 		return f, nil
 	}
 	return 0, fmt.Errorf("unknown guide %q", ref)

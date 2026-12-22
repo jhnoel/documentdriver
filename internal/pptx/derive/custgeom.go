@@ -119,8 +119,8 @@ func (p ShownPath) Default() bool { return p.Fill == "" && !p.NoStroke }
 // ShownPath per a:path. Coordinates are the shape's local coordinates
 // (each path's own space w, h scaled onto the shape's extent w x h),
 // multiplied by kx and ky (the ratio of the slide-space box to the stored
-// extent). It fails with ErrArc for arcTo, for unknown commands and for
-// unreadable stroke values.
+// extent). It fails with ErrArc for arcTo, for unknown commands, for
+// points that are not finite and for unreadable stroke values.
 func CustomPaths(c CustomGeom, w, h, kx, ky float64, num func(float64) string) ([]ShownPath, error) {
 	g, err := c.guides(w, h)
 	if err != nil {
@@ -160,7 +160,11 @@ func CustomPaths(c CustomGeom, w, h, kx, ky float64, num func(float64) string) (
 				if err != nil {
 					return nil, err
 				}
-				fmt.Fprintf(&b, " %s %s", num(pt.X*sx*kx), num(pt.Y*sy*ky))
+				x, y := pt.X*sx*kx, pt.Y*sy*ky
+				if !finite(x, y) {
+					return nil, fmt.Errorf("path %d: point is not finite", pi)
+				}
+				fmt.Fprintf(&b, " %s %s", num(x), num(y))
 			}
 		}
 		sp := ShownPath{D: b.String()}
@@ -259,6 +263,9 @@ func ShowCustom(c CustomGeom, kx, ky float64) (ShownCustom, error) {
 			return ShownRef{}, errors.New("empty coordinate")
 		}
 		if n, err := strconv.ParseInt(v, 10, 64); err == nil {
+			if !finite(float64(n) * k) {
+				return ShownRef{}, fmt.Errorf("coordinate %q is not finite", v)
+			}
 			return ShownRef{V: float64(n) * k}, nil
 		}
 		if _, err := strconv.ParseFloat(v, 64); err == nil {
