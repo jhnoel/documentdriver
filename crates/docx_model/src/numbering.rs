@@ -501,7 +501,7 @@ pub fn format_number(v: i64, f: &str) -> Option<String> {
 
 /// MAX_ROMAN is the largest number shown as a Roman numeral: a numeral
 /// has an m for every thousand, so its length follows the number.
-pub(crate) const MAX_ROMAN: i64 = 1_000_000;
+pub(crate) const MAX_ROMAN: i64 = 32_767;
 
 /// alpha is spreadsheet-style letters: 1 a, 26 z, 27 aa.
 pub(crate) fn alpha(v: i64) -> String {
@@ -709,7 +709,7 @@ mod tests {
     fn large_numbers() {
         assert_eq!(format_number(i64::MAX, "upperLetter").map(|s| s.len()), Some(14));
         let roman = format_number(MAX_ROMAN, "lowerRoman").unwrap();
-        assert!(roman.len() == 1000 && roman.bytes().all(|c| c == b'm'));
+        assert!(roman.len() == 32 + "dcclxvii".len() && roman.starts_with(&"m".repeat(32)));
         for f in ["lowerRoman", "upperRoman"] {
             assert_eq!(format_number(MAX_ROMAN + 1, f), None);
             assert_eq!(format_number(i64::MAX, f), None);
@@ -719,7 +719,7 @@ mod tests {
         t.parse_numbering(&parse(
             "numbering",
             concat!(
-                r#"<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="999999"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1."/></w:lvl>"#,
+                r#"<w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:start w:val="32766"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1."/></w:lvl>"#,
                 r#"<w:lvl w:ilvl="1"><w:lvlText w:val="%1.%2"/></w:lvl><w:lvl w:ilvl="2"><w:lvlText w:val="%3"/></w:lvl></w:abstractNum>"#,
                 r#"<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>"#
             ),
@@ -728,7 +728,7 @@ mod tests {
         let x = parse("document", &format!("<w:body>{body}</w:body>"));
         let markers = t.list_markers(x.body(), View::Current);
         let got: Vec<_> = x.paragraphs().iter().map(|p| markers[&p.node].len()).collect();
-        assert_eq!(got, [999 + "CMXCIX.".len(), 1001, 0, 0, 1]);
+        assert_eq!(got, [32 + "DCCLXVI.".len(), 32 + "DCCLXVII.".len(), 0, 0, 1]);
     }
 
     /// Counters restart below a counted level, a start override applies
