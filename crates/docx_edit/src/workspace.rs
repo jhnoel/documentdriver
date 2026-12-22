@@ -22,6 +22,8 @@ pub struct Workspace {
     /// dangling are the ids used without a definition, once read
     /// (danglingIDs).
     pub(crate) dangling: OnceCell<IdSets>,
+    /// commentParaIDs is CommentParaID's allocator, until DropParaIDs.
+    pub(crate) comment_para_ids: RefCell<Option<ParaIDs>>,
     /// reg is set by new, once: the registry holds the workspace too.
     pub(crate) reg: OnceCell<Rc<Registry>>,
     pub(crate) joins: RefCell<Vec<Join>>,
@@ -66,6 +68,7 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         repaired: Default::default(),
         alloc: Default::default(),
         dangling: Default::default(),
+        comment_para_ids: Default::default(),
         reg: OnceCell::new(),
         joins: Default::default(),
         made: Default::default(),

@@ -498,6 +498,9 @@ fn fold_operations(
         let Some(spec) = op.spec.as_deref_mut() else {
             return Err(errorf!("ops[{i}] {name}: the operation was not decoded"));
         };
+        if !keeps_para_ids(name) {
+            ws.drop_para_ids();
+        }
         let applied = resolve_aliases(ws.registry(), spec)
             .and_then(|()| claim_alias(ws.registry(), spec))
             .and_then(|()| {
@@ -754,6 +757,14 @@ pub(crate) fn hazards_in(found: &docx_integrity::Findings, changed: &[String]) -
             }
         })
         .collect()
+}
+
+/// keepsParaIDs reports whether the operation name leaves every paragraph
+/// id of the package in place and adds only those of
+/// docxedit.Workspace.CommentParaID, so that many comments cost one scan of
+/// the package.
+fn keeps_para_ids(name: &str) -> bool {
+    matches!(name, "comment.add" | "comment.reply" | "comment.set_status")
 }
 
 #[cfg(test)]

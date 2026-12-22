@@ -308,3 +308,24 @@ fn unreadable_comment_parts() {
         assert!(ws.package().changed_parts().unwrap().is_empty());
     }
 }
+
+/// Paragraph ids for comments come from one scan of the package, and
+/// after drop_para_ids from a new one.
+#[test]
+fn comment_para_ids_scan_once() {
+    let ws = open(
+        r#"<w:p w14:paraId="00000005"/>"#,
+        &[("rId1", ctypes::REL_COMMENTS, "comments.xml")],
+        &[(
+            "word/comments.xml",
+            format!("<w:comments{NS}>{}</w:comments>", comment("0", "00000010")),
+        )],
+    );
+    let id = || ws.comment_para_id().unwrap();
+    assert_eq!([id(), id()], ["00000011", "00000012"]);
+    let c = ws.comment("0").unwrap().unwrap();
+    ws.remove_comments(&[c]).unwrap();
+    assert_eq!(id(), "00000013");
+    ws.drop_para_ids();
+    assert_eq!(id(), "00000006");
+}

@@ -123,6 +123,9 @@ impl CommentParts {
     }
 }
 
+/// ParaIDs gives a fresh paragraph id at each call (PackageParaIDs).
+pub type ParaIDs = Rc<dyn Fn() -> gostd::Result<String>>;
+
 impl Workspace {
     /// CommentParts returns the comment parts the main document's
     /// relationships name.
@@ -237,9 +240,19 @@ impl Workspace {
     /// every paraId and paraIdParent attribute of every XML part, every main
     /// document paragraph's id (repairs not yet written included) and every
     /// comment record's: one more than the largest, wrapping to 1 at
-    /// 80000000, probing forward.
+    /// 80000000, probing forward. The package is scanned at the first call
+    /// and again after DropParaIDs.
     pub fn comment_para_id(&self) -> gostd::Result<String> {
-        self.package_para_ids()()
+        let mut ids = self.comment_para_ids.borrow_mut();
+        ids.get_or_insert_with(|| self.package_para_ids())()
+    }
+
+    /// DropParaIDs makes the next CommentParaID scan the package again. It is
+    /// called before an operation that may add or remove paragraphs with ids
+    /// CommentParaID did not give: all but comment.add, comment.reply and
+    /// comment.set_status.
+    pub fn drop_para_ids(&self) {
+        self.comment_para_ids.take();
     }
 
     /// PackageParaIDs returns an allocator of fresh paragraph ids unique
@@ -248,7 +261,7 @@ impl Workspace {
     /// taken, so the next call gives the next free one. A lowering that adds
     /// many paragraphs to a story other than the main document (a note per
     /// footnote) pays for one scan.
-    pub fn package_para_ids(&self) -> Rc<dyn Fn() -> gostd::Result<String>> {
+    pub fn package_para_ids(&self) -> ParaIDs {
         let mut occupied: HashSet<u64> = self
             .ids
             .borrow()
