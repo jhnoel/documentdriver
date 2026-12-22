@@ -94,6 +94,10 @@ func (v *view) strokes(ob *model.Object, d *model.Drawing) {
 			v.note("line pattern " + dash + " drawn solid")
 		}
 	}
+	if len(pattern) > 0 && v.spent.Spent() {
+		pattern = nil
+		v.note("line pattern " + l.Dash + " drawn solid: the drawing's patterns need too many marks")
+	}
 	attrs := [][2]string{{"data-role", "line"}}
 	if l.Dash != "" {
 		attrs = append(attrs, [2]string{"data-dash", l.Dash})
@@ -101,6 +105,9 @@ func (v *view) strokes(ob *model.Object, d *model.Drawing) {
 	path, cut := render.Dash(polys, pattern)
 	if cut {
 		v.note("line pattern " + l.Dash + " drawn solid: the line is too long to dash")
+	}
+	if len(pattern) > 0 {
+		v.spent.Drew(path)
 	}
 	v.add(render.Item{Kind: render.StrokeItem, Path: path, Color: color, Width: w, Attrs: attrs})
 	for _, it := range heads {

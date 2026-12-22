@@ -15,14 +15,17 @@ import (
 const (
 	MaxHatchMarks = 20000
 	maxHatchWork  = 100_000_000
+	// maxHatchPieces bounds the pieces Hatch cuts its lines into, for an
+	// outline that crosses each line many times.
+	maxHatchPieces = 200_000
 )
 
 // Hatch returns the parallel lines of a hatch clipped to area (closed
 // polylines, non-zero winding): lines at angle degrees (clockwise from
 // the x axis, y down), spacing apart, through the page origin so that
 // neighbouring areas line up, as a path of open two-point subpaths.
-// cut is true when MaxHatchMarks stopped it, or lines too far from the
-// origin to be told apart.
+// cut is true when MaxHatchMarks or maxHatchPieces stopped it, or lines
+// too far from the origin to be told apart.
 func Hatch(area []Poly, angle, spacing float64) (p Path, cut bool) {
 	if !(spacing > 0) || len(area) == 0 {
 		return nil, false
@@ -58,6 +61,9 @@ func Hatch(area []Poly, angle, spacing float64) (p Path, cut bool) {
 	}
 	var xs []cross
 	for k := first; k <= last; k++ {
+		if len(p) >= 2*maxHatchPieces {
+			return p, true
+		}
 		if k+1 == k {
 			return p, true // too large to count up from
 		}
