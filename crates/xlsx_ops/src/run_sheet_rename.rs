@@ -89,7 +89,7 @@ impl Spec for SheetRename {
             if sr.kind != SheetKind::KindWorksheet {
                 continue;
             }
-            let s = match ws.sheet_passing(&sr.name) {
+            let s = match ws.sheet(&sr.name) {
                 Ok(s) => s,
                 Err(err) => {
                     // Another sheet that cannot be edited but names nothing
