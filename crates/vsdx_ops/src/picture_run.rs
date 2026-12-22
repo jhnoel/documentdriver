@@ -139,7 +139,7 @@ pub(crate) fn load_picture(ws: &vsdx_edit::Workspace, addr: &str, field: &str) -
     }
     let t = ws.core().tree(&part).map_err(|e| Error::of(vsdx_edit::Unreadable { target: addr.to_string(), detail: e.to_string() }))?;
     let root = t.root().ok_or_else(missing)?;
-    let node = find_text_shape(root, a.shape, a.dup).ok_or_else(missing)?;
+    let node = ws.shape_in(&part, root, a.shape, a.dup).ok_or_else(missing)?;
     let foreign = node
         .elements_seq()
         .filter(|c| c.local() == vsdx_vsd::ELEM_FOREIGN_DATA)

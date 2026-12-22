@@ -200,7 +200,7 @@ impl Workspace {
             return Err(errorf!("vsdx edit: {shape}: want a shape address (page0/s5)"));
         }
         let (part, root) = self.page_root(&page_of(&a))?;
-        match self.shape_index_for(&part, root).find(a.shape, a.dup) {
+        match self.shape_in(&part, root, a.shape, a.dup) {
             Some(node) => Ok((part, node)),
             None => Err(not_found_at(shape)),
         }

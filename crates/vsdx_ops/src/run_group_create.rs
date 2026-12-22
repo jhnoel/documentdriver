@@ -58,7 +58,7 @@ impl GroupCreateSpec {
         scaled_refusal(&r, Some(&d), first.container, first.page_dup, &page_addr, "at")?;
         let pg = add_load_page(ws, &r, first.container, first.page_dup)?;
         let wanted: BTreeMap<String, bool> = addrs.iter().map(|a| (a.clone(), true)).collect();
-        let located = pg.root.map(|root| add_locate(root, &page_addr, &wanted, &r)).unwrap_or_default();
+        let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
         let mut members: Vec<GroupMember> = Vec::new();
         let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
         let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);

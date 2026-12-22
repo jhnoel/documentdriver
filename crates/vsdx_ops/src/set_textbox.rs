@@ -37,7 +37,7 @@ pub(crate) fn text_box_cells(ws: &vsdx_edit::Workspace, st: &StyleShape, a: &vsd
     let page_addr = vsdx_vsd::page_id(a.container, a.page_dup);
     let pg = add_load_page(ws, &st.res, a.container, a.page_dup)?;
     let wanted = std::collections::BTreeMap::from([(addr.to_string(), true)]);
-    let loc = pg.root.and_then(|root| add_locate(root, &page_addr, &wanted, &st.res).remove(addr)).filter(|loc| loc.ok);
+    let loc = add_locate(ws, &pg, &page_addr, &wanted, &st.res).remove(addr).filter(|loc| loc.ok);
     let Some(loc) = loc else {
         return Err(cli::err!(
             cli::CODE_OPERATION_FAILED,
