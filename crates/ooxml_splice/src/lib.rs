@@ -18,8 +18,10 @@ mod check;
 #[cfg(test)]
 mod splice_test;
 mod patch;
+mod text;
 mod writer;
 
 pub use check::*;
 pub use patch::*;
+pub use text::*;
 pub use writer::*;

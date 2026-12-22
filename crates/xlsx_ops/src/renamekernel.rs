@@ -19,7 +19,7 @@ pub struct FormulaRename {
 /// nothing at once when the sheet cannot mention it. Only cell formulas;
 /// the glue does defined names, CF and DV formulas, and hyperlink
 /// locations with RenameText.
-pub fn rename_in_sheet(src: &'static str, old: &str, name: &str) -> Result<Vec<FormulaRename>> {
+pub fn rename_in_sheet(src: &str, old: &str, name: &str) -> Result<Vec<FormulaRename>> {
     if !src.contains('&') && !to_lower(src).contains(&to_lower(old)) {
         return Ok(Vec::new());
     }

@@ -157,7 +157,7 @@ fn open_again_shares_the_original() {
     let tree = pt.original_tree().unwrap().unwrap();
     pt.set_bytes(b"<changed/>");
 
-    let again = p.open_again().unwrap();
+    let again = p.open_again();
     let at = again.part("a.xml").unwrap();
     assert_eq!(&*at.bytes().unwrap(), text.as_bytes());
     assert!(std::ptr::eq(at.original_string().unwrap().unwrap(), text));

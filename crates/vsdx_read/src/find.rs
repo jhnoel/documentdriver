@@ -155,7 +155,7 @@ impl<'a> From<&'a Vec<u8>> for Input<'a> {
 pub(crate) fn open_doc<'a>(input: impl Into<Input<'a>>) -> Result<(Rc<opc::Package>, Rc<Document>, Rc<Resolver>)> {
     let opened = match input.into() {
         Input::Bytes(b) => opc::open_bytes(b, opc::default_limits()),
-        Input::Package(p) => p.open_again(),
+        Input::Package(p) => Ok(p.open_again()),
     };
     let pkg = opened.map_err(|err| gostd::errorf!(wrap err; "vsdx: {err}"))?;
     let d = vsdx_doc::open(&pkg)?; // its errors already carry one "vsdx:" prefix

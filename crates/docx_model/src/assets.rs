@@ -4,8 +4,27 @@ use std::collections::BTreeMap;
 /// AssetURL is the stable URL of an image part's bytes:
 /// "assets/<sha256 hex of b>.<ImageExt(part)>".
 pub fn asset_url(part: &str, b: &[u8]) -> String {
-    let sum = gostd::hex::encode_to_string(&gostd::hash::sha256(b));
-    format!("assets/{sum}.{}", image_ext(part))
+    digest_url(part, &gostd::hash::sha256(b))
+}
+
+/// The [`asset_url`] of an image part whose bytes have the SHA-256 sum.
+fn digest_url(part: &str, sum: &[u8; 32]) -> String {
+    format!("assets/{}.{}", gostd::hex::encode_to_string(sum), image_ext(part))
+}
+
+impl Package {
+    /// The [`asset_url`] and the length of the part called name; None, noted,
+    /// where [`Package::get`] is.
+    fn asset(&self, name: &str) -> Option<(String, i64)> {
+        let (sum, len) = self.readable(name, |p| p.digest())?;
+        Some((digest_url(name, &sum), len))
+    }
+
+    /// The [`asset_url`] of the part called name, without its bytes; None,
+    /// noted, where [`Package::get`] is.
+    pub fn asset_url(&self, name: &str) -> Option<String> {
+        self.asset(name).map(|(url, _)| url)
+    }
 }
 
 /// Asset is one image of a package as read lists it: the image parts
@@ -41,13 +60,13 @@ pub fn assets(pkg: &Package, payloads: bool) -> Vec<Asset> {
     let mut by_url: BTreeMap<String, Asset> = BTreeMap::new();
     for name in &pkg.names {
         let Some(mime) = image_mime(name) else { continue };
-        let Some(data) = pkg.get(name) else { continue };
-        let a = by_url.entry(asset_url(name, &data)).or_default();
+        let Some((url, size)) = pkg.asset(name) else { continue };
+        let a = by_url.entry(url).or_default();
         a.mime = mime.to_string();
-        a.size = data.len() as i64;
+        a.size = size;
         a.parts.push(name.clone());
         if payloads {
-            a.data = data;
+            a.data = pkg.get(name).unwrap_or_default();
         }
     }
     let mut out = Vec::with_capacity(by_url.len());

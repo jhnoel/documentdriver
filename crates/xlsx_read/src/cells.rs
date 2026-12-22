@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::Result;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use xlsx_formula::{MAX_COLS, MAX_ROWS, RangeKind};
@@ -88,11 +88,49 @@ pub struct CellsRequest {
 ///
 /// Errors: doc.go's; a non-worksheet target is the empty read of
 /// resolve.
-pub fn cells(input: &[u8], req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
-    let b = open_book(input, opt)?;
+pub fn cells(input: &(impl opc::Input + ?Sized), req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
+    let b = open_book(&input.shared(), opt)?;
     let res = read_cells(&b, req, opt);
     b.close();
     res
+}
+
+/// CellsReader reads several ranges of one package, which it opens once:
+/// what cells returns for each, but for Notes, which also hold those of the
+/// reads before. It holds the text of one sheet at a time.
+pub struct CellsReader<'a> {
+    input: Rc<Vec<u8>>,
+    opt: &'a Options,
+    book: OnceCell<Rc<Book>>,
+}
+
+impl<'a> CellsReader<'a> {
+    /// new returns the reader of input; nothing is opened yet.
+    pub fn new(input: &(impl opc::Input + ?Sized), opt: &'a Options) -> CellsReader<'a> {
+        CellsReader { input: input.shared(), opt, book: OnceCell::new() }
+    }
+
+    /// cells reads req. A read that fails is made again on its own, so that
+    /// neither the limits an earlier read used up nor its error count.
+    pub fn cells(&self, req: &CellsRequest) -> Result<CellsResult> {
+        let b = match self.book.get() {
+            Some(b) => b,
+            None => {
+                let b = open_book(&self.input, self.opt)?;
+                self.book.get_or_init(|| b)
+            }
+        };
+        read_cells(b, req, self.opt).or_else(|_| cells(&self.input, req, self.opt))
+    }
+}
+
+impl Drop for CellsReader<'_> {
+    /// drop closes the package.
+    fn drop(&mut self) {
+        if let Some(b) = self.book.get() {
+            b.close();
+        }
+    }
 }
 
 /// read_cells is cells on the open Book.

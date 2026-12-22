@@ -126,6 +126,8 @@ pub struct Book {
     pub(crate) meta_done: Cell<bool>,
     /// by sheet part
     pub(crate) tables: RefCell<BTreeMap<String, Vec<Table>>>,
+    /// last is the sheet part read last: the next one's read forgets it.
+    pub(crate) last: RefCell<Option<Rc<opc::Part>>>,
     /// fatal is the first opc.ErrLimit trip of a lazy load (Err).
     pub(crate) fatal: RefCell<Option<gostd::Error>>,
 }
@@ -153,8 +155,8 @@ pub struct Book {
 /// missing relationship or part is not an error: it is a MissingSheet
 /// with a NoteSheet note (contract §10). The workbook relationships
 /// failing to parse is invalid_document (no sheet can be found).
-pub(crate) fn open_book(input: &[u8], opt: &Options) -> Result<Rc<Book>> {
-    let pkg = opc::open_bytes(input, opt.limits).map_err(|err| cannot_open(&err))?;
+pub(crate) fn open_book(input: &Rc<Vec<u8>>, opt: &Options) -> Result<Rc<Book>> {
+    let pkg = opc::open_shared(input, opt.limits).map_err(|err| cannot_open(&err))?;
     match read_book(input, &pkg) {
         Ok(b) => Ok(Rc::new(b)),
         Err(err) => {
@@ -238,6 +240,7 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>) -> Result<Book> {
         styles_done: Cell::default(),
         sst: RefCell::default(),
         sst_done: Cell::default(),
+        last: RefCell::default(),
         meta: RefCell::default(),
         meta_done: Cell::default(),
         tables: RefCell::default(),
@@ -339,6 +342,9 @@ impl Book {
     /// sheet unreadable; a limit trip is also recorded for Err.
     pub fn sheet_text(&self, sh: &SheetInfo) -> Result<opc::PartText> {
         let pt = self.pkg.part(&sh.part)?;
+        if let Some(last) = self.last.replace(Some(pt.clone())).filter(|last| last.name() != pt.name()) {
+            last.forget();
+        }
         match pt.original_shared() {
             Err(err) => {
                 self.record_limit(&err);

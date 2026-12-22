@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::Result;
 use std::io::Write;
+use std::rc::Rc;
 
 /// findCommand is the grammar and help of xlsx find.
 pub(crate) fn find_command() -> cli::Command {
@@ -36,7 +37,7 @@ truncated.after, the last cell matched."##
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let limit = parse_limit(p)?;
     sheet_flag(p)?;
-    let input = read_input(p)?;
+    let input = Rc::new(read_input(p)?);
     let req = xlsx_read::FindRequest {
         query: p.args[1].clone(),
         ignore_case: p.has("ignore-case"),

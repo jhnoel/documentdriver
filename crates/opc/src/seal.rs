@@ -55,13 +55,16 @@ impl Package {
             return Err(err_in_memory());
         }
         let changes = self.collect(check)?;
-        let input = self.data.borrow().clone();
+        // The size is of a file already open, so it is no larger than that.
+        let size = self.zr.borrow().size() as usize;
         if !changes.any {
-            return Ok(Sealed { data: input, changed: false });
+            let mut buf = Vec::with_capacity(size);
+            self.zr.borrow().copy_to(&mut buf)?;
+            return Ok(Sealed { data: Rc::new(buf), changed: false });
         }
         // The sealed package is about the original's size: one buffer that
         // size, not a doubling series of copies of it.
-        let mut buf = Vec::with_capacity(input.len() + (64 << 10));
+        let mut buf = Vec::with_capacity(size + (64 << 10));
         self.write_changes(&mut buf, &changes)?;
         Ok(Sealed { data: Rc::new(buf), changed: true })
     }

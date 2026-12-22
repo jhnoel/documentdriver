@@ -30,8 +30,8 @@ pub struct Package {
     /// info is the file's when the package was opened, None for a package
     /// held in memory.
     pub(crate) info: RefCell<Option<fs::Metadata>>,
-    /// data is the zip, held whole.
-    pub(crate) data: RefCell<Rc<Vec<u8>>>,
+    /// zr reads the zip: from its file, which it keeps open, or from
+    /// memory.
     pub(crate) zr: RefCell<Rc<zip::Reader>>,
     /// zip order, then added members
     pub(crate) members: RefCell<Vec<Rc<Member>>>,
@@ -50,8 +50,7 @@ pub struct Package {
 /// replaces.
 pub(crate) struct Contents {
     pub(crate) info: Option<fs::Metadata>,
-    data: Rc<Vec<u8>>,
-    zr: zip::Reader,
+    zr: Rc<zip::Reader>,
     members: Vec<Rc<Member>>,
     by_name: HashMap<String, Rc<Member>>,
     notes: Vec<String>,
@@ -130,6 +129,8 @@ pub(crate) struct Member {
     /// process: a new read after Forget, or in a package open_again gave, finds
     /// it there, not in the zip.
     pub(crate) held: Rc<Held>,
+    /// digest is the original bytes' SHA-256 and length, once asked for.
+    pub(crate) digest: Cell<Option<([u8; 32], i64)>>,
     /// parsed on demand
     pub(crate) doc: Cell<Option<Document>>,
     /// replacement bytes (SetBytes, AddPart)
@@ -175,33 +176,53 @@ pub fn open_bytes(b: &[u8], l: Limits) -> Result<Rc<Package>> {
     open_shared(&Rc::new(b.to_vec()), l)
 }
 
+/// Input is a file's bytes, as a function that opens a package from them
+/// takes them: a buffer it can keep is not copied, other bytes are.
+pub trait Input {
+    /// shared returns the bytes in a buffer the package keeps.
+    fn shared(&self) -> Rc<Vec<u8>>;
+}
+
+impl Input for Rc<Vec<u8>> {
+    /// shared returns the same buffer.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.clone()
+    }
+}
+
+impl Input for [u8] {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        Rc::new(self.to_vec())
+    }
+}
+
+impl Input for Vec<u8> {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.as_slice().shared()
+    }
+}
+
 /// OpenShared is OpenBytes without the copy: the package retains b.
 pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
     let l = l.with_defaults();
-    let c = open_reader(b.clone(), None, "(in memory)", l)?;
+    let c = open_reader(zip::Reader::new(b.clone()), is_compound(b), None, "(in memory)", l)?;
     Ok(Package::from_contents("", l, c))
 }
 
-/// open_file reads the file at path and its zip directory.
+/// open_file opens the file at path and reads its zip directory: what the
+/// file held when its size was taken, never an endless device.
 pub(crate) fn open_file(path: &str, l: Limits) -> Result<Contents> {
     let f = fs::File::open(path).map_err(|e| path_error("open", path, e))?;
     let info = f.metadata().map_err(|e| path_error("stat", path, e))?;
-    let data = read_file(&f, info.len()).map_err(|e| {
-        let err = path_error("read", path, e);
-        Error::of(OpenError { name: path.into(), compound: false, err })
-    })?;
-    open_reader(Rc::new(data), Some(info), path, l)
-}
-
-/// read_file reads the first size bytes of f: what it held when its size
-/// was taken, never an endless device.
-fn read_file(f: &fs::File, size: u64) -> io::Result<Vec<u8>> {
-    let mut data = Vec::new();
-    data.try_reserve_exact(usize::try_from(size).unwrap_or(usize::MAX)).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
-    if size > 0 {
-        f.take(size).read_to_end(&mut data)?;
+    let mut start = Vec::new();
+    if info.len() > 0 {
+        // A failed read is the zip reader's to report.
+        drop((&f).take(COMPOUND_MAGIC.len() as u64).read_to_end(&mut start));
     }
-    Ok(data)
+    let zr = zip::Reader::from_file(f, info.len(), path);
+    open_reader(zr, is_compound(&start), Some(info), path, l)
 }
 
 gostd::sentinel! {
@@ -209,33 +230,48 @@ gostd::sentinel! {
     pub fn err_in_memory = "opc: package opened from memory cannot be saved"
 }
 
-/// openReader reads the zip directory of data, the content of the file info
-/// describes (None for a package held in memory); name labels errors.
-pub(crate) fn open_reader(data: Rc<Vec<u8>>, info: Option<fs::Metadata>, name: &str, l: Limits) -> Result<Contents> {
-    let zr = if info.is_some() { zip::Reader::with_path(data.clone(), name) } else { zip::Reader::new(data.clone()) };
-    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound: is_compound(&data), err }))?;
+/// openReader takes the parts of the package from zr, its zip directory;
+/// info describes the file (None for a package held in memory), compound
+/// says it is an OLE compound file, and name labels errors.
+pub(crate) fn open_reader(
+    zr: Result<zip::Reader>,
+    compound: bool,
+    info: Option<fs::Metadata>,
+    name: &str,
+    l: Limits,
+) -> Result<Contents> {
+    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound, err }))?;
     check_entries(&zr, l).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))?;
-    let budget = Rc::new(Budget::new(l));
-    let mut members = Vec::with_capacity(zr.file.len());
-    let mut by_name = HashMap::with_capacity(zr.file.len());
-    let mut notes = Vec::new();
-    for zf in &zr.file {
-        if zf.is_dir() {
-            continue; // directory entry: kept on save, not a part
+    Ok(Contents::new(Rc::new(zr), info, l, &|_| Rc::default()))
+}
+
+impl Contents {
+    /// new returns the parts of zr; held gives what the arena already holds
+    /// of the part with a name.
+    fn new(zr: Rc<zip::Reader>, info: Option<fs::Metadata>, l: Limits, held: &dyn Fn(&str) -> Rc<Held>) -> Contents {
+        let budget = Rc::new(Budget::new(l));
+        let mut members = Vec::with_capacity(zr.file.len());
+        let mut by_name = HashMap::with_capacity(zr.file.len());
+        let mut notes = Vec::new();
+        for zf in &zr.file {
+            if zf.is_dir() {
+                continue; // directory entry: kept on save, not a part
+            }
+            let name = format!("/{}", member_name(&zf.name));
+            let key = part_key(&name);
+            if by_name.contains_key(&key) {
+                // The first entry wins; this one is not a part, and save
+                // copies it through as it is.
+                notes.push(format!("duplicate part name {name}: the first entry is used"));
+                continue;
+            }
+            let held = held(&name);
+            let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), held, ..Default::default() });
+            by_name.insert(key, m.clone());
+            members.push(m);
         }
-        let name = format!("/{}", member_name(&zf.name));
-        let key = part_key(&name);
-        if by_name.contains_key(&key) {
-            // The first entry wins; this one is not a part, and save
-            // copies it through as it is.
-            notes.push(format!("duplicate part name {name}: the first entry is used"));
-            continue;
-        }
-        let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), ..Default::default() });
-        by_name.insert(key, m.clone());
-        members.push(m);
+        Contents { info, zr, members, by_name, notes }
     }
-    Ok(Contents { info, data, zr, members, by_name, notes })
 }
 
 impl Package {
@@ -244,15 +280,11 @@ impl Package {
     /// reads count from zero against the same limits. What this one already
     /// holds of a part's original for the life of the process is shared, so
     /// reading a part again there costs no second copy.
-    pub fn open_again(&self) -> Result<Rc<Package>> {
-        let p = open_shared(&self.data.borrow().clone(), self.limits)?;
-        for m in p.members.borrow_mut().iter_mut() {
-            let Some(old) = self.member(&m.name).filter(|old| old.zf.is_some()) else { continue };
-            let new = Member { zf: m.zf.clone(), name: m.name.clone(), budget: m.budget.clone(), held: old.held.clone(), ..Default::default() };
-            *m = Rc::new(new);
-            p.by_name.borrow_mut().insert(part_key(&m.name), m.clone());
-        }
-        Ok(p)
+    pub fn open_again(&self) -> Rc<Package> {
+        let c = Contents::new(self.zr.borrow().clone(), None, self.limits, &|name| {
+            self.member(name).filter(|m| m.zf.is_some()).map(|m| m.held.clone()).unwrap_or_default()
+        });
+        Package::from_contents("", self.limits, c)
     }
 
     /// from_contents returns the package at path ("" for one held in
@@ -262,8 +294,7 @@ impl Package {
             me: me.clone(),
             path: path.into(),
             info: RefCell::new(c.info),
-            data: RefCell::new(c.data),
-            zr: RefCell::new(Rc::new(c.zr)),
+            zr: RefCell::new(c.zr),
             members: RefCell::new(c.members),
             by_name: RefCell::new(c.by_name),
             ct: RefCell::default(),
@@ -276,8 +307,7 @@ impl Package {
     /// replace gives the package contents c, dropping all it held.
     pub(crate) fn replace(&self, c: Contents) {
         self.info.replace(c.info);
-        self.data.replace(c.data);
-        self.zr.replace(Rc::new(c.zr));
+        self.zr.replace(c.zr);
         self.members.replace(c.members);
         self.by_name.replace(c.by_name);
         self.ct.replace(None);
@@ -587,6 +617,24 @@ impl Part {
     /// parsed, otherwise the replacement or original bytes.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         Ok(self.m.current()?.to_vec())
+    }
+
+    /// The SHA-256 and the length of the part's current bytes. Those of an
+    /// original member are taken once: an image read under several names, or
+    /// listed again, is not hashed again.
+    pub fn digest(&self) -> Result<([u8; 32], i64)> {
+        let m = &self.m;
+        let edited = m.doc.get().is_some() || m.replaced.get() || m.patch.borrow().is_some();
+        let original = !edited && !m.dropped.get() && !m.deleted.get();
+        if original && let Some(d) = m.digest.get() {
+            return Ok(d);
+        }
+        let b = m.current()?;
+        let d = (gostd::hash::sha256(&b), b.len() as i64);
+        if original {
+            m.digest.set(Some(d));
+        }
+        Ok(d)
     }
 
     /// WriteTo writes the part's current bytes to w. An original member

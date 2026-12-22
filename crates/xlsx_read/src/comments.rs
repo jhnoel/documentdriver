@@ -70,8 +70,8 @@ pub struct ReplyEntry {
 ///     NotePart note at it (contract section 10).
 ///
 /// Errors: openBook's invalid_document cases and a safety-limit trip.
-pub fn comments(input: &[u8], sheet_name: &str, opt: &Options) -> Result<CommentsResult> {
-    let b = open_book(input, opt)?;
+pub fn comments(input: &(impl opc::Input + ?Sized), sheet_name: &str, opt: &Options) -> Result<CommentsResult> {
+    let b = open_book(&input.shared(), opt)?;
     let res = b.comments(sheet_name);
     b.close();
     res

@@ -34,7 +34,7 @@ pub fn run(path: &str, p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<Plan
     if !errs.is_empty() {
         return Err(errs.into());
     }
-    let input = gostd::os::read_file(path).map_err(|e| cli::err!(cli::CODE_IO, "", "read the drawing: {e}"))?;
+    let input = Rc::new(gostd::os::read_file(path).map_err(|e| cli::err!(cli::CODE_IO, "", "read the drawing: {e}"))?);
     if let Some(e) = cli::check_base(&p.base, &input) {
         return Err(e.into());
     }
@@ -156,7 +156,7 @@ fn run_in(
     let mut unchanged = false;
     let finish = plan::Options { dry_run: opt.dry_run, out: opt.out.clone(), ..Default::default() };
     let finished = tx.finish_sealed(&finish, &mut |sealed| {
-        if sealed == input {
+        if sealed.as_slice() == input {
             // Every part the plan changed is back to the input's bytes
             // (a copy a later operation deleted): nothing is written (R2).
             unchanged = true;
@@ -230,8 +230,8 @@ pub fn result_json(res: &mut PlanResult, units: &str, create: bool) -> Result<Ve
 /// inputFacts returns whether the input asks Visio to recalculate on
 /// open and every integrity finding in it, opening input with the safety
 /// limits, and the package it opened.
-pub(crate) fn input_facts(input: &[u8]) -> Result<(Rc<opc::Package>, bool, Vec<Finding>)> {
-    let pkg = opc::open_bytes(input, opc::default_limits()).map_err(open_refusal)?;
+pub(crate) fn input_facts(input: &Rc<Vec<u8>>) -> Result<(Rc<opc::Package>, bool, Vec<Finding>)> {
+    let pkg = opc::open_shared(input, opc::default_limits()).map_err(open_refusal)?;
     let d = vsdx_doc::open(&pkg).map_err(open_refusal)?;
     let findings = vsdx_integrity::check(Some(&pkg))
         .map_err(|err| cli::because(cli::CODE_INVALID_DOCUMENT, "", "the file cannot be opened as a drawing", &err))?;
@@ -394,11 +394,11 @@ pub(crate) fn net_nothing(tx: &plan::Tx, mut res: PlanResult, opt: &Options) -> 
 /// (integrity.Gate). It returns the package it opened sealed as, too.
 pub(crate) fn gate_findings(
     input_findings: &[Finding],
-    sealed: &[u8],
+    sealed: &Rc<Vec<u8>>,
     changed: &[String],
     copies: &BTreeMap<ShapeRef, ShapeRef>,
 ) -> Result<(Rc<opc::Package>, Vec<Finding>, Vec<Carried>)> {
-    let pkg = opc::open_bytes(sealed, opc::default_limits())?;
+    let pkg = opc::open_shared(sealed, opc::default_limits())?;
     let output = vsdx_integrity::check(Some(&pkg))?;
     let (introduced, carried) = vsdx_integrity::gate(input_findings, &output, changed, copies);
     Ok((pkg, introduced, carried))
