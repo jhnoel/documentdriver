@@ -53,9 +53,17 @@ func parseInsertHTML(s string) (paragraphHTML, error) {
 // parseReplacementHTML reads the html of paragraph.replace: a whole
 // paragraph's content as read shows it, so linked and unlinked text and
 // several links may mix (docxdriver's one-link rule is for inserted
-// text), and placeholders and equations carry their addresses.
+// text), and placeholders and equations carry their addresses. An
+// equation sent back is in the link the html has around it, as a
+// placeholder is.
 func parseReplacementHTML(s string) (paragraphHTML, error) {
-	return parseNotesForm(s, build.ParagraphAtoms)
+	c, err := parseNotesForm(s, build.ParagraphAtoms)
+	for i, a := range c.Atoms {
+		if a.Kind == html.AtomEquation && a.AtomObject != nil {
+			c.Atoms[i].Link = a.InLink
+		}
+	}
+	return c, err
 }
 
 // parseParagraph parses html s into a paragraph's atoms and attributes,
