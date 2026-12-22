@@ -48,3 +48,30 @@ func TestRejectNestedDeletion(t *testing.T) {
 		t.Errorf("got  %s\nwant %s", got, want)
 	}
 }
+
+// TestDeleteOwnMarksScales: deleting the marks of n paragraphs the author
+// inserted joins each without a walk over the story around it.
+func TestDeleteOwnMarksScales(t *testing.T) {
+	laws.Scales(t, "own paragraph marks", func(n int) (func() error, error) {
+		body := strings.Repeat(`<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ann"/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>`, n)
+		return func() error {
+			x, err := model.ParseXML([]byte(head + body + `</w:body></w:document>`))
+			if err != nil {
+				return err
+			}
+			r, h := New("Ann", clock, Track), private(x)
+			for _, p := range model.ParagraphsIn(x.Body()) {
+				if model.ParagraphMarkIns(p.Node) == nil {
+					continue
+				}
+				if _, err := r.MarkParagraph(h, p.Node, "del"); err != nil {
+					return err
+				}
+			}
+			if left := len(model.ParagraphsIn(x.Body())); left != n {
+				return fmt.Errorf("%d paragraphs left, want %d", left, n)
+			}
+			return nil
+		}, nil
+	})
+}

@@ -297,6 +297,10 @@ func (r *Reviser) MarkParagraph(h *edit.Handle, p *tree.Node, kind string) (*tre
 		return nil, fmt.Errorf("%w: paragraph mark kind %q", ErrRevise, kind)
 	}
 	if own := model.ParagraphMarkIns(p); kind == "del" && own != nil && model.AttrOr(own, "author") == r.author {
+		if model.IsLocal(own, "ins") {
+			// The one mark alone: no walk over the story around it.
+			return nil, (&settler{h: h, join: r.join}).resolveMark(p, own)
+		}
 		_, err := Settle(h, p.Parent(), Options{Select: func(n *tree.Node) bool { return n == own }, Join: r.join})
 		return nil, err
 	}
@@ -319,8 +323,7 @@ func (r *Reviser) MarkRow(h *edit.Handle, tr *tree.Node, kind string) (*tree.Nod
 		return nil, fmt.Errorf("%w: row mark kind %q", ErrRevise, kind)
 	}
 	if m := model.RowRevision(tr); kind == "del" && m != nil && model.IsW(m, "ins") && model.AttrOr(m, "author") == r.author {
-		_, err := Settle(h, tr.Parent(), Options{Select: func(n *tree.Node) bool { return n == m }})
-		return nil, err
+		return nil, (&settler{h: h}).resolveRow(tr)
 	}
 	trpr, err := r.container(h, tr, "trPr")
 	if err != nil {
