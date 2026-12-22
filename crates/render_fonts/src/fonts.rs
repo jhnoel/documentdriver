@@ -3,7 +3,7 @@ macro_rules! embed {
     ($($name:literal),* $(,)?) => {
         /// files are the embedded fonts and their licences by name.
         static FILES: &[(&str, &[u8])] =
-            &[$(($name, include_bytes!(concat!("../../../internal/render/fonts/", $name)))),*];
+            &[$(($name, include_bytes!(concat!("../fonts/", $name)))),*];
     };
 }
 
