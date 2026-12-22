@@ -325,6 +325,77 @@ pub const ZIP: &[&[u8]] = &[
     b"\\",
 ];
 
+/// Changes one to three fields of the local or central headers of zip b: a
+/// name or extra length, a size, a checksum, the method, the flags or the
+/// offset, to an edge value, to one near what it was, or to one that puts
+/// the data at the end of the archive.
+pub fn zip_headers(r: &mut Rng, mut b: Vec<u8>) -> Vec<u8> {
+    let starts = |b: &[u8], sign: &[u8]| -> Vec<usize> {
+        let at = b.windows(4).enumerate().filter(|(_, w)| *w == sign);
+        at.map(|(i, _)| i).collect()
+    };
+    let (local, central) = (starts(&b, b"PK\x03\x04"), starts(&b, b"PK\x01\x02"));
+    for _ in 0..1 + r.below(3) {
+        // (offset, width): flags, method, crc, sizes, name and extra length.
+        let (heads, fields): (_, &[(usize, usize)]) = if r.below(3) > 0 {
+            let lengths = (26, 2);
+            let extra = (28, 2);
+            (
+                &local,
+                &[
+                    (6, 2),
+                    (8, 2),
+                    (14, 4),
+                    (18, 4),
+                    (22, 4),
+                    lengths,
+                    lengths,
+                    lengths,
+                    extra,
+                    extra,
+                ],
+            )
+        } else {
+            (
+                &central,
+                &[
+                    (8, 2),
+                    (10, 2),
+                    (16, 4),
+                    (20, 4),
+                    (20, 4),
+                    (24, 4),
+                    (28, 2),
+                    (30, 2),
+                    (32, 2),
+                    (42, 4),
+                ],
+            )
+        };
+        if heads.is_empty() {
+            return b;
+        }
+        let head = *r.pick(heads);
+        let (field, width) = *r.pick(fields);
+        let at = head + field;
+        if at + width > b.len() {
+            continue;
+        }
+        let mut old = [0; 4];
+        old[..width].copy_from_slice(&b[at..at + width]);
+        let old = u32::from_le_bytes(old);
+        let left = (b.len() - head) as u32;
+        let new = match r.below(4) {
+            0 => *r.pick(&[0, 1, 8, 9, 0x800, 0x7fff, 0xffff, 0x7fff_ffff, 0xffff_ffff]),
+            1 => old.wrapping_add(1 + r.below(40) as u32),
+            2 => old.wrapping_sub(1 + r.below(40) as u32),
+            _ => left.wrapping_sub(30 + r.below(200) as u32),
+        };
+        b[at..at + width].copy_from_slice(&new.to_le_bytes()[..width]);
+    }
+    b
+}
+
 /// Tokens of plans.
 pub const JSON: &[&[u8]] = &[
     b"{",
