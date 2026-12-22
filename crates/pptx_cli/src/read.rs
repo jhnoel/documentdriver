@@ -35,9 +35,9 @@ beside the slides). Read never writes."#.into(),
 /// openDeck reads the deck file and opens it; base is the hash of its
 /// bytes.
 pub(crate) fn open_deck(path: &str) -> gostd::Result<(Rc<opc::Package>, Rc<Deck>, String)> {
-    let data = pptx_apply::read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the deck: {err}"))?;
+    let base = pptx_apply::hash_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the deck: {err}"))?;
     let (p, d) = pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
-    Ok((p, d, cli::hash(&data)))
+    Ok((p, d, base))
 }
 
 /// readSlide resolves and reads one slide of an open deck.

@@ -74,8 +74,8 @@ fn io_error(what: &str, err: impl std::fmt::Display) -> gostd::Error {
 pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
     let mut p = pptx_ops::parse_plan(plan_text)?;
     let steps = p.compile()?;
-    let input = read_file(path).map_err(|err| io_error("read the deck", err))?;
-    if let Some(e) = cli::check_base(&p.base, &input) {
+    let base = hash_file(path).map_err(|err| io_error("read the deck", err))?;
+    if let Some(e) = cli::check_hash(&p.base, &base) {
         return Err(e.into());
     }
     // The deck is opened as read opens it, so a file that is not one
@@ -85,25 +85,33 @@ pub fn run(path: &str, plan_text: &[u8], opt: &Options) -> Result<ApplyResult> {
     pkg.close().map_err(|err| io_error("close the deck", err))?;
     let tx_opts: Vec<_> = opt.ids.iter().map(|ids| pptx_ops::with_ids(ids.clone())).collect();
     let tx = pptx_ops::begin(path, &tx_opts).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
-    let res = run_steps(path, &input, &p, steps, &tx, opt);
+    let res = run_steps(path, base, &p, steps, &tx, opt);
     tx.rollback();
     res
 }
 
-/// read_file is os.ReadFile, with its error.
-pub fn read_file(path: &str) -> Result<Vec<u8>> {
+/// hash_file is cli::hash of the content of the file at path, which is
+/// never held whole.
+pub fn hash_file(path: &str) -> Result<String> {
     use std::io::Read;
     let mut f = std::fs::File::open(path).map_err(|err| gostd::errors::path_error("open", path, err))?;
-    let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|err| gostd::errors::path_error("read", path, err))?;
-    Ok(b)
+    let mut h = gostd::hash::Sha256::new();
+    let mut b = vec![0; 64 << 10];
+    loop {
+        match f.read(&mut b) {
+            Ok(0) => return Ok(format!("sha256:{}", gostd::hex::encode_to_string(&h.sum()))),
+            Ok(n) => h.write(&b[..n]),
+            Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(err) => return Err(gostd::errors::path_error("read", path, err)),
+        }
+    }
 }
 
 /// run_steps runs the plan's operations on tx, builds the result and
 /// commits it.
 fn run_steps(
     path: &str,
-    input: &[u8],
+    base: String,
     p: &pptx_ops::Plan,
     steps: Vec<Box<dyn pptx_ops::Op>>,
     tx: &Rc<pptx_ops::Tx>,
@@ -126,15 +134,14 @@ fn run_steps(
         }
         cli::wrap(cli::CODE_IO, "", err)
     })?;
-    res.base = cli::hash(input);
+    res.base = base;
     if !res.dry_run {
         if res.parts.is_empty() {
             // a no-op writes nothing
             res.saved = String::new();
             res.new_base = res.base.clone();
         } else {
-            let out = read_file(&res.saved).map_err(|err| io_error("read the saved deck", err))?;
-            res.new_base = cli::hash(&out);
+            res.new_base = hash_file(&res.saved).map_err(|err| io_error("read the saved deck", err))?;
         }
     }
     Ok(ApplyResult { units: p.units.clone(), result: res })
