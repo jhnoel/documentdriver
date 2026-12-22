@@ -8,8 +8,9 @@
 //! A plan that changes nothing writes nothing, not even the repair of a
 //! duplicate paragraph id.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// Nodes key maps by identity, never by what they hold; the hooks of
+// Options are optional shared closures.
+#![allow(clippy::mutable_key_type, clippy::type_complexity)]
 
 mod aliases;
 mod apply;
@@ -18,9 +19,9 @@ mod deleted;
 mod narrow;
 mod units;
 
-pub use aliases::*;
+pub(crate) use aliases::*;
 pub use apply::*;
 pub use changed::*;
-pub use deleted::*;
-pub use narrow::*;
+pub(crate) use deleted::*;
+pub(crate) use narrow::*;
 pub use units::*;

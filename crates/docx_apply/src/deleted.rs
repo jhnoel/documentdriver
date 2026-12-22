@@ -1,15 +1,19 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::collections::HashSet;
 
 /// inputSections returns the handles of the sections of d that a body
 /// paragraph ends ("section:<paraId>", as read shows them): the
 /// boundaries the input had, before the plan.
-pub(crate) fn input_sections(d: &docx_model::Document) -> std::collections::BTreeMap<String, bool> {
-    todo!()
+pub(crate) fn input_sections(d: &docx_model::Document) -> HashSet<String> {
+    let index = d.para_ids();
+    let mut out = HashSet::new();
+    for s in docx_view::sect_pr_nodes(&d.xml) {
+        // The body's own sectPr is section:final.
+        let Some(ppr) = s.parent().filter(|p| docx_model::is_w(*p, "pPr")) else { continue };
+        if let Some(id) = ppr.parent().and_then(|p| index.ids.get(&p)) {
+            out.insert(format!("section:{}", id.id));
+        }
+    }
+    out
 }
 
 /// inputRemoved returns the addresses the operations deleted through
@@ -18,6 +22,19 @@ pub(crate) fn input_sections(d: &docx_model::Document) -> std::collections::BTre
 /// boundary the input did not have (an earlier operation added it) is
 /// left out, and one removed again after being added back is listed
 /// once. Other addresses are kept as reported.
-pub(crate) fn input_removed(removed: &[String], sections: &std::collections::BTreeMap<String, bool>) -> Vec<String> {
-    todo!()
+pub(crate) fn input_removed(removed: &[String], sections: &HashSet<String>) -> Vec<String> {
+    let mut listed = HashSet::new();
+    removed.iter().filter(|a| !a.starts_with("section:") || sections.contains(*a) && listed.insert(*a)).cloned().collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn removed_sections_are_the_inputs_once() {
+        let removed = ["section:A", "0A1B2C3D/equation:1", "section:B", "section:A", "0A1B2C3D/equation:1"].map(String::from);
+        let got = input_removed(&removed, &["section:A".to_string()].into());
+        assert_eq!(got, ["section:A", "0A1B2C3D/equation:1", "0A1B2C3D/equation:1"]);
+    }
 }

@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Env is what an operation runs against: the plan's working copy, its
 /// author, change mode and clock, and the Reviser that authors the
