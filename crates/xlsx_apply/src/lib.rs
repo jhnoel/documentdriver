@@ -48,6 +48,8 @@ mod character_references_test;
 #[cfg(test)]
 mod chart_test;
 #[cfg(test)]
+mod comments_authors_test;
+#[cfg(test)]
 mod comments_drawing_test;
 #[cfg(test)]
 mod comments_ids_test;

@@ -130,7 +130,9 @@ impl Spec for CommentAdd {
 }
 
 /// addToComments puts the comment into the sheet's comments part,
-/// appending its author when the part does not list it.
+/// appending its author when the part does not list it: unreadable_target
+/// at at when a comment there names an author past the end of the list,
+/// since it would take the new author's name.
 pub(crate) fn add_to_comments(
     env: &Env,
     st: &CommentState,
@@ -140,7 +142,20 @@ pub(crate) fn add_to_comments(
     let list = &st.list;
     let (id, author) = match list.authors.iter().position(|name| *name == o.author) {
         Some(k) => (k, String::new()),
-        None => (list.authors.len(), author_element(&list.prefix, &o.author)?),
+        None => {
+            let id = list.authors.len();
+            let past = |c: &&xlsx_sheet::Comment| c.author_ok && c.author_id >= id as i64;
+            if let Some(c) = list.comments.iter().find(past) {
+                return Err(unreadable_comments(
+                    &st.s,
+                    format!(
+                        "the comment on {} names an author the comments part does not list",
+                        c.ref_
+                    ),
+                ));
+            }
+            (id, author_element(&list.prefix, &o.author)?)
+        }
     };
     let elem = comment_element(&list.prefix, ref_, id as i64, &o.text)?;
     let out = comments_add(&st.xml, list, o.at.row, o.at.col, &elem, &author)?;
