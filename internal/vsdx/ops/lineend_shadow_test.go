@@ -174,3 +174,23 @@ func corpusFile(t *testing.T, rel string) string {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+// TestConnectorLineUnitsIn checks that a new connector's line weight is
+// in the plan's units, as a shape's is: w 0.1 with units "in" reads back
+// as 7.2 points, and w 7.2 in points stores the same weight.
+func TestConnectorLineUnitsIn(t *testing.T) {
+	for _, plan := range []string{
+		`{"units":"in","ops":[{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[3,3],"line":{"w":0.1}}]}`,
+		`{"units":"in","ops":[{"op":"object.add","at":"page0","geom":"rect","box":[1,1,2,2],"line":{"w":0.1}}]}`,
+		`{"ops":[{"op":"object.add","at":"page0","kind":"connector","from":[72,72],"to":[216,216],"line":{"w":7.2}}]}`,
+	} {
+		out, _ := refusalOut(t, vsdxtest.Fixture(t, "v1-minimal"), plan)
+		var line struct {
+			W json.Number `json:"w"`
+		}
+		raw := readObj(t, out, "page0/s2")["line"]
+		if err := json.Unmarshal(raw, &line); err != nil || line.W != "7.2" {
+			t.Errorf("%s: line %s (%v), want w 7.2", plan, raw, err)
+		}
+	}
+}

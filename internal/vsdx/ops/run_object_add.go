@@ -744,7 +744,7 @@ func (s *ObjectAddSpec) addShape(ws *edit.Workspace, r *inherit.Resolver, d *doc
 	if err := addText(ws, addr, s.HTML); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := addPaint(ws, addr, s, true); err != nil {
+	if err := addPaint(ws, addr, s, true, scale); err != nil {
 		return "", nil, nil, "", err
 	}
 	return addr, []string{addr}, nil, "", nil
@@ -1118,7 +1118,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	if err := addText(ws, addr, s.HTML); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := addPaint(ws, addr, s, false); err != nil {
+	if err := addPaint(ws, addr, s, false, scale); err != nil {
 		return "", nil, nil, "", err
 	}
 	var staleParts []string
@@ -1299,7 +1299,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 	if err := addText(ws, addr, s.HTML); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := addPaint(ws, addr, s, false); err != nil {
+	if err := addPaint(ws, addr, s, false, scale); err != nil {
 		return "", nil, nil, "", err
 	}
 	var staleParts []string
@@ -1418,8 +1418,9 @@ func addText(ws *edit.Workspace, addr string, html *string) error {
 }
 
 // addPaint writes fill and line overrides not already in the fragment
-// (a pattern fill is never in it).
-func addPaint(ws *edit.Workspace, addr string, s *ObjectAddSpec, emitted bool) error {
+// (a pattern fill is never in it). scale is how many points one of the
+// plan's units is.
+func addPaint(ws *edit.Workspace, addr string, s *ObjectAddSpec, emitted bool, scale float64) error {
 	var cells []edit.Cell
 	if s.Fill != nil {
 		if s.Fill.None {
@@ -1436,7 +1437,7 @@ func addPaint(ws *edit.Workspace, addr string, s *ObjectAddSpec, emitted bool) e
 				cells = append(cells, edit.Cell{N: vsd.CellLineColor, V: s.Line.Color})
 			}
 			if s.Line.W != nil && !emitted {
-				inches := *s.Line.W / vsd.PointsPerInch
+				inches := *s.Line.W * scale / vsd.PointsPerInch
 				cells = append(cells, edit.Cell{N: vsd.CellLineWeight, V: vsd.FormatInches(inches)})
 			}
 			if s.Line.Dash != "" {
