@@ -113,3 +113,30 @@ func TestStrictSheetRelationship(t *testing.T) {
 		}
 	})
 }
+
+// TestHideChartsheet: a hidden chartsheet is not left selected.
+func TestHideChartsheet(t *testing.T) {
+	xlsxtest.Skip(t, func() {
+		const views = `<sheetViews><sheetView tabSelected="1" zoomScale="90" workbookViewId="0"/></sheetViews>`
+		book := xlsxtest.Book{
+			Sheets: []xlsxtest.Sheet{{Name: "A"}},
+			Parts:  []xlsxtest.Part{{Name: "xl/chartsheets/sheet1.xml", ContentType: ctypes.CTSpreadsheetmlChartsheet, Body: `<chartsheet xmlns="` + sml.NSMain + `"><sheetPr/>` + views + `</chartsheet>`}},
+			Rels:   []string{`<Relationship Id="rIdC" Type="` + ctypes.RelChartsheet + `" Target="chartsheets/sheet1.xml"/>`},
+		}
+		change := func(name, body string) string {
+			if name != "xl/workbook.xml" {
+				return body
+			}
+			return strings.Replace(body, `</sheets>`, `<sheet xmlns:r="`+sml.NSRel+`" name="Ch" sheetId="9" r:id="rIdC"/></sheets>`, 1)
+		}
+		state := "hidden"
+		out, err := entriesRun(t, book, change, &ops.SheetSet{At: ops.AtSheet("sheet:Ch"), State: &state})
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := strings.Replace(views, ` tabSelected="1"`, "", 1)
+		if got := string(out["xl/chartsheets/sheet1.xml"]); !strings.Contains(got, want) {
+			t.Errorf("chartsheet: %s", got)
+		}
+	})
+}
