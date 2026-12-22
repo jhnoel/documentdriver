@@ -321,7 +321,7 @@ pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan
         f(&in_doc);
     }
     opt.mark("input read");
-    drop(in_doc);
+    docx_model::recycle_document(in_doc);
     let mut opened = None;
     let begun = plan::begin(
         path,
@@ -491,8 +491,10 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
     // The working copy is done with (a dry run's too): its trees, which
     // the op log also reaches, go before the output's read model is
     // built, so the two are never held at once.
+    let pkg = ws.package().clone();
     tx.rollback();
-    drop((ws, oplog));
+    drop((p, ws, oplog));
+    pkg.recycle();
     // One read model of the output: the report's markup, the changed
     // paragraphs and the CLI's changed units.
     let output = docx_model::open_document(f.snapshot.as_deref().unwrap_or_default())?;

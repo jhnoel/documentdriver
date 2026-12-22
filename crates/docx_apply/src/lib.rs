@@ -17,6 +17,7 @@ mod apply;
 mod changed;
 mod deleted;
 mod narrow;
+mod readhash;
 mod units;
 
 pub(crate) use aliases::*;
@@ -24,6 +25,7 @@ pub use apply::*;
 pub use changed::*;
 pub(crate) use deleted::*;
 pub(crate) use narrow::*;
+pub(crate) use readhash::*;
 pub use units::*;
 
 #[cfg(test)]
