@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::errors::new as new_error;
+use gostd::{errorf, fmt::q, strconv, strings};
+use ooxml_xmlscan as xmlscan;
+use ooxml_xmlscan::{Kind, Token};
 
 /// Validation is one <dataValidation> of a <dataValidations> element,
 /// its attributes decoded (CT_DataValidation, ECMA-376 Part 1
@@ -64,12 +63,12 @@ pub struct SheetBox {
 impl SheetBox {
     /// Meets reports whether b and o share a cell.
     pub fn meets(self, o: SheetBox) -> bool {
-        todo!()
+        self.r1 <= o.r2 && o.r1 <= self.r2 && self.c1 <= o.c2 && o.c1 <= self.c2
     }
 
     /// Inside reports whether every cell of b is in o.
     pub fn inside(self, o: SheetBox) -> bool {
-        todo!()
+        self.r1 >= o.r1 && self.r2 <= o.r2 && self.c1 >= o.c1 && self.c2 <= o.c2
     }
 }
 
@@ -77,7 +76,15 @@ impl SheetBox {
 /// bounds of its ranges, in order; false when an item does not parse or
 /// the list is empty.
 pub fn sqref_boxes(sqref: &str) -> Option<Vec<SheetBox>> {
-    todo!()
+    let rs = xlsx_formula::parse_sqref(sqref)?;
+    Some(
+        rs.into_iter()
+            .map(|r| {
+                let (r1, c1, r2, c2) = r.bounds();
+                SheetBox { r1, c1, r2, c2 }
+            })
+            .collect(),
+    )
 }
 
 /// ValidationList is a <dataValidations> element read by
@@ -86,7 +93,7 @@ pub fn sqref_boxes(sqref: &str) -> Option<Vec<SheetBox>> {
 /// validations in order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct ValidationList {
-    pub root: ooxml_xmlscan::Token,
+    pub root: Token,
     pub content_end: i64,
     pub items: Vec<Validation>,
 }
@@ -98,21 +105,137 @@ pub struct ValidationList {
 /// than whitespace, a dataValidation without sqref. A child of a
 /// dataValidation the tool does not model is not an error (Opaque).
 pub fn read_validations(xml: &str) -> std::result::Result<ValidationList, gostd::Error> {
-    todo!()
+    if xml.is_empty() {
+        return Err(new_error("sheet: empty dataValidations element"));
+    }
+    let root = xmlscan::next(xml, 0)?;
+    if !root.is_element() || root.local(xml) != "dataValidations" {
+        return Err(new_error("sheet: not a dataValidations element"));
+    }
+    let len = xml.len() as i64;
+    let mut list = ValidationList { root, content_end: root.end, items: Vec::new() };
+    if root.kind == Kind::EmptyTag {
+        if root.end != len {
+            return Err(new_error("sheet: trailing content after dataValidations"));
+        }
+        return Ok(list);
+    }
+    let mut i = root.end;
+    loop {
+        if i >= len {
+            return Err(new_error("sheet: unclosed dataValidations element"));
+        }
+        let t = xmlscan::next(xml, i)?;
+        match t.kind {
+            Kind::Comment | Kind::PI => i = t.end,
+            Kind::Text => {
+                if !strings::trim_space(sub(xml, t.start, t.end)).is_empty() {
+                    return Err(new_error("sheet: unexpected dataValidations content"));
+                }
+                i = t.end;
+            }
+            Kind::EndTag => {
+                if t.name(xml) != root.name(xml) || t.end != len {
+                    return Err(new_error("sheet: mismatched or trailing dataValidations end"));
+                }
+                list.content_end = t.start;
+                return Ok(list);
+            }
+            Kind::StartTag | Kind::EmptyTag => {
+                if t.local(xml) != "dataValidation" {
+                    return Err(errorf!("sheet: unexpected dataValidations child {}", q(t.name(xml))));
+                }
+                let v = validation_of(xml, t)?;
+                i = v.end;
+                list.items.push(v);
+            }
+            _ => return Err(new_error("sheet: unexpected dataValidations content")),
+        }
+    }
 }
 
 /// validationOf reads the dataValidation element whose start tag is t:
 /// its attributes and its formula children. It is part of
 /// ReadValidations.
-pub(crate) fn validation_of(xml: &str, t: ooxml_xmlscan::Token) -> std::result::Result<Validation, gostd::Error> {
-    todo!()
+pub(crate) fn validation_of(xml: &str, t: Token) -> std::result::Result<Validation, gostd::Error> {
+    let mut v = Validation { start: t.start, end: t.end, tag: t, ..Default::default() };
+    let Some(sq) = xmlscan::find_attr(xml, t, "sqref") else {
+        return Err(new_error("sheet: dataValidation without sqref"));
+    };
+    v.sqref = sq.value(xml).into_owned();
+    if let Some(areas) = sqref_boxes(&v.sqref) {
+        (v.areas, v.areas_ok) = (areas, true);
+    }
+    for a in xmlscan::attrs(xml, t) {
+        let val = a.value(xml);
+        match a.name(xml) {
+            "type" => v.type_ = val.into_owned(),
+            "operator" => v.operator = val.into_owned(),
+            "errorStyle" => v.error_style = val.into_owned(),
+            "allowBlank" => v.allow_blank = xlsx_sml::is_true(&val),
+            "showDropDown" => v.show_drop_down = xlsx_sml::is_true(&val),
+            "showInputMessage" => v.show_input_message = xlsx_sml::is_true(&val),
+            "showErrorMessage" => v.show_error_message = xlsx_sml::is_true(&val),
+            "promptTitle" => v.prompt_title = val.into_owned(),
+            "prompt" => v.prompt = val.into_owned(),
+            "errorTitle" => v.error_title = val.into_owned(),
+            "error" => v.error = val.into_owned(),
+            _ => {}
+        }
+    }
+    if t.kind == Kind::EmptyTag {
+        return Ok(v);
+    }
+    let (_, end) = xmlscan::element_end(xml, t)?;
+    v.end = end;
+    let (mut seen1, mut seen2) = (false, false);
+    let mut i = t.end;
+    while i < end {
+        let c = xmlscan::next(xml, i)?;
+        i = c.end;
+        match c.kind {
+            Kind::StartTag | Kind::EmptyTag => {
+                let cend = tag_element_end(xml, c)?;
+                i = cend;
+                match (c.local(xml), element_text(xml, c, cend)) {
+                    ("formula1", Some(text)) if !seen1 => (v.formula1, seen1) = (text, true),
+                    ("formula2", Some(text)) if !seen2 => (v.formula2, seen2) = (text, true),
+                    _ => v.opaque = true,
+                }
+            }
+            Kind::Text => {
+                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
+                    v.opaque = true;
+                }
+            }
+            // The dataValidation's own end tag, comments and the like.
+            _ => {}
+        }
+    }
+    Ok(v)
 }
 
 /// elementText returns the character data of the element whose start tag
 /// is t and which ends at end (text decoded, CDATA unwrapped, comments
 /// skipped), and whether it holds nothing but character data.
-pub(crate) fn element_text(xml: &str, t: ooxml_xmlscan::Token, end: i64) -> Option<String> {
-    todo!()
+pub(crate) fn element_text(xml: &str, t: Token, end: i64) -> Option<String> {
+    let mut b = String::new();
+    if t.kind == Kind::EmptyTag {
+        return Some(b);
+    }
+    let mut i = t.end;
+    while i < end {
+        let c = xmlscan::next(xml, i).ok()?;
+        match c.kind {
+            Kind::Text => b.push_str(&xmlscan::decode_text(sub(xml, c.start, c.end))),
+            Kind::CData => b.push_str(cdata_body(xml, c)),
+            Kind::Comment | Kind::PI => {}
+            Kind::EndTag if c.end == end => return Some(b),
+            _ => return None,
+        }
+        i = c.end;
+    }
+    Some(b)
 }
 
 /// X14ValidationSqrefs returns the sqref texts (decoded, as stored) of
@@ -123,7 +246,7 @@ pub(crate) fn element_text(xml: &str, t: ooxml_xmlscan::Token, end: i64) -> Opti
 /// xm:sqref). Names are matched by local name. A validation without a
 /// sqref child is "". Errors: bytes xmlscan cannot lex.
 pub fn x14_validation_sqrefs(xml: &str) -> std::result::Result<Vec<String>, gostd::Error> {
-    todo!()
+    x14_sqrefs(xml, "dataValidations", "dataValidation")
 }
 
 /// x14Sqrefs returns the sqref texts (decoded, as stored) of each member
@@ -131,7 +254,54 @@ pub fn x14_validation_sqrefs(xml: &str) -> std::result::Result<Vec<String>, gost
 /// the text of the member's sqref child ("" when it has none). Names are
 /// matched by local name. Errors: bytes xmlscan cannot lex.
 pub(crate) fn x14_sqrefs(xml: &str, container: &str, member: &str) -> std::result::Result<Vec<String>, gostd::Error> {
-    todo!()
+    let mut out: Vec<String> = Vec::new();
+    let mut stack: Vec<&str> = Vec::new();
+    let mut text = String::new();
+    let mut in_sqref = false;
+    let mut i = 0;
+    while i < xml.len() as i64 {
+        let t = xmlscan::next(xml, i)?;
+        i = t.end;
+        match t.kind {
+            Kind::StartTag | Kind::EmptyTag => {
+                let local = t.local(xml);
+                if local == member && matches!(stack[..], [.., ext, last] if last == container && ext == "ext") {
+                    out.push(String::new());
+                }
+                if t.kind == Kind::StartTag {
+                    if local == "sqref" && stack.last() == Some(&member) && !out.is_empty() {
+                        in_sqref = true;
+                        text.clear();
+                    }
+                    stack.push(local);
+                }
+            }
+            Kind::EndTag => {
+                if stack.last() != Some(&t.local(xml)) {
+                    return Err(new_error("sheet: mismatched extLst end tag"));
+                }
+                if in_sqref && stack.last() == Some(&"sqref") {
+                    if let Some(last) = out.last_mut() {
+                        *last = text.clone();
+                    }
+                    in_sqref = false;
+                }
+                stack.pop();
+            }
+            Kind::Text => {
+                if in_sqref {
+                    text.push_str(&xmlscan::decode_text(sub(xml, t.start, t.end)));
+                }
+            }
+            Kind::CData => {
+                if in_sqref {
+                    text.push_str(cdata_body(xml, t));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(out)
 }
 
 /// MaxListFormula is the longest formula1 text ListFormula writes for a
@@ -151,19 +321,34 @@ pub const MAX_LIST_FORMULA: i64 = 255;
 /// character or a character XML cannot hold, or the text passes
 /// MaxListFormula.
 pub fn list_formula(items: &[String]) -> Option<String> {
-    todo!()
+    if items.is_empty() || !items.iter().all(|it| list_item(it)) {
+        return None;
+    }
+    let s = format!("\"{}\"", items.join(","));
+    if s.len() as i64 > MAX_LIST_FORMULA {
+        return None;
+    }
+    Some(s)
 }
 
 /// ListItems is ListFormula's inverse: the items of a stored formula1
 /// that ListFormula writes exactly, false for any other text.
 pub fn list_items(stored: &str) -> Option<Vec<String>> {
-    todo!()
+    let body = stored.strip_prefix('"')?.strip_suffix('"')?;
+    let items: Vec<String> = body.split(',').map(str::to_string).collect();
+    if list_formula(&items)? != stored {
+        return None;
+    }
+    Some(items)
 }
 
 /// listItem reports whether s can be an item of ListFormula: non-empty,
 /// no comma or double quote, no control character, XML characters only.
 pub(crate) fn list_item(s: &str) -> bool {
-    todo!()
+    if s.is_empty() || s.contains([',', '"']) || !xmlscan::valid_chars(s) {
+        return false;
+    }
+    !s.chars().any(|r| r < ' ' || ('\u{7f}'..'\u{a0}').contains(&r))
 }
 
 impl Index {
@@ -172,7 +357,7 @@ impl Index {
     /// sheet) and of its extLst elements, in document order (all of them
     /// with SkimAfterBand too).
     pub fn validation_spans(&self) -> (Vec<[i64; 2]>, Vec<[i64; 2]>) {
-        todo!()
+        (self.validations.borrow().clone(), self.ext_lsts.borrow().clone())
     }
 }
 
@@ -187,30 +372,44 @@ pub const ERROR_STYLE_ENUM: &str = "x:ST_DataValidationErrorStyle";
 /// shows it and a plan writes it (cli.Snake: "textLength" is
 /// "text_length"); false when stored is not one of typ's values.
 pub fn shown_enum(typ: &str, stored: &str) -> Option<String> {
-    todo!()
+    if ooxml_schema::enum_(typ).contains(&stored) {
+        return Some(cli::snake(stored));
+    }
+    None
 }
 
 /// StoredEnum is ShownEnum's inverse: the value of typ whose shown form
 /// is shown; false when none is.
 pub fn stored_enum(typ: &str, shown: &str) -> Option<String> {
-    todo!()
+    ooxml_schema::enum_(typ).iter().find(|v| cli::snake(v) == shown).map(|v| v.to_string())
 }
 
 /// ShownEnums returns every value of typ as ShownEnum shows it, in the
 /// schema's order.
 pub fn shown_enums(typ: &str) -> Vec<String> {
-    todo!()
+    ooxml_schema::enum_(typ).iter().map(|v| cli::snake(v)).collect()
 }
 
 /// cdataBody returns the content of CDATA section t of xml: the bytes
 /// between its 9-byte opening and 3-byte closing delimiters, as
 /// FormulaTexts reads them.
-pub(crate) fn cdata_body(xml: &str, t: ooxml_xmlscan::Token) -> String {
-    todo!()
+pub(crate) fn cdata_body(xml: &str, t: Token) -> &str {
+    sub(xml, t.start + 9, t.end - 3)
 }
 
 /// SqrefText is areas as a sqref attribute stores them: space-separated,
 /// without "$", a lone cell without ":" ("A1:A10 C1").
 pub fn sqref_text(areas: &[SheetBox]) -> String {
-    todo!()
+    let mut b = String::new();
+    for (i, a) in areas.iter().enumerate() {
+        if i > 0 {
+            b.push(' ');
+        }
+        b.push_str(&formula_cell(a.r1, a.c1));
+        if a.r1 != a.r2 || a.c1 != a.c2 {
+            b.push(':');
+            b.push_str(&formula_cell(a.r2, a.c2));
+        }
+    }
+    b
 }
