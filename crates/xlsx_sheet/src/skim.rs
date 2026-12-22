@@ -5,7 +5,7 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
-impl Scanner {
+impl Scanner<'_> {
     /// skim finishes a SkimAfterBand scan that the tokenizer left at the
     /// first row after the band (s.skimAt): it lexes the rest of sheetData
     /// for the cells that widen the used range, by the rules startRow,
