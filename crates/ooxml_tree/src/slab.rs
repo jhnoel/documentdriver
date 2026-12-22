@@ -47,12 +47,22 @@ pub(crate) fn new_node() -> Node {
             }
         };
         chunk.set(rest);
-        Node(n)
+        Node::of(n)
     })
 }
 
-/// give_back takes back a node that nothing refers to any more.
+/// give_back takes back a node that nothing refers to any more. With the
+/// feature recycle-check it is not used again, and a handle to it refuses.
 pub(crate) fn give_back(n: Node) {
+    #[cfg(feature = "recycle-check")]
+    n.0.dead.set(true);
+    #[cfg(not(feature = "recycle-check"))]
+    make_spare(n);
+}
+
+/// make_spare zeroes n and links it to the spare nodes.
+#[cfg(not(feature = "recycle-check"))]
+fn make_spare(n: Node) {
     let d = n.0;
     d.parent.set(None);
     d.first.set(None);
@@ -81,7 +91,9 @@ impl Document {
     /// recycle takes the document's nodes back, for the trees made after it.
     /// The caller must hold no node of it, in a map or a list either: a
     /// handle kept would come to name a node of another tree. Strings taken
-    /// from the tree stay valid.
+    /// from the tree stay valid. Every call says what could hold one and why
+    /// nothing does; tests with the feature recycle-check find one that is
+    /// kept all the same.
     pub fn recycle(self) {
         let mut n = self.0;
         loop {
@@ -153,6 +165,8 @@ pub fn intern(s: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use crate::*;
+    #[cfg(feature = "recycle-check")]
+    use std::collections::HashMap;
 
     /// A tree made of a recycled one's nodes, whatever was done to them,
     /// shows nothing of it.
@@ -163,12 +177,14 @@ mod tests {
         for _ in 0..3 {
             let d = parse_string(keep(first.to_string())).unwrap();
             let r = d.root().unwrap();
-            r.set_attr("a:x", "changed");
-            r.set_attr("z", "new");
+            r.set_attr("a:x", "changed").unwrap();
+            r.set_attr("z", "new").unwrap();
             let kept = r.raw_string();
+            #[cfg(not(feature = "recycle-check"))]
             let last = d.node();
             d.recycle();
             let d = parse_string(keep(second.to_string())).unwrap();
+            #[cfg(not(feature = "recycle-check"))]
             assert!(d.node() == last, "the nodes are used again");
             assert_eq!(d.node().raw_string(), second);
             assert!(!d.node().modified());
@@ -177,6 +193,56 @@ mod tests {
             assert!(r.local_is("r") && !r.local_is("") && !r.local_is("rr"));
             assert!(kept.contains("changed") && kept.contains("new"));
             d.recycle();
+        }
+    }
+
+    /// With recycle-check, any use of a handle kept past recycle panics:
+    /// reading, writing, linking, comparing, printing, and looking a map up
+    /// that has it as a key or by it.
+    #[test]
+    #[cfg(feature = "recycle-check")]
+    fn a_kept_handle_is_found() {
+        type Use = fn(Node, Document, &mut HashMap<Node, i32>);
+        let uses: &[(&str, Use)] = &[
+            ("kind", |n, _, _| drop(n.kind())),
+            ("local", |n, _, _| drop(n.local())),
+            ("local_is", |n, _, _| drop(n.local_is("a"))),
+            ("attr", |n, _, _| drop(n.attr("x"))),
+            ("attrs", |n, _, _| drop(n.attrs())),
+            ("text", |n, _, _| drop(n.text())),
+            ("raw_string", |n, _, _| drop(n.raw_string())),
+            ("span", |n, _, _| drop(n.span())),
+            ("modified", |n, _, _| drop(n.modified())),
+            ("parent", |n, _, _| drop(n.parent())),
+            ("first_child", |n, _, _| drop(n.first_child())),
+            ("next_sibling", |n, _, _| drop(n.next_sibling())),
+            ("children", |n, _, _| drop(n.children())),
+            ("walk", |n, _, _| n.walk(&mut |_| true)),
+            ("lookup_prefix", |n, _, _| drop(n.lookup_prefix(""))),
+            ("set_attr", |n, _, _| drop(n.set_attr("x", "2"))),
+            ("debug", |n, _, _| drop(format!("{n:?}"))),
+            ("eq", |n, d, _| drop(n == d.node())),
+            ("eq, on the right", |n, d, _| drop(d.node() == n)),
+            ("lookup by it", |n, _, m| drop(m.get(&n))),
+            ("a map that holds it grows", |_, d, m| {
+                let mut new = d.node();
+                for i in 0..100 {
+                    m.insert(new, i);
+                    new = parse_string("<n/>").unwrap().node();
+                }
+            }),
+        ];
+        for (name, use_) in uses {
+            let old = parse_string(r#"<a x="1">t<b/></a>"#).unwrap();
+            let kept = old.root().unwrap();
+            let mut map = HashMap::from([(kept, 1)]);
+            use_(parse_string("<a/>").unwrap().root().unwrap(), old, &mut HashMap::new());
+            old.recycle();
+            let new = parse_string("<a/>").unwrap();
+            let err = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| use_(kept, new, &mut map))).expect_err(name);
+            assert_eq!(err.downcast_ref::<&str>(), Some(&"use of a recycled node"), "{name}");
+            let old_doc = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| old.root()));
+            assert!(old_doc.is_err(), "{name}: the document's own handle");
         }
     }
 }

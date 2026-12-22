@@ -38,6 +38,7 @@ fn nodes_are_distinct() {
 /// Scan uses as many nodes as the source is deep, the same ones each time,
 /// and a node a visitor keeps stays as it was.
 #[test]
+#[cfg(not(feature = "recycle-check"))] // which uses no node again
 fn scan_reuses_nodes() {
     let src = keep(format!(r#"<r xmlns:p="urn:p" p:a="1">{}</r>"#, "<a><b>t</b></a><!--c-->".repeat(5000)));
     let mut v = Scanned(HashSet::new(), Vec::new());
@@ -54,7 +55,7 @@ fn scan_reuses_nodes() {
 
 /// A node stays 64 bytes on 64-bit platforms.
 #[test]
-#[cfg(target_pointer_width = "64")]
+#[cfg(all(target_pointer_width = "64", not(feature = "recycle-check")))]
 fn node_size() {
     assert_eq!(size_of::<NodeData>(), 64);
 }
