@@ -2,7 +2,7 @@
 //! purpose.
 use crate::laws_test::{main_xml, read_file, refusal, run_plan, run_text, view_opt, write_docx};
 use crate::*;
-use laws::{DIRECT, TempDir};
+use laws::{DIRECT, TRACK, TempDir};
 
 /// after commits ops (a JSON array) in mode on a new document holding body,
 /// and returns it.
@@ -110,4 +110,26 @@ fn move_quoted_bookmark() {
     let got = main_xml(&path);
     let want = r#"<w:p w14:paraId="0000000B"><w:bookmarkStart w:id="4" w:name="a&quot;b"/>"#;
     assert!(got.contains(want), "the bookmark did not move whole: {got}");
+}
+
+/// A <p> that takes a paragraph's style away still applies its own CSS.
+#[test]
+fn replacement_css_without_the_style() {
+    for (mode, record) in [
+        (DIRECT, ""),
+        (
+            TRACK,
+            r#"<w:pPrChange w:id="1" w:author="Law Author" w:date="2026-01-01T00:00:00Z"><w:pPr><w:pStyle w:val="Heading1"/></w:pPr></w:pPrChange>"#,
+        ),
+    ] {
+        let (_dir, path) = after(
+            r#"<w:p w14:paraId="0000000A"><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Head</w:t></w:r></w:p>"#,
+            mode,
+            r#"[{"op":"paragraph.replace","at":"0000000A","html":"<p style=\"text-align:center\">Head</p>"}]"#,
+        )
+        .unwrap();
+        let got = main_xml(&path);
+        let want = format!(r#"<w:pPr><w:jc w:val="center"/>{record}</w:pPr>"#);
+        assert!(got.contains(&want), "{mode}: {got}");
+    }
 }
