@@ -1,6 +1,10 @@
 use crate::*;
 use std::collections::{BTreeMap, VecDeque};
 
+/// What reach shows a relationship to: the part that has it, the
+/// relationship, and the part it names.
+pub type Visit<'a> = &'a mut dyn FnMut(&str, &Relationship, &str);
+
 impl Package {
     /// Reach walks the package's internal relationships breadth first from
     /// source (a part name, or "/" for the package's own relationships) and
@@ -17,7 +21,7 @@ impl Package {
         &self,
         source: &str,
         mut skip: Option<&mut dyn FnMut(&str) -> bool>,
-        mut visit: Option<&mut dyn FnMut(&str, &Relationship, &str)>,
+        mut visit: Option<Visit>,
     ) -> (BTreeMap<String, String>, bool) {
         let mut parts = BTreeMap::new();
         let mut complete = true;

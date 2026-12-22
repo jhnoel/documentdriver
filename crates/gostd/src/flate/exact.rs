@@ -220,6 +220,12 @@ pub struct Exact {
     copy_dist: usize,
 }
 
+impl Default for Exact {
+    fn default() -> Exact {
+        Exact::new()
+    }
+}
+
 impl Exact {
     /// A decoder at the start of a stream.
     pub fn new() -> Exact {

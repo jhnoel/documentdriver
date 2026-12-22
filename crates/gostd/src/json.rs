@@ -230,7 +230,7 @@ macro_rules! floats {
                 }
                 let abs = x.abs();
                 let mut s = String::new();
-                if abs != 0.0 && (abs < 1e-6 || abs >= 1e21) {
+                if abs != 0.0 && !(1e-6..1e21).contains(&abs) {
                     let _ = write!(s, "{x:e}");
                     if abs >= 1e21 {
                         s = s.replace('e', "e+");
@@ -943,11 +943,12 @@ fn unquote(s: &[u8]) -> String {
             b'u' => {
                 let mut r = hex4(i).unwrap_or(0xfffd);
                 i += 4;
-                if (0xD800..0xDC00).contains(&r) && s[i..].starts_with(b"\\u") {
-                    if let Some(lo @ 0xDC00..0xE000) = hex4(i + 2) {
-                        r = 0x10000 + ((r - 0xD800) << 10) + (lo - 0xDC00);
-                        i += 6;
-                    }
+                if (0xD800..0xDC00).contains(&r)
+                    && s[i..].starts_with(b"\\u")
+                    && let Some(lo @ 0xDC00..0xE000) = hex4(i + 2)
+                {
+                    r = 0x10000 + ((r - 0xD800) << 10) + (lo - 0xDC00);
+                    i += 6;
                 }
                 let ch = char::from_u32(r).unwrap_or('\u{fffd}');
                 out.extend_from_slice(ch.encode_utf8(&mut [0; 4]).as_bytes());
