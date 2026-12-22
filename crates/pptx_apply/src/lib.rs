@@ -8,13 +8,11 @@
 //! slide, the units and the read-model hazards (stale-connector,
 //! dangling-glue, group-frame) and inset-overflow on the objects it changed.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod apply;
 mod copies;
 mod table_equations;
 
 pub use apply::*;
-pub use copies::*;
-pub use table_equations::*;
+pub(crate) use copies::*;
+pub(crate) use table_equations::*;

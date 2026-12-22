@@ -4,8 +4,6 @@
 //! (docs/contract.md), through internal/cli. cmd/documentdriver is the only
 //! executable that carries it.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod app;
 mod apply;
@@ -15,8 +13,8 @@ mod read;
 mod render_;
 
 pub use app::*;
-pub use apply::*;
-pub use debug::*;
-pub use marks::*;
-pub use read::*;
-pub use render_::*;
+pub(crate) use apply::*;
+pub(crate) use debug::*;
+pub(crate) use marks::*;
+pub(crate) use read::*;
+pub(crate) use render_::*;
