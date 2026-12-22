@@ -140,7 +140,7 @@ func formulaEdits(local, child string, base int, fn func(string) (string, error)
 		if changed == text {
 			return nil
 		}
-		edits = append(edits, xmlscan.Edit{Start: base + start, End: base + end, Text: xmlscan.EscapeText(changed)})
+		edits = append(edits, xmlscan.Edit{Start: base + start, End: base + end, Text: sheet.EscapeFormula(child, start, changed)})
 		return nil
 	})
 	if err != nil {

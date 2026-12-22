@@ -229,9 +229,10 @@ func Merges(mergeCells string) (MergeList, error) {
 // conditionalFormatting element (cfRule/formula), a dataValidations
 // element (dataValidation/formula1 and formula2) or a table part's root
 // (tableColumns/tableColumn/calculatedColumnFormula and
-// totalsRowFormula), local naming which: rule is the index of the
-// cfRule, dataValidation or tableColumn it belongs to (for a caller that
-// drops a whole rule), xml[start:end] the text as written (CDATA
+// totalsRowFormula), local naming which, and for each threshold of a
+// conditional format that can hold a formula (thresholdText):
+// rule is the index of the cfRule, dataValidation or tableColumn it
+// belongs to (for a caller that drops a whole rule), xml[start:end] the text as written (CDATA
 // sections included) and text its decoded value. Another local yields
 // nothing. An error from yield stops the walk and is returned.
 func FormulaTexts(local, xml string, yield func(rule, start, end int, text string) error) error {
@@ -329,6 +330,12 @@ func FormulaTexts(local, xml string, yield func(rule, start, end int, text strin
 			} else if len(stack) == ruleDepth+1 && stack[ruleDepth].local == ruleLocal && isFormula(localName) {
 				formula = true
 				rule = stack[ruleDepth].rule
+			} else if local == "conditionalFormatting" && len(stack) == ruleDepth+2 && stack[ruleDepth].local == ruleLocal {
+				if a, ok := thresholdText(xml, t); ok {
+					if err := yield(stack[ruleDepth].rule, a.ValueStart, a.ValueEnd, a.Value(xml)); err != nil {
+						return err
+					}
+				}
 			}
 			if t.Kind == xmlscan.EmptyTag {
 				i = t.End

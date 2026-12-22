@@ -281,7 +281,7 @@ func rewriteSqXML(src string, e formula.Edit, dv, own bool, rewrite func(text st
 			return err
 		}
 		if shifted != text {
-			patches = append(patches, xmlscan.Edit{Start: start, End: end, Text: xmlscan.EscapeText(shifted)})
+			patches = append(patches, xmlscan.Edit{Start: start, End: end, Text: sheet.EscapeFormula(src, start, shifted)})
 			stats.Adjusted++
 		}
 		if strings.Count(shifted, "#REF!") > strings.Count(text, "#REF!") && a.first != "" && !reported[block] {
