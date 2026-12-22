@@ -95,3 +95,26 @@ func TestInstanceIDs(t *testing.T) {
 		})
 	}
 }
+
+// TestInstanceAttributesEscaped checks that an instance stores the Type
+// and ID of its master's shapes as attribute text, whatever characters
+// they hold.
+func TestInstanceAttributesEscaped(t *testing.T) {
+	const odd = "a&apos; b=&apos;&lt;&amp;"
+	in := vsdxtest.Patched(t, "v2-master", map[string][2]string{
+		"visio/masters/master1.xml": {"Type='Shape'", "Type='" + odd + "'"},
+		"visio/masters/master2.xml": {"<Shape ID='6' NameU='Left' Name='Left' Type='Shape'", "<Shape ID='" + odd + "' NameU='Left' Name='Left' Type='" + odd + "'"},
+	})
+	for _, c := range []struct{ master, want string }{
+		{"master2", " Type='" + odd + "' Master='2'>"},
+		{"master3", " Type='" + odd + "' MasterShape='" + odd + "'"},
+	} {
+		_, out, err := runPlan(t, in, `{"ops":[{"op":"object.add","at":"page0","master":"`+c.master+`","box":[100,100,80,40]}]}`)
+		if err != nil {
+			t.Fatalf("%s: %v", c.master, err)
+		}
+		if page := pageXMLOf(t, out); !strings.Contains(page, c.want) {
+			t.Errorf("%s: the page has no %s: %s", c.master, c.want, page)
+		}
+	}
+}

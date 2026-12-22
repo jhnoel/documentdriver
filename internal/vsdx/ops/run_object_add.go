@@ -886,11 +886,11 @@ func addInstanceShape(b *strings.Builder, masterNode *tree.Node, next *uint32, m
 		escaped := xmlscan.EscapeAttr(name, '\'')
 		b.WriteString(" NameU='" + escaped + "' Name='" + escaped + "'")
 	}
-	b.WriteString(" Type='" + typ + "'")
+	b.WriteString(" Type='" + xmlscan.EscapeAttr(typ, '\'') + "'")
 	if isTop {
 		b.WriteString(" Master='" + strconv.FormatUint(uint64(masterID), 10) + "'")
 	} else {
-		b.WriteString(" MasterShape='" + masterShapeID + "'")
+		b.WriteString(" MasterShape='" + xmlscan.EscapeAttr(masterShapeID, '\'') + "'")
 	}
 	b.WriteByte('>')
 	if isTop {
@@ -1170,7 +1170,7 @@ func addMasterConnectorFrag(topShape *tree.Node, newID, masterID uint32, name st
 		escaped := xmlscan.EscapeAttr(name, '\'')
 		b.WriteString(" NameU='" + escaped + "' Name='" + escaped + "'")
 	}
-	b.WriteString(" Type='" + typ + "'")
+	b.WriteString(" Type='" + xmlscan.EscapeAttr(typ, '\'') + "'")
 	b.WriteString(" Master='" + strconv.FormatUint(uint64(masterID), 10) + "'")
 	b.WriteByte('>')
 	yb, ye := 0.0, 0.0
