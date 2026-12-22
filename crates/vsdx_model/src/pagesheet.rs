@@ -178,7 +178,7 @@ pub(crate) fn layer_members(p: &Page, v: &str) -> Vec<String> {
         return out;
     }
     for tok in vsdx_inherit::member_tokens(v) {
-        let Some(ix) = vsdx_inherit::member_index(&tok) else {
+        let Some(ix) = vsdx_inherit::member_index(tok) else {
             note(p, &p.id.borrow(), format!("layer index {tok} has no layer row"));
             continue;
         };

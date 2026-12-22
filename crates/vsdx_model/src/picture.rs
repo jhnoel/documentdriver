@@ -50,6 +50,7 @@ pub fn rel_id(foreign: impl Into<Option<Node>>) -> String {
 /// stored in part: the relationship's target media part and its facts
 /// (cached per part in cache), and the crop from the Img cells. A
 /// missing relationship or part is a note on the page.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn picture_of(
     o: &Object,
     p: &Page,
@@ -65,7 +66,7 @@ pub(crate) fn picture_of(
         let rels = pkg.rels(part).ok()?;
         let rel = rels.get(&id).filter(|rel| !rel.external())?;
         let target = rels.target_part(&rel).ok()?;
-        (!target.is_empty() && pkg.has(&target)).then(|| (pkg, target))
+        (!target.is_empty() && pkg.has(&target)).then_some((pkg, target))
     });
     let Some((pkg, target)) = target else {
         note(p, &o.id, "picture image relationship or part is missing");
