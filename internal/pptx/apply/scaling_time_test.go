@@ -117,11 +117,13 @@ func TestScalingAdjustments(t *testing.T) {
 	laws.TimeScales(t, "pptx apply object.set adj", setup)
 }
 
-// TestScalingNewText gives a shape a text of n paragraphs.
+// TestScalingNewText gives a shape a text of n paragraphs, and a text of n
+// links with a target each.
 func TestScalingNewText(t *testing.T) {
 	shape := `<p:sp><p:nvSpPr><p:cNvPr id="3" name="t"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:t>Old</a:t></a:r></a:p></p:txBody></p:sp>`
 	for _, x := range []struct{ name, html string }{
 		{"paragraphs", "<p>New %d</p>"},
+		{"links", "<p><a href='https://example.com/%d'>New %d</a></p>"},
 	} {
 		setup := func(n int) (func() error, error) {
 			var b strings.Builder
