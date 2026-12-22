@@ -19,8 +19,8 @@ __all__ = ["Document", "Plan", "create", "create_dry_run"]
 class Document(_Document):
     r"""One docx document, held as an immutable snapshot of its bytes.
 
-    Each command of the format is a method; its docstring is the program's
-    help for the command, which writes keyword arguments as flags.
+    Each command of the format is a method. No method changes the document:
+    an edit returns a new one.
     """
 
     format = "docx"
@@ -28,7 +28,16 @@ class Document(_Document):
     def read(self, *,
              kind: Optional[Literal["document", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
              view: Optional[Literal["markup", "final", "original"]] = None) -> Result:
-        r"""usage: documentdriver docx read <file.docx> [--kind document|comments|revisions|bookmarks|styles|assets] [--view markup|final|original] [--pretty]
+        r"""Show the document, or one kind of thing in it.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx read <file.docx> [--kind document|comments|revisions|bookmarks|styles|assets] [--view markup|final|original] [--pretty]
 
         Prints the document as JSON: markup (HTML, with each paragraph's address
         in its id), and the tables, sections, styles, equations and comments the
@@ -59,7 +68,16 @@ class Document(_Document):
 
     def find(self, query: str, *, ignore_case: bool = False,
              view: Optional[Literal["markup", "final", "original"]] = None) -> Result:
-        r"""usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--view markup|final|original] [--pretty]
+        r"""List the paragraphs whose text contains the query.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx find <file.docx> <query> [--ignore-case] [--view markup|final|original] [--pretty]
 
         Prints {"base", "matches", "notes"}: one entry per paragraph whose text
         contains the query, with its address (id), its text in the view and, only when different,
@@ -78,7 +96,19 @@ class Document(_Document):
 
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
               files: Optional[Files] = None) -> "Applied[Document]":
-        r"""usage: documentdriver docx apply <file.docx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+        r"""Apply a plan of operations, all or nothing.
+
+        Returns an Applied: the result, whose document is a new snapshot with the plan
+        applied. This document never changes. When the plan changes nothing, written
+        is False and document is this document itself. A refused plan raises
+        EngineError and yields nothing. files holds the files the input names, by
+        plain file name: each its bytes, or a path object to copy it from.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx apply <file.docx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
 
         Applies a plan (a JSON file, or - for stdin) to the document and prints
         the edit result: base and new_base (the file's hash before and after), the
@@ -116,44 +146,28 @@ class Document(_Document):
 
     def apply_dry_run(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
                       files: Optional[Files] = None) -> EditResult:
-        r"""usage: documentdriver docx apply <file.docx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
+        r"""Check what apply would do, without making a document.
 
-        Applies a plan (a JSON file, or - for stdin) to the document and prints
-        the edit result: base and new_base (the file's hash before and after), the
-        addresses given to aliases, every changed unit as documentdriver docx read shows it (a
-        paragraph as its id and html, a table, a section, a comment thread),
-        deleted addresses, hazards (the findings of the integrity check on the
-        parts the plan touched) and the parts changed. Without -o the document is
-        replaced in place, atomically; --dry-run prints the result and writes
-        nothing. A plan that fails changes no file.
+        Returns an EditResult whose dry_run is True and which has no document. This
+        document never changes. A refused plan raises EngineError. files holds the
+        files the input names, by plain file name: each its bytes, or a path object to
+        copy it from.
 
-        plan: {"author": "Ada", "change_mode": "track",
-               "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
-        change_mode is track (record revisions) or direct. author is required when
-        the plan tracks changes or adds a comment. base is optional: the hash docx
-        read shows; the plan is refused if the document has changed.
-
-        A direct plan can add persistent styles before its operations:
-        "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
-        Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
-        paragraph.format at accepts one address or a nonempty list. Use based_on to
-        inherit from an existing or earlier style of the same type. For inline styles
-        use type "character" with text.format style or <span data-style="Key">.
-        Existing direct formatting takes precedence.
-
-        `documentdriver docx help ops` lists the operations; `documentdriver docx help <op>` gives one;
-        `documentdriver docx help schema` prints the plan's JSON Schema.
-
-        flags:
-          --dry-run                    do everything except write
-          -o <file>                    write to this file (-o)
-          --changed ids|full           show changed units as addresses only, or as read shows them (default)
-          --pretty                     indent the JSON
+        See apply.
         """
         return self._dry_run(plan, (("--changed", changed),), files=files)
 
     def diff(self, other: Union["Document", Source], *, changed: Optional[Literal["ids", "full"]] = None) -> Result:
-        r"""usage: documentdriver docx diff <file.docx> <other.docx> [--changed ids|full] [--pretty]
+        r"""Show what turns one document into the other.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx diff <file.docx> <other.docx> [--changed ids|full] [--pretty]
 
         Compares two documents and prints what turns the first into the second,
         in the edit result's fields: base and other (the two files' hashes),
@@ -173,7 +187,16 @@ class Document(_Document):
         return self._json("diff", (("--changed", changed),), (Other(other),))
 
     def validate(self, *, against: Optional[Union["Document", Source]] = None) -> Result:
-        r"""usage: documentdriver docx validate <file.docx> [--against <original.docx>] [--pretty]
+        r"""List every fault in the document.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx validate <file.docx> [--against <original.docx>] [--pretty]
 
         Runs on the whole file the check apply runs on its output and lists
         every fault it finds, whoever made it: XML that does not parse, markup
@@ -198,7 +221,16 @@ class Document(_Document):
         return self._json("validate", (("--against", None if against is None else Other(against)),))
 
     def xml(self, part_or_address: Optional[str] = None) -> str:
-        r"""usage: documentdriver docx xml <file.docx> [<part|address>]
+        r"""List the parts, or print the XML of a part or a paragraph.
+
+        Returns the text as a str, decoded as UTF-8; a byte that is not UTF-8 is
+        replaced. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx xml <file.docx> [<part|address>]
 
         With the file alone, lists the package's parts as JSON: name, content
         type and size in bytes. With a part's name (word/document.xml), prints
@@ -215,7 +247,16 @@ class Document(_Document):
         return self._text("xml", (), () if part_or_address is None else (part_or_address,))
 
     def xml_bytes(self, part_or_address: Optional[str] = None) -> bytes:
-        r"""usage: documentdriver docx xml <file.docx> [<part|address>]
+        r"""The same as xml, as undecoded bytes.
+
+        Returns the bytes as the program gives them, for text in another encoding than
+        UTF-8. This document never changes. A refused call raises EngineError.
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx xml <file.docx> [<part|address>]
 
         With the file alone, lists the package's parts as JSON: name, content
         type and size in bytes. With a part's name (word/document.xml), prints
@@ -234,7 +275,19 @@ class Document(_Document):
     @classmethod
     def create(cls, html: Text, *, files: Optional[Files] = None,
                engine: Optional[Engine] = None) -> "Created[Document]":
-        r"""usage: documentdriver docx create <doc.html|-> [-o <file>] [--dry-run] [--pretty]
+        r"""Make a new document from HTML.
+
+        Returns a Created: the result, whose document is the new document, held as a
+        snapshot; its save() writes it to a path. Refused input raises EngineError and
+        yields nothing. files holds the files the input names, by plain file name:
+        each its bytes, or a path object to copy it from. engine is the settings to
+        run with, which a document made keeps; None is Engine().
+
+        The program's help for the command follows. The flags that choose what is done
+        or shown are this method's keyword arguments; where the command writes a file,
+        or replaces one in place, the method returns the result instead:
+
+        usage: documentdriver docx create <doc.html|-> [-o <file>] [--dry-run] [--pretty]
 
         Makes a new Word document whose body is the HTML (a file, or - for
         stdin) and writes it to the file named by -o, which is required unless
@@ -334,100 +387,14 @@ class Document(_Document):
     @classmethod
     def create_dry_run(cls, html: Text, *, files: Optional[Files] = None,
                        engine: Optional[Engine] = None) -> EditResult:
-        r"""usage: documentdriver docx create <doc.html|-> [-o <file>] [--dry-run] [--pretty]
+        r"""Check what create would do, without making a document.
 
-        Makes a new Word document whose body is the HTML (a file, or - for
-        stdin) and writes it to the file named by -o, which is required unless
-        --dry-run. The HTML is the dialect documentdriver docx read shows (documentdriver docx help html). The
-        result names the file and its hash: {"dry_run", "saved", "new_base"};
-        use new_base as the base of a plan on the new document.
+        Returns an EditResult whose dry_run is True and which has no document. Refused
+        input raises EngineError. files holds the files the input names, by plain file
+        name: each its bytes, or a path object to copy it from. engine is the settings
+        to run with, which a document made keeps; None is Engine().
 
-        Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
-        the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
-        CSS (text-align, margins, text-indent, line-height) and data-indent-chars
-        (indents in characters), inline content (formatted runs, links, line
-        breaks, tabs, equations, page-number and page-count fields), lists
-        (<ol start type>, <ul>, nested; data-list, data-level, data-format and
-        data-level-text as read shows them: the lists of one data-list are one
-        numbering, its number the data-list, continuing from list to list,
-        data-level its level and data-level-text its level's number text; a
-        list without data-list takes the lowest number no data-list names, and
-        one without data-level-text the template's; a level of a numbering no
-        list of its data-list is at takes the kind of the data-list's first
-        list (a bullet, or its number format), that kind's template text and
-        start 1; in a level text, % and one digit n stands for level
-        n's number, so %10 is level 1's number and a 0; data-marker is derived
-        from the level text and ignored), sections
-        (<section/>, <section first-page/>) with their headers and footers
-        (<header>, <header first>, <header even>, likewise <footer>), and
-        tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
-        the style read writes on a table, row or cell: width, table-layout,
-        margin-left/right as alignment, background-color, vertical-align,
-        height, break-inside, border-spacing, padding-*, border-*), and images
-        (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
-        CSS pixels; with neither size the image's own, with one its aspect), and
-        footnotes and endnotes (<footnote>, <endnote>, inline in a body
-        paragraph or table cell; its content, inline content without an image,
-        is the note's text: a reference where it stands and a note in the
-        "footnote text" or "endnote text" style). A
-        top-level <equation display="block"> is a paragraph of its own.
-
-        read's markup of a whole document is accepted unchanged: its <section>
-        wrappers and derived attributes (ids, data-section, the page
-        attributes, data-ref on an equation or a page field, and data-marker) are
-        ignored. An
-        image read shows is an asset address (src="assets/i1.png"): put the
-        asset's data_url from documentdriver docx read --kind assets in src.
-
-        Refused, with nothing written (invalid_operation; path names what is
-        refused):
-          html<img>                an image whose src is not a data: URL of a
-                                   PNG, JPEG or GIF (read's asset address
-                                   among them), or whose bytes are not that image
-          html<footnote>           a footnote in a header or footer, or inside
-                                   a footnote's or an endnote's content
-          html<endnote>            likewise an endnote
-          html<comment-start>      comment markers
-          html@data-style          a span's data-style that names no character
-                                   style of the new document
-          html@class               a class that names no style of the new document
-          html@data-style          likewise a data-style (read's form of class)
-          html@style               a table, row or cell style read does not write;
-                                   run CSS on a paragraph with no content
-          html@data-indent-chars  a value that is not left, right and
-                                   first-line in characters, or an indent CSS
-                                   also gives
-          html@data-level          a level that is not 0 to 8
-          html@data-list           a value that is not a decimal from 1 to
-                                   2147483647, or lists of one data-list with
-                                   different formats at one level
-          html@data-level-text     a % other than %1 up to the list's own level
-                                   (%0, a deeper level, a % before no digit or
-                                   at the end), a character a document cannot
-                                   store, or lists of one data-list with
-                                   different level texts at one level
-          html@data-format         a value that is not a number format, bullet on
-                                   an <ol>, a number format on a <ul>, or one
-                                   type contradicts
-          html@start               a list continuing its data-list whose start is
-                                   not the number it continues with
-          html                     a placeholder read wrote (data-ref) for
-                                   content HTML cannot express; and the rest:
-                                   revision markup (<ins>, <del>,
-                                   data-break-ins, data-break-del, <format pending>),
-                                   list markers (data-num), a class on <h1>..<h6>,
-                                   a list item of several paragraphs, text or an
-                                   inline equation outside a paragraph, a field
-                                   other than page-number and page-count, a link
-                                   in a link, table structure out of place or
-                                   wider than 63 grid columns, HTML that does not
-                                   parse (strict HTML5: documentdriver docx help html), and no
-                                   paragraph at all.
-
-        flags:
-          -o <file>                    write to this file (-o)
-          --dry-run                    check the HTML and write nothing
-          --pretty                     indent the JSON
+        See create.
         """
         return cls._create_dry_run(text_bytes(html), (), files=files, engine=engine)
 
@@ -441,199 +408,28 @@ def open(source: Source, *, engine: Optional[Engine] = None) -> Document:
 
 
 def create(html: Text, *, files: Optional[Files] = None, engine: Optional[Engine] = None) -> Created[Document]:
-    r"""usage: documentdriver docx create <doc.html|-> [-o <file>] [--dry-run] [--pretty]
+    r"""Make a new document from HTML.
 
-    Makes a new Word document whose body is the HTML (a file, or - for
-    stdin) and writes it to the file named by -o, which is required unless
-    --dry-run. The HTML is the dialect documentdriver docx read shows (documentdriver docx help html). The
-    result names the file and its hash: {"dry_run", "saved", "new_base"};
-    use new_base as the base of a plan on the new document.
+    Returns a Created: the result, whose document is the new document, held as a
+    snapshot; its save() writes it to a path. Refused input raises EngineError and
+    yields nothing. files holds the files the input names, by plain file name:
+    each its bytes, or a path object to copy it from. engine is the settings to
+    run with, which a document made keeps; None is Engine().
 
-    Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
-    the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
-    CSS (text-align, margins, text-indent, line-height) and data-indent-chars
-    (indents in characters), inline content (formatted runs, links, line
-    breaks, tabs, equations, page-number and page-count fields), lists
-    (<ol start type>, <ul>, nested; data-list, data-level, data-format and
-    data-level-text as read shows them: the lists of one data-list are one
-    numbering, its number the data-list, continuing from list to list,
-    data-level its level and data-level-text its level's number text; a
-    list without data-list takes the lowest number no data-list names, and
-    one without data-level-text the template's; a level of a numbering no
-    list of its data-list is at takes the kind of the data-list's first
-    list (a bullet, or its number format), that kind's template text and
-    start 1; in a level text, % and one digit n stands for level
-    n's number, so %10 is level 1's number and a 0; data-marker is derived
-    from the level text and ignored), sections
-    (<section/>, <section first-page/>) with their headers and footers
-    (<header>, <header first>, <header even>, likewise <footer>), and
-    tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
-    the style read writes on a table, row or cell: width, table-layout,
-    margin-left/right as alignment, background-color, vertical-align,
-    height, break-inside, border-spacing, padding-*, border-*), and images
-    (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
-    CSS pixels; with neither size the image's own, with one its aspect), and
-    footnotes and endnotes (<footnote>, <endnote>, inline in a body
-    paragraph or table cell; its content, inline content without an image,
-    is the note's text: a reference where it stands and a note in the
-    "footnote text" or "endnote text" style). A
-    top-level <equation display="block"> is a paragraph of its own.
-
-    read's markup of a whole document is accepted unchanged: its <section>
-    wrappers and derived attributes (ids, data-section, the page
-    attributes, data-ref on an equation or a page field, and data-marker) are
-    ignored. An
-    image read shows is an asset address (src="assets/i1.png"): put the
-    asset's data_url from documentdriver docx read --kind assets in src.
-
-    Refused, with nothing written (invalid_operation; path names what is
-    refused):
-      html<img>                an image whose src is not a data: URL of a
-                               PNG, JPEG or GIF (read's asset address
-                               among them), or whose bytes are not that image
-      html<footnote>           a footnote in a header or footer, or inside
-                               a footnote's or an endnote's content
-      html<endnote>            likewise an endnote
-      html<comment-start>      comment markers
-      html@data-style          a span's data-style that names no character
-                               style of the new document
-      html@class               a class that names no style of the new document
-      html@data-style          likewise a data-style (read's form of class)
-      html@style               a table, row or cell style read does not write;
-                               run CSS on a paragraph with no content
-      html@data-indent-chars  a value that is not left, right and
-                               first-line in characters, or an indent CSS
-                               also gives
-      html@data-level          a level that is not 0 to 8
-      html@data-list           a value that is not a decimal from 1 to
-                               2147483647, or lists of one data-list with
-                               different formats at one level
-      html@data-level-text     a % other than %1 up to the list's own level
-                               (%0, a deeper level, a % before no digit or
-                               at the end), a character a document cannot
-                               store, or lists of one data-list with
-                               different level texts at one level
-      html@data-format         a value that is not a number format, bullet on
-                               an <ol>, a number format on a <ul>, or one
-                               type contradicts
-      html@start               a list continuing its data-list whose start is
-                               not the number it continues with
-      html                     a placeholder read wrote (data-ref) for
-                               content HTML cannot express; and the rest:
-                               revision markup (<ins>, <del>,
-                               data-break-ins, data-break-del, <format pending>),
-                               list markers (data-num), a class on <h1>..<h6>,
-                               a list item of several paragraphs, text or an
-                               inline equation outside a paragraph, a field
-                               other than page-number and page-count, a link
-                               in a link, table structure out of place or
-                               wider than 63 grid columns, HTML that does not
-                               parse (strict HTML5: documentdriver docx help html), and no
-                               paragraph at all.
-
-    flags:
-      -o <file>                    write to this file (-o)
-      --dry-run                    check the HTML and write nothing
-      --pretty                     indent the JSON
+    See Document.create.
     """
     return Document.create(html, files=files, engine=engine)
 
 
 def create_dry_run(html: Text, *, files: Optional[Files] = None, engine: Optional[Engine] = None) -> EditResult:
-    r"""usage: documentdriver docx create <doc.html|-> [-o <file>] [--dry-run] [--pretty]
+    r"""Check what create would do, without making a document.
 
-    Makes a new Word document whose body is the HTML (a file, or - for
-    stdin) and writes it to the file named by -o, which is required unless
-    --dry-run. The HTML is the dialect documentdriver docx read shows (documentdriver docx help html). The
-    result names the file and its hash: {"dry_run", "saved", "new_base"};
-    use new_base as the base of a plan on the new document.
+    Returns an EditResult whose dry_run is True and which has no document. Refused
+    input raises EngineError. files holds the files the input names, by plain file
+    name: each its bytes, or a path object to copy it from. engine is the settings
+    to run with, which a document made keeps; None is Engine().
 
-    Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of
-    the new document: Normal, Title, Quote, Heading1 to Heading6), paragraph
-    CSS (text-align, margins, text-indent, line-height) and data-indent-chars
-    (indents in characters), inline content (formatted runs, links, line
-    breaks, tabs, equations, page-number and page-count fields), lists
-    (<ol start type>, <ul>, nested; data-list, data-level, data-format and
-    data-level-text as read shows them: the lists of one data-list are one
-    numbering, its number the data-list, continuing from list to list,
-    data-level its level and data-level-text its level's number text; a
-    list without data-list takes the lowest number no data-list names, and
-    one without data-level-text the template's; a level of a numbering no
-    list of its data-list is at takes the kind of the data-list's first
-    list (a bullet, or its number format), that kind's template text and
-    start 1; in a level text, % and one digit n stands for level
-    n's number, so %10 is level 1's number and a 0; data-marker is derived
-    from the level text and ignored), sections
-    (<section/>, <section first-page/>) with their headers and footers
-    (<header>, <header first>, <header even>, likewise <footer>), and
-    tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and
-    the style read writes on a table, row or cell: width, table-layout,
-    margin-left/right as alignment, background-color, vertical-align,
-    height, break-inside, border-spacing, padding-*, border-*), and images
-    (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
-    CSS pixels; with neither size the image's own, with one its aspect), and
-    footnotes and endnotes (<footnote>, <endnote>, inline in a body
-    paragraph or table cell; its content, inline content without an image,
-    is the note's text: a reference where it stands and a note in the
-    "footnote text" or "endnote text" style). A
-    top-level <equation display="block"> is a paragraph of its own.
-
-    read's markup of a whole document is accepted unchanged: its <section>
-    wrappers and derived attributes (ids, data-section, the page
-    attributes, data-ref on an equation or a page field, and data-marker) are
-    ignored. An
-    image read shows is an asset address (src="assets/i1.png"): put the
-    asset's data_url from documentdriver docx read --kind assets in src.
-
-    Refused, with nothing written (invalid_operation; path names what is
-    refused):
-      html<img>                an image whose src is not a data: URL of a
-                               PNG, JPEG or GIF (read's asset address
-                               among them), or whose bytes are not that image
-      html<footnote>           a footnote in a header or footer, or inside
-                               a footnote's or an endnote's content
-      html<endnote>            likewise an endnote
-      html<comment-start>      comment markers
-      html@data-style          a span's data-style that names no character
-                               style of the new document
-      html@class               a class that names no style of the new document
-      html@data-style          likewise a data-style (read's form of class)
-      html@style               a table, row or cell style read does not write;
-                               run CSS on a paragraph with no content
-      html@data-indent-chars  a value that is not left, right and
-                               first-line in characters, or an indent CSS
-                               also gives
-      html@data-level          a level that is not 0 to 8
-      html@data-list           a value that is not a decimal from 1 to
-                               2147483647, or lists of one data-list with
-                               different formats at one level
-      html@data-level-text     a % other than %1 up to the list's own level
-                               (%0, a deeper level, a % before no digit or
-                               at the end), a character a document cannot
-                               store, or lists of one data-list with
-                               different level texts at one level
-      html@data-format         a value that is not a number format, bullet on
-                               an <ol>, a number format on a <ul>, or one
-                               type contradicts
-      html@start               a list continuing its data-list whose start is
-                               not the number it continues with
-      html                     a placeholder read wrote (data-ref) for
-                               content HTML cannot express; and the rest:
-                               revision markup (<ins>, <del>,
-                               data-break-ins, data-break-del, <format pending>),
-                               list markers (data-num), a class on <h1>..<h6>,
-                               a list item of several paragraphs, text or an
-                               inline equation outside a paragraph, a field
-                               other than page-number and page-count, a link
-                               in a link, table structure out of place or
-                               wider than 63 grid columns, HTML that does not
-                               parse (strict HTML5: documentdriver docx help html), and no
-                               paragraph at all.
-
-    flags:
-      -o <file>                    write to this file (-o)
-      --dry-run                    check the HTML and write nothing
-      --pretty                     indent the JSON
+    See Document.create.
     """
     return Document.create_dry_run(html, files=files, engine=engine)
 

@@ -22,8 +22,12 @@ type method struct {
 	// call is the base-class method the body calls, passed its arguments.
 	call   string
 	passed []string
-	// doc is the docstring: the program's help text of the command.
-	doc string
+	// summary is the docstring's first line, and help the program's help
+	// text of the command.
+	summary, help string
+	// see names the method whose docstring has the help, when this one
+	// leaves it out.
+	see string
 }
 
 // baseNames are the public names of _document.Document, which no
@@ -45,7 +49,10 @@ func methods(format string, c *cli.Command) ([]method, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := method{name: name, args: args, keywords: flags, doc: c.HelpText(format)}
+	base := method{name: name, args: args, keywords: flags, summary: sentence(c.Summary), help: c.HelpText(format)}
+	if base.summary == "" {
+		return nil, errors.New("the command has no summary")
+	}
 	takesInput := slices.ContainsFunc(c.Args, func(a string) bool { return strings.HasSuffix(a, "|-") })
 	switch {
 	case c.NoDocument:
@@ -55,10 +62,9 @@ func methods(format string, c *cli.Command) ([]method, error) {
 	case hasFlag(c, "out"):
 		return []method{base.sending("", "Output", "_file", c.Name, flagPairs(flags))}, nil
 	case !c.JSON:
-		return []method{
-			base.sending("", "str", "_text", c.Name, flagPairs(flags)),
-			base.sending("_bytes", "bytes", "_bytes", c.Name, flagPairs(flags)),
-		}, nil
+		raw := base.sending("_bytes", "bytes", "_bytes", c.Name, flagPairs(flags))
+		raw.summary = "The same as " + name + ", as undecoded bytes."
+		return []method{base.sending("", "str", "_text", c.Name, flagPairs(flags)), raw}, nil
 	}
 	out := []method{base.sending("", "Result", "_json", c.Name, flagPairs(flags))}
 	for _, view := range views {
@@ -67,7 +73,9 @@ func methods(format string, c *cli.Command) ([]method, error) {
 			return nil, err
 		}
 		pairs := slices.Insert(flagPairs(flags), at, `("--format", `+pytext.Quote(view)+")")
-		out = append(out, base.sending("_"+suffix, "str", "_text", c.Name, pairs))
+		m := base.sending("_"+suffix, "str", "_text", c.Name, pairs)
+		m.summary = "The same as " + name + ", as " + strings.ToUpper(view) + " text."
+		out = append(out, m)
 	}
 	return out, nil
 }
@@ -105,10 +113,9 @@ func applyMethods(c *cli.Command, m method) ([]method, error) {
 	m.passed = append([]string{"plan"}, tuple(flagPairs(m.keywords))...)
 	m.passed = append(m.passed, "files=files")
 	m.keywords = append(slices.Clone(m.keywords), filesParam)
-	run, dry := m, m
+	run := m
 	run.call, run.result = "self._apply", `"Applied[Document]"`
-	dry.name, dry.call, dry.result = m.name+"_dry_run", "self._dry_run", "EditResult"
-	return []method{run, dry}, nil
+	return []method{run, m.dryRun("self._dry_run")}, nil
 }
 
 // createMethods returns create and create_dry_run for a command that
@@ -126,10 +133,19 @@ func createMethods(c *cli.Command, m method) ([]method, error) {
 	m.passed = append([]string{content}, tuple(flagPairs(m.keywords))...)
 	m.passed = append(m.passed, "files=files", "engine=engine")
 	m.keywords = append(slices.Clone(m.keywords), filesParam, engineParam)
-	run, dry := m, m
+	run := m
 	run.call, run.result = "cls._create", `"Created[Document]"`
-	dry.name, dry.call, dry.result = m.name+"_dry_run", "cls._create_dry_run", "EditResult"
-	return []method{run, dry}, nil
+	return []method{run, m.dryRun("cls._create_dry_run")}, nil
+}
+
+// dryRun returns the dry run of m, which calls the base-class method
+// call and refers to m for the help.
+func (m method) dryRun(call string) method {
+	m.see = m.name
+	m.summary = "Check what " + m.name + " would do, without making a document."
+	m.name += "_dry_run"
+	m.call, m.result = call, "EditResult"
+	return m
 }
 
 // flagPairs returns the ("--flag", value) pair of each parameter.
