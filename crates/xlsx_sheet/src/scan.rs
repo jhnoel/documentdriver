@@ -91,16 +91,11 @@ gostd::sentinel! {
 /// package doc says. Rows after the band are still tokenized (merges and
 /// the used range come after them), but their cells are not kept; with
 /// SkimAfterBand they are lexed without allocating instead.
-pub fn scan(src: &'static str, opt: &ScanOptions<'_>) -> std::result::Result<Rc<Index>, gostd::Error> {
+pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
     if src.len() > u32::MAX as usize {
         return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
     }
-    let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
-    let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
-    s.row.index = Some(ix.clone());
-    if opt.row.is_none() || opt.to == 0 {
-        s.stopped = true;
-    }
+    let mut s = Scanner::over(opt);
     match ooxml_tree::scan_string(src, &mut s) {
         Err(err) if err.is(&err_band_done()) => {
             if s.skim(src)? {
@@ -109,12 +104,15 @@ pub fn scan(src: &'static str, opt: &ScanOptions<'_>) -> std::result::Result<Rc<
         }
         other => other?,
     }
-    if !s.root {
-        return Err(err_not_worksheet());
-    }
-    ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
-    ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
-    Ok(ix)
+    s.finish()
+}
+
+/// scan_small is scan for a small synthesised worksheet (one cell being
+/// edited): src need not outlive the call. SkimAfterBand is not used.
+pub fn scan_small(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
+    let mut s = Scanner::over(&ScanOptions { skim_after_band: false, ..opt.clone() });
+    scan_text(src, &mut s)?;
+    s.finish()
 }
 
 /// worksheet
@@ -195,6 +193,29 @@ impl Visitor for Scanner<'_> {
     }
     fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
         n.map_or(Ok(()), |n| self.start(n))
+    }
+}
+
+impl<'a> Scanner<'a> {
+    /// over returns a scanner that has read nothing yet.
+    fn over(opt: &ScanOptions<'a>) -> Scanner<'a> {
+        let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
+        let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
+        s.row.index = Some(ix);
+        if opt.row.is_none() || opt.to == 0 {
+            s.stopped = true;
+        }
+        s
+    }
+
+    /// finish returns the index of the scanned worksheet.
+    fn finish(self) -> std::result::Result<Rc<Index>, gostd::Error> {
+        if !self.root {
+            return Err(err_not_worksheet());
+        }
+        self.ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
+        self.ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
+        Ok(self.ix)
     }
 }
 
