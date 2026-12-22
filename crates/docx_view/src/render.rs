@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::strings::bytes::each_special;
+use gostd::strings::push;
 use ooxml_tree::Node;
 use std::borrow::Cow;
 
@@ -16,7 +17,7 @@ pub(crate) fn itoa(i: i64) -> String {
 /// put appends parts to out, in order.
 pub(crate) fn put(out: &mut String, parts: &[&str]) {
     for p in parts {
-        out.push_str(p);
+        push(out, p);
     }
 }
 
@@ -200,7 +201,7 @@ impl PartCtx {
         if keep.is_some() {
             self.widen_to_lists(&mut items);
         }
-        let mut html = String::new();
+        let mut html = String::with_capacity(128 * items.len().min(64));
         let mut blocks = Vec::with_capacity(items.len());
         let mut skipped = Vec::new();
         let mut nums = Vec::new();
@@ -821,7 +822,8 @@ impl PartCtx {
             put(out, &[" data-table=\"", &n.to_string(), "\""]);
             *n += 1;
         }
-        put(out, &[&self.table_attrs(t, "tblPr", original), ">"]);
+        self.put_table_attrs(out, t, "tblPr", original);
+        out.push('>');
         let hidden = hidden_cells(t, v);
         out.push_str("<tbody>");
         for (ri, row) in rows.iter().enumerate() {
@@ -833,17 +835,15 @@ impl PartCtx {
             }
             out.push_str("\n<tr");
             if let Some(r) = row_node {
-                out.push_str(&self.table_attrs(r, "trPr", original));
+                self.put_table_attrs(out, r, "trPr", original);
             }
             out.push('>');
             for cell in row {
                 if hidden.contains(&cell.node) {
                     continue;
                 }
-                put(
-                    out,
-                    &["\n<td", &self.table_attrs(cell.node, "tcPr", original)],
-                );
+                put(out, &["\n<td"]);
+                self.put_table_attrs(out, cell.node, "tcPr", original);
                 if cell.colspan > 1 {
                     put(out, &[" colspan=\"", &cell.colspan.to_string(), "\""]);
                 }
@@ -878,17 +878,15 @@ impl PartCtx {
         out.push_str("\n</tbody></table>");
     }
 
-    /// tableAttrs is a table, row or cell's address (its id, as the contract
-    /// has an element's address) and supported CSS.
-    pub(crate) fn table_attrs(&self, n: Node, tag: &str, original: bool) -> String {
-        let mut b = String::new();
+    /// put_table_attrs writes a table, row or cell's address (its id, as the
+    /// contract has an element's address) and supported CSS to out.
+    fn put_table_attrs(&self, out: &mut String, n: Node, tag: &str, original: bool) {
         if let Some(h) = self.tables.get(&n) {
-            put(&mut b, &[" id=\"", h, "\""]);
+            put(out, &[" id=\"", h, "\""]);
         }
         let css = table_css(n, tag, original);
         if !css.is_empty() {
-            put(&mut b, &[" style=\"", &escape_attr(&css), "\""]);
+            put(out, &[" style=\"", &escape_attr(&css), "\""]);
         }
-        b
     }
 }

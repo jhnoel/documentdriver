@@ -196,9 +196,9 @@ pub(crate) fn without_inherited_css(mut f: FmtState, in_: &InheritFmt) -> FmtSta
 
 /// cssString writes a declaration map in key order.
 pub(crate) fn css_string(m: &BTreeMap<String, String>) -> String {
-    let mut b = String::new();
+    let mut b = String::with_capacity(m.iter().map(|(k, v)| k.len() + v.len() + 2).sum());
     for (k, v) in m {
-        b.extend([k, ":", v, ";"]);
+        put(&mut b, &[k, ":", v, ";"]);
     }
     b
 }

@@ -1,6 +1,7 @@
 use gostd::json::Value;
 use gostd::strconv::push_uint;
 use gostd::strings::bytes::each_special;
+use gostd::strings::push;
 use std::collections::BTreeMap;
 
 /// Object is a JSON object. Its keys are written in sorted (byte) order.
@@ -143,15 +144,15 @@ pub(crate) fn write_string(b: &mut String, s: &str) {
             _ => "\\u00",
         };
         // c is ASCII, so both ends are character boundaries.
-        b.push_str(&s[start..i]);
-        b.push_str(short);
+        push(b, &s[start..i]);
+        push(b, short);
         if short.len() > 2 {
             b.push(HEX_DIGITS[usize::from(c >> 4)] as char);
             b.push(HEX_DIGITS[usize::from(c & 0xf)] as char);
         }
         start = i + 1;
     });
-    b.push_str(&s[start..]);
+    push(b, &s[start..]);
     b.push('"');
 }
 
