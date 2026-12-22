@@ -95,6 +95,11 @@ restructure logic, reorder checks or "fix" Go behaviour. Port the leaf
 unit tests that pin tricky behaviour; whole-document behaviour is covered
 by the recorded parity cases (`crates/parity`).
 
+## Known differences
+
+- docx: labels of numbers above 1,000,000 are not built when they are Roman
+  numerals. The list item has no `data-marker`, and no number is shown.
+
 ## Public repository
 
 Everything pushed is public and permanent. `tools/hygiene.sh` runs before
