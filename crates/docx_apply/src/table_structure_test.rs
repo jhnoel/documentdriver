@@ -82,3 +82,40 @@ fn copied_container_namespaces() {
         );
     }
 }
+
+/// A table inserted after the last paragraph of a cell is followed by a
+/// new one, also with a bookmark's end behind the paragraph; tracked it is
+/// refused in both cases.
+#[test]
+fn insert_table_before_markers() {
+    let op = r#"{"op":"table.insert","at":"00000022","position":"after","rows":1,"columns":1}"#;
+    let end = r#"<w:bookmarkEnd w:id="1"/>"#;
+    let marked = GRID_BODY
+        .replacen(
+            r#"<w:p w14:paraId="00000022">"#,
+            r#"<w:bookmarkStart w:id="1" w:name="x"/><w:p w14:paraId="00000022">"#,
+            1,
+        )
+        .replacen(
+            "<w:t>B2</w:t></w:r></w:p>",
+            &format!("<w:t>B2</w:t></w:r></w:p>{end}"),
+            1,
+        );
+    for (body, end) in [(GRID_BODY, ""), (&marked, end)] {
+        assert_eq!(
+            after(body, TRACK, op),
+            Err("refused_in_mode ops[0]".to_string()),
+            "tracked before {end:?}"
+        );
+        let got = after(body, DIRECT, op).unwrap_or_else(|e| panic!("before {end:?}: {e}"));
+        let (_, close) = got
+            .rsplit_once("</w:tbl>")
+            .and_then(|(table, _)| table.rsplit_once(&format!("</w:tbl>{end}<w:p ")))
+            .unwrap_or_else(|| panic!("no paragraph after the table and {end:?}:\n{got}"));
+        let (paragraph, _) = close.split_once("</w:tc>").unwrap();
+        assert!(
+            paragraph.ends_with("/>") || paragraph.ends_with("</w:p>"),
+            "before {end:?} the cell does not end in a paragraph:\n{got}"
+        );
+    }
+}

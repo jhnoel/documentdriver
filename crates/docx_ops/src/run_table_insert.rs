@@ -36,6 +36,16 @@ pub(crate) fn op_table_insert() -> OpDef {
     }
 }
 
+/// onlyMarkers reports whether no block follows in the cell from ref, its
+/// next element, on: only markers (bookmark ends, range ends) or nothing.
+fn only_markers(ref_: Option<Node>) -> bool {
+    std::iter::successors(ref_, |&n| docx_model::next_element(n)).all(|n| {
+        docx_model::BODY_MILESTONES
+            .iter()
+            .any(|l| docx_model::is_w(n, l))
+    })
+}
+
 impl InsertTable {
     /// Run inserts a rows x columns table before or after a paragraph of the
     /// body or of a table cell (table_structure.rs insert), its cells filled
@@ -112,7 +122,7 @@ impl InsertTable {
         } else {
             docx_model::next_element(reg.insert_after(p))
         };
-        let ends_cell = docx_model::is_w(c, "tc") && ref_.is_none();
+        let ends_cell = docx_model::is_w(c, "tc") && only_markers(ref_);
         if ends_cell && env.mode.0 == MODE_TRACK {
             return Err(reject(
                 "refused_in_mode",
