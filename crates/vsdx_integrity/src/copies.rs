@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::collections::{HashMap, HashSet};
+
 
 /// ShapeRef names a shape by its part and its ID: the key that pairs a
 /// copy with its source across the input and the output, whose page
@@ -34,7 +31,49 @@ pub struct Carried {
 /// address and detail). Findings on parts the plan did not change are
 /// neither.
 pub fn gate(input: &[Finding], output: &[Finding], changed: &[String], copies: &std::collections::BTreeMap<ShapeRef, ShapeRef>) -> (Vec<Finding>, Vec<Carried>) {
-    todo!()
+    let in_changed: HashSet<String> = changed.iter().map(|part| opc::part_key(part)).collect();
+    let known: HashSet<&Finding> = input.iter().collect();
+    // How often the source holds each kind, and where first.
+    let mut budget: HashMap<KindAt, (i64, &str)> = HashMap::new();
+    for f in input {
+        if let Some(shape) = shape_ref(f) {
+            let k = KindAt { kind: f.kind.clone(), shape };
+            budget.entry(k).or_insert((0, &f.at)).0 += 1;
+        }
+    }
+    let mut held: HashMap<KindAt, i64> = HashMap::new();
+    // The findings on changed parts, each with its place on a copy and
+    // that copy's source.
+    let mut judged = Vec::new();
+    for f in output {
+        if !in_changed.contains(&opc::part_key(&f.part)) {
+            continue;
+        }
+        let copy = shape_ref(f).and_then(|shape| {
+            let src = copies.get(&shape)?.clone();
+            Some((KindAt { kind: f.kind.clone(), shape }, KindAt { kind: f.kind.clone(), shape: src }))
+        });
+        if let Some((k, _)) = &copy {
+            *held.entry(k.clone()).or_default() += 1;
+        }
+        judged.push((f, copy));
+    }
+    let (mut introduced, mut carried) = (Vec::new(), Vec::new());
+    for (f, copy) in judged {
+        let Some((k, sk)) = copy else {
+            if !known.contains(f) {
+                introduced.push(f.clone());
+            }
+            continue;
+        };
+        let (allowed, source) = budget.get(&sk).copied().unwrap_or((0, ""));
+        if held.get(&k).copied().unwrap_or(0) > allowed {
+            introduced.push(f.clone());
+            continue;
+        }
+        carried.push(Carried { finding: f.clone(), source: source.to_string() });
+    }
+    (introduced, carried)
 }
 
 /// kindAt keys a finding kind on one shape.
@@ -47,5 +86,9 @@ pub(crate) struct KindAt {
 /// shapeRef returns the shape finding f is located at, by part key and
 /// ID, or false when its address is not a page shape's.
 pub(crate) fn shape_ref(f: &Finding) -> Option<ShapeRef> {
-    todo!()
+    let a = vsdx_vsd::parse(&f.at).ok()?;
+    if a.kind != vsdx_vsd::KIND_SHAPE || a.in_master {
+        return None;
+    }
+    Some(ShapeRef { part: opc::part_key(&f.part), id: a.shape })
 }

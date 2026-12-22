@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::borrow::Cow;
+use std::collections::HashSet;
+use vsdx_inherit::Origin;
+use vsdx_sheet::{Key, Sheet};
 
 /// CellKey spells a sheet key as --detail full shows it, in ShapeSheet
 /// reference syntax where Visio has one: "PinX"; named rows
@@ -14,8 +14,40 @@ use std::sync::LazyLock;
 /// 1-based index: "Char.Size[1]", "Para.HorzAlign[1]", "Tabs.Position[1]",
 /// "Fields.Value[1]"; layers, which formulas cannot name,
 /// "Layer[1].Name". The table of prefixes is designer-owned (chunk M7).
-pub fn cell_key(k: &vsdx_sheet::Key) -> String {
-    todo!()
+pub fn cell_key(k: &Key) -> String {
+    if k.section.is_empty() {
+        return k.cell.clone();
+    }
+    if !k.row.is_empty() {
+        // A named row: the prefix is the section's reference prefix,
+        // its stored name except Property (Prop) and Control (Controls);
+        // User, Hyperlink, Actions and the rest keep their name.
+        let prefix = match k.section.as_str() {
+            vsdx_vsd::SECTION_PROPERTY => "Prop",
+            "Control" => "Controls",
+            other => other,
+        };
+        if k.cell.is_empty() {
+            return format!("{prefix}.{}", k.row);
+        }
+        return format!("{prefix}.{}.{}", k.row, k.cell);
+    }
+    if k.row_ix >= 0 {
+        let (head, suffix) = indexed_head(k);
+        if k.cell.is_empty() {
+            return head.strip_suffix('.').unwrap_or(&head).to_string();
+        }
+        return head + &k.cell + &suffix;
+    }
+    // A section-level cell (no row): Geometry names its section with the
+    // 1-based section index (Geometry1.NoFill); any other section is
+    // spelled with its stored name.
+    let prefix = if k.section == vsdx_vsd::SECTION_GEOMETRY {
+        format!("Geometry{}", k.section_ix.wrapping_add(1))
+    } else {
+        k.section.clone()
+    };
+    if k.cell.is_empty() { prefix } else { format!("{prefix}.{}", k.cell) }
 }
 
 /// indexedHead returns the parts of an indexed row's key around its
@@ -26,28 +58,121 @@ pub fn cell_key(k: &vsdx_sheet::Key) -> String {
 /// sections (Character, Paragraph, Tabs, Field, ...) carry a 1-based
 /// bracket index after the cell (Char.Size[1]); Field is spelled
 /// Fields there. Chunk M7.
-pub(crate) fn indexed_head(k: &vsdx_sheet::Key) -> (String, String) {
-    todo!()
+pub(crate) fn indexed_head(k: &Key) -> (String, String) {
+    let n = k.row_ix.wrapping_add(1);
+    match k.section.as_str() {
+        vsdx_vsd::SECTION_GEOMETRY => (format!("Geometry{}.", k.section_ix.wrapping_add(1)), k.row_ix.to_string()),
+        vsdx_vsd::SECTION_CONNECTION => ("Connections.".into(), n.to_string()),
+        vsdx_vsd::SECTION_LAYER => (format!("Layer[{n}]."), String::new()),
+        vsdx_vsd::SECTION_CHARACTER => ("Char.".into(), format!("[{n}]")),
+        vsdx_vsd::SECTION_PARAGRAPH => ("Para.".into(), format!("[{n}]")),
+        vsdx_vsd::SECTION_FIELD => ("Fields.".into(), format!("[{n}]")),
+        "Scratch" => ("Scratch.".into(), n.to_string()),
+        section => (format!("{section}."), format!("[{n}]")),
+    }
 }
 
 /// rawCells returns the shape's own stored cells in stored order with
 /// their keys. Chunk M7.
-pub(crate) fn raw_cells(s: Option<&vsdx_sheet::Sheet>) -> Vec<RawCell> {
-    todo!()
+pub(crate) fn raw_cells(s: Option<&Sheet>) -> Vec<RawCell> {
+    let Some((s, node)) = s.and_then(|s| Some((s, s.node?))) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut seen = HashSet::new();
+    let mut add = |k: Key| {
+        if seen.contains(&k) {
+            return;
+        }
+        let Some(cell) = s.cell(&k) else {
+            return;
+        };
+        out.push(RawCell { key: cell_key(&k), v: cell.v, u: cell.u, f: cell.f });
+        seen.insert(k);
+    };
+    for child in node.elements_seq() {
+        match child.local() {
+            vsdx_vsd::ELEM_CELL => {
+                if let Some(name) = stored_name(child) {
+                    add(vsdx_sheet::shape_cell(&name));
+                }
+            }
+            vsdx_vsd::ELEM_SECTION => {
+                let Some(section) = stored_name(child) else {
+                    continue;
+                };
+                let section_ix = match child.attr("IX").map(|v| stored_ix(&v)) {
+                    None => -1,
+                    Some(Some(ix)) => ix,
+                    Some(None) => continue,
+                };
+                let key = |row: &str, row_ix: i64, cell: &str| Key {
+                    section: section.to_string(),
+                    section_ix,
+                    row: row.to_string(),
+                    row_ix,
+                    cell: cell.to_string(),
+                };
+                for sub in child.elements_seq() {
+                    match sub.local() {
+                        vsdx_vsd::ELEM_CELL => {
+                            if let Some(name) = stored_name(sub) {
+                                add(key("", -1, &name));
+                            }
+                        }
+                        vsdx_vsd::ELEM_ROW => {
+                            let (row, row_ix) = match stored_name(sub) {
+                                Some(name) => (name, -1),
+                                None => match sub.attr("IX").and_then(|v| stored_ix(&v)) {
+                                    Some(ix) => ("".into(), ix),
+                                    None => continue,
+                                },
+                            };
+                            for cell in sub.elements_seq().filter(|c| c.local() == vsdx_vsd::ELEM_CELL) {
+                                if let Some(name) = stored_name(cell) {
+                                    add(key(&row, row_ix, &name));
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    out
 }
 
-/// storedCellCount counts the Cell elements at the shape, section and
-/// row level of node: an upper bound on the cells sheet.Index holds
-/// (it counts repeated and skipped cells too). It sizes rawCells'
-/// result and its duplicate map once, so neither grows by rehashing;
-/// overcounting only overallocates in proportion to the input. Chunk M7.
-pub(crate) fn stored_cell_count(node: Node) -> i64 {
-    todo!()
+/// stored_name returns the N attribute of n when it is not empty.
+fn stored_name(n: Node) -> Option<Cow<'static, str>> {
+    n.attr("N").filter(|v| !v.is_empty())
+}
+
+/// stored_ix parses a non-negative IX attribute.
+fn stored_ix(v: &str) -> Option<i64> {
+    gostd::strconv::atoi(v).ok().filter(|ix| *ix >= 0)
 }
 
 /// boxOrigin is the origin of a property shown from several cells: the
 /// most inherited of theirs, in the order local < inherited < master <
 /// style < theme. Chunk M7.
-pub(crate) fn box_origin(origins: &[vsdx_inherit::Origin]) -> vsdx_inherit::Origin {
-    todo!()
+pub(crate) fn box_origin(origins: &[&str]) -> Origin {
+    let mut best = "";
+    let mut best_rank = -1;
+    for &origin in origins {
+        let rank = match origin {
+            vsdx_inherit::LOCAL => 0,
+            vsdx_inherit::INHERITED => 1,
+            vsdx_inherit::MASTER => 2,
+            vsdx_inherit::STYLE => 3,
+            vsdx_inherit::THEME => 4,
+            _ => -1,
+        };
+        if rank > best_rank {
+            best = origin;
+            best_rank = rank;
+        }
+    }
+    best.to_string()
 }
