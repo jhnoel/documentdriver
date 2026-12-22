@@ -137,6 +137,10 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		}
 		note(e.node)
 		noteMove(e.node)
+		if rootOf(e.node) == nil {
+			done.Deleted++ // gone with the deletion around it
+			continue
+		}
 		if doublyNew[e.node] {
 			if err := s.removeContent(e.node); err != nil {
 				return done, err
