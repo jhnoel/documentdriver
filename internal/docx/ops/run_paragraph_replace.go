@@ -815,17 +815,14 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 			if err := env.Rev.Delete(h, []*tree.Node{n}); err != nil {
 				return err
 			}
-		case model.IsW(n, "hyperlink"), model.IsW(n, "fldSimple"), model.IsW(n, "smartTag"), model.IsW(n, "customXml"),
-			model.IsW(n, "dir"), model.IsW(n, "bdo"), model.IsW(n, "ins"):
+		case descended(n):
 			if env.Mode == ModeDirect && !holdsAny(n, keep) && (into == nil || !within(into, n)) {
 				// Directly, the wrapper goes with its content; its markers
-				// (a bookmark inside a link) and content outside a run
-				// (B89) stay, in its place.
-				for _, m := range n.Elements() {
-					if model.Classify(m) == model.KindMarker || model.ShownAs(m, false) == model.ShownStray {
-						if err := h.PutBefore(m, n); err != nil {
-							return err
-						}
+				// (a bookmark inside a link, or inside a wrapper in it)
+				// and content outside a run (B89) stay, in its place.
+				for _, m := range strayIn(n) {
+					if err := h.PutBefore(m, n); err != nil {
+						return err
 					}
 				}
 				if err := h.RemoveNode(n); err != nil {
@@ -851,6 +848,31 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 		}
 	}
 	return nil
+}
+
+// descended reports whether n is a wrapper deleteLive goes into: a
+// hyperlink, a simple field, a smart tag, custom XML, a bidi wrapper or
+// an insertion.
+func descended(n *tree.Node) bool {
+	return model.IsW(n, "hyperlink") || model.IsW(n, "fldSimple") || model.IsW(n, "smartTag") || model.IsW(n, "customXml") ||
+		model.IsW(n, "dir") || model.IsW(n, "bdo") || model.IsW(n, "ins")
+}
+
+// strayIn returns the markers and the content outside a run in wrapper n
+// and in the wrappers in it (descended), in document order.
+func strayIn(n *tree.Node) []*tree.Node {
+	var out []*tree.Node
+	n.Walk(func(m *tree.Node) bool {
+		if m == n {
+			return true
+		}
+		if model.Classify(m) == model.KindMarker || model.ShownAs(m, false) == model.ShownStray {
+			out = append(out, m)
+			return false
+		}
+		return descended(m)
+	})
+	return out
 }
 
 // holdsAny reports whether n holds one of the kept nodes.
