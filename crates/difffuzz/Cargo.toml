@@ -9,3 +9,4 @@ htmlx = { path = "../htmlx" }
 ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
+parity = { path = "../parity" }
