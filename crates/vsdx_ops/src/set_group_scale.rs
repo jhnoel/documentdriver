@@ -22,7 +22,7 @@ pub(crate) static GROUP_SCALE_CELLS: &'static [&'static str] = &["PinX", "PinY",
 /// formula-bound cell (formulaRefusal at the box field). It returns
 /// the children it changed.
 pub(crate) fn scale_group_children(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, aliases: &std::collections::BTreeMap<String, String>, written: &[String]) -> std::result::Result<Vec<String>, gostd::Error> {
-    if s.box_.is_empty() {
+    if s.box_.is_none() {
         return Ok(Vec::new());
     }
     let addr = resolve_shape(&s.at, aliases)?;

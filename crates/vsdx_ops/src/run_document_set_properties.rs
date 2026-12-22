@@ -68,13 +68,28 @@ impl DocumentSetPropertiesSpec {
 /// checkSetProperties is document.set_properties's rule (coreprops.Check):
 /// at least one property, each holding only characters XML can store.
 pub(crate) fn check_set_properties(sp: &dyn Spec) -> Option<(String, String)> {
-    todo!()
+    let (msg, field, bad) = ooxml_coreprops::check(&spec_as::<DocumentSetPropertiesSpec>(sp)?.values());
+    bad.then_some((msg, field))
 }
 
 impl DocumentSetPropertiesSpec {
     /// DecodePlan implements cli.PlanDecoder for document.set_properties.
-    pub fn decode_plan(&mut self, v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) {
-        todo!()
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let fields = [may("title"), may("subject"), may("creator"), may("keywords"), may("description"), may("category"), may("content_status")];
+        decode_members(v, path, d, &fields, &mut |name, v, path, d| {
+            let mut s = String::new();
+            d.value(v, path, &mut s);
+            let dst = match name {
+                "title" => &mut self.title,
+                "subject" => &mut self.subject,
+                "creator" => &mut self.creator,
+                "keywords" => &mut self.keywords,
+                "description" => &mut self.description,
+                "category" => &mut self.category,
+                _ => &mut self.content_status,
+            };
+            *dst = Some(s);
+        });
     }
 
     /// Run applies document.set_properties (coreprops.Set): each field given

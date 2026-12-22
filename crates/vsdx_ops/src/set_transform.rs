@@ -44,7 +44,10 @@ use vsdx_vsd as vsd;
 /// it stores, and a write with no changed component writes nothing
 /// (ruling D12).
 pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, aliases: &std::collections::BTreeMap<String, String>, units: &str) -> std::result::Result<(Vec<String>, String), gostd::Error> {
-    if !s.box_.is_empty() && !add_finite(&s.box_) {
+    if s.box_.is_none() && s.rot.is_none() && s.flip_h.is_none() && s.flip_v.is_none() {
+        return Ok(Default::default());
+    }
+    if s.box_.as_ref().is_some_and(|b| !add_finite(b)) {
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "box", "box must hold finite numbers").into());
     }
     if s.rot.is_some_and(|rot| !rot.is_finite()) {
@@ -82,7 +85,7 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
             return Ok(Default::default());
         }
     }
-    if !s.box_.is_empty() && !box_ok(&s.box_) {
+    if s.box_.as_ref().is_some_and(|b| !box_ok(b)) {
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "box", "{BOX_RULE}").into());
     }
     if !(loc.t.width > 0.0) || !(loc.t.height > 0.0) {
@@ -230,7 +233,7 @@ pub(crate) fn transform_unmoved(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inhe
 /// reported at: box when a box is given, otherwise rot, flip_h or
 /// flip_v, whichever is given first.
 pub(crate) fn transform_field(s: &ObjectSetSpec) -> String {
-    let field = if !s.box_.is_empty() {
+    let field = if s.box_.is_some() {
         "box"
     } else if s.rot.is_some() {
         "rot"
@@ -255,7 +258,7 @@ pub(crate) fn transform_want_box(cur: geom::GeomBox, s: &ObjectSetSpec, units: &
     let scale = if units == "in" { vsd::POINTS_PER_INCH as f64 } else { 1.0 };
     let mut want = cur;
     let mut changes = false;
-    for (&given, p) in s.box_.iter().zip([&mut want.x, &mut want.y, &mut want.w, &mut want.h]) {
+    for (&given, p) in s.box_.iter().flatten().zip([&mut want.x, &mut want.y, &mut want.w, &mut want.h]) {
         if !shown_length(given, scale, *p) {
             *p = given * scale;
             changes = true;
