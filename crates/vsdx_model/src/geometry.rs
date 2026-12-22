@@ -24,7 +24,7 @@ pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f6
                 Err(reason) => omit(o, prop, reason),
                 Ok((pt, origin)) => {
                     end.replace(Some(Rc::new(pt)));
-                    set_origin(o, prop, &origin);
+                    set_origin(o, prop, origin);
                 }
             }
         }
@@ -37,7 +37,7 @@ pub(crate) fn geometry(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f6
                 Err(err) => omit(o, "box", err.to_string()),
                 Ok(b) => {
                     o.box_.replace(Some(Rc::new(b)));
-                    set_origin(o, "box", &transform_origin(r, s));
+                    set_origin(o, "box", transform_origin(r, s));
                 }
             },
         }
@@ -116,7 +116,7 @@ pub(crate) fn end_point(
 ) -> Result<(Pt, Origin), String> {
     let (x, ox) = num_cell(r, s, x_name)?;
     let (y, oy) = num_cell(r, s, y_name)?;
-    Ok((vsdx_place::point(f, x, y, page_h), box_origin(&[&ox, &oy])))
+    Ok((vsdx_place::point(f, x, y, page_h), box_origin(&[ox, oy])))
 }
 
 /// sitesOf returns the connection sites of s in row order: for each
@@ -174,7 +174,7 @@ pub(crate) fn transform_origin(r: &Resolver, s: &Shape) -> Origin {
         vsdx_vsd::CELL_FLIP_Y,
     ] {
         if let Some((_, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) {
-            best = box_origin(&[&best, &origin]);
+            best = box_origin(&[best, origin]);
         }
     }
     best
@@ -185,5 +185,5 @@ pub(crate) fn transform_origin(r: &Resolver, s: &Shape) -> Origin {
 /// (from, to, box, fill, line, html), so its first insert builds one
 /// bucket array instead of growing by rehashing.
 pub(crate) fn set_origin(o: &Object, prop: &str, origin: &'static str) {
-    Rc::make_mut(&mut o.origins.borrow_mut()).insert(prop.into(), origin.into());
+    Rc::make_mut(&mut o.origins.borrow_mut()).insert(prop.into(), origin);
 }

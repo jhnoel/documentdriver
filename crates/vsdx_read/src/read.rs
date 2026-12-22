@@ -17,7 +17,7 @@ pub struct Options {
     /// Checkpoint, when not nil, is passed to model.Options.Checkpoint:
     /// the memory gate's mark inside the page build (chunk RM2; field
     /// landed by the designer). The CLI leaves it nil.
-    pub checkpoint: Option<Rc<dyn Fn(&str)>>,
+    pub checkpoint: Option<Checkpoint>,
 }
 
 /// Summary is read without --page or --master.
@@ -89,6 +89,9 @@ pub struct Note {
     #[tag(json = "reason")]
     pub reason: String,
 }
+
+/// Checkpoint is called at points of a page build with their name.
+pub type Checkpoint = Rc<dyn Fn(&str)>;
 
 impl From<vsdx_doc::Note> for Note {
     fn from(n: vsdx_doc::Note) -> Note {

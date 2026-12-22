@@ -619,6 +619,7 @@ impl TextSetWriter<'_> {
     /// wanted value equals the one without a local cell, stated when a
     /// stated value differs, and the style's value as emit.Stored when an
     /// unstated one does; name is the field for textSetNoStyle.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn decide(&self, section: &str, ix: i64, cell: &str, name: &str, stated: &str, stated_norm: &str, norm: &dyn Fn(&str) -> String) -> std::result::Result<String, gostd::Error> {
         let base = (self.base)(section, ix, cell);
         let (want, out) = if stated.is_empty() {

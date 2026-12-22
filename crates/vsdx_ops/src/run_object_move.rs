@@ -114,6 +114,7 @@ impl ObjectMoveSpec {
 /// and position (both ends glued is operation_failed at at). The
 /// transform cells are re-evaluated and Geometry1 rewritten as
 /// for a free end; a dynamic move reports route stale.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn move_connector(ws: &vsdx_edit::Workspace, r: &Rc<Resolver>, d: &vsdx_doc::Document, h: &Rc<Shape>, node: Node, a: &vsd::Address, pg: &AddPage, delta_x: f64, delta_y: f64, shape_addr: &str) -> std::result::Result<(bool, String), gostd::Error> {
     check_connector_editable(r, Some(h), shape_addr, "at")?;
     let cur = EndsCurrent { r: r.clone(), h: h.clone(), node: Some(node) };

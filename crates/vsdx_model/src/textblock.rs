@@ -24,7 +24,7 @@ impl TextBlockCells<'_> {
         if origin == vsdx_inherit::LOCAL || origin == vsdx_inherit::MASTER {
             self.local = true;
         }
-        self.best = box_origin(&[&self.best, &origin]);
+        self.best = box_origin(&[self.best, origin]);
         Some(v)
     }
 }
@@ -56,7 +56,7 @@ pub(crate) fn text_block_box(
         let Some((cell, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) else {
             continue;
         };
-        if [vsdx_inherit::LOCAL, vsdx_inherit::INHERITED, vsdx_inherit::MASTER].contains(&&*origin) {
+        if [vsdx_inherit::LOCAL, vsdx_inherit::INHERITED, vsdx_inherit::MASTER].contains(&origin) {
             stored = true;
         }
         if bad.is_none() && vsdx_vsd::number(&cell.v).is_none() {
@@ -165,6 +165,6 @@ pub(crate) fn text_block_info_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, 
     if local {
         // Only a shown text block has an origin (read shows it only when
         // local).
-        set_origin(o, "text_block", &c.best);
+        set_origin(o, "text_block", c.best);
     }
 }

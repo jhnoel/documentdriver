@@ -286,7 +286,7 @@ fn prop(name: &str, typ: &str, value: Value) -> Prop {
         label: name.into(),
         type_: typ.into(),
         value,
-        origin: vsdx_inherit::LOCAL.into(),
+        origin: vsdx_inherit::LOCAL,
         ..Prop::default()
     }
 }

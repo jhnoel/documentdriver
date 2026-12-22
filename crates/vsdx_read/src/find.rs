@@ -22,7 +22,7 @@ pub struct FindRequest {
     /// Checkpoint, when not nil, is passed to model.VisitPage's
     /// Checkpoint: the memory gate's mark inside the streamed page
     /// walk (chunk RM2). The CLI leaves it nil.
-    pub checkpoint: Option<Rc<dyn Fn(&str)>>,
+    pub checkpoint: Option<Checkpoint>,
 }
 
 /// FindResult is find's output.

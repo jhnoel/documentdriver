@@ -87,7 +87,7 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     if s.box_.as_ref().is_some_and(|b| !box_ok(b)) {
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "box", "{BOX_RULE}").into());
     }
-    if !(loc.t.width > 0.0) || !(loc.t.height > 0.0) {
+    if ![loc.t.width, loc.t.height].iter().all(|&v| v > 0.0) {
         return Err(no_transform().into());
     }
     let field = transform_field(s);
@@ -328,7 +328,7 @@ pub(crate) fn transform_wants(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inheri
         let cell = r.cell(h, &shape_cell(name.to_string()));
         let present = cell.is_some();
         let (cell, origin) = cell.unwrap_or_default();
-        wants.extend(transform_loc_want(r, h, name, value, &cell, &origin, present));
+        wants.extend(transform_loc_want(r, h, name, value, &cell, origin, present));
     }
     wants
 }

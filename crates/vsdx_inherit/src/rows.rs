@@ -97,7 +97,7 @@ impl RowMerger {
                 continue;
             }
             if let Some(i) = self.row_index(key) {
-                if origin_rank(origin) > origin_rank(&self.rows[i].origin) {
+                if origin_rank(origin) > origin_rank(self.rows[i].origin) {
                     self.rows[i].origin = origin;
                 }
                 continue;

@@ -128,7 +128,7 @@ pub(crate) fn build_replace_shape(node: Node, addr: &str, r: &Rc<vsdx_inherit::R
         stored: None,
     };
     if let (Some(eff), origin) = r.text(Some(&shape)) {
-        st.stored = stored_text(eff, &origin, node);
+        st.stored = stored_text(eff, origin, node);
         st.body = vsdx_text::parse(eff).0;
         st.form = text_set_formats(r, &shape);
     }

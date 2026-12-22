@@ -275,12 +275,16 @@ pub(crate) fn layer_names_free(want: &[LayerSpec], cur: &[vsdx_inherit::Layer], 
     Ok(())
 }
 
+/// LayerRefs maps a layer index to the objects that name it, and lists
+/// every object that names one.
+pub(crate) type LayerRefs = (BTreeMap<i64, Vec<String>>, Vec<String>);
+
 /// pageLayerRefs returns, for each layer index an object of the page
 /// at page names in its effective LayerMember (its own, else its
 /// master's, as read resolves it), the objects that name it, in
 /// document order. An index with no layer row is included: it is what
 /// read notes and leaves out.
-pub(crate) fn page_layer_refs(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str) -> Result<(BTreeMap<i64, Vec<String>>, Vec<String>)> {
+pub(crate) fn page_layer_refs(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str) -> Result<LayerRefs> {
     let a = vsd::parse(page)?;
     let (_, root) = page_contents(ws, &a)?;
     let mut refs: BTreeMap<i64, Vec<String>> = BTreeMap::new();

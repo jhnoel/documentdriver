@@ -339,12 +339,15 @@ pub(crate) fn check_page_set(s: &PageSetSpec) -> Option<(String, String)> {
     None
 }
 
+/// ExtraRule returns the message and field of a rule a spec breaks.
+type ExtraRule = fn(&dyn Spec) -> Option<(String, String)>;
+
 /// extraRules are document-independent rules that chunks add in files
 /// of their own (rules_<topic>.go, each appending in an init function),
 /// checked after the op's own rules in the order they were added: the
 /// extension rule for this file (contract-review chunks CC5, CC8, CC10,
 /// CC13). A rule returns false for a spec it does not apply to.
-static EXTRA_RULES: [fn(&dyn Spec) -> Option<(String, String)>; 5] = [
+static EXTRA_RULES: [ExtraRule; 5] = [
     check_html_,
     check_page_add_together,
     check_place_range,
