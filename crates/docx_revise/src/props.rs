@@ -154,6 +154,11 @@ impl Settler {
         // Imported documents can put sectPr before rPr: the CT_PPr tail goes
         // back in schema order.
         retained.sort_by_key(|&c| docx_model::is_w(c, "sectPr"));
+        if inner == "pPr" {
+            // A snapshot that holds the mark's properties or a section break,
+            // which are no part of it, gives way to the paragraph's own.
+            old.retain(|&c| !retained.iter().any(|k| docx_model::is_w(c, k.local())));
+        }
         let append_all = |nodes: &[Node]| -> std::result::Result<(), gostd::Error> {
             for &c in nodes.iter().filter(|c| c.kind() == Kind::ElementNode) {
                 wrap(self.h.append(parent, c))?;

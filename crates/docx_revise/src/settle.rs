@@ -846,6 +846,18 @@ mod tests {
                 true,
                 "<w:p><w:r><w:t>1</w:t></w:r><w:r><w:t>2</w:t></w:r></w:p>",
             ),
+            (
+                "rejected paragraph change with the mark's properties in its snapshot keeps the paragraph's own",
+                r#"<w:p><w:pPr><w:jc w:val="left"/><w:rPr><w:b/></w:rPr><w:pPrChange w:id="1"><w:pPr><w:jc w:val="right"/><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>"#,
+                false,
+                r#"<w:p><w:pPr><w:jc w:val="right"/><w:rPr><w:b/></w:rPr></w:pPr></w:p>"#,
+            ),
+            (
+                "rejected paragraph change restores the mark's properties when there are none",
+                r#"<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="1"><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>"#,
+                false,
+                "<w:p><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:p>",
+            ),
         ] {
             assert_eq!(settled(body, accept, false), want, "{name}");
         }
