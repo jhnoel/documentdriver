@@ -82,11 +82,15 @@ dependencies = [
  "docx_ops",
  "docx_read",
  "docx_revise",
+ "docx_span",
  "docx_view",
  "godrive",
  "gostd",
  "htmlx",
  "ids",
+ "laws",
+ "ooxml_ctypes",
+ "ooxml_edit",
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
@@ -141,8 +145,10 @@ dependencies = [
  "docx_integrity",
  "docx_math",
  "docx_model",
+ "docx_read",
  "godrive",
  "gostd",
+ "laws",
  "ooxml_ctypes",
  "ooxml_edit",
  "ooxml_tree",
@@ -336,6 +342,16 @@ name = "ids"
 version = "0.0.0"
 dependencies = [
  "gostd",
+]
+
+[[package]]
+name = "laws"
+version = "0.0.0"
+dependencies = [
+ "gostd",
+ "ooxml_tree",
+ "opc",
+ "plan",
 ]
 
 [[package]]
@@ -988,6 +1004,7 @@ dependencies = [
  "godrive",
  "gostd",
  "ids",
+ "ooxml_ctypes",
  "ooxml_xmlscan",
  "opc",
  "plan",

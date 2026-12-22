@@ -25,8 +25,8 @@ use gostd::Result;
 ///   - notes: Book.Notes.List().
 ///
 /// Errors: the invalid_document cases of openBook; nothing else fails.
-pub fn workbook(input: &[u8], opt: &Options) -> Result<WorkbookResult> {
-    let b = open_book(input, opt)?;
+pub fn workbook(input: &(impl opc::Input + ?Sized), opt: &Options) -> Result<WorkbookResult> {
+    let b = open_book(&input.shared(), opt)?;
     let res = summary(&b);
     b.close();
     res
@@ -48,7 +48,7 @@ fn summary(b: &Book) -> Result<WorkbookResult> {
             SheetKind::Worksheet => match b.sheet_text(sh) {
                 Err(_) => note("the worksheet cannot be read"),
                 Ok(text) => {
-                    match xlsx_sheet::read_head(text) {
+                    match text.text().and_then(xlsx_sheet::read_head) {
                         Err(_) => note("the worksheet cannot be read"),
                         Ok(head) => {
                             // No stored dimension: left out, no note.

@@ -8,14 +8,14 @@ use std::rc::Rc;
 /// fails: a package, part or sheet that cannot be read is a finding, and
 /// the rest is checked as far as it can be. It reads the package with
 /// opc.DefaultLimits.
-pub fn check(data: &[u8]) -> Rc<Findings> {
+pub fn check(data: &(impl opc::Input + ?Sized)) -> Rc<Findings> {
     check_with_limits(data, opc::default_limits())
 }
 
 /// CheckWithLimits is Check with explicit reading limits.
-pub fn check_with_limits(data: &[u8], l: opc::Limits) -> Rc<Findings> {
+pub fn check_with_limits(data: &(impl opc::Input + ?Sized), l: opc::Limits) -> Rc<Findings> {
     let f = Rc::new(Findings::default());
-    match opc::open_bytes(data, l) {
+    match opc::open_shared(&data.shared(), l) {
         Ok(pkg) => check_package_into(&f, &pkg),
         Err(err) => f.add(PACKAGE_UNREADABLE, "", "", &err.to_string()),
     }
@@ -37,9 +37,9 @@ pub fn check_package_into(f: &Rc<Findings>, pkg: &Rc<opc::Package>) {
 /// openChecked opens data with the default reading limits, returning the
 /// package and its findings: an Err when the package cannot be opened, and
 /// the findings hold the PackageUnreadable finding.
-pub(crate) fn open_checked(data: &[u8]) -> std::result::Result<(Rc<opc::Package>, Rc<Findings>), Rc<Findings>> {
+pub(crate) fn open_checked(data: &(impl opc::Input + ?Sized)) -> std::result::Result<(Rc<opc::Package>, Rc<Findings>), Rc<Findings>> {
     let f = Rc::new(Findings::default());
-    match opc::open_bytes(data, opc::default_limits()) {
+    match opc::open_shared(&data.shared(), opc::default_limits()) {
         Ok(pkg) => Ok((pkg, f)),
         Err(err) => {
             f.add(PACKAGE_UNREADABLE, "", "", &err.to_string());
@@ -133,7 +133,7 @@ impl Checker {
             if !p.is_empty() {
                 self.expect_type(&p, &[ooxml_ctypes::CT_SPREADSHEETML_SHARED_STRINGS]);
                 nsst = match self.text(&p) {
-                    Some(src) => scan_sst(&self.f, &p, src, BTreeSet::new()).0,
+                    Some(src) => scan_sst(&self.f, &p, &src, BTreeSet::new()).0,
                     None => -1,
                 };
             }
@@ -188,7 +188,7 @@ impl Checker {
                 continue;
             };
             let mut s = new_sheet_scan(&self.f, &sh.part, &sh.name, nxf, ndxf, nsst, wants);
-            if let Err(err) = ooxml_tree::scan_string(src, &mut s) {
+            if let Err(err) = src.text().and_then(|src| ooxml_tree::scan_borrowed(src, &mut s)) {
                 self.f.add(XML_MALFORMED, &sh.part, "", &err.to_string());
             }
             if let Some(mark) = &self.mark {
@@ -219,7 +219,7 @@ impl Checker {
             if !p.is_empty() {
                 if let Some(src) = self.text(&p) {
                     // The findings of this second read were made by the first.
-                    text = scan_sst(&Rc::new(Findings::default()), &p, src, want).1;
+                    text = scan_sst(&Rc::new(Findings::default()), &p, &src, want).1;
                 }
             }
         }
@@ -266,8 +266,8 @@ impl Checker {
         }
     }
 
-    /// text returns a part's text, adding a finding when it cannot be read.
-    pub(crate) fn text(&self, name: &str) -> Option<&'static str> {
+    /// text returns a part's content, adding a finding when it cannot be read.
+    pub(crate) fn text(&self, name: &str) -> Option<opc::PartText> {
         let pt = match self.pkg.part(name) {
             Ok(pt) => pt,
             Err(err) => {
@@ -275,7 +275,7 @@ impl Checker {
                 return None;
             }
         };
-        let msg = match pt.original_string() {
+        let msg = match pt.original_shared() {
             Ok(Some(s)) => return Some(s),
             Ok(None) => "part has no stored bytes".to_string(),
             Err(err) => err.to_string(),

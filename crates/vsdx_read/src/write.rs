@@ -15,7 +15,7 @@ use std::rc::Rc;
 /// unreadable_target); a marshal or write failure after the page is
 /// built is reported as io, as cli.WriteJSON reports it, because
 /// every value is a plain Go value and no marshal can fail for one.
-pub fn write_page(w: &mut dyn Write, input: &[u8], base: &str, address: &str, o: &Options) -> Result<()> {
+pub fn write_page<'a>(w: &mut dyn Write, input: impl Into<Input<'a>>, base: &str, address: &str, o: &Options) -> Result<()> {
     let in_ = o.units == "in";
     let full = o.detail == "full";
     // The nodes are released: nothing here needs them once the page is

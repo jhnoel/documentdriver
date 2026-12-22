@@ -15,7 +15,7 @@ use std::rc::Rc;
 /// cNvGrpSpPr, nvPr) and grpSpPr with its a:xfrm (off, ext, chOff,
 /// chExt). Removed: the children; the id, name and the frame's values are
 /// set by group.create.
-pub(crate) const GRP_SP_TEMPLATE: &[u8] = include_bytes!("../../../internal/pptx/ops/fragments/grpSp.xml");
+pub(crate) const GRP_SP_TEMPLATE: &[u8] = include_bytes!("../fragments/grpSp.xml");
 
 /// ErrInexpressible is returned when an operation's result cannot be
 /// stored so that it shows what the operation promises (a child of a

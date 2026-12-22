@@ -158,27 +158,29 @@ impl Budget {
     /// stream decompresses member f into w within the limits, checking the
     /// size and CRC-32 as read does, without holding the whole member.
     pub(crate) fn stream(&self, f: &File, w: &mut dyn Write) -> Result<()> {
-        let raw = f.open_raw()?;
+        // A damaged local header is reported before an unknown method.
+        let raw = f.raw()?;
         let mut lr = LimitReader { b: self, n: 0, crc: Crc32::new(), before: 0, ratio_passed: false };
         match f.method {
             zip::STORE => {
-                let mut rest = raw;
+                let mut pos = 0;
                 loop {
-                    let (p, tail) = rest.split_at(rest.len().min(lr.room()));
-                    rest = tail;
-                    lr.crc.write(p);
-                    w.write_all(p)?;
-                    lr.count(p.len(), raw.len() - rest.len())?;
-                    if rest.is_empty() {
+                    let p = raw.at(pos as u64, lr.room())?;
+                    pos += p.len();
+                    lr.crc.write(&p);
+                    w.write_all(&p)?;
+                    lr.count(p.len(), pos)?;
+                    if p.is_empty() {
                         break;
                     }
                 }
             }
             zip::DEFLATE => {
+                let raw = f.open_raw()?;
                 // Taken, not borrowed: w may read another part.
                 let mut fr = self.fr.take().unwrap_or_default();
                 fr.reset();
-                let done = lr.inflate(&mut fr, raw, w);
+                let done = lr.inflate(&mut fr, &raw, w);
                 self.fr.replace(Some(fr));
                 done?;
             }

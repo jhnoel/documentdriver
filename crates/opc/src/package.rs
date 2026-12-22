@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::errors::path_error;
 use gostd::{Error, Result, strings, zip};
-use ooxml_splice::Patch;
+use ooxml_splice::{Patch, Text};
 use ooxml_tree::Document;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -30,14 +30,14 @@ pub struct Package {
     /// info is the file's when the package was opened, None for a package
     /// held in memory.
     pub(crate) info: RefCell<Option<fs::Metadata>>,
-    /// data is the zip, held whole.
-    pub(crate) data: RefCell<Rc<Vec<u8>>>,
+    /// zr reads the zip: from its file, which it keeps open, or from
+    /// memory.
     pub(crate) zr: RefCell<Rc<zip::Reader>>,
     /// zip order, then added members
     pub(crate) members: RefCell<Vec<Rc<Member>>>,
     pub(crate) by_name: RefCell<HashMap<String, Rc<Member>>>,
     pub(crate) ct: RefCell<Option<Rc<ContentTypes>>>,
-    pub(crate) rels: RefCell<HashMap<String, Rc<Rels>>>,
+    pub(crate) rels: RefCell<HashMap<String, Rc<RelsState>>>,
     /// limits are the decompression limits; the members share the budget of
     /// bytes read so far.
     pub(crate) limits: Limits,
@@ -46,12 +46,28 @@ pub struct Package {
     pub(crate) notes: RefCell<Vec<String>>,
 }
 
+thread_local! {
+    /// LIVE counts the packages of this thread that are not freed.
+    static LIVE: Cell<usize> = const { Cell::new(0) };
+}
+
+/// live_packages returns how many packages opened on this thread are not
+/// freed yet, for tests that no cycle of references keeps one.
+pub fn live_packages() -> usize {
+    LIVE.get()
+}
+
+impl Drop for Package {
+    fn drop(&mut self) {
+        LIVE.set(LIVE.get().saturating_sub(1));
+    }
+}
+
 /// Contents is what opening a zip gives a package: everything a reopen
 /// replaces.
 pub(crate) struct Contents {
     pub(crate) info: Option<fs::Metadata>,
-    data: Rc<Vec<u8>>,
-    zr: zip::Reader,
+    zr: Rc<zip::Reader>,
     members: Vec<Rc<Member>>,
     by_name: HashMap<String, Rc<Member>>,
     notes: Vec<String>,
@@ -71,11 +87,12 @@ impl Package {
 }
 
 /// Content is the bytes of a part, shared: text the arena holds for a tree
-/// or a patch, or a buffer.
+/// or a patch, a buffer, or a buffer known to be text.
 #[derive(Clone)]
 pub(crate) enum Content {
     Text(&'static str),
     Bytes(Rc<Vec<u8>>),
+    Shared(Rc<String>),
 }
 
 impl Default for Content {
@@ -90,8 +107,31 @@ impl Deref for Content {
         match self {
             Content::Text(s) => s.as_bytes(),
             Content::Bytes(b) => b,
+            Content::Shared(s) => s.as_bytes(),
         }
     }
+}
+
+/// PartText is a part's original content, shared with the package
+/// ([`Part::original_shared`]).
+#[derive(Clone)]
+pub struct PartText(Content);
+
+impl PartText {
+    /// text returns the content as text. Bytes that are not UTF-8 are none:
+    /// the error is the one parsing them gives.
+    pub fn text(&self) -> Result<&str> {
+        match &self.0 {
+            Content::Text(s) => Ok(s),
+            Content::Shared(s) => Ok(s),
+            Content::Bytes(b) => std::str::from_utf8(b).map_err(|_| not_text(b)),
+        }
+    }
+}
+
+/// not_text returns the error parsing b, which is not UTF-8, gives.
+fn not_text(b: &[u8]) -> Error {
+    ooxml_tree::check(b).err().unwrap_or_else(|| gostd::errors::new("not UTF-8"))
 }
 
 /// member is one zip entry, or a part added since the package was opened.
@@ -107,9 +147,12 @@ pub(crate) struct Member {
     pub(crate) orig: RefCell<Option<Content>>,
     /// the original as OriginalString gives it when it is not UTF-8
     masked: Cell<Option<&'static str>>,
-    /// forgotten is the original's text when Forget dropped it after the
-    /// arena took it: a new read finds it there, not in the zip.
-    pub(crate) forgotten: Cell<Option<&'static str>>,
+    /// held is what the arena holds of the original, for the life of the
+    /// process: a new read after Forget, or in a package open_again gave, finds
+    /// it there, not in the zip.
+    pub(crate) held: Rc<Held>,
+    /// digest is the original bytes' SHA-256 and length, once asked for.
+    pub(crate) digest: Cell<Option<([u8; 32], i64)>>,
     /// parsed on demand
     pub(crate) doc: Cell<Option<Document>>,
     /// replacement bytes (SetBytes, AddPart)
@@ -121,6 +164,15 @@ pub(crate) struct Member {
     pub(crate) deleted: Cell<bool>,
     /// dropped is set by DropContents: the content is gone.
     pub(crate) dropped: Cell<bool>,
+}
+
+/// Held is a part's original in the arena, shared by the packages open_again
+/// gives.
+#[derive(Default)]
+pub(crate) struct Held {
+    text: Cell<Option<&'static str>>,
+    /// The tree of text, for readers only (Part::original_tree).
+    tree: Cell<Option<Document>>,
 }
 
 /// Open opens the package at path with DefaultLimits. Only the zip central
@@ -146,33 +198,53 @@ pub fn open_bytes(b: &[u8], l: Limits) -> Result<Rc<Package>> {
     open_shared(&Rc::new(b.to_vec()), l)
 }
 
+/// Input is a file's bytes, as a function that opens a package from them
+/// takes them: a buffer it can keep is not copied, other bytes are.
+pub trait Input {
+    /// shared returns the bytes in a buffer the package keeps.
+    fn shared(&self) -> Rc<Vec<u8>>;
+}
+
+impl Input for Rc<Vec<u8>> {
+    /// shared returns the same buffer.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.clone()
+    }
+}
+
+impl Input for [u8] {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        Rc::new(self.to_vec())
+    }
+}
+
+impl Input for Vec<u8> {
+    /// shared returns a copy.
+    fn shared(&self) -> Rc<Vec<u8>> {
+        self.as_slice().shared()
+    }
+}
+
 /// OpenShared is OpenBytes without the copy: the package retains b.
 pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
     let l = l.with_defaults();
-    let c = open_reader(b.clone(), None, "(in memory)", l)?;
+    let c = open_reader(zip::Reader::new(b.clone()), is_compound(b), None, "(in memory)", l)?;
     Ok(Package::from_contents("", l, c))
 }
 
-/// open_file reads the file at path and its zip directory.
+/// open_file opens the file at path and reads its zip directory: what the
+/// file held when its size was taken, never an endless device.
 pub(crate) fn open_file(path: &str, l: Limits) -> Result<Contents> {
     let f = fs::File::open(path).map_err(|e| path_error("open", path, e))?;
     let info = f.metadata().map_err(|e| path_error("stat", path, e))?;
-    let data = read_file(&f, info.len()).map_err(|e| {
-        let err = path_error("read", path, e);
-        Error::of(OpenError { name: path.into(), compound: false, err })
-    })?;
-    open_reader(Rc::new(data), Some(info), path, l)
-}
-
-/// read_file reads the first size bytes of f: what it held when its size
-/// was taken, never an endless device.
-fn read_file(f: &fs::File, size: u64) -> io::Result<Vec<u8>> {
-    let mut data = Vec::new();
-    data.try_reserve_exact(usize::try_from(size).unwrap_or(usize::MAX)).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
-    if size > 0 {
-        f.take(size).read_to_end(&mut data)?;
+    let mut start = Vec::new();
+    if info.len() > 0 {
+        // A failed read is the zip reader's to report.
+        drop((&f).take(COMPOUND_MAGIC.len() as u64).read_to_end(&mut start));
     }
-    Ok(data)
+    let zr = zip::Reader::from_file(f, info.len(), path);
+    open_reader(zr, is_compound(&start), Some(info), path, l)
 }
 
 gostd::sentinel! {
@@ -180,45 +252,72 @@ gostd::sentinel! {
     pub fn err_in_memory = "opc: package opened from memory cannot be saved"
 }
 
-/// openReader reads the zip directory of data, the content of the file info
-/// describes (None for a package held in memory); name labels errors.
-pub(crate) fn open_reader(data: Rc<Vec<u8>>, info: Option<fs::Metadata>, name: &str, l: Limits) -> Result<Contents> {
-    let zr = if info.is_some() { zip::Reader::with_path(data.clone(), name) } else { zip::Reader::new(data.clone()) };
-    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound: is_compound(&data), err }))?;
+/// openReader takes the parts of the package from zr, its zip directory;
+/// info describes the file (None for a package held in memory), compound
+/// says it is an OLE compound file, and name labels errors.
+pub(crate) fn open_reader(
+    zr: Result<zip::Reader>,
+    compound: bool,
+    info: Option<fs::Metadata>,
+    name: &str,
+    l: Limits,
+) -> Result<Contents> {
+    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound, err }))?;
     check_entries(&zr, l).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))?;
-    let budget = Rc::new(Budget::new(l));
-    let mut members = Vec::with_capacity(zr.file.len());
-    let mut by_name = HashMap::with_capacity(zr.file.len());
-    let mut notes = Vec::new();
-    for zf in &zr.file {
-        if zf.is_dir() {
-            continue; // directory entry: kept on save, not a part
+    Ok(Contents::new(Rc::new(zr), info, l, &|_| Rc::default()))
+}
+
+impl Contents {
+    /// new returns the parts of zr; held gives what the arena already holds
+    /// of the part with a name.
+    fn new(zr: Rc<zip::Reader>, info: Option<fs::Metadata>, l: Limits, held: &dyn Fn(&str) -> Rc<Held>) -> Contents {
+        let budget = Rc::new(Budget::new(l));
+        let mut members = Vec::with_capacity(zr.file.len());
+        let mut by_name = HashMap::with_capacity(zr.file.len());
+        let mut notes = Vec::new();
+        for zf in &zr.file {
+            if zf.is_dir() {
+                continue; // directory entry: kept on save, not a part
+            }
+            let name = format!("/{}", member_name(&zf.name));
+            let key = part_key(&name);
+            if by_name.contains_key(&key) {
+                // The first entry wins; this one is not a part, and save
+                // copies it through as it is.
+                notes.push(format!("duplicate part name {name}: the first entry is used"));
+                continue;
+            }
+            let held = held(&name);
+            let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), held, ..Default::default() });
+            by_name.insert(key, m.clone());
+            members.push(m);
         }
-        let name = format!("/{}", member_name(&zf.name));
-        let key = part_key(&name);
-        if by_name.contains_key(&key) {
-            // The first entry wins; this one is not a part, and save
-            // copies it through as it is.
-            notes.push(format!("duplicate part name {name}: the first entry is used"));
-            continue;
-        }
-        let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), ..Default::default() });
-        by_name.insert(key, m.clone());
-        members.push(m);
+        Contents { info, zr, members, by_name, notes }
     }
-    Ok(Contents { info, data, zr, members, by_name, notes })
 }
 
 impl Package {
+    /// open_again returns a new package over the bytes this one was opened
+    /// from, as open_bytes gives: nothing done to this one shows, and its
+    /// reads count from zero against the same limits. What this one already
+    /// holds of a part's original for the life of the process is shared, so
+    /// reading a part again there costs no second copy.
+    pub fn open_again(&self) -> Rc<Package> {
+        let c = Contents::new(self.zr.borrow().clone(), None, self.limits, &|name| {
+            self.member(name).filter(|m| m.zf.is_some()).map(|m| m.held.clone()).unwrap_or_default()
+        });
+        Package::from_contents("", self.limits, c)
+    }
+
     /// from_contents returns the package at path ("" for one held in
     /// memory) with contents c, read under the limits l.
     fn from_contents(path: &str, limits: Limits, c: Contents) -> Rc<Package> {
+        LIVE.set(LIVE.get() + 1);
         Rc::new_cyclic(|me| Package {
             me: me.clone(),
             path: path.into(),
             info: RefCell::new(c.info),
-            data: RefCell::new(c.data),
-            zr: RefCell::new(Rc::new(c.zr)),
+            zr: RefCell::new(c.zr),
             members: RefCell::new(c.members),
             by_name: RefCell::new(c.by_name),
             ct: RefCell::default(),
@@ -231,8 +330,7 @@ impl Package {
     /// replace gives the package contents c, dropping all it held.
     pub(crate) fn replace(&self, c: Contents) {
         self.info.replace(c.info);
-        self.data.replace(c.data);
-        self.zr.replace(Rc::new(c.zr));
+        self.zr.replace(c.zr);
         self.members.replace(c.members);
         self.by_name.replace(c.by_name);
         self.ct.replace(None);
@@ -401,7 +499,7 @@ impl Member {
         if let Some(b) = &*self.orig.borrow() {
             return Ok(b.clone());
         }
-        let read = match (self.forgotten.get(), &self.zf) {
+        let read = match (self.held.text.get(), &self.zf) {
             (Some(s), _) => self.budget.reread(s.len()).map(|()| Content::Text(s)),
             (None, Some(zf)) => self.budget.read(zf).map(|b| Content::Bytes(Rc::new(b))),
             (None, None) => Ok(Content::default()), // an added member has no original
@@ -416,21 +514,47 @@ impl Member {
         Error::of(PartError { name: self.name.clone(), err })
         }
 
-        /// original_text is original as text the arena holds, None when it is not
-        /// UTF-8.
-        pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
+    /// original_shared is original with a buffer that is UTF-8 turned into
+    /// text, without a copy.
+    fn original_shared(&self) -> Result<Content> {
         let b = match self.original()? {
-            Content::Text(s) => return Ok(Some(s)),
             Content::Bytes(b) => b,
+            text => return Ok(text),
         };
         if std::str::from_utf8(&b).is_err() {
-            return Ok(None);
+            return Ok(Content::Bytes(b));
         }
         self.orig.take(); // so that b is the only owner, and nothing is copied
-        let text = String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default().leak();
+        let text = Content::Shared(Rc::new(String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default()));
+        self.orig.replace(Some(text.clone()));
+        Ok(text)
+    }
+
+    /// original_text is original as text the arena holds, None when it is not
+    /// UTF-8.
+    pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
+        let s = match self.original_shared()? {
+            Content::Text(s) => return Ok(Some(s)),
+            Content::Shared(s) => s,
+            Content::Bytes(_) => return Ok(None),
+        };
+        self.orig.take(); // as above
+        let text = Rc::unwrap_or_clone(s).leak();
+        self.held.text.set(Some(text));
         self.orig.replace(Some(Content::Text(text)));
         Ok(Some(text))
+    }
+
+    /// masked_text is the text OriginalString gives for the original b, which
+    /// is not UTF-8.
+    fn masked_text(&self, b: &[u8]) -> &'static str {
+        if let Some(s) = self.masked.get() {
+            return s;
         }
+        let s = mask(b).leak();
+        self.masked.set(Some(s));
+        s
+    }
 
         /// replace makes b the member's content, discarding any tree or patch.
         fn replace(&self, b: Content) {
@@ -543,6 +667,24 @@ impl Part {
         Ok(self.m.current()?.to_vec())
     }
 
+    /// The SHA-256 and the length of the part's current bytes. Those of an
+    /// original member are taken once: an image read under several names, or
+    /// listed again, is not hashed again.
+    pub fn digest(&self) -> Result<([u8; 32], i64)> {
+        let m = &self.m;
+        let edited = m.doc.get().is_some() || m.replaced.get() || m.patch.borrow().is_some();
+        let original = !edited && !m.dropped.get() && !m.deleted.get();
+        if original && let Some(d) = m.digest.get() {
+            return Ok(d);
+        }
+        let b = m.current()?;
+        let d = (gostd::hash::sha256(&b), b.len() as i64);
+        if original {
+            m.digest.set(Some(d));
+        }
+        Ok(d)
+    }
+
     /// WriteTo writes the part's current bytes to w. An original member
     /// that has not been read, parsed or replaced is decompressed straight
     /// into w within the package's limits, so a large part (an image) is
@@ -608,10 +750,58 @@ impl Part {
         if let Some(s) = m.original_text()? {
             return Ok(Some(s));
         }
-        if m.masked.get().is_none() {
-            m.masked.set(Some(mask(&m.original()?).leak()));
+        Ok(Some(m.masked_text(&m.original()?)))
+    }
+
+    /// original_rc is OriginalString, with its errors, as text that is not
+    /// held for the life of the process: it is freed once Forget or
+    /// DropContents is called and every copy of it is dropped. Text the
+    /// arena already holds, because a tree or OriginalString took it, is
+    /// given as that.
+    pub fn original_rc(&self) -> Result<Option<Text>> {
+        let m = &self.m;
+        if m.zf.is_none() {
+            return Ok(None);
         }
-        Ok(m.masked.get())
+        match m.original_shared()? {
+            Content::Text(s) => Ok(Some(Text::Static(s))),
+            Content::Shared(s) => {
+                let all = 0..s.len();
+                Ok(Some(Text::Shared(s, all)))
+            }
+            Content::Bytes(b) => Ok(Some(Text::Static(m.masked_text(&b)))),
+        }
+    }
+
+    /// original_shared is Original without a copy; None for an added part.
+    /// Unlike OriginalString, whose text is held for the life of the
+    /// process, the bytes go once Forget is called and every PartText of
+    /// them is dropped.
+    pub fn original_shared(&self) -> Result<Option<PartText>> {
+        if self.m.zf.is_none() {
+            return Ok(None);
+        }
+        self.m.original_shared().map(|b| Some(PartText(b)))
+    }
+
+    /// original_tree returns the tree of the part's original, for readers:
+    /// it is shared with the packages open_again gives, is not the tree tree
+    /// returns, and must not be edited. None for an added part. The error of
+    /// a part that is not well formed is the bare one parsing it gives.
+    pub fn original_tree(&self) -> Result<Option<Document>> {
+        let m = &self.m;
+        if m.zf.is_none() {
+            return Ok(None);
+        }
+        let Some(s) = m.original_text()? else {
+            return Err(not_text(&m.original()?));
+        };
+        if let Some(doc) = m.held.tree.get().filter(|doc| !doc.modified()) {
+            return Ok(Some(doc));
+        }
+        let doc = ooxml_tree::parse_string(s)?;
+        m.held.tree.set(Some(doc));
+        Ok(Some(doc))
     }
 
     /// Tree parses the part on first use and returns its tree. Edits to the tree
@@ -677,9 +867,7 @@ impl Part {
         if m.zf.is_none() || m.replaced.get() || m.patch.borrow().is_some() || m.deleted.get() || m.doc.get().is_some() {
             return false;
         }
-        if let Some(Content::Text(s)) = m.orig.take() {
-            m.forgotten.set(Some(s));
-        }
+        m.orig.take();
         true
     }
 

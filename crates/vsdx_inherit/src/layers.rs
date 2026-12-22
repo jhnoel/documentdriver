@@ -40,12 +40,12 @@ pub fn page_layers(ps: Option<&vsdx_sheet::Sheet>) -> (Vec<Layer>, i64) {
             skipped += 1;
             continue;
         }
-        let cell = |name: &str| ps.cell(&key.with_cell(name)).map(|c| c.v);
+        let cell = |name: &'static str| ps.cell(&key.with_cell(name)).map(|c| c.v.into_owned());
         let Some(name) = cell(vsdx_vsd::CELL_LAYER_NAME) else {
             skipped += 1;
             continue;
         };
-        let flag = |name: &str| cell(name).and_then(|v| vsdx_vsd::bool(&v)).unwrap_or(false);
+        let flag = |name: &'static str| cell(name).and_then(|v| vsdx_vsd::bool(&v)).unwrap_or(false);
         shown.push(Layer {
             name,
             name_univ: cell(vsdx_vsd::CELL_LAYER_NAME_UNIV).unwrap_or_default(),

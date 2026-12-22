@@ -7,13 +7,13 @@ use std::sync::LazyLock;
 #[repr(i64)]
 pub(crate) enum CellForm {
     #[default]
-    FormNumber = 0,
-    FormColor = 1,
-    FormPoints = 2,
-    FormPercent = 3,
-    FormBool = 4,
-    FormTextBg = 5,
-    FormDegrees = 6,
+    Number = 0,
+    Color = 1,
+    Points = 2,
+    Percent = 3,
+    Bool = 4,
+    TextBg = 5,
+    Degrees = 6,
 }
 
 /// inheritForms lists the cells of object.set's fill, line, shadow,
@@ -21,29 +21,29 @@ pub(crate) enum CellForm {
 /// markInherits compares with the inherited value. Line ends are marked
 /// by lineEndCells (an absent arrow is none).
 pub(crate) static INHERIT_FORMS: LazyLock<std::collections::BTreeMap<&'static str, CellForm>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("Angle", CellForm::FormNumber),
-    ("BottomMargin", CellForm::FormPoints),
-    ("FillBkgnd", CellForm::FormColor),
-    ("FillBkgndTrans", CellForm::FormNumber),
-    ("FillForegnd", CellForm::FormColor),
-    ("FillPattern", CellForm::FormNumber),
-    ("FlipX", CellForm::FormBool),
-    ("FlipY", CellForm::FormBool),
-    ("LeftMargin", CellForm::FormPoints),
-    ("LineColor", CellForm::FormColor),
-    ("LinePattern", CellForm::FormNumber),
-    ("LineWeight", CellForm::FormPoints),
-    ("RightMargin", CellForm::FormPoints),
-    ("ShapeShdwOffsetX", CellForm::FormPoints),
-    ("ShapeShdwOffsetY", CellForm::FormPoints),
-    ("ShapeShdwType", CellForm::FormNumber),
-    ("ShdwForegnd", CellForm::FormColor),
-    ("ShdwForegndTrans", CellForm::FormPercent),
-    ("ShdwPattern", CellForm::FormNumber),
-    ("TextBkgnd", CellForm::FormTextBg),
-    ("TextBkgndTrans", CellForm::FormPercent),
-    ("TopMargin", CellForm::FormPoints),
-    ("VerticalAlign", CellForm::FormNumber),
+    ("Angle", CellForm::Number),
+    ("BottomMargin", CellForm::Points),
+    ("FillBkgnd", CellForm::Color),
+    ("FillBkgndTrans", CellForm::Number),
+    ("FillForegnd", CellForm::Color),
+    ("FillPattern", CellForm::Number),
+    ("FlipX", CellForm::Bool),
+    ("FlipY", CellForm::Bool),
+    ("LeftMargin", CellForm::Points),
+    ("LineColor", CellForm::Color),
+    ("LinePattern", CellForm::Number),
+    ("LineWeight", CellForm::Points),
+    ("RightMargin", CellForm::Points),
+    ("ShapeShdwOffsetX", CellForm::Points),
+    ("ShapeShdwOffsetY", CellForm::Points),
+    ("ShapeShdwType", CellForm::Number),
+    ("ShdwForegnd", CellForm::Color),
+    ("ShdwForegndTrans", CellForm::Percent),
+    ("ShdwPattern", CellForm::Number),
+    ("TextBkgnd", CellForm::TextBg),
+    ("TextBkgndTrans", CellForm::Percent),
+    ("TopMargin", CellForm::Points),
+    ("VerticalAlign", CellForm::Number),
 ]));
 
 /// absentZero lists the cells whose absence (no sheet on the chain
@@ -87,22 +87,22 @@ pub(crate) fn mark_inherits(st: &StyleShape, cells: &[vsdx_edit::EditCell]) -> V
 /// it) stores cell name.
 pub(crate) fn style_own_cell(st: &StyleShape, name: &str) -> bool {
     let sheet = st.shape.as_ref().and_then(|s| s.sheet.borrow().clone());
-    sheet.is_some_and(|s| s.cell(&vsdx_sheet::shape_cell(name)).is_some())
+    sheet.is_some_and(|s| s.cell(&vsdx_sheet::shape_cell(name.to_string())).is_some())
 }
 
 /// inheritedEquals reports whether cell name of inh (a shape without
 /// its own sheet) shows the stored value v in form.
 pub(crate) fn inherited_equals(inh: &StyleShape, form: CellForm, name: &str, v: &str) -> bool {
     match form {
-        CellForm::FormColor => {
+        CellForm::Color => {
             let got = style_color_cell(inh, name);
             return got.is_some() && got == vsdx_vsd::color(v);
         }
-        CellForm::FormTextBg => {
+        CellForm::TextBg => {
             let (Some(got), Some((none, hex, index))) = (text_bg_of(inh), vsdx_vsd::text_background(v)) else { return false };
             return index < 0 && got.none == none && got.hex == hex;
         }
-        CellForm::FormBool => {
+        CellForm::Bool => {
             let got = style_stored_cell(inh, name).and_then(|got| vsdx_vsd::bool(&got));
             return got.is_some() && got == vsdx_vsd::bool(v);
         }
@@ -115,8 +115,8 @@ pub(crate) fn inherited_equals(inh: &StyleShape, form: CellForm, name: &str, v: 
     };
     let (Some(got), Some(want)) = (got, vsdx_vsd::number(v)) else { return false };
     match form {
-        CellForm::FormPoints => vsdx_vsd::show_inches(got, inh.in_.get()) == vsdx_vsd::show_inches(want, inh.in_.get()),
-        CellForm::FormPercent => geom::format_num(got * 100.0) == geom::format_num(want * 100.0),
+        CellForm::Points => vsdx_vsd::show_inches(got, inh.in_.get()) == vsdx_vsd::show_inches(want, inh.in_.get()),
+        CellForm::Percent => geom::format_num(got * 100.0) == geom::format_num(want * 100.0),
         _ => got == want,
     }
 }

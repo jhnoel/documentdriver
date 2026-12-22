@@ -135,9 +135,9 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
         let mut b = if !pc.edits {
             pc.n.bytes()
         } else if cdata {
-            keep_cdata(&pc.n.raw_string(), &pc.have, &pc.want)
+            keep_cdata(pc.n.raw_string(), &pc.have, &pc.want)
         } else {
-            keep_raw_text(&pc.n.raw_string(), &pc.have, &pc.want, &ooxml_xmlscan::escape_text(&pc.want)).into_bytes()
+            keep_raw_text(pc.n.raw_string(), &pc.have, &pc.want, &ooxml_xmlscan::escape_text(&pc.want)).into_bytes()
         };
         if let Some((mark, tail)) = &pc.mark {
             b = keep_mark(&b, &pc.want, mark, *tail, cdata)?;

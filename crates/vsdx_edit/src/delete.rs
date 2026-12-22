@@ -200,11 +200,10 @@ pub(crate) fn formula_refs_deleted(f: &str, deleted: &std::collections::BTreeMap
             i = start;
             continue;
         }
-        if let Ok(u) = gostd::strconv::parse_uint(&f[start..j], 10, 32) {
-            if deleted.contains_key(&(u as u32)) {
+        if let Ok(u) = gostd::strconv::parse_uint(&f[start..j], 10, 32)
+            && deleted.contains_key(&(u as u32)) {
                 return true;
             }
-        }
         i = j;
     }
     false

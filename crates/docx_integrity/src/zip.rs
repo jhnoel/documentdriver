@@ -118,7 +118,7 @@ impl Reader {
             let mut d = self.decoder.take().unwrap_or_default();
             d.reset();
             loop {
-                let (portion, err) = d.next_portion(raw, usize::MAX);
+                let (portion, err) = d.next_portion(&raw, usize::MAX);
                 out.extend_from_slice(portion);
                 self.count(portion.len(), out.len(), d.consumed())?;
                 match err {

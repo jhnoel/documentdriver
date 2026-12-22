@@ -37,11 +37,10 @@ impl ObjectDeleteSpec {
             }
             cli::err!(cli::CODE_INTERNAL, "", "{err}").into()
         })?;
-        if let Some((part, root)) = page {
-            if !part.is_empty() {
+        if let Some((part, root)) = page
+            && !part.is_empty() {
                 release_media(ws, &part, root, &rel_ids)?;
             }
-        }
         Ok((String::new(), changed, deleted, String::new()))
     }
 }

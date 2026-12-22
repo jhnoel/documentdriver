@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings::equal_fold;
 use gostd::{Error, Result};
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -29,7 +29,7 @@ pub struct Dropped {
 /// text) needs when sheet name, with tables, is deleted from a workbook
 /// whose tabs are order (formula.DropSheet on every <f> text). A
 /// formula.Refusal becomes a Rejection (dropRefusal).
-pub fn drop_in_sheet(src: &'static str, order: &[String], name: &str, tables: &[String]) -> Result<Dropped> {
+pub fn drop_in_sheet(src: &str, order: &[String], name: &str, tables: &[String]) -> Result<Dropped> {
     if !src.contains('!') && !mentions_table(src, tables) {
         return Ok(Dropped::default());
     }
@@ -130,7 +130,7 @@ pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()
     if !tables.is_empty() {
         for (i, src) in p.pivot_caches.iter().enumerate() {
             let mut v = PivotTableSource { tables, found: "" };
-            ooxml_tree::scan(src.as_bytes(), &mut v)
+            ooxml_tree::scan_borrowed(src, &mut v)
                 .map_err(|err| gostd::errorf!(wrap err; "scan pivot cache part {}: {err}", i + 1))?;
             if !v.found.is_empty() {
                 return Err(delete_refused(format!("pivot cache part {} reads table {} on the sheet", i + 1, q(v.found))));
@@ -157,27 +157,26 @@ pub(crate) struct PivotTableSource<'a> {
     pub(crate) found: &'a str,
 }
 
-impl ooxml_tree::Visitor for PivotTableSource<'_> {
+impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
     /// Start checks a worksheetSource@name against the tables.
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
         if n.local() != "worksheetSource" || !self.found.is_empty() {
             return Ok(());
         }
-        if let Some(s) = n.attr("name") {
-            if let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
-                self.found = t;
-            }
+        if let Some(s) = n.attr("name")
+            && let Some(t) = self.tables.iter().rfind(|t| equal_fold(&s, t)) {
+            self.found = t;
         }
         Ok(())
     }
 
     /// End does nothing.
-    fn end(&mut self, _: Node) -> Result<()> {
+    fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
 
     /// Leaf does nothing.
-    fn leaf(&mut self, _: Node) -> Result<()> {
+    fn leaf(&mut self, _: ScanNode<'n>) -> Result<()> {
         Ok(())
     }
 }

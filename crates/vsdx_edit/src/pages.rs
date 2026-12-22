@@ -1,12 +1,15 @@
 use crate::*;
 use ooxml_tree::Node;
 
+/// PageEntry writes a page's entry in pages.xml, given its relationship id.
+pub type PageEntry<'a> = &'a mut dyn FnMut(&str) -> gostd::Result<Vec<u8>>;
+
 impl Workspace {
     /// AddPage adds a page: its entry (emit.PageXML) in pages.xml after the
     /// page after (appended when ""), its part (emit.PageContentsXML) at the
     /// next free visio/pages/page<n>.xml with one Override and one
     /// relationship. It returns the page's address. Chunk E2.
-    pub fn add_page(&self, entry: Option<&mut dyn FnMut(&str) -> std::result::Result<Vec<u8>, gostd::Error>>, after: &str) -> std::result::Result<String, gostd::Error> {
+    pub fn add_page(&self, entry: Option<PageEntry>, after: &str) -> std::result::Result<String, gostd::Error> {
         let Some(entry) = entry else {
             return Err(gostd::errorf!("vsdx edit: a page entry function is required"));
         };

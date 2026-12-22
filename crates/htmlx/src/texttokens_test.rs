@@ -145,7 +145,7 @@ pub(crate) fn random_input(r: &mut Rand, n: i64) -> String {
 /// of docxdriver 0.5.2 (MIT: testdata/docx/LICENSE-docxdriver), with
 /// hand-written cases and one mutated input per tokenizer error code.
 pub(crate) fn docx_inputs() -> Vec<String> {
-    let data = include_bytes!("../../../internal/htmlx/testdata/docx-inputs.json");
+    let data = include_bytes!("../testdata/docx-inputs.json");
     let inputs = gostd::json::parse(data).unwrap();
     inputs.as_array().unwrap().iter().map(|v| v.as_str().unwrap().to_string()).collect()
 }

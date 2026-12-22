@@ -15,12 +15,12 @@ pub(crate) fn text_base(r: &Rc<vsdx_inherit::Resolver>, sh: Option<&vsdx_inherit
     let style = r.style_base(sh);
     let r = r.clone();
     Rc::new(move |section, ix, cell| {
-        let k = vsdx_sheet::indexed_row_cell(section, -1, ix, cell);
+        let k = vsdx_sheet::indexed_row_cell(section.to_string(), -1, ix, cell.to_string());
         if let Some((c, _)) = r.cell(Some(&below), &k) {
-            return Some(c.v);
+            return Some(c.v.into_owned());
         }
         if ix > 0 {
-            return r.style_cell(Some(&style), &k).map(|c| c.v);
+            return r.style_cell(Some(&style), &k).map(|c| c.v.into_owned());
         }
         None
     })

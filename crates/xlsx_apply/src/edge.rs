@@ -55,7 +55,7 @@ pub(crate) fn edge_before(ws: &Rc<xlsx_edit::Workspace>, op: &dyn xlsx_ops::Spec
     if lo > limit || lo < 1 {
         return None;
     }
-    let s = ws.sheet(sheet).ok()?;
+    let s = ws.sheet_passing(sheet).ok()?;
     if rows {
         s.pieces().ok()?;
         if !rows_in_band(&s, lo) {
@@ -197,7 +197,7 @@ impl Origins {
     /// b's lines are in the frame of the plan's earlier edits.
     pub(crate) fn edge_held(&self, b: EdgeBand, ws: &Rc<xlsx_edit::Workspace>) -> Option<EdgeRecord> {
         let in_ = self.sheet(&b.sheet)?;
-        let s = ws.sheet(&b.sheet).ok()?;
+        let s = ws.sheet_passing(&b.sheet).ok()?;
         let mut r = EdgeRecord { in_, s, rows: b.rows, lines: Vec::new(), before: Vec::new() };
         for (l, before) in b.before {
             if let [run] = self.input_runs(&r.in_, b.rows, [l, l])[..] {

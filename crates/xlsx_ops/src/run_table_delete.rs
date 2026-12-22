@@ -57,11 +57,10 @@ impl Spec for TableDelete {
             return refused(msg, "query table".into());
         }
         let text = env.ws.part_text(&t.part)?;
-        if let Some(xml) = table_auto_filter_xml(&text) {
-            if !xlsx_sheet::read_auto_filter(xml).is_ok_and(|f| !f.criteria()) {
-                let msg = format!("the table {}'s filter has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)", t.name);
-                return refused(msg, format!("auto_filter {}", xlsx_model::table_id(&t.name)));
-            }
+        if let Some(xml) = table_auto_filter_xml(&text)
+            && !xlsx_sheet::read_auto_filter(xml).is_ok_and(|f| !f.criteria()) {
+            let msg = format!("the table {}'s filter has criteria, which hide rows; a filter with criteria is not removed (clear its criteria in Excel first)", t.name);
+            return refused(msg, format!("auto_filter {}", xlsx_model::table_id(&t.name)));
         }
         table_readers(env, t, &book)?;
         let at = |err| from_edit(err, "at");
@@ -147,7 +146,7 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
         }
         let home = equal_fold(&sr.name, &t.sheet);
         let id = xlsx_model::sheet_id(&sr.name);
-        let s = match env.ws.sheet(&sr.name) {
+        let s = match env.ws.sheet_passing(&sr.name) {
             Ok(s) => s,
             // A sheet that cannot be edited and never names the table
             // is left alone (section 10); the table's own sheet is the
@@ -156,10 +155,9 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
             Err(_) => continue,
         };
         let text = s.text()?;
-        if home || casefold::simple(text).contains(&folded) {
-            if let Some(hit) = formula_reading(text, &sr.name, name, home.then_some(own)).map_err(|err| unreadable(&id, err))? {
-                return Err(refusal(&format!("the formula at {hit}"), format!("formula {hit}")));
-            }
+        if (home || casefold::simple(&text).contains(&folded))
+            && let Some(hit) = formula_reading(&text, &sr.name, name, home.then_some(own)).map_err(|err| unreadable(&id, err))? {
+            return Err(refusal(&format!("the formula at {hit}"), format!("formula {hit}")));
         }
         for (local, what) in [("conditionalFormatting", "conditional format"), ("dataValidations", "data validation")] {
             let Some(xml) = s.element(local).map_err(at)? else {
@@ -195,10 +193,10 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
         return Err(refusal("a part whose relationships cannot be read", "unreadable relationships".into()));
     };
     for part in caches.values() {
-        let src: &'static str = env.ws.part_text(part)?.leak();
-        let mut v = PivotTableSource { tables: std::slice::from_ref(&name), found: "" };
+        let src = env.ws.part_text(part)?;
+        let mut v = PivotTableSource { tables: std::slice::from_ref(name), found: "" };
         let cache = format!("pivot cache {part}");
-        ooxml_tree::scan_string(src, &mut v).map_err(|err| unreadable(&format!("the {cache}"), err))?;
+        ooxml_tree::scan_borrowed(&src, &mut v).map_err(|err| unreadable(&format!("the {cache}"), err))?;
         if !v.found.is_empty() {
             return Err(refusal(&format!("the {cache}"), cache));
         }
@@ -213,7 +211,7 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
 /// formula_reading is the address of the first cell of worksheet text
 /// (the sheet named sheet) whose formula refers to table name; own is the
 /// table's range when the table is on this sheet.
-fn formula_reading(text: &'static str, sheet: &str, name: &str, own: Option<SheetBox>) -> gostd::Result<Option<String>> {
+fn formula_reading(text: &str, sheet: &str, name: &str, own: Option<SheetBox>) -> gostd::Result<Option<String>> {
     let hit = Rc::new(RefCell::new(None));
     let (found, sheet, name) = (hit.clone(), sheet.to_string(), name.to_string());
     let row = move |row: &xlsx_sheet::Row| {

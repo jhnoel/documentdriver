@@ -53,8 +53,8 @@ pub struct FindRequest {
 /// says so. Exactly Limit matches is not a cut.
 ///
 /// Errors: openBook's; --sheet's; nothing else.
-pub fn find(input: &[u8], req: &FindRequest, opt: &Options) -> Result<FindResult> {
-    let b = open_book(input, opt)?;
+pub fn find(input: &(impl opc::Input + ?Sized), req: &FindRequest, opt: &Options) -> Result<FindResult> {
+    let b = open_book(&input.shared(), opt)?;
     let res = search(&b, req, opt);
     b.close();
     res
@@ -62,12 +62,14 @@ pub fn find(input: &[u8], req: &FindRequest, opt: &Options) -> Result<FindResult
 
 /// search is Find of the open book.
 fn search(b: &Rc<Book>, req: &FindRequest, opt: &Options) -> Result<FindResult> {
+    let folded = if req.ignore_case { casefold::simple(&req.query) } else { req.query.clone() };
     let f = Rc::new(Finder {
         book: b.clone(),
         req: req.clone(),
         matches: RefCell::default(),
         truncated: RefCell::default(),
-        folded: if req.ignore_case { casefold::simple(&req.query) } else { req.query.clone() },
+        in_number: folded.bytes().all(|c| matches!(c, b'0'..=b'9' | b'.' | b'e' | b'+' | b'-')),
+        folded,
         bs: OnceCell::new(),
         cut: Cell::new(false),
         bytes: Cell::new(0),
@@ -110,6 +112,8 @@ pub(crate) struct Finder {
     pub(crate) truncated: RefCell<Option<FindCut>>,
     /// folded is the query, through casefold.Simple when IgnoreCase.
     pub(crate) folded: String,
+    /// in_number says a number's text can hold folded.
+    pub(crate) in_number: bool,
     /// bs is the set of matching shared-string indexes, once built (an
     /// unreadable sst leaves it empty).
     pub(crate) bs: OnceCell<Bitset>,
@@ -150,7 +154,7 @@ impl Finder {
                     row: Some(Rc::new(move |sr: &Row| f.row(&conv, sr))),
                     ..ScanOptions::default()
                 };
-                let scanned = xlsx_sheet::scan(text, &opt);
+                let scanned = text.text().and_then(|text| xlsx_sheet::scan(text, &opt));
                 self.book.err().map_err(over_limit)?;
                 scanned.map(drop)
             }
@@ -178,6 +182,8 @@ impl Finder {
                     continue;
                 }
                 Entry { formula, ..Entry::default() }.append_json(&mut val, xlsx_model::VIEW_FORMULAS);
+            } else if self.passes(conv, rc) {
+                continue;
             } else {
                 match self.cell_value(conv, rc) {
                     Some(v) if self.match_(&v.match_text()) => v.append_json(&mut val),
@@ -189,6 +195,22 @@ impl Finder {
             }
         }
         Ok(())
+    }
+
+    /// passes reports whether a cell's stored text alone tells that its value
+    /// does not match and that reading it notes nothing: most cells, whose
+    /// value is then never made.
+    fn passes(&self, conv: &Converter, rc: &RawCell) -> bool {
+        let short = |s: &str| s.len() as i64 <= xlsx_model::MAX_TEXT;
+        match &*rc.t {
+            "" | "n" if rc.has_v => {
+                let known = if self.in_number { xlsx_model::is_shown_number(&rc.v) } else { xlsx_model::is_plain_number(&rc.v) };
+                known && !contains(&rc.v, &self.folded) && conv.shows_number(rc)
+            }
+            "str" if rc.has_v => short(&rc.v) && !self.match_(&xlsx_sml::unescape_x(&rc.v)),
+            "inlineStr" if rc.has_is => short(&rc.is) && !self.match_(&xlsx_sml::unescape_x(&rc.is)),
+            _ => false,
+        }
     }
 
     /// cellValue is a cell's value in the values view. A t="s" cell is decided
@@ -230,7 +252,7 @@ impl Finder {
     /// match reports whether text contains the query, folding text first when
     /// the search ignores case.
     pub(crate) fn match_(&self, text: &str) -> bool {
-        if self.req.ignore_case { casefold::simple(text).contains(&self.folded) } else { text.contains(&self.folded) }
+        if self.req.ignore_case { contains(&casefold::simple(text), &self.folded) } else { contains(text, &self.folded) }
     }
 
     /// add records a match at cell with pre-encoded value val, and reports
@@ -254,6 +276,18 @@ impl Finder {
         self.matches.borrow_mut().push(Match { cell, value: RawJSON(val.into_bytes()) });
         false
     }
+}
+
+/// contains is text.contains(part), which prepares a search each time, for
+/// the many short texts of cells.
+fn contains(text: &str, part: &str) -> bool {
+    let (t, p) = (text.as_bytes(), part.as_bytes());
+    let Some((&first, rest)) = p.split_first() else { return true };
+    if t.len() > 64 {
+        return text.contains(part);
+    }
+    let Some(last) = t.len().checked_sub(p.len()) else { return false };
+    (0..=last).any(|i| t[i] == first && t[i + 1..].starts_with(rest))
 }
 
 /// bitset is the set of matching shared-string indexes.
@@ -305,6 +339,16 @@ mod tests {
     /// notes is the number of the result's notes of kind.
     fn notes(res: &FindResult, kind: &str) -> usize {
         res.notes.iter().filter(|n| n.kind == kind).count()
+    }
+
+    #[test]
+    fn contains_as_str() {
+        let long = "ab".repeat(40) + "c";
+        for text in ["", "a", "aab", "abcabd", "ΣΑΣ", &long] {
+            for part in ["", "a", "b", "ab", "abd", "aabb", "Σ", "ΑΣ", "bc", "abab"] {
+                assert_eq!(contains(text, part), text.contains(part), "{text:?} {part:?}");
+            }
+        }
     }
 
     #[test]

@@ -5,6 +5,7 @@ use plan::{Hazard, PlanResult};
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 use vsdx_integrity::{Carried, Finding, ShapeRef};
+use vsdx_read::Input;
 use vsdx_vsd::Address;
 
 /// Options control a run, as xlsx apply's.
@@ -33,13 +34,13 @@ pub fn run(path: &str, p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<Plan
     if !errs.is_empty() {
         return Err(errs.into());
     }
-    let input = gostd::os::read_file(path).map_err(|e| cli::err!(cli::CODE_IO, "", "read the drawing: {e}"))?;
+    let input = Rc::new(gostd::os::read_file(path).map_err(|e| cli::err!(cli::CODE_IO, "", "read the drawing: {e}"))?);
     if let Some(e) = cli::check_base(&p.base, &input) {
         return Err(e.into());
     }
-    let (input_recalc, input_findings) = input_facts(&input)?;
+    let (input_pkg, input_recalc, input_findings) = input_facts(&input)?;
     let (tx, ws) = begin(path, opt)?;
-    let res = run_in(&tx, &ws, path, p, opt, &input, input_recalc, &input_findings);
+    let res = run_in(&tx, &ws, path, p, opt, &input, &input_pkg, input_recalc, &input_findings);
     tx.rollback();
     res
 }
@@ -53,6 +54,7 @@ fn run_in(
     p: &vsdx_ops::Plan,
     opt: &Options,
     input: &[u8],
+    input_pkg: &opc::Package,
     input_recalc: bool,
     input_findings: &[Finding],
 ) -> Result<PlanResult> {
@@ -144,7 +146,7 @@ fn run_in(
     }
     parts.sort();
     res.parts = parts.clone();
-    res.deleted = input_deleted(input, &res.base, &p.units, &deleted)?;
+    res.deleted = input_deleted(Input::Package(input_pkg), &res.base, &p.units, &deleted)?;
     let copies = copy_pairs(ws, &parts).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "{err}"))?;
     let origins = copy_origins(ws, &copies);
     let made = created_shapes(ws, &parts).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "{err}"))?;
@@ -154,13 +156,13 @@ fn run_in(
     let mut unchanged = false;
     let finish = plan::Options { dry_run: opt.dry_run, out: opt.out.clone(), ..Default::default() };
     let finished = tx.finish_sealed(&finish, &mut |sealed| {
-        if sealed == input {
+        if sealed.as_slice() == input {
             // Every part the plan changed is back to the input's bytes
             // (a copy a later operation deleted): nothing is written (R2).
             unchanged = true;
             return Err(err_unchanged());
         }
-        let (introduced, carried) =
+        let (sealed_pkg, introduced, carried) =
             gate_findings(input_findings, sealed, &parts, &copies).inspect_err(|err| gate_err = Some(err.clone()))?;
         if !introduced.is_empty() {
             let err = Error::of(GateFailure { introduced });
@@ -170,9 +172,9 @@ fn run_in(
         if !opt.dry_run {
             sealed_hash = cli::hash(sealed);
         }
-        res.deleted = output_lacks(sealed, &res.base, &p.units, &res.deleted);
+        res.deleted = output_lacks(Input::Package(&sealed_pkg), &res.base, &p.units, &res.deleted);
         let base = res.base.clone();
-        finish_units(&mut res, input, sealed, &p.units, &base, &changed, opt.changed_ids, &made, &origins)?;
+        finish_units(&mut res, Input::Package(input_pkg), Input::Package(&sealed_pkg), &p.units, &base, &changed, opt.changed_ids, &made, &origins)?;
         res.hazards.extend(carried_hazards(&carried));
         Ok(std::mem::take(&mut res))
     });
@@ -227,13 +229,13 @@ pub fn result_json(res: &mut PlanResult, units: &str, create: bool) -> Result<Ve
 
 /// inputFacts returns whether the input asks Visio to recalculate on
 /// open and every integrity finding in it, opening input with the safety
-/// limits.
-pub(crate) fn input_facts(input: &[u8]) -> Result<(bool, Vec<Finding>)> {
-    let pkg = opc::open_bytes(input, opc::default_limits()).map_err(open_refusal)?;
+/// limits, and the package it opened.
+pub(crate) fn input_facts(input: &Rc<Vec<u8>>) -> Result<(Rc<opc::Package>, bool, Vec<Finding>)> {
+    let pkg = opc::open_shared(input, opc::default_limits()).map_err(open_refusal)?;
     let d = vsdx_doc::open(&pkg).map_err(open_refusal)?;
     let findings = vsdx_integrity::check(Some(&pkg))
         .map_err(|err| cli::because(cli::CODE_INVALID_DOCUMENT, "", "the file cannot be opened as a drawing", &err))?;
-    Ok((d.recalc.get(), findings))
+    Ok((pkg, d.recalc.get(), findings))
 }
 
 /// begin opens path as a plan transaction with the edit layer as its
@@ -389,16 +391,17 @@ pub(crate) fn net_nothing(tx: &plan::Tx, mut res: PlanResult, opt: &Options) -> 
 /// input lacks, scoped to the changed parts, and the findings carried
 /// into copies (copies: copy to source, copyPairs), which a copy may
 /// hold as often as its source held them in the input
-/// (integrity.Gate).
+/// (integrity.Gate). It returns the package it opened sealed as, too.
 pub(crate) fn gate_findings(
     input_findings: &[Finding],
-    sealed: &[u8],
+    sealed: &Rc<Vec<u8>>,
     changed: &[String],
     copies: &BTreeMap<ShapeRef, ShapeRef>,
-) -> Result<(Vec<Finding>, Vec<Carried>)> {
-    let pkg = opc::open_bytes(sealed, opc::default_limits())?;
+) -> Result<(Rc<opc::Package>, Vec<Finding>, Vec<Carried>)> {
+    let pkg = opc::open_shared(sealed, opc::default_limits())?;
     let output = vsdx_integrity::check(Some(&pkg))?;
-    Ok(vsdx_integrity::gate(input_findings, &output, changed, copies))
+    let (introduced, carried) = vsdx_integrity::gate(input_findings, &output, changed, copies);
+    Ok((pkg, introduced, carried))
 }
 
 /// invalidOutput is the refusal of a plan whose output has a finding its
@@ -482,8 +485,8 @@ struct UnreadEntry<'a> {
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn finish_units(
     res: &mut PlanResult,
-    input: &[u8],
-    sealed: &[u8],
+    input: Input,
+    sealed: Input,
     units: &str,
     base: &str,
     changed: &[String],
@@ -607,7 +610,7 @@ pub(crate) struct PageParts {
 
 /// readPageParts reads one page of data and returns its objects, props
 /// and hazards, keeping each object's raw bytes.
-pub(crate) fn read_page_parts(data: &[u8], base: &str, address: &str, units: &str) -> Result<PageParts> {
+pub(crate) fn read_page_parts(data: Input, base: &str, address: &str, units: &str) -> Result<PageParts> {
     let b = vsdx_read::page(data, base, address, &vsdx_read::Options { units: units.to_string(), ..Default::default() })?;
     let page = PageForChanged::parse(&b)?;
     let mut out = PageParts {

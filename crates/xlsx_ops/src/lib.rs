@@ -31,8 +31,6 @@
 //! operation_failed) with the field at fault, the first one stopping the
 //! plan. Any other error from Run is a bug (internal).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod addresses;
 mod alias;
@@ -124,7 +122,7 @@ pub use build::*;
 pub use cellplan::*;
 pub use colskernel::*;
 pub use commentkernel::*;
-pub use commentstate::*;
+pub(crate) use commentstate::*;
 pub use condformatkernel::*;
 pub use deletekernel::*;
 pub use duplicatekernel::*;
@@ -138,20 +136,20 @@ pub use renameguard::*;
 pub use renamekernel::*;
 pub use renamelinks::*;
 pub use renamerefs::*;
-pub use renamerestore::*;
-pub use rules_autofilter::*;
-pub use rules_cells::*;
-pub use rules_comments::*;
-pub use rules_condformats::*;
+pub(crate) use renamerestore::*;
+pub(crate) use rules_autofilter::*;
+pub(crate) use rules_cells::*;
+pub(crate) use rules_comments::*;
+pub(crate) use rules_condformats::*;
 pub use rules_hyperlinks::*;
-pub use rules_layout::*;
-pub use rules_names::*;
-pub use rules_range_format::*;
-pub use rules_sheets::*;
-pub use rules_structure::*;
-pub use rules_tables::*;
-pub use rules_text::*;
-pub use rules_validations::*;
+pub(crate) use rules_layout::*;
+pub(crate) use rules_names::*;
+pub(crate) use rules_range_format::*;
+pub(crate) use rules_sheets::*;
+pub(crate) use rules_structure::*;
+pub(crate) use rules_tables::*;
+pub(crate) use rules_text::*;
+pub(crate) use rules_validations::*;
 pub use run_cell_merge::*;
 pub use run_cell_set::*;
 pub use run_cell_split::*;
@@ -190,12 +188,10 @@ pub use run_table_delete::*;
 pub use run_text_replace::*;
 pub use spankernel::*;
 pub use sqrefaddress::*;
-pub use structural::*;
+pub(crate) use structural::*;
 pub use table::*;
 pub use tablekernel::*;
-pub use tablestate::*;
-pub use unchanged::*;
+pub(crate) use tablestate::*;
 pub use validationkernel::*;
 pub use values::*;
 pub use viewkernel::*;
-pub use write_value::*;

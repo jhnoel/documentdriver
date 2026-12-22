@@ -343,23 +343,40 @@ pub(crate) fn part_text(b: &'static [u8]) -> std::result::Result<&'static str, S
 
 /// parseTree parses src, a part's text (b its bytes), through its tree,
 /// rewriting the faults docxdriver's parser accepted.
-pub(crate) fn parse_tree(b: &[u8], mut src: &'static str) -> (Option<Rc<Document>>, String) {
-    for _ in 0..=MAX_FIXUPS {
-        let err = match ooxml_tree::parse_string(src) {
-            Ok(d) => {
-                return match build(d) {
-                    Ok(v) => (Some(v.finish(b, src)), String::new()),
-                    Err(msg) => (None, msg),
+///
+/// A tree is built of the first and the last text alone: the rounds between
+/// only check, on a text of their own, so they keep nothing.
+pub(crate) fn parse_tree(b: &[u8], src: &'static str) -> (Option<Rc<Document>>, String) {
+    let built = |d, src| match build(d) {
+        Ok(v) => (Some(v.finish(b, src)), String::new()),
+        Err(msg) => (None, msg),
+    };
+    let mut fault = match ooxml_tree::parse_string(src) {
+        Ok(d) => return built(d, src),
+        Err(err) => err,
+    };
+    let mut text = Cow::Borrowed(src);
+    for _ in 0..MAX_FIXUPS {
+        text = match classify(&text, &fault) {
+            Ok(fixed) => Cow::Owned(fixed),
+            Err(msg) => return (None, msg),
+        };
+        fault = match ooxml_tree::check_tokens(&text) {
+            Err(err) => err,
+            Ok(()) => {
+                let src = leaked(text);
+                return match ooxml_tree::parse_string(src) {
+                    Ok(d) => built(d, src),
+                    // A namespace fault, which no rewriting mends.
+                    Err(err) => (None, classify(src, &err).err().unwrap_or_default()),
                 };
             }
-            Err(err) => err,
         };
-        match classify(src, &err) {
-            Ok(fixed) => src = leaked(Cow::Owned(fixed)),
-            Err(msg) => return (None, msg),
-        }
     }
-    (None, "not well-formed: syntax error".to_string())
+    match classify(&text, &fault) {
+        Ok(_) => (None, "not well-formed: syntax error".to_string()),
+        Err(msg) => (None, msg),
+    }
 }
 
 /// declareUTF8 rewrites the encoding an XML declaration at the start
@@ -591,7 +608,7 @@ impl Viewer {
             return Ok(());
         };
         let s = match n.kind() {
-            Kind::TextNode => decode_text(&n.raw_string()).into_owned(),
+            Kind::TextNode => decode_text(n.raw_string()).into_owned(),
             Kind::CDataNode => {
                 let r = n.raw_string();
                 normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or("")).into_owned()
@@ -837,5 +854,20 @@ mod tests {
         for s in ["", ":", ":a", "a:", "a:b", "a:b:c"] {
             assert!(!is_nc_name(s), "{s}");
         }
+    }
+
+    #[test]
+    fn long_references_are_rewritten_up_to_the_limit() {
+        let part = |n: usize, rest: &str| {
+            let refs = format!("&#{}65;", "0".repeat(70)).repeat(n);
+            let src: &'static str = Box::leak(format!("<a>{refs}{rest}</a>").into_boxed_str());
+            let (doc, fault) = parse_tree(src.as_bytes(), src);
+            (doc.is_some(), fault)
+        };
+        let limit = MAX_FIXUPS as usize;
+        assert_eq!(part(limit, ""), (true, String::new()));
+        assert_eq!(part(limit + 1, "").1, "not well-formed: syntax error");
+        assert_eq!(part(2, "<z:b/>").1, "undeclared namespace prefix z");
+        assert_eq!(part(2, "<z:b/>&c;").1, "not well-formed: undefined entity");
     }
 }

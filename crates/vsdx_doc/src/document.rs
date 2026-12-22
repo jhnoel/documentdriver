@@ -150,13 +150,23 @@ pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::E
     })
 }
 
-/// partTree parses the part's original bytes with tree.ParseString,
-/// never Part.Tree, so the caller holds the same bytes the package held.
+/// partTree parses the part's original bytes, never Part.Tree: a tree for
+/// reading only, which the packages Package::open_again gives share.
 pub(crate) fn part_tree(p: &Rc<opc::Package>, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-    let Some(s) = p.part(part)?.original_string()? else {
+    let Some(doc) = p.part(part)?.original_tree()? else {
         bail!("vsdx: {part} has no original bytes");
     };
-    ooxml_tree::parse_string(s)
+    Ok(doc)
+}
+
+/// The part's original text, None for an added part. Bytes that are not
+/// UTF-8 give the bare syntax error parsing them gives, as Go does: the
+/// opc error would name the part a second time.
+pub fn original_text(pt: &opc::Part) -> std::result::Result<Option<&'static str>, gostd::Error> {
+    pt.original_string().map_err(|err| match pt.original() {
+        Ok(b) => ooxml_tree::check(&b).err().unwrap_or(err),
+        Err(_) => err,
+    })
 }
 
 /// relByType returns the first internal relationship of rels of type

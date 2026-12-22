@@ -14,30 +14,30 @@ use vsdx_vsd as vsd;
 /// plan made is removed by SettleCells when the shape shows its value
 /// without it.
 pub(crate) static PLACE_FORMS: LazyLock<std::collections::BTreeMap<&'static str, CellForm>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("Angle", CellForm::FormDegrees),
-    ("BeginX", CellForm::FormPoints),
-    ("BeginY", CellForm::FormPoints),
-    ("EndX", CellForm::FormPoints),
-    ("EndY", CellForm::FormPoints),
-    ("FlipX", CellForm::FormBool),
-    ("FlipY", CellForm::FormBool),
-    ("Height", CellForm::FormPoints),
-    ("ImgHeight", CellForm::FormPoints),
-    ("ImgOffsetX", CellForm::FormPoints),
-    ("ImgOffsetY", CellForm::FormPoints),
-    ("ImgWidth", CellForm::FormPoints),
-    ("LocPinX", CellForm::FormPoints),
-    ("LocPinY", CellForm::FormPoints),
-    ("PinX", CellForm::FormPoints),
-    ("PinY", CellForm::FormPoints),
-    ("TxtAngle", CellForm::FormDegrees),
-    ("TxtHeight", CellForm::FormPoints),
-    ("TxtLocPinX", CellForm::FormPoints),
-    ("TxtLocPinY", CellForm::FormPoints),
-    ("TxtPinX", CellForm::FormPoints),
-    ("TxtPinY", CellForm::FormPoints),
-    ("TxtWidth", CellForm::FormPoints),
-    ("Width", CellForm::FormPoints),
+    ("Angle", CellForm::Degrees),
+    ("BeginX", CellForm::Points),
+    ("BeginY", CellForm::Points),
+    ("EndX", CellForm::Points),
+    ("EndY", CellForm::Points),
+    ("FlipX", CellForm::Bool),
+    ("FlipY", CellForm::Bool),
+    ("Height", CellForm::Points),
+    ("ImgHeight", CellForm::Points),
+    ("ImgOffsetX", CellForm::Points),
+    ("ImgOffsetY", CellForm::Points),
+    ("ImgWidth", CellForm::Points),
+    ("LocPinX", CellForm::Points),
+    ("LocPinY", CellForm::Points),
+    ("PinX", CellForm::Points),
+    ("PinY", CellForm::Points),
+    ("TxtAngle", CellForm::Degrees),
+    ("TxtHeight", CellForm::Points),
+    ("TxtLocPinX", CellForm::Points),
+    ("TxtLocPinY", CellForm::Points),
+    ("TxtPinX", CellForm::Points),
+    ("TxtPinY", CellForm::Points),
+    ("TxtWidth", CellForm::Points),
+    ("Width", CellForm::Points),
 ]));
 
 /// placeSections are the sections whose cells are lengths a place
@@ -115,11 +115,11 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
         if !c.key.section.is_empty() {
             return false;
         }
-        if PLACE_CELLS.contains_key(c.key.cell.as_str()) {
+        if PLACE_CELLS.contains_key(&*c.key.cell) {
             return verdict(c).shape;
         }
         let v = verdict(c);
-        TEXT_CELLS.contains_key(c.key.cell.as_str()) && v.shape && v.text
+        TEXT_CELLS.contains_key(&*c.key.cell) && v.shape && v.text
     };
     ws.settle_cells(&mut |c| {
         if c.page_sheet {
@@ -179,7 +179,7 @@ pub(crate) fn shown_without(r: &vsdx_inherit::Resolver, s: Option<&vsdx_inherit:
     let sheet = s.sheet.borrow().clone();
     without.sheet.replace(sheet.and_then(|sheet| sheet.without(key)));
     let (cell, _, ok, _) = r.effective(Some(&without), key);
-    (ok && cell.v != vsd::VALUE_THEMED).then_some(cell.v)
+    (ok && cell.v != vsd::VALUE_THEMED).then_some(cell.v.into_owned())
 }
 
 /// pageShapeOf returns the page sheet of the page stored in part, for a
@@ -199,7 +199,7 @@ pub(crate) fn settle_style_cell(c: &vsdx_edit::WrittenCell) -> bool {
     if !c.key.section.is_empty() || (!c.f.is_empty() && c.f != vsd::FORMULA_INHERITED) {
         return false;
     }
-    let cell = c.key.cell.as_str();
+    let cell = &*c.key.cell;
     INHERIT_FORMS.contains_key(cell) && !PLACE_FORMS.contains_key(cell)
 }
 
@@ -242,9 +242,9 @@ pub(crate) fn text_control(key: &vsdx_sheet::Key) -> bool {
 /// place section (placeSections).
 pub(crate) fn place_dependent(key: &vsdx_sheet::Key) -> bool {
     if key.section.is_empty() {
-        return PLACE_FORMS.contains_key(key.cell.as_str());
+        return PLACE_FORMS.contains_key(&*key.cell);
     }
-    PLACE_SECTIONS.contains_key(key.section.as_str())
+    PLACE_SECTIONS.contains_key(&*key.section)
 }
 
 /// settleFormulaKept reports whether a cell's formula f, after the
@@ -292,17 +292,17 @@ pub(crate) fn shown_same(r: &vsdx_inherit::Resolver, key: &vsdx_sheet::Key, a: &
     let form = if key.section.is_empty() {
         // PLACE_FORMS first: Angle is a plain number to mark_inherits
         // but read shows it in degrees.
-        PLACE_FORMS.get(key.cell.as_str()).or_else(|| INHERIT_FORMS.get(key.cell.as_str())).copied()
+        PLACE_FORMS.get(&*key.cell).or_else(|| INHERIT_FORMS.get(&*key.cell)).copied()
     } else {
-        PLACE_SECTIONS.contains_key(key.section.as_str()).then_some(CellForm::FormPoints)
+        PLACE_SECTIONS.contains_key(&*key.section).then_some(CellForm::Points)
     };
     match form {
-        Some(CellForm::FormColor) => {
+        Some(CellForm::Color) => {
             let color = |v: &str| r.doc().and_then(|d| d.color(v));
             return color(a).is_some_and(|x| color(b).is_some_and(|y| x == y));
         }
-        Some(CellForm::FormTextBg) => return vsd::text_background(a).is_some_and(|x| vsd::text_background(b).is_some_and(|y| x == y)),
-        Some(CellForm::FormBool) => return vsd::bool(a).is_some_and(|x| vsd::bool(b).is_some_and(|y| x == y)),
+        Some(CellForm::TextBg) => return vsd::text_background(a).is_some_and(|x| vsd::text_background(b).is_some_and(|y| x == y)),
+        Some(CellForm::Bool) => return vsd::bool(a).is_some_and(|x| vsd::bool(b).is_some_and(|y| x == y)),
         _ => {}
     }
     let (Some(x), Some(y)) = (vsd::number(a), vsd::number(b)) else { return false };
@@ -315,9 +315,9 @@ pub(crate) fn shown_same(r: &vsdx_inherit::Resolver, key: &vsdx_sheet::Key, a: &
 /// shows an angle, anything else as the same number.
 pub(crate) fn same_in_form(form: CellForm, x: f64, y: f64, inches: bool) -> bool {
     match form {
-        CellForm::FormPoints => vsd::show_inches(x, inches) == vsd::show_inches(y, inches),
-        CellForm::FormPercent => geom::format_num(x * 100.0) == geom::format_num(y * 100.0),
-        CellForm::FormDegrees => geom::format_num(vsd::degrees(x)) == geom::format_num(vsd::degrees(y)),
+        CellForm::Points => vsd::show_inches(x, inches) == vsd::show_inches(y, inches),
+        CellForm::Percent => geom::format_num(x * 100.0) == geom::format_num(y * 100.0),
+        CellForm::Degrees => geom::format_num(vsd::degrees(x)) == geom::format_num(vsd::degrees(y)),
         _ => x == y,
     }
 }
