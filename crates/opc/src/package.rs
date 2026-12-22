@@ -129,6 +129,8 @@ pub(crate) struct Member {
     /// forgotten is the original's text when Forget dropped it after the
     /// arena took it: a new read finds it there, not in the zip.
     pub(crate) forgotten: Cell<Option<&'static str>>,
+    /// digest is the original bytes' SHA-256 and length, once asked for.
+    pub(crate) digest: Cell<Option<([u8; 32], i64)>>,
     /// parsed on demand
     pub(crate) doc: Cell<Option<Document>>,
     /// replacement bytes (SetBytes, AddPart)
@@ -560,6 +562,24 @@ impl Part {
     /// parsed, otherwise the replacement or original bytes.
     pub fn bytes(&self) -> Result<Vec<u8>> {
         Ok(self.m.current()?.to_vec())
+    }
+
+    /// The SHA-256 and the length of the part's current bytes. Those of an
+    /// original member are taken once: an image read under several names, or
+    /// listed again, is not hashed again.
+    pub fn digest(&self) -> Result<([u8; 32], i64)> {
+        let m = &self.m;
+        let edited = m.doc.get().is_some() || m.replaced.get() || m.patch.borrow().is_some();
+        let original = !edited && !m.dropped.get() && !m.deleted.get();
+        if original && let Some(d) = m.digest.get() {
+            return Ok(d);
+        }
+        let b = m.current()?;
+        let d = (gostd::hash::sha256(&b), b.len() as i64);
+        if original {
+            m.digest.set(Some(d));
+        }
+        Ok(d)
     }
 
     /// WriteTo writes the part's current bytes to w. An original member
