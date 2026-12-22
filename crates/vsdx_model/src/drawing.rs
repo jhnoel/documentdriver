@@ -59,10 +59,10 @@ pub(crate) const MAX_DRAW_ROWS: usize = 4096;
 /// a value is the cell's cached V (the value Visio last computed), never
 /// a formula evaluated here. A shape whose transform cannot be read
 /// draws nothing, with a note.
-pub(crate) fn drawing_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f64) {
+pub(crate) fn drawing_of(o: &Object, r: &Resolver, s: &Shape, t: &ShapeTransform, f: Frame, page_h: f64) {
     let d = Rc::new(Drawing::default());
     o.draw.replace(Some(d.clone()));
-    let t = match transform_of(r, s) {
+    let t = match t {
         Ok(t) => t,
         Err(missing) => {
             d.notes.borrow_mut().push(format!("not drawn: {missing} not derived"));
@@ -78,11 +78,11 @@ pub(crate) fn drawing_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: 
     let mut keys: Vec<Key> = rows.into_iter().map(|row| row.key).filter(|k| k.row_ix >= 0).collect();
     keys.sort_by_key(|k| (k.section_ix, k.row_ix));
     let sheets = [s.sheet.borrow().clone(), r.master_shape(Some(s)).and_then(|ms| ms.sheet.borrow().clone())];
-    let mut g = GeomWalker { r, s, sheets, t: &t, m, d: &d, cur: Pt::default(), has: false, seg: Vec::new() };
+    let mut g = GeomWalker { r, s, sheets, t, m, d: &d, cur: Pt::default(), has: false, seg: Vec::new() };
     for section in keys.chunk_by(|a, b| a.section_ix == b.section_ix) {
         g.section(section[0].section_ix, section);
     }
-    text_block_of(&d, r, s, &t, f, page_h);
+    text_block_of(&d, r, s, t, f, page_h);
 }
 
 /// geomWalker draws the rows of one shape's Geometry sections.

@@ -1,0 +1,78 @@
+//! The scaling gate of vsdx: read, find and an apply cost at most linearly
+//! more on a drawing of four times the shapes, in memory and, with
+//! LAWS_TIME_VERDICT=1, in time.
+use crate::laws_test::*;
+use crate::testdrawing::*;
+use laws::Setup;
+
+/// check runs both scaling checks of name; test is the calling test.
+fn check(test: &str, name: &str, setup: Setup) {
+    let test = format!("scaling_test::{test}");
+    laws::scales(&test, name, setup);
+    laws::time_scales(&test, name, setup);
+}
+
+/// bytes are the bytes of the drawing d.
+fn bytes(d: &Drawing) -> Vec<u8> {
+    std::fs::read(&d.path).unwrap()
+}
+
+/// SHAPES_PER_PAGE is the shape count of each page of many_pages.
+const SHAPES_PER_PAGE: usize = 250;
+
+/// many_pages is a drawing of the generated page n times.
+fn many_pages(n: usize) -> Drawing {
+    let mut members = generated_members(SHAPES_PER_PAGE);
+    let page = members["visio/pages/page1.xml"].clone();
+    let pages = std::str::from_utf8(&members["visio/pages/pages.xml"]).unwrap();
+    let end = pages.find("</PageSheet>").expect("a page sheet") + "</PageSheet>".len();
+    let sheet = pages[pages.find("<PageSheet").expect("a page sheet")..end].to_string();
+    let mut list = format!("<Pages xmlns='{}' xmlns:r='{}' xml:space='preserve'>", vsdx_vsd::NS_MAIN2012, vsdx_vsd::NS_REL);
+    let mut rels = String::from(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+    let mut types = String::new();
+    for i in 1..=n {
+        list += &format!("<Page ID='{}' NameU='Page-{i}' Name='Page-{i}'>{sheet}<Rel r:id='rId{i}'/></Page>", i - 1);
+        rels += &format!(r#"<Relationship Id="rId{i}" Type="{}" Target="page{i}.xml"/>"#, ooxml_ctypes::REL_PAGE);
+        if i > 1 {
+            types += &format!(r#"<Override PartName="/visio/pages/page{i}.xml" ContentType="{}"/>"#, ooxml_ctypes::CTMS_VISIO_PAGE);
+        }
+        members.insert(format!("visio/pages/page{i}.xml"), page.clone());
+    }
+    members.insert("visio/pages/pages.xml".into(), (list + "</Pages>").into());
+    members.insert("visio/pages/_rels/pages.xml.rels".into(), (rels + "</Relationships>").into());
+    let ct = members.get_mut("[Content_Types].xml").unwrap();
+    *ct = std::str::from_utf8(ct).unwrap().replace("</Types>", &(types + "</Types>")).into();
+    write(&members)
+}
+
+#[test]
+fn read_a_page() {
+    check("read_a_page", "vsdx page", &|n| {
+        let data = bytes(&write(&generated_members(n)));
+        Ok(Box::new(move || {
+            let page = vsdx_read::page_model(&data, "page0", &Default::default())?;
+            assert_eq!(page.objects.borrow().len(), n + n / 2);
+            Ok(())
+        }))
+    });
+}
+
+#[test]
+fn find_over_pages() {
+    check("find_over_pages", "vsdx find", &|n| {
+        let data = bytes(&many_pages(n / SHAPES_PER_PAGE));
+        Ok(Box::new(move || {
+            let found = vsdx_read::find(&data, "B", &vsdx_read::FindRequest { query: "Box".into(), ..Default::default() })?;
+            assert_eq!(found.matches.len(), n);
+            Ok(())
+        }))
+    });
+}
+
+#[test]
+fn apply_to_a_page() {
+    check("apply_to_a_page", "vsdx apply", &|n| {
+        let d = write(&generated_members(n));
+        Ok(Box::new(move || law_apply(&d.path, &d.dir.file("out.vsdx"), &[set_op("page0/s1", |s| s.name = Some("Scaled".into()))])))
+    });
+}

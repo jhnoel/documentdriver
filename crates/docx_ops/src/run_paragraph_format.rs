@@ -116,8 +116,8 @@ pub(crate) fn read_p_pr(p: impl Into<Option<Node>>) -> PprState {
         return PprState::default();
     };
     let ind = docx_model::child_w(ppr, "ind");
-    let (left, left_forms) = margin_state(ind, &docx_model::side(p, "left"));
-    let (right, right_forms) = margin_state(ind, &docx_model::side(p, "right"));
+    let (left, left_forms) = margin_state(ind, docx_model::side(p, "left"));
+    let (right, right_forms) = margin_state(ind, docx_model::side(p, "right"));
     let sp = docx_model::child_w(ppr, "spacing");
     PprState {
         style: attr_str(docx_model::child_w(ppr, "pStyle"), "val"),
@@ -359,7 +359,7 @@ impl FormatParagraph {
         if let Some(style) = &self.style {
             let (_, fault) = env.read_styles();
             if !fault.is_empty() {
-                return Err(style_unreadable("style", style, &fault).into());
+                return Err(style_unreadable("style", style, &fault));
             }
             if !env.paragraph_style_exists(&env.read_model(), style) {
                 return Err(reject("not_found", "style", format!("style {} is not a declared paragraph style — paragraph.format requires an existing paragraph style", gostd::fmt::q(style))));
@@ -442,7 +442,7 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
                     let mut last = Ok(());
                     for x in c.attrs() {
                         if x.name == *name || x.name.strip_suffix(name).is_some_and(|p| p.ends_with(':')) {
-                            last = h.remove_node_attr(c, &x.name);
+                            last = h.remove_node_attr(c, x.name);
                         }
                     }
                     last?;
@@ -483,10 +483,10 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
         )?;
     }
     if !eq_i(cur.left.as_ref(), want.left.as_ref()) || cur.left_forms != want.left_forms {
-        set("ind", &[(&docx_model::side(ppr, "left"), length(want.left))])?;
+        set("ind", &[(docx_model::side(ppr, "left"), length(want.left))])?;
     }
     if !eq_i(cur.right.as_ref(), want.right.as_ref()) || cur.right_forms != want.right_forms {
-        set("ind", &[(&docx_model::side(ppr, "right"), length(want.right))])?;
+        set("ind", &[(docx_model::side(ppr, "right"), length(want.right))])?;
     }
     if !eq_i(cur.space_before.as_ref(), want.space_before.as_ref())
         || !eq_i(cur.space_after.as_ref(), want.space_after.as_ref())
@@ -511,11 +511,10 @@ pub(crate) fn apply_p_pr(h: &ooxml_edit::Handle, ppr: Node, cur: &PprState, want
 /// a Strict part), else to the Transitional one, else w.
 pub(crate) fn qname(n: impl Into<Option<Node>>, local: &str) -> String {
     if let Some(n) = n.into() {
-        if docx_edit::wml().has(n) {
-            if let Some(p) = n.lookup_namespace(n.space()).filter(|p| !p.is_empty()) {
+        if docx_edit::wml().has(n)
+            && let Some(p) = n.lookup_namespace(n.space()).filter(|p| !p.is_empty()) {
                 return format!("{p}:{local}");
             }
-        }
         if let Some(p) = n.lookup_namespace(docx_model::NSW).filter(|p| !p.is_empty()) {
             return format!("{p}:{local}");
         }

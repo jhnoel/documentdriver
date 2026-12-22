@@ -61,10 +61,15 @@ pub fn family(face: &str) -> String {
 /// (glyphFor: the face's font, else the fallback by coverage), a tab
 /// four spaces, and 0 for a character no embedded font has.
 pub fn rune_width(face: &str, bold: bool, italic: bool, r: char) -> f64 {
+    class_width(face_class(face), bold, italic, r)
+}
+
+/// class_width is rune_width in a face of a class.
+fn class_width(class: MetricClass, bold: bool, italic: bool, r: char) -> f64 {
     if r == '\t' {
-        return 4.0 * rune_width(face, bold, italic, ' ');
+        return 4.0 * class_width(class, bold, italic, ' ');
     }
-    match glyph_for(face_class(face), bold, italic, r) {
+    match glyph_for(class, bold, italic, r) {
         Some((f, g)) => f.advance(g) as f64 / f.units_per_em() as f64,
         None => 0.0,
     }
@@ -72,9 +77,10 @@ pub fn rune_width(face: &str, bold: bool, italic: bool, r: char) -> f64 {
 
 /// TextWidth returns the width of s in points at size points.
 pub fn text_width(face: &str, bold: bool, italic: bool, size: f64, s: &str) -> f64 {
+    let class = face_class(face);
     let mut w = 0.0;
     for r in s.chars() {
-        w += rune_width(face, bold, italic, r);
+        w += class_width(class, bold, italic, r);
     }
     w * size
 }

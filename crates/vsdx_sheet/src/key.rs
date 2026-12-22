@@ -36,6 +36,36 @@ impl PartialEq for Key {
     }
 }
 
+impl Key {
+    /// tag is a small digest of the key: equal keys have equal tags, and the
+    /// keys of one sheet mostly have different ones. It reads the lengths and
+    /// the ends of the names, never all of them.
+    #[inline]
+    pub(crate) fn tag(&self) -> u32 {
+        let ends = |s: &str| {
+            let b = s.as_bytes();
+            let (first, last) = (b.first().copied().unwrap_or(0), b.last().copied().unwrap_or(0));
+            u32::from_le_bytes([first, last, b.get(b.len() / 2).copied().unwrap_or(0), b.len() as u8])
+        };
+        let mix = |h: u32, v: u32| (h ^ v).wrapping_mul(0x9e37_79b1).rotate_left(13);
+        let h = mix(ends(&self.cell), ends(&self.section));
+        mix(mix(h, ends(&self.row)), (self.row_ix as u32) ^ (self.section_ix as u32).rotate_left(16))
+    }
+}
+
+/// Lookup is a key to look up in several sheets ([`crate::Sheet::find`]).
+#[derive(Clone, Copy)]
+pub struct Lookup<'a> {
+    pub key: &'a Key,
+    pub(crate) tag: u32,
+}
+
+impl<'a> From<&'a Key> for Lookup<'a> {
+    fn from(key: &'a Key) -> Lookup<'a> {
+        Lookup { key, tag: key.tag() }
+    }
+}
+
 /// Hashes every field, as equality compares every field.
 impl Hash for Key {
     fn hash<H: Hasher>(&self, h: &mut H) {

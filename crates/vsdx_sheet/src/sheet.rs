@@ -39,7 +39,7 @@ pub(crate) struct CellEntry {
 /// mapThreshold is the number of cells or rows above which a sheet
 /// builds a lookup map for them; at or below it Cell scans the entries
 /// and row listing scans the rows of the section.
-pub(crate) const MAP_THRESHOLD: usize = 48;
+pub(crate) const MAP_THRESHOLD: usize = 128;
 
 /// rowGroup is the row keys of one section name, in stored order.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -53,6 +53,11 @@ pub(crate) struct RowGroup {
 pub struct Sheet {
     pub node: Option<Node>,
     pub(crate) entries: Vec<CellEntry>,
+    /// each entry's Key::tag, which a scan reads instead of the keys
+    pub(crate) tags: Vec<u32>,
+    /// a bit for the tag of each entry (tag_bit): most cells looked up are
+    /// not in the sheet, and most of those stop here
+    pub(crate) present: [u64; 4],
     /// each key's index in entries, built only when the sheet holds more than mapThreshold cells
     pub(crate) cells: Option<HashMap<Key, usize>>,
     /// sections and rows with Del="1", keyed with Cell ""
@@ -77,6 +82,7 @@ pub fn index(el: impl Into<Option<Node>>) -> (Rc<Sheet>, Vec<String>) {
     };
     let (cells, rows) = count_sheet(el);
     s.entries.reserve_exact(cells);
+    s.tags.reserve_exact(cells);
     if cells > MAP_THRESHOLD {
         s.cells = Some(HashMap::with_capacity(cells));
     }
@@ -179,14 +185,32 @@ impl Sheet {
         if let Some(cells) = &mut self.cells {
             cells.insert(key.clone(), self.entries.len());
         }
+        self.push_tag(key.tag());
         self.entries.push(CellEntry { key, cell });
+    }
+
+    /// push_tag records the tag of the entry about to be pushed.
+    pub(crate) fn push_tag(&mut self, tag: u32) {
+        let (word, bit) = tag_bit(tag);
+        self.present[word] |= bit;
+        self.tags.push(tag);
     }
 
     /// position returns the index in entries of the cell stored at k.
     fn position(&self, k: &Key) -> Option<usize> {
+        self.position_of(k, k.tag())
+    }
+
+    /// position_of is position of the key k, whose tag is known.
+    #[inline]
+    fn position_of(&self, k: &Key, tag: u32) -> Option<usize> {
+        let (word, bit) = tag_bit(tag);
+        if self.present[word] & bit == 0 {
+            return None;
+        }
         match &self.cells {
             Some(cells) => cells.get(k).copied(),
-            None => self.entries.iter().position(|e| e.key == *k),
+            None => (0..self.tags.len()).find(|&i| self.tags[i] == tag && self.entries[i].key == *k),
         }
     }
 
@@ -207,6 +231,12 @@ impl Sheet {
             None => self.rows.push(RowGroup { section: section.clone(), keys: vec![row_key.clone()] }),
         }
     }
+}
+
+/// tag_bit returns the word and the bit of Sheet.present for a tag.
+#[inline]
+fn tag_bit(tag: u32) -> (usize, u64) {
+    ((tag >> 30) as usize, 1 << (tag >> 24 & 63))
 }
 
 /// countSheet counts the Cell elements at the shape, section and row
@@ -245,17 +275,27 @@ pub(crate) fn count_sheet(el: Node) -> (usize, usize) {
 /// absent V or F leaves the corresponding Has flag clear, so an empty
 /// stored value stays distinct from an absent one.
 pub(crate) fn read_cell(node: Node) -> Option<SheetCell> {
-    let n = node.attr("N").filter(|n| !n.is_empty())?;
-    let v = node.attr("V");
-    let f = node.attr("F");
+    // One pass over the start tag: an element has each attribute once.
+    let (mut n, mut v, mut u, mut f, mut e) = Default::default();
+    for (name, value) in node.attrs_seq() {
+        *match name {
+            "N" => &mut n,
+            "V" => &mut v,
+            "U" => &mut u,
+            "F" => &mut f,
+            "E" => &mut e,
+            _ => continue,
+        } = Some(value);
+    }
+    let n = n.filter(|n: &Text| !n.is_empty())?;
     Some(SheetCell {
         n,
         has_v: v.is_some(),
         has_f: f.is_some(),
         v: v.unwrap_or_default(),
-        u: node.attr("U").unwrap_or_default(),
+        u: u.unwrap_or_default(),
         f: f.unwrap_or_default(),
-        e: node.attr("E").unwrap_or_default(),
+        e: e.unwrap_or_default(),
         node: Some(node),
     })
 }
@@ -281,6 +321,12 @@ impl Sheet {
     /// Cell returns the stored cell at k.
     pub fn cell(&self, k: &Key) -> Option<SheetCell> {
         self.position(k).map(|i| self.entries[i].cell.clone())
+    }
+
+    /// find is cell of a key whose tag is known, for one key looked up in
+    /// many sheets.
+    pub fn find(&self, k: &Lookup) -> Option<SheetCell> {
+        self.position_of(k.key, k.tag).map(|i| self.entries[i].cell.clone())
     }
 
     /// Deleted reports whether the section or row of k is stored with

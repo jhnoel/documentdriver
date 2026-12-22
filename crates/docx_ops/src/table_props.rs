@@ -81,7 +81,7 @@ impl PropWriter {
     pub(crate) fn unset(&self, n: Node, local: &str) -> gostd::Result<()> {
         for a in n.attrs() {
             if a.name == local || a.name.strip_suffix(local).is_some_and(|p| p.ends_with(':')) {
-                self.h.remove_node_attr(n, &a.name)?;
+                self.h.remove_node_attr(n, a.name)?;
             }
         }
         Ok(())
@@ -101,7 +101,7 @@ impl PropWriter {
         if model::child_w(self.container(), "jc").is_some_and(|c| model::side_of(&model::attr_or(c, "val")) == v) {
             return Ok(());
         }
-        self.val("jc", &model::side(self.container(), v))
+        self.val("jc", model::side(self.container(), v))
     }
 
     /// remove removes every child w:tag of the container.
@@ -184,7 +184,7 @@ impl PropWriter {
         for (side, v) in [("top", p.top), ("left", p.left), ("bottom", p.bottom), ("right", p.right)] {
             let Some(points) = v else { continue };
             let width = TableWidth { unit: "points".into(), points, ..Default::default() };
-            self.width(n, &model::side(self.container(), side), &width, &format!("format.padding.{side}"))?;
+            self.width(n, model::side(self.container(), side), &width, &format!("format.padding.{side}"))?;
         }
         Ok(())
     }
@@ -197,7 +197,7 @@ impl PropWriter {
         let n = self.ensure(self.container(), tag)?;
         for (side, v) in [("top", &b.top), ("left", &b.left), ("bottom", &b.bottom), ("right", &b.right), ("insideH", &b.inside_horizontal), ("insideV", &b.inside_vertical)] {
             let Some(v) = v else { continue };
-            let e = self.ensure(n, &model::side(self.container(), side))?;
+            let e = self.ensure(n, model::side(self.container(), side))?;
             self.set(e, "val", &v.style)?;
             if let Some(color) = &v.color {
                 self.set(e, "color", color.strip_prefix('#').unwrap_or(color))?;

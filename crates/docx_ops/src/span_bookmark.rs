@@ -153,7 +153,7 @@ pub(crate) fn remove_bookmark(h: &ooxml_edit::Handle, b: &KnownBookmark) -> std:
 
 /// zeroWidth are the markers a bookmark marker may climb past without
 /// changing the text it bookmarks.
-pub(crate) static ZERO_WIDTH: &'static [&'static str] = &[
+pub(crate) static ZERO_WIDTH: &[&str] = &[
     "bookmarkStart",
     "bookmarkEnd",
     "commentRangeStart",
@@ -216,6 +216,7 @@ impl Env {
     /// placeBookmark puts a bookmark's markers (w:id id, w:name name) in
     /// paragraph p of part, around the whole paragraph or the select span
     /// (bookmarks.rs place).
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn place_bookmark(&self, part: &str, p: Node, pid: &str, id: &str, name: &str, sel: Option<&String>, occurrence: Option<&Whole>) -> std::result::Result<(), gostd::Error> {
         let h = self.work().core().range(part, &format!("paragraph {pid}"), p, p)?;
         let marker = |at: Node, start: bool| {

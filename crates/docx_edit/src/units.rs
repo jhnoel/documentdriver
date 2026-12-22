@@ -12,7 +12,7 @@ pub(crate) struct Units;
 impl plan::Units for Units {
     fn describe(&self, e: Node) -> String {
         let what = if is(e, "p") {
-            if let Some(id) = e.attr_ns(&w14().uris[0], "paraId") {
+            if let Some(id) = e.attr_ns(w14().uris[0], "paraId") {
                 return format!("paragraph {id}");
             }
             "paragraph"
@@ -56,7 +56,9 @@ pub fn units() -> Rc<dyn plan::Units> {
 /// plan.Verify itself.
 pub fn is_unit(e: impl Into<Option<Node>>) -> bool {
     let Some(e) = e.into() else { return false };
-    if e.kind() != Kind::ElementNode || !wml().has(e) {
+    // The name first: it rules out most elements at less cost than the
+    // namespace.
+    if e.kind() != Kind::ElementNode || !matches!(e.local(), "body" | "p" | "tbl" | "tr" | "tc" | "sectPr" | "sdt" | "sdtContent") || !wml().has(e) {
         return false;
     }
     let p = e.parent();

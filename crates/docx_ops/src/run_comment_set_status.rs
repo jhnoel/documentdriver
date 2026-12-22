@@ -49,7 +49,7 @@ impl CommentSetStatus {
         // A comment without a paragraph id gets one, so that a
         // commentsExtended record can carry its status (docxdriver writes
         // a record naming the empty id, which its gate refuses).
-        c = ws.ensure_comment_para_id(&mut c)?;
+        c = ws.ensure_comment_para_id(&c)?;
         if c.para_id.is_empty() {
             return Err(reject(
                 "operation_failed",
@@ -62,9 +62,8 @@ impl CommentSetStatus {
                 return unreadable(
                     "",
                     "the comment's status needs a new part (commentsExtended), but the package's content types cannot register it",
-                    &fault_text(&err),
-                )
-                .into();
+                    fault_text(&err),
+                );
             }
             err
         })

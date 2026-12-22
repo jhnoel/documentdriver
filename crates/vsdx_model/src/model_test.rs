@@ -410,7 +410,7 @@ fn geometry_of_a_cell_that_is_no_number() {
     let r = Resolver::default();
     assert_eq!(transform_of(&r, &s).err(), Some("PinX"));
     let o = Object { kind: SHAPE.into(), ..Object::default() };
-    geometry(&o, &r, &s, vsdx_place::page(), 11.0, &Options::default());
+    geometry(&o, &r, &s, &transform_of(&r, &s), vsdx_place::page(), 11.0, &Options::default());
     assert!(o.box_.borrow().is_none());
     assert_eq!(*o.omitted.borrow(), [omission("box", "PinX not a number")]);
 }

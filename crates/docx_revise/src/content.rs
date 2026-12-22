@@ -3,7 +3,7 @@ use ooxml_tree::Node;
 
 /// rangeMarkers keep their place, collapsed, when the content around them
 /// goes: their counterpart may sit outside the removed content.
-pub(crate) static RANGE_MARKERS: &'static [&'static str] = &[
+pub(crate) static RANGE_MARKERS: &[&str] = &[
     "bookmarkStart",
     "bookmarkEnd",
     "commentRangeStart",
@@ -87,6 +87,15 @@ pub(crate) fn only_run_properties(run: Node) -> bool {
 /// fields n cuts in two (some, but not all, of their begin, separate and end
 /// inside it).
 pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
+    // n cuts no field when it holds none of a field's characters.
+    let mut cuts = false;
+    n.walk(&mut |d| {
+        cuts = cuts || docx_model::is_w(d, "fldChar");
+        !cuts
+    });
+    if !cuts {
+        return Vec::new();
+    }
     let story = ancestor_where(n, &mut |a| docx_model::is_w(a, "txbxContent")).or_else(|| root_of(n));
     let Some(story) = story else {
         return Vec::new();

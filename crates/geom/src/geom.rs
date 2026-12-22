@@ -128,9 +128,9 @@ pub fn norm_deg(mut d: f64) -> f64 {
 /// that write them, so a value shown can be compared with a value written
 /// in the same form.
 pub fn format_num(f: f64) -> String {
-    let s = gostd::fmt::F(f, 2).to_string();
-    let s = s.trim_end_matches('0').trim_end_matches('.');
-    if s == "-0" { "0".to_string() } else { s.to_string() }
+    let mut s = gostd::strconv::format_float(f, 'f', 2, 64);
+    s.truncate(s.trim_end_matches('0').trim_end_matches('.').len());
+    if s == "-0" { "0".to_string() } else { s }
 }
 
 /// Box is an object's frame as the views show it: the unrotated box (left,

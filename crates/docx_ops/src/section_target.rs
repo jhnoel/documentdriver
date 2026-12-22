@@ -183,7 +183,7 @@ pub(crate) fn set_w(h: &ooxml_edit::Handle, n: Node, local: &str, value: &str) -
     let name = qname(n, local);
     for a in n.attrs() {
         if a.name == local && a.name != name {
-            h.remove_node_attr(n, &a.name)?;
+            h.remove_node_attr(n, a.name)?;
         }
     }
     if n.attr(&name).is_some_and(|v| v == value) {
@@ -210,7 +210,7 @@ pub(crate) fn remove_w(h: &ooxml_edit::Handle, n: impl Into<Option<Node>>, local
     let Some(n) = n.into() else { return Ok(()) };
     for a in n.attrs() {
         if a.name == local || a.name == qname(n, local) {
-            h.remove_node_attr(n, &a.name)?;
+            h.remove_node_attr(n, a.name)?;
         }
     }
     Ok(())

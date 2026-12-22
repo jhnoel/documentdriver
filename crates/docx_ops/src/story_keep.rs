@@ -34,7 +34,8 @@ impl Env {
     /// nested paragraphs, a note, or paragraph CSS that does not parse. The
     /// caller then rebuilds the story; a story holding a table, which a
     /// rebuild would lose, is refused instead (storyTables.unpaired).
-    pub(crate) fn keep_story(self: &Rc<Self>, h: &Rc<ooxml_edit::Handle>, part: &str, root: impl Into<Option<Node>>, paras: &[docx_build::Para], lists: &mut docx_build::Lists, link: Option<Rc<dyn Fn(&str) -> std::result::Result<String, gostd::Error>>>, shown: &std::collections::BTreeMap<String, String>, tbl: Option<&StoryTables>) -> std::result::Result<bool, gostd::Error> {
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn keep_story(self: &Rc<Self>, h: &Rc<ooxml_edit::Handle>, part: &str, root: impl Into<Option<Node>>, paras: &[docx_build::Para], lists: &mut docx_build::Lists, link: Option<docx_build::LinkFn>, shown: &std::collections::BTreeMap<String, String>, tbl: Option<&StoryTables>) -> std::result::Result<bool, gostd::Error> {
         let Some(root) = root.into() else {
             return Ok(false);
         };
@@ -60,7 +61,7 @@ impl Env {
                 return unpaired();
             }
             let a = &para.attrs;
-            if (a.css.ok || a.indent_chars.ok) && docx_html::paragraph_properties_with(&a.css.v, a.indent_chars.v, Some(&mut |n| docx_model::side(p, n).to_string())).is_err() {
+            if (a.css.ok || a.indent_chars.ok) && docx_html::paragraph_properties_with(&a.css.v, a.indent_chars.v, Some(&|n| docx_model::side(p, n).to_string())).is_err() {
                 return unpaired();
             }
             let mut refs = Vec::new();
@@ -158,6 +159,9 @@ fn walk_story(c: Node, depth: i64, ps: &mut Vec<Node>, before: &mut Vec<i64>) ->
     true
 }
 
+/// StoryPieces are a story's pieces, equations and placeholders by address.
+pub(crate) type StoryPieces = (std::collections::BTreeMap<String, Kept>, std::collections::BTreeMap<String, Node>, std::collections::BTreeMap<String, docx_model::Placeholder>);
+
 /// storyPieces are the equations and placeholders of story root by the
 /// address read gives them (storyContentRefs), each with the paragraph of
 /// ps (the story's, storyParagraphs) that holds it (owner). False when
@@ -168,7 +172,7 @@ fn walk_story(c: Node, depth: i64, ps: &mut Vec<Node>, before: &mut Vec<i64>) ->
 /// piece read does not show (in a text box's paragraph) is no piece of
 /// its own but part of the drawing that holds it, so a field split there
 /// blocks nothing.
-pub(crate) fn story_pieces(root: Node, ps: &[Node], shown: &std::collections::BTreeMap<String, String>) -> Option<(std::collections::BTreeMap<String, Kept>, std::collections::BTreeMap<String, Node>, std::collections::BTreeMap<String, docx_model::Placeholder>)> {
+pub(crate) fn story_pieces(root: Node, ps: &[Node], shown: &std::collections::BTreeMap<String, String>) -> Option<StoryPieces> {
     let (eqs, phs, _) = story_content_refs(root, shown);
     if ps.iter().any(|p| !docx_model::placeholders(*p).1.is_empty()) {
         return None;

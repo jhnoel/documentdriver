@@ -41,6 +41,10 @@ pub(crate) fn is_type(t: &str, types: &[&str]) -> bool {
     types.iter().any(|want| ooxml_ctypes::is(t, want))
 }
 
+/// DeclaredRels is a declared part's name, its relationships and the part
+/// that holds them.
+type DeclaredRels = (String, Rc<opc::Rels>, Rc<opc::Part>);
+
 impl Workspace {
     /// noteMade records part name as one this plan added.
     pub(crate) fn note_made(&self, name: &str) {
@@ -55,7 +59,7 @@ impl Workspace {
     /// declared_rels returns, for the part with key, its source part's name,
     /// relationships and itself, when it is the relationships part of a part
     /// the package holds.
-    pub(crate) fn declared_rels(&self, key: &str) -> gostd::Result<Option<(String, Rc<opc::Rels>, Rc<opc::Part>)>> {
+    pub(crate) fn declared_rels(&self, key: &str) -> gostd::Result<Option<DeclaredRels>> {
         if !key.ends_with(".rels") || !self.pkg.has(key) {
             return Ok(None);
         }

@@ -77,7 +77,7 @@ impl Workspace {
                     if to.is_empty() {
                         let w14 = w14();
                         to = format!("{}:{local}", w14.prefix);
-                        self.core.ensure_root_namespace(&part, &w14.prefix, &w14.uris[0], true)?;
+                        self.core.ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
                     }
                     h.set_node_attr(survivor, &to, &v)?;
                 } else if !to.is_empty() {
@@ -154,14 +154,13 @@ impl Workspace {
             // read leaves an unreadable story out, and so does the resolver
             let Some(root) = self.tree(&name).ok().and_then(|doc| doc.root()) else { continue };
             root.walk(&mut |n| {
-                if is_w(n, "p") {
-                    if let Some(v) = attr(n, "paraId") {
+                if is_w(n, "p")
+                    && let Some(v) = attr(n, "paraId") {
                         let base = to_upper(&v);
                         let k = seen.entry(base.clone()).or_default();
                         *k += 1;
                         out.insert(n, if *k > 1 { format!("{base}~{k}") } else { base });
                     }
-                }
                 true
             });
         }

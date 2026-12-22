@@ -1,6 +1,15 @@
 use crate::*;
 use std::rc::Rc;
 
+/// NormalizeFn rewrites a valid Spec into its canonical form.
+pub type NormalizeFn = Rc<dyn Fn(&mut dyn Spec)>;
+
+/// BadFn reports whether an operation breaks a rule.
+pub type BadFn = Rc<dyn Fn(&dyn Spec) -> bool>;
+
+/// ExplainFn gives the message and path of a broken rule.
+pub type ExplainFn = Rc<dyn Fn(&dyn Spec) -> (String, String)>;
+
 gostd::sentinel! {
     /// ErrNotImplemented is what an operation's Run returns until it is
     /// ported.
@@ -29,7 +38,7 @@ pub struct OpDef {
     /// rejects the operation with invalid_operation.
     pub rules: Vec<Rule>,
     /// Normalize rewrites a valid Spec into its canonical form (nil: none).
-    pub normalize: Option<Rc<dyn Fn(&mut dyn Spec)>>,
+    pub normalize: Option<NormalizeFn>,
     /// Track is the operation's change-mode class.
     pub track: Track,
     /// Direct is how the operation's direct mode relates to its track
@@ -64,11 +73,11 @@ impl Refusal {
     }
 }
 
-pub(crate) static TEXT_GUARD: &'static [&'static str] = &["a selection overlapping a tracked change or a comment range"];
+pub(crate) static TEXT_GUARD: &[&str] = &["a selection overlapping a tracked change or a comment range"];
 
 /// refusedInTrack is the guard of operations track mode refuses: Word
 /// records no revision for them.
-pub(crate) static REFUSED_IN_TRACK: &'static [&'static str] = &["refused_in_mode: Word records no revision for it"];
+pub(crate) static REFUSED_IN_TRACK: &[&str] = &["refused_in_mode: Word records no revision for it"];
 
 /// Direct is how an operation's direct mode is made, as table data for the
 /// Reviser and the change-mode law.
@@ -105,10 +114,10 @@ pub struct Rule {
     /// operation itself, "format.padding.top" for a nested field).
     pub path: String,
     /// Bad reports whether the operation breaks the rule.
-    pub bad: Rc<dyn Fn(&dyn Spec) -> bool>,
+    pub bad: BadFn,
     /// Explain, when set, returns the message and path for a Spec that is
     /// Bad, for rules whose message or path depends on the values.
-    pub explain: Option<Rc<dyn Fn(&dyn Spec) -> (String, String)>>,
+    pub explain: Option<ExplainFn>,
     /// Example is an operation (JSON, in the contract's grammar) that
     /// breaks this rule and no earlier one; "" for a rule decoding makes
     /// unreachable.

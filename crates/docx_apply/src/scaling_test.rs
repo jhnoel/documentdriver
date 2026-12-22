@@ -112,7 +112,7 @@ fn applying(doc: (TempDir, String), mode: &str, ops: &str, want: &'static str) -
         let changed = match want {
             NOTHING => r.parts.is_empty(),
             "" => !r.parts.is_empty(),
-            _ => r.parts.iter().any(|p| p == want),
+            want => r.parts.iter().any(|p| p == want),
         };
         if r.outcome != COMMITTED || !changed {
             return Err(gostd::errorf!("{} {:?}: {:?}", r.outcome, r.parts, r.diagnostic));

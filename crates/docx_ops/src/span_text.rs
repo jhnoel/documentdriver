@@ -28,13 +28,13 @@ pub(crate) struct TextTarget {
     pub(crate) id: String,
     pub(crate) h: Rc<ooxml_edit::Handle>,
     /// ids allocates the part's revision ids, for split format records.
-    pub(crate) ids: Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>,
+    pub(crate) ids: docx_build::ParaIdFn,
 }
 
 impl Env {
     /// revision_ids allocates part's revision ids, for the split format
     /// records of an isolated span (docx_span::isolate's ids).
-    pub(crate) fn revision_ids(&self, part: &str) -> Rc<dyn Fn() -> std::result::Result<String, gostd::Error>> {
+    pub(crate) fn revision_ids(&self, part: &str) -> docx_build::ParaIdFn {
         let (ws, part) = (self.work().clone(), part.to_string());
         Rc::new(move || ws.revision_id(&part))
     }
@@ -219,7 +219,7 @@ impl Env {
         for e in &live {
             self.check_selection(t, selection_of(t.p, e), &e.sel)?;
         }
-        live.sort_by_key(|e| std::cmp::Reverse(e.cs));
+        gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in live {
             self.replace_range(t, e)?;
         }
@@ -473,7 +473,7 @@ impl Env {
         let id = self.work().revision_id(&t.part)?;
         for a in right.attrs() {
             if a.name == "id" || a.name.ends_with(":id") && !a.name.starts_with("xmlns:") {
-                return t.h.set_node_attr(right, &a.name, &id);
+                return t.h.set_node_attr(right, a.name, &id);
             }
         }
         Ok(())
@@ -485,6 +485,7 @@ impl Env {
     /// records it (Reviser.InsertPlaced; join lets it extend the author's own
     /// insertion beside it). stay is placement's: a hyperlink the run goes
     /// into, or nil.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert_text(&self, t: &TextTarget, off: i64, stay: impl Into<Option<Node>>, text: &str, like: impl Into<Option<Node>>, join: bool, field: &str) -> std::result::Result<(), gostd::Error> {
         self.insert_runs(t, off, stay, &[RunPiece { text: text.into(), note: None }], like, join, field)
     }
@@ -505,6 +506,7 @@ impl Env {
     /// insertion (Reviser.InsertPlaced; join lets it extend the author's own
     /// insertion beside it). An insertion point that cannot be isolated is
     /// refused at field, the field that placed it. stay is placement's.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn insert_runs(&self, t: &TextTarget, off: i64, stay: impl Into<Option<Node>>, pieces: &[RunPiece], like: impl Into<Option<Node>>, join: bool, field: &str) -> std::result::Result<(), gostd::Error> {
         let like = like.into();
         let point = docx_span::Span { para: t.p, start: off, end: off };

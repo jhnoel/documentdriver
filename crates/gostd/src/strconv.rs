@@ -506,10 +506,36 @@ fn fixed(out: &mut String, a: f64, prec: i64) -> bool {
             q += 1;
         }
     }
-    let _ = write!(out, "{}", (q / unit as u128) as u64);
-    if prec > 0 {
-        let _ = write!(out, ".{:0width$}", (q % unit as u128) as u64, width = prec as usize);
+    // Most numbers printed fit u64, whose division is the machine's.
+    let (int, dec) = match u64::try_from(q) {
+        Ok(q) => (q / unit, q % unit),
+        Err(_) => ((q / unit as u128) as u64, (q % unit as u128) as u64),
+    };
+    // The digits from the last to the first: 15 decimals, a point and an
+    // integer part of at most 16.
+    let mut text = [b'0'; 40];
+    let mut at = text.len();
+    let mut put = |c: u8| {
+        at -= 1;
+        text[at] = c;
+    };
+    let mut rest = dec;
+    for _ in 0..prec {
+        put(b'0' + (rest % 10) as u8);
+        rest /= 10;
     }
+    if prec > 0 {
+        put(b'.');
+    }
+    rest = int;
+    loop {
+        put(b'0' + (rest % 10) as u8);
+        rest /= 10;
+        if rest == 0 {
+            break;
+        }
+    }
+    out.extend(text[at..].iter().map(|&c| char::from(c)));
     true
 }
 
@@ -809,6 +835,33 @@ mod tests {
             }
         }
         assert!(taken > 150_000);
+    }
+
+    /// format_float prints what std prints, whichever path it takes, where
+    /// a shortcut is easiest to get wrong: signed zeros, subnormals, exact
+    /// ties at the last decimal, and from 2^53, where the integer path
+    /// ends, to 1e21.
+    #[test]
+    fn float_edges_match_std() {
+        let subnormal = f64::from_bits((1 << 52) - 1);
+        let mut values = vec![0.0, 5e-324, 1e-320, subnormal, f64::MIN_POSITIVE, 0.004, 0.005, 0.995, 0.9999999999999999, f64::MAX];
+        // An odd m over 2^(prec+1) lies halfway between two texts of prec
+        // decimals.
+        for prec in 0..=17 {
+            values.extend([1u64, 3, 5, 7, 1023, 1025, (1 << 40) + 1, (1 << 53) - 1].map(|m| m as f64 / (2u64 << prec) as f64));
+        }
+        for near in [2f64.powi(52), 2f64.powi(53), 2f64.powi(54), 2f64.powi(63), 2f64.powi(64)].into_iter().chain((15..=22).map(|e| 10f64.powi(e))) {
+            values.extend([near.next_down(), near, near.next_up(), near + 2048.0, near / 3.0, near * 1.1]);
+        }
+        for v in values.iter().flat_map(|&v| [v, -v]) {
+            for prec in 0..=17 {
+                assert_eq!(format_float(v, 'f', prec, 64), format!("{v:.*}", prec as usize), "{v:e} {prec}");
+            }
+            // The shortest text reads back, and is as short as std's.
+            let text = format_float(v, 'f', -1, 64);
+            assert_eq!(text.parse::<f64>().unwrap().to_bits(), v.to_bits(), "{text}");
+            assert_eq!(text.len(), format!("{v}").len(), "{text}");
+        }
     }
 
     #[test]
