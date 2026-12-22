@@ -53,6 +53,26 @@ pub fn min(x: f64, y: f64) -> f64 {
     if x < y { x } else { y }
 }
 
+/// least returns the smaller of a and b, NaN when either is NaN, where [`min`]
+/// lets an infinity win.
+pub fn least(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        min(a, b)
+    }
+}
+
+/// greatest returns the larger of a and b, NaN when either is NaN, where [`max`]
+/// lets an infinity win.
+pub fn greatest(a: f64, b: f64) -> f64 {
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        max(a, b)
+    }
+}
+
 /// Go's `int(f)` on amd64: truncation, and the smallest int64 for NaN and
 /// for a value outside int64.
 pub fn to_int(f: f64) -> i64 {

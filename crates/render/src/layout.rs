@@ -1,6 +1,6 @@
 use crate::*;
 use geom::Pt;
-use gostd::math::{max, min};
+use gostd::math::{greatest, least};
 use std::rc::Rc;
 
 /// TextBox is text to lay out in a block: Frame maps the block's space
@@ -225,15 +225,18 @@ fn text_background(b: &TextBox, lines: &[Line], avail: f64, top: f64, total: f64
     let (mut x0, mut x1) = (b.w, 0.0);
     for l in lines.iter().filter(|l| !l.pieces.is_empty()) {
         let (_, _, start) = line_start(b, l, avail);
-        (x0, x1) = (min(x0, start), max(x1, start + l.width));
+        (x0, x1) = (least(x0, start), greatest(x1, start + l.width));
     }
     if x1 < x0 {
         (x0, x1) = (b.margin[0], b.margin[0]);
     }
-    let (x0, x1) = (max(x0 - b.margin[0], 0.0), min(x1 + b.margin[2], b.w));
+    let (x0, x1) = (
+        greatest(x0 - b.margin[0], 0.0),
+        least(x1 + b.margin[2], b.w),
+    );
     let (y0, y1) = (
-        max(top - b.margin[1], 0.0),
-        min(top + total + b.margin[3], b.h),
+        greatest(top - b.margin[1], 0.0),
+        least(top + total + b.margin[3], b.h),
     );
     let f = |x, y| b.frame.apply(Pt { x, y });
     Item {
@@ -299,7 +302,7 @@ impl<'a> Wrap<'a> {
     fn add(&mut self, w: Word<'a>) {
         let cur = &mut self.cur;
         for pc in w.pieces {
-            cur.size = max(cur.size, run_size(pc.run));
+            cur.size = greatest(cur.size, run_size(pc.run));
             match cur.pieces.last_mut() {
                 Some(last) if std::ptr::eq(last.run, pc.run) => {
                     last.text += &pc.text;

@@ -68,6 +68,10 @@ fn curves_pass_through_points() {
 #[test]
 fn bounds_and_normalizes() {
     assert_eq!(bounds(&PTS), (Pt { x: 0.0, y: 0.0 }, Pt { x: 1.0, y: 1.0 }));
+    // A bound of something that is no number is none, beside an infinity too.
+    let odd = [f64::NEG_INFINITY, f64::NAN, f64::INFINITY].map(|x| Pt { x, y: 0.0 });
+    let (lo, hi) = bounds(&odd);
+    assert!(lo.x.is_nan() && hi.x.is_nan());
     let ring = [PTS[0], PTS[1], PTS[2], PTS[0]];
     assert_eq!(normalize(&ring, true), PTS);
     assert_eq!(normalize(&ring, false), ring);

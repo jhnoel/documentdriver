@@ -125,8 +125,11 @@ impl GroupCreateSpec {
                 (0.0, t.height),
             ] {
                 let p = local.apply(geom::Pt { x, y });
-                (x0, y0) = (least(x0, p.x), least(y0, p.y));
-                (x1, y1) = (greatest(x1, p.x), greatest(y1, p.y));
+                (x0, y0) = (gostd::math::least(x0, p.x), gostd::math::least(y0, p.y));
+                (x1, y1) = (
+                    gostd::math::greatest(x1, p.x),
+                    gostd::math::greatest(y1, p.y),
+                );
             }
         }
         if x1 - x0 < MIN_GROUP_INCHES {
@@ -185,24 +188,6 @@ impl GroupCreateSpec {
             changed.push(m.addr.clone());
         }
         Ok((group, changed, Vec::new(), String::new()))
-    }
-}
-
-/// least returns the smaller of a and b, NaN when either is NaN.
-fn least(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        gostd::math::min(a, b)
-    }
-}
-
-/// greatest returns the larger of a and b, NaN when either is NaN.
-fn greatest(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() {
-        f64::NAN
-    } else {
-        gostd::math::max(a, b)
     }
 }
 
@@ -379,8 +364,14 @@ mod tests {
     /// A NaN corner is kept, whatever it is compared with.
     #[test]
     fn bounds_keep_nan() {
-        assert!(least(f64::NEG_INFINITY, f64::NAN).is_nan());
-        assert!(greatest(f64::NAN, f64::INFINITY).is_nan());
-        assert_eq!((least(1.0, -2.0), greatest(1.0, -2.0)), (-2.0, 1.0));
+        assert!(gostd::math::least(f64::NEG_INFINITY, f64::NAN).is_nan());
+        assert!(gostd::math::greatest(f64::NAN, f64::INFINITY).is_nan());
+        assert_eq!(
+            (
+                gostd::math::least(1.0, -2.0),
+                gostd::math::greatest(1.0, -2.0)
+            ),
+            (-2.0, 1.0)
+        );
     }
 }

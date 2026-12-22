@@ -1,5 +1,5 @@
 use geom::Pt;
-use gostd::math::{max, min};
+use gostd::math::{greatest, least};
 
 /// The geom names of the forms, as plans write them and read shows them.
 pub const RECT: &str = "rect";
@@ -74,12 +74,12 @@ pub fn bounds(pts: &[geom::Pt]) -> (geom::Pt, geom::Pt) {
     let (mut lo, mut hi) = (pts[0], pts[0]);
     for p in &pts[1..] {
         lo = Pt {
-            x: min(lo.x, p.x),
-            y: min(lo.y, p.y),
+            x: least(lo.x, p.x),
+            y: least(lo.y, p.y),
         };
         hi = Pt {
-            x: max(hi.x, p.x),
-            y: max(hi.y, p.y),
+            x: greatest(hi.x, p.x),
+            y: greatest(hi.y, p.y),
         };
     }
     (lo, hi)
