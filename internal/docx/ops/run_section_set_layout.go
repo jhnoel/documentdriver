@@ -98,7 +98,10 @@ func (o *SetSectionLayout) plan(sect *tree.Node, label string) (layoutPlan, erro
 		p.orient = *o.Orientation
 	}
 	p.changeSize = o.PageSize != nil || o.Width != nil || o.Orientation != nil
-	if p.changeSize && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h) {
+	// A width and height are stored as given; a page size or an
+	// orientation turns the page.
+	turned := o.PageSize != nil || o.Orientation != nil
+	if turned && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h) {
 		p.w, p.h = p.h, p.w
 	}
 	area := p.w - sectInt(sect, "pgMar", "left", 1440) - sectInt(sect, "pgMar", "right", 1440) - sectInt(sect, "pgMar", "gutter", 0)
