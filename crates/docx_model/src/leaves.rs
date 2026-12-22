@@ -139,7 +139,7 @@ pub fn classify(n: impl Into<Option<Node>>) -> LeafKind {
         _ => {}
     }
     // The WordML family (word_ml), or no namespace.
-    if !crate::xml::is_word_space(n.space()) {
+    if !crate::xml::in_word_space(n) {
         return LeafKind::KindUnknown;
     }
     W_KINDS.get(local).copied().unwrap_or_default()

@@ -384,21 +384,25 @@ impl Node {
     }
 
     /// local_is reports whether the local part of an element's name is local:
-    /// Local compared, without cutting it out.
-    #[inline]
+    /// Local compared, without cutting it out. Most names a walk asks about
+    /// differ in length already, which is settled where it is asked.
+    #[inline(always)]
     pub fn local_is(self, local: &str) -> bool {
-        let (len, at) = (usize::from(self.0.name_len.get()), self.0.local.get());
+        let (len, at) = (self.0.name_len.get(), self.0.local.get());
         if len == 0 || at == LOCAL_FAR {
             return self.local() == local;
         }
-        let at = usize::from(at);
+        usize::from(len.wrapping_sub(at)) == local.len() && self.local_reads(len, at, local)
+    }
+
+    /// local_reads is local_is for a name of len bytes in the source whose
+    /// local part starts at at and is as long as local.
+    fn local_reads(self, len: u16, at: u16, local: &str) -> bool {
         let start = self.0.start.get() as usize + 1;
-        len - at == local.len()
-            && self
-                .source()
-                .as_bytes()
-                .get(start + at..start + len)
-                .is_some_and(|name| bytes::same(name, local.as_bytes()))
+        self.source()
+            .as_bytes()
+            .get(start + usize::from(at)..start + usize::from(len))
+            .is_some_and(|name| bytes::same(name, local.as_bytes()))
     }
 
     /// Local returns the local part of an element's name.
