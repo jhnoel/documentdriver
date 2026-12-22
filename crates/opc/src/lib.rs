@@ -3,8 +3,6 @@
 //! survive, a save goes to a temporary file that is renamed over the original,
 //! and a no-op save writes nothing.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod contenttypes;
 mod explain;
@@ -25,9 +23,36 @@ pub use fault::*;
 pub use limits::*;
 pub use mainpart::*;
 pub use package::*;
-pub use reach::*;
 pub use rels::*;
 pub use save::*;
 pub use seal::*;
-pub use stored::*;
 pub use zip::*;
+
+#[cfg(test)]
+mod contenttypes_test;
+#[cfg(test)]
+mod explain_test;
+#[cfg(test)]
+mod fault_test;
+#[cfg(test)]
+mod fuzz_test;
+#[cfg(test)]
+mod lenient_test;
+#[cfg(test)]
+mod limits_test;
+#[cfg(test)]
+mod opc_test;
+#[cfg(test)]
+mod patch_test;
+#[cfg(test)]
+mod recognise_test;
+#[cfg(test)]
+mod rels_test;
+#[cfg(test)]
+mod stored_test;
+#[cfg(test)]
+mod testdeck_test;
+#[cfg(test)]
+mod util_test;
+#[cfg(test)]
+mod zip_test;

@@ -35,7 +35,7 @@ pub(crate) fn pptx() -> ooxml_edit::Format {
     ooxml_edit::Format {
         vocab: vocab(),
         units: units(),
-        type_: Some(Rc::new(|e| object_type(e))),
+        type_: Some(Rc::new(|e| object_type(e).map(Into::into))),
         bound: Some(Rc::new(|e| is_object(e) || is_ac(e))),
         property_choices: Default::default(),
     }

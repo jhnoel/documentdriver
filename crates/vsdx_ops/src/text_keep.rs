@@ -126,7 +126,7 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
         }
         pieces[i].edits = true;
     }
-    let mut out = stored.start_tag();
+    let mut out = stored.start_tag().into_owned();
     for pc in &pieces {
         if pc.dropped {
             continue;
@@ -135,16 +135,16 @@ pub(crate) fn replace_in_stored(stored: Option<Node>, body: &vsdx_text::Body, ma
         let mut b = if !pc.edits {
             pc.n.bytes()
         } else if cdata {
-            keep_cdata(pc.n.raw_string(), &pc.have, &pc.want)
+            keep_cdata(&pc.n.raw_string(), &pc.have, &pc.want)
         } else {
-            keep_raw_text(pc.n.raw_string(), &pc.have, &pc.want, &ooxml_xmlscan::escape_text(&pc.want)).into_bytes()
+            keep_raw_text(&pc.n.raw_string(), &pc.have, &pc.want, &ooxml_xmlscan::escape_text(&pc.want)).into_bytes()
         };
         if let Some((mark, tail)) = &pc.mark {
             b = keep_mark(&b, &pc.want, mark, *tail, cdata)?;
         }
-        out.extend(b);
+        out.extend_from_slice(&b);
     }
-    out.extend(stored.end_tag());
+    out.extend_from_slice(&stored.end_tag());
     // The check: the edited element reads as the emitted one would (the
     // same paragraphs, runs and markers), else it is left to the emitted
     // form.

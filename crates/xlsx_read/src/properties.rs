@@ -9,5 +9,5 @@ pub(crate) fn properties(b: &Book) -> BTreeMap<String, String> {
     for n in &notes {
         b.notes.add(xlsx_model::NOTE_PART, &n.at, &n.reason);
     }
-    p.map()
+    p.map().into_iter().map(|(k, v)| (k.to_string(), v)).collect()
 }

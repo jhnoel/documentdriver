@@ -1,12 +1,7 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// DefaultPaths are where LibreOffice's soffice is looked for when it is
 /// not on PATH: Homebrew, the macOS application bundle, and the usual
 /// Linux locations.
-pub static DEFAULT_PATHS: &'static [&'static str] = &[
+pub static DEFAULT_PATHS: &[&str] = &[
     "/opt/homebrew/bin/soffice",
     "/Applications/LibreOffice.app/Contents/MacOS/soffice",
     "/usr/bin/soffice",
@@ -18,5 +13,12 @@ pub static DEFAULT_PATHS: &'static [&'static str] = &[
 /// passes its value), else name found on PATH, else the first of extra
 /// that is a regular file, else "".
 pub fn find(env: &str, name: &str, extra: &[&str]) -> String {
-    todo!()
+    if !env.is_empty() {
+        return env.to_string();
+    }
+    if let Ok(p) = gostd::os::look_path(name) {
+        return p;
+    }
+    let file = |p: &&&str| std::fs::metadata(p).is_ok_and(|st| !st.is_dir());
+    extra.iter().find(file).map_or_else(String::new, |p| p.to_string())
 }

@@ -12,10 +12,10 @@
 //! spell a content type or relationship type literally (enforced by
 //! internal/archtest).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod ctypes;
+#[cfg(test)]
+mod ctypes_test;
 mod table_gen;
 
 pub use ctypes::*;

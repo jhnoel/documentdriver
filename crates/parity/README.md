@@ -22,8 +22,8 @@ full set does.
 
     tools/parityrec/record.sh <outdir> [docx|pptx|xlsx|vsdx|engine]...
 
-records it from a checkout (Go, `git`, `patch` and `tar`; tens of thousands
-of cases, so expect about an hour for everything). It copies the tracked
+records it from a checkout (Go, `git`, `patch` and `tar`; about ten
+minutes and ten thousand cases a format on four cores). It copies the tracked
 files, adds recording hooks (`hooks.patch`, `_overlay/`), runs the Go tests of
 the areas named, turns what they ran into command lines, makes up more
 (every flag, help topic, operation rule and bad command line, damaged

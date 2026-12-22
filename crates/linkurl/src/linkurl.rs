@@ -1,15 +1,12 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::unicode;
 
 /// schemes are the schemes a plan may newly write, in lower case.
-pub(crate) static SCHEMES: &'static [&'static str] = &["http", "https", "mailto", "tel"];
+pub(crate) static SCHEMES: &[&str] = &["http", "https", "mailto", "tel"];
 
 /// Schemes returns the schemes a plan may newly write as a link target,
 /// in lower case, for messages and help.
 pub fn schemes() -> Vec<String> {
-    todo!()
+    SCHEMES.iter().map(|s| s.to_string()).collect()
 }
 
 /// Scheme returns the scheme of target as RFC 3986 section 3.1 defines
@@ -19,7 +16,10 @@ pub fn schemes() -> Vec<String> {
 /// such as a path segment). The scheme is returned as written. A drive
 /// path (C:\x) has the one-letter scheme "C".
 pub fn scheme(target: &str) -> Option<String> {
-    todo!()
+    let (s, _) = target.split_once(':')?;
+    let mut c = s.chars();
+    let ok = c.next().is_some_and(ascii::is_alpha) && c.all(|c| ascii::is_alnum(c) || matches!(c, '+' | '-' | '.'));
+    ok.then(|| s.to_string())
 }
 
 /// Allowed reports whether target may be written as a new link target:
@@ -28,5 +28,8 @@ pub fn scheme(target: &str) -> Option<String> {
 /// Office ignore them), its scheme (Scheme, matched ignoring ASCII case)
 /// is http, https, mailto or tel. A target with no scheme is refused.
 pub fn allowed(target: &str) -> bool {
-    todo!()
+    if target.chars().any(unicode::is_control) {
+        return false;
+    }
+    scheme(target.trim_matches(' ')).is_some_and(|s| SCHEMES.iter().any(|w| ascii::equal_fold(&s, w)))
 }

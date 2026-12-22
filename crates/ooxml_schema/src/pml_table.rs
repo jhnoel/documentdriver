@@ -1,11 +1,8 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// pmlTypes holds each tabulated PresentationML complex type's children in schema
 /// order.
-pub(crate) static PML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
+pub(crate) static PML_TYPES: Types = &[
     ("p:CT_Connector", &[
     Slot { names: &[Child { prefix: "p", local: "nvCxnSpPr", type_: "p:CT_ConnectorNonVisual" }], multi: false },
     Slot { names: &[Child { prefix: "p", local: "spPr", type_: "a:CT_ShapeProperties" }], multi: false },
@@ -81,7 +78,7 @@ pub(crate) static PML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
 /// pmlAttrs maps the tabulated PresentationML complex types, and the types of
 /// tabulated types' children, to their attributes' simple types (xsd: for
 /// built-ins).
-pub(crate) static PML_ATTRS: &'static [(&'static str, &'static [(&'static str, &'static str)])] = &[
+pub(crate) static PML_ATTRS: Attrs = &[
     ("p:CT_ApplicationNonVisualDrawingProps", &[("isPhoto", "xsd:boolean"), ("userDrawn", "xsd:boolean")]),
     ("p:CT_ExtensionListModify", &[("mod", "xsd:boolean")]),
     ("p:CT_GraphicalObjectFrame", &[("bwMode", "a:ST_BlackWhiteMode")]),
@@ -136,7 +133,7 @@ pub(crate) static PML_ATTRS: &'static [(&'static str, &'static [(&'static str, &
 /// each resolved through its restriction chain: the built-in it ends in,
 /// union members, enumeration, inclusive integer bounds, patterns (each
 /// must match) and lengths.
-pub(crate) static PML_SIMPLE: &'static [(&'static str, Simple)] = &[
+pub(crate) static PML_SIMPLE: Simples = &[
     ("p:ST_BookmarkIdSeed", Simple { base: "xsd:unsignedInt", union: &[], list: "", enum_: &[], min: 1, max: 2147483647, has_min: true, has_max: true, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("p:ST_PhotoAlbumFrameShape", Simple { base: "xsd:token", union: &[], list: "", enum_: &[
     "frameStyle1",

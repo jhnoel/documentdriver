@@ -1,11 +1,8 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// dmlTypes holds each tabulated DrawingML main complex type's children in schema
 /// order.
-pub(crate) static DML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
+pub(crate) static DML_TYPES: Types = &[
     ("a:CT_AdjustHandleList", &[
     Slot { names: &[
     Child { prefix: "a", local: "ahXY", type_: "a:CT_XYAdjustHandle" },
@@ -483,7 +480,7 @@ pub(crate) static DML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
 /// dmlAttrs maps the tabulated DrawingML main complex types, and the types of
 /// tabulated types' children, to their attributes' simple types (xsd: for
 /// built-ins).
-pub(crate) static DML_ATTRS: &'static [(&'static str, &'static [(&'static str, &'static str)])] = &[
+pub(crate) static DML_ATTRS: Attrs = &[
     ("a:CT_AdjPoint2D", &[("x", "a:ST_AdjCoordinate"), ("y", "a:ST_AdjCoordinate")]),
     ("a:CT_AlphaBiLevelEffect", &[("thresh", "a:ST_PositiveFixedPercentage")]),
     ("a:CT_AlphaModulateFixedEffect", &[("amt", "a:ST_PositivePercentage")]),
@@ -733,7 +730,7 @@ pub(crate) static DML_ATTRS: &'static [(&'static str, &'static [(&'static str, &
 /// each resolved through its restriction chain: the built-in it ends in,
 /// union members, enumeration, inclusive integer bounds, patterns (each
 /// must match) and lengths.
-pub(crate) static DML_SIMPLE: &'static [(&'static str, Simple)] = &[
+pub(crate) static DML_SIMPLE: Simples = &[
     ("a:ST_AdjAngle", Simple { base: "", union: &["a:ST_Angle", "a:ST_GeomGuideName"], list: "", enum_: &[], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("a:ST_AdjCoordinate", Simple { base: "", union: &["a:ST_Coordinate", "a:ST_GeomGuideName"], list: "", enum_: &[], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("a:ST_Angle", Simple { base: "xsd:int", union: &[], list: "", enum_: &[], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),

@@ -16,6 +16,6 @@ impl Deck {
                 reason: n.reason,
             })
             .collect();
-        (p.map(), om)
+        (p.map().into_iter().map(|(k, v)| (k.to_string(), v)).collect(), om)
     }
 }

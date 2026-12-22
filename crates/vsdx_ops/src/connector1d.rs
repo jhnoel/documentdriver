@@ -269,7 +269,11 @@ pub(crate) fn current_glue(root: Node, id: u32, begin: bool) -> (u32, i64, bool,
     let Some((c, _)) = connects_of(root, id).find(|(_, cell)| cell == from_cell) else {
         return (0, 0, false, false);
     };
-    let to_id = connect_id_of(c, "ToSheet").unwrap_or(0);
+    // Go's ParseUint gives the largest value for a number out of range.
+    let to_id = connect_id_of(c, "ToSheet").unwrap_or_else(|| {
+        let raw = attr_of(c, "ToSheet");
+        if !raw.is_empty() && raw.bytes().all(|b| b.is_ascii_digit()) { u32::MAX } else { 0 }
+    });
     let to_cell = attr_of(c, "ToCell");
     if to_cell == vsdx_vsd::TO_CELL_PIN {
         return (to_id, 0, true, true);

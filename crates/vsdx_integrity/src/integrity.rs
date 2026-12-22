@@ -125,7 +125,7 @@ impl Checker {
                 continue;
             };
             // The first id of each target and type, and whether it is reported.
-            let mut seen: HashMap<(String, &'static str), (String, bool)> = HashMap::new();
+            let mut seen: HashMap<(String, String), (String, bool)> = HashMap::new();
             for rel in rels.all() {
                 if rel.external() {
                     continue;
@@ -137,7 +137,7 @@ impl Checker {
                     let detail = format!("relationship {} of {source} targets missing part {target}", rel.id);
                     self.add("missing-part", &rels.name(), &target, detail);
                 }
-                match seen.entry((opc::part_key(&target), ooxml_ctypes::last(&rel.type_))) {
+                match seen.entry((opc::part_key(&target), ooxml_ctypes::last(&rel.type_).to_string())) {
                     Entry::Vacant(e) => {
                         e.insert((rel.id, false));
                     }

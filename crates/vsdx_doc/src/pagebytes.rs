@@ -22,6 +22,6 @@ impl Document {
             bail!("vsdx: {part} has no original bytes");
         };
         pt.forget();
-        Ok(s)
+        Ok(s.to_string())
     }
 }

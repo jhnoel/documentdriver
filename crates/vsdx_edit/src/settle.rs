@@ -142,9 +142,9 @@ impl Workspace {
             c.span_in(d)?;
             let v = c.original_attr("V");
             wc.had_v = v.is_some();
-            wc.orig_v = v.unwrap_or_default();
-            wc.orig_u = c.original_attr("U").unwrap_or_default();
-            wc.orig_f = c.original_attr("F").unwrap_or_default();
+            wc.orig_v = v.unwrap_or_default().into_owned();
+            wc.orig_u = c.original_attr("U").unwrap_or_default().into_owned();
+            wc.orig_f = c.original_attr("F").unwrap_or_default().into_owned();
         }
         Some(wc)
     }

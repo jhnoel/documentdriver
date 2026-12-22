@@ -33,10 +33,10 @@ impl Runner for DocumentSetPropertiesSpec {
 /// field a value XML can store.
 pub(crate) fn set_properties_rules() -> Vec<String> {
     let mut out = vec!["document.set_properties takes at least one property".to_string()];
-    for f in ooxml_coreprops::fields() {
+    for f in ooxml_coreprops::FIELDS {
         if f.writable {
-            let bad = ooxml_coreprops::Values::from([(f.key, "\x01".to_string())]);
-            out.push(ooxml_coreprops::check(&bad).0);
+            let bad = ooxml_coreprops::Values::from([(f.key.to_string(), "\x01".to_string())]);
+            out.extend(ooxml_coreprops::check(&bad).map(|(msg, _)| msg));
         }
     }
     out
@@ -54,13 +54,13 @@ impl DocumentSetPropertiesSpec {
     /// values returns the properties the operation sets, by key.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
         ooxml_coreprops::of(
-            self.title.as_ref(),
-            self.subject.as_ref(),
-            self.creator.as_ref(),
-            self.keywords.as_ref(),
-            self.description.as_ref(),
-            self.category.as_ref(),
-            self.content_status.as_ref(),
+            self.title.as_deref(),
+            self.subject.as_deref(),
+            self.creator.as_deref(),
+            self.keywords.as_deref(),
+            self.description.as_deref(),
+            self.category.as_deref(),
+            self.content_status.as_deref(),
         )
     }
 }
@@ -68,8 +68,7 @@ impl DocumentSetPropertiesSpec {
 /// checkSetProperties is document.set_properties's rule (coreprops.Check):
 /// at least one property, each holding only characters XML can store.
 pub(crate) fn check_set_properties(sp: &dyn Spec) -> Option<(String, String)> {
-    let (msg, field, bad) = ooxml_coreprops::check(&spec_as::<DocumentSetPropertiesSpec>(sp)?.values());
-    bad.then_some((msg, field))
+    ooxml_coreprops::check(&spec_as::<DocumentSetPropertiesSpec>(sp)?.values())
 }
 
 impl DocumentSetPropertiesSpec {
