@@ -78,9 +78,8 @@ func (w *Workspace) noteText(part string, node *tree.Node) {
 	w.texts[node] = rec
 }
 
-// InputShape returns the shape at shape as the input stored it: an
-// element parsed from its input bytes, detached, and false when the
-// plan made the shape. A missing shape is an ErrNotFound error.
+// InputShape returns the shape at shape as the input stored it, without
+// the shapes in it (InputSheet), and false when the plan made the shape. A missing shape is an ErrNotFound error.
 func (w *Workspace) InputShape(shape string) (*tree.Node, bool, error) {
 	part, node, err := w.shapeForProp(shape)
 	if err != nil {
@@ -91,7 +90,9 @@ func (w *Workspace) InputShape(shape string) (*tree.Node, bool, error) {
 
 // InputSheet returns the shape or page sheet el of part as the input
 // stored it: an element parsed from its input bytes, detached, and
-// false when the plan made it or it is not of the input.
+// false when the plan made it or it is not of the input. The shapes a
+// group still holds are left out: parsed with every group above them,
+// they would cost a page of nested groups its depth over.
 func (w *Workspace) InputSheet(part string, el *tree.Node) (*tree.Node, bool, error) {
 	if w.core.Created(el) {
 		return nil, false, nil
@@ -101,7 +102,7 @@ func (w *Workspace) InputSheet(part string, el *tree.Node) (*tree.Node, bool, er
 	if !ok {
 		return nil, false, nil
 	}
-	nodes, err := w.core.Parse(el.Parent(), []byte(b), nil)
+	nodes, err := w.core.Parse(el.Parent(), w.withoutShapes(part, el, b), nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("vsdx edit: %s: its input bytes do not parse: %w", el.Local(), err)
 	}
@@ -109,6 +110,34 @@ func (w *Workspace) InputSheet(part string, el *tree.Node) (*tree.Node, bool, er
 		return nil, false, fmt.Errorf("vsdx edit: %s: its input bytes are not one element", el.Local())
 	}
 	return nodes[0], true, nil
+}
+
+// withoutShapes returns b, the input bytes of el, without the Shapes
+// elements of the input that el still holds.
+func (w *Workspace) withoutShapes(part string, el *tree.Node, b string) []byte {
+	d, err := w.core.Tree(part)
+	if err != nil {
+		return []byte(b)
+	}
+	start, _, ok := el.SpanIn(d)
+	if !ok {
+		return []byte(b)
+	}
+	var kept []byte
+	from := 0
+	for c := range el.ElementsSeq() {
+		if !isElem(c, vsd.ElemShapes) {
+			continue
+		}
+		s, e, ok := c.SpanIn(d)
+		// One the plan moved here from elsewhere is not in b.
+		if !ok || s-start < from || e-start > len(b) {
+			continue
+		}
+		kept = append(kept, b[from:s-start]...)
+		from = e - start
+	}
+	return append(kept, b[from:]...)
 }
 
 // RestoreText puts back the input's text parts of the shape at shape

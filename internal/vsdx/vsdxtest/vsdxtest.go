@@ -110,6 +110,49 @@ func Generated(t testing.TB, n int) string {
 	return writePackage(t, fmt.Sprintf("generated-%d.vsdx", n), members)
 }
 
+// GeneratedShared is Generated(n) without the connectors and with every
+// shape stored under the same ID, 1.
+func GeneratedShared(t testing.TB, n int) string {
+	t.Helper()
+	members := fixtureMembers(t, "v2-master")
+	var b strings.Builder
+	b.WriteString("<PageContents xmlns='" + vsd.NSMain2012 + "' xml:space='preserve'><Shapes>")
+	for i := range n {
+		fmt.Fprintf(&b, "<Shape ID='1' Type='Shape'>%s</Shape>", placeCells(float64(1+i%50), float64(1+i/50)))
+	}
+	b.WriteString("</Shapes></PageContents>")
+	members["visio/pages/page1.xml"] = b.String()
+	return writePackage(t, fmt.Sprintf("shared-%d.vsdx", n), members)
+}
+
+// GeneratedNested builds a drawing of one page with n groups on one
+// layer, Notes, in chains of one group in another, and returns its path:
+// the more groups, the deeper they nest. n is a multiple of chains.
+func GeneratedNested(t testing.TB, n, chains int) string {
+	t.Helper()
+	members := fixtureMembers(t, "v2-master")
+	var b strings.Builder
+	b.WriteString("<PageContents xmlns='" + vsd.NSMain2012 + "' xml:space='preserve'><Shapes>")
+	for id := 1; id <= n; id++ {
+		fmt.Fprintf(&b, "<Shape ID='%d' Type='Group'>%s<Cell N='LayerMember' V='0'/><Shapes>", id, placeCells(1, 1))
+		if id%(n/chains) == 0 {
+			b.WriteString(strings.Repeat("</Shapes></Shape>", n/chains))
+		}
+	}
+	b.WriteString("</Shapes></PageContents>")
+	members["visio/pages/page1.xml"] = b.String()
+	const pages = "visio/pages/pages.xml"
+	members[pages] = strings.Replace(members[pages], "</PageSheet>", "<Section N='Layer'><Row IX='0'><Cell N='Name' V='Notes'/></Row></Section></PageSheet>", 1)
+	return writePackage(t, fmt.Sprintf("nested-%d.vsdx", n), members)
+}
+
+// placeCells are the place cells of a 1 inch square shape pinned at its
+// centre at (x, y) inches.
+func placeCells(x, y float64) string {
+	return fmt.Sprintf("<Cell N='PinX' V='%v'/><Cell N='PinY' V='%v'/><Cell N='Width' V='1'/><Cell N='Height' V='1'/>"+
+		"<Cell N='LocPinX' V='0.5'/><Cell N='LocPinY' V='0.5'/><Cell N='Angle' V='0'/><Cell N='FlipX' V='0'/><Cell N='FlipY' V='0'/>", x, y)
+}
+
 // fixtureMembers returns the zip members of fixture name: testdata/vsdx/
 // common/ first, mapped through commonMembers, then the fixture
 // directory at its relative paths, replacing a common member of the

@@ -783,23 +783,28 @@ func readPageParts(data []byte, base, address, units string) (*pageParts, error)
 // or move of a group carries its children; docs/contract.md §3, vsdx
 // groups rule), in read's paint order, each listed once.
 func withDescendants(changed []string, out, in map[string]*pageParts) []string {
-	listed := map[string]bool{}
+	listed := make(map[string]bool, len(changed))
 	for _, a := range changed {
 		listed[a] = true
 	}
 	res := make([]string, 0, len(changed))
+	members := map[string]*groupMembers{}
 	for _, a := range changed {
 		res = append(res, a)
 		addr, err := vsd.Parse(a)
 		if err != nil || addr.Kind != vsd.KindShape {
 			continue
 		}
-		o, i := out[containerOf(addr)], in[containerOf(addr)]
+		page := containerOf(addr)
+		o, i := out[page], in[page]
 		if o == nil || i == nil {
 			continue
 		}
-		for _, id := range o.order {
-			if listed[id] || !descends(o.parent, id, a) {
+		if members[page] == nil {
+			members[page] = membersOf(o)
+		}
+		for _, id := range members[page].takeBelow(a) {
+			if listed[id] {
 				continue
 			}
 			if before, ok := i.objects[id]; ok && bytes.Equal(before, o.objects[id]) {
@@ -812,12 +817,44 @@ func withDescendants(changed []string, out, in map[string]*pageParts) []string {
 	return res
 }
 
-// descends reports whether id is a descendant of group in parent.
-func descends(parent map[string]string, id, group string) bool {
-	for p := parent[id]; p != ""; p = parent[p] {
-		if p == group {
-			return true
+// groupMembers are the objects of a page and, by the group they are in,
+// the places of a group's members in order, read's paint order. A group's
+// members are taken out when they are walked, so walking every group of a
+// page, however deep they nest, visits each object once.
+type groupMembers struct {
+	order []string
+	of    map[string][]int
+}
+
+// membersOf returns the members of every group of page.
+func membersOf(page *pageParts) *groupMembers {
+	m := &groupMembers{order: page.order, of: map[string][]int{}}
+	for i, id := range page.order {
+		if group := page.parent[id]; group != "" {
+			m.of[group] = append(m.of[group], i)
 		}
 	}
-	return false
+	return m
+}
+
+// takeBelow returns every descendant of group in read's paint order,
+// except those an earlier call already gave.
+func (m *groupMembers) takeBelow(group string) []string {
+	found := m.take(group)
+	for next := 0; next < len(found); next++ {
+		found = append(found, m.take(m.order[found[next]])...)
+	}
+	slices.Sort(found)
+	ids := make([]string, len(found))
+	for i, at := range found {
+		ids[i] = m.order[at]
+	}
+	return ids
+}
+
+// take returns the places of group's own members and forgets them.
+func (m *groupMembers) take(group string) []int {
+	found := m.of[group]
+	delete(m.of, group)
+	return found
 }
