@@ -49,41 +49,27 @@ func Numbering(ws *docxedit.Workspace) (string, *core.Handle, *tree.Node, error)
 func NewListIn(ws *docxedit.Workspace) func(numID string, levels []ListLevel) (string, error) {
 	var h *core.Handle
 	var root, firstNum, cleanup *tree.Node
-	var num, abs, floor uint64
-	taken := map[uint64]bool{}
+	var nums, abstracts *docxedit.IDs
 	return func(want string, levels []ListLevel) (string, error) {
 		if h == nil {
 			part, ph, r, err := Numbering(ws)
 			if err != nil {
 				return "", err
 			}
-			n, err := ws.NumID(part)
-			if err != nil {
+			if nums, err = ws.NumIDs(part); err != nil {
 				return "", err
 			}
-			a, err := ws.AbstractNumID(part)
-			if err != nil {
+			if abstracts, err = ws.AbstractNumIDs(part); err != nil {
 				return "", err
 			}
-			if num, err = strconv.ParseUint(n, 10, 64); err != nil {
-				return "", err
-			}
-			if abs, err = strconv.ParseUint(a, 10, 64); err != nil {
-				return "", err
-			}
-			h, root, floor = ph, r, num
+			h, root = ph, r
 			firstNum, cleanup = numberingSlots(root)
 		}
 		id, ok := numIDValue(want)
-		if !ok || id < floor || taken[id] {
-			for taken[num] {
-				num++
-			}
-			id = num
-			num++
+		if !ok || !nums.Claim(id) {
+			id = nums.Next()
 		}
-		taken[id] = true
-		numID, absID := strconv.FormatUint(id, 10), strconv.FormatUint(abs, 10)
+		numID, absID := strconv.FormatUint(id, 10), strconv.FormatUint(abstracts.Next(), 10)
 		an, nn, err := listNodes(h, root, numID, absID, levels)
 		if err != nil {
 			return "", err
@@ -91,7 +77,6 @@ func NewListIn(ws *docxedit.Workspace) func(numID string, levels []ListLevel) (s
 		if firstNum, err = placeList(h, root, an, nn, firstNum, cleanup); err != nil {
 			return "", err
 		}
-		abs++
 		return numID, nil
 	}
 }

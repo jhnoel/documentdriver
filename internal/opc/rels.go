@@ -43,6 +43,9 @@ type Rels struct {
 	// after a check (see lookup), so tree edits that bypass Add and
 	// Remove cannot make it answer wrongly.
 	byID map[string]*tree.Node
+	// avoid are the ids NextID passes over, once read (avoided).
+	avoid     map[string]bool
+	avoidRead bool
 }
 
 // nextID is a cached NextID and the element it holds for.
@@ -196,12 +199,38 @@ func (r *Rels) TargetPart(rel Relationship) (string, error) {
 	return path.Join(base, t), nil
 }
 
+// AvoidRelIDs sets the function that gives the relationship ids a source
+// part names in its content although its relationships do not have them:
+// a new relationship takes none of them, since the content that names
+// the id would then use it. It is called once for each source, when an
+// id is first asked for there.
+func (p *Package) AvoidRelIDs(named func(source string) map[string]bool) { p.named = named }
+
+// free returns the id rIdN of the first N from n on that the source does
+// not name without having it (AvoidRelIDs).
+func (r *Rels) free(n int) string {
+	if !r.avoidRead {
+		r.avoidRead = true
+		if r.pkg.named != nil {
+			r.avoid = r.pkg.named(r.source)
+		}
+	}
+	for {
+		id := "rId" + strconv.Itoa(n)
+		if !r.avoid[id] {
+			return id
+		}
+		n++
+	}
+}
+
 // NextID returns the next free id of the form rIdN: one more than the
-// largest N in use, so an id is never reused within a part.
+// largest N in use, so an id is never reused within a part, passing over
+// the ids AvoidRelIDs gives.
 func (r *Rels) NextID() string {
 	if r.doc != nil {
 		if c := r.next; c.id > 0 && c.last != nil && c.last.Parent() == r.doc.Root() && lastElement(c.last) {
-			return "rId" + strconv.Itoa(c.id)
+			return r.free(c.id)
 		}
 	}
 	highest := 0
@@ -211,7 +240,7 @@ func (r *Rels) NextID() string {
 			highest = n
 		}
 	}
-	return "rId" + strconv.Itoa(highest+1)
+	return r.free(highest + 1)
 }
 
 // Add appends a relationship with the next free id and returns the id. An

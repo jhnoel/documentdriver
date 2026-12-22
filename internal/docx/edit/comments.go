@@ -166,23 +166,24 @@ func recordParaID(c *tree.Node) string {
 
 // CommentID returns a fresh comment id: one more than the largest decimal
 // w:id of the comments part's comments, or 0 (docxdriver's
-// next_comment_id).
+// next_comment_id), passing over the ids a story names without a comment.
 func (w *Workspace) CommentID() (string, error) {
 	cp, err := w.CommentParts()
 	if err != nil {
 		return "", err
 	}
-	recs, err := w.commentRecords(cp.Comments, "comment")
+	if cp.Comments == "" {
+		taken, err := w.danglingIDs(commentKindID)
+		if err != nil {
+			return "", err
+		}
+		return strconv.FormatUint((&IDs{dangling: taken, given: map[uint64]bool{}}).Next(), 10), nil
+	}
+	ids, err := w.newIDs(commentKindID, cp.Comments, func(e *tree.Node) bool { return model.IsLocal(e, "comment") }, "id", 0)
 	if err != nil {
 		return "", err
 	}
-	next := uint64(0)
-	for _, c := range recs {
-		if v, err := strconv.ParseUint(model.AttrOr(c, "id"), 10, 64); err == nil && v+1 > next {
-			next = v + 1
-		}
-	}
-	return strconv.FormatUint(next, 10), nil
+	return strconv.FormatUint(ids.Next(), 10), nil
 }
 
 // CommentParaID returns a fresh paragraph id for a comment's paragraph,

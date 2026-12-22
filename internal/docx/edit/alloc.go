@@ -503,19 +503,28 @@ func (w *Workspace) NumberingPart() (string, bool, error) {
 
 // NumID returns a fresh w:numId for the numbering part: one more than the
 // largest numId of its w:num definitions as the working tree stands
-// (docxdriver's max_num + 1), 1 for a part with none. The numbering part
-// is an ordinary working tree; nothing is cached across operations.
+// (docxdriver's max_num + 1), 1 for a part with none, passing over the
+// ids paragraphs and styles use without a definition (danglingIDs). The
+// numbering part is an ordinary working tree; its ids are not cached
+// across operations.
 func (w *Workspace) NumID(numbering string) (string, error) {
-	n, err := w.nextChildID(numbering, func(e *tree.Node) bool { return model.IsW(e, "num") }, "numId")
-	return strconv.FormatUint(max(n, 1), 10), err
+	ids, err := w.NumIDs(numbering)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatUint(ids.Next(), 10), nil
 }
 
 // AbstractNumID returns a fresh w:abstractNumId for the numbering part:
 // one more than the largest of its w:abstractNum definitions, 1 for none
-// (docxdriver's max_abstract + 1).
+// (docxdriver's max_abstract + 1), passing over those a w:num names
+// without a definition.
 func (w *Workspace) AbstractNumID(numbering string) (string, error) {
-	n, err := w.nextChildID(numbering, func(e *tree.Node) bool { return model.IsW(e, "abstractNum") }, "abstractNumId")
-	return strconv.FormatUint(max(n, 1), 10), err
+	ids, err := w.AbstractNumIDs(numbering)
+	if err != nil {
+		return "", err
+	}
+	return strconv.FormatUint(ids.Next(), 10), nil
 }
 
 // RelID returns the id the next relationship from source will get:

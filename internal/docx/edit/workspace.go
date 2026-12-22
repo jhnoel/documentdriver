@@ -21,6 +21,9 @@ type Workspace struct {
 	ids      map[*tree.Node]model.ParaID
 	repaired map[*tree.Node]bool
 	alloc    allocState
+	// dangling are the ids used without a definition, once read
+	// (danglingIDs).
+	dangling *idSets
 	reg      *Registry
 	joins    []Join
 	// made are the keys of the parts this plan added (DropUnused).
@@ -52,6 +55,7 @@ func New(pkg *opc.Package, opt Options) (*Workspace, error) {
 		return nil, err
 	}
 	w := &Workspace{pkg: pkg, core: core.New(pkg, Format), doc: doc, opt: opt}
+	pkg.AvoidRelIDs(w.danglingRelIDs)
 	if err := w.resolveParaIDs(); err != nil {
 		return nil, err
 	}
