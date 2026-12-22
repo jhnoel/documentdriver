@@ -34,8 +34,8 @@ fn free(x: f64, y: f64) -> End {
 fn connector_golden() {
     let (shape, connects) = connector_xml(3, glued(3.0, 9.5, 1, 2), glued(5.0, 9.5, 2, 4)).unwrap();
     assert_eq!(String::from_utf8(shape).unwrap(), golden("emit/connector.xml"));
-    let got: Vec<String> = connects.into_iter().map(|c| String::from_utf8(c).unwrap() + "\n").collect();
-    assert_eq!(got.concat(), golden("emit/connects.txt"));
+    let got: Vec<String> = connects.into_iter().map(|c| String::from_utf8(c).unwrap()).collect();
+    assert_eq!(got.join("\n"), golden("emit/connects.txt"));
 }
 
 #[test]

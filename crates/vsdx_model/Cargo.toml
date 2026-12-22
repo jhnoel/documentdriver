@@ -10,6 +10,7 @@ gostd = { path = "../gostd" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 ooxml_tree = { path = "../ooxml_tree" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+opc = { path = "../opc" }
 vsdx_doc = { path = "../vsdx_doc" }
 vsdx_inherit = { path = "../vsdx_inherit" }
 vsdx_path = { path = "../vsdx_path" }
