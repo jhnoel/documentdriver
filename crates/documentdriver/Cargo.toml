@@ -15,3 +15,4 @@ xlsx_cli = { path = "../xlsx_cli" }
 
 [dev-dependencies]
 ooxml_ctypes = { path = "../ooxml_ctypes" }
+parity = { path = "../parity" }

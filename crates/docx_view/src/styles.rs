@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Node;
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
@@ -224,6 +224,11 @@ pub struct Styles {
     /// (noteBad), noted the values already noted.
     pub(crate) pkg: Option<Rc<docx_model::Package>>,
     pub(crate) noted: RefCell<HashSet<Node>>,
+    /// bare is the last paragraph found to have no w:pPr, with its first
+    /// child: paragraph_style is asked for every run of a paragraph, and
+    /// finding none takes a look at every child. A w:pPr goes first, so the
+    /// answer holds while the first child is the same.
+    pub(crate) bare: Cell<Option<(Node, Option<Node>)>>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
@@ -287,8 +292,15 @@ impl Styles {
 
     /// paragraphStyle is the paragraph's style id, or the default style.
     pub(crate) fn paragraph_style(&self, p: Node, original: bool) -> Option<Cow<'static, str>> {
-        docx_model::property_bag(p, "pPr", original)
-            .and_then(|ppr| docx_model::child_w(ppr, "pStyle"))
+        let bare = Some((p, p.first_child()));
+        let mut ppr = None;
+        if self.bare.get() != bare {
+            ppr = docx_model::property_bag(p, "pPr", original);
+            if ppr.is_none() && docx_model::child_w(p, "pPr").is_none() {
+                self.bare.set(bare);
+            }
+        }
+        ppr.and_then(|ppr| docx_model::child_w(ppr, "pStyle"))
             .and_then(|ps| docx_model::attr(ps, "val"))
             .or_else(|| self.has_def.then(|| self.def.clone()))
     }

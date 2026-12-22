@@ -475,7 +475,7 @@ pub(crate) fn check_run(el: Node, c: &Name, frag: &[u8]) -> Result<()> {
                 any = true;
             }
             Kind::TextNode => {
-                if !trim_space(&x.raw_string()).is_empty() {
+                if !trim_space(x.raw_string()).is_empty() {
                     return Err(errorf!("edit: content holds text outside {c}"));
                 }
             }
@@ -554,7 +554,7 @@ impl Workspace {
                     last = k;
                 }
                 Kind::TextNode => {
-                    if !trim_space(&c.raw_string()).is_empty() {
+                    if !trim_space(c.raw_string()).is_empty() {
                         return Err(errorf!("edit: text in {typ}"));
                     }
                 }

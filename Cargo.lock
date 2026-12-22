@@ -43,6 +43,7 @@ dependencies = [
  "ooxml_tree",
  "ooxml_xmlscan",
  "opc",
+ "parity",
  "xlsx_model",
  "xlsx_read",
 ]
@@ -65,6 +66,7 @@ dependencies = [
  "gostd",
  "ooxml_ctypes",
  "opc",
+ "parity",
  "pptx_cli",
  "vsdx_cli",
  "xlsx_cli",
@@ -1004,6 +1006,7 @@ dependencies = [
  "godrive",
  "gostd",
  "ids",
+ "laws",
  "ooxml_ctypes",
  "ooxml_xmlscan",
  "opc",

@@ -11,3 +11,4 @@ ooxml_xmlscan = { path = "../ooxml_xmlscan" }
 opc = { path = "../opc" }
 xlsx_model = { path = "../xlsx_model" }
 xlsx_read = { path = "../xlsx_read" }
+parity = { path = "../parity" }
