@@ -119,7 +119,10 @@ struct Decoder<'a> {
     eob_run: u16,
 
     comp: [Component; 4],
-    prog_coeffs: [Option<Vec<Block>>; 4],
+    /// The coefficients of a progressive image, BLOCK_SIZE a block: one flat
+    /// list, because only a zeroed list of integers costs no memory until it
+    /// is written, and the header alone sets its size.
+    prog_coeffs: [Option<Vec<i32>>; 4],
     huff: Box<[[Huffman; 4]; 2]>,
     quant: [Block; 4],
 }
@@ -608,11 +611,11 @@ impl<'a> Decoder<'a> {
         if self.progressive {
             for &(ci, ..) in &scan {
                 if self.prog_coeffs[ci].is_none() {
-                    let n = mxx * myy * self.comp[ci].h * self.comp[ci].v;
-                    if Vec::<Block>::new().try_reserve_exact(n).is_err() {
+                    let n = mxx * myy * self.comp[ci].h * self.comp[ci].v * BLOCK_SIZE;
+                    if Vec::<i32>::new().try_reserve_exact(n).is_err() {
                         return Err(errors::new("image: out of memory"));
                     }
-                    self.prog_coeffs[ci] = Some(vec![[0; BLOCK_SIZE]; n]);
+                    self.prog_coeffs[ci] = Some(vec![0; n]);
                 }
             }
         }
@@ -639,7 +642,7 @@ impl<'a> Decoder<'a> {
                         }
                         let at = by * mxx * hi + bx;
                         let mut b = match &self.prog_coeffs[ci] {
-                            Some(p) => p[at],
+                            Some(p) => p.as_chunks().0[at],
                             None => [0; BLOCK_SIZE],
                         };
                         if ah != 0 {
@@ -649,7 +652,7 @@ impl<'a> Decoder<'a> {
                         }
                         match &mut self.prog_coeffs[ci] {
                             // Reconstructed after the last scan.
-                            Some(p) => p[at] = b,
+                            Some(p) => p.as_chunks_mut().0[at] = b,
                             None => self.reconstruct_block(b, bx, by, ci),
                         }
                     }
@@ -810,7 +813,7 @@ impl<'a> Decoder<'a> {
             let stride = mxx * self.comp[i].h;
             for by in 0..self.height.div_ceil(v) {
                 for bx in 0..self.width.div_ceil(h) {
-                    self.reconstruct_block(coeffs[by * stride + bx], bx, by, i);
+                    self.reconstruct_block(coeffs.as_chunks().0[by * stride + bx], bx, by, i);
                 }
             }
         }
