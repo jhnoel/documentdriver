@@ -1,22 +1,19 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// sharedTypes holds each tabulated the shared common simple types complex type's children in schema
 /// order.
-pub(crate) static SHARED_TYPES: &'static [(&'static str, &'static [Slot])] = &[];
+pub(crate) static SHARED_TYPES: Types = &[];
 
 /// sharedAttrs maps the tabulated the shared common simple types complex types, and the types of
 /// tabulated types' children, to their attributes' simple types (xsd: for
 /// built-ins).
-pub(crate) static SHARED_ATTRS: &'static [(&'static str, &'static [(&'static str, &'static str)])] = &[];
+pub(crate) static SHARED_ATTRS: Attrs = &[];
 
 /// sharedSimple holds the the shared common simple types simple types the attribute tables use,
 /// each resolved through its restriction chain: the built-in it ends in,
 /// union members, enumeration, inclusive integer bounds, patterns (each
 /// must match) and lengths.
-pub(crate) static SHARED_SIMPLE: &'static [(&'static str, Simple)] = &[
+pub(crate) static SHARED_SIMPLE: Simples = &[
     ("s:ST_AlgClass", Simple { base: "xsd:string", union: &[], list: "", enum_: &["hash", "custom"], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("s:ST_AlgType", Simple { base: "xsd:string", union: &[], list: "", enum_: &["typeAny", "custom"], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("s:ST_CalendarType", Simple { base: "xsd:string", union: &[], list: "", enum_: &[

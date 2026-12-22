@@ -43,11 +43,11 @@ impl Lower<'_> {
                     ),
                 ));
             }
-            li.key = some(v);
+            li.key = some(v.to_string());
         }
         if let Some(v) = n.attr("data-level-text") {
             check_level_text(&v, li.level)?;
-            li.level_text = some(v);
+            li.level_text = some(v.to_string());
         }
         li.start_set = has_attr(n, "start");
         Ok(li)
@@ -82,7 +82,7 @@ pub(crate) fn check_level_text(v: &str, level: i64) -> gostd::Result<()> {
 /// <ol> other than bullet, agreeing with a type other than "1".
 pub(crate) fn list_format(n: &htmlx::Node, format: &str, v: &str) -> gostd::Result<String> {
     let fail = |msg: &str| Err(attr_err("data-format", format!("{} {msg}", quote(v))));
-    if *n.tag.borrow() == "ul" {
+    if n.tag == "ul" {
         if v != "bullet" {
             return fail("is a number format, for an <ol>: a <ul> is bulleted");
         }

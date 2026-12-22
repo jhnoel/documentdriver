@@ -33,12 +33,12 @@ pub fn mc() -> &'static NS {
 }
 
 /// ns builds a namespace family.
-pub(crate) fn ns(uris: &[&str], prefix: &str, table: &str) -> NS {
-    NS { uris: uris.iter().map(|u| u.to_string()).collect(), prefix: prefix.into(), table: table.into() }
+pub(crate) fn ns(uris: &'static [&'static str], prefix: &'static str, table: &'static str) -> NS {
+    NS { uris, prefix, table }
 }
 
 /// W returns the WordprocessingML element name local.
-pub fn w(local: &str) -> ooxml_edit::Name {
+pub fn w(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
     wml().name(local)
 }
 

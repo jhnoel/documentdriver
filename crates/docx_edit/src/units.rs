@@ -10,8 +10,7 @@ pub(crate) static STORY_ROOTS: &[&str] = &["document", "hdr", "ftr"];
 pub(crate) struct Units;
 
 impl plan::Units for Units {
-    fn describe(&self, e: Option<Node>) -> String {
-        let Some(e) = e else { return String::new() };
+    fn describe(&self, e: Node) -> String {
         let what = if is(e, "p") {
             if let Some(id) = e.attr_ns(&w14().uris[0], "paraId") {
                 return format!("paragraph {id}");
@@ -39,7 +38,7 @@ impl plan::Units for Units {
     fn has_units(&self, doc: Document) -> bool {
         doc.root().is_some_and(|r| wml().has(r) && STORY_ROOTS.contains(&r.local()))
     }
-    fn is_unit(&self, e: Option<Node>) -> bool {
+    fn is_unit(&self, e: Node) -> bool {
         is_unit(e)
     }
 }

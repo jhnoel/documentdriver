@@ -130,7 +130,7 @@ impl Workspace {
         }
         self.core.ensure_root_namespace(part, &w15.prefix, &w15.uris[0], true)?;
         let frag = format!("<w15:commentEx w15:paraId=\"{}\" w15:done=\"{v}\"/>", esc(&c.para_id));
-        self.append_record(part, frag.as_bytes(), &BTreeMap::from([("w15".into(), w15.uris[0].clone())]))
+        self.append_record(part, frag.as_bytes(), &BTreeMap::from([("w15".into(), w15.uris[0].to_string())]))
     }
 
     /// addCommentPart adds the empty comment part of kind k (an index of

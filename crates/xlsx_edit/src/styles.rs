@@ -371,7 +371,7 @@ impl Styles {
         // one below; a count the input had wrong is corrected, as the
         // element is rewritten here anyway.
         let (entries, _) = xlsx_sml::entries(c, member);
-        let path = ooxml_edit::Path(vec![sml().name(container)]);
+        let path = ooxml_edit::Path(vec![sml().name(container.to_string())]);
         h.set_attr(&path, "count", &entries.len().to_string())
     }
 }

@@ -5,8 +5,6 @@
 //!
 //! It does not use encoding/xml, which loses prefixes and spans.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod attrs;
 mod chars;
@@ -23,17 +21,35 @@ mod slab;
 mod span;
 mod write;
 
-pub use attrs::*;
+pub(crate) use attrs::*;
 pub use chars::*;
 pub use edit::*;
-pub use find::*;
-pub use iter::*;
-pub use links::*;
+pub(crate) use iter::*;
 pub use node::*;
 pub use ns::*;
 pub use nsstack::*;
 pub use parse::*;
-pub use restore::*;
 pub use slab::*;
-pub use span::*;
-pub use write::*;
+
+#[cfg(test)]
+mod depth_test;
+#[cfg(test)]
+mod edit_test;
+#[cfg(test)]
+mod fuzz_test;
+#[cfg(test)]
+mod iter_test;
+#[cfg(test)]
+mod nametables_test;
+#[cfg(test)]
+mod nsstack_test;
+#[cfg(test)]
+mod restore_test;
+#[cfg(test)]
+mod roundtrip_test;
+#[cfg(test)]
+mod slab_test;
+#[cfg(test)]
+mod span_test;
+#[cfg(test)]
+mod xmlchar_test;

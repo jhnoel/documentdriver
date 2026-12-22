@@ -3,9 +3,9 @@
 //! locale tailoring (docs/contract.md, xlsx find details). It was
 //! internal/xlsx/model.Fold; vsdx find uses it too.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod casefold;
+#[cfg(test)]
+mod casefold_test;
 
 pub use casefold::*;

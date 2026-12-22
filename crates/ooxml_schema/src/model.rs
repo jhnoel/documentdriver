@@ -1,7 +1,4 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Particle is one element a WordprocessingML or SpreadsheetML complex
 /// type's content model allows (see ContentModel).
@@ -62,12 +59,21 @@ pub const UNBOUNDED: i64 = -1;
 /// wml.xsd and sml.xsd has a model, including those Slots does not
 /// tabulate. The slices are the table's own: callers must not modify them.
 pub fn content_model(ctype: &str) -> Option<Model> {
-    todo!()
+    match prefix(ctype) {
+        "w" => lookup(WML_MODELS, ctype).copied(),
+        "x" => lookup(SML_MODELS, ctype).copied(),
+        _ => None,
+    }
 }
 
 /// RootType returns the complex type of the global element local of the
 /// vocabulary with table prefix prefix ("w", "document"; "x",
 /// "worksheet"; "v", "PageContents"), and whether there is one.
 pub fn root_type(prefix: &str, local: &str) -> Option<&'static str> {
-    todo!()
+    match prefix {
+        "w" => lookup(WML_ROOTS, local).copied(),
+        "x" => lookup(SML_ROOTS, local).copied(),
+        "v" => v_root_type(local),
+        _ => None,
+    }
 }

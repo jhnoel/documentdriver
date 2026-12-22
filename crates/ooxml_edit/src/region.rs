@@ -1,38 +1,62 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::{Result, errorf};
+use ooxml_tree::{Kind, Node};
 use std::rc::Rc;
-use std::sync::LazyLock;
+
+// Regions. A Handle from Target edits inside one unit; some edits cross
+// units (settling a paragraph mark joins two paragraphs, rejecting a row
+// insertion removes the row, accepting a cell deletion removes the cell).
+// A region is a Handle whose scope is several units at once: a range of
+// sibling units, a story, or a whole part. The structural verbs
+// (structure.rs) work on any element of the region, units included, and
+// refuse everything outside it; there is no second verb set.
+//
+// A region declares its write set when it is opened, from the
+// operation's intent (the scope its selector names), never at mutation
+// time: the range's container may change its own content and its list of
+// units, and each unit in the region (nested ones included) may change
+// its content and its own list of units. Verify then holds the part to
+// that declaration: every unit outside the region stays byte for byte.
+//
+// Private returns a region over a private copy of a part that is never
+// saved (the HTML projection's settled views): it declares into a write
+// set nothing verifies.
 
 /// region is a Handle's scope when it is a region.
 #[derive(Clone, Default)]
 pub(crate) struct Region {
     /// members are the units of a range (and their content); root, for a
     /// story or a part, is the element whose content is the region.
-    pub(crate) members: std::collections::HashMap<Node, bool>,
+    pub(crate) members: NodeSet,
     pub(crate) root: Option<Node>,
     /// For a range: its container, and the workspace's created elements
     /// when it opened (w.order[:since]). An element created since and
     /// placed in the container belongs to the range with its content: a
     /// unit the region placed among its members is the region's.
     pub(crate) container: Option<Node>,
-    pub(crate) w: Option<Rc<Workspace>>,
-    pub(crate) since: i64,
+    pub(crate) since: usize,
 }
 
 impl Region {
     /// owns reports whether e is in the region: a member or inside one, an
     /// element the range created among its members or inside one, or
     /// strictly inside the root.
-    pub(crate) fn owns(&self, e: Node, label: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn owns(&self, w: &Workspace, e: Node, label: &str) -> Result<()> {
+        for p in ancestors(e) {
+            if self.members.contains(&p) || (p != e && Some(p) == self.root) {
+                return Ok(());
+            }
+            if self.container.is_some() && p.parent() == self.container && self.created_since(w, p) {
+                return Ok(());
+            }
+        }
+        Err(wrapf!(err_outside(), "{} is not in region {label}", e.name()))
     }
 
     /// createdSince reports whether the workspace created e after the range
     /// opened.
-    pub(crate) fn created_since(&self, e: Node) -> bool {
-        todo!()
+    pub(crate) fn created_since(&self, w: &Workspace, e: Node) -> bool {
+        w.created.borrow().get(&e).is_some_and(|c| c.seq >= self.since)
     }
 }
 
@@ -46,7 +70,13 @@ impl Workspace {
     /// declareAll declares unit u and every unit inside it as both target and
     /// container.
     pub(crate) fn declare_all(&self, part: &str, u: Node) {
-        todo!()
+        u.walk(&mut |n| {
+            if n.kind() == Kind::ElementNode && (n == u || self.is_unit(n)) {
+                self.ws.declare_target(part, n);
+                self.ws.declare_container(part, n);
+            }
+            true
+        });
     }
 
     /// Range opens a region over the sibling units first to last (inclusive)
@@ -56,8 +86,36 @@ impl Workspace {
     /// between the units may change, a removed bookmark between two joined
     /// paragraphs); every unit from first to last, and every unit inside
     /// them, likewise. label names the region in errors.
-    pub fn range(self: &Rc<Self>, part: &str, label: &str, first: impl Into<Option<Node>>, last: impl Into<Option<Node>>) -> std::result::Result<Rc<Handle>, gostd::Error> {
-        todo!()
+    pub fn range(self: &Rc<Self>, part: &str, label: &str, first: impl Into<Option<Node>>, last: impl Into<Option<Node>>) -> Result<Rc<Handle>> {
+        let (Some(first), Some(last)) = (first.into(), last.into()) else {
+            return Err(err_region());
+        };
+        let Some(c) = first.parent() else {
+            return Err(err_region());
+        };
+        if last.parent() != Some(c) || !self.is_unit(first) || !self.is_unit(last) {
+            return Err(err_region());
+        }
+        let mut members = Vec::new();
+        for e in c.elements_seq().skip_while(|&e| e != first) {
+            members.push(e);
+            if e == last {
+                break;
+            }
+        }
+        if members.last() != Some(&last) {
+            return Err(err_region());
+        }
+        self.ws.declare_target(part, c);
+        self.ws.declare_container(part, c);
+        for &e in &members {
+            if self.is_unit(e) {
+                self.declare_all(part, e);
+            }
+        }
+        let since = self.order.borrow().len();
+        let reg = Region { members: members.into_iter().collect(), root: None, container: Some(c), since };
+        Ok(self.handle(part, label, &[c], Some(reg)))
     }
 
     /// Story opens a region over the content of root, a story's container
@@ -65,14 +123,21 @@ impl Workspace {
     /// change. root itself stays in place; it is declared a target and a
     /// container, as is every unit inside it.
     pub fn story(self: &Rc<Self>, part: &str, label: &str, root: Node) -> Rc<Handle> {
-        todo!()
+        self.ws.declare_target(part, root);
+        self.ws.declare_container(part, root);
+        self.declare_all(part, root);
+        self.handle(part, label, &[root], Some(Region { root: Some(root), ..Region::default() }))
     }
 
     /// Part opens a region over the whole of part's root element, declaring
     /// the part as changing as a whole and every unit in it as a target and a
     /// container.
-    pub fn part(self: &Rc<Self>, part: &str) -> std::result::Result<Rc<Handle>, gostd::Error> {
-        todo!()
+    pub fn part(self: &Rc<Self>, part: &str) -> Result<Rc<Handle>> {
+        let Some(root) = self.tree(part)?.root() else {
+            return Err(errorf!("edit: {part} has no root element"));
+        };
+        self.ws.declare_part(part);
+        Ok(self.story(part, part, root))
     }
 }
 
@@ -81,17 +146,18 @@ impl Workspace {
 /// declarations go to a write set nothing verifies, and what it creates
 /// is recorded only in it.
 pub fn private(f: &Format, root: Node) -> Rc<Handle> {
-    todo!()
+    let w = Rc::new(Workspace::over(None, f));
+    w.handle("private", "private copy", &[root], Some(Region { root: Some(root), ..Region::default() }))
 }
 
 impl Handle {
     /// IsRegion reports whether the handle is a region.
     pub fn is_region(&self) -> bool {
-        todo!()
+        self.reg.is_some()
     }
 
     /// Workspace returns the workspace the handle edits through.
-    pub fn workspace(&self) -> Rc<Workspace> {
-        todo!()
+    pub fn workspace(&self) -> &Rc<Workspace> {
+        &self.w
     }
 }

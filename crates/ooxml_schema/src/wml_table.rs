@@ -1,11 +1,8 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// wmlTypes holds each tabulated WordprocessingML complex type's children in schema
 /// order.
-pub(crate) static WML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
+pub(crate) static WML_TYPES: Types = &[
     ("w:CT_AbstractNum", &[
     Slot { names: &[Child { prefix: "w", local: "nsid", type_: "w:CT_LongHexNumber" }], multi: false },
     Slot { names: &[Child { prefix: "w", local: "multiLevelType", type_: "w:CT_MultiLevelType" }], multi: false },
@@ -2235,7 +2232,7 @@ pub(crate) static WML_TYPES: &'static [(&'static str, &'static [Slot])] = &[
 
 /// wmlUntabulated lists the WordprocessingML complex types whose content the
 /// slot model cannot express exactly, with the reason.
-pub(crate) static WML_UNTABULATED: &'static [(&'static str, &'static str)] = &[
+pub(crate) static WML_UNTABULATED: Pairs = &[
     ("w:CT_DocPartPr", "xsd:all leaves the order free"),
     ("w:CT_Tbl", "w:bookmarkStart appears in two positions"),
 ];
@@ -2243,7 +2240,7 @@ pub(crate) static WML_UNTABULATED: &'static [(&'static str, &'static str)] = &[
 /// wmlAttrs maps the tabulated WordprocessingML complex types, and the types of
 /// tabulated types' children, to their attributes' simple types (xsd: for
 /// built-ins).
-pub(crate) static WML_ATTRS: &'static [(&'static str, &'static [(&'static str, &'static str)])] = &[
+pub(crate) static WML_ATTRS: Attrs = &[
     ("w:CT_AbstractNum", &[("abstractNumId", "w:ST_DecimalNumber")]),
     ("w:CT_Attr", &[("name", "s:ST_String"), ("uri", "s:ST_String"), ("val", "s:ST_String")]),
     ("w:CT_AutoCaption", &[("caption", "s:ST_String"), ("name", "s:ST_String")]),
@@ -2854,7 +2851,7 @@ pub(crate) static WML_ATTRS: &'static [(&'static str, &'static [(&'static str, &
 /// each resolved through its restriction chain: the built-in it ends in,
 /// union members, enumeration, inclusive integer bounds, patterns (each
 /// must match) and lengths.
-pub(crate) static WML_SIMPLE: &'static [(&'static str, Simple)] = &[
+pub(crate) static WML_SIMPLE: Simples = &[
     ("w:ST_AnnotationVMerge", Simple { base: "xsd:string", union: &[], list: "", enum_: &["cont", "rest"], min: 0, max: 0, has_min: false, has_max: false, patterns: &[], length: 0, min_len: 0, max_len: 0 }),
     ("w:ST_Border", Simple { base: "xsd:string", union: &[], list: "", enum_: &[
     "nil",
