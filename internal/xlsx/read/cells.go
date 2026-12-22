@@ -201,13 +201,7 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	}
 	cells := 0
 	if cut.row > 0 {
-		k, _ := slices.BinarySearchFunc(rd.marks, cut.row, func(m rowMark, row int) int { return int(m.row) - row })
-		var m rowMark
-		if k > 0 {
-			m = rd.marks[k-1]
-		}
-		res.Cells.truncate(int(m.buf), int(m.cells))
-		cells = int(m.count)
+		cells = rd.takeBack(cut.row)
 		page.R2 = min(page.R2, cut.row-1)
 	}
 	kept, total := u.keep(page)
@@ -232,24 +226,19 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 			end = ur2
 		}
 		nc1, nc2 := c1, c2
-		if reached {
+		if reached && t.whole {
 			end = max(end, reachLast)
-			if t.whole {
-				if used {
-					nc1, nc2 = min(nc1, reachLeft), max(nc2, reachRight)
-				} else {
-					nc1, nc2 = reachLeft, reachRight
-				}
+			if used {
+				nc1, nc2 = min(nc1, reachLeft), max(nc2, reachRight)
+			} else {
+				nc1, nc2 = reachLeft, reachRight
 			}
 		}
-		if !t.whole {
-			end = min(r2, end)
-		}
 		var next string
-		if t.kind == formula.Rows && !t.whole {
-			next = model.Rows(sh.Name, cut.row, end)
-		} else {
+		if t.whole {
 			next = model.Area(sh.Name, cut.row, nc1, end, nc2)
+		} else {
+			end, next = t.rest(cut.row, end, reachLast)
 		}
 		res.Truncated = &Truncated{Next: next}
 		why := "at --limit"
@@ -332,14 +321,38 @@ type pendingCell struct {
 	shared   bool
 }
 
+// takeBack takes the rows from cut back out of the cells added, and
+// returns the number of entries counted in the rows left.
+func (r *reader) takeBack(cut int) int {
+	k, _ := slices.BinarySearchFunc(r.marks, cut, func(m rowMark, row int) int { return int(m.row) - row })
+	var m rowMark
+	if k > 0 {
+		m = r.marks[k-1]
+	}
+	r.out.truncate(int(m.buf), int(m.cells))
+	return int(m.count)
+}
+
 // row is the sheet.ScanOptions.Row callback: convert the row, apply the
 // limit, add it. It returns sheet.ErrStopRows when the limit cuts.
 func (r *reader) row(sr *sheet.Row) error {
 	r.conv.ix = sr.Index
+	if err := r.cells(sr.Num, sr.Cells); err != nil {
+		return err
+	}
+	if r.styler != nil {
+		r.styler.row(sr)
+	}
+	return nil
+}
+
+// cells is row for the cells of row num that the read covers, without
+// their styles.
+func (r *reader) cells(num int, cells []sheet.RawCell) error {
 	r.pending = r.pending[:0]
 	rowBytes := 0
-	for i := range sr.Cells {
-		rc := &sr.Cells[i]
+	for i := range cells {
+		rc := &cells[i]
 		e, ok := r.conv.entry(rc)
 		if !ok || !e.Shown(r.view) {
 			continue
@@ -351,12 +364,12 @@ func (r *reader) row(sr *sheet.Row) error {
 			if r.count == 0 {
 				return errRowTooLarge
 			}
-			r.cutRow, r.sizeCut = sr.Num, true
+			r.cutRow, r.sizeCut = num, true
 			return sheet.ErrStopRows
 		}
 	}
 	if r.limit > 0 && r.count > 0 && r.count+len(r.pending) > r.limit {
-		r.cutRow = sr.Num
+		r.cutRow = num
 		return sheet.ErrStopRows
 	}
 	r.bytes += rowBytes
@@ -368,10 +381,7 @@ func (r *reader) row(sr *sheet.Row) error {
 		}
 	}
 	r.count += len(r.pending)
-	r.marks = append(r.marks, rowMark{row: int32(sr.Num), count: int32(r.count), buf: int32(r.out.bufLen()), cells: int32(r.out.Len()), bytes: int32(r.bytes)}) //nolint:gosec // G115: rows are at most 1,048,576 and the totals are bounded by the output budget
-	if r.styler != nil {
-		r.styler.row(sr)
-	}
+	r.marks = append(r.marks, rowMark{row: int32(num), count: int32(r.count), buf: int32(r.out.bufLen()), cells: int32(r.out.Len()), bytes: int32(r.bytes)}) //nolint:gosec // G115: rows are at most 1,048,576 and the totals are bounded by the output budget
 	return nil
 }
 

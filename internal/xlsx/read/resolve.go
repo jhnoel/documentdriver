@@ -146,6 +146,17 @@ func (b *Book) resolve(rangeFlag, sheetFlag string) (target, error) {
 	return t, nil
 }
 
+// rest is where a read of t, a range, cut at row cut goes on: the last
+// row of the rest and its address. used is the last row of the sheet's
+// used range, reach the last row the units still reach (0: none).
+func (t target) rest(cut, used, reach int) (end int, next string) {
+	end = min(t.r2, max(used, reach))
+	if t.kind == formula.Rows {
+		return end, model.Rows(t.sheet.Name, cut, end)
+	}
+	return end, model.Area(t.sheet.Name, cut, t.c1, end, t.c2)
+}
+
 // nameRange is the plain range a defined name's stored text refers to,
 // or ok false (the resolve rules for RefName).
 func nameRange(text string) (sheet string, r formula.Range, ok bool) {

@@ -88,6 +88,12 @@ func (u *pageUnits) startLoads(from, to int) []rowLoad {
 			}
 		}
 	}
+	return sumLoads(loads)
+}
+
+// sumLoads returns loads in row order, those of one row added up; it
+// reuses their array.
+func sumLoads(loads []rowLoad) []rowLoad {
 	slices.SortFunc(loads, func(a, b rowLoad) int { return a.row - b.row })
 	out := loads[:0]
 	for _, l := range loads {

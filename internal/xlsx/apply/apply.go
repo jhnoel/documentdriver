@@ -166,6 +166,9 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// edges are the formatting inserts pushed past the grid, in plan
 	// order (edgeCut lists what is still past it at the end).
 	var edges []*edgeRecord
+	// units is where res.Units holds each id: built anew only after an op
+	// that moved or dropped units, for a plan may have thousands of ops.
+	var units map[string]int
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		ws.SetOp(i)
@@ -212,9 +215,11 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 				firstOp[k] = i
 			}
 		}
-		units := map[string]int{}
-		for j, u := range res.Units {
-			units[u.ID] = j
+		if units == nil || len(env.Shifted) > 0 || len(env.Renamed) > 0 || len(env.Removed) > 0 {
+			units = make(map[string]int, len(res.Units))
+			for j, u := range res.Units {
+				units[u.ID] = j
+			}
 		}
 		for _, u := range env.Changed {
 			if j, ok := units[u.ID]; ok {
