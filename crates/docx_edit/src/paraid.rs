@@ -22,7 +22,7 @@ impl Workspace {
         if let Some(err) = idx.allocation_err {
             return Err(err);
         }
-        self.ids.replace(idx.ids);
+        self.ids.replace(Rc::unwrap_or_clone(idx.ids));
         self.repaired.replace(idx.repaired);
         Ok(())
     }
