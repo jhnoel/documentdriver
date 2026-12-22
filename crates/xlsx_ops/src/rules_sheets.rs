@@ -115,6 +115,9 @@ pub(crate) fn sheet_name_problem(name: &str) -> &'static str {
     if name.chars().any(|r| r < ' ') {
         return "holds a control character";
     }
+    if name.contains(['\u{FFFE}', '\u{FFFF}']) {
+        return "holds a character XML does not allow";
+    }
     ""
 }
 

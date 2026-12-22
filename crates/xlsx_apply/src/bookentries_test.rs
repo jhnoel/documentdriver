@@ -157,3 +157,22 @@ fn hide_chartsheet() {
     let want = views.replace(r#" tabSelected="1""#, "");
     assert!(got.contains(&want), "{got}");
 }
+
+/// A sheet with one name twice, ignoring case, is not copied.
+#[test]
+fn duplicate_scoped_names_once() {
+    let book = Book {
+        defined_names: concat!(
+            r#"<definedName name="Rate" localSheetId="0">1</definedName>"#,
+            r#"<definedName name="RATE" localSheetId="0">2</definedName>"#,
+            r#"<definedName name="rate">3</definedName>"#
+        )
+        .into(),
+        sheets: named_sheets(&["A", "B"]),
+        ..Default::default()
+    };
+    refused_at(
+        entries_run(&book, as_is, &[copy_sheet("A", "C")]),
+        "ops[0].at",
+    );
+}
