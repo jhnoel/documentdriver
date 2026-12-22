@@ -1,6 +1,7 @@
 package shift
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -32,8 +33,8 @@ import (
 //     drops it); autoFilter (ShiftAutoFilter: its ref, filterColumn
 //     colIds and sortState) and sortState (ShiftSortState),
 //     autofilter.go; sheetViews (selection@activeCell and @sqref; one
-//     a delete removes whole stays at its address, as does a
-//     dimension); rowBreaks and colBreaks (brk@id; count,
+//     a delete removes whole, or an insert would push past the grid,
+//     stays at its address, as does a dimension a delete removes); rowBreaks and colBreaks (brk@id; count,
 //     manualBreakCount). A view's topLeftCell, the sheetView's and a
 //     pane's in any state (frozen, frozenSplit, split or none), is a
 //     scroll position, not a reference (ECMA-376 Part 1 §18.3.1.66),
@@ -165,6 +166,7 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 			case local == "sheetViews" && name == "selection":
 				attrs = []string{"activeCell", "sqref"}
 			}
+			before := len(patches)
 			for _, attrName := range attrs {
 				a, ok := xmlscan.FindAttr(src, t, attrName)
 				if !ok {
@@ -172,6 +174,13 @@ func elementSimple(local, src string, e formula.Edit, rule string) (string, erro
 				}
 				value := xmlscan.DecodeAttr(a.Raw(src))
 				shifted, err := ShiftSqref(value, e)
+				var refusal *formula.Refusal
+				if local == "sheetViews" && errors.As(err, &refusal) {
+					// A selection the edit would push past the grid
+					// stays whole at its address.
+					patches = patches[:before]
+					break
+				}
 				if err != nil {
 					return "", err
 				}
