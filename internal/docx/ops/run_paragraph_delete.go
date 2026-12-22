@@ -208,7 +208,13 @@ func adoptMark(r *revise.Reviser, h *core.Handle, tail, prev *tree.Node) error {
 			if err != nil {
 				return err
 			}
-			if err := h.PlaceNew(rpr, cp); err != nil {
+			// A child the schema table does not list (a w14 text effect)
+			// follows the ones before it, ahead of the change record.
+			err = h.PlaceNew(rpr, cp)
+			if errors.Is(err, core.ErrNotAChild) {
+				err = h.PlaceUnlisted(rpr, cp, docxedit.W("rPrChange"))
+			}
+			if err != nil {
 				return err
 			}
 		}
