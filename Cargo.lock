@@ -1254,6 +1254,7 @@ dependencies = [
  "xlsx_formula",
  "xlsx_model",
  "xlsx_sheet",
+ "xlsx_sml",
 ]
 
 [[package]]
