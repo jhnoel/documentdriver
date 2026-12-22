@@ -15,6 +15,8 @@
 #![forbid(unsafe_code)]
 
 mod check;
+#[cfg(test)]
+mod check_test;
 mod patch;
 #[cfg(test)]
 mod splice_test;

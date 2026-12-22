@@ -3,7 +3,7 @@ use gostd::Result;
 use gostd::strings::bytes;
 use ooxml_tree::ScanNode;
 use std::borrow::Cow;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 gostd::sentinel! {
     /// ErrSpan is returned by Check when a span is not a run of whole sibling
@@ -42,6 +42,8 @@ impl Patch {
             edits: &edits,
             frames: Vec::new(),
             next_id: 0,
+            scopes: HashMap::new(),
+            ids: HashMap::new(),
             i: 0,
             j: 0,
             parent,
@@ -120,6 +122,10 @@ pub(crate) struct Checker<'a> {
     pub(crate) edits: &'a [Edit],
     pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) next_id: i64,
+    /// scopes holds the declarations in scope of each prefix, innermost
+    /// last, and ids numbers their namespaces.
+    pub(crate) scopes: HashMap<&'a str, Vec<Decl<'a>>>,
+    pub(crate) ids: HashMap<Cow<'a, str>, usize>,
     /// i is the next edit whose start has not been reached, j the next
     /// whose end has not; parent holds, for each edit whose start was
     /// reached, the element it starts in.
@@ -134,6 +140,19 @@ pub(crate) struct Checker<'a> {
 pub(crate) struct Frame<'a> {
     pub(crate) id: i64,
     pub(crate) decls: Vec<(&'a str, Cow<'a, str>)>,
+}
+
+/// Decl is a namespace declaration: its value, and the number of that in
+/// the checker's ids (0 before it was needed).
+pub(crate) struct Decl<'a> {
+    value: Cow<'a, str>,
+    id: usize,
+}
+
+/// prefix_of returns the prefix the attribute attr declares, or "" for the
+/// default namespace.
+fn prefix_of(attr: &str) -> &str {
+    attr.split_once(':').map_or("", |(_, prefix)| prefix)
 }
 
 impl<'a> ooxml_tree::ScanVisitor<'a> for Checker<'a> {
@@ -157,6 +176,13 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for Checker<'a> {
                 .attrs_seq()
                 .filter(|(name, _)| *name == "xmlns" || name.starts_with("xmlns:"))
                 .collect();
+            for (attr, value) in &f.decls {
+                let decl = Decl {
+                    value: value.clone(),
+                    id: 0,
+                };
+                self.scopes.entry(prefix_of(attr)).or_default().push(decl);
+            }
         }
         self.frames.push(f);
         self.boundary(end)
@@ -170,7 +196,9 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for Checker<'a> {
             // Not self-closing: the content ends where the end tag starts.
             let close = text.iter().rposition(|&c| c == b'<').unwrap_or_default();
             self.boundary(s + close as i64)?;
-            self.frames.pop();
+            for (attr, _) in self.frames.pop().into_iter().flat_map(|f| f.decls) {
+                self.scopes.get_mut(prefix_of(attr)).and_then(Vec::pop);
+            }
         }
         if self.frames.is_empty() {
             return Ok(());
@@ -189,7 +217,7 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for Checker<'a> {
     }
 }
 
-impl Checker<'_> {
+impl<'a> Checker<'a> {
     /// boundary records that x is a boundary of the innermost open element:
     /// edits starting at x start there (and their replacement is checked in
     /// its scope), edits ending at x must have started in the same element.
@@ -238,12 +266,55 @@ impl Checker<'_> {
     }
 
     /// checkRepl checks that repl is well-formed content in the namespace
-    /// scope of the open elements: it scans repl inside a wrapper element
-    /// declaring every namespace in scope.
-    pub(crate) fn check_repl(&self, repl: &str) -> Result<()> {
-        if repl.is_empty() {
+    /// scope of the open elements. A part may declare many and long namespaces
+    /// and have many replacements, so only a repl that is not well formed among
+    /// the declarations it uses is checked among all, for the error.
+    pub(crate) fn check_repl(&mut self, repl: &str) -> Result<()> {
+        if repl.is_empty() || self.check_repl_used(repl).is_ok() {
             return Ok(());
         }
+        self.check_repl_all(repl)
+    }
+
+    /// checkReplUsed is checkReplAll with a wrapper that declares only the
+    /// prefixes repl may use, and a number in place of each namespace: what
+    /// matters is which are equal. A repl with declarations of its own gets the
+    /// namespaces themselves, to be compared with those.
+    fn check_repl_used(&mut self, repl: &str) -> Result<()> {
+        let own = repl.contains("xmlns");
+        let mut seen = HashSet::from(["", "xml"]);
+        let mut b = String::from("<_");
+        let mut rest = repl;
+        while let Some((head, tail)) = rest.split_once(':') {
+            rest = tail;
+            let from = head.rfind([' ', '\t', '\r', '\n', '<', '>', '/', '=', '\'', '"']);
+            let prefix = &head[from.map_or(0, |i| i + 1)..];
+            let Some(d) = self.scopes.get_mut(prefix).and_then(|d| d.last_mut()) else {
+                continue;
+            };
+            if !seen.insert(prefix) {
+                continue;
+            }
+            b.push_str(" xmlns:");
+            b.push_str(prefix);
+            b.push_str("=\"");
+            if own {
+                b.push_str(&ooxml_xmlscan::escape_attr(&d.value, b'"'));
+            } else {
+                if d.id == 0 {
+                    let next = self.ids.len() + 1;
+                    d.id = *self.ids.entry(d.value.clone()).or_insert(next);
+                }
+                b.push_str(&d.id.to_string());
+            }
+            b.push('"');
+        }
+        check_in(b, repl)
+    }
+
+    /// checkReplAll checks repl by scanning it inside a wrapper element
+    /// declaring every namespace in scope.
+    pub(crate) fn check_repl_all(&self, repl: &str) -> Result<()> {
         let mut b = String::from("<_");
         let mut seen = HashSet::new();
         for (attr, value) in self.frames.iter().rev().flat_map(|f| &f.decls) {
@@ -256,12 +327,18 @@ impl Checker<'_> {
             b.push_str(&ooxml_xmlscan::escape_attr(value, b'"'));
             b.push('"');
         }
-        b.push('>');
-        b.reserve_exact(repl.len() + "</_>".len()); // repl can be a whole sheet
-        b.push_str(repl);
-        b.push_str("</_>");
-        ooxml_tree::check(b.as_bytes())
+        check_in(b, repl)
     }
+}
+
+/// check_in checks the document of repl in the wrapper element whose start
+/// tag is b, but for its end.
+fn check_in(mut b: String, repl: &str) -> Result<()> {
+    b.push('>');
+    b.reserve_exact(repl.len() + "</_>".len()); // repl can be a whole sheet
+    b.push_str(repl);
+    b.push_str("</_>");
+    ooxml_tree::check(b.as_bytes())
 }
 
 /// spanErr returns an ErrSpan error stating the start or end of span s is misplaced.
