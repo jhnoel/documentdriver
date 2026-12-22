@@ -1,0 +1,6 @@
+arg read
+arg -
+arg aa.x
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr c02a404f7f57972bc5f6b47c9088c8842be92cc5cbb40bed31bd3b06b8452249

@@ -1,0 +1,23 @@
+{
+  "format": "vsdx",
+  "base": "sha256:9d996a2e710315ee725112d0ee7318ad0a467a36e1d7c7aea1fce8e2e694f293",
+  "pages": [
+    {
+      "id": "page0",
+      "name": "Page-1",
+      "size": [
+        612,
+        792
+      ],
+      "orientation": "portrait",
+      "print_orientation": "portrait",
+      "objects": 2
+    }
+  ],
+  "masters": [],
+  "properties": {
+    "created": "2026-12-22T13:01:24Z",
+    "modified": "2026-12-22T13:01:24Z"
+  },
+  "notes": []
+}

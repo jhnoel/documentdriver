@@ -1,0 +1,6 @@
+arg vsdx
+arg xml
+arg --help
+exit 0
+stdout 52e47c414609809fdbb546f73b06addfb2d2b6f30e5718ff9c583e9c534739c2
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

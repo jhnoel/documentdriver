@@ -22,10 +22,7 @@
 //! Nothing here writes a document; the caller does, in a plan
 //! transaction.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
-// PORT: not generated: soffice_wasip1.go (build constraints exclude it).
 mod soffice_;
 mod values;
 

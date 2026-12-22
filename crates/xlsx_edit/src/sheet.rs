@@ -722,6 +722,7 @@ impl Sheet {
     /// original when no SetText ran, else one replacement of the original
     /// root's content with the current text's. The replaced spans are
     /// declared spliced.
+    #[cfg(test)]
     pub(crate) fn flush(&self) -> gostd::Result<()> {
         self.write(false)
     }
@@ -1139,5 +1140,289 @@ impl Sheet {
         }
         b += tail;
         self.set_text(b)
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// open_book opens a workbook of one sheet S whose root's content is
+    /// content, with the given calcPr and calculation chain ("" for none).
+    pub(crate) fn open_book(prefix: &str, content: &str, calc_pr: &str, chain: &str) -> Rc<Workspace> {
+        const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const PKG: &str = "http://schemas.openxmlformats.org/package/2006";
+        let ns = xlsx_sml::NS_MAIN;
+        let member = |name: &str, body: String| opc::ZipMember { name: name.to_string(), body };
+        let over = |part: &str, ct: &str| format!(r#"<Override PartName="{part}" ContentType="{ct}"/>"#);
+        let rel = |id: &str, typ: &str, target: &str| format!(r#"<Relationship Id="{id}" Type="{typ}" Target="{target}"/>"#);
+        let rels = |body: String| format!(r#"<Relationships xmlns="{PKG}/relationships">{body}</Relationships>"#);
+        let mut types = over("/xl/workbook.xml", ooxml_ctypes::CT_SPREADSHEETML_SHEET_MAIN) + &over("/xl/worksheets/sheet1.xml", ooxml_ctypes::CT_SPREADSHEETML_WORKSHEET);
+        let mut book_rels = rel("rId1", ooxml_ctypes::REL_WORKSHEET, "worksheets/sheet1.xml");
+        let mut members = Vec::new();
+        if !chain.is_empty() {
+            types += &over("/xl/calcChain.xml", ooxml_ctypes::CT_SPREADSHEETML_CALC_CHAIN);
+            book_rels += &rel("rIdCalc", ooxml_ctypes::REL_CALC_CHAIN, "calcChain.xml");
+            members.push(member("xl/calcChain.xml", format!(r#"<calcChain xmlns="{ns}">{chain}</calcChain>"#)));
+        }
+        let (p, decl) = if prefix.is_empty() { (String::new(), "xmlns".to_string()) } else { (format!("{prefix}:"), format!("xmlns:{prefix}")) };
+        let mut all = vec![
+            member(
+                "[Content_Types].xml",
+                format!(
+                    r#"<Types xmlns="{PKG}/content-types"><Default Extension="rels" ContentType="{}"/><Default Extension="xml" ContentType="application/xml"/>{types}</Types>"#,
+                    ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS
+                ),
+            ),
+            member("_rels/.rels", rels(rel("rId1", ooxml_ctypes::REL_OFFICE_DOCUMENT, "xl/workbook.xml"))),
+            member("xl/workbook.xml", format!(r#"<workbook xmlns="{ns}" xmlns:r="{REL}"><sheets><sheet name="S" sheetId="1" r:id="rId1"/></sheets>{calc_pr}</workbook>"#)),
+            member("xl/_rels/workbook.xml.rels", rels(book_rels)),
+            member("xl/worksheets/sheet1.xml", format!(r#"<{p}worksheet {decl}="{ns}" xmlns:r="{REL}">{content}</{p}worksheet>"#)),
+        ];
+        all.append(&mut members);
+        let pkg = opc::open_bytes(&opc::build_zip(&all).unwrap(), opc::default_limits()).unwrap();
+        new(&pkg).unwrap()
+    }
+
+    fn open(content: &str) -> Rc<Sheet> {
+        open_book("", content, "", "").sheet("s").unwrap()
+    }
+
+    fn rows(rows: &str) -> Rc<Sheet> {
+        open(&format!(r#"<dimension ref="A1:C3"/><sheetData>{rows}</sheetData>"#))
+    }
+
+    /// flushed flushes s and returns its patched part, checking the patch.
+    fn flushed(s: &Sheet) -> String {
+        s.flush().unwrap();
+        match s.part.patch() {
+            None => s.base_text().to_string(),
+            Some(p) => {
+                p.check().unwrap();
+                p.string()
+            }
+        }
+    }
+
+    fn sheet_data(text: &str) -> &str {
+        let end = "</sheetData>";
+        &text[text.find("<sheetData").unwrap()..text.find(end).unwrap() + end.len()]
+    }
+
+    const ROW1: &str = r#"<row r="1"><c r="A1"><v>1</v></c><c r="C1"><v>3</v></c></row>"#;
+    const ROW3: &str = r#"<row r="3" ht="20" customHeight="1"><c r="B3" s="0"><v>5</v></c></row>"#;
+
+    fn three_rows() -> Rc<Sheet> {
+        rows(&format!("{ROW1}<!-- between -->{ROW3}"))
+    }
+
+    fn attr(name: &str, value: &str) -> AttrEdit {
+        AttrEdit { name: name.to_string(), value: value.to_string(), remove: false }
+    }
+
+    #[test]
+    fn overlay_cells() {
+        type Edit = fn(&Sheet) -> gostd::Result<()>;
+        let cases: [(&str, Edit, String); 8] = [
+            ("replace", |s| s.set_cell(1, 1, r#"<c r="A1"><v>9</v></c>"#), format!("{}<!-- between -->{ROW3}", ROW1.replace("<v>1<", "<v>9<"))),
+            (
+                "insert middle",
+                |s| s.set_cell(1, 2, r#"<c r="B1"><v>2</v></c>"#),
+                format!("{}<!-- between -->{ROW3}", ROW1.replace(r#"<c r="C1">"#, r#"<c r="B1"><v>2</v></c><c r="C1">"#)),
+            ),
+            (
+                "insert end",
+                |s| s.set_cell(1, 5, r#"<c r="E1"><v>2</v></c>"#),
+                format!("{}<!-- between -->{ROW3}", ROW1.replace("</row>", r#"<c r="E1"><v>2</v></c></row>"#)),
+            ),
+            (
+                "new row between",
+                |s| s.set_cell(2, 1, r#"<c r="A2"><v>2</v></c>"#),
+                format!(r#"{ROW1}<!-- between --><row r="2"><c r="A2"><v>2</v></c></row>{ROW3}"#),
+            ),
+            (
+                "new row after",
+                |s| s.set_cell(9, 1, r#"<c r="A9"><v>2</v></c>"#),
+                format!(r#"{ROW1}<!-- between -->{ROW3}<row r="9"><c r="A9"><v>2</v></c></row>"#),
+            ),
+            ("delete", |s| s.set_cell(1, 3, ""), format!(r#"<row r="1"><c r="A1"><v>1</v></c></row><!-- between -->{ROW3}"#)),
+            (
+                "row attrs",
+                |s| {
+                    s.set_row_attrs(3, &[attr("ht", "30"), attr("hidden", "1")])?;
+                    s.set_cell(3, 1, r#"<c r="A3"><v>4</v></c>"#)
+                },
+                format!(r#"{ROW1}<!-- between --><row r="3" ht="30" customHeight="1" hidden="1"><c r="A3"><v>4</v></c><c r="B3" s="0"><v>5</v></c></row>"#),
+            ),
+            (
+                "new row with attrs",
+                |s| {
+                    s.set_cell(2, 2, r#"<c r="B2"><v>2</v></c>"#)?;
+                    s.set_row_attrs(2, &[attr("ht", "5")])
+                },
+                format!(r#"{ROW1}<!-- between --><row r="2" ht="5"><c r="B2"><v>2</v></c></row>{ROW3}"#),
+            ),
+        ];
+        for (name, edit, want) in cases {
+            let s = three_rows();
+            edit(&s).unwrap();
+            assert_eq!(sheet_data(&flushed(&s)), format!("<sheetData>{want}</sheetData>"), "{name}");
+        }
+    }
+
+    #[test]
+    fn overlay_empty_sheet_data() {
+        for data in ["<sheetData/>", "<sheetData></sheetData>"] {
+            let s = open(data);
+            s.set_cell(2, 2, r#"<c r="B2"><v>1</v></c>"#).unwrap();
+            s.set_cell(1, 1, r#"<c r="A1"><v>1</v></c>"#).unwrap();
+            let want = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c></row><row r="2"><c r="B2"><v>1</v></c></row></sheetData>"#;
+            assert_eq!(sheet_data(&flushed(&s)), want);
+        }
+    }
+
+    #[test]
+    fn overlay_prefixed() {
+        let content = r#"<x:dimension ref="A1"/><x:sheetData><x:row r="1"><x:c r="A1"><x:v>1</x:v></x:c></x:row><x:row r="4"/></x:sheetData>"#;
+        let s = open_book("x", content, "", "").sheet("S").unwrap();
+        assert_eq!(s.prefix(), "x:");
+        s.set_cell(4, 2, r#"<x:c r="B4"><x:v>2</x:v></x:c>"#).unwrap();
+        assert!(s.set_cell(1, 1, r#"<c r="A1"><v>1</v></c>"#).is_err());
+        let got = flushed(&s);
+        assert!(got.contains(r#"<x:row r="4"><x:c r="B4"><x:v>2</x:v></x:c></x:row>"#), "{got}");
+        assert!(got.contains(r#"<x:dimension ref="A1:B4"/>"#), "{got}");
+    }
+
+    #[test]
+    fn overlay_reads() {
+        let s = three_rows();
+        let c = s.cell(1, 3).unwrap();
+        assert_eq!((c.exists, &*c.raw.v, &*c.xml), (true, "3", r#"<c r="C1"><v>3</v></c>"#));
+        s.set_cell(1, 3, "").unwrap();
+        s.set_cell(2, 2, r#"<c r="B2" t="inlineStr"><is><t>x</t></is></c>"#).unwrap();
+        assert!(!s.cell(1, 3).unwrap().exists);
+        let mut seen = Vec::new();
+        s.each(1, 1, 3, 3, &mut |c| {
+            seen.push(format!("{}{}", c.raw.v, c.raw.is));
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(seen, ["1", "x", "5"]);
+        assert!(s.w.recalc_requested());
+    }
+
+    /// A row's edits are one span, the bytes between them kept.
+    #[test]
+    fn overlay_row_one_span() {
+        let s = rows(r#"<row r="1"><c r="A1"><v>1</v></c> <c r="C1"><v>3</v></c><!-- x --><c r="E1"><v>5</v></c></row>"#);
+        for (col, xml) in [(2, r#"<c r="B1"><v>2</v></c>"#), (3, ""), (5, r#"<c r="E1"><v>9</v></c>"#), (6, r#"<c r="F1" s="0"><v>6</v></c>"#)] {
+            s.set_cell(1, col, xml).unwrap();
+        }
+        let start = s.base_text().find("<sheetData").unwrap() as i64;
+        let want = r#"<sheetData><row r="1"><c r="A1"><v>1</v></c> <c r="B1"><v>2</v></c><!-- x --><c r="E1"><v>9</v></c><c r="F1" s="0"><v>6</v></c></row></sheetData>"#;
+        assert_eq!(sheet_data(&flushed(&s)), want);
+        assert_eq!(s.part.patch().unwrap().spans().iter().filter(|p| p.start >= start).count(), 1);
+    }
+
+    #[test]
+    fn overlay_formula_and_cache() {
+        let s = rows(r#"<row r="1"><c r="A1" s="1"><f t="shared" ref="A1:A2" si="0" ca="1">B1+1</f><v>3</v></c><c r="B1"><v>1</v></c></row>"#);
+        let xml = |s: &Sheet| s.cell(1, 1).unwrap().xml;
+        s.set_formula_text(1, 1, "Other!B1").unwrap();
+        assert_eq!(xml(&s), r#"<c r="A1" s="1"><f t="shared" ref="A1:A2" si="0" ca="1">Other!B1</f><v>3</v></c>"#);
+        s.set_formula(1, 1, Some(&Formula { text: "B1+2".to_string(), ..Default::default() })).unwrap();
+        assert_eq!(xml(&s), r#"<c r="A1" s="1"><f ca="1">B1+2</f><v>3</v></c>"#);
+        s.set_cached_value(1, 1, "str", "a<b").unwrap();
+        assert_eq!(xml(&s), r#"<c r="A1" s="1" t="str"><f ca="1">B1+2</f><v>a&lt;b</v></c>"#);
+        s.clear_cell(1, 1).unwrap();
+        assert_eq!(xml(&s), r#"<c r="A1" s="1"/>"#);
+        assert!(s.set_cached_value(1, 1, "", "1").is_err());
+        assert!(s.set_formula_text(1, 2, "1").is_err());
+    }
+
+    #[test]
+    fn overlay_styles() {
+        let s = open(&format!(r#"<cols><col min="2" max="4" style="7" width="9"/></cols><sheetData>{ROW1}{ROW3}</sheetData>"#));
+        assert_eq!(s.default_style(1, 3).unwrap(), 7);
+        s.set_row_attrs(1, &[attr("s", "4"), attr("customFormat", "1")]).unwrap();
+        assert_eq!(s.default_style(1, 3).unwrap(), 4);
+        s.set_cell_style(3, 2, 2).unwrap();
+        s.set_cell_style(2, 1, 3).unwrap();
+        let got = flushed(&s);
+        assert!(got.contains(r#"<c r="B3" s="2"><v>5</v></c>"#), "{got}");
+        assert!(got.contains(r#"<row r="2"><c r="A2" s="3"/></row>"#), "{got}");
+    }
+
+    #[test]
+    fn overlay_set_text() {
+        let s = three_rows();
+        s.set_cell(1, 1, r#"<c r="A1"><v>7</v></c>"#).unwrap();
+        let text = s.text().unwrap();
+        assert!(std::ptr::eq(text, s.text().unwrap()), "the text is built once per state");
+        let text = text.replace(r#"<row r="3""#, r#"<row r="4""#).replace(r#"r="B3""#, r#"r="B4""#);
+        s.set_text(text.clone()).unwrap();
+        assert!(s.set_text(text.replace(r#"<row r="4""#, r#"<row r="0""#)).is_err());
+        s.set_cell(4, 3, r#"<c r="C4"><v>8</v></c>"#).unwrap();
+        let want = r#"<sheetData><row r="1"><c r="A1"><v>7</v></c><c r="C1"><v>3</v></c></row><!-- between --><row r="4" ht="20" customHeight="1"><c r="B4" s="0"><v>5</v></c><c r="C4"><v>8</v></c></row></sheetData>"#;
+        assert_eq!(sheet_data(&flushed(&s)), want);
+        assert_eq!(s.part.patch().unwrap().spans().len(), 1);
+    }
+
+    #[test]
+    fn overlay_elements_and_pieces() {
+        let s = open(&format!(r#"<sheetFormatPr defaultRowHeight="15"/><sheetData>{ROW1}</sheetData><mergeCells count="1"><mergeCell ref="A1:B1"/></mergeCells>"#));
+        s.set_element("cols", r#"<cols><col min="1" max="1" width="20"/></cols>"#).unwrap();
+        assert!(s.set_element("cols", "<cols><col").is_err());
+        let mut pieces = s.pieces().unwrap();
+        let locals: Vec<&str> = pieces.iter().map(|p| &*p.local).collect();
+        assert_eq!(locals, ["sheetFormatPr", "cols", "sheetData", "mergeCells"]);
+        pieces[3].xml = "".into();
+        s.set_pieces(pieces).unwrap();
+        let got = flushed(&s);
+        assert!(!got.contains("mergeCells") && got.contains("</cols><sheetData>"), "{got}");
+    }
+
+    /// Dimension growth is computed at each flush.
+    #[test]
+    fn grow_after_flush() {
+        let s = three_rows();
+        s.set_cell(4, 4, r#"<c r="D4"><v>1</v></c>"#).unwrap();
+        s.w.flush().unwrap();
+        s.set_cell(9, 6, r#"<c r="F9"><v>1</v></c>"#).unwrap();
+        assert!(flushed(&s).contains(r#"<dimension ref="A1:F9"/>"#));
+    }
+
+    /// A cell set and set back leaves no edit.
+    #[test]
+    fn restored_cell_is_no_edit() {
+        let s = three_rows();
+        s.set_cell(1, 1, r#"<c r="A1"><v>9</v></c>"#).unwrap();
+        s.set_cell(1, 1, r#"<c r='A1'><v>1</v></c>"#).unwrap();
+        s.set_cell(8, 8, r#"<c r="H8"><v>9</v></c>"#).unwrap();
+        s.set_cell(8, 8, "").unwrap();
+        assert!(!s.dirty());
+    }
+
+    #[test]
+    fn refusals() {
+        for data in [r#"<row r="2"/><row r="1"/>"#, r#"<row r="1"><c r="B1"/><c r="A1"/></row>"#, r#"<row r="1"><c r="A2"/></row>"#] {
+            let w = open_book("", &format!("<sheetData>{data}</sheetData>"), "", "");
+            assert!(w.sheet("S").is_err_and(|e| e.find::<Unreadable>().is_some()), "{data}");
+        }
+        let s = three_rows();
+        assert!(s.w.sheet("Nope").is_err_and(|e| e.is(&err_not_found())));
+        for xml in [r#"<c r="B1"><v>1</v></c>"#, r#"<c r="A1"><v>1</v>"#, r#"<c r="A1"/><c r="A1"/>"#, "<v>1</v>"] {
+            assert!(s.set_cell(1, 1, xml).is_err(), "{xml}");
+        }
+        assert!(!s.dirty());
+    }
+
+    #[test]
+    fn attr_edits_apply_in_order() {
+        let was = [attr("r", "1"), attr("ht", "5")];
+        let gone = AttrEdit { remove: true, ..attr("ht", "") };
+        let got = apply_attr_edits(&was, &[gone.clone(), attr("s", "1"), attr("ht", "7"), attr("s", "2")]);
+        assert_eq!(got, [attr("r", "1"), attr("s", "2"), attr("ht", "7")]);
+        assert_eq!(apply_attr_edits(&[], &[gone]), []);
     }
 }

@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:db4d107da404133674b8cf5d369d2eb52a79e013477e5d55db76ca2434572aea","dry_run":true,"aliases":{},"changed":[{"id":"Budget!C3","cells":{"C3":3}}],"deleted":[],"hazards":[],"parts":["/xl/comments1.xml","/xl/drawings/vmlDrawing1.vml"]}

@@ -1,0 +1,7 @@
+arg pptx
+arg create
+arg -h
+arg --bogus
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 447f906f6a6a61995758f97280589087b681622b15bc91f663095c65ebaf46b7

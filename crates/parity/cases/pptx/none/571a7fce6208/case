@@ -1,0 +1,4 @@
+arg pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr e8818603dc6fea70ed0d6dbdcab2004065ae6fadd7a22d0fe8f3ecd44b44e01f

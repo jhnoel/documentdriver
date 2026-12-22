@@ -1,0 +1,11 @@
+arg xlsx
+arg find
+arg in.xlsx
+arg a
+arg --pretty
+in 0c35b17df8c44b7d28daeebb5c9df928a778a4ae382072331241b46674c7cc58 in.xlsx
+in 7e507f5ad5cecbafc87d686ccf116bfcc97a9450209aec7ec775bc43617c3038 plan.json
+ops cell.set
+exit 0
+stdout 4beaf2b72e7cdf8d3103d6639519ef93d26e124f23653da3e9345fbd91f66cc8
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

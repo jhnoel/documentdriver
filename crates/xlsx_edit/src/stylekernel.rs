@@ -110,7 +110,7 @@ impl StyleElement<'_> {
     /// is false when it has none.
     pub(crate) fn get(&self, name: &str) -> Option<Cow<'_, str>> {
         if let Some(ed) = self.edits.iter().rev().find(|ed| ed.name == name) {
-            return (!ed.remove).then(|| Cow::Borrowed(ed.value.as_str()));
+            return (!ed.remove).then_some(Cow::Borrowed(ed.value.as_str()));
         }
         ooxml_xmlscan::find_attr(self.src, self.tok, name).map(|a| a.value(self.src))
     }
@@ -233,7 +233,7 @@ pub(crate) fn plan_format_(t: &StyleTable, xf: i64, f: &CellFormat) -> Result<St
         }
         ooxml_schema::check_attr("x:CT_Color", "rgb", &format!("FF{v}"))?;
     }
-    let (f, held) = drop_held(t, xf, &mut f.clone());
+    let (f, held) = drop_held(t, xf, f);
     if held {
         return Ok(StylePlan { xf, ..Default::default() });
     }

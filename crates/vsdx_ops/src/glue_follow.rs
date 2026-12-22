@@ -1,59 +1,57 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::{Result, strconv};
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_edit::{GlueEnd, MovedEnd};
+use vsdx_formula::GlueKind;
 
-/// The reasons followGlue leaves an end where it was, as the stale
-/// detail names them after "stale-connector: ".
+// The reasons followGlue leaves an end where it was, as the stale
+// detail names them after "stale-connector: ".
 pub(crate) const FOLLOW_WHOLE: &str = "whole-shape glue";
-
 pub(crate) const FOLLOW_OTHER_CELL: &str = "glue to a cell other than a connection point";
-
 pub(crate) const FOLLOW_ROUTE: &str = "route geometry";
-
 pub(crate) const FOLLOW_TRANSFORM: &str = "transform cannot be derived";
-
 pub(crate) const FOLLOW_FORMULA: &str = "formula vsdx does not evaluate";
-
 pub(crate) const FOLLOW_END_FORM: &str = "end formula is not the glue its Connect row names";
-
 pub(crate) const FOLLOW_SITE: &str = "site cannot be derived";
-
 pub(crate) const FOLLOW_SITE_STALE: &str = "site left stale";
-
 pub(crate) const FOLLOW_CHAIN: &str = "target is a moved connector";
 
 /// followRow is the glue of one connector end, read once from the
-/// page's Connect rows: the target's stored ID and cell, and how many
-/// rows the end has.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+/// page's Connect rows: the target's stored ID (none when it is not a
+/// number) and cell, and how many rows the end has.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FollowRow {
-    pub(crate) to_id: u32,
-    pub(crate) to_ok: bool,
+    pub(crate) to_id: Option<u32>,
     pub(crate) to_cell: String,
     pub(crate) rows: i64,
 }
 
 /// followKey names one end of one connector by its stored ID.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub(crate) struct FollowKey {
     pub(crate) id: u32,
     pub(crate) begin: bool,
 }
 
 /// followConn is one connector with the ends followGlue moves: the
-/// connector's address and stored ID, and for each end whether it
-/// follows, its glue target's address and connection point.
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+/// connector's address and stored ID, and for each end (0 the begin, 1
+/// the end) that follows, the glue it follows.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct FollowConn {
     pub(crate) addr: String,
     pub(crate) id: u32,
-    pub(crate) follow: Cell<[bool; 2]>,
-    pub(crate) target: RefCell<[String; 2]>,
-    pub(crate) to_id: Cell<[u32; 2]>,
-    pub(crate) point: Cell<[i64; 2]>,
+    pub(crate) follow: [Option<AddGlue>; 2],
+}
+
+/// Followed is what followConnector did: the connector's followed ends
+/// are left stale for a reason, or it moved (or not) with a stale detail.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Followed {
+    Left(&'static str),
+    Unchanged,
+    Moved(String),
 }
 
 /// followGlue moves the point-glued connector ends that a move,
@@ -81,8 +79,74 @@ pub(crate) struct FollowConn {
 /// It returns the connectors it changed and the stale detail: a
 /// moved dynamic connector's "<address> route", a moved connector's
 /// dependents endsStale names, and the ends left stale.
-pub(crate) fn follow_glue(ws: &vsdx_edit::Workspace, page_addr: &str, ends: &[vsdx_edit::MovedEnd], stale_cells: &[String]) -> std::result::Result<(Vec<String>, String), gostd::Error> {
-    todo!()
+pub(crate) fn follow_glue(ws: &vsdx_edit::Workspace, page_addr: &str, ends: &[MovedEnd], stale_cells: &[String]) -> Result<(Vec<String>, String)> {
+    if ends.is_empty() {
+        return Ok((Vec::new(), String::new()));
+    }
+    let pa = vsdx_vsd::parse(page_addr)?;
+    let d = vsdx_doc::open(&ws.package())?;
+    let r = vsdx_inherit::new(&d);
+    let pg = add_load_page(ws, &r, pa.container, pa.page_dup)?;
+    let Some(root) = pg.root else {
+        return Ok((Vec::new(), String::new()));
+    };
+    let (rows, targets) = follow_index(root);
+    let site_stale = follow_stale_sites(stale_cells);
+
+    let mut conns: Vec<FollowConn> = Vec::new();
+    let mut by_id: HashMap<u32, usize> = HashMap::new();
+    let mut left = Vec::new();
+    let mut leave = |e: &MovedEnd, reason: &str| left.push(format!("{} left stale (stale-connector: {reason})", e.string()));
+    let mut wanted = BTreeMap::new();
+    for e in ends {
+        let row = rows.get(&FollowKey { id: e.id, begin: e.begin }).filter(|row| row.rows == 1);
+        let Some((to_id, to_cell)) = row.and_then(|row| Some((row.to_id?, &row.to_cell))) else {
+            leave(e, FOLLOW_OTHER_CELL);
+            continue;
+        };
+        if to_cell == vsdx_vsd::TO_CELL_PIN {
+            leave(e, FOLLOW_WHOLE);
+            continue;
+        }
+        let point = to_cell.strip_prefix(vsdx_vsd::TO_CELL_CONNECTION_PFX).and_then(|after| strconv::atoi(after).ok());
+        let Some(point) = point.filter(|p| *p >= 1) else {
+            leave(e, FOLLOW_OTHER_CELL);
+            continue;
+        };
+        let at = *by_id.entry(e.id).or_insert_with(|| {
+            conns.push(FollowConn { addr: e.connector.clone(), id: e.id, ..Default::default() });
+            conns.len() - 1
+        });
+        let target = vsdx_vsd::shape_id(page_addr, to_id, 1);
+        wanted.insert(conns[at].addr.clone(), true);
+        wanted.insert(target.clone(), true);
+        conns[at].follow[follow_end_index(e.begin)] = Some(AddGlue { target, id: to_id, point, has_point: true });
+    }
+    let located = add_locate(root, page_addr, &wanted, &r);
+    let part = connector_page_part(ws, &d, &pa)?;
+    let mut changed = Vec::new();
+    let mut stale_parts = Vec::new();
+    for c in &conns {
+        match follow_connector(ws, &r, &part, &pg, &located, c, &by_id, &site_stale)? {
+            Followed::Left(reason) => {
+                for (k, _) in c.follow.iter().enumerate().filter(|(_, f)| f.is_some()) {
+                    leave(&MovedEnd { connector: c.addr.clone(), id: c.id, begin: k == 0 }, reason);
+                }
+            }
+            Followed::Unchanged => {}
+            Followed::Moved(stale) => {
+                changed.push(c.addr.clone());
+                if !stale.is_empty() {
+                    stale_parts.push(stale);
+                }
+                if targets.contains(&c.id) {
+                    stale_parts.push(format!("{} moved: ends glued to it left stale (stale-connector)", c.addr));
+                }
+            }
+        }
+    }
+    stale_parts.extend(left);
+    Ok((changed, stale_parts.join("; ")))
 }
 
 /// followConnector moves the followed ends of one connector onto
@@ -90,39 +154,208 @@ pub(crate) fn follow_glue(ws: &vsdx_edit::Workspace, page_addr: &str, ends: &[vs
 /// connector's stale detail, or, writing nothing, the reason the
 /// connector's followed ends are left stale. An error is a failed
 /// write, which fails the op.
-pub(crate) fn follow_connector(ws: &vsdx_edit::Workspace, r: &Rc<vsdx_inherit::Resolver>, part: &str, pg: &AddPage, located: &std::collections::BTreeMap<String, AddLocated>, c: &FollowConn, by_id: &std::collections::BTreeMap<u32, Rc<FollowConn>>, site_stale: &std::collections::BTreeMap<String, bool>) -> std::result::Result<(bool, String, String), gostd::Error> {
-    todo!()
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn follow_connector(
+    ws: &vsdx_edit::Workspace,
+    r: &Rc<vsdx_inherit::Resolver>,
+    part: &str,
+    pg: &AddPage,
+    located: &BTreeMap<String, AddLocated>,
+    c: &FollowConn,
+    by_id: &HashMap<u32, usize>,
+    site_stale: &BTreeSet<String>,
+) -> Result<Followed> {
+    let left = |reason| Ok(Followed::Left(reason));
+    let Some((loc, node)) = located.get(&c.addr).filter(|loc| loc.ok).and_then(|loc| Some((loc, loc.node?))) else {
+        return left(FOLLOW_TRANSFORM);
+    };
+    if !move_ancestors_ok(r, node) {
+        return left(FOLLOW_TRANSFORM);
+    }
+    let cur = EndsCurrent { r: r.clone(), h: text_shape_of(node), node: None };
+    let h = Some(&*cur.h);
+    if r.cell(h, &vsdx_sheet::shape_cell(vsdx_vsd::CELL_BEGIN_X)).is_none() {
+        return left(FOLLOW_TRANSFORM);
+    }
+    if check_connector_editable(r, h, &c.addr, "at").is_err() {
+        return left(FOLLOW_FORMULA);
+    }
+    let Some(inherited_move_to) = follow_geometry(r, h, node) else {
+        return left(FOLLOW_ROUTE);
+    };
+    let names = [[vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y], [vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y]];
+    let mut ends: [GlueEnd; 2] = Default::default();
+    let mut moved = false;
+    for (k, end) in ends.iter_mut().enumerate() {
+        let (Some(x), Some(y)) = (cur.number(names[k][0]), cur.number(names[k][1])) else {
+            return left(FOLLOW_TRANSFORM);
+        };
+        *end = GlueEnd { x, y, keep_formula: true, keep_connect: true, ..Default::default() };
+        let Some(glue) = &c.follow[k] else {
+            continue;
+        };
+        if by_id.contains_key(&glue.id) {
+            return left(FOLLOW_CHAIN);
+        }
+        if site_stale.contains(&glue.target) {
+            return left(FOLLOW_SITE_STALE);
+        }
+        if let Some(reason) = follow_end_cells(r, h, names[k], glue.id, glue.point) {
+            return left(reason);
+        }
+        let Ok(site) = add_site_view(glue, located, "at", pg.height) else {
+            return left(FOLLOW_SITE);
+        };
+        match add_view_to_parent(loc.f, site, pg.height) {
+            Some((px, py)) if px.is_finite() && py.is_finite() => (end.x, end.y) = (px, py),
+            _ => return left(FOLLOW_SITE),
+        }
+        moved |= end.x != x || end.y != y;
+    }
+    if !moved {
+        return Ok(Followed::Unchanged);
+    }
+    let [begin, end] = ends;
+    let (begin_y, end_y) = (begin.y, end.y);
+    let tr = match eval_transform(r, h, &c.addr, "at", begin.x, begin.y, end.x, end.y) {
+        Ok(tr) if tr.width.is_finite() => tr,
+        _ => return left(FOLLOW_FORMULA),
+    };
+    let line = is_line_transform(r, h);
+    if let Some(row) = inherited_move_to
+        && !inherited_move_to_ok(row, geometry1_y(line, tr, begin_y, end_y).0)
+    {
+        return left(FOLLOW_ROUTE);
+    }
+    let written = ws.set_connector_ends(&c.addr, &tr.connector_ends(begin, end));
+    if let Err(e) = &written {
+        move_edit_error(e)?;
+    }
+    let mut changed = written?;
+    changed |= materialise_transform(ws, r, h, &c.addr, tr)?;
+    changed |= write_geometry1(ws, part, &c.addr, node, line, tr, begin_y, end_y)?;
+    if !changed {
+        return Ok(Followed::Unchanged);
+    }
+    if is_dynamic_connector(r, h) {
+        return Ok(Followed::Moved(format!("{} route", c.addr)));
+    }
+    Ok(Followed::Moved(ends_stale(node, &c.addr)))
 }
 
 /// followEndCells returns why one followed end's cells (names: its X
-/// and Y) cannot take a new value with their formula kept, or "": each
+/// and Y) cannot take a new value with their formula kept, or none: each
 /// must be stored on the connector (locally or as F="Inh"), and its
 /// formula, when it has one, must be the point glue to connection
 /// point of sheet toID, the glue its Connect row names, so the value
 /// written is what the formula computes.
-pub(crate) fn follow_end_cells(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, names: &[String; 2], to_id: u32, point: i64) -> String {
-    todo!()
+pub(crate) fn follow_end_cells(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, names: [&str; 2], to_id: u32, point: i64) -> Option<&'static str> {
+    for name in names {
+        let cell = match r.cell(h, &vsdx_sheet::shape_cell(name)) {
+            Some((cell, origin)) if origin == vsdx_inherit::LOCAL || origin == vsdx_inherit::INHERITED => cell,
+            _ => return Some(FOLLOW_TRANSFORM),
+        };
+        if !cell.has_f || cell.f.is_empty() {
+            continue;
+        }
+        if !vsdx_formula::glue_form(&cell.f).is_some_and(|g| g.kind == GlueKind::GluePoint && g.sheet == to_id && g.point == point) {
+            return Some(FOLLOW_END_FORM);
+        }
+    }
+    None
 }
 
 /// followEndIndex returns the index of an end in followConn's arrays:
 /// 0 for the begin, 1 for the end.
-pub(crate) fn follow_end_index(begin: bool) -> i64 {
-    todo!()
+pub(crate) fn follow_end_index(begin: bool) -> usize {
+    if begin { 0 } else { 1 }
 }
 
 /// followIndex reads the page's Connect rows once: the glue of every
 /// connector end (BeginX or EndX FromCell), and the stored IDs that
 /// are the target of any Connect row.
-pub(crate) fn follow_index(root: Node) -> (std::collections::BTreeMap<FollowKey, FollowRow>, std::collections::BTreeMap<u32, bool>) {
-    todo!()
+pub(crate) fn follow_index(root: Node) -> (HashMap<FollowKey, FollowRow>, BTreeSet<u32>) {
+    let mut rows: HashMap<FollowKey, FollowRow> = HashMap::new();
+    let mut targets = BTreeSet::new();
+    for child in root.elements_seq().filter(|c| c.local() == vsdx_vsd::ELEM_CONNECTS && vsdx_vsd::is_main(c.space())) {
+        for c in child.elements_seq().filter(|c| c.local() == vsdx_vsd::ELEM_CONNECT) {
+            let to_id = connect_id_of(c, "ToSheet");
+            targets.extend(to_id);
+            let from_cell = attr_of(c, "FromCell");
+            if from_cell != vsdx_vsd::FROM_CELL_BEGIN && from_cell != vsdx_vsd::FROM_CELL_END {
+                continue;
+            }
+            let Some(id) = connect_id_of(c, "FromSheet") else {
+                continue;
+            };
+            let row = rows.entry(FollowKey { id, begin: from_cell == vsdx_vsd::FROM_CELL_BEGIN }).or_default();
+            row.rows += 1;
+            row.to_id = to_id;
+            row.to_cell = attr_of(c, "ToCell");
+        }
+    }
+    (rows, targets)
 }
 
 /// followStaleSites returns the shapes whose Connections cells an
 /// earlier write of the op left stale, from "<shape> <cell>" entries
 /// (RecomputeShape's form): their cached sites are not where the
 /// shape's formulas put them.
-pub(crate) fn follow_stale_sites(entries: &[String]) -> std::collections::BTreeMap<String, bool> {
-    todo!()
+pub(crate) fn follow_stale_sites(entries: &[String]) -> BTreeSet<String> {
+    entries
+        .iter()
+        .filter_map(|e| e.split_once(' '))
+        .filter(|(_, cell)| cell.starts_with("Connections."))
+        .map(|(shape, _)| shape.to_string())
+        .collect()
+}
+
+/// geoRow is one effective Geometry row: its type, its element and
+/// whether the shape itself stores it.
+struct GeoRow {
+    typ: String,
+    node: Node,
+    local: bool,
+}
+
+/// GeoRows gathers the Geometry sections and rows of a shape over its
+/// master's.
+#[derive(Default)]
+struct GeoRows {
+    rows: BTreeMap<i64, GeoRow>,
+    sections: BTreeSet<String>,
+}
+
+impl GeoRows {
+    /// add lays the Geometry of shape over what is there.
+    fn add(&mut self, shape: Node, local: bool) {
+        for sec in shape.elements_seq() {
+            if sec.local() != vsdx_vsd::ELEM_SECTION || !vsdx_vsd::is_main(sec.space()) || attr_of(sec, "N") != vsdx_vsd::SECTION_GEOMETRY {
+                continue;
+            }
+            let ix = attr_of(sec, "IX");
+            if attr_of(sec, "Del") == "1" {
+                self.sections.remove(&ix);
+                self.rows.clear();
+                continue;
+            }
+            self.sections.insert(ix);
+            for row in sec.elements_seq().filter(|row| row.local() == vsdx_vsd::ELEM_ROW) {
+                let Ok(rix) = strconv::atoi(&attr_of(row, "IX")) else {
+                    continue;
+                };
+                if attr_of(row, "Del") == "1" {
+                    self.rows.remove(&rix);
+                    continue;
+                }
+                let typ = match row.attr("T") {
+                    Some(t) => t.into_owned(),
+                    None => self.rows.get(&rix).map(|r| r.typ.clone()).unwrap_or_default(),
+                };
+                self.rows.insert(rix, GeoRow { typ, node: row, local });
+            }
+        }
+    }
 }
 
 /// followGeometry reports whether the connector's effective
@@ -135,7 +368,20 @@ pub(crate) fn follow_stale_sites(entries: &[String]) -> std::collections::BTreeM
 /// rewrite would put it. Anything else (a routed connector, an arc,
 /// a second path) is a route only Visio redraws.
 pub(crate) fn follow_geometry(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, node: Node) -> Option<Option<Node>> {
-    todo!()
+    let mut geo = GeoRows::default();
+    if let Some(master) = r.master_shape(h).and_then(|ms| ms.sheet.borrow().as_ref()?.node) {
+        geo.add(master, false);
+    }
+    geo.add(node, true);
+    if geo.sections.len() != 1 || geo.rows.len() != 2 {
+        return None;
+    }
+    let mut rows = geo.rows.values();
+    let (move_to, line_to) = (rows.next()?, rows.next()?);
+    if move_to.typ != "MoveTo" || line_to.typ != "LineTo" || !line_to.local {
+        return None;
+    }
+    Some(if move_to.local { None } else { Some(move_to.node) })
 }
 
 /// inheritedMoveToOK reports whether an inherited MoveTo row (a
@@ -143,5 +389,50 @@ pub(crate) fn follow_geometry(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inheri
 /// put the shape's own MoveTo, so leaving it inherited draws the
 /// connector's straight line.
 pub(crate) fn inherited_move_to_ok(row: Node, y: f64) -> bool {
-    todo!()
+    let holds = |name: &str, want: f64| {
+        row.elements_seq()
+            .filter(|c| c.local() == vsdx_vsd::ELEM_CELL && attr_of(*c, "N") == name)
+            .last()
+            .and_then(|c| vsdx_vsd::number(&attr_of(c, "V")))
+            .is_some_and(|f| vsdx_vsd::format_inches(f) == vsdx_vsd::format_inches(want))
+    };
+    holds("X", 0.0) && holds("Y", y)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn finds_stale_sites() {
+        let entries = ["page0/s2 Connections.X1", "page0/s3 Width", "page0/s4", "page0/s2 Connections.Y1"].map(String::from);
+        assert_eq!(follow_stale_sites(&entries), BTreeSet::from(["page0/s2".to_string()]));
+    }
+
+    #[test]
+    fn indexes_connects() {
+        let doc = ooxml_tree::parse_string(
+            "<PageContents xmlns='http://schemas.microsoft.com/office/visio/2012/main'><Connects>\
+             <Connect FromSheet='3' FromCell='BeginX' ToSheet='1' ToCell='Connections.X2'/>\
+             <Connect FromSheet='3' FromCell='EndX' ToSheet='x' ToCell='PinX'/>\
+             <Connect FromSheet='4' FromCell='Width' ToSheet='3' ToCell='PinX'/>\
+             </Connects></PageContents>",
+        )
+        .unwrap();
+        let (rows, targets) = follow_index(doc.root().unwrap());
+        assert_eq!(targets, BTreeSet::from([1, 3]));
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[&FollowKey { id: 3, begin: true }], FollowRow { to_id: Some(1), to_cell: "Connections.X2".into(), rows: 1 });
+        assert_eq!(rows[&FollowKey { id: 3, begin: false }].to_id, None);
+        assert_eq!(current_glue(doc.root().unwrap(), 3, true), (1, 2, false, true));
+        assert_eq!(current_glue(doc.root().unwrap(), 4, true), (0, 0, false, false));
+    }
+
+    #[test]
+    fn checks_an_inherited_move_to() {
+        let doc = ooxml_tree::parse_string("<Row T='MoveTo' IX='1'><Cell N='X' V='0'/><Cell N='Y' V='0.5'/></Row>").unwrap();
+        let row = doc.root().unwrap();
+        assert!(inherited_move_to_ok(row, 0.5));
+        assert!(!inherited_move_to_ok(row, 0.25));
+    }
 }

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_operation","path":"html","message":"html holds the character U+000B at byte 4, which a document cannot store (XML has no such character)"}]}

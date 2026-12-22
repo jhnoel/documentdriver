@@ -1,0 +1,6 @@
+arg xlsx
+arg diff
+arg --help
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 5cb18d645cb68cb0713ffd2212b98082d8ea50963fd711a015ed48e19514fbe0

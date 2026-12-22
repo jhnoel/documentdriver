@@ -1,0 +1,13 @@
+arg vsdx
+arg find
+arg in.vsdx
+arg --limit
+arg 0
+arg --page
+arg bogus
+arg --
+arg Process
+in 36f78d54229023b6c2c1fbf84a6d0f861b5e7071b7b75c5b5cf76fd7cf23e7ae in.vsdx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr d1f66427b08818eb25a39ed5606ebc3fed852e415f89e7200b8465a307c7340b

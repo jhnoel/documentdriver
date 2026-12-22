@@ -1,0 +1,13 @@
+arg vsdx
+arg render
+arg in.vsdx
+arg --page
+arg page0
+arg --renderer
+arg libreoffice
+arg -o
+arg out.png
+in 05d363b33e0b959a5473d96ae3a1d479332f7a3242bca4cd6c22011428d55378 in.vsdx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 120ed1641f0c2a8bec1089391c5420a3dc80d87939060011af9a90d01c54febe

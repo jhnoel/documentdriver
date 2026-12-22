@@ -1,9 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Ops is the operation table: the 43 operations of the agent contract
 /// (docs/contract.md, section 3), in its order. Each entry is defined in

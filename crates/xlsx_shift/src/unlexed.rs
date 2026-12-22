@@ -1,9 +1,6 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::Error;
+use gostd::fmt::q;
+use xlsx_formula::{Refusal, validate};
 
 /// Unlexed is a stored formula the shift must rewrite that does not lex
 /// cleanly (formula.Validate fails), so its rewrite cannot be faithful:
@@ -27,7 +24,7 @@ pub struct Unlexed {
 
 impl gostd::ErrorValue for Unlexed {
     fn message(&self) -> String {
-        todo!()
+        format!("the formula at {} ({}) does not lex cleanly, so the shift cannot rewrite it faithfully", self.where_, q(&self.text))
     }
 }
 
@@ -36,6 +33,13 @@ impl gostd::ErrorValue for Unlexed {
 /// err otherwise: a refusal of a well-formed formula stays a limit of
 /// the tool (*Refused through shiftError). formula.Validate runs only on
 /// this error path.
-pub(crate) fn unlexed(err: Option<&gostd::Error>, u: &mut Unlexed, text: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn unlexed(err: Option<&Error>, u: &mut Unlexed, text: &str) -> gostd::Result<()> {
+    let Some(err) = err else {
+        return Ok(());
+    };
+    if err.find::<Refusal>().is_none() || validate(text).is_ok() {
+        return Err(err.clone());
+    }
+    u.text = text.to_string();
+    Err(Error::of(u.clone()))
 }

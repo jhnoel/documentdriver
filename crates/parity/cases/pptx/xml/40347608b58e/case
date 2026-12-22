@@ -1,0 +1,10 @@
+arg pptx
+arg xml
+arg in.pptx
+arg slide1/s1
+in a3989126344744ef800dbc88bf7e744853f3f2eac75c9ab3301f4e845ef22078 in.pptx
+in 5fe3fd035fcea74080575f683a36d7369c2c805af6fbd12a5f2c2628af6312c4 plan.json
+ops object.delete
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 5ba913af8eebca08ac4d941c0d71883ad9f7e4641db59781fe23d91f3d83d159

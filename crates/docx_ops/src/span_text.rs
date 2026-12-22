@@ -1,9 +1,9 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::fmt::q;
+use gostd::strings;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// textEdit is one replacement: characters [cs, ce) of the paragraph's
 /// final view become with. cs == ce is an insertion at that point.
@@ -26,15 +26,25 @@ pub(crate) struct TextTarget {
     pub(crate) part: String,
     pub(crate) p: Node,
     pub(crate) id: String,
-    pub(crate) h: Option<Rc<ooxml_edit::Handle>>,
+    pub(crate) h: Rc<ooxml_edit::Handle>,
     /// ids allocates the part's revision ids, for split format records.
     pub(crate) ids: Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>,
 }
 
 impl Env {
+    /// revision_ids allocates part's revision ids, for the split format
+    /// records of an isolated span (docx_span::isolate's ids).
+    pub(crate) fn revision_ids(&self, part: &str) -> Rc<dyn Fn() -> std::result::Result<String, gostd::Error>> {
+        let (ws, part) = (self.work().clone(), part.to_string());
+        Rc::new(move || ws.revision_id(&part))
+    }
+
     /// textTargetOf resolves at and opens a region over the paragraph.
     pub(crate) fn text_target_of(&self, at: &ParagraphAddress) -> std::result::Result<TextTarget, gostd::Error> {
-        todo!()
+        let (part, p, id) = self.text_paragraph(at)?;
+        let h = self.work().core().range(&part, &format!("paragraph {id}"), p, p)?;
+        let ids = self.revision_ids(&part);
+        Ok(TextTarget { part, p, id, h, ids })
     }
 }
 
@@ -46,14 +56,50 @@ impl Env {
 /// advise is set the clause also carries the advice to accept or reject
 /// the deletion before editing that content.
 pub(crate) fn hidden_clause(para: &docx_span::Para, sel: &str, advise: bool) -> String {
-    todo!()
+    if para.find(docx_model::View::All, sel).is_empty() {
+        return String::new();
+    }
+    let mut clause = String::from(" — hidden deleted text is not selectable");
+    if advise {
+        clause.push_str("; accept or reject the deletion before editing that content");
+    }
+    clause
 }
 
 /// selectOne is the one match of sel in paragraph p's final view
 /// (occurrence picks one of several), in final-view characters, and how
 /// many matches there are.
 pub(crate) fn select_one(p: Node, id: &str, sel: &str, occurrence: Option<&Whole>) -> std::result::Result<(i64, i64, i64), gostd::Error> {
-    todo!()
+    let para = docx_span::read(p);
+    let ms = para.find(docx_model::View::Current, sel);
+    let current = para.text(docx_model::View::Current);
+    let n = ms.len() as i64;
+    match (occurrence, ms.first()) {
+        (_, None) => {
+            let clause = hidden_clause(&para, sel, true);
+            Err(reject("not_found", "select", format!("blocked in paragraph {id}: select matched nothing (current visible text: {}){clause}", q(&current))))
+        }
+        (Some(o), _) if o.0 > n as u64 => {
+            Err(reject("not_found", "occurrence", format!("blocked in paragraph {id}: occurrence {} is out of range: select matched {n} times in this paragraph", o.0)))
+        }
+        (Some(o), _) => {
+            // An occurrence is at least 1 (the operation's rule).
+            let m = &ms[(o.0 - 1) as usize];
+            Ok((m.start, m.end, n))
+        }
+        (None, Some(_)) if n > 1 => Err(Rejection {
+            code: "ambiguous".into(),
+            field: "select".into(),
+            matches: n,
+            msg: format!(
+                "blocked in paragraph {id}: select matched {n} times in this paragraph — pass occurrence (1-based) or extend select with more context (current visible text: {})",
+                q(&current)
+            ),
+            ..Default::default()
+        }
+        .into()),
+        (None, Some(m)) => Ok((m.start, m.end, 1)),
+    }
 }
 
 /// checkWith refuses replacement text the document cannot hold, at
@@ -62,20 +108,57 @@ pub(crate) fn select_one(p: Node, id: &str, sel: &str, occurrence: Option<&Whole
 /// return, which XML can store but plain text gives no meaning (a line
 /// break is \n).
 pub(crate) fn check_with(field: &str, with: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    let bad = ooxml_xmlscan::invalid_char_at(with);
+    if let Some(cr) = with.find('\r')
+        && (bad < 0 || (cr as i64) < bad)
+    {
+        return Err(reject("invalid_operation", field, format!("{field} holds the character U+000D, which a document cannot store as text (a tab is \\t and a line break \\n)")));
+    }
+    if bad >= 0 {
+        return Err(reject("invalid_operation", field, cli::char_fault(field, with)));
+    }
+    Ok(())
 }
 
 /// commentSpans returns the all-view ranges of paragraph p the comment
 /// ranges in it cover (typed.rs comment_spans, at any depth).
 pub(crate) fn comment_spans(p: Node) -> Vec<[i64; 2]> {
-    todo!()
+    let segs = docx_span::read(p).segs;
+    let mut rest = segs.iter().peekable();
+    let mut out = Vec::new();
+    let mut open: HashMap<String, i64> = HashMap::new();
+    let mut off = 0;
+    p.walk(&mut |n| {
+        while let Some(s) = rest.next_if(|s| s.leaf == n) {
+            off = s.end;
+        }
+        if docx_model::is_w(n, "commentRangeStart") {
+            open.insert(docx_model::attr_or(n, "id").into_owned(), off);
+        } else if docx_model::is_w(n, "commentRangeEnd")
+            && let Some(s) = open.remove(&*docx_model::attr_or(n, "id"))
+        {
+            out.push([s, off]);
+        }
+        true
+    });
+    out
 }
 
 /// directGuard is the direct-mode refusal of a selection that overlaps a
 /// tracked change or a comment range (docxdriver's untracked replacement
 /// guards; OpDef.DirectGuards).
 pub(crate) fn direct_guard(p: Node, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+    for g in &docx_span::read(p).segs {
+        if g.start < s.end && g.end > s.start && g.wrap != docx_model::RevWrap::WrapNone {
+            return Err(reject("operation_failed", field, format!("blocked in paragraph {id}: the selection overlaps existing tracked changes — untracked replacement requires accepting or rejecting them first")));
+        }
+    }
+    for c in comment_spans(p) {
+        if s.start < c[1] && s.end > c[0] {
+            return Err(reject("operation_failed", field, format!("blocked in paragraph {id}: the selection intersects a comment range — untracked replacement requires removing or resolving the comment first")));
+        }
+    }
+    Ok(())
 }
 
 impl TextTarget {
@@ -83,7 +166,19 @@ impl TextTarget {
     /// span with content outside a run between its characters
     /// (span.HoldsStray) is unreadable_target (ruling B89).
     pub(crate) fn isolate(&self, s: docx_span::Span, field: &str) -> std::result::Result<docx_span::Isolated, gostd::Error> {
-        todo!()
+        if docx_span::holds_stray(&docx_span::read(self.p), s) {
+            return Err(reject(
+                "unreadable_target",
+                field,
+                format!("blocked in paragraph {}: the selection spans content outside a run, which read does not show and no operation edits; select the text on one side of it", self.id),
+            ));
+        }
+        docx_span::isolate(&self.h, s, Some(&*self.ids)).map_err(|err| {
+            if err.is(&docx_span::err_range()) {
+                return err;
+            }
+            refuse_at("operation_failed", field, format!("blocked in paragraph {}: the selection cannot be isolated", self.id), isolation_fault(&err))
+        })
     }
 }
 
@@ -94,7 +189,22 @@ impl Env {
     /// control) in it, and in direct mode a tracked change or comment range
     /// it overlaps.
     pub(crate) fn check_selection(&self, t: &TextTarget, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        ruby_guard(t.p, &t.id, s, field)?;
+        if s.empty() {
+            return Ok(());
+        }
+        if self.mode.0 == MODE_DIRECT {
+            direct_guard(t.p, &t.id, s, field)?;
+        }
+        let iso = t.isolate(s, field)?;
+        if let Some((label, _)) = iso.blocker().or_else(|| iso.crossed()) {
+            return Err(reject(
+                "operation_failed",
+                field,
+                format!("blocked in paragraph {}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before editing this content", t.id),
+            ));
+        }
+        Ok(())
     }
 
     /// editText applies edits (non-overlapping, in final-view offsets of t's
@@ -104,13 +214,49 @@ impl Env {
     /// (checkSelection) before any is applied, right to left so the offsets
     /// of those to the left stay valid.
     pub(crate) fn edit_text(&self, t: &TextTarget, edits: &[TextEditInner]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let current: Vec<char> = docx_span::read(t.p).text(docx_model::View::Current).chars().collect();
+        let mut live: Vec<&TextEditInner> = edits.iter().filter(|e| !current[e.cs as usize..e.ce as usize].iter().copied().eq(e.with.chars())).collect();
+        for e in &live {
+            self.check_selection(t, selection_of(t.p, e), &e.sel)?;
+        }
+        live.sort_by_key(|e| std::cmp::Reverse(e.cs));
+        for e in live {
+            self.replace_range(t, e)?;
+        }
+        Ok(())
     }
 
     /// replaceRange applies one edit: the word diff between the selected text
     /// and with, each change a tracked deletion and insertion (right to left).
     pub(crate) fn replace_range(&self, t: &TextTarget, e: &TextEditInner) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let (id, field) = (&t.id, &e.field);
+        let old: Vec<char> = docx_span::read(t.p).text(docx_model::View::Current).chars().skip(e.cs as usize).take((e.ce - e.cs) as usize).collect();
+        let repl: Vec<char> = e.with.chars().collect();
+        let changes = match docx_span::word_diff(&old, &repl) {
+            Err(err) if err.is(&docx_span::err_diff_too_large()) => vec![docx_span::Change { a: 0, b: old.len() as i64, c: 0, d: repl.len() as i64 }],
+            changes => changes?,
+        };
+        for c in &changes {
+            if old[c.a as usize..c.b as usize].contains(&docx_span::OBJECT) {
+                return Err(reject(
+                    "operation_failed",
+                    field,
+                    format!("blocked in paragraph {id}: the replacement would remove an equation or other object (U+FFFC in the selected text) — keep it as U+FFFC in {field} at its place, or remove it with its own operation (equation.delete)"),
+                ));
+            }
+            if repl[c.c as usize..c.d as usize].contains(&docx_span::OBJECT) {
+                return Err(reject(
+                    "operation_failed",
+                    field,
+                    format!("blocked in paragraph {id}: {field} holds U+FFFC where the selection has no object — {field} is plain text and cannot create an equation or other object"),
+                ));
+            }
+        }
+        for c in changes.iter().rev() {
+            let text: String = repl[c.c as usize..c.d as usize].iter().collect();
+            self.change(t, e.cs + c.a, e.cs + c.b, &text, &e.sel)?;
+        }
+        Ok(())
     }
 
     /// change replaces final-view characters [a, b) of t's paragraph with
@@ -122,19 +268,50 @@ impl Env {
     /// hyperlink, inside that hyperlink when it has one (firstCharacterRange,
     /// rulings B8).
     pub(crate) fn change(&self, t: &TextTarget, a: i64, b: i64, text: &str, field: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let para = docx_span::read(t.p);
+        let like = typing_r_pr(&para, a, a < b);
+        let (point, link, join) = if a < b {
+            let s = para.select(docx_model::View::Current, a, b)?;
+            let iso = t.isolate(s, field)?;
+            let unknown = iso.unknown();
+            if let Some(u) = unknown.first()
+                && text_under(&docx_span::read(t.p), &unknown)
+            {
+                return Err(reject(
+                    "operation_failed",
+                    field,
+                    format!("blocked in paragraph {}: the replaced text is inside content the engine does not know ({}); it is left as it is", t.id, u.name()),
+                ));
+            }
+            let cut = docx_span::read(t.p);
+            let (end, link) = first_character_range(&cut, s);
+            let own = own_chars(self, &cut, s);
+            let own_before = own_chars(self, &cut, docx_span::Span { para: s.para, start: s.start, end });
+            self.reviser().delete_units(&t.h, &iso.units)?;
+            (end - own_before, link, own == s.end - s.start)
+        } else {
+            (para.point(docx_model::View::Current, a)?, None, true)
+        };
+        if text.is_empty() {
+            return Ok(());
+        }
+        self.insert_text(t, point, link, text, like, join, field)
     }
 }
 
 /// textUnder reports whether some segment of para lies under one of nodes.
 pub(crate) fn text_under(para: &docx_span::Para, nodes: &[Node]) -> bool {
-    todo!()
+    para.segs.iter().any(|s| s.start != s.end && nodes.iter().any(|n| docx_model::within(s.leaf, *n)))
 }
 
 /// ownChars counts the all-view characters of s inside the author's own
 /// pending insertion: deleting them removes them.
 pub(crate) fn own_chars(env: &Env, para: &docx_span::Para, s: docx_span::Span) -> i64 {
-    todo!()
+    para.segs
+        .iter()
+        .filter(|g| g.start >= s.start && g.end <= s.end && g.start < g.end && g.wrap != docx_model::RevWrap::WrapDel && env.reviser().own_insertion(g.leaf).is_some())
+        .map(|g| g.end - g.start)
+        .sum()
 }
 
 /// typingRPr returns the run properties new text at final-view character
@@ -146,7 +323,15 @@ pub(crate) fn own_chars(env: &Env, para: &docx_span::Para, s: docx_span::Span) -
 /// annotation (w:rt) never gives them: its ruby's base text does
 /// (rubyBaseRPr).
 pub(crate) fn typing_r_pr(para: &docx_span::Para, a: i64, replacing: bool) -> Option<Node> {
-    todo!()
+    let to = para.offsets(docx_model::View::Current);
+    let i = if replacing { a } else { beside_text(para, a) };
+    let at = *usize::try_from(i).ok().and_then(|i| to.get(i))?;
+    let s = para.segs.iter().find(|s| s.start <= at && at < s.end)?;
+    let run = s.run?;
+    if let Some(rt) = enclosing_w(run, para.node, "rt") {
+        return ruby_base_r_pr(para, rt);
+    }
+    docx_model::child_w(run, "rPr")
 }
 
 /// besideText is the final-view character of para whose run properties
@@ -154,36 +339,77 @@ pub(crate) fn typing_r_pr(para: &docx_span::Para, a: i64, replacing: bool) -> Op
 /// else the nearest after it, else the one just before (or after) a;
 /// -1 for an empty paragraph.
 pub(crate) fn beside_text(para: &docx_span::Para, a: i64) -> i64 {
-    todo!()
+    let text: Vec<char> = para.text(docx_model::View::Current).chars().collect();
+    let (len, at) = (text.len() as i64, a as usize);
+    if let Some(i) = text[..at].iter().rposition(|c| *c != '\n') {
+        return i as i64;
+    }
+    if let Some(i) = text[at..].iter().position(|c| *c != '\n') {
+        return (at + i) as i64;
+    }
+    if a > 0 {
+        a - 1
+    } else if a < len {
+        a
+    } else {
+        -1
+    }
 }
 
 /// enclosingW is the w:<local> element that holds n inside paragraph p,
 /// or nil.
 pub(crate) fn enclosing_w(n: Node, p: Node, local: &str) -> Option<Node> {
-    todo!()
+    let mut a = n.parent();
+    while let Some(w) = a.filter(|w| *w != p) {
+        if docx_model::is_w(w, local) {
+            return Some(w);
+        }
+        a = w.parent();
+    }
+    None
 }
 
 /// rubyBaseRPr returns the run properties of the first text of the base
 /// (w:rubyBase) of the ruby whose annotation is rt, else those of the run
 /// that holds the ruby; nil for none.
 pub(crate) fn ruby_base_r_pr(para: &docx_span::Para, rt: Node) -> Option<Node> {
-    todo!()
+    let ruby = rt.parent()?;
+    if let Some(base) = docx_model::child_w(ruby, "rubyBase") {
+        for s in &para.segs {
+            if let Some(run) = s.run
+                && s.start < s.end
+                && docx_model::within(s.leaf, base)
+            {
+                return docx_model::child_w(run, "rPr");
+            }
+        }
+    }
+    let run = ruby.parent().filter(|run| docx_model::is_w(*run, "r"))?;
+    docx_model::child_w(run, "rPr")
 }
 
 /// textless reports whether n occupies no text: properties and markers.
-pub(crate) fn textless(n: impl Into<Option<Node>>) -> bool {
-    todo!()
+pub(crate) fn textless(n: Node) -> bool {
+    !docx_model::is_element(n) || matches!(docx_model::classify(n), docx_model::LeafKind::KindProps | docx_model::LeafKind::KindMarker)
 }
 
 /// edgeIn reports whether n is the last content of its parent (after: only
 /// properties and markers follow it), or the first (only they precede it).
 pub(crate) fn edge_in(n: Node, after: bool) -> bool {
-    todo!()
+    let step = |n: Node| if after { n.next_sibling() } else { n.prev_sibling() };
+    let mut s = step(n);
+    while let Some(sibling) = s {
+        if !textless(sibling) {
+            return false;
+        }
+        s = step(sibling);
+    }
+    true
 }
 
 /// isAlternate reports whether n is AlternateContent content or a branch.
-pub(crate) fn is_alternate(n: impl Into<Option<Node>>) -> bool {
-    todo!()
+pub(crate) fn is_alternate(n: Node) -> bool {
+    ["AlternateContent", "Choice", "Fallback"].iter().any(|local| docx_model::is_local(n, local))
 }
 
 impl Env {
@@ -196,14 +422,61 @@ impl Env {
     /// inside is split there, the second half taking a fresh id, so the new
     /// insertion never nests in it; mc:AlternateContent and unknown elements
     /// are kept whole.
-    pub(crate) fn placement(&self, t: &TextTarget, off: i64, stay: Node) -> std::result::Result<(Option<Node>, Option<Node>), gostd::Error> {
-        todo!()
+    pub(crate) fn placement(&self, t: &TextTarget, off: i64, stay: Option<Node>) -> std::result::Result<(Node, Option<Node>), gostd::Error> {
+        let para = docx_span::read(t.p);
+        let shown = || para.segs.iter().filter(|s| s.start != s.end);
+        let (seg, after) = match shown().rfind(|s| s.end <= off) {
+            Some(left) => (left, true),
+            None => match shown().find(|s| s.start >= off) {
+                Some(right) => (right, false),
+                None => return Ok((t.p, None)),
+            },
+        };
+        let mut n = seg.run.unwrap_or(seg.leaf);
+        let parent = loop {
+            let Some(w) = n.parent() else {
+                return Err(gostd::errors::new("text: the anchor is detached"));
+            };
+            if w == t.p || Some(w) == stay || docx_model::is_w(w, "ins") && docx_model::attr_or(w, "author") == self.author {
+                break w;
+            }
+            if is_alternate(w) || docx_model::classify(w) == docx_model::LeafKind::KindUnknown || docx_model::is_w(w, "r") {
+                n = w;
+                continue;
+            }
+            if docx_model::is_rev_ins(w) || docx_model::is_rev_del(w) {
+                if !edge_in(n, after) {
+                    self.split_revision(t, w, n, after)?;
+                }
+                n = w;
+                continue;
+            }
+            if !edge_in(n, after) {
+                break w;
+            }
+            n = w;
+        };
+        Ok((parent, if after { docx_model::next_element(n) } else { Some(n) }))
     }
 
     /// splitRevision splits revision wrapper w beside its child n (after it,
     /// or before it) and gives the second half a fresh revision id.
-    pub(crate) fn split_revision(&self, t: &TextTarget, w: impl Into<Option<Node>>, n: Node, after: bool) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn split_revision(&self, t: &TextTarget, w: Node, n: Node, after: bool) -> std::result::Result<(), gostd::Error> {
+        let mut i = w.children().iter().position(|c| *c == n).map_or(-1, |i| i as i64);
+        if after {
+            i += 1;
+        }
+        let right = t.h.split_at(w, i, None)?;
+        if docx_model::attr(right, "id").is_none() {
+            return Ok(());
+        }
+        let id = self.work().revision_id(&t.part)?;
+        for a in right.attrs() {
+            if a.name == "id" || a.name.ends_with(":id") && !a.name.starts_with("xmlns:") {
+                return t.h.set_node_attr(right, &a.name, &id);
+            }
+        }
+        Ok(())
     }
 
     /// insertText inserts text at all-view point off of t's paragraph as one
@@ -213,7 +486,7 @@ impl Env {
     /// insertion beside it). stay is placement's: a hyperlink the run goes
     /// into, or nil.
     pub(crate) fn insert_text(&self, t: &TextTarget, off: i64, stay: impl Into<Option<Node>>, text: &str, like: impl Into<Option<Node>>, join: bool, field: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        self.insert_runs(t, off, stay, &[RunPiece { text: text.into(), note: None }], like, join, field)
     }
 }
 
@@ -222,7 +495,7 @@ impl Env {
 #[derive(Clone, Default)]
 pub(crate) struct RunPiece {
     pub(crate) text: String,
-    pub(crate) note: Option<Rc<docx_build::Note>>,
+    pub(crate) note: Option<docx_build::Note>,
 }
 
 impl Env {
@@ -233,23 +506,92 @@ impl Env {
     /// insertion beside it). An insertion point that cannot be isolated is
     /// refused at field, the field that placed it. stay is placement's.
     pub(crate) fn insert_runs(&self, t: &TextTarget, off: i64, stay: impl Into<Option<Node>>, pieces: &[RunPiece], like: impl Into<Option<Node>>, join: bool, field: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let like = like.into();
+        let point = docx_span::Span { para: t.p, start: off, end: off };
+        if let Err(err) = docx_span::isolate(&t.h, point, Some(&*t.ids)) {
+            return Err(refuse_at("operation_failed", field, format!("blocked in paragraph {}: the insertion point cannot be isolated", t.id), isolation_fault(&err)));
+        }
+        let (parent, before) = self.placement(t, off, stay.into())?;
+        let mut runs = Vec::with_capacity(pieces.len());
+        for pc in pieces {
+            let mut frag = b"<w:r>".to_vec();
+            let mut kept = Vec::new();
+            if let Some(note) = &pc.note {
+                frag.extend(note.run_properties.as_bytes());
+                frag.extend(note.reference().as_bytes());
+            } else {
+                if let Some(like) = like {
+                    frag.extend(format!("<{}>", like.name()).as_bytes());
+                    for c in like.elements_seq().filter(|c| !docx_model::is_w(*c, "rPrChange")) {
+                        frag.extend(c.bytes());
+                        kept.push(c);
+                    }
+                    frag.extend(format!("</{}>", like.name()).as_bytes());
+                }
+                write_run_text(&mut frag, &pc.text);
+            }
+            frag.extend(b"</w:r>");
+            let run = parse_element(&t.h, parent, &frag, "text: the new run does not parse")?;
+            if like.is_some()
+                && pc.note.is_none()
+                && let Some(rpr) = docx_model::child_w(run, "rPr")
+            {
+                t.h.workspace().record_copies(rpr, &kept);
+            }
+            t.h.place_at(parent, run, before)?;
+            runs.push(run);
+        }
+        self.reviser().insert_placed(&t.h, &runs, join)?;
+        Ok(())
+    }
+}
+
+/// parse_element parses frag, one element with the w prefix, as a new
+/// detached element for placement under at; msg says what does not parse.
+pub(crate) fn parse_element(h: &ooxml_edit::Handle, at: Node, frag: &[u8], msg: &str) -> std::result::Result<Node, gostd::Error> {
+    let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
+    match h.workspace().parse(at, frag, &ns) {
+        Ok(nodes) if nodes.len() == 1 => Ok(nodes[0]),
+        Ok(_) => Err(gostd::errors::new(msg)),
+        Err(err) => Err(gostd::errors::wrapping(format!("{msg}\n{err}"), vec![gostd::errors::new(msg), err])),
     }
 }
 
 /// writeRunText writes text as a run's content: w:t for characters, w:tab
 /// for "\t", w:br for "\n", and for U+00AD and U+2011 the hyphen element
 /// Word stores (build.HyphenElement), as read shows one.
-pub(crate) fn write_run_text(b: &mut Vec<u8>, text: &str) {
-    todo!()
+pub(crate) fn write_run_text(b: &mut Vec<u8>, mut text: &str) {
+    while !text.is_empty() {
+        let i = text.find(|c| c == '\t' || c == '\n' || docx_build::HYPHEN_CHARS.contains(c)).unwrap_or(text.len());
+        let (s, rest) = text.split_at(i);
+        if !s.is_empty() {
+            let space = strings::trim_space(s) != s;
+            b.extend_from_slice(if space { b"<w:t xml:space=\"preserve\">" } else { b"<w:t>" });
+            b.extend(ooxml_tree::escape_text(s));
+            b.extend(b"</w:t>");
+        }
+        let mut chars = rest.chars();
+        match chars.next() {
+            None => break,
+            Some('\t') => b.extend(b"<w:tab/>"),
+            Some('\n') => b.extend(b"<w:br/>"),
+            Some(r) => b.extend(docx_build::hyphen_element(r).unwrap_or_default().as_bytes()),
+        }
+        text = chars.as_str();
+    }
 }
 
 /// spanFind is every non-overlapping match of sel in p's final view.
 pub(crate) fn span_find(p: Node, sel: &str) -> Vec<docx_span::Match> {
-    todo!()
+    docx_span::read(p).find(docx_model::View::Current, sel)
 }
 
 /// selectionOf is the all-view span of edit e (a point for an insertion).
 pub(crate) fn selection_of(p: Node, e: &TextEditInner) -> docx_span::Span {
-    todo!()
+    let para = docx_span::read(p);
+    let nowhere = docx_span::Span { para: p, start: 0, end: 0 };
+    if e.cs == e.ce {
+        return para.point(docx_model::View::Current, e.cs).map_or(nowhere, |off| docx_span::Span { para: p, start: off, end: off });
+    }
+    para.select(docx_model::View::Current, e.cs, e.ce).unwrap_or(nowhere)
 }

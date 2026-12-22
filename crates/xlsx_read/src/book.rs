@@ -126,9 +126,6 @@ pub struct Book {
     pub(crate) meta_done: Cell<bool>,
     /// by sheet part
     pub(crate) tables: RefCell<BTreeMap<String, Vec<Table>>>,
-    /// The texts of the parts read so far, by part name: each is held for
-    /// the life of the process, so it is taken from the package once.
-    pub(crate) texts: RefCell<BTreeMap<String, &'static str>>,
     /// fatal is the first opc.ErrLimit trip of a lazy load (Err).
     pub(crate) fatal: RefCell<Option<gostd::Error>>,
 }
@@ -244,7 +241,6 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>) -> Result<Book> {
         meta: RefCell::default(),
         meta_done: Cell::default(),
         tables: RefCell::default(),
-        texts: RefCell::default(),
         fatal: RefCell::default(),
     })
 }
@@ -311,17 +307,6 @@ impl Book {
         String::new()
     }
 
-    /// original_text is the original text of pt, the part named part; None
-    /// when it has no stored bytes.
-    pub(crate) fn original_text(&self, part: &str, pt: &opc::Part) -> Result<Option<&'static str>> {
-        if let Some(text) = self.texts.borrow().get(part) {
-            return Ok(Some(text));
-        }
-        let Some(text) = pt.original_string()? else { return Ok(None) };
-        self.texts.borrow_mut().insert(part.to_string(), text);
-        Ok(Some(text))
-    }
-
     /// part_tree parses the small part named part.
     pub(crate) fn part_tree(&self, part: &str) -> Result<Document> {
         self.pkg.part(part)?.tree()
@@ -354,7 +339,7 @@ impl Book {
     /// sheet unreadable; a limit trip is also recorded for Err.
     pub fn sheet_text(&self, sh: &SheetInfo) -> Result<&'static str> {
         let pt = self.pkg.part(&sh.part)?;
-        match self.original_text(&sh.part, &pt) {
+        match pt.original_string() {
             Err(err) => {
                 self.record_limit(&err);
                 Err(err)
@@ -399,7 +384,7 @@ impl Book {
     /// cannot.
     fn open_sst(&self, part: &str) -> Result<Rc<xlsx_sheet::SST>, &'static str> {
         let pt = self.pkg.part(part).map_err(|_| "the shared strings part is missing")?;
-        let text = self.original_text(part, &pt).map_err(|err| {
+        let text = pt.original_string().map_err(|err| {
             self.record_limit(&err);
             "the shared strings part cannot be read"
         })?;

@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"usage","path":"--pretty","message":"vsdx media: --pretty is given twice","hint":"run `documentdriver vsdx help media`"}]}

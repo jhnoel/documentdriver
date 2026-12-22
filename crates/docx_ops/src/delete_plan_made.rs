@@ -1,9 +1,6 @@
-use crate::*;
-use ooxml_tree::Document;
+use docx_model as model;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// planMade reports whether paragraph p is wholly this plan's own: made
 /// new by an earlier operation (not a copy or split of an element the
@@ -12,7 +9,12 @@ use std::sync::LazyLock;
 /// the author's pending insertion (revise.Reviser.OwnParagraph); in
 /// direct mode the operation that made it has accepted it already.
 pub(crate) fn plan_made(ws: &ooxml_edit::Workspace, p: Node) -> bool {
-    todo!()
+    if !ws.created(p) || ws.source_of(p).is_some() || model::paragraph_mark_ins(p).is_some() || model::paragraph_mark_del(p).is_some() {
+        return false;
+    }
+    p.elements_seq().filter(|c| !model::is_w(*c, "pPr")).all(|c| {
+        model::is_w(c, "r") && c.elements_seq().all(|leaf| ["rPr", "t", "tab", "br"].iter().any(|l| model::is_w(leaf, l)))
+    })
 }
 
 /// markPlanMade gives paragraph p, which planMade reports wholly the
@@ -24,6 +26,11 @@ pub(crate) fn plan_made(ws: &ooxml_edit::Workspace, p: Node) -> bool {
 /// would take the previous paragraph's mark instead, rewriting that
 /// paragraph's identity, attributes and mark. The marks go with the
 /// paragraph; where the core keeps the paragraph, Finish accepts them.
-pub(crate) fn mark_plan_made(r: &docx_revise::Reviser, h: &Rc<ooxml_edit::Handle>, p: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn mark_plan_made(r: &docx_revise::Reviser, h: &Rc<ooxml_edit::Handle>, p: Node) -> gostd::Result<()> {
+    r.mark_paragraph(h, p, "ins")?;
+    let runs: Vec<Node> = p.elements_seq().filter(|c| model::is_w(*c, "r")).collect();
+    if !runs.is_empty() {
+        r.insert(h, &runs)?;
+    }
+    Ok(())
 }

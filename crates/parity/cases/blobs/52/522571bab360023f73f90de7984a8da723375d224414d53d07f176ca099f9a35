@@ -1,0 +1,18 @@
+{"format":"pptx",
+ "base": "sha256:7a11bf1afa905caaeed09026aa998d01653ab85212a3b1f9d6c89a74f73d18b8",
+ "units": "pt",
+ "new_base": "sha256:8f12b67c314b62376f40d38f4614d42cf3b3795e39862959d5566b300150be27",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s25","kind":"group","name":"Rotated group","box":[135,285,50,30],"rot":90}
+ ],
+ "deleted": [],
+ "hazards": [
+  {"kind":"group-frame","id":"slide1/s24","detail":"extends 50 pt outside the frame of group s20","new":false},
+  {"kind":"stale-connector","id":"slide1/s60","detail":"start is 14.14 pt from s10:0","new":false},
+  {"kind":"dangling-glue","id":"slide1/s61","detail":"end glued to id 999, which is not on the slide","new":false}
+ ],
+ "parts": ["/ppt/slides/slide1.xml"]
+}

@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::strings::to_lower;
+use gostd::{Error, Result};
+use std::cell::RefCell;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// FormulaRename is one formula cell to rewrite for a sheet rename.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -20,15 +19,35 @@ pub struct FormulaRename {
 /// nothing at once when the sheet cannot mention it. Only cell formulas;
 /// the glue does defined names, CF and DV formulas, and hyperlink
 /// locations with RenameText.
-pub fn rename_in_sheet(src: &str, old: &str, name: &str) -> std::result::Result<Vec<FormulaRename>, gostd::Error> {
-    todo!()
+pub fn rename_in_sheet(src: &'static str, old: &str, name: &str) -> Result<Vec<FormulaRename>> {
+    if !src.contains('&') && !to_lower(src).contains(&to_lower(old)) {
+        return Ok(Vec::new());
+    }
+    let edits = RefCell::new(Vec::new());
+    let row = |row: &xlsx_sheet::Row| -> Result<()> {
+        for cell in &row.cells {
+            if !cell.f.present || cell.f.text.is_empty() {
+                continue;
+            }
+            let Some(text) = rename_checked(&cell.f.text, old, name) else {
+                let at = xlsx_formula::FormulaCell { row: cell.row, col: cell.col, ..Default::default() };
+                return Err(Error::of(InvalidFormula { at: at.string() }));
+            };
+            if text != cell.f.text {
+                edits.borrow_mut().push(FormulaRename { row: cell.row, col: cell.col, text });
+            }
+        }
+        Ok(())
+    };
+    xlsx_sheet::scan(src, &xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() })?;
+    Ok(edits.into_inner())
 }
 
 /// RenameText is formula.Rename for a hyperlink location ("Budget!A1",
 /// "'Q1 Budget'!B2": a reference without "="), and for any stored
 /// formula text.
 pub fn rename_text(text: &str, old: &str, name: &str) -> String {
-    todo!()
+    xlsx_formula::rename(text, old, name)
 }
 
 /// InvalidFormula is the error a rename kernel returns for a formula that
@@ -41,7 +60,7 @@ pub struct InvalidFormula {
 
 impl gostd::ErrorValue for InvalidFormula {
     fn message(&self) -> String {
-        todo!()
+        format!("a formula that does not lex cleanly names the sheet {}", self.at)
     }
 }
 
@@ -52,7 +71,11 @@ impl gostd::ErrorValue for InvalidFormula {
 /// inside an invalid stretch would keep the old name. An invalid formula
 /// that does not name old is returned as it is.
 pub fn rename_checked(text: &str, old: &str, name: &str) -> Option<String> {
-    todo!()
+    let out = xlsx_formula::rename(text, old, name);
+    if xlsx_formula::validate(text).is_err() && (out != text || name_in_bytes(text, old)) {
+        return None;
+    }
+    Some(out)
 }
 
 /// nameInBytes reports whether sheet name old is anywhere in text, bare
@@ -61,7 +84,8 @@ pub fn rename_checked(text: &str, old: &str, name: &str) -> Option<String> {
 /// cleanly, where a reference inside an invalid stretch cannot be told
 /// from other text.
 pub(crate) fn name_in_bytes(text: &str, old: &str) -> bool {
-    todo!()
+    let (lower, key) = (to_lower(text), to_lower(old));
+    lower.contains(&key) || lower.contains(&key.replace('\'', "''"))
 }
 
 /// mayNameSheet reports whether formula text may reference sheet old:
@@ -69,5 +93,39 @@ pub(crate) fn name_in_bytes(text: &str, old: &str) -> bool {
 /// cleanly (formula.Validate), else old anywhere in its bytes
 /// (nameInBytes), the test RenameChecked refuses by.
 pub(crate) fn may_name_sheet(text: &str, old: &str) -> bool {
-    todo!()
+    if xlsx_formula::validate(text).is_ok() {
+        return names_sheet(text, old);
+    }
+    name_in_bytes(text, old)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn renames_cells() {
+        let src = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="2"><c r="B2"><f>'B&#117;dget'!A1&amp;"x"</f></c><c r="C2"><f t="shared" si="0"/></c></row></sheetData></worksheet>"#;
+        let got = rename_in_sheet(src, "Budget", "New Name").unwrap();
+        assert_eq!(got, [FormulaRename { row: 2, col: 2, text: r#"'New Name'!A1&"x""#.into() }]);
+        assert!(rename_in_sheet("<worksheet>Budget", "Budget", "New").is_err());
+        // The prefilter: a sheet that cannot name old is not scanned.
+        assert!(rename_in_sheet("<worksheet>", "Budget", "New").unwrap().is_empty());
+    }
+
+    #[test]
+    fn renames_text() {
+        assert_eq!(rename_text(r#""Budget!A1"+Budget!A1"#, "Budget", "New"), r#""Budget!A1"+New!A1"#);
+        assert_eq!(rename_text("Budget!A1", "Budget", "Q1"), "'Q1'!A1"); // Q1 looks like a cell
+        assert_eq!(rename_checked("Budget!A1+(", "Budget", "New"), None);
+        assert_eq!(rename_checked("Other!A1+(", "Budget", "New").as_deref(), Some("Other!A1+("));
+        assert!(name_in_bytes("'BOB''S'!A1", "Bob's") && !name_in_bytes("Other", "Budget"));
+    }
+
+    #[test]
+    fn names_the_unlexable_cell() {
+        let bad = r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="C1"><f>Budget!A1+(</f></c></row></sheetData></worksheet>"#;
+        let err = rename_in_sheet(bad, "Budget", "New").unwrap_err();
+        assert_eq!(err.with_as(|e: &InvalidFormula| e.at.clone()).as_deref(), Some("C1"));
+    }
 }

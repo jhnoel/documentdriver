@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"not_found","message":"vsdx: bad address \"slide1/s2\": want page<id>, master<id>, page<id>/s<id>, master<id>/s<id>, page<id>/layer:<name>, page<id>/s<id>/prop:<name>, page<id>/s<id>/field:<n> or $alias"}]}
