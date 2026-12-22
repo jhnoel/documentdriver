@@ -116,8 +116,8 @@ pub struct NoteOptions {
 pub struct Notes {
     pub(crate) ws: Rc<docx_edit::Workspace>,
     pub(crate) opt: NoteOptions,
-    pub(crate) para_id: Option<Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>>,
-    pub(crate) kinds: [Rc<NoteStory>; 2],
+    pub(crate) para_id: RefCell<Option<Rc<dyn Fn() -> std::result::Result<String, gostd::Error>>>>,
+    pub(crate) kinds: [RefCell<Option<Rc<NoteStory>>>; 2],
 }
 
 /// noteStory is one notes part being written: set up by its kind's first
@@ -137,7 +137,7 @@ pub(crate) struct NoteStory {
 
 /// NewNotes returns a note writer over the workspace's main document.
 /// Its Add is Options.Note.
-pub fn new_notes(ws: &Rc<docx_edit::Workspace>, opt: &NoteOptions) -> Notes {
+pub fn new_notes(ws: &Rc<docx_edit::Workspace>, opt: &NoteOptions) -> Rc<Notes> {
     todo!()
 }
 
@@ -147,7 +147,7 @@ impl Notes {
     /// endnote), an image and a placeholder are refused (ErrContent); a
     /// document whose notes part of the kind read cannot show (not
     /// word/footnotes.xml, word/endnotes.xml) is refused as well.
-    pub fn add(&mut self, kind: NoteKind, body: &[docx_html::Atom]) -> std::result::Result<Note, gostd::Error> {
+    pub fn add(&self, kind: NoteKind, body: &[docx_html::Atom]) -> std::result::Result<Note, gostd::Error> {
         todo!()
     }
 }
@@ -176,7 +176,7 @@ impl Notes {
     /// following the mark with no space added. A list paragraph (in a table
     /// cell too) is refused, and so is a table when the writer records
     /// insertions (Track).
-    pub fn add_blocks(&mut self, kind: NoteKind, blocks: &[NoteBlock]) -> std::result::Result<Note, gostd::Error> {
+    pub fn add_blocks(&self, kind: NoteKind, blocks: &[NoteBlock]) -> std::result::Result<Note, gostd::Error> {
         todo!()
     }
 }
@@ -194,7 +194,7 @@ impl Notes {
     /// note text style and holds the mark, a space and its body; with attrs
     /// (a note read showed), every paragraph is in its own entry's properties
     /// and the first holds the mark and its body.
-    pub(crate) fn add_(&mut self, kind: NoteKind, attrs: Option<&docx_html::ParaAttrs>, paras: &[NoteBlock]) -> std::result::Result<Note, gostd::Error> {
+    pub(crate) fn add_(&self, kind: NoteKind, attrs: Option<&docx_html::ParaAttrs>, paras: &[NoteBlock]) -> std::result::Result<Note, gostd::Error> {
         todo!()
     }
 }
@@ -228,7 +228,7 @@ impl Notes {
     /// note of it needs: the next id, the styles and the part's link
     /// allocator (and, with the first note of either kind, the paragraph id
     /// allocator).
-    pub(crate) fn setup(&mut self, kind: NoteKind) -> std::result::Result<Rc<NoteStory>, gostd::Error> {
+    pub(crate) fn setup(&self, kind: NoteKind) -> std::result::Result<Rc<NoteStory>, gostd::Error> {
         todo!()
     }
 

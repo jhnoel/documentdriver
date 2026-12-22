@@ -142,7 +142,7 @@ impl InsertParagraph {
         let region = ws.core().range(&part, &label, ps[0], ps[ps.len() - 1])?;
         let w14 = docx_edit::w14();
         ws.core().ensure_root_namespace(&part, &w14.prefix, &w14.uris[0], true)?;
-        let (mut notes, no_note) = env.notes_in(&part, anchor, &address);
+        let (notes, no_note) = env.notes_in(&part, anchor, &address);
         let styler = env.clone();
         let mut opt = docx_build::Options {
             character_style: Some(Rc::new(move |id| styler.character_style(id))),
@@ -152,7 +152,7 @@ impl InsertParagraph {
             ..Default::default()
         };
         if let Some(w) = notes.clone() {
-            opt.note = Some(Rc::new(move |kind, body| w.clone().add(kind, body)));
+            opt.note = Some(Rc::new(move |kind, body| w.add(kind, body)));
         }
         let mut ids = Vec::with_capacity(ps.len());
         for (i, &p) in ps.iter().enumerate() {
@@ -172,7 +172,7 @@ impl InsertParagraph {
             } else if !is_table {
                 inherit_properties(&region, styles, anchor, p, before)?;
             }
-            opt.read_note = Some(read_note_writer(notes.as_mut(), &no_note, reads[i].as_deref()));
+            opt.read_note = Some(read_note_writer(notes.as_ref(), &no_note, reads[i].as_ref()));
             let content = match docx_build::inline(&region, p, None::<Node>, &contents[i].atoms, &opt) {
                 Ok(content) => content,
                 Err(err) => return note_rejection(&err, &fields[i]),

@@ -116,7 +116,11 @@ impl Lazy {
         window.copy_within(WINDOW_SIZE as usize.., 0);
         self.index -= WINDOW_SIZE;
         *window_end -= WINDOW_SIZE as usize;
-        self.block_start = if self.block_start >= WINDOW_SIZE { self.block_start - WINDOW_SIZE } else { i32::MAX };
+        self.block_start = if self.block_start >= WINDOW_SIZE {
+            self.block_start - WINDOW_SIZE
+        } else {
+            i32::MAX
+        };
         self.hash_offset += WINDOW_SIZE;
         if self.hash_offset > MAX_HASH_OFFSET {
             let delta = self.hash_offset - 1;
@@ -145,7 +149,13 @@ impl Lazy {
     }
 
     /// Writes the tokens as a block when there are as many as one holds.
-    fn write_full_block(&mut self, w: &mut BitWriter, tokens: &mut Tokens, window: &[u8], sync: bool) {
+    fn write_full_block(
+        &mut self,
+        w: &mut BitWriter,
+        tokens: &mut Tokens,
+        window: &[u8],
+        sync: bool,
+    ) {
         if tokens.n == MAX_FLATE_BLOCK_TOKENS {
             self.write_block(w, tokens, window, sync);
         }
@@ -154,8 +164,8 @@ impl Lazy {
     /// Writes the tokens up to the current position as a block.
     fn write_block(&mut self, w: &mut BitWriter, tokens: &mut Tokens, window: &[u8], sync: bool) {
         if self.index > 0 {
-            let input =
-                (self.block_start <= self.index).then(|| &window[self.block_start as usize..self.index as usize]);
+            let input = (self.block_start <= self.index)
+                .then(|| &window[self.block_start as usize..self.index as usize]);
             self.block_start = self.index;
             w.write_block_dynamic(tokens, input, sync);
         }
@@ -164,7 +174,13 @@ impl Lazy {
 
     /// The longest worthwhile match at `pos` along the hash chain from
     /// `prev_head`: its length and offset.
-    fn find_match(&self, window: &[u8], pos: i32, prev_head: i32, lookahead: i32) -> Option<(i32, i32)> {
+    fn find_match(
+        &self,
+        window: &[u8],
+        pos: i32,
+        prev_head: i32,
+        lookahead: i32,
+    ) -> Option<(i32, i32)> {
         let look = lookahead.min(MAX_MATCH_LENGTH);
         let win = &window[..(pos + look) as usize];
         let nice = self.nice.min(look);
@@ -187,7 +203,8 @@ impl Lazy {
                         let gain = h.bit_length_raw(&w_pos[..n as usize])
                             - OFFSET_EXTRA_BITS[offset_code((pos - i) as u32) as usize & 31] as i64
                             - BASE_COST
-                            - LENGTH_EXTRA_BITS[LENGTH_CODES[((n - 3) & 255) as usize] as usize] as i64;
+                            - LENGTH_EXTRA_BITS[LENGTH_CODES[((n - 3) & 255) as usize] as usize]
+                                as i64;
                         take = gain > c_gain;
                         if take {
                             c_gain = gain;
@@ -237,14 +254,19 @@ impl Lazy {
         if prev - ch2 == offset || ch2 <= min_index + CHECK_OFF {
             return (length, offset);
         }
-        let n = match_len(&window[(prev + CHECK_OFF) as usize..end as usize], &window[(ch2 + CHECK_OFF) as usize..]);
+        let n = match_len(
+            &window[(prev + CHECK_OFF) as usize..end as usize],
+            &window[(ch2 + CHECK_OFF) as usize..],
+        );
         if n <= length {
             return (length, offset);
         }
         length = n;
         offset = prev - ch2;
         for i in (0..CHECK_OFF).rev() {
-            if length >= MAX_MATCH_LENGTH || window[(prev + i) as usize] != window[(ch2 + i) as usize] {
+            if length >= MAX_MATCH_LENGTH
+                || window[(prev + i) as usize] != window[(ch2 + i) as usize]
+            {
                 for j in 0..=i {
                     tokens.add_literal(window[(prev + j) as usize]);
                     self.write_full_block(w, tokens, window, sync);
@@ -260,7 +282,14 @@ impl Lazy {
 
     /// Emits more literals without looking for matches when there has been
     /// none for long.
-    fn skip_literals(&mut self, w: &mut BitWriter, tokens: &mut Tokens, window: &[u8], end: i32, sync: bool) {
+    fn skip_literals(
+        &mut self,
+        w: &mut BitWriter,
+        tokens: &mut Tokens,
+        window: &[u8],
+        end: i32,
+        sync: bool,
+    ) {
         let n = self.literal_counter as i32 - self.chain;
         if n <= 0 {
             return;
@@ -280,7 +309,14 @@ impl Lazy {
     }
 
     /// Encodes the window up to `end` with lazy matching.
-    fn step(&mut self, w: &mut BitWriter, tokens: &mut Tokens, window: &[u8], end: i32, sync: bool) {
+    fn step(
+        &mut self,
+        w: &mut BitWriter,
+        tokens: &mut Tokens,
+        window: &[u8],
+        end: i32,
+        sync: bool,
+    ) {
         if end - self.index < MIN_MATCH_LENGTH + MAX_MATCH_LENGTH && !sync {
             return;
         }
@@ -290,7 +326,9 @@ impl Lazy {
             for &v in &window[self.index as usize..][..len] {
                 freq[v as usize] += 1;
             }
-            self.h.get_or_insert_with(|| Box::new(HuffmanEncoder::new())).generate(&freq, 15);
+            self.h
+                .get_or_insert_with(|| Box::new(HuffmanEncoder::new()))
+                .generate(&freq, 15);
         }
         self.max_insert_index = end - (MIN_MATCH_LENGTH - 1);
 
@@ -317,16 +355,24 @@ impl Lazy {
             self.offset = 0;
             let min_index = (self.index - WINDOW_SIZE).max(0);
             let head = self.chain_head - self.hash_offset;
-            if head >= min_index && lookahead > prev_length && prev_length < self.lazy {
-                if let Some(m) = self.find_match(window, self.index, head, lookahead) {
-                    (self.length, self.offset) = m;
-                }
+            if head >= min_index
+                && lookahead > prev_length
+                && prev_length < self.lazy
+                && let Some(m) = self.find_match(window, self.index, head, lookahead)
+            {
+                (self.length, self.offset) = m;
             }
 
             if prev_length >= MIN_MATCH_LENGTH && self.length <= prev_length {
                 // The previous match is at least as good: emit it.
-                (prev_length, prev_offset) =
-                    self.better_match_at_end(w, tokens, window, sync, (prev_length, prev_offset), lookahead);
+                (prev_length, prev_offset) = self.better_match_at_end(
+                    w,
+                    tokens,
+                    window,
+                    sync,
+                    (prev_length, prev_offset),
+                    lookahead,
+                );
                 tokens.add_match((prev_length - 3) as u32, (prev_offset - 1) as u32);
                 // Enter the positions it covers; index and the one before
                 // are in already.
@@ -373,7 +419,11 @@ impl Compressor {
             }
             5 | 6 | DEFAULT_COMPRESSION => {
                 w.log_new_table_penalty = 7;
-                if level == 5 { Method::Fast5(FastEncoder::new()) } else { Method::Fast6(FastEncoder::new()) }
+                if level == 5 {
+                    Method::Fast5(FastEncoder::new())
+                } else {
+                    Method::Fast6(FastEncoder::new())
+                }
             }
             7..=9 => {
                 w.log_new_table_penalty = 8;
@@ -385,9 +435,18 @@ impl Compressor {
                 })
             }
             1..=4 => crate::bail!("flate: compression level {level} is not ported"),
-            _ => crate::bail!("flate: invalid compression level {level}: want value in range [-2, 9]"),
+            _ => crate::bail!(
+                "flate: invalid compression level {level}: want value in range [-2, 9]"
+            ),
         };
-        Ok(Compressor { w, window: vec![0; window], window_end: 0, tokens: Tokens::new(), sync: false, method })
+        Ok(Compressor {
+            w,
+            window: vec![0; window],
+            window_end: 0,
+            tokens: Tokens::new(),
+            sync: false,
+            method,
+        })
     }
 
     /// Makes the compressor as good as new.
@@ -434,7 +493,9 @@ impl Compressor {
             w.write_bytes(input);
         };
         match &mut self.method {
-            Method::Lazy(l) => return l.step(w, tokens, &self.window, self.window_end as i32, sync),
+            Method::Lazy(l) => {
+                return l.step(w, tokens, &self.window, self.window_end as i32, sync);
+            }
             _ if input.is_empty() || !(full || sync) => return,
             Method::Store => store(w),
             Method::HuffmanOnly => w.write_block_huff(input, sync),
@@ -500,7 +561,11 @@ pub struct Writer<W: io::Write> {
 impl<W: io::Write> Writer<W> {
     /// Go's `flate.NewWriter`. Levels 1 to 4 are not ported.
     pub fn new(w: W, level: i64) -> Result<Writer<W>> {
-        Ok(Writer { c: Box::new(Compressor::new(level)?), w, closed: false })
+        Ok(Writer {
+            c: Box::new(Compressor::new(level)?),
+            w,
+            closed: false,
+        })
     }
 
     /// Starts a new stream into `w`, returning the old writer.
@@ -539,7 +604,11 @@ impl<W: io::Write> Writer<W> {
     }
 
     fn check_open(&self) -> io::Result<()> {
-        if self.closed { Err(io::Error::other("flate: closed writer")) } else { Ok(()) }
+        if self.closed {
+            Err(io::Error::other("flate: closed writer"))
+        } else {
+            Ok(())
+        }
     }
 
     fn drain(&mut self, hold: usize) -> io::Result<()> {

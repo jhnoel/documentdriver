@@ -52,8 +52,17 @@ mod tests {
     fn hex() {
         assert_eq!(encode_to_string(&[0, 0xab, 0xff]), "00abff");
         assert_eq!(decode_string("00aBff").unwrap(), [0, 0xab, 0xff]);
-        assert_eq!(decode_string("0g").unwrap_err().to_string(), "encoding/hex: invalid byte: U+0067 'g'");
-        assert_eq!(decode_string("0\n").unwrap_err().to_string(), "encoding/hex: invalid byte: U+000A");
-        assert_eq!(decode_string("abc").unwrap_err().to_string(), "encoding/hex: odd length hex string");
+        assert_eq!(
+            decode_string("0g").unwrap_err().to_string(),
+            "encoding/hex: invalid byte: U+0067 'g'"
+        );
+        assert_eq!(
+            decode_string("0\n").unwrap_err().to_string(),
+            "encoding/hex: invalid byte: U+000A"
+        );
+        assert_eq!(
+            decode_string("abc").unwrap_err().to_string(),
+            "encoding/hex: odd length hex string"
+        );
     }
 }
