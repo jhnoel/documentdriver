@@ -4,7 +4,6 @@ use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
 use std::borrow::Cow;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 gostd::sentinel! {
     /// ErrNotFound is returned (wrapped, with what is missing) for a sheet,
