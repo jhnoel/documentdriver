@@ -777,3 +777,23 @@ fn inner_declarations_win() {
         Decls::from([("xmlns", "a"), ("xmlns:r", "c"), ("xmlns:x", "d")])
     );
 }
+
+/// A shape that uses a prefix its page declares is parsed as it stands: the
+/// declaration, which can be as long as the page, is not copied for each
+/// shape. A declaration that is none is the error it was.
+#[test]
+fn a_span_shares_the_page_declarations() {
+    let span = "<Shape ID='1'><Rel r:id='rId1'/></Shape>";
+    let decls = |raw| crate::visit::Decls::from([("xmlns:r", raw), ("xmlns:q", " xmlns:q=''")]);
+    let raw = " xmlns:r = 'urn:rel'";
+    let doc = crate::visit::parse_span(span, &decls(raw)).unwrap();
+    assert_eq!(doc.node().raw_string(), span);
+    let uri = doc.root().unwrap().lookup_prefix("r").unwrap();
+    assert!(raw.as_bytes().as_ptr_range().contains(&uri.as_ptr()));
+    for bad in [" xmlns:r=''", " xmlns:r='&no;'", " xmlns:r='<'", " xmlns:r"] {
+        assert!(
+            crate::visit::parse_span(span, &decls(bad)).is_err(),
+            "{bad}"
+        );
+    }
+}

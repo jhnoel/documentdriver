@@ -73,3 +73,15 @@ fn ns_stack() {
         BTreeMap::from([("a", "d1"), ("b", "d1"), ("c", "d1"), ("d", ""), ("e", "")])
     );
 }
+
+/// An element cut from a document resolves the prefixes declared around it.
+#[test]
+fn parses_within_namespaces() {
+    let src = "<a xmlns:q='own' p:x='1' q:y='2'><p:b/></a>";
+    let d = parse_string_within(src, &[("p", "outer"), ("q", "shadowed")]).unwrap();
+    let root = d.root().unwrap();
+    assert_eq!(root.first_child().unwrap().space(), "outer");
+    assert_eq!(root.lookup_prefix("q"), Some("own"));
+    assert_eq!(d.node().raw_string(), src);
+    assert!(parse_string_within(src, &[]).is_err());
+}
