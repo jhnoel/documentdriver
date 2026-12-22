@@ -3,6 +3,7 @@ use gostd::errors::path_error;
 use gostd::{Error, Result, strings, zip};
 use ooxml_splice::{Patch, Text};
 use ooxml_tree::Document;
+use std::any::Any;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -151,8 +152,12 @@ pub(crate) struct Member {
     /// process: a new read after Forget, or in a package open_again gave, finds
     /// it there, not in the zip.
     pub(crate) held: Rc<Held>,
-    /// digest is the original bytes' SHA-256 and length, once asked for.
-    pub(crate) digest: Cell<Option<([u8; 32], i64)>>,
+    /// counted is set once a read counted the original against the budget
+    /// without keeping it (Part::facts, Part::digest): reading it again is
+    /// free, as if it had been kept.
+    counted: Cell<bool>,
+    /// shared_tree makes the member's tree the one held keeps (read_again).
+    shared_tree: bool,
     /// parsed on demand
     pub(crate) doc: Cell<Option<Document>>,
     /// replacement bytes (SetBytes, AddPart)
@@ -171,8 +176,13 @@ pub(crate) struct Member {
 #[derive(Default)]
 pub(crate) struct Held {
     text: Cell<Option<&'static str>>,
-    /// The tree of text, for readers only (Part::original_tree).
+    /// The tree of the original, for readers only (Part::original_tree,
+    /// Package::read_again).
     tree: Cell<Option<Document>>,
+    /// The SHA-256 and length of the original, once asked for.
+    digest: Cell<Option<([u8; 32], i64)>>,
+    /// What Part::facts derived from the original, and its length.
+    facts: RefCell<Option<(usize, Rc<dyn Any>)>>,
 }
 
 /// Open opens the package at path with DefaultLimits. Only the zip central
@@ -264,13 +274,13 @@ pub(crate) fn open_reader(
 ) -> Result<Contents> {
     let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound, err }))?;
     check_entries(&zr, l).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))?;
-    Ok(Contents::new(Rc::new(zr), info, l, &|_| Rc::default()))
+    Ok(Contents::new(Rc::new(zr), info, l, &|_| Rc::default(), false))
 }
 
 impl Contents {
     /// new returns the parts of zr; held gives what the arena already holds
-    /// of the part with a name.
-    fn new(zr: Rc<zip::Reader>, info: Option<fs::Metadata>, l: Limits, held: &dyn Fn(&str) -> Rc<Held>) -> Contents {
+    /// of the part with a name, and shared_tree says that its trees are too.
+    fn new(zr: Rc<zip::Reader>, info: Option<fs::Metadata>, l: Limits, held: &dyn Fn(&str) -> Rc<Held>, shared_tree: bool) -> Contents {
         let budget = Rc::new(Budget::new(l));
         let mut members = Vec::with_capacity(zr.file.len());
         let mut by_name = HashMap::with_capacity(zr.file.len());
@@ -288,7 +298,7 @@ impl Contents {
                 continue;
             }
             let held = held(&name);
-            let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), held, ..Default::default() });
+            let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), held, shared_tree, ..Default::default() });
             by_name.insert(key, m.clone());
             members.push(m);
         }
@@ -303,9 +313,20 @@ impl Package {
     /// holds of a part's original for the life of the process is shared, so
     /// reading a part again there costs no second copy.
     pub fn open_again(&self) -> Rc<Package> {
-        let c = Contents::new(self.zr.borrow().clone(), None, self.limits, &|name| {
-            self.member(name).filter(|m| m.zf.is_some()).map(|m| m.held.clone()).unwrap_or_default()
-        });
+        self.again(false)
+    }
+
+    /// read_again is open_again for a reader: the packages it gives share
+    /// one tree of each part too, so nothing may edit their trees, which
+    /// include those of the content types and the relationships.
+    pub fn read_again(&self) -> Rc<Package> {
+        self.again(true)
+    }
+
+    /// again is open_again, with shared trees or not.
+    fn again(&self, shared_tree: bool) -> Rc<Package> {
+        let held = |name: &str| self.member(name).filter(|m| m.zf.is_some()).map(|m| m.held.clone()).unwrap_or_default();
+        let c = Contents::new(self.zr.borrow().clone(), None, self.limits, &held, shared_tree);
         Package::from_contents("", self.limits, c)
     }
 
@@ -500,8 +521,8 @@ impl Member {
             return Ok(b.clone());
         }
         let read = match (self.held.text.get(), &self.zf) {
-            (Some(s), _) => self.budget.reread(s.len()).map(|()| Content::Text(s)),
-            (None, Some(zf)) => self.budget.read(zf).map(|b| Content::Bytes(Rc::new(b))),
+            (Some(s), _) => self.count(s.len()).map(|()| Content::Text(s)),
+            (None, Some(zf)) => self.uncounted(|b| b.read(zf)).map(|b| Content::Bytes(Rc::new(b))),
             (None, None) => Ok(Content::default()), // an added member has no original
         };
         let b = read.map_err(|err| self.unreadable(err))?;
@@ -513,6 +534,40 @@ impl Member {
         fn unreadable(&self, err: Error) -> Error {
         Error::of(PartError { name: self.name.clone(), err })
         }
+
+    /// pristine reports whether the member's content is its original, not
+    /// parsed.
+    fn pristine(&self) -> bool {
+        let edited = self.doc.get().is_some() || self.replaced.get() || self.patch.borrow().is_some();
+        self.zf.is_some() && !edited && !self.dropped.get() && !self.deleted.get()
+    }
+
+    /// uncounted reads the member with read, against a fresh total when the
+    /// budget has counted it before.
+    fn uncounted<T>(&self, read: impl FnOnce(&Budget) -> Result<T>) -> Result<T> {
+        if !self.counted.get() {
+            return read(&self.budget);
+        }
+        let used = self.budget.used.replace(0);
+        let res = read(&self.budget);
+        self.budget.used.set(used);
+        res
+    }
+
+    /// count counts the n bytes of the original as read, unless they have
+    /// been.
+    fn count(&self, n: usize) -> Result<()> {
+        if self.counted.get() { Ok(()) } else { self.budget.reread(n) }
+    }
+
+    /// count_once is count for a reader that does not keep the bytes.
+    fn count_once(&self, n: usize) -> Result<()> {
+        if self.orig.borrow().is_none() {
+            self.count(n).map_err(|err| self.unreadable(err))?;
+            self.counted.set(true);
+        }
+        Ok(())
+    }
 
     /// original_shared is original with a buffer that is UTF-8 turned into
     /// text, without a copy.
@@ -572,16 +627,22 @@ impl Member {
         if self.patch.borrow().is_some() {
             return Err(gostd::errorf!(wrap err_spliced(); "{}: {}", err_spliced(), self.name));
         }
+        let shared = self.shared_tree && !self.replaced.get();
         let parsed = if self.replaced.get() {
             let data = self.data.borrow().clone();
             ooxml_tree::parse(&data)
         } else {
-            match self.original_text()? {
-                Some(s) => ooxml_tree::parse_string(s), // shares the original's bytes
-                None => ooxml_tree::parse(&self.original()?),
+            let text = self.original_text()?; // read, and counted, in every package
+            match (self.held.tree.get().filter(|doc| shared && !doc.modified()), text) {
+                (Some(doc), _) => Ok(doc),
+                (None, Some(s)) => ooxml_tree::parse_string(s), // shares the original's bytes
+                (None, None) => ooxml_tree::parse(&self.original()?),
             }
         };
         let doc = parsed.map_err(|err| self.unreadable(err))?;
+        if shared {
+            self.held.tree.set(Some(doc));
+        }
         self.doc.set(Some(doc));
         Ok(doc)
     }
@@ -660,6 +721,21 @@ impl Write for CmpWriter<'_> {
     }
 }
 
+/// HashWriter hashes what is written to it.
+struct HashWriter(gostd::hash::Sha256);
+
+impl Write for HashWriter {
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        self.0.write(b);
+        Ok(b.len())
+    }
+
+    /// Does nothing: nothing is held back.
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
 impl Part {
     /// Bytes returns the part's current bytes: the serialised tree if it was
     /// parsed, otherwise the replacement or original bytes.
@@ -669,20 +745,52 @@ impl Part {
 
     /// The SHA-256 and the length of the part's current bytes. Those of an
     /// original member are taken once: an image read under several names, or
-    /// listed again, is not hashed again.
+    /// listed again, is not hashed again. A member that has not been read is
+    /// hashed as it is decompressed, and not kept.
     pub fn digest(&self) -> Result<([u8; 32], i64)> {
         let m = &self.m;
-        let edited = m.doc.get().is_some() || m.replaced.get() || m.patch.borrow().is_some();
-        let original = !edited && !m.dropped.get() && !m.deleted.get();
-        if original && let Some(d) = m.digest.get() {
-            return Ok(d);
+        if !m.pristine() {
+            let b = m.current()?;
+            return Ok((gostd::hash::sha256(&b), b.len() as i64));
         }
-        let b = m.current()?;
-        let d = (gostd::hash::sha256(&b), b.len() as i64);
-        if original {
-            m.digest.set(Some(d));
+        if let Some((sum, n)) = m.held.digest.get() {
+            m.count_once(n as usize)?;
+            return Ok((sum, n));
         }
+        let mut h = HashWriter(gostd::hash::Sha256::new());
+        let n = self.write_to(&mut h)?;
+        m.counted.set(true);
+        let d = (h.0.sum(), n);
+        m.held.digest.set(Some(d));
         Ok(d)
+    }
+
+    /// facts returns what derive makes of the part's current bytes. For an
+    /// original member that is done once, for this package and those that
+    /// open_again and read_again give, and the bytes are not kept; each
+    /// package counts them against its limits as if it had read and kept
+    /// them. A part has facts of one type.
+    pub fn facts<T: 'static>(&self, derive: impl FnOnce(&[u8]) -> T) -> Result<Rc<T>> {
+        let m = &self.m;
+        if !m.pristine() {
+            return Ok(Rc::new(derive(&m.current()?)));
+        }
+        let held = m.held.facts.borrow().clone();
+        if let Some((n, facts)) = held
+            && let Ok(facts) = facts.downcast::<T>()
+        {
+            m.count_once(n)?;
+            return Ok(facts);
+        }
+        let keep = m.orig.borrow().is_some() || m.held.text.get().is_some();
+        let b = m.original()?;
+        let facts = Rc::new(derive(&b));
+        m.held.facts.replace(Some((b.len(), facts.clone())));
+        if !keep {
+            m.orig.take();
+            m.counted.set(true);
+        }
+        Ok(facts)
     }
 
     /// WriteTo writes the part's current bytes to w. An original member
@@ -695,7 +803,7 @@ impl Part {
         let unread = m.orig.borrow().is_none() && !m.dropped.get() && !m.deleted.get();
         if let Some(zf) = m.zf.as_ref().filter(|_| !edited && unread) {
             let mut cw = CountingWriter { w, n: 0 };
-            m.budget.stream(zf, &mut cw).map_err(|e| m.unreadable(e))?;
+            m.uncounted(|b| b.stream(zf, &mut cw)).map_err(|e| m.unreadable(e))?;
             return Ok(cw.n);
         }
         let b = m.current()?;
@@ -868,6 +976,7 @@ impl Part {
             return false;
         }
         m.orig.take();
+        m.counted.set(false);
         true
     }
 
