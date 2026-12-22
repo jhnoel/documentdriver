@@ -45,3 +45,16 @@ func inputRemoved(removed []string, sections map[string]bool) []string {
 	}
 	return out
 }
+
+// inputContent returns removed without the content of paragraphs the
+// input did not have ("<paraId>/equation:1" of a paragraph an earlier
+// operation inserted); has lists the paragraphs it had.
+func inputContent(removed []string, has map[string]bool) []string {
+	out := make([]string, 0, len(removed))
+	for _, a := range removed {
+		if p, _, ok := strings.Cut(a, "/"); !ok || has[p] {
+			out = append(out, a)
+		}
+	}
+	return out
+}

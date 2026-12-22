@@ -501,7 +501,7 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		return nil, err
 	}
 	dropDeadParagraphs(f.aliases, after.has)
-	f.deleted = append(f.deleted, inputRemoved(removed, sections)...)
+	f.deleted = append(f.deleted, inputRemoved(inputContent(removed, before.has), sections)...)
 	opt.mark("output read")
 	return f, nil
 }
