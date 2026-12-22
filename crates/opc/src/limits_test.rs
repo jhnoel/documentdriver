@@ -145,3 +145,23 @@ fn lazy_copy() {
     assert!(read_part(&must_open(&dst), "/ppt/media/big.bin").unwrap() == big);
     assert!(fs::metadata(&dst).unwrap().len() < 1 << 20);
 }
+
+/// A package opened again shares the text and the read-only tree the first
+/// one holds, shows none of its edits, and counts its own reads.
+#[test]
+fn open_again_shares_the_original() {
+    let path = zip_file(&[("a.xml", b"<a><b/></a>", DEFLATE)]);
+    let p = open_limits(&path, Limits { max_total_size: 15, ..Limits::default() });
+    let pt = p.part("a.xml").unwrap();
+    let text = pt.original_string().unwrap().unwrap();
+    let tree = pt.original_tree().unwrap().unwrap();
+    pt.set_bytes(b"<changed/>");
+
+    let again = p.open_again().unwrap();
+    let at = again.part("a.xml").unwrap();
+    assert_eq!(&*at.bytes().unwrap(), text.as_bytes());
+    assert!(std::ptr::eq(at.original_string().unwrap().unwrap(), text));
+    assert!(at.original_tree().unwrap().unwrap().root() == tree.root());
+    assert!(at.forget());
+    want_limit(at.original(), "parts read decompress to more than 15 bytes in total");
+}

@@ -150,13 +150,13 @@ pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::E
     })
 }
 
-/// partTree parses the part's original bytes with tree.ParseString,
-/// never Part.Tree, so the caller holds the same bytes the package held.
+/// partTree parses the part's original bytes, never Part.Tree: a tree for
+/// reading only, which the packages Package::open_again gives share.
 pub(crate) fn part_tree(p: &Rc<opc::Package>, part: &str) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-    let Some(s) = original_text(p.part(part)?.as_ref())? else {
+    let Some(doc) = p.part(part)?.original_tree()? else {
         bail!("vsdx: {part} has no original bytes");
     };
-    ooxml_tree::parse_string(s)
+    Ok(doc)
 }
 
 /// The part's original text, None for an added part. Bytes that are not

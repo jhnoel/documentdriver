@@ -126,9 +126,10 @@ pub(crate) struct Member {
     pub(crate) budget: Rc<Budget>,
     /// decompressed original bytes, once read; a parsed tree shares them
     pub(crate) orig: RefCell<Option<Content>>,
-    /// forgotten is the original's text when Forget dropped it after the
-    /// arena took it: a new read finds it there, not in the zip.
-    pub(crate) forgotten: Cell<Option<&'static str>>,
+    /// held is what the arena holds of the original, for the life of the
+    /// process: a new read after Forget, or in a package open_again gave, finds
+    /// it there, not in the zip.
+    pub(crate) held: Rc<Held>,
     /// parsed on demand
     pub(crate) doc: Cell<Option<Document>>,
     /// replacement bytes (SetBytes, AddPart)
@@ -140,6 +141,15 @@ pub(crate) struct Member {
     pub(crate) deleted: Cell<bool>,
     /// dropped is set by DropContents: the content is gone.
     pub(crate) dropped: Cell<bool>,
+}
+
+/// Held is a part's original in the arena, shared by the packages open_again
+/// gives.
+#[derive(Default)]
+pub(crate) struct Held {
+    text: Cell<Option<&'static str>>,
+    /// The tree of text, for readers only (Part::original_tree).
+    tree: Cell<Option<Document>>,
 }
 
 /// Open opens the package at path with DefaultLimits. Only the zip central
@@ -229,6 +239,22 @@ pub(crate) fn open_reader(data: Rc<Vec<u8>>, info: Option<fs::Metadata>, name: &
 }
 
 impl Package {
+    /// open_again returns a new package over the bytes this one was opened
+    /// from, as open_bytes gives: nothing done to this one shows, and its
+    /// reads count from zero against the same limits. What this one already
+    /// holds of a part's original for the life of the process is shared, so
+    /// reading a part again there costs no second copy.
+    pub fn open_again(&self) -> Result<Rc<Package>> {
+        let p = open_shared(&self.data.borrow().clone(), self.limits)?;
+        for m in p.members.borrow_mut().iter_mut() {
+            let Some(old) = self.member(&m.name).filter(|old| old.zf.is_some()) else { continue };
+            let new = Member { zf: m.zf.clone(), name: m.name.clone(), budget: m.budget.clone(), held: old.held.clone(), ..Default::default() };
+            *m = Rc::new(new);
+            p.by_name.borrow_mut().insert(part_key(&m.name), m.clone());
+        }
+        Ok(p)
+    }
+
     /// from_contents returns the package at path ("" for one held in
     /// memory) with contents c, read under the limits l.
     fn from_contents(path: &str, limits: Limits, c: Contents) -> Rc<Package> {
@@ -420,7 +446,7 @@ impl Member {
         if let Some(b) = &*self.orig.borrow() {
             return Ok(b.clone());
         }
-        let read = match (self.forgotten.get(), &self.zf) {
+        let read = match (self.held.text.get(), &self.zf) {
             (Some(s), _) => self.budget.reread(s.len()).map(|()| Content::Text(s)),
             (None, Some(zf)) => self.budget.read(zf).map(|b| Content::Bytes(Rc::new(b))),
             (None, None) => Ok(Content::default()), // an added member has no original
@@ -447,6 +473,7 @@ impl Member {
         }
         self.orig.take(); // so that b is the only owner, and nothing is copied
         let text = String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default().leak();
+        self.held.text.set(Some(text));
         self.orig.replace(Some(Content::Text(text)));
         Ok(Some(text))
         }
@@ -635,6 +662,26 @@ impl Part {
         self.m.original().map(|b| Some(PartText(b)))
     }
 
+    /// original_tree returns the tree of the part's original, for readers:
+    /// it is shared with the packages open_again gives, is not the tree tree
+    /// returns, and must not be edited. None for an added part. The error of
+    /// a part that is not well formed is the bare one parsing it gives.
+    pub fn original_tree(&self) -> Result<Option<Document>> {
+        let m = &self.m;
+        if m.zf.is_none() {
+            return Ok(None);
+        }
+        let Some(s) = m.original_text()? else {
+            return Err(not_text(&m.original()?));
+        };
+        if let Some(doc) = m.held.tree.get().filter(|doc| !doc.modified()) {
+            return Ok(Some(doc));
+        }
+        let doc = ooxml_tree::parse_string(s)?;
+        m.held.tree.set(Some(doc));
+        Ok(Some(doc))
+    }
+
     /// Tree parses the part on first use and returns its tree. Edits to the tree
     /// are saved with the package.
     pub fn tree(&self) -> Result<Document> {
@@ -698,9 +745,7 @@ impl Part {
         if m.zf.is_none() || m.replaced.get() || m.patch.borrow().is_some() || m.deleted.get() || m.doc.get().is_some() {
             return false;
         }
-        if let Some(Content::Text(s)) = m.orig.take() {
-            m.forgotten.set(Some(s));
-        }
+        m.orig.take();
         true
     }
 
