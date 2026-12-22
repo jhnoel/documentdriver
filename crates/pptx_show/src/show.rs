@@ -1,3 +1,4 @@
+use crate::*;
 use gostd::json::RawMessage;
 use gostd::strconv;
 
@@ -65,6 +66,9 @@ pub fn num(s: &str) -> Vec<u8> {
     }
     if s.is_empty() || s == "-" {
         return b"\"\"".to_vec();
+    }
+    if !is_number(s) {
+        return str(s);
     }
     s.as_bytes().to_vec()
 }
@@ -204,6 +208,7 @@ pub fn fill_type(xml: &str) -> String {
 pub fn adj_value(f: &str) -> String {
     if let Some(v) = f.strip_prefix("val ")
         && strconv::parse_float(v, 64).is_ok()
+        && is_number(v)
     {
         return v.to_string();
     }

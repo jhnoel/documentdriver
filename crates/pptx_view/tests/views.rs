@@ -531,8 +531,10 @@ fn views_match_go() {
         );
         write!(out, "== {i} <nil> <nil>\n{}{}", text(j), text(v)).unwrap();
     }
-    let err = pptx_view::json(&sample("0x1p4%"), &opt(FULL, "")).unwrap_err();
-    writeln!(out, "== err {err}").unwrap();
+    // A font scale that is not a JSON number is left out.
+    let left = |scale: &str| text(pptx_view::json(&sample(scale), &opt(FULL, "")).unwrap());
+    assert!(!left("0x1p4%").contains("font_scale"));
+    assert_eq!(left("0x1p4%"), left("x%"));
 
     let info = |index, name: &str, notes| SlideInfo {
         index,

@@ -41,7 +41,7 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
         _ if BODY_LEN.contains(&key) => Some(num(int(v)? as f64).into()),
         "numCol" => {
             int(v)?;
-            Some(v.into())
+            is_number(v).then(|| v.into())
         }
         "rot" => Some(pptx_derive::format_num(int(v)? as f64 / 60000.0).into()),
         "fontScale" | "lnSpcReduction" => {
@@ -49,7 +49,8 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
             // percentage-string form ("62.5%") as its number.
             if let Some(s) = v.strip_suffix('%') {
                 strconv::parse_float(s, 64).ok()?;
-                return Some(s.strip_prefix('+').unwrap_or(s).into());
+                let x = s.strip_prefix('+').unwrap_or(s);
+                return is_number(x).then(|| x.into());
             }
             Some(pptx_derive::format_num(int(v)? as f64 / 1000.0).into())
         }
