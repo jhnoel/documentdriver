@@ -48,19 +48,18 @@ pub(crate) fn members_of(name: &str) -> Members {
 }
 
 /// write builds members as a package.
-pub(crate) fn write(members: Members) -> Drawing {
+pub(crate) fn write(members: &Members) -> Drawing {
     const TYPES: &str = "[Content_Types].xml";
-    let (types, rest): (Vec<_>, Vec<_>) = members.into_iter().partition(|(n, _)| n == TYPES);
-    let zip: Vec<opc::ZipMember<Vec<u8>>> = types.into_iter().chain(rest).map(|(name, body)| opc::ZipMember { name, body }).collect();
+    let (types, rest): (Vec<_>, Vec<_>) = members.iter().map(|(n, b)| (&**n, &**b)).partition(|(n, _)| *n == TYPES);
     let dir = TempDir::new();
     let path = dir.file("in.vsdx");
-    std::fs::write(&path, opc::build_zip(&zip).unwrap()).unwrap();
+    std::fs::write(&path, opc::build_zip_of(types.into_iter().chain(rest)).unwrap()).unwrap();
     Drawing { dir, path }
 }
 
 /// fixture builds the fixture testdata/vsdx/name.
 pub(crate) fn fixture(name: &str) -> Drawing {
-    write(members_of(name))
+    write(&members_of(name))
 }
 
 /// patched builds the fixture name with, in each member named, the first
@@ -73,14 +72,14 @@ pub(crate) fn patched(name: &str, edits: &[(&str, &str, &str)]) -> Drawing {
         assert!(text.contains(old), "{name}: {member} has no {old:?}");
         *body = text.replacen(old, new, 1).into();
     }
-    write(members)
+    write(&members)
 }
 
 /// blank builds the drawing create writes, without the common members.
 pub(crate) fn blank() -> Drawing {
     let mut members = Members::new();
     add_members(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../testdata/vsdx/create/blank"), "", false, &mut members);
-    write(members)
+    write(&members)
 }
 
 /// generated_members are the members of a drawing of one page with n
