@@ -11,6 +11,7 @@ pub mod hash;
 pub mod hex;
 pub mod image;
 pub mod json;
+pub mod math;
 pub mod path;
 pub mod rand;
 pub mod strconv;
