@@ -104,3 +104,29 @@ fn unreadable_merge_ref() {
         );
     }
 }
+
+/// A new cell takes the style of its row or column when cellXfs has it, else
+/// style 0.
+#[test]
+fn new_cell_style() {
+    let styled = r#"<c r="A1" s="1"><v>5</v></c>"#;
+    let plain = r#"<c r="A1"><v>5</v></c>"#;
+    for (row, col, want) in [
+        (r#" s="1" customFormat="1""#, "", styled),
+        (r#" s="-3" customFormat="1""#, "", plain),
+        (r#" s="77" customFormat="1""#, "", plain),
+        ("", "1", styled),
+        ("", "-1", plain),
+        ("", "77", plain),
+    ] {
+        let mut sheet = Sheet {
+            rows: format!(r#"<row r="1"{row}/>"#),
+            ..Default::default()
+        };
+        if !col.is_empty() {
+            sheet.head = format!(r#"<cols><col min="1" max="1" width="9" style="{col}"/></cols>"#);
+        }
+        let x = sheet_after(&sheet, &[set("S!A1", 5.0)]).unwrap();
+        assert!(x.contains(want), "row{row}, column {col:?}: {x}");
+    }
+}

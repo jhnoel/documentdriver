@@ -18,6 +18,9 @@ impl Env {
         match self.ws.styles() {
             Ok(st) => {
                 f.has_styles = true;
+                if !f.exists && f.style >= st.count() {
+                    f.style = 0;
+                }
                 if let Some((_, code)) = st.num_fmt(f.style) {
                     f.num_fmt = xlsx_numfmt::classify(&code);
                 }
@@ -29,7 +32,9 @@ impl Env {
         Ok((f, styles_err))
     }
 
-    /// cellFacts reads the facts of (row, col) of s that need no styles.
+    /// cellFacts reads the facts of (row, col) of s that need no styles. A new
+    /// cell takes style 0 where its row or column names a negative style, and
+    /// in facts where it names one cellXfs does not have.
     pub(crate) fn cell_facts(
         &self,
         s: &xlsx_edit::Sheet,
@@ -48,7 +53,7 @@ impl Env {
             col,
             exists: c.exists,
             raw: c.raw,
-            style,
+            style: style.max(0),
             date1904: self.ws.date1904(),
             anchors: s.anchors(),
             tables,
