@@ -104,10 +104,10 @@ pub struct Rule {
     /// operation itself, "format.padding.top" for a nested field).
     pub path: String,
     /// Bad reports whether the operation breaks the rule.
-    pub bad: Rc<dyn Fn(&mut dyn Spec) -> bool>,
+    pub bad: Rc<dyn Fn(&dyn Spec) -> bool>,
     /// Explain, when set, returns the message and path for a Spec that is
     /// Bad, for rules whose message or path depends on the values.
-    pub explain: Option<Rc<dyn Fn(&mut dyn Spec) -> (String, String)>>,
+    pub explain: Option<Rc<dyn Fn(&dyn Spec) -> (String, String)>>,
     /// Example is an operation (JSON, in the contract's grammar) that
     /// breaks this rule and no earlier one; "" for a rule decoding makes
     /// unreachable.
@@ -132,8 +132,9 @@ impl Rule {
 }
 
 /// missing marks r a rule about a field left out (Rule.Missing).
-pub(crate) fn missing(r: &mut Rule) -> Rule {
-    todo!()
+pub(crate) fn missing(mut r: Rule) -> Rule {
+    r.missing = true;
+    r
 }
 
 /// Track is how an operation behaves in track mode, which the change-mode
@@ -171,24 +172,51 @@ pub fn lookup(name: &str) -> Option<OpDef> {
 
 /// OpOf returns the table entry of a Spec value, by its type: each
 /// operation has its own Spec type.
-pub fn op_of(s: &mut dyn Spec) -> Option<OpDef> {
+pub fn op_of(s: &dyn Spec) -> Option<OpDef> {
     todo!()
 }
 
+/// spec_as is s as the operation struct T its table entry belongs to.
+pub(crate) fn spec_as<T: 'static>(s: &dyn Spec) -> &T {
+    (s as &dyn std::any::Any).downcast_ref::<T>().expect("a rule is checked on its own operation's Spec")
+}
+
 /// rule builds a Rule over one op struct type.
-pub(crate) fn rule<T: Clone + 'static>(msg: &str, path: &str, bad: &mut dyn FnMut(&mut T) -> bool, example: &str) -> Rule {
-    todo!()
+pub(crate) fn rule<T: Clone + 'static>(msg: &str, path: &str, bad: impl Fn(&T) -> bool + 'static, example: &str) -> Rule {
+    Rule {
+        msg: msg.into(),
+        path: path.into(),
+        bad: Rc::new(move |s| bad(spec_as::<T>(s))),
+        explain: None,
+        example: example.into(),
+        stored: false,
+        missing: false,
+    }
 }
 
 /// ruleX builds a Rule whose message or path depends on the values:
 /// explain returns them and whether the rule is broken.
-pub(crate) fn rule_x<T: Clone + 'static>(doc: &str, explain: &mut dyn FnMut(&mut T) -> (String, String, bool), example: &str) -> Rule {
-    todo!()
+pub(crate) fn rule_x<T: Clone + 'static>(doc: &str, explain: impl Fn(&T) -> (String, String, bool) + 'static, example: &str) -> Rule {
+    let explain = Rc::new(explain);
+    let broken = explain.clone();
+    Rule {
+        msg: doc.into(),
+        path: String::new(),
+        bad: Rc::new(move |s| broken(spec_as::<T>(s)).2),
+        explain: Some(Rc::new(move |s| {
+            let (msg, path, _) = explain(spec_as::<T>(s));
+            (msg, path)
+        })),
+        example: example.into(),
+        stored: false,
+        missing: false,
+    }
 }
 
 /// stored marks r as a rule Run checks against the target (Rule.Stored).
-pub(crate) fn stored(r: &mut Rule) -> Rule {
-    todo!()
+pub(crate) fn stored(mut r: Rule) -> Rule {
+    r.stored = true;
+    r
 }
 
 /// beyondStored refuses v, the twips the plan gives field, when it lies
@@ -200,7 +228,7 @@ pub(crate) fn beyond_stored(v: i64, lo: i64, hi: i64, cur: Option<&i64>, field: 
 impl OpDef {
     /// check runs def's rules over s and returns the first broken rule's code,
     /// message and path. A Stored rule needs the target: Run checks it.
-    pub(crate) fn check(&self, s: &mut dyn Spec) -> (String, String, String, bool) {
+    pub(crate) fn check(&self, s: &dyn Spec) -> (String, String, String, bool) {
         todo!()
     }
 }

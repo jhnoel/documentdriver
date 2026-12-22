@@ -61,25 +61,39 @@ pub struct Rejection {
 
 impl gostd::ErrorValue for Rejection {
     fn message(&self) -> String {
-        todo!()
+        self.msg.clone()
     }
 }
 
-/// reject returns a Rejection with a code, field and formatted message.
-pub(crate) fn reject(code: &str, field: &str, msg: impl Into<String>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+/// reject returns a Rejection with a code, field and message, as the
+/// result of the function that refuses.
+pub(crate) fn reject<T>(code: &str, field: &str, msg: impl Into<String>) -> std::result::Result<T, gostd::Error> {
+    Err(gostd::Error::of(Rejection { code: code.into(), field: field.into(), msg: msg.into(), ..Default::default() }))
+}
+
+/// amend_rejection returns err with f applied to its Rejection (Go sets
+/// the field through the pointer errors.AsType finds); any other error
+/// is returned unchanged.
+pub(crate) fn amend_rejection(err: gostd::Error, f: impl FnOnce(&mut Rejection)) -> gostd::Error {
+    match err.with_as::<Rejection, _>(Rejection::clone) {
+        Some(mut r) => {
+            f(&mut r);
+            gostd::Error::of(r)
+        }
+        None => err,
+    }
 }
 
 /// withMatches sets the number of matches on err, an ambiguous
 /// refusal, and returns it; any other error is returned unchanged.
-pub(crate) fn with_matches(err: &gostd::Error, n: i64) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn with_matches(err: gostd::Error, n: i64) -> gostd::Error {
+    amend_rejection(err, |r| r.matches = n)
 }
 
 /// IsRejection reports whether err is an operation's refusal rather than
 /// a failure of the engine.
 pub fn is_rejection(err: &gostd::Error) -> bool {
-    todo!()
+    err.find::<Rejection>().is_some()
 }
 
 impl Env {
