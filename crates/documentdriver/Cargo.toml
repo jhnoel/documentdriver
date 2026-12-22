@@ -14,5 +14,10 @@ vsdx_cli = { path = "../vsdx_cli" }
 xlsx_cli = { path = "../xlsx_cli" }
 
 [dev-dependencies]
+laws = { path = "../laws" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
+ooxml_tree = { path = "../ooxml_tree" }
 parity = { path = "../parity" }
+
+[lints]
+workspace = true

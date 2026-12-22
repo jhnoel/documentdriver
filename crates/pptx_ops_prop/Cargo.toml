@@ -15,3 +15,6 @@ pptx_show = { path = "../pptx_show" }
 
 [dev-dependencies]
 opc = { path = "../opc" }
+
+[lints]
+workspace = true

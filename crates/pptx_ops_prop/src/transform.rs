@@ -245,7 +245,7 @@ pub(crate) fn write_stored_(h: &Handle, stored: &[StoredXfrm]) -> Result<()> {
     // insert (a branch may be a different kind of object: an ink
     // contentPart's Fallback is a picture).
     let mut parents: BTreeMap<String, (Vec<Option<edit::Path>>, edit::Name)> = BTreeMap::new();
-    for i in 0..n {
+    for (i, fresh) in fresh.iter_mut().enumerate() {
         let elem = h.elem(i as i64);
         let path = xfrm_path(elem)?;
         paths.push(path.clone());
@@ -255,7 +255,7 @@ pub(crate) fn write_stored_(h: &Handle, stored: &[StoredXfrm]) -> Result<()> {
         if elem.local() == "grpSp" {
             return Err(err_group_no_xfrm());
         }
-        fresh[i] = true;
+        *fresh = true;
         let mut parent = path;
         let Some(x) = parent.0.pop() else {
             continue; // unreachable: a transform path has a name

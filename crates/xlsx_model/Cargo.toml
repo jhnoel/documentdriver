@@ -7,3 +7,6 @@ edition.workspace = true
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 xlsx_formula = { path = "../xlsx_formula" }
+
+[lints]
+workspace = true

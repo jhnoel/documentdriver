@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::rc::Rc;
 
 /// View is which projection of tracked changes to render.
@@ -216,6 +216,8 @@ pub(crate) struct Renderer {
     /// each equation and placeholder it shows, by its story-wide one
     /// (partCtx.storyRef).
     pub(crate) shown: RefCell<Option<BTreeMap<String, String>>>,
+    /// skip_cells are table cells the markup leaves out (render_agent_blocks).
+    pub(crate) skip_cells: RefCell<HashSet<Node>>,
 }
 
 /// newRenderer returns a renderer for d with main as its main document part.
@@ -239,6 +241,7 @@ pub(crate) fn new_renderer(d: &Rc<docx_model::Document>, main: &Rc<docx_model::X
         numbers: RefCell::default(),
         numbers_decided: Cell::new(false),
         shown: RefCell::default(),
+        skip_cells: RefCell::default(),
     })
 }
 

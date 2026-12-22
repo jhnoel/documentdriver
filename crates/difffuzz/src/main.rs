@@ -6,7 +6,8 @@
 //! `difffuzz --go-program <path> --program <path> program` does the same with
 //! the two `documentdriver` programs: it mutates the documents and plans of
 //! the recorded cases of `crates/parity` and compares the exit code, both
-//! streams and every file written.
+//! streams and every file written. `xlsxapply` is the same over made-up
+//! workbooks and plans that change many places in them.
 //!
 //! The arenas of `ooxml_tree` live as long as the process, so memory grows
 //! with the number of cases; a long run is several runs with `--from`.
@@ -16,6 +17,7 @@
 mod mutate;
 mod program;
 mod seeds;
+mod sheets;
 mod targets;
 
 use mutate::Rng;
@@ -25,7 +27,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N] [--from N] [--count N] [--show N] [--save <dir>] [target]...
-       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program
+       difffuzz --go-program <path> --program <path> [--jobs N] [--filter text] [--seed N]... program|xlsxapply
 
 --count  cases per target (default 2000), from number --from (default 0)
 --show   differences to explain per target (default 3)
@@ -39,8 +41,15 @@ const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N
 /// An input one side takes this long over is reported.
 const SLOW: Duration = Duration::from_secs(2);
 
-/// The target that runs whole programs.
+/// The targets that run whole programs: over changed recorded cases, and
+/// over made-up workbooks.
 const PROGRAM: &str = "program";
+const XLSX_APPLY: &str = "xlsxapply";
+
+/// Reports whether a target runs whole programs.
+fn is_program(target: &str) -> bool {
+    target == PROGRAM || target == XLSX_APPLY
+}
 
 struct Options {
     go: PathBuf,
@@ -94,14 +103,14 @@ fn parse() -> Result<Options, String> {
             "--cases" => o.cases = Some(value()?.into()),
             "--reasons" => o.reasons = true,
             "--filter" => o.filter = value()?,
-            t if t == PROGRAM || targets::NAMES.contains(&t) => o.targets.push(a),
-            _ => return Err(format!("unknown argument {a}; the targets are {} and {PROGRAM}", targets::NAMES.join(", "))),
+            t if is_program(t) || targets::NAMES.contains(&t) => o.targets.push(a),
+            _ => return Err(format!("unknown argument {a}; the targets are {}, {PROGRAM} and {XLSX_APPLY}", targets::NAMES.join(", "))),
         }
     }
     if o.targets.is_empty() {
         o.targets = targets::NAMES.iter().map(|t| t.to_string()).collect();
     }
-    if o.go.as_os_str().is_empty() && o.targets.iter().any(|t| t != PROGRAM) {
+    if o.go.as_os_str().is_empty() && o.targets.iter().any(|t| !is_program(t)) {
         return Err("--go is missing".into());
     }
     Ok(o)
@@ -227,12 +236,12 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    if o.targets.iter().any(|t| t != PROGRAM) {
+    if o.targets.iter().any(|t| !is_program(t)) {
         std::panic::set_hook(Box::new(|_| {})); // a panic is an outcome
     }
     let mut differ = 0;
     for t in &o.targets {
-        match if t == PROGRAM { program::run(&o) } else { run(&o, t) } {
+        match if is_program(t) { program::run(&o, t) } else { run(&o, t) } {
             Ok(n) => differ += n,
             Err(e) => {
                 eprintln!("difffuzz: {t}: {e}");

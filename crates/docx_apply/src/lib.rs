@@ -14,6 +14,7 @@
 
 mod aliases;
 mod apply;
+mod cells;
 mod changed;
 mod deleted;
 mod narrow;
@@ -24,6 +25,7 @@ pub(crate) use aliases::*;
 pub use apply::*;
 pub use changed::*;
 pub(crate) use deleted::*;
+pub(crate) use cells::*;
 pub(crate) use narrow::*;
 pub(crate) use readhash::*;
 pub use units::*;
@@ -62,3 +64,5 @@ mod laws_table_test;
 mod laws_text_test;
 #[cfg(test)]
 mod scaling_test;
+#[cfg(test)]
+mod track_sequence_test;

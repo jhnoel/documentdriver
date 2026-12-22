@@ -84,7 +84,8 @@ fn test_parse() {
     ];
     assert_eq!(p.pairs(), want);
     let other = format!(r#"<p:coreProperties xmlns:p="{NS_CORE}"><title xmlns="{NSDC}">t</title></p:coreProperties>"#);
-    let cases: [(&str, String, &[(&str, &str)], &[&str]); 5] = [
+    type Case<'a> = (&'a str, String, &'a [(&'a str, &'a str)], &'a [&'a str]);
+    let cases: [Case; 5] = [
         ("empty and absent", office("<dc:title/><dc:creator>  x </dc:creator>"), &[("title", ""), ("creator", "  x ")], &[]),
         (
             "duplicate",

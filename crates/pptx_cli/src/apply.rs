@@ -94,8 +94,10 @@ state) is kept from the paragraph or run it replaces.
     )
 }
 
-/// opDocs returns documentation for every implemented pptx plan operation.
-pub(crate) fn op_docs() -> Vec<cli::OpDoc> {
+/// opDocs returns the reference of every operation `pptx help ops` lists, as
+/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// plan builder from.
+pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &pptx_ops::OpDef| cli::OpDoc {
         name: d.name.into(),
         summary: d.summary.to_string(),

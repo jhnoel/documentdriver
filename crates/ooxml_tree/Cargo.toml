@@ -13,3 +13,6 @@ recycle-check = []
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+
+[lints]
+workspace = true

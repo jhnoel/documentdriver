@@ -330,7 +330,7 @@ pub(crate) fn renumber_copy(h: &Handle, ids: Ids, run: Node) -> std::result::Res
     };
     for a in ch.attrs() {
         if a.name == "id" || a.name.ends_with(":id") && !a.name.starts_with("xmlns:") {
-            return h.set_node_attr(ch, &a.name, &ids()?);
+            return h.set_node_attr(ch, a.name, &ids()?);
         }
     }
     Ok(())

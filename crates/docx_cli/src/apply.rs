@@ -86,8 +86,10 @@ is plain text. Lengths are points.",
     .concat()
 }
 
-/// opDocs returns documentation for every docx plan operation.
-pub(crate) fn op_docs() -> Vec<cli::OpDoc> {
+/// opDocs returns the reference of every operation `docx help ops` lists, as
+/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// plan builder from.
+pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &docx_ops::OpDef| {
         let mut rules: Vec<String> = Vec::new();
         for r in &d.rules {

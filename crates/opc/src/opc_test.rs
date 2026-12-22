@@ -60,7 +60,8 @@ fn modified_member_keeps_header() {
 
 #[test]
 fn no_op_save_writes_nothing() {
-    let cases: [(&str, fn(&Package)); 5] = [
+    type Edit = fn(&Package);
+    let cases: [(&str, Edit); 5] = [
         ("nothing", |_| {}),
         ("parse everything", |p| assert!(round_trip_all(p) >= 8)),
         ("set unchanged value", |p| {
@@ -261,6 +262,26 @@ fn save_as() {
     p.save_as(&dst).unwrap();
     assert_untouched(&path, &s);
     assert!(round_trip_all(&must_open(&dst)) > 0);
+}
+
+#[test]
+fn saved_digest() {
+    let path = quirky();
+    let sum = |path: &str| Some(gostd::hash::sha256(&fs::read(path).unwrap()));
+    let p = must_open(&path);
+    p.save_as(&(temp_dir() + "/first.pptx")).unwrap();
+    assert_eq!(p.saved_digest(), None, "nobody asked");
+    p.hash_saves();
+    let dst = temp_dir() + "/copy.pptx";
+    p.save_as(&dst).unwrap();
+    assert_eq!(p.saved_digest(), sum(&dst), "a copy");
+    set_off(&p, SLIDE1, "9");
+    p.save_as(&dst).unwrap();
+    assert_eq!(p.saved_digest(), sum(&dst), "an edit");
+    assert!(p.save_as("/nonexistent/x.pptx").is_err());
+    assert_eq!(p.saved_digest(), None, "a save that failed");
+    p.save_and_close().unwrap();
+    assert_eq!(p.saved_digest(), sum(&path), "in place");
 }
 
 #[test]

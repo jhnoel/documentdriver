@@ -27,3 +27,6 @@ xlsx_read = { path = "../xlsx_read" }
 xlsx_sheet = { path = "../xlsx_sheet" }
 xlsx_shift = { path = "../xlsx_shift" }
 xlsx_sml = { path = "../xlsx_sml" }
+
+[lints]
+workspace = true

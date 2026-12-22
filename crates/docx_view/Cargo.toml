@@ -15,3 +15,6 @@ linkurl = { path = "../linkurl" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 ooxml_edit = { path = "../ooxml_edit" }
 ooxml_tree = { path = "../ooxml_tree" }
+
+[lints]
+workspace = true

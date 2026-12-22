@@ -13,3 +13,6 @@ plan = { path = "../plan" }
 
 [dev-dependencies]
 ooxml_ctypes = { path = "../ooxml_ctypes" }
+
+[lints]
+workspace = true

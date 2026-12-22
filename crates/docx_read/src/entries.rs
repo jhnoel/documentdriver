@@ -17,12 +17,13 @@ pub(crate) fn paragraph_entries(
     opt: &Options,
     match_: &mut dyn FnMut(Node) -> Option<String>,
 ) -> gostd::Result<Vec<Object>> {
-    let ids = st.para_ids();
     let markers = st.list_markers(View::All);
     let lists = st.lists(View::All);
     let mut out = Vec::new();
     for p in st.xml.paragraphs() {
         let Some(text) = match_(p.node) else { continue };
+        // Only a hit needs the ids.
+        let ids = st.para_ids();
         let id = ids.ids.get(&p.node).map(|id| id.id.as_str());
         let mut e = paragraph_entry(p.node, text, id, opt)?;
         e.insert("index".into(), p.index.into());

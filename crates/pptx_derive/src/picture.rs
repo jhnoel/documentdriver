@@ -104,7 +104,7 @@ pub fn read_pic_locks(c_nv_pic_pr: impl Into<Option<Node>>) -> std::result::Resu
         if a.name.contains(':') || a.name == "xmlns" {
             continue;
         }
-        let v = attr_bool(pl, &a.name)?;
+        let v = attr_bool(pl, a.name)?;
         out.insert(a.name.to_string(), v);
     }
     Ok(out)

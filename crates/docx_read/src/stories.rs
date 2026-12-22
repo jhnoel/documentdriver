@@ -2,6 +2,7 @@ use crate::*;
 use docx_model::View;
 use ooxml_tree::Node;
 use std::collections::{HashMap, HashSet};
+use std::rc::Rc;
 
 /// The note parts read shows notes from, at docxdriver's fixed names (as
 /// the view's).
@@ -33,7 +34,7 @@ pub(crate) struct StoryParagraph {
 pub(crate) fn story_entries(
     st: &docx_model::Document,
     main: &docx_model::XML,
-    ids: &HashMap<Node, String>,
+    ids: &dyn Fn() -> Rc<HashMap<Node, String>>,
     v: View,
     opt: &Options,
     match_: &mut dyn FnMut(Node) -> Option<String>,
@@ -41,7 +42,7 @@ pub(crate) fn story_entries(
     let mut out = Vec::new();
     for p in shown_story_paragraphs(st, main, v) {
         let Some(text) = match_(p.node) else { continue };
-        let mut e = paragraph_entry(p.node, text, ids.get(&p.node).map(String::as_str), opt)?;
+        let mut e = paragraph_entry(p.node, text, ids().get(&p.node).map(String::as_str), opt)?;
         e.insert("story".into(), p.story.into());
         out.push(e);
     }

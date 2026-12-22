@@ -16,3 +16,6 @@ pptx_ops = { path = "../pptx_ops" }
 pptx_render = { path = "../pptx_render" }
 pptx_view = { path = "../pptx_view" }
 render = { path = "../render" }
+
+[lints]
+workspace = true
