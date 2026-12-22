@@ -63,7 +63,7 @@ fn border_css(s: Node) -> Option<String> {
         docx_model::parse_u32(&docx_model::attr_or(s, "sz")).map_or(0.5, |sz| f64::from(sz) / 8.0);
     let color = docx_model::attr(s, "color").filter(|col| col.len() == 6 && all_hex(col));
     let color = color.map_or("currentColor".to_string(), |col| format!("#{col}"));
-    Some(format!("{}pt {style} {color}", format_float(width)))
+    Some([&format_float(width), "pt ", style, " ", &color].concat())
 }
 
 /// tableCSS is the CSS of a table, row or cell's supported direct
@@ -155,6 +155,13 @@ pub(crate) fn table_css(n: Node, tag: &str, original: bool) -> String {
 /// TableInventory is docxdriver's table inventory (commands/tables.rs
 /// inventory): every body table with its grid, properties, rows and cells.
 pub fn table_inventory(x: &docx_model::XML) -> Vec<Value> {
+    inventory(x, false)
+}
+
+/// inventory is table_inventory, or, for the agent's, one without what
+/// positions already give: the handles and physical indexes of rows and
+/// cells, grid_span 1, logical true and an absent vertical_merge.
+fn inventory(x: &docx_model::XML, agent: bool) -> Vec<Value> {
     let mut out = Vec::new();
     for (ti, t) in tables(x).into_iter().enumerate() {
         let at = format!("table:{}", ti + 1);
@@ -168,7 +175,7 @@ pub fn table_inventory(x: &docx_model::XML) -> Vec<Value> {
             .collect();
         let mut rows = Vec::new();
         for (ri, r) in children_w(t, "tr").into_iter().enumerate() {
-            let ra = format!("{at}/row:{}", ri + 1);
+            let ra = if agent { String::new() } else { format!("{at}/row:{}", ri + 1) };
             let mut cells = Vec::new();
             // column is the grid column the next cell starts at: a cell
             // address counts cells (the td position), a column address
@@ -185,23 +192,36 @@ pub fn table_inventory(x: &docx_model::XML) -> Vec<Value> {
                 let merge = tcpr.and_then(|tcpr| docx_model::child_w(tcpr, "vMerge"));
                 let merge =
                     merge.map(|vm| docx_model::attr(vm, "val").unwrap_or("continue".into()));
-                let n = ci as i64 + 1;
-                cells.push(object([
-                    ("id", format!("{ra}/cell:{n}").into()),
-                    ("physical_index", n.into()),
-                    ("grid_span", json_uint(span)),
-                    ("grid_column", json_uint(column)),
-                    ("logical", (merge.as_deref() != Some("continue")).into()),
-                    ("vertical_merge", merge.map_or(Value::Null, Value::from)),
-                    ("properties", properties(c, "tcPr").into()),
-                ]));
+                let logical = merge.as_deref() != Some("continue");
+                let mut cell = BTreeMap::new();
+                let mut set = |k: &str, v: Value| cell.insert(k.to_string(), v);
+                if !agent {
+                    let n = ci as i64 + 1;
+                    set("id", format!("{ra}/cell:{n}").into());
+                    set("physical_index", n.into());
+                }
+                if !agent || span != 1 {
+                    set("grid_span", json_uint(span));
+                }
+                set("grid_column", json_uint(column));
+                if !agent || !logical {
+                    set("logical", logical.into());
+                }
+                if !agent || merge.is_some() {
+                    set("vertical_merge", merge.map_or(Value::Null, Value::from));
+                }
+                set("properties", properties(c, "tcPr").into());
+                cells.push(Value::Object(cell));
                 column = column.wrapping_add(span.max(1));
             }
-            rows.push(object([
-                ("id", ra.into()),
-                ("properties", properties(r, "trPr").into()),
-                ("cells", Value::Array(cells)),
-            ]));
+            let mut row = BTreeMap::from([
+                ("properties".to_string(), properties(r, "trPr").into()),
+                ("cells".to_string(), Value::Array(cells)),
+            ]);
+            if !agent {
+                row.insert("id".to_string(), ra.into());
+            }
+            rows.push(Value::Object(row));
         }
         out.push(object([
             ("id", at.into()),
@@ -282,41 +302,11 @@ pub fn attr_map(n: impl Into<Option<Node>>) -> BTreeMap<String, Value> {
 /// (HiddenTables).
 pub fn agent_table_inventory(x: &docx_model::XML) -> Vec<Value> {
     let shown = tables(x).into_iter().map(table_shown);
-    let mut out: Vec<Value> = table_inventory(x)
-        .into_iter()
-        .zip(shown)
+    let tables = inventory(x, true).into_iter().zip(shown);
+    tables
         .filter(|(_, shown)| *shown)
-        .map(|(t, _)| t)
-        .collect();
-    for row in out.iter_mut().flat_map(|t| items(t, "rows")) {
-        for cell in items(row, "cells") {
-            if let Value::Object(cell) = cell {
-                cell.remove("id");
-                cell.remove("physical_index");
-                cell.retain(|k, v| {
-                    !matches!(
-                        (k.as_str(), v),
-                        ("grid_span", Value::Int(1)) | ("logical", Value::Bool(true))
-                    )
-                });
-            }
-        }
-        if let Value::Object(row) = row {
-            row.remove("id");
-        }
-    }
-    out.into_iter().map(prune_empty).collect()
-}
-
-/// items is the array member key of the object v, empty when it has none.
-fn items<'a>(v: &'a mut Value, key: &str) -> &'a mut [Value] {
-    match v {
-        Value::Object(m) => match m.get_mut(key) {
-            Some(Value::Array(a)) => a,
-            _ => &mut [],
-        },
-        _ => &mut [],
-    }
+        .map(|(t, _)| prune_empty(t))
+        .collect()
 }
 
 /// HiddenTables returns the addresses of the body tables read's markup
@@ -332,17 +322,22 @@ pub fn hidden_tables(x: &docx_model::XML) -> Vec<String> {
 /// PruneEmpty drops null values and empty objects and arrays from objects,
 /// recursively, except inside a "properties" value (commands/mod.rs
 /// prune_empty). Arrays keep their items.
-pub fn prune_empty(v: Value) -> Value {
+pub fn prune_empty(mut v: Value) -> Value {
+    prune(&mut v);
+    v
+}
+
+/// prune is prune_empty in place.
+fn prune(v: &mut Value) {
     match v {
-        Value::Object(m) => {
-            let pruned = m.into_iter().map(|(k, v)| {
-                let v = if k == "properties" { v } else { prune_empty(v) };
-                (k, v)
-            });
-            Value::Object(pruned.filter(|(_, v)| !is_empty_json(v)).collect())
-        }
-        Value::Array(a) => Value::Array(a.into_iter().map(prune_empty).collect()),
-        v => v,
+        Value::Object(m) => m.retain(|k, v| {
+            if k != "properties" {
+                prune(v);
+            }
+            !is_empty_json(v)
+        }),
+        Value::Array(a) => a.iter_mut().for_each(prune),
+        _ => {}
     }
 }
 

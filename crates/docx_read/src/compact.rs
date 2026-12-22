@@ -1,7 +1,6 @@
 use crate::*;
 use gostd::json::Value;
 use std::collections::HashMap;
-use std::collections::hash_map::Entry;
 
 /// shareCellProperties interns repeated cell properties and row layouts in first
 /// occurrence order. Encode sorts keys and preserves empty objects and strings.
@@ -17,19 +16,22 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
     };
     let mut ordered: Vec<Shared> = Vec::new();
     let mut seen: HashMap<String, usize> = HashMap::new();
+    // The JSON of the value in hand: most repeat one seen, and need no copy.
+    let mut key = String::new();
     for (ti, table) in tables.iter().enumerate() {
         for (ri, row) in items(table, "rows").iter().enumerate() {
             for (ci, cell) in items(row, "cells").iter().enumerate() {
                 let Some(props @ Value::Object(_)) = cell.get("properties") else {
                     continue;
                 };
-                let key = encode(props, false)?;
-                let size = key.len();
-                let i = *seen.entry(key).or_insert_with(|| {
+                key.clear();
+                encode_(&mut key, props, false, 0)?;
+                let i = seen.get(&key).copied().unwrap_or_else(|| {
                     ordered.push(Shared {
-                        size,
+                        size: key.len(),
                         cells: Vec::new(),
                     });
+                    seen.insert(key.clone(), ordered.len() - 1);
                     ordered.len() - 1
                 });
                 ordered[i].cells.push((ti, ri, ci));
@@ -64,15 +66,15 @@ pub(crate) fn share_cell_properties(value: &mut Object) -> gostd::Result<()> {
         };
         let mut first: HashMap<String, i64> = HashMap::new();
         for (i, row) in rows.iter_mut().enumerate() {
-            let key = encode(row, false)?;
+            key.clear();
+            encode_(&mut key, row, false, 0)?;
             if key.len() <= 32 {
                 continue;
             }
-            match first.entry(key) {
-                Entry::Occupied(n) => *row = object! { "same_as_row" => *n.get() }.into(),
-                Entry::Vacant(v) => {
-                    v.insert(i as i64 + 1);
-                }
+            if let Some(&n) = first.get(&key) {
+                *row = object! { "same_as_row" => n }.into();
+            } else {
+                first.insert(key.clone(), i as i64 + 1);
             }
         }
     }

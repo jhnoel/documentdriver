@@ -119,17 +119,25 @@ pub fn hyperlink_href(n: impl Into<Option<Node>>, rels: &BTreeMap<String, String
 pub(crate) fn table_positions(x: &docx_model::XML) -> HashMap<Node, String> {
     let mut out = HashMap::new();
     for (ti, t) in tables(x).into_iter().enumerate() {
-        let at = format!("table:{}", ti + 1);
+        let at = handle("", "table:", ti);
         for (ri, row) in children_w(t, "tr").into_iter().enumerate() {
-            let ra = format!("{at}/row:{}", ri + 1);
+            let ra = handle(&at, "/row:", ri);
             for (ci, cell) in children_w(row, "tc").into_iter().enumerate() {
-                out.insert(cell, format!("{ra}/cell:{}", ci + 1));
+                out.insert(cell, handle(&ra, "/cell:", ci));
             }
             out.insert(row, ra);
         }
         out.insert(t, at);
     }
     out
+}
+
+/// handle is outer, kind and the 1-based number of the i-th thing in it.
+fn handle(outer: &str, kind: &str, i: usize) -> String {
+    let mut s = String::with_capacity(outer.len() + kind.len() + 6);
+    put(&mut s, &[outer, kind]);
+    gostd::strconv::push_uint(&mut s, i as u64 + 1);
+    s
 }
 
 /// Tables returns every w:tbl in the body, in document order, nested
