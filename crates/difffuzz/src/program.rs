@@ -373,6 +373,17 @@ fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
         .then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
 }
 
+/// Has the port read a package it wrote; what went wrong, or None.
+fn reopen(bin: &Path, c: &Case, b: &[u8], scratch: &Path) -> io::Result<Option<String>> {
+    let mut read = c.clone();
+    let name = format!("again.{}", format(c));
+    read.args = vec![format(c).into(), "read".into(), name.clone()];
+    let files = BTreeMap::from([(name, b.to_vec())]);
+    let o = play(bin, &read, &files, &None, scratch)?;
+    Ok((!o.status.ends_with(": 0"))
+        .then(|| format!("the port cannot read its output: {}", reason(&o.stderr))))
+}
+
 /// The start of an error's message with its numbers left out, to count by.
 fn reason(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
@@ -421,8 +432,14 @@ fn save(
 /// An input of a case: its files by name, and its standard input.
 pub type Inputs = (BTreeMap<String, Vec<u8>>, Option<Vec<u8>>);
 
-/// A recorded case, one of its inputs changed.
-fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inputs)> {
+/// A recorded case, one of its inputs changed: with `headers`, only the zip
+/// headers of a package.
+fn recorded(
+    r: &mut Rng,
+    cases: &[Case],
+    store: &Store,
+    headers: bool,
+) -> io::Result<(Case, Inputs)> {
     let c = r.pick(cases);
     let mut inputs = BTreeMap::new();
     for (name, h) in &c.inputs {
@@ -436,10 +453,22 @@ fn recorded(r: &mut Rng, cases: &[Case], store: &Store) -> io::Result<(Case, Inp
             .filter(|b| !b.starts_with(b"PK"))
             .for_each(unbind);
     }
-    if r.below(3) == 0 {
+    // Under another document most plans find nothing and write nothing.
+    if !headers && r.below(3) == 0 {
         swap(r, c, cases, store, &mut inputs)?;
     }
-    change(r, c, &mut inputs, &mut stdin);
+    if headers {
+        let mut zips: Vec<&mut Vec<u8>> = inputs
+            .values_mut()
+            .filter(|b| b.starts_with(b"PK"))
+            .collect();
+        if !zips.is_empty() {
+            let i = r.below(zips.len());
+            *zips[i] = crate::headers::damage(r, std::mem::take(zips[i]));
+        }
+    } else {
+        change(r, c, &mut inputs, &mut stdin);
+    }
     Ok((c.clone(), (inputs, stdin)))
 }
 
@@ -474,7 +503,14 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             return Err(io::Error::other("no recorded apply holds the filter"));
         }
     }
-    let compared = AtomicU64::new(0);
+    let headers = target == crate::HEADERS;
+    if headers {
+        cases.retain(crate::badtext::starts);
+        if cases.is_empty() {
+            return Err(io::Error::other("no recorded apply holds the filter"));
+        }
+    }
+    let (compared, written) = (AtomicU64::new(0), AtomicU64::new(0));
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -496,7 +532,7 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             } else if bad_text {
                 crate::badtext::case(&mut r, &cases, &store)?
             } else {
-                recorded(&mut r, &cases, &store)?
+                recorded(&mut r, &cases, &store, headers)?
             };
             let c = &c;
             if inputs.values().any(|b| b.len() > MAX_INPUT) {
@@ -519,6 +555,28 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                     differs = Some((what, String::new()));
                 }
                 compared.fetch_add(n, Ordering::Relaxed);
+            }
+            if headers && go.status != rust.status {
+                // Apart by the port's reason, for a refusal only it makes.
+                if let Some((what, _)) = &mut differs {
+                    *what = format!("{what}: {}", reason(&rust.stderr));
+                }
+            }
+            if headers && !rust.status.ends_with(": 0") && rust.files != inputs {
+                differs = Some(("a refused apply changed a file".into(), String::new()));
+            }
+            if headers && differs.is_none() {
+                for (name, b) in &rust.files {
+                    if !b.starts_with(b"PK") || inputs.get(name) == Some(b) {
+                        continue;
+                    }
+                    written.fetch_add(1, Ordering::Relaxed);
+                    let what = match crate::headers::lost(&inputs, b) {
+                        Some(what) => Some(what),
+                        None => reopen(&rust_bin, c, b, &scratch)?,
+                    };
+                    differs = differs.or(what.map(|w| (w, String::new())));
+                }
             }
             let Some((what, why)) = differs else { continue };
             // A plan that changes many places is expected to take Go longer.
@@ -586,6 +644,12 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         cases.len(),
         errors.into_inner()
     );
+    if headers {
+        println!(
+            "{target}: {} packages the port wrote were opened again",
+            written.into_inner()
+        );
+    }
     if bad_text {
         println!(
             "{target}: {} parts the port did not name were compared with the input",
