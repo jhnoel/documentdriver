@@ -311,3 +311,35 @@ func TestSetNewParagraphTakesNearest(t *testing.T) {
 		t.Errorf("alignments %v, want %s", got, want)
 	}
 }
+
+// TestReplaceAllAcrossRuns: matches that share runs, one after another.
+func TestReplaceAllAcrossRuns(t *testing.T) {
+	for _, c := range []struct{ runs, find, with, want string }{
+		{"abab", "ab", "x", "xx"},
+		{"-ab-ab-", "ab", "xyz", "-xyz-xyz-"},
+		{"a|b", "ab", "x", "x"},
+		{"1a|b2a|b3", "ab", "x", "1x2x3"},
+		{"1a|b2|3a|b4", "ab", "x", "1x2|3x4"},
+		{"ab|ab", "ab", "", "|"},
+		{"1a|bc|2abc3a||b|c4|abc", "abc", "<&>", "1<&>|2<&>3<&>4|<&>"},
+		{"aa|aa|a", "aaa", "b", "ba|a"},
+	} {
+		f := newFake(t, sp(`<p:txBody><a:bodyPr/><a:p>`+runs(c.runs)+`</a:p></p:txBody>`))
+		if _, err := ReplaceText(f, c.find, c.with, true, 0); err != nil {
+			t.Errorf("%s: %v", c.runs, err)
+			continue
+		}
+		var got []string
+		for _, r := range derive.Child(f.body(0), derive.DML, "p").Elements() {
+			got = append(got, derive.Child(r, derive.DML, "t").Text())
+		}
+		if s := strings.Join(got, "|"); s != c.want {
+			t.Errorf("%s: %s, want %s", c.runs, s, c.want)
+		}
+	}
+}
+
+// runs are the runs of texts, which | separates.
+func runs(texts string) string {
+	return "<a:r><a:t>" + strings.ReplaceAll(texts, "|", "</a:t></a:r><a:r><a:t>") + "</a:t></a:r>"
+}

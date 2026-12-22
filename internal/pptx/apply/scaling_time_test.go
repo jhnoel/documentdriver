@@ -134,3 +134,13 @@ func TestScalingNewText(t *testing.T) {
 		laws.TimeScales(t, "pptx apply text.set "+x.name, setup)
 	}
 }
+
+// TestScalingReplaceAll replaces the n matches in one run.
+func TestScalingReplaceAll(t *testing.T) {
+	setup := func(n int) (func() error, error) {
+		shape := `<p:sp><p:nvSpPr><p:cNvPr id="3" name="t"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>` + strings.Repeat("one two ", n) + `</a:t></a:r></a:p></p:txBody></p:sp>`
+		return applying(t, shape, `{"op": "text.replace", "at": "slide1/s3", "select": "two", "with": "three", "all": true}`), nil
+	}
+	laws.Scales(t, "pptx apply text.replace all", setup)
+	laws.TimeScales(t, "pptx apply text.replace all", setup)
+}

@@ -227,8 +227,8 @@ func locate(segs []seg, its [][]item, a, z int) (match, error) {
 	return m, nil
 }
 
-// replacePara writes paragraph p with the matches replaced, processing
-// them from last to first so that earlier offsets stay valid.
+// replacePara writes paragraph p with the matches ms, in document order,
+// replaced.
 func replacePara(out *bytes.Buffer, p *tree.Node, its []item, ms []match, with string) {
 	texts := make([]string, len(its))
 	for i, it := range its {
@@ -238,13 +238,26 @@ func replacePara(out *bytes.Buffer, p *tree.Node, its []item, ms []match, with s
 	}
 	changed := map[int]bool{}
 	removed := map[int]bool{}
-	for j := len(ms) - 1; j >= 0; j-- {
-		m := ms[j]
-		texts[m.ks] = texts[m.ks][:m.os] + with + texts[m.ke][m.oe:]
-		changed[m.ks] = true
-		for k := m.ks + 1; k <= m.ke; k++ {
-			removed[k] = true
+	for j := 0; j < len(ms); {
+		// The run the match starts in takes the text up to the next match
+		// that starts in another run than this one ends in.
+		run := ms[j].ks
+		var b strings.Builder
+		b.WriteString(texts[run][:ms[j].os])
+		for {
+			m := ms[j]
+			b.WriteString(with)
+			for k := m.ks + 1; k <= m.ke; k++ {
+				removed[k] = true
+			}
+			j++
+			if j == len(ms) || ms[j].ks != m.ke {
+				b.WriteString(texts[m.ke][m.oe:])
+				break
+			}
+			b.WriteString(texts[m.ke][m.oe:ms[j].os])
 		}
+		texts[run], changed[run] = b.String(), true
 	}
 	idx := map[*tree.Node]int{}
 	for i, it := range its {
