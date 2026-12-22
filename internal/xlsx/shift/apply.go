@@ -57,7 +57,7 @@ type Report struct {
 // over each definedName; Table over
 // each table part of the sheet), and only when none refused writes them:
 // Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay
-// shared) and Sheet.SetElement per rewritten element, the definedNames'
+// shared; Sheet.SetFormula for a Plain one) and Sheet.SetElement per rewritten element, the definedNames'
 // text (SetDefinedNameTexts, one call for all of them) and the table parts (SetPartText). It
 // marks values and formulas (Sheet.SetText does). The glue in
 // ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
@@ -236,7 +236,13 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			return Report{}, err
 		}
 		for _, f := range other.edits {
-			if err := sheet.SetFormulaText(f.Row, f.Col, f.Text); err != nil {
+			set := sheet.SetFormulaText
+			if f.Plain {
+				set = func(row, col int, text string) error {
+					return sheet.SetFormula(row, col, &edit.Formula{Text: text})
+				}
+			}
+			if err := set(f.Row, f.Col, f.Text); err != nil {
 				return Report{}, err
 			}
 		}
