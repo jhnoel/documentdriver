@@ -45,6 +45,8 @@ func (w *Workspace) Comment(id string) (Comment, bool, error) {
 // CommentThread returns the comments of the thread rooted at root: root
 // and every reply whose commentsExtended paraIdParent chains to it
 // (comments.rs delete_comment_typed), in comments-part order, each once.
+// Another comment that shares root's paragraph id (a defect of the
+// input) is no reply to it.
 // A comment without a paragraph id is a thread of its own (docxdriver
 // threads every comment without one together, W14).
 func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
@@ -81,7 +83,8 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 		if seen[id] {
 			continue
 		}
-		if id == root.ID || p != "" && in[strings.ToUpper(p)] {
+		up := strings.ToUpper(p)
+		if id == root.ID || up != "" && up != strings.ToUpper(root.ParaID) && in[up] {
 			seen[id] = true
 			out = append(out, Comment{ID: id, ParaID: p})
 		}
@@ -92,7 +95,8 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 // RemoveComments removes the records of comments from each comment part
 // that exists: every w:comment with one of their ids, the commentEx and
 // commentId of their paragraph ids, and the commentExtensible of those
-// commentIds' durable ids. It declares what it changes.
+// commentIds' durable ids. The records of a paragraph id a comment that
+// stays has too are kept. It declares what it changes.
 func (w *Workspace) RemoveComments(comments []Comment) error {
 	cp, err := w.CommentParts()
 	if err != nil {
@@ -103,6 +107,15 @@ func (w *Workspace) RemoveComments(comments []Comment) error {
 		ids[c.ID] = true
 		if c.ParaID != "" {
 			paras[strings.ToUpper(c.ParaID)] = true
+		}
+	}
+	recs, err := w.commentRecords(cp.Comments, "comment")
+	if err != nil {
+		return err
+	}
+	for _, c := range recs {
+		if !ids[model.AttrOr(c, "id")] {
+			delete(paras, strings.ToUpper(lastParaID(c)))
 		}
 	}
 	durable := map[string]bool{}
