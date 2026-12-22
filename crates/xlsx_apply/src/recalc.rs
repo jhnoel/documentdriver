@@ -22,8 +22,8 @@ use xlsx_integrity::{GateFailure, Scope};
 ///     computed value can land on a sheet no op touched, a formula that
 ///     reads a changed cell) (a finding the input lacks is
 ///     invalid_output, path ops, as the first gate);
-///  4. unless opt.DryRun, checks that the file at path still hashes to
-///     cli.Hash(input) when target is path (in place: otherwise io,
+///  4. unless opt.DryRun, checks that the file at path still holds
+///     input when target is path (in place: otherwise io,
 ///     "the workbook changed on disk while the plan ran"), and writes the
 ///     second output to target atomically (CommitSealed to target).
 ///
@@ -76,7 +76,7 @@ pub(crate) fn recalc_commit(input: &Rc<Vec<u8>>, sealed: &Rc<Vec<u8>>, path: &st
         }
         if !opt.dry_run && target == path {
             let cur = read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the workbook: {err}"))?;
-            if cli::hash(&cur) != cli::hash(input) {
+            if cur != **input {
                 return Err(cli::err!(cli::CODE_IO, "", "the workbook changed on disk while the plan ran").into());
             }
         }
