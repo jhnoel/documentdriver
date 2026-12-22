@@ -156,3 +156,27 @@ fn bookmark_id_after_the_largest() {
         assert!(got.contains(&want), "after {top}: {got}");
     }
 }
+
+/// The section a paragraph is in ends at the next boundary, inside a
+/// content control too, and a new boundary copies that one.
+#[test]
+fn boundary_inside_a_content_control() {
+    let sect = |id: &str, width: i32| {
+        format!(
+            r#"<w:p w14:paraId="{id}"><w:pPr><w:sectPr><w:pgSz w:w="{width}" w:h="200"/></w:sectPr></w:pPr></w:p>"#
+        )
+    };
+    let body = format!(
+        r#"<w:p w14:paraId="0000000A"/><w:p w14:paraId="0000000B"/><w:sdt><w:sdtContent>{}</w:sdtContent></w:sdt>{}"#,
+        sect("0000000C", 100),
+        sect("0000000D", 300)
+    );
+    let (_dir, path) = after(
+        &body,
+        DIRECT,
+        r#"[{"op":"section.set_boundary","at":"0000000B"}]"#,
+    )
+    .unwrap();
+    let got = main_xml(&path);
+    assert!(got.contains(&sect("0000000B", 100)), "{got}");
+}

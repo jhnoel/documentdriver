@@ -99,6 +99,11 @@ impl SetSectionBoundary {
             if docx_model::is_w(owner, "pPr") {
                 owner = owner.and_then(|n| n.parent());
             }
+            // A boundary inside a content control or table counts where the
+            // body block that holds it stands.
+            while let Some(n) = owner.filter(|&n| n != body && n.parent() != Some(body)) {
+                owner = n.parent();
+            }
             owner == Some(body) || position(owner) >= position(Some(p))
         });
         let Some(next) = next else {
