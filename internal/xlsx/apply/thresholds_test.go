@@ -12,14 +12,14 @@ import (
 
 // thresholdBook has a colour scale on Budget whose thresholds are a
 // minimum, a percent, a formula of the sheet itself and one of Other, and
-// an icon set with number thresholds.
+// an icon set with number thresholds and a formula of Other after "=".
 func thresholdBook() xlsxtest.Book {
 	return xlsxtest.Book{Sheets: []xlsxtest.Sheet{
 		{Name: "Budget", Dimension: "A5", Rows: `<row r="5"><c r="A5"><v>1</v></c></row>`,
 			Tail: `<conditionalFormatting sqref="A1:A9"><cfRule type="colorScale" priority="1"><colorScale>` +
 				`<cfvo type="min" val="B5"/><cfvo type="percent" val="50"/><cfvo type="formula" val="$C$5&gt;0"/>` +
 				`<cfvo type='num' val='Other!$A$5&amp;"&apos;"'/></colorScale></cfRule>` +
-				`<cfRule type="iconSet" priority="2"><iconSet><cfvo type="percentile" val="33.0"/><cfvo type="num" val=" 1E+3"/></iconSet></cfRule></conditionalFormatting>`},
+				`<cfRule type="iconSet" priority="2"><iconSet><cfvo type="percentile" val="33.0"/><cfvo type="num" val=" 1E+3"/><cfvo type="formula" val="=Other!$C$5"/></iconSet></cfRule></conditionalFormatting>`},
 		{Name: "Other", Dimension: "A5", Rows: `<row r="5"><c r="A5"><v>5</v></c></row>`},
 	}}
 }
@@ -29,15 +29,16 @@ func thresholdBook() xlsxtest.Book {
 // and a sheet delete, escaped for its attribute; numbers stay as written.
 func TestThresholdFormulas(t *testing.T) {
 	const own, other = `val="$C$5&gt;0"`, `val='Other!$A$5&amp;"&apos;"'`
+	const signed = `val="=Other!$C$5"`
 	for _, c := range []struct {
 		name string
 		op   ops.Spec
 		want []string
 	}{
-		{"own sheet", &ops.RowInsert{At: ops.AtRows("Budget!2:2"), Position: "before"}, []string{`val="$C$6&gt;0"`, other}},
-		{"other sheet", &ops.RowInsert{At: ops.AtRows("Other!2:2"), Position: "before"}, []string{own, `val='Other!$A$6&amp;"&apos;"'`}},
-		{"rename", &ops.SheetRename{At: ops.AtSheet("sheet:Other"), Name: "Two words"}, []string{own, `val='&apos;Two words&apos;!$A$5&amp;"&apos;"'`}},
-		{"delete", &ops.SheetDelete{At: ops.AtSheet("sheet:Other")}, []string{own, `val='#REF!&amp;"&apos;"'`}},
+		{"own sheet", &ops.RowInsert{At: ops.AtRows("Budget!2:2"), Position: "before"}, []string{`val="$C$6&gt;0"`, other, signed}},
+		{"other sheet", &ops.RowInsert{At: ops.AtRows("Other!2:2"), Position: "before"}, []string{own, `val='Other!$A$6&amp;"&apos;"'`, `val="=Other!$C$6"`}},
+		{"rename", &ops.SheetRename{At: ops.AtSheet("sheet:Other"), Name: "Two words"}, []string{own, `val='&apos;Two words&apos;!$A$5&amp;"&apos;"'`, `val="='Two words'!$C$5"`}},
+		{"delete", &ops.SheetDelete{At: ops.AtSheet("sheet:Other")}, []string{own, `val='#REF!&amp;"&apos;"'`, `val="=#REF!"`}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			xlsxtest.Skip(t, func() {
