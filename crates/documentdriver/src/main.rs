@@ -13,6 +13,6 @@ mod stdio;
 mod main_test;
 
 /// Runs the program.
-fn main() {
+fn main() -> std::process::ExitCode {
     main_::main()
 }
