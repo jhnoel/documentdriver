@@ -38,6 +38,7 @@ mod autofilterkernel;
 mod build;
 mod cellplan;
 mod colskernel;
+mod commentdrawing;
 mod commentkernel;
 mod commentshared;
 mod commentstate;
