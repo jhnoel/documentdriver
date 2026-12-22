@@ -109,6 +109,9 @@ pub(crate) fn type_of(e: impl Into<Option<Node>>) -> &'static str {
         // A run is w:CT_R wherever it stands, also under parents whose
         // type is not tabulated.
         "r" => return "w:CT_R",
+        // Likewise: it can stand in an insertion, whose type is not
+        // tabulated.
+        "hyperlink" => return "w:CT_Hyperlink",
         "body" => return "w:CT_Body",
         _ => {}
     }
@@ -196,5 +199,17 @@ mod tests {
             );
         }
         assert_eq!(type_(root.find(uri, "tbl")), None);
+    }
+
+    // A hyperlink has its type in an insertion too, whose own type is not
+    // tabulated, so its content can be placed.
+    #[test]
+    fn hyperlink_in_an_insertion_has_its_type() {
+        let uri = &wml().uris[0];
+        let xml = format!(
+            r#"<w:p xmlns:w="{uri}"><w:ins w:id="1"><w:hyperlink w:anchor="a"><w:r/></w:hyperlink></w:ins></w:p>"#
+        );
+        let p = ooxml_tree::parse(xml.as_bytes()).unwrap().root().unwrap();
+        assert_eq!(type_(p.find(uri, "hyperlink")), Some("w:CT_Hyperlink"));
     }
 }
