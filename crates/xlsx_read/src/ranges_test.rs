@@ -155,3 +155,17 @@ fn many_ranges_on_one_row() {
         .unwrap();
     assert_eq!(n, 800);
 }
+
+/// A unit that reaches far below those that begin after it is found from
+/// any row it covers.
+#[test]
+fn a_long_unit_among_short_ones() {
+    let rows: String = (1..=60).map(|r| format!(r#"<row r="{r}"><c r="A{r}"><v>{r}</v></c></row>"#)).collect();
+    let link = |at: &str| format!(r#"<hyperlink ref="{at}" location="Long!A1"/>"#);
+    let links = ["A1:A50", "C2", "C3", "C40", "C41:C42", "C55"].map(link).concat();
+    let raw = format!("<worksheet {XMLNS}><sheetData>{rows}</sheetData><hyperlinks>{links}</hyperlinks></worksheet>");
+    let data = Fx { sheets: vec![FxSheet { name: "Long", raw, ..FxSheet::default() }], ..Fx::default() }.zip();
+    let ids = ["Long!A20:D30", "Long!A50", "Long!A5:A60", "Long!C41:D60", "Long!20:45"].map(String::from);
+    assert_eq!(check(&data, &ids, 0, 0), [0, 0]);
+    assert!(check(&data, &ids, 4, 0)[0] > 0);
+}

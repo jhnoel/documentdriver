@@ -548,11 +548,14 @@ pub(crate) fn canonical(runs: &[Run]) -> Vec<Run> {
             if r.text.is_empty() {
                 continue;
             }
-            if let Some(l) = out.last_mut() {
-                if !l.br && !Run::eq(l) && l.fmt.bare() && l.fmt.lang == r.fmt.lang {
-                    l.text.push_str(&r.text);
-                    continue;
-                }
+            if let Some(l) = out.last_mut()
+                && !l.br
+                && !Run::eq(l)
+                && l.fmt.bare()
+                && l.fmt.lang == r.fmt.lang
+            {
+                l.text.push_str(&r.text);
+                continue;
             }
         }
         out.push(r.clone());

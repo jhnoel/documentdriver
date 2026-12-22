@@ -767,10 +767,10 @@ impl Builder {
     pub(crate) fn r_pr(&self, src: Option<Node>, f: &Fmt) -> std::result::Result<Vec<u8>, gostd::Error> {
         const RPR: &str = "a:CT_TextCharacterProperties";
         let old = rpr_shown(src, self.ctx.as_deref());
-        if let Some(src) = src {
-            if fmt_key(&old) == fmt_key(f) {
-                return Ok(src.bytes());
-            }
+        if let Some(src) = src
+            && fmt_key(&old) == fmt_key(f)
+        {
+            return Ok(src.bytes());
         }
         let slots = r_pr_slots();
         let mut e = self.edit(src, "rPr", slots, R_PR_ATTRS);
@@ -936,12 +936,12 @@ impl Builder {
             let e = err_inexpressible();
             gostd::bail!(wrap e; "{e}: a link shown as data-link={} cannot be created from HTML; keep it where it was", q(&want.other));
         }
-        if old.href == want.href {
-            if let Some(h) = rpr.and_then(|r| child(r, DML, "hlinkClick")) {
-                let mut he = self.edit(Some(h), "hlinkClick", &[], HLINK_ATTRS);
-                he.set_attr("tooltip", &want.title);
-                return e.replace_slot(k, &text_of(he.bytes()));
-            }
+        if old.href == want.href
+            && let Some(h) = rpr.and_then(|r| child(r, DML, "hlinkClick"))
+        {
+            let mut he = self.edit(Some(h), "hlinkClick", &[], HLINK_ATTRS);
+            he.set_attr("tooltip", &want.title);
+            return e.replace_slot(k, &text_of(he.bytes()));
         }
         self.check_new_link(&want.href)?;
         let Some(rels) = &self.rels else {
@@ -1029,7 +1029,7 @@ impl ElemEdit {
         // An attribute the schema does not list ranks before every other.
         let rank = |n: &str| self.attr_order.iter().position(|&x| x == n);
         let r = rank(name);
-        let at = self.attrs.iter().position(|a| rank(&a.name) > r).unwrap_or(self.attrs.len());
+        let at = self.attrs.iter().position(|a| rank(a.name) > r).unwrap_or(self.attrs.len());
         self.attrs.insert(at, attribute(ooxml_tree::intern(name), v));
     }
 

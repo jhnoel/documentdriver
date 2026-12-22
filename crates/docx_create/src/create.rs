@@ -286,7 +286,7 @@ pub(crate) fn place_blocks(h: &Handle, container: Node, at: Option<Node>, blocks
 
 /// place builds one paragraph in container before at.
 pub(crate) fn place(h: &Handle, container: Node, at: Option<Node>, para: &Para, lists: &mut Lists, opt: &Options) -> std::result::Result<Node, gostd::Error> {
-    let p = parse_one(&h.workspace(), container, "<w:p/>", &[W], "create: a new paragraph did not parse")?;
+    let p = parse_one(h.workspace(), container, "<w:p/>", &[W], "create: a new paragraph did not parse")?;
     h.place_at(container, p, at)?;
     docx_build::properties(h, p, &para.attrs).map_err(content_refusal)?;
     lists.apply(h, p, &para.attrs).map_err(content_refusal)?;
@@ -340,7 +340,7 @@ pub(crate) fn add_story(ws: &Rc<Workspace>, h: &Handle, sect: Node, st: Story, l
     let empty = format!(r#"{XML_DECL}<w:{} xmlns:w="{}" xmlns:r="{}"/>"#, st.scope, docx_model::NSW, ooxml_edit::REL.uris[0]);
     let rid = ws.add_part(rel, ct, &name, &empty)?;
     let frag = format!(r#"<w:{word}Reference w:type="{}" r:id="{rid}"/>"#, st.kind);
-    let reference = parse_one(&h.workspace(), sect, &frag, &[W, ("r", &ooxml_edit::REL.uris[0])], "create: a story reference did not parse")?;
+    let reference = parse_one(h.workspace(), sect, &frag, &[W, ("r", ooxml_edit::REL.uris[0])], "create: a story reference did not parse")?;
     let at = sect.elements_seq().find(|&c| !is_w(c, "headerReference") && !is_w(c, "footerReference"));
     h.place_at(sect, reference, at)?;
     let root = ws.tree(&name)?.root().ok_or_else(|| gostd::errors::new("create: a new story has no root element"))?;

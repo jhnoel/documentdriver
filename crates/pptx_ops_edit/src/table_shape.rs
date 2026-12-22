@@ -101,7 +101,7 @@ pub(crate) fn check_sizes(b: &TableBranch, l: Line) -> std::result::Result<(), g
         gostd::errorf!(wrap err_table_unreadable(), err; "{}: {err}", err_table_unreadable())
     };
     let (cur, sizes) = b.sizes(l);
-    if cur < 0 || cur > MAX_EMU {
+    if !(0..=MAX_EMU).contains(&cur) {
         return Err(unreadable(format!("the frame's {}", extent(l)), cur, 0));
     }
     for (i, v) in sizes.iter().enumerate() {
