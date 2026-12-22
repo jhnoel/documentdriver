@@ -791,10 +791,20 @@ pub(crate) fn rowspan_of(rows: &[Vec<CellInfo>], ri: usize, grid_start: u32) -> 
     1 + covered.count() as u32
 }
 
+/// shownRows returns the rows of table t read shows, those inside content
+/// controls and custom XML included, and each one's cells. A row's
+/// properties, revision and address are read from its own node: only the
+/// table's child rows have an address (table_positions).
+pub(crate) fn shown_rows(t: Node) -> (Vec<Node>, Vec<Vec<CellInfo>>) {
+    let nodes = effective_story_children(t, &["tr"]);
+    let cells = nodes.iter().copied().map(cell_infos).collect();
+    (nodes, cells)
+}
+
 /// tableSettledAway reports whether settling v's revisions removes every
 /// row of the table.
 pub(crate) fn table_settled_away(t: Node, v: View) -> bool {
-    let rows = children_w(t, "tr");
+    let rows = effective_story_children(t, &["tr"]);
     !rows.is_empty()
         && rows
             .iter()
@@ -816,11 +826,7 @@ impl PartCtx {
         let base = out.len();
         let v = self.r.view;
         let original = v == View::Original;
-        let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"])
-            .into_iter()
-            .map(cell_infos)
-            .collect();
-        let row_nodes = children_w(t, "tr");
+        let (row_nodes, rows) = shown_rows(t);
         out.push_str("<table");
         if let Some(n) = table_n {
             put(out, &[" data-table=\"", &n.to_string(), "\""]);
@@ -831,16 +837,13 @@ impl PartCtx {
         let hidden = hidden_cells(t, v);
         out.push_str("<tbody>");
         for (ri, row) in rows.iter().enumerate() {
-            let row_node = row_nodes.get(ri).copied();
-            if v != View::Markup
-                && row_node.is_some_and(|r| docx_model::row_goes(r, v == View::Final))
-            {
+            let row_node = row_nodes[ri];
+            if v != View::Markup && docx_model::row_goes(row_node, v == View::Final) {
                 continue;
             }
-            out.push_str("\n<tr");
-            if let Some(r) = row_node {
-                self.put_table_attrs(out, r, "trPr", original);
-            }
+            out.push_str("
+<tr");
+            self.put_table_attrs(out, row_node, "trPr", original);
             out.push('>');
             for cell in row {
                 if hidden.contains(&cell.node) {

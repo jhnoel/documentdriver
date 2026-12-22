@@ -9,20 +9,12 @@ use std::rc::Rc;
 /// markup, the cells of rows the view removes. It walks rows the way
 /// renderTable does.
 pub(crate) fn hidden_cells(t: Node, v: View) -> HashSet<Node> {
-    let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"])
-        .into_iter()
-        .map(cell_infos)
-        .collect();
-    let row_nodes = children_w(t, "tr");
+    let (row_nodes, rows) = shown_rows(t);
     let mut hidden = HashSet::new();
     // The rows still covered below, by grid column.
     let mut covered: HashMap<u32, u32> = HashMap::new();
     for (ri, row) in rows.iter().enumerate() {
-        if v != View::Markup
-            && row_nodes
-                .get(ri)
-                .is_some_and(|&r| docx_model::row_goes(r, v == View::Final))
-        {
+        if v != View::Markup && docx_model::row_goes(row_nodes[ri], v == View::Final) {
             hidden.extend(row.iter().map(|cell| cell.node));
             continue;
         }

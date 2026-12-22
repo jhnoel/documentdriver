@@ -67,4 +67,6 @@ mod laws_text_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
+mod table_addresses_test;
+#[cfg(test)]
 mod track_sequence_test;
