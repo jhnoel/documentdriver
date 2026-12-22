@@ -1,0 +1,1 @@
+{"ops": [{"op": "row.insert", "at": "slide1/s2/row:1"}, {"op": "column.insert", "at": "slide1/s3/column:0", "position": "after", "count": 1001}, {"op": "row.delete", "at": "slide1/s3/row:1/cell:1"}]}

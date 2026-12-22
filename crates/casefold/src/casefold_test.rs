@@ -11,6 +11,7 @@ fn simple_folding() {
     for (a, b) in [("ß", "ss"), ("ı", "i"), ("a", "b")] {
         assert_ne!(simple(a), simple(b), "simple folding only");
     }
-    assert_eq!(simple("already folded é"), "already folded é");
-    assert_eq!((simple("xÉy"), simple("ſ\u{212a}")), ("xÉy".to_string(), "sk".to_string()));
+    assert_eq!(simple("already folded É"), "already folded É");
+    // The smallest character of a fold, but the lower-case ASCII letter.
+    assert_eq!((simple("Xéy"), simple("ſ\u{212a}")), ("xÉy".to_string(), "sk".to_string()));
 }

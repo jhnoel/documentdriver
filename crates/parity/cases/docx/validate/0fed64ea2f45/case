@@ -1,0 +1,10 @@
+arg docx
+arg validate
+arg in2.docx
+arg --against
+arg in.docx
+in 1e8623614793ea92c14fd35058c11dbd511d481e52d7ff3b698105fdbdc27be0 in.docx
+in e2f2bbab957952d080e0cd16a1bbb0a2a1656e4123bb3401686995746361e472 in2.docx
+exit 0
+stdout a7f15fd87f839cd5750aba132b185f0bfcd9e6938171e53a5d1d56195654e0bc
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

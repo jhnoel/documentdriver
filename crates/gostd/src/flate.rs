@@ -12,10 +12,11 @@ mod inflate;
 mod tables;
 mod tokens;
 
-pub use deflate::{
-    BEST_COMPRESSION, BEST_SPEED, DEFAULT_COMPRESSION, HUFFMAN_ONLY, NO_COMPRESSION, Writer, deflate,
-};
 pub(crate) use deflate::Compressor;
+pub use deflate::{
+    BEST_COMPRESSION, BEST_SPEED, DEFAULT_COMPRESSION, HUFFMAN_ONLY, NO_COMPRESSION, Writer,
+    deflate,
+};
 pub use inflate::{CorruptInputError, Decoder, Reader, inflate};
 
 crate::sentinel! {
@@ -28,4 +29,4 @@ crate::sentinel! {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

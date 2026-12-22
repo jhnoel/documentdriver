@@ -7,11 +7,15 @@
 //! As docx's and xlsx's gates, a plan is refused only for a finding it
 //! introduces.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod copies;
 mod integrity;
 
 pub use copies::*;
 pub use integrity::*;
+
+#[cfg(test)]
+#[path = "../../vsdx_doc/src/fixture_test.rs"]
+mod fixture_test;
+#[cfg(test)]
+mod integrity_test;

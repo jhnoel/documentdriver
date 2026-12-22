@@ -1,0 +1,7 @@
+arg vsdx
+arg read
+arg adir
+dir adir
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 74dc2c27afed5451336078a23884b0d8e410ffa8f5456ac32958c758657f78c6

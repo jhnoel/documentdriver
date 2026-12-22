@@ -22,7 +22,7 @@ pub fn trim_left_func(s: &str, f: impl Fn(char) -> bool) -> &str {
 }
 /// `strings.TrimRightFunc`.
 pub fn trim_right_func(s: &str, f: impl Fn(char) -> bool) -> &str {
-    s.trim_end_matches(|c| f(c))
+    s.trim_end_matches(f)
 }
 /// `strings.Trim`: without the characters of `cutset` at both ends.
 pub fn trim<'a>(s: &'a str, cutset: &str) -> &'a str {
@@ -67,7 +67,7 @@ pub fn fields_seq(s: &str) -> impl Iterator<Item = &str> {
 }
 /// `strings.FieldsFunc`.
 pub fn fields_func(s: &str, f: impl Fn(char) -> bool) -> Vec<&str> {
-    s.split(|c| f(c)).filter(|f| !f.is_empty()).collect()
+    s.split(f).filter(|f| !f.is_empty()).collect()
 }
 /// `strings.Split`; an empty `sep` splits into characters.
 pub fn split<'a>(s: &'a str, sep: &str) -> Vec<&'a str> {
@@ -132,7 +132,7 @@ pub fn last_index_any(s: &str, chars: &str) -> Option<usize> {
 }
 /// `strings.IndexFunc`.
 pub fn index_func(s: &str, f: impl Fn(char) -> bool) -> Option<usize> {
-    s.find(|c| f(c))
+    s.find(f)
 }
 /// `strings.ContainsAny`.
 pub fn contains_any(s: &str, chars: &str) -> bool {

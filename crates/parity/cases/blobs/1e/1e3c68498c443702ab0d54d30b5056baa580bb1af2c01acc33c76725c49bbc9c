@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"operation_failed","path":"ops[1].columns","message":"filter criteria are read-only: columns must be what read shows for the filter at Filtered!A1:B4, or left out"}]}

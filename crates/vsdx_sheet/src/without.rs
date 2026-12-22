@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Sheet {
     /// Without returns a copy of s that does not store the cell at k: the
@@ -12,6 +8,14 @@ impl Sheet {
     /// nothing it could change in s. It returns s itself when s stores no
     /// cell at k.
     pub fn without(self: &Rc<Self>, k: &Key) -> Option<Rc<Sheet>> {
-        todo!()
+        if self.cell(k).is_none() {
+            return Some(self.clone());
+        }
+        let mut out = Sheet::clone(self);
+        out.entries.retain(|e| e.key != *k);
+        if let Some(cells) = &mut out.cells {
+            *cells = out.entries.iter().enumerate().map(|(i, e)| (e.key.clone(), i)).collect();
+        }
+        Some(Rc::new(out))
     }
 }

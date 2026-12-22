@@ -2,24 +2,24 @@ use crate::edit_test::must_parse;
 use crate::*;
 use std::collections::BTreeMap;
 
-/// The tokenizer's nesting cap: MAX_DEPTH elements parse (and walk,
+/// The tokenizer's nesting cap: MAX_DEPTH as usize elements parse (and walk,
 /// serialise and re-check), one more is a SyntaxError, never a panic, in
 /// documents and fragments alike, self-closing or not.
 #[test]
 fn max_depth() {
     let nested = |depth: usize| "<e>".repeat(depth) + &"</e>".repeat(depth);
-    let doc = must_parse(&nested(MAX_DEPTH));
+    let doc = must_parse(&nested(MAX_DEPTH as usize));
     let mut n = 0;
     doc.node().walk(&mut |_| {
         n += 1;
         true
     });
-    assert_eq!(n, MAX_DEPTH + 1);
+    assert_eq!(n, MAX_DEPTH as usize + 1);
     check(&doc.root().unwrap().bytes()).unwrap();
     for input in [
-        nested(MAX_DEPTH + 1),
-        "<e>".repeat(MAX_DEPTH) + "<e/>" + &"</e>".repeat(MAX_DEPTH),
-        "<e>".repeat(100 * MAX_DEPTH),
+        nested(MAX_DEPTH as usize + 1),
+        "<e>".repeat(MAX_DEPTH as usize) + "<e/>" + &"</e>".repeat(MAX_DEPTH as usize),
+        "<e>".repeat(100 * MAX_DEPTH as usize),
     ] {
         let err = parse(input.as_bytes()).unwrap_err();
         assert!(err.find::<SyntaxError>().is_some());

@@ -1,0 +1,10 @@
+arg docx
+arg read
+arg in.docx
+arg --dry-run=2020-13-01T00:00:00Z
+in 9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 67b9c82c7d6ad0f8fa43728923d19ed0aa530168ce96d03977ad05b51a37b8db

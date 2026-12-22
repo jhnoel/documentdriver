@@ -6,8 +6,6 @@
 //! Errors are written for the agent that reads them; most keep
 //! docxdriver's wording.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod api_types;
 mod document;
@@ -26,15 +24,15 @@ mod types;
 
 pub use api_types::*;
 pub use document::*;
-pub use empty_run_css::*;
+pub(crate) use empty_run_css::*;
 pub use equations::*;
 pub use indent_chars::*;
 pub use input::*;
 pub use list_attrs::*;
-pub use notes_input::*;
+pub(crate) use notes_input::*;
 pub use parse::*;
 pub use plan_notes::*;
-pub use rust::*;
+pub(crate) use rust::*;
 pub use styles::*;
 pub use surface::*;
 pub use types::*;

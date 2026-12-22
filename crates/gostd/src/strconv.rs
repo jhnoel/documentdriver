@@ -504,7 +504,7 @@ pub(crate) fn float_text(out: &mut String, f: f64, fmt: char, prec: i64, bits: i
             'f' | 'F' => plain_form(out, &d, (nd - d.dp).max(0)),
             _ => {
                 let exp = d.dp - 1;
-                if exp < -4 || exp >= 6 {
+                if !(-4..6).contains(&exp) {
                     exponent_form(out, &d, (nd - 1).max(0), letter);
                 } else {
                     plain_form(out, &d, (nd - d.dp).max(0));

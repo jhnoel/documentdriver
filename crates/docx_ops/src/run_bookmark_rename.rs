@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// BookmarkRename is bookmark.rename (docxdriver's bookmark_rename).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -17,14 +13,20 @@ pub struct BookmarkRename {
 
 impl Spec for BookmarkRename {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opBookmarkRename is bookmark.rename's entry in the operation table.
-// PORT: the Go variable opBookmarkRename (run_bookmark_rename.go:10); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_bookmark_rename() -> OpDef {
-    todo!()
+    OpDef {
+        name: "bookmark.rename".into(),
+        new: Some(Rc::new(|| Box::new(BookmarkRename::default()))),
+        rules: bookmark_rename_rules(),
+        track: Track::Untracked,
+        direct: Direct::Same,
+        ..Default::default()
+    }
 }
 
 impl BookmarkRename {
@@ -32,6 +34,16 @@ impl BookmarkRename {
     /// may be the old one in another case, but no other bookmark's. Renaming
     /// to the name it has writes nothing.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let name = self.at.name().unwrap_or_default();
+        let (b, known) = env.find_bookmark(&name)?;
+        unused_name(&known, &self.name, "name", b.start)?;
+        if b.name == self.name {
+            return Ok(());
+        }
+        let h = env.story_handle(&b.part)?;
+        let Some(start) = b.start else {
+            return Err(gostd::errors::new("bookmark.rename: the bookmark has no start"));
+        };
+        h.set_node_attr(start, &qualified(start, "name"), &self.name)
     }
 }

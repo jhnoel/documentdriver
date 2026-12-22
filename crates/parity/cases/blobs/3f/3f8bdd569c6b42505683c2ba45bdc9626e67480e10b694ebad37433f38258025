@@ -1,0 +1,1 @@
+{"author":"Ann","base":"sha256:aad12a251bb5b18f4613ed479056253902dd63f20d037a8ad89e40da2e79af2d","change_mode":"track","ops":[{"at":["0000000B"],"level":0,"levels":[{"first_line_indent":-5.0,"format":"decimal","indent_left":20.0,"indent_right":10.0,"label":"%1."}],"op":"list.set","remove":false}]}

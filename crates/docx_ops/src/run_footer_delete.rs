@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// ClearFooter is footer.delete (docxdriver's clear_footer).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,21 +11,30 @@ pub struct ClearFooter {
     pub kind: Option<ChromeKind>,
 }
 
+impl Sectioned for ClearFooter {}
+
 impl Spec for ClearFooter {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opFooterDelete is footer.delete's entry in the operation table.
-// PORT: the Go variable opFooterDelete (run_footer_delete.go:10); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_footer_delete() -> OpDef {
-    todo!()
+    OpDef {
+        name: "footer.delete".into(),
+        new: Some(Rc::new(|| Box::new(ClearFooter::default()))),
+        rules: section_rules::<ClearFooter>(r#"{"op":"footer.delete","at":"section:0"}"#),
+        track: Track::EmptiesStory,
+        direct: Direct::OwnPath,
+        track_guards: STORY_DELETE_GUARDS.iter().map(|s| s.to_string()).collect(),
+        ..Default::default()
+    }
 }
 
 impl ClearFooter {
     /// Run deletes the section's footer of a kind (deleteStory).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        env.delete_story(&footer_story(), Some(&self.at), self.kind.as_ref())
     }
 }

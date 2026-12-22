@@ -1,13 +1,11 @@
 use crate::*;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use std::collections::BTreeMap;
 
 /// AssetURL is the stable URL of an image part's bytes:
 /// "assets/<sha256 hex of b>.<ImageExt(part)>".
 pub fn asset_url(part: &str, b: &[u8]) -> String {
-    todo!()
+    let sum = gostd::hex::encode_to_string(&gostd::hash::sha256(b));
+    format!("assets/{sum}.{}", image_ext(part))
 }
 
 /// Asset is one image of a package as read lists it: the image parts
@@ -20,15 +18,16 @@ pub struct Asset {
     /// Alias is the short name read's markup gives the image in an
     /// <img src>: "assets/i<n>.<ext>", n counting the package's assets
     /// from 1 in URL order. It names the image within this package only.
-    pub alias: RefCell<String>,
+    pub alias: String,
     /// MIME and Size are the media type and byte count of the last of
     /// Parts (in package order) to hold the bytes.
-    pub mime: RefCell<String>,
-    pub size: Cell<i64>,
+    pub mime: String,
+    pub size: i64,
     /// Parts are the image parts holding the bytes, sorted.
-    pub parts: RefCell<Vec<String>>,
-    /// Data is the last part's bytes, when Assets was asked for them.
-    pub data: RefCell<Vec<u8>>,
+    pub parts: Vec<String>,
+    /// Data is the last part's bytes, when Assets was asked for them; else
+    /// empty.
+    pub data: Vec<u8>,
 }
 
 /// Assets lists the image parts of pkg (those ImageMIME names) as
@@ -39,15 +38,66 @@ pub struct Asset {
 /// last of them, and its bytes too when payloads is set. A part that
 /// cannot be read is left out (pkg.Get notes it).
 pub fn assets(pkg: &Package, payloads: bool) -> Vec<Asset> {
-    todo!()
+    let mut by_url: BTreeMap<String, Asset> = BTreeMap::new();
+    for name in &pkg.names {
+        let Some(mime) = image_mime(name) else { continue };
+        let Some(data) = pkg.get(name) else { continue };
+        let a = by_url.entry(asset_url(name, &data)).or_default();
+        a.mime = mime.to_string();
+        a.size = data.len() as i64;
+        a.parts.push(name.clone());
+        if payloads {
+            a.data = data;
+        }
+    }
+    let mut out = Vec::with_capacity(by_url.len());
+    for (i, (url, mut a)) in by_url.into_iter().enumerate() {
+        a.parts.sort_unstable();
+        a.alias = format!("assets/i{}.{}", i + 1, image_ext(&url));
+        a.url = url;
+        out.push(a);
+    }
+    out
 }
 
 /// AssetAliases maps the URL of each asset of pkg (Assets) to its alias.
-pub fn asset_aliases(pkg: &Package) -> std::collections::BTreeMap<String, String> {
-    todo!()
+pub fn asset_aliases(pkg: &Package) -> BTreeMap<String, String> {
+    aliases(&assets(pkg, false))
 }
 
 /// Aliases maps the URL of each of assets to its alias.
-pub fn aliases(assets: &[Asset]) -> std::collections::BTreeMap<String, String> {
-    todo!()
+pub fn aliases(assets: &[Asset]) -> BTreeMap<String, String> {
+    assets.iter().map(|a| (a.url.clone(), a.alias.clone())).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn assets_share_bytes() {
+        let member = |name: &str, body: &str| opc::ZipMember { name: name.into(), body: body.into() };
+        let b = opc::build_zip(&[
+            member("word/media/b.png", "same"),
+            member("word/media/a.png", "same"),
+            member("word/media/c.JPG", "same"),
+            member("word/media/d.png", "other"),
+            member("word/media/e.emf", "not listed"),
+        ])
+        .unwrap();
+        let pkg = open(&b).unwrap();
+        let got = assets(&pkg, true);
+        let want = BTreeMap::from([
+            (asset_url("a.png", b"same"), vec!["word/media/a.png", "word/media/b.png"]),
+            (asset_url("c.jpg", b"same"), vec!["word/media/c.JPG"]),
+            (asset_url("d.png", b"other"), vec!["word/media/d.png"]),
+        ]);
+        assert_eq!(got.len(), want.len());
+        for (i, (a, (url, parts))) in got.iter().zip(&want).enumerate() {
+            assert_eq!((&a.url, a.parts.iter().map(String::as_str).collect::<Vec<_>>()), (url, parts.clone()));
+            assert_eq!(a.alias, format!("assets/i{}.{}", i + 1, image_ext(url)));
+            assert_eq!(a.size, a.data.len() as i64);
+        }
+        assert!(assets(&pkg, false).iter().all(|a| a.data.is_empty()));
+    }
 }

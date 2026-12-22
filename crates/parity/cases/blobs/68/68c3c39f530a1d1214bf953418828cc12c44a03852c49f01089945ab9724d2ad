@@ -1,0 +1,1 @@
+{"base":"sha256:5354aadf841d440402ad94e9f171783653370708b8bd676af333142ef5ab9a8a","author":"Law Author","change_mode":"track","ops":[{"op":"header.delete","at":"section:1","kind":"first"}]}

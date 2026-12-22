@@ -1,0 +1,15 @@
+arg pptx
+arg read
+arg in.pptx
+arg --slide
+arg slide1
+arg --region
+arg 100,100,300,300
+arg --format
+arg svg
+arg --units
+arg emu
+in e7e3f023d177e4ff5822c26b668b48ac43c7276caf84a28e1565237dc0a17ad3 in.pptx
+exit 0
+stdout e753c7bc5a608d900a7936fb0dc4382c618b1d32fdace9fc2f144a64b95dfa68
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

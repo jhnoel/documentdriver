@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--view","message":"docx read: --view goes with --kind document"}]}

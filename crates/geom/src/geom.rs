@@ -11,8 +11,10 @@ pub struct Pt {
 
 /// Affine is a 2D affine map in the SVG matrix(a b c d e f) convention:
 ///
-///     x' = A*x + C*y + E
-///     y' = B*x + D*y + F
+/// ```text
+/// x' = A*x + C*y + E
+/// y' = B*x + D*y + F
+/// ```
 ///
 /// The y axis points down, so a positive rotation is clockwise on screen,
 /// as in DrawingML.

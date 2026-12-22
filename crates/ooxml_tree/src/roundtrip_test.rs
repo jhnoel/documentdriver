@@ -31,7 +31,7 @@ pub(crate) fn round_trip_cases() -> Vec<(&'static str, String)> {
         ("gt in attr and text", r#"<r a="a>b">c>d</r>"#.to_string()),
         ("long attribute", format!(r#"<r v="{}"/>"#, "abc&amp;".repeat(200_000))),
         ("many attributes", format!("<r{}/>", many_attrs(500))),
-        ("deep nesting", "<a>".repeat(MAX_DEPTH) + &"</a>".repeat(MAX_DEPTH)),
+        ("deep nesting", "<a>".repeat(MAX_DEPTH as usize) + &"</a>".repeat(MAX_DEPTH as usize)),
     ]
 }
 

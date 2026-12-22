@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","path":"--overlay","message":"pptx read: unknown flag --overlay","hint":"run `documentdriver pptx help read`"}]}

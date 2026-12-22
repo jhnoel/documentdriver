@@ -5,8 +5,6 @@
 //! pointers into the part's tree and copies no bytes. It does not
 //! inherit: that is package inherit.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod key;
 mod sheet;
@@ -14,4 +12,3 @@ mod without;
 
 pub use key::*;
 pub use sheet::*;
-pub use without::*;

@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"slide1/s3/row:3/cell:2: the cell has no text body: slide1/s3 row 3 cell 2"}]}

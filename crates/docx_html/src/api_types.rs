@@ -1,8 +1,4 @@
 use crate::*;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// HighlightColor is the ECMA-376 ST_HighlightColor palette; HighlightNone
 /// is an explicit off override.
@@ -44,7 +40,7 @@ pub const HIGHLIGHT_LIGHT_GRAY: HighlightColor = HighlightColor(15);
 
 pub const HIGHLIGHT_NONE: HighlightColor = HighlightColor(16);
 
-pub(crate) static HIGHLIGHT_NAMES: [&'static str; 17] = [
+pub(crate) static HIGHLIGHT_NAMES: [&str; 17] = [
     "black",
     "blue",
     "cyan",
@@ -64,7 +60,7 @@ pub(crate) static HIGHLIGHT_NAMES: [&'static str; 17] = [
     "none",
 ];
 
-pub(crate) static HIGHLIGHT_CSS: [&'static str; 17] = [
+pub(crate) static HIGHLIGHT_CSS: [&str; 17] = [
     "#000000",
     "#0000FF",
     "#00FFFF",
@@ -87,22 +83,31 @@ pub(crate) static HIGHLIGHT_CSS: [&'static str; 17] = [
 impl HighlightColor {
     /// String is the w:highlight value (api.rs as_str).
     pub fn string(self) -> String {
-        todo!()
+        HIGHLIGHT_NAMES[usize::from(self.0)].to_string()
     }
 
     /// CSS is the CSS color reads write for the highlight.
     pub fn css(self) -> String {
-        todo!()
+        HIGHLIGHT_CSS[usize::from(self.0)].to_string()
     }
 }
 
 /// ParseHighlightColor parses a palette name such as "darkBlue".
-pub fn parse_highlight_color(value: &str) -> std::result::Result<HighlightColor, gostd::Error> {
-    todo!()
+pub fn parse_highlight_color(value: &str) -> gostd::Result<HighlightColor> {
+    match (0u8..).zip(HIGHLIGHT_NAMES).find(|(_, n)| *n == value) {
+        Some((i, _)) => Ok(HighlightColor(i)),
+        None => Err(gostd::errorf!("unknown highlight palette value {}", rust_debug_string(value))),
+    }
 }
 
 /// HighlightFromCSS returns the palette entry whose CSS color is value,
 /// compared ASCII case-insensitively, as reads write it.
-pub fn highlight_from_css(value: &str) -> std::result::Result<HighlightColor, gostd::Error> {
-    todo!()
+pub fn highlight_from_css(value: &str) -> gostd::Result<HighlightColor> {
+    match (0u8..).zip(HIGHLIGHT_CSS).find(|(_, c)| ascii::equal_fold(c, value)) {
+        Some((i, _)) => Ok(HighlightColor(i)),
+        None => Err(gostd::errorf!(
+            "background-color {} is not a Word highlight color; use one of the highlight palette's colors",
+            rust_debug_string(value)
+        )),
+    }
 }

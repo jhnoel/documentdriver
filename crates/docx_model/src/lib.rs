@@ -8,8 +8,8 @@
 //! match by local name, a WordprocessingML check also accepts an element in
 //! no namespace, and attributes match by local name whatever their prefix.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// Nodes are arena handles compared and hashed by identity.
+#![allow(clippy::mutable_key_type)]
 
 mod assets;
 mod blocks;
@@ -40,7 +40,6 @@ pub use leaves::*;
 pub use measure::*;
 pub use mime::*;
 pub use numbering::*;
-pub use opc_::*;
 pub use package::*;
 pub use paragraphs::*;
 pub use paraid::*;

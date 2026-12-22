@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use geom::Pt;
+use vsdx_inherit::{Resolver, Shape};
+use vsdx_place::Frame;
 
 /// pathOf sets o's geom form (docs/contract.md §8): for a master-less
 /// 2-D shape whose own Geometry is a polyline or curve in the form vsdx
@@ -15,6 +13,31 @@ use std::sync::LazyLock;
 /// showed them, and a master instance's geometry is not derived); a
 /// master instance, a shape whose transform
 /// cannot be read and any other geometry show no geom.
-pub(crate) fn path_of(o: Option<&Object>, r: &vsdx_inherit::Resolver, s: Option<&vsdx_inherit::Shape>, f: vsdx_place::Frame, page_h: f64) {
-    todo!()
+pub(crate) fn path_of(o: &Object, r: &Resolver, s: &Shape, f: Frame, page_h: f64) {
+    let Some(node) = o.node.get() else {
+        return;
+    };
+    if o.kind != SHAPE || s.has_master.get() || s.has_m_shape.get() {
+        return;
+    }
+    let Some(g) = vsdx_path::parse(node) else {
+        return;
+    };
+    if g.kind != vsdx_path::POLYLINE && g.kind != vsdx_path::CURVE {
+        return;
+    }
+    let Ok(t) = transform_of(r, s) else {
+        return;
+    };
+    o.geom.replace(g.kind);
+    let view = |pts: &[Pt]| -> Vec<Pt> {
+        pts.iter().map(|p| vsdx_place::site(f, &t, p.x * t.width, p.y * t.height, page_h)).collect()
+    };
+    if g.paths.len() > 1 {
+        let paths = g.paths.iter().map(|sp| PathInfo { points: view(&sp.points), closed: sp.closed });
+        o.paths.replace(Some(paths.collect()));
+        return;
+    }
+    o.closed.set(g.closed);
+    o.points.replace(view(&g.points));
 }

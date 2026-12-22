@@ -150,7 +150,7 @@ impl ReadNotes {
     /// naming no note, and a second reference to one note, are refused at
     /// the reference (NoteError); a refusal of the note's content is an
     /// InNoteError.
-    pub fn writer(&self, w: &mut Notes) -> Rc<dyn Fn(NoteKind, &str) -> std::result::Result<Note, gostd::Error>> {
+    pub fn writer(self: &Rc<Self>, w: &Rc<Notes>) -> Rc<dyn Fn(NoteKind, &str) -> std::result::Result<Note, gostd::Error>> {
         todo!()
     }
 

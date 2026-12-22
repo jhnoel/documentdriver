@@ -1,8 +1,4 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// Element local names of the Visio parts (MS-VSDX section 2.3; format
@@ -253,7 +249,7 @@ pub const CELL_LINK_INVISIBLE: &str = "Invisible";
 
 /// HyperlinkCells are the cells of a Hyperlink row in the order vsdx
 /// writes them: the six text cells, then the three boolean cells.
-pub static HYPERLINK_CELLS: [&'static str; 9] = [
+pub static HYPERLINK_CELLS: [&str; 9] = [
     "Description",
     "Address",
     "SubAddress",
@@ -293,7 +289,7 @@ pub const CELL_LAYER_COLOR_TRANS: &str = "ColorTrans";
 /// them (the corpus's Visio-saved drawings, e.g. vsdx-js
 /// tests/Connectors.vsdx, visio/pages/pages.xml), which is the order a
 /// new Layer row is written in.
-pub static LAYER_CELLS: [&'static str; 11] = [
+pub static LAYER_CELLS: [&str; 11] = [
     "Name",
     "Color",
     "Status",
@@ -311,9 +307,9 @@ pub static LAYER_CELLS: [&'static str; 11] = [
 /// (docs/contract.md §3, Line ends) to their names; ArrowIndex is the
 /// reverse. An index not in the table is shown as its stored string
 /// (ArrowStored decides what a plan's arrow writes).
-pub static ARROW_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("0", "none"), ("10", "dot"), ("4", "triangle"), ("5", "stealth")]));
+pub static ARROW_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([("0", "none"), ("10", "dot"), ("4", "triangle"), ("5", "stealth")]));
 
-pub static ARROW_INDEX: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("dot", "10"), ("none", "0"), ("stealth", "5"), ("triangle", "4")]));
+pub static ARROW_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([("dot", "10"), ("none", "0"), ("stealth", "5"), ("triangle", "4")]));
 
 /// FillPatternNames maps the stored FillPattern numbers the contract
 /// names (docs/contract.md §3, Pattern fills) to their names;
@@ -324,7 +320,7 @@ pub static ARROW_INDEX: LazyLock<std::collections::BTreeMap<&'static str, &'stat
 /// (libvisio) draws each as the hatch the name says, except dots (8)
 /// and cross_hatch_fine (24), which it draws as a dense triple hatch.
 /// That Visio draws them so is Visio unconfirmed (VE19).
-pub static FILL_PATTERN_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub static FILL_PATTERN_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("19", "horizontal_fine"),
     ("2", "hatch_up"),
     ("20", "vertical_fine"),
@@ -340,7 +336,7 @@ pub static FILL_PATTERN_NAMES: LazyLock<std::collections::BTreeMap<&'static str,
     ("8", "dots"),
 ]));
 
-pub static FILL_PATTERN_INDEX: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub static FILL_PATTERN_INDEX: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("cross_hatch", "4"),
     ("cross_hatch_fine", "24"),
     ("dots", "8"),

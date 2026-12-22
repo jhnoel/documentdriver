@@ -11,8 +11,6 @@
 //! are pure over the tree; Render is pure over Body and the resolved row
 //! formats.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod html;
 mod input;
@@ -23,3 +21,6 @@ pub use html::*;
 pub use input::*;
 pub use renumber::*;
 pub use text::*;
+
+#[cfg(test)]
+mod text_test;

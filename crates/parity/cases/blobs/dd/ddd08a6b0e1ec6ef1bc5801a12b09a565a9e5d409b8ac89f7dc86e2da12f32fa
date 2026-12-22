@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"refused_in_mode","path":"ops[0].html","message":"header.set cannot be tracked here: the current story holds a sdt, and only paragraphs are tracked in a header or footer; use a direct plan"}]}

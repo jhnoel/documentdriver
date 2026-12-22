@@ -1,0 +1,17 @@
+{"format":"pptx",
+ "base": "sha256:ca746e972589379e88bbed1bc094e3b7883f4e8382c9bfee2d2865298be18762",
+ "units": "pt",
+ "new_base": "sha256:03f27c1c4dad8e26b74cf2dce0e37e1f9a6d9eb0e049c84a36f8d82e4361f038",
+ "dry_run": false,
+ "saved": "in.pptx",
+ "aliases": {},
+ "changed": [
+  "slide4",
+  "slide1",
+  "slide2",
+  "slide3"
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/presentation.xml"]
+}

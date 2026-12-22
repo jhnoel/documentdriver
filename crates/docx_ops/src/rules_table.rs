@@ -26,12 +26,12 @@ pub(crate) fn table_address_rule(kinds: &[String]) -> String {
 }
 
 /// addressRule returns the table address rule for the given depth.
-pub(crate) fn address_rule<T: Clone + 'static>(depth: i64, at: &mut dyn FnMut(&mut T) -> String, example: &str) -> Rule {
+pub(crate) fn address_rule<T: Clone + 'static>(depth: i64, at: impl Fn(&T) -> String + 'static, example: &str) -> Rule {
     todo!()
 }
 
 /// addressRuleAs returns the table address rule for the given kinds.
-pub(crate) fn address_rule_as<T: Clone + 'static>(kinds: &[String], at: &mut dyn FnMut(&mut T) -> String, example: &str) -> Rule {
+pub(crate) fn address_rule_as<T: Clone + 'static>(kinds: &[String], at: impl Fn(&T) -> String + 'static, example: &str) -> Rule {
     todo!()
 }
 
@@ -79,23 +79,23 @@ pub(crate) fn padding_sides() -> Vec<Side> {
 }
 
 /// paddingRules are padding_valid's checks, one rule per side.
-pub(crate) fn padding_rules<T: Clone + 'static>(pad: &mut dyn FnMut(&mut T) -> CellPadding, op: &str, at: &str) -> Vec<Rule> {
+pub(crate) fn padding_rules<T: Clone + 'static>(pad: impl Fn(&T) -> CellPadding + 'static, op: &str, at: &str) -> Vec<Rule> {
     todo!()
 }
 
 /// widthRules are width_valid's checks.
-pub(crate) fn width_rules<T: Clone + 'static>(width: &mut dyn FnMut(&mut T) -> TableWidth, op: &str, at: &str) -> Vec<Rule> {
+pub(crate) fn width_rules<T: Clone + 'static>(width: impl Fn(&T) -> TableWidth + 'static, op: &str, at: &str) -> Vec<Rule> {
     todo!()
 }
 
 /// borderRules are borders_valid's checks: per side, style, color and
 /// width.
-pub(crate) fn border_rules<T: Clone + 'static>(borders: &mut dyn FnMut(&mut T) -> TableBorders, op: &str, at: &str) -> Vec<Rule> {
+pub(crate) fn border_rules<T: Clone + 'static>(borders: impl Fn(&T) -> TableBorders + 'static, op: &str, at: &str) -> Vec<Rule> {
     todo!()
 }
 
 /// clearRule is clear_valid: the first clear entry not in names.
-pub(crate) fn clear_rule<T: Clone + 'static>(clear_of: &mut dyn FnMut(&mut T) -> Vec<String>, names: &[String], example: &str) -> Rule {
+pub(crate) fn clear_rule<T: Clone + 'static>(clear_of: impl Fn(&T) -> Vec<String> + 'static, names: &[String], example: &str) -> Rule {
     todo!()
 }
 

@@ -26,7 +26,7 @@ pub(crate) fn story_content_ref() -> Rc<()> {
 /// deleteRule checks delete's entries without the document: each an
 /// address of the right form (in a paragraph, or across a story), none
 /// twice.
-pub(crate) fn delete_rule<T: Clone + 'static>(paragraph: bool, get: &mut dyn FnMut(&mut T) -> Vec<String>, example: &str) -> Rule {
+pub(crate) fn delete_rule<T: Clone + 'static>(paragraph: bool, get: impl Fn(&T) -> Vec<String> + 'static, example: &str) -> Rule {
     todo!()
 }
 

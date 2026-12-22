@@ -6,6 +6,7 @@ fn near(a: f64, b: f64, tol: f64) -> bool {
 
 /// The two-decimal view form.
 #[test]
+#[allow(clippy::approx_constant)]
 fn format_num_rows() {
     for (f, want) in [(0.0, "0"), (-0.001, "0"), (1.5, "1.5"), (2.005, "2"), (72.0, "72"), (-3.14159, "-3.14"), (0.126, "0.13"), (100.0, "100")] {
         assert_eq!(format_num(f), want);

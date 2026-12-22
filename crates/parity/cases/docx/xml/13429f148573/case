@@ -1,0 +1,11 @@
+arg docx
+arg xml
+arg in.docx
+arg slide1/s2
+arg --recalc
+in 9c7c700f51c337bd414bbb4206dfb0dce356efd1d38fba2d74e2a8ef466d0902 in.docx
+in 3612c5272b5bf3e849c6c4ca5ac3a4f2be8510ba0049369229d40ddb993ea41e plan.json
+ops text.replace
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr ae77aae76392f78579eff1ad25568a62cbdf1fd1ce5552daf6c720eb1ad1b74e

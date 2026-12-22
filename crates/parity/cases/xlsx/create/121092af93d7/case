@@ -1,0 +1,9 @@
+arg xlsx
+arg create
+arg plan.json
+arg -o
+arg out.xlsx
+in 021fb596db81e6d02bf3d2586ee3981fe519f275c0ac9ca76bbcf2ebb4097d96 plan.json
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 416636e3bb824bfbcfc735cf19780541eef61f1a6ef8e4f2ac2b3228098364cc

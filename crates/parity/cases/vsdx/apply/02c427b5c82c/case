@@ -1,0 +1,15 @@
+arg vsdx
+arg apply
+arg in.vsdx
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --pretty
+arg -o
+arg out.vsdx
+in 45abbf96b74c2c138a109c73c91745cf24f71297370c296b09dd1b082e308d42 in.vsdx
+in 805c89bee9779362be81aae2153df9fc678c51ccf0ad183a9d9861e443cb0a35 plan.json
+ops object.set
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr fe24fda3abd2b958398139aee27f508f4857c2ee9d38626fecedaf50f4094aa5

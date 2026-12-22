@@ -8,8 +8,6 @@
 //! reader to recognise one; Parse is the reader's recognition. Pure
 //! arithmetic over the tree, no I/O.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod parse;
 mod path;

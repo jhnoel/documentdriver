@@ -181,9 +181,7 @@ impl Workspace {
     }
 }
 
-/// spot is where a new child goes: replacing same, or before ref, or
-/// after ref, or (both nil) before the parent's first element, or at the
-/// end of a parent without elements.
+/// Spot is where a new child goes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Spot {
     /// In the place of this child.

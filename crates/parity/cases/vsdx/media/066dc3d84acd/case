@@ -1,0 +1,9 @@
+arg vsdx
+arg media
+arg in.vsdx
+arg page0/s1
+arg --pretty
+in e82d088fdfaf5a600afb03a8497643410a6a60f66358ddfafe303ef9480925da in.vsdx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 7b4424b08ad131feb63224405b48f54978e400bb21e81a3d9629fb6145ed2f1b

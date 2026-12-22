@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// DeleteParagraphs is paragraph.delete (docxdriver's delete_paragraphs).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,21 +13,35 @@ pub struct DeleteParagraphs {
 
 impl Spec for DeleteParagraphs {
     fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.run(env)
     }
 }
 
 /// opParagraphDelete is paragraph.delete's entry in the operation table.
-// PORT: the Go variable opParagraphDelete (run_paragraph_delete.go:23); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_paragraph_delete() -> OpDef {
-    todo!()
+    OpDef {
+        name: "paragraph.delete".into(),
+        new: Some(Rc::new(|| Box::new(DeleteParagraphs::default()))),
+        rules: delete_paragraphs_rules(),
+        ..Default::default()
+    }
 }
 
 /// topLevel reports whether p is a paragraph of the body story itself
 /// (is_top_level_body_paragraph): not inside a table, a text box, a
 /// content control or an embedded object.
 pub(crate) fn top_level(p: Node, body: Node) -> bool {
-    todo!()
+    let mut c = p.parent();
+    while let Some(e) = c {
+        if e == body {
+            return true;
+        }
+        if ["tbl", "tc", "txbxContent", "sdt", "drawing", "object"].iter().any(|l| docx_model::is_w(e, l)) {
+            return false;
+        }
+        c = e.parent();
+    }
+    false
 }
 
 impl DeleteParagraphs {
@@ -48,7 +60,83 @@ impl DeleteParagraphs {
     /// (adoptMark); joins in every story move the identity by the one rule
     /// (ruling B37).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        /// Target is one paragraph to delete.
+        struct Target {
+            p: Node,
+            id: String,
+            /// at[i], the address that named it
+            field: String,
+        }
+        let (main, x) = env.main()?;
+        let Some(body) = x.body() else {
+            return Err(reject("not_found", "at", "the document has no body"));
+        };
+        let mut by_part: BTreeMap<String, Vec<Target>> = BTreeMap::new();
+        let mut roots: BTreeMap<String, Node> = BTreeMap::from([(main.clone(), body)]);
+        for (i, at) in self.at.iter().enumerate() {
+            let field = format!("at[{i}]");
+            let (part, p, id) = env
+                .story_paragraph(at, STORY_CHROME, "paragraph.delete")
+                .map_err(|err| amend_rejection(err, |r| r.field = field.clone()))?;
+            if part == main {
+                if !top_level(p, body) {
+                    return Err(reject("operation_failed", &field, format!("blocked in paragraph {id}: the paragraph is not a top-level paragraph of the body — paragraph.delete targets top-level paragraphs of the body, headers and footers; table cells, text boxes and other embedded scopes are outside it")));
+                }
+            } else {
+                let mut root = p;
+                while let Some(up) = root.parent().filter(|up| up.kind() == ooxml_tree::Kind::ElementNode) {
+                    root = up;
+                }
+                if !top_level(p, root) {
+                    return Err(reject("operation_failed", &field, format!("blocked in paragraph {id}: the paragraph is not a top-level paragraph of its header or footer — paragraph.delete targets top-level paragraphs; table cells, text boxes and other embedded scopes are outside it")));
+                }
+                roots.insert(part.clone(), root);
+            }
+            by_part.entry(part).or_default().push(Target { p, id, field });
+        }
+        // A join in any story moves its identity through the workspace
+        // (env.join), by the one rule (ruling B37).
+        let rev = env.reviser();
+        let joiner = env.clone();
+        rev.set_join(Rc::new(move |h, survivor, absorbed| joiner.join(h, survivor, absorbed)));
+        // The body goes first, then the others by part name.
+        let body_targets = by_part.remove_entry(&main);
+        for (part, mut targets) in body_targets.into_iter().chain(by_part) {
+            let root = roots[&part];
+            let mut order: HashMap<Node, usize> = HashMap::new();
+            if part != main {
+                root.walk(&mut |n| {
+                    if docx_model::is_w(n, "p") {
+                        let at = order.len();
+                        order.insert(n, at);
+                    }
+                    true
+                });
+            } else {
+                order.extend(x.all_paragraphs().into_iter().enumerate().map(|(i, p)| (p, i)));
+            }
+            targets.sort_by_key(|t| order.get(&t.p).copied().unwrap_or(0));
+            targets.dedup_by(|a, b| a.p == b.p);
+            let h = env.story(&part, root);
+            let mut ps = Vec::with_capacity(targets.len());
+            for t in &targets {
+                ps.push(t.p);
+                if rev.mode() == docx_revise::Mode::Direct && plan_made(&env.work().core(), t.p) {
+                    mark_plan_made(rev, &h, t.p)?;
+                }
+                if let Err(err) = docx_revise::content_blocker(t.p) {
+                    if !rev.own_paragraph(t.p) {
+                        let msg = format!("blocked in paragraph {}: its content cannot be deleted", t.id);
+                        return Err(refuse_at("operation_failed", &t.field, &msg, &deletion_fault(&err)).into());
+                    }
+                }
+            }
+            let d = rev.delete_paragraphs(&h, &ps)?;
+            for a in &d.adopted {
+                adopt_mark(rev, &h, a.target, a.source)?;
+            }
+        }
+        Ok(())
     }
 }
 
@@ -59,7 +147,12 @@ pub(crate) static MARK_REVISIONS: &'static [&'static str] = &["ins", "del", "mov
 /// markFormatting returns the formatting children of paragraph p's mark
 /// run properties (w:pPr/w:rPr), its revisions left out (markRevisions).
 pub(crate) fn mark_formatting(p: Node) -> Vec<Node> {
-    todo!()
+    let Some(rpr) = docx_model::child_w(p, "pPr").and_then(|ppr| docx_model::child_w(ppr, "rPr")) else {
+        return Vec::new();
+    };
+    let mut out = rpr.elements();
+    out.retain(|c| !MARK_REVISIONS.iter().any(|l| docx_model::is_w(*c, l)));
+    out
 }
 
 /// adoptMark completes a tail deletion's adoption (revise.Adoption):
@@ -70,6 +163,22 @@ pub(crate) fn mark_formatting(p: Node) -> Vec<Node> {
 /// content and properties, and P's mark formatting is not swapped for
 /// L's). Accepting leaves exactly prev's mark formatting; rejecting
 /// restores tail's. Nothing changes when the two are already the same.
-pub(crate) fn adopt_mark(r: &docx_revise::Reviser, h: &Rc<ooxml_edit::Handle>, tail: impl Into<Option<Node>>, prev: Node) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn adopt_mark(r: &docx_revise::Reviser, h: &Rc<ooxml_edit::Handle>, tail: Node, prev: Node) -> std::result::Result<(), gostd::Error> {
+    let (want, have) = (mark_formatting(prev), mark_formatting(tail));
+    if want.len() == have.len() && want.iter().zip(&have).all(|(w, c)| w.bytes() == c.bytes()) {
+        return Ok(());
+    }
+    let ppr = h.ensure_in(tail, &docx_edit::w("pPr"))?;
+    let rpr = h.ensure_in(ppr, &docx_edit::w("rPr"))?;
+    r.property(h, rpr, &mut || {
+        for &c in &have {
+            h.remove_node(c)?;
+        }
+        for &c in &want {
+            let cp = h.workspace().copy(c)?;
+            h.place_new(rpr, cp)?;
+        }
+        Ok(())
+    })?;
+    Ok(())
 }

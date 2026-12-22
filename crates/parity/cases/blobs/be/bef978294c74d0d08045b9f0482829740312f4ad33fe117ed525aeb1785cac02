@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"invalid_operation","path":"ops[0].number_format","message":"number_format holds the character U+FFFF at byte 1, which a document cannot store (XML has no such character)","span":{"line":1,"column":63,"end_line":1,"end_column":72}}]}

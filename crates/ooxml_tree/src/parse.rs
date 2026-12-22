@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::fmt::q;
 use gostd::{Error, Result};
-use ooxml_xmlscan::{decode_attr, invalid_char_at, is_space, valid_name, valid_q_name};
+use ooxml_xmlscan::{decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name, valid_q_name};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
@@ -30,7 +30,7 @@ pub(crate) const BOM: &str = "\u{feff}";
 /// XML parts, measured 2026-11-13) nests 25 elements, so 512 leaves a wide
 /// margin, also for Word's nested tables. It bounds every recursive walk
 /// over a parsed tree.
-pub const MAX_DEPTH: usize = 512;
+pub const MAX_DEPTH: i64 = 512;
 
 /// Parse tokenises src into a lossless tree. It keeps a copy of src
 /// (ParseString keeps the string it is given). Parse enforces well-formedness,
@@ -190,17 +190,16 @@ fn too_large(len: usize, what: &str) -> Result<()> {
 /// gives when b is not valid UTF-8.
 fn utf8(b: &[u8]) -> Result<&str> {
     std::str::from_utf8(b).map_err(|e| {
-        let valid = std::str::from_utf8(&b[..e.valid_up_to()]).unwrap_or_default();
-        let at = usize::try_from(invalid_char_at(valid)).unwrap_or(valid.len());
-        syntax_error(valid, at, INVALID_CHAR)
+        let at = usize::try_from(invalid_char_at_bytes(b)).unwrap_or(e.valid_up_to());
+        syntax_error(b, at, INVALID_CHAR)
     })
 }
 
 const INVALID_CHAR: &str = "invalid character or UTF-8 encoding";
 
 /// syntax_error returns a SyntaxError at byte offset off of src.
-fn syntax_error(src: &str, off: usize, msg: impl Into<String>) -> Error {
-    let before = &src.as_bytes()[..off.min(src.len())];
+fn syntax_error(src: &[u8], off: usize, msg: impl Into<String>) -> Error {
+    let before = &src[..off.min(src.len())];
     let line = 1 + before.iter().filter(|&&c| c == b'\n').count();
     Error::of(SyntaxError { offset: off as i64, line: line as i64, msg: msg.into() })
 }
@@ -296,7 +295,7 @@ impl<'a, 'v> Parser<'a, 'v> {
 
     /// errorf returns a SyntaxError at byte offset off with the message.
     fn errorf(&self, off: usize, msg: impl Into<String>) -> Error {
-        syntax_error(self.src, off, msg)
+        syntax_error(self.src.as_bytes(), off, msg)
     }
 
     /// peek returns the byte at the parser position, 0 at the end.
@@ -518,13 +517,24 @@ impl<'a, 'v> Parser<'a, 'v> {
     fn read_name(&mut self) -> Result<&'a str> {
         let start = self.pos;
         let rest = &self.src.as_bytes()[start..];
-        let len = rest
-            .iter()
-            .position(|&c| is_space(c) || matches!(c, b'>' | b'/' | b'=' | b'<' | b'"' | b'\'' | b'?'))
-            .unwrap_or(rest.len());
+        // plain stays set while the name is ASCII letters, digits, '-', '.',
+        // '_' and ':', which decides most names without the tables.
+        let (mut plain, mut colons, mut len) = (true, 0, 0);
+        for &c in rest {
+            match c {
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' => {}
+                b':' => colons += 1,
+                b'>' | b'/' | b'=' | b'<' | b'"' | b'\'' | b'?' | b' ' | b'\t' | b'\r' | b'\n' => break,
+                _ => plain = false,
+            }
+            len += 1;
+        }
         self.pos += len;
         let name = &self.src[start..self.pos];
-        if !valid_q_name(name) {
+        let valid = plain
+            && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            && (colons == 0 || colons == 1 && !name.ends_with(':'));
+        if !valid && !valid_q_name(name) {
             return Err(self.errorf(start, format!("invalid name {}", q(name))));
         }
         Ok(name)
@@ -542,7 +552,7 @@ impl<'a, 'v> Parser<'a, 'v> {
         let start = self.pos;
         self.pos += 1; // '<'
         let name = self.read_name()?;
-        if self.stack.len() >= MAX_DEPTH {
+        if self.stack.len() as i64 >= MAX_DEPTH {
             return Err(self.errorf(start, format!("elements nested more than {MAX_DEPTH} deep")));
         }
         self.tag_attrs.clear();
@@ -677,7 +687,15 @@ impl<'a, 'v> Parser<'a, 'v> {
     /// endTag parses the end tag at start and returns an error if it mismatches.
     fn end_tag(&mut self, start: usize) -> Result<()> {
         self.pos += 2;
-        let name = self.read_name()?;
+        // Most often the name of the innermost element, checked already.
+        let rest = &self.src[self.pos..];
+        let name = match self.stack.last() {
+            Some(o) if rest.strip_prefix(o.name).is_some_and(|r| r.starts_with('>')) => {
+                self.pos += o.name.len();
+                o.name
+            }
+            _ => self.read_name()?,
+        };
         self.skip_space();
         if self.peek() != b'>' {
             return Err(self.errorf(self.pos, format!("expected > in end tag </{name}>")));

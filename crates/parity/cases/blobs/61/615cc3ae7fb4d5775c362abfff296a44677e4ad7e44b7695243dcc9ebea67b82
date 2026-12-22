@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"unreadable_target","path":"ops[0].at","message":"the target stores a value this operation needs in a form that cannot be read","detail":"slide1/s3/column:1: the table cannot be read: table grid is inconsistent: row 1 has 1 cells for 2 grid columns"}]}

@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 
 /// placeFunc places new content seg in container before node before (nil:
 /// at its end), as replaceContent's place does.
-pub(crate) type PlaceFunc = Rc<dyn Fn(Node, Node, &[docx_html::Atom]) -> std::result::Result<(), gostd::Error>>;
+pub(crate) type PlaceFunc = Rc<dyn Fn(Node, Option<Node>, &[docx_html::Atom]) -> std::result::Result<(), gostd::Error>>;
 
 /// placeBesideLinks places seg, new content going into paragraph p just
 /// before tail (nil: at p's end), so that text the html links where a
@@ -29,7 +29,7 @@ pub(crate) type PlaceFunc = Rc<dyn Fn(Node, Node, &[docx_html::Atom]) -> std::re
 ///     reads in its place, and rejecting gives the old links back.
 ///
 /// The rest goes before tail.
-pub(crate) fn place_beside_links(place: &mut dyn FnMut(Node, Node, &[docx_html::Atom]) -> std::result::Result<(), gostd::Error>, p: Node, tail: impl Into<Option<Node>>, seg: &[docx_html::Atom], hrefs: &std::collections::BTreeMap<String, String>) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn place_beside_links(place: &mut dyn FnMut(Node, Option<Node>, &[docx_html::Atom]) -> std::result::Result<(), gostd::Error>, p: Node, tail: impl Into<Option<Node>>, seg: &[docx_html::Atom], hrefs: &std::collections::BTreeMap<String, String>) -> std::result::Result<(), gostd::Error> {
     todo!()
 }
 

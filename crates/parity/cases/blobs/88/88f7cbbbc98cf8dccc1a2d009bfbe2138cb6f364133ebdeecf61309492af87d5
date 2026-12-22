@@ -1,0 +1,1 @@
+{"author":"Ann","base":"sha256:4fe68fcb8e4e32fa8949a293cebbad3863bdf3c2bf22dfba42ccac82c227efca","change_mode":"track","ops":[{"at":"0A000001","delete":["0A000001/opaque:1"],"html":"<p id=\"0A000001\">Before  after.</p>","op":"paragraph.replace"}]}

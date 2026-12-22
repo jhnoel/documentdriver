@@ -1,0 +1,13 @@
+arg vsdx
+arg find
+arg in.vsdx
+arg --limit
+arg 0
+arg --page
+arg page2
+arg --
+arg First
+in e47e041f17d245e27dff09a260dd2e331af7abd1915ac7f1a179c16fc0d0c7ca in.vsdx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr a7b5a95701cc15df0df62666f71699a955a9ee05be7105193f9a9ec6faaa5bab

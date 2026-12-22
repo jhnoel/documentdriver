@@ -88,12 +88,17 @@ impl Token {
 ///
 /// A walk over a part is
 ///
-///     for i := 0; i < len(src); {
-///         t, err := xmlscan.Next(src, i)
-///         if err != nil { ... }
-///         ...
-///         i = t.End
-///     }
+/// ```
+/// # fn walk(src: &str) -> gostd::Result<()> {
+/// let mut i = 0;
+/// while i < src.len() as i64 {
+///     let t = ooxml_xmlscan::next(src, i)?;
+///     // ...
+///     i = t.end;
+/// }
+/// # Ok(())
+/// # }
+/// ```
 ///
 /// Text runs to the next '<'. A tag's name, attributes (whitespace before
 /// each, a name, '=', a quoted value without '<') and close are checked;

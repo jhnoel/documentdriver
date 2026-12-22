@@ -106,6 +106,7 @@ impl Patch {
     }
 
     /// Len returns the length in bytes of the patched result.
+    #[allow(clippy::len_without_is_empty)] // empty is about the edits, not the length
     pub fn len(&self) -> i64 {
         self.orig.len() as i64 + self.delta.get()
     }

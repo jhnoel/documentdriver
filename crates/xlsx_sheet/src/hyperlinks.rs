@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Hyperlink is one <hyperlink> of a worksheet's <hyperlinks> element,
 /// its attributes decoded (CT_Hyperlink: ref, r:id, location, tooltip,
@@ -31,7 +27,20 @@ pub struct Hyperlink {
 /// hyperlinkOf reads the attributes of a <hyperlink> start tag n, its
 /// namespace scope pushed on ns.
 pub(crate) fn hyperlink_of(ns: &ooxml_tree::NSStack, n: Node) -> Hyperlink {
-    todo!()
+    let ref_ = attr(n, "ref").into_owned();
+    let area = xlsx_formula::parse_area(&ref_);
+    let rid = ns.attr_ns(n, xlsx_sml::NS_REL, "id").or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"));
+    Hyperlink {
+        ref_,
+        area: area.unwrap_or_default(),
+        area_ok: area.is_some(),
+        rid: rid.unwrap_or_default().into_owned(),
+        location: attr(n, "location").into_owned(),
+        display: attr(n, "display").into_owned(),
+        tooltip: attr(n, "tooltip").into_owned(),
+        start: 0,
+        end: 0,
+    }
 }
 
 impl Index {
@@ -39,7 +48,7 @@ impl Index {
     /// (hyperlinks/hyperlink in either main namespace; other children are
     /// skipped).
     pub fn hyperlinks(&self) -> Vec<Hyperlink> {
-        todo!()
+        self.hyperlinks.borrow().clone()
     }
 }
 
@@ -61,7 +70,16 @@ pub struct HyperlinkList {
 /// offsets into xml. Errors: xml that is not one well-formed element, a
 /// root other than hyperlinks, or a child of it other than hyperlink.
 pub fn read_hyperlinks(xml: &str, decls: &str) -> std::result::Result<HyperlinkList, gostd::Error> {
-    todo!()
+    let head = format!("<w{decls}>");
+    let mut v = LinkVisitor { base: head.len() as i64, ..Default::default() };
+    scan_text(&format!("{head}{xml}</w>"), &mut v)?;
+    if let Some(err) = v.err {
+        return Err(err);
+    }
+    if v.roots != 1 {
+        return Err(gostd::errors::new("sheet: not one hyperlinks element"));
+    }
+    Ok(v.list)
 }
 
 /// linkVisitor is ReadHyperlinks' scan: the wrapper at depth 1, the
@@ -78,31 +96,91 @@ pub(crate) struct LinkVisitor {
 }
 
 impl ooxml_tree::Visitor for LinkVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
+    /// start records the hyperlinks root and reads each hyperlink's
+    /// attributes.
     fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        self.ns.push(n);
+        self.depth += 1;
+        match self.depth {
+            2 => {
+                self.roots += 1;
+                if n.local() != "hyperlinks" {
+                    self.err = Some(gostd::errorf!("sheet: {} is not a hyperlinks element", n.local()));
+                }
+            }
+            3 => {
+                if n.local() != "hyperlink" {
+                    self.err = Some(gostd::errorf!("sheet: unexpected hyperlinks child {}", n.local()));
+                }
+                self.cur = hyperlink_of(&self.ns, n);
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    /// end records a hyperlink's span and the root's content end.
+    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        let (start, end) = n.span().unwrap_or_default();
+        match self.depth {
+            2 => {
+                let et = n.end_tag();
+                self.list.empty = et.is_empty();
+                self.list.content_end = end - self.base - et.len() as i64;
+            }
+            3 => {
+                (self.cur.start, self.cur.end) = (start - self.base, end - self.base);
+                self.list.links.push(std::mem::take(&mut self.cur));
+            }
+            _ => {}
+        }
+        self.depth -= 1;
+        self.ns.pop();
+        Ok(())
+    }
+
+    /// leaf ignores text and comments: only elements matter.
+    fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+        Ok(())
     }
 }
 
-impl LinkVisitor {
-    /// Start records the hyperlinks root and reads each hyperlink's
-    /// attributes.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
+#[cfg(test)]
+mod tests {
+    use super::*;
 
-    /// End records a hyperlink's span and the root's content end.
-    pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
-    }
+    const REL: &str = r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+    const REL_STRICT: &str = r#" xmlns:s="http://purl.oclc.org/ooxml/officeDocument/relationships""#;
+    const MAIN: &str = r#""http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
 
-    /// Leaf ignores text and comments: only elements matter.
-    pub fn leaf(&mut self, _arg0: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    /// Spans, decoded attributes and r:id found by namespace (declared on the
+    /// root, on the element, Strict), and the content end of an open and a
+    /// self-closing element.
+    #[test]
+    fn reads_hyperlinks() {
+        let want = [
+            (r#"<hyperlink ref="A1" r:id="rId1" display="a &amp; b"/>"#, "A1", "rId1", "", "a & b", ""),
+            (r#"<hyperlink xmlns:q="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ref="B2:c3" q:id="rId2" location="'S 1'!A1" tooltip="t"></hyperlink>"#, "B2:c3", "rId2", "'S 1'!A1", "", "t"),
+            (r#"<hyperlink ref="D4" s:id="rId3" x:id="no"/>"#, "D4", "rId3", "", "", ""),
+            (r#"<hyperlink ref="nope"/>"#, "nope", "", "", "", ""),
+        ];
+        let xml = format!("<hyperlinks><!-- c -->{}{}{}{}</hyperlinks>", want[0].0, want[1].0, want[2].0, want[3].0);
+        let list = read_hyperlinks(&xml, &format!(r#" xmlns={MAIN}{REL}{REL_STRICT} xmlns:x="u""#)).unwrap();
+        assert!(!list.empty);
+        assert_eq!(&xml[list.content_end as usize..], "</hyperlinks>");
+        assert_eq!(list.links.len(), 4);
+        for (h, w) in list.links.iter().zip(want) {
+            let span = &xml[h.start as usize..h.end as usize];
+            assert_eq!((span, h.ref_.as_str(), h.rid.as_str(), h.location.as_str(), h.display.as_str(), h.tooltip.as_str()), w);
+        }
+        assert!(list.links[1].area_ok && !list.links[3].area_ok);
+        assert_eq!(list.links[1].area.string(), "B2:C3");
+
+        let xml = "<x:hyperlinks />";
+        let list = read_hyperlinks(xml, &format!(" xmlns:x={MAIN}")).unwrap();
+        assert!(list.empty && list.content_end == xml.len() as i64 && list.links.is_empty(), "{list:?}");
+        for bad in ["<mergeCells/>", r#"<hyperlinks><mergeCell ref="A1"/></hyperlinks>"#, "<hyperlinks/><hyperlinks/>", "<hyperlinks>"] {
+            assert!(read_hyperlinks(bad, REL).is_err(), "{bad}");
+        }
     }
 }
