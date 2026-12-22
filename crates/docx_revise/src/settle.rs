@@ -296,7 +296,7 @@ impl Settler {
         if docx_model::row_goes(row, self.accept) {
             let table = ancestor(row, "tbl");
             self.remove(row)?;
-            return match table.filter(|&t| docx_model::child_w(t, "tr").is_none()) {
+            return match table.filter(|&t| !has_row(t)) {
                 Some(table) => self.remove(table),
                 None => Ok(()),
             };
@@ -566,11 +566,7 @@ impl Settler {
         let Some(table) = table.filter(|t| t.parent().is_some()) else {
             return Ok(());
         };
-        if first_descendant(table, &mut |n| {
-            docx_model::is_w(n, "tr") && ancestor(n, "tbl") == Some(table)
-        })
-        .is_some()
-        {
+        if has_row(table) {
             return Ok(());
         }
         // The table becomes an empty paragraph in its place.
@@ -584,6 +580,15 @@ impl Settler {
     pub(crate) fn pad(&self) -> std::result::Result<(), gostd::Error> {
         self.short.iter().try_for_each(|&row| self.pad_row(row))
     }
+}
+
+/// hasRow reports whether table has a row of its own, directly or in a
+/// content control; the rows of tables nested in it do not count.
+fn has_row(table: Node) -> bool {
+    first_descendant(table, &mut |n| {
+        docx_model::is_w(n, "tr") && ancestor(n, "tbl") == Some(table)
+    })
+    .is_some()
 }
 
 /// gridValue returns child name's value, or def when it cannot be read.
@@ -862,6 +867,12 @@ mod tests {
                 r#"<w:tbl><w:tblGrid><w:gridCol w:w="5"/><w:tblGridChange w:id="1"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"#,
                 false,
                 r#"<w:tbl><w:tblGrid><w:gridCol w:w="5"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>"#,
+            ),
+            (
+                "rejected inserted row leaves the table its rows in a content control",
+                r#"<w:tbl><w:tr><w:trPr><w:ins w:id="1"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>"#,
+                false,
+                "<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>",
             ),
         ] {
             assert_eq!(settled(body, accept, false), want, "{name}");
