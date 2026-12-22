@@ -34,7 +34,8 @@ import (
 // any copied part but the slide) to the source slide that no attribute
 // uses (the notes slide's own back-reference) points at the copy; links
 // and actions that jump to a slide, the source included, keep their
-// target. Copied comments are renumbered after their author's lastIdx,
+// target. Copied comments are renumbered after their author's lastIdx (or
+// the highest index the author uses in the deck, when that is larger),
 // which is raised. Custom shows do not list the copy.
 type SlideDuplicate struct {
 	Slide string
@@ -50,6 +51,10 @@ func (*SlideDuplicate) Name() string { return "slide.duplicate" }
 
 // maxSlideID bounds p:sldId@id: ST_SlideId is 256 to 2147483647.
 const maxSlideID = 2147483647
+
+// maxCommentIdx bounds p:cm@idx and p:cmAuthor@lastIdx: ST_Index is an
+// xsd:unsignedInt.
+const maxCommentIdx = 4294967295
 
 // sharedRels are the relationship types whose targets a copy shares
 // even when only the slide holds them: media (as object.duplicate shares
@@ -371,7 +376,8 @@ type slideCopy struct {
 }
 
 // authors opens the comment authors part when the copy includes
-// comments, reading each author's lastIdx. It refuses when the
+// comments, reading each author's lastIdx, raised in memory to the highest
+// index the author's comments use (commentIndexes). It refuses when the
 // presentation has none, or an author has no readable lastIdx.
 func (c *slideCopy) authors(copies []string, prels *opc.Rels) error {
 	if !slices.ContainsFunc(copies, c.t.legacyComments) {
@@ -404,15 +410,60 @@ func (c *slideCopy) authors(copies []string, prels *opc.Rels) error {
 		if !ok || err != nil || n < 0 {
 			return refuse("at", "", "comment author %s has no readable lastIdx (%q) to number copied comments after", id, last)
 		}
-		c.authorEl[id], c.lastIdx[id] = e, n
+		c.authorEl[id], c.lastIdx[id] = e, min(max(n, c.t.commentIndexes()[id]), maxCommentIdx)
 	}
 	return nil
 }
 
+// commentIndexes returns the highest index (p:cm@idx) each author uses in
+// the legacy comments of the deck, by authorId, read once per plan: a copy
+// raises its authors' lastIdx past the indexes it gives. A comments part
+// that cannot be read and an index that is no ST_Index are passed over.
+func (t *Tx) commentIndexes() map[string]int {
+	if t.commentIdx != nil {
+		return t.commentIdx
+	}
+	t.commentIdx = map[string]int{}
+	for _, name := range t.pkg.Names() {
+		if !t.legacyComments(name) {
+			continue
+		}
+		pt, err := t.pkg.Part(name)
+		if err != nil {
+			continue
+		}
+		data, err := pt.Bytes()
+		if err != nil {
+			continue
+		}
+		used := map[string]int{}
+		_, err = rewriteAttrs(string(data), nil, func(space string, n *tree.Node) []attrValue {
+			if n.Local() == "cm" && slices.Contains(derive.PML, space) {
+				a, _ := n.Attr("authorId")
+				v, _ := n.Attr("idx")
+				if i, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && i <= maxCommentIdx {
+					used[a] = max(used[a], i)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			continue
+		}
+		for a, i := range used {
+			t.commentIdx[a] = max(t.commentIdx[a], i)
+		}
+	}
+	return t.commentIdx
+}
+
 // raiseLastIdx writes the lastIdx of every author whose comments were
-// copied.
+// copied, refusing one past ST_Index.
 func (c *slideCopy) raiseLastIdx() error {
 	for _, id := range slices.Sorted(maps.Keys(c.raised)) {
+		if c.lastIdx[id] > maxCommentIdx {
+			return refuse("at", "", "comment author %s has no index left for the copied comments (the largest is %d)", id, maxCommentIdx)
+		}
 		if err := c.cmAuthors.SetNodeAttr(c.authorEl[id], "lastIdx", strconv.Itoa(c.lastIdx[id])); err != nil {
 			return err
 		}
@@ -597,8 +648,8 @@ func (c *slideCopy) rewrite(src, data string, used map[string]bool) (string, err
 }
 
 // renumber assigns each comment of a comments part, by author in
-// document order, the next index after its author's lastIdx, raising
-// it. It refuses a comment whose author the comment authors do not
+// document order, the next index after its author's last (lastIdx),
+// raising it. It refuses a comment whose author the comment authors do not
 // list.
 func (c *slideCopy) renumber(src, data string) (map[string][]int, error) {
 	out := map[string][]int{}

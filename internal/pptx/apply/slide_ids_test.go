@@ -68,3 +68,39 @@ func TestSlideIDsPassTheSections(t *testing.T) {
 		t.Errorf("%v, want %s", err, want)
 	}
 }
+
+// TestCommentIndexesPassThoseInUse: a copied comment's index is above its
+// author's lastIdx and above every index the author uses in the deck; with
+// none left the copy is refused.
+func TestCommentIndexesPassThoseInUse(t *testing.T) {
+	const authors, comments = "ppt/commentAuthors.xml", "ppt/comments/comment1.xml"
+	for _, c := range []struct{ part, from, to, want string }{
+		{authors, `lastIdx="1"`, `lastIdx="0"`, "2"},
+		{comments, `idx="1"`, `idx="7"`, "8"},
+		{authors, `lastIdx="1"`, `lastIdx="4294967294"`, "4294967295"},
+		{comments, `idx="1"`, `idx="4294967296"`, "2"},
+	} {
+		parts, err := slidesEdited(t, copySlide, map[string][2]string{c.part: {c.from, c.to}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := parts["/ppt/comments/comment2.xml"]; !strings.Contains(s, ` idx="`+c.want+`"`) {
+			t.Errorf("%s: the copy's comment, want index %s:\n%s", c.to, c.want, s)
+		}
+		if s := parts["/"+authors]; !strings.Contains(s, `lastIdx="`+c.want+`"`) {
+			t.Errorf("%s: want lastIdx %s:\n%s", c.to, c.want, s)
+		}
+	}
+	// Two copies of one plan do not share an index either.
+	twice := `{"ops":[{"op":"slide.duplicate","at":"slide2"},{"op":"slide.duplicate","at":"slide2"}]}`
+	parts, err := slidesEdited(t, twice, map[string][2]string{authors: {`lastIdx="1"`, `lastIdx="0"`}})
+	if s := parts["/ppt/comments/comment3.xml"]; err != nil || !strings.Contains(s, ` idx="3"`) {
+		t.Errorf("second copy: %v\n%s", err, s)
+	}
+	for _, last := range []string{"4294967295", "9223372036854775807"} {
+		_, err := slidesEdited(t, copySlide, map[string][2]string{authors: {`lastIdx="1"`, `lastIdx="` + last + `"`}})
+		if want := "comment author 0 has no index left for the copied comments"; err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v, want %s", last, err, want)
+		}
+	}
+}

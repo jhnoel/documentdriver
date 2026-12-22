@@ -66,6 +66,9 @@ type Tx struct {
 	// a new part never takes one, so a later operation that names a
 	// deleted slide stays not_found.
 	retired map[string]string
+	// commentIdx is the highest index each comment author uses in the
+	// deck's comments, by p:cm@authorId, once read (commentIndexes).
+	commentIdx map[string]int
 	// lineSalt is the GUID new table row and column ids derive from
 	// (lineID), drawn at the first one.
 	lineSalt string
