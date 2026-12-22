@@ -6,22 +6,45 @@ run() turns that into a return value or an EngineError, so callers do not
 each reimplement the subprocess, temp-file and error handling.
 """
 
-import collections
 import json
 import os
+import shutil
 import subprocess
 import tempfile
+import time
+import weakref
+from types import TracebackType
+from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Type, Union
 
-__all__ = ["run", "Run", "EngineError", "DEFAULT_TIMEOUT", "STDOUT_CAP", "STDERR_CAP"]
+from ._build import COMMANDS, TOOLS
+
+__all__ = ["run", "Run", "EngineError", "EngineFailure", "EngineTimeout", "DEFAULT_TIMEOUT", "STDOUT_CAP",
+           "STDERR_CAP"]
 
 DEFAULT_TIMEOUT = 60.0  # seconds
 STDOUT_CAP = 64 << 20  # a whole document's markup and an apply's changed units fit
 STDERR_CAP = 1 << 20
 
-Run = collections.namedtuple("Run", ["result", "output"])
-Run.__doc__ = """What run() returns: the result (a dict, str when parse=False, bytes when raw=True)
-and the bytes of the `output` file (None when no output was asked for or
-the tool wrote none, as a no-op apply or a dry run does)."""
+
+class Run(NamedTuple):
+    """What run() returns: the result (a dict, str when parse=False, bytes when raw=True)
+    and the bytes of the `output` file (None when no output was asked for or
+    the tool wrote none, as a no-op apply or a dry run does)."""
+
+    result: Any
+    output: Optional[bytes]
+
+
+class EngineFailure(RuntimeError):
+    """A call that failed outside the contract, so there is no errors object.
+
+    The result was over its size limit, the program printed something the
+    contract does not allow, or it is missing, damaged or cannot be run.
+    """
+
+
+class EngineTimeout(EngineFailure):
+    """The call ran past its time limit and was stopped."""
 
 
 class EngineError(ValueError):
@@ -32,32 +55,70 @@ class EngineError(ValueError):
     errors: the list from {"errors": [...]}, each with code and message and
     optionally path, hint, span, matches, detail. exit_code is 1 (refused or
     failed) or 2 (wrong command line, code "usage"). It is a ValueError:
-    the input was wrong, not the installation.
+    the input was wrong, not the installation. Each code the contract
+    lists has a subclass in documentdriver.errors, chosen by the first
+    error; a code this package does not know raises EngineError itself.
     """
 
-    def __init__(self, tool, errors, exit_code):
+    def __init__(self, tool: Optional[str], errors: List[Dict[str, Any]], exit_code: int) -> None:
+        """Hold the errors object of one call."""
         self.tool = tool
         self.errors = errors
         self.exit_code = exit_code
         super().__init__(_error_text(tool, errors))
 
-    @property
-    def code(self):
-        """The first error's code, e.g. "not_found"."""
-        return self.errors[0].get("code", "")
+    def __reduce__(self) -> Tuple[Any, ...]:
+        """Rebuild from the constructor's arguments, not from the message, so pickle and copy work."""
+        return type(self), (self.tool, self.errors, self.exit_code), self.__dict__
 
     @property
-    def path(self):
+    def code(self) -> str:
+        """The first error's code, e.g. "not_found"."""
+        code: str = self.errors[0].get("code", "")
+        return code
+
+    @property
+    def path(self) -> Optional[str]:
         """The first error's path, or None when it has none."""
         return self.errors[0].get("path")
 
+    @property
+    def format(self) -> Optional[str]:
+        """The format the program ran as (tool), or None when it recognised none."""
+        return self.tool
 
-def _label(tool):
+    @property
+    def message(self) -> Optional[str]:
+        """The first error's message."""
+        return self.errors[0].get("message")
+
+    @property
+    def hint(self) -> Optional[str]:
+        """The first error's hint, or None when it has none."""
+        return self.errors[0].get("hint")
+
+    @property
+    def detail(self) -> Any:
+        """The first error's detail, or None when it has none."""
+        return self.errors[0].get("detail")
+
+    @property
+    def matches(self) -> Any:
+        """The first error's matches, or None when it has none."""
+        return self.errors[0].get("matches")
+
+    @property
+    def span(self) -> Optional[Dict[str, Any]]:
+        """Where in the JSON text sent the first error is, or None when it has no span."""
+        return self.errors[0].get("span")
+
+
+def _label(tool: Optional[str]) -> str:
     """What to call the program in a message: the format, or its own name when there is none."""
     return tool or "documentdriver"
 
 
-def _error_text(tool, errors):
+def _error_text(tool: Optional[str], errors: List[Dict[str, Any]]) -> str:
     """One line for a reader: '<tool>: <code>[ at <path>]: <message>; ...', at most five errors."""
     parts = []
     for error in errors[:5]:
@@ -72,14 +133,14 @@ def _error_text(tool, errors):
     return "%s: %s" % (_label(tool), "; ".join(parts))
 
 
-def _check_name(name):
+def _check_name(name: Any, who: str = "documentdriver.run") -> None:
     """Refuse a file name that is not one plain component, so files and output stay in the run's directory."""
     if (not isinstance(name, str) or name in ("", ".", "..") or "/" in name or "\\" in name
             or "\0" in name or name.startswith("-")):
-        raise ValueError("documentdriver.run: file name %r must be a plain file name" % (name,))
+        raise ValueError("%s: file name %r must be a plain file name" % (who, name))
 
 
-def _stdin_bytes(stdin):
+def _stdin_bytes(stdin: Any) -> bytes:
     """The bytes to feed on stdin: str as UTF-8, bytes as given, dict or list as compact JSON."""
     if isinstance(stdin, (bytes, bytearray, memoryview)):
         return bytes(stdin)
@@ -90,33 +151,38 @@ def _stdin_bytes(stdin):
     raise TypeError("documentdriver.run: stdin must be str, bytes, dict or list, not %s" % type(stdin).__name__)
 
 
-def _read_capped(path, cap, tool, stream):
-    """The file's bytes, or RuntimeError when it is larger than cap."""
+def _read_capped(path: str, cap: int, tool: str, stream: str) -> bytes:
+    """The file's bytes, or EngineFailure when it is larger than cap."""
     if os.path.getsize(path) > cap:
-        raise RuntimeError("%s: %s is larger than its %d-byte limit" % (tool, stream, cap))
+        raise EngineFailure("%s: %s is larger than its %d-byte limit" % (tool, stream, cap))
     with open(path, "rb") as f:
         return f.read()
 
 
-def _failure(tool, code, stderr):
-    """The exception for a non-zero exit: EngineError when stderr is the contract's errors object."""
+def _error_class(code: Any) -> Type[EngineError]:
+    """The generated subclass for an error code, or EngineError for one this package does not know."""
+    from . import errors  # late: errors imports this module
+
+    return errors.BY_CODE.get(code, EngineError) if isinstance(code, str) else EngineError
+
+
+def _failure(tool: Optional[str], code: int, stderr: bytes) -> Exception:
+    """The exception for a non-zero exit: an EngineError when stderr is the contract's errors object."""
     snippet = stderr.decode("utf-8", "replace")[:300]
     if code in (1, 2):
         try:
             payload = json.loads(stderr.decode("utf-8"))
-        except ValueError:
+        except (ValueError, RecursionError):
             payload = None
         errors = payload.get("errors") if isinstance(payload, dict) else None
         if (isinstance(errors, list) and errors
-                and all(isinstance(e, dict) and "code" in e and "message" in e for e in errors)):
-            return EngineError(tool or payload.get("format"), errors, code)
-    return RuntimeError("%s: exit %d: %s" % (_label(tool), code, snippet))
+                and isinstance(payload, dict) and all(isinstance(e, dict) and "code" in e and "message" in e for e in errors)):
+            return _error_class(errors[0]["code"])(tool or payload.get("format"), errors, code)
+    return EngineFailure("%s: exit %d: %s" % (_label(tool), code, snippet))
 
 
-def _argv(tool, args):
+def _argv(tool: Optional[str], args: Sequence[Any]) -> List[str]:
     """The argv after the executable: tool (checked) and args, or args alone, starting with a command (checked)."""
-    from ._digests import COMMANDS, TOOLS
-
     args = [str(a) for a in args]
     if tool is not None:
         if tool not in TOOLS:
@@ -128,8 +194,89 @@ def _argv(tool, args):
     return args
 
 
-def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=False,
-        timeout=DEFAULT_TIMEOUT, stdout_cap=STDOUT_CAP, stderr_cap=STDERR_CAP):
+def _parse_object(stdout: bytes, label: str) -> Dict[str, Any]:
+    """The JSON object a command printed, or EngineFailure when it is not one."""
+    try:
+        result = json.loads(stdout.decode("utf-8"))
+    except (ValueError, RecursionError):
+        raise EngineFailure("%s: output is not JSON: %s" % (label, stdout[:300].decode("utf-8", "replace"))) from None
+    if not isinstance(result, dict):
+        raise EngineFailure("%s: output is not a JSON object" % label)
+    return result
+
+
+def _remove(directory: str, owner: int) -> None:
+    """Remove a private directory, only in the process that made it: a forked child holds a copy of its parent's."""
+    if os.getpid() != owner:
+        return
+    for _ in range(5):
+        shutil.rmtree(directory, ignore_errors=True)
+        if not os.path.lexists(directory):
+            return
+        time.sleep(0.1)  # after a time limit, a LibreOffice being taken down may still write here
+
+
+class _PrivateDirectory:
+    """A new directory of mode 0700, removed by remove(), the with statement, collection or interpreter exit.
+
+    tempfile.TemporaryDirectory is not used because a forked child that
+    exits would remove the directories its parent is still using.
+    """
+
+    def __init__(self, parent: Optional[str] = None) -> None:
+        """Make the directory under parent, or where tempfile puts one."""
+        self.path = os.path.abspath(tempfile.mkdtemp(prefix="documentdriver-", dir=parent))
+        self.remove = weakref.finalize(self, _remove, self.path, os.getpid())
+
+    def __enter__(self) -> str:
+        """Return the directory's path."""
+        return self.path
+
+    def __exit__(self, exc_type: Optional[Type[BaseException]], exc: Optional[BaseException],
+                 tb: Optional[TracebackType]) -> None:
+        """Remove the directory."""
+        self.remove()
+
+
+def _execute(argv: Sequence[Union[str, bytes]], private: str, *, env: Mapping[str, str], stdin: Optional[bytes],
+             timeout: Optional[float], stdout_cap: int, stderr_cap: int, label: str) -> Tuple[int, bytes, bytes]:
+    """Run argv once in private/work and return its exit code, stdout and stderr.
+
+    What it prints goes to files in private, outside its working
+    directory, so a large result cannot fill a pipe. The program is
+    killed and reaped when it runs past timeout (EngineTimeout) and when
+    anything else, a KeyboardInterrupt included, ends the wait.
+    """
+    out_path = os.path.join(private, "stdout")
+    err_path = os.path.join(private, "stderr")
+    with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
+        try:
+            process = subprocess.Popen(
+                argv, cwd=os.path.join(private, "work"), env=env,
+                stdin=subprocess.PIPE if stdin is not None else subprocess.DEVNULL, stdout=out_f, stderr=err_f)
+        except OSError as error:
+            raise EngineFailure("%s: cannot run the binary: %s" % (label, error)) from None
+        # Not subprocess.run, which does not wait for the program after a KeyboardInterrupt.
+        try:
+            process.communicate(stdin, timeout=timeout)
+        except BaseException as stopped:
+            process.kill()
+            process.wait()
+            if process.stdin is not None:
+                process.stdin.close()
+            if isinstance(stopped, subprocess.TimeoutExpired):
+                raise EngineTimeout("%s: ran past its %g s limit" % (label, timeout or 0)) from None
+            raise
+    return (process.returncode, _read_capped(out_path, stdout_cap, label, "stdout"),
+            _read_capped(err_path, stderr_cap, label, "stderr"))
+
+
+def run(tool: Optional[str], args: Sequence[Any],
+        files: Optional[Mapping[str, Union[str, bytes, bytearray, memoryview]]] = None, *,
+        stdin: Union[None, str, bytes, bytearray, memoryview, Dict[str, Any], List[Any]] = None,
+        output: Optional[str] = None, parse: bool = True, raw: bool = False,
+        timeout: Optional[float] = DEFAULT_TIMEOUT, stdout_cap: int = STDOUT_CAP,
+        stderr_cap: int = STDERR_CAP) -> Run:
     """Run `documentdriver <tool> <args>` once and return a Run(result, output).
 
     `tool` is a format ("docx", "pptx", "vsdx", "xlsx"): the program then
@@ -155,8 +302,8 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
     which may be stored in another encoding than UTF-8).
 
     Raises EngineError for the contract's errors object (exit 1 or 2),
-    RuntimeError when the program runs past `timeout` seconds (it is
-    killed), writes more than stdout_cap or stderr_cap bytes, prints
+    EngineFailure, a RuntimeError, when the program runs past `timeout`
+    seconds (EngineTimeout; it is killed), writes more than stdout_cap or stderr_cap bytes, prints
     something the contract does not allow, or cannot be started, and
     ValueError for a bad file name, format or command.
     """
@@ -172,37 +319,21 @@ def run(tool, args, files=None, *, stdin=None, output=None, parse=True, raw=Fals
         _check_name(output)
     data_in = _stdin_bytes(stdin) if stdin is not None else None
 
-    with tempfile.TemporaryDirectory(prefix="documentdriver-") as private:
+    with _PrivateDirectory() as private:
         directory = os.path.join(private, "work")  # the program's cwd; stdout and stderr stay outside it
         os.mkdir(directory, 0o700)
         for name, data in files.items():
             with open(os.path.join(directory, name), "wb") as f:
                 f.write(data.encode("utf-8") if isinstance(data, str) else bytes(data))
-        out_path = os.path.join(private, "stdout")
-        err_path = os.path.join(private, "stderr")
-        with open(out_path, "wb") as out_f, open(err_path, "wb") as err_f:
-            try:
-                completed = subprocess.run(
-                    [exe] + argv, cwd=directory, env={},
-                    input=data_in, stdin=None if data_in is not None else subprocess.DEVNULL,
-                    stdout=out_f, stderr=err_f, timeout=timeout)
-            except subprocess.TimeoutExpired:
-                raise RuntimeError("%s: ran past its %g s limit" % (label, timeout)) from None
-            except OSError as error:
-                raise RuntimeError("%s: cannot run the binary: %s" % (label, error)) from None
-        stdout = _read_capped(out_path, stdout_cap, label, "stdout")
-        stderr = _read_capped(err_path, stderr_cap, label, "stderr")
-        if completed.returncode != 0:
-            raise _failure(tool, completed.returncode, stderr)
+        code, stdout, stderr = _execute([exe] + argv, private, env={}, stdin=data_in, timeout=timeout,
+                                        stdout_cap=stdout_cap, stderr_cap=stderr_cap, label=label)
+        if code != 0:
+            raise _failure(tool, code, stderr)
+        result: Any
         if raw:
             result = stdout
         elif parse:
-            try:
-                result = json.loads(stdout.decode("utf-8"))
-            except ValueError:
-                raise RuntimeError("%s: output is not JSON: %s" % (label, stdout[:300].decode("utf-8", "replace"))) from None
-            if not isinstance(result, dict):
-                raise RuntimeError("%s: output is not a JSON object" % label)
+            result = _parse_object(stdout, label)
         else:
             result = stdout.decode("utf-8", "replace")
         produced = None
