@@ -524,7 +524,8 @@ impl Reviser {
             return Ok(true);
         }
         // The record is parsed whole, its snapshot the base properties'
-        // bytes before the change, and placed where the schema puts it.
+        // bytes before the change, and placed last: every container's record
+        // ends it, after the extensions the schema does not name too.
         let mut frag = format!("<w:{record}").into_bytes();
         push_attrs(
             &mut frag,
@@ -541,7 +542,10 @@ impl Reviser {
             h.workspace().record_copy(snap, bag);
             h.workspace().record_copies(snap, &originals);
         }
-        h.place_new(bag, made).map_err(revise_failed)?;
+        // Right after the last element: a text or comment that ends the
+        // container stays behind the record.
+        let end = bag.elements_seq().last().and_then(|e| e.next_sibling());
+        h.place_at(bag, made, end).map_err(revise_failed)?;
         self.note(h, made);
         Ok(true)
     }
@@ -939,6 +943,119 @@ pub(crate) mod tests {
     #[test]
     fn authorings_keep_the_change_mode_laws() {
         authorings().iter().for_each(check);
+    }
+
+    /// add_to adds the children, each in a change of its own, to the first
+    /// property container bag of the body.
+    fn add_to(
+        r: &Reviser,
+        h: &Rc<ooxml_edit::Handle>,
+        x: &XML,
+        bag: &str,
+        children: &[&'static str],
+    ) -> std::result::Result<(), gostd::Error> {
+        let e = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, bag))[0];
+        for c in children {
+            r.property(h, e, &mut || h.ensure_in(e, &docx_edit::w(*c)).map(drop))?;
+        }
+        Ok(())
+    }
+
+    /// drop_from removes child from the first property container bag of the
+    /// body, as one change.
+    fn drop_from(
+        r: &Reviser,
+        h: &Rc<ooxml_edit::Handle>,
+        x: &XML,
+        bag: &str,
+        child: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        let e = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, bag))[0];
+        let old = docx_model::child_w(e, child).unwrap();
+        r.property(h, e, &mut || h.remove_node(old)).map(drop)
+    }
+
+    /// extended are changes of properties beside an extension the schema
+    /// does not name (w14:ligatures in run properties): the new properties go
+    /// ahead of it, the change record ends the container.
+    fn extended() -> Vec<Authoring> {
+        vec![
+            Authoring {
+                name: "the record of run properties ends them, after an extension",
+                body: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:b/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["b"]),
+            },
+            Authoring {
+                name: "a second change of run properties goes ahead of the extension",
+                body: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:b/><w:i/><w:strike/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["b", "strike"]),
+            },
+            Authoring {
+                name: "a change of run properties with an extension and a foreign record",
+                body: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:i/><w:strike/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["strike"]),
+            },
+            Authoring {
+                name: "a change of run properties with only an extension and a foreign record",
+                body: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:b/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["b"]),
+            },
+            Authoring {
+                name: "the record of paragraph properties ends them",
+                body: r#"<w:p><w:pPr><w:keepNext/><x:e xmlns:x="urn:x"/></w:pPr></w:p>"#,
+                rejected: r#"<w:p><w:pPr><w:keepNext/><x:e xmlns:x="urn:x"/></w:pPr></w:p>"#,
+                track: r#"<w:p><w:pPr><w:keepNext/><w:keepLines/><x:e xmlns:x="urn:x"/><w:pPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:keepNext/><x:e xmlns:x="urn:x"/></w:pPr></w:pPrChange></w:pPr></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "pPr", &["keepLines"]),
+            },
+            Authoring {
+                name: "the record of table properties ends them",
+                body: r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/><x:e xmlns:x="urn:x"/></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                rejected: r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/><x:e xmlns:x="urn:x"/></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                track: r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/><w:bidiVisual/><x:e xmlns:x="urn:x"/><w:tblPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:tblPr><w:tblStyle w:val="T"/><x:e xmlns:x="urn:x"/></w:tblPr></w:tblPrChange></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                run: |r, h, x| add_to(r, h, x, "tblPr", &["bidiVisual"]),
+            },
+            Authoring {
+                name: "the record of row properties ends them",
+                body: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr><w:hidden/><x:e xmlns:x="urn:x"/></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                rejected: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr><w:hidden/><x:e xmlns:x="urn:x"/></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                track: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr><x:e xmlns:x="urn:x"/><w:trPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:trPr><w:hidden/><x:e xmlns:x="urn:x"/></w:trPr></w:trPrChange></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                run: |r, h, x| drop_from(r, h, x, "trPr", "hidden"),
+            },
+            Authoring {
+                name: "the record of cell properties ends them",
+                body: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr><w:hMerge/><x:e xmlns:x="urn:x"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                rejected: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr><w:hMerge/><x:e xmlns:x="urn:x"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                track: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr><w:hMerge/><w:noWrap/><x:e xmlns:x="urn:x"/><w:tcPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:tcPr><w:hMerge/><x:e xmlns:x="urn:x"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                run: |r, h, x| add_to(r, h, x, "tcPr", &["noWrap"]),
+            },
+            Authoring {
+                name: "the record of section properties ends them",
+                body: r#"<w:p/><w:sectPr><w:titlePg/><x:e xmlns:x="urn:x"/></w:sectPr>"#,
+                rejected: r#"<w:p/><w:sectPr><w:titlePg/><x:e xmlns:x="urn:x"/></w:sectPr>"#,
+                track: r#"<w:p/><w:sectPr><w:titlePg/><w:bidi/><x:e xmlns:x="urn:x"/><w:sectPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:sectPr><w:titlePg/><x:e xmlns:x="urn:x"/></w:sectPr></w:sectPrChange></w:sectPr>"#,
+                run: |r, h, x| add_to(r, h, x, "sectPr", &["bidi"]),
+            },
+            Authoring {
+                name: "a deleted paragraph mark with an extension and a foreign record",
+                body: r#"<w:p><w:pPr><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p><w:p/>"#,
+                rejected: r#"<w:p><w:pPr><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p><w:p/>"#,
+                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p><w:p/>"#,
+                run: |r, h, x| r.mark_paragraph(h, paras(x)[0], "del").map(drop),
+            },
+        ]
+    }
+
+    #[test]
+    fn changes_beside_an_extension_keep_the_change_mode_laws() {
+        extended().iter().for_each(check);
     }
 
     #[test]

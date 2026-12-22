@@ -189,6 +189,14 @@ impl Workspace {
             && self.f.property_choices.get(typ).copied().unwrap_or(false)
     }
 
+    /// ahead_of_extensions reports whether a child of slot k of complex type
+    /// typ stands before the extension properties the table does not know
+    /// (w14:glow in a w:rPr): typ holds a property choice (property_choice)
+    /// at slot k or a later one.
+    fn ahead_of_extensions(&self, typ: &str, slots: &[Slot], k: usize) -> bool {
+        (k..slots.len()).any(|i| self.property_choice(typ, slots, i))
+    }
+
     /// rank orders e among the children of a parent for placing a child of
     /// slot k named c: its slot, and within a repeated choice its
     /// alternative's declaration index; ok is false for an element the table
@@ -233,7 +241,10 @@ impl Workspace {
     /// (extensions, mc:AlternateContent) never stop a placement and are never
     /// moved: with no known child to place against, the new child goes first,
     /// ahead of them (wildcards and extension lists come last in every
-    /// content model). Existing children are never reordered, whatever their
+    /// content model). Among properties (property_choice) an extension stands
+    /// after every property and before what follows them, a change record: a
+    /// new property, or a mark before the properties, goes ahead of the first
+    /// extension. Existing children are never reordered, whatever their
     /// order.
     pub(crate) fn spot_for(
         &self,
@@ -245,8 +256,12 @@ impl Workspace {
     ) -> Spot {
         let (mut same, mut before, mut after) = (None, None, None);
         let rc = self.property_choice(typ, slots, k);
+        let ahead = self.ahead_of_extensions(typ, slots, k);
         for e in pe.elements_seq() {
             let Some((sk, sa)) = self.rank(slots, e) else {
+                if ahead && after.is_none() && self.f.vocab.table(e).is_empty() && !MC.has(e) {
+                    after = Some(e);
+                }
                 continue;
             };
             if sk == k && !slots[k].multi {
