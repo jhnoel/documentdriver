@@ -133,3 +133,20 @@ func TestNextIDExhausted(t *testing.T) {
 		}
 	}
 }
+
+// TestNextIDPassesAnimationTargets: an id only the timing tree still
+// names (spid) is not given to a new object; the spid of a control and of
+// an embedded object names a VML shape and does not count.
+func TestNextIDPassesAnimationTargets(t *testing.T) {
+	const (
+		legacy = `<p:oleObj spid="77"/><p:control spid="1026"/>`
+		timing = `<p:timing><p:tnLst><p:spTgt spid="9"/></p:tnLst><p:bldLst><p:bldP spid=" 12 " grpId="0"/></p:bldLst></p:timing>`
+	)
+	for _, c := range []struct{ markup, want string }{{legacy, "4"}, {legacy + timing, "13"}} {
+		slide := `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="3"/></p:spTree></p:cSld>` + c.markup + `</p:sld>`
+		w := workspace(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(slide)}))
+		if got, err := w.NextID(slide1); err != nil || got != c.want {
+			t.Errorf("%s: NextID = %s, %v; want %s", c.markup, got, err, c.want)
+		}
+	}
+}

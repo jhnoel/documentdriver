@@ -258,8 +258,9 @@ func (w *Workspace) Lookup(a Alias) (Ref, error) {
 // NextID allocates a new object id on the slide: one more than the
 // largest id of any cNvPr in the part (every mc:AlternateContent branch,
 // every group, any namespace), of any connector glue reference (so a
-// dangling stCxn or endCxn never becomes glued to a new object), or
-// allocated earlier in the plan. Existing ids are never reused or
+// dangling stCxn or endCxn never becomes glued to a new object), of any
+// animation target (spid, so that an animation left without its object
+// never plays on a new one), or allocated earlier in the plan. Existing ids are never reused or
 // renumbered.
 func (w *Workspace) NextID(part string) (string, error) {
 	k := partKey(part)
@@ -271,8 +272,8 @@ func (w *Workspace) NextID(part string) (string, error) {
 		}
 		var maxID int64
 		doc.Root().Walk(func(n *tree.Node) bool {
-			if n.Kind() == tree.ElementNode && (n.Local() == "cNvPr" || n.Local() == "stCxn" || n.Local() == "endCxn") {
-				if s, ok := n.Attr("id"); ok {
+			if n.Kind() == tree.ElementNode {
+				if s, ok := n.Attr(objectIDAttr(n.Local())); ok {
 					if v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil && v > maxID {
 						maxID = v
 					}
@@ -287,6 +288,20 @@ func (w *Workspace) NextID(part string) (string, error) {
 	}
 	w.nextID[k] = next + 1
 	return strconv.FormatInt(next, 10), nil
+}
+
+// objectIDAttr returns the attribute in which an element with this local
+// name states an object's id: id on an object and on connector glue, spid
+// elsewhere (the timing tree's p:spTgt, p:bldP, ...), and "" for a control
+// or an embedded object, whose spid names a shape of the VML drawing.
+func objectIDAttr(local string) string {
+	switch local {
+	case "cNvPr", "stCxn", "endCxn":
+		return "id"
+	case "control", "oleObj":
+		return ""
+	}
+	return "spid"
 }
 
 // objectKinds are the local names of slide objects; all but contentPart
