@@ -373,6 +373,61 @@ fn compare(go: &Outcome, rust: &Outcome) -> Option<(String, String)> {
         .then(|| (format!("slow: go {a:?}, rust {b:?}"), String::new()))
 }
 
+/// A case in which the port refuses at the save a member whose data the
+/// archive does not hold whole, and Go does something else.
+#[derive(Debug, PartialEq)]
+enum Cut {
+    /// Go wrote a file that does not open, or refused its own copy for that.
+    Wanted,
+    /// Go wrote a file that opens: the member runs into the directory.
+    Opens,
+    /// Go wrote nothing and succeeded: a dry run.
+    Dry,
+    /// Go failed too, in other words.
+    Failed,
+}
+
+/// Recognises a refused cut member by the port's error and the input itself.
+fn cut_member(inputs: &BTreeMap<String, Vec<u8>>, go: &Outcome, rust: &Outcome) -> Option<Cut> {
+    let error = String::from_utf8_lossy(&rust.stderr);
+    if !error.contains("\"code\":\"invalid_document\"") {
+        return None;
+    }
+    let refused = inputs.values().filter(|b| b.starts_with(b"PK")).any(|b| {
+        let Ok(z) = Reader::new(Rc::new(b.clone())) else {
+            return false;
+        };
+        z.file.iter().any(|f| {
+            f.raw().is_ok_and(|raw| !raw.is_whole())
+                && error.contains(&format!(
+                    "{} cannot be read: its zip member is damaged",
+                    f.header.name_str().trim_start_matches('/')
+                ))
+        })
+    });
+    if !refused {
+        return None;
+    }
+    if !go.status.ends_with(": 0") {
+        let own_copy = String::from_utf8_lossy(&go.stderr).contains("share compressed data");
+        return Some(if own_copy { Cut::Wanted } else { Cut::Failed });
+    }
+    let mut wrote = go
+        .files
+        .iter()
+        .filter(|(n, b)| inputs.get(*n) != Some(b) && b.starts_with(b"PK"))
+        .peekable();
+    if wrote.peek().is_none() {
+        return Some(Cut::Dry);
+    }
+    let opens = |b: &Vec<u8>| opc::open_bytes(b, opc::default_limits()).is_ok();
+    Some(if wrote.all(|(_, b)| opens(b)) {
+        Cut::Opens
+    } else {
+        Cut::Wanted
+    })
+}
+
 /// The start of an error's message with its numbers left out, to count by.
 fn reason(stderr: &[u8]) -> String {
     let text = String::from_utf8_lossy(stderr);
@@ -475,6 +530,7 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         }
     }
     let compared = AtomicU64::new(0);
+    let wanted = AtomicU64::new(0);
     let (next, errors) = (AtomicU64::new(o.from), AtomicU64::new(0));
     let found: Mutex<BTreeMap<String, (u64, u64, String)>> = Mutex::default();
     let reasons: Mutex<BTreeMap<String, u64>> = Mutex::default();
@@ -498,7 +554,11 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
             } else {
                 recorded(&mut r, &cases, &store)?
             };
-            let c = &c;
+            let (c, mut inputs) = (&c, inputs);
+            if o.headers && r.below(4) > 0 {
+                let zips = inputs.values_mut().filter(|b| b.starts_with(b"PK"));
+                zips.for_each(|b| *b = mutate::zip_headers(&mut r, std::mem::take(b)));
+            }
             if inputs.values().any(|b| b.len() > MAX_INPUT) {
                 continue;
             }
@@ -520,7 +580,16 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
                 }
                 compared.fetch_add(n, Ordering::Relaxed);
             }
-            let Some((what, why)) = differs else { continue };
+            let Some((mut what, why)) = differs else {
+                continue;
+            };
+            if let Some(cut) = cut_member(&inputs, &go, &rust) {
+                if cut == Cut::Wanted {
+                    wanted.fetch_add(1, Ordering::Relaxed);
+                    continue;
+                }
+                what = format!("{cut:?} member: {what}");
+            }
             // A plan that changes many places is expected to take Go longer.
             if made_up
                 && go.took > rust.took
@@ -586,6 +655,12 @@ pub fn run(o: &Options, target: &str) -> io::Result<u64> {
         cases.len(),
         errors.into_inner()
     );
+    let wanted = wanted.into_inner();
+    if wanted > 0 {
+        println!(
+            "{target}: {wanted} more where the port refuses a cut member and Go's file or copy does not open"
+        );
+    }
     if bad_text {
         println!(
             "{target}: {} parts the port did not name were compared with the input",

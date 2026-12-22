@@ -36,6 +36,7 @@ const USAGE: &str = "usage: difffuzz --go <path> [--root <repository>] [--seed N
 --jobs   cases at once (default 3)
 --filter start from the recorded command lines that hold this text
 --cases  the recorded cases to start from (default crates/parity/cases)
+--headers damage the zip headers of most packages too
 --reasons print the commonest errors, to see how deep the cases get
 ";
 
@@ -67,6 +68,7 @@ struct Options {
     jobs: usize,
     filter: String,
     reasons: bool,
+    headers: bool,
     cases: Option<PathBuf>,
 }
 
@@ -85,6 +87,7 @@ fn parse() -> Result<Options, String> {
         jobs: 3,
         filter: String::new(),
         reasons: false,
+        headers: false,
         cases: None,
     };
     let mut args = std::env::args().skip(1);
@@ -107,6 +110,7 @@ fn parse() -> Result<Options, String> {
             "--jobs" => o.jobs = number(value()?)?.clamp(1, 64) as usize,
             "--cases" => o.cases = Some(value()?.into()),
             "--reasons" => o.reasons = true,
+            "--headers" => o.headers = true,
             "--filter" => o.filter = value()?,
             t if is_program(t) || targets::NAMES.contains(&t) => o.targets.push(a),
             _ => {
