@@ -298,7 +298,8 @@ pub(crate) fn is_workbook_root(n: Node) -> bool {
 /// readSheets reads the <sheet> entries of sheetsEl (which may be nil),
 /// resolving each through sml.SheetEntries and sml.ResolveSheet and
 /// recording a NoteSheet note for each entry that resolves to a missing
-/// or non-worksheet part.
+/// or non-worksheet part, and for each that an address cannot reach
+/// because an earlier sheet has its name (as Sheet compares names).
 pub(crate) fn read_sheets(
     sheets_el: Option<Node>,
     rels: &Rc<opc::Rels>,
@@ -315,6 +316,7 @@ pub(crate) fn read_sheets(
     // answers.
     let by_id = xlsx_sml::rels_by_id(Some(rels));
     let mut out = Vec::new();
+    let mut named = std::collections::HashSet::new();
     for e in xlsx_sml::sheet_entries(sheets_el) {
         let (part, kind, problem) = xlsx_sml::resolve_sheet(&e, Some(rels), &by_id, pkg);
         let kind = match kind {
@@ -329,6 +331,13 @@ pub(crate) fn read_sheets(
                 xlsx_model::NOTE_SHEET,
                 &xlsx_model::sheet_id(&e.name),
                 &problem,
+            );
+        }
+        if !named.insert(casefold::simple(&e.name)) {
+            notes.add(
+                xlsx_model::NOTE_SHEET,
+                &xlsx_model::sheet_id(&e.name),
+                "an earlier sheet has the same name: addresses with it mean the first one",
             );
         }
         out.push(SheetInfo {
