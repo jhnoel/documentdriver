@@ -175,13 +175,12 @@ pub(crate) fn percent_decode(v: &str) -> String {
     let mut out = Vec::with_capacity(b.len());
     let mut i = 0;
     while i < b.len() {
-        if b[i] == b'%' && i + 2 < b.len() {
-            if let Some(c) = hex_byte(&b[i + 1..i + 3]) {
+        if b[i] == b'%' && i + 2 < b.len()
+            && let Some(c) = hex_byte(&b[i + 1..i + 3]) {
                 out.push(c);
                 i += 3;
                 continue;
             }
-        }
         out.push(b[i]);
         i += 1;
     }

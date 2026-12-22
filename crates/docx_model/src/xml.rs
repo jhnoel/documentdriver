@@ -91,13 +91,12 @@ pub(crate) fn utf16_to_utf8(b: &[u8]) -> Cow<'_, [u8]> {
     };
     let units: Vec<u16> = b[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect();
     let out = gostd::unicode::utf16::decode(&units).into_bytes();
-    if out.starts_with(b"<?xml") {
-        if let Some(end) = gostd::strings::bytes::index(&out, b"?>") {
+    if out.starts_with(b"<?xml")
+        && let Some(end) = gostd::strings::bytes::index(&out, b"?>") {
             let mut fixed = declare_utf8(&out[..end]);
             fixed.extend_from_slice(&out[end..]);
             return Cow::Owned(fixed);
         }
-    }
     Cow::Owned(out)
 }
 
@@ -123,21 +122,20 @@ fn declare_utf8(decl: &[u8]) -> Vec<u8> {
         if !decl.get(open).is_some_and(quote) {
             return None;
         }
-        let len = decl[open + 1..].iter().position(|c| quote(c))?;
+        let len = decl[open + 1..].iter().position(&quote)?;
         Some((open + 1, open + 1 + len))
     };
     let mut out = Vec::with_capacity(decl.len());
     let mut i = 0;
     while i < decl.len() {
-        if decl[i..].starts_with(WORD) {
-            if let Some((start, end)) = value(i) {
+        if decl[i..].starts_with(WORD)
+            && let Some((start, end)) = value(i) {
                 out.extend_from_slice(&decl[i..start]);
                 out.extend_from_slice(b"UTF-8");
                 out.push(decl[end]);
                 i = end + 1;
                 continue;
             }
-        }
         out.push(decl[i]);
         i += 1;
     }

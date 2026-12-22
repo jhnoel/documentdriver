@@ -207,11 +207,10 @@ pub(crate) fn base_of(l: &List) -> String {
 /// writeScripts returns base with subscript and superscript, writing prime-only superscripts as primes.
 pub(crate) fn write_scripts(base: String, sub: &List, sup: &List, has_sub: bool, has_sup: bool) -> String {
     let mut s = base;
-    if has_sup && !has_sub {
-        if let Some(n) = primes(sup) {
+    if has_sup && !has_sub
+        && let Some(n) = primes(sup) {
             return s + &"'".repeat(n);
         }
-    }
     if has_sub {
         s += "_";
         s += &arg(sub);

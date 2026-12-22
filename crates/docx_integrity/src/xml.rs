@@ -407,11 +407,10 @@ pub(crate) fn build(d: ooxml_tree::Document) -> std::result::Result<Viewer, Stri
     for c in d.node().children_seq() {
         match c.kind() {
             Kind::DoctypeNode => return Err("contains a DTD".to_string()),
-            Kind::ElementNode => {
-                if v.build_element(c).is_err() {
+            Kind::ElementNode
+                if v.build_element(c).is_err() => {
                     return Err(v.msg);
                 }
-            }
             _ => {}
         }
     }

@@ -1055,10 +1055,22 @@ mod tests {
     /// Nesting is bounded, with braces and without.
     #[test]
     fn nesting() {
-        for s in ["{", "x^", r"\sum", r"\frac{", r"\left(", r"\begin{matrix}", r"\sum_"] {
+        for s in ["{", r"\sqrt", r"\sum", r"\sum{", r"\frac{", r"\left(", r"\begin{matrix}"] {
             let err = parse_equation(&s.repeat(100_000), false).unwrap_err();
             assert!(err.to_string().contains("nested more than 256 deep"), "{s}: {err}");
         }
+    }
+
+    /// The deepest equation accepted is also written.
+    #[test]
+    fn deepest() {
+        let deep = r"\sum".repeat(255) + &"{".repeat(127) + &"}".repeat(127);
+        // An unoptimised build needs more stack than a test thread has.
+        let check = move || {
+            assert_eq!(canonical_la_te_x(&deep, false).unwrap().matches(r"\sum").count(), 255);
+            assert_eq!(la_te_x_to_omml(&deep, true).unwrap().matches("<m:box>").count(), 126);
+        };
+        std::thread::Builder::new().stack_size(8 << 20).spawn(check).unwrap().join().unwrap();
     }
 
     /// The canonical form parses to the same equation and writes to itself.
@@ -1066,7 +1078,7 @@ mod tests {
     fn canonical() {
         for latex in [
             r"\frac12", r"\sqrt[{a]b}]{x}", r"\int_0^1 x\,dx", r"\sum\nolimits_{k}{k}", r"\mathop{\star}_{i}{x}",
-            r"\left(a\middle|b\right)", r"\left.x\right\rangle", r"\genfrac[]{0pt}{}{a}{b}", r"\docxlinfrac{a+b}{2}",
+            r"\left(a\middle|b\right)", r"\left.x\right\rangle", r"\genfrac{[}{]}{0pt}{}{a}{b}", r"\docxlinfrac{a+b}{2}",
             r"\begin{cases}1 & x>0 \\ 0 & \text{otherwise}\end{cases}",
             r"\begin{split}a &= b+c \\\docxalnat{1} &= d\end{split}", r"\underbrace{a+b}_{n}\overbrace{c}^{m}",
             r"\sin^{2}{x}", r"\operatorname*{tr}_{i}{A}", r"\sin x", r"\smash{w}\xcancel{w}",

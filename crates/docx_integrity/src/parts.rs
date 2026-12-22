@@ -42,8 +42,8 @@ impl Pkg {
         let mut last_para = HashSet::new(); // the paraId of each comment's last paragraph
         let comments_part = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS), "comments.xml");
         let mut faults = Vec::new();
-        if let Some(part) = &comments_part {
-            if let Some(root) = self.doc_root(part) {
+        if let Some(part) = &comments_part
+            && let Some(root) = self.doc_root(part) {
                 for c in children_of(&root) {
                     if !c.is(W_NS, "comment") {
                         continue;
@@ -52,11 +52,10 @@ impl Pkg {
                     if comment_ids.insert(id.clone(), true).is_none() {
                         order.push(id.clone());
                     }
-                    if let Some(last) = visible(&c).filter(|q| q.is(W_NS, "p")).last() {
-                        if let Some(para) = last.attr(W14_NS, "paraId") {
+                    if let Some(last) = visible(&c).filter(|q| q.is(W_NS, "p")).last()
+                        && let Some(para) = last.attr(W14_NS, "paraId") {
                             last_para.insert(to_upper(para));
                         }
-                    }
                     comments.entry(id).or_default().push(c);
                 }
                 let dup = repeated(&comments);
@@ -64,7 +63,6 @@ impl Pkg {
                     faults.push(part_fault(part, "duplicate w:comment id", &dup));
                 }
             }
-        }
         let mut referenced = HashSet::new();
         for s in stories {
             let Some(root) = self.doc_root(&s.part) else { continue };
@@ -88,8 +86,8 @@ impl Pkg {
             }
         }
 
-        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS_EXTENDED), "commentsExtended.xml") {
-            if let Some(root) = self.doc_root(&part) {
+        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS_EXTENDED), "commentsExtended.xml")
+            && let Some(root) = self.doc_root(&part) {
                 let mut entries = Vec::new();
                 let mut own = ById::new();
                 for c in children_of(&root) {
@@ -102,22 +100,20 @@ impl Pkg {
                     if !last_para.contains(&to_upper(e.attr_or(W15_NS, "paraId"))) {
                         faults.push(part_fault(&part, "commentEx paraId is not the last paragraph of a comment", std::slice::from_ref(&e)));
                     }
-                    if let Some(parent) = e.attr(W15_NS, "paraIdParent") {
-                        if !own.contains_key(&to_upper(parent)) {
+                    if let Some(parent) = e.attr(W15_NS, "paraIdParent")
+                        && !own.contains_key(&to_upper(parent)) {
                             faults.push(part_fault(&part, "commentEx paraIdParent names no commentEx", std::slice::from_ref(&e)));
                         }
-                    }
                 }
                 let dup = repeated(&own);
                 if !dup.is_empty() {
                     faults.push(part_fault(&part, "duplicate commentEx paraId", &dup));
                 }
             }
-        }
 
         let mut durable = ById::new();
-        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS_IDS), "commentsIds.xml") {
-            if let Some(root) = self.doc_root(&part) {
+        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS_IDS), "commentsIds.xml")
+            && let Some(root) = self.doc_root(&part) {
                 for e in children_of(&root) {
                     if !e.is(W16CID_NS, "commentId") {
                         continue;
@@ -136,16 +132,14 @@ impl Pkg {
                     faults.push(part_fault(&part, "duplicate durableId", &dup));
                 }
             }
-        }
-        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS_EXTENSIBLE), "commentsExtensible.xml") {
-            if let Some(root) = self.doc_root(&part) {
+        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_COMMENTS_EXTENSIBLE), "commentsExtensible.xml")
+            && let Some(root) = self.doc_root(&part) {
                 for e in children_of(&root) {
                     if e.is(W16CEX_NS, "commentExtensible") && !durable.contains_key(&to_upper(e.attr_or(W16CEX_NS, "durableId"))) {
                         faults.push(part_fault(&part, "commentExtensible durableId is not in commentsIds", &[e]));
                     }
                 }
             }
-        }
         self.add_all(&faults);
         comment_ids
     }
@@ -216,8 +210,8 @@ impl Pkg {
     pub(crate) fn check_numbering(&self, main: &str, numbered: &[String]) {
         let mut nums = ById::new();
         let mut faults = Vec::new();
-        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_NUMBERING), "numbering.xml") {
-            if let Some(root) = self.doc_root(&part) {
+        if let Some(part) = self.adopted_part(main, &type_is(ctypes::REL_NUMBERING), "numbering.xml")
+            && let Some(root) = self.doc_root(&part) {
                 let mut abstracts = ById::new();
                 for a in children_of(&root) {
                     if !a.is(W_NS, "abstractNum") {
@@ -250,23 +244,20 @@ impl Pkg {
                     faults.push(part_fault(&part, "duplicate w:num numId", &dup));
                 }
             }
-        }
         for part in numbered {
             let Some(root) = self.doc_root(part) else { continue };
             for num_pr in visible(&root) {
                 if !num_pr.is(W_NS, "numPr") {
                     continue;
                 }
-                if let Some(n) = num_pr.first_child(W_NS, "numId") {
-                    if n.attr(W_NS, "val").is_some_and(|v| v != "0" && !nums.contains_key(v)) {
+                if let Some(n) = num_pr.first_child(W_NS, "numId")
+                    && n.attr(W_NS, "val").is_some_and(|v| v != "0" && !nums.contains_key(v)) {
                         faults.push(part_fault(part, "numPr numId names no w:num", std::slice::from_ref(&num_pr)));
                     }
-                }
-                if let Some(l) = num_pr.first_child(W_NS, "ilvl") {
-                    if !l.attr(W_NS, "val").is_some_and(|v| matches!(v.as_bytes(), [b'0'..=b'8'])) {
+                if let Some(l) = num_pr.first_child(W_NS, "ilvl")
+                    && !l.attr(W_NS, "val").is_some_and(|v| matches!(v.as_bytes(), [b'0'..=b'8'])) {
                         faults.push(part_fault(part, "numPr ilvl is outside 0-8", &[num_pr]));
                     }
-                }
             }
         }
         self.add_all(&faults);
