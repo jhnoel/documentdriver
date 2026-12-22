@@ -200,11 +200,12 @@ type spot struct {
 // (extensions, mc:AlternateContent) never stop a placement and are never
 // moved: with no known child to place against, the new child goes first,
 // ahead of them (wildcards and extension lists come last in every
-// content model). Among properties (propertyChoice) an extension stands
-// after every property and before what follows them, a change record: a
-// new property, or a mark before the properties, goes ahead of the first
-// extension. Existing children are never reordered, whatever their
-// order.
+// content model), and so does a child the schema puts before every other
+// (w:pPr in a paragraph that starts with mc:AlternateContent). Among
+// properties (propertyChoice) an extension stands after every property and
+// before what follows them, a change record: a new property, or a mark
+// before the properties, goes ahead of the first extension. Existing
+// children are never reordered, whatever their order.
 func (w *Workspace) spotFor(pe *tree.Node, typ string, slots []schema.Slot, k, alt int) spot {
 	var same, before, after *tree.Node
 	rc := w.propertyChoice(typ, slots, k)
@@ -227,6 +228,8 @@ func (w *Workspace) spotFor(pe *tree.Node, typ string, slots []schema.Slot, k, a
 	switch {
 	case same != nil:
 		return spot{same: same}
+	case after != nil && k == 0 && !slots[k].Multi:
+		return spot{} // no element may stand before it, known or not
 	case after != nil:
 		return spot{ref: after, before: true}
 	case before != nil:
