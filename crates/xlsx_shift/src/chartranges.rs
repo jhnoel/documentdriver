@@ -1,11 +1,13 @@
 use crate::*;
-use gostd::{Result, errorf};
+use gostd::Result;
 
 /// guardCharts refuses e when a chart or chartEx part of the workbook, on
 /// whichever sheet it is drawn, holds a range the edit moves (ChartRange):
 /// the tool does not rewrite charts. The refusal names the range and its
-/// part. A chart that does not mention the sheet is not read further, and
-/// a package whose content types cannot be read has no chart.
+/// part. A chart that does not mention the sheet is not read further, one
+/// that cannot be read is a defect of the input the edit leaves as it is
+/// (contract §10), and a package whose content types cannot be read has no
+/// chart.
 pub(crate) fn guard_charts(ws: &xlsx_edit::Workspace, e: &xlsx_formula::Edit) -> Result<()> {
     let pkg = ws.package();
     let Ok(ct) = pkg.content_types() else {
@@ -19,13 +21,13 @@ pub(crate) fn guard_charts(ws: &xlsx_edit::Workspace, e: &xlsx_formula::Edit) ->
         ) {
             continue;
         }
-        let text = ws.part_text(&part)?;
+        let Ok(text) = ws.part_text(&part) else {
+            continue;
+        };
         if !may_name(&text, &e.sheet) {
             continue;
         }
-        let moved = chart_range(&text, ws.order(), e)
-            .map_err(|err| errorf!(wrap err; "checking {part}: {err}"))?;
-        if let Some(moved) = moved {
+        if let Ok(Some(moved)) = chart_range(&text, ws.order(), e) {
             return Err(Refused {
                 construct: format!("the chart range {moved} ({part})"),
             }

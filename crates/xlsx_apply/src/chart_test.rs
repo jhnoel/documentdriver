@@ -44,6 +44,37 @@ fn row_insert_and_chart_ranges() {
     assert!(file_bytes(&src) != before, "row 40 moves");
 }
 
+// A chart part that does not parse, named or not, does not stop a row edit.
+#[test]
+fn row_insert_and_an_unreadable_chart() {
+    for body in [
+        r#"<c:v xmlns:c="c"><c:f>Data!$A$20</c:f>"#,
+        r#"<c:v xmlns:c="c">&amp;</c:w>"#,
+    ] {
+        let book = Book {
+            sheets: vec![Sheet {
+                name: "Data".into(),
+                rows: r#"<row r="20"><c r="A20"><v>1</v></c></row>"#.into(),
+                ..Default::default()
+            }],
+            parts: vec![Part {
+                name: "xl/charts/chart1.xml".into(),
+                content_type: ooxml_ctypes::CT_DRAWINGML_CHART.into(),
+                body: body.into(),
+            }],
+            ..Default::default()
+        };
+        let dir = TempDir::new();
+        let src = book.write(&dir, "in.xlsx").unwrap();
+        let insert = law_op(xlsx_ops::RowInsert {
+            at: xlsx_ops::at_rows("Data!15:15"),
+            position: xlsx_ops::Position(xlsx_ops::BEFORE.into()),
+            ..Default::default()
+        });
+        law_apply(&src, &src, &[insert]).unwrap();
+    }
+}
+
 // A workbook that types no part is edited as one without charts.
 #[test]
 fn row_insert_without_content_types() {
