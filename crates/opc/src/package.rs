@@ -45,6 +45,10 @@ pub struct Package {
     /// notes are pre-existing package defects the package was opened
     /// despite (see Notes).
     pub(crate) notes: RefCell<Vec<String>>,
+    /// saved is the SHA-256 of the file the last save wrote, kept once
+    /// hash_saves was called.
+    pub(crate) saved: Cell<Option<[u8; 32]>>,
+    pub(crate) hash_saves: Cell<bool>,
 }
 
 thread_local! {
@@ -364,6 +368,8 @@ impl Package {
             rels: RefCell::default(),
             limits,
             notes: RefCell::new(c.notes),
+            saved: Cell::new(None),
+            hash_saves: Cell::new(false),
         })
     }
 
