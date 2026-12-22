@@ -114,6 +114,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_edit",
  "ooxml_tree",
+ "opc",
 ]
 
 [[package]]
@@ -704,16 +705,20 @@ name = "vsdx_apply"
 version = "0.0.0"
 dependencies = [
  "cli",
+ "geom",
  "godrive",
  "gostd",
  "ids",
+ "laws",
  "ooxml_ctypes",
  "ooxml_tree",
  "opc",
  "plan",
  "vsdx_doc",
  "vsdx_edit",
+ "vsdx_inherit",
  "vsdx_integrity",
+ "vsdx_model",
  "vsdx_ops",
  "vsdx_read",
  "vsdx_vsd",

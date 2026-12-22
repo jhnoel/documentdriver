@@ -51,7 +51,7 @@ pub fn store(display: &str) -> Result<String> {
             (Kind::Func, Some((pre, rest))) if split_prefix(rest).0.is_empty() && strip_func_prefix(rest) == rest => {
                 if let Some(f) = lookup_function(rest) {
                     b.push_str(&pre.text);
-                    b.push_str(&f.prefix);
+                    b.push_str(f.prefix);
                     b.push_str(rest);
                     continue;
                 }

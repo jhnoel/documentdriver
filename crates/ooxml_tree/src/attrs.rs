@@ -1,4 +1,5 @@
 use crate::*;
+use gostd::strings::bytes::index_byte;
 use ooxml_xmlscan::{decode_attr, is_space};
 use std::cell::RefCell;
 
@@ -81,7 +82,7 @@ impl Node {
         let eq1 = pos;
         let quote = src[pos];
         pos += 1;
-        let end = pos + s[pos..].find(char::from(quote))?;
+        let end = pos + index_byte(&src[pos..], quote)?;
         let a = Attr {
             name: &s[name..eq0],
             raw: &s[pos..end],
@@ -92,6 +93,36 @@ impl Node {
             eq1: off(eq1),
         };
         Some((a, end + 1))
+    }
+
+    /// raw_attr returns the value, as written, of element n's attribute with
+    /// the qualified name qname: each_attr's, found without reading more of
+    /// the other attributes than their names and where they end.
+    pub(crate) fn raw_attr(self, qname: &str) -> Option<&'static str> {
+        let d = self.0;
+        if self.has(F_OWN_ATTRS) || d.kind.get() != Kind::ElementNode || d.src.get().is_none() {
+            return self.each_attr().find(|a| a.name == qname).map(|a| a.raw);
+        }
+        let s = self.source();
+        // The tag was checked when it was parsed, so it is well formed.
+        let mut pos = self.name_end();
+        loop {
+            let rest = &s.as_bytes()[pos..];
+            let name = rest.iter().position(|&c| !is_space(c))?;
+            if matches!(rest[name], b'>' | b'/') {
+                return None;
+            }
+            let rest = &rest[name..];
+            let len = rest.iter().position(|&c| c == b'=' || is_space(c))?;
+            let open = len + rest[len..].iter().position(|&c| c == b'"' || c == b'\'')?;
+            let value = &rest[open + 1..];
+            let end = index_byte(value, rest[open])?;
+            let at = pos + name + open + 1;
+            if &rest[..len] == qname.as_bytes() {
+                return Some(&s[at..at + end]);
+            }
+            pos = at + end + 1;
+        }
     }
 
     /// eachAttr iterates over the attributes of element n in document order.

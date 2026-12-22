@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 /// worksheetModel is the content model of CT_Worksheet by child name.
 pub(crate) static WORKSHEET_MODEL: LazyLock<HashMap<&'static str, Particle>> = LazyLock::new(|| {
     let children = ooxml_schema::content_model("x:CT_Worksheet").map_or(&[][..], |m| m.children);
-    children.iter().map(|p| (p.local, p.clone())).collect()
+    children.iter().map(|p| (p.local, *p)).collect()
 });
 
 /// cellTypes is the enumeration of ST_CellType, plus "d" (an ISO 8601 date),
@@ -152,10 +152,8 @@ impl<'a> SheetScan<'a> {
                     ("sheetData", "row") => self.start_row(n),
                     ("mergeCells", "mergeCell") => self.merge(n),
                     ("cols", "col") => self.col(n),
-                    ("tableParts", "tablePart") => {
-                        if self.ns.attr_ns(n, xlsx_sml::NS_REL, "id").is_none() {
-                            self.f.add(WORKSHEET_TABLE_REL, &self.part, "", "tablePart without r:id");
-                        }
+                    ("tableParts", "tablePart") if self.ns.attr_ns(n, xlsx_sml::NS_REL, "id").is_none() => {
+                        self.f.add(WORKSHEET_TABLE_REL, &self.part, "", "tablePart without r:id");
                     }
                     _ => {}
                 }
@@ -170,12 +168,11 @@ impl<'a> SheetScan<'a> {
     /// topChild checks a top-level worksheet child for dimension, order and count faults.
     pub(crate) fn top_child(&mut self, n: ScanNode<'a>, local: &'a str) {
         self.cont_n = 0;
-        if local == "dimension" {
-            if let Some(ref_) = n.attr("ref") {
-                if parse_range(&ref_).is_none() {
-                    self.f.add(WORKSHEET_DIMENSION, &self.part, "", &format!("dimension {ref_}"));
-                }
-            }
+        if local == "dimension"
+            && let Some(ref_) = n.attr("ref")
+            && parse_range(&ref_).is_none()
+        {
+            self.f.add(WORKSHEET_DIMENSION, &self.part, "", &format!("dimension {ref_}"));
         }
         let Some(p) = WORKSHEET_MODEL.get(local) else {
             return;
@@ -494,7 +491,7 @@ impl<'a> SheetScan<'a> {
     /// a sheet of hostile merges costs bounded time; the cap is noted.
     pub(crate) fn check_merges(&mut self) {
         const BUDGET: i64 = 5_000_000;
-        self.merges.sort_by_key(|m| m.r1);
+        gostd::sort::sort_func(&mut self.merges, |a, b| a.r1.cmp(&b.r1));
         let mut open: Vec<Rect> = Vec::new();
         let mut work = 0;
         let mut found = 0;

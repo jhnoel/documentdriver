@@ -762,7 +762,7 @@ pub(crate) struct SdEdit {
 impl<'a> SdW<'a> {
     /// emitEdits emits the sorted span edits up to end into the output.
     pub(crate) fn emit_edits(&mut self, edits: &mut [SdEdit], end: i64) {
-        edits.sort_by_key(|ed| ed.vs);
+        gostd::sort::slice(edits, |a, b| a.vs < b.vs);
         for ed in edits {
             self.emit_to(ed.vs);
             self.b.push_str(&ed.repl);

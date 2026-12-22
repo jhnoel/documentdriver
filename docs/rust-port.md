@@ -14,7 +14,12 @@ use `--locked`, and `tools/deps.sh` fails on any package outside its
 list, on a git source and on a build script. Adding a package is the
 maintainer's decision, and counts everything it brings in.
 
-No `unsafe`: every crate has `#![forbid(unsafe_code)]`.
+No `unsafe`, without exception, tests included: every crate has
+`#![forbid(unsafe_code)]`, and `tools/deps.sh` checks both. The
+maintainer decided this knowing its one measured cost: the CPU's SHA-256
+instructions cannot be reached from safe Rust, so hashing a file takes
+about 0.35 s for each 100 MB, and commands on files of many megabytes of
+media can take longer than in Go. Do not add a crate to get around it.
 
 ## Layout
 
@@ -89,6 +94,11 @@ Write natural Rust inside bodies (`?`, `match`, iterators), but do not
 restructure logic, reorder checks or "fix" Go behaviour. Port the leaf
 unit tests that pin tricky behaviour; whole-document behaviour is covered
 by the recorded parity cases (`crates/parity`).
+
+## Known differences
+
+- docx: labels of numbers above 1,000,000 are not built when they are Roman
+  numerals. The list item has no `data-marker`, and no number is shown.
 
 ## Public repository
 

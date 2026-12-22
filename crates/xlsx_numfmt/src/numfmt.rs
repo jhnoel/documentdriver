@@ -16,7 +16,7 @@ pub enum Kind {
     Duration = 6,
 }
 
-pub(crate) static KIND_NAMES: [&'static str; 7] = ["General", "Number", "Text", "Date", "DateTime", "Time", "Duration"];
+pub(crate) static KIND_NAMES: [&str; 7] = ["General", "Number", "Text", "Date", "DateTime", "Time", "Duration"];
 
 impl Kind {
     /// String returns the name of the format kind.

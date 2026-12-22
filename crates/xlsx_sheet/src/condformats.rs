@@ -140,10 +140,8 @@ pub(crate) fn cf_block_of(xml: &str, t: Token) -> std::result::Result<CFBlock, g
                 i = r.end;
                 b.rules.push(r);
             }
-            Kind::Text => {
-                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
-                    b.opaque = true;
-                }
+            Kind::Text if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() => {
+                b.opaque = true;
             }
             // Comments, and the block's own end tag.
             _ => {}
@@ -214,10 +212,8 @@ pub(crate) fn cf_rule_of(xml: &str, t: Token) -> std::result::Result<CFRule, gos
                     _ => r.opaque = true,
                 }
             }
-            Kind::Text => {
-                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
-                    r.opaque = true;
-                }
+            Kind::Text if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() => {
+                r.opaque = true;
             }
             _ => {}
         }
@@ -334,7 +330,7 @@ pub struct RuleView {
 /// The others (colorScale, dataBar, iconSet, timePeriod, containsErrors,
 /// notContainsErrors) are read-only: read shows their type and priority
 /// only.
-pub static WRITABLE_RULE_TYPES: &'static [&'static str] = &[
+pub static WRITABLE_RULE_TYPES: &[&str] = &[
     "cellIs",
     "expression",
     "containsText",
@@ -441,10 +437,10 @@ pub fn x14_rule_priorities(xml: &str) -> std::result::Result<Vec<i64>, gostd::Er
         if !t.is_element() || t.local(xml) != "cfRule" {
             continue;
         }
-        if let Some(a) = xmlscan::find_attr(xml, t, "priority") {
-            if let Ok(n) = strconv::parse_int(strings::trim_space(&a.value(xml)), 10, 32) {
-                out.push(n);
-            }
+        if let Some(a) = xmlscan::find_attr(xml, t, "priority")
+            && let Ok(n) = strconv::parse_int(strings::trim_space(&a.value(xml)), 10, 32)
+        {
+            out.push(n);
         }
     }
     Ok(out)

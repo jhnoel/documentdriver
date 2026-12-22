@@ -35,9 +35,13 @@ pub(crate) struct TagAttr<'a> {
 pub(crate) struct Scopes<'a> {
     /// Every declaration in scope, outermost first.
     binds: Vec<Bind<'a>>,
-    /// The innermost declaration of each prefix, in binds.
+    /// The innermost declaration of each prefix, in binds: read when there
+    /// are too many to look through.
     heads: HashMap<&'a str, Option<usize>>,
 }
+
+/// The number of declarations in scope up to which lookup looks through them.
+const FEW_BINDS: usize = 48;
 
 /// A namespace declaration in scope.
 struct Bind<'a> {
@@ -54,6 +58,9 @@ impl<'a> Scopes<'a> {
             "xml" => return Some(XML_NAMESPACE),
             "xmlns" => return Some(XMLNS_NAMESPACE),
             _ => {}
+        }
+        if self.binds.len() <= FEW_BINDS {
+            return self.binds.iter().rev().find(|b| b.prefix == prefix).map(|b| &*b.uri);
         }
         self.heads.get(prefix).and_then(|&i| i).map(|i| &*self.binds[i].uri)
     }
@@ -79,14 +86,17 @@ impl<'a> Scopes<'a> {
     /// checkElement enforces namespace well-formedness on the element named
     /// qname with attributes attrs, in the scope of its parent, and adds its
     /// own declarations to it. In fragment mode undeclared prefixes are
-    /// allowed: they are resolved on insertion.
-    pub(crate) fn check_element(&mut self, qname: &str, attrs: &[TagAttr<'a>], fragment: bool) -> Result<()> {
-        let mut prefixed = 0;
-        for a in attrs {
-            let Some(p) = decl_of(a.name) else {
-                prefixed += usize::from(a.name.contains(':'));
-                continue;
-            };
+    /// allowed: they are resolved on insertion. decls and prefixed are how
+    /// many of attrs declare a namespace, and how many others have a prefix.
+    pub(crate) fn check_element(
+        &mut self,
+        qname: &str,
+        attrs: &[TagAttr<'a>],
+        (decls, prefixed): (usize, usize),
+        fragment: bool,
+    ) -> Result<()> {
+        for a in if decls > 0 { attrs } else { &[] } {
+            let Some(p) = decl_of(a.name) else { continue };
             let uri = decode_attr(a.raw);
             if p == "xmlns" {
                 bail!("xml: <{qname}>: the xmlns prefix cannot be declared");
@@ -109,7 +119,7 @@ impl<'a> Scopes<'a> {
         }
         // Expanded names of the prefixed attributes, to find duplicates: an
         // element has few, so a list beats a set per element.
-        let mut few: [(&str, &str); 16] = [("", ""); 16];
+        let mut few: [(&str, &str); 8] = [("", ""); 8];
         let mut n = 0;
         let mut many = HashSet::new();
         for a in attrs {

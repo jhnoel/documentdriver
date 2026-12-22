@@ -153,10 +153,11 @@ impl Checker {
             if !sh.is_cell || sh.part.is_empty() || !done.insert(sh.part.as_str()) {
                 continue;
             }
-            if let Some(scope) = &self.scope {
-                if !scope.contains(&opc::part_key(&sh.part)) && !self.table_in_scope(&sh.part) {
-                    continue;
-                }
+            if let Some(scope) = &self.scope
+                && !scope.contains(&opc::part_key(&sh.part))
+                && !self.table_in_scope(&sh.part)
+            {
+                continue;
             }
             self.expect_type(&sh.part, &[ooxml_ctypes::CT_SPREADSHEETML_WORKSHEET]);
             let mut tables: Vec<TableInfo> = Vec::new();
@@ -216,11 +217,11 @@ impl Checker {
         let mut text = BTreeMap::new();
         if let (false, Some(rels)) = (want.is_empty(), rels) {
             let p = self.target(rels, ooxml_ctypes::REL_SHARED_STRINGS, wb);
-            if !p.is_empty() {
-                if let Some(src) = self.text(&p) {
-                    // The findings of this second read were made by the first.
-                    text = scan_sst(&Rc::new(Findings::default()), &p, &src, want).1;
-                }
+            if !p.is_empty()
+                && let Some(src) = self.text(&p)
+            {
+                // The findings of this second read were made by the first.
+                text = scan_sst(&Rc::new(Findings::default()), &p, &src, want).1;
             }
         }
         for p in pending {
@@ -310,20 +311,21 @@ impl Checker {
                 continue;
             }
             rel = true;
-            if let Ok(p) = rels.target_part(&r) {
-                if !self.pkg.has(&p) {
-                    let detail = format!("calcChain relationship targets the missing part {p}");
-                    self.f.add(PACKAGE_CALC_CHAIN, &p, "rel-without-part", &detail);
-                }
+            if let Ok(p) = rels.target_part(&r)
+                && !self.pkg.has(&p)
+            {
+                let detail = format!("calcChain relationship targets the missing part {p}");
+                self.f.add(PACKAGE_CALC_CHAIN, &p, "rel-without-part", &detail);
             }
         }
         if !rel && self.pkg.has(CHAIN) {
             self.f.add(PACKAGE_CALC_CHAIN, CHAIN, "part-without-rel", &format!("calcChain part has no relationship from {wb}"));
         }
-        if let Some(ct) = &self.ct {
-            if self.pkg.has(CHAIN) && ct.lookup(CHAIN).is_none() {
-                self.f.add(PACKAGE_NO_TYPE, CHAIN, "", &format!("{CHAIN} has no content type"));
-            }
+        if let Some(ct) = &self.ct
+            && self.pkg.has(CHAIN)
+            && ct.lookup(CHAIN).is_none()
+        {
+            self.f.add(PACKAGE_NO_TYPE, CHAIN, "", &format!("{CHAIN} has no content type"));
         }
     }
 

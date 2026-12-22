@@ -105,7 +105,9 @@ impl DeleteParagraphs {
         for (part, mut targets) in body_targets.into_iter().chain(by_part) {
             let root = roots[&part];
             let mut order: HashMap<Node, usize> = HashMap::new();
-            if part != main {
+            if targets.len() == 1 {
+                // one target is in order
+            } else if part != main {
                 root.walk(&mut |n| {
                     if docx_model::is_w(n, "p") {
                         let at = order.len();

@@ -23,12 +23,18 @@ pub struct ZipMember {
 /// It is the one zip writer outside the package's own Save (archtest
 /// TestZipThroughOPC).
 pub fn build_zip(members: &[ZipMember]) -> Result<Vec<u8>> {
+    build_zip_of(members.iter().map(|m| (&*m.name, m.body.as_bytes())))
+}
+
+/// build_zip_of is build_zip for members that need not be text: (name,
+/// content).
+pub fn build_zip_of<'a>(members: impl IntoIterator<Item = (&'a str, &'a [u8])>) -> Result<Vec<u8>> {
     let mut zw = Writer::new(Vec::new());
     let modified = Some(zip_stamp().unix());
-    for m in members {
-        zw.create_header(FileHeader { name: m.name.as_bytes().to_vec(), method: DEFLATE, modified, ..Default::default() })
-            .and_then(|()| zw.write_all(m.body.as_bytes()).map_err(Error::from))
-            .map_err(|e| gostd::errorf!(wrap e; "opc: zip member {}: {e}", m.name))?;
+    for (name, body) in members {
+        zw.create_header(FileHeader { name: name.as_bytes().to_vec(), method: DEFLATE, modified, ..Default::default() })
+            .and_then(|()| zw.write_all(body).map_err(Error::from))
+            .map_err(|e| gostd::errorf!(wrap e; "opc: zip member {name}: {e}"))?;
     }
     zw.close().map_err(|e| gostd::errorf!(wrap e; "opc: finish zip: {e}"))?;
     Ok(zw.into_inner())
