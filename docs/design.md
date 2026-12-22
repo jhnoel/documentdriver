@@ -3984,6 +3984,25 @@ The steps:
   `w:del` around the `m:oMathPara`) left none. A cell's, text box's or
   note's paragraph stays, as paragraph.delete does not take it.
 
+- Tracked operations on what the author already changed (2026-12-22).
+  R9 holds for sequences, in one plan or several
+  (`TestTrackSequences`): (1) paragraph.replace removes the content of
+  the author's own pending insertions (`deleteLive` descends into
+  them); (2) a record is the plan's own by `Workspace.Made`, which a
+  private copy answers too; it has no part to ask; (3) a row already
+  marked deleted keeps its mark; (4) `soleContent` does not count the
+  author's deletions in track mode; (5) a tail deletion's adoption
+  follows later operations: `Reviser.AdoptedBy` names the deleted tail
+  that took a live paragraph's mark. When that paragraph is deleted too,
+  the tail takes the mark before it (`PreviousJoinable` passes what the
+  author deleted earlier); when its properties change, the tail adopts
+  them again (`syncAdoption`); and paragraph.insert after it goes after
+  the tail, since between the two the new paragraph would take its text.
+  The author's own `w:pPrChange` on the tail keeps its snapshot. Not
+  covered: a tail deleted after a paragraph the author inserted stays
+  as an empty paragraph, because joining the inserted paragraph into it
+  would move its identity onto the input's paragraph.
+
 ### Lists, headers and footers, sections
 
 - Lists in build: an HTML list is a numbering definition of its own
