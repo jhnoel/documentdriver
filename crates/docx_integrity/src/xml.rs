@@ -795,7 +795,7 @@ impl Viewer {
 /// two are equal, shifted past a byte order mark it lacks, and None when
 /// parsing rewrote the part.
 pub(crate) fn starts_in(mut starts: Vec<i64>, raw: &[u8], parsed: &str) -> Option<Vec<i64>> {
-    if raw == parsed.as_bytes() {
+    if strings::bytes::same(raw, parsed.as_bytes()) {
         return Some(starts);
     }
     if raw.strip_prefix("\u{feff}".as_bytes()) == Some(parsed.as_bytes()) {
