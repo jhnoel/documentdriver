@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{errorf, fmt::q, path, strconv, strings};
-use ooxml_tree::Node;
+use ooxml_tree::{Kind, Node};
 use pptx_derive::{A16, P14, P15, PML, REL, is};
 use pptx_ops_edit::slide_name;
 use std::collections::{BTreeMap, BTreeSet};
@@ -186,27 +186,60 @@ pub(crate) fn rel_attr(e: Node) -> String {
 }
 
 /// nextSlideID returns one more than the largest p:sldId@id of the slide
-/// list (256 for an empty list), refusing at field when that is past
-/// ST_SlideId.
+/// list and of the ids the sections list (256 for none), refusing at field
+/// when that is past ST_SlideId.
 pub(crate) fn next_slide_id(root: impl Into<Option<Node>>, field: &str) -> gostd::Result<String> {
-    let mut highest = 255;
+    let root = root.into();
+    let (mut highest, mut uses) = (255, "the slide list uses");
     if let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") {
         for e in lst.elements_seq().filter(|e| is(*e, PML, "sldId")) {
-            if let Ok(n) = strconv::parse_int(&e.attr("id").unwrap_or_default(), 10, 64) {
+            if let Ok(n) = slide_id_of(e) {
                 highest = highest.max(n);
             }
         }
+    }
+    let listed = root.map_or(0, highest_section_id);
+    if listed > highest {
+        (highest, uses) = (listed, "the sections (p14:sectionLst) list");
     }
     if highest >= MAX_SLIDE_ID {
         return Err(refuse(
             field,
             "",
             format!(
-                "the slide list uses id {highest}; no slide id above it is left (the largest is {MAX_SLIDE_ID})"
+                "{uses} id {highest}; no slide id above it is left (the largest is {MAX_SLIDE_ID})"
             ),
         ));
     }
     Ok((highest + 1).to_string())
+}
+
+/// slide_id_of reads the id of a slide list or section entry.
+fn slide_id_of(e: Node) -> gostd::Result<i64> {
+    strconv::parse_int(
+        strings::trim_space(&e.attr("id").unwrap_or_default()),
+        10,
+        64,
+    )
+}
+
+/// highestSectionID returns the largest slide id the presentation's
+/// sections list, 0 for none. An id a section lists for a slide that is
+/// gone is not free: a new slide with it would be in that section too. A
+/// value past ST_SlideId is no slide's id and does not count.
+pub(crate) fn highest_section_id(root: Node) -> i64 {
+    let mut highest = 0;
+    root.walk(&mut |n| {
+        if is(n, P14, "sldId")
+            && is(n.parent(), P14, "sldIdLst")
+            && let Ok(id) = slide_id_of(n)
+            && id <= MAX_SLIDE_ID
+        {
+            highest = highest.max(id);
+        }
+        n.kind() == Kind::ElementNode
+    });
+    highest
 }
 
 impl Tx {

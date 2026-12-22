@@ -1,0 +1,52 @@
+//! The ids, indexes and file names slide.add and slide.duplicate give, on
+//! decks whose lists hold values no slide or comment has any more.
+use crate::deck_test::slides_with;
+use crate::laws_slide_test::{Pkg, apply_fixed};
+
+const PRES: &str = "ppt/presentation.xml";
+const ADD: &str = r#"{"op":"slide.add","layout":"slideLayout1"}"#;
+const DUPLICATE: &str = r#"{"op":"slide.duplicate","at":"slide2"}"#;
+
+/// after applies ops to slides with edits and returns the deck's parts, or
+/// the error.
+fn after(edits: &[(&str, &str, &str)], ops: &[&str]) -> Result<Pkg, String> {
+    let path = slides_with(edits);
+    let ops: Vec<String> = ops.iter().map(|op| op.to_string()).collect();
+    apply_fixed(&path, &path, &ops).map_err(|e| e.to_string())?;
+    Ok(Pkg::open(&path).unwrap())
+}
+
+/// text is the part name of p.
+fn text(p: &Pkg, name: &str) -> String {
+    String::from_utf8(p.bytes(name).to_vec()).unwrap()
+}
+
+/// A new slide's id is above every id the slide list and the sections hold,
+/// an id with spaces around it and one no slide has any more included.
+#[test]
+fn slide_ids_pass_the_sections() {
+    let stale = r#"<p14:sldId id="258"/><p14:sldId id=" 300 "/>"#;
+    for (from, to, want) in [
+        (r#"<p14:sldId id="258"/>"#, stale, "301"),
+        (r#"<p:sldId id="259""#, r#"<p:sldId id=" 270 ""#, "271"),
+        // Past the largest slide id: no slide's.
+        (
+            r#"<p14:sldId id="258"/>"#,
+            r#"<p14:sldId id="258"/><p14:sldId id="2147483648"/>"#,
+            "260",
+        ),
+    ] {
+        for op in [ADD, DUPLICATE] {
+            let p = after(&[(PRES, from, to)], &[op]).unwrap();
+            let pres = text(&p, "/ppt/presentation.xml");
+            for entry in ["<p:sldId", "<p14:sldId"] {
+                let entry = format!(r#"{entry} id="{want}""#);
+                assert_eq!(pres.matches(&entry).count(), 1, "{op}: {entry} in {pres}");
+            }
+        }
+    }
+    let last = r#"<p14:sldId id="258"/><p14:sldId id="2147483647"/>"#;
+    let err = after(&[(PRES, r#"<p14:sldId id="258"/>"#, last)], &[ADD]).err();
+    let want = "the sections (p14:sectionLst) list id 2147483647; no slide id above it is left";
+    assert!(err.as_ref().is_some_and(|e| e.contains(want)), "{err:?}");
+}
