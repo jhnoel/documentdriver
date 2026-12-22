@@ -10,8 +10,6 @@
 //! Every type here is a value the agent sees or types. A change to a JSON
 //! form is a contract change: it starts in docs/xlsx-contract-draft.md.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod address;
 mod nameid;

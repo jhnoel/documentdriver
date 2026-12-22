@@ -359,7 +359,7 @@ pub(crate) fn split_apart(pre: &Prefix) -> Option<(&str, &str)> {
         return None;
     }
     let body = strings::trim_suffix(&pre.text, "!");
-    let e = sheet_part(body, 0) as usize;
+    let e = sheet_part(body, 0, &mut Seen::default()) as usize;
     if e == 0 || body.as_bytes().get(e) != Some(&b':') {
         return None;
     }

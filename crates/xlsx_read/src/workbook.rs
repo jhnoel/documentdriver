@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::Result;
 
 /// Workbook is `xlsx read <file>` with neither --range nor --sheet: the
 /// workbook summary.
@@ -29,11 +25,95 @@ use std::sync::LazyLock;
 ///   - notes: Book.Notes.List().
 ///
 /// Errors: the invalid_document cases of openBook; nothing else fails.
-pub fn workbook(input: &[u8], opt: &Options) -> std::result::Result<WorkbookResult, gostd::Error> {
-    todo!()
+pub fn workbook(input: &[u8], opt: &Options) -> Result<WorkbookResult> {
+    let b = open_book(input, opt)?;
+    let res = summary(&b);
+    b.close();
+    res
+}
+
+/// summary is workbook on the open Book.
+fn summary(b: &Book) -> Result<WorkbookResult> {
+    let mut res = WorkbookResult {
+        base: b.base.clone(),
+        values_stale: b.full_calc_on_load,
+        properties: properties(b),
+        ..WorkbookResult::default()
+    };
+    for sh in &b.sheets {
+        let id = xlsx_model::sheet_id(&sh.name);
+        let note = |reason: &str| b.notes.add(xlsx_model::NOTE_SHEET, &id, reason);
+        let mut se = SheetEntry { id: id.clone(), name: sh.name.clone(), state: state_name(&sh.state), ..SheetEntry::default() };
+        match sh.kind {
+            SheetKind::Worksheet => match b.sheet_text(sh) {
+                Err(_) => note("the worksheet cannot be read"),
+                Ok(text) => {
+                    match xlsx_sheet::read_head(text) {
+                        Err(_) => note("the worksheet cannot be read"),
+                        Ok(head) => {
+                            // No stored dimension: left out, no note.
+                            if head.has_dimension {
+                                match xlsx_formula::parse_range(&head.dimension) {
+                                    None => note("the stored dimension does not parse"),
+                                    Some(r) => se.dimension = xlsx_model::qualified(&sh.name, r),
+                                }
+                            }
+                            let (c, frozen, ok) = xlsx_sheet::freeze(&head);
+                            if !ok {
+                                note("the frozen pane does not parse");
+                            } else if frozen {
+                                se.freeze = xlsx_formula::FormulaCell { row: c.row, col: c.col, ..Default::default() }.string();
+                            }
+                        }
+                    }
+                    b.forget(sh);
+                }
+            },
+            SheetKind::Chartsheet | SheetKind::Dialogsheet | SheetKind::Macrosheet => b.notes.add(
+                xlsx_model::NOTE_SHEET_KIND,
+                &id,
+                &format!("a {} has no cells to read", sheet_kind_word(sh.kind)),
+            ),
+            SheetKind::MissingSheet => {}
+        }
+        for t in b.tables(Some(sh)) {
+            se.tables.push(t.name.clone());
+            res.tables.push(TableEntry {
+                name: t.name,
+                sheet: xlsx_model::sheet_id(&t.sheet),
+                ref_: xlsx_model::qualified(&t.sheet, t.ref_),
+                columns: t.columns,
+            });
+        }
+        res.sheets.push(se);
+    }
+
+    for n in &b.names {
+        let mut ne = NameEntry {
+            name: n.name.clone(),
+            refers_to: format!("={}", xlsx_formula::display(&n.text)),
+            hidden: n.hidden,
+            ..NameEntry::default()
+        };
+        match n.local {
+            -1 => ne.scope = "workbook".to_string(),
+            -2 => b.notes.add(xlsx_model::NOTE_NAME, &format!("name:{}", n.name), "the name's sheet scope does not exist"),
+            _ => ne.scope = b.sheet_of(n),
+        }
+        res.names.push(ne);
+    }
+
+    res.notes = b.notes.list();
+    b.err().map_err(over_limit)?;
+    Ok(res)
 }
 
 /// sheetKindWord is the noun for a non-worksheet sheet kind's note.
-pub(crate) fn sheet_kind_word(k: SheetKind) -> String {
-    todo!()
+pub(crate) fn sheet_kind_word(k: SheetKind) -> &'static str {
+    match k {
+        SheetKind::Chartsheet => "chartsheet",
+        SheetKind::Dialogsheet => "dialogsheet",
+        SheetKind::Macrosheet => "macrosheet",
+        _ => "sheet",
+    }
 }
