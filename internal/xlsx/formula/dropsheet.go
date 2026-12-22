@@ -18,8 +18,38 @@ type Drop struct {
 	Depends bool
 }
 
+// Tabs are a workbook's sheets in tab order, for DropSheet.
+type Tabs struct {
+	// Order is their names.
+	Order []string
+	// NoCells says, at each place of Order, that the sheet has no cells
+	// (a chartsheet); nil when every sheet has them.
+	NoCells []bool
+}
+
+// noCells reports whether the sheet at place i has no cells.
+func (t Tabs) noCells(i int) bool {
+	return i < len(t.NoCells) && t.NoCells[i]
+}
+
+// inward returns the place of the first sheet with cells after from on
+// the way to to, both ends of a 3-D span; false when none is left.
+func (t Tabs) inward(from, to int) (int, bool) {
+	step := 1
+	if from > to {
+		step = -1
+	}
+	for i := from; i != to; {
+		i += step
+		if !t.noCells(i) {
+			return i, true
+		}
+	}
+	return 0, false
+}
+
 // DropSheet rewrites src for deleting sheet name (ignoring case) from a
-// workbook whose sheets, in tab order before the delete, are order.
+// workbook whose sheets, in tab order before the delete, are tabs.
 // tables are the names of the tables on the deleted sheet. Every other
 // byte is copied verbatim.
 //
@@ -32,9 +62,10 @@ type Drop struct {
 //   - A structured reference to one of its tables (T[Qty], T[#All]) and
 //     a table named bare (T) become #REF!.
 //   - A 3-D span with the deleted sheet at one end narrows to the next
-//     sheet inward (Jan:Mar!A1 without Jan is Feb:Mar!A1; a span left
-//     with one sheet is written as that sheet, Feb!A1); a span that is
-//     only the deleted sheet becomes #REF!; one with the deleted sheet
+//     sheet inward that has cells (Jan:Mar!A1 without Jan is
+//     Feb:Mar!A1; a span left with one sheet is written as that sheet,
+//     Feb!A1); a span that is only the deleted sheet, or holds no other
+//     sheet with cells, becomes #REF!; one with the deleted sheet
 //     inside keeps its text (Depends is set: its value changes).
 //   - References into another workbook ("[1]Gone!A1") and text in string
 //     literals are never changed.
@@ -49,7 +80,7 @@ type Drop struct {
 // Gone:Feb!A1; without Gone it would be Jan:Feb!A1, which reads as the
 // span Jan:Feb, as ECMA-376 Part 1 §18.17.2 lets a sheet prefix name
 // two sheets joined by ":" and Lex reads the longest prefix).
-func DropSheet(src string, order []string, name string, tables []string) (Drop, error) {
+func DropSheet(src string, tabs Tabs, name string, tables []string) (Drop, error) {
 	d := Drop{Text: src}
 	// Every sheet reference has "!" (a 3-D span can hold the deleted
 	// sheet without naming it); a table reference names its table.
@@ -71,7 +102,7 @@ func DropSheet(src string, order []string, name string, tables []string) (Drop, 
 			switch t.Kind {
 			case Ref, Name, Func:
 				var s string
-				s, err = dropToken(t, order, name, tables, i > 0 && toks[i-1].Text == ":", apart, &d)
+				s, err = dropToken(t, tabs, name, tables, i > 0 && toks[i-1].Text == ":", apart, &d)
 				if err != nil {
 					return t.Text
 				}
@@ -110,7 +141,7 @@ func DropSheet(src string, order []string, name string, tables []string) (Drop, 
 // dropToken returns the text of a Ref, Name or Func token after deleting
 // sheet name, recording in d what changed. afterColon and apart are as
 // for spanPrefix.
-func dropToken(t Token, order []string, name string, tables []string, afterColon, apart bool, d *Drop) (string, error) {
+func dropToken(t Token, tabs Tabs, name string, tables []string, afterColon, apart bool, d *Drop) (string, error) {
 	pre, rest, ok := SplitQualified(t.Text)
 	if !ok || pre.HasBook {
 		return t.Text, nil
@@ -130,13 +161,9 @@ func dropToken(t Token, order []string, name string, tables []string, afterColon
 		if !firstHit {
 			return t.Text, nil
 		}
-		if t.Kind == Func {
-			return "", refuse(t.Pos, "function %q is qualified by the deleted sheet %q", t.Text, name)
-		}
-		d.RefError, d.Depends = true, true
-		return "#REF!", nil
+		return refErrorFor(t, name, d)
 	}
-	sh := Sheets{Order: order}
+	sh := Sheets{Order: tabs.Order}
 	lo, hi, at := sh.index(first), sh.index(last), sh.index(name)
 	if !firstHit && !lastHit {
 		if lo >= 0 && hi >= 0 && at >= min(lo, hi) && at <= max(lo, hi) {
@@ -147,21 +174,35 @@ func dropToken(t Token, order []string, name string, tables []string, afterColon
 	if lo < 0 || hi < 0 {
 		return "", refuse(t.Pos, "3-D reference %q names a sheet not in the workbook", t.Text)
 	}
-	// Move the deleted end one sheet toward the other end.
-	step := 1
-	if lo > hi {
-		step = -1
+	// Move the deleted end toward the other end, to a sheet with cells.
+	from, to := lo, hi
+	if lastHit {
+		from, to = hi, lo
+	}
+	next, ok := tabs.inward(from, to)
+	if !ok {
+		return refErrorFor(t, name, d)
 	}
 	if firstHit {
-		first = order[lo+step]
+		first = tabs.Order[next]
 	} else {
-		last = order[hi-step]
+		last = tabs.Order[next]
 	}
 	d.Depends = true
 	if strings.EqualFold(first, last) {
 		last = ""
 	}
 	return spanPrefix(first, last, afterColon, apart) + rest, nil
+}
+
+// refErrorFor returns the text of t, all of whose sheets go with sheet
+// name: #REF!, recorded in d, and a refusal for a function name.
+func refErrorFor(t Token, name string, d *Drop) (string, error) {
+	if t.Kind == Func {
+		return "", refuse(t.Pos, "function %q is qualified by the deleted sheet %q", t.Text, name)
+	}
+	d.RefError, d.Depends = true, true
+	return "#REF!", nil
 }
 
 // hasFold reports whether list holds s ignoring case.

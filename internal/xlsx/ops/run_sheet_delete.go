@@ -159,7 +159,10 @@ func (o *SheetDelete) Run(env *Env) error {
 				Detail: "the sheet has a table part whose name cannot be read, so references to it cannot be found"}
 		}
 	}
-	order := env.WS.Order()
+	tabs := formula.Tabs{Order: env.WS.Order(), NoCells: make([]bool, len(sheets))}
+	for i, s := range sheets {
+		tabs.NoCells[i] = s.Kind == edit.KindChartsheet
+	}
 
 	// Rewrite every other worksheet; nothing is written before the
 	// guards and every scan have passed (a later refusal rolls back the
@@ -182,12 +185,12 @@ func (o *SheetDelete) Run(env *Env) error {
 			// delete reaches is left alone (§10); its tables are
 			// still checked.
 			if !env.WS.LeavesAlone(sr.Name, err, func(text string) bool {
-				d, err := formula.DropSheet(text, order, ref.Name, tables)
+				d, err := formula.DropSheet(text, tabs, ref.Name, tables)
 				return err != nil || d.Text != text
 			}) {
 				return FromEdit(err, "at")
 			}
-			if err := tableFormulasGuard(env, sr.Name, order, ref.Name, tables); err != nil {
+			if err := tableFormulasGuard(env, sr.Name, tabs, ref.Name, tables); err != nil {
 				return err
 			}
 			continue
@@ -199,14 +202,14 @@ func (o *SheetDelete) Run(env *Env) error {
 		if present {
 			guard.ExtLsts = append(guard.ExtLsts, [2]string{sr.Name, ext})
 		}
-		if err := tableFormulasGuard(env, sr.Name, order, ref.Name, tables); err != nil {
+		if err := tableFormulasGuard(env, sr.Name, tabs, ref.Name, tables); err != nil {
 			return err
 		}
 		text, err := s.Text()
 		if err != nil {
 			return err
 		}
-		d, err := DropInSheet(text, order, ref.Name, tables)
+		d, err := DropInSheet(text, tabs, ref.Name, tables)
 		if err != nil {
 			return err
 		}
@@ -220,7 +223,7 @@ func (o *SheetDelete) Run(env *Env) error {
 			if !present {
 				continue
 			}
-			out, ed, err := DropElement(local, xml, order, ref.Name, tables)
+			out, ed, err := DropElement(local, xml, tabs, ref.Name, tables)
 			if err != nil {
 				return err
 			}
@@ -244,7 +247,7 @@ func (o *SheetDelete) Run(env *Env) error {
 		return err
 	}
 	for _, n := range names {
-		if _, err := formula.DropSheet(n.Text, order, ref.Name, tables); err != nil {
+		if _, err := formula.DropSheet(n.Text, tabs, ref.Name, tables); err != nil {
 			return dropRefusal(err)
 		}
 	}
@@ -295,7 +298,7 @@ func (o *SheetDelete) Run(env *Env) error {
 	}
 	var texts []edit.NameText
 	for i, n := range names {
-		d, err := formula.DropSheet(n.Text, order, ref.Name, tables)
+		d, err := formula.DropSheet(n.Text, tabs, ref.Name, tables)
 		if err != nil {
 			return dropRefusal(err)
 		}
@@ -337,7 +340,7 @@ func unreadableRels() error {
 // tableFormulasGuard refuses the delete when a table on sheet other has
 // a calculated-column or totals-row formula that names the deleted sheet
 // or one of its tables: table formulas are not rewritten.
-func tableFormulasGuard(env *Env, other string, order []string, name string, tables []string) error {
+func tableFormulasGuard(env *Env, other string, tabs formula.Tabs, name string, tables []string) error {
 	refs, err := env.WS.Tables(other)
 	if err != nil {
 		return FromEdit(err, "at")
@@ -348,7 +351,7 @@ func tableFormulasGuard(env *Env, other string, order []string, name string, tab
 			return err
 		}
 		err = sheet.FormulaTexts("table", text, func(_, _, _ int, f string) error {
-			d, err := formula.DropSheet(f, order, name, tables)
+			d, err := formula.DropSheet(f, tabs, name, tables)
 			if err != nil || d.Text != f || d.Depends {
 				return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet delete refused",
 					Detail: "a column formula of table " + t.Name + " reads the sheet"}

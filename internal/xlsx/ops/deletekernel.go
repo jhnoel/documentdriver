@@ -34,9 +34,9 @@ type Dropped struct {
 
 // DropInSheet returns the formula rewrites a worksheet (src its whole
 // text) needs when sheet name, with tables, is deleted from a workbook
-// whose tabs are order (formula.DropSheet on every <f> text). A
+// whose tabs are tabs (formula.DropSheet on every <f> text). A
 // formula.Refusal becomes a Rejection (dropRefusal).
-func DropInSheet(src string, order []string, name string, tables []string) (Dropped, error) {
+func DropInSheet(src string, tabs formula.Tabs, name string, tables []string) (Dropped, error) {
 	var out Dropped
 	if !strings.Contains(src, "!") && !mentionsTable(src, tables) {
 		return out, nil
@@ -48,7 +48,7 @@ func DropInSheet(src string, order []string, name string, tables []string) (Drop
 				if !cell.F.Present || cell.F.Text == "" {
 					continue
 				}
-				d, err := formula.DropSheet(cell.F.Text, order, name, tables)
+				d, err := formula.DropSheet(cell.F.Text, tabs, name, tables)
 				if err != nil {
 					return dropRefusal(err)
 				}
@@ -77,13 +77,13 @@ func DropInSheet(src string, order []string, name string, tables []string) (Drop
 // any other element is returned as it is. Count is the number of texts
 // changed; RefBlocks the first area of each block (a conditional format,
 // a validation) whose formula gained #REF!.
-func DropElement(local, xml string, order []string, name string, tables []string) (string, Dropped, error) {
+func DropElement(local, xml string, tabs formula.Tabs, name string, tables []string) (string, Dropped, error) {
 	var out Dropped
 	if local != "conditionalFormatting" && local != "dataValidations" {
 		return xml, out, nil
 	}
 	res, stats, err := shift.RewriteFormulas(local, xml, func(text string) (string, error) {
-		d, err := formula.DropSheet(text, order, name, tables)
+		d, err := formula.DropSheet(text, tabs, name, tables)
 		if err != nil {
 			return "", dropRefusal(err)
 		}

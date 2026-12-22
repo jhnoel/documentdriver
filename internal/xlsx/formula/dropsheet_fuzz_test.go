@@ -20,7 +20,7 @@ func FuzzDropSheet(f *testing.F) {
 	tables := []string{"Sales"}
 	f.Fuzz(func(t *testing.T, s string, pick uint8) {
 		name := order[int(pick)%len(order)]
-		d, err := DropSheet(s, order, name, tables)
+		d, err := DropSheet(s, Tabs{Order: order}, name, tables)
 		if err != nil || Validate(s) != nil {
 			return
 		}
@@ -40,7 +40,7 @@ func FuzzDropSheet(f *testing.F) {
 				}
 			}
 		}
-		again, err := DropSheet(d.Text, order, name, tables)
+		again, err := DropSheet(d.Text, Tabs{Order: order}, name, tables)
 		if err != nil || again.Text != d.Text {
 			t.Fatalf("DropSheet is not idempotent on %q: %q then %q (%v)", s, d.Text, again.Text, err)
 		}
