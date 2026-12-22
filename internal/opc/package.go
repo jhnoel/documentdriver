@@ -179,6 +179,14 @@ func (p *Package) Has(name string) bool {
 	return ok && !m.deleted
 }
 
+// InInput reports whether the package had the part when it was opened,
+// deleted since or not. A part added under such a name takes the place of
+// the input's part.
+func (p *Package) InInput(name string) bool {
+	m, ok := p.byName[PartKey(name)]
+	return ok && m.zf != nil
+}
+
 // Part returns the part with the given name ("/ppt/slides/slide1.xml"; the
 // leading slash is optional).
 func (p *Package) Part(name string) (*Part, error) {

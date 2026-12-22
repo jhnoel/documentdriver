@@ -226,11 +226,12 @@ func (w *Workspace) pagesRoot(target string) (*tree.Node, error) {
 }
 
 // nextPagePart returns the next free part name dir/page<n>.xml (n from
-// 1) that the package does not hold.
+// 1) that the package does not hold and did not hold when it was opened:
+// a new page is a new part, never a replacement of a deleted page's part.
 func nextPagePart(pkg *opc.Package, dir string) string {
 	for n := 1; ; n++ {
 		cand := path.Join(dir, fmt.Sprintf("page%d.xml", n))
-		if !pkg.Has(cand) {
+		if !pkg.Has(cand) && !pkg.InInput(cand) {
 			return cand
 		}
 	}
