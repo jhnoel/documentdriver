@@ -1,7 +1,5 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// LeafKind is what a paragraph-content element is to the text model: the
@@ -122,7 +120,21 @@ pub(crate) static CHAR_TEXT: LazyLock<std::collections::BTreeMap<&'static str, &
 /// namespace; mc:AlternateContent is a wrapper whose effective branch
 /// (AlternateContentBranch) counts.
 pub fn classify(n: impl Into<Option<Node>>) -> LeafKind {
-    todo!()
+    let Some(n) = n.into() else { return LeafKind::KindUnknown };
+    if !is_element(n) {
+        return LeafKind::KindUnknown;
+    }
+    let local = n.local();
+    match local {
+        "oMath" | "oMathPara" => return LeafKind::KindObject,
+        "AlternateContent" => return LeafKind::KindWrapper,
+        _ => {}
+    }
+    // The WordML family (word_ml), or no namespace.
+    if !matches!(n.space(), "" | NSW | NS_STRICT_W) {
+        return LeafKind::KindUnknown;
+    }
+    W_KINDS.get(local).copied().unwrap_or_default()
 }
 
 /// LeafText returns the text a paragraph-content element contributes as one
@@ -133,5 +145,40 @@ pub fn classify(n: impl Into<Option<Node>>) -> LeafKind {
 /// the element alone; whether and how a paragraph's text counts it, by
 /// where it stands, is ShownAs (B89).
 pub fn leaf_text(n: impl Into<Option<Node>>) -> Option<(String, bool)> {
-    todo!()
+    let n = n.into()?;
+    match classify(n) {
+        LeafKind::KindText => Some((text_content(n).into_owned(), n.local() == "delText")),
+        LeafKind::KindChar => Some((CHAR_TEXT.get(n.local()).copied().unwrap_or_default().to_string(), false)),
+        LeafKind::KindObject => Some((OBJECT_CHAR.to_string(), false)),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    /// An equation counts as one U+FFFC and a break as "\n", in text and
+    /// in segment offsets alike; nothing inside an equation counts.
+    #[test]
+    fn leaf_text_in_paragraphs() {
+        const M: &str = r#"xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math""#;
+        for (body, want) in [
+            (format!(r#"<w:r><w:t>before</w:t></w:r><m:oMathPara {M}><m:oMath><m:r><m:t>x</m:t></m:r></m:oMath></m:oMathPara><w:r><w:t>after</w:t></w:r>"#), "before\u{fffc}after"),
+            (format!(r#"<w:r><w:t>one</w:t></w:r><w:r><w:br/></w:r><w:r><w:t>two</w:t><w:cr/></w:r><m:oMath {M}><m:r><m:t>y</m:t></m:r></m:oMath>"#), "one\ntwo\n\u{fffc}"),
+            (r#"<w:del w:id="1"><w:r><w:br/><w:delText>d</w:delText></w:r></w:del><w:r><w:t>k</w:t></w:r>"#.into(), "k"),
+            (r#"<w:r><w:t>a</w:t><w:tab/><w:ptab w:alignment="right"/><w:noBreakHyphen/><w:softHyphen/><w:sym w:font="Symbol" w:char="F0B7"/></w:r>"#.into(), "a\t\t\u{2011}\u{ad}\u{fffc}"),
+            (r#"<w:r><w:drawing><w:txbxContent><w:p><w:r><w:t>in</w:t></w:r></w:p></w:txbxContent></w:drawing><w:pict/></w:r>"#.into(), "\u{fffc}\u{fffc}"),
+            (r#"<w:proofErr/><w:r><w:rPr><w:b/></w:rPr><w:fldChar w:fldCharType="begin"/><w:instrText>PAGE</w:instrText><w:fldChar w:fldCharType="separate"/><w:t>7</w:t><w:fldChar w:fldCharType="end"/></w:r>"#.into(), "7"),
+            ("<w:r><w:t><![CDATA[c\r\nd]]></w:t></w:r>".into(), "c\nd"),
+        ] {
+            let x = parse_xml(format!(r#"<w:document xmlns:w="{NSW}"><w:body><w:p>{body}</w:p></w:body></w:document>"#).as_bytes()).unwrap();
+            let p = x.paragraphs()[0].node;
+            assert_eq!(paragraph_text(p, View::Current), want);
+            let segs = build_segments(p);
+            let cur: String = segs.iter().filter(|s| s.wrap != RevWrap::WrapDel).map(|s| &*s.text).collect();
+            assert_eq!(cur, want);
+            assert_eq!(all_text(&segs), paragraph_text(p, View::All));
+        }
+    }
 }

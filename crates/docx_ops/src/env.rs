@@ -131,7 +131,7 @@ impl Env {
     pub fn main(&self) -> std::result::Result<(String, Rc<docx_model::XML>), gostd::Error> {
         let part = self.work().document_part();
         let doc = self.work().tree(&part)?;
-        Ok((part, Rc::new(docx_model::XML { doc: doc.into() })))
+        Ok((part, Rc::new(docx_model::XML { doc })))
     }
 
     /// ReadModel returns the read model over the working copy as it stands,
