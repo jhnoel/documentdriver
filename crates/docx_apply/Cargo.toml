@@ -27,3 +27,6 @@ docx_span = { path = "../docx_span" }
 laws = { path = "../laws" }
 ooxml_ctypes = { path = "../ooxml_ctypes" }
 ooxml_edit = { path = "../ooxml_edit" }
+
+[lints]
+workspace = true

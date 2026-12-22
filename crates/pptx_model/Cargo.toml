@@ -14,3 +14,6 @@ ooxml_tree = { path = "../ooxml_tree" }
 opc = { path = "../opc" }
 pptx_derive = { path = "../pptx_derive" }
 pptx_ops_text = { path = "../pptx_ops_text" }
+
+[lints]
+workspace = true

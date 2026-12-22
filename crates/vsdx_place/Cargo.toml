@@ -8,3 +8,6 @@ geom = { path = "../geom" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

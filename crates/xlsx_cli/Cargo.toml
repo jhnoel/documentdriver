@@ -15,3 +15,6 @@ xlsx_integrity = { path = "../xlsx_integrity" }
 xlsx_model = { path = "../xlsx_model" }
 xlsx_ops = { path = "../xlsx_ops" }
 xlsx_read = { path = "../xlsx_read" }
+
+[lints]
+workspace = true
