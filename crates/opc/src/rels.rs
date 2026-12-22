@@ -63,7 +63,7 @@ pub struct RelsState {
     /// in document order, for Get. It is built on demand and only trusted
     /// after a check (see lookup), so tree edits that bypass Add and
     /// Remove cannot make it answer wrongly.
-    pub(crate) by_id: RefCell<HashMap<Cow<'static, str>, Node>>,
+    pub(crate) by_id: RefCell<Option<HashMap<Cow<'static, str>, Node>>>,
 }
 
 /// nextID is a cached NextID and the element it holds for.
@@ -169,22 +169,31 @@ impl Rels {
 
     /// lookup returns the first Relationship element with the given id, or
     /// nil. It answers from the id index when the indexed element is still a
-    /// child of the root with that id, and otherwise rebuilds the index, so
-    /// n lookups on an unchanged part cost one scan instead of n.
+    /// child of the root with that id, or when the part is as parsed, which it
+    /// was when the index was built then, and otherwise rebuilds the index, so
+    /// n lookups on an unchanged part cost one scan instead of n, whether they
+    /// find their id or not.
     pub(crate) fn lookup(&self, id: &str) -> Option<Node> {
-        let root = self.doc.get()?.root();
-        let known = self.by_id.borrow().get(id).copied();
+        let doc = self.doc.get()?;
+        let root = doc.root();
+        let (built, known) = match &*self.by_id.borrow() {
+            Some(by_id) => (true, by_id.get(id).copied()),
+            None => (false, None),
+        };
         if let Some(e) =
             known.filter(|e| e.parent() == root && e.attr("Id").unwrap_or_default() == id)
         {
             return Some(e);
+        }
+        if built && !doc.modified() {
+            return None; // no edit since the index was built: the id is not there
         }
         let mut by_id = HashMap::new();
         for e in self.elements() {
             by_id.entry(e.attr("Id").unwrap_or_default()).or_insert(e);
         }
         let found = by_id.get(id).copied();
-        *self.by_id.borrow_mut() = by_id;
+        *self.by_id.borrow_mut() = Some(by_id);
         found
     }
 

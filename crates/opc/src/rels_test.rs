@@ -145,6 +145,59 @@ fn get_index() {
     assert_eq!(target("r3"), "-");
 }
 
+/// A lookup of an id the part does not have leaves the index as it is while
+/// the part is as parsed, and after the first change of each kind, made
+/// through Rels or on the tree, a lookup finds what a scan finds.
+#[test]
+fn get_missing() {
+    let second = |r: &Rels| r.elements().nth(1).unwrap();
+    type Change<'a> = &'a dyn Fn(&Rels);
+    let cases: [(&str, Change, &str, bool); 5] = [
+        (
+            "add",
+            &|r| drop(r.add("urn:t", "new.xml", false).unwrap()),
+            "rId1",
+            true,
+        ),
+        (
+            "rename",
+            &|r| second(r).set_attr("Id", "r9").unwrap(),
+            "r9",
+            true,
+        ),
+        (
+            "rename, old id",
+            &|r| second(r).set_attr("Id", "r9").unwrap(),
+            "r2",
+            false,
+        ),
+        ("remove", &|r| assert!(r.remove("r2")), "r2", false),
+        (
+            "remove on tree",
+            &|r| second(r).remove().unwrap(),
+            "r2",
+            false,
+        ),
+    ];
+    for (name, change, id, want) in cases {
+        let p = graph(false);
+        let rels = p.rels("/x/a.xml").unwrap();
+        assert!(rels.get("r9").is_none());
+        let mark = second(&rels);
+        if let Some(by_id) = rels.by_id.borrow_mut().as_mut() {
+            by_id.insert("mark".into(), mark);
+        }
+        assert!(rels.get("rId1").is_none());
+        let kept = |r: &Rels| r.by_id.borrow().as_ref().unwrap().contains_key("mark");
+        assert!(kept(&rels), "{name}: a second missing id rebuilt the index");
+        change(&rels);
+        for _ in 0..2 {
+            // from a new index, then from the one built
+            assert_eq!(rels.get(id).is_some(), want, "{name}: {id}");
+        }
+    }
+}
+
 /// SetTarget changes only the Target of the relationship it names.
 #[test]
 fn set_target() {
