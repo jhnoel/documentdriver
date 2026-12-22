@@ -118,10 +118,12 @@ class SurfaceTest(unittest.TestCase):
             for name, value in vars(mod).items():
                 if name.startswith("_") or name in LOW_LEVEL or inspect.ismodule(value):
                     continue
+                if (inspect.isclass(value) or inspect.isfunction(value)) and value.__module__ != mod.__name__:
+                    continue  # imported: checked where it is defined, or private
                 members = {name: value}
                 if inspect.isclass(value) and value.__module__.startswith("documentdriver"):
                     members.update({"%s.%s" % (name, n): v for n, v in vars(value).items() if not n.startswith("_")})
-                    members[name] = value.__init__
+                    members[name] = vars(value).get("__init__", value)  # an inherited one belongs to its class
                 for path, member in members.items():
                     with self.subTest(module=mod.__name__, name=path):
                         self.assert_plain(path, member)
