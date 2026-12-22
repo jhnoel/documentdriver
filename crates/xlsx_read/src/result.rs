@@ -515,3 +515,23 @@ pub struct CustomFilterEntry {
     #[tag(json = "value")]
     pub value: String,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xlsx_model::{Entry, VIEW_FORMULAS};
+
+    #[test]
+    fn cell_map() {
+        let entry = |formula: &str| Entry { formula: formula.into(), ..Entry::default() };
+        let m = CellMap::default();
+        assert_eq!(m.marshal_json().unwrap(), b"{}");
+        m.add(1, 1, &entry("=1"), VIEW_FORMULAS);
+        let (len, n) = (m.buf_len(), m.len());
+        m.add(2, 28, &entry("=\"é\""), VIEW_FORMULAS);
+        assert_eq!(m.marshal_json().unwrap(), r#"{"A1":"=1","AB2":"=\"é\""}"#.as_bytes());
+        assert_eq!(m.len(), 2);
+        m.truncate(len, n);
+        assert_eq!(m.marshal_json().unwrap(), br#"{"A1":"=1"}"#);
+    }
+}

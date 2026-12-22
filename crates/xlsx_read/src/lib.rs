@@ -78,6 +78,8 @@ mod condformats;
 mod convert;
 mod errors;
 mod find;
+#[cfg(test)]
+mod fixtures_test;
 mod hyperlinks;
 mod metadata;
 mod properties;
