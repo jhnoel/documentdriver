@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::fmt::q;
+use std::collections::HashSet;
 
 /// HyperlinkSpec is one hyperlink of object.set's and object.add's
 /// hyperlinks, in read's form (docs/contract.md §3, Hyperlinks): the
@@ -38,13 +35,13 @@ pub struct HyperlinkSpec {
 impl HyperlinkSpec {
     /// HelpType names HyperlinkSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        todo!()
+        "object".into()
     }
 }
 
 /// hyperlinkFields are the members a hyperlink object takes, for the
 /// unknown-field hint.
-pub(crate) static HYPERLINK_FIELDS: &'static [&'static str] = &[
+pub(crate) static HYPERLINK_FIELDS: &[&str] = &[
     "name",
     "address",
     "sub_address",
@@ -66,8 +63,68 @@ pub(crate) static HYPERLINK_FIELDS: &'static [&'static str] = &[
 /// runs, setHyperlinks, rulings R5) and a text with a control character
 /// or one XML cannot store are invalid_operation faults at the member,
 /// all reported together.
-pub(crate) fn decode_hyperlinks(v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder, is_new: bool) -> Option<Vec<HyperlinkSpec>> {
-    todo!()
+pub(crate) fn decode_hyperlinks(v: &cli::Value, path: &str, d: &mut cli::Decoder, is_new: bool) -> Option<Vec<HyperlinkSpec>> {
+    if v.kind != cli::Kind::Array {
+        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an array of hyperlink objects, found {}", v.kind));
+        return None;
+    }
+    let mut out = Vec::with_capacity(v.items.len());
+    let mut names = HashSet::new();
+    for (i, item) in v.items.iter().enumerate() {
+        let ip = cli::index(path, i as i64);
+        let mut h = HyperlinkSpec::default();
+        if item.kind != cli::Kind::Object {
+            d.fail(cli::CODE_INVALID_PLAN, &ip, &**item, format!("expected a hyperlink object, found {}", item.kind));
+            out.push(h);
+            continue;
+        }
+        for m in &item.members {
+            let fp = cli::join(&ip, &m.key);
+            match m.key.as_str() {
+                "name" => {
+                    d.value(&m.value, &fp, &mut h.name);
+                    if !cli::valid_alias(&h.name) {
+                        let e = cli::err!(cli::CODE_INVALID_OPERATION, &fp, "name {}: want ASCII letters, digits and _, not starting with a digit", q(&h.name));
+                        d.add(e, &*m.value);
+                    }
+                }
+                "address" => {
+                    if decode_link_text(&m.value, &fp, &m.key, d, &mut h.address) && is_new && !new_address_ok(&h.address) {
+                        d.add(address_error(&fp, &h.address), &*m.value);
+                    }
+                }
+                "sub_address" => {
+                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.sub_address);
+                }
+                "description" => {
+                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.description);
+                }
+                "extra_info" => {
+                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.extra_info);
+                }
+                "frame" => {
+                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.frame);
+                }
+                "sort_key" => {
+                    decode_link_text(&m.value, &fp, &m.key, d, &mut h.sort_key);
+                }
+                "new_window" => d.value(&m.value, &fp, &mut h.new_window),
+                "default" => d.value(&m.value, &fp, &mut h.default),
+                "invisible" => d.value(&m.value, &fp, &mut h.invisible),
+                _ => {
+                    let e = cli::err!(cli::CODE_INVALID_PLAN, &fp, "unknown field {}", q(&m.key));
+                    d.add(e.with_hint(format!("fields: {}", HYPERLINK_FIELDS.join(", "))), &*m.value);
+                }
+            }
+        }
+        let name = hyperlink_row_name(&h, i as i64);
+        if names.contains(&name) {
+            d.add(cli::err!(cli::CODE_INVALID_OPERATION, &ip, "hyperlink row {name} is given twice"), &**item);
+        }
+        names.insert(name);
+        out.push(h);
+    }
+    Some(out)
 }
 
 /// decodeLinkText decodes the text member name of a hyperlink into
@@ -76,15 +133,27 @@ pub(crate) fn decode_hyperlinks(v: Option<&cli::Value>, path: &str, d: &mut cli:
 /// control character (a link must not hide them), both
 /// invalid_operation at the member. It reports whether the member is
 /// free of faults.
-pub(crate) fn decode_link_text(v: Option<&cli::Value>, path: &str, name: &str, d: &mut cli::Decoder, dst: Option<&String>) -> bool {
-    todo!()
+pub(crate) fn decode_link_text(v: &cli::Value, path: &str, name: &str, d: &mut cli::Decoder, dst: &mut String) -> bool {
+    let n = d.errs().len();
+    d.value(v, path, dst);
+    if d.errs().len() > n || !d.xml_text(v, path, name) {
+        return false;
+    }
+    if dst.chars().any(gostd::unicode::is_control) {
+        d.add(cli::err!(cli::CODE_INVALID_OPERATION, path, "{} has a control character", q(dst)), v);
+        return false;
+    }
+    true
 }
 
 /// hyperlinkRowName returns the row name hyperlink h at index i of
 /// its list is written under: its name, or Row_<i+1>, as Visio names
 /// the rows it adds.
 pub(crate) fn hyperlink_row_name(h: &HyperlinkSpec, i: i64) -> String {
-    todo!()
+    if !h.name.is_empty() {
+        return h.name.clone();
+    }
+    format!("Row_{}", i + 1)
 }
 
 /// newAddressOK reports whether s may be written as a new hyperlink
@@ -95,11 +164,44 @@ pub(crate) fn hyperlink_row_name(h: &HyperlinkSpec, i: i64) -> String {
 /// decision 2026-12-15). An address a shape already stores is kept
 /// whatever it is (setHyperlinks).
 pub(crate) fn new_address_ok(s: &str) -> bool {
-    todo!()
+    s.is_empty() || linkurl::allowed(s)
 }
 
 /// addressError is the fault of a new hyperlink address outside
 /// newAddressOK, invalid_operation at path.
 pub(crate) fn address_error(path: &str, address: &str) -> cli::Error {
-    todo!()
+    cli::err!(cli::CODE_INVALID_OPERATION, path, "address {}: a new hyperlink address must be a URL with scheme http, https, mailto or tel; a file path (relative, drive or UNC) and every other scheme are refused", q(address))
+        .with_hint("send an address the shape already has as read shows it, or use an http, https, mailto or tel URL")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The rule for a new hyperlink address, row by row.
+    #[test]
+    fn new_address() {
+        for ok in ["", "https://example.com/a?b=c", "HTTP://EXAMPLE.COM", "tel:+1-555-0100", "  https://example.com"] {
+            assert!(new_address_ok(ok), "{ok}");
+        }
+        for bad in [
+            r"..\docs\spec.docx",
+            "docs/spec.vsdx",
+            "c:/x/a.vsdx",
+            r"\\server\share\a.vsdx",
+            "/abs/path.vsdx",
+            "a/b:c.vsdx",
+            "#fragment",
+            "javascript:alert(1)",
+            "  javascript:alert(1)",
+            "data:text/html,<b>x</b>",
+            "file:///x",
+            "ftp://example.com",
+            "C:relative",
+            "https://example.com/\u{1}",
+            "java\tscript:alert(1)",
+        ] {
+            assert!(!new_address_ok(bad), "{bad}");
+        }
+    }
 }

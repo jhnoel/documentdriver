@@ -1,7 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -19,22 +18,41 @@ pub struct HelpInfo {
     pub refuses: Vec<String>,
 }
 
-/// helpByOp is the registered help data by op name, filled by the init
-/// functions of the spec files and read only after init.
-// PORT: the Go variable helpByOp (specs.go:21); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn help_by_op() -> std::collections::BTreeMap<String, HelpInfo> {
-    todo!()
-}
-
-/// registerHelp registers rules and refuses as the help data of name.
-pub(crate) fn register_help(name: &str, rules: &[String], refuses: &[String]) {
-    todo!()
-}
+/// The registered help data by op name: each spec file's rules and
+/// refusals.
+static HELP_BY_OP: LazyLock<BTreeMap<&'static str, HelpInfo>> = LazyLock::new(|| {
+    let own = |s: &[&str]| s.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let mut out: BTreeMap<&'static str, HelpInfo> = [
+        ("object.set", OBJECT_SET_RULES, OBJECT_SET_REFUSES),
+        ("text.set", TEXT_SET_RULES, TEXT_SET_REFUSES),
+        ("prop.add", PROP_ADD_RULES, PROP_ADD_REFUSES),
+        ("prop.set", PROP_SET_RULES, PROP_SET_REFUSES),
+        ("page.add", PAGE_ADD_RULES, PAGE_ADD_REFUSES),
+        ("page.rename", PAGE_RENAME_RULES, PAGE_RENAME_REFUSES),
+        ("page.set", PAGE_SET_RULES, PAGE_SET_REFUSES),
+        ("group.create", GROUP_CREATE_RULES, GROUP_CREATE_REFUSES),
+        ("group.ungroup", GROUP_UNGROUP_RULES, GROUP_UNGROUP_REFUSES),
+        ("object.delete", OBJECT_DELETE_RULES, OBJECT_DELETE_REFUSES),
+        ("object.duplicate", OBJECT_DUPLICATE_RULES, OBJECT_DUPLICATE_REFUSES),
+        ("object.move", OBJECT_MOVE_RULES, OBJECT_MOVE_REFUSES),
+        ("object.reorder", OBJECT_REORDER_RULES, OBJECT_REORDER_REFUSES),
+        ("page.delete", PAGE_DELETE_RULES, PAGE_DELETE_REFUSES),
+        ("page.reorder", PAGE_REORDER_RULES, PAGE_REORDER_REFUSES),
+        ("prop.delete", PROP_DELETE_RULES, PROP_DELETE_REFUSES),
+        ("text.replace", TEXT_REPLACE_RULES, TEXT_REPLACE_REFUSES),
+    ]
+    .into_iter()
+    .map(|(name, rules, refuses)| (name, HelpInfo { rules: own(rules), refuses: own(refuses) }))
+    .collect();
+    out.insert("object.add", HelpInfo { rules: object_add_rules(), refuses: own(OBJECT_ADD_REFUSES) });
+    out.insert("document.set_properties", HelpInfo { rules: set_properties_rules(), refuses: own(SET_PROPERTIES_REFUSES) });
+    out
+});
 
 /// HelpFor returns the help data of the op named name and whether one
 /// is registered.
 pub fn help_for(name: &str) -> Option<HelpInfo> {
-    todo!()
+    HELP_BY_OP.get(name).cloned()
 }
 
 /// htmlRule is the rules line for the html check (checkHTML): its
@@ -60,15 +78,15 @@ pub struct ObjectAddSpec {
     #[tag(json = "geom,omitempty", plan = "optional", doc = "rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.")]
     pub geom: String,
     #[tag(json = "points,omitempty", plan = "optional", doc = "A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).")]
-    pub points: Vec<Vec<f64>>,
+    pub points: Option<Vec<Vec<f64>>>,
     #[tag(json = "closed,omitempty", plan = "optional", doc = "true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed.")]
     pub closed: bool,
     #[tag(json = "paths,omitempty", plan = "optional", doc = "Several paths of one polyline or curve, in place of points and closed: [{points, closed}, ...], each as points and closed are, as read shows paths (one Geometry section each, e.g. a hatch of disjoint lines with one line style). The shape's box is the bounds of every path; it may be filled when one path is closed, and takes no arrowheads.")]
     pub paths: Vec<PathSpec>,
     #[tag(json = "box,omitempty", plan = "optional", doc = "[x, y, width, height] in view points, y down, as read shows box; for a 2-D master or geom shape.")]
-    pub box_: Vec<f64>,
+    pub box_: Option<Vec<f64>>,
     #[tag(json = "pin,omitempty", plan = "optional", doc = "[x, y], the centre in view points (input only: read shows box); for a 2-D master or geom shape. Without box, a geom shape is 72 x 72 pt and a master instance takes the master's size.")]
-    pub pin: Vec<f64>,
+    pub pin: Option<Vec<f64>>,
     #[tag(json = "name,omitempty", plan = "optional", doc = "The shape's name, as read shows name.")]
     pub name: String,
     #[tag(json = "html,omitempty", plan = "optional", doc = "The shape's text as HTML (help html), as read shows html.")]
@@ -78,9 +96,9 @@ pub struct ObjectAddSpec {
     #[tag(json = "line,omitempty", plan = "optional", doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.")]
     pub line: Option<LineSpec>,
     #[tag(json = "from,omitempty", plan = "optional", doc = "[x, y] begin end in view points, as read shows from; for a connector or 1-D master.")]
-    pub from: Vec<f64>,
+    pub from: Option<Vec<f64>>,
     #[tag(json = "to,omitempty", plan = "optional", doc = "[x, y] end end in view points, as read shows to; for a connector or 1-D master.")]
-    pub to: Vec<f64>,
+    pub to: Option<Vec<f64>>,
     #[tag(json = "from_glue,omitempty", plan = "optional", doc = "s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue.")]
     pub from_glue: String,
     #[tag(json = "to_glue,omitempty", plan = "optional", doc = "s12:3, s12 for the whole shape, or $name with an optional point, as read shows to_glue.")]
@@ -90,7 +108,7 @@ pub struct ObjectAddSpec {
     #[tag(json = "image,omitempty", plan = "optional", doc = "A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).")]
     pub image: String,
     #[tag(json = "crop,omitempty", plan = "optional", doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.")]
-    pub crop: Vec<f64>,
+    pub crop: Option<Vec<f64>>,
     #[tag(json = "text_block,omitempty", plan = "optional", doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).")]
     pub text_block: Option<TextBlockSpec>,
     #[tag(json = "hyperlinks,omitempty", plan = "optional", doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.")]
@@ -98,13 +116,12 @@ pub struct ObjectAddSpec {
     #[tag(json = "layers,omitempty", plan = "optional", doc = "The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op.")]
     pub layers: Option<Vec<String>>,
     /// the checked image (CheckImages)
-    
-    pub(crate) img: Option<Rc<ImageInput>>,
+    pub(crate) img: RefCell<Option<Rc<ImageInput>>>,
 }
 
 impl Runner for ObjectAddSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -115,7 +132,7 @@ pub struct ObjectSetSpec {
     #[tag(json = "at", doc = "A shape address as read shows it (page0/s1), or $name.")]
     pub at: String,
     #[tag(json = "box,omitempty", plan = "optional", doc = "[x, y, width, height] in view points, y down, as read shows box.")]
-    pub box_: Vec<f64>,
+    pub box_: Option<Vec<f64>>,
     #[tag(json = "rot,omitempty", plan = "optional", doc = "Rotation in degrees, as read shows rot.")]
     pub rot: Option<f64>,
     #[tag(json = "flip_h,omitempty", plan = "optional", doc = "Flip horizontally, as read shows flip_h.")]
@@ -129,9 +146,9 @@ pub struct ObjectSetSpec {
     #[tag(json = "line,omitempty", plan = "optional", doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.")]
     pub line: Option<LineSpec>,
     #[tag(json = "from,omitempty", plan = "optional", doc = "[x, y] begin end in view points, as read shows from; for a connector.")]
-    pub from: Vec<f64>,
+    pub from: Option<Vec<f64>>,
     #[tag(json = "to,omitempty", plan = "optional", doc = "[x, y] end end in view points, as read shows to; for a connector.")]
-    pub to: Vec<f64>,
+    pub to: Option<Vec<f64>>,
     #[tag(json = "from_glue,omitempty", plan = "optional", doc = "s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue.")]
     pub from_glue: Option<String>,
     #[tag(json = "to_glue,omitempty", plan = "optional", doc = "s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows to_glue.")]
@@ -141,7 +158,7 @@ pub struct ObjectSetSpec {
     #[tag(json = "image,omitempty", plan = "optional", doc = "A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).")]
     pub image: Option<String>,
     #[tag(json = "crop,omitempty", plan = "optional", doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.")]
-    pub crop: Vec<f64>,
+    pub crop: Option<Vec<f64>>,
     #[tag(json = "text_block,omitempty", plan = "optional", doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).")]
     pub text_block: Option<TextBlockSpec>,
     #[tag(json = "hyperlinks,omitempty", plan = "optional", doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.")]
@@ -149,13 +166,12 @@ pub struct ObjectSetSpec {
     #[tag(json = "layers,omitempty", plan = "optional", doc = "The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op.")]
     pub layers: Option<Vec<String>>,
     /// the checked image (CheckImages)
-    
-    pub(crate) img: Option<Rc<ImageInput>>,
+    pub(crate) img: RefCell<Option<Rc<ImageInput>>>,
 }
 
 impl Runner for ObjectSetSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -194,21 +210,21 @@ pub struct PathSpec {
 impl PathSpec {
     /// HelpType names PathSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        todo!()
+        "object".into()
     }
 }
 
 impl PaintSpec {
     /// HelpType names PaintSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        todo!()
+        "object|\"none\"".into()
     }
 }
 
 impl LineSpec {
     /// HelpType names LineSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        todo!()
+        "object|\"none\"".into()
     }
 }
 
@@ -258,7 +274,7 @@ pub struct ShadowSpec {
 impl ShadowSpec {
     /// HelpType names ShadowSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        todo!()
+        "object|\"none\"".into()
     }
 }
 
@@ -286,7 +302,7 @@ pub struct TextBlockSpec {
 impl TextBlockSpec {
     /// HelpType names TextBlockSpec's plan type in help.
     pub fn help_type(&self) -> String {
-        todo!()
+        "object".into()
     }
 }
 
@@ -315,8 +331,8 @@ pub struct TextSetSpec {
 }
 
 impl Runner for TextSetSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -339,8 +355,8 @@ pub struct PropAddSpec {
 }
 
 impl Runner for PropAddSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -355,8 +371,8 @@ pub struct PropSetSpec {
 }
 
 impl Runner for PropSetSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -373,7 +389,7 @@ pub struct PageAddSpec {
     #[tag(json = "position,omitempty", plan = "optional", doc = "Before or after at.", enum_ = "before,after")]
     pub position: String,
     #[tag(json = "size,omitempty", plan = "optional", doc = "[width, height] in points, or the plan's units, as read shows size.")]
-    pub size: Vec<f64>,
+    pub size: Option<Vec<f64>>,
     #[tag(json = "orientation,omitempty", plan = "optional", doc = "portrait or landscape, as read shows orientation.")]
     pub orientation: String,
     #[tag(json = "background,omitempty", plan = "optional", doc = "true: a background page; false: a foreground page, as read shows background.")]
@@ -383,8 +399,8 @@ pub struct PageAddSpec {
 }
 
 impl Runner for PageAddSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -399,8 +415,8 @@ pub struct PageRenameSpec {
 }
 
 impl Runner for PageRenameSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
@@ -412,7 +428,7 @@ pub struct PageSetSpec {
     #[tag(json = "at", doc = "A page address as read shows it (page0), or $name.")]
     pub at: String,
     #[tag(json = "size,omitempty", plan = "optional", doc = "[width, height] in points, or the plan's units, as read shows size.")]
-    pub size: Vec<f64>,
+    pub size: Option<Vec<f64>>,
     #[tag(json = "orientation,omitempty", plan = "optional", doc = "portrait or landscape, as read shows orientation.")]
     pub orientation: String,
     #[tag(json = "background,omitempty", plan = "optional", doc = "true: a background page; false: a foreground page, as read shows background.")]
@@ -424,22 +440,54 @@ pub struct PageSetSpec {
 }
 
 impl Runner for PageSetSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+        self.run(ws, aliases, units, ids)
     }
 }
 
 /// objectAddRules are object.add's document-independent checks, in the
 /// order checkObjectAdd and checkHTML return them; help prints them
 /// as rules:. Chunk CC7.
-// PORT: the Go variable objectAddRules (specs.go:238); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn object_add_rules() -> Vec<String> {
-    todo!()
+    let before = [
+        "at must be a page or shape address or $name",
+        "as must match [A-Za-z_][A-Za-z0-9_]*",
+        "kind must be connector or picture",
+        "image and crop go with kind picture",
+        "picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block",
+        "picture needs image",
+        "geom must be rect, ellipse, polyline or curve",
+    ];
+    let after = [
+        "master must be a master address or a master name",
+        "object.add takes master or geom, not both",
+        "connector takes no master",
+        "connector takes no geom",
+        "object.add needs master, geom or kind connector",
+        "connector takes no box",
+        "connector takes no pin",
+        "shape takes no from",
+        "shape takes no to",
+        "shape takes no from_glue",
+        "shape takes no to_glue",
+        "shape needs box or pin",
+        "shape takes box or pin, not both",
+        BOX_RULE,
+        "pin must be two numbers",
+        "from must be two numbers",
+        "to must be two numbers",
+        "connector needs from or from_glue",
+        "connector needs to or to_glue",
+        "from_glue must name a shape or $name, with an optional point",
+        "to_glue must name a shape or $name, with an optional point",
+        HTML_RULE,
+    ];
+    before.iter().chain(PATH_ADD_RULES).chain(&after).map(|s| s.to_string()).collect()
 }
 
 /// objectAddRefuses are object.add's document-dependent refusals, one
 /// per line. Chunk CC7.
-pub(crate) static OBJECT_ADD_REFUSES: &'static [&'static str] = &[
+pub(crate) static OBJECT_ADD_REFUSES: &[&str] = &[
     "masters and stencils: at names a master shape; masters are read only, and stencils cannot be edited",
     "containers/lists/callouts: at is a container, list or callout (User.msvStructureType)",
     "scaled-page geometry: geometry is not edited on a page with a drawing scale",
@@ -455,7 +503,7 @@ pub(crate) static OBJECT_ADD_REFUSES: &'static [&'static str] = &[
 /// order checkObjectSet returns them. Chunk CC7. CC10 removed the
 /// "connector takes from or from_glue, not both" check, so it is not
 /// listed here.
-pub(crate) static OBJECT_SET_RULES: &'static [&'static str] = &[
+pub(crate) static OBJECT_SET_RULES: &[&str] = &[
     "at must be a shape address or $name",
     "box must be four numbers",
     "from must be two numbers",
@@ -467,7 +515,7 @@ pub(crate) static OBJECT_SET_RULES: &'static [&'static str] = &[
 
 /// objectSetRefuses are object.set's document-dependent refusals, one
 /// per line. Chunk CC7.
-pub(crate) static OBJECT_SET_REFUSES: &'static [&'static str] = &[
+pub(crate) static OBJECT_SET_REFUSES: &[&str] = &[
     "formula-bound cells: a cell bound to a formula vsdx does not evaluate (a group member's cell bound to its own group's size, Sheet.<group>!Width*k or Height*k, is not refused: it gets its new value and the formula goes)",
     "box or text_block box with a width or height that is not positive, unless it is the box read shows (a no-op): invalid_operation",
     "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
@@ -485,7 +533,7 @@ pub(crate) static OBJECT_SET_REFUSES: &'static [&'static str] = &[
 
 /// textSetRules are text.set's document-independent checks, in the
 /// order checkTextSet and checkHTML return them. Chunk CC7.
-pub(crate) static TEXT_SET_RULES: &'static [&'static str] = &[
+pub(crate) static TEXT_SET_RULES: &[&str] = &[
     "at must be a shape address or $name",
     "delete must list field addresses or $name",
     "html must be in the text grammar (help html)",
@@ -493,7 +541,7 @@ pub(crate) static TEXT_SET_RULES: &'static [&'static str] = &[
 
 /// textSetRefuses are text.set's document-dependent refusals, one per
 /// line. Chunk CC7.
-pub(crate) static TEXT_SET_REFUSES: &'static [&'static str] = &[
+pub(crate) static TEXT_SET_REFUSES: &[&str] = &[
     "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
     "masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)",
     "text on a picture or other read-only kind (Foreign or guide shape)",
@@ -502,7 +550,7 @@ pub(crate) static TEXT_SET_REFUSES: &'static [&'static str] = &[
 /// propAddRules are prop.add's document-independent checks, in the
 /// order checkPropAdd and checkPropRules return them, including the
 /// ASCII name rule of CC8. Chunk CC7.
-pub(crate) static PROP_ADD_RULES: &'static [&'static str] = &[
+pub(crate) static PROP_ADD_RULES: &[&str] = &[
     "at must be a shape address or $name",
     "name must not be empty",
     "name must be ASCII letters, digits and _, not starting with a digit",
@@ -511,7 +559,7 @@ pub(crate) static PROP_ADD_RULES: &'static [&'static str] = &[
 
 /// propAddRefuses are prop.add's document-dependent refusals, one per
 /// line. Chunk CC7.
-pub(crate) static PROP_ADD_REFUSES: &'static [&'static str] = &[
+pub(crate) static PROP_ADD_REFUSES: &[&str] = &[
     "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
     "masters and stencils: at must name a page shape, not a master shape, and stencils cannot be edited",
     "a duplicate shape data row (a row named name already exists on the shape)",
@@ -519,11 +567,11 @@ pub(crate) static PROP_ADD_REFUSES: &'static [&'static str] = &[
 
 /// propSetRules are prop.set's document-independent checks, in the
 /// order checkPropSet and checkPropRules return them. Chunk CC7.
-pub(crate) static PROP_SET_RULES: &'static [&'static str] = &["at must name a shape data row or $name", "date value must be YYYY-MM-DDThh:mm:ss"];
+pub(crate) static PROP_SET_RULES: &[&str] = &["at must name a shape data row or $name", "date value must be YYYY-MM-DDThh:mm:ss"];
 
 /// propSetRefuses are prop.set's document-dependent refusals, one per
 /// line. Chunk CC7.
-pub(crate) static PROP_SET_REFUSES: &'static [&'static str] = &[
+pub(crate) static PROP_SET_REFUSES: &[&str] = &[
     "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
     "masters and stencils: at must name a page shape data row, not a master shape, and stencils cannot be edited",
     "formula-bound cells: a Prop Value cell bound to a formula vsdx does not evaluate",
@@ -532,7 +580,7 @@ pub(crate) static PROP_SET_REFUSES: &'static [&'static str] = &[
 
 /// pageAddRules are page.add's document-independent checks, in the
 /// order checkPageAdd and checkPageAddTogether return them. Chunk CC7.
-pub(crate) static PAGE_ADD_RULES: &'static [&'static str] = &[
+pub(crate) static PAGE_ADD_RULES: &[&str] = &[
     "name must not be empty",
     "as must match [A-Za-z_][A-Za-z0-9_]*",
     "at must be a page address or $name",
@@ -543,19 +591,19 @@ pub(crate) static PAGE_ADD_RULES: &'static [&'static str] = &[
 
 /// pageAddRefuses are page.add's document-dependent refusals, one per
 /// line. Chunk CC7.
-pub(crate) static PAGE_ADD_REFUSES: &'static [&'static str] = &["a duplicate page name (page name is already used)"];
+pub(crate) static PAGE_ADD_REFUSES: &[&str] = &["a duplicate page name (page name is already used)"];
 
 /// pageRenameRules are page.rename's document-independent checks, in
 /// the order checkPageRename returns them. Chunk CC7.
-pub(crate) static PAGE_RENAME_RULES: &'static [&'static str] = &["at must be a page address or $name", "name must not be empty"];
+pub(crate) static PAGE_RENAME_RULES: &[&str] = &["at must be a page address or $name", "name must not be empty"];
 
 /// pageRenameRefuses are page.rename's document-dependent refusals,
 /// one per line. Chunk CC7.
-pub(crate) static PAGE_RENAME_REFUSES: &'static [&'static str] = &["a duplicate page name (page name is already used)"];
+pub(crate) static PAGE_RENAME_REFUSES: &[&str] = &["a duplicate page name (page name is already used)"];
 
 /// pageSetRules are page.set's document-independent checks, in the
 /// order checkPageSet returns them. Chunk CC7.
-pub(crate) static PAGE_SET_RULES: &'static [&'static str] = &[
+pub(crate) static PAGE_SET_RULES: &[&str] = &[
     "at must be a page address or $name",
     "orientation must be portrait or landscape",
     "size must be two positive numbers",
@@ -564,12 +612,10 @@ pub(crate) static PAGE_SET_RULES: &'static [&'static str] = &[
 
 /// pageSetRefuses are page.set's document-dependent refusals, one per
 /// line. Chunk CC7.
-pub(crate) static PAGE_SET_REFUSES: &'static [&'static str] = &[
+pub(crate) static PAGE_SET_REFUSES: &[&str] = &[
     "scaled-page geometry: geometry is not edited on a page with a drawing scale (size)",
     "formula-bound cells: PageWidth, PageHeight or PrintPageOrientation bound to a formula vsdx does not evaluate",
     "layers in a new order or deleting a layer, when an object whose membership it rewrites takes it from its master, binds it to a formula, or is a container, list or callout, or when renumbering, an object names an index with no layer row (layers); an index the page lacks is not_found",
     "layers renaming or adding a layer to a name another layer of the page has, ignoring case (layers[i].name)",
     "layers on a page whose Layer section has rows read does not show, or whose layer cells to write are bound to formulas",
 ];
-
-// PORT: Go func init here.

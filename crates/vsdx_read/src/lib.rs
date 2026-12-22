@@ -2,8 +2,6 @@
 //! (docs/vsdx-contract-draft.md, sections 4 and 8) from the read model.
 //! Results are structs marshalled by cli.Marshal; lists are never nil.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod find;
 mod locate;

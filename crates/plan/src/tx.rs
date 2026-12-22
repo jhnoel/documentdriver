@@ -323,7 +323,7 @@ impl Tx {
         let pkg = self.pkg()?;
         let sealed = if opt.unchecked { pkg.seal_unchecked() } else { pkg.seal() }.map_err(commit_error)?;
         self.sealed.set(true);
-        let mut res = build(&sealed.bytes())?;
+        let mut res = build(sealed.bytes())?;
         res.dry_run = opt.dry_run;
         if opt.dry_run {
             return Ok(res);
