@@ -87,7 +87,8 @@ impl Env {
             ));
         }
         let mut part = None;
-        if let Some(ref_) = story_ref(sect, c, kind) {
+        let ref_ = story_ref(sect, c, kind);
+        if let Some(ref_) = ref_ {
             part = self.story_part(ref_)?;
             if part.is_none() {
                 return Err(reject(
@@ -144,6 +145,7 @@ impl Env {
         let mut sent = kept_refs.clone();
         sent.extend(kept_atoms(&paras).map(ref_of));
         // delete names content by the address read shows (ruling B42).
+        let given = del;
         let del = story_deletes(&op, del, &shown, &kept_refs)?;
         account_for(&have, &sent, &del, "html")?;
         // An image sent back is named by the src read gave it (ruling B41).
@@ -191,6 +193,14 @@ impl Env {
                     ),
                 ));
             }
+        }
+        // The op names this section's story: a part another reference names
+        // too is copied for it before anything in it changes.
+        if let (Some(ref_), Some(part)) = (ref_, &part)
+            && self.shared_story(ref_, part)?
+            && (!del.is_empty() || !self.story_unchanged(part, &paras, &opt, &shown, &tables))
+        {
+            return self.on_own_story(c, sect, ref_, part, || self.set_story(c, at, k, src, given));
         }
 
         let sh = self.section_handle(sect)?;

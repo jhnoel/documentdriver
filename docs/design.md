@@ -4038,6 +4038,15 @@ The steps:
   (marked implied, `edit.Workspace.MarkImplied`; an explicit
   section.set_first_page or document.set_even_odd_headers clears the
   mark) once no story of that kind needs it.
+  A part several references name (section.set_boundary copies the
+  references with the section) is not inherited: before header.set,
+  footer.set or a tracked delete changes it, the named section gets a
+  copy (`edit.Workspace.CopyStory`, with its relationships; the parts
+  those name stay shared), so the other sections keep what they show. A
+  no-op copies nothing. The copy's paragraph and revision ids are fresh
+  and it holds none of the original's bookmarks (`Renew`). An operation
+  addressed to a paragraph id changes the part that holds it, in every
+  section that names it.
 - Made and deleted (docs/contract.md §4, a net-nothing plan is a
   no-op): after the last operation `edit.Workspace.DropUnused` removes
   the relationships the plan added that are unused (header, footer,

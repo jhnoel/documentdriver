@@ -23,6 +23,7 @@ mod canonical;
 mod chrome;
 mod chrome_delete;
 mod chrome_set;
+mod chrome_share;
 mod comment_thread;
 mod comment_unsplit;
 mod contractplan;

@@ -31,6 +31,8 @@ pub use units::*;
 #[cfg(test)]
 mod affected_law_test;
 #[cfg(test)]
+mod chrome_share_test;
+#[cfg(test)]
 mod edits_test;
 #[cfg(test)]
 mod laws_bookmark_test;
