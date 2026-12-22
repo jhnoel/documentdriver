@@ -1,22 +1,19 @@
 # The Rust program as the SDK's WebAssembly build
 
-Status: findings and a recommendation, 2026-12-22; the owner decides. Go is
-still what is released. The native side of the SDKs is a separate question.
+Status: findings of 2026-12-22 and what the owner decided. Go is still what
+is released. The native side of the SDKs is a separate question.
 
-## Recommendation
+## Decided
 
-1. When the Rust port is released, build `@documentdriver/wasm` from it,
-   with the `wasm` profile and the fonts in files of their own. The
-   download falls from 11.1 to 3.5 MB (gzip), a small read from about 30 to
-   2 ms, a large one to about a sixth, and peak memory to a fifth.
-2. Keep one instance per call. With the fonts out of the program a new
-   instance costs about 1 ms, too little to give up statelessness for.
-3. Offer builds of one format (1.0 to 1.6 MB gzip) only if someone has a
-   page that needs it: they cost a package each.
+- `@documentdriver/wasm` is built from Rust, for size (the `wasm` profile),
+  with the fonts in files beside the program. The download falls from 11.1
+  to 3.5 MB (gzip), a small read from about 30 to 2 ms, a large one to about
+  a sixth, and peak memory to a fifth.
+- One instance per call. With the fonts out of the program a new instance
+  costs about 1 ms, too little to give up statelessness for.
+- No builds of one format (1.0 to 1.6 MB gzip): they cost a package each.
 
-What is left to do for 1: the SDK must fetch the fonts for `vsdx` calls
-and pass them as files (3.3 MB gzip or 2.1 brotli more, once, and only there), and
-`tools/release` must build and pack both.
+The program and the SDK do this now; `tools/release` does not yet (section 7).
 
 ## 1. The SDK's tests
 
@@ -87,8 +84,7 @@ measures any build again, with documents of its own.
 
 The toolchain already exports `__main_void`, so a host can run `main`
 again in the same instance with new arguments and files: no unsafe code and
-no export of ours. `lib/wasi.js` can do this (third parameter of `execute`);
-the package does not use it.
+no export of ours. This was measured with a prototype and not adopted.
 
 | | Fresh instance | Kept | Kept, memory restored from a clean copy |
 | --- | --- | --- | --- |
@@ -104,7 +100,8 @@ the package does not use it.
   and works only while the memory has not grown, so the memory must start
   large (32 MiB here), and it costs more than a new instance without fonts.
 - `main` used to end in an exit, which left 64 bytes of stack behind each
-  time and broke the instance after some 16,000 calls. It now returns.
+  time and broke the instance after some 16,000 calls. A host that does
+  this needs a `main` that returns.
 
 The gain is about 1.4 ms a call. Against it: a document's content stays in
 memory after its call, and the SDK would hold state, which decision 1 of
@@ -149,22 +146,54 @@ refuses, so the command form is what there is. It is enough:
   a call.
 - **LibreOffice** stays out of reach: there are no processes.
 
-## Prototypes on this branch
+## 6. The fonts
 
-- `external-fonts`, a feature of `crates/documentdriver`: the program reads
-  the fonts from `/fonts`, and a missing one ends it with a message. Off by
-  default, as are builds of fewer formats (`--no-default-features
-  --features docx`).
-- `[profile.wasm]` in `Cargo.toml`:
-  `cargo build --locked --profile wasm -p documentdriver --target wasm32-wasip1 --features external-fonts`
-- The kept instance in `lib/wasi.js`, and the script that measures.
+The 13 fonts (6.3 MB; 3.3 gzip, 2.1 brotli) are what the program measures
+and draws the text of Visio pages with.
 
-A build of one format answers a document of another with `internal` ("no
-application for the recognised format"): before a release that needs an
-answer of its own in the contract.
+- **The program.** With the feature `external-fonts` it reads a font from
+  `/fonts` when it first needs it. A font that is missing or not of the
+  size the build was made with ends it with a message. Without the feature,
+  the default, they are inside as before.
+- **When the SDK loads them.** It does not know which calls need fonts, and
+  asks the program: it runs the call, and if that failed after looking for a font, loads
+  all 13 and runs it again. So nothing is loaded for the other formats, nor
+  for `vsdx` calls that measure nothing.
+- **Once.** They are kept per place they come from, for all engines of the
+  process, page or worker. A failure is not kept: the next call tries again.
+- **From where.** `@documentdriver/wasm/fonts.js` has a URL for each, in the
+  form bundlers know; the engine's `fonts` option names a directory instead.
+- **When they cannot be loaded**, or are no fonts (an application's page in
+  place of a missing file), the call fails with the code `io`, the reason,
+  and a hint that names the package and the option.
+
+Seen in a Vite build in Chromium, on a page and in a worker: no font before
+the first drawing, 13 requests at it, none at the second.
+
+## 7. What the release must do
+
+`tools/release` still packs Go's build, which has its fonts inside.
+`packaging/js/wasm/fonts.js` names files that it does not pack, and a
+bundler stops at a missing file: **do not release from here before these
+are done.**
+
+1. Build the program with
+   `cargo build --locked --profile wasm --features external-fonts -p documentdriver --target wasm32-wasip1`,
+   `DOCUMENTDRIVER_VERSION` set to the version, in place of the Go build for `wasmTarget`.
+   The machine needs that target for the pinned compiler.
+2. Pack `crates/render_fonts/fonts/*.ttf` as `fonts/*.ttf` in
+   `@documentdriver/wasm`. The fonts' licences are already packed in
+   `licenses/fonts/`.
+3. `verifyNpm` requires `fonts.js`, `fonts.d.ts` and every font that
+   `fonts.js` names, not only the four files of today.
+4. `packaging/js/smoke.js` draws a Visio page on the WebAssembly engine, so
+   that `make jssdk-smoke` finds fonts that were not packed.
+5. `make jssdk` tests this build in place of Go's.
+6. Two builds of a commit must be equal, as for the native program: the
+   `repro` step of `tools/rust-check.sh` does not build this one.
 
 ## Not tested
 
 Firefox, Safari, Deno, Bun, a real edge platform, phones, and slow
-networks. The page was measured through `lib/wasi.js`, not through the
-whole package or a bundler. Workers for parallel calls were not measured.
+networks. The times on a page were measured through `lib/wasi.js`, not
+through the whole package. Workers for parallel calls were not measured.

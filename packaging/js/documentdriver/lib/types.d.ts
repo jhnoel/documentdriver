@@ -42,6 +42,8 @@ export interface EngineOptions {
   maxResult?: number;
   /** Run the WebAssembly build. It reaches no file, network or environment but what the call is given. */
   wasm?: WasmSource;
+  /** Where the WebAssembly build finds its fonts, if not in @documentdriver/wasm: the URL (or, in Node, the path) of a directory with that package's fonts. They are read once, when a Visio drawing is first measured or drawn. */
+  fonts?: string | URL;
   /** Native only: the path of the program to run, instead of the package's. */
   binary?: string;
   /** Native only: variables for the program's environment, over the inherited ones. */

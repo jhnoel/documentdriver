@@ -35,7 +35,7 @@ export function embeddedHost(given) {
     absolute: undefined,
     /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
     createBackend(options) {
-      if (options.wasm) throw new TypeError("wasm is no setting here: the host runs the program");
+      if (options.wasm || options.fonts) throw new TypeError("wasm and fonts are no settings here: the host runs the program");
       return async ({ signal, ...request }) => {
         signal?.throwIfAborted();
         const { over, code, stdout, stderr, out } = await given.run(request);

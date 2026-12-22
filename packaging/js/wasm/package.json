@@ -1,12 +1,14 @@
 {
   "name": "@documentdriver/wasm",
   "version": "0.0.0",
-  "description": "documentdriver as WebAssembly, for browsers and for platforms without a native build.",
+  "description": "documentdriver as WebAssembly, for browsers and for platforms without a native build, and the fonts it draws Visio pages with.",
   "type": "module",
   "sideEffects": false,
   "publishConfig": { "access": "public" },
   "exports": {
     ".": { "types": "./index.d.ts", "default": "./index.js" },
+    "./fonts.js": { "types": "./fonts.d.ts", "default": "./fonts.js" },
+    "./fonts/*": "./fonts/*",
     "./documentdriver.wasm": "./documentdriver.wasm",
     "./package.json": "./package.json"
   }

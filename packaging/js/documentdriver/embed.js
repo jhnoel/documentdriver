@@ -131,7 +131,7 @@ function embeddedHost(given) {
     },
     absolute: undefined,
     createBackend(options) {
-      if (options.wasm) throw new TypeError("wasm is no setting here: the host runs the program");
+      if (options.wasm || options.fonts) throw new TypeError("wasm and fonts are no settings here: the host runs the program");
       return async ({ signal, ...request }) => {
         signal?.throwIfAborted();
         const { over, code, stdout, stderr, out } = await given.run(request);
@@ -148,13 +148,14 @@ class Engine {
   #settings;
   #backend;
   constructor(options = {}) {
-    checkOptions(options, [...Object.keys(NUMBERS), "wasm", ...NATIVE], "Engine");
+    checkOptions(options, [...Object.keys(NUMBERS), "wasm", "fonts", ...NATIVE], "Engine");
     this.#settings = { ...NUMBERS, ...defined(options) };
     for (const [name, least] of ([["timeout", 1], ["maxResult", 0]])) {
       const n = this.#settings[name];
       if (!(typeof n === "number" && n >= least)) throw new TypeError(`${name} is a number, ${least} or more`);
     }
-    const { wasm } = this.#settings;
+    const { wasm, fonts } = this.#settings;
+    if (fonts !== undefined && typeof fonts !== "string" && !(fonts instanceof URL)) throw new TypeError("fonts is a URL, or in Node a path, of a directory");
     for (const name of (["binary", "env", "inherit", "scratch"])) {
       if (this.#settings[name] !== undefined && (wasm || !host.absolute)) throw new TypeError(`${name} is a setting of the native program, not of the WebAssembly build`);
     }
