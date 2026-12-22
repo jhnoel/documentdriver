@@ -69,3 +69,94 @@ func TestDuplicateAttributesLikeOracle(t *testing.T) {
 		t.Errorf("only %d inputs have a duplicate attribute", faults)
 	}
 }
+
+// Reading a tag takes time linear in its attributes.
+func TestScalingAttributesOfATag(t *testing.T) {
+	laws.TimeScales(t, "attributes of a tag", func(n int) (func() error, error) {
+		var b strings.Builder
+		b.WriteString("<r")
+		for i := range 16 * n {
+			fmt.Fprintf(&b, ` a%06d=""`, i)
+		}
+		src := []byte(b.String() + "/>")
+		return func() error { return tree.Check(src) }, nil
+	})
+}
+
+// A duplicate among many attributes is found, at its place.
+func TestDuplicateAmongManyAttributes(t *testing.T) {
+	for _, n := range []int{1, 8, 31, 32, 33, 34, 100} {
+		var b strings.Builder
+		b.WriteString("<r")
+		for i := range n {
+			fmt.Fprintf(&b, ` a%d=""`, i)
+		}
+		for _, last := range []string{` a0=""/>`, fmt.Sprintf(` a%d=""/>`, n-1), "/>"} {
+			src := []byte(b.String() + last)
+			_, got := tree.Parse(src)
+			_, want := oracle.Parse(src)
+			if fmt.Sprint(got) != fmt.Sprint(want) || (want == nil) != (last == "/>") {
+				t.Errorf("%d attributes and %s: %v, want %v", n, last, got, want)
+			}
+		}
+	}
+}
+
+// Looking up a prefix does not depend on how many are declared around it,
+// and gives what the nodes' own lookup does.
+func TestNSStackManyDeclarations(t *testing.T) {
+	r := rand.New(rand.NewSource(1)) //nolint:gosec // G404: test input
+	for range 200 {
+		var b strings.Builder
+		open := 0
+		for range 1 + r.Intn(40) {
+			if open > 0 && r.Intn(3) == 0 {
+				b.WriteString("</a>")
+				open--
+				if open == 0 {
+					break
+				}
+				continue
+			}
+			b.WriteString("<a")
+			from := r.Intn(60)
+			for i := range r.Intn(30) {
+				fmt.Fprintf(&b, ` xmlns:p%d="u%d"`, from+i, r.Intn(3))
+			}
+			if r.Intn(3) == 0 {
+				fmt.Fprintf(&b, ` xmlns="%s"`, []string{"", "d"}[r.Intn(2)])
+			}
+			b.WriteString(">")
+			open++
+		}
+		b.WriteString(strings.Repeat("</a>", open))
+		doc, err := tree.ParseString(b.String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		var st tree.NSStack
+		var walk func(n *tree.Node)
+		walk = func(n *tree.Node) {
+			st.Push(n)
+			check := func() {
+				for i := -1; i < 90; i++ {
+					prefix := ""
+					if i >= 0 {
+						prefix = fmt.Sprintf("p%d", i)
+					}
+					got, ok := st.Lookup(prefix)
+					if want, wantOK := n.LookupPrefix(prefix); got != want || ok != wantOK {
+						t.Fatalf("%s in %s: %q %v, want %q %v", prefix, b.String(), got, ok, want, wantOK)
+					}
+				}
+			}
+			check()
+			for c := n.FirstChild(); c != nil; c = c.NextSibling() {
+				walk(c)
+			}
+			check()
+			st.Pop()
+		}
+		walk(doc.Root())
+	}
+}

@@ -13,6 +13,9 @@ import "github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 type NSStack struct {
 	binds []nsDecl // every declaration in scope, outermost first
 	marks []int    // how many binds each open element added
+	// uris holds the namespaces of each prefix, innermost last, while more
+	// than fewBinds declarations are in scope.
+	uris map[string][]string
 }
 
 // Push records the namespace declarations of element n (Node.Declarations)
@@ -24,7 +27,20 @@ func (s *NSStack) Push(n *Node) {
 		nb++
 	})
 	s.marks = append(s.marks, nb)
+	from := len(s.binds) - nb
+	if s.uris == nil {
+		if len(s.binds) <= fewBinds {
+			return
+		}
+		s.uris, from = make(map[string][]string, len(s.binds)), 0
+	}
+	for _, d := range s.binds[from:] {
+		s.uris[d.prefix] = append(s.uris[d.prefix], d.uri)
+	}
 }
+
+// fewBinds is how many declarations Lookup looks through.
+const fewBinds = 48
 
 // Pop drops the declarations of the innermost element pushed.
 func (s *NSStack) Pop() {
@@ -33,7 +49,16 @@ func (s *NSStack) Pop() {
 	}
 	nb := s.marks[len(s.marks)-1]
 	s.marks = s.marks[:len(s.marks)-1]
-	s.binds = s.binds[:len(s.binds)-nb]
+	left := len(s.binds) - nb
+	if left <= fewBinds {
+		s.uris = nil
+	} else {
+		for _, d := range s.binds[left:] {
+			uris := s.uris[d.prefix]
+			s.uris[d.prefix] = uris[:len(uris)-1]
+		}
+	}
+	s.binds = s.binds[:left]
 }
 
 // Lookup returns the namespace URI bound to prefix ("" for the default
@@ -45,6 +70,13 @@ func (s *NSStack) Lookup(prefix string) (string, bool) {
 		return XMLNamespace, true
 	case "xmlns":
 		return xmlnsNamespace, true
+	}
+	if s.uris != nil {
+		uris := s.uris[prefix]
+		if len(uris) == 0 || prefix == "" && uris[len(uris)-1] == "" {
+			return "", false
+		}
+		return uris[len(uris)-1], true
 	}
 	for _, v := range slices.Backward(s.binds) {
 		if v.prefix == prefix {
