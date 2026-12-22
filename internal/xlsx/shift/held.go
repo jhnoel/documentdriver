@@ -344,10 +344,13 @@ func putBackCols(cols string, back []edit.HeldCol, tags [2]string) (string, erro
 	if err != nil {
 		return "", err
 	}
+	if len(runs) == 0 {
+		return putBackCols("", back, tags)
+	}
 	var edits []xmlscan.Edit
 	var text strings.Builder
 	for _, c := range back {
-		if c.Tail && len(runs) > 0 {
+		if c.Tail {
 			r := runs[len(runs)-1]
 			if r.Max == c.Min-1 && sameFormat(cols, r.Tag, c.XML) {
 				edits = append(edits, xmlscan.Edit{Start: r.MaxAttr.ValueStart, End: r.MaxAttr.ValueEnd, Text: strconv.Itoa(c.Max)})
