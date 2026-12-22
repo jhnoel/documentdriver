@@ -6,13 +6,14 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // Table rewrites a table part (xml its whole text) on the edited sheet
 // for e: a row edit moves or grows table@ref, autoFilter@ref and
 // sortState@ref (and sortCondition@ref) (R9); a column edit that
-// crosses the table, a delete of its header row or of its last data
-// row, and a row delete that removes it whole are *Refused. A column
+// crosses the table, a delete of its header row, of its totals row or
+// of its last data row (cutsTableRows), and a row delete that removes it whole are *Refused. A column
 // edit wholly left of the table moves it; wholly right leaves it. The
 // output is xml itself when nothing changes. It reads the part with the
 // lexer conventions of the sheet code (no tree: the function is pure
@@ -28,6 +29,7 @@ func Table(xml string, e formula.Edit) (string, error) {
 	}
 	var refs []ref
 	var stack []string
+	header, totals := 1, 0
 	for i := 0; i < len(xml); {
 		t, err := xmlscan.Next(xml, i)
 		if err != nil {
@@ -47,6 +49,9 @@ func Table(xml string, e formula.Edit) (string, error) {
 		name := t.Local(xml)
 		wanted := len(stack) == 0 && name == "table" || len(stack) == 1 && stack[0] == "table" && (name == "autoFilter" || name == "sortState") || len(stack) == 2 && stack[0] == "table" && (stack[1] == "sortState" || stack[1] == "autoFilter") && name == "sortState" || len(stack) >= 2 && stack[0] == "table" && stack[len(stack)-1] == "sortState" && name == "sortCondition"
 		if wanted {
+			if name == "table" {
+				header, totals = tableCount(xml, t, "headerRowCount", 1), tableCount(xml, t, "totalsRowCount", 0)
+			}
 			if a, ok := xmlscan.FindAttr(xml, t, "ref"); ok {
 				refs = append(refs, ref{a.ValueStart, a.ValueEnd, a.Raw(xml), name})
 			}
@@ -68,7 +73,7 @@ func Table(xml string, e formula.Edit) (string, error) {
 	loRow, hiRow := min(r.From.Row, r.To.Row), max(r.From.Row, r.To.Row)
 	loCol, hiCol := min(r.From.Col, r.To.Col), max(r.From.Col, r.To.Col)
 	end := e.At + e.Count - 1
-	if (e.Kind == formula.InsertCols && e.At > loCol && e.At <= hiCol) || (e.Kind == formula.DeleteCols && e.At <= hiCol && end >= loCol) || (e.Kind == formula.DeleteRows && ((e.At <= loRow && end >= loRow) || (e.At <= hiRow && end >= loRow+1 && e.At <= loRow+1 && end >= hiRow))) {
+	if (e.Kind == formula.InsertCols && e.At > loCol && e.At <= hiCol) || (e.Kind == formula.DeleteCols && e.At <= hiCol && end >= loCol) || (e.Kind == formula.DeleteRows && cutsTableRows(loRow, hiRow, header, totals, e.At, end)) {
 		return "", &Refused{Construct: "a table on " + e.Sheet}
 	}
 	var edits []xmlscan.Edit
@@ -89,4 +94,25 @@ func Table(xml string, e formula.Edit) (string, error) {
 		}
 	}
 	return xmlscan.Apply(xml, edits)
+}
+
+// tableCount returns a row count of a table's start tag t
+// (headerRowCount, totalsRowCount), def when it is absent or no count.
+func tableCount(xml string, t xmlscan.Token, name string, def int) int {
+	if a, ok := xmlscan.FindAttr(xml, t, name); ok {
+		if n, ok := sml.ParseIndex(xmlscan.DecodeAttr(a.Raw(xml))); ok {
+			return n
+		}
+	}
+	return def
+}
+
+// cutsTableRows reports whether deleting rows at to end takes what a
+// table on rows lo to hi cannot lose: a row of its header, a row of its
+// totals, or every data row between them (header and totals are its row
+// counts).
+func cutsTableRows(lo, hi, header, totals, at, end int) bool {
+	hits := func(first, last int) bool { return first <= last && at <= last && end >= first }
+	first, last := min(lo+header, hi+1), max(hi-totals, lo-1)
+	return hits(lo, first-1) || hits(last+1, hi) || first <= last && at <= first && end >= last
 }
