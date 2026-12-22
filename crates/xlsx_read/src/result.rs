@@ -4,8 +4,7 @@ use std::rc::Rc;
 
 /// WorkbookResult is `xlsx read <file>` (and `--kind workbook`): the
 /// summary of design §2 without opaque (A2).
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, godrive::ToJson)]
 pub struct WorkbookResult {
     #[tag(json = "base")]
     pub base: String,
@@ -28,8 +27,7 @@ pub struct WorkbookResult {
 }
 
 /// SheetEntry is one sheet of the summary, in tab order.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct SheetEntry {
     /// ID is the sheet's address, "sheet:Budget".
     #[tag(json = "id")]
@@ -59,8 +57,7 @@ pub struct SheetEntry {
 
 /// NameEntry is one defined name (approved shape {name, scope,
 /// refers_to, hidden}).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct NameEntry {
     /// Name is the stored name.
     #[tag(json = "name")]
@@ -78,8 +75,7 @@ pub struct NameEntry {
 }
 
 /// TableEntry is one table (approved shape {name, sheet, ref, columns}).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct TableEntry {
     #[tag(json = "name")]
     pub name: String,
@@ -95,8 +91,7 @@ pub struct TableEntry {
 }
 
 /// CellsResult is `xlsx read <file> --sheet S` or `--range R`.
-#[derive(Clone)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, godrive::ToJson)]
 pub struct CellsResult {
     #[tag(json = "base")]
     pub base: String,
@@ -178,8 +173,7 @@ pub struct CellsResult {
 /// attributes as stored. An absent or empty attribute is left out. With
 /// "op":"range.set_hyperlink" added, an entry is the operation that
 /// writes it as it is (a no-op).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct HyperlinkEntry {
     #[tag(json = "at")]
     pub at: String,
@@ -204,8 +198,7 @@ pub struct HyperlinkEntry {
 /// instead. The booleans are shown when true. With
 /// "op":"range.set_validation" added, an entry is the operation that
 /// writes it as it is (a no-op).
-#[derive(Clone, Default)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Default, godrive::ToJson)]
 pub struct ValidationEntry {
     #[tag(json = "at")]
     pub at: String,
@@ -238,8 +231,7 @@ pub struct ValidationEntry {
 /// ValidationEntry's form, and its rules in the order stored. With
 /// "op":"range.set_conditional_format" added, an entry is the operation
 /// that writes it as it is (a no-op).
-#[derive(Clone, Default)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Default, godrive::ToJson)]
 pub struct CondFormatEntry {
     #[tag(json = "at")]
     pub at: String,
@@ -257,8 +249,7 @@ pub struct CondFormatEntry {
 /// nothing); StopIfTrue. A read-only rule type (color_scale, data_bar,
 /// icon_set, time_period, contains_errors, not_contains_errors) shows
 /// its type, priority, dxf and stop_if_true only, with a note.
-#[derive(Clone, Default)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Default, godrive::ToJson)]
 pub struct CondRuleEntry {
     #[tag(json = "type")]
     pub type_: String,
@@ -290,8 +281,7 @@ pub struct CondRuleEntry {
 
 /// ValidationPrompt is a data validation's input message: promptTitle
 /// and prompt.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct ValidationPrompt {
     #[tag(json = "title,omitempty")]
     pub title: String,
@@ -301,8 +291,7 @@ pub struct ValidationPrompt {
 
 /// ValidationAlert is a data validation's error alert: errorStyle (stop,
 /// warning, information), errorTitle and error.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct ValidationAlert {
     #[tag(json = "style,omitempty")]
     pub style: String,
@@ -313,8 +302,7 @@ pub struct ValidationAlert {
 }
 
 /// Truncated is where a cut read resumes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Truncated {
     /// Next is the rest of Range from the first row not read: "Budget!A501:D1000"
     /// (for a whole-rows range, "Budget!501:1000"), its last row the
@@ -330,8 +318,7 @@ pub struct Truncated {
 /// fills a formula down or across. Their cells are not repeated in Cells.
 /// A group whose members in the range do not fill a rectangle, or that
 /// has one member in the range, is not grouped: its cells stay in Cells.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Group {
     #[tag(json = "at")]
     pub at: String,
@@ -407,8 +394,7 @@ impl CellMap {
 }
 
 /// FindResult is `xlsx find <file> <query>`.
-#[derive(Clone, Default)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Default, godrive::ToJson)]
 pub struct FindResult {
     #[tag(json = "base")]
     pub base: String,
@@ -423,8 +409,7 @@ pub struct FindResult {
 }
 
 /// Match is one matching cell (approved shape {"cell","value"}).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Match {
     /// Cell is the sheet-qualified address ("Budget!A1").
     #[tag(json = "cell")]
@@ -438,8 +423,7 @@ pub struct Match {
 
 /// FindCut is where a cut find stopped (approved shape: find
 /// has no --range to resume with): the last cell matched.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct FindCut {
     #[tag(json = "after")]
     pub after: String,
@@ -475,8 +459,7 @@ impl RawJSON {
 /// in stored order (left out when none). With
 /// "op":"range.set_auto_filter" added, an entry is the operation that
 /// writes it as it is (a no-op).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct AutoFilterEntry {
     #[tag(json = "at")]
     pub at: String,
@@ -488,8 +471,7 @@ pub struct AutoFilterEntry {
 /// sheet ("B"); then either Values (the values shown, as stored) with
 /// Blank (blank cells shown too), or Custom (one or two conditions) with
 /// And (both must hold; else either).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct FilterColumnEntry {
     #[tag(json = "column")]
     pub column: String,
@@ -507,8 +489,7 @@ pub struct FilterColumnEntry {
 /// ST_FilterOperator value in snake_case ("equal", "greater_than"; an
 /// absent operator is the schema default, equal), and Value, as stored
 /// (* and ? are wildcards in Excel).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct CustomFilterEntry {
     #[tag(json = "operator")]
     pub operator: String,
@@ -523,13 +504,19 @@ mod tests {
 
     #[test]
     fn cell_map() {
-        let entry = |formula: &str| Entry { formula: formula.into(), ..Entry::default() };
+        let entry = |formula: &str| Entry {
+            formula: formula.into(),
+            ..Entry::default()
+        };
         let m = CellMap::default();
         assert_eq!(m.marshal_json().unwrap(), b"{}");
         m.add(1, 1, &entry("=1"), VIEW_FORMULAS);
         let (len, n) = (m.buf_len(), m.len());
         m.add(2, 28, &entry("=\"é\""), VIEW_FORMULAS);
-        assert_eq!(m.marshal_json().unwrap(), r#"{"A1":"=1","AB2":"=\"é\""}"#.as_bytes());
+        assert_eq!(
+            m.marshal_json().unwrap(),
+            r#"{"A1":"=1","AB2":"=\"é\""}"#.as_bytes()
+        );
         assert_eq!(m.len(), 2);
         m.truncate(len, n);
         assert_eq!(m.marshal_json().unwrap(), br#"{"A1":"=1"}"#);

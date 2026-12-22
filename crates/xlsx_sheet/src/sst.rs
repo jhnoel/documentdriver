@@ -37,16 +37,31 @@ pub struct SST {
 /// out.
 pub fn open_sst(src: &'static str) -> std::result::Result<Rc<SST>, gostd::Error> {
     if src.len() > u32::MAX as usize {
-        return Err(gostd::errorf!("sheet: shared strings of {} bytes exceed the 4 GiB offset range", src.len()));
+        return Err(gostd::errorf!(
+            "sheet: shared strings of {} bytes exceed the 4 GiB offset range",
+            src.len()
+        ));
     }
     let mut ix = SstIndexer::default();
     ooxml_tree::scan_borrowed(src, &mut ix)?;
     if !ix.root {
-        return Err(gostd::errors::new("sheet: the shared strings part has no sst root"));
+        return Err(gostd::errors::new(
+            "sheet: the shared strings part has no sst root",
+        ));
     }
     ix.off.push(ix.last_end);
-    let wrap = if ix.prefixed { ix.wrap_tmp } else { String::new() };
-    Ok(Rc::new(SST { src, off: ix.off, root_ns: ix.root_ns, wrap, fed: Cell::new(0) }))
+    let wrap = if ix.prefixed {
+        ix.wrap_tmp
+    } else {
+        String::new()
+    };
+    Ok(Rc::new(SST {
+        src,
+        off: ix.off,
+        root_ns: ix.root_ns,
+        wrap,
+        fed: Cell::new(0),
+    }))
 }
 
 impl SST {
@@ -85,14 +100,22 @@ impl SST {
         let i = i as usize;
         let item = &self.src[self.off[i] as usize..self.off[i + 1] as usize];
         let wrapped;
-        let mut d = SiDecoder { base: 2, ..Default::default() };
+        let mut d = SiDecoder {
+            base: 2,
+            ..Default::default()
+        };
         let done = if self.wrap.is_empty() {
             // The stack is seeded from the root's declarations, so the
             // item resolves its names without a copy of its bytes. The
             // dummy frame stands for the seeded root at depth 1 (it is
             // never popped: the decoder is discarded with the seed).
             d.ns = self.root_ns.clone();
-            d.frames.push(Frame { local: "_", main: true, skipped: false, ..Default::default() });
+            d.frames.push(Frame {
+                local: "_",
+                main: true,
+                skipped: false,
+                ..Default::default()
+            });
             self.fed.set(self.fed.get() + item.len() as i64);
             ooxml_tree::scan_borrowed(item, &mut d)
         } else {
@@ -101,7 +124,9 @@ impl SST {
             ooxml_tree::scan_borrowed(&wrapped, &mut d)
         };
         match done {
-            Err(err) if !err.is(&err_item_done()) => Err(gostd::errorf!(wrap err; "sheet: shared string {i}: {err}")),
+            Err(err) if !err.is(&err_item_done()) => {
+                Err(gostd::errorf!(wrap err; "sheet: shared string {i}: {err}"))
+            }
             _ => Ok((d.text, d.runs)),
         }
     }
@@ -109,8 +134,15 @@ impl SST {
     /// Each calls fn with every item in order, in one streaming pass (find's
     /// sst-first search, survey R12). An error from fn stops the pass and is
     /// returned.
-    pub fn each(&self, fn_: &mut dyn FnMut(i64, &str) -> std::result::Result<(), gostd::Error>) -> std::result::Result<(), gostd::Error> {
-        let mut d = SiDecoder { base: 2, each: Some(fn_), ..Default::default() };
+    pub fn each(
+        &self,
+        fn_: &mut dyn FnMut(i64, &str) -> std::result::Result<(), gostd::Error>,
+    ) -> std::result::Result<(), gostd::Error> {
+        let mut d = SiDecoder {
+            base: 2,
+            each: Some(fn_),
+            ..Default::default()
+        };
         ooxml_tree::scan_borrowed(self.src, &mut d)
     }
 }
@@ -145,7 +177,11 @@ impl SstIndexer<'_> {
             return;
         }
         self.prefixed = n.name().contains(':')
-            || n.has_attrs() && n.attr_names_seq().any(|name| name.split_once(':').is_some_and(|(p, _)| p != "xml" && p != "xmlns"));
+            || n.has_attrs()
+                && n.attr_names_seq().any(|name| {
+                    name.split_once(':')
+                        .is_some_and(|(p, _)| p != "xml" && p != "xmlns")
+                });
     }
 }
 
@@ -155,7 +191,12 @@ impl<'a> ScanVisitor<'a> for SstIndexer<'a> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: false, ..Default::default() });
+        self.frames.push(Frame {
+            local,
+            main,
+            skipped: false,
+            ..Default::default()
+        });
         let d = self.frames.len();
         if self.skip > 0 {
             self.skip += 1;
@@ -248,7 +289,12 @@ impl<'a> ScanVisitor<'a> for SiDecoder<'_, 'a> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
-        self.frames.push(Frame { local, main, skipped: false, ..Default::default() });
+        self.frames.push(Frame {
+            local,
+            main,
+            skipped: false,
+            ..Default::default()
+        });
         let k = self.frames.len();
         if self.skip > 0 {
             self.skip += 1;
@@ -267,7 +313,10 @@ impl<'a> ScanVisitor<'a> for SiDecoder<'_, 'a> {
             self.in_ = true;
             self.runs = false;
             self.text.clear();
-        } else if self.in_ && local == "t" && (rel == 1 || rel == 2 && self.frames[k - 2].local == "r") {
+        } else if self.in_
+            && local == "t"
+            && (rel == 1 || rel == 2 && self.frames[k - 2].local == "r")
+        {
             self.int_t = true;
         } else if self.in_ && rel == 1 && local == "r" {
             self.runs = true;
@@ -291,7 +340,9 @@ impl<'a> ScanVisitor<'a> for SiDecoder<'_, 'a> {
             self.int_t = false;
         } else if k == self.base && self.in_ {
             self.in_ = false;
-            let Some(each) = self.each.as_mut() else { return Err(err_item_done()) };
+            let Some(each) = self.each.as_mut() else {
+                return Err(err_item_done());
+            };
             let i = self.n;
             self.n += 1;
             return each(i, &xlsx_sml::unescape_x(&self.text));
@@ -324,8 +375,13 @@ mod tests {
         let plain = format!(
             r#"<?xml version="1.0"?><sst xmlns={MAIN} count="5" uniqueCount="5"><si><t>Name</t></si>  <si><r><rPr><b/></rPr><t>Va</t></r><r><t xml:space="preserve">lue </t></r><rPh sb="0" eb="1"><t>ignored</t></rPh><phoneticPr fontId="1"/></si><!-- c --><si/><si><t>a_x000D_b _x005F_x0041_ &amp;&lt;</t></si><si><t></t></si><extLst><ext uri="u"><x/></ext></extLst></sst>"#
         );
-        let prefixed = format!("<x:sst xmlns:x={MAIN}><x:si><x:t>one</x:t></x:si><x:si><x:r><x:t>t</x:t></x:r><x:r><x:t>wo</x:t></x:r></x:si></x:sst>");
-        for (src, want) in [(&plain, &["Name", "Value ", "", "a\rb _x0041_ &<", ""][..]), (&prefixed, &["one", "two"])] {
+        let prefixed = format!(
+            "<x:sst xmlns:x={MAIN}><x:si><x:t>one</x:t></x:si><x:si><x:r><x:t>t</x:t></x:r><x:r><x:t>wo</x:t></x:r></x:si></x:sst>"
+        );
+        for (src, want) in [
+            (&plain, &["Name", "Value ", "", "a\rb _x0041_ &<", ""][..]),
+            (&prefixed, &["one", "two"]),
+        ] {
             let s = open(src).unwrap();
             let n = want.len() as i64;
             assert_eq!(s.len(), n);
@@ -341,14 +397,20 @@ mod tests {
             })
             .unwrap();
             assert_eq!(each, want);
-            assert_eq!(s.text(-1).unwrap_err().to_string(), format!("sheet: shared string -1 of {n}"));
+            assert_eq!(
+                s.text(-1).unwrap_err().to_string(),
+                format!("sheet: shared string -1 of {n}")
+            );
             assert!(s.text(n).is_err());
         }
         for bad in ["<sst", "<other/>", r#"<sst xmlns="urn:x"/>"#] {
             assert!(open_sst(bad).is_err(), "{bad}");
         }
         let stop = gostd::errors::new("stop");
-        let err = open(&plain).unwrap().each(&mut |_, _| Err(stop.clone())).unwrap_err();
+        let err = open(&plain)
+            .unwrap()
+            .each(&mut |_, _| Err(stop.clone()))
+            .unwrap_err();
         assert!(err.is(&stop));
     }
 
@@ -369,7 +431,9 @@ mod tests {
     fn lookups_are_linear() {
         for p in ["", "x:"] {
             let fed = |n: i64| {
-                let items: String = (0..n).map(|i| format!("<{p}si><{p}t>item {i}</{p}t></{p}si>")).collect();
+                let items: String = (0..n)
+                    .map(|i| format!("<{p}si><{p}t>item {i}</{p}t></{p}si>"))
+                    .collect();
                 let decl = if p.is_empty() { "xmlns" } else { "xmlns:x" };
                 let s = open(&format!("<{p}sst {decl}={MAIN}>{items}</{p}sst>")).unwrap();
                 for i in 0..n {
@@ -378,7 +442,10 @@ mod tests {
                 s.fed.get() as f64 / n as f64
             };
             let (small, large) = (fed(500), fed(2000));
-            assert!(large <= 1.5 * small, "{p:?}: {small} -> {large} bytes per lookup");
+            assert!(
+                large <= 1.5 * small,
+                "{p:?}: {small} -> {large} bytes per lookup"
+            );
         }
     }
 }

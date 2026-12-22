@@ -43,7 +43,11 @@ impl Table {
     /// caller's not_found); hasData is false when no row is left (the caller
     /// refuses with invalid_operation: "table Sales has no data rows").
     pub fn column_range(&self, col: &str) -> (Range, bool, bool) {
-        let Some(idx) = self.columns.iter().position(|c| strings::equal_fold(c, col)) else {
+        let Some(idx) = self
+            .columns
+            .iter()
+            .position(|c| strings::equal_fold(c, col))
+        else {
             return (Range::default(), false, false);
         };
         let (r1, c1, r2, _) = self.ref_.bounds();
@@ -55,8 +59,16 @@ impl Table {
         let cn = c1 + idx as i64;
         let r = Range {
             kind: RangeKind::Cells,
-            from: FormulaCell { row: from, col: cn, ..FormulaCell::default() },
-            to: FormulaCell { row: to, col: cn, ..FormulaCell::default() },
+            from: FormulaCell {
+                row: from,
+                col: cn,
+                ..FormulaCell::default()
+            },
+            to: FormulaCell {
+                row: to,
+                col: cn,
+                ..FormulaCell::default()
+            },
             single: from == to,
         };
         (r, true, true)
@@ -76,7 +88,9 @@ impl Book {
             return ts.clone();
         }
         let out = self.read_tables(sh);
-        self.tables.borrow_mut().insert(sh.part.clone(), out.clone());
+        self.tables
+            .borrow_mut()
+            .insert(sh.part.clone(), out.clone());
         out
     }
 
@@ -99,7 +113,10 @@ impl Book {
                 note(&tp, "the table part is missing");
                 continue;
             }
-            match self.part_tree(&tp).and_then(|doc| parse_table(doc, &sh.name)) {
+            match self
+                .part_tree(&tp)
+                .and_then(|doc| parse_table(doc, &sh.name))
+            {
                 Ok(t) => out.push(t),
                 Err(err) => {
                     self.record_limit(&err);
@@ -113,7 +130,11 @@ impl Book {
     /// Table finds a table by name on any worksheet, ignoring case; ok is
     /// false when there is none.
     pub fn table(&self, name: &str) -> Option<Table> {
-        self.sheets.iter().find_map(|sh| self.tables(Some(sh)).into_iter().find(|t| strings::equal_fold(&t.name, name)))
+        self.sheets.iter().find_map(|sh| {
+            self.tables(Some(sh))
+                .into_iter()
+                .find(|t| strings::equal_fold(&t.name, name))
+        })
     }
 }
 
@@ -126,11 +147,25 @@ mod tests {
     fn parse() {
         let parse = |xml: String| parse_table(ooxml_tree::parse_string(xml.leak())?, "S");
         let tb = parse(table("Sales", "B2:D10", &["Region", "Q1", "Q 2"])).unwrap();
-        assert_eq!((tb.name.as_str(), tb.sheet.as_str(), tb.ref_.string().as_str()), ("Sales", "S", "B2:D10"));
-        assert_eq!((tb.header_rows, tb.totals_rows, tb.columns.len()), (1, 0, 3));
+        assert_eq!(
+            (
+                tb.name.as_str(),
+                tb.sheet.as_str(),
+                tb.ref_.string().as_str()
+            ),
+            ("Sales", "S", "B2:D10")
+        );
+        assert_eq!(
+            (tb.header_rows, tb.totals_rows, tb.columns.len()),
+            (1, 0, 3)
+        );
         for (col, want) in [("Region", "B3:B10"), ("q 2", "D3:D10")] {
             let (r, found, has_data) = tb.column_range(col);
-            assert_eq!((r.string().as_str(), found, has_data), (want, true, true), "{col}");
+            assert_eq!(
+                (r.string().as_str(), found, has_data),
+                (want, true, true),
+                "{col}"
+            );
         }
         assert!(!tb.column_range("Nope").1);
         let header_only = parse(format!(
@@ -140,6 +175,9 @@ mod tests {
         assert_eq!(header_only.name, "Disp");
         let (_, found, has_data) = header_only.column_range("c");
         assert!(found && !has_data, "a header-only table has no data rows");
-        assert!(parse(format!(r#"<table {XMLNS} name="n" ref="bad"/>"#)).is_err(), "bad ref accepted");
+        assert!(
+            parse(format!(r#"<table {XMLNS} name="n" ref="bad"/>"#)).is_err(),
+            "bad ref accepted"
+        );
     }
 }

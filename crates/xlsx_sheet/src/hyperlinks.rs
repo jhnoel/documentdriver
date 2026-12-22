@@ -29,7 +29,9 @@ pub struct Hyperlink {
 pub(crate) fn hyperlink_of(ns: &ScanStack, n: ScanNode) -> Hyperlink {
     let ref_ = attr(n, "ref").into_owned();
     let area = xlsx_formula::parse_area(&ref_);
-    let rid = ns.attr_ns(n, xlsx_sml::NS_REL, "id").or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"));
+    let rid = ns
+        .attr_ns(n, xlsx_sml::NS_REL, "id")
+        .or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"));
     Hyperlink {
         ref_,
         area: area.unwrap_or_default(),
@@ -72,7 +74,10 @@ pub struct HyperlinkList {
 pub fn read_hyperlinks(xml: &str, decls: &str) -> std::result::Result<HyperlinkList, gostd::Error> {
     let head = format!("<w{decls}>");
     let doc = format!("{head}{xml}</w>");
-    let mut v = LinkVisitor { base: head.len() as i64, ..Default::default() };
+    let mut v = LinkVisitor {
+        base: head.len() as i64,
+        ..Default::default()
+    };
     ooxml_tree::scan_borrowed(&doc, &mut v)?;
     if let Some(err) = v.err {
         return Err(err);
@@ -106,12 +111,18 @@ impl<'a> ScanVisitor<'a> for LinkVisitor<'a> {
             2 => {
                 self.roots += 1;
                 if n.local() != "hyperlinks" {
-                    self.err = Some(gostd::errorf!("sheet: {} is not a hyperlinks element", n.local()));
+                    self.err = Some(gostd::errorf!(
+                        "sheet: {} is not a hyperlinks element",
+                        n.local()
+                    ));
                 }
             }
             3 => {
                 if n.local() != "hyperlink" {
-                    self.err = Some(gostd::errorf!("sheet: unexpected hyperlinks child {}", n.local()));
+                    self.err = Some(gostd::errorf!(
+                        "sheet: unexpected hyperlinks child {}",
+                        n.local()
+                    ));
                 }
                 self.cur = hyperlink_of(&self.ns, n);
             }
@@ -150,8 +161,10 @@ impl<'a> ScanVisitor<'a> for LinkVisitor<'a> {
 mod tests {
     use super::*;
 
-    const REL: &str = r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
-    const REL_STRICT: &str = r#" xmlns:s="http://purl.oclc.org/ooxml/officeDocument/relationships""#;
+    const REL: &str =
+        r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+    const REL_STRICT: &str =
+        r#" xmlns:s="http://purl.oclc.org/ooxml/officeDocument/relationships""#;
     const MAIN: &str = r#""http://schemas.openxmlformats.org/spreadsheetml/2006/main""#;
 
     /// Spans, decoded attributes and r:id found by namespace (declared on the
@@ -160,27 +173,73 @@ mod tests {
     #[test]
     fn reads_hyperlinks() {
         let want = [
-            (r#"<hyperlink ref="A1" r:id="rId1" display="a &amp; b"/>"#, "A1", "rId1", "", "a & b", ""),
-            (r#"<hyperlink xmlns:q="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ref="B2:c3" q:id="rId2" location="'S 1'!A1" tooltip="t"></hyperlink>"#, "B2:c3", "rId2", "'S 1'!A1", "", "t"),
-            (r#"<hyperlink ref="D4" s:id="rId3" x:id="no"/>"#, "D4", "rId3", "", "", ""),
+            (
+                r#"<hyperlink ref="A1" r:id="rId1" display="a &amp; b"/>"#,
+                "A1",
+                "rId1",
+                "",
+                "a & b",
+                "",
+            ),
+            (
+                r#"<hyperlink xmlns:q="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ref="B2:c3" q:id="rId2" location="'S 1'!A1" tooltip="t"></hyperlink>"#,
+                "B2:c3",
+                "rId2",
+                "'S 1'!A1",
+                "",
+                "t",
+            ),
+            (
+                r#"<hyperlink ref="D4" s:id="rId3" x:id="no"/>"#,
+                "D4",
+                "rId3",
+                "",
+                "",
+                "",
+            ),
             (r#"<hyperlink ref="nope"/>"#, "nope", "", "", "", ""),
         ];
-        let xml = format!("<hyperlinks><!-- c -->{}{}{}{}</hyperlinks>", want[0].0, want[1].0, want[2].0, want[3].0);
-        let list = read_hyperlinks(&xml, &format!(r#" xmlns={MAIN}{REL}{REL_STRICT} xmlns:x="u""#)).unwrap();
+        let xml = format!(
+            "<hyperlinks><!-- c -->{}{}{}{}</hyperlinks>",
+            want[0].0, want[1].0, want[2].0, want[3].0
+        );
+        let list = read_hyperlinks(
+            &xml,
+            &format!(r#" xmlns={MAIN}{REL}{REL_STRICT} xmlns:x="u""#),
+        )
+        .unwrap();
         assert!(!list.empty);
         assert_eq!(&xml[list.content_end as usize..], "</hyperlinks>");
         assert_eq!(list.links.len(), 4);
         for (h, w) in list.links.iter().zip(want) {
             let span = &xml[h.start as usize..h.end as usize];
-            assert_eq!((span, h.ref_.as_str(), h.rid.as_str(), h.location.as_str(), h.display.as_str(), h.tooltip.as_str()), w);
+            assert_eq!(
+                (
+                    span,
+                    h.ref_.as_str(),
+                    h.rid.as_str(),
+                    h.location.as_str(),
+                    h.display.as_str(),
+                    h.tooltip.as_str()
+                ),
+                w
+            );
         }
         assert!(list.links[1].area_ok && !list.links[3].area_ok);
         assert_eq!(list.links[1].area.string(), "B2:C3");
 
         let xml = "<x:hyperlinks />";
         let list = read_hyperlinks(xml, &format!(" xmlns:x={MAIN}")).unwrap();
-        assert!(list.empty && list.content_end == xml.len() as i64 && list.links.is_empty(), "{list:?}");
-        for bad in ["<mergeCells/>", r#"<hyperlinks><mergeCell ref="A1"/></hyperlinks>"#, "<hyperlinks/><hyperlinks/>", "<hyperlinks>"] {
+        assert!(
+            list.empty && list.content_end == xml.len() as i64 && list.links.is_empty(),
+            "{list:?}"
+        );
+        for bad in [
+            "<mergeCells/>",
+            r#"<hyperlinks><mergeCell ref="A1"/></hyperlinks>"#,
+            "<hyperlinks/><hyperlinks/>",
+            "<hyperlinks>",
+        ] {
             assert!(read_hyperlinks(bad, REL).is_err(), "{bad}");
         }
     }
