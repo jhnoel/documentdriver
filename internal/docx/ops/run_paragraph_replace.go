@@ -427,10 +427,22 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		// Each new segment goes just before the kept piece after it, the
 		// last after the paragraph's old content; the part of a segment
 		// next to a piece kept in a hyperlink that links where it does
-		// goes into that hyperlink.
+		// goes into that hyperlink. Where the wrapper that holds the
+		// piece holds kept content on the segment's other side too, the
+		// segment goes into the wrapper, right beside the piece.
+		// firsts holds the first kept node of each wrapper asked about.
+		firsts := map[*tree.Node]*tree.Node{}
+		keptBefore := func(w, n *tree.Node) bool {
+			first, ok := firsts[w]
+			if !ok {
+				first = firstKept(w, keepNodes)
+				firsts[w] = first
+			}
+			return first != n
+		}
 		for i, k := range keepList {
 			container, before := p, topChild(p, k.nodes[0])
-			if i > 0 && topChild(p, keepList[i-1].nodes[0]) == before && before != k.nodes[0] {
+			if before != k.nodes[0] && (i > 0 && topChild(p, keepList[i-1].nodes[0]) == before || keptBefore(before, k.nodes[0])) {
 				container, before = k.nodes[0].Parent(), k.nodes[0]
 			}
 			seg := segs[i]
@@ -458,6 +470,12 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		if n := len(keepList); n > 0 {
 			k := keepList[n-1]
 			end := k.nodes[len(k.nodes)-1]
+			if ru.before != nil && ru.before != end && within(end, ru.before) {
+				if hl := enclosingLink(p, end); hl != nil {
+					last = unlinked(last, view.HyperlinkHref(hl, hrefs))
+				}
+				return place(end.Parent(), model.NextElement(end), last)
+			}
 			if hl := end.Parent(); model.IsW(hl, "hyperlink") && hl.Parent() == p {
 				in, out := splitLinked(last, view.HyperlinkHref(hl, hrefs), false)
 				if err := place(hl, model.NextElement(end), in); err != nil {
@@ -637,6 +655,19 @@ func topChild(p, n *tree.Node) *tree.Node {
 		n = n.Parent()
 	}
 	return n
+}
+
+// firstKept returns the first kept node (keep) in wrapper w, w itself
+// left out, or nil.
+func firstKept(w *tree.Node, keep map[*tree.Node]bool) *tree.Node {
+	var first *tree.Node
+	w.Walk(func(c *tree.Node) bool {
+		if first == nil && c != w && keep[c] {
+			first = c
+		}
+		return first == nil
+	})
+	return first
 }
 
 // contentEnd is where content added after a paragraph's old content goes:
