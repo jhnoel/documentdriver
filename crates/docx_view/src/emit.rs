@@ -306,8 +306,8 @@ impl Emitter<'_> {
         let c = self.c;
         let ref_ = self.ref_attr(n);
         let (width, height) = (info.width.to_string(), info.height.to_string());
-        let part = c.image_parts.get(&info.rid);
-        let Some(src) = c.images.get(&info.rid) else {
+        let part = c.image_parts.get(&*info.rid);
+        let Some(src) = c.images.get(&*info.rid) else {
             put(self.out, &["<span data-image-unavailable=\"true\" data-image-rid=\"", &escape_attr(&info.rid), "\"", &ref_]);
             if let Some(part) = part {
                 put(self.out, &[" data-image-part=\"", &escape_attr(part), "\""]);
@@ -547,7 +547,7 @@ impl Emitter<'_> {
             if self.field_depth == 1 {
                 let instr = docx_model::attr_or(ch, "instr");
                 self.finish();
-                self.open_field(&rust_trim(&instr), ch);
+                self.open_field(rust_trim(&instr), ch);
             }
             self.content(ch, ins, del);
             if self.field_depth == 1 {
@@ -590,6 +590,8 @@ impl Emitter<'_> {
     /// runChildren emits a run's children, each as model.ShownAs says read
     /// shows it, skipping content hidden in the view; a field character is
     /// structure, not content.
+    // The wrappers, format and insertion point are the run's, computed once.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn run_children(&mut self, n: Node, ins: Option<Node>, del: Option<Node>, iw: &Wrapper, dw: &Wrapper, f: &FmtState, p: &Pending) {
         let hidden = self.hidden(ins, del);
         for ch in n.children_seq() {
@@ -686,7 +688,7 @@ pub(crate) fn safe_url(v: &str) -> bool {
     if v.is_empty() || v.starts_with('#') {
         return !v.contains(is_control);
     }
-    linkurl::allowed(&v)
+    linkurl::allowed(v)
 }
 
 #[cfg(test)]
