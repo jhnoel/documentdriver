@@ -82,7 +82,8 @@ type anchor struct {
 // and shifted after it. Its formulas are relative to the top-left cell
 // of its areas (sheet.TopLeft), as cell formulas are to their cell.
 // When a delete removes that cell's row (column), the cell that becomes
-// the top-left is one the block had further down (right): to keep the
+// the top-left is one the block had further down (right), in another
+// column (row) too when the areas differ in it: to keep the
 // formula of every remaining cell, the formulas are first written for
 // that cell's position before the edit (formula.Translate from the old
 // top-left to it), and only then shifted, as Excel re-anchors them. An
@@ -103,12 +104,12 @@ func reanchor(old, shifted string, e formula.Edit) anchor {
 		if r2 >= e.At {
 			r2 += e.Count
 		}
-		a.to = formula.Cell{Row: r2, Col: c}
+		a.to = formula.Cell{Row: r2, Col: c2}
 	case formula.DeleteCols:
 		if c2 >= e.At {
 			c2 += e.Count
 		}
-		a.to = formula.Cell{Row: r, Col: c2}
+		a.to = formula.Cell{Row: r2, Col: c2}
 	default:
 		a.to = a.from
 	}
