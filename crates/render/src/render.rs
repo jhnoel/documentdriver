@@ -49,7 +49,7 @@ pub struct Renderer {
 /// mkdir_temp is Go's os.MkdirTemp in the default directory: a new
 /// directory of the user's own, prefix and a random number its name.
 fn mkdir_temp(prefix: &str) -> Result<String> {
-    let mut dir = std::env::temp_dir().to_string_lossy().into_owned();
+    let mut dir = gostd::os::temp_dir();
     if dir.is_empty() {
         dir = "/tmp".to_string();
     }

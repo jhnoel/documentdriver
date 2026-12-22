@@ -179,7 +179,14 @@ fn perm_of(info: &fs::Metadata) -> u32 {
     if info.permissions().readonly() { 0o444 } else { 0o666 }
 }
 
+/// chmod does nothing: files have no permissions in WASI.
+#[cfg(target_os = "wasi")]
+fn chmod(_: &fs::File, _: u32) -> io::Result<()> {
+    Ok(())
+}
+
 /// chmod sets the permission bits of an open file.
+#[cfg(not(target_os = "wasi"))]
 fn chmod(f: &fs::File, perm: u32) -> io::Result<()> {
     #[cfg(unix)]
     let p = std::os::unix::fs::PermissionsExt::from_mode(perm);
