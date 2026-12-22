@@ -3,6 +3,7 @@ package ops
 import (
 	"errors"
 	"fmt"
+	"math"
 	"os"
 	"path"
 	"regexp"
@@ -299,8 +300,8 @@ func (t *Tx) mediaPart(v, format string) (string, error) {
 
 // storeMedia returns a media part holding data: an existing part under
 // /ppt/media/ with the same bytes and the format's content type, else a
-// new part /ppt/media/imageN.ext (N one more than the largest in use),
-// with the content type Default for its extension added when the deck
+// new part /ppt/media/imageN.ext (N one more than the largest in use,
+// nextMedia), with the content type Default for its extension added when the deck
 // has none.
 func (t *Tx) storeMedia(data []byte, format string) (string, error) {
 	mf := derive.MediaFormats[format]
@@ -323,15 +324,7 @@ func (t *Tx) storeMedia(data []byte, format string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	n := 0
-	for _, name := range append(t.pkg.Names(), targets...) {
-		if m := mediaName.FindStringSubmatch(name); m != nil {
-			if k, err := strconv.Atoi(m[1]); err == nil && k > n {
-				n = k
-			}
-		}
-	}
-	name := "/ppt/media/image" + strconv.Itoa(n+1) + "." + mf.Ext
+	name := "/ppt/media/image" + strconv.Itoa(nextMedia(append(t.pkg.Names(), targets...))) + "." + mf.Ext
 	ct, err := t.pkg.ContentTypes()
 	if err != nil {
 		return "", err
@@ -352,6 +345,28 @@ func (t *Tx) storeMedia(data []byte, format string) (string, error) {
 	t.ws.DeclarePart(name)
 	idx[sum] = name
 	return name, nil
+}
+
+// nextMedia returns the N of the next /ppt/media/imageN.ext beside the
+// parts names: one more than the largest in use, or the first free one
+// when the largest is the last an int holds.
+func nextMedia(names []string) int {
+	highest, used := 0, map[int]bool{}
+	for _, name := range names {
+		if m := mediaName.FindStringSubmatch(name); m != nil {
+			if k, err := strconv.Atoi(m[1]); err == nil {
+				highest, used[k] = max(highest, k), true
+			}
+		}
+	}
+	if highest < math.MaxInt {
+		return highest + 1
+	}
+	n := 1
+	for used[n] {
+		n++
+	}
+	return n
 }
 
 var mediaName = regexp.MustCompile(`(?i)^/ppt/media/image([0-9]+)\.[^/]+$`)

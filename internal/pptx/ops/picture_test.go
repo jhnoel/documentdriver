@@ -5,6 +5,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -117,6 +118,30 @@ func TestPictureRefusals(t *testing.T) {
 		}
 		if _, err := p.Compile(); err == nil || !strings.Contains(err.Error(), c.msg) {
 			t.Errorf("%s: compile err = %v, want one naming %q", c.op, err, c.msg)
+		}
+	}
+}
+
+// TestNextMedia: the next media number is one more than the largest in
+// use, and the first free one when an int holds no larger.
+func TestNextMedia(t *testing.T) {
+	for _, c := range []struct {
+		used []string
+		want int
+	}{
+		{nil, 1},
+		{[]string{"1", "7", "3"}, 8},
+		{[]string{"9223372036854775806"}, math.MaxInt},
+		{[]string{"9223372036854775807"}, 1},
+		{[]string{"1", "02", "9223372036854775807", "4"}, 3},
+		{[]string{"9223372036854775808"}, 1},
+	} {
+		var names []string
+		for _, n := range c.used {
+			names = append(names, "/ppt/media/image"+n+".png")
+		}
+		if got := nextMedia(names); got != c.want {
+			t.Errorf("nextMedia(%v) = %d, want %d", c.used, got, c.want)
 		}
 	}
 }
