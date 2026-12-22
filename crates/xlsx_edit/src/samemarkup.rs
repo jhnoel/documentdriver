@@ -57,3 +57,36 @@ pub(crate) fn same_attrs(a: &str, ta: ooxml_xmlscan::Token, b: &str, tb: ooxml_x
     }
     left.next().is_none()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Fragments that an XML processor reads the same are the same
+    /// whatever their escaping, quoting or line ends; anything a reader
+    /// can tell apart is not.
+    #[test]
+    fn same_markup_reads_the_same() {
+        for (a, b, want) in [
+            (r#"<c r="A1"><f>A1&gt;0</f></c>"#, r#"<c r="A1"><f>A1>0</f></c>"#, true),
+            ("<c r=\"A1\"><f>\"a\r\nb\"</f></c>", "<c r=\"A1\"><f>\"a\nb\"</f></c>", true),
+            (r#"<c r='A1' s="1"/>"#, r#"<c r="A1" s="1"/>"#, true),
+            (r#"<c r="A1"  s="1"/>"#, r#"<c r="A1" s="1" />"#, true),
+            (r#"<x a="&#65;"/>"#, r#"<x a="A"/>"#, true),
+            ("", "", true),
+            (r#"<c r="A1"><f>A1&gt;0</f></c>"#, r#"<c r="A1"><f>A1&lt;0</f></c>"#, false),
+            (r#"<c r="A1"/>"#, r#"<c r="A2"/>"#, false),
+            (r#"<c r="A1" s="1"/>"#, r#"<c s="1" r="A1"/>"#, false),
+            (r#"<c r="A1" s="1"/>"#, r#"<c r="A1"/>"#, false),
+            (r#"<c r="A1"/>"#, r#"<c r="A1"></c>"#, false),
+            (r#"<x:c r="A1"/>"#, r#"<c r="A1"/>"#, false),
+            (r#"<c r="A1"/>"#, r#"<c r="A1"/><c r="B1"/>"#, false),
+            (r#"<c r="A1"/>"#, "", false),
+            ("<!--a--><c/>", "<!-- a--><c/>", false),
+            (r#"<c r="A1"#, r#"<c r="A1""#, false),
+        ] {
+            assert_eq!(same_markup(a, b), want, "{a} {b}");
+            assert_eq!(same_markup(b, a), want, "{b} {a}");
+        }
+    }
+}

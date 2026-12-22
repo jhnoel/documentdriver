@@ -130,3 +130,68 @@ pub fn render_cell(prefix: &str, row: i64, col: i64, style: i64, c: &Content) ->
     w.end();
     w.string()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ContentKind::*;
+
+    fn text(kind: ContentKind, text: &str) -> Content {
+        Content { kind, text: text.to_string(), ..Default::default() }
+    }
+
+    fn number(num: f64) -> Content {
+        Content { kind: ContentNumber, num, ..Default::default() }
+    }
+
+    fn formula(formula: &str) -> Content {
+        Content { kind: ContentFormula, formula: formula.to_string(), ..Default::default() }
+    }
+
+    #[test]
+    fn renders() {
+        let yes = Content { kind: ContentBool, bool: true, ..Default::default() };
+        for (prefix, row, col, style, c, want) in [
+            ("", 2, 2, 0, number(1200.0), r#"<c r="B2"><v>1200</v></c>"#),
+            ("", 1, 1, 3, number(0.1), r#"<c r="A1" s="3"><v>0.1</v></c>"#),
+            ("", 1, 1, 0, text(ContentString, "a<b"), r#"<c r="A1" t="inlineStr"><is><t>a&lt;b</t></is></c>"#),
+            ("", 1, 1, 0, text(ContentString, ""), r#"<c r="A1" t="inlineStr"><is><t/></is></c>"#),
+            ("", 1, 1, 0, text(ContentString, " pad "), r#"<c r="A1" t="inlineStr"><is><t xml:space="preserve"> pad </t></is></c>"#),
+            ("", 1, 1, 0, text(ContentString, "a\nb"), "<c r=\"A1\" t=\"inlineStr\"><is><t xml:space=\"preserve\">a\nb</t></is></c>"),
+            ("", 1, 1, 0, text(ContentString, "a\rb"), r#"<c r="A1" t="inlineStr"><is><t>a_x000D_b</t></is></c>"#),
+            ("", 1, 1, 0, text(ContentString, "a\x01b"), r#"<c r="A1" t="inlineStr"><is><t>a_x0001_b</t></is></c>"#),
+            ("", 1, 1, 0, text(ContentString, "_x0041_"), r#"<c r="A1" t="inlineStr"><is><t>_x005F_x0041_</t></is></c>"#),
+            ("x:", 1, 1, 0, yes, r#"<x:c r="A1" t="b"><x:v>1</x:v></x:c>"#),
+            ("", 1, 1, 0, text(ContentError, "#N/A"), r#"<c r="A1" t="e"><v>#N/A</v></c>"#),
+            ("", 1, 1, 0, formula("B1+1"), r#"<c r="A1"><f>B1+1</f></c>"#),
+            ("", 1, 1, 2, Content::default(), r#"<c r="A1" s="2"/>"#),
+        ] {
+            assert_eq!(render_cell(prefix, row, col, style, &c).unwrap(), want);
+        }
+    }
+
+    #[test]
+    fn limits() {
+        assert!(render_cell("", 1, 1, 0, &text(ContentString, &"a".repeat(32767))).is_ok());
+        assert!(render_cell("", 1, 1, 0, &formula(&("1+".repeat(4095) + "1"))).is_ok());
+    }
+
+    #[test]
+    fn refuses() {
+        for (row, col, style, c) in [
+            (0, 1, 0, number(1.0)),
+            (1, xlsx_formula::MAX_COLS + 1, 0, number(1.0)),
+            (1, 1, -1, number(1.0)),
+            (1, 1, 0, Content::default()),
+            (1, 1, 0, number(f64::NAN)),
+            (1, 1, 0, number(f64::INFINITY)),
+            (1, 1, 0, text(ContentError, "#OOPS")),
+            (1, 1, 0, text(ContentString, &"a".repeat(32768))),
+            (1, 1, 0, text(ContentString, &"😀".repeat(32767 / 2 + 1))),
+            (1, 1, 0, formula(&("1+".repeat(4096) + "1"))),
+            (1, 1, 0, formula("\x01")),
+        ] {
+            assert!(render_cell("", row, col, style, &c).is_err(), "{row} {col} {style} {:?}", c.kind);
+        }
+    }
+}
