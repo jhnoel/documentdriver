@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::strconv::parse_uint;
+use gostd::{Error, Result};
+use ooxml_tree::{Kind, Node};
+use std::cell::Cell;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_vsd as vsd;
 
 /// ShapeIDsExhausted is a page that has no free shape ID for an op's
 /// new shapes (operation_failed, a limit of the document, not a tool
@@ -32,7 +33,7 @@ pub struct ShapeIDsExhausted {
 
 impl gostd::ErrorValue for ShapeIDsExhausted {
     fn message(&self) -> String {
-        todo!()
+        format!("vsdx edit: {}", self.reason())
     }
 }
 
@@ -40,7 +41,11 @@ impl ShapeIDsExhausted {
     /// Reason returns the refusal's message: the page, its highest ID, and
     /// the shape that holds or names it.
     pub fn reason(&self) -> String {
-        todo!()
+        let verb = if self.named { "named" } else { "held" };
+        if self.need > 1 && self.highest < u32::MAX {
+            return format!("{} has no {} shape IDs above {} ({verb} by {})", self.page, self.need, self.highest, self.by);
+        }
+        format!("{} has no shape ID above {} ({verb} by {})", self.page, self.highest, self.by)
     }
 }
 
@@ -83,21 +88,28 @@ pub(crate) struct ShapeRef {
 impl Workspace {
     /// pageIDsFor returns the ID record of page part, made on first use.
     pub(crate) fn page_ids_for(&self, part: &str) -> Rc<PageIDs> {
-        todo!()
+        self.page_ids.borrow_mut().entry(part.to_string()).or_default().clone()
     }
 }
 
 impl PageIDs {
     /// hold records that a shape of the page holds id.
     pub(crate) fn hold(&self, id: u32) {
-        todo!()
+        if !self.held_any.get() || id > self.held.get() {
+            self.held.set(id);
+            self.held_any.set(true);
+        }
     }
 
     /// name records that a reference of the page names id; namer gives the
     /// shape the reference belongs to, called only when id is a new
     /// highest.
     pub(crate) fn name(&self, id: u32, namer: &mut dyn FnMut() -> ShapeRef) {
-        todo!()
+        if !self.named_any.get() || id > self.named.get() {
+            self.named.set(id);
+            self.named_any.set(true);
+            self.namer.set(namer());
+        }
     }
 }
 
@@ -109,13 +121,56 @@ impl ShapeIndex {
     /// a layer index, not a shape, and a ThePage!, TheDoc! or name prefix
     /// names no shape ID.
     pub(crate) fn scan_names(&self) {
-        todo!()
+        let Some(ids) = &self.ids else { return };
+        self.root.walk(&mut |n| {
+            if n.kind() != Kind::ElementNode || !vsd::is_main(n.space()) {
+                return true;
+            }
+            match n.local() {
+                vsd::ELEM_TEXT => return false,
+                vsd::ELEM_CONNECT => {
+                    let from = connect_id(n, "FromSheet");
+                    let to = connect_id(n, "ToSheet");
+                    let end = |id: Option<u32>| ShapeRef { id: id.unwrap_or(0), dup: 1, ok: id.is_some() };
+                    if let Some(id) = from {
+                        ids.name(id, &mut || end(to));
+                    }
+                    if let Some(id) = to {
+                        ids.name(id, &mut || end(from));
+                    }
+                }
+                vsd::ELEM_CELL => {
+                    if let Some(id) = n.attr("F").and_then(|f| vsdx_formula::max_sheet_ref(&f)) {
+                        ids.name(id, &mut || self.owner(n));
+                    }
+                }
+                ELEM_REF_BY if n.attr("T").as_deref() == Some("Shape") => {
+                    if let Ok(u) = parse_uint(&n.attr("ID").unwrap_or_default(), 10, 32) {
+                        ids.name(u as u32, &mut || self.owner(n));
+                    }
+                }
+                _ => {}
+            }
+            true
+        });
+        ids.scanned.set(true);
     }
 
     /// owner returns the shape n belongs to: its nearest Shape ancestor, by
     /// stored ID and duplicate number, or no shape.
     pub(crate) fn owner(&self, n: Node) -> ShapeRef {
-        todo!()
+        let mut at = n.parent();
+        while let Some(p) = at {
+            if is_elem(p, vsd::ELEM_SHAPE) {
+                let Some(id) = shape_id(p) else {
+                    return ShapeRef::default();
+                };
+                let i = self.by_id.borrow().get(&id).and_then(|same| same.iter().position(|s| *s == p));
+                return ShapeRef { id, dup: i.unwrap_or(0) as i64 + 1, ok: true };
+            }
+            at = p.parent();
+        }
+        ShapeRef::default()
     }
 
     /// next returns the first of need new shape IDs of page (its address,
@@ -123,7 +178,34 @@ impl ShapeIndex {
     /// names, or has held earlier in the transaction (pageIDs), or 1 when
     /// there is none. It returns a *ShapeIDsExhausted when need IDs do not
     /// fit above the highest, past any ID a deleted shape holds.
-    pub(crate) fn next(&self, page: &str, need: i64) -> std::result::Result<u32, gostd::Error> {
-        todo!()
+    pub(crate) fn next(&self, page: &str, need: i64) -> Result<u32> {
+        let ids = self.ids.clone().unwrap_or_default();
+        if !ids.scanned.get() {
+            self.scan_names();
+        }
+        let (mut top, mut have) = (ids.held.get(), ids.held_any.get());
+        let named = ids.named_any.get() && (!have || ids.named.get() > top);
+        if named {
+            (top, have) = (ids.named.get(), true);
+        }
+        // A deleted shape holds no ID, but no new ID repeats one it holds
+        // (hunt3 finding 1): the run steps past them (runAbove).
+        let run = run_above(top, have, &self.deleted.borrow(), need);
+        run.map_err(|err| {
+            if !err.is(&err_id_space()) {
+                return err;
+            }
+            let namer = ids.namer.get();
+            let by = match named {
+                false => vsd::shape_id(page, top, 1),
+                true if namer.ok => vsd::shape_id(page, namer.id, namer.dup),
+                true => page.to_string(),
+            };
+            Error::of(ShapeIDsExhausted { page: page.to_string(), highest: top, need, by, named })
+        })
     }
 }
+
+#[cfg(test)]
+#[path = "shapeids_test.rs"]
+mod tests;

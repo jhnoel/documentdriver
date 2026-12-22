@@ -1,67 +1,83 @@
 use crate::*;
-use ooxml_tree::Document;
+use geom::{GeomBox, Pt};
+use gostd::math::hypot;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_inherit::{Resolver, Shape};
 
 /// placed is what the walk keeps of each shape for the glue pass: its
 /// object, the frame it sits in, and the effective master it carries
 /// for a later re-index. It keeps no indexed sheet: the walk releases
 /// each shape's sheet once its object is built, and the glue pass
-/// indexes on demand only the shapes a Connect names. The s field is
-/// kept for the unit tests, which build placed values by hand with a
-/// sheet already indexed; the walk never sets it.
-#[derive(Clone, Default)]
+/// indexes on demand only the shapes a Connect names.
 pub(crate) struct Placed {
-    pub(crate) obj: Option<Rc<Object>>,
-    pub(crate) s: Option<Rc<vsdx_inherit::Shape>>,
+    pub(crate) obj: Rc<Object>,
     pub(crate) frame: vsdx_place::Frame,
     pub(crate) master: u32,
     pub(crate) has_master: bool,
 }
 
 /// linker carries one linkConnects pass: the page, the resolver, the
-/// placed shapes by stored ID, the page height, the index of each
-/// connector's connection, memo, which holds a re-indexed sheet per
-/// named shape, each indexed at most once for the pass, and left,
-/// which counts how many remaining Connect rows still name a shape,
-/// so a memoised sheet is released as soon as its last use is done.
-#[derive(Clone)]
-pub(crate) struct Linker {
-    pub(crate) p: Rc<Page>,
-    pub(crate) r: Rc<vsdx_inherit::Resolver>,
-    pub(crate) by_id: std::collections::BTreeMap<u32, Rc<Placed>>,
+/// page height, memo, which holds a re-indexed sheet per named shape,
+/// each indexed at most once for the pass, and left, which counts how
+/// many remaining Connect rows still name a shape, so a memoised sheet is
+/// released as soon as its last use is done.
+pub(crate) struct Linker<'a> {
+    pub(crate) p: &'a Page,
+    pub(crate) r: &'a Resolver,
     pub(crate) page_h: f64,
-    pub(crate) index: std::collections::BTreeMap<u32, i64>,
-    pub(crate) memo: std::collections::BTreeMap<u32, Rc<vsdx_inherit::Shape>>,
-    pub(crate) left: std::collections::BTreeMap<u32, i64>,
+    pub(crate) memo: HashMap<u32, Rc<Shape>>,
+    pub(crate) left: HashMap<u32, usize>,
 }
 
-impl Linker {
+impl Linker<'_> {
     /// release drops the memoised sheet of id once its last naming
     /// Connect row has been handled, so the pass holds only the sheets
     /// of shapes still to come.
     pub(crate) fn release(&mut self, id: u32) {
-        todo!()
+        let left = self.left.entry(id).or_default();
+        if *left > 0 {
+            *left -= 1;
+        }
+        if *left == 0 {
+            self.memo.remove(&id);
+        }
     }
 }
 
 /// countNames counts, for every Connect row of connects, how often a
 /// stored shape ID is named as FromSheet or ToSheet: the release
 /// schedule of one linkConnects pass.
-pub(crate) fn count_names(connects: Node) -> std::collections::BTreeMap<u32, i64> {
-    todo!()
+pub(crate) fn count_names(connects: Node) -> HashMap<u32, usize> {
+    let mut left = HashMap::new();
+    for c in connects.elements_seq() {
+        if c.local() != vsdx_vsd::ELEM_CONNECT {
+            continue;
+        }
+        for (name, value) in c.attrs_seq() {
+            if (name == "FromSheet" || name == "ToSheet")
+                && let Some(u) = parse_id(&value)
+                && u != 0
+            {
+                *left.entry(u).or_default() += 1;
+            }
+        }
+    }
+    left
 }
 
-impl Linker {
+impl Linker<'_> {
     /// shapeOf returns the resolver shape of pl, indexing its node on
-    /// first use and memoising it for the pass: a placed shape the walk
-    /// already indexed (s non-nil, the unit tests) is used as-is, and a
-    /// shape with no node has no sheet. Each shape is indexed at most
+    /// first use and memoising it for the pass: a shape with no node has no sheet. Each shape is indexed at most
     /// once per pass.
-    pub(crate) fn shape_of(&mut self, id: u32, pl: Option<&Placed>) -> Option<Rc<vsdx_inherit::Shape>> {
-        todo!()
+    pub(crate) fn shape_of(&mut self, id: u32, pl: &Placed) -> Option<Rc<Shape>> {
+        if let Some(s) = self.memo.get(&id) {
+            return Some(s.clone());
+        }
+        let s = index_shape(pl.obj.node.get()?, pl.master, pl.has_master);
+        self.memo.insert(id, s.clone());
+        Some(s)
     }
 }
 
@@ -72,12 +88,76 @@ impl Linker {
 /// for a glued end farther than place.GlueTolerance (math.Hypot in view
 /// points) from its site (point glue) or outside its target's box
 /// (whole-shape glue). A Connect naming no FromSheet is a note. Chunk MF2.
-pub(crate) fn link_connects(p: Option<&Rc<Page>>, r: &Rc<vsdx_inherit::Resolver>, connects: impl Into<Option<Node>>, by_id: &std::collections::BTreeMap<u32, Rc<Placed>>, page_h: f64) {
-    todo!()
+pub(crate) fn link_connects(
+    p: &Page,
+    r: &Resolver,
+    connects: Option<Node>,
+    by_id: &HashMap<u32, Placed>,
+    page_h: f64,
+) {
+    let Some(connects) = connects else {
+        return;
+    };
+    let mut l = Linker { p, r, page_h, memo: HashMap::new(), left: count_names(connects) };
+    let mut index: HashMap<u32, usize> = HashMap::new();
+    for c in connects.elements_seq() {
+        if c.local() != vsdx_vsd::ELEM_CONNECT || glued_of(p, c, by_id) {
+            continue;
+        }
+        let cr = read_connect(c);
+        let begin = cr.from_cell == vsdx_vsd::FROM_CELL_BEGIN;
+        if !begin && cr.from_cell != vsdx_vsd::FROM_CELL_END {
+            continue;
+        }
+        let from = by_id.get(&cr.from_id).filter(|_| cr.from_ok && cr.from_id != 0);
+        let Some(from) = from else {
+            no_shape_note(p);
+            continue;
+        };
+        let to = by_id.get(&cr.to_id);
+        let glue = vsdx_vsd::glue(cr.to_id, &cr.to_cell, to.is_some());
+        let (which, glue_name) = if begin { ("from", "from_glue") } else { ("to", "to_glue") };
+        {
+            let mut conns = p.connections.borrow_mut();
+            let at = *index.entry(cr.from_id).or_insert_with(|| {
+                conns.push(Connection { connector: from.obj.id.clone(), ..Connection::default() });
+                conns.len() - 1
+            });
+            let conn = &mut conns[at];
+            let (obj_glue, conn_glue, conn_end) = if begin {
+                (&from.obj.from_glue, &mut conn.from_glue, &mut conn.from)
+            } else {
+                (&from.obj.to_glue, &mut conn.to_glue, &mut conn.to)
+            };
+            obj_glue.replace(glue.clone());
+            conn_glue.clone_from(&glue);
+            if let Some(to) = to {
+                conn_end.clone_from(&to.obj.id);
+            }
+        }
+        let Some(to) = to else {
+            p.hazards.borrow_mut().push(Hazard {
+                kind: "dangling-glue".into(),
+                id: from.obj.id.clone(),
+                detail: format!("{glue_name} names shape {}, which is not on the page", cr.to_id),
+            });
+            continue;
+        };
+        if let Some(detail) = l.stale(&cr, from, begin, to) {
+            p.hazards.borrow_mut().push(Hazard {
+                kind: "stale-connector".into(),
+                id: from.obj.id.clone(),
+                detail: format!("{which} end is {detail} {glue}"),
+            });
+        }
+        l.release(cr.from_id);
+        l.release(cr.to_id);
+    }
 }
 
-impl Linker {
-    /// stale reports a stale-connector hazard on the connector of fromPl
+impl Linker<'_> {
+    /// stale returns the detail of a stale-connector hazard ("3 pt from
+    /// site", "3 pt outside shape") on the connector from of row cr
     /// when its begin (begin true, which "from") or end (which "to") is
     /// farther than place.GlueTolerance from its point-glue site or outside
     /// its whole-shape target's box. An end or site that cannot be derived
@@ -88,23 +168,55 @@ impl Linker {
     /// is the shape re-indexed on demand (shapeOf) and recomputed as
     /// before, so a shape a Connect names is indexed only when the
     /// staleness check truly needs it.
-    pub(crate) fn stale(&mut self, from_id: u32, from_pl: Option<&Placed>, begin: bool, which: &str, to_id: u32, to_pl: Option<&Placed>, to_cell: &str, glue: &str) {
-        todo!()
+    pub(crate) fn stale(&mut self, cr: &ConnectRow, from: &Placed, begin: bool, to: &Placed) -> Option<String> {
+        let end = self.end_of(cr.from_id, from, begin)?;
+        if cr.to_cell == vsdx_vsd::TO_CELL_PIN {
+            let b = self.box_of(cr.to_id, to)?;
+            let local = b.matrix().invert()?.apply(end);
+            let outside = |v: f64, size: f64| {
+                if v < 0.0 {
+                    -v
+                } else if v > size {
+                    v - size
+                } else {
+                    0.0
+                }
+            };
+            let d = hypot(outside(local.x, b.w), outside(local.y, b.h));
+            return (d > vsdx_place::GLUE_TOLERANCE).then(|| format!("{} pt outside shape", geom::format_num(d)));
+        }
+        let site = self.site_point(cr.to_id, to, site_number(&cr.to_cell)?)?;
+        let d = hypot(end.x - site.x, end.y - site.y);
+        (d > vsdx_place::GLUE_TOLERANCE).then(|| format!("{} pt from site", geom::format_num(d)))
     }
 
     /// endOf returns the connector's begin (begin true) or end view point:
     /// the From or To the walk derived, or, when that was not derived,
     /// the end recomputed from the shape indexed on demand. It reports
     /// false when the end cannot be derived.
-    pub(crate) fn end_of(&mut self, from_id: u32, from_pl: Option<&Placed>, begin: bool) -> Option<geom::Pt> {
-        todo!()
+    pub(crate) fn end_of(&mut self, id: u32, pl: &Placed, begin: bool) -> Option<Pt> {
+        let end = if begin { &pl.obj.from } else { &pl.obj.to };
+        if let Some(pt) = end.borrow().as_deref() {
+            return Some(*pt);
+        }
+        let (x, y) = if begin {
+            (vsdx_vsd::CELL_BEGIN_X, vsdx_vsd::CELL_BEGIN_Y)
+        } else {
+            (vsdx_vsd::CELL_END_X, vsdx_vsd::CELL_END_Y)
+        };
+        let s = self.shape_of(id, pl)?;
+        end_point(self.r, &s, pl.frame, self.page_h, x, y).ok().map(|(pt, _)| pt)
     }
 
     /// boxOf returns the target's view box: the Box the walk derived, or,
     /// when that was not derived, the box of the shape indexed on demand.
     /// It reports false when the box cannot be derived.
-    pub(crate) fn box_of(&mut self, to_id: u32, to_pl: Option<&Placed>) -> Option<geom::GeomBox> {
-        todo!()
+    pub(crate) fn box_of(&mut self, id: u32, pl: &Placed) -> Option<GeomBox> {
+        if let Some(b) = pl.obj.box_.borrow().as_deref() {
+            return Some(*b);
+        }
+        let t = transform_of(self.r, &*self.shape_of(id, pl)?).ok()?;
+        vsdx_place::box_(pl.frame, &t, self.page_h).ok()
     }
 
     /// sitePoint returns the target's connection site numbered n: the Sites
@@ -112,13 +224,23 @@ impl Linker {
     /// derived, the one site of the shape indexed on demand (siteAt, so no
     /// site list is built just to scan it). It reports false when the
     /// target has no Connection row to glue to.
-    pub(crate) fn site_point(&mut self, to_id: u32, to_pl: Option<&Placed>, n: i64) -> Option<geom::Pt> {
-        todo!()
+    pub(crate) fn site_point(&mut self, id: u32, pl: &Placed, n: i64) -> Option<Pt> {
+        let sites = pl.obj.sites.borrow();
+        if !sites.is_empty() {
+            return sites.iter().find(|s| s.n == n).map(|s| s.pt);
+        }
+        let s = self.shape_of(id, pl)?;
+        let t = transform_of(self.r, &s).ok()?;
+        site_at(self.r, &s, pl.frame, &t, self.page_h, n)
     }
 }
 
 /// siteNumber returns the 1-based point number of a Connections.Xn
 /// ToCell, or false for any other ToCell.
 pub(crate) fn site_number(to_cell: &str) -> Option<i64> {
-    todo!()
+    let rest = to_cell.strip_prefix(vsdx_vsd::TO_CELL_CONNECTION_PFX)?;
+    if rest.is_empty() || !rest.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    rest.parse().ok().filter(|n| *n >= 1)
 }

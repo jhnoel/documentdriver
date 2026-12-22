@@ -818,6 +818,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_tree",
  "ooxml_xmlscan",
+ "opc",
  "vsdx_doc",
  "vsdx_inherit",
  "vsdx_path",

@@ -1,9 +1,8 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::strconv::{atoi, itoa};
+use gostd::{Result, errorf};
+use ooxml_ctypes as ctypes;
+use ooxml_xmlscan as xmlscan;
 
 /// customPart is the custom properties part that carries RecalcDocument
 /// (docs/vsdx-design.md, decision c).
@@ -47,28 +46,67 @@ impl Workspace {
     ///
     /// Edits are byte edits of the small part (xmlscan.Apply), declared as a
     /// whole part. It reports whether anything changed.
-    pub fn set_recalc_document(&self) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub fn set_recalc_document(&self) -> Result<bool> {
+        if !self.pkg.has(CUSTOM_PART) {
+            let body = format!(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"{CUSTOM_NS}\" xmlns:vt=\"{CUSTOM_VTNS}\">{}</Properties>",
+                recalc_property(2, "", false)
+            );
+            self.add_part(CUSTOM_PART, body.as_bytes(), ctypes::CT_CUSTOM_PROPERTIES)?;
+            // A package relationship that already names the missing part
+            // (a corpus drawing has one) is reused: a second would be a
+            // duplicate relationship.
+            if !self.has_custom_rel()? {
+                self.add_rel("/", ctypes::REL_CUSTOM_PROPERTIES, CUSTOM_TARGET)?;
+            }
+            return Ok(true);
+        }
+        let pt = self.pkg.part(CUSTOM_PART).map_err(|_| err_custom_unreadable())?;
+        let cur = pt.bytes().map_err(|_| err_custom_unreadable())?;
+        let (next, changed) = recalc_edit_bytes(&cur).map_err(|_| err_custom_unreadable())?;
+        if changed {
+            self.core.declare_part(CUSTOM_PART);
+            pt.set_bytes(&next);
+        }
+        let fixed = self.ensure_custom_links()?;
+        Ok(changed || fixed)
     }
 
     /// ensureCustomLinks adds the package relationship and the Override of
     /// an existing custom.xml when either is missing, reporting whether it
     /// added one.
-    pub(crate) fn ensure_custom_links(&self) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub(crate) fn ensure_custom_links(&self) -> Result<bool> {
+        let mut added = false;
+        if !self.has_custom_rel()? {
+            self.add_rel("/", ctypes::REL_CUSTOM_PROPERTIES, CUSTOM_TARGET)?;
+            added = true;
+        }
+        let ct = self.pkg.content_types()?;
+        if ct.override_(CUSTOM_PART).is_none() {
+            self.core.declare_part(opc::CONTENT_TYPES_NAME);
+            ct.set_override(CUSTOM_PART, ctypes::CT_CUSTOM_PROPERTIES)?;
+            added = true;
+        }
+        Ok(added)
     }
 
     /// hasCustomRel reports whether the package has a custom-properties
     /// relationship whose target is docProps/custom.xml.
-    pub(crate) fn has_custom_rel(&self) -> std::result::Result<bool, gostd::Error> {
-        todo!()
+    pub(crate) fn has_custom_rel(&self) -> Result<bool> {
+        let rels = self.pkg.rels("/")?;
+        let want = opc::part_key(CUSTOM_PART);
+        Ok(rels
+            .all()
+            .iter()
+            .filter(|rel| !rel.external() && ctypes::is(&rel.type_, ctypes::REL_CUSTOM_PROPERTIES))
+            .any(|rel| rels.target_part(rel).is_ok_and(|target| opc::part_key(&target) == want)))
     }
 }
 
 /// recalcProperty returns a RecalcDocument property element with pid
 /// and the value element trueValue(vt, declare) gives.
 pub(crate) fn recalc_property(pid: i64, vt: &str, declare: bool) -> String {
-    todo!()
+    format!("<property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</property>", itoa(pid), true_value(vt, declare))
 }
 
 /// trueValue returns the value element <vt:bool>true</vt:bool> with the
@@ -78,25 +116,132 @@ pub(crate) fn recalc_property(pid: i64, vt: &str, declare: bool) -> String {
 /// github260.vsdx), and the value element is the only element vsdx
 /// writes that uses it.
 pub(crate) fn true_value(vt: &str, declare: bool) -> String {
-    todo!()
+    let vt = if vt.is_empty() { "vt" } else { vt };
+    let decl = if declare { format!(" xmlns:{vt}=\"{CUSTOM_VTNS}\"") } else { String::new() };
+    format!("<{vt}:bool{decl}>true</{vt}:bool>")
+}
+
+/// recalc_edit_bytes is recalc_edit on the bytes of the part. Bytes that
+/// are not UTF-8 are edited too, as Go edits any byte string: each byte
+/// becomes the character of its number and goes back after the edit,
+/// which compares and writes only ASCII and names taken from src.
+fn recalc_edit_bytes(src: &[u8]) -> Result<(Vec<u8>, bool)> {
+    if let Ok(s) = std::str::from_utf8(src) {
+        return recalc_edit(s).map(|(out, changed)| (out.into_bytes(), changed));
+    }
+    let wide: String = src.iter().map(|&b| char::from(b)).collect();
+    let (out, changed) = recalc_edit(&wide)?;
+    Ok((out.chars().map(|c| c as u8).collect(), changed))
 }
 
 /// recalcEdit returns src with RecalcDocument true, and whether it
 /// changed, by one token walk (xmlscan) and xmlscan.Apply. src that is
 /// not a Properties part, or that does not lex, is an error.
-pub(crate) fn recalc_edit(src: &str) -> std::result::Result<(String, bool), gostd::Error> {
-    todo!()
+pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
+    use xmlscan::Kind;
+    let (mut depth, mut max_pid) = (0i64, 1i64);
+    let mut in_recalc = false;
+    let mut root_end = -1;
+    let mut saw_root = false;
+    let (mut val_start, mut val_end) = (-1, -1);
+    let mut val_text = String::new();
+    let (mut in_value, mut found_prop) = (false, false);
+    let mut i = 0;
+    while i < src.len() as i64 {
+        let t = xmlscan::next(src, i)?;
+        match t.kind {
+            Kind::StartTag | Kind::EmptyTag => {
+                let local = t.local(src);
+                if depth == 0 {
+                    if local != "Properties" {
+                        return Err(errorf!("not a Properties part"));
+                    }
+                    saw_root = true;
+                }
+                if depth == 1 && local == "property" {
+                    if let Some(a) = xmlscan::find_attr(src, t, "pid") {
+                        if let Ok(n) = atoi(&a.value(src)) {
+                            max_pid = max_pid.max(n);
+                        }
+                    }
+                    let recalc = xmlscan::find_attr(src, t, "name").is_some_and(|a| a.value(src) == "RecalcDocument");
+                    in_recalc = recalc && t.kind == Kind::StartTag;
+                    if in_recalc {
+                        found_prop = true;
+                    }
+                }
+                if depth == 2 && in_recalc && t.kind == Kind::StartTag {
+                    in_value = true;
+                    (val_start, val_end) = (t.start, -1);
+                }
+                if t.kind == Kind::StartTag {
+                    depth += 1;
+                }
+            }
+            Kind::EndTag => {
+                depth -= 1;
+                if depth == 2 && in_value {
+                    val_end = t.end;
+                    in_value = false;
+                }
+                if depth == 1 {
+                    in_recalc = false;
+                }
+                if depth == 0 {
+                    root_end = t.start;
+                }
+            }
+            Kind::Text if in_value => val_text.push_str(&src[t.start as usize..t.end as usize]),
+            _ => {}
+        }
+        i = t.end;
+    }
+    if !saw_root || root_end < 0 {
+        return Err(errorf!("no Properties element"));
+    }
+    let (prefix, bound) = vt_prefix(src);
+    if found_prop {
+        if val_start >= 0 && val_end > val_start && xmlscan::decode_text(&val_text) == "true" && is_bool_element(src, val_start, &prefix) {
+            return Ok((src.to_string(), false));
+        }
+        if val_start < 0 || val_end < 0 {
+            return Err(errorf!("RecalcDocument has no value element"));
+        }
+        let edit = xmlscan::Edit { start: val_start, end: val_end, text: true_value(&prefix, !bound) };
+        return Ok((xmlscan::apply(src, &mut [edit])?, true));
+    }
+    let edit = xmlscan::Edit { start: root_end, end: root_end, text: recalc_property(max_pid.wrapping_add(1), &prefix, !bound) };
+    Ok((xmlscan::apply(src, &mut [edit])?, true))
 }
 
 /// vtPrefix returns the prefix the root element binds to the value types
 /// namespace and true, or "vt" and false when the root binds none (most
 /// corpus parts bind vt; Lucidchart's do not).
 pub(crate) fn vt_prefix(src: &str) -> (String, bool) {
-    todo!()
+    let mut i = 0;
+    while i < src.len() as i64 {
+        let Ok(t) = xmlscan::next(src, i) else { break };
+        if t.is_element() {
+            for a in xmlscan::attrs(src, t) {
+                if let Some(name) = a.name(src).strip_prefix("xmlns:") {
+                    if a.value(src) == CUSTOM_VTNS {
+                        return (name.to_string(), true);
+                    }
+                }
+            }
+            break;
+        }
+        i = t.end;
+    }
+    ("vt".to_string(), false)
 }
 
 /// isBoolElement reports whether the element starting at start is
 /// <prefix:bool>.
 pub(crate) fn is_bool_element(src: &str, start: i64, prefix: &str) -> bool {
-    todo!()
+    xmlscan::next(src, start).is_ok_and(|t| t.name(src).strip_prefix(prefix) == Some(":bool"))
 }
+
+#[cfg(test)]
+#[path = "recalc_test.rs"]
+mod tests;

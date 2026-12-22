@@ -121,7 +121,7 @@ pub(crate) fn builtin_valid(builtin: &str, raw: &str) -> bool {
         "double" | "float" => {
             matches!(value, "INF" | "-INF" | "NaN") || !value.contains(['i', 'I', 'n', 'N']) && value.parse::<f64>().is_ok()
         }
-        "hexBinary" => value.len() % 2 == 0 && is_hex_string(value),
+        "hexBinary" => value.len().is_multiple_of(2) && is_hex_string(value),
         "base64Binary" => value.bytes().all(|c| c.is_ascii_alphanumeric() || b"+/= \n\r\t".contains(&c)),
         "NCName" | "ID" | "IDREF" => is_nc_name(value),
         "dateTime" => is_date_time(value),

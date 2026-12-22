@@ -1,9 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Layer is one row of a page's Layer section in read's form
 /// (docs/contract.md §8): its Name, its index (the row's IX, which
@@ -39,30 +33,51 @@ pub const NO_LAYER_COLOR: &str = "255";
 /// Name cell. Skipped counts the other rows of the section (deleted,
 /// or with no Name), which read leaves out. A nil sheet has none.
 pub fn page_layers(ps: Option<&vsdx_sheet::Sheet>) -> (Vec<Layer>, i64) {
-    todo!()
+    let (mut shown, mut skipped) = (Vec::new(), 0);
+    let Some(ps) = ps else { return (shown, skipped) };
+    for key in ps.rows(vsdx_vsd::SECTION_LAYER) {
+        if ps.deleted(&key) {
+            skipped += 1;
+            continue;
+        }
+        let cell = |name: &str| ps.cell(&key.with_cell(name)).map(|c| c.v);
+        let Some(name) = cell(vsdx_vsd::CELL_LAYER_NAME) else {
+            skipped += 1;
+            continue;
+        };
+        let flag = |name: &str| cell(name).and_then(|v| vsdx_vsd::bool(&v)).unwrap_or(false);
+        shown.push(Layer {
+            name,
+            name_univ: cell(vsdx_vsd::CELL_LAYER_NAME_UNIV).unwrap_or_default(),
+            index: key.row_ix,
+            visible: flag(vsdx_vsd::CELL_LAYER_VISIBLE),
+            print: flag(vsdx_vsd::CELL_LAYER_PRINT),
+            lock: flag(vsdx_vsd::CELL_LAYER_LOCK),
+            color: cell(vsdx_vsd::CELL_LAYER_COLOR).unwrap_or_default(),
+            color_trans: cell(vsdx_vsd::CELL_LAYER_COLOR_TRANS).unwrap_or_default(),
+        });
+    }
+    (shown, skipped)
 }
 
 /// MemberTokens yields the tokens of a stored LayerMember value
 /// ("0;2") in stored order, each trimmed, blank ones skipped; each is a
 /// layer index when MemberIndex takes it. It allocates nothing, as read
 /// calls it on every shape.
-pub fn member_tokens(v: &str) -> impl Iterator<Item = String> {
-    if true {
-        todo!()
-    }
-    std::iter::empty()
+pub fn member_tokens(v: &str) -> impl Iterator<Item = &str> {
+    v.split(';').map(gostd::strings::trim_space).filter(|tok| !tok.is_empty())
 }
 
 /// MemberIndex returns the layer index a LayerMember token names, and
 /// false when it is not a decimal integer.
 pub fn member_index(tok: &str) -> Option<i64> {
-    todo!()
+    gostd::strconv::atoi(tok).ok()
 }
 
 /// LayerAt returns the first layer of layers whose Index is ix, as
 /// read resolves a LayerMember index to a layer address.
 pub fn layer_at(layers: &[Layer], ix: i64) -> Option<Layer> {
-    todo!()
+    layers.iter().find(|l| l.index == ix).cloned()
 }
 
 /// LayerPaint is a layer's colour as read shows it. None is a layer
@@ -87,5 +102,15 @@ pub struct LayerPaint {
 /// colours, or an index of Visio's palette, doc.Document.Color) and
 /// ColorTrans from a fraction to percent.
 pub fn layer_color(d: &vsdx_doc::Document, l: &Layer) -> LayerPaint {
-    todo!()
+    match l.color.as_str() {
+        "" => return LayerPaint { absent: true, ..Default::default() },
+        NO_LAYER_COLOR => return LayerPaint { none: true, ..Default::default() },
+        _ => {}
+    }
+    let Some(hex) = d.color(&l.color) else {
+        return LayerPaint { underived: true, ..Default::default() };
+    };
+    // An empty color_trans is not a number either.
+    let trans = vsdx_vsd::number(&l.color_trans);
+    LayerPaint { hex, trans: trans.map_or(0.0, |v| v * 100.0), has_trans: trans.is_some(), ..Default::default() }
 }

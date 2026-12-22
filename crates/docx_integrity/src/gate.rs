@@ -169,7 +169,7 @@ fn distinct(a: &Archive) -> Option<HashMap<&str, &Entry>> {
 
 /// entry_bytes returns the content of an entry.
 pub(crate) fn entry_bytes(e: &Entry) -> &[u8] {
-    e.data.as_ref()
+    e.data
 }
 
 #[cfg(test)]

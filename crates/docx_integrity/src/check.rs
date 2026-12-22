@@ -370,15 +370,14 @@ impl Pkg {
                     continue;
                 };
                 let ct = self.content_type(&actual);
-                if let Some(expected) = expected {
-                    if !ct.as_ref().is_some_and(|ct| expected.iter().any(|e| e == ct)) {
+                if let Some(expected) = expected
+                    && !ct.as_ref().is_some_and(|ct| expected.iter().any(|e| e == ct)) {
                         let mut sorted = expected.to_vec();
                         sorted.sort_unstable();
                         let shown = ct.as_deref().unwrap_or("None");
                         let what = sorted.join(" or ");
                         self.add(&actual, &format!("content type {shown} is not what Word writes for {short} parts ({what})"), &[]);
                     }
-                }
                 if let Some(ct) = ct.filter(|ct| r.rel_type == ctypes::REL_IMAGE && !is_image_type(ct)) {
                     self.add(&actual, &format!("image relationship targets content type {ct}"), &[]);
                 }

@@ -5,11 +5,10 @@ use ooxml_tree::Node;
 /// a paragraph's w:pPr/w:sectPr, else the first w:sectPr anywhere below
 /// the block, else nil.
 pub fn find_sect_pr(block: Node) -> Option<Node> {
-    if is_w(block, "p") {
-        if let Some(s) = child_w(block, "pPr").and_then(|ppr| child_w(ppr, "sectPr")) {
+    if is_w(block, "p")
+        && let Some(s) = child_w(block, "pPr").and_then(|ppr| child_w(ppr, "sectPr")) {
             return Some(s);
         }
-    }
     let mut found = None;
     block.walk(&mut |n| {
         if found.is_none() && n != block && is_w(n, "sectPr") {

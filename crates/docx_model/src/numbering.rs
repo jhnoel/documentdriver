@@ -127,11 +127,10 @@ pub(crate) fn parse_level(lvl: Node) -> LevelDef {
         } else if is_w(c, "lvlRestart") {
             let restart = parse_u32(&attr_or(c, "val"));
             (d.restart, d.has_rst) = (restart.unwrap_or_default(), restart.is_some());
-        } else if is_w(c, "start") {
-            if let Some(n) = attr(c, "val").and_then(|v| parse_i64(&v)) {
+        } else if is_w(c, "start")
+            && let Some(n) = attr(c, "val").and_then(|v| parse_i64(&v)) {
                 d.start = n;
             }
-        }
     }
     d
 }

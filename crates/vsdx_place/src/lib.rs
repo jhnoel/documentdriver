@@ -8,8 +8,6 @@
 //! groups. The box the view shows is geom.Decompose of the composed map,
 //! as pptx shows a group child. Pure arithmetic, no tree.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod place;
 mod text;
@@ -18,3 +16,6 @@ mod unplace;
 pub use place::*;
 pub use text::*;
 pub use unplace::*;
+
+#[cfg(test)]
+mod place_test;
