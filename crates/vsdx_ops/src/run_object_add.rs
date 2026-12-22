@@ -943,10 +943,10 @@ pub(crate) fn add_parent_frame(parent: &str, located: &Located) -> Result<vsdx_p
     Ok(loc.f.child(&loc.t))
 }
 
-/// next_id is a new shape ID on the page, or the refusal of a page that
-/// has none left.
-fn next_id(ws: &vsdx_edit::Workspace, page_addr: &str) -> Result<u32> {
-    ws.next_shape_id(page_addr)
+/// next_id is the first of need new shape IDs on the page, or the refusal
+/// of a page that has too few left.
+fn next_id(ws: &vsdx_edit::Workspace, page_addr: &str, need: i64) -> Result<u32> {
+    ws.next_shape_ids(page_addr, need)
         .or_else(|e| id_space_error(&e, page_addr).map(|()| 0))
 }
 
@@ -972,7 +972,11 @@ impl ObjectAddSpec {
             wanted.insert(parent.to_string(), true);
         }
         let frame = add_parent_frame(parent, &add_locate(ws, pg, page_addr, &wanted, r))?;
-        let new_id = next_id(ws, page_addr)?;
+        let need = match self.master.is_empty() {
+            true => 1,
+            false => instance_shapes(d, master_id),
+        };
+        let new_id = next_id(ws, page_addr, need)?;
         let frag = if !self.master.is_empty() {
             add_master_shape(
                 ws,
@@ -1239,6 +1243,23 @@ pub(crate) fn add_master_shape(
     ))
 }
 
+/// instanceShapes returns how many shapes an instance of the master
+/// holds, its nested ones included: the IDs addInstanceShape gives. It
+/// is 1 for a master with no readable shape, which is refused later.
+fn instance_shapes(d: &vsdx_doc::Document, master_id: u32) -> i64 {
+    add_master_top_shape(d, master_id).map_or(1, count_instance_shapes)
+}
+
+/// countInstanceShapes counts the shapes addInstanceShape writes for
+/// master_node. It recurses as deep as the tokenizer lets a tree nest.
+fn count_instance_shapes(master_node: Node) -> i64 {
+    let nested = add_shapes_child(master_node).into_iter();
+    1 + nested
+        .flat_map(shape_elements)
+        .map(count_instance_shapes)
+        .sum::<i64>()
+}
+
 /// addInstanceFrag writes one master instance and its nested instances.
 pub(crate) fn add_instance_frag(
     top_shape: Node,
@@ -1410,7 +1431,7 @@ impl ObjectAddSpec {
         if to.is_none() && !to_glued {
             return Err(needs_ends("to"));
         }
-        let new_id = next_id(ws, page_addr)?;
+        let new_id = next_id(ws, page_addr, instance_shapes(d, master_id))?;
         let new_addr = vsdx_vsd::shape_id(page_addr, new_id, 1);
         let instance = instance_of(master_id);
         let master_h = Some(&instance);
@@ -1718,7 +1739,7 @@ impl ObjectAddSpec {
         let begin_stale = off_site(from, from_glued, &from_glue, "from_glue", begin_view);
         let end_stale = off_site(to, to_glued, &to_glue, "to_glue", end_view);
         let (begin_x, begin_y, end_x, end_y) = place_ends(frame, begin_view, end_view, pg.height)?;
-        let new_id = next_id(ws, page_addr)?;
+        let new_id = next_id(ws, page_addr, 1)?;
         let begin = vsdx_emit::End {
             x: begin_x,
             y: begin_y,

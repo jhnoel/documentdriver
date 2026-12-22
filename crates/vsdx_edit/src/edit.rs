@@ -791,10 +791,17 @@ impl Workspace {
     /// names or held earlier in the transaction (ruling D11; shapeIndex.next).
     /// Chunk E1.
     pub fn next_shape_id(&self, page: &str) -> std::result::Result<u32, gostd::Error> {
+        self.next_shape_ids(page, 1)
+    }
+
+    /// NextShapeIDs returns the first of need consecutive free shape IDs of
+    /// a page, as NextShapeID gives one: the IDs of a shape and the shapes
+    /// nested in it, which InsertShape then inserts.
+    pub fn next_shape_ids(&self, page: &str, need: i64) -> std::result::Result<u32, gostd::Error> {
         let a = want_page(page)?;
         let (part, root) = self.page_root(&a)?;
         self.shape_index_for(&part, root)
-            .next(&vsdx_vsd::page_id(a.container, a.page_dup), 1)
+            .next(&vsdx_vsd::page_id(a.container, a.page_dup), need)
     }
 
     /// InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -833,7 +840,6 @@ impl Workspace {
             container = g;
             label = parent;
         }
-        let id = idx.next(&page_addr, 1)?;
         let nodes = self
             .core
             .parse(container, frag, &std::collections::BTreeMap::new())
@@ -846,6 +852,7 @@ impl Workspace {
                 ));
             }
         };
+        let id = idx.next(&page_addr, shapes_of(u).len() as i64)?;
         let shapes = self.ensure_child(&part, label, container, vsdx_vsd::ELEM_SHAPES)?;
         let pos = self.shapes_pos(&idx, shapes)?;
         self.core

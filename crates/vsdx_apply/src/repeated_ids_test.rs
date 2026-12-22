@@ -75,3 +75,33 @@ fn group_child_repeated_id() {
         assert!(last.contains("page0/s1~2"), "{plan}: changed {last}");
     }
 }
+
+/// An instance of a group master takes one run of new IDs for the group
+/// and its two sub-shapes, past an ID a deleted shape of the page holds,
+/// and is refused when the run does not fit below 4294967295.
+#[test]
+fn instance_ids() {
+    const ADD: &str = r#"{"ops":[{"op":"object.add","at":"page0","master":"master3","box":[100,100,80,40],"as":"n"}]}"#;
+    const SUB: &str = "<Shape ID='4' Type='Shape' MasterShape='6'/>";
+    let with_id = |id: &str| SUB.replace("'4'", &format!("'{id}'"));
+    for (shape, first) in [
+        (SUB.to_string(), 6u32),
+        (format!("{SUB}<Shape ID='7' Type='Shape' Del='1'/>"), 8),
+        (with_id("4294967292"), 4294967293),
+    ] {
+        let d = patched("v2-master", &[(PAGE, SUB, &shape)]);
+        let (res, page) = apply(&d, ADD).unwrap();
+        assert_eq!(res.aliases["n"], format!("page0/s{first}"));
+        for id in first..=first + 2 {
+            let n = page.matches(&format!("<Shape ID='{id}'")).count();
+            assert_eq!(n, 1, "shapes with ID {id} in {page}");
+        }
+    }
+    let d = patched("v2-master", &[(PAGE, SUB, &with_id("4294967293"))]);
+    let err = apply(&d, ADD).unwrap_err().to_string();
+    let want = "page0 has no 3 shape IDs above 4294967293 (held by page0/s4294967293)";
+    assert!(
+        err.contains("operation_failed") && err.contains(want),
+        "{err}"
+    );
+}
