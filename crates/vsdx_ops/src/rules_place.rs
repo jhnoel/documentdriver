@@ -24,10 +24,9 @@ pub(crate) fn check_place_range(s: &dyn Spec) -> Option<(String, String)> {
         vec![("box", v.box_.as_deref().unwrap_or_default()), ("from", v.from.as_deref().unwrap_or_default()), ("to", v.to.as_deref().unwrap_or_default())]
     } else if let Some(v) = spec_as::<ObjectMoveSpec>(s) {
         vec![("dx", std::slice::from_ref(&v.dx)), ("dy", std::slice::from_ref(&v.dy))]
-    } else if let Some(v) = spec_as::<ObjectDuplicateSpec>(s) {
-        vec![("dx", std::slice::from_ref(&v.dx)), ("dy", std::slice::from_ref(&v.dy))]
     } else {
-        return None;
+        let v = spec_as::<ObjectDuplicateSpec>(s)?;
+        vec![("dx", std::slice::from_ref(&v.dx)), ("dy", std::slice::from_ref(&v.dy))]
     };
     let (name, _) = fields.into_iter().find(|f| !placeable(f.1))?;
     broken(&format!("{name} is beyond the range a drawing can hold (at most 1e300 in magnitude)"), name)

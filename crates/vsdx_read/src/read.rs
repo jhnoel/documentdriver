@@ -99,7 +99,7 @@ impl From<vsdx_doc::Note> for Note {
 /// Document reads the summary of the package in input. Page object
 /// counts come from a streaming tree.Scan of each page (no tree kept).
 /// Chunk R1.
-pub fn document(input: &[u8], base: &str) -> Result<Summary> {
+pub fn document<'a>(input: impl Into<Input<'a>>, base: &str) -> Result<Summary> {
     let (pkg, d, r) = open_doc(input)?;
     let mut sum = Summary { base: base.into(), values_stale: d.recalc.get(), ..Summary::default() };
     sum.notes.extend(d.notes.borrow().iter().cloned().map(Note::from));

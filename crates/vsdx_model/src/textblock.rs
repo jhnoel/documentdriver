@@ -19,7 +19,7 @@ pub(crate) struct TextBlockCells<'a> {
 
 impl TextBlockCells<'_> {
     /// cell returns the effective cell name and whether a sheet stores it.
-    pub(crate) fn cell(&mut self, name: &str) -> Option<SheetCell> {
+    pub(crate) fn cell(&mut self, name: &'static str) -> Option<SheetCell> {
         let (v, origin) = self.r.cell(Some(self.s), &vsdx_sheet::shape_cell(name))?;
         if origin == vsdx_inherit::LOCAL || origin == vsdx_inherit::MASTER {
             self.local = true;
@@ -56,7 +56,7 @@ pub(crate) fn text_block_box(
         let Some((cell, origin)) = r.cell(Some(s), &vsdx_sheet::shape_cell(name)) else {
             continue;
         };
-        if [vsdx_inherit::LOCAL, vsdx_inherit::INHERITED, vsdx_inherit::MASTER].contains(&origin.as_str()) {
+        if [vsdx_inherit::LOCAL, vsdx_inherit::INHERITED, vsdx_inherit::MASTER].contains(&&*origin) {
             stored = true;
         }
         if bad.is_none() && vsdx_vsd::number(&cell.v).is_none() {

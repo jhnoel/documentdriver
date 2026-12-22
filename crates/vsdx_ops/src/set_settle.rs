@@ -115,11 +115,11 @@ pub fn settle_cells(ws: &vsdx_edit::Workspace, inches: bool) -> std::result::Res
         if !c.key.section.is_empty() {
             return false;
         }
-        if PLACE_CELLS.contains_key(c.key.cell.as_str()) {
+        if PLACE_CELLS.contains_key(&*c.key.cell) {
             return verdict(c).shape;
         }
         let v = verdict(c);
-        TEXT_CELLS.contains_key(c.key.cell.as_str()) && v.shape && v.text
+        TEXT_CELLS.contains_key(&*c.key.cell) && v.shape && v.text
     };
     ws.settle_cells(&mut |c| {
         if c.page_sheet {
@@ -179,7 +179,7 @@ pub(crate) fn shown_without(r: &vsdx_inherit::Resolver, s: Option<&vsdx_inherit:
     let sheet = s.sheet.borrow().clone();
     without.sheet.replace(sheet.and_then(|sheet| sheet.without(key)));
     let (cell, _, ok, _) = r.effective(Some(&without), key);
-    (ok && cell.v != vsd::VALUE_THEMED).then_some(cell.v)
+    (ok && cell.v != vsd::VALUE_THEMED).then_some(cell.v.into_owned())
 }
 
 /// pageShapeOf returns the page sheet of the page stored in part, for a
@@ -199,7 +199,7 @@ pub(crate) fn settle_style_cell(c: &vsdx_edit::WrittenCell) -> bool {
     if !c.key.section.is_empty() || (!c.f.is_empty() && c.f != vsd::FORMULA_INHERITED) {
         return false;
     }
-    let cell = c.key.cell.as_str();
+    let cell = &*c.key.cell;
     INHERIT_FORMS.contains_key(cell) && !PLACE_FORMS.contains_key(cell)
 }
 
@@ -242,9 +242,9 @@ pub(crate) fn text_control(key: &vsdx_sheet::Key) -> bool {
 /// place section (placeSections).
 pub(crate) fn place_dependent(key: &vsdx_sheet::Key) -> bool {
     if key.section.is_empty() {
-        return PLACE_FORMS.contains_key(key.cell.as_str());
+        return PLACE_FORMS.contains_key(&*key.cell);
     }
-    PLACE_SECTIONS.contains_key(key.section.as_str())
+    PLACE_SECTIONS.contains_key(&*key.section)
 }
 
 /// settleFormulaKept reports whether a cell's formula f, after the
@@ -292,9 +292,9 @@ pub(crate) fn shown_same(r: &vsdx_inherit::Resolver, key: &vsdx_sheet::Key, a: &
     let form = if key.section.is_empty() {
         // PLACE_FORMS first: Angle is a plain number to mark_inherits
         // but read shows it in degrees.
-        PLACE_FORMS.get(key.cell.as_str()).or_else(|| INHERIT_FORMS.get(key.cell.as_str())).copied()
+        PLACE_FORMS.get(&*key.cell).or_else(|| INHERIT_FORMS.get(&*key.cell)).copied()
     } else {
-        PLACE_SECTIONS.contains_key(key.section.as_str()).then_some(CellForm::FormPoints)
+        PLACE_SECTIONS.contains_key(&*key.section).then_some(CellForm::FormPoints)
     };
     match form {
         Some(CellForm::FormColor) => {

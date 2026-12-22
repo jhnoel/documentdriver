@@ -258,7 +258,7 @@ fn scale_text_units() {
         (("1", "MM"), ("25.4", "MM"), "1 mm = 25.4 mm", true),
         (("", "IN"), ("1", "FT"), "", false),
     ] {
-        let cell = |(v, u): (&str, &str)| SheetCell { v: v.into(), u: u.into(), ..SheetCell::default() };
+        let cell = |(v, u): (&'static str, &'static str)| SheetCell { v: v.into(), u: u.into(), ..SheetCell::default() };
         let (page, drawing) = (cell(page), cell(drawing));
         assert_eq!(scale_text(&page, &drawing), want);
         assert_eq!(scaled(&page, &drawing), is_scaled);

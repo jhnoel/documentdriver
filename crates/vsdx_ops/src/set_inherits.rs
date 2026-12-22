@@ -87,7 +87,7 @@ pub(crate) fn mark_inherits(st: &StyleShape, cells: &[vsdx_edit::EditCell]) -> V
 /// it) stores cell name.
 pub(crate) fn style_own_cell(st: &StyleShape, name: &str) -> bool {
     let sheet = st.shape.as_ref().and_then(|s| s.sheet.borrow().clone());
-    sheet.is_some_and(|s| s.cell(&vsdx_sheet::shape_cell(name)).is_some())
+    sheet.is_some_and(|s| s.cell(&vsdx_sheet::shape_cell(name.to_string())).is_some())
 }
 
 /// inheritedEquals reports whether cell name of inh (a shape without

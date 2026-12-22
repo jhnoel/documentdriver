@@ -252,11 +252,10 @@ pub(crate) fn layer_names_free(want: &[LayerSpec], cur: &[vsdx_inherit::Layer], 
         if let Some(c) = kept_layer(l, cur, by_index) {
             e = Entry { name: &c.name, univ: &c.name_univ, changed: false };
         }
-        if let Some(name) = &l.name {
-            if l.index.is_none() || name != e.name {
+        if let Some(name) = &l.name
+            && (l.index.is_none() || name != e.name) {
                 e = Entry { name, univ: name, changed: true };
             }
-        }
         result.push(e);
     }
     for (i, e) in result.iter().enumerate() {
@@ -420,10 +419,10 @@ pub(crate) fn layer_edits(d: &vsdx_doc::Document, page: &str, st: &PageLayerStat
         }
         let mut bound = Vec::new();
         for cell in &cells {
-            let key = vsdx_sheet::indexed_row_cell(vsd::SECTION_LAYER, -1, c.index, &cell.n);
+            let key = vsdx_sheet::indexed_row_cell(vsd::SECTION_LAYER, -1, c.index, cell.n.clone());
             let Some(stored) = st.sheet.as_ref().and_then(|s| s.cell(&key)) else { continue };
             if stored.has_f && stored.f != vsd::FORMULA_INHERITED && stored.f != vsd::FORMULA_NONE {
-                bound.push(FormulaCell { name: format!("Layer[{}].{}", c.index.wrapping_add(1), cell.n), formula: stored.f });
+                bound.push(FormulaCell { name: format!("Layer[{}].{}", c.index.wrapping_add(1), cell.n), formula: stored.f.into_owned() });
             }
         }
         // An error whenever a cell is bound.
@@ -477,11 +476,10 @@ pub(crate) fn set_layer_members(ws: &vsdx_edit::Workspace, at: &str, want: &[Str
     }
     shape_refusal(&st.res, shape, &addr, "at", false)?;
     let sheet = shape.and_then(|s| s.sheet.borrow().clone());
-    if let Some(c) = sheet.and_then(|s| s.cell(&key)) {
-        if c.has_f && c.f != vsd::FORMULA_INHERITED && c.f != vsd::FORMULA_NONE {
-            formula_refusal(&addr, "layers", &[FormulaCell { name: vsd::CELL_LAYER_MEMBER.to_string(), formula: c.f }])?;
+    if let Some(c) = sheet.and_then(|s| s.cell(&key))
+        && c.has_f && c.f != vsd::FORMULA_INHERITED && c.f != vsd::FORMULA_NONE {
+            formula_refusal(&addr, "layers", &[FormulaCell { name: vsd::CELL_LAYER_MEMBER.to_string(), formula: c.f.into_owned() }])?;
         }
-    }
     let toks: Vec<String> = ixs.iter().map(|&ix| itoa(ix)).collect();
     ws.set_cells(&addr, &[cell(vsd::CELL_LAYER_MEMBER, toks.join(";"))])?;
     Ok(vec![addr])

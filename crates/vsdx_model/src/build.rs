@@ -422,7 +422,7 @@ pub(crate) fn is_picture(foreign: Option<Node>) -> bool {
 
 /// sheetCell returns the cell at k of s's sheet, or false when s or
 /// its sheet is nil.
-pub(crate) fn sheet_cell(s: &Shape, name: &str) -> bool {
+pub(crate) fn sheet_cell(s: &Shape, name: &'static str) -> bool {
     s.sheet.borrow().as_ref().is_some_and(|sheet| sheet.cell(&vsdx_sheet::shape_cell(name)).is_some())
 }
 

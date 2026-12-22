@@ -1,4 +1,9 @@
+use std::borrow::Cow;
 use std::hash::{Hash, Hasher};
+
+/// Text of a key or a cell: borrowed from the document or a constant
+/// wherever possible, so that looking a cell up copies nothing.
+pub type Text = Cow<'static, str>;
 
 /// Key names one cell of a sheet: a shape-level cell has Section "";
 /// a cell of a named row (Property, User, Hyperlink, ...) has Row set; a
@@ -7,11 +12,11 @@ use std::hash::{Hash, Hasher};
 /// repeatable section (Geometry), -1 otherwise. Keys compare with ==.
 #[derive(Clone, Debug, Default, Eq, PartialOrd, Ord)]
 pub struct Key {
-    pub section: String,
+    pub section: Text,
     pub section_ix: i64,
-    pub row: String,
+    pub row: Text,
     pub row_ix: i64,
-    pub cell: String,
+    pub cell: Text,
 }
 
 /// Field-wise equality that compares the indexes and the lengths before any
@@ -38,24 +43,24 @@ impl Hash for Key {
 }
 
 /// ShapeCell returns the key of a shape-level cell.
-pub fn shape_cell(name: &str) -> Key {
-    Key { section_ix: -1, row_ix: -1, cell: name.to_string(), ..Default::default() }
+pub fn shape_cell(name: impl Into<Text>) -> Key {
+    Key { section_ix: -1, row_ix: -1, cell: name.into(), ..Default::default() }
 }
 
 /// NamedRowCell returns the key of a cell of a named row (Prop.Cost's
 /// Value is NamedRowCell("Property", "Cost", "Value")).
-pub fn named_row_cell(section: &str, row: &str, cell: &str) -> Key {
-    Key { section: section.to_string(), section_ix: -1, row: row.to_string(), row_ix: -1, cell: cell.to_string() }
+pub fn named_row_cell(section: impl Into<Text>, row: impl Into<Text>, cell: impl Into<Text>) -> Key {
+    Key { section: section.into(), section_ix: -1, row: row.into(), row_ix: -1, cell: cell.into() }
 }
 
 /// IndexedRowCell returns the key of a cell of an indexed row.
-pub fn indexed_row_cell(section: &str, section_ix: i64, row_ix: i64, cell: &str) -> Key {
-    Key { section: section.to_string(), section_ix, row: String::new(), row_ix, cell: cell.to_string() }
+pub fn indexed_row_cell(section: impl Into<Text>, section_ix: i64, row_ix: i64, cell: impl Into<Text>) -> Key {
+    Key { section: section.into(), section_ix, row: Text::default(), row_ix, cell: cell.into() }
 }
 
 impl Key {
     /// WithCell returns k, which names a row, with its cell set to name.
-    pub fn with_cell(&self, name: &str) -> Key {
-        Key { cell: name.to_string(), ..self.clone() }
+    pub fn with_cell(&self, name: impl Into<Text>) -> Key {
+        Key { cell: name.into(), ..self.clone() }
     }
 }

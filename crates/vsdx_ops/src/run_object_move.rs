@@ -83,17 +83,16 @@ impl ObjectMoveSpec {
         let mut cells = Vec::new();
         for want in wants {
             if !placeable(&[want.value]) {
-                return place_refusal(&shape_addr, &move_field(&want.name)).map(|()| Default::default());
+                return place_refusal(&shape_addr, move_field(&want.name)).map(|()| Default::default());
             }
             let formatted = vsd::format_inches(want.value);
             if want.present && vsd::number(&want.cell.v).is_some_and(|old| vsd::format_inches(old) == formatted) {
                 continue;
             }
-            if let Some(c) = move_refused(&want) {
-                if !group_size_bound(&r, node, &want.name) {
+            if let Some(c) = move_refused(&want)
+                && !group_size_bound(&r, node, &want.name) {
                     return placement_refusal(&r, node, &shape_addr, "at", &c).map(|()| Default::default());
                 }
-            }
             cells.push(EditCell { n: want.name, v: formatted, ..Default::default() });
         }
         if cells.is_empty() {
@@ -245,7 +244,7 @@ pub(crate) fn move_wants(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Sh
 /// moveNumber returns the effective number of one shape-level cell,
 /// the cell itself, and whether it is a number; None when it is absent.
 pub(crate) fn move_number(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inherit::Shape>, name: &str) -> Option<(f64, vsdx_sheet::SheetCell, bool)> {
-    let (cell, _) = r.cell(h, &shape_cell(name))?;
+    let (cell, _) = r.cell(h, &shape_cell(name.to_string()))?;
     let v = vsd::number(&cell.v);
     Some((v.unwrap_or_default(), cell, v.is_some()))
 }
@@ -266,7 +265,7 @@ pub(crate) fn move_refused(want: &MoveWant) -> Option<FormulaCell> {
     if !want.present {
         return None;
     }
-    let f = want.cell.f.as_str();
+    let f = &*want.cell.f;
     if vsdx_formula::allowed(f) {
         return None;
     }

@@ -389,13 +389,13 @@ pub(crate) struct TextSetCellPair {
 /// when owner holds no cell there.
 pub(crate) fn text_set_pair(r: &vsdx_inherit::Resolver, owner: &vsdx_inherit::Shape, below: &vsdx_inherit::Shape, key: &vsdx_sheet::Key) -> Option<TextSetCellPair> {
     let (own, _) = r.shape_cell(Some(owner), key)?;
-    Some(TextSetCellPair { own: own.v, inh: r.style_cell(Some(below), key).map(|c| c.v) })
+    Some(TextSetCellPair { own: own.v.into_owned(), inh: r.style_cell(Some(below), key).map(|c| c.v.into_owned()) })
 }
 
 /// textSetChar builds the shown character format of one local row.
 pub(crate) fn text_set_char(r: &vsdx_inherit::Resolver, owner: &vsdx_inherit::Shape, below: &vsdx_inherit::Shape, row: &vsdx_sheet::Key) -> vsdx_text::CharFormat {
     let mut f = vsdx_text::CharFormat::default();
-    let pair = |cell: &str| text_set_pair(r, owner, below, &row.with_cell(cell));
+    let pair = |cell: &str| text_set_pair(r, owner, below, &row.with_cell(cell.to_string()));
     let color = |v: &str| r.doc().and_then(|d| d.color(v));
     if let Some(p) = pair("Style")
         && let Some(n) = vsdx_vsd::number(&p.own)
@@ -434,7 +434,7 @@ pub(crate) fn text_set_char(r: &vsdx_inherit::Resolver, owner: &vsdx_inherit::Sh
 /// textSetPara builds the shown paragraph format of one local row.
 pub(crate) fn text_set_para(r: &vsdx_inherit::Resolver, owner: &vsdx_inherit::Shape, below: &vsdx_inherit::Shape, row: &vsdx_sheet::Key) -> vsdx_text::ParaFormat {
     let mut f = vsdx_text::ParaFormat::default();
-    let pair = |cell: &str| text_set_pair(r, owner, below, &row.with_cell(cell));
+    let pair = |cell: &str| text_set_pair(r, owner, below, &row.with_cell(cell.to_string()));
     if let Some(p) = pair("HorzAlign") {
         f.align = text_set_align(&p);
     }
@@ -609,8 +609,8 @@ impl TextSetWriter<'_> {
     /// styleValue returns the text style chain's stored value of cell in
     /// row ix of section (inherit.Resolver.StyleCell).
     pub(crate) fn style_value(&self, section: &str, ix: i64, cell: &str) -> Option<String> {
-        let key = vsdx_sheet::indexed_row_cell(section, -1, ix, cell);
-        self.st.res.style_cell(Some(&self.style), &key).map(|c| c.v)
+        let key = vsdx_sheet::indexed_row_cell(section.to_string(), -1, ix, cell.to_string());
+        self.st.res.style_cell(Some(&self.style), &key).map(|c| c.v.into_owned())
     }
 
     /// decide returns the value field holds for cell of row ix: stated is

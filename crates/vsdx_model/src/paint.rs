@@ -29,7 +29,7 @@ pub(crate) fn paint(o: &Object, r: &Resolver, s: &Shape) {
 /// effective returns the effective shape-level cell name of s with its
 /// origin and the reason a Themed value was not derived, None when no
 /// sheet stores it.
-fn effective(r: &Resolver, s: &Shape, name: &str) -> Option<(SheetCell, Origin, String)> {
+fn effective(r: &Resolver, s: &Shape, name: &'static str) -> Option<(SheetCell, Origin, String)> {
     let (c, origin, ok, why) = r.effective(Some(s), &vsdx_sheet::shape_cell(name));
     ok.then_some((c, origin, why))
 }
@@ -219,7 +219,7 @@ pub(crate) fn paint_line(o: &Object, r: &Resolver, s: &Shape) {
         }
     }
     if let Some((pattern, origin, _)) = pattern {
-        line.dash = pattern.v;
+        line.dash = pattern.v.into_owned();
         best = box_origin(&[&best, &origin]);
     }
     o.line.replace(Some(Rc::new(line)));
@@ -374,6 +374,6 @@ pub(crate) fn shadow_reason(v: &str, why: &str) -> String {
 
 /// themedWhy returns the reason Effective gives for cell name of s, ""
 /// when it is not a Themed cell left out.
-pub(crate) fn themed_why(r: &Resolver, s: &Shape, name: &str) -> String {
+pub(crate) fn themed_why(r: &Resolver, s: &Shape, name: &'static str) -> String {
     r.effective(Some(s), &vsdx_sheet::shape_cell(name)).3
 }

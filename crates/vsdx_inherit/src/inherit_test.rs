@@ -117,8 +117,8 @@ fn shape(xml: &str, style: u32) -> Shape {
 fn style_chains() {
     let r = resolver(&[(0, None, "<Cell N='LineWeight' V='9'/>"), (3, Some(0), "<Cell N='LineColor' V='24'/>"), (5, Some(6), ""), (6, Some(5), "")]);
     let s = shape("<Cell N='LinePattern' V='2'/><Cell N='PinX' V='1' F='Inh'/>", 3);
-    let got = |s: &Shape, name: &str| r.cell(Some(s), &shape_cell(name)).map(|(c, o)| (c.v, o));
-    let pair = |v: &str, o: &str| Some((v.to_string(), o.to_string()));
+    let got = |s: &Shape, name: &'static str| r.cell(Some(s), &shape_cell(name)).map(|(c, o)| (c.v.into_owned(), o));
+    let pair = |v: &str, o: &'static str| Some((v.to_string(), o));
     assert_eq!(got(&s, "LinePattern"), pair("2", LOCAL));
     assert_eq!(got(&s, "PinX"), pair("1", INHERITED));
     assert_eq!(got(&s, "LineColor"), pair("24", STYLE));
@@ -140,7 +140,7 @@ fn style_chains() {
 fn merged_rows() {
     let r = resolver(&[(0, None, "<Section N='Character'><Row IX='0'><Cell N='Size' V='1'/></Row><Row IX='1'><Cell N='Size' V='2'/></Row></Section>")]);
     let s = shape("<Section N='Character'><Row IX='1' Del='1'/><Row IX='2'><Cell N='Size' V='3'/></Row></Section>", 0);
-    let row = |ix, origin: &str| Row { key: indexed_row_cell("Character", -1, ix, ""), origin: origin.into() };
+    let row = |ix, origin| Row { key: indexed_row_cell("Character", -1, ix, ""), origin };
     assert_eq!(r.rows(Some(&s), "Character"), [row(0, STYLE), row(2, LOCAL)]);
     assert!(r.rows(None, "Character").is_empty() && r.rows(Some(&s), "").is_empty());
 }
@@ -158,7 +158,7 @@ fn long_merges() {
     m.add(&own.rows("Property"), LOCAL, &own, &[]);
     let want: Vec<Row> = (0..300)
         .filter(|i| i % 3 != 0)
-        .map(|i| Row { key: named_row_cell("Property", &format!("R{i}"), ""), origin: if i < 100 { MASTER } else { LOCAL }.into() })
+        .map(|i| Row { key: named_row_cell("Property", format!("R{i}"), ""), origin: if i < 100 { MASTER } else { LOCAL } })
         .collect();
     assert_eq!(m.rows, want);
     assert!(m.maps.is_some());

@@ -80,11 +80,10 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
     // page, a 1-D shape, a box read shows with a width or height
     // that is not positive (a connector drawn right to left, a
     // shape of zero height).
-    if let Ok(shown) = vsdx_place::box_(loc.f, &loc.t, pg.height) {
-        if transform_want_box(shown, s, units).is_none() {
+    if let Ok(shown) = vsdx_place::box_(loc.f, &loc.t, pg.height)
+        && transform_want_box(shown, s, units).is_none() {
             return Ok(Default::default());
         }
-    }
     if s.box_.as_ref().is_some_and(|b| !box_ok(b)) {
         return Err(cli::err!(cli::CODE_INVALID_OPERATION, "box", "{BOX_RULE}").into());
     }
@@ -135,13 +134,11 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
             if vsd::number(&want.cell.v).is_some_and(|old| vsd::format_inches(old) == formatted) {
                 continue;
             }
-            if want.name == vsd::CELL_FLIP_X || want.name == vsd::CELL_FLIP_Y {
-                if let Some(old) = vsd::bool(&want.cell.v) {
-                    if vsd::format_inches(if old { 1.0 } else { 0.0 }) == formatted {
+            if (want.name == vsd::CELL_FLIP_X || want.name == vsd::CELL_FLIP_Y)
+                && let Some(old) = vsd::bool(&want.cell.v)
+                    && vsd::format_inches(if old { 1.0 } else { 0.0 }) == formatted {
                         continue;
                     }
-                }
-            }
         }
         if want.materialise {
             if !vsdx_formula::evaluable(&want.formula) {
@@ -150,11 +147,10 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
             held.push(want);
             continue;
         }
-        if let Some(c) = transform_refused(&want) {
-            if !group_size_bound(&r, node, &want.name) {
+        if let Some(c) = transform_refused(&want)
+            && !group_size_bound(&r, node, &want.name) {
                 return placement_refusal(&r, node, &shape_addr, &field, &c).map(|()| Default::default());
             }
-        }
         cells.push(EditCell { n: want.name.clone(), v: formatted, ..Default::default() });
         changed_names.push(want.name);
     }
@@ -185,7 +181,7 @@ pub(crate) fn set_transform(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, al
         let fallback: Vec<EditCell> = held
             .iter()
             .filter(|want| cells.is_empty() || stale.contains(want.name.as_str()))
-            .map(|want| EditCell { n: want.name.clone(), v: vsd::format_inches(want.value), u: want.cell.u.clone(), f: "Inh".to_string(), ..Default::default() })
+            .map(|want| EditCell { n: want.name.clone(), v: vsd::format_inches(want.value), u: want.cell.u.clone().into_owned(), f: "Inh".to_string(), ..Default::default() })
             .collect();
         if !fallback.is_empty() {
             if let Err(err) = ws.set_cells(&shape_addr, &fallback) {
@@ -323,13 +319,13 @@ pub(crate) fn transform_wants(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inheri
         (vsd::CELL_FLIP_X, flip(desired.flip_x)),
         (vsd::CELL_FLIP_Y, flip(desired.flip_y)),
     ] {
-        let cell = r.cell(h, &shape_cell(name));
+        let cell = r.cell(h, &shape_cell(name.to_string()));
         let present = cell.is_some();
         let (cell, _) = cell.unwrap_or_default();
         wants.push(TransformWant { name: name.to_string(), value, cell, present, ..Default::default() });
     }
     for (name, value) in [(vsd::CELL_LOC_PIN_X, desired.loc_pin_x), (vsd::CELL_LOC_PIN_Y, desired.loc_pin_y)] {
-        let cell = r.cell(h, &shape_cell(name));
+        let cell = r.cell(h, &shape_cell(name.to_string()));
         let present = cell.is_some();
         let (cell, origin) = cell.unwrap_or_default();
         wants.extend(transform_loc_want(r, h, name, value, &cell, &origin, present));
@@ -355,7 +351,7 @@ pub(crate) fn transform_loc_want(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inh
     let mut f = cell.f.clone();
     if origin == vsdx_inherit::INHERITED {
         let sheet = r.master_shape(h).and_then(|master| master.sheet.borrow().clone());
-        let Some(mc) = sheet.and_then(|sheet| sheet.cell(&shape_cell(name))) else {
+        let Some(mc) = sheet.and_then(|sheet| sheet.cell(&shape_cell(name.to_string()))) else {
             return Some(want);
         };
         f = mc.f;
@@ -367,7 +363,7 @@ pub(crate) fn transform_loc_want(r: &vsdx_inherit::Resolver, h: Option<&vsdx_inh
         return None;
     }
     want.materialise = true;
-    want.formula = f;
+    want.formula = f.into_owned();
     Some(want)
 }
 
@@ -379,5 +375,5 @@ pub(crate) fn transform_refused(want: &TransformWant) -> Option<FormulaCell> {
     if !want.present || vsdx_formula::allowed(&want.cell.f) {
         return None;
     }
-    Some(FormulaCell { name: want.name.clone(), formula: want.cell.f.clone() })
+    Some(FormulaCell { name: want.name.clone(), formula: want.cell.f.clone().into_owned() })
 }

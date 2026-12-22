@@ -36,9 +36,10 @@ impl Resolver {
     /// silently. It reports whether visit stopped it. Chunk H3.
     pub(crate) fn style_walk(&self, c: Category, id: u32, visit: &mut dyn FnMut(&Rc<Sheet>) -> bool) -> bool {
         let Some(doc) = &self.doc else { return false };
-        let mut visited: Vec<u32> = Vec::with_capacity(MAX_STYLE_DEPTH);
+        let (mut chain, mut n) = ([0; MAX_STYLE_DEPTH], 0);
         let mut cur = id;
         loop {
+            let visited = &chain[..n];
             let why = if visited.contains(&cur) {
                 "style cycle "
             } else if visited.len() >= MAX_STYLE_DEPTH {
@@ -48,10 +49,11 @@ impl Resolver {
             };
             if !why.is_empty() {
                 let at = doc.part.borrow().clone();
-                self.note_once(&at, &(why.to_string() + &chain_text(&visited, cur)));
+                self.note_once(&at, &(why.to_string() + &chain_text(visited, cur)));
                 return false;
             }
-            visited.push(cur);
+            chain[n] = cur;
+            n += 1;
             let Some((sh, ss)) = self.style_sheet(cur) else { return false };
             if visit(&sh) {
                 return true;

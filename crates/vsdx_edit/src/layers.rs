@@ -64,11 +64,10 @@ impl Workspace {
                 self.set_row_cell(&part, &h, row, c)?;
             }
         }
-        if let Some(sec) = sec {
-            if child(sec, vsd::ELEM_ROW).is_none() && child(sec, vsd::ELEM_CELL).is_none() {
+        if let Some(sec) = sec
+            && child(sec, vsd::ELEM_ROW).is_none() && child(sec, vsd::ELEM_CELL).is_none() {
                 h.remove_node(sec).map_err(wrap_edit)?;
             }
-        }
         Ok(())
     }
 
@@ -110,12 +109,11 @@ impl Workspace {
             let Ok(mut ix) = atoi(&v) else {
                 return Err(not_found_at(&format!("{page} layer row IX {}", gostd::fmt::q(&v))));
             };
-            if let Some(&nx) = to.get(&ix) {
-                if nx != ix {
+            if let Some(&nx) = to.get(&ix)
+                && nx != ix {
                     h.set_node_attr(r, "IX", &itoa(nx)).map_err(wrap_edit)?;
                     ix = nx;
                 }
-            }
             rows.push((r, ix));
         }
         let mut sorted = rows.clone();
