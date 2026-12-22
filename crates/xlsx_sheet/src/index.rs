@@ -188,6 +188,12 @@ impl Index {
         self.masters.borrow().clone()
     }
 
+    /// with_masters calls f with the masters in document order, without the
+    /// copy that masters makes. f must not scan into this index.
+    pub fn with_masters<R>(&self, f: impl FnOnce(&[Master]) -> R) -> R {
+        f(&self.masters.borrow())
+    }
+
     /// Master returns the latest master of shared group si read so far. After
     /// Scan returns that is the last one in the sheet. A reader resolving a
     /// child uses RawCell.Master instead: an si may be reused (a later master
