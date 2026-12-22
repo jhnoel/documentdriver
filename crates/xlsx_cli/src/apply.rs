@@ -1,36 +1,71 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
+use gostd::Result;
+use gostd::json::ToJson;
+use std::collections::BTreeMap;
+use std::io::Write;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// applyHelp is `xlsx help apply`'s body (chunk G19a writes it: the plan
 /// envelope, an example, --dry-run, -o, --changed, --recalc, hazards).
 pub(crate) fn apply_help() -> String {
-    todo!()
+    format!(
+        "{}`{}` lists the operations; `{}` lists the cell value forms.",
+        r##"Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards and parts.
+
+plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
+The plan envelope has ops, and optionally base (the hash read shows) and contract. A plan that fails changes no file.
+
+Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale-values hazard still apply.
+
+Hazards are stale-values (the save asks Excel to recalculate), ref-error (a delete turned a reference into #REF!), and the findings of the integrity check on the parts the plan touched. Parts are package part names, as docx and pptx list them (/xl/worksheets/sheet1.xml).
+
+"##,
+        cli::spell("xlsx", "help ops"),
+        cli::spell("xlsx", "help values"),
+    )
 }
 
-/// applyResult is the edit result as the contract shapes it (draft §4).
-#[derive(Clone, Default)]
+/// EditResult is the edit result as the contract shapes it (draft §4).
+///
+/// (Go: `applyResult`)
 #[derive(godrive::ToJson)]
-pub(crate) struct ApplyResult {
+pub(crate) struct EditResult<'a> {
     #[tag(json = "base")]
-    pub base: String,
+    pub base: &'a str,
     #[tag(json = "new_base,omitempty")]
-    pub new_base: String,
+    pub new_base: &'a str,
     #[tag(json = "dry_run")]
     pub dry_run: bool,
     #[tag(json = "saved,omitempty")]
-    pub saved: String,
+    pub saved: &'a str,
     #[tag(json = "aliases")]
-    pub aliases: std::collections::BTreeMap<String, String>,
+    pub aliases: &'a BTreeMap<String, String>,
     #[tag(json = "changed")]
-    pub changed: Vec<gostd::json::Value>,
+    pub changed: &'a dyn ToJson,
     #[tag(json = "deleted")]
-    pub deleted: Vec<String>,
+    pub deleted: &'a [String],
     #[tag(json = "hazards")]
-    pub hazards: Vec<plan::Hazard>,
+    pub hazards: &'a [plan::Hazard],
     #[tag(json = "parts")]
-    pub parts: Vec<String>,
+    pub parts: &'a [String],
+}
+
+/// print writes v as p's result.
+pub(crate) fn print(p: &cli::Parsed, stdout: &mut dyn Write, v: &dyn ToJson) -> Result<()> {
+    p.write_result(stdout, &cli::marshal(v)?)
+}
+
+/// plan_arg reads and decodes the plan named name ("-": stdin).
+pub(crate) fn plan_arg(name: &str) -> Result<xlsx_ops::Plan> {
+    let text = cli::read_plan(name, &mut std::io::stdin().lock())?;
+    match xlsx_ops::parse_plan(&text) {
+        (Some(plan), errs) if errs.is_empty() => Ok(plan),
+        (_, errs) => Err(errs.into()),
+    }
+}
+
+/// soffice_env is the LibreOffice binary DD_SOFFICE names, "" when unset.
+pub(crate) fn soffice_env() -> String {
+    std::env::var("DD_SOFFICE").unwrap_or_default()
 }
 
 /// runApply is the apply handler (chunk G19a; the hidden --seed and
@@ -43,6 +78,40 @@ pub(crate) struct ApplyResult {
 /// (plan.Hazard), parts (the package part names, with their leading
 /// slash, as docx and pptx print them). Output through
 /// cli.Marshal and cli.WriteJSON with --pretty.
-pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn std::io::Write) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
+    let decoded = plan_arg(&p.args[1])?;
+    let mut opt = xlsx_apply::Options::default();
+    opt.dry_run = p.has("dry-run");
+    opt.out = p.get("out").to_string();
+    // Hidden: deterministic mode, as pptx apply's (the GUIDs of a
+    // sheet.duplicate copy).
+    opt.ids = cli::seed_clock(p)?;
+    if p.has("recalc") {
+        let bin = soffice_env();
+        let found = if bin.is_empty() {
+            soffice::find("", "soffice", soffice::DEFAULT_PATHS)
+        } else {
+            soffice::find("", &bin, &[])
+        };
+        if found.is_empty() {
+            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "--recalc", "LibreOffice (soffice) is not available")
+                .with_hint("install LibreOffice or set DD_SOFFICE")
+                .into());
+        }
+        opt.recalc = Some(Rc::new(xlsx_apply::RecalcOptions { soffice: bin, ..Default::default() }));
+    }
+    let res = xlsx_apply::run(&p.args[0], &decoded, &opt)?;
+    let changed: &dyn ToJson = if p.get("changed") == "ids" { &res.changed_ids } else { &res.changed };
+    let out = EditResult {
+        base: &res.base,
+        new_base: &res.new_base,
+        dry_run: res.dry_run,
+        saved: &res.saved,
+        aliases: &res.aliases,
+        changed,
+        deleted: &res.deleted,
+        hazards: &res.hazards,
+        parts: &res.parts,
+    };
+    print(p, stdout, &out)
 }

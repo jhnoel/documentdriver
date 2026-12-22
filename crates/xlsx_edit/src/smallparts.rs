@@ -92,13 +92,12 @@ impl Workspace {
         }
         self.sheets.replace(sheets);
         for r in rels.all() {
-            if ctypes::is(&r.type_, ctypes::REL_SHARED_STRINGS) && !r.external() {
-                if let Ok(p) = rels.target_part(&r) {
+            if ctypes::is(&r.type_, ctypes::REL_SHARED_STRINGS) && !r.external()
+                && let Ok(p) = rels.target_part(&r) {
                     let key = opc::part_key(&p);
                     self.big.borrow_mut().insert(key, true);
                     self.sst.replace(p);
                 }
-            }
         }
         Ok(())
     }

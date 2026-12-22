@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RangeDeleteConditionalFormat is range.delete_conditional_format.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -13,27 +9,42 @@ pub struct RangeDeleteConditionalFormat {
     pub at: SqrefAddress,
 }
 
-impl Spec for RangeDeleteConditionalFormat {
-    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+/// opRangeDeleteConditionalFormat is range.delete_conditional_format's
+/// entry in the operation table.
+pub(crate) fn op_range_delete_conditional_format() -> OpDef {
+    OpDef {
+        rules: delete_cond_format_rules(),
+        refuses: texts(&[
+            "a range that cuts a conditional format (one that covers cells inside and outside it)",
+            "a range with cells of an extension-list (x14) conditional format, which is read-only",
+            "a pivot table's conditional format",
+        ]),
+        ..new_op::<RangeDeleteConditionalFormat>(
+            "range.delete_conditional_format",
+            "Removes the conditional formats of one or more areas of a sheet. Cell values and cell formats are not changed; a range without conditional formats is left as it is.",
+        )
     }
 }
 
-/// opRangeDeleteConditionalFormat is range.delete_conditional_format's
-/// entry in the operation table.
-// PORT: the Go variable opRangeDeleteConditionalFormat (run_range_delete_conditional_format.go:12); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn op_range_delete_conditional_format() -> OpDef {
-    todo!()
-}
-
-impl RangeDeleteConditionalFormat {
+impl Spec for RangeDeleteConditionalFormat {
     /// Run removes every conditional format whose areas lie inside at's
     /// (CondFormatsInside; read-only rules and markup the tool does not model
     /// go too); one crossing at, a pivot table's, or cells of an
     /// extension-list (x14) conditional format in at are operation_failed,
     /// and a range with none inside is a no-op. The dxfs entries the rules
     /// named stay (other formats may name them). Changed: each area.
-    pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn run(&self, env: &Rc<Env>) -> gostd::Result<()> {
+        let a = &self.at;
+        let s = env.sheet(&a.sheet, "at")?;
+        x14_check_of(&s, &a.areas, xlsx_sheet::x14_conditional_format_sqrefs, "conditional format")?;
+        let (xml, blocks) = sheet_cond_formats(&s)?;
+        let inside = cond_formats_inside(&blocks, &s.name(), &a.areas, true)?;
+        if inside.is_empty() {
+            return Ok(());
+        }
+        let out = splice_cond_formats(&xml, &blocks, &inside, "")?;
+        s.set_element("conditionalFormatting", &out)?;
+        changed_areas(env, a);
+        Ok(())
     }
 }

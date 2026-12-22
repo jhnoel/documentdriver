@@ -30,8 +30,6 @@
 //! (http://purl.oclc.org/ooxml/spreadsheetml/main). Elements in any other
 //! namespace are skipped with their subtree.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod anchors;
 mod autofilter;
@@ -51,7 +49,7 @@ mod sst;
 mod validations;
 mod vml;
 
-pub use anchors::*;
+pub(crate) use anchors::*;
 pub use autofilter::*;
 pub use bounds::*;
 pub use cell::*;
@@ -62,9 +60,8 @@ pub use extlst::*;
 pub use freeze::*;
 pub use hyperlinks::*;
 pub use index::*;
-pub use ns::*;
+pub(crate) use ns::*;
 pub use scan::*;
-pub use skim::*;
 pub use sst::*;
 pub use validations::*;
 pub use vml::*;

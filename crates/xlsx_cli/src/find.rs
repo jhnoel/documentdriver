@@ -1,17 +1,48 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::Result;
+use std::io::Write;
 
 /// findCommand is the grammar and help of xlsx find.
-pub(crate) fn find_command() -> Rc<cli::Command> {
-    todo!()
+pub(crate) fn find_command() -> cli::Command {
+    cli::Command {
+        name: "find".into(),
+        args: strings(&["file.xlsx", "query"]),
+        json: true,
+        summary: "list the cells whose value or formula contains the query".into(),
+        flags: vec![
+            flag("ignore-case", "", &[], "match letters of either case (simple Unicode case folding)"),
+            flag("sheet", "sheet:Name", &[], "search one sheet (default every worksheet, in tab order)"),
+            flag("view", "view", &["values", "formulas"], "search the values (default) or the formulas"),
+            flag("limit", "n", &[], "at most n matches (default 10000; 0 is no limit)"),
+        ],
+        help: r##"Prints {"base", "matches", "notes"}: one entry per cell whose value
+(--view values, the default) or formula (--view formulas) contains the
+query, as {"cell":"Budget!B2","value":...}, the value as read shows it
+(a formula as "=..."). Values match as read prints them: numbers in their
+shortest form (1200, 0.5), dates and times as their ISO text
+(2024-03-01), booleans as true and false, errors as #N/A. The empty
+query matches every cell with a value (or formula). At most --limit
+matches (default 10000; 0 is no limit); a cut search has
+truncated.after, the last cell matched."##
+        .into(),
+        ..Default::default()
+    }
 }
 
 /// runFind is the find handler (chunk 7): --sheet checked by sheetFlag (usage
 /// unless sheet:Name); the input read once; --limit as
 /// parseLimit; read.Find with --view values (default) or formulas; the
 /// result printed as runRead prints.
-pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn std::io::Write) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
+    let limit = parse_limit(p)?;
+    sheet_flag(p)?;
+    let input = read_input(p)?;
+    let req = xlsx_read::FindRequest {
+        query: p.args[1].clone(),
+        ignore_case: p.has("ignore-case"),
+        sheet: p.get("sheet").to_string(),
+        view: view_flag(p, xlsx_model::VIEW_VALUES),
+        limit,
+    };
+    print(p, stdout, &xlsx_read::find(&input, &req, &Default::default())?)
 }

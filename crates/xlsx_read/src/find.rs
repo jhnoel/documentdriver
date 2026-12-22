@@ -276,3 +276,142 @@ impl Bitset {
         i >= 0 && self.0.get(i as usize / 64).is_some_and(|w| w & (1 << (i % 64)) != 0)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures_test::*;
+    use xlsx_model::{VIEW_FORMULAS, VIEW_VALUES};
+
+    /// find_book has two sheets of values and formulas, and one hidden.
+    fn find_book() -> Vec<u8> {
+        let mut f = values_book();
+        f.sheets.push(FxSheet { name: "Calc", rows: FORMULA_ROWS.into(), ..FxSheet::default() });
+        let hidden = r#"<row r="1"><c r="A1" t="inlineStr"><is><t>ΣΑΣ Item</t></is></c><c r="B1" t="s"><v>0</v></c></row>"#;
+        f.sheets.push(FxSheet { name: "Hidden", state: "hidden", rows: hidden.into(), ..FxSheet::default() });
+        f.zip()
+    }
+
+    /// req is a request for query in the values view, at the default limit.
+    fn req(query: &str) -> FindRequest {
+        FindRequest { query: query.into(), view: VIEW_VALUES, limit: DEFAULT_LIMIT, ..FindRequest::default() }
+    }
+
+    /// matches are the matches as "cell=value" strings.
+    fn matches(res: &FindResult) -> Vec<String> {
+        res.matches.iter().map(|m| format!("{}={}", m.cell, String::from_utf8_lossy(&m.value.0))).collect()
+    }
+
+    /// notes is the number of the result's notes of kind.
+    fn notes(res: &FindResult, kind: &str) -> usize {
+        res.notes.iter().filter(|n| n.kind == kind).count()
+    }
+
+    #[test]
+    fn queries() {
+        let input = find_book();
+        let fold = |query: &str| FindRequest { ignore_case: true, ..req(query) };
+        let formulas = |query: &str| FindRequest { view: VIEW_FORMULAS, ..req(query) };
+        let items: &[&str] = &[r#"Values!A1="Item""#, r#"Hidden!A1="ΣΑΣ Item""#, r#"Hidden!B1="Item""#];
+        let cases: Vec<(&str, FindRequest, &[&str])> = vec![
+            ("shared string", req("Item"), items),
+            ("rich text and inline", req("alue"), &[r#"Values!B1="Value ""#]),
+            ("case", req("item"), &[]),
+            ("ignore case", fold("iTEM"), items),
+            ("simple folding", fold("σας"), &items[1..2]),
+            ("number text", req("120"), &["Values!A2=1200"]),
+            ("exponent", req("1e-7"), &["Values!C2=1e-7"]),
+            (
+                "date text",
+                req("2024-03-01T13"),
+                &[r#"Values!B4={"date":"2024-03-01T13:30:00"}"#, r#"Values!B5={"date":"2024-03-01T13:30:00"}"#],
+            ),
+            (
+                "time",
+                req("13:30"),
+                &[
+                    r#"Values!B4={"date":"2024-03-01T13:30:00"}"#,
+                    r#"Values!C4={"time":"13:30:00"}"#,
+                    r#"Values!B5={"date":"2024-03-01T13:30:00"}"#,
+                    r#"Values!C5={"time":"13:30:00"}"#,
+                ],
+            ),
+            ("bool", req("true"), &["Values!A3=true", "Calc!B4=true"]),
+            ("error", req("#DIV"), &[r##"Values!D3={"error":"#DIV/0!"}"##, r##"Calc!D1={"error":"#DIV/0!"}"##]),
+            ("text form", req("=not"), &[r#"Values!C1={"text":"=not formula"}"#]),
+            ("one sheet", FindRequest { sheet: "sheet:hidden".into(), ..req("Item") }, &items[1..]),
+            ("limit", FindRequest { limit: 2, ..req("Item") }, &items[..2]),
+            ("formulas", formulas("B3"), &[r#"Calc!A3="=B3*2""#]),
+            ("formula display form", formulas("E5#"), &[r##"Calc!D2="=SUM(E5#)""##]),
+            ("formula equals sign", formulas("=@"), &[r#"Calc!C2="=@A1:A3""#]),
+            ("stored prefix not matched", formulas("_xlfn"), &[]),
+            (
+                "formula ignore case",
+                FindRequest { ignore_case: true, ..formulas("xlookup") },
+                &[r#"Calc!B1="=XLOOKUP(1,A:A,B:B)""#],
+            ),
+        ];
+        for (name, request, want) in cases {
+            let res = find(&input, &request, &Options::default()).unwrap();
+            assert_eq!(matches(&res), want, "{name}");
+            let after = (name == "limit").then_some("Hidden!A1");
+            assert_eq!(res.truncated.as_ref().map(|c| c.after.as_str()), after, "{name}");
+        }
+    }
+
+    /// The empty query matches every cell with a value; exactly the limit's
+    /// matches is not a cut, one more is.
+    #[test]
+    fn empty_query_and_exact_limit() {
+        let input = big_book(3, 2).zip();
+        for (limit, want, after) in [(DEFAULT_LIMIT, 6, None), (6, 6, None), (5, 5, Some("Big!A3"))] {
+            let res = find(&input, &FindRequest { limit, ..req("") }, &Options::default()).unwrap();
+            assert_eq!(res.matches.len(), want, "limit {limit}");
+            assert_eq!(res.truncated.as_ref().map(|c| c.after.as_str()), after, "limit {limit}");
+        }
+    }
+
+    /// A search that meets no t="s" cell never reads the shared strings
+    /// (survey R12): a broken sst gives no note.
+    #[test]
+    fn skips_sst() {
+        let input = Fx { sst_raw: "<sst", ..big_book(3, 2) }.zip();
+        for view in [VIEW_VALUES, VIEW_FORMULAS] {
+            let res = find(&input, &FindRequest { view, ..req("1") }, &Options::default()).unwrap();
+            assert!(res.notes.is_empty(), "{:?}", res.notes);
+        }
+    }
+
+    /// Unreadable and non-worksheet sheets without --sheet are skipped (a
+    /// note for the unreadable one); with --sheet they are the cell read's
+    /// errors.
+    #[test]
+    fn sheets() {
+        let input = address_book().zip();
+        let on = |sheet: &str| find(&input, &FindRequest { sheet: sheet.into(), ..req("x") }, &Options::default());
+        let res = find(&input, &req("Total"), &Options::default()).unwrap();
+        assert_eq!(matches(&res), [r#"Budget!A4="Total""#]);
+        assert_eq!(notes(&res, xlsx_model::NOTE_PART), 2, "Gone and Broken: {:?}", res.notes);
+        for (sheet, code) in [
+            ("sheet:Gone", cli::CODE_UNREADABLE_TARGET),
+            ("sheet:Broken", cli::CODE_UNREADABLE_TARGET),
+            ("sheet:Nope", cli::CODE_NOT_FOUND),
+            ("Budget", cli::CODE_INVALID_OPERATION),
+        ] {
+            let err = on(sheet).err().unwrap();
+            let got = err.with_as::<cli::Error, _>(|e| (e.code.to_string(), e.path.to_string()));
+            assert_eq!(got, Some((code.to_string(), "--sheet".to_string())), "{sheet}: {err}");
+        }
+        let res = on("sheet:Chart1").unwrap();
+        assert!(res.matches.is_empty() && notes(&res, xlsx_model::NOTE_SHEET_KIND) == 1, "{:?}", res.notes);
+    }
+
+    #[test]
+    fn bitset() {
+        let mut bs = new_bitset(65);
+        bs.set(0);
+        bs.set(64);
+        assert_eq!([-1, 0, 1, 63, 64, 65, 127, 128, i64::MAX].map(|i| bs.has(i)), [false, true, false, false, true, false, false, false, false]);
+        assert!(!Bitset::default().has(0));
+    }
+}

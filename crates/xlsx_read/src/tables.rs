@@ -116,3 +116,30 @@ impl Book {
         self.sheets.iter().find_map(|sh| self.tables(Some(sh)).into_iter().find(|t| strings::equal_fold(&t.name, name)))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures_test::{XMLNS, table};
+
+    #[test]
+    fn parse() {
+        let parse = |xml: String| parse_table(ooxml_tree::parse_string(xml.leak())?, "S");
+        let tb = parse(table("Sales", "B2:D10", &["Region", "Q1", "Q 2"])).unwrap();
+        assert_eq!((tb.name.as_str(), tb.sheet.as_str(), tb.ref_.string().as_str()), ("Sales", "S", "B2:D10"));
+        assert_eq!((tb.header_rows, tb.totals_rows, tb.columns.len()), (1, 0, 3));
+        for (col, want) in [("Region", "B3:B10"), ("q 2", "D3:D10")] {
+            let (r, found, has_data) = tb.column_range(col);
+            assert_eq!((r.string().as_str(), found, has_data), (want, true, true), "{col}");
+        }
+        assert!(!tb.column_range("Nope").1);
+        let header_only = parse(format!(
+            r#"<table {XMLNS} name="n" displayName="Disp" ref="A1:A1" headerRowCount="1"><tableColumns><tableColumn name="c"/></tableColumns></table>"#
+        ))
+        .unwrap();
+        assert_eq!(header_only.name, "Disp");
+        let (_, found, has_data) = header_only.column_range("c");
+        assert!(found && !has_data, "a header-only table has no data rows");
+        assert!(parse(format!(r#"<table {XMLNS} name="n" ref="bad"/>"#)).is_err(), "bad ref accepted");
+    }
+}

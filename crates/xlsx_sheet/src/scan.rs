@@ -527,7 +527,7 @@ impl Scanner<'_> {
                             col: c.col,
                             ref_: area.unwrap_or_default(),
                             ref_ok: area.is_some(),
-                            text: c.f.text.clone(),
+                            text: c.f.text.as_str().into(),
                             si: c.f.si,
                         });
                     }
@@ -748,3 +748,7 @@ impl Index {
         self.used.set(used);
     }
 }
+
+#[cfg(test)]
+#[path = "scan_test.rs"]
+mod tests;

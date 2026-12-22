@@ -93,11 +93,12 @@ impl Workspace {
             if !ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_STYLES) {
                 continue;
             }
-            if let Ok(p) = rels.target_part(&r) {
-                if !r.external() && self.pkg.has(&p) {
-                    part = p;
-                    break;
-                }
+            if let Ok(p) = rels.target_part(&r)
+                && !r.external()
+                && self.pkg.has(&p)
+            {
+                part = p;
+                break;
             }
         }
         let mut ns = "";

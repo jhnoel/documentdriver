@@ -327,7 +327,7 @@ impl Converter {
         let translated;
         let mut text: &str = &rc.f.text;
         if text.is_empty() && rc.f.type_ == FormulaType::Shared {
-            // A master found too long is not looked up (copied) again.
+            // A master found too long is not looked up again.
             if self.long_master.borrow().contains(&rc.master) {
                 return none(TOO_LONG_FORMULA);
             }
