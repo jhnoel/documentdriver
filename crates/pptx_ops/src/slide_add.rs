@@ -473,4 +473,20 @@ mod tests {
         let err = layout_at(&list, "x").unwrap_err().to_string();
         assert_eq!(err, "not_found layout: the deck has no slide layout \"x\"");
     }
+
+    /// A layout's placeholder without p:cNvPr gives an unnamed one.
+    #[test]
+    fn new_slide_unnamed_placeholder() {
+        let layout = format!(
+            r#"<p:sldLayout xmlns:p="{}"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp></p:spTree></p:cSld></p:sldLayout>"#,
+            PML[0]
+        );
+        let doc = ooxml_tree::parse(layout.as_bytes()).unwrap();
+        let got = new_slide_xml(doc.root(), &mut || {
+            "{00000000-0000-4000-8000-000000000001}".into()
+        });
+        let got = String::from_utf8(got.unwrap()).unwrap();
+        assert!(got.contains(r#"<p:cNvPr id="2" name="">"#), "{got}");
+        assert!(got.contains(r#"<p:ph type="title"/>"#), "{got}");
+    }
 }
