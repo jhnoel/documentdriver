@@ -46,3 +46,33 @@ func TestLexReadsARunOnce(t *testing.T) {
 		t.Errorf("the quoted name was read again: end %d, want 3", got)
 	}
 }
+
+// TestDisplayNestedAllocates: a formula nested deeper than Validate
+// follows is shown as stored without rendering its calls first, so the
+// allocations do not grow with the nesting; nor do they when closing
+// parentheses before the calls take the depth below zero.
+func TestDisplayNestedAllocates(t *testing.T) {
+	const n = 4000
+	for _, before := range []string{"", strings.Repeat(")", n)} {
+		s := before + strings.Repeat("SINGLE(", n) + "A1" + strings.Repeat(")", n)
+		var got string
+		if a := testing.AllocsPerRun(5, func() { got = Display(s) }); a > 64 {
+			t.Errorf("Display makes %.0f allocations for %d nested calls", a, n)
+		}
+		if got != s {
+			t.Error("the formula was rewritten")
+		}
+	}
+}
+
+// TestDisplayDepth: calls nested as deep as Validate follows are still
+// rewritten; one level more is shown as stored.
+func TestDisplayDepth(t *testing.T) {
+	nest := func(n int) string { return strings.Repeat("SINGLE(", n) + "A1" + strings.Repeat(")", n) }
+	if got, want := Display(nest(MaxDepth)), strings.Repeat("@", MaxDepth)+"A1"; got != want {
+		t.Errorf("Display at the depth limit is %.40q…, want %.40q…", got, want)
+	}
+	if s := nest(MaxDepth + 1); Display(s) != s {
+		t.Errorf("Display past the depth limit is not the stored text")
+	}
+}
