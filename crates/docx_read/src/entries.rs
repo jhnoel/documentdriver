@@ -26,7 +26,7 @@ pub(crate) fn paragraph_entries(
         let id = ids.ids.get(&p.node).map(|id| id.id.as_str());
         let mut e = paragraph_entry(p.node, text, id, opt)?;
         e.insert("index".into(), p.index.into());
-        if let Some(m) = markers.get(&p.node) {
+        if let Some(m) = markers.get(&p.node).filter(|m| !m.is_empty()) {
             e.insert("number".into(), m.as_str().into());
         }
         if let Some(l) = lists.get(&p.node) {

@@ -50,11 +50,11 @@ impl Checker {
                         self.f.add(SHEET_RID_UNRESOLVED, wb, &strings::to_lower(&info.name), &detail);
                     }
                     (Some(r), Some(rels)) if !r.external() => {
-                        if let Ok(p) = rels.target_part(r) {
-                            if self.present(&p, wb) {
-                                info.part = p;
-                                info.is_cell = ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_WORKSHEET);
-                            }
+                        if let Ok(p) = rels.target_part(r)
+                            && self.present(&p, wb)
+                        {
+                            info.part = p;
+                            info.is_cell = ooxml_ctypes::is(&r.type_, ooxml_ctypes::REL_WORKSHEET);
                         }
                     }
                     _ => {}

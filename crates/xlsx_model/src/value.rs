@@ -103,7 +103,7 @@ pub const VIEW_VALUES: View = View(1);
 pub const VIEW_FORMULAS: View = View(2);
 
 /// Views are the --view values of read, in help order.
-pub static VIEWS: &'static [&'static str] = &["cells", "values", "formulas"];
+pub static VIEWS: &[&str] = &["cells", "values", "formulas"];
 
 /// ParseView maps a --view value to a View; ok is false for any other
 /// string (the cli Enum check refuses those first).

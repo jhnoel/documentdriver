@@ -275,3 +275,20 @@ fn story_keep() {
         applying(doc, DIRECT, &format!(r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#), "/word/header1.xml")
     });
 }
+
+/// header.set with the text of every linked paragraph of the header
+/// changed: each paragraph is replaced and keeps its link's relationship.
+#[test]
+fn story_links() {
+    check("story_links", "docx apply header.set (every linked paragraph changed)", &|n| {
+        let doc = story_docx(n);
+        let opt = docx_read::Options { equation: view_opt().equation, ..Default::default() };
+        let read = docx_read::read(&std::fs::read(&doc.1).unwrap(), "document", "", &opt)?.object();
+        let Some(gostd::json::Value::String(markup)) = read.get("markup") else { panic!("read has no markup") };
+        let header = markup.split_once("<header").and_then(|(_, m)| m.split_once('>')).and_then(|(_, m)| m.split_once("</header>")).expect("read shows the header").0;
+        let edited = header.replace(">link ", ">linked ");
+        assert_ne!(edited, header, "read's markup has no link text");
+        let html = docx_read::encode(&gostd::json::Value::String(edited.into()), false)?;
+        applying(doc, DIRECT, &format!(r#"{{"op":"header.set","at":"section:1","kind":"default","html":{html}}}"#), "/word/header1.xml")
+    });
+}

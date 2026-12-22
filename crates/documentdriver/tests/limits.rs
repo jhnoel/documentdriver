@@ -11,6 +11,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 /// A format: a document of the recorded cases, the part of it that holds the
@@ -23,7 +24,7 @@ struct Format {
     commands: &'static [&'static [&'static str]],
 }
 
-const PLAN: &str = r#"{MODE"ops": [{"op": "document.set_properties", "title": "T"}]}"#;
+const PLAN: &str = r#"{MODE"ops": [{"op": "document.set_properties", "title": "Another title"}]}"#;
 
 const FORMATS: [Format; 4] = [
     Format {
@@ -173,6 +174,7 @@ impl Bench {
         std::fs::write(self.dir.join("plan.json"), PLAN.replace("MODE", mode)).unwrap();
         let mut messages = Vec::new();
         for args in f.commands {
+            let _ = std::fs::remove_file(self.dir.join(format!("out.{}", f.name))); // from the run before
             let got = self.run(Path::new(env!("CARGO_BIN_EXE_documentdriver")), &(self.memory << 10).to_string(), f.name, args);
             let (code, stdout, stderr) = &got;
             let context = || format!("{what}: {} {}: exit {code}: {:.600}", f.name, args.join(" "), stderr);
@@ -181,7 +183,11 @@ impl Bench {
                 if what == "most entries" && args[0] == "validate" {
                     continue;
                 }
+                let out = self.dir.join(format!("out.{}", f.name));
+                let wrote = std::fs::read(&out).ok();
+                let _ = std::fs::remove_file(&out); // for Go to write
                 let want = self.run(Path::new(&go), "unlimited", f.name, args);
+                assert!(!args.contains(&"out") || std::fs::read(&out).ok() == wrote, "{}: the files differ", context());
                 assert!(got == want, "{}\nGo: exit {}: {:.600}\n{:.300}\n{:.300}", context(), want.0, want.2, stdout, want.1);
             }
             assert!(!stdout.contains("root:x:") && !stderr.contains("root:x:"), "{}", context());
@@ -326,33 +332,44 @@ fn entities() {
 /// A package cut anywhere, with a damaged byte, and with members that lie
 /// about their method, sizes, checksum and place.
 fn damaged_archives(name: &str) {
-    let b = Bench::new(name, 1024);
-    for f in FORMATS.iter().filter(|f| f.name == name) {
-        let doc = zip(&f.members());
-        for i in 0..=24 {
-            let cut = &doc[..doc.len() * i / 25];
-            let failed = b.all(f, &format!("cut to {} bytes", cut.len()), cut).len();
-            // docx validate reports the damage as its result.
-            assert_eq!(failed, f.commands.len() - usize::from(f.name == "docx"));
-        }
-        let heads: Vec<usize> = (0..doc.len() - 4).filter(|&i| doc[i..].starts_with(b"PK\x01\x02")).collect();
-        for &h in &heads {
-            // The method, the checksum, both sizes, the flags and the offset.
-            for (at, n) in [(10, 2), (16, 4), (20, 4), (24, 4), (8, 2), (42, 4)] {
-                for v in [0x00, 0x7f, 0xff] {
-                    let mut bad = doc.clone();
-                    bad[h + at..h + at + n].fill(v);
-                    b.all(f, &format!("header {h} field {at} filled with {v:#x}"), &bad);
-                }
+    let f = FORMATS.iter().find(|f| f.name == name).unwrap();
+    let doc = zip(&f.members());
+    // Each case is what was done and the bytes, and whether all must fail.
+    let mut cases: Vec<(String, Vec<u8>, bool)> = Vec::new();
+    for i in 0..=24 {
+        let cut = &doc[..doc.len() * i / 25];
+        cases.push((format!("cut to {} bytes", cut.len()), cut.to_vec(), true));
+    }
+    for h in (0..doc.len() - 4).filter(|&i| doc[i..].starts_with(b"PK\x01\x02")) {
+        // The method, the checksum, both sizes, the flags and the offset.
+        for (at, n) in [(10, 2), (16, 4), (20, 4), (24, 4), (8, 2), (42, 4)] {
+            for v in [0x00, 0x7f, 0xff] {
+                let mut bad = doc.clone();
+                bad[h + at..h + at + n].fill(v);
+                cases.push((format!("header {h} field {at} filled with {v:#x}"), bad, false));
             }
         }
-        for i in 0..40 {
-            let mut bad = doc.clone();
-            let at = doc.len() * i / 40;
-            bad[at] ^= 0x55;
-            b.all(f, &format!("byte {at} changed"), &bad);
-        }
     }
+    for i in 0..40 {
+        let mut bad = doc.clone();
+        let at = doc.len() * i / 40;
+        bad[at] ^= 0x55;
+        cases.push((format!("byte {at} changed"), bad, false));
+    }
+    let next = AtomicUsize::new(0);
+    std::thread::scope(|s| {
+        for worker in 0..4 {
+            let (cases, next) = (&cases, &next);
+            s.spawn(move || {
+                let b = Bench::new(&format!("{name}{worker}"), 1024);
+                while let Some((what, bad, all)) = cases.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let failed = b.all(f, what, bad).len();
+                    // docx validate reports the damage as its result.
+                    assert!(!all || failed == f.commands.len() - usize::from(f.name == "docx"), "{what}: {failed} fail");
+                }
+            });
+        }
+    });
 }
 
 #[test]
@@ -373,4 +390,32 @@ fn damaged_xlsx() {
 #[test]
 fn damaged_vsdx() {
     damaged_archives("vsdx");
+}
+
+/// A part that is not UTF-8 is saved as it was when the edit is elsewhere,
+/// or the edit is refused: no other text is ever written for it.
+#[test]
+fn bytes_that_are_not_text() {
+    let b = Bench::new("bytes", 1024);
+    let mut saved = 0;
+    for f in &FORMATS {
+        let apply = f.commands.iter().find(|c| c[0] == "apply").unwrap();
+        for (i, (name, _)) in f.members().iter().enumerate().filter(|(_, m)| m.0.ends_with(".xml") || m.0.ends_with(".rels")) {
+            let mut all = f.members();
+            let at = all[i].1.windows(2).rposition(|w| w == b"</" || w == b"/>").unwrap();
+            let at = if all[i].1[at] == b'/' { all[i].1.len() } else { at };
+            all[i].1.splice(at..at, *b"<!--\xff\xc3-->");
+            let one = Format { commands: std::slice::from_ref(apply), ..*f };
+            let _ = std::fs::remove_file(b.dir.join(format!("out.{}", f.name))); // none yet
+            if b.all(&one, &format!("bytes in {name}"), &zip(&all)).is_empty() {
+                let out = std::fs::read(b.dir.join(format!("out.{}", f.name)));
+                let out = out.unwrap_or_else(|e| panic!("{} {name}: nothing written: {e}", f.name));
+                let out = Reader::new(Rc::new(out)).unwrap();
+                let part = out.file.iter().find(|m| m.header.name_str() == *name).unwrap();
+                assert!(part.read_all().unwrap() == all[i].1, "{}: {name} was changed", f.name);
+                saved += 1;
+            }
+        }
+    }
+    assert!(saved >= FORMATS.len(), "only {saved} edits were saved");
 }

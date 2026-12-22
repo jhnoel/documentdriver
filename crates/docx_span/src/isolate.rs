@@ -67,7 +67,13 @@ pub struct Isolated {
 /// half a fresh id, so the two records do not share one. Without it the
 /// copy keeps the id.
 pub fn isolate(h: &Handle, s: Span, ids: Ids) -> std::result::Result<Isolated, gostd::Error> {
-    let para = read(s.para);
+    isolate_from(h, read(s.para), s, ids).map(|(iso, _)| iso)
+}
+
+/// isolate_from is isolate given para, the reading of the paragraph as it
+/// stands, and returns the reading after it: para itself when nothing had
+/// to be split.
+pub fn isolate_from(h: &Handle, mut para: Para, s: Span, ids: Ids) -> std::result::Result<(Isolated, Para), gostd::Error> {
     let n = para.len();
     if s.start < 0 || s.end < s.start || s.end > n {
         let e = err_range();
@@ -76,21 +82,24 @@ pub fn isolate(h: &Handle, s: Span, ids: Ids) -> std::result::Result<Isolated, g
     // Every refusal is found before anything changes.
     mixed(&para, s)?;
     for dry in [true, false] {
-        cut(h, ids, s.para, s.end, true, dry)?;
-        if !s.empty() {
-            cut(h, ids, s.para, s.start, false, dry)?;
+        if cut(h, ids, &para, s.end, true, dry)? {
+            para = read(s.para);
+        }
+        if !s.empty() && cut(h, ids, &para, s.start, false, dry)? {
+            para = read(s.para);
         }
     }
-    let units = if s.empty() { Vec::new() } else { units_of(&read(s.para), s)? };
-    Ok(Isolated { span: s, units })
+    let units = if s.empty() { Vec::new() } else { units_of(&para, s)? };
+    Ok((Isolated { span: s, units }, para))
 }
 
 /// cut makes all-view offset off a run boundary. end says which side is
 /// the span's inside: the characters before off (an end) or after it (a
-/// start); markers at off go to the other side.
+/// start); markers at off go to the other side. para is the paragraph as
+/// it stands; cut reports whether it changed it, so para must be read again.
 /// With dry set it only checks that the split is possible.
-pub(crate) fn cut(h: &Handle, ids: Ids, p: Node, off: i64, end: bool, dry: bool) -> std::result::Result<(), gostd::Error> {
-    let segs = read(p).segs;
+pub(crate) fn cut(h: &Handle, ids: Ids, para: &Para, off: i64, end: bool, dry: bool) -> std::result::Result<bool, gostd::Error> {
+    let (p, segs) = (para.node, &para.segs);
     if let Some(s) = segs.iter().find(|s| s.start < off && off < s.end) {
         return split_inside(h, ids, p, s, off, dry);
     }
@@ -100,7 +109,7 @@ pub(crate) fn cut(h: &Handle, ids: Ids, p: Node, off: i64, end: bool, dry: bool)
         (Some(s), _) if end => split_around(h, ids, p, s, true, dry),
         (_, Some(s)) => split_around(h, ids, p, s, false, dry),
         (Some(s), None) => split_around(h, ids, p, s, true, dry),
-        (None, None) => Ok(()),
+        (None, None) => Ok(false),
     }
 }
 
@@ -144,32 +153,35 @@ pub(crate) fn in_alternate(n: Node, top: Node) -> bool {
 
 /// splitAround splits leaf s's run right after the run child holding it
 /// (after) or right before it, when the run holds other content on that
-/// side. A leaf outside any run (an equation) is already a boundary.
-pub(crate) fn split_around(h: &Handle, ids: Ids, p: Node, s: &Segment, after: bool, dry: bool) -> std::result::Result<(), gostd::Error> {
+/// side. A leaf outside any run (an equation) is already a boundary. It
+/// reports whether it split the run.
+pub(crate) fn split_around(h: &Handle, ids: Ids, p: Node, s: &Segment, after: bool, dry: bool) -> std::result::Result<bool, gostd::Error> {
     let Some(run) = s.run else {
-        return Ok(());
+        return Ok(false);
     };
     let child = run_child(run, s.leaf);
     let kids = run.children();
     let Some(i) = kids.iter().position(|&k| Some(k) == child) else {
-        return Ok(());
+        return Ok(false);
     };
     let (rest, at) = if after { (&kids[i + 1..], i + 1) } else { (&kids[..i], i) };
     if !rest.iter().any(|&c| docx_model::is_element(c) && !is_r_pr(c)) {
-        return Ok(());
+        return Ok(false);
     }
     splittable(run, p, at)?;
     if dry {
-        return Ok(());
+        return Ok(false);
     }
     let right = h.split_at(run, at as i64, Some(&mut is_r_pr))?;
-    renumber_copy(h, ids, right)
+    renumber_copy(h, ids, right)?;
+    Ok(true)
 }
 
 /// splitInside splits text leaf s at all-view offset off, then its run
 /// between the halves. A leaf outside a run is stray, with no offsets
-/// (model.BuildSegments), or a one-character equation: never split.
-pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64, dry: bool) -> std::result::Result<(), gostd::Error> {
+/// (model.BuildSegments), or a one-character equation: never split. It
+/// reports whether it split them.
+pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64, dry: bool) -> std::result::Result<bool, gostd::Error> {
     if in_alternate(s.leaf, p) {
         return Err(err_alternate_content());
     }
@@ -182,7 +194,7 @@ pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64,
     // The run splits right after the leaf's left half.
     splittable(run, p, index_in_run(s.leaf) + 1)?;
     if dry {
-        return Ok(());
+        return Ok(false);
     }
     let b: usize = s.text.chars().take((off - s.start) as usize).map(char::len_utf8).sum();
     let right = h.split_text(s.leaf, b as i64)?;
@@ -190,7 +202,8 @@ pub(crate) fn split_inside(h: &Handle, ids: Ids, p: Node, s: &Segment, off: i64,
         preserve_space(h, half)?;
     }
     let half = h.split_at(run, index_in_run(right) as i64, Some(&mut is_r_pr))?;
-    renumber_copy(h, ids, half)
+    renumber_copy(h, ids, half)?;
+    Ok(true)
 }
 
 /// preserveSpace marks a text half whose text starts or ends with white

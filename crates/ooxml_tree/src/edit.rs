@@ -46,7 +46,7 @@ impl Node {
     /// Attr returns the decoded value of the attribute with qualified name qname
     /// as written (for example "r:id").
     pub fn attr(self, qname: &str) -> Option<Cow<'static, str>> {
-        self.find_attr(qname).map(|(a, _)| decode_attr(a.raw))
+        self.raw_attr(qname).map(decode_attr)
     }
 
     /// AttrNS returns the decoded value of the attribute with namespace URI uri

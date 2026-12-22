@@ -203,10 +203,8 @@ pub(crate) fn validation_of(xml: &str, t: Token) -> std::result::Result<Validati
                     _ => v.opaque = true,
                 }
             }
-            Kind::Text => {
-                if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() {
-                    v.opaque = true;
-                }
+            Kind::Text if !strings::trim_space(sub(xml, c.start, c.end)).is_empty() => {
+                v.opaque = true;
             }
             // The dataValidation's own end tag, comments and the like.
             _ => {}
@@ -288,15 +286,11 @@ pub(crate) fn x14_sqrefs(xml: &str, container: &str, member: &str) -> std::resul
                 }
                 stack.pop();
             }
-            Kind::Text => {
-                if in_sqref {
-                    text.push_str(&xmlscan::decode_text(sub(xml, t.start, t.end)));
-                }
+            Kind::Text if in_sqref => {
+                text.push_str(&xmlscan::decode_text(sub(xml, t.start, t.end)));
             }
-            Kind::CData => {
-                if in_sqref {
-                    text.push_str(cdata_body(xml, t));
-                }
+            Kind::CData if in_sqref => {
+                text.push_str(cdata_body(xml, t));
             }
             _ => {}
         }

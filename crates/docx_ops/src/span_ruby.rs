@@ -9,7 +9,12 @@ use ooxml_tree::Node;
 /// is outside it. The refusal is operation_failed at field, naming the
 /// ruby by its placeholder address.
 pub(crate) fn ruby_guard(p: Node, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
-    let para = docx_span::read(p);
+    ruby_guard_in(&docx_span::read(p), id, s, field)
+}
+
+/// ruby_guard_in is ruby_guard given para, the reading of the paragraph.
+pub(crate) fn ruby_guard_in(para: &docx_span::Para, id: &str, s: docx_span::Span, field: &str) -> std::result::Result<(), gostd::Error> {
+    let p = para.node;
     let mut segs = para.segs.iter().peekable();
     while let Some(seg) = segs.next() {
         let Some(ruby) = enclosing_ruby(seg.leaf, p) else {

@@ -58,17 +58,18 @@ impl NumberingState {
             Some(id) if id >= self.floor && !self.taken.contains(&id) => id,
             _ => {
                 while self.taken.contains(&self.num) {
-                    self.num += 1;
+                    self.num = self.num.wrapping_add(1);
                 }
-                self.num += 1;
-                self.num - 1
+                let id = self.num;
+                self.num = id.wrapping_add(1);
+                id
             }
         };
         self.taken.insert(id);
         let num_id = id.to_string();
         let (abs, num) = list_nodes(&self.h, self.root, &num_id, &self.abs.to_string(), levels)?;
         self.first_num = Some(place_list(&self.h, self.root, abs, num, self.first_num, self.cleanup)?);
-        self.abs += 1;
+        self.abs = self.abs.wrapping_add(1);
         Ok(num_id)
     }
 }
@@ -111,5 +112,51 @@ mod tests {
         for s in ["", "0", "01", "+1", "-1", "1 ", "2147483648", "x"] {
             assert_eq!(num_id_value(s), None, "{s:?}");
         }
+    }
+
+    /// A new list's ids are one more than the part's largest, in 64 bits:
+    /// after the last one comes 0.
+    #[test]
+    fn ids_wrap() {
+        let xml = |name: &str, body: String| opc::ZipMember { name: name.into(), body };
+        const W: &str = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        let top = u64::MAX - 1;
+        let zip = opc::build_zip(&[
+            xml(
+                "[Content_Types].xml",
+                format!(
+                    r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="{}"/><Override PartName="/word/document.xml" ContentType="{}"/><Override PartName="/word/numbering.xml" ContentType="{}"/></Types>"#,
+                    ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS,
+                    ooxml_ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN,
+                    ooxml_ctypes::CT_WORDPROCESSINGML_NUMBERING
+                ),
+            ),
+            xml("_rels/.rels", rels(ooxml_ctypes::REL_OFFICE_DOCUMENT, "word/document.xml")),
+            xml("word/_rels/document.xml.rels", rels(ooxml_ctypes::REL_NUMBERING, "numbering.xml")),
+            xml("word/document.xml", format!(r#"<w:document xmlns:w="{W}"><w:body><w:p/></w:body></w:document>"#)),
+            xml(
+                "word/numbering.xml",
+                format!(r#"<w:numbering xmlns:w="{W}"><w:abstractNum w:abstractNumId="{top}"/><w:num w:numId="{top}"><w:abstractNumId w:val="{top}"/></w:num></w:numbering>"#),
+            ),
+        ])
+        .unwrap();
+        let pkg = opc::open_bytes(&zip, opc::default_limits()).unwrap();
+        let ws = docx_edit::new(&pkg, docx_edit::Options::default()).unwrap();
+        let new = new_list_in(&ws);
+        let levels = template_levels("decimal", 1);
+        let nums: Vec<String> = (0..3).map(|_| new("", &levels).unwrap()).collect();
+        assert_eq!(nums, ["18446744073709551615", "0", "1"]);
+        let root = ws.tree("/word/numbering.xml").unwrap().root().unwrap();
+        let ids = |name: &str, id: &str| -> Vec<String> { root.elements_seq().filter(|&n| docx_model::is_w(n, name)).map(|n| docx_model::attr_or(n, id).into_owned()).collect() };
+        for got in [ids("abstractNum", "abstractNumId"), ids("num", "numId")] {
+            for want in &nums {
+                assert!(got.contains(want), "{want} in {got:?}");
+            }
+        }
+    }
+
+    /// rels is a relationships part with one relationship.
+    fn rels(kind: &str, target: &str) -> String {
+        format!(r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{kind}" Target="{target}"/></Relationships>"#)
     }
 }

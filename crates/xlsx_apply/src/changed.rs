@@ -8,7 +8,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::rc::Rc;
 use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
 use xlsx_ops::{Unit, UnitKind};
-use xlsx_read::{CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, TableEntry, WorkbookResult};
+use xlsx_read::{CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, RangesRequest, Options as ReadOptions, TableEntry, WorkbookResult};
 
 /// finishUnits fills res.Changed from res.Units, read back from data (the
 /// package as the plan leaves it): a range as {"id", "cells"} with cells
@@ -19,10 +19,9 @@ use xlsx_read::{CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as 
 /// res.ChangedIDs beside res.Changed as each unit's id.
 /// A unit read cannot show (a range on a sheet the plan later
 /// deleted, a name a later op deleted) is left out. The workbook is read
-/// once for names and tables and once for the ranges (CellsReader; each
-/// range tokenizes the range's sheet up to the range's last row and
-/// the units stored after the rows, which --limit counts, lexing the rows
-/// between: CellsOnly, since the gate has scanned the output in full).
+/// once for names and tables and once for the ranges (CellsReader::ranges:
+/// one scan of each sheet for all its ranges, up to their last row, lexing
+/// the rows after it, since the gate has scanned the output in full).
 pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<()> {
     res.changed = Vec::with_capacity(res.units.len());
     res.changed_ids = Vec::with_capacity(res.units.len());
@@ -37,15 +36,26 @@ pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<
         Ok(read.get_or_init(|| wb))
     };
     let mut names = None;
-    for u in &res.units {
+    let mut shown_ranges: Vec<Option<RawMessage>> = vec![None; res.units.len()];
+    let is_range = |&i: &usize| res.units[i].kind == UnitKind::UnitRange;
+    let places: Vec<usize> = (0..res.units.len()).filter(is_range).collect();
+    let ids: Vec<&str> = places.iter().map(|&i| res.units[i].id.as_str()).collect();
+    ranges.ranges(&ids, RangesRequest { limit: DEFAULT_LIMIT, hyperlinks: false }, |i, read| {
+        if let Ok(c) = read {
+            let unit = RangeUnit { id: ids[i].into(), cells: c.cells, truncated: c.truncated };
+            shown_ranges[places[i]] = Some(RawMessage(cli::marshal(&unit)?));
+        }
+        Ok(())
+    })?;
+    drop(ranges);
+    for (u, range) in res.units.iter().zip(shown_ranges) {
         let id = u.id.clone();
         let shown = match u.kind {
             UnitKind::UnitRange => {
-                let req = CellsRequest { range: u.id.clone(), limit: DEFAULT_LIMIT, cells_only: true, ..Default::default() };
-                let Ok(c) = ranges.cells(&req) else {
+                let Some(shown) = range else {
                     continue;
                 };
-                cli::marshal(&RangeUnit { id, cells: c.cells, truncated: c.truncated })?
+                shown.0
             }
             UnitKind::UnitSheet => cli::marshal(&SheetUnit { id, formulas_adjusted: u.formulas_adjusted })?,
             UnitKind::UnitName => {
@@ -208,40 +218,51 @@ pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &Rc<Vec<u8>>, output
     if kinds.is_empty() {
         return Ok(());
     }
-    let opt = ReadOptions::default();
-    let mut was = ShownReader { data: input, wb: None, ranges: CellsReader::new(input, &opt) };
-    let mut now = ShownReader { data: output, wb: None, ranges: CellsReader::new(output, &opt) };
-    keep_changed(res, |id, _| {
-        let Some(&kind) = kinds.get(id) else {
-            return Ok(true);
-        };
-        let a = was.shown(kind, id)?;
-        let b = now.shown(kind, id)?;
-        Ok(a.is_none() || a != b)
+    let links: Vec<&str> = res.changed_ids.iter().map(String::as_str).filter(|id| kinds.get(*id) == Some(&UnitKind::UnitRange)).collect();
+    let (was_links, now_links) = (shown_links(input, &links)?, shown_links(output, &links)?);
+    let mut same_links = was_links.iter().zip(&now_links).map(|(a, b)| a.is_some() && a == b);
+    let mut was = SheetReader { data: input, wb: None };
+    let mut now = SheetReader { data: output, wb: None };
+    keep_changed(res, |id, _| match kinds.get(id) {
+        None => Ok(true),
+        Some(UnitKind::UnitRange) => Ok(!same_links.next().unwrap_or_default()),
+        Some(_) => {
+            let a = was.shown(id)?;
+            let b = now.shown(id)?;
+            Ok(a.is_none() || a != b)
+        }
     })
 }
 
-/// shownReader reads what dropSameReads compares of a unit in one
-/// package, its workbook summary read once, on the first sheet asked.
-pub(crate) struct ShownReader<'a> {
-    pub(crate) data: &'a Rc<Vec<u8>>,
-    pub(crate) wb: Option<WorkbookResult>,
-    pub(crate) ranges: CellsReader<'a>,
+/// shown_links returns, for each range of ids, the hash of what read shows
+/// in data of its cells and hyperlinks (linkRange), and None when it cannot
+/// show it (a range on a sheet data lacks).
+fn shown_links(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> {
+    let mut shown = vec![None; ids.len()];
+    let opt = ReadOptions::default();
+    let req = RangesRequest { limit: DEFAULT_LIMIT, hyperlinks: true };
+    CellsReader::new(data, &opt).ranges(ids, req, |i, read| {
+        if let Ok(c) = read {
+            let range = LinkRange { cells: c.cells, truncated: c.truncated, hyperlinks: c.hyperlinks };
+            shown[i] = Some(cli::hash(&cli::marshal(&range)?));
+        }
+        Ok(())
+    })?;
+    Ok(shown)
 }
 
-impl ShownReader<'_> {
-    /// shown returns the hash of what read shows of unit id of kind in r's
-    /// package, as JSON (a sheet's is several times the sheet, too much to
-    /// hold two of), and None when the package cannot show it (a range on a
-    /// sheet it lacks, a sheet it lacks).
-    pub(crate) fn shown(&mut self, kind: UnitKind, id: &str) -> Result<Option<String>> {
-        if kind == UnitKind::UnitRange {
-            let req = CellsRequest { range: id.into(), limit: DEFAULT_LIMIT, ..Default::default() };
-            let Ok(c) = self.ranges.cells(&req) else {
-                return Ok(None);
-            };
-            return cli::marshal(&LinkRange { cells: c.cells, truncated: c.truncated, hyperlinks: c.hyperlinks }).map(|b| Some(cli::hash(&b)));
-        }
+/// SheetReader reads what dropSameReads compares of a sheet in one
+/// package, its workbook summary read once, on the first sheet asked.
+pub(crate) struct SheetReader<'a> {
+    pub(crate) data: &'a Rc<Vec<u8>>,
+    pub(crate) wb: Option<WorkbookResult>,
+}
+
+impl SheetReader<'_> {
+    /// shown returns the hash of what read shows of sheet id, as JSON (which
+    /// is several times the sheet, too much to hold two of), and None when
+    /// the package cannot show it (a sheet it lacks).
+    pub(crate) fn shown(&mut self, id: &str) -> Result<Option<String>> {
         let shown = self.sheet(id).map(|s| cli::marshal(&s)).transpose()?;
         Ok(shown.map(|b| cli::hash(&b)))
     }
