@@ -425,7 +425,7 @@ impl Builder {
         }
         let mut attrs = Vec::new();
         if self.declare {
-            attrs.push(attribute(&format!("xmlns:{}", self.prefix), self.uri));
+            attrs.push(attribute(ooxml_tree::intern(&format!("xmlns:{}", self.prefix)), self.uri));
         }
         write_elem(out, &self.name("p"), &attrs, &body);
         Ok(())
@@ -721,8 +721,8 @@ pub(crate) fn pt_emu(s: &str) -> std::result::Result<String, gostd::Error> {
 }
 
 /// attribute returns an attribute with the given name and value.
-fn attribute(name: &str, value: &str) -> Attribute {
-    Attribute { name: name.to_string(), value: value.to_string() }
+fn attribute(name: &'static str, value: &str) -> Attribute {
+    Attribute { name, value: value.to_string().into() }
 }
 
 /// text_of returns written XML as text.
@@ -955,7 +955,7 @@ impl Builder {
             attrs.push(attribute("xmlns:r", REL[usize::from(self.strict)]));
             "r"
         });
-        attrs.push(attribute(&format!("{prefix}:id"), &rid));
+        attrs.push(attribute(ooxml_tree::intern(&format!("{prefix}:id")), &rid));
         if !want.title.is_empty() {
             attrs.push(attribute("tooltip", &want.title));
         }
@@ -1019,7 +1019,7 @@ impl ElemEdit {
             if v.is_empty() {
                 self.attrs.remove(i);
             } else {
-                self.attrs[i].value = v.to_string();
+                self.attrs[i].value = v.to_string().into();
             }
             return;
         }
@@ -1030,7 +1030,7 @@ impl ElemEdit {
         let rank = |n: &str| self.attr_order.iter().position(|&x| x == n);
         let r = rank(name);
         let at = self.attrs.iter().position(|a| rank(&a.name) > r).unwrap_or(self.attrs.len());
-        self.attrs.insert(at, attribute(name, v));
+        self.attrs.insert(at, attribute(ooxml_tree::intern(name), v));
     }
 
     /// replaceSlot removes every child element in slot k and, unless el is

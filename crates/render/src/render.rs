@@ -162,8 +162,8 @@ impl Renderer {
         );
         let pdf = path::join(&[&work, &format!("{}.pdf", trim_suffix(name, ext))]);
         let out = match run {
-            (out, None) => out,
-            (out, Some(err)) => {
+            (out, Ok(())) => out,
+            (out, Err(err)) => {
                 let tail = tail(&out);
                 return Err(errorf!(wrap err; "render: LibreOffice could not convert {file}: {err}{tail}"));
             }
@@ -207,7 +207,7 @@ impl Renderer {
         std::fs::remove_file(&png1).ok();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let (out, err) = soffice::run(timeout, &dir, &self.raster, &args);
-        if let Some(err) = err {
+        if let Err(err) = err {
             let tail = tail(&out);
             return Err(errorf!(wrap err; "render: {tool} failed for page {page}: {err}{tail}"));
         }

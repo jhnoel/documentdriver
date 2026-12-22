@@ -34,8 +34,8 @@ impl DocumentSetPropertiesSpec {
     /// values returns the properties the spec sets, by key (coreprops.Of):
     /// the fields the plan gives.
     pub(crate) fn values(&self) -> ooxml_coreprops::Values {
-        fn ptr(o: &Opt<String>) -> Option<&String> {
-            o.set.then_some(&o.v)
+        fn ptr(o: &Opt<String>) -> Option<&str> {
+            o.set.then_some(o.v.as_str())
         }
         ooxml_coreprops::of(
             ptr(&self.title),

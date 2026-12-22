@@ -190,7 +190,7 @@ pub(crate) fn write_color(h: &Handle, parent: &edit::Path, c: &Color) -> Result<
         h.remove_children(&el, &mut |_| true)?;
         for m in &c.mods {
             let attrs = if m.val.is_empty() { vec![] } else { vec![["val".to_string(), m.val.clone()]] };
-            h.append_each(&el, &edit::a(&m.name), &attrs)?;
+            h.append_each(&el, &edit::a(m.name.to_string()), &attrs)?;
         }
         break;
     }
@@ -254,7 +254,7 @@ pub(crate) static PATH_LN: LazyLock<edit::Path> = LazyLock::new(|| ooxml_edit::P
 
 /// lnChild returns the path to the named child of a:ln.
 pub(crate) fn ln_child(local: &str) -> edit::Path {
-    sub(&PATH_LN, edit::a(local))
+    sub(&PATH_LN, edit::a(local.to_string()))
 }
 
 /// colorShow shows a line's colour choice in one string.

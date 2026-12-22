@@ -156,7 +156,7 @@ impl Op for SlideAdd {
             return Err(errorf!("layout relationship type {} has no vocabulary", q(&lay.rel_type)));
         };
         t.ws.declare_part(&prels.name());
-        let rid = prels.add(slide_rel, &rel_target(&pres, &name), false)?;
+        let rid = prels.add(&slide_rel, &rel_target(&pres, &name), false)?;
         let cw = h.workspace();
         let at = match anchor {
             Some(el) => beside(el, &self.position),

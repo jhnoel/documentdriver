@@ -1,11 +1,8 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// smlModels holds the content model of every SpreadsheetML complex type.
 /// It is built on first use.
-pub(crate) static SML_MODELS: &'static [(&'static str, Model)] = &[
+pub(crate) static SML_MODELS: &[(&str, Model)] = &[
     ("x:CT_Authors", Model { children: &[Particle { prefix: "x", local: "author", rank: 0, max: -1, type_: "", required: false }], wildcards: &[], attrs: &[], any_attr: false }),
     ("x:CT_AutoFilter", Model { children: &[
     Particle { prefix: "x", local: "extLst", rank: 2, max: 1, type_: "x:CT_ExtensionList", required: false },
@@ -2867,7 +2864,7 @@ pub(crate) static SML_MODELS: &'static [(&'static str, Model)] = &[
 /// smlRoots maps the global SpreadsheetML elements of a complex type
 /// to it.
 /// It is built on first use.
-pub(crate) static SML_ROOTS: &'static [(&'static str, &'static str)] = &[
+pub(crate) static SML_ROOTS: Pairs = &[
     ("MapInfo", "x:CT_MapInfo"),
     ("calcChain", "x:CT_CalcChain"),
     ("chartsheet", "x:CT_Chartsheet"),

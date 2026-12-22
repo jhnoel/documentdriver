@@ -5,12 +5,12 @@
 //! Its command line, results and errors follow the agent contract
 //! (docs/contract.md).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod main_;
+mod stdio;
 
-pub use main_::*;
+#[cfg(test)]
+mod main_test;
 
 /// Runs the program.
 fn main() {

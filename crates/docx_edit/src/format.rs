@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 /// equations the WordprocessingML tables place).
 pub fn vocab() -> &'static ooxml_edit::Vocab {
     static V: LazyLock<ooxml_edit::Vocab> =
-        LazyLock::new(|| ooxml_edit::Vocab(vec![wml().clone(), ooxml_edit::rel().clone(), w14().clone(), m().clone()]));
+        LazyLock::new(|| ooxml_edit::Vocab(vec![wml().clone(), ooxml_edit::REL, w14().clone(), m().clone()]));
     &V
 }
 

@@ -327,7 +327,7 @@ impl Tx {
         }
         let rels = self.pkg.rels(slide)?;
         for rid in rids {
-            if used.contains(rid) {
+            if used.contains(rid.as_str()) {
                 continue;
             }
             let Some(r) = rels.get(rid) else {

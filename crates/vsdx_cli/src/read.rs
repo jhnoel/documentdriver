@@ -1,17 +1,67 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::fmt::q;
+use gostd::{Error, Result};
+use std::io::{BufWriter, Write};
 
 /// readCommand is the grammar and help of vsdx read.
-pub(crate) fn read_command() -> Rc<cli::Command> {
-    todo!()
+pub(crate) fn read_command() -> cli::Command {
+    let help = [
+        r#"Without --page or --master, lists the pages in stored order (ID, name,
+background, size, orientation, object count) and the masters. With
+--page, prints the page's objects in paint order (first is bottom) with
+their effective values after master and style inheritance, the glue
+between them (connections), its layers and hazards. Lengths are points
+on a page whose origin is the top-left corner, y down, unless --units
+in. Every result starts with base, the file's hash, and has notes.
+
+With --format svg (and --page or --master) it writes the page as a
+self-contained SVG in points instead (the drawing view, the one render
+rasterises without LibreOffice): each object a <g id="page0/s5"> with
+data-kind, drawn from the same effective values (master, style and
+theme inheritance; the values Visio last cached) over the page's
+background pages. Everything is plain paths, solid strokes, text and
+embedded data-URI images: dashes are short segments, arrowheads filled
+paths and pattern fills explicit hatch lines or dots clipped to the
+shape, because rasterisers such as MuPDF (PyMuPDF) ignore dash arrays,
+markers, clipping and SVG patterns. The root's data-notes lists what
+was left out or approximated, as read's notes do. Text is wrapped with
+estimated widths (Carlito, Liberation Sans and Liberation Serif
+metrics, matching Calibri, Arial and Times New Roman), so a line may
+break a word early or late in another viewer. --ids and --region keep
+objects as they do for JSON; --detail and --units do not apply.
+
+The drawing's limits:
+"#,
+        &limits_help(),
+    ]
+    .concat();
+    cli::Command {
+        name: "read".into(),
+        args: vec!["drawing.vsdx".into()],
+        flags: vec![
+            cli::Flag { name: "page".into(), value: "pageN".into(), help: "show this page's objects (page0: the page's stored ID)".into(), ..Default::default() },
+            cli::Flag { name: "master".into(), value: "masterN".into(), help: "show this master's objects (read only)".into(), ..Default::default() },
+            cli::Flag { name: "format".into(), value: "json|svg".into(), enum_: vec!["json".into(), "svg".into()], help: "the view: JSON (default) or a drawing of the page as SVG".into(), ..Default::default() },
+            cli::Flag { name: "detail".into(), value: "sites|full".into(), enum_: vec!["sites".into(), "full".into()], help: "add connection sites, or origins and stored cells".into(), ..Default::default() },
+            cli::Flag { name: "ids".into(), value: "ids".into(), help: "only these objects and their descendants (page0/s12,page0/s13)".into(), ..Default::default() },
+            cli::Flag { name: "region".into(), value: "x,y,w,h".into(), help: "only objects whose box intersects this one".into(), ..Default::default() },
+            cli::Flag { name: "units".into(), value: "pt|in".into(), enum_: vec!["pt".into(), "in".into()], help: "units of lengths (default pt)".into(), ..Default::default() },
+        ],
+        json: true,
+        summary: "list the pages and masters, or show one page's objects".into(),
+        help,
+        ..Default::default()
+    }
 }
 
 /// limitsHelp returns the drawing view's limits (view.Limits) as help
 /// lines.
 pub(crate) fn limits_help() -> String {
-    todo!()
+    vsdx_view::LIMITS.iter().map(|l| format!("  - {l}")).collect::<Vec<_>>().join("\n")
+}
+
+/// The error of a drawing the read layer cannot read.
+pub(crate) fn invalid_document(err: Error) -> Error {
+    cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err)
 }
 
 /// readInput reads the drawing the caller named, once, and opens it
@@ -20,16 +70,28 @@ pub(crate) fn limits_help() -> String {
 /// path the caller named), as invalid_document, before the bytes are
 /// handed to the read layer (which opens them in memory and would
 /// name "(in memory)"). Chunk NW.
-pub(crate) fn read_input(path: &str) -> std::result::Result<Vec<u8>, gostd::Error> {
-    todo!()
+pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
+    let data = vsdx_apply::read_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the drawing: {err}"))?;
+    let pkg = opc::open(path).map_err(invalid_document)?;
+    pkg.close().map_err(|err| cli::err!(cli::CODE_IO, "", "close the drawing: {err}"))?;
+    Ok(data)
 }
 
 /// checkPageValue reports a usage error at flag when value is not
 /// an address of kind want, with the hint naming the form read
 /// lists. A well-formed address of that kind that the drawing lacks
 /// stays not_found downstream.
-pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) -> Result<()> {
+    if vsdx_vsd::parse(value).is_ok_and(|a| a.kind == want) {
+        return Ok(());
+    }
+    let hint = if want == vsdx_vsd::KIND_MASTER {
+        "want master<id>, as read lists them"
+    } else {
+        "want page<id>, as read lists them"
+    };
+    let name = gostd::strings::trim_prefix(flag, "--");
+    Err(cli::err!(cli::CODE_USAGE, flag, "{} is not a {name} address", q(value)).with_hint(hint).into())
 }
 
 /// runRead is the read handler (chunk C1): the file read once, cli.Hash
@@ -37,6 +99,90 @@ pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) ->
 /// (usage); the per-page flags only with one of them (usage, as pptx);
 /// --region parsed as pptx parses it; errors mapped as pptx's openDeck
 /// and readSlide map them.
-pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn std::io::Write) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
+    let usage = |flag: &str, message: String| Err(cli::Error::new(cli::CODE_USAGE, flag, message).into());
+    let paged = p.has("page") || p.has("master");
+    if p.has("page") && p.has("master") {
+        return usage("--master", "--page and --master are exclusive".to_string());
+    }
+    if p.has("page") {
+        check_page_value(p.get("page"), "--page", vsdx_vsd::KIND_PAGE)?;
+    }
+    if p.has("master") {
+        check_page_value(p.get("master"), "--master", vsdx_vsd::KIND_MASTER)?;
+    }
+    let svg = p.get("format") == "svg";
+    if svg && let Some(f) = ["detail", "units"].into_iter().find(|f| p.has(f)) {
+        return usage(&format!("--{f}"), format!("--{f} does not go with --format svg"));
+    }
+    if !paged {
+        if svg {
+            return usage("--format", "--format svg goes with --page or --master".to_string());
+        }
+        if let Some(f) = ["detail", "ids", "region", "units"].into_iter().find(|f| p.has(f)) {
+            return usage(&format!("--{f}"), format!("--{f} goes with --page or --master"));
+        }
+    }
+    let mut region = None;
+    if p.has("region") {
+        region = Some(cli::parse_region(p.get("region")).map_err(|err| cli::wrap(cli::CODE_USAGE, "--region", err))?);
+    }
+    let ids = p.get("ids").split(',').map(gostd::strings::trim_space).filter(|id| !id.is_empty());
+    let ids: Vec<String> = ids.map(str::to_string).collect();
+    let input = read_input(&p.args[0])?;
+    let base = cli::hash(&input);
+    if !paged {
+        let sum = vsdx_read::document(&input, &base).map_err(invalid_document)?;
+        return p.write_result(stdout, &cli::marshal(&sum)?);
+    }
+    let address = if p.has("master") { p.get("master") } else { p.get("page") };
+    let opts = vsdx_read::Options {
+        units: p.get("units").to_string(),
+        detail: p.get("detail").to_string(),
+        ids,
+        region,
+        ..Default::default()
+    };
+    if svg {
+        return buffered(stdout, &mut |w| vsdx_read::write_page_svg(w, &input, &base, address, &opts));
+    }
+    // Without --pretty the page streams to stdout through a buffered
+    // writer (chunk RM3); with it the buffered path keeps the bytes
+    // cli::write_json indents exactly as before.
+    if !p.has("pretty") {
+        return buffered(&mut p.result(stdout), &mut |w| vsdx_read::write_page(w, &input, &base, address, &opts));
+    }
+    let mut buf = Vec::new();
+    vsdx_read::write_page(&mut buf, &input, &base, address, &opts).map_err(invalid_document)?;
+    p.write_result(stdout, &buf)
+}
+
+/// Runs page on a buffered writer to stdout. What is still in the buffer
+/// when it fails is not written.
+fn buffered(stdout: &mut dyn Write, page: &mut dyn FnMut(&mut dyn Write) -> Result<()>) -> Result<()> {
+    let mut bw = BufWriter::with_capacity(4096, stdout);
+    if let Err(err) = page(&mut bw) {
+        drop(bw.into_parts());
+        return Err(invalid_document(err));
+    }
+    if let Err(err) = bw.flush() {
+        drop(bw.into_parts());
+        return Err(cli::err!(cli::CODE_IO, "", "write the result: {}", gostd::errors::io_text(&err)).into());
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A value of another kind is a usage error at the flag.
+    #[test]
+    fn page_values() {
+        assert!(check_page_value("page0~2", "--page", vsdx_vsd::KIND_PAGE).is_ok());
+        for v in ["master1", "page0/s1", "x", ""] {
+            let e = check_page_value(v, "--page", vsdx_vsd::KIND_PAGE).unwrap_err().with_as(cli::Error::clone).unwrap();
+            assert_eq!((e.path.as_str(), e.message), ("--page", format!("{} is not a page address", q(v))));
+        }
+    }
 }

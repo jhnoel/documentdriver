@@ -289,7 +289,7 @@ impl Tx {
                 let mut u = BTreeSet::new();
                 if let Some(root) = doc.root() {
                     root.walk(&mut |n| {
-                        u.extend(n.attrs().into_iter().filter(|a| is_rel_attr(n, a)).map(|a| a.value));
+                        u.extend(n.attrs().into_iter().filter(|a| is_rel_attr(n, a)).map(|a| a.value.into_owned()));
                         true
                     });
                 }
@@ -345,7 +345,7 @@ pub(crate) fn names_of(root: Node, rids: &BTreeSet<String>) -> gostd::Result<(Ve
             return false;
         }
         for a in n.attrs() {
-            if !rids.contains(&a.value) || !is_rel_attr(n, &a) {
+            if !rids.contains(a.value.as_ref()) || !is_rel_attr(n, &a) {
                 continue;
             }
             let p = n.parent();

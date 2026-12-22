@@ -22,11 +22,7 @@ pub const NS_STRICT_W: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 /// WordML is the WordprocessingML main namespace family, transitional then
 /// Strict, as the edit core spells families.
 pub fn word_ml() -> &'static ooxml_edit::NS {
-    static NS: LazyLock<ooxml_edit::NS> = LazyLock::new(|| ooxml_edit::NS {
-        uris: vec![NSW.to_string(), NS_STRICT_W.to_string()],
-        prefix: "w".to_string(),
-        table: "w".to_string(),
-    });
+    static NS: ooxml_edit::NS = ooxml_edit::NS { uris: &[NSW, NS_STRICT_W], prefix: "w", table: "w" };
     &NS
 }
 

@@ -924,35 +924,34 @@ pub(crate) fn parse_dom(h: &str) -> std::result::Result<Hnode, gostd::Error> {
             .or_else(|| err.with_as(|ue: &htmlx::UnsupportedError| gerr(ue.off, ue.msg.as_str())))
             .unwrap_or(err)
     })?;
-    root.tag.replace("#root".to_string());
     check_dom(&root)?;
-    Ok(from_htmlx(&root))
+    Ok(Hnode { tag: "#root".into(), ..from_htmlx(&root) })
 }
 
 /// checkDOM checks a parsed tree against the grammar's vocabulary. The
 /// tree is at most htmlx.MaxDepth deep, which bounds the walk.
 pub(crate) fn check_dom(n: &htmlx::Node) -> std::result::Result<(), gostd::Error> {
-    for k in n.kids.borrow().iter() {
-        let tag = k.tag.borrow();
+    for k in n.kids.iter() {
+        let tag = &k.tag;
         if tag.is_empty() {
-            let text = k.text.borrow();
-            let i = ooxml_xmlscan::invalid_char_at(&text);
+            let text = &k.text;
+            let i = ooxml_xmlscan::invalid_char_at(text);
             if i >= 0 {
-                bad!(k.off.wrapping_add(i), "character {} cannot be stored in XML", U(rune_at(&text, i)));
+                bad!(k.off.wrapping_add(i), "character {} cannot be stored in XML", U(rune_at(text, i)));
             }
             continue;
         }
-        if !GRAMMAR_TAGS.contains_key(tag.as_str()) {
+        if !GRAMMAR_TAGS.contains_key(tag.as_ref()) {
             bad!(k.off, "element <{tag}> is not in the text grammar");
         }
-        let attrs = k.attrs.borrow();
+        let attrs = &k.attrs;
         for a in attrs.iter() {
             let i = ooxml_xmlscan::invalid_char_at(&a.value);
             if i >= 0 {
                 bad!(k.off, "character {} in {} cannot be stored in XML", U(rune_at(&a.value, i)), a.name);
             }
         }
-        if *tag == "br" && !attrs.is_empty() {
+        if tag == "br" && !attrs.is_empty() {
             bad!(k.off, "<br> takes no attributes ({})", attrs[0].name);
         }
         check_dom(k)?;
@@ -962,12 +961,12 @@ pub(crate) fn check_dom(n: &htmlx::Node) -> std::result::Result<(), gostd::Error
 
 /// fromHTMLX converts a parsed tree, less than htmlx.MaxDepth deep.
 pub(crate) fn from_htmlx(n: &htmlx::Node) -> Hnode {
-    let attr = |a: &htmlx::Attr| Hattr { name: a.name.clone(), val: a.value.clone() };
+    let attr = |a: &htmlx::Attr| Hattr { name: a.name.to_string(), val: a.value.clone() };
     Hnode {
-        tag: n.tag.borrow().clone(),
-        attrs: n.attrs.borrow().iter().map(attr).collect(),
-        kids: n.kids.borrow().iter().map(|k| from_htmlx(k)).collect(),
-        text: n.text.borrow().clone(),
+        tag: n.tag.to_string(),
+        attrs: n.attrs.iter().map(attr).collect(),
+        kids: n.kids.iter().map(|k| from_htmlx(k)).collect(),
+        text: n.text.clone(),
         off: n.off,
     }
 }

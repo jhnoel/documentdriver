@@ -408,8 +408,7 @@ impl Compiler {
         }
         if let Some(s) = any.downcast_ref::<DocumentSetPropertiesSpec>() {
             let values = s.values();
-            let (msg, field, bad) = ooxml_coreprops::check(&values);
-            if bad {
+            if let Some((msg, field)) = ooxml_coreprops::check(&values) {
                 self.fail(&field, msg);
             }
             return Some(Box::new(DocumentSetProperties { values }));

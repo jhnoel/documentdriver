@@ -1,7 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -10,11 +7,11 @@ use std::sync::LazyLock;
 /// not stored here: it is whether its spec type has a Run method
 /// (Implemented), which the op's own run_<name>.go adds, so an op chunk
 /// never edits this file.
-#[derive(Clone, Default)]
+#[derive(Clone, Copy)]
 pub struct OpDef {
-    pub name: String,
-    pub summary: String,
-    pub new: Option<Rc<dyn Fn() -> Rc<dyn Spec>>>,
+    pub name: &'static str,
+    pub summary: &'static str,
+    pub new: fn() -> Box<dyn Spec>,
 }
 
 /// Runner is what an implemented op's spec does: run against the edit
@@ -31,7 +28,7 @@ impl OpDef {
     /// apply refuses an op that is not with operation_failed, and help lists
     /// only the implemented ones.
     pub fn implemented(&self) -> bool {
-        todo!()
+        (self.new)().runner().is_some()
     }
 }
 
@@ -41,18 +38,72 @@ impl OpDef {
 /// spec_<name>.go (designer-owned). An op is
 /// implemented when its run_<name>.go gives its spec a Run method; this
 /// table does not change when one lands.
-// PORT: the Go variable Ops (table.go:45); use a LazyLock or thread_local if building it per call costs.
-pub fn ops() -> Vec<OpDef> {
-    todo!()
-}
+pub static OPS: [OpDef; 19] = [
+    OpDef { name: "object.add", summary: "add a shape (from a master, or a rect, ellipse, polyline or curve), a straight connector or a picture", new: || Box::<ObjectAddSpec>::default() },
+    OpDef { name: "object.set", summary: "set an object's box, rotation, flips, name, fill, line, ends or glue", new: || Box::<ObjectSetSpec>::default() },
+    OpDef { name: "text.set", summary: "replace a shape's text with HTML", new: || Box::<TextSetSpec>::default() },
+    OpDef { name: "prop.add", summary: "add a shape data row", new: || Box::<PropAddSpec>::default() },
+    OpDef { name: "prop.set", summary: "set a shape data row's value", new: || Box::<PropSetSpec>::default() },
+    OpDef { name: "page.add", summary: "add a page", new: || Box::<PageAddSpec>::default() },
+    OpDef { name: "page.rename", summary: "rename a page", new: || Box::<PageRenameSpec>::default() },
+    OpDef { name: "page.set", summary: "set a page's size, orientation, background or layers", new: || Box::<PageSetSpec>::default() },
+    OpDef { name: "object.move", summary: "translate an object by dx, dy", new: || Box::<ObjectMoveSpec>::default() },
+    OpDef { name: "object.delete", summary: "delete an object and the Connect rows that name it", new: || Box::<ObjectDeleteSpec>::default() },
+    OpDef { name: "object.duplicate", summary: "copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy", new: || Box::<ObjectDuplicateSpec>::default() },
+    OpDef { name: "object.reorder", summary: "move an object in paint order within its parent", new: || Box::<ObjectReorderSpec>::default() },
+    OpDef { name: "text.replace", summary: "replace exact text in a shape or in every shape of a page", new: || Box::<TextReplaceSpec>::default() },
+    OpDef { name: "prop.delete", summary: "delete a shape data row (hide a master's with Del)", new: || Box::<PropDeleteSpec>::default() },
+    OpDef { name: "page.delete", summary: "delete a page", new: || Box::<PageDeleteSpec>::default() },
+    OpDef { name: "page.reorder", summary: "move a page before or after another", new: || Box::<PageReorderSpec>::default() },
+    OpDef { name: "group.create", summary: "group shapes of one container into a new group", new: || Box::<GroupCreateSpec>::default() },
+    OpDef { name: "group.ungroup", summary: "move a group's children into its container and remove the group", new: || Box::<GroupUngroupSpec>::default() },
+    OpDef { name: "document.set_properties", summary: "set the drawing's core properties (title, subject, creator, keywords, description, category, content_status), as read's properties show them; \"\" writes an empty value", new: || Box::<DocumentSetPropertiesSpec>::default() },
+];
 
 /// index is the op table's index, built once.
-// PORT: the Go variable index (table.go:68); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn index() -> Rc<dyn Fn() -> cli::OpIndex<'static, OpDef>> {
-    todo!()
-}
+static INDEX: LazyLock<cli::OpIndex<'static, OpDef>> = LazyLock::new(|| cli::OpIndex::new(&OPS, |d| d.name.to_string(), |d| (d.new)().plan_type_id()));
 
 /// Lookup returns the op named name.
-pub fn lookup(name: &str) -> Option<OpDef> {
-    todo!()
+pub fn lookup(name: &str) -> Option<&'static OpDef> {
+    INDEX.lookup(name)
+}
+
+/// Implements Spec for an op's spec type, a Runner; `check` marks one whose
+/// rules are its own (a Checker).
+macro_rules! spec {
+    ($($name:ident $($check:ident)?;)*) => {$(
+        impl Spec for $name {
+            fn decode(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+                d.value(v, path, self);
+            }
+            fn runner(&self) -> Option<&dyn Runner> {
+                Some(self)
+            }
+            $(fn $check(&self) -> Option<&dyn Checker> {
+                Some(self)
+            })?
+        }
+    )*};
+}
+
+spec! {
+    ObjectAddSpec;
+    ObjectSetSpec;
+    TextSetSpec;
+    PropAddSpec;
+    PropSetSpec;
+    PageAddSpec;
+    PageRenameSpec;
+    PageSetSpec;
+    ObjectMoveSpec checker;
+    ObjectDeleteSpec checker;
+    ObjectDuplicateSpec checker;
+    ObjectReorderSpec checker;
+    TextReplaceSpec checker;
+    PropDeleteSpec checker;
+    PageDeleteSpec checker;
+    PageReorderSpec checker;
+    GroupCreateSpec checker;
+    GroupUngroupSpec checker;
+    DocumentSetPropertiesSpec;
 }

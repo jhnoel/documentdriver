@@ -482,7 +482,7 @@ impl Notes {
         let ws = ws.clone();
         let link = Rc::new(move |href: &str| {
             if !declared.get() {
-                let rel = ooxml_edit::rel();
+                let rel = ooxml_edit::REL;
                 ws.core().ensure_root_namespace(&want, &rel.prefix, &rel.uris[usize::from(ws.strict())], false)?;
                 declared.set(true);
             }

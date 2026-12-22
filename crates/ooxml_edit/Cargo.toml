@@ -4,10 +4,12 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ooxml_schema = { path = "../ooxml_schema" }
 ooxml_splice = { path = "../ooxml_splice" }
 ooxml_tree = { path = "../ooxml_tree" }
 opc = { path = "../opc" }
 plan = { path = "../plan" }
+
+[dev-dependencies]
+ooxml_ctypes = { path = "../ooxml_ctypes" }

@@ -143,12 +143,12 @@ pub fn replace(body: Node, find: &str, with: &str, all: bool, occurrence: i64) -
     let mut pi = 0;
     for &c in &kids[first..=last] {
         if !is_p(&c) {
-            out.extend(c.raw());
+            out.extend_from_slice(&c.raw());
             continue;
         }
         match by_para.get(&pi) {
             Some(m) => replace_para(&mut out, c, &its[pi as usize], m, with),
-            None => out.extend(c.bytes()),
+            None => out.extend_from_slice(&c.bytes()),
         }
         pi += 1;
     }
@@ -234,26 +234,26 @@ pub(crate) fn replace_para(out: &mut Vec<u8>, p: Node, its: &[Item], ms: &[Match
         removed[ks + 1..=ke].fill(true);
     }
     let idx: HashMap<Node, usize> = its.iter().enumerate().map(|(i, it)| (it.el, i)).collect();
-    out.extend(p.start_tag());
+    out.extend_from_slice(&p.start_tag());
     for c in p.children() {
         match idx.get(&c) {
-            None => out.extend(c.raw()),
+            None => out.extend_from_slice(&c.raw()),
             Some(&i) if removed[i] => {}
             Some(&i) if changed[i] => write_run_text(out, c, its[i].text, &texts[i]),
-            Some(_) => out.extend(c.bytes()),
+            Some(_) => out.extend_from_slice(&c.bytes()),
         }
     }
-    out.extend(p.end_tag());
+    out.extend_from_slice(&p.end_tag());
 }
 
 /// writeRunText writes run r with the text of its a:t t replaced.
 pub(crate) fn write_run_text(out: &mut Vec<u8>, r: Node, t: Option<Node>, s: &str) {
-    out.extend(r.start_tag());
+    out.extend_from_slice(&r.start_tag());
     for c in r.children() {
         match t {
             Some(t) if c == t => write_elem(out, t.name(), &t.attrs(), &ooxml_tree::escape_text(s)),
-            _ => out.extend(c.raw()),
+            _ => out.extend_from_slice(&c.raw()),
         }
     }
-    out.extend(r.end_tag());
+    out.extend_from_slice(&r.end_tag());
 }

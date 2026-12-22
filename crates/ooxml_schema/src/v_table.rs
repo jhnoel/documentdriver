@@ -1,10 +1,7 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// vTypes holds each tabulated Visio element's children in schema order, as refined by the corpus (the corpus wins every disagreement). It is keyed by element local name as v:<Name>.
-pub(crate) static V_TYPES: &'static [(&'static str, &'static [Slot])] = &[
+pub(crate) static V_TYPES: Types = &[
     ("v:ADOData", &[]),
     ("v:AlternateNames", &[]),
     ("v:AttachedToolbars", &[]),
@@ -360,13 +357,13 @@ pub(crate) static V_TYPES: &'static [(&'static str, &'static [Slot])] = &[
 ];
 
 /// vAttrs holds the Visio elements' attributes' simple types.
-pub(crate) static V_ATTRS: &'static [(&'static str, &'static [(&'static str, &'static str)])] = &[];
+pub(crate) static V_ATTRS: Attrs = &[];
 
 /// vSimple holds the Visio simple types the attribute tables use.
-pub(crate) static V_SIMPLE: &'static [(&'static str, Simple)] = &[];
+pub(crate) static V_SIMPLE: Simples = &[];
 
 /// vRoots holds the complex type of each of the 12 global Visio elements.
-pub(crate) static V_ROOTS: &'static [(&'static str, &'static str)] = &[
+pub(crate) static V_ROOTS: Pairs = &[
     ("DataConnections", "v:DataConnections"),
     ("DataRecordSets", "v:DataRecordSets"),
     ("Extensions", "v:Extensions"),

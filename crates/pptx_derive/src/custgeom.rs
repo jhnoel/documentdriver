@@ -34,7 +34,7 @@ pub fn read_custom_geom(cg: impl Into<Option<Node>>) -> CustomGeom {
         c.has_ah = true;
         for h in ah.elements_seq() {
             let mut x = Handle { kind: h.local().to_string(), ..Default::default() };
-            x.attrs = h.attrs().into_iter().map(|a| [a.name, a.value]).collect();
+            x.attrs = h.attrs().into_iter().map(|a| [a.name.to_string(), a.value.into_owned()]).collect();
             if let Some(pos) = child(h, DML, "pos") {
                 x.pos = ["x", "y"].map(|a| attr_or_empty(pos, a));
             }

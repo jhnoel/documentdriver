@@ -140,7 +140,7 @@ pub(crate) const MAIN_KIND: &str = "Visio document";
 /// it already is one.
 pub(crate) fn document_part_error(part: &str, mut err: gostd::Error) -> gostd::Error {
     if err.find::<opc::PartError>().is_none() {
-        err = gostd::Error::of(opc::PartError { name: part.to_string(), err: Some(err) });
+        err = gostd::Error::of(opc::PartError { name: part.to_string(), err });
     }
     gostd::Error::of(opc::MainPartError {
         kind: MAIN_KIND.to_string(),
@@ -156,7 +156,7 @@ pub(crate) fn part_tree(p: &Rc<opc::Package>, part: &str) -> std::result::Result
     let Some(s) = p.part(part)?.original_string()? else {
         bail!("vsdx: {part} has no original bytes");
     };
-    ooxml_tree::parse_string(s.leak())
+    ooxml_tree::parse_string(s)
 }
 
 /// relByType returns the first internal relationship of rels of type

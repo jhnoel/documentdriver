@@ -193,9 +193,9 @@ struct InlineRuns {
 
 impl ooxml_tree::Visitor for InlineRuns {
     /// Start tracks nesting and marks rich inline strings with direct run children.
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.depth += 1;
-        let local = n.and_then(|n| n.name().strip_prefix(self.prefix.as_str()));
+        let local = n.name().strip_prefix(self.prefix.as_str());
         if self.depth == 3 && local == Some("is") {
             self.is_depth = self.depth;
         }

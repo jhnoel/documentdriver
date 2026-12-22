@@ -169,7 +169,7 @@ impl CssWriter<'_> {
     /// class spells them (model.Side: start and end in a Strict part).
     pub(crate) fn side(&self, table_tag: &str, cell_tag: &str, side: &str, kv: &[(&str, &str)]) -> std::result::Result<(), gostd::Error> {
         let c = self.ensure(if self.sc == Cell { cell_tag } else { table_tag })?;
-        let e = self.h.ensure_in(c, &w(&docx_model::side(self.bag, side)))?;
+        let e = self.h.ensure_in(c, &w(docx_model::side(self.bag, side).to_string()))?;
         set_attrs(self.h, e, kv)
     }
 
@@ -184,7 +184,7 @@ impl CssWriter<'_> {
         if self.sc == Row {
             return ensure_row(self.h, self.bag, tag);
         }
-        self.h.ensure_in(self.bag, &w(tag))
+        self.h.ensure_in(self.bag, &w(tag.to_string()))
     }
 }
 

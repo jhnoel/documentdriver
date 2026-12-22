@@ -1,9 +1,22 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::Result;
+use gostd::fmt::q;
+use gostd::strconv::{format_float, itoa};
+use ooxml_tree::{Kind, Node};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
-use std::sync::LazyLock;
+use vsdx_edit::{EditCell, LayerEdit};
+use vsdx_vsd as vsd;
+
+/// An edit that stores v in the cell n.
+fn cell(n: &str, v: impl Into<String>) -> EditCell {
+    EditCell { n: n.to_string(), v: v.into(), ..Default::default() }
+}
+
+/// The layer of cur that l names by its index; none for a new layer.
+fn kept_layer<'a>(l: &LayerSpec, cur: &'a [vsdx_inherit::Layer], by_index: &BTreeMap<i64, i64>) -> Option<&'a vsdx_inherit::Layer> {
+    cur.get(*by_index.get(&l.index?)? as usize)
+}
 
 /// pageLayerState is a page's Layer section as the working tree holds
 /// it: the layers read shows (inherit.PageLayers), how many rows it
@@ -18,8 +31,18 @@ pub(crate) struct PageLayerState {
 /// loadPageLayers reads the Layer section of the page at page (page0,
 /// a resolved page address) from the working pages.xml, so a layer an
 /// earlier op added is seen. A missing page is not_found at at.
-pub(crate) fn load_page_layers(ws: &vsdx_edit::Workspace, page: &str) -> std::result::Result<PageLayerState, gostd::Error> {
-    todo!()
+pub(crate) fn load_page_layers(ws: &vsdx_edit::Workspace, page: &str) -> Result<PageLayerState> {
+    let a = vsd::parse(page).ok().filter(|a| a.kind == vsd::KIND_PAGE && !a.in_master);
+    let Some(a) = a else {
+        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{page} is not a page address").into());
+    };
+    let root = ws.pages_root()?;
+    let Some(elem) = root.and_then(|root| page_elem(root, a.container, a.page_dup)) else {
+        return Err(cli::err!(cli::CODE_NOT_FOUND, "at", "no {page}: not found").into());
+    };
+    let sheet = page_sheet_of(elem).map(|ps| vsdx_sheet::index(ps).0);
+    let (layers, skipped) = vsdx_inherit::page_layers(sheet.as_deref());
+    Ok(PageLayerState { layers, skipped, sheet })
 }
 
 /// setPageLayers writes want as the layers of the page at page (a
@@ -44,8 +67,13 @@ pub(crate) fn load_page_layers(ws: &vsdx_edit::Workspace, page: &str) -> std::re
 /// whether it wrote, it reports the objects whose layers read shows
 /// differently (members of a deleted or renamed layer) and the
 /// addresses of the layers deleted or renamed away (pageLayerChange).
-pub(crate) fn set_page_layers(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str, want: &[LayerSpec]) -> std::result::Result<PageLayerChange, gostd::Error> {
-    todo!()
+pub(crate) fn set_page_layers(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str, want: &[LayerSpec]) -> Result<PageLayerChange> {
+    let st = load_page_layers(ws, page)?;
+    if page_layers_equal(&ws.doc(), want, &st.layers) {
+        return Ok(PageLayerChange::default());
+    }
+    let (wrote, objects, gone) = write_page_layer_rows(ws, r, page, &st, want)?;
+    Ok(PageLayerChange { wrote, objects, gone })
 }
 
 /// pageLayerChange is what a page.set layers wrote: whether it wrote
@@ -64,8 +92,92 @@ pub(crate) struct PageLayerChange {
 /// validates want against st and writes it, and returns whether it
 /// wrote, the objects whose shown layers change and the layer addresses
 /// that go (layerChangeOf, found before anything is written).
-pub(crate) fn write_page_layer_rows(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str, st: &PageLayerState, want: &[LayerSpec]) -> std::result::Result<(bool, Vec<String>, Vec<String>), gostd::Error> {
-    todo!()
+pub(crate) fn write_page_layer_rows(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str, st: &PageLayerState, want: &[LayerSpec]) -> Result<(bool, Vec<String>, Vec<String>)> {
+    if st.skipped > 0 {
+        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "layers", "{page} has {} Layer rows read does not show (deleted, or with no Name): its layers are not edited in v1", st.skipped).into());
+    }
+    // layer index -> place in st.layers
+    let by_index: BTreeMap<i64, i64> = st.layers.iter().enumerate().map(|(i, l)| (l.index, i as i64)).collect();
+    let mut kept: BTreeSet<i64> = BTreeSet::new();
+    let (mut last, mut saw_new, mut reorder) = (-1, false, false);
+    for (i, l) in want.iter().enumerate() {
+        let Some(index) = l.index else {
+            saw_new = true;
+            continue;
+        };
+        let Some(&at) = by_index.get(&index) else {
+            return Err(cli::err!(cli::CODE_NOT_FOUND, cli::index("layers", i as i64) + ".index", "{page} has no layer with index {index}").into());
+        };
+        if saw_new || at < last {
+            reorder = true;
+        }
+        last = at;
+        kept.insert(index);
+    }
+    for (i, l) in want.iter().enumerate() {
+        let Some(c) = kept_layer(l, &st.layers, &by_index) else { continue };
+        if l.name.as_deref() == Some("") && !c.name.is_empty() {
+            let id = vsd::layer_id(page, &c.name);
+            return Err(cli::err!(cli::CODE_OPERATION_FAILED, cli::index("layers", i as i64) + ".name", "a layer name may not be empty: {id} keeps its name or takes another").into());
+        }
+    }
+    layer_names_free(want, &st.layers, &by_index)?;
+    let removed: Vec<vsdx_inherit::Layer> = st.layers.iter().filter(|l| !kept.contains(&l.index)).cloned().collect();
+    let adding = want.iter().any(|l| l.index.is_none());
+    let renamed = renamed_layers(st, want, &by_index);
+    let (mut refs, mut order) = (BTreeMap::new(), Vec::new());
+    if !removed.is_empty() || !renamed.is_empty() || adding || reorder {
+        (refs, order) = page_layer_refs(ws, r, page)?;
+    }
+    let (objects, gone_addrs) = layer_change_of(page, &removed, &renamed, &refs, &order);
+    let gone: BTreeSet<i64> = removed.iter().map(|l| l.index).collect();
+    // Deleting a layer below one that stays renumbers.
+    if let (Some(lowest), Some(highest)) = (gone.first(), kept.last()) {
+        reorder = reorder || highest > lowest;
+    }
+    if reorder {
+        renumber_page_layers(ws, r, page, st, want, &by_index, &removed)?;
+        return Ok((true, objects, gone_addrs));
+    }
+    // Deleting only the last layers keeps every index; members of a
+    // deleted layer lose that membership.
+    let mut writes = Vec::new();
+    if gone.iter().any(|ix| refs.contains_key(ix)) {
+        writes = member_rewrites(ws, r, page, &BTreeMap::new(), &gone, 0)?;
+    }
+    // A new layer takes the index after every kept layer and every
+    // index an object of the page names: a stored index with no layer
+    // row (which read leaves out, with a note) must not come to mean
+    // the new layer.
+    let mut next = 0i64;
+    for ix in &kept {
+        next = next.max(ix.wrapping_add(1));
+    }
+    for (ix, addrs) in &refs {
+        if !kept.contains(ix) && !gone.contains(ix) && !addrs.is_empty() {
+            next = next.max(ix.wrapping_add(1));
+        }
+    }
+    let edits = layer_edits(&ws.doc(), page, st, want, &by_index, &mut |_| {
+        let n = next;
+        next = next.wrapping_add(1);
+        n
+    })?;
+    // Removals first: a new layer may take the index of one deleted
+    // at the end.
+    let mut all: Vec<LayerEdit> = removed.iter().map(|l| LayerEdit { ix: l.index, remove: true, ..Default::default() }).collect();
+    all.extend(edits);
+    if all.is_empty() {
+        return Ok((false, Vec::new(), Vec::new()));
+    }
+    if let Err(err) = ws.set_layers(page, &all) {
+        if err.is(&vsdx_edit::err_no_page_sheet()) {
+            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "layers", "{page} has no page sheet; its layers cannot be set").into());
+        }
+        return Err(err);
+    }
+    write_members(ws, &writes)?;
+    Ok((true, objects, gone_addrs))
 }
 
 /// pageLayersEqual reports whether want is the list read shows, cur:
@@ -73,7 +185,17 @@ pub(crate) fn write_page_layer_rows(ws: &vsdx_edit::Workspace, r: &vsdx_inherit:
 /// layer's (a member left out is equal; a colour as layerColorIs
 /// compares it through d), and no new layer.
 pub(crate) fn page_layers_equal(d: &vsdx_doc::Document, want: &[LayerSpec], cur: &[vsdx_inherit::Layer]) -> bool {
-    todo!()
+    if want.len() != cur.len() {
+        return false;
+    }
+    want.iter().zip(cur).all(|(l, c)| {
+        l.index == Some(c.index)
+            && l.name.as_ref().is_none_or(|n| *n == c.name)
+            && bool_is(l.visible.as_ref(), c.visible)
+            && bool_is(l.print.as_ref(), c.print)
+            && bool_is(l.lock.as_ref(), c.lock)
+            && l.color.as_ref().is_none_or(|color| layer_color_cells(color, &vsdx_inherit::layer_color(d, c)).is_empty())
+    })
 }
 
 /// layerColorCells returns the Layer cells to write so that a layer
@@ -83,19 +205,33 @@ pub(crate) fn page_layers_equal(d: &vsdx_doc::Document, want: &[LayerSpec], cur:
 /// shown transparency (0 when read shows none) differs. Nothing to
 /// write is an empty list.
 pub(crate) fn layer_color_cells(want: &LayerColorSpec, cur: &vsdx_inherit::LayerPaint) -> Vec<vsdx_edit::EditCell> {
-    todo!()
+    if want.none {
+        if cur.none {
+            return Vec::new();
+        }
+        return vec![cell(vsd::CELL_LAYER_COLOR, vsdx_inherit::NO_LAYER_COLOR)];
+    }
+    let mut cells = Vec::new();
+    if cur.hex != want.hex {
+        cells.push(cell(vsd::CELL_LAYER_COLOR, want.hex.as_str()));
+    }
+    let shown = if !cur.hex.is_empty() && cur.has_trans { cur.trans } else { 0.0 };
+    if geom::format_num(shown) != geom::format_num(want.transparency) {
+        cells.push(cell(vsd::CELL_LAYER_COLOR_TRANS, trans_fraction(want.transparency)));
+    }
+    cells
 }
 
 /// transFraction returns a transparency in percent as the fraction
 /// Visio stores in a ...Trans cell.
 pub(crate) fn trans_fraction(percent: f64) -> String {
-    todo!()
+    format_float(percent / 100.0, 'f', -1, 64)
 }
 
 /// boolIs reports whether an optional boolean is absent or equal to
 /// cur.
 pub(crate) fn bool_is(b: Option<&bool>, cur: bool) -> bool {
-    todo!()
+    b.is_none_or(|b| *b == cur)
 }
 
 /// layerNamesFree refuses (operation_failed at layers[i].name) a new
@@ -103,8 +239,41 @@ pub(crate) fn bool_is(b: Option<&bool>, cur: bool) -> bool {
 /// a kept layer's NameUniv, ignoring case (casefold.Simple); names left
 /// as stored are not checked, so a drawing whose layers already share a
 /// name can still be edited.
-pub(crate) fn layer_names_free(want: &[LayerSpec], cur: &[vsdx_inherit::Layer], by_index: &std::collections::BTreeMap<i64, i64>) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn layer_names_free(want: &[LayerSpec], cur: &[vsdx_inherit::Layer], by_index: &BTreeMap<i64, i64>) -> Result<()> {
+    #[derive(Default)]
+    struct Entry<'a> {
+        name: &'a str,
+        univ: &'a str,
+        changed: bool,
+    }
+    let mut result = Vec::with_capacity(want.len());
+    for l in want {
+        let mut e = Entry::default();
+        if let Some(c) = kept_layer(l, cur, by_index) {
+            e = Entry { name: &c.name, univ: &c.name_univ, changed: false };
+        }
+        if let Some(name) = &l.name {
+            if l.index.is_none() || name != e.name {
+                e = Entry { name, univ: name, changed: true };
+            }
+        }
+        result.push(e);
+    }
+    for (i, e) in result.iter().enumerate() {
+        if !e.changed {
+            continue;
+        }
+        let folded = casefold::simple(e.name);
+        for (j, o) in result.iter().enumerate() {
+            if j == i {
+                continue;
+            }
+            if casefold::simple(o.name) == folded || casefold::simple(o.univ) == folded {
+                return Err(cli::err!(cli::CODE_OPERATION_FAILED, cli::index("layers", i as i64) + ".name", "layer name {} is already used on this page", q(e.name)).into());
+            }
+        }
+    }
+    Ok(())
 }
 
 /// pageLayerRefs returns, for each layer index an object of the page
@@ -112,14 +281,39 @@ pub(crate) fn layer_names_free(want: &[LayerSpec], cur: &[vsdx_inherit::Layer], 
 /// master's, as read resolves it), the objects that name it, in
 /// document order. An index with no layer row is included: it is what
 /// read notes and leaves out.
-pub(crate) fn page_layer_refs(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str) -> std::result::Result<(std::collections::BTreeMap<i64, Vec<String>>, Vec<String>), gostd::Error> {
-    todo!()
+pub(crate) fn page_layer_refs(ws: &vsdx_edit::Workspace, r: &vsdx_inherit::Resolver, page: &str) -> Result<(BTreeMap<i64, Vec<String>>, Vec<String>)> {
+    let a = vsd::parse(page)?;
+    let (_, root) = page_contents(ws, &a)?;
+    let mut refs: BTreeMap<i64, Vec<String>> = BTreeMap::new();
+    let mut order = Vec::new();
+    let key = vsdx_sheet::shape_cell(vsd::CELL_LAYER_MEMBER);
+    walk_page_shapes(root, page, &mut |addr, n| {
+        let Some((cell, _)) = r.cell(Some(&text_shape_of(n)), &key) else { return };
+        let mut named = false;
+        for ix in vsdx_inherit::member_tokens(&cell.v).filter_map(vsdx_inherit::member_index) {
+            let at = refs.entry(ix).or_default();
+            // Each address is visited once, so a repeat is the last one.
+            if at.last().is_none_or(|l| l != addr) {
+                at.push(addr.to_string());
+                named = true;
+            }
+        }
+        if named {
+            order.push(addr.to_string());
+        }
+    });
+    Ok((refs, order))
 }
 
 /// renamedLayers returns the layers of st that want keeps under
 /// another name.
-pub(crate) fn renamed_layers(st: &PageLayerState, want: &[LayerSpec], by_index: &std::collections::BTreeMap<i64, i64>) -> Vec<vsdx_inherit::Layer> {
-    todo!()
+pub(crate) fn renamed_layers(st: &PageLayerState, want: &[LayerSpec], by_index: &BTreeMap<i64, i64>) -> Vec<vsdx_inherit::Layer> {
+    want.iter()
+        .filter_map(|l| {
+            let name = l.name.as_ref()?;
+            kept_layer(l, &st.layers, by_index).filter(|c| *name != c.name).cloned()
+        })
+        .collect()
 }
 
 /// layerChangeOf returns what deleting removed and renaming renamed
@@ -129,15 +323,35 @@ pub(crate) fn renamed_layers(st: &PageLayerState, want: &[LayerSpec], by_index: 
 /// new name, and the layer addresses (vsd.LayerID, by name) of those
 /// layers' old names. A name a new layer takes again still resolves:
 /// apply drops such addresses against the output (outputLacks).
-pub(crate) fn layer_change_of(page: &str, removed: &[vsdx_inherit::Layer], renamed: &[vsdx_inherit::Layer], refs: &std::collections::BTreeMap<i64, Vec<String>>, order: &[String]) -> (Vec<String>, Vec<String>) {
-    todo!()
+pub(crate) fn layer_change_of(page: &str, removed: &[vsdx_inherit::Layer], renamed: &[vsdx_inherit::Layer], refs: &BTreeMap<i64, Vec<String>>, order: &[String]) -> (Vec<String>, Vec<String>) {
+    let mut hit: HashSet<&str> = HashSet::new();
+    let mut gone = Vec::new();
+    for l in removed.iter().chain(renamed) {
+        hit.extend(refs.get(&l.index).into_iter().flatten().map(String::as_str));
+        gone.push(vsd::layer_id(page, &l.name));
+    }
+    let objects = order.iter().filter(|a| hit.contains(a.as_str())).cloned().collect();
+    (objects, gone)
 }
 
 /// walkPageShapes calls visit for every Shape element of the page
 /// contents root, groups' children included, in document order, with
 /// its address on page (stored ID and ~n for a repeated one).
 pub(crate) fn walk_page_shapes(root: Node, page: &str, visit: &mut dyn FnMut(&str, Node)) {
-    todo!()
+    let mut seen: HashMap<u32, i64> = HashMap::new();
+    root.walk(&mut |n| {
+        if n.kind() != Kind::ElementNode || n.local() != vsd::ELEM_SHAPE || !vsd::is_main(n.space()) {
+            return true;
+        }
+        if vsd::deleted(n) {
+            return false;
+        }
+        let Some(id) = shape_id_of(n) else { return true };
+        let dup = seen.entry(id).or_insert(0);
+        *dup += 1;
+        visit(&vsd::shape_id(page, id, *dup), n);
+        true
+    });
 }
 
 /// layerEdits builds the edits for the kept and new layers of want:
@@ -154,8 +368,69 @@ pub(crate) fn walk_page_shapes(root: Node, page: &str, visit: &mut dyn FnMut(&st
 /// NameUniv the name and ColorTrans 0 or the transparency given, as
 /// Visio writes a layer it adds. A kept layer's colour is compared
 /// through d (layerColorCells).
-pub(crate) fn layer_edits(d: &vsdx_doc::Document, page: &str, st: &PageLayerState, want: &[LayerSpec], by_index: &std::collections::BTreeMap<i64, i64>, new_index: &mut dyn FnMut(i64) -> i64) -> std::result::Result<Vec<vsdx_edit::LayerEdit>, gostd::Error> {
-    todo!()
+pub(crate) fn layer_edits(d: &vsdx_doc::Document, page: &str, st: &PageLayerState, want: &[LayerSpec], by_index: &BTreeMap<i64, i64>, new_index: &mut dyn FnMut(i64) -> i64) -> Result<Vec<vsdx_edit::LayerEdit>> {
+    let mut edits = Vec::new();
+    for (i, l) in want.iter().enumerate() {
+        let Some(c) = kept_layer(l, &st.layers, by_index) else {
+            let name = l.name.as_deref().unwrap_or("");
+            let (mut color, mut trans) = (vsdx_inherit::NO_LAYER_COLOR.to_string(), "0".to_string());
+            if let Some(given) = l.color.as_ref().filter(|c| !c.none) {
+                color = given.hex.clone();
+                trans = trans_fraction(given.transparency);
+            }
+            let cells = vsd::LAYER_CELLS
+                .iter()
+                .map(|&n| {
+                    let v = match n {
+                        vsd::CELL_LAYER_NAME | vsd::CELL_LAYER_NAME_UNIV => name.to_string(),
+                        vsd::CELL_LAYER_COLOR => color.clone(),
+                        vsd::CELL_LAYER_COLOR_TRANS => trans.clone(),
+                        vsd::CELL_LAYER_VISIBLE => link_bool(l.visible.unwrap_or(true)),
+                        vsd::CELL_LAYER_PRINT => link_bool(l.print.unwrap_or(true)),
+                        vsd::CELL_LAYER_LOCK => link_bool(l.lock.unwrap_or(false)),
+                        vsd::CELL_LAYER_STATUS | vsd::CELL_LAYER_ACTIVE => "0".to_string(),
+                        vsd::CELL_LAYER_SNAP | vsd::CELL_LAYER_GLUE => "1".to_string(),
+                        _ => String::new(),
+                    };
+                    cell(n, v)
+                })
+                .collect();
+            edits.push(LayerEdit { ix: new_index(i as i64), cells, new: true, ..Default::default() });
+            continue;
+        };
+        let mut cells = Vec::new();
+        if let Some(name) = l.name.as_ref().filter(|n| **n != c.name) {
+            cells.push(cell(vsd::CELL_LAYER_NAME, name.as_str()));
+            cells.push(cell(vsd::CELL_LAYER_NAME_UNIV, name.as_str()));
+        }
+        for (want, cur, n) in [
+            (l.visible, c.visible, vsd::CELL_LAYER_VISIBLE),
+            (l.print, c.print, vsd::CELL_LAYER_PRINT),
+            (l.lock, c.lock, vsd::CELL_LAYER_LOCK),
+        ] {
+            if let Some(want) = want.filter(|w| *w != cur) {
+                cells.push(cell(n, link_bool(want)));
+            }
+        }
+        if let Some(color) = &l.color {
+            cells.extend(layer_color_cells(color, &vsdx_inherit::layer_color(d, c)));
+        }
+        if cells.is_empty() {
+            continue;
+        }
+        let mut bound = Vec::new();
+        for cell in &cells {
+            let key = vsdx_sheet::indexed_row_cell(vsd::SECTION_LAYER, -1, c.index, &cell.n);
+            let Some(stored) = st.sheet.as_ref().and_then(|s| s.cell(&key)) else { continue };
+            if stored.has_f && stored.f != vsd::FORMULA_INHERITED && stored.f != vsd::FORMULA_NONE {
+                bound.push(FormulaCell { name: format!("Layer[{}].{}", c.index.wrapping_add(1), cell.n), formula: stored.f });
+            }
+        }
+        // An error whenever a cell is bound.
+        formula_refusal(page, &cli::index("layers", i as i64), &bound)?;
+        edits.push(LayerEdit { ix: c.index, cells, ..Default::default() });
+    }
+    Ok(edits)
 }
 
 /// setLayerMembers writes want, layer addresses, as the layers the
@@ -170,19 +445,60 @@ pub(crate) fn layer_edits(d: &vsdx_doc::Document, page: &str, st: &PageLayerStat
 /// layers[i]; a container, list or callout is refused at at, and a
 /// local LayerMember bound to a formula in the formula refusal form at
 /// layers.
-pub(crate) fn set_layer_members(ws: &vsdx_edit::Workspace, at: &str, want: &[String], aliases: &std::collections::BTreeMap<String, String>) -> std::result::Result<Vec<String>, gostd::Error> {
-    todo!()
+pub(crate) fn set_layer_members(ws: &vsdx_edit::Workspace, at: &str, want: &[String], aliases: &BTreeMap<String, String>) -> Result<Vec<String>> {
+    let addr = resolve_shape(at, aliases)?;
+    let Ok(a) = vsd::parse(&addr) else {
+        return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr} is not a shape address").into());
+    };
+    let page = vsd::page_id(a.container, a.page_dup);
+    let ps = load_page_layers(ws, &page)?;
+    let mut ixs = Vec::with_capacity(want.len());
+    for (i, raw) in want.iter().enumerate() {
+        let ip = cli::index("layers", i as i64);
+        let resolved = resolve_alias(raw, aliases, &ip)?;
+        let Some(la) = vsd::parse(&resolved).ok().filter(|la| la.kind == vsd::KIND_LAYER) else {
+            return Err(cli::err!(cli::CODE_OPERATION_FAILED, ip, "{resolved} is not a layer address").into());
+        };
+        let lp = vsd::page_id(la.container, la.page_dup);
+        if lp != page {
+            return Err(cli::err!(cli::CODE_OPERATION_FAILED, ip, "{resolved} is a layer of {lp}, not of {addr}'s page {page}").into());
+        }
+        let Some(l) = ps.layers.iter().find(|l| l.name == la.name) else {
+            return Err(cli::err!(cli::CODE_NOT_FOUND, ip, "{page} has no layer {}", q(&la.name)).into());
+        };
+        ixs.push(l.index);
+    }
+    let st = load_shape_sheet(ws, &a, &addr)?;
+    let shape = st.shape.as_deref();
+    let key = vsdx_sheet::shape_cell(vsd::CELL_LAYER_MEMBER);
+    let stored = st.res.cell(shape, &key).map(|(c, _)| c.v).unwrap_or_default();
+    if same_layer_set(&ixs, &shown_members(&stored, &ps.layers)) {
+        return Ok(Vec::new());
+    }
+    shape_refusal(&st.res, shape, &addr, "at", false)?;
+    let sheet = shape.and_then(|s| s.sheet.borrow().clone());
+    if let Some(c) = sheet.and_then(|s| s.cell(&key)) {
+        if c.has_f && c.f != vsd::FORMULA_INHERITED && c.f != vsd::FORMULA_NONE {
+            formula_refusal(&addr, "layers", &[FormulaCell { name: vsd::CELL_LAYER_MEMBER.to_string(), formula: c.f }])?;
+        }
+    }
+    let toks: Vec<String> = ixs.iter().map(|&ix| itoa(ix)).collect();
+    ws.set_cells(&addr, &[cell(vsd::CELL_LAYER_MEMBER, toks.join(";"))])?;
+    Ok(vec![addr])
 }
 
 /// shownMembers returns the layer indices of a stored LayerMember value
 /// that read shows: each token that is an index of one of layers (the
 /// first layer with it), in stored order.
 pub(crate) fn shown_members(v: &str, layers: &[vsdx_inherit::Layer]) -> Vec<i64> {
-    todo!()
+    vsdx_inherit::member_tokens(v)
+        .filter_map(vsdx_inherit::member_index)
+        .filter(|&ix| layers.iter().any(|l| l.index == ix))
+        .collect()
 }
 
 /// sameLayerSet reports whether a and b hold the same layer indices,
 /// ignoring order and repeats (membership is a set).
 pub(crate) fn same_layer_set(a: &[i64], b: &[i64]) -> bool {
-    todo!()
+    a.iter().all(|x| b.contains(x)) && b.iter().all(|x| a.contains(x))
 }

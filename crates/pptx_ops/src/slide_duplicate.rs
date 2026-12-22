@@ -152,7 +152,7 @@ pub(crate) fn rel_attr_name(e: Node) -> String {
     e.attrs()
         .into_iter()
         .find(|a| a.name.split_once(':').is_some_and(|(_, local)| local == "id") && is_rel_attr(e, a))
-        .map_or_else(|| "r:id".into(), |a| a.name)
+        .map_or_else(|| "r:id".into(), |a| a.name.into())
 }
 
 /// relAttr returns the relationship id a slide list entry names.
@@ -542,8 +542,7 @@ pub(crate) struct AttrRewriter<'a> {
 impl ooxml_tree::Visitor for AttrRewriter<'_> {
     /// Start records the element's namespaces and attribute values, and the
     /// edits pick asks for on its existing attributes.
-    fn start(&mut self, n: Option<Node>) -> gostd::Result<()> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> gostd::Result<()> {
         self.ns.push(n);
         if let Some(used) = &mut self.used {
             used.extend(n.attrs_seq().map(|(_, v)| v.into_owned()));

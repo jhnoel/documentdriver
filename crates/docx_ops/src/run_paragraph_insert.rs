@@ -419,7 +419,7 @@ impl Env {
     /// class: Strict in a Strict part, else Transitional, unless one is
     /// bound).
     pub(crate) fn declare_rel_prefix(&self, part: &str) -> std::result::Result<(), gostd::Error> {
-        let rel = ooxml_edit::rel();
+        let rel = ooxml_edit::REL;
         let mut uri = &rel.uris[0];
         if let Some(root) = self.work().tree(part)?.root() {
             if rel.uris.iter().any(|uri| root.lookup_namespace(uri).is_some_and(|p| !p.is_empty())) {

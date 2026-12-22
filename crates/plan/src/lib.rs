@@ -11,8 +11,6 @@
 //! Formats keep their own operations, plan schema, units and hazard kinds
 //! on top. This package imports nothing format-specific.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod result;
 mod tx;
@@ -23,5 +21,11 @@ mod writeset;
 pub use result::*;
 pub use tx::*;
 pub use verify::*;
-pub use verify_attrs::*;
 pub use writeset::*;
+
+#[cfg(test)]
+mod plan_test;
+#[cfg(test)]
+mod selfclose_test;
+#[cfg(test)]
+mod spliced_test;
