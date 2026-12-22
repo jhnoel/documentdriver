@@ -255,20 +255,20 @@ pub(crate) fn element_simple(
                 _ => return Err(errorf!("invalid break id")),
             };
             if (local == "rowBreaks") == rows {
+                let lim = if rows {
+                    xlsx_formula::MAX_ROWS
+                } else {
+                    xlsx_formula::MAX_COLS
+                };
                 if delete {
                     if n >= e.at + e.count {
                         n -= e.count;
                     } else if n >= e.at {
                         remove = true;
                     }
-                } else if n >= e.at {
-                    n = n.wrapping_add(e.count);
+                } else if n >= e.at && n <= lim {
+                    n += e.count;
                 }
-                let lim = if rows {
-                    xlsx_formula::MAX_ROWS
-                } else {
-                    xlsx_formula::MAX_COLS
-                };
                 if n > lim {
                     return Err(Refused {
                         construct: "page break outside grid".into(),

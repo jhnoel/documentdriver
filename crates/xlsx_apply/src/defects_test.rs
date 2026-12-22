@@ -101,6 +101,54 @@ fn column_runs_unreadable() {
     }
 }
 
+/// An insert that would number a page break or a shared formula group past
+/// what the format holds is refused.
+#[test]
+fn shifted_numbers_stay_in_range() {
+    const LAST: i64 = i64::MAX;
+    let child =
+        |r: i64| format!(r#"<row r="{r}"><c r="A{r}"><f t="shared" si="{LAST}"/></c></row>"#);
+    for s in [
+        Sheet {
+            rows: ROW1.into(),
+            end: format!(
+                r#"<rowBreaks count="1" manualBreakCount="1"><brk id="{LAST}" man="1"/></rowBreaks>"#
+            ),
+            ..Default::default()
+        },
+        // A group the insert splits in two: its second part needs an index.
+        Sheet {
+            rows: format!(
+                r#"<row r="1"><c r="A1"><f t="shared" ref="A1:A4" si="{LAST}">O!A1</f></c></row>{}{}{}"#,
+                child(2),
+                child(3),
+                child(4)
+            ),
+            ..Default::default()
+        },
+    ] {
+        let mut b = one(s);
+        b.sheets.push(Sheet {
+            name: "O".into(),
+            ..Default::default()
+        });
+        let e = refused(
+            &b,
+            Box::new(RowInsert {
+                at: at_rows("S!3:3"),
+                position: Position(BEFORE.into()),
+                ..Default::default()
+            }),
+        );
+        assert_eq!(
+            (e.code.as_str(), e.path.as_str()),
+            (cli::CODE_OPERATION_FAILED, "ops[0].at"),
+            "{}",
+            e.detail
+        );
+    }
+}
+
 /// An element of another namespace among a workbook's sheets or names is
 /// neither: sheet.rename renames the sheet it is given, sheet.delete leaves
 /// the other element as it is.
