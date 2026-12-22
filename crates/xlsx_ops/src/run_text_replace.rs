@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::strconv;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::rc::Rc;
 use xlsx_edit::{Content, ContentKind};
 
@@ -144,7 +144,7 @@ impl TextReplace {
                     let cell = s.cell(c.row, c.col).map_err(at)?;
                     let mut v = InlineRuns { prefix: s.prefix().to_string(), ..InlineRuns::default() };
                     let src = format!("<w{}>{}</w>", s.root_declarations(), cell.xml);
-                    ooxml_tree::scan(src.as_bytes(), &mut v).map_err(at)?;
+                    ooxml_tree::scan_borrowed(&src, &mut v).map_err(at)?;
                     v.rich
                 }
             };
@@ -191,9 +191,9 @@ struct InlineRuns {
     rich: bool,
 }
 
-impl ooxml_tree::Visitor for InlineRuns {
+impl<'n> ooxml_tree::ScanVisitor<'n> for InlineRuns {
     /// Start tracks nesting and marks rich inline strings with direct run children.
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'n>) -> std::result::Result<(), gostd::Error> {
         self.depth += 1;
         let local = n.name().strip_prefix(self.prefix.as_str());
         if self.depth == 3 && local == Some("is") {
@@ -206,7 +206,7 @@ impl ooxml_tree::Visitor for InlineRuns {
     }
 
     /// End unwinds nesting and clears the inline-string depth when its element closes.
-    fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn end(&mut self, _: ScanNode<'n>) -> std::result::Result<(), gostd::Error> {
         if self.depth == self.is_depth {
             self.is_depth = 0;
         }
@@ -215,7 +215,7 @@ impl ooxml_tree::Visitor for InlineRuns {
     }
 
     /// Leaf does nothing, as inlineRuns only tracks element nesting.
-    fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, _: ScanNode<'n>) -> std::result::Result<(), gostd::Error> {
         Ok(())
     }
 }

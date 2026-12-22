@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 
 gostd::sentinel! {
     /// errAffected stops the scan of LeavesAlone at the first text that
@@ -34,8 +34,8 @@ impl Workspace {
         let Ok(pt) = self.pkg.part(&ref_.part) else {
             return false;
         };
-        let alone = match pt.original_string() {
-            Ok(Some(src)) => ooxml_tree::scan_string(held_text(src), &mut TextVisitor { affects, text: String::new() }).is_ok(),
+        let alone = match pt.original_shared() {
+            Ok(Some(src)) => src.text().is_ok_and(|src| ooxml_tree::scan_borrowed(src, &mut TextVisitor { affects, text: String::new() }).is_ok()),
             _ => false,
         };
         pt.forget();
@@ -62,9 +62,9 @@ impl TextVisitor<'_> {
     }
 }
 
-impl ooxml_tree::Visitor for TextVisitor<'_> {
+impl<'t> ooxml_tree::ScanVisitor<'t> for TextVisitor<'_> {
     /// Start tests the text before the tag and each attribute value.
-    fn start(&mut self, n: Node) -> gostd::Result<()> {
+    fn start(&mut self, n: ScanNode<'t>) -> gostd::Result<()> {
         self.flush()?;
         for (_, value) in n.attrs_seq() {
             if (self.affects)(&value) {
@@ -75,12 +75,12 @@ impl ooxml_tree::Visitor for TextVisitor<'_> {
     }
 
     /// End tests the text before the end tag.
-    fn end(&mut self, _: Node) -> gostd::Result<()> {
+    fn end(&mut self, _: ScanNode<'t>) -> gostd::Result<()> {
         self.flush()
     }
 
     /// Leaf gathers text and CDATA; Data is "" for other leaves.
-    fn leaf(&mut self, n: Node) -> gostd::Result<()> {
+    fn leaf(&mut self, n: ScanNode<'t>) -> gostd::Result<()> {
         self.text.push_str(&n.data());
         Ok(())
     }

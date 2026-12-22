@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{Error, Result};
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::collections::BTreeMap;
 
 /// dxfRootRel returns the SpreadsheetML root element of the parts a
@@ -59,16 +59,16 @@ impl DxfRef {
 /// (Transitional or Strict), with the sqref of the conditionalFormatting
 /// it is in.
 #[derive(Default)]
-pub(crate) struct DxfScan {
-    pub(crate) ns: ooxml_tree::NSStack,
+pub(crate) struct DxfScan<'a> {
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
     pub(crate) part: String,
     pub(crate) sqref: String,
     pub(crate) refs: Vec<DxfRef>,
 }
 
-impl ooxml_tree::Visitor for DxfScan {
+impl<'a> ooxml_tree::ScanVisitor<'a> for DxfScan<'a> {
     /// Start records the element's ST_DxfId attributes.
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'a>) -> Result<()> {
         self.ns.push(n);
         if !xlsx_sml::is_main(self.ns.space(n)) {
             return Ok(());
@@ -92,13 +92,13 @@ impl ooxml_tree::Visitor for DxfScan {
     }
 
     /// End pops the element's namespace declarations.
-    fn end(&mut self, _n: Node) -> Result<()> {
+    fn end(&mut self, _n: ScanNode<'a>) -> Result<()> {
         self.ns.pop();
         Ok(())
     }
 
     /// Leaf ignores text and other leaves.
-    fn leaf(&mut self, _n: Node) -> Result<()> {
+    fn leaf(&mut self, _n: ScanNode<'a>) -> Result<()> {
         Ok(())
     }
 }
@@ -109,12 +109,12 @@ impl ooxml_tree::Visitor for DxfScan {
 /// none and is not tokenised. ok is false when src is not well formed:
 /// the caller skips the part, since no consumer can read a reference
 /// from it (contract §10: a defect elsewhere never blocks an op).
-pub(crate) fn scan_dxf_refs(part: &str, src: &'static str) -> Option<Vec<DxfRef>> {
+pub(crate) fn scan_dxf_refs(part: &str, src: &str) -> Option<Vec<DxfRef>> {
     if !src.contains("xfId") {
         return Some(Vec::new());
     }
     let mut v = DxfScan { part: part.to_string(), ..Default::default() };
-    ooxml_tree::scan_string(src, &mut v).ok()?;
+    ooxml_tree::scan_borrowed(src, &mut v).ok()?;
     Some(v.refs)
 }
 
@@ -139,7 +139,7 @@ pub(crate) fn sheet_dxf_refs(s: &Sheet) -> Option<Vec<DxfRef>> {
     }
     b.push_str(&s.base.borrow()[lay.content_end as usize..]);
     let part = s.ref_.borrow().part.clone();
-    scan_dxf_refs(&part, held_text(b))
+    scan_dxf_refs(&part, &b)
 }
 
 impl Workspace {
@@ -165,7 +165,7 @@ impl Workspace {
     /// holds one at a time. It reports false, without calling fn, for a
     /// part that cannot be read; a read past the package's limits is an
     /// error (opc.ErrLimit).
-    pub(crate) fn part_text_(&self, name: &str, fn_: &mut dyn FnMut(&'static str)) -> Result<bool> {
+    pub(crate) fn part_text_(&self, name: &str, fn_: &mut dyn FnMut(&str)) -> Result<bool> {
         let Ok(pt) = self.pkg.part(name) else {
             return Ok(false);
         };
@@ -185,12 +185,16 @@ impl Workspace {
 
 /// current_text calls fn_ with the text of pt: its original string, or
 /// its current bytes when the plan changed or added it.
-fn current_text(pt: &opc::Part, changed: bool, fn_: &mut dyn FnMut(&'static str)) -> Result<()> {
-    if !changed && let Some(src) = pt.original_string()? {
-        fn_(held_text(src));
+fn current_text(pt: &opc::Part, changed: bool, fn_: &mut dyn FnMut(&str)) -> Result<()> {
+    if !changed && let Some(src) = pt.original_shared()? {
+        match src.text() {
+            Ok(src) => fn_(src),
+            // Not well formed, which its readers see for themselves.
+            Err(_) => fn_(&(text_of(pt.original()?) + "<")),
+        }
         return Ok(());
     }
-    fn_(held_text(text_of(pt.bytes()?)));
+    fn_(&text_of(pt.bytes()?));
     Ok(())
 }
 
@@ -306,7 +310,7 @@ mod tests {
     use super::*;
 
     fn found(src: &str) -> Option<Vec<[String; 4]>> {
-        let refs = scan_dxf_refs("/s.xml", held_text(src.to_string()))?;
+        let refs = scan_dxf_refs("/s.xml", src)?;
         assert!(refs.iter().all(|r| r.part == "/s.xml"));
         Some(refs.into_iter().map(|r| [r.element, r.attr, r.value, r.sqref]).collect())
     }
