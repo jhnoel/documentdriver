@@ -851,7 +851,9 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		if style != current {
 			if style == "" {
 				if ps := model.ChildW(ppr, "pStyle"); ps != nil {
-					return h.RemoveNode(ps)
+					if err := h.RemoveNode(ps); err != nil {
+						return err
+					}
 				}
 			} else if err := setStyle(h, p, style); err != nil {
 				return err
