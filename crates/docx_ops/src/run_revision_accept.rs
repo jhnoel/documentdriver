@@ -105,17 +105,18 @@ impl Env {
     /// under a narrowed selection, so that an untouched part stays
     /// undeclared. It returns how many revisions it settled.
     pub(crate) fn settle_selected(self: &Rc<Self>, snap: &docx_model::Package, main: &str, x: &docx_model::XML, at: Option<&RevisionScope>, author: Option<&RevisionAuthor>, accept: bool) -> std::result::Result<i64, gostd::Error> {
-        // Empty: the selection is not by paragraphs (a rule refuses an empty list).
-        let mut paragraphs: HashMap<Node, bool> = HashMap::new();
-        if let Some(at) = at {
+        let mut paragraphs: Option<HashMap<Node, bool>> = None;
+        if let Some(at) = at.filter(|at| at.id.is_empty()) {
+            let set = paragraphs.insert(HashMap::new());
             for a in &at.paragraphs {
                 let (p, _) = self.paragraph(a)?;
-                paragraphs.insert(p, true);
+                set.insert(p, true);
             }
         }
-        let sel = docx_revise::selection(&paragraphs, author.map(|a| &a.0));
+        let by_paragraph = paragraphs.is_some();
+        let sel = docx_revise::selection(paragraphs, author.map(|a| a.0.as_str()));
         let mut count = self.settle_part(main, x, sel.clone(), accept)?;
-        if !paragraphs.is_empty() {
+        if by_paragraph {
             return Ok(count);
         }
         for part in self.revision_story_parts(snap, x)? {

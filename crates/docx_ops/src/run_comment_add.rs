@@ -87,7 +87,7 @@ impl CommentAdd {
     pub(crate) fn anchor(&self, p: Node, id: &str) -> std::result::Result<docx_span::Span, gostd::Error> {
         let para = docx_span::read(p);
         let Some(sel) = &self.select else {
-            return Ok(docx_span::Span { para: Some(p), start: 0, end: para.len() });
+            return Ok(docx_span::Span { para: p, start: 0, end: para.len() });
         };
         let matches = para.find(docx_model::View::Current, sel);
         let current = gostd::fmt::q(&para.text(docx_model::View::Current));
@@ -148,7 +148,7 @@ impl CommentAdd {
         // Isolation refusals come before any change. A blocker is found on
         // the isolated span; the refusal then fails the plan, so the run
         // splits it made are never saved.
-        let iso = docx_span::isolate(&h, s, &[]).map_err(|err| {
+        let iso = docx_span::isolate(&h, s, None).map_err(|err| {
             if err.is(&docx_span::err_range()) {
                 return err;
             }

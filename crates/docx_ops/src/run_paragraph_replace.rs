@@ -528,7 +528,7 @@ impl ReplaceParagraph {
 /// that run is rewritten whole.
 pub(crate) fn cut_runs(h: &ooxml_edit::Handle, p: Node, cuts: &[i64]) -> std::result::Result<(), gostd::Error> {
     for &c in cuts {
-        if let Err(err) = docx_span::isolate(h, docx_span::Span { para: Some(p), start: c, end: c }, &[]) {
+        if let Err(err) = docx_span::isolate(h, docx_span::Span { para: p, start: c, end: c }, None) {
             let left_out = err.is(&docx_span::err_alternate_content())
                 || err.is(&docx_span::err_nested_leaf())
                 || err.is(&docx_span::err_unknown())
