@@ -4,6 +4,7 @@ use ooxml_tree::Document;
 use ooxml_tree::Node;
 use pptx_derive::{DML, PML, REL, attr_ns, child, is};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Deck gives read access to a presentation's slides.
@@ -248,8 +249,9 @@ impl Deck {
     /// that cannot be read.
     pub fn list(&self) -> gostd::Result<Vec<SlideInfo>> {
         let mut out = Vec::new();
+        let mut infos = SlideInfos::new(self);
         for (i, s) in self.slides.iter().enumerate() {
-            let mut info = self.info(s)?;
+            let mut info = infos.of(s)?;
             info.index = i as i64 + 1;
             out.push(info);
         }
@@ -266,8 +268,9 @@ impl Deck {
     pub fn readable(&self) -> (Vec<SlideInfo>, Vec<Omission>) {
         let mut out = Vec::new();
         let mut om = [self.package.as_slice(), self.unlisted.as_slice()].concat();
+        let mut infos = SlideInfos::new(self);
         for (i, s) in self.slides.iter().enumerate() {
-            match self.info(s) {
+            match infos.of(s) {
                 Ok(mut info) => {
                     info.index = i as i64 + 1;
                     out.push(info);
@@ -304,6 +307,27 @@ impl Deck {
             notes,
             ..Default::default()
         })
+    }
+}
+
+/// slideInfos gives the Info of slide parts, reading each part once however
+/// often the slide list names it.
+struct SlideInfos<'a> {
+    d: &'a Deck,
+    seen: HashMap<&'a str, gostd::Result<SlideInfo>>,
+}
+
+impl<'a> SlideInfos<'a> {
+    /// new has read no part of d yet.
+    fn new(d: &'a Deck) -> Self {
+        let seen = HashMap::new();
+        SlideInfos { d, seen }
+    }
+
+    /// of returns Info's result for part.
+    fn of(&mut self, part: &'a str) -> gostd::Result<SlideInfo> {
+        let read = || self.d.info(part);
+        self.seen.entry(part).or_insert_with(read).clone()
     }
 }
 
