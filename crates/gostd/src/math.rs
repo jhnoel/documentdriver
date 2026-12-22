@@ -7,6 +7,10 @@
 //! The trigonometric functions are Go's translation of the Cephes library
 //! (Stephen L. Moshier), the logarithm of FreeBSD's `e_log.c` (Sun
 //! Microsystems, 1993), and the exponential of Naoki Shibata's SLEEF.
+//!
+//! Go's own `Pow` can differ in the last bit on a processor without fused
+//! multiply-add, which its exponential uses where it has it; this port always
+//! gives the fused result.
 #![allow(clippy::excessive_precision)]
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 

@@ -66,7 +66,7 @@ pub fn with_ids(s: Rc<dyn ids::Source>) -> PlanOption {
 
 /// Begin opens the package at path as a working copy and builds the
 /// format's workspace over it with open.
-pub fn begin(path: &str, open: &mut dyn FnMut(&opc::Package) -> Rc<dyn Workspace>, opts: &[PlanOption]) -> std::result::Result<Rc<Tx>, gostd::Error> {
+pub fn begin(path: &str, open: &mut dyn FnMut(&Rc<opc::Package>) -> Rc<dyn Workspace>, opts: &[PlanOption]) -> std::result::Result<Rc<Tx>, gostd::Error> {
     todo!()
 }
 

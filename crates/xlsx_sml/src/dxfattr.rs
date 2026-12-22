@@ -1,10 +1,3 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
-
 /// IsDxfAttr reports whether attribute attr (unprefixed) of a
 /// SpreadsheetML element named elem is typed ST_DxfId by the pinned
 /// sml.xsd: an index into the styles part's dxfs list. The list is the
@@ -14,5 +7,10 @@ use std::sync::LazyLock;
 /// fails on a difference. The dxf append guard (internal/xlsx/edit) and
 /// the integrity check's worksheet scan both read it.
 pub fn is_dxf_attr(elem: &str, attr: &str) -> bool {
-    todo!()
+    match elem {
+        "cfRule" | "colorFilter" | "format" | "sortCondition" | "tableStyleElement" => attr == "dxfId",
+        "table" => matches!(attr, "dataDxfId" | "headerRowBorderDxfId" | "headerRowDxfId" | "tableBorderDxfId" | "totalsRowBorderDxfId" | "totalsRowDxfId"),
+        "tableColumn" => matches!(attr, "dataDxfId" | "headerRowDxfId" | "totalsRowDxfId"),
+        _ => false,
+    }
 }
