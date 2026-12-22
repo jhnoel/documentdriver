@@ -2,7 +2,8 @@
 //! changed. The rule is R9's: accepting every change leaves what the same
 //! operations leave in direct mode; and rejecting every change gives the
 //! input's text and properties back.
-use crate::laws_test::{main_xml, read_file, run_plan, settle_file, view_opt, write_docx};
+pub(crate) use crate::laws_test::main_xml;
+use crate::laws_test::{read_file, run_plan, settle_file, view_opt, write_docx};
 use laws::{DIRECT, TRACK, TempDir};
 
 /// para is a body paragraph with id, property XML and content XML.
