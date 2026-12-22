@@ -35,6 +35,17 @@ pub fn open_document(b: &[u8]) -> std::result::Result<Rc<Document>, gostd::Error
     new_document(&pkg, gostd::hash::sha256(b))
 }
 
+/// recycle_document ends the use of d, a model open_document gave, and
+/// takes the nodes of its trees back (ooxml_tree::Document::recycle, whose
+/// rule the caller must keep). A model still shared is left alone.
+pub fn recycle_document(d: Rc<Document>) {
+    if let Ok(d) = Rc::try_unwrap(d) {
+        let pkg = d.pkg.opc.clone();
+        drop(d);
+        pkg.recycle();
+    }
+}
+
 /// NewDocument returns the read model of an opened package whose input
 /// bytes hash to source (an edit workspace's package, after edits: its
 /// views read the working trees).
