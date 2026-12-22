@@ -14,7 +14,8 @@
 #   sdkgen   the generated files of the SDKs are what the tables give
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
-#   repro    two clean release builds of HEAD, in two directories, are equal
+#   repro    two clean release builds of HEAD, in two directories, are equal,
+#            and so are two WebAssembly builds that ship
 #   wasip1   the program builds for wasm32-wasip1, with no warning
 #   wasm     the WebAssembly build that ships (small, its fonts in files)
 #            replays every committed case, in Node
@@ -74,10 +75,11 @@ step_repro() (
   for i in one two; do
     mkdir "$work/$i" && git archive HEAD | tar -x -C "$work/$i" || exit 1
     (cd "$work/$i" && CARGO_TARGET_DIR="$work/$i/target" cargo build --release --locked -p documentdriver) || exit 1
+    (cd "$work/$i" && CARGO_TARGET_DIR="$work/$i/target" tools/build-wasm.sh "$work/$i.wasm") || exit 1
     cp "$work/$i/target/release/documentdriver" "$work/$i.bin" && rm -rf "${work:?}/$i" || exit 1
   done
-  sha256sum "$work"/*.bin
-  cmp "$work/one.bin" "$work/two.bin"
+  sha256sum "$work"/*.bin "$work"/*.wasm
+  cmp "$work/one.bin" "$work/two.bin" && cmp "$work/one.wasm" "$work/two.wasm"
 )
 
 step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1 --config 'build.warnings="deny"'; }
@@ -87,9 +89,9 @@ step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1 --
 # Node's WASI answers with "bad file descriptor"; the SDK's own gives the
 # right error.
 step_wasm() {
-  local node program="$target/wasm32-wasip1/wasm/documentdriver"
+  local node program="$target/wasm32-wasip1/shipped"
   node="$(command -v node)" || { echo "node is required"; return 1; }
-  cargo build --profile wasm --features external-fonts --locked -p documentdriver --target wasm32-wasip1 &&
+  mkdir -p "$target/wasm32-wasip1" && tools/build-wasm.sh "$program.wasm" &&
     cargo build --release --locked -p parity &&
     printf '#!/bin/sh\nexec "%s" --no-warnings "%s" "%s" "%s" "$@"\n' "$node" "$PWD/crates/parity/wasm.mjs" "$program.wasm" "$PWD/crates/render_fonts/fonts" >"$program.sh" &&
     chmod +x "$program.sh" &&
