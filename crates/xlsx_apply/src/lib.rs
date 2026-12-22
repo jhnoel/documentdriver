@@ -40,6 +40,8 @@ pub(crate) use rebase::*;
 pub(crate) use recalc::*;
 pub(crate) use xfdangling::*;
 #[cfg(test)]
+mod defects_test;
+#[cfg(test)]
 mod laws_autofilter_test;
 #[cfg(test)]
 mod laws_cells_test;
