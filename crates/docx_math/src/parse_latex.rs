@@ -1052,25 +1052,31 @@ mod tests {
         }
     }
 
+    /// Runs f with a main thread's stack: an unoptimised build needs more
+    /// than a test thread has.
+    fn deep(f: impl FnOnce() + Send + 'static) {
+        std::thread::Builder::new().stack_size(8 << 20).spawn(f).unwrap().join().unwrap();
+    }
+
     /// Nesting is bounded, with braces and without.
     #[test]
     fn nesting() {
-        for s in ["{", r"\sqrt", r"\sum", r"\sum{", r"\frac{", r"\left(", r"\begin{matrix}"] {
-            let err = parse_equation(&s.repeat(100_000), false).unwrap_err();
-            assert!(err.to_string().contains("nested more than 256 deep"), "{s}: {err}");
-        }
+        deep(|| {
+            for s in ["{", r"\sqrt", r"\sum", r"\sum{", r"\frac{", r"\left(", r"\begin{matrix}"] {
+                let err = parse_equation(&s.repeat(100_000), false).unwrap_err();
+                assert!(err.to_string().contains("nested more than 256 deep"), "{s}: {err}");
+            }
+        });
     }
 
     /// The deepest equation accepted is also written.
     #[test]
     fn deepest() {
-        let deep = r"\sum".repeat(255) + &"{".repeat(127) + &"}".repeat(127);
-        // An unoptimised build needs more stack than a test thread has.
-        let check = move || {
-            assert_eq!(canonical_la_te_x(&deep, false).unwrap().matches(r"\sum").count(), 255);
-            assert_eq!(la_te_x_to_omml(&deep, true).unwrap().matches("<m:box>").count(), 126);
-        };
-        std::thread::Builder::new().stack_size(8 << 20).spawn(check).unwrap().join().unwrap();
+        deep(|| {
+            let latex = r"\sum".repeat(255) + &"{".repeat(127) + &"}".repeat(127);
+            assert_eq!(canonical_la_te_x(&latex, false).unwrap().matches(r"\sum").count(), 255);
+            assert_eq!(la_te_x_to_omml(&latex, true).unwrap().matches("<m:box>").count(), 126);
+        });
     }
 
     /// The canonical form parses to the same equation and writes to itself.
