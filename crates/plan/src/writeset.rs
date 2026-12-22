@@ -4,6 +4,9 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
+/// Attribute names of elements.
+type NodeAttrs = HashMap<Node, BTreeMap<String, bool>>;
+
 /// Declared elements, by part key.
 pub(crate) type NodeSets = BTreeMap<String, HashMap<Node, bool>>;
 
@@ -31,7 +34,7 @@ pub struct WriteSet {
     pub(crate) roots: RefCell<BTreeMap<String, BTreeMap<String, RootNamespace>>>,
     /// repairs are the declared repaired attributes, by part key, element
     /// and qualified name.
-    pub(crate) repairs: RefCell<BTreeMap<String, HashMap<Node, BTreeMap<String, bool>>>>,
+    pub(crate) repairs: RefCell<BTreeMap<String, NodeAttrs>>,
     /// spliced are the declared spans of spliced parts, by part key.
     pub(crate) spliced: RefCell<BTreeMap<String, Vec<Span>>>,
 }

@@ -7,6 +7,13 @@
 //! The trigonometric functions are Go's translation of the Cephes library
 //! (Stephen L. Moshier), the logarithm of FreeBSD's `e_log.c` (Sun
 //! Microsystems, 1993), and the exponential of Naoki Shibata's SLEEF.
+//! `e_log.c` came with this notice:
+//!
+//! Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+//!
+//! Developed at SunPro, a Sun Microsystems, Inc. business. Permission to
+//! use, copy, modify, and distribute this software is freely granted,
+//! provided that this notice is preserved.
 //!
 //! Go's own `Pow` can differ in the last bit on a processor without fused
 //! multiply-add, which its exponential uses where it has it; this port always
