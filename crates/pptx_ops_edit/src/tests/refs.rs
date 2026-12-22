@@ -99,3 +99,16 @@ fn next_id_scans_every_branch() {
     assert_eq!(w.next_id(SLIDE1).unwrap(), "1000");
     assert_eq!(w.next_id(SLIDE1).unwrap(), "1001");
 }
+
+/// A slide holding the largest object id, or a number above it, has no free
+/// one; no id is made up for a new object.
+#[test]
+fn next_id_exhausted() {
+    for id in ["4294967295", "4294967296", "9223372036854775807"] {
+        let slide = format!(
+            r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="{id}" name=""/></p:nvGrpSpPr></p:spTree></p:cSld></p:sld>"#
+        );
+        let w = deck("diagram", &[(SLIDE1, slide)]);
+        assert!(w.next_id(SLIDE1).is_err(), "largest id {id}");
+    }
+}

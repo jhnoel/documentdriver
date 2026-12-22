@@ -283,7 +283,7 @@ impl Workspace {
                 if let Some(root) = doc.root() {
                     root.walk(&mut visit);
                 }
-                max_id.wrapping_add(1)
+                max_id.min(u32::MAX as i64) + 1
             }
         };
         if next > u32::MAX as i64 {
