@@ -4,6 +4,7 @@ use gostd::{bail, errorf, path};
 use ooxml_ctypes as ctypes;
 use ooxml_splice::Writer;
 use ooxml_xmlscan as xmlscan;
+use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
 use xlsx_sml::main_child;
 
@@ -38,7 +39,8 @@ impl Workspace {
     /// from, and gives it a copy of from's relationships part with the same
     /// ids: an external hyperlink is kept as it is, and a printer settings
     /// part is copied to a new part beside it (printerSettingsN with the
-    /// first free N and its extension) that the copied relationship targets;
+    /// first free N and its extension) that the copied relationship targets,
+    /// one copy however many relationships target the part;
     /// a printer settings relationship whose part is missing is kept as it
     /// is. A relationship CopyableRel refuses is an error, before anything
     /// is written. Then ReloadBook; it returns the new entry.
@@ -71,6 +73,8 @@ impl Workspace {
         let rels_name = rels.name();
         let src = text_of(self.pkg.part(&rels_name)?.bytes()?);
         let mut edits = Vec::new();
+        // The target of each part's copy, by part key.
+        let mut copied: HashMap<String, String> = HashMap::new();
         let mut i = 0;
         while i < src.len() as i64 {
             let t = xmlscan::next(&src, i)
@@ -88,7 +92,16 @@ impl Workspace {
             else {
                 continue;
             };
-            let target = self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?;
+            let Ok(part) = rels.target_part(r) else {
+                continue; // kept as it is (the defect the input had)
+            };
+            let target = match copied.entry(opc::part_key(&part)) {
+                Entry::Occupied(e) => e.get().clone(),
+                Entry::Vacant(e) => {
+                    let target = self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?;
+                    e.insert(target).clone()
+                }
+            };
             if target.is_empty() {
                 continue;
             }

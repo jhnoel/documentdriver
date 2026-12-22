@@ -369,3 +369,34 @@ fn sheet_duplicate_recalc() {
         "a copy inside Budget:Other asks for no recalculation"
     );
 }
+
+/// Relationships that target one printer settings part target its one copy
+/// in the copied sheet.
+#[test]
+fn sheet_duplicate_shared_settings() {
+    let dir = TempDir::new();
+    let mut book = dup_law_book();
+    for (id, target) in [
+        ("a", "../printerSettings/printerSettings1.bin"),
+        ("b", "/xl/PrinterSettings/printerSettings1.bin"),
+        ("c", "../printerSettings/none.bin"),
+    ] {
+        book.sheets[0].rels.push(format!(
+            r#"<Relationship Id="{id}" Type="{}" Target="{target}"/>"#,
+            ctypes::REL_PRINTER_SETTINGS
+        ));
+    }
+    let out = dir.file("out.xlsx");
+    law_run(
+        &book.write(&dir, "in.xlsx").unwrap(),
+        &out,
+        &[law_op(duplicate("Budget", "Copy", ""))],
+    )
+    .unwrap();
+    let parts = parts(&file_bytes(&out)).unwrap();
+    let rels = String::from_utf8_lossy(&parts["xl/worksheets/_rels/sheet3.xml.rels"]).into_owned();
+    let copies = rels.matches(r#"Target="../printerSettings/printerSettings2.bin""#);
+    assert_eq!(copies.count(), 3, "{rels}");
+    assert!(rels.contains("none.bin"), "{rels}");
+    assert!(!parts.contains_key("xl/printerSettings/printerSettings3.bin"));
+}
