@@ -95,7 +95,12 @@ pub fn scan(src: &'static str, opt: &ScanOptions<'_>) -> std::result::Result<Rc<
     if src.len() > u32::MAX as usize {
         return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
     }
-    let mut s = Scanner::over(opt);
+    let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
+    let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
+    s.row.index = Some(ix.clone());
+    if opt.row.is_none() || opt.to == 0 {
+        s.stopped = true;
+    }
     match ooxml_tree::scan_string(src, &mut s) {
         Err(err) if err.is(&err_band_done()) => {
             if s.skim(src)? {
@@ -104,15 +109,12 @@ pub fn scan(src: &'static str, opt: &ScanOptions<'_>) -> std::result::Result<Rc<
         }
         other => other?,
     }
-    s.finish()
-}
-
-/// scan_small is scan for a small synthesised worksheet (one cell being
-/// edited): src need not outlive the call. SkimAfterBand is not used.
-pub fn scan_small(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
-    let mut s = Scanner::over(&ScanOptions { skim_after_band: false, ..opt.clone() });
-    scan_text(src, &mut s)?;
-    s.finish()
+    if !s.root {
+        return Err(err_not_worksheet());
+    }
+    ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
+    ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
+    Ok(ix)
 }
 
 /// worksheet
@@ -196,32 +198,6 @@ impl Visitor for Scanner<'_> {
     }
 }
 
-<<<<<<< HEAD
-=======
-impl<'a> Scanner<'a> {
-    /// over returns a scanner that has read nothing yet.
-    fn over(opt: &ScanOptions<'a>) -> Scanner<'a> {
-        let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
-        let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
-        s.row.index = Some(ix);
-        if opt.row.is_none() || opt.to == 0 {
-            s.stopped = true;
-        }
-        s
-    }
-
-    /// finish returns the index of the scanned worksheet.
-    fn finish(self) -> std::result::Result<Rc<Index>, gostd::Error> {
-        if !self.root {
-            return Err(err_not_worksheet());
-        }
-        self.ix.hidden_cols.borrow_mut().sort_by_key(|run| run[0]);
-        self.ix.styled_cols.borrow_mut().sort_by_key(|run| run[0]);
-        Ok(self.ix)
-    }
-}
-
->>>>>>> origin/claude/wizardly-cannon-pndh9p
 impl Scanner<'_> {
     /// Start handles a start-tag event, updating the scan state and returning any row or cell error.
     pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
