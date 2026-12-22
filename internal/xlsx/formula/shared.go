@@ -144,7 +144,8 @@ const maxEnumerate = MaxRows
 // construction: every surviving member reads Shift(Translate(master,
 // member)) after the edit, whatever the decision. sh is the group's
 // sheet (Own) and the workbook's order. Errors are *Refusal: a member
-// whose formula Shift refuses refuses the group.
+// whose formula Shift refuses refuses the group, as does a group past
+// maxGroupText (checkGroupSize).
 func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 	if err := e.check(); err != nil {
 		return Decision{}, err
@@ -154,6 +155,9 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 		return Decision{}, err
 	}
 	g.Master = Cell{Row: g.Master.Row, Col: g.Master.Col}
+	if err := checkGroupSize(g, len(members)); err != nil {
+		return Decision{}, err
+	}
 	onSheet := sh.Own != "" && strings.EqualFold(sh.Own, e.Sheet)
 	moved := func(c Cell) (Cell, bool) {
 		if !onSheet {
