@@ -100,6 +100,7 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
 
 /// mkdir makes a directory only its owner can use.
 fn mkdir(path: &str) -> Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))] // only Unix has a mode to set
     let mut b = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
