@@ -238,6 +238,10 @@ pub struct Workspace {
     /// first SetText on it (text.go), so a text set back to the input's
     /// can put them back.
     pub(crate) texts: RefCell<std::collections::HashMap<Node, Rc<TextOriginal>>>,
+    /// inputs are the copies input_sheet has parsed, by the node they are
+    /// the input of: a tree stays for the life of the process, so asking
+    /// again must not make another.
+    pub(crate) inputs: RefCell<std::collections::HashMap<Node, Node>>,
     /// grouped are the anchors of the shapes each group the plan made
     /// took in (groupanchor.go), so ungrouping it puts them back where
     /// they stood.
@@ -321,6 +325,7 @@ pub(crate) fn open_workspace(
         sheets: RefCell::default(),
         sheet_seen: RefCell::default(),
         texts: RefCell::default(),
+        inputs: RefCell::default(),
         grouped: RefCell::default(),
     }))
 }
