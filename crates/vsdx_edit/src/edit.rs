@@ -345,7 +345,7 @@ impl Workspace {
 
     /// pageTree resolves a parsed page address to its entry and the working
     /// tree of its part (Part.Tree() of the working copy).
-    pub(crate) fn page_tree(&self, a: &vsdx_vsd::Address) -> std::result::Result<(vsdx_doc::PageEntry, String, Option<Document>), gostd::Error> {
+    pub(crate) fn page_tree(&self, a: &vsdx_vsd::Address) -> std::result::Result<(vsdx_doc::PageEntry, String, Document), gostd::Error> {
         let mut entry = None;
         let mut depth = 0;
         for p in self.doc.pages.borrow().iter() {
@@ -369,7 +369,7 @@ impl Workspace {
             Ok(d) => d,
             Err(e) => return Err(unreadable(&target, &e.to_string())),
         };
-        if !is_elem(d.and_then(|d| d.root()), vsdx_vsd::ELEM_PAGE_CONTENTS) {
+        if !is_elem(d.root(), vsdx_vsd::ELEM_PAGE_CONTENTS) {
             return Err(unreadable(&target, &format!("it is not a {} part", vsdx_vsd::ELEM_PAGE_CONTENTS)));
         }
         let part = entry.part.clone();
@@ -392,7 +392,7 @@ impl Workspace {
     /// (page_tree).
     pub(crate) fn page_root(&self, a: &vsdx_vsd::Address) -> std::result::Result<(String, Node), gostd::Error> {
         let (_, part, d) = self.page_tree(a)?;
-        match d.and_then(|d| d.root()) {
+        match d.root() {
             Some(root) => Ok((part, root)),
             None => Err(unreadable(&vsdx_vsd::page_id(a.container, a.page_dup), "it has no root element")),
         }
@@ -825,7 +825,7 @@ impl Workspace {
             Ok(d) => d,
             Err(e) => return Err(unreadable(at, &e.to_string())),
         };
-        let root = d.and_then(|d| d.root());
+        let root = d.root();
         let Some(sheet) = root.and_then(|r| find_page_sheet(r, a.container, a.page_dup)) else {
             return Err(not_found_at(at));
         };

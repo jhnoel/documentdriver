@@ -82,7 +82,7 @@ impl Workspace {
     pub fn settle_cells(&self, judge: &mut dyn FnMut(&WrittenCell) -> Settlement) -> Result<()> {
         let sheets = self.sheets.borrow().clone();
         for s in &sheets {
-            let Some(d) = self.core.tree(&s.part).map_err(wrap_edit)? else { continue };
+            let d = self.core.tree(&s.part).map_err(wrap_edit)?;
             let Some(root) = d.root() else { continue };
             if !in_tree(s.el, root) || self.core.created(s.el) || !s.el.modified() {
                 continue;

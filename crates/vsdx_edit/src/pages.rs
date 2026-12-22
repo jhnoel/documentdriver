@@ -146,7 +146,7 @@ impl Workspace {
     /// part.
     pub(crate) fn pages_root_(&self, target: &str) -> std::result::Result<Node, gostd::Error> {
         let d = self.core.tree(&self.pages_part).map_err(|e| unreadable(target, &e.to_string()))?;
-        match d.and_then(|d| d.root()) {
+        match d.root() {
             Some(root) if is_elem(root, vsdx_vsd::ELEM_PAGES) => Ok(root),
             _ => Err(unreadable(target, &format!("it is not a {} part", vsdx_vsd::ELEM_PAGES))),
         }

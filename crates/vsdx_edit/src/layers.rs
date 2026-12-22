@@ -81,7 +81,7 @@ impl Workspace {
         }
         let part = self.pages_part.clone();
         let d = self.core.tree(&part).map_err(|err| unreadable(page, &err.to_string()))?;
-        let Some(ps) = d.and_then(|d| d.root()).and_then(|root| find_page_sheet(root, a.container, a.page_dup)) else {
+        let Some(ps) = d.root().and_then(|root| find_page_sheet(root, a.container, a.page_dup)) else {
             return Err(errorf!(wrap err_no_page_sheet(); "{}: {}", err_no_page_sheet(), page));
         };
         let h = self.core.target(&part, page, &[ps]);

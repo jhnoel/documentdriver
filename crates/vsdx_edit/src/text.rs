@@ -59,7 +59,7 @@ impl Workspace {
     /// record_text returns the record note_text makes of node, or nil
     /// when it cannot be recorded.
     fn record_text(&self, part: &str, node: Node) -> Option<TextOriginal> {
-        let d = self.core.tree(part).ok()??;
+        let d = self.core.tree(part).ok()?;
         if self.core.created(node) {
             return None;
         }
