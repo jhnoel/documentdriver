@@ -3,6 +3,7 @@ use gostd::errors;
 use gostd::fmt::q;
 use ooxml_tree::{Document, Node};
 use pptx_derive::{DML, Link, MC, PML, Parent, REL, attr_ns, child, path};
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
@@ -215,7 +216,7 @@ impl Reader<'_> {
         pobj: &str,
         pp: Parent,
         pp_err: Option<&gostd::Error>,
-        gfill: Option<&Fill>,
+        gfill: Option<&Rc<Fill>>,
         source: Option<Node>,
     ) {
         for e in container.elements_seq() {
@@ -267,13 +268,13 @@ impl Reader<'_> {
                     None => self.group_parent(&o, e, pp),
                 };
                 match placed {
-                    Ok(cp) => self.walk(e, &o.id, cp, None, o.fill.as_deref(), source),
+                    Ok(cp) => self.walk(e, &o.id, cp, None, o.fill.as_ref(), source),
                     Err(err) => self.walk(
                         e,
                         &o.id,
                         Parent::default(),
                         Some(&err),
-                        o.fill.as_deref(),
+                        o.fill.as_ref(),
                         source,
                     ),
                 }
@@ -333,10 +334,10 @@ impl Object {
     }
 
     /// prop records an additional modelled value.
-    pub(crate) fn prop(&self, key: &str, value: String, origin: &str) {
+    pub(crate) fn prop(&self, key: &str, value: impl Into<Cow<'static, str>>, origin: &str) {
         self.props.borrow_mut().push(Prop {
             key: key.to_string(),
-            value,
+            value: value.into(),
             origin: origin.to_string(),
         });
     }
@@ -352,7 +353,7 @@ impl Reader<'_> {
         pobj: &str,
         pp: Parent,
         pp_err: Option<&gostd::Error>,
-        gfill: Option<&Fill>,
+        gfill: Option<&Rc<Fill>>,
         source: Option<Node>,
     ) -> Rc<Object> {
         let mut o = Object {

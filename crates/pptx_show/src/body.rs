@@ -7,7 +7,7 @@ use gostd::strconv;
 /// autofit choice.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Body {
-    pub attrs: std::collections::BTreeMap<String, String>,
+    pub attrs: std::collections::BTreeMap<String, std::borrow::Cow<'static, str>>,
     pub autofit: pptx_derive::Autofit,
 }
 
@@ -63,7 +63,7 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
 /// lnSpcReduction when a:normAutofit stores them) after the insets.
 pub fn body_json(b: &Body, num: &mut dyn FnMut(f64) -> String) -> RawMessage {
     let mut j = Obj::default();
-    let attr = |k: &str| b.attrs.get(k).map_or("", String::as_str);
+    let attr = |k: &str| b.attrs.get(k).map_or("", |v| v);
     for k in ["anchor", "wrap"] {
         let v = attr(k);
         if !v.is_empty() {

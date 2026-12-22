@@ -194,3 +194,42 @@ fn placeholders() {
     let styles = ["ctrTitle", "obj", "ftr"].map(master_text_style);
     assert_eq!(styles, ["titleStyle", "bodyStyle", "otherStyle"]);
 }
+
+/// Every a:grpFill child shares its group's fill, whose XML can be large,
+/// instead of holding a copy.
+#[test]
+fn group_fill_is_shared() {
+    let chain = [Link {
+        elem: Some(el("<p:spPr><a:grpFill/></p:spPr>")),
+        origin: FROM_SLIDE.into(),
+    }];
+    let group = std::rc::Rc::new(Fill {
+        type_: "gradFill".into(),
+        ..Default::default()
+    });
+    let got = ColorCtx::default()
+        .read_fill(&chain, None::<Node>, Some(&group), false, None)
+        .unwrap();
+    assert!(std::rc::Rc::ptr_eq(&got, &group));
+}
+
+/// An inherited body attribute is the document's own text, not a copy for
+/// each object that inherits it.
+#[test]
+fn inherited_body_attr_is_borrowed() {
+    let chain = [Link {
+        elem: Some(el(
+            r#"<p:sp><p:txBody><a:bodyPr vert="vert270"/></p:txBody></p:sp>"#,
+        )),
+        origin: FROM_SLIDE.into(),
+    }];
+    let value = |name| read_body_attr(&chain, name).unwrap().0;
+    assert!(matches!(
+        value("vert"),
+        std::borrow::Cow::Borrowed("vert270")
+    ));
+    assert!(matches!(
+        value("wrap"),
+        std::borrow::Cow::Borrowed("square")
+    ));
+}

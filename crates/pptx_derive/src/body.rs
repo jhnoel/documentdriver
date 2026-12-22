@@ -1,4 +1,5 @@
 use crate::*;
+use std::borrow::Cow;
 use std::sync::LazyLock;
 
 /// bodyDefaults are the values ECMA-376 (21.1.2.1.1 bodyPr) states are
@@ -79,18 +80,18 @@ pub static AUTOFIT_ELEMS: LazyLock<std::collections::BTreeMap<&'static str, &'st
 /// first): the first link whose p:txBody/a:bodyPr has it, else the value
 /// the specification implies (origin spec) for the attributes in
 /// BodyAttrs. It is the read half the read model and the body codec share.
-pub fn read_body_attr(chain: &[Link], name: &str) -> Option<(String, Origin)> {
+pub fn read_body_attr(chain: &[Link], name: &str) -> Option<(Cow<'static, str>, Origin)> {
     for l in chain {
         let Some(bp) = child(child(l.elem, PML, "txBody"), DML, "bodyPr") else {
             continue;
         };
         if let Some(v) = bp.attr(name) {
-            return Some((v.into_owned(), l.origin.clone()));
+            return Some((v, l.origin.clone()));
         }
     }
     BODY_DEFAULTS
         .get(name)
-        .map(|v| (v.to_string(), FROM_SPEC_DFLT.to_string()))
+        .map(|v| (Cow::from(*v), FROM_SPEC_DFLT.to_string()))
 }
 
 /// Autofit is a text body's autofit choice: the mode ("none" for

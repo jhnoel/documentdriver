@@ -120,7 +120,7 @@ pub(crate) fn write_body(h: &Handle, u: &Units, b: &BodySpec) -> Result<()> {
     let mut want = shown.clone();
     for a in pptx_derive::BODY_ATTRS {
         if let Some(v) = vals.get(*a) {
-            want.attrs.insert(a.to_string(), v.clone());
+            want.attrs.insert(a.to_string(), v.clone().into());
         }
     }
     if b.autofit.set && b.autofit.v != shown.autofit.mode {
