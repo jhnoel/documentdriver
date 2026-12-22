@@ -49,7 +49,7 @@ func BodyValue(key, v string, num func(emu float64) string) (json.RawMessage, bo
 		}
 		return json.RawMessage(num(float64(n))), true
 	case key == "numCol":
-		if _, err := strconv.ParseInt(v, 10, 64); err != nil {
+		if _, err := strconv.ParseInt(v, 10, 64); err != nil || !isNumber(v) {
 			return nil, false
 		}
 		return json.RawMessage(v), true
@@ -63,10 +63,11 @@ func BodyValue(key, v string, num func(emu float64) string) (json.RawMessage, bo
 		// 1000ths of a percent, shown as a percentage number; the
 		// percentage-string form ("62.5%") as its number.
 		if s, ok := strings.CutSuffix(v, "%"); ok {
-			if _, err := strconv.ParseFloat(s, 64); err != nil {
+			x := strings.TrimPrefix(s, "+")
+			if _, err := strconv.ParseFloat(s, 64); err != nil || !isNumber(x) {
 				return nil, false
 			}
-			return json.RawMessage(strings.TrimPrefix(s, "+")), true
+			return json.RawMessage(x), true
 		}
 		n, err := strconv.ParseInt(v, 10, 64)
 		if err != nil {

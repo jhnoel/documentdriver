@@ -65,6 +65,9 @@ func Num(s string) []byte {
 	if s == "" || s == "-" {
 		return []byte(`""`)
 	}
+	if !isNumber(s) {
+		return str(s)
+	}
 	return []byte(s)
 }
 
@@ -206,7 +209,7 @@ func FillType(xml string) string {
 // formula as written.
 func AdjValue(f string) string {
 	if v, ok := strings.CutPrefix(f, "val "); ok {
-		if _, err := strconv.ParseFloat(v, 64); err == nil {
+		if _, err := strconv.ParseFloat(v, 64); err == nil && isNumber(v) {
 			return v
 		}
 	}
