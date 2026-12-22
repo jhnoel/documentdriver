@@ -8,6 +8,30 @@ use std::cmp::Ordering;
 /// Byte slice variants: Go's `bytes` package.
 pub mod bytes;
 
+/// Reports `a == b` for the short strings the program compares by the
+/// million: element names, prefixes and namespaces. `==` calls the C
+/// library's memcmp, and musl's, in the Linux program we ship, compares
+/// byte by byte; here it is sixteen bytes at a time, without a call.
+#[inline]
+pub fn same(a: &str, b: &str) -> bool {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    if a.len() != b.len() {
+        return false;
+    }
+    // The last chunk overlaps the one before it, so every byte is compared.
+    if let (Some(x), Some(y)) = (a.last_chunk::<16>(), b.last_chunk::<16>()) {
+        let (chunks, _) = a.as_chunks::<16>();
+        return x == y && chunks.iter().zip(b.as_chunks::<16>().0).all(|(x, y)| x == y);
+    }
+    if let (Some(x), Some(y)) = (a.first_chunk::<8>(), b.first_chunk::<8>()) {
+        return x == y && a.last_chunk::<8>() == b.last_chunk::<8>();
+    }
+    if let (Some(x), Some(y)) = (a.first_chunk::<4>(), b.first_chunk::<4>()) {
+        return x == y && a.last_chunk::<4>() == b.last_chunk::<4>();
+    }
+    a.iter().zip(b).all(|(x, y)| x == y)
+}
+
 /// `strings.TrimSpace`.
 pub fn trim_space(s: &str) -> &str {
     s.trim_matches(unicode::is_space)
@@ -329,6 +353,22 @@ impl Replacer {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// same is ==, wherever two strings of any length differ.
+    #[test]
+    fn same_is_equality() {
+        let text = "abcdefghijklmnopqrstuvwxyz".repeat(3);
+        for n in 0..text.len() {
+            let a = &text[..n];
+            assert!(same(a, &a.to_string()));
+            assert!(!same(a, &text[..n + 1]) && !same(&text[..n + 1], a));
+            for i in 0..n {
+                let mut b = a.to_string();
+                b.replace_range(i..=i, "-");
+                assert!(!same(a, &b), "{n} {i}");
+            }
+        }
+    }
 
     #[test]
     fn case() {

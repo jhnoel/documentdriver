@@ -1,3 +1,4 @@
+use gostd::strings::same;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
 use std::borrow::Cow;
@@ -187,13 +188,13 @@ pub fn is_element(n: impl Into<Option<Node>>) -> bool {
 /// name is local and it is in the WordML family (transitional or Strict)
 /// or in no namespace.
 pub fn is_w(n: impl Into<Option<Node>>, local: &str) -> bool {
-    let Some(n) = n.into() else { return false };
-    if !is_element(n) || !n.local_is(local) {
-        return false;
-    }
-    // The family of word_ml, spelled out: this runs per node.
-    let space = n.space();
-    space.is_empty() || space == NSW || space == NS_STRICT_W
+    n.into().is_some_and(|n| is_element(n) && n.local_is(local) && is_word_space(n.space()))
+}
+
+/// is_word_space reports whether space is the WordML family of word_ml,
+/// spelled out since this runs per node, or no namespace.
+pub(crate) fn is_word_space(space: &str) -> bool {
+    space.is_empty() || same(space, NSW) || same(space, NS_STRICT_W)
 }
 
 /// IsLocal reports whether n is an element with local name local, in any
@@ -208,7 +209,7 @@ pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
 pub fn attr(n: impl Into<Option<Node>>, local: &str) -> Option<Cow<'static, str>> {
     let n = n.into().filter(|&n| is_element(n))?;
     n.attrs_seq()
-        .find(|(name, _)| attr_local(name) == local)
+        .find(|(name, _)| same(attr_local(name), local))
         .map(|(_, value)| value)
 }
 

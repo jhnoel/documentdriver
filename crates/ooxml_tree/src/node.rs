@@ -1,4 +1,5 @@
 use crate::*;
+use gostd::strings::same;
 use ooxml_xmlscan::is_space;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -393,7 +394,7 @@ impl Node {
         let at = usize::from(at);
         let start = self.0.start.get() as usize + 1;
         len - at == local.len()
-            && self.source().as_bytes().get(start + at..start + len) == Some(local.as_bytes())
+            && self.source().get(start + at..start + len).is_some_and(|name| same(name, local))
     }
 
     /// Local returns the local part of an element's name.
@@ -442,7 +443,7 @@ impl Node {
     /// Is reports whether n is an element with namespace URI uri and local name
     /// local.
     pub fn is(self, uri: &str, local: &str) -> bool {
-        self.0.kind.get() == Kind::ElementNode && self.local_is(local) && self.space() == uri
+        self.0.kind.get() == Kind::ElementNode && self.local_is(local) && same(self.space(), uri)
     }
 
     /// Raw returns the bytes of a non-element node as they will be written
