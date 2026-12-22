@@ -6,8 +6,6 @@
 //! string, never Part.Tree, so a reader that visits pages one at a time
 //! holds one page tree at a time (docs/vsdx-design.md, Performance).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod colors;
 mod contents;
@@ -18,11 +16,8 @@ mod pages;
 mod styles;
 mod theme;
 
-pub use colors::*;
-pub use contents::*;
 pub use document::*;
 pub use masters::*;
-pub use pagebytes::*;
 pub use pages::*;
 pub use styles::*;
-pub use theme::*;
+pub(crate) use theme::*;
