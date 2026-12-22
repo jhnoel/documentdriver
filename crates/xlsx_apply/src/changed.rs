@@ -23,7 +23,7 @@ use xlsx_read::{CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as 
 /// range tokenizes the range's sheet up to the range's last row and
 /// the units stored after the rows, which --limit counts, lexing the rows
 /// between: CellsOnly, since the gate has scanned the output in full).
-pub(crate) fn finish_units(res: &mut ApplyResult, data: &[u8]) -> Result<()> {
+pub(crate) fn finish_units(res: &mut ApplyResult, data: &Rc<Vec<u8>>) -> Result<()> {
     res.changed = Vec::with_capacity(res.units.len());
     res.changed_ids = Vec::with_capacity(res.units.len());
     let read = OnceCell::new();
@@ -160,7 +160,7 @@ fn keep_changed(res: &mut ApplyResult, mut keep: impl FnMut(&str, &[u8]) -> Resu
 /// that read shows in input exactly as the output shows it (R1: changed
 /// lists what the input lacked or reads differently). The input's
 /// summary is read only when changed holds such a unit.
-pub(crate) fn drop_unread(res: &mut ApplyResult, input: &[u8], remade: &BTreeSet<String>) -> Result<()> {
+pub(crate) fn drop_unread(res: &mut ApplyResult, input: &Rc<Vec<u8>>, remade: &BTreeSet<String>) -> Result<()> {
     let key = |id: &str| -> Option<Ref> {
         let r = parse_ref(id).ok()?;
         ((r.kind == REF_TABLE || r.kind == REF_NAME) && remade.contains(&unit_key(r.kind, &r.sheet, &r.name))).then_some(r)
@@ -202,7 +202,7 @@ pub(crate) fn with_moved(mut remade: BTreeSet<String>, units: &[Unit]) -> BTreeS
 /// were rewritten there and back, reads as it did. Only those units are
 /// read, each once in each package; a unit either package cannot show
 /// reads differently.
-pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &[u8], output: &[u8]) -> Result<()> {
+pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &Rc<Vec<u8>>, output: &Rc<Vec<u8>>) -> Result<()> {
     let units = res.units.iter().filter(|u| u.kind == UnitKind::UnitRange && u.link || u.kind == UnitKind::UnitSheet);
     let kinds: HashMap<String, UnitKind> = units.map(|u| (u.id.clone(), u.kind)).collect();
     if kinds.is_empty() {
@@ -224,24 +224,26 @@ pub(crate) fn drop_same_reads(res: &mut ApplyResult, input: &[u8], output: &[u8]
 /// shownReader reads what dropSameReads compares of a unit in one
 /// package, its workbook summary read once, on the first sheet asked.
 pub(crate) struct ShownReader<'a> {
-    pub(crate) data: &'a [u8],
+    pub(crate) data: &'a Rc<Vec<u8>>,
     pub(crate) wb: Option<WorkbookResult>,
     pub(crate) ranges: CellsReader<'a>,
 }
 
 impl ShownReader<'_> {
-    /// shown returns what read shows of unit id of kind in r's package, as
-    /// JSON, and None when the package cannot show it (a range on a sheet
-    /// it lacks, a sheet it lacks).
-    pub(crate) fn shown(&mut self, kind: UnitKind, id: &str) -> Result<Option<Vec<u8>>> {
+    /// shown returns the hash of what read shows of unit id of kind in r's
+    /// package, as JSON (a sheet's is several times the sheet, too much to
+    /// hold two of), and None when the package cannot show it (a range on a
+    /// sheet it lacks, a sheet it lacks).
+    pub(crate) fn shown(&mut self, kind: UnitKind, id: &str) -> Result<Option<String>> {
         if kind == UnitKind::UnitRange {
             let req = CellsRequest { range: id.into(), limit: DEFAULT_LIMIT, ..Default::default() };
             let Ok(c) = self.ranges.cells(&req) else {
                 return Ok(None);
             };
-            return cli::marshal(&LinkRange { cells: c.cells, truncated: c.truncated, hyperlinks: c.hyperlinks }).map(Some);
+            return cli::marshal(&LinkRange { cells: c.cells, truncated: c.truncated, hyperlinks: c.hyperlinks }).map(|b| Some(cli::hash(&b)));
         }
-        self.sheet(id).map(|s| cli::marshal(&s)).transpose()
+        let shown = self.sheet(id).map(|s| cli::marshal(&s)).transpose()?;
+        Ok(shown.map(|b| cli::hash(&b)))
     }
 
     /// sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,

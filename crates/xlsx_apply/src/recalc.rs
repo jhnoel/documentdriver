@@ -1,3 +1,4 @@
+use std::rc::Rc;
 use crate::*;
 use gostd::Result;
 use gostd::errors::path_error;
@@ -33,7 +34,7 @@ use xlsx_integrity::{GateFailure, Scope};
 /// with the hint "install LibreOffice or set DD_SOFFICE"; LibreOffice
 /// failing or timing out is operation_failed at --recalc with its
 /// message; nothing is written in any failure.
-pub(crate) fn recalc_commit(input: &[u8], sealed: &[u8], path: &str, target: &str, mut scope: Scope, opt: &Options) -> Result<(Vec<u8>, Vec<String>)> {
+pub(crate) fn recalc_commit(input: &Rc<Vec<u8>>, sealed: &Rc<Vec<u8>>, path: &str, target: &str, mut scope: Scope, opt: &Options) -> Result<(Rc<Vec<u8>>, Vec<String>)> {
     let asked = opt.recalc.as_deref().cloned().unwrap_or_default();
     let ropts = xlsx_recalc::Options { soffice: asked.soffice, timeout: asked.timeout };
     let values = xlsx_recalc::compute(sealed, &ropts).map_err(|err| {
@@ -67,7 +68,7 @@ pub(crate) fn recalc_commit(input: &[u8], sealed: &[u8], path: &str, target: &st
         }
     }
     scope.parts.sort();
-    let mut second = Vec::new();
+    let mut second = Rc::default();
     let popts = plan::Options { dry_run: opt.dry_run, out: target.into(), ..Default::default() };
     let finished = tx.0.finish_sealed(&popts, &mut |out| {
         if let Err(err) = xlsx_integrity::gate_scoped(input, out, &scope) {
@@ -79,7 +80,7 @@ pub(crate) fn recalc_commit(input: &[u8], sealed: &[u8], path: &str, target: &st
                 return Err(cli::err!(cli::CODE_IO, "", "the workbook changed on disk while the plan ran").into());
             }
         }
-        second = out.to_vec();
+        second = out.clone();
         Ok(plan::new_result())
     });
     // An open sheet and its workspace hold each other: release both.
