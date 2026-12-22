@@ -74,6 +74,8 @@ mod scaling_test;
 #[cfg(test)]
 mod scaling_units_test;
 #[cfg(test)]
+mod shared_and_rows_test;
+#[cfg(test)]
 mod testbook;
 #[cfg(test)]
 mod thresholds_test;
