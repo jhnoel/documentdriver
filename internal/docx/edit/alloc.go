@@ -469,28 +469,6 @@ func (w *Workspace) BookmarkID() (string, error) {
 	}
 }
 
-// nextChildID returns one more than the largest decimal value of attribute
-// local on the children of part's root that keep reports true, or zero
-// when there is none.
-func (w *Workspace) nextChildID(part string, keep func(*tree.Node) bool, local string) (uint64, error) {
-	doc, err := w.Tree(part)
-	if err != nil {
-		return 0, err
-	}
-	var next uint64
-	if r := doc.Root(); r != nil {
-		for _, c := range r.Elements() {
-			if !keep(c) {
-				continue
-			}
-			if v, err := strconv.ParseUint(model.AttrOr(c, local), 10, 64); err == nil && v+1 > next {
-				next = v + 1
-			}
-		}
-	}
-	return next, nil
-}
-
 // NumberingPart returns the main document's numbering part, and false
 // when it has none.
 func (w *Workspace) NumberingPart() (string, bool, error) {

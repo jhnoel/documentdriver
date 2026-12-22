@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"math"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -134,33 +135,55 @@ func (w *Workspace) danglingIDs(k idKind) (map[uint64]bool, error) {
 	return used[k], nil
 }
 
+// maxID is the largest id a new definition gets: Word reads these ids as
+// 32-bit signed numbers.
+const maxID = math.MaxInt32
+
 // IDs hands out fresh ids of one kind of numbered definition: one more
 // than the largest defined, then counting up, passing over the ids the
 // document uses without a definition (danglingIDs) and those handed out.
+// Defined ids above maxID do not count, and after maxID come the
+// smallest unused ones.
 type IDs struct {
-	floor, next uint64
-	dangling    map[uint64]bool
-	given       map[uint64]bool
+	low, floor, next         uint64
+	defined, dangling, given map[uint64]bool
 }
 
 // newIDs returns the ids of kind k above those attribute local has on
 // the children of part's root that keep reports true, and at least low.
 func (w *Workspace) newIDs(k idKind, part string, keep func(*tree.Node) bool, local string, low uint64) (*IDs, error) {
-	next, err := w.nextChildID(part, keep, local)
+	doc, err := w.Tree(part)
 	if err != nil {
 		return nil, err
+	}
+	next, defined := low, map[uint64]bool{}
+	if r := doc.Root(); r != nil {
+		for c := range r.ElementsSeq() {
+			if !keep(c) {
+				continue
+			}
+			if v, err := strconv.ParseUint(model.AttrOr(c, local), 10, 64); err == nil && v <= maxID {
+				defined[v] = true
+				next = max(next, v+1)
+			}
+		}
 	}
 	dangling, err := w.danglingIDs(k)
 	if err != nil {
 		return nil, err
 	}
-	next = max(next, low)
-	return &IDs{floor: next, next: next, dangling: dangling, given: map[uint64]bool{}}, nil
+	return &IDs{low: low, floor: next, next: next, defined: defined, dangling: dangling, given: map[uint64]bool{}}, nil
 }
 
 // Next returns a fresh id.
 func (s *IDs) Next() uint64 {
-	for s.dangling[s.next] || s.given[s.next] {
+	for {
+		if s.next > maxID {
+			s.next = s.low
+		}
+		if !s.defined[s.next] && !s.dangling[s.next] && !s.given[s.next] {
+			break
+		}
 		s.next++
 	}
 	id := s.next

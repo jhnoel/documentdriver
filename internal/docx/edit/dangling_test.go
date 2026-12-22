@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"strconv"
 	"strings"
 	"testing"
 
@@ -82,5 +83,34 @@ func TestClaimedIDs(t *testing.T) {
 	}
 	if a, b := ids.Next(), ids.Next(); a != 4 || b != 6 {
 		t.Fatalf("Next = %d, %d; want 4, 6", a, b)
+	}
+}
+
+// TestIDsStayInRange checks that new ids stay in the 32-bit signed
+// range: a larger id in the part does not count, and after the largest
+// come the smallest unused ones.
+func TestIDsStayInRange(t *testing.T) {
+	for _, c := range []struct{ defined, want string }{
+		{"7", "8 9 10"},
+		{"7 2147483648 18446744073709551615", "8 9 10"},
+		{"2 2147483646", "2147483647 1 3"},
+		{"1 2147483647", "2 3 4"},
+	} {
+		var nums strings.Builder
+		for _, id := range strings.Fields(c.defined) {
+			nums.WriteString(`<w:num w:numId="` + id + `"/>`)
+		}
+		w, _ := openIDs(t, idDoc, map[string]string{"word/numbering.xml": `<w:numbering` + nsDecl + `>` + nums.String() + `</w:numbering>`})
+		ids, err := w.NumIDs("/word/numbering.xml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for range 3 {
+			got = append(got, strconv.FormatUint(ids.Next(), 10))
+		}
+		if s := strings.Join(got, " "); s != c.want {
+			t.Errorf("beside %s: %s, want %s", c.defined, s, c.want)
+		}
 	}
 }
