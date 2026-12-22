@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
@@ -8,17 +8,17 @@ use std::rc::Rc;
 /// counts the si items, finds over-long ones and, for the indexes in want,
 /// collects their text (the t of an item and of its runs, never rPh).
 #[derive(Default)]
-pub(crate) struct SstScan {
+pub(crate) struct SstScan<'a> {
     pub(crate) f: Rc<Findings>,
     pub(crate) part: String,
     pub(crate) want: BTreeSet<i64>,
     pub(crate) text: BTreeMap<i64, String>,
-    pub(crate) ns: ooxml_tree::NSStack,
-    pub(crate) frames: Vec<Frame>,
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
+    pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) skip: i64,
     /// si seen
     pub(crate) n: i64,
-    pub(crate) unique: Option<Cow<'static, str>>,
+    pub(crate) unique: Option<Cow<'a, str>>,
     /// the open si
     pub(crate) in_si: bool,
     pub(crate) in_r_ph: bool,
@@ -27,24 +27,24 @@ pub(crate) struct SstScan {
     pub(crate) keep: bool,
 }
 
-impl ooxml_tree::Visitor for SstScan {
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+impl<'a> ooxml_tree::ScanVisitor<'a> for SstScan<'a> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.start(n);
         Ok(())
     }
-    fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn end(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.end();
         Ok(())
     }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.leaf(n);
         Ok(())
     }
 }
 
-impl SstScan {
+impl<'a> SstScan<'a> {
     /// Start handles a shared-strings start element and prepares the current string item.
-    fn start(&mut self, n: Node) {
+    fn start(&mut self, n: ScanNode<'a>) {
         self.ns.push(n);
         let local = n.local();
         let main = self.ns.space(n) == xlsx_sml::NS_MAIN;
@@ -94,7 +94,7 @@ impl SstScan {
     }
 
     /// Leaf accumulates a shared-string item's t text and its length.
-    fn leaf(&mut self, n: Node) {
+    fn leaf(&mut self, n: ScanNode<'a>) {
         if self.skip > 0 || !self.in_si || self.in_r_ph || !is_text(n) {
             return;
         }
@@ -113,9 +113,9 @@ impl SstScan {
 
 /// scanSST scans the shared strings text. It returns the number of items
 /// (-1 when the part does not scan) and the texts of the indexes in want.
-pub(crate) fn scan_sst(f: &Rc<Findings>, part: &str, src: &'static str, want: BTreeSet<i64>) -> (i64, BTreeMap<i64, String>) {
+pub(crate) fn scan_sst(f: &Rc<Findings>, part: &str, src: &opc::PartText, want: BTreeSet<i64>) -> (i64, BTreeMap<i64, String>) {
     let mut s = SstScan { f: f.clone(), part: part.into(), want, ..SstScan::default() };
-    if let Err(err) = ooxml_tree::scan_string(src, &mut s) {
+    if let Err(err) = src.text().and_then(|src| ooxml_tree::scan_borrowed(src, &mut s)) {
         f.add(XML_MALFORMED, part, "", &err.to_string());
         return (-1, s.text);
     }

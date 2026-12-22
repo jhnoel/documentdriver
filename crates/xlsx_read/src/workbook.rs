@@ -48,7 +48,7 @@ fn summary(b: &Book) -> Result<WorkbookResult> {
             SheetKind::Worksheet => match b.sheet_text(sh) {
                 Err(_) => note("the worksheet cannot be read"),
                 Ok(text) => {
-                    match xlsx_sheet::read_head(text) {
+                    match text.text().and_then(xlsx_sheet::read_head) {
                         Err(_) => note("the worksheet cannot be read"),
                         Ok(head) => {
                             // No stored dimension: left out, no note.

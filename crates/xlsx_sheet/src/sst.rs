@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_tree::{NSStack, Node, Visitor};
+use ooxml_tree::{ScanNode, ScanStack, ScanVisitor};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -19,7 +19,7 @@ pub struct SST {
     pub(crate) off: Vec<u32>,
     /// root_ns holds the declarations of the sst element, so an item scanned
     /// alone resolves its names without a copy of the string.
-    pub(crate) root_ns: NSStack,
+    pub(crate) root_ns: ScanStack<'static>,
     /// wrap is the start tag to scan an item inside, with the root's
     /// declarations, when an item uses a namespace prefix (a fragment
     /// alone would have an undeclared prefix); "" when items scan alone.
@@ -40,7 +40,7 @@ pub fn open_sst(src: &'static str) -> std::result::Result<Rc<SST>, gostd::Error>
         return Err(gostd::errorf!("sheet: shared strings of {} bytes exceed the 4 GiB offset range", src.len()));
     }
     let mut ix = SstIndexer::default();
-    ooxml_tree::scan_string(src, &mut ix)?;
+    ooxml_tree::scan_borrowed(src, &mut ix)?;
     if !ix.root {
         return Err(gostd::errors::new("sheet: the shared strings part has no sst root"));
     }
@@ -59,18 +59,19 @@ impl SST {
     /// item itself scanned cleanly when the index was built, so decoding it
     /// cannot fail otherwise.
     pub fn text(&self, i: i64) -> std::result::Result<String, gostd::Error> {
-        Ok(xlsx_sml::unescape_x(&self.decode(i)?.text).into_owned())
+        Ok(xlsx_sml::unescape_x(&self.decode(i)?.0).into_owned())
     }
 
     /// Rich reports whether item i (0-based) is rich text: it has <r> runs, so
     /// its formatting lives in the runs and Text flattens it. The error is as
     /// Text's.
     pub fn rich(&self, i: i64) -> std::result::Result<bool, gostd::Error> {
-        Ok(self.decode(i)?.runs)
+        Ok(self.decode(i)?.1)
     }
 
-    /// decode decodes item i into a fresh decoder (Text and Rich).
-    pub(crate) fn decode(&self, i: i64) -> std::result::Result<SiDecoder<'static>, gostd::Error> {
+    /// decode returns the text of item i, escapes undecoded, and whether it
+    /// has runs (Text and Rich).
+    pub(crate) fn decode(&self, i: i64) -> std::result::Result<(String, bool), gostd::Error> {
         if i < 0 || i >= self.len() {
             return Err(gostd::errorf!("sheet: shared string {i} of {}", self.len()));
         }
@@ -83,6 +84,7 @@ impl SST {
         // item's end) and is well-formed content inside the wrapper.
         let i = i as usize;
         let item = &self.src[self.off[i] as usize..self.off[i + 1] as usize];
+        let wrapped;
         let mut d = SiDecoder { base: 2, ..Default::default() };
         let done = if self.wrap.is_empty() {
             // The stack is seeded from the root's declarations, so the
@@ -92,15 +94,15 @@ impl SST {
             d.ns = self.root_ns.clone();
             d.frames.push(Frame { local: "_", main: true, skipped: false });
             self.fed.set(self.fed.get() + item.len() as i64);
-            ooxml_tree::scan_string(item, &mut d)
+            ooxml_tree::scan_borrowed(item, &mut d)
         } else {
-            let text = format!("{}{item}</_>", self.wrap);
-            self.fed.set(self.fed.get() + text.len() as i64);
-            scan_text(&text, &mut d)
+            wrapped = format!("{}{item}</_>", self.wrap);
+            self.fed.set(self.fed.get() + wrapped.len() as i64);
+            ooxml_tree::scan_borrowed(&wrapped, &mut d)
         };
         match done {
             Err(err) if !err.is(&err_item_done()) => Err(gostd::errorf!(wrap err; "sheet: shared string {i}: {err}")),
-            _ => Ok(d),
+            _ => Ok((d.text, d.runs)),
         }
     }
 
@@ -109,7 +111,7 @@ impl SST {
     /// returned.
     pub fn each(&self, fn_: &mut dyn FnMut(i64, &str) -> std::result::Result<(), gostd::Error>) -> std::result::Result<(), gostd::Error> {
         let mut d = SiDecoder { base: 2, each: Some(fn_), ..Default::default() };
-        ooxml_tree::scan_string(self.src, &mut d)
+        ooxml_tree::scan_borrowed(self.src, &mut d)
     }
 }
 
@@ -120,11 +122,11 @@ gostd::sentinel! {
 
 /// sstIndexer builds the offsets.
 #[derive(Default)]
-pub(crate) struct SstIndexer {
+pub(crate) struct SstIndexer<'a> {
     pub(crate) off: Vec<u32>,
-    pub(crate) root_ns: NSStack,
-    pub(crate) ns: NSStack,
-    pub(crate) frames: Vec<Frame>,
+    pub(crate) root_ns: ScanStack<'a>,
+    pub(crate) ns: ScanStack<'a>,
+    pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) skip: i64,
     pub(crate) root: bool,
     pub(crate) in_item: bool,
@@ -135,10 +137,10 @@ pub(crate) struct SstIndexer {
     pub(crate) wrap_tmp: String,
 }
 
-impl SstIndexer {
+impl SstIndexer<'_> {
     /// checkPrefix notes an item that names something with a prefix other
     /// than xml: it cannot be scanned alone.
-    pub(crate) fn check_prefix(&mut self, n: Node) {
+    pub(crate) fn check_prefix(&mut self, n: ScanNode) {
         if self.prefixed {
             return;
         }
@@ -147,9 +149,9 @@ impl SstIndexer {
     }
 }
 
-impl Visitor for SstIndexer {
+impl<'a> ScanVisitor<'a> for SstIndexer<'a> {
     /// start handles a start-tag event, recording the root and each item's byte offset.
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
@@ -164,20 +166,20 @@ impl Visitor for SstIndexer {
             self.root = true;
             self.root_ns = self.ns.clone();
             let mut b = String::from("<_");
-            n.declarations(&mut |prefix: &str, uri: &str| {
+            for (prefix, uri) in n.declarations() {
                 b.push_str(" xmlns");
                 if !prefix.is_empty() {
                     b.push(':');
                     b.push_str(prefix);
                 }
                 b.push_str("=\"");
-                b.push_str(&ooxml_xmlscan::escape_attr_minimal(uri, b'"'));
+                b.push_str(&ooxml_xmlscan::escape_attr_minimal(&uri, b'"'));
                 b.push('"');
-            });
+            }
             b.push('>');
             self.wrap_tmp = b;
         } else if d == 2 && main && local == "si" {
-            let (start, _) = n.span().unwrap_or_default();
+            let (start, _) = n.span();
             self.off.push(start as u32);
             self.in_item = true;
             self.check_prefix(n);
@@ -191,7 +193,7 @@ impl Visitor for SstIndexer {
     }
 
     /// end handles an end-tag event, ending the current item and recording its end offset.
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         let d = self.frames.len();
         self.frames.pop();
         self.ns.pop();
@@ -201,14 +203,14 @@ impl Visitor for SstIndexer {
         }
         if d == 2 && self.in_item {
             self.in_item = false;
-            let (_, end) = n.span().unwrap_or_default();
+            let (_, end) = n.span();
             self.last_end = end as u32;
         }
         Ok(())
     }
 
     /// leaf ignores a leaf node.
-    fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         Ok(())
     }
 }
@@ -216,12 +218,12 @@ impl Visitor for SstIndexer {
 /// siDecoder collects the text of items whose <si> is at depth base: one
 /// item (each nil; it stops after the first) or every item (each set).
 #[derive(Default)]
-pub(crate) struct SiDecoder<'a> {
+pub(crate) struct SiDecoder<'f, 'a> {
     pub(crate) base: i64,
-    pub(crate) each: Option<&'a mut dyn FnMut(i64, &str) -> std::result::Result<(), gostd::Error>>,
+    pub(crate) each: Option<&'f mut dyn FnMut(i64, &str) -> std::result::Result<(), gostd::Error>>,
     pub(crate) n: i64,
-    pub(crate) ns: NSStack,
-    pub(crate) frames: Vec<Frame>,
+    pub(crate) ns: ScanStack<'a>,
+    pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) skip: i64,
     pub(crate) in_: bool,
     pub(crate) int_t: bool,
@@ -230,7 +232,7 @@ pub(crate) struct SiDecoder<'a> {
     pub(crate) text: String,
 }
 
-impl SiDecoder<'_> {
+impl SiDecoder<'_, '_> {
     /// skipTop marks the current element so its subtree is skipped.
     pub(crate) fn skip_top(&mut self) {
         if let Some(f) = self.frames.last_mut() {
@@ -240,9 +242,9 @@ impl SiDecoder<'_> {
     }
 }
 
-impl Visitor for SiDecoder<'_> {
+impl<'a> ScanVisitor<'a> for SiDecoder<'_, 'a> {
     /// start handles a start-tag event, tracking item text, runs, and ignored subtrees.
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
@@ -277,7 +279,7 @@ impl Visitor for SiDecoder<'_> {
     }
 
     /// end handles an end-tag event, ending an item and, in Each mode, yielding its text.
-    fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn end(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         let k = self.frames.len() as i64;
         let f = self.frames.pop().unwrap_or_default();
         self.ns.pop();
@@ -298,7 +300,7 @@ impl Visitor for SiDecoder<'_> {
     }
 
     /// leaf appends text inside a t element to the current item's text.
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         if self.skip == 0 && self.int_t && is_text(n) {
             self.text.push_str(&n.data());
         }
