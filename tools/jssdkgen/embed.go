@@ -13,7 +13,7 @@ import (
 
 // embedModules are the hand-written modules embed.js is made of, each
 // after those it uses.
-var embedModules = []string{"errors", "abort", "sha256", "host-embed", "core"}
+var embedModules = []string{"errors", "abort", "sha256", "handles", "host-embed", "core", "embedded"}
 
 // blockComment matches a comment that ends on its line, with the space
 // after it.
@@ -55,7 +55,7 @@ func embed() (string, error) {
 	b.WriteString("return Object.freeze({ " + strings.Join(names, ", ") + ",\n" +
 		"open: (source, options) => openAny({ " + strings.Join(classes, ", ") + " }, source, options),\n" +
 		"recognise: shortcut(\"recognise\"), version: shortcut(\"version\"), help: shortcut(\"help\"),\n" +
-		"Engine, EngineError, EngineFailure, EngineTimeout });\n}\n")
+		"toBytes, save, release, Engine, EngineError, EngineFailure, EngineTimeout });\n}\n")
 	return b.String(), nil
 }
 

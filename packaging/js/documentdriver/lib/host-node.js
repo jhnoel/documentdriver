@@ -49,6 +49,9 @@ export async function writeFile(path, bytes) {
 /** The absolute form of a path setting of the native program, which runs in a directory of its own. @type {((path: string) => string) | undefined} */
 export const absolute = (path) => resolve(path);
 
+/** Content is always bytes here. @type {import("./handles.js").Handles | undefined} */
+export const handles = undefined;
+
 /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
 export function createBackend(options) {
   const binary = options.wasm ? undefined : (options.binary ?? findBinary());

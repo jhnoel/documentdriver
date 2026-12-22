@@ -6,18 +6,22 @@ import { unlessAborted } from "./abort.js";
 import { EngineError, EngineFailure } from "./errors.js";
 
 /**
+ * What a file or a document holds. In embed.js it may be a handle of the
+ * host's instead, which this module passes on and never looks into.
+ * @typedef {Uint8Array} Content
+ *
  * One run of the program. A backend keeps nothing between runs.
  * @typedef {object} BackendRequest
- * @property {Array<string | Uint8Array>} args  Bytes stand for the path of a file that holds them.
+ * @property {Array<string | Content>} args  Content stands for the path of a file that holds it.
  * @property {string | Uint8Array} stdin
- * @property {Array<[string, Uint8Array]>} files
+ * @property {Array<[string, Content]>} files
  * @property {boolean} out  Whether the program is given a file to write; the backend puts its flag before "--".
  * @property {boolean} binary  Whether stdout must come back as bytes; otherwise text does too.
  * @property {number} max
  * @property {AbortSignal} [signal]
  * @property {number} timeout
  *
- * @typedef {(request: BackendRequest) => Promise<{over?: boolean, code: number, stdout: string | Uint8Array, stderr: string | Uint8Array, out?: Uint8Array}>} Backend
+ * @typedef {(request: BackendRequest) => Promise<{over?: boolean, code: number, stdout: string | Uint8Array, stderr: string | Uint8Array, out?: Content}>} Backend
  *
  * @typedef {{timeout: number, maxResult: number, wasm?: any, binary?: string, env?: Record<string, string>, inherit?: readonly string[], scratch?: string}} Settings
  */
@@ -71,7 +75,7 @@ export class Engine {
   /**
    * Runs one command line; the bytes printed, or the program's refusal as an EngineError.
    * @param {Pick<BackendRequest, "args"> & Partial<BackendRequest>} request
-   * @returns {Promise<{stdout: string | Uint8Array, out?: Uint8Array}>}
+   * @returns {Promise<{stdout: string | Uint8Array, out?: Content}>}
    */
   async _run(request) {
     const { timeout, maxResult: max } = this.#settings;
@@ -95,7 +99,10 @@ export class Engine {
     checkOptions(options, ["signal"], "run");
     const ours = this.#settings;
     for (const a of args) if (!isBytes(a)) string("an argument", a);
-    for (const [name, bytes] of files) checkFile(name, bytes);
+    for (const [name, bytes] of files) {
+      checkFileName(name);
+      if (!isBytes(bytes)) throw new TypeError(`${JSON.stringify(name)} is no bytes`);
+    }
     const ended = await this._backend({ args, stdin, files, out, binary, max: Math.min(max, ours.maxResult), timeout: Math.min(timeout, ours.timeout), signal: options.signal });
     return { ...ended, stdout: binary ? ended.stdout : text(ended.stdout), stderr: text(ended.stderr) };
   }
@@ -123,7 +130,7 @@ export class Engine {
   /**
    * The format a document states. The program has no command that says
    * it alone: apply without a plan is refused after the format is known.
-   * @param {Uint8Array} bytes @param {AbortSignal} [signal]
+   * @param {Content} bytes @param {AbortSignal} [signal]
    */
   async _recognise(bytes, signal) {
     try {
@@ -148,14 +155,15 @@ const key = Symbol("document");
 
 /** A document that never changes, held as its bytes; each format's class adds a method per command. */
 export class BaseDocument {
-  /** @type {Uint8Array} */ #bytes;
+  /** @type {Content} */ #bytes;
 
-  /** @param {symbol} made @param {Engine} engine @param {Uint8Array} bytes @param {string} base */
+  /** @param {symbol} made @param {Engine} engine @param {Content} bytes @param {string} base */
   constructor(made, engine, bytes, base) {
     if (made !== key) throw new TypeError("make a document with open() or create()");
     this.#bytes = bytes;
     this.engine = engine;
     this.base = base;
+    host.handles?.hold(bytes);
     Object.freeze(this);
   }
 
@@ -165,7 +173,7 @@ export class BaseDocument {
   /** Its own bytes, which nobody may change. @param {BaseDocument} doc */
   static _bytes(doc) { return doc.#bytes; }
 
-  toBytes() { return new Uint8Array(this.#bytes); }
+  toBytes() { return contentBytes(this.#bytes); }
 
   /** @param {string | URL} path */
   async save(path) {
@@ -240,7 +248,7 @@ export function shortcut(name) {
   };
 }
 
-/** A document's base, as the contract defines it. @param {Uint8Array} bytes */
+/** A document's base, as the contract defines it. @param {Content} bytes */
 async function baseOf(bytes) {
   return "sha256:" + (await host.sha256(bytes));
 }
@@ -284,8 +292,8 @@ async function call(Document, spec, doc, given) {
   }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await load(source, options.signal);
-    checkFile(name, bytes);
-    return /** @type {[string, Uint8Array]} */ ([name, bytes]);
+    checkFileName(name);
+    return /** @type {[string, Content]} */ ([name, bytes]);
   }));
   const writes = ["file", "apply", "create"].includes(spec.shape);
   // A dry run of create asks for the file it does not write.
@@ -297,7 +305,7 @@ async function call(Document, spec, doc, given) {
   if (spec.shape === "json") return result;
   if (spec.shape === "file") {
     if (!out) throw new EngineFailure("the program made no file");
-    return { ...result, content: ownBytes(out) };
+    return { ...result, content: isBytes(out) ? ownBytes(/** @type {Content} */ (out)) : out };
   }
   const written = saved !== undefined;
   if (!writes) return { ...result, written };
@@ -307,11 +315,10 @@ async function call(Document, spec, doc, given) {
   return { ...result, written, document: next };
 }
 
-/** Refuses a file name that is more than a name. @param {unknown} name @param {unknown} bytes */
-function checkFile(name, bytes) {
+/** Refuses a file name that is more than a name. @param {unknown} name */
+function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
-  if (!isBytes(bytes)) throw new TypeError(`${JSON.stringify(name)} is no bytes`);
 }
 
 /** The JSON object of a result. @param {string | Uint8Array} bytes @returns {Record<string, any>} */
@@ -372,8 +379,13 @@ function textOrBytes(name, text) {
 }
 
 /** @param {unknown} v @returns {v is ArrayBufferLike | ArrayBufferView} */
-function isBytes(v) {
+export function isBytes(v) {
   return ArrayBuffer.isView(v) || v instanceof ArrayBuffer || (typeof SharedArrayBuffer === "function" && v instanceof SharedArrayBuffer);
+}
+
+/** A copy of a content's bytes. @param {Content} content */
+export function contentBytes(content) {
+  return host.handles?.toBytes(content) ?? new Uint8Array(content);
 }
 
 /** Bytes in a buffer of their own, not in one of Node's pools. @param {Uint8Array} b */
@@ -386,7 +398,7 @@ function asBytes(v) {
   return ArrayBuffer.isView(v) ? new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice() : new Uint8Array(v).slice();
 }
 
-/** The bytes of a source. @param {any} source @param {AbortSignal} [signal] @returns {Promise<Uint8Array>} */
+/** What a source holds. @param {any} source @param {AbortSignal} [signal] @returns {Promise<Content>} */
 async function load(source, signal) {
   signal?.throwIfAborted();
   if (typeof source === "string" || (typeof URL === "function" && source instanceof URL)) return unlessAborted(host.readFile(source), signal);
@@ -404,6 +416,8 @@ async function load(source, signal) {
     // A Node stream is destroyed: its iterator would wait for the chunk that does not come.
     return drain(() => it.next(), async () => { source.destroy?.(); await it.return?.(); }, signal);
   }
+  const handle = host.handles?.from(source);
+  if (handle) return handle;
   throw new TypeError("a document is a path, a file URL, bytes, a Blob, a Response or a stream");
 }
 

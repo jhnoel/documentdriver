@@ -17,6 +17,9 @@ export async function writeFile(path, _bytes) {
 /** There is no native program here, nor settings of it. @type {((path: string) => string) | undefined} */
 export const absolute = undefined;
 
+/** Content is always bytes here. @type {import("./handles.js").Handles | undefined} */
+export const handles = undefined;
+
 /** @param {import("./core.js").Settings} options @returns {import("./core.js").Backend} */
 export function createBackend(options) {
   return wasmBackend(() => compile(options.wasm));

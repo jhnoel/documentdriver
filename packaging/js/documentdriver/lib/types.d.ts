@@ -104,8 +104,8 @@ export interface Applied<D> extends EditResult { document: D }
 export interface Created<D> extends EditResult { document: D }
 
 /** The result of a call that makes a file that is no document. */
-export interface Output extends Result {
-  content: Uint8Array;
+export interface Output<C = Uint8Array> extends Result {
+  content: C;
 }
 
 /** What the documents of every format have. */

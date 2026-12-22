@@ -80,26 +80,62 @@ async function platformSha256(bytes) {
   const digest = await subtle.digest("SHA-256", (bytes));
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
+function handlesOf(given) {
+  const held = new Map();
+  const id = (v) => (v.$handle);
+  const from = (v) => (typeof v?.$handle === "string" ? (Object.freeze({ $handle: v.$handle })) : undefined);
+  return {
+    from,
+    hold(content) {
+      if (from(content)) held.set(id(content), (held.get(id(content)) ?? 0) + 1);
+    },
+    toBytes(content) {
+      if (!from(content)) return undefined;
+      if (!given.toBytes) throw new TypeError("the host keeps these bytes and has no toBytes function that gives them");
+      return (async () => {
+        const bytes = await given.toBytes?.((content));
+        if (!ArrayBuffer.isView(bytes)) throw new TypeError("the host's toBytes gives a Uint8Array");
+        return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      })();
+    },
+    async release(content, document) {
+      if (!from(content)) return;
+      const left = (held.get(id(content)) ?? 0) - Number(document);
+      if (left > 0) return void held.set(id(content), left);
+      held.delete(id(content));
+      await given.release?.((content));
+    },
+  };
+}
 function embeddedHost(given) {
   if (typeof given?.run !== "function") throw new TypeError("the host is an object with a run function");
+  const handles = handlesOf(given);
   return {
+    handles,
     async readFile(source) {
       if (!given.readFile) throw new TypeError(`${JSON.stringify(String(source))} is a path, and there are no files here: pass the document's bytes`);
       const bytes = await given.readFile(String(source));
-      if (!ArrayBuffer.isView(bytes)) throw new TypeError("the host's readFile gives a Uint8Array");
+      const handle = handles.from(bytes);
+      if (handle) return handle;
+      if (!ArrayBuffer.isView(bytes)) throw new TypeError("the host's readFile gives a Uint8Array or a handle");
       return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
     },
     async writeFile(path, bytes) {
       if (!given.writeFile) throw new TypeError(`cannot save to ${JSON.stringify(String(path))}: there are no files here; use toBytes()`);
       await given.writeFile(String(path), bytes);
     },
-    async sha256(bytes) { return given.sha256 ? given.sha256(bytes) : sha256(bytes); },
+    async sha256(bytes) {
+      if (given.sha256) return given.sha256(bytes);
+      if (handles.from(bytes)) throw new TypeError("a host that gives handles needs a sha256 function");
+      return sha256(bytes);
+    },
     absolute: undefined,
     createBackend(options) {
       if (options.wasm) throw new TypeError("wasm is no setting here: the host runs the program");
       return async ({ signal, ...request }) => {
         signal?.throwIfAborted();
-        return given.run(request);
+        const ended = await given.run(request);
+        return { ...ended, out: handles.from(ended.out) ?? ended.out };
       };
     },
   };
@@ -146,7 +182,10 @@ class Engine {
     checkOptions(options, ["signal"], "run");
     const ours = this.#settings;
     for (const a of args) if (!isBytes(a)) string("an argument", a);
-    for (const [name, bytes] of files) checkFile(name, bytes);
+    for (const [name, bytes] of files) {
+      checkFileName(name);
+      if (!isBytes(bytes)) throw new TypeError(`${JSON.stringify(name)} is no bytes`);
+    }
     const ended = await this._backend({ args, stdin, files, out, binary, max: Math.min(max, ours.maxResult), timeout: Math.min(timeout, ours.timeout), signal: options.signal });
     return { ...ended, stdout: binary ? ended.stdout : text(ended.stdout), stderr: text(ended.stderr) };
   }
@@ -186,11 +225,12 @@ class BaseDocument {
     this.#bytes = bytes;
     this.engine = engine;
     this.base = base;
+    host.handles?.hold(bytes);
     Object.freeze(this);
   }
   get format() { return (this.constructor).format; }
   static _bytes(doc) { return doc.#bytes; }
-  toBytes() { return new Uint8Array(this.#bytes); }
+  toBytes() { return contentBytes(this.#bytes); }
   async save(path) {
     await host.writeFile(path, this.#bytes);
   }
@@ -278,7 +318,7 @@ async function call(Document, spec, doc, given) {
   }
   const files = await Promise.all(Object.entries(takesFiles ? (options.files ?? {}) : {}).map(async ([name, source]) => {
     const bytes = await load(source, options.signal);
-    checkFile(name, bytes);
+    checkFileName(name);
     return ([name, bytes]);
   }));
   const writes = ["file", "apply", "create"].includes(spec.shape);
@@ -290,7 +330,7 @@ async function call(Document, spec, doc, given) {
   if (spec.shape === "json") return result;
   if (spec.shape === "file") {
     if (!out) throw new EngineFailure("the program made no file");
-    return { ...result, content: ownBytes(out) };
+    return { ...result, content: isBytes(out) ? ownBytes((out)) : out };
   }
   const written = saved !== undefined;
   if (!writes) return { ...result, written };
@@ -298,10 +338,9 @@ async function call(Document, spec, doc, given) {
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes((doc)), doc?.base);
   return { ...result, written, document: next };
 }
-function checkFile(name, bytes) {
+function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
-  if (!isBytes(bytes)) throw new TypeError(`${JSON.stringify(name)} is no bytes`);
 }
 function parse(bytes) {
   try {
@@ -349,6 +388,9 @@ function textOrBytes(name, text) {
 function isBytes(v) {
   return ArrayBuffer.isView(v) || v instanceof ArrayBuffer || (typeof SharedArrayBuffer === "function" && v instanceof SharedArrayBuffer);
 }
+function contentBytes(content) {
+  return host.handles?.toBytes(content) ?? new Uint8Array(content);
+}
 function ownBytes(b) {
   return new Uint8Array(b);
 }
@@ -371,6 +413,8 @@ async function load(source, signal) {
     const it = source[Symbol.asyncIterator]();
     return drain(() => it.next(), async () => { source.destroy?.(); await it.return?.(); }, signal);
   }
+  const handle = host.handles?.from(source);
+  if (handle) return handle;
   throw new TypeError("a document is a path, a file URL, bytes, a Blob, a Response or a stream");
 }
 async function drain(next, cancel, signal) {
@@ -407,6 +451,24 @@ function checkOptions(options, names, what) {
   for (const name of Object.keys(options)) {
     if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}; it has ${names.join(", ")}`);
   }
+}
+const released = new WeakSet();
+function content(v) {
+  const found = isBytes(v) ? v : host.handles?.from(v);
+  if (!found) throw new TypeError("a content is bytes or a handle of the host's");
+  return (found);
+}
+function toBytes(v) {
+  return contentBytes(content(v));
+}
+async function save(path, v) {
+  await host.writeFile(path, content(v));
+}
+async function release(v) {
+  const document = v instanceof BaseDocument;
+  if (document && released.has(v)) return;
+  if (document) released.add(v);
+  await host.handles?.release(document ? BaseDocument._bytes(v) : content(v), document);
 }
 const docx = Object.freeze(defineFormat("docx", [
   { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]] },
@@ -453,5 +515,5 @@ const xlsx = Object.freeze(defineFormat("xlsx", [
 return Object.freeze({ docx, pptx, vsdx, xlsx,
 open: (source, options) => openAny({ docx: docx.Document, pptx: pptx.Document, vsdx: vsdx.Document, xlsx: xlsx.Document }, source, options),
 recognise: shortcut("recognise"), version: shortcut("version"), help: shortcut("help"),
-Engine, EngineError, EngineFailure, EngineTimeout });
+toBytes, save, release, Engine, EngineError, EngineFailure, EngineTimeout });
 }
