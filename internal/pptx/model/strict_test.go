@@ -84,3 +84,31 @@ func TestUnreadableSlideSizeIsOmitted(t *testing.T) {
 		t.Fatalf("W=%v omitted=%v slide=%v", d.W, d.Omitted, s.Omitted)
 	}
 }
+
+// TestSharedGlue: connectors glued to ids that several objects share each
+// name all of them, at either end and for each id.
+func TestSharedGlue(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="1" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr/>`)
+	for _, id := range []string{"5", "5", "6", "6", "6"} {
+		b.WriteString(`<p:sp><p:nvSpPr><p:cNvPr id="` + id + `" name=""/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr/></p:sp>`)
+	}
+	for _, c := range [][3]string{{"7", "5", "6"}, {"8", "6", "5"}} {
+		b.WriteString(`<p:cxnSp><p:nvCxnSpPr><p:cNvPr id="` + c[0] + `" name=""/><p:cNvCxnSpPr><a:stCxn id="` + c[1] + `" idx="0"/><a:endCxn id="` + c[2] + `" idx="0"/></p:cNvCxnSpPr><p:nvPr/></p:nvCxnSpPr><p:spPr/></p:cxnSp>`)
+	}
+	b.WriteString(`</p:spTree></p:cSld></p:sld>`)
+	_, s := readFirst(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(b.String())}))
+	const (
+		five = "glue id 5 is shared by 2 objects (s5, s5~2); the target is ambiguous"
+		six  = "glue id 6 is shared by 3 objects (s6, s6~2, s6~3); the target is ambiguous"
+	)
+	for id, want := range map[string][2]string{"s7": {five, six}, "s8": {six, five}} {
+		o := byID(s)[id]
+		for i, g := range []*Glue{o.Conn.Start, o.Conn.End} {
+			reason := omitted(o, []string{"start", "end"}[i])
+			if reason != want[i] || !strings.Contains(reason, "("+strings.Join(g.Candidates, ", ")+")") || g.ID != "" {
+				t.Errorf("%s end %d: %q, candidates %v, want %q", id, i, reason, g.Candidates, want[i])
+			}
+		}
+	}
+}

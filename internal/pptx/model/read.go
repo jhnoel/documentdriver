@@ -626,6 +626,7 @@ func (r *reader) connector(o *Object, nv *tree.Node) {
 // resolveGlue maps glue ids to object ids. An id shared by several
 // objects is ambiguous and resolves to none of them.
 func (r *reader) resolveGlue() {
+	shared := map[string]*sharedGlue{}
 	for _, o := range r.s.Objects {
 		if o.Conn == nil {
 			continue
@@ -639,14 +640,34 @@ func (r *reader) resolveGlue() {
 			case 1:
 				g.ID = objs[0].ID
 			default:
-				for _, t := range objs {
-					g.Candidates = append(g.Candidates, t.ID)
+				a := shared[g.RawID]
+				if a == nil {
+					a = newSharedGlue(g.RawID, objs)
+					shared[g.RawID] = a
 				}
+				g.Candidates = a.ids
 				which := []string{"start", "end"}[i]
-				o.omit(which, fmt.Sprintf("glue id %s is shared by %d objects (%s); the target is ambiguous", g.RawID, len(objs), strings.Join(g.Candidates, ", ")))
+				o.omit(which, a.reason)
 			}
 		}
 	}
+}
+
+// sharedGlue is what every glue to one ambiguous id shows: the ids of the
+// objects sharing it, and why the glue resolves to none of them.
+type sharedGlue struct {
+	ids    []string
+	reason string
+}
+
+// newSharedGlue returns the sharedGlue of raw, an id that objs share.
+func newSharedGlue(raw string, objs []*Object) *sharedGlue {
+	a := &sharedGlue{}
+	for _, t := range objs {
+		a.ids = append(a.ids, t.ID)
+	}
+	a.reason = fmt.Sprintf("glue id %s is shared by %d objects (%s); the target is ambiguous", raw, len(objs), strings.Join(a.ids, ", "))
+	return a
 }
 
 // hazards detects stale, dangling, and group-frame hazards.
