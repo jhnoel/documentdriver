@@ -334,12 +334,12 @@ impl Book {
         self.sheets.iter().find(|sh| gostd::strings::equal_fold(&sh.name, name))
     }
 
-    /// SheetText returns a worksheet part's text (opc.Part.OriginalString,
-    /// no copy). The error, for a missing or undecompressable part, makes the
+    /// SheetText returns a worksheet part's text (Part::original_shared, no
+    /// copy). The error, for a missing or undecompressable part, makes the
     /// sheet unreadable; a limit trip is also recorded for Err.
-    pub fn sheet_text(&self, sh: &SheetInfo) -> Result<&'static str> {
+    pub fn sheet_text(&self, sh: &SheetInfo) -> Result<opc::PartText> {
         let pt = self.pkg.part(&sh.part)?;
-        match pt.original_string() {
+        match pt.original_shared() {
             Err(err) => {
                 self.record_limit(&err);
                 Err(err)

@@ -27,7 +27,7 @@ impl Env {
         let (main, _) = self.main()?;
         let doc = ws.tree(&main)?;
         let p = s.para;
-        if !attached_to(doc, p) || p.bytes() != s.split.as_bytes() {
+        if !attached_to(doc, p) || gostd::unicode::utf8::lossy(&p.bytes()) != s.split {
             return Ok(());
         }
         let (mut drop, mut restore) = (Vec::new(), Vec::new());

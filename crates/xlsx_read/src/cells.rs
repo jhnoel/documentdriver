@@ -120,6 +120,7 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
     let text = b.sheet_text(sh);
     limits()?;
     let text = text.map_err(|err| unreadable(t.path, &sh.name, Some(&err)))?;
+    let text = text.text().map_err(|err| unreadable(t.path, &sh.name, Some(&err)))?;
     let (mut r1, mut c1, mut r2, mut c2) = if t.whole { (1, 1, MAX_ROWS, MAX_COLS) } else { (t.r1, t.c1, t.r2, t.c2) };
     let rd = Rc::new(Reader {
         conv: new_converter(b, &sh.name),
@@ -136,24 +137,22 @@ fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsRe
         size_cut: Cell::default(),
         marks: RefCell::default(),
     });
-    let ix = xlsx_sheet::scan(
-        text,
-        &xlsx_sheet::ScanOptions {
-            from: r1,
-            to: r2,
-            col_from: c1,
-            col_to: c2,
-            row: Some({
-                let rd = rd.clone();
-                Rc::new(move |sr| rd.row(sr))
-            }),
-            problem: Some({
-                let (notes, name) = (b.notes.clone(), sh.name.clone());
-                Rc::new(move |p, row, col, _| note_problem(&notes, &name, p, row, col))
-            }),
-            skim_after_band: req.cells_only && !t.whole,
-        },
-    );
+    let scan = xlsx_sheet::ScanOptions {
+        from: r1,
+        to: r2,
+        col_from: c1,
+        col_to: c2,
+        row: Some({
+            let rd = rd.clone();
+            Rc::new(move |sr| rd.row(sr))
+        }),
+        problem: Some({
+            let (notes, name) = (b.notes.clone(), sh.name.clone());
+            Rc::new(move |p, row, col, _| note_problem(&notes, &name, p, row, col))
+        }),
+        skim_after_band: req.cells_only && !t.whole,
+    };
+    let ix = xlsx_sheet::scan(text, &scan);
     limits()?;
     let ix = ix.map_err(|err| {
         if !err.is(&err_row_too_large()) {
