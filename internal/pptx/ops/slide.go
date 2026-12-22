@@ -276,18 +276,7 @@ func (t *Tx) heldBy(part, pres string) ([]string, []inLink, error) {
 	key := opc.PartKey(part)
 	mine, _ := t.pkg.Reach(part, nil, nil)
 	owned := maps.Clone(mine)
-	for changed := true; changed; {
-		changed = false
-		for _, e := range edges {
-			if _, in := owned[e.src]; in {
-				continue
-			}
-			if _, held := owned[e.target]; held && e.target != key {
-				delete(owned, e.target)
-				changed = true
-			}
-		}
-	}
+	keepOwned(owned, edges, key)
 	var in []inLink
 	for _, e := range edges {
 		if _, inside := owned[e.src]; e.target == key && !inside && e.src != opc.PartKey(pres) {
@@ -299,6 +288,32 @@ func (t *Tx) heldBy(part, pres string) ([]string, []inLink, error) {
 		out = append(out, owned[k])
 	}
 	return out, in, nil
+}
+
+// keepOwned removes from owned every part that a part outside it targets,
+// until none is left; key, the slide, always stays. Each edge is looked at
+// at most twice, however long the chain of parts.
+func keepOwned(owned map[string]string, edges []relEdge, key string) {
+	from := map[string][]string{} // the targets of each owned part
+	var gone []string             // parts targeted from outside owned
+	for _, e := range edges {
+		if e.target == key {
+			continue
+		}
+		if _, in := owned[e.src]; in {
+			from[e.src] = append(from[e.src], e.target)
+		} else {
+			gone = append(gone, e.target)
+		}
+	}
+	for len(gone) > 0 {
+		t := gone[len(gone)-1]
+		gone = gone[:len(gone)-1]
+		if _, held := owned[t]; held {
+			delete(owned, t)
+			gone = append(gone, from[t]...)
+		}
+	}
 }
 
 // inLink is a relationship rid of part src to the slide being deleted.
