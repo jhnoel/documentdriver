@@ -97,6 +97,19 @@ impl Env {
         if pieces.is_empty() {
             return Ok(());
         }
+        if pieces
+            .iter()
+            .any(|p| p.text.contains(docx_model::OBJECT_CHAR))
+        {
+            return Err(reject(
+                "operation_failed",
+                "html",
+                format!(
+                    "blocked in paragraph {}: html holds U+FFFC, which stands for an equation or other object — text.insert cannot create one",
+                    t.id
+                ),
+            ));
+        }
         let para = docx_span::read(t.p);
         let like = typing_r_pr(&para, point, false);
         let off = para.point(docx_model::View::Current, point)?;

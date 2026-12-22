@@ -43,6 +43,8 @@ mod edits_test;
 #[cfg(test)]
 mod field_edge_test;
 #[cfg(test)]
+mod insert_object_character_test;
+#[cfg(test)]
 mod laws_bookmark_test;
 #[cfg(test)]
 mod laws_chrome_test;
