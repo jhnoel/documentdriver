@@ -1,5 +1,4 @@
 use crate::*;
-use gostd::errors::path_error;
 use gostd::image::RGBA;
 use gostd::{Error, Result, errorf};
 use std::io::Write;
@@ -93,8 +92,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     }
     let mut png = Vec::new();
     render::encode_png(&mut png, &img)?;
-    write_file(out, &png)
-        .map_err(|err| cli::err!(cli::CODE_IO, "--out", "write the picture: {err}"))?;
+    opc::write_file(out, &png, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
     let result = render::RenderResult {
         saved: out.to_string(),
         px: [img.bounds().dx(), img.bounds().dy()],
@@ -119,18 +117,6 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
 /// The error of a page that cannot be drawn.
 fn operation_failed(err: Error) -> Error {
     cli::wrap(cli::CODE_OPERATION_FAILED, "", err)
-}
-
-/// Go's `os.WriteFile` with mode 0644.
-fn write_file(path: &str, b: &[u8]) -> Result<()> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o644);
-    let mut f = opts
-        .open(gostd::os::path(path))
-        .map_err(|e| path_error("open", path, e))?;
-    f.write_all(b).map_err(|e| path_error("write", path, e))
 }
 
 /// renderResult is vsdx render's result: pptx render's fields, then

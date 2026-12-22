@@ -1,6 +1,6 @@
 //! Drawings whose page list has defects.
 use crate::files::*;
-use crate::testdeck_test::temp_file;
+use crate::testdeck_test::{temp_dir, temp_file};
 use gostd::json::{self, Value};
 
 /// A drawing without document relationships is read with no pages and a note
@@ -64,4 +64,26 @@ fn lines_far_longer_than_the_page() {
     let done = ok("render", &args);
     let reason = "line pattern 2 drawn solid: the line is too long to dash";
     assert!(notes(&done).iter().any(|n| n.1 == reason), "{done}");
+}
+
+/// render replaces the file -o names: a link becomes the picture and the
+/// file it named stays as it was, and a folder that does not exist is an io
+/// error at --out.
+#[cfg(unix)]
+#[test]
+fn render_replaces_its_output() {
+    let dir = temp_dir();
+    let (kept, out) = (format!("{dir}/kept.txt"), format!("{dir}/p.png"));
+    std::fs::write(&kept, "kept").unwrap();
+    std::os::unix::fs::symlink(&kept, &out).unwrap();
+    let src = drawing();
+    let args = |out| {
+        let page = ["vsdx", "render", &src, "--page", "page0"];
+        [&page[..], &["--renderer", "svg", "-o", out]].concat()
+    };
+    ok("render over a link", &args(&out));
+    assert_eq!(std::fs::read(&kept).unwrap(), b"kept");
+    assert!(std::fs::symlink_metadata(&out).unwrap().is_file());
+    let f = fails("render into no folder", &args(&format!("{dir}/none/p.png")));
+    assert_eq!((f.code.as_str(), f.path.as_str()), ("io", "--out"));
 }
