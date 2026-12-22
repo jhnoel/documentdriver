@@ -79,7 +79,7 @@ pub(crate) fn soffice_env() -> String {
 /// slash, as docx and pptx print them). Output through
 /// cli.Marshal and cli.WriteJSON with --pretty.
 pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    let decoded = plan_arg(&p.args[1])?;
+    let mut decoded = plan_arg(&p.args[1])?;
     let mut opt = xlsx_apply::Options::default();
     opt.dry_run = p.has("dry-run");
     opt.out = p.get("out").to_string();
@@ -100,7 +100,7 @@ pub(crate) fn run_apply(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         }
         opt.recalc = Some(Rc::new(xlsx_apply::RecalcOptions { soffice: bin, ..Default::default() }));
     }
-    let res = xlsx_apply::run(&p.args[0], &decoded, &opt)?;
+    let res = xlsx_apply::run(&p.args[0], &mut decoded, &opt)?;
     let changed: &dyn ToJson = if p.get("changed") == "ids" { &res.changed_ids } else { &res.changed };
     let out = EditResult {
         base: &res.base,

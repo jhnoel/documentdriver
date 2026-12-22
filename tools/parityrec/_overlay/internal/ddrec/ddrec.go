@@ -67,6 +67,7 @@ func Blob(b []byte) string {
 	return h
 }
 
+// put appends r to the record, once per process.
 func put(r Rec) {
 	for _, a := range r.Args {
 		if !utf8.ValidString(a) || strings.ContainsRune(a, 0) {
@@ -99,6 +100,7 @@ func put(r Rec) {
 	out.Write(append(b, '\n'))
 }
 
+// ext returns the extension of p when it is a plain one.
 func ext(p string) string {
 	e := filepath.Ext(p)
 	if len(e) > 6 || strings.ContainsAny(e, " !") {
@@ -364,6 +366,7 @@ func Encode(base, extra string, names []string, specs []any) (text []byte) {
 	return []byte(b.String())
 }
 
+// snake converts a Go field name to its plan name.
 func snake(s string) string {
 	var b strings.Builder
 	for i := range len(s) {
@@ -379,6 +382,7 @@ func snake(s string) string {
 	return b.String()
 }
 
+// enc returns v as plan JSON; it panics on a value with no text form.
 func enc(v reflect.Value) string {
 	switch v.Kind() {
 	case reflect.Pointer, reflect.Interface:

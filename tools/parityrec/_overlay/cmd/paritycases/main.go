@@ -72,10 +72,12 @@ type golden struct {
 	errText        string
 }
 
+// same reports whether two runs did the same.
 func (g *golden) same(h *golden) bool {
 	return g.exit == h.exit && g.stdout == h.stdout && g.stderr == h.stderr && maps.Equal(g.outs, h.outs)
 }
 
+// why names the first observable in which two runs differ.
 func (g *golden) why(h *golden) string {
 	switch {
 	case g.exit != h.exit:
@@ -90,6 +92,7 @@ func (g *golden) why(h *golden) string {
 
 var blobs sync.Map // sha -> []byte, small in-memory additions
 
+// blob keeps b in memory for a made-up case and returns its hash.
 func blob(b []byte) string {
 	s := sha256.Sum256(b)
 	h := hex.EncodeToString(s[:])
@@ -97,6 +100,7 @@ func blob(b []byte) string {
 	return h
 }
 
+// load returns a blob made up here or recorded.
 func load(h string) []byte {
 	if v, ok := blobs.Load(h); ok {
 		return v.([]byte)
@@ -111,6 +115,7 @@ func load(h string) []byte {
 	panic(err)
 }
 
+// writeBlob stores b among the cases and returns its hash.
 func writeBlob(b []byte) string {
 	s := sha256.Sum256(b)
 	h := hex.EncodeToString(s[:])
@@ -129,6 +134,7 @@ func writeBlob(b []byte) string {
 	return h
 }
 
+// must panics on an error: a recording that cannot go on is void.
 func must(err error) {
 	if err != nil {
 		panic(err)
@@ -171,6 +177,7 @@ func record(c *Case) *golden {
 	return g
 }
 
+// run runs c in a directory of its own.
 func run(c *Case) *result {
 	dir := filepath.Join(scratch, fmt.Sprint(scratchN.Add(1)))
 	work, tmp := filepath.Join(dir, "work"), filepath.Join(dir, "tmp")
@@ -240,12 +247,14 @@ func run(c *Case) *result {
 	return g
 }
 
+// esc escapes a value of a case file.
 func esc(s string) string {
 	return strings.NewReplacer("\\", "\\\\", "\n", "\\n", "\r", "\\r", "\t", "\\t").Replace(s)
 }
 
 var opName = regexp.MustCompile(`^[a-z]+(\.[a-z_]+)+$`)
 
+// opsOf returns the names of the known operations of the plan of c, each once.
 func opsOf(c *Case) []string {
 	h, ok := c.Files["plan.json"]
 	if !ok {
@@ -272,6 +281,7 @@ func opsOf(c *Case) []string {
 
 var known = map[string]bool{}
 
+// key is the text of c without its golden, which identifies it.
 func (c *Case) key() string {
 	var b strings.Builder
 	for _, a := range c.Args {
@@ -307,6 +317,7 @@ func caseHash(c *Case) string {
 	return c.hash
 }
 
+// group is the directory of c: its format and command.
 func group(c *Case) string {
 	f, cmd := "program", "none"
 	a := c.Args
@@ -333,6 +344,7 @@ var cases []*Case
 var have = map[string]bool{}
 var perSrc = map[string]int{}
 
+// add adds a case, unless it is already there.
 func add(src string, stdin string, files map[string]string, args ...string) *Case {
 	c := &Case{Args: args, Files: files, Stdin: stdin, src: src}
 	if files == nil {
@@ -341,6 +353,7 @@ func add(src string, stdin string, files map[string]string, args ...string) *Cas
 	return addCase(c)
 }
 
+// addCase adds c, unless it is already there or names a local path.
 func addCase(c *Case) *Case {
 	for _, a := range c.Args {
 		if len(a) > 100_000 {
@@ -365,6 +378,7 @@ func addCase(c *Case) *Case {
 	return c
 }
 
+// hashOrder returns s in an order that depends only on its content and salt.
 func hashOrder(s []string, salt string) []string {
 	s = slices.Clone(s)
 	key := func(x string) string { h := sha256.Sum256([]byte(salt + x)); return string(h[:]) }
@@ -392,6 +406,7 @@ func (q *sequence) Shuffle(n int, swap func(i, j int)) {
 	}
 }
 
+// par calls f for 0 to n-1, -jobs at once.
 func par(n int, f func(i int)) {
 	var wg sync.WaitGroup
 	var next atomic.Int64
@@ -424,6 +439,7 @@ func uniq(re *regexp.Regexp, b []byte, n int) []string {
 	return out
 }
 
+// main records the goldens, or with -subset grows the committed set.
 func main() {
 	flag.Parse()
 	if *subset != "" {
@@ -957,6 +973,7 @@ var (
 	jsonText = regexp.MustCompile(`"(?:text|value|name|title)": ?"([^"\\]{2,40})"`)
 )
 
+// synth makes up cases from the recorded documents and the op tables.
 func synth(docs map[string]map[string][]string, carrier map[string][]string) {
 	rng := &sequence{1}
 	in := func(f, h string) map[string]string { return map[string]string{"in." + f: h} }
@@ -1273,6 +1290,7 @@ func variants(rng *sequence) {
 	}
 }
 
+// rules applies the example of every operation rule, and every operation malformed.
 func rules(carrier map[string][]string) {
 	one := func(f, ex string) {
 		if ex == "" || !slices.Contains(active, f) || len(carrier[f]) == 0 {
@@ -1310,6 +1328,7 @@ func rules(carrier map[string][]string) {
 	}
 }
 
+// opNames returns the operations of each format, in table order.
 func opNames() map[string][]string {
 	m := map[string][]string{}
 	for _, d := range docxops.Ops {
@@ -1327,6 +1346,7 @@ func opNames() map[string][]string {
 	return m
 }
 
+// evalPlans applies the plans of the evaluation.
 func evalPlans(carrier map[string][]string) {
 	ps, _ := filepath.Glob(filepath.Join(*evalDir, "*.json"))
 	for _, p := range ps {
@@ -1338,6 +1358,7 @@ func evalPlans(carrier map[string][]string) {
 	}
 }
 
+// help asks for every help topic, right and wrong.
 func help() {
 	for _, a := range [][]string{{}, {"help"}, {"--help"}, {"-h"}, {"--version"}, {"help", "ops"}, {"help", "read"}, {"help", "zzz"}, {"help", "docx", "read"}, {"help", "pptx", "ops", "x"}, {"frob"}, {"read"}, {"create", "x"}, {"-x"}} {
 		add("help", "", nil, a...)
@@ -1364,6 +1385,7 @@ func help() {
 	}
 }
 
+// badLines makes up command lines and plans that are wrong.
 func badLines(carrier map[string][]string) {
 	flags := []string{"slide", "page", "master", "format", "detail", "ids", "region", "units", "kind", "view", "group", "limit", "sheet", "range", "ignore-case", "dry-run", "changed", "clock", "seed", "recalc", "out", "pretty", "against", "overlay", "scale", "renderer"}
 	planOf := map[string]string{"docx": `{"author":"A","change_mode":"track","ops":[{"op":"text.replace","at":"00000001","select":"a","with":"b"}]}`,
