@@ -280,7 +280,7 @@ func (w *Workspace) NextID(part string) (string, error) {
 			}
 			return true
 		})
-		next = maxID + 1
+		next = min(maxID, math.MaxUint32) + 1
 	}
 	if next > math.MaxUint32 { // ST_DrawingElementId is xsd:unsignedInt
 		return "", fmt.Errorf("%s: no free object id", part)

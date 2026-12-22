@@ -121,3 +121,15 @@ func TestNextIDScansEveryBranch(t *testing.T) {
 		}
 	}
 }
+
+// TestNextIDExhausted: a slide holding the largest object id, or a number
+// above it, has no free one; no id is made up for a new object.
+func TestNextIDExhausted(t *testing.T) {
+	for _, id := range []string{"4294967295", "4294967296", "9223372036854775807"} {
+		w := workspace(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(
+			`<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="` + id + `" name=""/></p:nvGrpSpPr></p:spTree></p:cSld></p:sld>`)}))
+		if got, err := w.NextID(slide1); err == nil {
+			t.Errorf("largest id %s: NextID = %s, want an error", id, got)
+		}
+	}
+}
