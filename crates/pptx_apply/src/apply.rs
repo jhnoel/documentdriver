@@ -553,23 +553,27 @@ pub(crate) fn reordered(pre: &Slide, post: &Slide) -> BTreeSet<String> {
         .collect()
 }
 
-/// lis marks the indices of one longest increasing subsequence of seq.
+/// lis marks the indices of one longest increasing subsequence of seq: of
+/// those that end first, the one whose every entry comes earliest before
+/// the next.
 pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
-    let mut length = vec![1; seq.len()];
+    // runs[k] are the indices whose longest run up to them has k+1 entries.
+    // Along one of them seq never grows, and their last entries grow with
+    // k, so both searches are binary.
+    let mut runs: Vec<Vec<usize>> = Vec::new();
     let mut prev = vec![None; seq.len()];
-    let mut best = None;
-    for i in 0..seq.len() {
-        for j in 0..i {
-            if seq[j] < seq[i] && length[j] + 1 > length[i] {
-                length[i] = length[j] + 1;
-                prev[i] = Some(j);
-            }
+    for (i, &x) in seq.iter().enumerate() {
+        let k = runs.partition_point(|r| r.last().is_some_and(|&j| seq[j] < x));
+        if let Some(r) = k.checked_sub(1).and_then(|k| runs.get(k)) {
+            prev[i] = r.get(r.partition_point(|&j| seq[j] >= x)).copied();
         }
-        if best.is_none_or(|b: usize| length[i] > length[b]) {
-            best = Some(i);
+        match runs.get_mut(k) {
+            Some(r) => r.push(i),
+            None => runs.push(vec![i]),
         }
     }
     let mut out = vec![false; seq.len()];
+    let mut best = runs.last().and_then(|r| r.first()).copied();
     while let Some(i) = best {
         out[i] = true;
         best = prev[i];
@@ -657,6 +661,41 @@ mod tests {
             (vec![3, 1, 2, 0, 4], vec![false, true, true, false, true]),
         ] {
             assert_eq!(lis(&seq), want, "{seq:?}");
+        }
+    }
+
+    /// lis by comparing every pair of entries.
+    fn lis_by_pairs(seq: &[i64]) -> Vec<bool> {
+        let (mut length, mut prev) = (vec![1; seq.len()], vec![None; seq.len()]);
+        let mut best = None;
+        for i in 0..seq.len() {
+            for j in 0..i {
+                if seq[j] < seq[i] && length[j] + 1 > length[i] {
+                    (length[i], prev[i]) = (length[j] + 1, Some(j));
+                }
+            }
+            if best.is_none_or(|b: usize| length[i] > length[b]) {
+                best = Some(i);
+            }
+        }
+        let mut out = vec![false; seq.len()];
+        while let Some(i) = best {
+            out[i] = true;
+            best = prev[i];
+        }
+        out
+    }
+
+    /// The same entries as lis_by_pairs, for every sequence of up to six
+    /// numbers below six, repeated ones too.
+    #[test]
+    fn lis_marks_as_by_pairs() {
+        let mut seqs = vec![Vec::new()];
+        while let Some(seq) = seqs.pop() {
+            assert_eq!(lis(&seq), lis_by_pairs(&seq), "{seq:?}");
+            if seq.len() < 6 {
+                seqs.extend((0..6).map(|x| [seq.as_slice(), &[x]].concat()));
+            }
         }
     }
 
