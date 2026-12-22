@@ -392,3 +392,20 @@ fn adjustments() {
         )
     });
 }
+
+/// A text of n paragraphs or links, html with its number for N, given to a
+/// shape.
+fn new_text(test: &str, name: &str, html: &str) {
+    check_both(test, &format!("apply text.set {name}"), &|n| {
+        let html: String = (0..n).map(|i| html.replace('N', &i.to_string())).collect();
+        applying(
+            decks::deck(&decks::slide(&[decks::shape(3, "Old")])),
+            format!(r#"{{"op":"text.set","at":"slide1/s3","html":"{html}"}}"#),
+        )
+    });
+}
+
+#[test]
+fn new_paragraphs() {
+    new_text("new_paragraphs", "paragraphs", "<p>a N</p>");
+}

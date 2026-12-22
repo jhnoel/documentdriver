@@ -138,14 +138,20 @@ pub(crate) fn build_(
         }
         return Ok((out, false));
     }
+    // near is the old paragraph whose a:pPr an unpaired new paragraph
+    // takes: the one matched or paired with the nearest new paragraph
+    // before it, else after it; none if there is none.
+    let from = |i: usize| matched[i].or(pair[i]).map(|o| olds[o]);
+    let mut near = (0..paras.len()).find_map(from);
     for (i, p) in paras.iter().enumerate() {
+        near = from(i).or(near);
         if let Some(o) = matched[i] {
             out.extend(olds[o].bytes());
             continue;
         }
         let written = match pair[i] {
             Some(o) => b.para(&mut out, olds[o], p, i as i64),
-            None => b.new_para(&mut out, p, neighbour(&olds, &matched, &pair, i)),
+            None => b.new_para(&mut out, p, near),
         };
         written.map_err(|err| in_para(&err, i as i64))?;
     }
@@ -267,22 +273,6 @@ pub(crate) fn pair_gap(olds: &[String], news: &[String]) -> Vec<[usize; 2]> {
         }
     }
     out
-}
-
-/// neighbour returns the old paragraph whose a:pPr an unpaired new
-/// paragraph i takes: the one matched or paired with the nearest new
-/// paragraph before it, else after it; nil if none.
-pub(crate) fn neighbour(
-    olds: &[Node],
-    matched: &[Option<usize>],
-    pair: &[Option<usize>],
-    i: usize,
-) -> Option<Node> {
-    let at = |k: usize| matched[k].or(pair[k]).map(|o| olds[o]);
-    (0..i)
-        .rev()
-        .find_map(at)
-        .or_else(|| (i + 1..matched.len()).find_map(at))
 }
 
 /// paraKey returns the HTML key for a paragraph without displayed colour values.

@@ -253,3 +253,26 @@ fn odd_names() {
     must_set(&f, &h);
     assert_eq!((f.replaces.get(), f.xml(0)), (0, before));
 }
+
+/// A new paragraph takes the a:pPr of the paragraph kept or rewritten
+/// before it, else of the first after it.
+#[test]
+fn set_new_paragraph_takes_nearest() {
+    let old = |align: &str, s: &str| {
+        format!(r#"<a:p><a:pPr fontAlgn="{align}"/><a:r><a:t>{s}</a:t></a:r></a:p>"#)
+    };
+    let olds = old("t", "first") + &old("ctr", "second one") + &old("b", "third");
+    let f = Fake::new(&[&sp(&format!("<p:txBody><a:bodyPr/>{olds}</p:txBody>"))]);
+    must_set(
+        &f,
+        "<p>x</p><p>y</p><p>first</p><p>z</p><p>second two</p><p>v</p><p>w</p><p>third</p><p>u</p>",
+    );
+    let got: Vec<String> = f.body(0).elements()[1..]
+        .iter()
+        .map(|&p| match pptx_derive::child(p, DML, "pPr") {
+            Some(pr) => pr.attr("fontAlgn").unwrap_or_default().into_owned(),
+            None => "-".into(),
+        })
+        .collect();
+    assert_eq!(got.join(" "), "t t t t ctr ctr ctr b b");
+}
