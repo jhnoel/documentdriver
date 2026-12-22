@@ -5,6 +5,7 @@ use ooxml_ctypes::{
     REL_FOOTER, REL_FOOTNOTES, REL_HEADER, REL_HYPERLINK, REL_IMAGE, REL_SETTINGS,
 };
 use ooxml_tree::{Document, Kind, Node};
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -152,8 +153,12 @@ impl Workspace {
         let doc = pt.tree()?;
         let mut added = Vec::new();
         let mut ids = HashMap::new();
+        let stored = rel_elements(doc);
         for rel in rels.all() {
-            if rel_element(doc, &rel.id).is_some_and(|e| e.span_in(doc).is_some()) {
+            if stored
+                .get(&*rel.id)
+                .is_some_and(|e| e.span_in(doc).is_some())
+            {
                 continue; // the input's
             }
             if is_type(&rel.type_, ID_TYPES) {
@@ -196,12 +201,14 @@ impl Workspace {
     }
 }
 
-/// relElement returns the Relationship element of the relationships
-/// document doc whose Id is id, or nil.
-pub(crate) fn rel_element(doc: Document, id: &str) -> Option<Node> {
-    doc.root()?
-        .elements_seq()
-        .find(|e| e.attr("Id").unwrap_or_default() == id)
+/// relElements returns the elements of the relationships document doc by
+/// their Id, the first of each.
+pub(crate) fn rel_elements(doc: Document) -> HashMap<Cow<'static, str>, Node> {
+    let mut out = HashMap::new();
+    for e in doc.root().into_iter().flat_map(Node::elements_seq) {
+        out.entry(e.attr("Id").unwrap_or_default()).or_insert(e);
+    }
+    out
 }
 
 /// markReferenced sets ids[v] for each attribute value v under n that is
