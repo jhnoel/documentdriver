@@ -257,8 +257,8 @@ pysdk: build
 	export PYTHONDONTWRITEBYTECODE=1 DOCUMENTDRIVER_BINARY="$(BIN)/documentdriver"; \
 	PYTHONPATH=packaging/python uv run --no-project --python 3.8 $(PYSDK_TESTS) >"$(PYSDK_LOGS)/tests-3.8.log" 2>&1 & old=$$!; \
 	PYTHONPATH=packaging/python uv run --no-project --python "$$newest" $(PYSDK_TESTS) >"$(PYSDK_LOGS)/tests-newest.log" 2>&1 & new=$$!; \
-	uv run --no-project --python "$$newest" --with mypy==$(MYPY_VERSION) mypy --strict --cache-dir "$(PYSDK_LOGS)/mypy-cache" \
-		packaging/python/documentdriver >"$(PYSDK_LOGS)/mypy.log" 2>&1 & types=$$!; \
+	MYPYPATH=packaging/python uv run --no-project --python "$$newest" --with mypy==$(MYPY_VERSION) mypy --strict --cache-dir "$(PYSDK_LOGS)/mypy-cache" \
+		packaging/python/documentdriver packaging/python/tests/typed.py >"$(PYSDK_LOGS)/mypy.log" 2>&1 & types=$$!; \
 	failed=""; \
 	wait $$old || failed="$$failed tests-3.8"; \
 	wait $$new || failed="$$failed tests-newest"; \

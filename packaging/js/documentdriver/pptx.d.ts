@@ -200,28 +200,85 @@ export type Op =
  *   kind               shape|connector|picture, required
  *   name               string, required. Every object has a name; "" is allowed.
  *   geom               string, optional
- *   path               object, optional
+ *   path               string or list of object, optional
+ *     path[].d         string, required. The path as SVG path text.
+ *     path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
+ *     path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
  *   box                list of 4 numbers, optional
  *   rot                number, optional. Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).
  *   flip_h             boolean, optional
  *   flip_v             boolean, optional
  *   custom             object, optional
- *   fill               object, optional
- *   line               object, optional
+ *     custom.av        list of list of 2 strings, optional
+ *     custom.gd        list of list of 2 strings, optional
+ *     custom.ah        list of value, optional
+ *     custom.cxn       list of list of 3 values, optional
+ *     custom.rect      list of 4 values, optional
+ *   fill               object|"none", optional It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+ *     fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+ *     fill.rgb         string, optional. RRGGBB without #: the form that takes mods.
+ *     fill.sys         string, optional. A system colour by its OOXML name, such as windowText.
+ *     fill.preset      string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+ *     fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
+ *     fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
+ *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
+ *     fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+ *     fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
+ *     fill.xml         string, optional. That fill's XML, as read --detail full shows it.
+ *   line               object|"none", optional
+ *     line.w           number, optional. The width, in the plan's units.
+ *     line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+ *       line.color.scheme bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+ *       line.color.rgb string, optional. RRGGBB without #: the form that takes mods.
+ *       line.color.sys string, optional. A system colour by its OOXML name, such as windowText.
+ *       line.color.preset string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+ *       line.color.hsl list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
+ *       line.color.scrgb list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
+ *       line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
+ *       line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+ *       line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
+ *       line.color.xml string, optional. That fill's XML, as read --detail full shows it.
+ *     line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
+ *     line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
+ *     line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
+ *     line.tail        arrowhead, optional. The same where the line ends (to).
  *   html               string, optional
  *   text               object, optional
+ *     text.anchor      string, optional
+ *     text.wrap        string, optional
+ *     text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
+ *       text.insets.left number, optional. The left side.
+ *       text.insets.top number, optional. The top side.
+ *       text.insets.right number, optional. The right side.
+ *       text.insets.bottom number, optional. The bottom side.
+ *     text.autofit     string, optional
+ *     text.font_scale  number, optional
+ *     text.ln_spc_reduction number, optional
+ *     text.vert        string, optional
+ *     text.rot         number, optional
+ *     text.num_col     integer, optional
+ *     text.spc_col     number, optional
+ *     text.rtl_col     boolean, optional
+ *     text.anchor_ctr  boolean, optional
+ *     text.upright     boolean, optional
+ *     text.vert_overflow string, optional
+ *     text.horz_overflow string, optional
+ *     text.compat_ln_spc boolean, optional
+ *     text.spc_first_last_para boolean, optional
+ *     text.from_word_art boolean, optional
+ *     text.force_aa    boolean, optional
  *   from_glue          string, optional
  *   to_glue            string, optional
  *   from               list of 2 numbers, optional
  *   to                 list of 2 numbers, optional
  *   first              string, optional
- *   adj                object, optional
+ *   adj                object of (number or string), optional
  *   image              string, optional
  *   svg                string, optional
  *   crop               list of 4 numbers, optional
  *   fit                string, optional
  *   fill_rect          list of 4 numbers, optional
- *   locks              object, optional
+ *   locks              object of booleans, optional
  *   descr              string, optional
  *   title              string, optional
  *   hidden             boolean, optional
@@ -235,33 +292,251 @@ export interface ObjectAdd {
   name: string;
   as?: string;
   geom?: string;
-  path?: Json;
+  path?: string | readonly Path[];
   box?: readonly number[];
   /** Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270). */
   rot?: number;
   flip_h?: boolean;
   flip_v?: boolean;
-  custom?: Json;
-  fill?: Json;
-  line?: Json;
+  custom?: ObjectAddCustom;
+  fill?: "none" | Color;
+  line?: "none" | Line;
   html?: string;
-  text?: Json;
+  text?: ObjectAddText;
   from_glue?: string;
   to_glue?: string;
   from?: readonly number[];
   to?: readonly number[];
   first?: string;
-  adj?: Json;
+  adj?: { readonly [key: string]: number | string };
   image?: string;
   svg?: string;
   crop?: readonly number[];
   fit?: string;
   fill_rect?: readonly number[];
-  locks?: Json;
+  locks?: { readonly [key: string]: boolean };
   descr?: string;
   title?: string;
   hidden?: boolean;
   tx_box?: boolean;
+}
+
+/** Path of object.add and others. */
+export interface Path {
+  /** The path as SVG path text. */
+  d: string;
+  /** How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker. */
+  fill?: "none" | "norm" | "lighten" | "lightenLess" | "darken" | "darkenLess";
+  /** Whether the outline is drawn; true when left out. */
+  stroke?: boolean;
+}
+
+/** custom of object.add. */
+export interface ObjectAddCustom {
+  av?: readonly (readonly string[])[];
+  gd?: readonly (readonly string[])[];
+  ah?: readonly Json[];
+  cxn?: readonly (readonly Json[])[];
+  rect?: readonly Json[];
+}
+
+/** Color: one of its forms. */
+export type Color =
+  | ColorHex
+  | ColorScheme
+  | ColorRgb
+  | ColorSys
+  | ColorPreset
+  | ColorHsl
+  | ColorScrgb
+  | ColorType;
+
+/** A Color given by hex. */
+export interface ColorHex {
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex: string;
+  scheme?: never;
+  rgb?: never;
+  sys?: never;
+  preset?: never;
+  hsl?: never;
+  scrgb?: never;
+  mods?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by scheme. */
+export interface ColorScheme {
+  /** A colour of the slide's theme. */
+  scheme: "bg1" | "tx1" | "bg2" | "tx2" | "accent1" | "accent2" | "accent3" | "accent4" | "accent5" | "accent6" | "hlink" | "folHlink" | "dk1" | "lt1" | "dk2" | "lt2";
+  /** Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma. */
+  mods?: readonly (string | { readonly [key: string]: number })[];
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex?: string;
+  rgb?: never;
+  sys?: never;
+  preset?: never;
+  hsl?: never;
+  scrgb?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by rgb. */
+export interface ColorRgb {
+  /** RRGGBB without #: the form that takes mods. */
+  rgb: string;
+  /** Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma. */
+  mods?: readonly (string | { readonly [key: string]: number })[];
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex?: string;
+  scheme?: never;
+  sys?: never;
+  preset?: never;
+  hsl?: never;
+  scrgb?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by sys. */
+export interface ColorSys {
+  /** A system colour by its OOXML name, such as windowText. */
+  sys: string;
+  /** Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma. */
+  mods?: readonly (string | { readonly [key: string]: number })[];
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex?: string;
+  scheme?: never;
+  rgb?: never;
+  preset?: never;
+  hsl?: never;
+  scrgb?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by preset. */
+export interface ColorPreset {
+  /** A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue. */
+  preset: string;
+  /** Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma. */
+  mods?: readonly (string | { readonly [key: string]: number })[];
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex?: string;
+  scheme?: never;
+  rgb?: never;
+  sys?: never;
+  hsl?: never;
+  scrgb?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by hsl. */
+export interface ColorHsl {
+  /** [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent]. */
+  hsl: readonly number[];
+  /** Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma. */
+  mods?: readonly (string | { readonly [key: string]: number })[];
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex?: string;
+  scheme?: never;
+  rgb?: never;
+  sys?: never;
+  preset?: never;
+  scrgb?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by scrgb. */
+export interface ColorScrgb {
+  /** [red, green, blue], linear, in thousandths of a percent. */
+  scrgb: readonly number[];
+  /** Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma. */
+  mods?: readonly (string | { readonly [key: string]: number })[];
+  /** #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match. */
+  hex?: string;
+  scheme?: never;
+  rgb?: never;
+  sys?: never;
+  preset?: never;
+  hsl?: never;
+  type?: never;
+  xml?: never;
+}
+
+/** A Color given by type. */
+export interface ColorType {
+  /** A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged. */
+  type: string;
+  /** That fill's XML, as read --detail full shows it. */
+  xml?: string;
+  scheme?: never;
+  rgb?: never;
+  sys?: never;
+  preset?: never;
+  hsl?: never;
+  scrgb?: never;
+  mods?: never;
+  hex?: never;
+}
+
+/** Line of object.add and others. */
+export interface Line {
+  /** The width, in the plan's units. */
+  w?: number;
+  /** A colour, as fill takes one. */
+  color?: Color;
+  /** The dash pattern; custom is taken only where read shows it. */
+  dash?: "solid" | "dot" | "dash" | "lgDash" | "dashDot" | "lgDashDot" | "lgDashDotDot" | "sysDash" | "sysDot" | "sysDashDot" | "sysDashDotDot" | "custom";
+  /** How dashes end: round, square or flat. */
+  cap?: "rnd" | "sq" | "flat";
+  /** The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg). */
+  head?: Arrowhead;
+  /** The same where the line ends (to). */
+  tail?: Arrowhead;
+}
+
+/** An arrowhead: its kind, then its width and length when not medium. */
+export type Arrowhead = `${"none" | "triangle" | "stealth" | "diamond" | "oval" | "arrow"}${"" | ` w=${"sm" | "med" | "lg"}`}${"" | ` len=${"sm" | "med" | "lg"}`}`;
+
+/** text of object.add. */
+export interface ObjectAddText {
+  anchor?: string;
+  wrap?: string;
+  /** [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values. */
+  insets?: readonly number[] | Insets;
+  autofit?: string;
+  font_scale?: number;
+  ln_spc_reduction?: number;
+  vert?: string;
+  rot?: number;
+  num_col?: number;
+  spc_col?: number;
+  rtl_col?: boolean;
+  anchor_ctr?: boolean;
+  upright?: boolean;
+  vert_overflow?: string;
+  horz_overflow?: string;
+  compat_ln_spc?: boolean;
+  spc_first_last_para?: boolean;
+  from_word_art?: boolean;
+  force_aa?: boolean;
+}
+
+/** Insets of object.add and others. */
+export interface Insets {
+  /** The left side. */
+  left?: number;
+  /** The top side. */
+  top?: number;
+  /** The right side. */
+  right?: number;
+  /** The bottom side. */
+  bottom?: number;
 }
 
 /**
@@ -277,13 +552,70 @@ export interface ObjectAdd {
  *   flip_h             boolean, optional
  *   flip_v             boolean, optional
  *   geom               string, optional
- *   adj                object, optional
- *   path               object, optional
+ *   adj                object of (number or string), optional
+ *   path               string or list of object, optional
+ *     path[].d         string, required. The path as SVG path text.
+ *     path[].fill      none|norm|lighten|lightenLess|darken|darkenLess, optional. How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.
+ *     path[].stroke    boolean, optional. Whether the outline is drawn; true when left out.
  *   custom             object, optional
- *   fill               object, optional
- *   line               object, optional
+ *     custom.av        list of list of 2 strings, optional
+ *     custom.gd        list of list of 2 strings, optional
+ *     custom.ah        list of value, optional
+ *     custom.cxn       list of list of 3 values, optional
+ *     custom.rect      list of 4 values, optional
+ *   fill               object|"none", optional It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+ *     fill.scheme      bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+ *     fill.rgb         string, optional. RRGGBB without #: the form that takes mods.
+ *     fill.sys         string, optional. A system colour by its OOXML name, such as windowText.
+ *     fill.preset      string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+ *     fill.hsl         list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
+ *     fill.scrgb       list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
+ *     fill.mods        list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
+ *     fill.hex         string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+ *     fill.type        string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
+ *     fill.xml         string, optional. That fill's XML, as read --detail full shows it.
+ *   line               object|"none", optional
+ *     line.w           number, optional. The width, in the plan's units.
+ *     line.color       object, optional. A colour, as fill takes one. It takes hex; or scheme [mods, hex]; or rgb [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml].
+ *       line.color.scheme bg1|tx1|bg2|tx2|accent1|accent2|accent3|accent4|accent5|accent6|hlink|folHlink|dk1|lt1|dk2|lt2, optional. A colour of the slide's theme.
+ *       line.color.rgb string, optional. RRGGBB without #: the form that takes mods.
+ *       line.color.sys string, optional. A system colour by its OOXML name, such as windowText.
+ *       line.color.preset string, optional. A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue.
+ *       line.color.hsl list of 3 integers, optional. [hue in 60000ths of a degree, saturation, luminance in thousandths of a percent].
+ *       line.color.scrgb list of 3 integers, optional. [red, green, blue], linear, in thousandths of a percent.
+ *       line.color.mods list of (string or object of numbers), optional. Changes to the colour, in order, by their OOXML names: {"lumMod": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma.
+ *       line.color.hex string, optional. #RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match.
+ *       line.color.type string, optional. A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged.
+ *       line.color.xml string, optional. That fill's XML, as read --detail full shows it.
+ *     line.dash        solid|dot|dash|lgDash|dashDot|lgDashDot|lgDashDotDot|sysDash|sysDot|sysDashDot|sysDashDotDot|custom, optional. The dash pattern; custom is taken only where read shows it.
+ *     line.cap         rnd|sq|flat, optional. How dashes end: round, square or flat.
+ *     line.head        arrowhead, optional. The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: "triangle w=sm len=lg" (sm, med, lg).
+ *     line.tail        arrowhead, optional. The same where the line ends (to).
  *   html               string, optional
  *   text               object, optional
+ *     text.anchor      string, optional
+ *     text.wrap        string, optional
+ *     text.insets      list of 4 numbers or object, optional. [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values.
+ *       text.insets.left number, optional. The left side.
+ *       text.insets.top number, optional. The top side.
+ *       text.insets.right number, optional. The right side.
+ *       text.insets.bottom number, optional. The bottom side.
+ *     text.autofit     string, optional
+ *     text.font_scale  number, optional
+ *     text.ln_spc_reduction number, optional
+ *     text.vert        string, optional
+ *     text.rot         number, optional
+ *     text.num_col     integer, optional
+ *     text.spc_col     number, optional
+ *     text.rtl_col     boolean, optional
+ *     text.anchor_ctr  boolean, optional
+ *     text.upright     boolean, optional
+ *     text.vert_overflow string, optional
+ *     text.horz_overflow string, optional
+ *     text.compat_ln_spc boolean, optional
+ *     text.spc_first_last_para boolean, optional
+ *     text.from_word_art boolean, optional
+ *     text.force_aa    boolean, optional
  *   from_glue          string, optional
  *   to_glue            string, optional
  *   from               list of 2 numbers, optional
@@ -295,7 +627,7 @@ export interface ObjectAdd {
  *   crop               list of 4 numbers, optional
  *   fit                string, optional
  *   fill_rect          list of 4 numbers, optional
- *   locks              object, optional
+ *   locks              object of booleans, optional
  *   descr              string, optional
  *   title              string, optional
  *   hidden             boolean, optional
@@ -311,13 +643,13 @@ export interface ObjectSet {
   flip_h?: boolean;
   flip_v?: boolean;
   geom?: string;
-  adj?: Json;
-  path?: Json;
-  custom?: Json;
-  fill?: Json;
-  line?: Json;
+  adj?: { readonly [key: string]: number | string };
+  path?: string | readonly Path[];
+  custom?: ObjectSetCustom;
+  fill?: "none" | Color;
+  line?: "none" | Line;
   html?: string;
-  text?: Json;
+  text?: ObjectSetText;
   from_glue?: string;
   to_glue?: string;
   from?: readonly number[];
@@ -329,11 +661,44 @@ export interface ObjectSet {
   crop?: readonly number[];
   fit?: string;
   fill_rect?: readonly number[];
-  locks?: Json;
+  locks?: { readonly [key: string]: boolean };
   descr?: string;
   title?: string;
   hidden?: boolean;
   tx_box?: boolean;
+}
+
+/** custom of object.set. */
+export interface ObjectSetCustom {
+  av?: readonly (readonly string[])[];
+  gd?: readonly (readonly string[])[];
+  ah?: readonly Json[];
+  cxn?: readonly (readonly Json[])[];
+  rect?: readonly Json[];
+}
+
+/** text of object.set. */
+export interface ObjectSetText {
+  anchor?: string;
+  wrap?: string;
+  /** [left, top, right, bottom], not CSS order; or {"left","top","right","bottom"}, any subset, the rest keep their shown values. */
+  insets?: readonly number[] | Insets;
+  autofit?: string;
+  font_scale?: number;
+  ln_spc_reduction?: number;
+  vert?: string;
+  rot?: number;
+  num_col?: number;
+  spc_col?: number;
+  rtl_col?: boolean;
+  anchor_ctr?: boolean;
+  upright?: boolean;
+  vert_overflow?: string;
+  horz_overflow?: string;
+  compat_ln_spc?: boolean;
+  spc_first_last_para?: boolean;
+  from_word_art?: boolean;
+  force_aa?: boolean;
 }
 
 /**

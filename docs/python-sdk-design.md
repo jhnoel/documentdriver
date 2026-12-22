@@ -322,12 +322,8 @@ operations and fields in table order, no map iteration.
 
 **Facts no table states**, and the honest type used:
 
-- The form of a field whose type word is `object` with no fields listed
-  (pptx `fill`, `line`, `path`, `custom`, `text`, `adj`, `locks`; docx
-  `line_spacing`, `format.width`), of `value` (xlsx `cell.set`, vsdx
-  `prop.add`, `prop.set`) and of the objects in vsdx `paths`,
-  `hyperlinks`, `layers`: typed `Json`. pptx `fill` also takes `"none"`,
-  which only prose says, so a narrower type would be a guess.
+- The form of a `value` (xlsx `cell.set`, vsdx `prop.add`, `prop.set`,
+  pptx `custom`): typed `Json`.
 - Whether a flag value `n` is an integer or a number; the generator lists
   `--limit` as an integer and `--scale` as a number, and fails on another.
 - The members of `--overlay` (`ids,sites,glue` is the flag's value name,
@@ -339,7 +335,8 @@ operations and fields in table order, no map iteration.
 ### Type words
 
 The table is closed: a word outside it fails generation, so a new plan
-type forces a decision here. Words present today (620 fields):
+type forces a decision here. `crates/sdkgen/src/words.rs` reads them for
+both SDKs; words may be joined by ` or ` and put in parentheses:
 
 | `FieldDoc.Type` | Python type |
 | --- | --- |
@@ -350,12 +347,14 @@ type forces a decision here. Words present today (620 fields):
 | any word with `Enum` set | `Literal[...]` of `Enum` in place of `str` (inside `list of` too: `Sequence[Literal[...]]`) |
 | words that are bare names joined by `\|` (`before\|after`, `default\|first\|even`, `open\|resolved`) | `Literal[...]` of the names |
 | `workbook\|sheet:Name` | `str` |
-| `address or list of addresses`, `html, or a list of html` | `Union[str, Sequence[str]]` |
+| `T or U` | `Union[T, U]`; `address or list of addresses` and `html, or a list of html` are `Union[str, Sequence[str]]` |
+| `arrowhead` (pptx `line.head`, `line.tail`) | `str` (TypeScript: a template literal type of its forms) |
 | `value` | `Json` |
 | `rows of values` | `Sequence[Sequence[Json]]` |
 | `object` with `Fields` | the generated `TypedDict` |
 | `object` without `Fields` | `Json` |
-| `object\|"none"` | `Union[Literal["none"], Mapping[str, Json]]` |
+| `object\|"none"` | `Union[Literal["none"], T]`, T the type of its `object` |
+| `object of Ts` | `Mapping[str, T]` |
 | `list of T`, `list of N Ts` | `Sequence[T]` (the length N is in the docstring) |
 
 ### plan.py (PLANGEN)
@@ -367,7 +366,11 @@ Per format, in this order: header, imports, `__all__`, the TypedDicts,
   named `pytext.Class(op name, field path)`, for example
   `TextReviseEdits`, `TableFormatFormatBordersTop`,
   `RangeSetConditionalFormatRulesDxf`; for a setting, `Class("plan",
-  path)`: `PlanStyles`. Identical field sets are not merged. Required
+  path)`: `PlanStyles`. An object whose type names its kind
+  (`FieldDoc.object`: pptx `Color`, `Line`, vsdx `Fill`) has that name and
+  is defined once for all the fields that hold it; one that takes only
+  some sets of its keys (`FieldDoc.forms`) is a `Union` of a `TypedDict`
+  for each (`ColorHex`, `ColorScheme`). Required
   keys go in a functional-syntax base (`_TextReviseEditsRequired =
   TypedDict("_TextReviseEditsRequired", {"select": str, "with": str})`,
   which takes reserved words as keys); optional keys in a class-syntax
@@ -954,10 +957,9 @@ Open questions (the default is what the chunks build):
 2. **`make pysdk` in `make ci`?** Default: yes. It needs `uv`, and
    network once (Python 3.8, mypy). Without it the SDK's hand-written
    half is gated only by `make ship`.
-3. **pptx `fill`, `line`, `path`, `text`, `custom` are plain `object` in
-   help**, so they are `Json` in Python. Giving them `HelpType` (as vsdx
-   `fill` has `object|"none"`) or listed fields would tighten both help
-   and the SDK. Default: leave as is.
+3. **pptx `fill`, `line`, `path`, `text`, `custom`**: settled. A plan type
+   with a wire form of its own lists its fields with `help_object`, which
+   help prints and both SDKs type.
 4. **Recognising a format costs a deliberate usage error.** A command
    that prints `{"format": ...}` for a file would be a contract
    addition. Default: the probe of section 5.

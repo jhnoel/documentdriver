@@ -126,7 +126,8 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "points,omitempty",
         plan = "optional",
-        doc = "A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows)."
+        doc = "A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).",
+        type_ = "list of list of 2 numbers"
     )]
     pub points: Option<Vec<Vec<f64>>>,
     #[tag(
@@ -144,13 +145,15 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "box,omitempty",
         plan = "optional",
-        doc = "[x, y, width, height] in view points, y down, as read shows box; for a 2-D master or geom shape."
+        doc = "[x, y, width, height] in view points, y down, as read shows box; for a 2-D master or geom shape.",
+        type_ = "list of 4 numbers"
     )]
     pub box_: Option<Vec<f64>>,
     #[tag(
         json = "pin,omitempty",
         plan = "optional",
-        doc = "[x, y], the centre in view points (input only: read shows box); for a 2-D master or geom shape. Without box, a geom shape is 72 x 72 pt and a master instance takes the master's size."
+        doc = "[x, y], the centre in view points (input only: read shows box); for a 2-D master or geom shape. Without box, a geom shape is 72 x 72 pt and a master instance takes the master's size.",
+        type_ = "list of 2 numbers"
     )]
     pub pin: Option<Vec<f64>>,
     #[tag(
@@ -180,13 +183,15 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "from,omitempty",
         plan = "optional",
-        doc = "[x, y] begin end in view points, as read shows from; for a connector or 1-D master."
+        doc = "[x, y] begin end in view points, as read shows from; for a connector or 1-D master.",
+        type_ = "list of 2 numbers"
     )]
     pub from: Option<Vec<f64>>,
     #[tag(
         json = "to,omitempty",
         plan = "optional",
-        doc = "[x, y] end end in view points, as read shows to; for a connector or 1-D master."
+        doc = "[x, y] end end in view points, as read shows to; for a connector or 1-D master.",
+        type_ = "list of 2 numbers"
     )]
     pub to: Option<Vec<f64>>,
     #[tag(
@@ -216,7 +221,8 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100."
+        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.",
+        type_ = "list of 4 numbers"
     )]
     pub crop: Option<Vec<f64>>,
     #[tag(
@@ -264,7 +270,8 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "box,omitempty",
         plan = "optional",
-        doc = "[x, y, width, height] in view points, y down, as read shows box."
+        doc = "[x, y, width, height] in view points, y down, as read shows box.",
+        type_ = "list of 4 numbers"
     )]
     pub box_: Option<Vec<f64>>,
     #[tag(
@@ -306,13 +313,15 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "from,omitempty",
         plan = "optional",
-        doc = "[x, y] begin end in view points, as read shows from; for a connector."
+        doc = "[x, y] begin end in view points, as read shows from; for a connector.",
+        type_ = "list of 2 numbers"
     )]
     pub from: Option<Vec<f64>>,
     #[tag(
         json = "to,omitempty",
         plan = "optional",
-        doc = "[x, y] end end in view points, as read shows to; for a connector."
+        doc = "[x, y] end end in view points, as read shows to; for a connector.",
+        type_ = "list of 2 numbers"
     )]
     pub to: Option<Vec<f64>>,
     #[tag(
@@ -342,7 +351,8 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100."
+        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.",
+        type_ = "list of 4 numbers"
     )]
     pub crop: Option<Vec<f64>>,
     #[tag(
@@ -410,6 +420,22 @@ pub struct PathSpec {
 }
 
 impl PathSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Path",
+            fields: vec![
+                cli::field_doc(
+                    "points",
+                    "!list of list of 2 numbers",
+                    "[[x, y], ...], y down.",
+                ),
+                cli::field_doc("closed", "boolean", "The path returns to its first point."),
+            ],
+            forms: &[],
+        }
+    }
+
     /// HelpType names PathSpec's plan type in help.
     pub fn help_type(&self) -> String {
         "object".into()
@@ -417,6 +443,32 @@ impl PathSpec {
 }
 
 impl PaintSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Fill",
+            fields: vec![
+                cli::field_doc(
+                    "hex",
+                    "string",
+                    "#RRGGBB: the colour, or a pattern's lines (#000000 when left out).",
+                ),
+                cli::field_doc(
+                    "pattern",
+                    "hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer",
+                    "A pattern by its name, or by its FillPattern number, 2 to 24.",
+                ),
+                cli::field_doc(
+                    "bg",
+                    "string or object",
+                    "What is behind the pattern: #RRGGBB, {\"hex\"} or \"none\", the default.",
+                )
+                .holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+            ],
+            forms: &[(&["hex"], &[]), (&["pattern"], &["hex", "bg"])],
+        }
+    }
+
     /// HelpType names PaintSpec's plan type in help.
     pub fn help_type(&self) -> String {
         "object|\"none\"".into()
@@ -424,6 +476,21 @@ impl PaintSpec {
 }
 
 impl LineSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Line",
+            fields: vec![
+                cli::field_doc("w", "number", "The width in points, or the plan's units."),
+                cli::field_doc("color", "string or object", "#RRGGBB, or {\"hex\": \"#RRGGBB\"} as read shows it.").holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+                cli::field_doc("dash", "string or integer", "The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot."),
+                cli::field_doc("begin", "string or object", "The arrowhead at from: \"none\", triangle, stealth, dot, or an arrow's number as a string, \"1\" to \"45\".").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
+                cli::field_doc("end", "string or object", "The same at to.").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
+            ],
+            forms: &[],
+        }
+    }
+
     /// HelpType names LineSpec's plan type in help.
     pub fn help_type(&self) -> String {
         "object|\"none\"".into()
@@ -472,6 +539,24 @@ pub struct ShadowSpec {
 }
 
 impl ShadowSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Shadow",
+            fields: vec![
+                cli::field_doc(
+                    "color",
+                    "string or object",
+                    "#RRGGBB, or {\"hex\": \"#RRGGBB\"} as read shows it.",
+                )
+                .holding("Color", vec![cli::field_doc("hex", "!string", "#RRGGBB.")]),
+                cli::field_doc("transparency", "number", "0 to 100 percent."),
+                cli::field_doc("offset", "list of 2 numbers", "[dx, dy], y down."),
+            ],
+            forms: &[],
+        }
+    }
+
     /// HelpType names ShadowSpec's plan type in help.
     pub fn help_type(&self) -> String {
         "object|\"none\"".into()
@@ -499,6 +584,48 @@ pub struct TextBlockSpec {
 }
 
 impl TextBlockSpec {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "TextBlock",
+            fields: vec![
+                cli::field_doc(
+                    "box",
+                    "list of 4 numbers",
+                    "[x, y, width, height] on the page, before rotation.",
+                ),
+                cli::field_doc(
+                    "angle",
+                    "number",
+                    "The text's angle on the page, in degrees.",
+                ),
+                cli::field_doc(
+                    "valign",
+                    "top|middle|bottom",
+                    "Where the text stands in the block.",
+                ),
+                cli::field_doc(
+                    "margins",
+                    "number or list of 4 numbers",
+                    "One for all sides, or [left, top, right, bottom].",
+                ),
+                cli::field_doc(
+                    "background",
+                    "string or object",
+                    "\"none\", #RRGGBB, or an object.",
+                )
+                .holding(
+                    "Background",
+                    vec![
+                        cli::field_doc("hex", "!string", "#RRGGBB."),
+                        cli::field_doc("transparency", "number", "0 to 100 percent."),
+                    ],
+                ),
+            ],
+            forms: &[],
+        }
+    }
+
     /// HelpType names TextBlockSpec's plan type in help.
     pub fn help_type(&self) -> String {
         "object".into()
@@ -655,7 +782,8 @@ pub struct PageAddSpec {
     #[tag(
         json = "size,omitempty",
         plan = "optional",
-        doc = "[width, height] in points, or the plan's units, as read shows size."
+        doc = "[width, height] in points, or the plan's units, as read shows size.",
+        type_ = "list of 2 numbers"
     )]
     pub size: Option<Vec<f64>>,
     #[tag(
@@ -726,7 +854,8 @@ pub struct PageSetSpec {
     #[tag(
         json = "size,omitempty",
         plan = "optional",
-        doc = "[width, height] in points, or the plan's units, as read shows size."
+        doc = "[width, height] in points, or the plan's units, as read shows size.",
+        type_ = "list of 2 numbers"
     )]
     pub size: Option<Vec<f64>>,
     #[tag(

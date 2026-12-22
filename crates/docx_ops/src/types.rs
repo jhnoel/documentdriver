@@ -193,6 +193,28 @@ pub struct TableWidth {
 }
 
 impl TableWidth {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        let mut unit = cli::field_doc(
+            "unit",
+            "!string",
+            "What value counts; auto lets Word choose the width.",
+        );
+        unit.enum_ = ["auto", "points", "percent"].map(String::from).into();
+        cli::ObjectHelp {
+            name: "Width",
+            fields: vec![
+                unit,
+                cli::field_doc(
+                    "value",
+                    "number",
+                    "Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.",
+                ),
+            ],
+            forms: &[],
+        }
+    }
+
     /// encodeJSON returns the table width with its unit and value.
     pub fn encode_plan(&self) -> Encoded {
         let mut out = vec![("unit".to_string(), Encoded::String(self.unit.clone()))];
@@ -219,6 +241,24 @@ pub struct LineSpacing {
 }
 
 impl LineSpacing {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        let mut mode = cli::field_doc("mode", "!string", "What value counts.");
+        mode.enum_ = ["multiple", "exact", "at_least"].map(String::from).into();
+        cli::ObjectHelp {
+            name: "LineSpacing",
+            fields: vec![
+                mode,
+                cli::field_doc(
+                    "value",
+                    "!number",
+                    "Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.",
+                ),
+            ],
+            forms: &[],
+        }
+    }
+
     /// encodeJSON returns the line spacing with its mode and value.
     pub fn encode_plan(&self) -> Encoded {
         let val = if self.mode == "multiple" {

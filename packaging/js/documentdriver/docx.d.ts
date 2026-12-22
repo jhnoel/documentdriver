@@ -658,6 +658,8 @@ export interface ParagraphDelete {
  *   space_before       points, optional
  *   space_after        points, optional
  *   line_spacing       object, optional
+ *     line_spacing.mode multiple|exact|at_least, required. What value counts.
+ *     line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
  *   clear              list of string, default []
  *
  * rules:
@@ -682,9 +684,17 @@ export interface ParagraphFormat {
   first_line_indent?: number;
   space_before?: number;
   space_after?: number;
-  line_spacing?: Json;
+  line_spacing?: LineSpacing;
   /** Default: []. */
   clear?: readonly string[];
+}
+
+/** LineSpacing of paragraph.format and others. */
+export interface LineSpacing {
+  /** What value counts. */
+  mode: "multiple" | "exact" | "at_least";
+  /** Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least. */
+  value: number;
 }
 
 /**
@@ -841,6 +851,8 @@ export interface TableDelete {
  *   at                 string, required
  *   format             object, required
  *     format.width     object, optional
+ *       format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
+ *       format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
  *     format.column_widths list of points, optional
  *     format.layout    autofit|fixed, optional
  *     format.alignment left|center|right, optional
@@ -900,7 +912,7 @@ export interface TableFormat {
 
 /** format of table.format. */
 export interface TableFormatFormat {
-  width?: Json;
+  width?: Width;
   column_widths?: readonly number[];
   layout?: "autofit" | "fixed";
   alignment?: "left" | "center" | "right";
@@ -910,6 +922,14 @@ export interface TableFormatFormat {
   style?: string;
   /** Default: []. */
   clear?: readonly ("width" | "column_widths" | "layout" | "alignment" | "borders" | "cell_spacing" | "padding" | "style")[];
+}
+
+/** Width of table.format and others. */
+export interface Width {
+  /** What value counts; auto lets Word choose the width. */
+  unit: "auto" | "points" | "percent";
+  /** Points, 0 to 1584, or a percentage above 0, at most 100; not with auto. */
+  value?: number;
 }
 
 /** format.borders of table.format. */
@@ -1141,6 +1161,8 @@ export interface CellSplit {
  *   at                 string, required
  *   format             object, required
  *     format.width     object, optional
+ *       format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
+ *       format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
  *     format.borders   object, optional
  *       format.borders.top object, optional
  *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
@@ -1195,7 +1217,7 @@ export interface CellFormat {
 
 /** format of cell.format. */
 export interface CellFormatFormat {
-  width?: Json;
+  width?: Width;
   borders?: CellFormatFormatBorders;
   fill?: string;
   padding?: CellFormatFormatPadding;

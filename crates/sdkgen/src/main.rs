@@ -21,6 +21,7 @@ mod tables;
 #[cfg(test)]
 mod tables_test;
 mod tree;
+mod words;
 
 /// What a generator gives: a file, or the fact it cannot write faithfully.
 type Result<T> = std::result::Result<T, String>;

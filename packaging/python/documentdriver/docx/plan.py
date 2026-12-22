@@ -4,14 +4,13 @@
 from typing import Literal, Optional, Sequence, TypedDict, Union
 
 from .._plan import Plan as _Plan
-from .._types import Json
 
-__all__ = ["Plan", "PlanStyles", "TextReviseEdits", "ListSetLevels", "TableFormatFormatBordersTop",
-           "TableFormatFormatBordersLeft", "TableFormatFormatBordersBottom",
-           "TableFormatFormatBordersRight", "TableFormatFormatBordersInsideHorizontal",
-           "TableFormatFormatBordersInsideVertical", "TableFormatFormatBorders",
-           "TableFormatFormatPadding", "TableFormatFormat", "RowFormatFormat",
-           "CellFormatFormatBordersTop", "CellFormatFormatBordersLeft",
+__all__ = ["Plan", "PlanStyles", "TextReviseEdits", "LineSpacing", "ListSetLevels", "Width",
+           "TableFormatFormatBordersTop", "TableFormatFormatBordersLeft",
+           "TableFormatFormatBordersBottom", "TableFormatFormatBordersRight",
+           "TableFormatFormatBordersInsideHorizontal", "TableFormatFormatBordersInsideVertical",
+           "TableFormatFormatBorders", "TableFormatFormatPadding", "TableFormatFormat",
+           "RowFormatFormat", "CellFormatFormatBordersTop", "CellFormatFormatBordersLeft",
            "CellFormatFormatBordersBottom", "CellFormatFormatBordersRight",
            "CellFormatFormatBordersInsideHorizontal", "CellFormatFormatBordersInsideVertical",
            "CellFormatFormatBorders", "CellFormatFormatPadding", "CellFormatFormat"]
@@ -59,6 +58,13 @@ class TextReviseEdits(_TextReviseEditsRequired, total=False):
     all: bool
 
 
+# LineSpacing.
+LineSpacing = TypedDict("LineSpacing", {
+    "mode": Literal["multiple", "exact", "at_least"],
+    "value": float,
+})
+
+
 _ListSetLevelsRequired = TypedDict("_ListSetLevelsRequired", {
     "format": Literal["bullet", "decimal", "lowerLetter", "upperLetter", "lowerRoman", "upperRoman"],
     "label": str,
@@ -91,6 +97,22 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
     marker_italic: bool
     marker_font: str
     marker_color: str
+
+
+_WidthRequired = TypedDict("_WidthRequired", {
+    "unit": Literal["auto", "points", "percent"],
+})
+
+
+class Width(_WidthRequired, total=False):
+    r"""Width
+
+    fields:
+      unit               auto|points|percent, required. What value counts; auto lets Word choose the width.
+      value              number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
+    """
+
+    value: float
 
 
 _TableFormatFormatBordersTopRequired = TypedDict("_TableFormatFormatBordersTopRequired", {
@@ -260,6 +282,8 @@ class TableFormatFormat(TypedDict, total=False):
 
     fields:
       width              object, optional
+        width.unit       auto|points|percent, required. What value counts; auto lets Word choose the width.
+        width.value      number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
       column_widths      list of points, optional
       layout             autofit|fixed, optional
       alignment          left|center|right, optional
@@ -298,7 +322,7 @@ class TableFormatFormat(TypedDict, total=False):
       clear              width|column_widths|layout|alignment|borders|cell_spacing|padding|style, default []
     """
 
-    width: Json
+    width: Width
     column_widths: Sequence[float]
     layout: Literal["autofit", "fixed"]
     alignment: Literal["left", "center", "right"]
@@ -494,6 +518,8 @@ class CellFormatFormat(TypedDict, total=False):
 
     fields:
       width              object, optional
+        width.unit       auto|points|percent, required. What value counts; auto lets Word choose the width.
+        width.value      number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
       borders            object, optional
         borders.top      object, optional
           borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required
@@ -529,7 +555,7 @@ class CellFormatFormat(TypedDict, total=False):
       clear              width|borders|fill|padding|vertical_alignment, default []
     """
 
-    width: Json
+    width: Width
     borders: CellFormatFormatBorders
     fill: str
     padding: CellFormatFormatPadding
@@ -738,7 +764,7 @@ class Plan(_Plan):
                          indent_left: Optional[float] = None, indent_right: Optional[float] = None,
                          first_line_indent: Optional[float] = None,
                          space_before: Optional[float] = None, space_after: Optional[float] = None,
-                         line_spacing: Optional[Json] = None,
+                         line_spacing: Optional[LineSpacing] = None,
                          clear: Optional[Sequence[str]] = None) -> "Plan":
         r"""paragraph.format
 
@@ -754,6 +780,8 @@ class Plan(_Plan):
           space_before       points, optional
           space_after        points, optional
           line_spacing       object, optional
+            line_spacing.mode multiple|exact|at_least, required. What value counts.
+            line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
           clear              list of string, default []
 
         rules:
@@ -887,6 +915,8 @@ class Plan(_Plan):
           at                 string, required
           format             object, required
             format.width     object, optional
+              format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
+              format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
             format.column_widths list of points, optional
             format.layout    autofit|fixed, optional
             format.alignment left|center|right, optional
@@ -1072,6 +1102,8 @@ class Plan(_Plan):
           at                 string, required
           format             object, required
             format.width     object, optional
+              format.width.unit auto|points|percent, required. What value counts; auto lets Word choose the width.
+              format.width.value number, optional. Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.
             format.borders   object, optional
               format.borders.top object, optional
                 format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required

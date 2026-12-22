@@ -1,22 +1,38 @@
 use crate::tables::formats;
 
+/// The errors a format's plan decoder gives plan.
+fn parse(format: &str, plan: &str) -> Vec<cli::Error> {
+    match format {
+        "docx" => docx_ops::parse_plan(plan.as_bytes())
+            .1
+            .into_iter()
+            .collect(),
+        "pptx" => pptx_ops::parse_plan(plan.as_bytes())
+            .err()
+            .map(cli::Errors::from)
+            .unwrap_or_default()
+            .into_iter()
+            .collect(),
+        "vsdx" => vsdx_ops::parse_plan(plan.as_bytes())
+            .1
+            .into_iter()
+            .collect(),
+        "xlsx" => xlsx_ops::parse_plan(plan.as_bytes())
+            .1
+            .into_iter()
+            .collect(),
+        _ => panic!("{format}: no plan decoder in this test"),
+    }
+}
+
 /// The errors a format's plan decoder gives a plan of one operation every
 /// format has, with members before it, at path or, with none, anywhere.
 fn errors(format: &str, members: &[String], path: Option<&str>) -> Vec<cli::Error> {
     let mut members = members.to_vec();
     members.push(r#""ops":[{"op":"document.set_properties","title":"t"}]"#.into());
     let plan = format!("{{{}}}", members.join(","));
-    let errs = match format {
-        "docx" => docx_ops::parse_plan(plan.as_bytes()).1,
-        "pptx" => pptx_ops::parse_plan(plan.as_bytes())
-            .err()
-            .map(cli::Errors::from)
-            .unwrap_or_default(),
-        "vsdx" => vsdx_ops::parse_plan(plan.as_bytes()).1,
-        "xlsx" => xlsx_ops::parse_plan(plan.as_bytes()).1,
-        _ => panic!("{format}: no plan decoder in this test"),
-    };
-    errs.into_iter()
+    parse(format, &plan)
+        .into_iter()
         .filter(|e| path.is_none_or(|p| e.path == p))
         .collect()
 }
@@ -93,4 +109,81 @@ fn test_settings() {
             }
         }
     }
+}
+
+/// Each object field help lists is the one its format's plan decoder reads:
+/// for an unknown key of it the decoder names the same fields.
+#[test]
+fn test_objects() {
+    /// The fields of f that hold an object, at every depth.
+    fn objects<'a>(fields: &'a [cli::FieldDoc], out: &mut Vec<&'a cli::FieldDoc>) {
+        for f in fields.iter().filter(|f| !f.fields.is_empty()) {
+            out.push(f);
+            objects(&f.fields, out);
+        }
+    }
+    let mut seen = 0;
+    for f in formats() {
+        for op in &f.ops {
+            let mut all = Vec::new();
+            objects(&op.fields, &mut all);
+            for field in all {
+                let sep = crate::words::separator(field);
+                let path = format!("{}{}", field.name, sep.trim_end_matches('.'));
+                // Some readers look for unknown keys once the kind is known.
+                let mut members = vec![r#""zz":1"#.to_string()];
+                for sub in field.fields.iter().filter(|s| s.required) {
+                    if let Some(v) = sub.enum_.last() {
+                        members.push(format!("{:?}:{v:?}", sub.name.rsplit('.').next().unwrap()));
+                    }
+                }
+                let value = nested(&path, format!("{{{}}}", members.join(",")));
+                let member = format!(r#"{{"op":{:?},{}"#, op.name, &value[1..]);
+                let mut plan = vec![format!(r#""ops":[{member}]"#)];
+                if f.name == "docx" {
+                    plan.push(r#""change_mode":"direct""#.into());
+                }
+                let plan = format!("{{{}}}", plan.join(","));
+                let at = format!("ops[0].{}.zz", path.replace("[]", "[0]"));
+                let errs = parse(f.name, &plan);
+                let e = errs.iter().find(|e| e.path == at);
+                let e = e.unwrap_or_else(|| panic!("{plan}: no error at {at}: {errs:?}"));
+                // In the hint, or in words: "line_spacing has mode and value".
+                let list = match e.hint.split(": ").last() {
+                    Some("") | None => e.message.rsplit(" has ").next().unwrap_or(""),
+                    Some(list) => list,
+                };
+                let list = list.replace(" and ", ", ");
+                let mut got: Vec<&str> = list.split(", ").collect();
+                // A hint may leave out the key that says the kind.
+                let kind = field
+                    .fields
+                    .iter()
+                    .filter(|s| s.required && !s.enum_.is_empty());
+                got.extend(kind.map(|s| s.name.rsplit('.').next().unwrap()));
+                let mut want: Vec<&str> = field
+                    .fields
+                    .iter()
+                    .map(|s| s.name.rsplit('.').next().unwrap())
+                    .collect();
+                got.sort_unstable();
+                got.dedup();
+                want.sort_unstable();
+                assert_eq!(got, want, "{}: {plan}: {e:?}", f.name);
+                seen += 1;
+            }
+        }
+    }
+    assert!(seen > 50, "{seen} object fields");
+}
+
+/// The object that holds value at a field's path, such as "levels[].format".
+fn nested(path: &str, mut value: String) -> String {
+    for key in path.rsplit('.') {
+        value = match key.strip_suffix("[]") {
+            Some(k) => format!("{{{k:?}:[{value}]}}"),
+            None => format!("{{{key:?}:{value}}}"),
+        };
+    }
+    value
 }

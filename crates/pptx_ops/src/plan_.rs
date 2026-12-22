@@ -178,27 +178,54 @@ pub struct Transform {
 /// {"type": "gradFill"}, writable only unchanged.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct ColorSpec {
-    #[tag(json = "scheme")]
+    #[tag(
+        json = "scheme",
+        doc = "A colour of the slide's theme.",
+        enum_ = "bg1,tx1,bg2,tx2,accent1,accent2,accent3,accent4,accent5,accent6,hlink,folHlink,dk1,lt1,dk2,lt2",
+        schema = "a:ST_SchemeColorVal"
+    )]
     pub scheme: Opt<String>,
-    #[tag(json = "rgb")]
+    #[tag(json = "rgb", doc = "RRGGBB without #: the form that takes mods.")]
     pub rgb: Opt<String>,
-    #[tag(json = "sys")]
+    #[tag(
+        json = "sys",
+        doc = "A system colour by its OOXML name, such as windowText."
+    )]
     pub sys: Opt<String>,
-    #[tag(json = "preset")]
+    #[tag(
+        json = "preset",
+        doc = "A named colour of OOXML (a:ST_PresetColorVal), such as red or dkBlue."
+    )]
     pub preset: Opt<String>,
-    #[tag(json = "hsl")]
+    #[tag(
+        json = "hsl",
+        doc = "[hue in 60000ths of a degree, saturation, luminance in thousandths of a percent]."
+    )]
     pub hsl: Opt<[i64; 3]>,
-    #[tag(json = "scrgb")]
+    #[tag(
+        json = "scrgb",
+        doc = "[red, green, blue], linear, in thousandths of a percent."
+    )]
     pub sc_rgb: Opt<[i64; 3]>,
-    #[tag(json = "mods")]
+    #[tag(
+        json = "mods",
+        type_ = "list of (string or object of numbers)",
+        doc = "Changes to the colour, in order, by their OOXML names: {\"lumMod\": 75000} (percentages in thousandths: 75000 is 75%; hue and hueOff in 60000ths of a degree), or a name alone: inv, gray, comp, gamma, invGamma."
+    )]
     pub mods: Opt<Vec<gostd::json::RawMessage>>,
-    #[tag(json = "hex")]
+    #[tag(
+        json = "hex",
+        doc = "#RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match."
+    )]
     pub hex: Opt<String>,
-    #[tag(json = "type")]
+    #[tag(
+        json = "type",
+        doc = "A fill that is no single colour (gradFill, pattFill, blipFill, grpFill), as read shows it: taken only unchanged."
+    )]
     pub type_: Opt<String>,
     /// XML is the raw fill element read --detail full shows beside type:
     /// sent back, it must be the fill the object holds.
-    #[tag(json = "xml")]
+    #[tag(json = "xml", doc = "That fill's XML, as read --detail full shows it.")]
     pub xml: Opt<String>,
 }
 
@@ -213,7 +240,38 @@ pub struct FillSpec {
     pub color: Option<ColorSpec>,
 }
 
+impl ColorSpec {
+    /// Its fields in help, and which of them go together.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        const WITH: &[&str] = &["mods", "hex"];
+        cli::ObjectHelp {
+            name: "Color",
+            fields: cli::field_docs(&ColorSpec::default(), None),
+            forms: &[
+                (&["hex"], &[]),
+                (&["scheme"], WITH),
+                (&["rgb"], WITH),
+                (&["sys"], WITH),
+                (&["preset"], WITH),
+                (&["hsl"], WITH),
+                (&["scrgb"], WITH),
+                (&["type"], &["xml"]),
+            ],
+        }
+    }
+}
+
 impl FillSpec {
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        "object|\"none\"".into()
+    }
+
+    /// Its fields in help: a colour's.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        ColorSpec::default().help_object()
+    }
+
     /// DecodePlan implements cli.PlanDecoder: "none" or a colour object, with
     /// the path of any fault inside it.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -256,7 +314,56 @@ pub struct LineSpec {
     pub tail: Opt<String>,
 }
 
+/// LineFields is the object a LineSpec is written as.
+#[derive(Default, godrive::Plan)]
+struct LineFields {
+    #[tag(json = "w", doc = "The width, in the plan's units.")]
+    w: Opt<f64>,
+    #[tag(json = "color", doc = "A colour, as fill takes one.")]
+    color: Option<ColorSpec>,
+    #[tag(
+        json = "dash",
+        doc = "The dash pattern; custom is taken only where read shows it.",
+        enum_ = "solid,dot,dash,lgDash,dashDot,lgDashDot,lgDashDotDot,sysDash,sysDot,sysDashDot,sysDashDotDot,custom",
+        schema = "a:ST_PresetLineDashVal"
+    )]
+    dash: Opt<String>,
+    #[tag(
+        json = "cap",
+        doc = "How dashes end: round, square or flat.",
+        enum_ = "rnd,sq,flat",
+        schema = "a:ST_LineCap"
+    )]
+    cap: Opt<String>,
+    #[tag(
+        json = "head",
+        type_ = "arrowhead",
+        doc = "The arrowhead where the line starts (from): none, triangle, stealth, diamond, oval or arrow, then its width and length when not medium: \"triangle w=sm len=lg\" (sm, med, lg)."
+    )]
+    head: Opt<String>,
+    #[tag(
+        json = "tail",
+        type_ = "arrowhead",
+        doc = "The same where the line ends (to)."
+    )]
+    tail: Opt<String>,
+}
+
 impl LineSpec {
+    /// Its plan type in help.
+    pub fn help_type(&self) -> String {
+        "object|\"none\"".into()
+    }
+
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Line",
+            fields: cli::field_docs(&LineFields::default(), None),
+            forms: &[],
+        }
+    }
+
     /// DecodePlan implements cli.PlanDecoder: "none" or an object of the
     /// properties to set, with the path of any fault inside it.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -273,22 +380,7 @@ impl LineSpec {
             self.none = true;
             return;
         }
-        #[derive(Default, cli::Plan)]
-        struct Wire {
-            #[tag(json = "w")]
-            w: Opt<f64>,
-            #[tag(json = "color")]
-            color: Option<ColorSpec>,
-            #[tag(json = "dash")]
-            dash: Opt<String>,
-            #[tag(json = "cap")]
-            cap: Opt<String>,
-            #[tag(json = "head")]
-            head: Opt<String>,
-            #[tag(json = "tail")]
-            tail: Opt<String>,
-        }
-        let mut w = Wire::default();
+        let mut w = LineFields::default();
         d.struct_(v, path, &mut w, &[]);
         *self = LineSpec {
             none: false,
@@ -314,7 +406,29 @@ pub struct InsetsSpec {
     pub sides: [Opt<f64>; 4],
 }
 
+/// SideFields is the object an InsetsSpec may be written as.
+#[derive(Default, godrive::Plan)]
+struct SideFields {
+    #[tag(json = "left", doc = "The left side.")]
+    left: Opt<f64>,
+    #[tag(json = "top", doc = "The top side.")]
+    top: Opt<f64>,
+    #[tag(json = "right", doc = "The right side.")]
+    right: Opt<f64>,
+    #[tag(json = "bottom", doc = "The bottom side.")]
+    bottom: Opt<f64>,
+}
+
 impl InsetsSpec {
+    /// Its fields in help, when it is an object.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Insets",
+            fields: cli::field_docs(&SideFields::default(), None),
+            forms: &[],
+        }
+    }
+
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::Array {
@@ -331,18 +445,7 @@ impl InsetsSpec {
             d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
             return;
         }
-        #[derive(Default, cli::Plan)]
-        struct Wire {
-            #[tag(json = "left")]
-            left: Opt<f64>,
-            #[tag(json = "top")]
-            top: Opt<f64>,
-            #[tag(json = "right")]
-            right: Opt<f64>,
-            #[tag(json = "bottom")]
-            bottom: Opt<f64>,
-        }
-        let mut w = Wire::default();
+        let mut w = SideFields::default();
         d.struct_(v, path, &mut w, &[]);
         self.sides = [w.left, w.top, w.right, w.bottom];
         if self.sides.iter().all(|s| !s.set) && v.members.is_empty() {
@@ -372,7 +475,8 @@ pub struct BodySpec {
     pub wrap: Opt<String>,
     #[tag(
         json = "insets",
-        doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values."
+        doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values.",
+        type_ = "list of 4 numbers or object"
     )]
     pub insets: Option<InsetsSpec>,
     #[tag(json = "autofit")]
@@ -509,7 +613,7 @@ pub struct AddSpec {
     pub name: Opt<String>,
     #[tag(json = "geom")]
     pub geom: Opt<String>,
-    #[tag(json = "path")]
+    #[tag(json = "path", type_ = "string or list of object")]
     pub path: Opt<PathSpec>,
     #[tag(embed)]
     pub transform: Transform,
@@ -537,7 +641,7 @@ pub struct AddSpec {
     pub to: Opt<[f64; 2]>,
     #[tag(json = "first")]
     pub first: Opt<String>,
-    #[tag(json = "adj")]
+    #[tag(json = "adj", type_ = "object of (number or string)")]
     pub adj: Opt<BTreeMap<String, gostd::json::Value>>,
     #[tag(embed)]
     pub picture_fields: PictureFields,
@@ -614,9 +718,9 @@ pub struct SetSpec {
     pub transform: Transform,
     #[tag(json = "geom")]
     pub geom: Opt<String>,
-    #[tag(json = "adj")]
+    #[tag(json = "adj", type_ = "object of (number or string)")]
     pub adj: Opt<BTreeMap<String, gostd::json::Value>>,
-    #[tag(json = "path")]
+    #[tag(json = "path", type_ = "string or list of object")]
     pub path: Opt<PathSpec>,
     #[tag(json = "custom")]
     pub custom: Opt<CustomSpec>,

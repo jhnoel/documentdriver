@@ -1,9 +1,9 @@
 //! The .d.ts file of a format: its methods' types, and one interface per
 //! operation of a plan and per object a field holds.
 use crate::js::{Method, union};
-use crate::py_plan::{counted, separator, value_names};
 use crate::pytext::{class, title};
 use crate::tables::Format;
+use crate::words::{Kinds, Word, form_fields, held, separator, word};
 use crate::*;
 use cli::FieldDoc;
 use std::collections::HashSet;
@@ -12,6 +12,7 @@ use std::collections::HashSet;
 struct Typer {
     names: HashSet<String>,
     decls: Vec<String>,
+    kinds: Kinds,
 }
 
 /// What a method of a shape makes, where the program's help speaks of files.
@@ -49,6 +50,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
     let mut t = Typer {
         names: own.map(String::from).into(),
         decls: Vec::new(),
+        kinds: Kinds::default(),
     };
     let (mut body, mut surface) = (String::new(), String::new());
     for m in ms {
@@ -222,7 +224,7 @@ impl Typer {
                     return Err(format!("{owner}: the key {k:?} has no form"));
                 }
                 let typ = self
-                    .word(owner, f, &f.type_)
+                    .field_type(owner, f)
                     .map_err(|e| format!("{owner}: field {}: {e}", f.name))?;
                 let mut doc = f.doc.trim().to_string();
                 if !f.default.is_empty() {
@@ -238,67 +240,122 @@ impl Typer {
         Ok(b)
     }
 
-    /// Returns the type of a type word for field f. A word outside the table
-    /// is an error.
-    fn word(&mut self, owner: &str, f: &FieldDoc, word: &str) -> Result<String> {
-        if let Some(mut item) = word.strip_prefix("list of ") {
-            if let Some(many) = counted(item) {
-                item = many
-                    .strip_suffix('s')
-                    .filter(|s| !s.is_empty())
-                    .unwrap_or(many);
-            }
-            let typ = self.word(owner, f, item)?;
-            return Ok(if typ.contains(' ') {
-                format!("readonly ({typ})[]")
-            } else {
-                format!("readonly {typ}[]")
-            });
-        }
-        let typ = match word {
-            "string" | "address" | "workbook|sheet:Name" => "string",
-            "boolean" => "boolean",
-            "integer" | "number" | "points" | "point" => "number",
-            "value" => "Json",
-            "address or list of addresses" | "html, or a list of html" => {
-                "string | readonly string[]"
-            }
-            "rows of values" => "readonly (readonly Json[])[]",
-            r#"object|"none""# => r#""none" | { readonly [key: string]: Json }"#,
-            _ => "",
-        };
-        let types = [
-            "string", "address", "boolean", "integer", "number", "points", "point", "value",
-            "object", "html",
-        ];
-        let names = typ.is_empty() && value_names(word, &types);
-        if !f.enum_.is_empty() {
-            return if typ == "string" || names {
-                Ok(union(&f.enum_))
-            } else {
-                Err(format!("allowed values on the type {word:?}"))
-            };
-        }
-        match word {
-            _ if !typ.is_empty() => Ok(typ.into()),
-            _ if names => Ok(union(&word.split('|').collect::<Vec<_>>())),
-            "object" if f.fields.is_empty() => Ok("Json".into()),
-            "object" => {
+    /// Returns the type of field f.
+    fn field_type(&mut self, owner: &str, f: &FieldDoc) -> Result<String> {
+        self.word_type(owner, f, &word(f)?)
+    }
+
+    /// Returns the type of a type word of field f.
+    fn word_type(&mut self, owner: &str, f: &FieldDoc, word: &Word) -> Result<String> {
+        Ok(match word {
+            Word::Str => "string".into(),
+            Word::Names(names) => union(names),
+            Word::Arrowhead => self.arrowhead(),
+            Word::Bool => "boolean".into(),
+            Word::Int | Word::Num => "number".into(),
+            Word::Json => "Json".into(),
+            Word::Object if f.fields.is_empty() => "Json".into(),
+            Word::Object if f.object.is_empty() => {
                 let name = self.define(&[owner, &f.name])?;
-                let at = self.decls.len();
-                let fields =
-                    self.fields(owner, &f.fields, &format!("{}{}", f.name, separator(f)))?;
                 let head = comment("", &format!("{} of {owner}.", f.name));
-                self.decls.insert(
-                    at,
-                    format!("{head}export interface {name} {{\n{fields}}}\n"),
-                );
-                Ok(name)
+                let prefix = format!("{}{}", f.name, separator(f));
+                self.interface(owner, &name, &head, &f.fields, &prefix)?;
+                name
             }
-            _ => Err(format!(
-                "the type word {word:?} is not in the table of docs/js-sdk-design.md, section 4"
-            )),
+            Word::Object => self.kind(owner, f)?,
+            Word::List(item) => {
+                let typ = self.word_type(owner, f, item)?;
+                if typ.contains(' ') {
+                    format!("readonly ({typ})[]")
+                } else {
+                    format!("readonly {typ}[]")
+                }
+            }
+            Word::Map(item) => {
+                let typ = self.word_type(owner, f, item)?;
+                format!("{{ readonly [key: string]: {typ} }}")
+            }
+            Word::Any(all) => {
+                let one = |w: &Word| self.word_type(owner, f, w);
+                all.iter().map(one).collect::<Result<Vec<_>>>()?.join(" | ")
+            }
+        })
+    }
+
+    /// Defines the interface name with fields, after those they need.
+    fn interface(
+        &mut self,
+        owner: &str,
+        name: &str,
+        head: &str,
+        fields: &[FieldDoc],
+        prefix: &str,
+    ) -> Result<()> {
+        let at = self.decls.len();
+        let body = self.fields(owner, fields, prefix)?;
+        self.decls
+            .insert(at, format!("{head}export interface {name} {{\n{body}}}\n"));
+        Ok(())
+    }
+
+    /// Defines the kind of object f holds, unless it is there, and returns
+    /// its name: an interface, or a union of one for each of its forms, in
+    /// which the other forms' keys are never there.
+    fn kind(&mut self, owner: &str, f: &FieldDoc) -> Result<String> {
+        if self.kinds.known(f)? {
+            return Ok(f.object.into());
         }
+        let name = self.define(&[f.object])?;
+        let fields = held(f);
+        if f.forms.is_empty() {
+            let head = comment("", &format!("{name} of {owner} and others."));
+            self.interface(owner, &name, &head, &fields, "")?;
+            return Ok(name);
+        }
+        let at = self.decls.len();
+        let mut all = Vec::new();
+        for form in f.forms {
+            let one = self.define(&[f.object, form.0[0]])?;
+            let given = form_fields(&fields, form)?;
+            let mut body = self.fields(owner, &given, "")?;
+            for other in &fields {
+                if !given.iter().any(|g| g.name == other.name) {
+                    body += &format!("  {}?: never;\n", other.name);
+                }
+            }
+            let head = comment("", &format!("A {name} given by {}.", form.0.join(", ")));
+            self.decls
+                .push(format!("{head}export interface {one} {{\n{body}}}\n"));
+            all.push(one);
+        }
+        let head = comment("", &format!("{name}: one of its forms."));
+        self.decls.insert(
+            at,
+            format!("{head}export type {name} =\n  | {};\n", all.join("\n  | ")),
+        );
+        Ok(name)
+    }
+
+    /// Defines the arrowheads, unless they are there, and returns the name.
+    fn arrowhead(&mut self) -> String {
+        let name = "Arrowhead".to_string();
+        if self.names.insert(name.clone()) {
+            let (kinds, sizes) = (
+                r#""none" | "triangle" | "stealth" | "diamond" | "oval" | "arrow""#,
+                r#""sm" | "med" | "lg""#,
+            );
+            let part = |k: &str| format!(r#"${{"" | ` {k}=${{{sizes}}}`}}"#);
+            self.decls.push(format!(
+                "{}export type {name} = `${{{kinds}}}{}{}`;\n",
+                comment(
+                    "",
+                    "An arrowhead: its kind, then its width and length when not medium."
+                ),
+                part("w"),
+                part("len")
+            ));
+        }
+        name
     }
 }
 
