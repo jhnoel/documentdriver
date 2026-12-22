@@ -88,6 +88,12 @@ func TestSettle(t *testing.T) {
 		{"accepted deletion cutting the outer of two nested fields takes the inner one's code and characters",
 			`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>IF</w:instrText></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:instrText>x</w:instrText></w:r><w:del w:id="1"><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:del><w:r><w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`, true,
 			`<w:p><w:r><w:t>1</w:t></w:r><w:r><w:t>2</w:t></w:r></w:p>`},
+		{"rejected paragraph change with the mark's properties in its snapshot keeps the paragraph's own",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:rPr><w:b/></w:rPr><w:pPrChange w:id="1"><w:pPr><w:jc w:val="right"/><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:jc w:val="right"/><w:rPr><w:b/></w:rPr></w:pPr></w:p>`},
+		{"rejected paragraph change restores the mark's properties when there are none",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="1"><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:p>`},
 	} {
 		if got := settled(t, c.body, c.accept); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)

@@ -149,6 +149,13 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 	slices.SortStableFunc(retained, func(a, b *tree.Node) int {
 		return boolInt(model.IsW(a, "sectPr")) - boolInt(model.IsW(b, "sectPr"))
 	})
+	if inner == "pPr" {
+		// A snapshot that holds the mark's properties or a section break,
+		// which are no part of it, gives way to the paragraph's own.
+		old = slices.DeleteFunc(old, func(c *tree.Node) bool {
+			return slices.ContainsFunc(retained, func(k *tree.Node) bool { return model.IsW(c, k.Local()) })
+		})
+	}
 	appendAll := func(nodes []*tree.Node) error {
 		for _, c := range nodes {
 			if c.Kind() != tree.ElementNode {
