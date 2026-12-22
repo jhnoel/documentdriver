@@ -60,13 +60,24 @@ class Node {
  */
 
 /**
- * Runs the program once, in an instance of its own, and returns when it
- * has ended.
+ * What a caller keeps between calls that use one instance. A program
+ * takes a second call when it exports __main_void, as Rust's does and
+ * Go's does not, and when its last call returned: after an exit or a trap
+ * the next call makes a new instance. The program frees little, so one
+ * that has grown past KEEP is let go as well.
+ * @typedef {{exports?: any, wasi?: Record<string, Function>, again?: boolean}} Kept
+ */
+const KEEP = 64 << 20;
+
+/**
+ * Runs the program once, in an instance of its own unless given one, and
+ * returns when it has ended.
  * @param {WebAssembly.Module} module
  * @param {WasmRequest} request
+ * @param {Kept} [kept]  An instance to use again, when it can be; the package gives none (docs/rust-sdk-wasm.md).
  * @returns {Promise<EngineResponse>}
  */
-export async function execute(module, request) {
+export async function execute(module, request, kept = {}) {
   /** @type {Map<string, Node>} */
   const nodes = new Map([["", new Node(null)]]);
   for (const d of [request.dir, ...request.dirs]) nodes.set(trim(d), new Node(null));
@@ -318,19 +329,29 @@ export async function execute(module, request) {
 
   // Every other call of the interface answers that it does not exist.
   const wasi = new Proxy(calls, { get: (target, name) => target[/** @type {string} */ (name)] ?? (() => NOSYS) });
-  /** @type {Record<string, Function>} */ const imports = {};
-  for (const { module: from, name } of WebAssembly.Module.imports(module)) {
-    if (from === "wasi_snapshot_preview1") imports[name] = wasi[name];
+  if (!kept.exports) {
+    /** @type {Record<string, Function>} */ const imports = {};
+    for (const { module: from, name } of WebAssembly.Module.imports(module)) {
+      if (from === "wasi_snapshot_preview1") imports[name] = (/** @type {any[]} */ ...a) => kept.wasi?.[name](...a);
+    }
+    // Browsers refuse to do this at once, on a page, for a build of this size.
+    kept.exports = (await WebAssembly.instantiate(module, { wasi_snapshot_preview1: /** @type {any} */ (imports) })).exports;
+    kept.again = false;
   }
-  // Browsers refuse to do this at once, on a page, for a build of this size.
-  const { exports } = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: /** @type {any} */ (imports) });
+  const { exports, again } = kept;
   memory = /** @type {WebAssembly.Memory} */ (exports.memory);
+  kept.wasi = /** @type {any} */ (wasi);
+  kept.exports = undefined;
   let code = 0;
   try {
-    /** @type {() => void} */ (exports._start)();
+    if (again) code = exports.__main_void();
+    else exports._start();
+    if (exports.__main_void && memory.buffer.byteLength <= KEEP) Object.assign(kept, { exports, again: true });
   } catch (e) {
     if (!(e instanceof Exit)) throw e;
     code = e.code;
+  } finally {
+    kept.wasi = undefined; // it holds the call's files
   }
   const made = request.out === undefined ? undefined : nodes.get(trim(request.out));
   return {
