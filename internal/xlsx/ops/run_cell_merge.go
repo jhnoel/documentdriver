@@ -42,7 +42,7 @@ func (o *CellMerge) Run(env *Env) error {
 	intersects := func(r1, c1, r2, c2 int) bool {
 		return a.R1 <= r2 && r1 <= a.R2 && a.C1 <= c2 && c1 <= a.C2
 	}
-	for _, anchor := range s.Index().Anchors() {
+	for _, anchor := range s.Anchors() {
 		if anchor.Type != sheet.Array {
 			continue
 		}

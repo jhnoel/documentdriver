@@ -48,7 +48,7 @@ func (e *Env) cellFacts(s *edit.Sheet, row, col int) (CellFacts, error) {
 	if err != nil {
 		return CellFacts{}, err
 	}
-	f := CellFacts{Row: row, Col: col, Exists: c.Exists, Raw: c.Raw, Date1904: e.WS.Date1904(), Anchors: s.Index().Anchors()}
+	f := CellFacts{Row: row, Col: col, Exists: c.Exists, Raw: c.Raw, Date1904: e.WS.Date1904(), Anchors: s.Anchors()}
 	if f.Tables, err = e.WS.Tables(s.Name()); err != nil {
 		return CellFacts{}, err
 	}

@@ -82,6 +82,9 @@ type pendingCell struct {
 	// fills is set for a cell that is not empty: the dimension grows
 	// to cover it (grownDimension).
 	fills bool
+	// anchor is set for a cell with an array or data-table formula
+	// (Anchors).
+	anchor bool
 }
 
 type rowCache struct {
@@ -474,7 +477,7 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 		return err
 	} else if !restored {
 		s.noteSplit(row)
-		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty()}
+		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty(), anchor: raw.F.Type == sheet.Array || raw.F.Type == sheet.DataTable}
 	}
 	if values {
 		s.mark(old.Raw.F.Present || raw.F.Present)

@@ -139,7 +139,7 @@ func (o *TextReplace) Run(env *Env) error {
 		return FromEdit(err, "at")
 	}
 	selected, with := utf16Len(o.Select), utf16Len(o.With)
-	anchors := s.Index().Anchors()
+	anchors := s.Anchors()
 	for _, c := range candidates {
 		was := c.text
 		first := 1
