@@ -28,6 +28,7 @@
 
 mod apply;
 mod autofilter;
+mod chartranges;
 mod cols;
 mod deletedarray;
 mod elements;
@@ -44,6 +45,7 @@ mod workbook;
 
 pub use apply::*;
 pub use autofilter::*;
+pub use chartranges::*;
 pub use cols::*;
 pub use elements::*;
 pub use extlst::*;

@@ -42,6 +42,8 @@ pub(crate) use xfdangling::*;
 #[cfg(test)]
 mod defects_test;
 #[cfg(test)]
+mod chart_test;
+#[cfg(test)]
 mod laws_autofilter_test;
 #[cfg(test)]
 mod laws_cells_test;

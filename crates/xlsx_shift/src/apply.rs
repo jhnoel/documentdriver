@@ -53,7 +53,7 @@ pub struct Report {
 /// Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
 /// 10). It is the imperative shell over the pure rewrites: it reads the
 /// inputs through the edit layer, computes every rewrite first (Guard
-/// over Parts; SheetData and Element over the edited sheet's
+/// over Parts; ChartRange over every chart; SheetData and Element over the edited sheet's
 /// Sheet.Pieces, and ExtLst over its extLst; OtherSheet over each other
 /// worksheet's text, OtherElements over its conditionalFormatting and
 /// dataValidations and OtherExtLst over its extLst (their formulas may
@@ -89,6 +89,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         order: ws.order(),
     });
     guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
+    guard_charts(ws, e).map_err(|err| shift_error(&err, &e.sheet))?;
     let mut pieces = s.pieces()?;
     let mut report = Report {
         adjusted: BTreeMap::from([(e.sheet.clone(), 0)]),
