@@ -2,7 +2,7 @@ use crate::*;
 use gostd::{fmt::q, strings};
 use pptx_apply::Opened;
 use pptx_model::{Deck, Slide};
-use std::io::Write;
+use std::io::{Read, Write};
 use std::rc::Rc;
 
 /// readCommand is the grammar and help of pptx read.
@@ -38,6 +38,17 @@ pub(crate) fn open_deck(path: &str) -> gostd::Result<(Rc<opc::Package>, Rc<Deck>
     let base = pptx_apply::hash_file(path).map_err(|err| cli::err!(cli::CODE_IO, "", "read the deck: {err}"))?;
     let (p, d) = pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
     Ok((p, d, base))
+}
+
+/// check_deck fails as open_deck does for a file that is no deck, without
+/// hashing it.
+pub(crate) fn check_deck(path: &str) -> gostd::Result<()> {
+    let readable = std::fs::File::open(path).and_then(|mut f| f.read(&mut [0]));
+    if readable.is_err() {
+        return open_deck(path).map(drop); // for its error
+    }
+    let (p, _) = pptx_model::open(path).map_err(|err| cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err))?;
+    Ok(p.close().map_err(|err| cli::err!(cli::CODE_IO, "", "close the deck: {err}"))?)
 }
 
 /// readSlide resolves and reads one slide of an open deck.

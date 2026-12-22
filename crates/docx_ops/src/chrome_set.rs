@@ -515,7 +515,7 @@ mod tests {
     fn deletes_as_read_shows() {
         let shown = BTreeMap::from([("opaque:1".to_string(), "0000000A/opaque:1".to_string()), ("opaque:2".to_string(), "opaque:2".to_string())]);
         let tabled = ["opaque:2".to_string()];
-        let del = |d: &str, tabled: &[String]| story_deletes("header.set", &[d.to_string()], &shown, tabled).map_err(|e| rejection(&e).unwrap());
+        let del = |d: &str, tabled: &[String]| story_deletes("header.set", &[d.to_string()], &shown, tabled).map_err(|e| Box::new(rejection(&e).unwrap()));
         assert_eq!(del("0000000a/opaque:1", &[]).unwrap(), ["0000000A/opaque:1"]);
         assert_eq!(del("opaque:2", &[]).unwrap(), ["opaque:2"]);
         assert_eq!(del("opaque:9", &[]).unwrap(), ["opaque:9"]);

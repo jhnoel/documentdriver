@@ -93,7 +93,7 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
     let mut n = [0; 8];
     gostd::rand::fill(&mut n)?;
     let name = format!("{prefix}{}", u64::from_le_bytes(n));
-    let dir = filepath::join(&[&std::env::temp_dir().to_string_lossy(), &name]);
+    let dir = filepath::join(&[&gostd::os::temp_dir(), &name]);
     mkdir(&dir)?;
     Ok(dir)
 }

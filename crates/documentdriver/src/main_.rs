@@ -18,8 +18,26 @@ const STACK: usize = 256 << 20;
 /// The exit code of a crash, Go's for a panic.
 const EXIT_PANIC: i32 = 2;
 
+/// Gives the program what WASI does not: the working directory, which its
+/// host names in $PWD, as Go's runtime takes it; and the exit code of a
+/// crash, since a panic there ends in a trap, with no unwinding.
+#[cfg(target_os = "wasi")]
+fn prepare() {
+    if let Some(dir) = std::env::var_os("PWD") {
+        // A directory that is not there leaves the root, and names in it are then not found.
+        drop(std::env::set_current_dir(dir));
+    }
+    let says = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |p| {
+        says(p);
+        std::process::exit(EXIT_PANIC)
+    }));
+}
+
 /// main runs the program and exits with its code.
 pub(crate) fn main() {
+    #[cfg(target_os = "wasi")]
+    prepare();
     let code = match std::thread::Builder::new().stack_size(STACK).spawn(run) {
         // The panic hook has already said what went wrong.
         Ok(program) => program.join().unwrap_or(EXIT_PANIC),
