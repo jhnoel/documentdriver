@@ -7,7 +7,7 @@ use pptx_derive::{
 };
 use pptx_model::{
     Arrow, Color, Conn, Fill, Geometry, Glue, Hazard, LayoutInfo, Line, MediaFacts, ModelCell,
-    Notes, Object, Omission, PicProps, Placeholder, Prop, Slide, SlideInfo, Table, Text,
+    Notes, Object, Omission, PicProps, Placeholder, Prop, Slide, SlideInfo, Sum, Table, Text,
 };
 use pptx_view::{FULL, Options, SITES};
 use std::cell::RefCell;
@@ -282,7 +282,6 @@ fn sample(font_scale: &str) -> Slide {
                 ..Default::default()
             });
             let png = Media {
-                sha256: "ab".into(),
                 has_px: true,
                 w: 3,
                 h: 4,
@@ -292,14 +291,13 @@ fn sample(font_scale: &str) -> Slide {
                 svg: "/ppt/media/i.svg".into(),
                 media: some(MediaFacts {
                     type_: "image/png".into(),
-                    media: png,
+                    media: Rc::new(png),
+                    sum: Sum::Known("ab".into()),
                 }),
                 svg_media: some(MediaFacts {
                     type_: "image/svg+xml".into(),
-                    media: Media {
-                        sha256: "cd".into(),
-                        ..Default::default()
-                    },
+                    media: Rc::default(),
+                    sum: Sum::Known("cd".into()),
                 }),
                 fill: some(PicFill {
                     crop: Some([33333, -1, 8125, 0]),

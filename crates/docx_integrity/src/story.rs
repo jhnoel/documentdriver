@@ -70,7 +70,7 @@ impl Pkg {
         // separator.
         let mut fields: Vec<(Rc<Element>, bool)> = Vec::new();
         for n in visible(root) {
-            if n.ns != W_NS {
+            if !n.w {
                 continue;
             }
             let id = n.attr_or(W_NS, "id");
@@ -125,7 +125,7 @@ impl Pkg {
 pub(crate) fn in_deletion(n: &Element) -> &'static str {
     let mut up = n.up();
     while let Some(a) = up {
-        if a.ns == W_NS {
+        if a.w {
             match a.local.as_str() {
                 "del" => return "del",
                 "moveFrom" => return "moveFrom",
@@ -177,7 +177,7 @@ impl Pkg {
                 }
                 continue;
             }
-            if n.ns != W_NS {
+            if !n.w {
                 continue;
             }
             match n.local.as_str() {
@@ -397,9 +397,9 @@ impl Pkg {
                     group(&mut para_ids, &strings::to_upper(v), &n);
                 }
             }
-            if n.ns == W_NS
-                && REVISION_ELEMENTS.contains(n.local.as_str())
+            if n.w
                 && let Some(id) = n.attr(W_NS, "id")
+                && REVISION_ELEMENTS.contains(n.local.as_str())
             {
                 group(&mut revision_ids, id, &n);
             }

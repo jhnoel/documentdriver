@@ -48,7 +48,7 @@ pub(crate) fn new_unit_geo(boxes: &[SheetBox], size: i64) -> UnitGeo {
 
 impl UnitGeo {
     /// meets reports whether one of the entry's areas meets rect.
-    fn meets(&self, rect: SheetBox) -> bool {
+    pub(crate) fn meets(&self, rect: SheetBox) -> bool {
         if self.boxes.is_empty() {
             return meets(&[SheetBox { r1: self.first, c1: self.left, r2: self.last, c2: self.right }], rect);
         }
@@ -88,33 +88,13 @@ impl PageUnits {
     /// (first row of their areas), summed per row: one pass over the lists
     /// and one sort, never a search per row.
     pub(crate) fn start_loads(&self, from: i64, to: i64) -> Vec<RowLoad> {
-        let mut loads: Vec<RowLoad> = Vec::with_capacity(self.geo.iter().map(Vec::len).sum());
-        for g in self.geo.iter().flatten() {
-            if g.first >= from && g.first <= to {
-                loads.push(RowLoad { row: g.first, n: 1, bytes: g.size });
-            }
-        }
-        loads.sort_unstable_by_key(|l| l.row);
-        loads.dedup_by(|l, sum| {
-            let same = l.row == sum.row;
-            if same {
-                sum.n += l.n;
-                sum.bytes += l.bytes;
-            }
-            same
-        });
-        loads
+        row_loads(self.geo.iter().flatten().filter(|g| g.first >= from && g.first <= to))
     }
 
     /// reach returns the last row and the columns spanned by the units that
     /// reach row from or later; ok is false when none does.
     pub(crate) fn reach(&self, from: i64) -> Option<(i64, i64, i64)> {
-        self.geo
-            .iter()
-            .flatten()
-            .filter(|g| g.last >= from)
-            .map(|g| (g.last, g.left, g.right))
-            .reduce(|(last, left, right), (l, a, b)| (last.max(l), left.min(a), right.max(b)))
+        reach_of(self.geo.iter().flatten(), from)
     }
 
     /// keep narrows every list to the entries that meet rect and returns how
@@ -135,6 +115,28 @@ impl PageUnits {
         }
         (kept, total)
     }
+}
+
+/// row_loads returns, in row order, the units geo summed per first row.
+pub(crate) fn row_loads<'a>(geo: impl Iterator<Item = &'a UnitGeo>) -> Vec<RowLoad> {
+    let mut loads: Vec<RowLoad> = geo.map(|g| RowLoad { row: g.first, n: 1, bytes: g.size }).collect();
+    loads.sort_unstable_by_key(|l| l.row);
+    loads.dedup_by(|l, sum| {
+        let same = l.row == sum.row;
+        if same {
+            sum.n += l.n;
+            sum.bytes += l.bytes;
+        }
+        same
+    });
+    loads
+}
+
+/// reach_of is PageUnits::reach of the units geo.
+pub(crate) fn reach_of<'a>(geo: impl Iterator<Item = &'a UnitGeo>, from: i64) -> Option<(i64, i64, i64)> {
+    geo.filter(|g| g.last >= from)
+        .map(|g| (g.last, g.left, g.right))
+        .reduce(|(last, left, right), (l, a, b)| (last.max(l), left.min(a), right.max(b)))
 }
 
 /// filterBy returns the elements of s whose mask entry is true, in order,

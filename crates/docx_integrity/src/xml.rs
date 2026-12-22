@@ -17,8 +17,12 @@ pub(crate) const XMLNS_NS: &str = "http://www.w3.org/2000/xmlns/";
 
 /// qn is a resolved name: namespace, local part and the prefix written.
 /// A view interns them, so its elements and attributes share a few dozen.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct Qn {
+    /// id numbers the view's names from 0.
+    pub(crate) id: u32,
+    /// w reports whether ns is W_NS.
+    pub(crate) w: bool,
     pub(crate) ns: String,
     pub(crate) local: String,
     pub(crate) prefix: String,
@@ -64,8 +68,8 @@ pub(crate) const NONE: i32 = -1;
 /// them.
 pub(crate) struct Element {
     pub(crate) qn: Rc<Qn>,
-    /// doc is the element's document. The two refer to each other, so a
-    /// view lives as long as the process, as a tree does.
+    /// doc is the element's document. The two refer to each other: the view
+    /// goes when Document::clear is called.
     pub(crate) doc: Rc<Document>,
     /// index is the element's position in its document's elements in
     /// document order: the identity findings are located by. end is one
@@ -130,6 +134,13 @@ impl Document {
     /// elements yields every element in document order.
     pub(crate) fn elements(&self) -> impl Iterator<Item = Rc<Element>> + '_ {
         (0..self.size()).filter_map(move |i| self.at(i))
+    }
+
+    /// clear drops the elements and texts. The elements hold the document,
+    /// so without it none of them ever goes.
+    pub(crate) fn clear(&self) {
+        self.els.take();
+        self.texts.take();
     }
 
     /// element_starts returns the elements' byte offsets in the part, or
@@ -330,8 +341,7 @@ fn leaked(text: Cow<'static, str>) -> &'static str {
 /// or returns the error category of an encoding or character fault.
 pub(crate) fn part_text(b: &'static [u8]) -> std::result::Result<&'static str, String> {
     let text = decode_xml(b)?;
-    let bad = text.chars().find(|&r| !(' '..'\u{80}').contains(&r) && !ooxml_xmlscan::is_xml_char(r) && r != '\u{feff}');
-    if let Some(r) = bad {
+    if let Some(r) = bad_char(&text) {
         return Err(char_not_allowed(r));
     }
     let text = match text {
@@ -339,6 +349,34 @@ pub(crate) fn part_text(b: &'static [u8]) -> std::result::Result<&'static str, S
         Cow::Owned(s) => Cow::Owned(declare_utf8(s.strip_prefix('\u{feff}').unwrap_or(&s)).into_owned()),
     };
     Ok(leaked(text))
+}
+
+/// bad_char is the first character of text XML does not allow. Only bytes
+/// that are not printable ASCII are looked at as characters.
+fn bad_char(text: &str) -> Option<char> {
+    let plain = |c: &u8| (b' '..0x80).contains(c);
+    let mut at = 0;
+    while at < text.len() {
+        let rest = &text.as_bytes()[at..];
+        if let Some(block) = rest.first_chunk::<32>()
+            && block.iter().fold(true, |all, c| all & plain(c))
+        {
+            at += 32;
+            continue;
+        }
+        // The block's end can be inside a character: go on after it.
+        let end = (at + 32).min(text.len());
+        for r in text[at..].chars() {
+            if !(' '..'\u{80}').contains(&r) && !ooxml_xmlscan::is_xml_char(r) && r != '\u{feff}' {
+                return Some(r);
+            }
+            at += r.len_utf8();
+            if at >= end {
+                break;
+            }
+        }
+    }
+    None
 }
 
 /// parseTree parses src, a part's text (b its bytes), through its tree,
@@ -443,6 +481,29 @@ gostd::sentinel! {
     pub(crate) fn err_view = "integrity: view refused"
 }
 
+/// Recent is what the raw name resolved to in a namespace scope: as an
+/// attribute, a name without a prefix has no namespace.
+#[derive(Clone)]
+struct Recent {
+    name: &'static str,
+    scope: u32,
+    attribute: bool,
+    qn: Rc<Qn>,
+}
+
+/// RECENT is the number of recent names a view keeps, a power of two.
+const RECENT: usize = 256;
+
+/// recent_slot is where a name is kept among the recent ones; names that
+/// share a slot displace each other.
+fn recent_slot(name: &str, attribute: bool) -> usize {
+    let b = name.as_bytes();
+    let at = |i: usize| b.get(i).copied().map_or(0, usize::from);
+    let n = b.len();
+    let sum = at(n.wrapping_sub(1)) * 31 + at(n / 2) * 17 + at(n.saturating_sub(3)) * 5 + at(2) * 3 + n * 7 + usize::from(attribute);
+    sum % RECENT
+}
+
 /// viewer builds a document's view from its nodes in document order, from
 /// a tree (build) or as the part is read (tree.Scan). Names are interned.
 pub(crate) struct Viewer {
@@ -452,6 +513,14 @@ pub(crate) struct Viewer {
     pub(crate) stack: Vec<(Rc<Element>, Option<Rc<Element>>)>,
     /// names are the interned names, by namespace, then local and prefix.
     pub(crate) names: HashMap<String, HashMap<(&'static str, &'static str), Rc<Qn>>>,
+    /// interned is the number of names.
+    interned: u32,
+    /// scopes number the namespace scopes of the open elements: an element
+    /// with declarations opens one of its own.
+    scopes: Vec<u32>,
+    last_scope: u32,
+    /// recent are names as they were last resolved (see recent_slot).
+    recent: Vec<Option<Recent>>,
     pub(crate) msg: String,
 }
 
@@ -474,6 +543,10 @@ pub(crate) fn new_viewer() -> Viewer {
         starts: Vec::new(),
         stack: Vec::new(),
         names: HashMap::new(),
+        interned: 0,
+        scopes: Vec::new(),
+        last_scope: 0,
+        recent: vec![None; RECENT],
         msg: String::new(),
     }
 }
@@ -516,9 +589,25 @@ impl Viewer {
         if let Some(q) = self.names.get(ns).and_then(|m| m.get(&(local, prefix))) {
             return q.clone();
         }
-        let q = Rc::new(Qn { ns: ns.to_string(), local: local.to_string(), prefix: prefix.to_string() });
+        let q = Rc::new(Qn { id: self.interned, w: ns == W_NS, ns: ns.to_string(), local: local.to_string(), prefix: prefix.to_string() });
+        self.interned += 1;
         self.names.entry(ns.to_string()).or_default().insert((local, prefix), q.clone());
         q
+    }
+
+    /// recent is what name last resolved to, if that was in the innermost
+    /// scope.
+    fn recent(&self, name: &str, attribute: bool) -> Option<Rc<Qn>> {
+        let r = self.recent[recent_slot(name, attribute)].as_ref()?;
+        let same = r.attribute == attribute && Some(&r.scope) == self.scopes.last() && r.name == name;
+        same.then(|| r.qn.clone())
+    }
+
+    /// remember keeps what name resolved to in the innermost scope.
+    fn remember(&mut self, name: &'static str, attribute: bool, qn: &Rc<Qn>) {
+        if let Some(&scope) = self.scopes.last() {
+            self.recent[recent_slot(name, attribute)] = Some(Recent { name, scope, attribute, qn: qn.clone() });
+        }
     }
 
     /// fail records msg and returns the viewer error.
@@ -549,18 +638,38 @@ impl Viewer {
                 named.push((name, value));
             }
         }
+        if !decls.is_empty() || self.scopes.is_empty() {
+            self.last_scope += 1;
+            self.scopes.push(self.last_scope);
+        } else if let Some(&scope) = self.scopes.last() {
+            self.scopes.push(scope);
+        }
         let resolve = |prefix: &str| resolve_prefix(&decls, || parent.clone(), prefix);
-        let (prefix, local) = cut_name(n.name());
-        let qn = self.intern(resolve(prefix).as_deref().unwrap_or(""), local, prefix);
+        let qn = match self.recent(n.name(), false) {
+            Some(qn) => qn,
+            None => {
+                let (prefix, local) = cut_name(n.name());
+                let qn = self.intern(resolve(prefix).as_deref().unwrap_or(""), local, prefix);
+                self.remember(n.name(), false, &qn);
+                qn
+            }
+        };
         let mut attributes = Vec::with_capacity(named.len());
         for (name, value) in named {
-            let (prefix, local) = cut_name(name);
-            let qn = if prefix.is_empty() {
-                self.intern("", local, prefix)
-            } else {
-                match resolve(prefix) {
-                    Some(uri) => self.intern(&uri, local, prefix),
-                    None => return Err(self.fail(format!("undeclared namespace prefix {prefix}"))),
+            let qn = match self.recent(name, true) {
+                Some(qn) => qn,
+                None => {
+                    let (prefix, local) = cut_name(name);
+                    let qn = if prefix.is_empty() {
+                        self.intern("", local, prefix)
+                    } else {
+                        match resolve(prefix) {
+                            Some(uri) => self.intern(&uri, local, prefix),
+                            None => return Err(self.fail(format!("undeclared namespace prefix {prefix}"))),
+                        }
+                    };
+                    self.remember(name, true, &qn);
+                    qn
                 }
             };
             attributes.push(Attribute { qn, value });
@@ -592,6 +701,7 @@ impl Viewer {
 
     /// End closes the open element.
     pub fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+        self.scopes.pop();
         if let Some((e, _)) = self.stack.pop() {
             e.end.set(self.doc.size() as i32);
             e.t1.set(self.doc.texts.borrow().len() as i32);
@@ -608,14 +718,14 @@ impl Viewer {
             return Ok(());
         };
         let s = match n.kind() {
-            Kind::TextNode => decode_text(n.raw_string()).into_owned(),
+            Kind::TextNode => decode_text(n.raw_string()),
             Kind::CDataNode => {
                 let r = n.raw_string();
-                normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or("")).into_owned()
+                normalize_eol(r.get(9..r.len().saturating_sub(3)).unwrap_or(""))
             }
             _ => return Ok(()),
         };
-        self.doc.texts.borrow_mut().push(TextRun { s: s.into(), owner: e.index });
+        self.doc.texts.borrow_mut().push(TextRun { s, owner: e.index });
         Ok(())
     }
 }

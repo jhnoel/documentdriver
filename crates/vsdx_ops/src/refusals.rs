@@ -160,7 +160,7 @@ pub(crate) fn target_node(ws: &vsdx_edit::Workspace, addr: &str) -> Option<(Rc<v
     if !vsdx_vsd::is_main(root.space()) || root.local() != vsdx_vsd::ELEM_PAGE_CONTENTS {
         return None;
     }
-    let node = find_text_shape(root, a.shape, a.dup)?;
+    let node = ws.shape_in(&entry.part, root, a.shape, a.dup)?;
     Some((d, node, a))
 }
 

@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn stories_judge_a_section_by_index() {
-        let mut res = ApplyResult { stories_before: [(1, [1; 32])].into(), stories_after: [(1, [1; 32]), (2, [2; 32])].into(), ..Default::default() };
+        let mut res = ApplyResult { stories_before: [(1, [1; 2])].into(), stories_after: [(1, [1; 2]), (2, [2; 2])].into(), ..Default::default() };
         assert!(res.same_section(&unit("s", 1), &unit("s", 1)));
         assert!(!res.same_section(&unit("s", 1), &unit("s", 2)));
         assert!(res.same_section(&Object::new(), &unit("s", 2)));

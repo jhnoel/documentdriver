@@ -198,3 +198,84 @@ fn open_again_shares_the_original() {
     assert!(at.forget());
     want_limit(at.original(), "parts read decompress to more than 15 bytes in total");
 }
+
+/// What is derived from a member, and its sum, count its bytes once in each
+/// package, as a read that keeps them does; the bytes are not kept.
+#[test]
+fn facts_and_digest_count_as_one_read() {
+    let over = "parts read decompress to more than 100 bytes in total";
+    let path = zip_file(&[("a.bin", &[b'a'; 60], DEFLATE), ("b.bin", &[b'b'; 40], STORE), ("c.bin", b"c", STORE)]);
+    let open = || open_limits(&path, Limits { max_total_size: 100, ..Limits::default() });
+    let len = |p: &Package, name: &str| p.part(name).unwrap().facts(<[u8]>::len).map(|n| *n);
+    let check = |p: &Package| {
+        assert_eq!(len(p, "a.bin").unwrap(), 60);
+        let a = p.part("a.bin").unwrap();
+        assert!(a.m.orig.borrow().is_none(), "the bytes are kept");
+        for _ in 0..2 {
+            assert_eq!(a.digest().unwrap(), (gostd::hash::sha256(&[b'a'; 60]), 60));
+            assert_eq!(len(p, "a.bin").unwrap(), 60);
+            assert_eq!(a.write_to(&mut std::io::sink()).unwrap(), 60);
+        }
+        assert_eq!(a.bytes().unwrap(), [b'a'; 60]);
+        // 40 are left: exactly b.
+        assert_eq!(p.part("b.bin").unwrap().digest().unwrap().1, 40);
+        assert_eq!(len(p, "b.bin").unwrap(), 40);
+        want_limit(len(p, "c.bin").map(drop), over);
+        // What was read stays readable, as if it had been kept.
+        assert_eq!(p.part("b.bin").unwrap().bytes().unwrap(), [b'b'; 40]);
+    };
+    let p = open();
+    check(&p);
+    // The packages opened again count from zero, whatever is shared.
+    check(&p.open_again());
+    check(&p.read_again());
+    let q = p.read_again();
+    read_part(&q, "b.bin").unwrap();
+    read_part(&q, "c.bin").unwrap();
+    want_limit(len(&q, "a.bin").map(drop), over);
+    let q = p.read_again();
+    read_part(&q, "b.bin").unwrap();
+    read_part(&q, "c.bin").unwrap();
+    want_limit(q.part("a.bin").unwrap().digest().map(drop), over);
+    // A forgotten part counts again.
+    let q = open();
+    assert_eq!(len(&q, "a.bin").unwrap(), 60);
+    assert!(q.part("a.bin").unwrap().forget());
+    want_limit(read_part(&q, "a.bin").map(drop), over);
+}
+
+/// A part that is damaged gives facts and digest the error reading it gives,
+/// and one that was edited its current bytes.
+#[test]
+fn facts_of_damaged_and_edited_parts() {
+    let mut data = plain_zip(&[("a.xml", b"<a>1</a>", STORE), ("b.xml", b"<b/>", STORE)]);
+    let at = index(&data, b"<a>1");
+    data[at + 3] = b'2';
+    let want = open_mem(&data).part("a.xml").unwrap().bytes().unwrap_err().to_string();
+    let p = open_mem(&data);
+    let a = p.part("a.xml").unwrap();
+    assert_eq!(a.facts(<[u8]>::len).unwrap_err().to_string(), want);
+    assert_eq!(a.digest().unwrap_err().to_string(), want);
+    let b = p.part("b.xml").unwrap();
+    assert_eq!(*b.facts(<[u8]>::len).unwrap(), 4);
+    b.set_bytes(b"<b>new</b>");
+    assert_eq!(*b.facts(<[u8]>::len).unwrap(), 10);
+    assert_eq!(b.digest().unwrap(), (gostd::hash::sha256(b"<b>new</b>"), 10));
+}
+
+/// The packages read_again gives share one tree of a part, counted in each;
+/// the one it was called on, and those open_again gives, have their own.
+#[test]
+fn read_again_shares_trees() {
+    let path = zip_file(&[("a.xml", b"<a><b/></a>", DEFLATE)]);
+    let p = open_limits(&path, Limits { max_total_size: 11, ..Limits::default() });
+    let root = |p: &Package| p.part("a.xml").unwrap().tree().unwrap().root().unwrap();
+    let own = root(&p);
+    let (q, r) = (p.read_again(), p.read_again());
+    assert!(root(&q) == root(&r) && root(&q) != own && root(&p.open_again()) != root(&q));
+    own.set_attr("x", "1").unwrap();
+    assert!(root(&p.read_again()).attr("x").is_none());
+    assert!(q.part("a.xml").unwrap().forget() || root(&q) == root(&r));
+    let small = open_limits(&path, Limits { max_total_size: 10, ..Limits::default() });
+    want_limit(small.read_again().part("a.xml").unwrap().tree().map(drop), "more than 10 bytes in total");
+}

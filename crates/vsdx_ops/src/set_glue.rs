@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{Error, Result, math};
-use ooxml_tree::{Kind, Node};
+use ooxml_tree::Node;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use vsdx_edit::{EditCell, GlueEnd};
@@ -68,12 +68,12 @@ pub(crate) fn set_ends(ws: &vsdx_edit::Workspace, s: &ObjectSetSpec, aliases: &B
     }
     let missing = || -> Error { cli::err!(cli::CODE_NOT_FOUND, "at", "no shape {shape_addr}: not found").into() };
     let root = pg.root.ok_or_else(missing)?;
-    let located = add_locate(root, &page_addr, &wanted, &r);
+    let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
     let loc = located.get(&shape_addr).ok_or_else(missing)?;
     if !loc.ok {
         return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} has no readable transform").into());
     }
-    let node = find_ends_node(root, &a).ok_or_else(missing)?;
+    let node = pg.shape(ws, &a).ok_or_else(missing)?;
     node_refusal(&r, node, &shape_addr, "at", false)?;
     let cur = EndsCurrent { r: r.clone(), h: add_head(node, 0, false), node: Some(node) };
     let h = Some(&*cur.h);
@@ -447,33 +447,6 @@ impl EndsCurrent {
 /// cannot be read: the cell is named.
 pub(crate) fn ends_cell_refusal(shape_addr: &str, cell: &str) -> Result<()> {
     Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{shape_addr} {cell} is not stored").into())
-}
-
-/// findEndsNode returns the shape a names in the page tree (the
-/// dup-th shape of its stored ID, in document order), or nil. It
-/// walks once and keeps no per-shape structure.
-pub(crate) fn find_ends_node(root: Node, a: &vsdx_vsd::Address) -> Option<Node> {
-    let mut found = None;
-    let mut seen = 0;
-    root.walk(&mut |n| {
-        if found.is_some() {
-            return false;
-        }
-        if n.kind() != Kind::ElementNode || n.local() != vsdx_vsd::ELEM_SHAPE || !vsdx_vsd::is_main(n.space()) {
-            return true;
-        }
-        if vsdx_vsd::deleted(n) {
-            return false;
-        }
-        if connect_id_of(n, "ID") == Some(a.shape) {
-            seen += 1;
-            if seen == a.dup {
-                found = Some(n);
-            }
-        }
-        true
-    });
-    found
 }
 
 /// walkGlueFormula is the _WALKGLUE formula prefix of a dynamic

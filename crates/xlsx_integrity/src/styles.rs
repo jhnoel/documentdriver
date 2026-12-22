@@ -44,10 +44,10 @@ impl Checker {
                 return (Some(entries), -1);
             }
             let k = entries.len() as i64;
-            if let Some(v) = n.attr("count") {
-                if xlsx_sml::parse_index(&v) != Some(k) {
-                    self.f.add(STYLES_COUNT, name, local, &format!("{local} count {v}, {k} entries"));
-                }
+            if let Some(v) = n.attr("count")
+                && xlsx_sml::parse_index(&v) != Some(k)
+            {
+                self.f.add(STYLES_COUNT, name, local, &format!("{local} count {v}, {k} entries"));
             }
             if k == 0 && NON_EMPTY.contains(&local) {
                 self.f.add(STYLES_EMPTY, name, local, &format!("{local} has no entries"));
@@ -81,10 +81,10 @@ impl Checker {
                     self.f.add(STYLES_RANGE, name, key, &format!("cellXfs xf has {key}={v}, the list has {limit}"));
                 }
             }
-            if let Some(v) = xf.attr("numFmtId") {
-                if xlsx_sml::parse_index(&v).is_none_or(|id| id >= 164 && !custom.contains(&id)) {
-                    self.f.add(STYLES_RANGE, name, "numFmtId", &format!("cellXfs xf has numFmtId={v} with no numFmt"));
-                }
+            if let Some(v) = xf.attr("numFmtId")
+                && xlsx_sml::parse_index(&v).is_none_or(|id| id >= 164 && !custom.contains(&id))
+            {
+                self.f.add(STYLES_RANGE, name, "numFmtId", &format!("cellXfs xf has numFmtId={v} with no numFmt"));
             }
         }
         out

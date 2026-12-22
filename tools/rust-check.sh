@@ -8,6 +8,8 @@
 #   fmt      rustfmt changes nothing
 #   clippy   no warning in any target
 #   test     every unit and integration test
+#   recycle  tests and committed cases, with every use of a recycled tree
+#            node refused (ooxml_tree's feature recycle-check)
 #   parity   the release program replays every committed case
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
@@ -19,7 +21,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test parity deps hygiene repro wasip1)
+steps=(fmt clippy test recycle parity deps hygiene repro wasip1)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -33,6 +35,16 @@ step_clippy() { cargo clippy --workspace --all-targets --locked --keep-going -- 
 
 # The integration test of parity runs the debug program, so build it first.
 step_test() { cargo build --locked -p documentdriver && cargo test --workspace --locked --no-fail-fast; }
+
+# In a target directory of its own: the feature changes every crate above
+# ooxml_tree.
+step_recycle() (
+  export CARGO_TARGET_DIR="$target/recycle"
+  check=(--release --locked --features ooxml_tree/recycle-check)
+  cargo build "${check[@]}" --workspace --bins &&
+    cargo test "${check[@]}" --workspace --no-fail-fast &&
+    "$CARGO_TARGET_DIR/release/parity" --bin "$CARGO_TARGET_DIR/release/documentdriver" --cases crates/parity/cases
+)
 
 step_parity() {
   cargo build --release --locked -p documentdriver -p parity &&

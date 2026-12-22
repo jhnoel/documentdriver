@@ -12,7 +12,7 @@ use crate::*;
 
 /// aside_options are the parse options of a value that may hold asides.
 fn aside_options() -> htmlx::Options {
-    htmlx::Options { document: false, self_closing: EMPTY_MARKERS.clone(), strict: true, aside: true }
+    htmlx::Options { document: false, self_closing: EMPTY_MARKERS.clone(), strict: true, aside: true, ..Default::default() }
 }
 
 /// asideTag finds an <aside> start tag's opening, in any case: the first

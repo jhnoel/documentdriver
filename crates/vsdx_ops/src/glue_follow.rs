@@ -122,7 +122,7 @@ pub(crate) fn follow_glue(ws: &vsdx_edit::Workspace, page_addr: &str, ends: &[Mo
         wanted.insert(target.clone(), true);
         conns[at].follow[follow_end_index(e.begin)] = Some(AddGlue { target, id: to_id, point, has_point: true });
     }
-    let located = add_locate(root, page_addr, &wanted, &r);
+    let located = add_locate(ws, &pg, page_addr, &wanted, &r);
     let part = connector_page_part(ws, &d, &pa)?;
     let mut changed = Vec::new();
     let mut stale_parts = Vec::new();

@@ -40,10 +40,10 @@ pub fn locks(names: &[String]) -> RawMessage {
 
 /// Media shows a media part's facts as the view's "media" object: its
 /// content type, SHA-256 and pixel size when derived.
-pub fn media(content_type: &str, m: &pptx_derive::Media) -> RawMessage {
+pub fn media(content_type: &str, sha256: &str, m: &pptx_derive::Media) -> RawMessage {
     let mut j = Obj::default();
     j.str("type", content_type);
-    j.str("sha256", &m.sha256);
+    j.str("sha256", sha256);
     if m.has_px {
         j.raw("px", format!("[{},{}]", m.w, m.h).as_bytes());
     }

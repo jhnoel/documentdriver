@@ -149,11 +149,11 @@ pub(crate) fn name_range(text: &str) -> Option<(String, Range)> {
     if toks.next().is_some() {
         return None;
     }
-    let (p, body) = xlsx_formula::split_qualified(&ref_.text)?;
+    let (p, body) = xlsx_formula::split_qualified(ref_.text)?;
     if !p.has_sheet() || p.has_book || p.three_d() {
         return None;
     }
-    let (mut r, is_err) = xlsx_formula::parse_ref_body(&body)?;
+    let (mut r, is_err) = xlsx_formula::parse_ref_body(body)?;
     if is_err {
         return None;
     }

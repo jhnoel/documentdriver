@@ -37,7 +37,7 @@ impl CopySources {
 /// copies on each of slides (the slides that are still in the deck) and
 /// the slides slide.duplicate made, each resolved to its source in the
 /// input deck in.
-pub(crate) fn copies_of(in_: &str, tx: &pptx_ops::Tx, slides: &[String]) -> Result<CopySources> {
+pub(crate) fn copies_of(in_: &DeckFile, tx: &pptx_ops::Tx, slides: &[String]) -> Result<CopySources> {
     let mut c = CopySources::default();
     for s in slides {
         c.objects.extend(tx.object_copies(s)?);
@@ -46,7 +46,7 @@ pub(crate) fn copies_of(in_: &str, tx: &pptx_ops::Tx, slides: &[String]) -> Resu
     if sc.is_empty() {
         return Ok(c);
     }
-    let (p, d) = open_read(in_)?;
+    let (p, d) = in_.open_read()?;
     let rels = p.0.rels(&d.pres_part)?;
     let by_id = input_slide_ids(&d, &rels);
     for s in sc {
@@ -120,7 +120,7 @@ impl CopySources {
 /// The input's hazards are the read model's and inset-overflow, read
 /// once per source slide; a source on a slide the input does not have
 /// (one slide.add made) has none.
-pub(crate) fn name_sources(in_: &str, c: &CopySources, hz: &mut [Hazard]) -> Result<()> {
+pub(crate) fn name_sources(in_: &DeckFile, c: &CopySources, hz: &mut [Hazard]) -> Result<()> {
     if c.objects.is_empty() && c.slides.is_empty() {
         return Ok(());
     }
@@ -133,7 +133,7 @@ pub(crate) fn name_sources(in_: &str, c: &CopySources, hz: &mut [Hazard]) -> Res
         let key = lower(slide);
         if !had.contains_key(&key) {
             if deck.is_none() {
-                deck = Some(open_read(in_)?);
+                deck = Some(in_.open_read()?);
             }
             if let Some((_, d)) = &deck {
                 had.insert(key.clone(), slide_hazards(d, slide)?);

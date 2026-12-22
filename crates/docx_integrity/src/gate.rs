@@ -95,6 +95,12 @@ pub fn gate(input: &[u8], output: &[u8]) -> Result<()> {
 pub fn gate_with_limits(input: &[u8], output: &[u8], l: opc::Limits) -> Result<()> {
     let l = with_defaults(l);
     let (in_, out) = (unzip(input, l), unzip(output, l));
+    // check_ with the parsed parts dropped.
+    let check_ = |a, scope| {
+        let f = check_(a, scope);
+        f.drop_docs();
+        f
+    };
     let introduced = match changed_scope(&in_, &out) {
         Some(scope) => {
             let mut new = introduced(&check_(&in_, Some(&scope)), &check_(&out, Some(&scope)));
@@ -125,6 +131,7 @@ pub fn gate_created_at(output: &[u8], mark: Option<&mut dyn FnMut(&str)>) -> Res
     if let Some(mark) = mark {
         mark("create checked");
     }
+    f.drop_docs();
     if f.empty() {
         return Ok(());
     }
@@ -142,7 +149,7 @@ pub(crate) fn changed_scope(input: &Archive, output: &Archive) -> Option<BTreeSe
     }
     let mut scope = BTreeSet::new();
     for (name, e) in before {
-        if entry_bytes(after.get(name)?) != entry_bytes(e) {
+        if *after.get(name)?.data() != *e.data() {
             scope.insert(name.to_string());
         }
     }
@@ -167,11 +174,6 @@ fn distinct(a: &Archive) -> Option<HashMap<&str, &Entry>> {
     Some(m)
 }
 
-/// entry_bytes returns the content of an entry.
-pub(crate) fn entry_bytes(e: &Entry) -> &[u8] {
-    e.data
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -181,7 +183,7 @@ mod tests {
     }
 
     fn package(parts: &[(&str, &'static str)]) -> Archive {
-        let entry = |(name, data): &(&str, &'static str)| Entry { name: name.to_string(), data: data.as_bytes() };
+        let entry = |(name, data): &(&str, &'static str)| Entry::new(name.to_string(), data.as_bytes().to_vec(), 0);
         Archive { entries: parts.iter().map(entry).collect(), ok: true, faults: Vec::new() }
     }
 

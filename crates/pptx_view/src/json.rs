@@ -175,7 +175,7 @@ pub fn json(s: &pptx_model::Slide, o: &Options) -> gostd::Result<Vec<u8>> {
         selected(s, o)
             .iter()
             .map(|ob| json_object(ob, o))
-            .collect::<Vec<_>>(),
+            .collect::<gostd::Result<Vec<_>>>()?,
     );
     root.set("hazards", hazards(s, o));
     root.set("notes", notes(s));
@@ -185,7 +185,7 @@ pub fn json(s: &pptx_model::Slide, o: &Options) -> gostd::Result<Vec<u8>> {
 /// ObjectJSON renders one object exactly as it appears in the JSON view's
 /// objects array; o.Slide is the object's slide.
 pub fn object_json(ob: &Object, o: &Options) -> gostd::Result<Vec<u8>> {
-    marshal(&json_object(ob, o).into())
+    marshal(&json_object(ob, o)?.into())
 }
 
 /// layout writes the root object with one key per line and each element
@@ -303,7 +303,7 @@ pub(crate) fn placeholder(type_: &str, idx: &str) -> Obj {
 }
 
 /// jsonObject converts an object into its JSON representation.
-pub(crate) fn json_object(ob: &Object, o: &Options) -> Obj {
+pub(crate) fn json_object(ob: &Object, o: &Options) -> gostd::Result<Obj> {
     let num = &mut |v: f64| o.num(v);
     let mut j = Obj::default();
     j.set("id", o.addr(&ob.id));
@@ -398,7 +398,7 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> Obj {
         j.set("image", image);
     }
     if let Some(p) = get(&ob.pic).as_deref() {
-        json_picture(&mut j, p);
+        json_picture(&mut j, p)?;
     }
     let text = get(&ob.text);
     if let Some(t) = &text {
@@ -435,7 +435,7 @@ pub(crate) fn json_object(ob: &Object, o: &Options) -> Obj {
             }
         }
     }
-    j
+    Ok(j)
 }
 
 /// bodyJSON shows the text body properties (show.BodyJSON, shared with the
@@ -451,15 +451,15 @@ pub(crate) fn body_json(t: &pptx_model::Text, o: &Options) -> RawMessage {
 /// jsonPicture adds a picture's SVG part, media facts, crop, fill mode,
 /// fill rectangle and locks, each only where the file says it (show
 /// formats them, as the picture codecs do).
-pub(crate) fn json_picture(j: &mut Obj, p: &pptx_model::PicProps) {
+pub(crate) fn json_picture(j: &mut Obj, p: &pptx_model::PicProps) -> gostd::Result<()> {
     if !p.svg.is_empty() {
         j.set("svg", p.svg.as_str());
     }
     if let Some(m) = &p.media {
-        j.set("media", pptx_show::media(&m.type_, &m.media));
+        j.set("media", pptx_show::media(&m.type_, &m.sha256()?, &m.media));
     }
     if let Some(m) = &p.svg_media {
-        j.set("svg_media", pptx_show::media(&m.type_, &m.media));
+        j.set("svg_media", pptx_show::media(&m.type_, &m.sha256()?, &m.media));
     }
     if let Some(f) = &p.fill {
         if let Some(r) = f.crop {
@@ -476,6 +476,7 @@ pub(crate) fn json_picture(j: &mut Obj, p: &pptx_model::PicProps) {
     if !l.is_empty() {
         j.set("locks", l);
     }
+    Ok(())
 }
 
 /// jsonTable adds a table's grid: cols (widths) and rows (heights) in

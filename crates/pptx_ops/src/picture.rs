@@ -235,7 +235,7 @@ impl Tx {
     pub(crate) fn store_media(&self, data: &[u8], format: &str) -> Result<String> {
         let (ext, content_type) = pptx_derive::MEDIA_FORMATS.get(format).copied().unwrap_or_default();
         self.media_index()?;
-        let sum = pptx_derive::read_media(data).sha256;
+        let sum = gostd::hash::sha256(data);
         let same = self.media.borrow().as_ref().and_then(|idx| idx.get(&sum).cloned());
         if let Some(p) = same
             && let Ok(pt) = self.pkg.part(&p)
@@ -287,8 +287,7 @@ impl Tx {
             if !gostd::strings::to_lower(&name).starts_with("/ppt/media/") {
                 continue;
             }
-            let b = self.pkg.part(&name)?.bytes()?;
-            idx.entry(pptx_derive::read_media(&b).sha256).or_insert(name);
+            idx.entry(self.pkg.part(&name)?.digest()?.0).or_insert(name);
         }
         *self.media.borrow_mut() = Some(idx);
         Ok(())

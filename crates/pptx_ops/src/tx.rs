@@ -34,7 +34,7 @@ pub struct Tx {
     pub(crate) pkg: Rc<opc::Package>,
     pub(crate) ws: Rc<pptx_ops_edit::Workspace>,
     /// media part by SHA-256 of its bytes, once listed
-    pub(crate) media: RefCell<Option<BTreeMap<String, String>>>,
+    pub(crate) media: RefCell<Option<BTreeMap<[u8; 32], String>>>,
     /// addedDefaults are the content-type Default extensions this plan
     /// added for new media, lower case.
     pub(crate) added_defaults: RefCell<BTreeMap<String, bool>>,

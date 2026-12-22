@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -56,7 +57,12 @@ impl ParaIDAllocator {
     /// come from SHA-256 of the seed and a probe counter, mapped into
     /// 1..0x7FFFFFFF, and a collision probes forward.
     pub fn allocate(&mut self, seed: &[u8]) -> std::result::Result<u32, gostd::Error> {
-        for probe in 0..0x7FFF_FFFF {
+        self.probe_from(seed, 0)
+    }
+
+    /// probe_from is allocate from probe on.
+    fn probe_from(&mut self, seed: &[u8], probe: u64) -> std::result::Result<u32, gostd::Error> {
+        for probe in probe..0x7FFF_FFFF {
             let c = para_id_candidate(seed, probe);
             if self.reserve(c) {
                 return Ok(c);
@@ -85,6 +91,40 @@ pub(crate) fn paragraph_id_seed(source: [u8; 32], part: &str, path: &str) -> [u8
     h.write(b"|");
     h.write(path.as_bytes());
     h.sum()
+}
+
+/// StoryIDs are the first ids tried for the story paragraphs of one part, by
+/// ordinal, 0 where none was yet. A run resolves the same part of the same
+/// input several times.
+#[derive(Default)]
+struct StoryIDs {
+    source: [u8; 32],
+    part: String,
+    first: Vec<u32>,
+}
+
+thread_local!(static LAST: RefCell<StoryIDs> = RefCell::default());
+
+/// first_story_id is para_id_candidate of the seed of story paragraph ord,
+/// which is at most count, and no probe.
+fn first_story_id(source: [u8; 32], part: &str, ord: i64, count: usize) -> u32 {
+    let made = || para_id_candidate(&paragraph_id_seed(source, part, &format!("story/{ord}")), 0);
+    LAST.with_borrow_mut(|last| {
+        if last.source != source || last.part != part {
+            *last = StoryIDs { source, part: part.to_string(), first: Vec::new() };
+        }
+        if last.first.len() <= count {
+            last.first.resize(count + 1, 0);
+        }
+        match usize::try_from(ord).ok().and_then(|i| last.first.get_mut(i)) {
+            Some(id) if *id != 0 => *id,
+            Some(id) => {
+                *id = made();
+                *id
+            }
+            None => made(),
+        }
+    })
 }
 
 /// ParaID is a paragraph's resolved identity.
@@ -158,14 +198,17 @@ impl XML {
                 continue;
             }
             let o = ord.get(&n).copied();
-            let path = match o {
-                Some(o) => format!("story/{o}"),
+            let allocated = match o {
+                Some(o) => match first_story_id(source, part, o, ord.len()) {
+                    v if alloc.reserve(v) => Ok(v),
+                    _ => alloc.probe_from(&paragraph_id_seed(source, part, &format!("story/{o}")), 1),
+                },
                 None => {
                     nested += 1;
-                    format!("nested/{nested}")
+                    alloc.allocate(&paragraph_id_seed(source, part, &format!("nested/{nested}")))
                 }
             };
-            let v = match alloc.allocate(&paragraph_id_seed(source, part, &path)) {
+            let v = match allocated {
                 Ok(v) => v,
                 Err(err) => {
                     idx.allocation_err = Some(err);
