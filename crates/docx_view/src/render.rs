@@ -1,4 +1,5 @@
 use crate::*;
+use gostd::strings::bytes::each_special;
 use ooxml_tree::Node;
 use std::borrow::Cow;
 
@@ -21,15 +22,17 @@ pub(crate) fn put(out: &mut String, parts: &[&str]) {
 
 /// escape escapes the characters of s that reference gives a character
 /// reference for, all of them ASCII.
-fn escape(s: &str, reference: fn(u8) -> Option<&'static str>) -> Cow<'_, str> {
+#[inline]
+fn escape(s: &str, reference: impl Fn(u8) -> Option<&'static str>) -> Cow<'_, str> {
     let mut out = String::new();
     let mut from = 0;
-    for (i, c) in s.bytes().enumerate() {
-        if let Some(r) = reference(c) {
-            put(&mut out, &[&s[from..i], r]);
-            from = i + 1;
+    each_special(s.as_bytes(), |c| reference(c).is_some(), |i, c| {
+        if out.is_empty() {
+            out.reserve(s.len() + 16);
         }
-    }
+        put(&mut out, &[&s[from..i], reference(c).unwrap_or_default()]);
+        from = i + 1;
+    });
     if from == 0 {
         return Cow::Borrowed(s);
     }

@@ -175,6 +175,47 @@ fn trim_right_func(mut s: &[u8], f: impl Fn(char) -> bool) -> &[u8] {
     }
 }
 
+/// Calls f with the place and value of each byte of b that `special`
+/// accepts. Blocks of sixteen bytes are checked at once, so a text with few
+/// such bytes is passed over quickly.
+#[inline]
+pub fn each_special(b: &[u8], special: impl Fn(u8) -> bool, mut f: impl FnMut(usize, u8)) {
+    let (blocks, rest) = b.as_chunks::<16>();
+    let mut each = |at: usize, block: &[u8]| {
+        for (i, &c) in block.iter().enumerate() {
+            if special(c) {
+                f(at + i, c);
+            }
+        }
+    };
+    for (n, block) in blocks.iter().enumerate() {
+        if block.iter().fold(false, |any, &c| any | special(c)) {
+            each(16 * n, block);
+        }
+    }
+    each(16 * blocks.len(), rest);
+}
+
+/// [`super::same`] of byte slices.
+#[inline]
+pub fn same(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    // The last chunk overlaps the one before it, so every byte is compared.
+    if let (Some(x), Some(y)) = (a.last_chunk::<16>(), b.last_chunk::<16>()) {
+        let (chunks, _) = a.as_chunks::<16>();
+        return x == y && chunks.iter().zip(b.as_chunks::<16>().0).all(|(x, y)| x == y);
+    }
+    if let (Some(x), Some(y)) = (a.first_chunk::<8>(), b.first_chunk::<8>()) {
+        return x == y && a.last_chunk::<8>() == b.last_chunk::<8>();
+    }
+    if let (Some(x), Some(y)) = (a.first_chunk::<4>(), b.first_chunk::<4>()) {
+        return x == y && a.last_chunk::<4>() == b.last_chunk::<4>();
+    }
+    a.iter().zip(b).all(|(x, y)| x == y)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -2,6 +2,7 @@
 //! ([`ToJson`], derived with `#[derive(ToJson)]`), [`compact`], [`indent`],
 //! and unmarshalling into a [`Value`] or into raw parts.
 use crate::errors::{self, Error, Result};
+use crate::strings::bytes::each_special;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -75,23 +76,22 @@ impl Encoder {
     /// only what an already quoted string still gets.
     fn escaped(&mut self, b: &[u8], all: bool) {
         const HEX: &[u8; 16] = b"0123456789abcdef";
+        let html = self.escape_html;
+        let special = |c: u8| {
+            c == 0xE2
+                || html && matches!(c, b'<' | b'>' | b'&')
+                || all && (c < 0x20 || matches!(c, b'"' | b'\\'))
+        };
+        self.buf.reserve(b.len() + 2);
         let mut start = 0;
-        let mut i = 0;
-        while i < b.len() {
-            let c = b[i];
+        each_special(b, special, |i, c| {
             let mut n = 1;
             let short: &[u8] = match c {
-                b'<' | b'>' | b'&' if self.escape_html => b"",
-                0xE2 if b[i..].starts_with(&[0xE2, 0x80, 0xA8])
-                    || b[i..].starts_with(&[0xE2, 0x80, 0xA9]) =>
-                {
+                0xE2 if matches!(b.get(i + 1..i + 3), Some([0x80, 0xA8 | 0xA9])) => {
                     n = 3;
                     b""
                 }
-                _ if !all => {
-                    i += 1;
-                    continue;
-                }
+                0xE2 => return,
                 b'"' => b"\\\"",
                 b'\\' => b"\\\\",
                 0x08 => b"\\b",
@@ -99,11 +99,7 @@ impl Encoder {
                 b'\n' => b"\\n",
                 b'\r' => b"\\r",
                 b'\t' => b"\\t",
-                0..0x20 => b"",
-                _ => {
-                    i += 1;
-                    continue;
-                }
+                _ => b"",
             };
             self.buf.extend_from_slice(&b[start..i]);
             if !short.is_empty() {
@@ -116,9 +112,8 @@ impl Encoder {
                 self.buf.push(HEX[(c >> 4) as usize]);
                 self.buf.push(HEX[(c & 0xf) as usize]);
             }
-            i += n;
-            start = i;
-        }
+            start = i + n;
+        });
         self.buf.extend_from_slice(&b[start..]);
     }
     /// Writes JSON text, checked and compacted as Go does with the result

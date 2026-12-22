@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::strings::same;
+use gostd::strings::{bytes, same};
 use ooxml_xmlscan::is_space;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -394,7 +394,11 @@ impl Node {
         let at = usize::from(at);
         let start = self.0.start.get() as usize + 1;
         len - at == local.len()
-            && self.source().get(start + at..start + len).is_some_and(|name| same(name, local))
+            && self
+                .source()
+                .as_bytes()
+                .get(start + at..start + len)
+                .is_some_and(|name| bytes::same(name, local.as_bytes()))
     }
 
     /// Local returns the local part of an element's name.

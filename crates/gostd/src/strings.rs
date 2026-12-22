@@ -14,22 +14,7 @@ pub mod bytes;
 /// byte by byte; here it is sixteen bytes at a time, without a call.
 #[inline]
 pub fn same(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
-    if a.len() != b.len() {
-        return false;
-    }
-    // The last chunk overlaps the one before it, so every byte is compared.
-    if let (Some(x), Some(y)) = (a.last_chunk::<16>(), b.last_chunk::<16>()) {
-        let (chunks, _) = a.as_chunks::<16>();
-        return x == y && chunks.iter().zip(b.as_chunks::<16>().0).all(|(x, y)| x == y);
-    }
-    if let (Some(x), Some(y)) = (a.first_chunk::<8>(), b.first_chunk::<8>()) {
-        return x == y && a.last_chunk::<8>() == b.last_chunk::<8>();
-    }
-    if let (Some(x), Some(y)) = (a.first_chunk::<4>(), b.first_chunk::<4>()) {
-        return x == y && a.last_chunk::<4>() == b.last_chunk::<4>();
-    }
-    a.iter().zip(b).all(|(x, y)| x == y)
+    bytes::same(a.as_bytes(), b.as_bytes())
 }
 
 /// `strings.TrimSpace`.
