@@ -9,11 +9,10 @@
 //! joins universe, registry, operation matrix and corpus counts into the
 //! report that tools/coverage writes to eval/coverage.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod claims;
 mod corpus;
+mod decode;
 mod ops;
 mod registry;
 mod report;
