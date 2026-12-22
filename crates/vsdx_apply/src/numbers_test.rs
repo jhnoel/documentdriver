@@ -1,4 +1,5 @@
-//! Numbers at their edges: a weight in the plan's units.
+//! Numbers at their edges: a weight in the plan's units, a page size
+//! that is 0 when stored.
 use crate::testdrawing::fixture;
 use crate::*;
 
@@ -14,6 +15,28 @@ fn applied(name: &str, plan: &str) -> String {
     };
     run(&d.path, parsed.as_ref(), &options).unwrap_or_else(|e| panic!("{plan}: {e}"));
     read_page(&std::fs::read(out).unwrap())
+}
+
+/// refusal is the error of plan on the fixture name, whose output is not
+/// written.
+fn refusal(name: &str, plan: &str) -> cli::Error {
+    let (parsed, errs) = vsdx_ops::parse_plan(plan.as_bytes());
+    assert!(errs.is_empty(), "{plan}: {errs:?}");
+    let d = fixture(name);
+    let out = d.dir.file("out.vsdx");
+    let options = Options {
+        out: out.clone(),
+        ..Default::default()
+    };
+    let Err(e) = run(&d.path, parsed.as_ref(), &options) else {
+        panic!("{plan} applied")
+    };
+    assert!(
+        !std::path::Path::new(&out).exists(),
+        "{plan} wrote its output"
+    );
+    e.with_as::<cli::Error, _>(cli::Error::clone)
+        .expect("a contract error")
 }
 
 /// read_page is the JSON of page0 of a drawing.
@@ -32,5 +55,29 @@ fn connector_line_in_the_units_of_the_plan() {
     ] {
         let page = applied("v1-minimal", plan);
         assert!(page.contains(r#""line":{"w":7.2,"#), "{plan}: {page}");
+    }
+}
+
+/// A page size that is positive in points and 0 in inches is refused as a
+/// size that is not positive.
+#[test]
+fn page_size_of_no_inches() {
+    for op in [
+        r#""op":"page.set","at":"page0""#,
+        r#""op":"page.add","name":"q""#,
+    ] {
+        for size in ["[1e-323,34]", "[34,1e-323]"] {
+            let plan = format!(r#"{{"ops":[{{{op},"size":{size}}}]}}"#);
+            let e = refusal("v1-minimal", &plan);
+            assert_eq!(
+                (&*e.code, &*e.path, &*e.message),
+                (
+                    cli::CODE_INVALID_OPERATION,
+                    "ops[0].size",
+                    "size must be two positive numbers"
+                ),
+                "{plan}"
+            );
+        }
     }
 }

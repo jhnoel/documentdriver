@@ -72,9 +72,12 @@ pub(crate) fn shown_size(size: &[f64], units: &str, old_w: f64, old_h: f64) -> (
     (w, h)
 }
 
-/// sizeOkay reports whether size is two finite positive numbers.
-pub(crate) fn size_okay(size: &[f64]) -> bool {
-    size.len() == 2 && size.iter().all(|v| *v > 0.0 && v.is_finite())
+/// sizeOkay reports whether size, in units, is two finite positive
+/// numbers whose inches, the form a page stores, are positive too: the
+/// smallest positive number of points is 0 inches.
+pub(crate) fn size_okay(size: &[f64], units: &str) -> bool {
+    let (w, h) = size_inches(size, units);
+    size.len() == 2 && size.iter().all(|v| v.is_finite()) && w > 0.0 && h > 0.0
 }
 
 /// orientationOf returns the shape of a w by h inch page.
@@ -369,7 +372,11 @@ impl PageSetSpec {
         _src: &dyn ids::Source,
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         let addr = resolve_page(&self.at, aliases)?;
-        if self.size.as_ref().is_some_and(|size| !size_okay(size)) {
+        if self
+            .size
+            .as_ref()
+            .is_some_and(|size| !size_okay(size, units))
+        {
             return Err(cli::err!(
                 cli::CODE_INVALID_OPERATION,
                 "size",
@@ -566,6 +573,8 @@ mod tests {
             orientation_mismatch(&[1e21, 792.0], "landscape", "portrait").message,
             "size [1e+21 792] is landscape, not portrait"
         );
-        assert!(!size_okay(&[1.0]) && !size_okay(&[1.0, f64::INFINITY]) && size_okay(&[1.0, 2.0]));
+        assert!(!size_okay(&[1.0], "pt") && !size_okay(&[1.0, f64::INFINITY], "pt"));
+        assert!(size_okay(&[1.0, 2.0], "pt"));
+        assert!(!size_okay(&[1e-323, 34.0], "pt") && size_okay(&[1e-323, 34.0], "in"));
     }
 }
