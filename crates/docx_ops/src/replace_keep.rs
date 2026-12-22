@@ -587,7 +587,7 @@ pub(crate) fn resolved_fmt(r: &docx_view::RunFormat) -> docx_html::Fmt {
             f.resets |= bit;
         }
     }
-    match r.vert.as_ref() {
+    match &*r.vert {
         "superscript" => f.vert_align = Opt { v: docx_html::SUPERSCRIPT, ok: true },
         "subscript" => f.vert_align = Opt { v: docx_html::SUBSCRIPT, ok: true },
         _ => {}
