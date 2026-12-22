@@ -1,8 +1,4 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// cellForm is how a cell object.set writes is compared with the value
@@ -70,23 +66,63 @@ pub(crate) static ABSENT_ZERO: LazyLock<std::collections::BTreeMap<&'static str,
 /// inherited cell does not give (absent, except the absentZero cells;
 /// themed; not a number or colour) is not marked.
 pub(crate) fn mark_inherits(st: &StyleShape, cells: &[vsdx_edit::EditCell]) -> Vec<vsdx_edit::EditCell> {
-    todo!()
+    let mut cells = cells.to_vec();
+    if st.shape.is_none() {
+        return cells;
+    }
+    let inh = style_inherited_shape(st);
+    let mut all = true;
+    for c in cells.iter_mut().filter(|c| !c.drop) {
+        let Some(&form) = INHERIT_FORMS.get(c.n.as_str()) else { continue };
+        c.inherits = c.inherits || inherited_equals(&inh, form, &c.n, &c.v);
+        all = all && c.inherits;
+    }
+    if all {
+        cells.retain(|c| !c.inherits || style_own_cell(st, &c.n));
+    }
+    cells
 }
 
 /// styleOwnCell reports whether st's own sheet (as the plan has left
 /// it) stores cell name.
 pub(crate) fn style_own_cell(st: &StyleShape, name: &str) -> bool {
-    todo!()
+    let sheet = st.shape.as_ref().and_then(|s| s.sheet.borrow().clone());
+    sheet.is_some_and(|s| s.cell(&vsdx_sheet::shape_cell(name)).is_some())
 }
 
 /// inheritedEquals reports whether cell name of inh (a shape without
 /// its own sheet) shows the stored value v in form.
 pub(crate) fn inherited_equals(inh: &StyleShape, form: CellForm, name: &str, v: &str) -> bool {
-    todo!()
+    match form {
+        CellForm::FormColor => {
+            let got = style_color_cell(inh, name);
+            return got.is_some() && got == vsdx_vsd::color(v);
+        }
+        CellForm::FormTextBg => {
+            let (Some(got), Some((none, hex, index))) = (text_bg_of(inh), vsdx_vsd::text_background(v)) else { return false };
+            return index < 0 && got.none == none && got.hex == hex;
+        }
+        CellForm::FormBool => {
+            let got = style_stored_cell(inh, name).and_then(|got| vsdx_vsd::bool(&got));
+            return got.is_some() && got == vsdx_vsd::bool(v);
+        }
+        _ => {}
+    }
+    let got = if ABSENT_ZERO.contains_key(name) && style_stored_cell(inh, name).is_none() {
+        Some(0.0)
+    } else {
+        style_number_cell(inh, name)
+    };
+    let (Some(got), Some(want)) = (got, vsdx_vsd::number(v)) else { return false };
+    match form {
+        CellForm::FormPoints => vsdx_vsd::show_inches(got, inh.in_.get()) == vsdx_vsd::show_inches(want, inh.in_.get()),
+        CellForm::FormPercent => geom::format_num(got * 100.0) == geom::format_num(want * 100.0),
+        _ => got == want,
+    }
 }
 
 /// dropCells returns a Drop cell for each name: a cell of that name the
 /// plan made is removed, and nothing else is written.
 pub(crate) fn drop_cells(names: &[&str]) -> Vec<vsdx_edit::EditCell> {
-    todo!()
+    names.iter().map(|&n| vsdx_edit::EditCell { n: n.to_string(), drop: true, ..Default::default() }).collect()
 }

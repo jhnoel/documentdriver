@@ -784,8 +784,7 @@ impl Builder {
             if !f.size.is_empty() {
                 write_check("font-size:", font_size(&format!("{}pt", f.size)).1.as_ref())?;
                 let x = gostd::strconv::parse_float(&f.size, 64).map_err(|err| gostd::errorf!(wrap err; "font size {}: {err}", q(&f.size)))?;
-                // PORT: gostd::math
-                v = ((x * 100.0).round() as i64).to_string();
+                v = gostd::math::to_int((x * 100.0).round()).to_string();
             }
             e.set_attr("sz", &v);
         }

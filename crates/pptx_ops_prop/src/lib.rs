@@ -36,3 +36,6 @@ pub use picture::*;
 pub use prop::*;
 use restore::*;
 pub use transform::*;
+
+#[cfg(test)]
+mod tests;

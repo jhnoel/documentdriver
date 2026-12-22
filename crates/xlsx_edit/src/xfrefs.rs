@@ -87,7 +87,7 @@ impl Workspace {
             let mut v = XfScan { sheet: r.name, from, ..Default::default() };
             let open = self.open.borrow().get(&opc::part_key(&r.part)).cloned();
             match open {
-                Some(s) => v.scan(&s.text()?),
+                Some(s) => v.scan(s.text()?),
                 None => {
                     self.part_text_(&r.part, &mut |src| v.scan(src))?;
                 }
@@ -166,8 +166,8 @@ impl ooxml_tree::Visitor for XfScan {
 
 impl XfScan {
     /// scan scans src, keeping what it found only when src is well formed.
-    pub(crate) fn scan(&mut self, src: &str) {
-        if ooxml_tree::scan(src.as_bytes(), self).is_err() {
+    pub(crate) fn scan(&mut self, src: &'static str) {
+        if ooxml_tree::scan_string(src, self).is_err() {
             self.named.clear();
         }
     }
@@ -195,7 +195,7 @@ mod tests {
         );
         // A worksheet that is not well formed names nothing.
         let mut v = XfScan { from: 5, ..Default::default() };
-        v.scan(&src.replace("</sheetData>", ""));
+        v.scan(held_text(src.replace("</sheetData>", "")));
         assert!(v.named.is_empty());
     }
 }

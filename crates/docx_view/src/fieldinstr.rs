@@ -45,15 +45,15 @@ pub(crate) fn field_instructions(group: &[Node], v: View) -> HashMap<Node, Strin
                     _ => {}
                 }
             } else if docx_model::is_w(n, "instrText") {
-                if let Some(top) = stack.last_mut().filter(|top| top.code) {
-                    if v != View::Final || !in_deletion(n, p) {
-                        top.instr.push_str(&docx_model::text_content(n));
-                    }
-                }
-            } else if docx_model::is_w(n, "delInstrText") {
-                if let Some(top) = stack.last_mut().filter(|top| top.code && top.deleted) {
+                if let Some(top) = stack.last_mut().filter(|top| top.code)
+                    && (v != View::Final || !in_deletion(n, p))
+                {
                     top.instr.push_str(&docx_model::text_content(n));
                 }
+            } else if docx_model::is_w(n, "delInstrText")
+                && let Some(top) = stack.last_mut().filter(|top| top.code && top.deleted)
+            {
+                top.instr.push_str(&docx_model::text_content(n));
             }
             true
         });

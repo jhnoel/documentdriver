@@ -1,0 +1,194 @@
+{"op": "object.add", "at": "slide1", "kind": "shape", "geom": "rect", "box": [1,2,3,4]}
+invalid_operation ops[0].name: missing field: name (every object has a name; give one, "" allowed)
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "box": [1,2,3,4]}
+invalid_operation ops[0].geom: missing field: geom (the preset geometry, such as rect or straightConnector1, or a path for a freeform)
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect"}
+invalid_operation ops[0].box: missing field: box ([x, y, w, h] of the new shape)
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "line", "box": [1,2,3,4]}
+invalid_operation ops[0].geom: geom line is a connector preset: use kind connector
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "box": [1,2,3,4], "from": [0,0]}
+invalid_operation ops[0].from: from is for connectors
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "box": [1,2,3,4], "crop": [0,0,0,0]}
+invalid_operation ops[0].image: image, svg, crop, fit, fill_rect and locks are for pictures (kind picture)
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "path": "M 0 0 L 1 1", "box": [1,2,3,4]}
+invalid_operation ops[0].path: path: geom rect is a preset; give geom custom (or leave geom out) with a path
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "custom": {"av": []}, "box": [1,2,3,4]}
+invalid_operation ops[0].path: missing field: path (a custom geometry's path; custom gives its other lists)
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "custom", "box": [1,2,3,4]}
+invalid_operation ops[0].path: missing field: path (the custom geometry's path, such as "M 0 0 L 100 0 L 50 80 Z")
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "box": [1,2,3,4], "text": {"wrap": "none"}}
+invalid_operation ops[0].html: missing field: html (text body properties need a text body, which html creates)
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "bentConnector3", "from": [0,0], "to": [1,1]}
+invalid_operation ops[0].first: missing field: first (h or v: the direction of an elbow connector's first segment)
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "straightConnector1", "from": [0,0]}
+invalid_operation ops[0].from: missing field: from (from and to are the connector's endpoints)
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "rect", "from": [0,0], "to": [1,1]}
+invalid_operation ops[0].geom: geom "rect" is not a connector preset (line, straightConnector1, bentConnector2-5, curvedConnector2-5)
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0,0], "to": [1,1], "rot": 4}
+invalid_operation ops[0].box: box: a connector is placed by from and to, not by box, rot or flips
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0,0], "to": [1,1], "tx_box": true}
+invalid_operation ops[0].tx_box: tx_box is for shapes
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0,0], "to": [1,1], "html": "a"}
+invalid_operation ops[0].html: html: connectors hold no text; add a shape
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "geom": "line", "from": [0,0], "to": [1,1], "fill": {"hex": "#FF0000"}}
+invalid_operation ops[0].fill: fill: a connector's fill is never drawn: only "none" (a:noFill, as PowerPoint writes it)
+{"op": "object.add", "at": "slide1", "kind": "connector", "name": "x", "path": "M 0 0 L 1 1"}
+invalid_operation ops[0].path: path: a freeform is a shape (kind shape); connectors are drawn by their preset; a picture takes a path with object.set
+{"op": "object.add", "at": "slide1", "kind": "picture", "name": "x", "geom": "rect", "box": [1,2,3,4]}
+invalid_operation ops[0].image: missing field: image (a PNG, JPEG or GIF file, or an image part of the deck; an SVG goes in svg with its raster fallback in image)
+{"op": "object.add", "at": "slide1", "kind": "picture", "name": "x", "image": "a.png"}
+invalid_operation ops[0].box: missing field: box ([x, y, w, h] of the new picture)
+{"op": "object.add", "at": "slide1", "kind": "picture", "name": "x", "image": "a.png", "box": [1,2,3,4], "fill": "none"}
+invalid_operation ops[0].fill: fill: a picture's fill is its image
+{"op": "object.add", "at": "slide1", "kind": "picture", "name": "x", "image": "a.png", "box": [1,2,3,4], "html": "x"}
+invalid_operation ops[0].html: html: not for pictures
+{"op": "object.add", "at": "slide1", "kind": "picture", "name": "x", "image": "a.png", "box": [1,2,3,4], "geom": "line"}
+invalid_operation ops[0].geom: geom line is a connector preset
+{"op": "object.add", "at": "slide1", "kind": "picture", "name": "x", "image": "a.png", "box": [1,2,3,4]}
+ok object.add [slide1]
+{"op": "object.add", "at": "slide1/s4", "as": "a b", "kind": "shape", "name": "x", "geom": "rect", "box": [1,2,3,4]}
+invalid_operation ops[0].as: alias "a b": letters, digits, _ and - only, at least one
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "box": [1,2,3,4], "html": "<p data-foo=\"1\">a</p>"}
+invalid_operation ops[0].html@data-foo: html: html outside the text grammar: at byte 16: attribute data-foo on <p> not allowed here
+{"op": "object.add", "at": "slide1", "kind": "shape", "name": "x", "geom": "rect", "box": [1,2,3,4], "html": "<div>a</div>"}
+invalid_operation ops[0].html<div>: html: html outside the text grammar: at byte 5: element <div> is not in the text grammar
+{"op": "object.set", "at": "", "name": "x"}
+invalid_operation ops[0].at: at is empty; give an address such as slide3/s17
+{"op": "object.set", "at": "slide1", "name": "x"}
+invalid_operation ops[0].at: "slide1" names a slide; this operation needs an object, such as slide1/s17
+{"op": "object.set", "at": "slide1/", "name": "x"}
+invalid_operation ops[0].at: "slide1/" is not an object address; an object is s and its id as documentdriver pptx read shows it, such as slide3/s17 (slide3/s17~2 for the second sharing id 17), or an alias $name
+{"op": "object.set", "at": "slide1/x4", "name": "x"}
+invalid_operation ops[0].at: "slide1/x4" is not an object address; an object is s and its id as documentdriver pptx read shows it, such as slide3/s17 (slide3/s17~2 for the second sharing id 17), or an alias $name
+{"op": "object.set", "at": "slide1/s4~1", "name": "x"}
+ok object.set [slide1]
+{"op": "object.set", "at": "slide1/s4~2", "name": "x"}
+ok object.set [slide1]
+{"op": "object.set", "at": "page1/s4", "name": "x"}
+invalid_operation ops[0].at: "page1/s4" is not an address; an object is slide3/s17, an alias $name
+{"op": "object.set", "at": "slide1#4/s4", "name": "x"}
+invalid_operation ops[0].at: "slide1#4/s4" is not an address; an object is slide3/s17, an alias $name
+{"op": "object.set", "at": "$nope", "name": "x"}
+invalid_operation ops[0].at: alias $nope is not defined by an earlier operation's as
+{"op": "object.set", "at": "slide1/s1", "path": "M 0 0 A 5 5 0 0 1 10 10"}
+invalid_operation ops[0].path: path 0: path is not in the SVG path subset (M L H V C Q Z): arcs (A) are not in the subset, because DrawingML's arcTo has different semantics; approximate each arc with cubic curves (C)
+{"op": "object.set", "at": "slide1/s1", "path": "M 0 0 S 1 1 2 2"}
+invalid_operation ops[0].path: path 0: path is not in the SVG path subset (M L H V C Q Z): smooth curves (S) are not in the subset; give the control points with C or Q
+{"op": "object.set", "at": "slide1/s1", "path": []}
+invalid_plan ops[0].path: path: empty list; a custom geometry needs at least one path
+{"op": "object.set", "at": "slide1/s1", "path": 4}
+invalid_plan ops[0].path: path: want a string or a list of {d, fill, stroke}
+{"op": "object.set", "at": "slide1/s1", "path": [{"d": "M 0 0 L 1 1"}, {"d": "M 0 0 L 1 1", "fill": "foo"}]}
+invalid_operation ops[0].path: path 1 fill: value outside the schema: "foo" is not a:ST_PathFillMode (want one of none, norm, lighten, lightenLess, darken, darkenLess)
+{"op": "object.set", "at": "slide1/s1", "path": [{"d": "M 0 0 L 1 1", "fill": "norm", "stroke": false}, {"d": "M 0 0 L 1 1e12"}]}
+invalid_operation ops[0].path: path 1: point 1 1000000000000: value outside the schema: "12700000000000000" is not a:ST_Coordinate (want an integer from -27273042329600 to 27273042316900; or want the pattern -?[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi))
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": 4}}
+invalid_operation ops[0].custom: custom ah: want an array of handles: json: cannot unmarshal number into Go value of type []jsontext.Value
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [4]}}
+invalid_operation ops[0].custom: custom ah 0: want {"ahXY": {...}, "pos": [x, y]}
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [{"ahXY": 4}]}}
+invalid_operation ops[0].custom: custom ah 0 ahXY: want an object of attributes
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [{"pos": ["a", 1]}]}}
+invalid_operation ops[0].custom: custom ah 0 pos: json: cannot unmarshal number into .1 of type string
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [{"pos": [["a"], 1]}]}}
+invalid_operation ops[0].custom: custom ah 0 pos: json: cannot unmarshal array into .0 of type string
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [{"pos": "a"}]}}
+invalid_operation ops[0].custom: custom ah 0 pos: json: cannot unmarshal string into Go value of type [2]string
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [{"ahXY": {"a": "1", "b": true}}]}}
+invalid_operation ops[0].custom: custom ah 0 b: json: cannot unmarshal bool into Go value of type string
+{"op": "object.set", "at": "slide1/s1", "custom": {"ah": [{"ahXY": {"a": "1", "b": "2"}, "pos": ["x"]}]}}
+ok object.set [slide1]
+{"op": "object.set", "at": "slide1/s1", "custom": {"cxn": [[0, 1, 2], ["", 1, 2]]}}
+invalid_operation ops[0].custom: custom cxn 1 angle: empty guide name
+{"op": "object.set", "at": "slide1/s1", "custom": {"cxn": [[true, 1, 2]]}}
+invalid_operation ops[0].custom: custom cxn 0 angle: true: want a number or a guide name
+{"op": "object.set", "at": "slide1/s1", "custom": {"cxn": [[1, 1, {"a": 1}]]}}
+invalid_operation ops[0].custom: custom cxn 0: {"a": 1}: want a number or a guide name
+{"op": "object.set", "at": "slide1/s1", "custom": {"rect": ["l", 1, 1e12, 3]}}
+invalid_operation ops[0].custom: custom rect: 1e12: value outside the schema: "12700000000000000" is not a:ST_Coordinate (want an integer from -27273042329600 to 27273042316900; or want the pattern -?[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi))
+{"op": "object.set", "at": "slide1/s1", "adj": {"adj": 1.5}}
+invalid_operation ops[0].adj: adj adj: 1.5 is not a whole number
+{"op": "object.set", "at": "slide1/s1", "adj": {"adj": 1e21}}
+invalid_operation ops[0].adj: adj adj: 1e+21 is not a whole number
+{"op": "object.set", "at": "slide1/s1", "adj": {"adj": " "}}
+invalid_operation ops[0].adj: adj adj: empty formula
+{"op": "object.set", "at": "slide1/s1", "adj": {"adj": true}}
+invalid_operation ops[0].adj: adj adj: want a number or a formula
+{"op": "object.set", "at": "slide1/s1", "fill": {"scheme": "accent1", "mods": [{"a": 1, "b": 2}]}}
+invalid_operation ops[0].fill: fill: colour modifier {"a": 1, "b": 2}: want "name" or {"name": value}
+{"op": "object.set", "at": "slide1/s1", "fill": {"scheme": "accent1", "mods": [4]}}
+invalid_operation ops[0].fill: fill: colour modifier 4: want "name" or {"name": value}
+{"op": "object.set", "at": "slide1/s1", "fill": {"scheme": "accent1", "mods": [{"lumMod": 1.5}]}}
+invalid_operation ops[0].fill: fill: colour modifier lumMod: 1.5 is not a whole number
+{"op": "object.set", "at": "slide1/s1", "fill": {"scheme": "accent1", "mods": [{"lumMod": true}]}}
+invalid_operation ops[0].fill: fill: colour modifier lumMod: want a number
+{"op": "object.set", "at": "slide1/s1", "fill": {"scheme": "accent1", "mods": [{"lumMod": "1e3"}]}}
+invalid_operation ops[0].fill: fill: colour modifier lumMod: 1e3 is not a whole number
+{"op": "object.set", "at": "slide1/s1", "fill": {"scheme": "accent1", "mods": [{"lumMod": "x"}]}}
+ok object.set [slide1]
+{"op": "object.set", "at": "slide1/s1", "line": {"head": ""}}
+invalid_operation ops[0].line: line head: arrow: empty
+{"op": "object.set", "at": "slide1/s1", "line": {"tail": "triangle x=1"}}
+invalid_operation ops[0].line: line tail: arrow "triangle x=1": want type [w=sm|med|lg] [len=sm|med|lg]
+{"op": "group.create", "at": ["slide1/s1", "slide1/s2"]}
+invalid_operation ops[0].name: missing field: name (every object has a name; give one, "" allowed)
+{"op": "group.create", "name": "G", "at": []}
+invalid_operation ops[0].at: missing field: at (the objects to group)
+{"op": "group.create", "name": "G", "at": ["slide1/s1", "slide2/s2", "slide1/s1", "x"]}
+invalid_operation ops[0].at[1]: slide2/s2 is on another slide than slide1; invalid_operation ops[0].at[2]: slide1/s1 is named twice (also at[0]); name each object once; invalid_operation ops[0].at[3]: "x" is not an address; an object is slide3/s17, an alias $name
+{"op": "group.create", "name": "G", "as": "g", "at": ["slide1/s1", "slide1/s3"]}, {"op": "group.fit", "at": "$g"}, {"op": "group.ungroup", "at": "$g/s1"}, {"op": "slide.delete", "at": "$g"}, {"op": "group.create", "name": "G", "as": "g", "at": ["slide1/s1"]}
+invalid_operation ops[2].at: "$g/s1": $g names an object, and an object alias stands alone; a slide alias (slide.add or slide.duplicate with as) takes an object id, such as $g/s2; invalid_operation ops[3].at: $g is an alias of an object; at takes a slide such as slide3, or the alias of one slide.add or slide.duplicate made; invalid_operation ops[4].as: alias "g" is already defined by an earlier operation
+{"op": "slide.add", "layout": "slideLayout2", "as": "n"}, {"op": "object.move", "at": "$n/s2", "dx": 1}, {"op": "object.move", "at": "$n", "dx": 1}, {"op": "object.move", "at": "$n/2", "dx": 1}, {"op": "slide.reorder", "at": "$n", "to": "slide1", "position": "before"}
+invalid_operation ops[2].at: "$n" names a slide; this operation needs an object, such as $n/s17; invalid_operation ops[3].at: "$n/2" is not an object address; after a slide alias comes s and an object id as documentdriver pptx read shows it, such as $n/s17
+{"op": "slide.add", "layout": "", "position": "before"}
+invalid_operation ops[0].layout: layout is empty; give a layout as documentdriver pptx read lists it, such as slideLayout2; invalid_operation ops[0].position: position places the slide beside to; give to, or leave both out to place it at the end of the deck
+{"op": "slide.add", "layout": "slideLayout2", "to": "slide1"}
+invalid_operation ops[0].position: missing field: position (before or after slide1)
+{"op": "slide.duplicate", "at": "slide1/s1", "to": "slide1", "position": "over"}
+invalid_operation ops[0].at: "slide1/s1" names an object; at takes a slide such as slide3; invalid_operation ops[0].position: position is before or after, not "over"
+{"op": "slide.duplicate", "at": "slide1", "position": "after"}
+invalid_operation ops[0].position: position places the copy beside to; give to, or leave both out to place it right after slide1
+{"op": "slide.delete", "at": ""}
+invalid_operation ops[0].at: at is empty; give a slide such as slide3
+{"op": "slide.delete", "at": "$x"}
+invalid_operation ops[0].at: alias $x is not defined by an earlier operation's as
+{"op": "slide.delete", "at": "x"}
+invalid_operation ops[0].at: "x" is not a slide address; a slide is slide3
+{"op": "slide.reorder", "at": "slide1", "to": "slide2"}
+invalid_operation ops[0].position: missing field: position (before or after slide2)
+{"op": "slide.set_speaker_notes", "at": "slide1"}
+invalid_operation ops[0].html: missing field: html (the notes; "" for none)
+{"op": "slide.set_speaker_notes", "at": "slide1", "html": "<table>"}
+invalid_operation ops[0].html: html: html outside the text grammar: at byte 7: unsupported HTML structure: <table> is not closed
+{"op": "xml.set", "at": "slide1/s1", "xml": "<p:sp/>"}
+invalid_operation ops[0]: op: xml.set: not implemented yet
+{"op": "text.set", "at": "slide1/s1"}
+invalid_operation ops[0].html: missing field: html (the new text body; "" for an empty one)
+{"op": "text.set", "at": "slide1/s1/row:0/cell:1", "html": "a"}
+invalid_operation ops[0].at: "slide1/s1/row:0/cell:1": row and cell count from 1, with no leading zero, such as slide1/s1/row:1/cell:2
+{"op": "text.replace", "at": "slide1/s1", "with": "x"}
+invalid_operation ops[0].select: missing field: select (the text to replace, not empty)
+{"op": "text.replace", "at": "slide1/s1", "select": "", "with": "x"}
+invalid_operation ops[0].select: missing field: select (the text to replace, not empty)
+{"op": "text.replace", "at": "slide1/s1", "select": "x"}
+invalid_operation ops[0].with: missing field: with (the replacement; "" deletes)
+{"op": "text.replace", "at": "slide1/s1", "select": "x", "with": "y", "all": true, "occurrence": 1}
+invalid_operation ops[0].occurrence: occurrence and all exclude each other
+{"op": "text.replace", "at": "slide1/s1", "select": "x", "with": "y", "occurrence": 0}
+invalid_operation ops[0].occurrence: occurrence counts from 1
+{"op": "object.reorder", "at": "slide1/s1", "to": "slide1/s2"}
+invalid_operation ops[0].position: missing field: position (before or after slide1/s2)
+{"op": "object.reorder", "at": "slide1/s1", "to": "slide2/s2", "position": "after"}
+invalid_operation ops[0].to: slide2/s2 is on another slide than slide1
+{"op": "object.reorder", "at": "slide1/s1", "to": "slide1/s2", "position": "beside"}
+invalid_operation ops[0].position: position is before or after, not "beside"
+{"op": "object.reorder", "at": "slide1/s1", "to": "front", "position": "after"}
+invalid_operation ops[0].position: position goes with an object address in to, not with front
+{"op": "object.reorder", "at": "slide1/s1", "to": "top"}
+invalid_operation ops[0].to: "top" is not an address; an object is slide3/s17, an alias $name
+{"op": "object.duplicate", "at": "slide1/s1", "as": "c", "dx": 1e12}, {"op": "object.delete", "at": "$c"}, {"op": "object.delete", "at": "slide2/s1"}
+invalid_operation ops[0].dx: dx 1000000000000: a move is at most what a coordinate holds: value outside the schema: "12700000000000000" is not a:ST_Coordinate (want an integer from -27273042329600 to 27273042316900; or want the pattern -?[0-9]+(\.[0-9]+)?(mm|cm|in|pt|pc|pi))
+{"op": "row.insert", "at": "slide1/s1/row:2", "position": "after", "count": 0}
+invalid_operation ops[0].count: count is 1 to 1000, not 0
+{"op": "column.delete", "at": "slide1/s1/row:2"}
+invalid_operation ops[0].at: "slide1/s1/row:2" is not a table column; give one such as slide3/s17/column:2

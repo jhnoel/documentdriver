@@ -10,8 +10,8 @@
 //! is settled (internal/docx/settle) and rendered under the source's
 //! paragraph addresses.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
+// Nodes are arena handles compared and hashed by identity.
+#![allow(clippy::mutable_key_type)]
 
 mod affected;
 mod affected_notes;
@@ -41,28 +41,28 @@ mod tables;
 mod view;
 
 pub use affected::*;
-pub use affected_notes::*;
+pub(crate) use affected_notes::*;
 pub use agent::*;
 pub use chosen::*;
 pub use chrome::*;
 pub use compact::*;
 pub use ctx::*;
-pub use emit::*;
-pub use fieldinstr::*;
-pub use format::*;
+pub(crate) use emit::*;
+pub(crate) use fieldinstr::*;
+pub(crate) use format::*;
 pub use hidden::*;
-pub use indent::*;
+pub(crate) use indent::*;
 pub use measure::*;
 pub use media::*;
-pub use render::*;
+pub(crate) use render::*;
 pub use resolved::*;
 pub use revnumbers::*;
-pub use run_content::*;
-pub use settled::*;
+pub(crate) use run_content::*;
+pub(crate) use settled::*;
 pub use shownnotes::*;
 pub use story_refs::*;
 pub use storyids::*;
 pub use styles::*;
-pub use surface::*;
+pub(crate) use surface::*;
 pub use tables::*;
 pub use view::*;

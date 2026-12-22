@@ -82,3 +82,29 @@ impl Styles {
         xlsx_cellfmt::of(&self.table.borrow(), xf)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn some(s: &str) -> Option<String> {
+        Some(s.to_string())
+    }
+
+    /// Against an entry of default formats, a default is held and
+    /// anything else is not.
+    #[test]
+    fn drop_held_defaults() {
+        let t = xlsx_cellfmt::Lists {
+            fonts: vec!["<font/>".to_string(), r#"<font><color rgb="FFAA00BB"/></font>"#.to_string()],
+            fills: vec!["<fill><patternFill patternType=\"none\"/></fill>".to_string()],
+            borders: vec!["<border/>".to_string()],
+            xfs: vec![r#"<xf numFmtId="0" fontId="1" fillId="0" borderId="0"/>"#.to_string()],
+            ..Default::default()
+        };
+        let f = CellFormat { number_format: some("General"), bold: Some(false), color: some("aa00bb"), align: some("general"), border: some("none"), ..Default::default() };
+        assert_eq!(drop_held(&t, 0, &f), (CellFormat::default(), true));
+        let f = CellFormat { bold: Some(true), wrap: Some(false), ..Default::default() };
+        assert_eq!(drop_held(&t, 0, &f), (CellFormat { bold: Some(true), ..Default::default() }, false));
+    }
+}

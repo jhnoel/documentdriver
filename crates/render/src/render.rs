@@ -346,7 +346,7 @@ mod tests {
     fn page_counts() {
         for (b, n) in [
             (&b""[..], 0),
-            (b"/Type /Pages /Type\n/Page/Type/Page>", 2),
+            (b"/Type /Pages /Type\n/Page /Type/Page>", 2),
             (b"/Type/Page/Type/Page ", 1), // the first match takes the second's slash
             (b"/Type/Page", 0),
             (b"/Type /Page\xff/Type \x0c/Page\n", 2),

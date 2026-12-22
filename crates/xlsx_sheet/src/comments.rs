@@ -378,3 +378,64 @@ impl Visitor for VisitFuncs<'_> {
         Ok(())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xlsx_sml::NS_MAIN;
+
+    /// A comments part as Excel writes one, with a plain-text comment and a
+    /// phonetic run beside.
+    const COMMENTS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<comments xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><authors><author>Ada</author><author>Bob_x000D_</author></authors><commentList><comment ref="A2" authorId="0"><text><r><rPr><b/><sz val="8"/></rPr><t>Ada:</t></r><r><rPr><sz val="8"/></rPr><t xml:space="preserve">
+note &amp; more</t></r><rPh sb="0" eb="1"><t>phonetic</t></rPh></text></comment><comment ref="C3" authorId="1"><text><t>plain</t></text><commentPr/></comment><comment ref="A1:B2" authorId="x"><text><t>area</t></text></comment></commentList></comments>"#;
+
+    #[test]
+    fn read() {
+        let p = read_comments(COMMENTS).unwrap();
+        assert_eq!(p.authors, ["Ada", "Bob\r"]);
+        let [a, b, c] = &p.comments[..] else { panic!("{} comments", p.comments.len()) };
+        assert!(a.cell_ok && a.author_ok);
+        assert_eq!((a.row, a.col, a.author_id, a.text.as_str()), (2, 1, 0, "Ada:\nnote & more"));
+        let span = &COMMENTS[a.start as usize..a.end as usize];
+        assert!(span.starts_with(r#"<comment ref="A2""#) && span.ends_with("</comment>"));
+        assert_eq!((b.row, b.col, b.author_id, b.text.as_str()), (3, 3, 1, "plain"));
+        assert!(!c.cell_ok && !c.author_ok);
+        assert!(COMMENTS[p.authors_at as usize..].starts_with("</authors>"));
+        assert!(COMMENTS[p.list_at as usize..].starts_with("</commentList>"));
+        assert_eq!((p.find(3, 3), p.find(9, 9)), (1, -1));
+    }
+
+    #[test]
+    fn refused() {
+        for (root, inner) in [
+            ("comments", "<authors/></comments>"),
+            ("comments", "<commentList/></comments>"),
+            ("other", "<authors/><commentList/></other>"),
+            ("comments", "<authors/><authors/><commentList/></comments>"),
+            ("comments", "<authors/><commentList>"),
+        ] {
+            let x = format!(r#"<{root} xmlns="{NS_MAIN}">{inner}"#);
+            assert!(read_comments(&x).is_err(), "read {x}");
+        }
+        let x = format!(r#"<x:comments xmlns:x="{NS_MAIN}"><x:authors/><x:commentList/></x:comments>"#);
+        let p = read_comments(&x).unwrap();
+        assert!(p.prefix == "x:" && p.authors_empty && p.list_empty);
+    }
+
+    #[test]
+    fn threaded() {
+        const NS: &str = "http://schemas.microsoft.com/office/spreadsheetml/2018/threadedcomments";
+        let list = read_threaded(&format!(
+            r#"<ThreadedComments xmlns="{NS}"><threadedComment ref="A2" personId="{{P}}" id="{{1}}"><text>a comment</text></threadedComment><threadedComment ref="A2" personId="{{P}}" id="{{2}}" parentId="{{1}}"><text>A reply</text></threadedComment></ThreadedComments>"#
+        ))
+        .unwrap();
+        assert_eq!(list.len(), 2);
+        assert_eq!((list[0].text.as_str(), list[0].row, list[0].col), ("a comment", 2, 1));
+        assert!(list[1].parent_id == "{1}" && list[1].cell_ok);
+        assert!(read_threaded("<comments/>").is_err());
+        let persons =
+            read_persons(&format!(r#"<personList xmlns="{NS}"><person displayName="Ada" id="{{P}}"/></personList>"#));
+        assert_eq!(persons.unwrap()["{P}"], "Ada");
+    }
+}

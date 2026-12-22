@@ -359,7 +359,7 @@ pub(crate) fn replace_locate(body: &vsdx_text::Body, segs: &[ReplaceSegment], a:
         if sg.kind != SEGMENT_RUN || body.paras[sg.para].runs[sg.item].field >= 0 {
             return Err(err_replace_crossing());
         }
-        let m = m.get_or_insert(ReplaceMatch { para: sg.para, ks: sg.item, os: a - sg.start, ke: 0, oe: 0 });
+        let m = m.get_or_insert_with(|| ReplaceMatch { para: sg.para, ks: sg.item, os: a - sg.start, ke: 0, oe: 0 });
         (m.ke, m.oe) = (sg.item, z.min(sg.start + sg.n) - sg.start);
     }
     m.ok_or_else(err_replace_crossing)

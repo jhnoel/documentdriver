@@ -791,3 +791,37 @@ pub(crate) fn text_set_line_height_points(value: &str) -> String {
         Err(_) => value.to_string(),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lengths_show_in_points() {
+        assert_eq!(text_set_stored_points("0.1666666666666667"), "12");
+        assert_eq!(text_set_size_norm("12.0pt"), "12");
+        assert_eq!(text_set_size_norm("big"), "big");
+        assert_eq!(text_set_stored_length("0.25"), "18pt");
+        assert_eq!(text_set_length_points("18.0"), "18pt");
+        assert_eq!(text_set_stored_line_height("-1.2"), "120%");
+        assert_eq!(text_set_line_height_points("120.0%"), "120%");
+        assert_eq!(text_set_line_height_points("x%"), "x%");
+    }
+
+    #[test]
+    fn style_bits_of_a_huge_value_are_clear() {
+        assert_eq!(text_set_style_bits(Some("1e300".to_string())) & 7, 0);
+        assert_eq!(text_set_style_bits(None), 0);
+        assert_eq!(text_set_bit(5, 1, false), 4);
+    }
+
+    #[test]
+    fn shown_leaves_out_the_inherited_value() {
+        let p = |own: &str, inh: Option<&str>| TextSetCellPair { own: own.to_string(), inh: inh.map(str::to_string) };
+        assert_eq!(text_set_shown(&p("0.1666667", Some("0.16666666666")), text_set_points), "");
+        assert_eq!(text_set_shown(&p("0.25", Some("Themed")), text_set_points), "18");
+        assert_eq!(text_set_align(&p("2", Some("2"))), "");
+        assert_eq!(text_set_align(&p("1.5", None)), "");
+        assert_eq!(text_set_align(&p("3", Some("0"))), "justify");
+    }
+}
