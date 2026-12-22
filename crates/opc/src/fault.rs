@@ -1,9 +1,9 @@
-use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::errors::{self, Error, Result};
+use gostd::path;
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::io::{self, Write};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// before the temporary file is created
 pub const STAGE_CREATE: &str = "create";
@@ -26,38 +26,29 @@ pub const STAGE_RENAME: &str = "rename";
 /// after the rename, before the directory sync
 pub const STAGE_DIR_SYNC: &str = "dirsync";
 
-/// faultHook, when set, is called at every save stage with the stage and
-/// the temporary file's name (the target's for StageDirSync, "" before
-/// creation). A non-nil error fails the stage. faultFor holds the hooks
-/// SetFaultHookFor scoped to one target. Both are guarded by faultMu, and
-/// faultHooks counts what is installed so that saves skip the lock when
-/// nothing is.
-// PORT: the Go variable faultMu (fault.go:31); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn fault_mu() -> () {
-    todo!()
+/// FaultHook is called at a save stage with the stage and the temporary
+/// file's name (the target's for StageDirSync, "" before creation). An
+/// error fails the stage.
+pub type FaultHook = Rc<dyn Fn(&str, &str) -> Result<()>>;
+
+/// Hooks are the installed fault hooks: the one every save feeds, and those
+/// SetFaultHookFor scoped to one target. They are per thread, as is all a
+/// package holds.
+#[derive(Default)]
+struct Hooks {
+    global: Option<FaultHook>,
+    scoped: HashMap<String, FaultHook>,
 }
 
-// PORT: the Go variable faultHook (fault.go:32); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn fault_hook() -> Option<Rc<dyn Fn(&str, &str) -> std::result::Result<(), gostd::Error>>> {
-    todo!()
-}
-
-// PORT: the Go variable faultFor (fault.go:33); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn fault_for() -> std::collections::BTreeMap<String, Rc<dyn Fn(&str, &str) -> std::result::Result<(), gostd::Error>>> {
-    todo!()
-}
-
-// PORT: the Go variable faultHooks (fault.go:34); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn fault_hooks() -> Cell<i32> {
-    todo!()
-}
+thread_local!(static HOOKS: RefCell<Hooks> = RefCell::default());
 
 /// SetFaultHook installs fn as the save fault hook and returns a function
 /// that removes it. It exists for tests of atomicity, in this package and
 /// in internal/pptx/ops; production code never calls it (the architecture test
 /// enforces that).
-pub fn set_fault_hook(fn_: &mut dyn FnMut(&str, &str) -> std::result::Result<(), gostd::Error>) -> Rc<dyn Fn()> {
-    todo!()
+pub fn set_fault_hook(fn_: FaultHook) -> Rc<dyn Fn()> {
+    let prev = HOOKS.with_borrow_mut(|h| h.global.replace(fn_));
+    Rc::new(move || HOOKS.with_borrow_mut(|h| h.global = prev.clone()))
 }
 
 /// SetFaultHookFor is SetFaultHook for the saves of one document only:
@@ -66,8 +57,15 @@ pub fn set_fault_hook(fn_: &mut dyn FnMut(&str, &str) -> std::result::Result<(),
 /// well. Tests saving other documents at the same time (parallel corpus
 /// runs) neither see the fault nor feed the hook. A scoped hook runs
 /// before the global one.
-pub fn set_fault_hook_for(dst: &str, fn_: Rc<dyn Fn(&str, &str) -> std::result::Result<(), gostd::Error>>) -> Rc<dyn Fn()> {
-    todo!()
+pub fn set_fault_hook_for(dst: &str, fn_: FaultHook) -> Rc<dyn Fn()> {
+    let key = path::clean(dst);
+    let prev = HOOKS.with_borrow_mut(|h| h.scoped.insert(key.clone(), fn_));
+    Rc::new(move || {
+        HOOKS.with_borrow_mut(|h| match &prev {
+            Some(p) => h.scoped.insert(key.clone(), p.clone()),
+            None => h.scoped.remove(&key),
+        });
+    })
 }
 
 /// faultScope is what a save is of: its target and the path of the
@@ -79,19 +77,52 @@ pub(crate) struct FaultScope {
 }
 
 /// fault runs the hooks for a save stage.
-pub(crate) fn fault(at: &FaultScope, stage: &str, file: &str) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub(crate) fn fault(at: &FaultScope, stage: &str, file: &str) -> Result<()> {
+    // Clones: a hook may save, or install a hook, itself.
+    let (scoped, global) = HOOKS.with_borrow(|h| {
+        if h.scoped.is_empty() {
+            return (None, h.global.clone());
+        }
+        let mut scoped = h.scoped.get(&path::clean(&at.dst));
+        if scoped.is_none() && !at.src.is_empty() {
+            scoped = h.scoped.get(&path::clean(&at.src));
+        }
+        (scoped.cloned(), h.global.clone())
+    });
+    for hook in [scoped, global].into_iter().flatten() {
+        hook(stage, file)?;
+    }
+    Ok(())
 }
 
-/// faultWriter passes each write of a save through the fault hook.
-pub(crate) struct FaultWriter {
-    pub(crate) w: Box<dyn std::io::Write>,
-    pub(crate) at: FaultScope,
+/// faultWriter passes each write of a save to the temporary file through
+/// the fault hook, and keeps the first error, so atomicWrite can tell a
+/// failure to write the file from a failure of fill itself (a damaged
+/// member it copies, a part that does not serialise), which is not a
+/// *WriteError.
+pub(crate) struct FaultWriter<'a> {
+    pub(crate) w: &'a std::fs::File,
+    /// name is the file's, for errors.
+    pub(crate) name: &'a str,
+    pub(crate) at: &'a FaultScope,
+    pub(crate) err: Option<Error>,
 }
 
-impl FaultWriter {
-    /// Write runs the write fault hook, then writes b to the underlying writer.
-    pub fn write(&self, b: &[u8]) -> std::result::Result<i64, gostd::Error> {
-        todo!()
+impl Write for FaultWriter<'_> {
+    /// Write runs the write fault hook, then writes b to the file.
+    fn write(&mut self, b: &[u8]) -> io::Result<usize> {
+        let mut w = self.w;
+        let done = fault(self.at, STAGE_WRITE, "")
+            .and_then(|()| w.write_all(b).map_err(|e| errors::path_error("write", self.name, e)));
+        done.map(|()| b.len()).map_err(|e| {
+            let text = e.to_string();
+            self.err.get_or_insert(e);
+            io::Error::other(text)
+        })
+    }
+
+    /// Does nothing: the file has no buffer.
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
     }
 }

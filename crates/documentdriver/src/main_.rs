@@ -1,32 +1,45 @@
-use crate::*;
-use std::cell::{Cell, RefCell};
+use crate::stdio;
+use gostd::errors::PathError;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
-/// version is the release this binary is built as. A release build sets it
-/// with -ldflags "-X main.version=..." (tools/release); a plain build is
+/// version is the release this binary is built as. A release build sets
+/// DOCUMENTDRIVER_VERSION in the compiler's environment; a plain build is
 /// 0.0.0.
-pub(crate) static VERSION: &'static str = "0.0.0";
+pub(crate) const VERSION: &str = match option_env!("DOCUMENTDRIVER_VERSION") {
+    Some(v) => v,
+    None => "0.0.0",
+};
 
-/// gcPercent is the GC target the program runs with unless GOGC is set: a
-/// command's heap is one or two parsed parts that live to its end, so
-/// collecting at half the default growth keeps peak RSS about 15% lower
-/// (docx apply at 20,000 paragraphs: 346 MB -> 289 MB, for about 4% more
-/// time; pptx read of a 5,000-shape slide: 63 MB -> 53 MB, time within
-/// noise). The program runs beside many parallel agents, so memory
-/// outranks a few percent of time. docs/design.md (Scaling and memory
-/// budget) has the measurements.
-pub(crate) const GC_PERCENT: i64 = 50;
+/// The stack the program runs on, whatever limit its caller set: the tree
+/// walks recurse to the depth limits of the parsers. The system commits
+/// only what is used.
+const STACK: usize = 256 << 20;
+
+/// The exit code of a crash, Go's for a panic.
+const EXIT_PANIC: i32 = 2;
 
 /// main runs the program and exits with its code.
 pub(crate) fn main() {
-    todo!()
+    let code = match std::thread::Builder::new().stack_size(STACK).spawn(run) {
+        // The panic hook has already said what went wrong.
+        Ok(program) => program.join().unwrap_or(EXIT_PANIC),
+        Err(_) => run(),
+    };
+    std::process::exit(code)
+}
+
+/// Runs the command line and returns the exit code. An argument that is not
+/// valid Unicode keeps U+FFFD where it is not.
+fn run() -> i32 {
+    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
+    program().run(&args, &mut stdio::stdout(), &mut stdio::stderr()) as i32
 }
 
 /// program returns the program: its four formats and how a document's
 /// format is recognised.
 pub(crate) fn program() -> cli::Program {
-    todo!()
+    let apps = [docx_cli::app(VERSION), pptx_cli::app(VERSION), xlsx_cli::app(VERSION), vsdx_cli::app(VERSION)];
+    cli::Program { apps: apps.into_iter().map(Rc::unwrap_or_clone).collect(), recognise: Rc::new(recognise) }
 }
 
 /// recognise is opc.Recognise with its failures as the contract's errors:
@@ -34,6 +47,12 @@ pub(crate) fn program() -> cli::Program {
 /// invalid_document, as every format gives it, and a usable one whose
 /// format cannot be stated is usage, because the remedy is on the command
 /// line.
-pub(crate) fn recognise(path: &str) -> std::result::Result<String, gostd::Error> {
-    todo!()
+pub(crate) fn recognise(path: &str) -> gostd::Result<String> {
+    opc::recognise(path).map_err(|e| {
+        if e.find::<PathError>().is_some() {
+            return cli::err!(cli::CODE_IO, "", "read the document: {e}").into();
+        }
+        let unrecognised = e.find::<opc::UnrecognisedError>().is_some();
+        cli::wrap(if unrecognised { cli::CODE_USAGE } else { cli::CODE_INVALID_DOCUMENT }, "", e)
+    })
 }

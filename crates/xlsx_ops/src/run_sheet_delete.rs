@@ -467,8 +467,7 @@ pub(crate) struct LinkFormulaVisitor {
 impl ooxml_tree::Visitor for LinkFormulaVisitor {
     /// Start collects the formula attributes of an sp (a drawing) or a
     /// formControlPr (a form control).
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> Result<()> {
         let attrs = match (self.control, n.local()) {
             (false, "sp") => &["textlink"],
             (true, "formControlPr") => FORM_CONTROL_ATTRS,

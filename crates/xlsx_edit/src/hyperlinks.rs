@@ -38,7 +38,7 @@ impl Sheet {
     /// an error.
     pub fn attr_values_outside(&self, except: &str) -> gostd::Result<std::collections::BTreeMap<String, bool>> {
         let mut out = std::collections::BTreeMap::new();
-        for l in worksheet_order().keys().copied() {
+        for l in worksheet_order().keys() {
             if l == "sheetData" || l == except {
                 continue;
             }

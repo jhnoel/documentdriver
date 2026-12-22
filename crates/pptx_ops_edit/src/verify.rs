@@ -41,17 +41,13 @@ impl plan::Units for Units {
     }
 
     /// IsUnit implements plan.Units.
-    fn is_unit(&self, e: Option<Node>) -> bool {
+    fn is_unit(&self, e: Node) -> bool {
         is_unit(e)
     }
 
     /// Describe implements plan.Units.
-    fn describe(&self, n: Option<Node>) -> String {
-        match n {
-            Some(n) if is_object(n) => format!("object s{}", object_id(n)),
-            Some(n) => n.name().to_string(),
-            None => String::new(),
-        }
+    fn describe(&self, n: Node) -> String {
+        if is_object(n) { format!("object s{}", object_id(n)) } else { n.name().to_string() }
     }
 }
 

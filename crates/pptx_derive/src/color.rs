@@ -134,7 +134,7 @@ pub fn parse_clr_map(n: impl Into<Option<Node>>) -> ClrMap {
     let Some(n) = n.into() else { return m };
     for a in n.attrs() {
         if !a.name.contains(':') && a.name != "xmlns" {
-            m.0.insert(a.name, a.value);
+            m.0.insert(a.name.to_string(), a.value.into_owned());
         }
     }
     m

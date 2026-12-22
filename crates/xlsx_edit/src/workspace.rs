@@ -2,6 +2,7 @@ use crate::*;
 use gostd::bail;
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
+use std::borrow::Cow;
 use std::rc::Rc;
 use std::sync::LazyLock;
 
@@ -177,7 +178,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
 /// (new elements unprefixed, as Excel writes them) and no units.
 pub(crate) fn core_format() -> ooxml_edit::Format {
     ooxml_edit::Format {
-        vocab: ooxml_edit::Vocab(vec![sml().clone(), ooxml_edit::rel()]),
+        vocab: ooxml_edit::Vocab(vec![*sml(), ooxml_edit::REL]),
         units: Rc::new(Units),
         type_: Some(Rc::new(sml_type)),
         bound: Some(Rc::new(|_| false)),
@@ -188,18 +189,14 @@ pub(crate) fn core_format() -> ooxml_edit::Format {
 /// SML is the SpreadsheetML namespace family (Transitional, Strict), the
 /// schema table "x".
 pub fn sml() -> &'static ooxml_edit::NS {
-    static NS: LazyLock<ooxml_edit::NS> = LazyLock::new(|| ooxml_edit::NS {
-        uris: vec![xlsx_sml::NS_MAIN.to_string(), xlsx_sml::NS_STRICT.to_string()],
-        prefix: "x".to_string(),
-        table: "x".to_string(),
-    });
+    static NS: ooxml_edit::NS = ooxml_edit::NS { uris: &[xlsx_sml::NS_MAIN, xlsx_sml::NS_STRICT], prefix: "x", table: "x" };
     &NS
 }
 
 /// smlType is the schema type of a handle's element: a part's root
 /// (x:CT_Workbook, x:CT_Stylesheet, x:CT_Table) or, below it, the type
 /// its parent's table gives it.
-pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<String> {
+pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<Cow<'static, str>> {
     // From e up to the root, then its type down again.
     let mut chain = Vec::new();
     let mut next = e.into();
@@ -215,7 +212,7 @@ pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<String> {
     for n in chain.iter().rev() {
         t = ooxml_schema::child_type(t, &format!("x:{}", n.local()))?;
     }
-    Some(t.to_string())
+    Some(t.into())
 }
 
 impl Workspace {

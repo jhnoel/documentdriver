@@ -205,7 +205,7 @@ impl Workspace {
             };
             nodes.push(n);
         }
-        let pos = self.core.slot_end(c, typ, &sml().name(local), true, None, None)?;
+        let pos = self.core.slot_end(c, typ, &sml().name(local.to_string()), true, None, None)?;
         // slot_end's front is before the first later element, or the end:
         // inserting each node there keeps their order.
         for n in nodes {

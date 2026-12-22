@@ -72,8 +72,7 @@ pub(crate) struct GuardVisitor<'a> {
 
 impl ooxml_tree::Visitor for GuardVisitor<'_> {
     /// Start records whether an element of the visited part reaches the edit point.
-    fn start(&mut self, n: Option<Node>) -> Result<()> {
-        let Some(n) = n else { return Ok(()) };
+    fn start(&mut self, n: Node) -> Result<()> {
         let name = n.local();
         self.stack.push(name);
         self.text.clear();
@@ -128,7 +127,7 @@ impl ooxml_tree::Visitor for GuardVisitor<'_> {
     /// Leaf accumulates text-node content for a later anchor check.
     fn leaf(&mut self, n: Node) -> Result<()> {
         if n.kind() == ooxml_tree::Kind::TextNode {
-            self.text.push_str(n.raw_string());
+            self.text.push_str(&n.raw_string());
         }
         Ok(())
     }

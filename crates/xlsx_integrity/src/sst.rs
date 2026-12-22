@@ -28,10 +28,8 @@ pub(crate) struct SstScan {
 }
 
 impl ooxml_tree::Visitor for SstScan {
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        if let Some(n) = n {
-            self.start(n);
-        }
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.start(n);
         Ok(())
     }
     fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {

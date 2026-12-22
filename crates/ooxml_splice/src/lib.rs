@@ -13,10 +13,10 @@
 //! depth, not its size), so a caller never has to materialise the result
 //! to know it parses.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod check;
+#[cfg(test)]
+mod splice_test;
 mod patch;
 mod writer;
 

@@ -1,7 +1,4 @@
 use crate::*;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Entry is a content type or relationship type with its evidence.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -43,26 +40,26 @@ pub struct Target {
 
 /// ContentTypes returns a copy of the content-type table.
 pub fn content_types() -> &'static [Entry] {
-    todo!()
+    CONTENT_TYPES
 }
 
 /// RelTypes returns a copy of the relationship-type table.
 pub fn rel_types() -> &'static [Entry] {
-    todo!()
+    REL_TYPES
 }
 
 /// Targets returns a copy of the relationship-target table.
 pub fn targets() -> &'static [Target] {
-    todo!()
+    REL_TARGETS
 }
 
 /// ExpectedContentTypes returns the content types parts targeted by a
 /// relationship of type rel have in Word- and PowerPoint-authored files
-/// (pairs seen in at least minFiles of them), or nil when there is none.
+/// (pairs seen in at least MIN_FILES of them).
 /// Pairs only Excel files show are left out, so the workbook corpus never
 /// widens what docx and pptx accept.
-pub fn expected_content_types(rel: &str) -> &'static [&'static str] {
-    todo!()
+pub fn expected_content_types(rel: &str) -> Vec<&'static str> {
+    REL_TARGETS.iter().filter(|t| t.rel == rel && t.word + t.power_point >= MIN_FILES).map(|t| t.content_type).collect()
 }
 
 /// MainFormat says which format a main part's content type is: the one
@@ -79,32 +76,32 @@ pub struct MainFormat {
 
 /// MainFormats returns a copy of the main content type to format table.
 pub fn main_formats() -> &'static [MainFormat] {
-    todo!()
+    MAIN_FORMATS
 }
 
 /// FormatOf returns the format whose main part has the content type ct,
 /// and false when no Office-authored file in the table has one like it.
 pub fn format_of(ct: &str) -> Option<&'static str> {
-    todo!()
+    MAIN_FORMATS.iter().find(|m| m.content_type == ct).map(|m| m.format)
 }
 
 /// Last returns the final path segment of a relationship type URI, which is
 /// the same in the transitional and strict vocabularies.
-pub fn last(rel: &str) -> &'static str {
-    todo!()
+pub fn last(rel: &str) -> &str {
+    rel.rsplit_once('/').map_or(rel, |(_, s)| s)
 }
 
 /// Is reports whether actual is the relationship type want in either the
 /// transitional or the strict vocabulary: they differ only before the last
 /// segment. want is a Rel constant.
 pub fn is(actual: &str, want: &str) -> bool {
-    todo!()
+    actual.strip_suffix(last(want)).is_some_and(|p| p.ends_with('/'))
 }
 
 /// Rebase returns the type of a sibling relationship in the same
 /// vocabulary as actual (so a strict slideLayout yields the strict image
 /// type): actual's prefix up to the last segment plus the last segment of
 /// want. It reports false if actual has no prefix.
-pub fn rebase(actual: &str, want: &str) -> Option<&'static str> {
-    todo!()
+pub fn rebase(actual: &str, want: &str) -> Option<String> {
+    actual.rsplit_once('/').map(|(vocabulary, _)| format!("{vocabulary}/{}", last(want)))
 }

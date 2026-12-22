@@ -91,7 +91,7 @@ fn formula_values(pkg: &Rc<opc::Package>) -> Result<Vec<Value>> {
             })),
             ..ScanOptions::default()
         };
-        xlsx_sheet::scan(src.leak(), &opt).map_err(fail)?;
+        xlsx_sheet::scan(src, &opt).map_err(fail)?;
         if let Some(e) = problem.take() {
             return Err(fail(e));
         }

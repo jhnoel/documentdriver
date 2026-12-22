@@ -1,9 +1,11 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
+use gostd::strconv::atoi;
+use gostd::{Error, ErrorValue, Result, path};
+use ooxml_tree::{Document, Kind, Node};
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// PackageRelsName is the part name of the package-level relationships.
 pub const PACKAGE_RELS_NAME: &str = "/_rels/.rels";
@@ -22,16 +24,15 @@ impl Relationship {
     /// External reports whether the relationship targets something outside the
     /// package.
     pub fn external(&self) -> bool {
-        todo!()
+        self.target_mode == "External"
     }
 }
 
 /// Rels is the relationships part of one source part, edited through its
 /// tree. A source without a relationships part has an empty Rels; the part is
 /// created on the first Add.
-#[derive(Clone, Default)]
 pub struct Rels {
-    pub(crate) pkg: Option<Rc<Package>>,
+    pub(crate) pkg: Rc<Package>,
     /// source part name, "/" for the package
     pub(crate) source: String,
     /// relationships part name
@@ -45,7 +46,7 @@ pub struct Rels {
     /// in document order, for Get. It is built on demand and only trusted
     /// after a check (see lookup), so tree edits that bypass Add and
     /// Remove cannot make it answer wrongly.
-    pub(crate) by_id: RefCell<std::collections::BTreeMap<String, Node>>,
+    pub(crate) by_id: RefCell<HashMap<Cow<'static, str>, Node>>,
 }
 
 /// nextID is a cached NextID and the element it holds for.
@@ -58,48 +59,84 @@ pub(crate) struct NextID {
 
 /// lastElement reports whether no element follows e among its siblings.
 pub(crate) fn last_element(e: Node) -> bool {
-    todo!()
+    let mut next = e.next_sibling();
+    while let Some(s) = next {
+        if s.kind() == Kind::ElementNode {
+            return false;
+        }
+        next = s.next_sibling();
+    }
+    true
 }
 
 /// RelsName returns the relationships part name for a source part ("/" for
 /// the package itself).
 pub fn rels_name(source: &str) -> String {
-    todo!()
+    if source == "/" || source.is_empty() {
+        return PACKAGE_RELS_NAME.to_string();
+    }
+    let (dir, file) = path::split(source);
+    format!("{dir}_rels/{file}.rels")
 }
 
 impl Package {
     /// Rels returns the relationships of source ("/" for the package).
-    pub fn rels(self: &Rc<Self>, source: &str) -> std::result::Result<Rc<Rels>, gostd::Error> {
-        todo!()
+    pub fn rels(&self, source: &str) -> Result<Rc<Rels>> {
+        let source = rooted(source);
+        let key = part_key(&source);
+        if let Some(r) = self.rels.borrow().get(&key) {
+            return Ok(r.clone());
+        }
+        let name = rels_name(&source);
+        let doc = match self.member(&name).filter(|m| !m.deleted.get()) {
+            Some(m) => Some(m.tree()?),
+            None => None,
+        };
+        let r = Rc::new(Rels {
+            pkg: self.rc(),
+            source: source.into_owned(),
+            name,
+            doc: Cell::new(doc),
+            next: Cell::default(),
+            by_id: RefCell::default(),
+        });
+        self.rels.borrow_mut().insert(key, r.clone());
+        Ok(r)
     }
 }
 
 impl Rels {
     /// Name returns the relationships part name.
     pub fn name(&self) -> String {
-        todo!()
+        self.name.clone()
     }
 
-    /// elements returns the Relationship elements of the relationships document, or nil without one.
-    pub(crate) fn elements(&self) -> Vec<Node> {
-        todo!()
+    /// elements walks the Relationship elements of the relationships
+    /// document, none without one.
+    pub(crate) fn elements(&self) -> impl Iterator<Item = Node> + use<> {
+        let root = self.doc.get().and_then(|d| d.root());
+        root.into_iter().flat_map(|root| {
+            let ns = root.space();
+            root.elements_seq().filter(move |e| e.is(ns, "Relationship"))
+        })
     }
 }
 
 /// relOf converts a Relationship element into its Relationship value.
 pub(crate) fn rel_of(e: Node) -> Relationship {
-    todo!()
+    let attr = |name| e.attr(name).unwrap_or_default().into_owned();
+    Relationship { id: attr("Id"), type_: attr("Type"), target: attr("Target"), target_mode: attr("TargetMode") }
 }
 
 impl Rels {
     /// All returns the relationships in document order.
     pub fn all(&self) -> Vec<Relationship> {
-        todo!()
+        self.elements().map(rel_of).collect()
     }
 
     /// Get returns the relationship with the given id.
     pub fn get(&self, id: &str) -> Option<Relationship> {
-        todo!()
+        self.lookup(id).map(rel_of)
     }
 
     /// lookup returns the first Relationship element with the given id, or
@@ -107,35 +144,75 @@ impl Rels {
     /// child of the root with that id, and otherwise rebuilds the index, so
     /// n lookups on an unchanged part cost one scan instead of n.
     pub(crate) fn lookup(&self, id: &str) -> Option<Node> {
-        todo!()
+        let root = self.doc.get()?.root();
+        let known = self.by_id.borrow().get(id).copied();
+        if let Some(e) = known.filter(|e| e.parent() == root && e.attr("Id").unwrap_or_default() == id) {
+            return Some(e);
+        }
+        let mut by_id = HashMap::new();
+        for e in self.elements() {
+            by_id.entry(e.attr("Id").unwrap_or_default()).or_insert(e);
+        }
+        let found = by_id.get(id).copied();
+        *self.by_id.borrow_mut() = by_id;
+        found
     }
 
     /// ByType returns the relationships of the given type.
     pub fn by_type(&self, rel_type: &str) -> Vec<Relationship> {
-        todo!()
+        self.elements().filter(|e| e.attr("Type").unwrap_or_default() == rel_type).map(rel_of).collect()
     }
 
     /// TargetPart resolves an internal relationship's target to a part name.
-    pub fn target_part(&self, rel: &Relationship) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn target_part(&self, rel: &Relationship) -> Result<String> {
+        resolve_target(&self.source, rel)
     }
 
     /// NextID returns the next free id of the form rIdN: one more than the
     /// largest N in use, so an id is never reused within a part.
     pub fn next_id(&self) -> String {
-        todo!()
+        if let (Some(doc), NextID { id, last: Some(last) }) = (self.doc.get(), self.next.get()) {
+            if id > 0 && last.parent() == doc.root() && last_element(last) {
+                return format!("rId{id}");
+            }
+        }
+        let number = |e: Node| atoi(e.attr("Id")?.strip_prefix("rId")?).ok();
+        let highest = self.elements().filter_map(number).fold(0, i64::max);
+        format!("rId{}", highest.wrapping_add(1))
     }
 
     /// Add appends a relationship with the next free id and returns the id. An
     /// external target gets TargetMode="External".
-    pub fn add(&self, rel_type: &str, target: &str, external: bool) -> std::result::Result<String, gostd::Error> {
-        todo!()
+    pub fn add(&self, rel_type: &str, target: &str, external: bool) -> Result<String> {
+        let doc = match self.doc.get() {
+            Some(doc) => doc,
+            None => self.create()?,
+        };
+        let Some(root) = doc.root() else {
+            gostd::bail!("opc: {} has no root element", self.name); // the parser makes none
+        };
+        let id = self.next_id();
+        let el = ooxml_tree::new_element(root.space(), root.prefix(), "Relationship")?;
+        el.set_attr("Id", &id)?;
+        el.set_attr("Type", rel_type)?;
+        el.set_attr("Target", target)?;
+        if external {
+            el.set_attr("TargetMode", "External")?;
+        }
+        let ns = root.space();
+        insert_after_last(root, el, &mut |e| e.is(ns, "Relationship"))?;
+        // The next id is one past this one when this one was the highest (it
+        // was: NextID gave it), so Add after Add need not rescan.
+        if let Some(n) = id.strip_prefix("rId").and_then(|n| atoi(n).ok()) {
+            self.next.set(NextID { id: n.wrapping_add(1), last: Some(el) });
+        }
+        Ok(id)
     }
 
     /// Remove deletes the relationship with the given id. It reports whether it
     /// existed.
     pub fn remove(&self, id: &str) -> bool {
-        todo!()
+        self.lookup(id).is_some_and(|e| e.remove().is_ok())
     }
 }
 
@@ -151,15 +228,54 @@ impl Rels {
     /// nothing). It never creates a relationships part: an id the part does
     /// not have is ErrNoRelationship. The caller declares the relationships
     /// part in its write set.
-    pub fn set_target(&self, id: &str, target: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub fn set_target(&self, id: &str, target: &str) -> Result<()> {
+        match self.lookup(id) {
+            Some(e) => e.set_attr("Target", target),
+            None => Err(gostd::errorf!(wrap err_no_relationship(); "{}: {id} in {}", err_no_relationship(), self.name)),
+        }
     }
 
     /// create makes an empty relationships part modelled on the package's own
     /// /_rels/.rels: the same prolog and root element with its namespace
     /// declarations, and no children.
-    pub(crate) fn create(&self) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn create(&self) -> Result<Document> {
+        if self.source == "/" {
+            return Err(err_no_package_rels());
+        }
+        self.pkg.registers_types()?; // refused before the part is added
+        let model = self.pkg.rels("/")?.doc.get();
+        let Some((model, root)) = model.and_then(|d| Some((d, d.root()?))) else {
+            return Err(Error::of(NoModelRels {}));
+        };
+        let mut b = Vec::new();
+        for c in model.node().children_seq().take_while(|c| *c != root) {
+            b.extend_from_slice(&c.raw());
+        }
+        b.push(b'<');
+        b.extend_from_slice(root.name().as_bytes());
+        for a in root.attrs() {
+            if a.name == "xmlns" || a.name.starts_with("xmlns:") {
+                b.push(b' ');
+                b.extend_from_slice(a.name.as_bytes());
+                b.extend_from_slice(b"=\"");
+                b.extend_from_slice(ooxml_tree::escape_text(&a.value).as_ref());
+                b.push(b'"');
+            }
+        }
+        b.extend_from_slice(b"></");
+        b.extend_from_slice(root.name().as_bytes());
+        b.push(b'>');
+        let pt = self.pkg.add_part(&self.name, &b, "")?;
+        let ct = self.pkg.content_types()?;
+        if ct.lookup(&self.name).is_none() {
+            let Some(pkg_type) = ct.lookup(PACKAGE_RELS_NAME) else {
+                gostd::bail!("opc: no content type for relationships parts");
+            };
+            ct.set_override(&self.name, &pkg_type)?;
+        }
+        let doc = pt.tree()?;
+        self.doc.set(Some(doc));
+        Ok(doc)
     }
 }
 
@@ -175,15 +291,27 @@ gostd::sentinel! {
 
 /// noModelRels is the failure to create a part's relationships part in a
 /// package with no /_rels/.rels to model it on; it is errNoPackageRels.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct NoModelRels {
+pub(crate) struct NoModelRels {}
+
+impl ErrorValue for NoModelRels {
+    fn message(&self) -> String {
+        "opc: cannot create a relationships part: package has no /_rels/.rels to model it on".to_string()
+    }
+    fn is_target(&self, target: &Error) -> bool {
+        target.same(&err_no_package_rels())
+    }
 }
 
-impl gostd::ErrorValue for NoModelRels {
-    fn message(&self) -> String {
-        todo!()
+/// resolve_target is Rels::target_part for a relationship of source ("/"
+/// for the package).
+pub(crate) fn resolve_target(source: &str, rel: &Relationship) -> Result<String> {
+    if rel.external() {
+        gostd::bail!("opc: relationship {} is external", rel.id);
     }
-    fn is_target(&self, target: &gostd::Error) -> bool {
-        todo!()
+    let t = rel.target.split(['#', '?']).next().unwrap_or_default();
+    if t.starts_with('/') {
+        return Ok(path::clean(t));
     }
+    let base = if source == "/" { "/".to_string() } else { path::dir(source) };
+    Ok(path::join(&[&base, t]))
 }

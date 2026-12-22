@@ -56,7 +56,7 @@ pub(crate) fn create_command() -> cli::Command {
 }
 
 /// App returns the xlsx application, released as version.
-pub fn app(version: &str) -> cli::App {
+pub fn app(version: &str) -> Rc<cli::App> {
     let handlers: [(&str, cli::Handler); 4] = [
         ("read", Rc::new(run_read)),
         ("find", Rc::new(run_find)),
@@ -65,7 +65,7 @@ pub fn app(version: &str) -> cli::App {
     ];
     let topics: [(&str, Rc<dyn Fn() -> String>); 3] =
         [("values", Rc::new(values_help)), ("ops", Rc::new(ops_help)), ("hazards", Rc::new(hazards_help))];
-    cli::App {
+    Rc::new(cli::App {
         tool: "xlsx".into(),
         version: version.into(),
         summary: "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats.".into(),
@@ -74,7 +74,7 @@ pub fn app(version: &str) -> cli::App {
         topics: topics.into_iter().map(|(name, t)| (name.to_string(), t)).collect(),
         topic: Some(Rc::new(op_help)),
         debug: None,
-    }
+    })
 }
 
 #[cfg(test)]

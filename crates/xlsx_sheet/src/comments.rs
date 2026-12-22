@@ -106,8 +106,8 @@ impl Visitor for CommentsVisitor {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        n.map_or(Ok(()), |n| self.start(n))
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.start(n)
     }
 }
 
@@ -270,8 +270,8 @@ impl Visitor for ThreadedVisitor {
     fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        n.map_or(Ok(()), |n| self.start(n))
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        self.start(n)
     }
 }
 
@@ -373,10 +373,8 @@ impl Visitor for VisitFuncs<'_> {
         Ok(())
     }
     /// Start calls start.
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        if let Some(n) = n {
-            (self.start)(n);
-        }
+    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+        (self.start)(n);
         Ok(())
     }
 }

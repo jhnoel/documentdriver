@@ -75,7 +75,7 @@ pub struct Content {
 /// family member the part declares.
 pub(crate) fn ns_w() -> &'static BTreeMap<String, String> {
     static NS_W: LazyLock<BTreeMap<String, String>> =
-        LazyLock::new(|| BTreeMap::from([("w".to_string(), docx_model::NSW.to_string()), ("r".to_string(), ooxml_edit::rel().uris[0].to_string())]));
+        LazyLock::new(|| BTreeMap::from([("w".to_string(), docx_model::NSW.to_string()), ("r".to_string(), ooxml_edit::REL.uris[0].to_string())]));
     &NS_W
 }
 
@@ -141,7 +141,7 @@ pub fn hyperlink(h: &ooxml_edit::Handle, container: Node, before: impl Into<Opti
 /// relID is the qualified name of the relationship id attribute on e: r:id
 /// with the prefix the part binds to the relationships namespace.
 pub(crate) fn rel_id(e: Node) -> String {
-    for uri in &ooxml_edit::rel().uris {
+    for uri in ooxml_edit::REL.uris {
         if let Some(p) = e.lookup_namespace(uri)
             && !p.is_empty()
         {

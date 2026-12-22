@@ -220,7 +220,7 @@ pub(crate) fn write_run_props(h: &ooxml_edit::Handle, rpr: Node, ch: &[RunProp])
         if p.clear {
             continue;
         }
-        let n = h.ensure_in(rpr, &docx_edit::w(&p.name))?;
+        let n = h.ensure_in(rpr, &docx_edit::w(p.name.to_string()))?;
         if p.name == "sz" && !held {
             val = held_font_size(n, &p.val);
         }
