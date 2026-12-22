@@ -301,4 +301,23 @@ mod tests {
             r#"<w:p><w:r><w:t>a</w:t></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:p>"#
         );
     }
+
+    // Deleting the marks of paragraphs the author inserted joins each
+    // without a walk over the story around it.
+    #[test]
+    fn delete_many_own_marks() {
+        let n = 5_000;
+        let x = parse(
+            &r#"<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ann"/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>"#
+                .repeat(n),
+        );
+        let (h, r) = (private(&x), crate::reviser::tests::ann(crate::Mode::Track));
+        let body = x.body().unwrap();
+        for p in docx_model::paragraphs_in(body) {
+            if docx_model::paragraph_mark_ins(p.node).is_some() {
+                r.mark_paragraph(&h, p.node, "del").unwrap();
+            }
+        }
+        assert_eq!(docx_model::paragraphs_in(body).len(), n);
+    }
 }

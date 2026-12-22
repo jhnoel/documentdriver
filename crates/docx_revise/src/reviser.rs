@@ -400,7 +400,12 @@ impl Reviser {
                 join: self.join.borrow().clone(),
                 ..Options::default()
             };
-            settle(h, p.parent(), &o)?;
+            if docx_model::is_local(own, "ins") {
+                // The one mark alone: no walk over the story around it.
+                Settler::new(h, &o).resolve_mark(p, own)?;
+            } else {
+                settle(h, p.parent(), &o)?;
+            }
             return Ok(None);
         }
         let ppr = self.container(h, p, "pPr")?;
@@ -426,14 +431,7 @@ impl Reviser {
             && docx_model::is_w(m, "ins")
             && docx_model::attr_or(m, "author") == self.author
         {
-            settle(
-                h,
-                tr.parent(),
-                &Options {
-                    select: Some(Rc::new(move |n| n == m)),
-                    ..Options::default()
-                },
-            )?;
+            Settler::new(h, &Options::default()).resolve_row(tr)?;
             return Ok(None);
         }
         let trpr = self.container(h, tr, "trPr")?;
