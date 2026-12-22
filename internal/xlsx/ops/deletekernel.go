@@ -10,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 	"github.com/jhnoel/documentdriver/internal/xlsx/shift"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // The sheet delete kernel: pure.
@@ -161,17 +162,17 @@ func DeleteGuard(p DeleteParts, name string, tables []string) error {
 	return nil
 }
 
-// pivotTableSource finds a pivotSource whose name is one of tables.
+// pivotTableSource finds an sml.PivotSource whose name is one of tables.
 type pivotTableSource struct {
 	tables []string
 	found  string
 	ns     tree.NSStack
 }
 
-// Start checks a pivotSource's name against the tables.
+// Start checks an sml.PivotSource's name against the tables.
 func (v *pivotTableSource) Start(n *tree.Node) error {
 	v.ns.Push(n)
-	if !pivotSource(&v.ns, n) || v.found != "" {
+	if !sml.PivotSource(&v.ns, n) || v.found != "" {
 		return nil
 	}
 	if s, ok := n.Attr("name"); ok {

@@ -8,6 +8,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // The rename guard kernel (chunk K15): pure.
@@ -25,7 +26,7 @@ type RenameParts struct {
 // RenameGuard refuses renaming sheet old when a construct on
 // renameRefuses names it: a chart's <c:f> or a chartEx's <cx:f> whose
 // formula references old (namesSheet); a pivot cache whose
-// worksheetSource@sheet, or whose rangeSet@sheet in this workbook, is old; an external link whose sheetNames list
+// worksheetSource@sheet or rangeSet@sheet, in this workbook, is old; an external link whose sheetNames list
 // old; a drawing shape's textlink, a form control's fmlaLink, fmlaRange, fmlaGroup or fmlaTxbx (ctrlProp
 // attributes, or the x:Fmla* elements of a legacy VML control) that
 // references old. Each refusal is a Rejection, operation_failed at at,
@@ -136,7 +137,7 @@ func (v *renameGuardVisitor) Start(n *tree.Node) error {
 			v.text.Reset()
 		}
 	case "pivot cache":
-		if pivotSource(&v.ns, n) {
+		if sml.PivotSource(&v.ns, n) {
 			value, ok := n.Attr("sheet")
 			v.found = v.found || ok && strings.EqualFold(value, v.old)
 		}
@@ -160,13 +161,6 @@ func (v *renameGuardVisitor) Start(n *tree.Node) error {
 		}
 	}
 	return nil
-}
-
-// pivotSource reports whether n names a pivot cache's source by sheet or
-// name: a worksheetSource, or a consolidation's rangeSet in this
-// workbook (one with a relationship is in another).
-func pivotSource(ns *tree.NSStack, n *tree.Node) bool {
-	return n.Local() == "worksheetSource" || n.Local() == "rangeSet" && linkRID(ns, n) == ""
 }
 
 // End checks completed chart formulas for the old sheet name and unwinds nesting.

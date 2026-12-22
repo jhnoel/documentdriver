@@ -168,7 +168,7 @@ type renameElementVisitor struct {
 // value, at the raw span tree.Node.AttrSpan returns.
 func (v *renameElementVisitor) Start(n *tree.Node) error {
 	v.ns.Push(n)
-	if n.Local() != "hyperlink" || linkRID(&v.ns, n) != "" {
+	if n.Local() != "hyperlink" || sml.LinkRID(&v.ns, n) != "" {
 		return nil
 	}
 	value, ok := n.Attr("location")
@@ -185,16 +185,6 @@ func (v *renameElementVisitor) Start(n *tree.Node) error {
 	}
 	v.edits = append(v.edits, xmlscan.Edit{Start: start, End: end, Text: xmlscan.EscapeAttr(changed, v.src[start-1])})
 	return nil
-}
-
-// linkRID returns the relationship id (r:id) of element n, its namespace
-// scope pushed on ns; "" for none (a hyperlink inside the workbook).
-func linkRID(ns *tree.NSStack, n *tree.Node) string {
-	if id, ok := ns.AttrNS(n, sml.NSRel, "id"); ok {
-		return id
-	}
-	id, _ := ns.AttrNS(n, sml.NSRelStrict, "id")
-	return id
 }
 
 // End drops the element's namespace scope.

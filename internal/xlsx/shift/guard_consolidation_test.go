@@ -21,3 +21,15 @@ func TestGuardConsolidation(t *testing.T) {
 		}
 	}
 }
+
+// TestGuardOtherWorkbook checks that a pivot cache's source in another
+// workbook does not count as a range of the sheet it shares a name with.
+func TestGuardOtherWorkbook(t *testing.T) {
+	for _, name := range []string{"rangeSet", "worksheetSource"} {
+		cache := `<cache xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><` + name + ` ref="A1:B9" sheet="Data" r:id="rId1"/></cache>`
+		err := Guard(Parts{PivotCaches: []string{cache}}, "Data", formula.Edit{Sheet: "Data", Kind: formula.InsertRows, At: 3, Count: 1})
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
