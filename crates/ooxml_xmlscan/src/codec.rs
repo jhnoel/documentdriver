@@ -175,7 +175,7 @@ fn escape_with(s: &str, of: impl Fn(u8) -> &'static str) -> String {
 /// Reports whether `is` holds for any byte of b. It looks at whole blocks
 /// without leaving early, so the compiler can test a block at once.
 #[inline(always)]
-pub(crate) fn any_byte(b: &[u8], is: impl Fn(u8) -> bool) -> bool {
+pub fn any_byte(b: &[u8], is: impl Fn(u8) -> bool) -> bool {
     let (blocks, rest) = b.as_chunks::<16>();
     blocks.iter().any(|k| k.iter().fold(false, |a, &c| a | is(c))) || rest.iter().any(|&c| is(c))
 }
