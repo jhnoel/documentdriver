@@ -1,8 +1,4 @@
 use crate::*;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
 
 impl Findings {
     /// Where returns where an occurrence's element is, for a reader of the
@@ -12,6 +8,10 @@ impl Findings {
     /// such element, or was parsed rewritten (transcoded, or a fault
     /// corrected), so that offsets in it are not offsets in the part.
     pub fn where_(&self, part: &str, node: i64) -> Option<(String, i64)> {
-        todo!()
+        let d = self.docs.borrow().get(part).cloned()?;
+        let offset = d.element_starts()?.get(usize::try_from(node).ok()?).copied()?;
+        let e = d.at(node)?;
+        let name = if e.prefix.is_empty() { e.local.clone() } else { format!("{}:{}", e.prefix, e.local) };
+        Some((name, offset))
     }
 }

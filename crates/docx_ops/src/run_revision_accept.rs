@@ -163,7 +163,7 @@ impl Env {
     /// footer, the notes) with the workspace (identity and the gone id), before
     /// settling moves the content: one identity rule in every story (ruling
     /// B37).
-    pub(crate) fn join(&self, h: &ooxml_edit::Handle, survivor: impl Into<Option<Node>>, absorbed: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn join(&self, h: &ooxml_edit::Handle, survivor: Node, absorbed: Node) -> std::result::Result<(), gostd::Error> {
         self.work().join_paragraphs(h, survivor, absorbed)?;
         Ok(())
     }

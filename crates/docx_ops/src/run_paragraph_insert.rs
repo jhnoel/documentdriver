@@ -122,7 +122,7 @@ impl InsertParagraph {
         let before = self.position.0 == "before";
         let ws = env.work();
         let rev = env.reviser();
-        let reg = ws.registry().expect("the workspace opens with a registry");
+        let reg = ws.registry();
 
         // The new paragraphs are placed empty, side by side, then filled
         // through one region over them all.
@@ -224,7 +224,7 @@ impl Env {
         if n < 1 || n > tables.len() as i64 {
             return Err(reject("not_found", "at", format!("no body-level table {n} (document has {})", tables.len())));
         }
-        Ok((self.work().document_part(), tables[n as usize - 1], at.0.clone(), true))
+        Ok((self.work().document_part().to_string(), tables[n as usize - 1], at.0.clone(), true))
     }
 }
 

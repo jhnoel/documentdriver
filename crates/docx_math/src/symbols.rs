@@ -1,13 +1,10 @@
-use crate::*;
-use ooxml_tree::Document;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 /// symbolNames maps characters to the LaTeX command written for them; the
 /// parser reads each command back as its character. Every character has
 /// one command, so writing and reading are inverse.
-pub(crate) static SYMBOL_NAMES: LazyLock<std::collections::BTreeMap<char, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static SYMBOL_NAMES: LazyLock<BTreeMap<char, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ('#', "#"),
     ('$', "$"),
     ('%', "%"),
@@ -169,7 +166,7 @@ pub(crate) static SYMBOL_NAMES: LazyLock<std::collections::BTreeMap<char, &'stat
 
 /// symbolAliases are commands the parser also reads, for the characters
 /// above or for characters with no command of their own.
-pub(crate) static SYMBOL_ALIASES: LazyLock<std::collections::BTreeMap<&'static str, char>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static SYMBOL_ALIASES: LazyLock<BTreeMap<&'static str, char>> = LazyLock::new(|| BTreeMap::from([
     ("&", '&'),
     ("Vert", '\u{2016}'),
     ("ast", '*'),
@@ -202,7 +199,7 @@ pub(crate) static SYMBOL_ALIASES: LazyLock<std::collections::BTreeMap<&'static s
 
 /// spaceCommands map spacing characters to commands; "~" is the no-break
 /// space. \qquad is two em spaces.
-pub(crate) static SPACE_COMMANDS: LazyLock<std::collections::BTreeMap<char, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static SPACE_COMMANDS: LazyLock<BTreeMap<char, &'static str>> = LazyLock::new(|| BTreeMap::from([
     (' ', "\\ "),
     ('\u{a0}', "~"),
     ('\u{2002}', "\\enspace"),
@@ -213,7 +210,7 @@ pub(crate) static SPACE_COMMANDS: LazyLock<std::collections::BTreeMap<char, &'st
 ]));
 
 /// spaceAliases are the other spacing commands the parser reads.
-pub(crate) static SPACE_ALIASES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static SPACE_ALIASES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     (" ", " "),
     ("!", ""),
     (",", "\u{2009}"),
@@ -230,7 +227,7 @@ pub(crate) static SPACE_ALIASES: LazyLock<std::collections::BTreeMap<&'static st
 
 /// naryNames are the large operators; other n-ary characters are written
 /// \mathop{c}.
-pub(crate) static NARY_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static NARY_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("∏", "prod"),
     ("∐", "coprod"),
     ("∑", "sum"),
@@ -253,7 +250,7 @@ pub(crate) static NARY_NAMES: LazyLock<std::collections::BTreeMap<&'static str, 
 
 /// accentNames are the accents; other accent characters are written
 /// \docxaccent{c}{x}.
-pub(crate) static ACCENT_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static ACCENT_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("̀", "grave"),
     ("́", "acute"),
     ("̂", "hat"),
@@ -271,21 +268,21 @@ pub(crate) static ACCENT_NAMES: LazyLock<std::collections::BTreeMap<&'static str
 ]));
 
 /// accentAliases are other accent commands the parser reads.
-pub(crate) static ACCENT_ALIASES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("overrightarrow", "⃗"), ("widecheck", "̌"), ("widehat", "̂"), ("widetilde", "̃")]));
+pub(crate) static ACCENT_ALIASES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([("overrightarrow", "⃗"), ("widecheck", "̌"), ("widehat", "̂"), ("widetilde", "̃")]));
 
 /// groupNames are the grouping characters with their position.
-pub(crate) static GROUP_NAMES: LazyLock<std::collections::BTreeMap<&'static str, (&'static str, bool,)>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("overbrace", ("⏞", true,)),
-    ("overbracket", ("⎴", true,)),
-    ("overparen", ("⏜", true,)),
-    ("underbrace", ("⏟", false,)),
-    ("underbracket", ("⎵", false,)),
-    ("underparen", ("⏝", false,)),
+pub(crate) static GROUP_NAMES: LazyLock<BTreeMap<&'static str, (&'static str, bool)>> = LazyLock::new(|| BTreeMap::from([
+    ("overbrace", ("⏞", true)),
+    ("overbracket", ("⎴", true)),
+    ("overparen", ("⏜", true)),
+    ("underbrace", ("⏟", false)),
+    ("underbracket", ("⎵", false)),
+    ("underparen", ("⏝", false)),
 ]));
 
 /// operatorNames are written \name for an upright run of that name. The
 /// limit names take limits below and above (\lim_{x} is m:limLow).
-pub(crate) static OPERATOR_NAMES: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static OPERATOR_NAMES: LazyLock<BTreeMap<&'static str, bool>> = LazyLock::new(|| BTreeMap::from([
     ("arccos", true),
     ("arcsin", true),
     ("arctan", true),
@@ -310,7 +307,7 @@ pub(crate) static OPERATOR_NAMES: LazyLock<std::collections::BTreeMap<&'static s
     ("tanh", true),
 ]));
 
-pub(crate) static LIMIT_NAMES: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static LIMIT_NAMES: LazyLock<BTreeMap<&'static str, bool>> = LazyLock::new(|| BTreeMap::from([
     ("Pr", true),
     ("det", true),
     ("gcd", true),
@@ -324,7 +321,7 @@ pub(crate) static LIMIT_NAMES: LazyLock<std::collections::BTreeMap<&'static str,
 ]));
 
 /// styleCommands set m:sty; scriptCommands set m:scr.
-pub(crate) static STYLE_COMMANDS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static STYLE_COMMANDS: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("bm", "bi"),
     ("boldsymbol", "bi"),
     ("mathbf", "b"),
@@ -333,7 +330,7 @@ pub(crate) static STYLE_COMMANDS: LazyLock<std::collections::BTreeMap<&'static s
     ("mathup", "p"),
 ]));
 
-pub(crate) static SCRIPT_COMMANDS: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static SCRIPT_COMMANDS: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("mathbb", "double-struck"),
     ("mathcal", "script"),
     ("mathfrak", "fraktur"),
@@ -342,9 +339,9 @@ pub(crate) static SCRIPT_COMMANDS: LazyLock<std::collections::BTreeMap<&'static 
     ("mathtt", "monospace"),
 ]));
 
-pub(crate) static STYLE_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([("b", "mathbf"), ("bi", "boldsymbol"), ("i", "mathit"), ("p", "mathrm")]));
+pub(crate) static STYLE_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([("b", "mathbf"), ("bi", "boldsymbol"), ("i", "mathit"), ("p", "mathrm")]));
 
-pub(crate) static SCRIPT_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static SCRIPT_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("double-struck", "mathbb"),
     ("fraktur", "mathfrak"),
     ("monospace", "mathtt"),
@@ -353,7 +350,7 @@ pub(crate) static SCRIPT_NAMES: LazyLock<std::collections::BTreeMap<&'static str
 ]));
 
 /// delimiterNames are the delimiters \left and \right write by name.
-pub(crate) static DELIMITER_NAMES: LazyLock<std::collections::BTreeMap<&'static str, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
+pub(crate) static DELIMITER_NAMES: LazyLock<BTreeMap<&'static str, &'static str>> = LazyLock::new(|| BTreeMap::from([
     ("", "."),
     ("\\", "\\backslash"),
     ("{", "\\{"),
