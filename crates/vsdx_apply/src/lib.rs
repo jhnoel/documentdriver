@@ -9,9 +9,7 @@
 mod apply;
 mod copies;
 mod deleted;
-mod rust;
 
 pub use apply::*;
 pub(crate) use copies::*;
 pub(crate) use deleted::*;
-pub use rust::*;

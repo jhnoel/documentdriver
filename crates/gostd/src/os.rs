@@ -1,7 +1,8 @@
 //! Port of the parts of Go's `os` and `os/exec` the program uses and std
 //! lacks: temporary directories, and finding a program on PATH.
 use crate::errors::{self, Error, Result};
-use std::io;
+use std::fs::{File, OpenOptions};
+use std::io::{self, Read};
 use std::path::Path;
 
 crate::sentinel! {
@@ -60,6 +61,44 @@ pub fn mkdir_temp(prefix: &str) -> Result<TempDir> {
             }
         }
     }
+}
+
+/// `os.ReadFile`, with its errors.
+pub fn read_file(path: &str) -> Result<Vec<u8>> {
+    // Go refuses a name with a NUL as the system call would; std has its own words.
+    const EINVAL: i32 = 22;
+    let opened = if path.contains('\0') { Err(io::Error::from_raw_os_error(EINVAL)) } else { File::open(path) };
+    let mut f = opened.map_err(|e| errors::path_error("open", path, e))?;
+    let mut b = Vec::new();
+    f.read_to_end(&mut b).map_err(|e| errors::path_error("read", path, e))?;
+    Ok(b)
+}
+
+/// Go's `os.CreateTemp`: a new file in dir (the default temporary
+/// directory when ""), named prefix, a random number and suffix, readable
+/// by its owner only; and its path.
+pub fn create_temp(dir: &str, prefix: &str, suffix: &str) -> Result<(File, String)> {
+    let mut start = if dir.is_empty() { std::env::temp_dir().to_string_lossy().into_owned() } else { dir.to_string() };
+    if !start.ends_with(std::path::is_separator) {
+        start.push(std::path::MAIN_SEPARATOR);
+    }
+    start += prefix;
+    let mut opts = OpenOptions::new();
+    opts.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    for _ in 0..10000 {
+        let mut n = [0; 4];
+        crate::rand::fill(&mut n)?;
+        let name = format!("{start}{}{suffix}", u32::from_le_bytes(n));
+        match opts.open(&name) {
+            Ok(f) => return Ok((f, name)),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(errors::path_error("open", &name, e)),
+        }
+    }
+    let exists = io::Error::new(io::ErrorKind::AlreadyExists, "file already exists");
+    Err(errors::path_error("createtemp", &format!("{start}*{suffix}"), exists))
 }
 
 /// Go's `*exec.Error`: a program that cannot be found or run.
@@ -142,5 +181,23 @@ mod tests {
         assert_eq!(e.to_string(), "exec: \"/no/such\": stat /no/such: no such file or directory");
         #[cfg(unix)]
         assert!(look_path("sh").unwrap().ends_with("/sh"));
+    }
+
+    /// A temporary file is new, holds the prefix and suffix, and a missing
+    /// directory or file is Go's path error.
+    #[test]
+    fn files() {
+        let (f, name) = create_temp("", "os-files-", ".bin").unwrap();
+        drop(f);
+        let (_, other) = create_temp("", "os-files-", ".bin").unwrap();
+        assert_ne!(name, other);
+        assert!(name.contains("os-files-") && name.ends_with(".bin"), "{name}");
+        std::fs::write(&name, "x").unwrap();
+        assert_eq!(read_file(&name).unwrap(), b"x");
+        std::fs::remove_file(&name).unwrap();
+        std::fs::remove_file(&other).unwrap();
+        let e = read_file(&name).unwrap_err().to_string();
+        assert_eq!(e, format!("open {name}: no such file or directory"));
+        assert!(create_temp(&name, "a", "").unwrap_err().to_string().starts_with(&format!("open {name}")));
     }
 }

@@ -131,3 +131,19 @@ fn fuzz_set_attr() {
         }
     }
 }
+
+#[test]
+fn check_tokens_agrees_with_parse() {
+    let message = |r: Result<()>| r.err().map(|e| e.to_string());
+    // The namespace fault comes first in the text, the token fault in Parse.
+    let both = "<p:a><b></c></p:a>";
+    let parsed = message(parse_string(both).map(|_| ()));
+    assert_eq!(message(check_tokens(both)), parsed);
+    assert_ne!(message(check(both.as_bytes())), parsed);
+    // A namespace fault alone is none of its business.
+    assert!(parse_string("<p:a/>").is_err());
+    assert!(check_tokens("<p:a/>").is_ok());
+    for src in ["<a/>", "<a", "<a>&#x110000;</a>", "<a b='1' b='2'/>", "<a/><b/>", "", "<a>]]></a>"] {
+        assert_eq!(message(check_tokens(src)), message(parse_string(src).map(|_| ())), "{src}");
+    }
+}

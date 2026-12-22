@@ -46,14 +46,6 @@ pub struct Renderer {
     raster: String,
 }
 
-/// read_file is Go's os.ReadFile.
-fn read_file(file: &str) -> Result<Vec<u8>> {
-    let mut f = std::fs::File::open(file).map_err(|e| path_error("open", file, e))?;
-    let mut b = Vec::new();
-    f.read_to_end(&mut b).map_err(|e| path_error("read", file, e))?;
-    Ok(b)
-}
-
 /// mkdir_temp is Go's os.MkdirTemp in the default directory: a new
 /// directory of the user's own, prefix and a random number its name.
 fn mkdir_temp(prefix: &str) -> Result<String> {
@@ -130,7 +122,7 @@ impl Renderer {
             return Err(errorf!("render: Convert name {name} must be a base name with an extension"));
         }
         let filter = if filter.is_empty() { "pdf" } else { filter };
-        let b = read_file(file)?;
+        let b = gostd::os::read_file(file)?;
         let key = gostd::hex::encode_to_string(&gostd::hash::sha256(&b));
         let known = self.pdf.borrow().get(&key).cloned();
         if let Some(p) = known {
@@ -223,7 +215,7 @@ impl Renderer {
 /// CountPages counts page objects in the PDF; 0 means it could not tell
 /// (for example page objects inside compressed object streams).
 pub fn count_pages(pdf: &str) -> i64 {
-    read_file(pdf).map_or(0, |b| page_objects(&b))
+    gostd::os::read_file(pdf).map_or(0, |b| page_objects(&b))
 }
 
 /// page_objects counts the matches of `/Type\s*/Page[^s]`.

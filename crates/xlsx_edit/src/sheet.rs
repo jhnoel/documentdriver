@@ -783,7 +783,7 @@ impl Sheet {
         // The original was scanned in full when the sheet was opened.
         let p = ooxml_splice::new_well_formed(&orig);
         if !same_markup(&orig[start..stop], content) {
-            p.replace(self.orig_start, self.orig_end, content)?;
+            p.replace(self.orig_start, self.orig_end, content.to_string())?;
         }
         // Otherwise it was moved and moved back (rulings R2(b)): no edit, so
         // the input's own bytes are kept.
@@ -858,7 +858,7 @@ impl Sheet {
             if occ.is_empty() {
                 if !x.is_empty() {
                     let at = lay.insert_point(l)?;
-                    p.replace(at, at, x)?;
+                    p.replace(at, at, x.to_string())?;
                 }
                 continue;
             }
@@ -868,7 +868,7 @@ impl Sheet {
             // make the patch's junction check quadratic in the run.
             let mut repl = x;
             for run in occ.chunk_by(|a, b| a.end == b.start) {
-                p.replace(run[0].start, run[run.len() - 1].end, repl)?;
+                p.replace(run[0].start, run[run.len() - 1].end, repl.to_string())?;
                 repl = "";
             }
         }
@@ -957,13 +957,13 @@ impl Sheet {
             let x = self.new_row(&r)?;
             if !x.is_empty() {
                 let at = if i < ix.rows() { ix.row(i).2 } else { tail };
-                p.replace(at, at, &x)?;
+                p.replace(at, at, x)?;
             }
         }
         if lay.sd_empty {
             b += &format!("</{}sheetData>", lay.prefix);
             let c = &lay.children[lay.sd as usize];
-            p.replace(c.start, c.end, &b)?;
+            p.replace(c.start, c.end, b)?;
         }
         Ok(())
     }
@@ -1039,7 +1039,7 @@ impl Sheet {
         }
         b += slice(base, rc.other, rs.inner);
         let x = self.row_element(&attrs, &b)?; // an empty row stays an empty-element tag
-        p.replace(rs.start, rs.end, &x)
+        p.replace(rs.start, rs.end, x)
     }
 
     /// spliceCells replaces, deletes or inserts the edited cells of one row
@@ -1070,7 +1070,7 @@ impl Sheet {
         }
         let (lo, hi) = match spans[..] {
             [] => return Ok(()),
-            [(start, end, repl)] => return p.replace(start, end, repl),
+            [(start, end, repl)] => return p.replace(start, end, repl.to_string()),
             [first, .., last] => (first.0, last.1),
         };
         let base = self.base_text();
@@ -1083,7 +1083,7 @@ impl Sheet {
             b += repl;
             at = end;
         }
-        p.replace(lo, hi, &b)
+        p.replace(lo, hi, b)
     }
 }
 
