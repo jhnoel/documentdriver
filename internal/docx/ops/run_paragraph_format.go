@@ -438,7 +438,7 @@ func (o *FormatParagraph) formatOne(env *Env, at ParagraphAddress) error {
 	if _, err := env.Rev.Property(h, ppr, func() error { return applyPPr(h, ppr, cur, want, chars) }); err != nil {
 		return err
 	}
-	return nil
+	return env.syncAdoption(part, p)
 }
 
 // applyPPr rewrites the modelled children of ppr from cur to want
