@@ -28,5 +28,5 @@ impl Env {
 /// the style cannot be looked up, so the operation's target is
 /// unreadable (rulings R6).
 pub(crate) fn style_unreadable(field: &str, id: &str, fault: &str) -> gostd::Error {
-    unreadable(field, &format!("style {} cannot be looked up: the document's styles cannot be read", q(id)), fault)
+    unreadable(field, format!("style {} cannot be looked up: the document's styles cannot be read", q(id)), fault)
 }

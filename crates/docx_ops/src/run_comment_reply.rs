@@ -64,7 +64,7 @@ impl CommentReply {
         // A parent without a paragraph id gets one, and one without a
         // commentsExtended record gets one, so the reply's paraIdParent
         // names it.
-        parent = ws.ensure_comment_para_id(&mut parent)?;
+        parent = ws.ensure_comment_para_id(&parent)?;
         if parent.para_id.is_empty() {
             return Err(reject(
                 "operation_failed",
@@ -113,9 +113,8 @@ impl CommentReply {
                 return unreadable(
                     "",
                     "a comments part must be added, but the package's content types cannot register it",
-                    &fault_text(&err),
-                )
-                .into();
+                    fault_text(&err),
+                );
             }
             err
         })

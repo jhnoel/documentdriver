@@ -12,7 +12,7 @@ pub(crate) struct Units;
 impl plan::Units for Units {
     fn describe(&self, e: Node) -> String {
         let what = if is(e, "p") {
-            if let Some(id) = e.attr_ns(&w14().uris[0], "paraId") {
+            if let Some(id) = e.attr_ns(w14().uris[0], "paraId") {
                 return format!("paragraph {id}");
             }
             "paragraph"

@@ -47,7 +47,7 @@ pub struct Reviser {
     pub(crate) ledger: RefCell<Vec<Authored>>,
     /// join is called before a join the reviser makes moves content
     /// (SetJoin).
-    pub(crate) join: RefCell<Option<Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>>>,
+    pub(crate) join: RefCell<Option<JoinFn>>,
     /// shells are the property containers the reviser created to hold a
     /// mark (w:pPr, its w:rPr, w:trPr), innermost first: direct mode
     /// removes those the accepted mark leaves empty. Containers that were
@@ -451,7 +451,7 @@ pub(crate) fn drop_reverted(h: &ooxml_edit::Handle, bag: Node, rec: Node, keep: 
     if concat(&snap.elements()) != base_bytes(bag, keep) {
         return Ok(());
     }
-    let doc = h.workspace().tree(&h.part())?;
+    let doc = h.workspace().tree(h.part())?;
     if rec.span_in(doc).is_some() {
         return Ok(());
     }

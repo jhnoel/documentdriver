@@ -31,7 +31,7 @@ impl Workspace {
         }
         let Ok(roots) = self.pkg.rels("/") else { return rel.into() };
         let root = roots.all().into_iter().find(|r| ooxml_ctypes::is(&r.type_, REL_OFFICE_DOCUMENT) && !r.external());
-        root.and_then(|r| ooxml_ctypes::rebase(&r.type_, rel).map(Into::into)).unwrap_or_else(|| rel.into())
+        root.and_then(|r| ooxml_ctypes::rebase(&r.type_, rel)).unwrap_or_else(|| rel.into())
     }
 
     /// PartXML returns empty, a new part's XML whose WordprocessingML and

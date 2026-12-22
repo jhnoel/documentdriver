@@ -7,7 +7,7 @@ use std::sync::LazyLock;
 /// equations the WordprocessingML tables place).
 pub fn vocab() -> &'static ooxml_edit::Vocab {
     static V: LazyLock<ooxml_edit::Vocab> =
-        LazyLock::new(|| ooxml_edit::Vocab(vec![wml().clone(), ooxml_edit::REL, w14().clone(), m().clone()]));
+        LazyLock::new(|| ooxml_edit::Vocab(vec![*wml(), ooxml_edit::REL, *w14(), *m()]));
     &V
 }
 
@@ -21,7 +21,7 @@ pub fn format() -> ooxml_edit::Format {
         vocab: vocab().clone(),
         units: units(),
         type_: Some(Rc::new(|e| type_(e).map(Into::into))),
-        bound: Some(Rc::new(|e| is_unit(e))),
+        bound: Some(Rc::new(is_unit)),
         // Run properties: EG_RPrBase is a repeated choice in both the
         // transitional and the strict schema (ECMA-376 5th edition), so
         // neither fixes their order; new ones go in declaration order.

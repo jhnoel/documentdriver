@@ -62,7 +62,7 @@ impl Env {
             return Err(reject("unreadable_target", "at", format!("{at} is not a cell of a table row")));
         }
         let c = &g.rows[ri as usize].cells[ci as usize];
-        if c.merge == Vmerge::VmContinue {
+        if c.merge == Vmerge::Continue {
             return Err(reject("operation_failed", "at", format!("{at} is a vertical-merge continuation; address the merged cell by its first cell")));
         }
         if c.hmerge {

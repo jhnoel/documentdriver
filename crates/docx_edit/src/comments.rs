@@ -329,7 +329,7 @@ impl Workspace {
             let part = &*cp.slot(i);
             // The comments part needs w14 for the paragraph id; the others'
             // roots are in their own namespace, never ignorable.
-            self.core.ensure_root_namespace(part, &ns.prefix, &ns.uris[0], true)?;
+            self.core.ensure_root_namespace(part, ns.prefix, ns.uris[0], true)?;
             self.append_record(part, frag, &bindings)?;
         }
         Ok(())

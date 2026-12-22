@@ -121,14 +121,14 @@ impl Workspace {
             }
             let name = match e.attr_names_seq().find(|name| *name == "done" || name.ends_with(":done")) {
                 Some(name) => name.to_string(),
-                None => match e.lookup_namespace(&w15.uris[0]) {
+                None => match e.lookup_namespace(w15.uris[0]) {
                     Some(prefix) if !prefix.is_empty() => format!("{prefix}:done"),
                     _ => gostd::bail!("edit: the commentEx of comment {} is not in the w15 namespace", c.id),
                 },
             };
             return self.core.part(part)?.set_node_attr(e, &name, v);
         }
-        self.core.ensure_root_namespace(part, &w15.prefix, &w15.uris[0], true)?;
+        self.core.ensure_root_namespace(part, w15.prefix, w15.uris[0], true)?;
         let frag = format!("<w15:commentEx w15:paraId=\"{}\" w15:done=\"{v}\"/>", esc(&c.para_id));
         self.append_record(part, frag.as_bytes(), &BTreeMap::from([("w15".into(), w15.uris[0].to_string())]))
     }
@@ -182,9 +182,9 @@ impl Workspace {
         let Some(p) = rec.and_then(last_paragraph) else { return Ok(c.clone()) };
         let id = self.comment_para_id()?;
         let w14 = w14();
-        self.core.ensure_root_namespace(part, &w14.prefix, &w14.uris[0], true)?;
+        self.core.ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
         let h = self.core.part(part)?;
-        let prefix = p.lookup_namespace(&w14.uris[0]).unwrap_or("");
+        let prefix = p.lookup_namespace(w14.uris[0]).unwrap_or("");
         if prefix.is_empty() {
             gostd::bail!("edit: the w14 namespace is not in scope in comment {}", c.id);
         }

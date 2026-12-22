@@ -3,7 +3,7 @@ use ooxml_tree::Node;
 
 /// rangeMarkers keep their place, collapsed, when the content around them
 /// goes: their counterpart may sit outside the removed content.
-pub(crate) static RANGE_MARKERS: &'static [&'static str] = &[
+pub(crate) static RANGE_MARKERS: &[&str] = &[
     "bookmarkStart",
     "bookmarkEnd",
     "commentRangeStart",

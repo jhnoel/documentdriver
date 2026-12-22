@@ -199,7 +199,7 @@ pub(crate) fn set_attrs(h: &ooxml_edit::Handle, e: Node, kv: &[(&str, &str)]) ->
 /// RowPropertyOrder is the order Word writes row properties in: CT_TrPrBase
 /// is a repeated choice, which fixes no order (the table operations write
 /// them in the same order).
-pub static ROW_PROPERTY_ORDER: &'static [&'static str] = &[
+pub static ROW_PROPERTY_ORDER: &[&str] = &[
     "cnfStyle",
     "divId",
     "gridBefore",

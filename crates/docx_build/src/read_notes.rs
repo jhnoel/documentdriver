@@ -73,16 +73,22 @@ impl NoteKey {
     }
 }
 
+/// ParaCheckFn checks the properties of a note's paragraph.
+pub type ParaCheckFn = Rc<dyn Fn(&docx_html::ParaAttrs) -> std::result::Result<(), gostd::Error>>;
+
+/// FreshFn makes a note paragraph's atoms new content.
+pub type FreshFn = Rc<dyn Fn(&[docx_html::Atom]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>>;
+
 /// ReadNotesOptions are what the caller of NewReadNotes checks.
 #[derive(Clone, Default)]
 pub struct ReadNotesOptions {
     /// Para checks the properties of a note's paragraph (in its tables'
     /// cells too), the style above all: nil accepts any.
-    pub para: Option<Rc<dyn Fn(&docx_html::ParaAttrs) -> std::result::Result<(), gostd::Error>>>,
+    pub para: Option<ParaCheckFn>,
     /// Fresh makes a note paragraph's atoms new content (dropping read's
     /// addresses, refusing what cannot be new); nil leaves them as they
     /// are, for AddBlocks to check.
-    pub fresh: Option<Rc<dyn Fn(&[docx_html::Atom]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>>>,
+    pub fresh: Option<FreshFn>,
     /// NoTables, when set, refuses writing a note that holds a table,
     /// with this message (at the aside).
     pub no_tables: String,
@@ -248,7 +254,7 @@ impl ReadNotes {
     /// naming no note, and a second reference to one note, are refused at
     /// the reference (NoteError); a refusal of the note's content is an
     /// InNoteError.
-    pub fn writer(self: &Rc<Self>, w: &Rc<Notes>) -> Rc<dyn Fn(NoteKind, &str) -> std::result::Result<Note, gostd::Error>> {
+    pub fn writer(self: &Rc<Self>, w: &Rc<Notes>) -> ReadNoteFn {
         let (r, w) = (self.clone(), w.clone());
         Rc::new(move |kind, id| {
             let name = kind.name();

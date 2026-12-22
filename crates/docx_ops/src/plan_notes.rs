@@ -14,9 +14,9 @@ pub(crate) const ERR_NOTE_TABLES: &str = "a note a plan writes holds paragraphs 
 /// parseNotesForm is parseParagraph for an html value that may carry
 /// notes in read's form: its content, with references to new notes
 /// (html.ParseFragmentNoteRefs), and its trailing asides' notes.
-pub(crate) fn parse_notes_form(s: &str, inline: &mut dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error>) -> std::result::Result<ParagraphHTML, gostd::Error> {
+pub(crate) fn parse_notes_form(s: &str, inline: &mut InlineFn<'_>) -> std::result::Result<ParagraphHTML, gostd::Error> {
     let (content, asides) = docx_html::split_notes(s)?;
-    let mut c = parse_paragraph(&content, inline, &mut |s, _| docx_html::parse_fragment_note_refs(s, Some(&docx_math::la_te_x_to_omml)))?;
+    let mut c = parse_paragraph(&content, inline, &|s, _| docx_html::parse_fragment_note_refs(s, Some(&docx_math::la_te_x_to_omml)))?;
     if !asides.is_empty() {
         c.notes = docx_html::parse_notes(&asides, Some(&docx_math::la_te_x_to_omml))?;
     }

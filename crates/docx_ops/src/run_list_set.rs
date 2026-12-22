@@ -110,9 +110,9 @@ impl Env {
         let msg = "the document's list definitions (numbering) cannot be read";
         match docx_build::numbering(self.work()) {
             Ok((part, h, Some(root))) => Ok((part, h, root)),
-            Ok((part, _, None)) => Err(unreadable("", msg, &root_fault(&part, None, "root element")).into()),
+            Ok((part, _, None)) => Err(unreadable("", msg, root_fault(&part, None, "root element"))),
             Err(err) if is_rejection(&err) => Err(err),
-            Err(err) => Err(unreadable("", msg, &fault_text(&err)).into()),
+            Err(err) => Err(unreadable("", msg, fault_text(&err))),
         }
     }
 

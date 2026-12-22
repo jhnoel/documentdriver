@@ -174,7 +174,7 @@ pub(crate) fn is_mark_r_pr(n: Node) -> bool {
 /// record under bag: w:id, then w:author and w:date where the record's
 /// schema type has them (w:tblGridChange is CT_Markup: an id alone).
 pub(crate) fn record_attrs(bag: Node, record: &str, author: &str, date: &str) -> Vec<[String; 2]> {
-    let typ = docx_edit::type_(bag).and_then(|t| ooxml_schema::child_type(&t, &format!("w:{record}"))).unwrap_or("");
+    let typ = docx_edit::type_(bag).and_then(|t| ooxml_schema::child_type(t, &format!("w:{record}"))).unwrap_or("");
     let mut out = vec![["w:id".to_string(), "0".to_string()]];
     for (name, value) in [("author", author), ("date", date)] {
         if typ.is_empty() || ooxml_schema::attr_type(typ, name).is_some() {

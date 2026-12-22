@@ -261,7 +261,7 @@ pub(crate) fn format_runs(h: &ooxml_edit::Handle, wrapper: Node, property: &str)
             let n = wrap(h.ensure_in(rpr, &docx_edit::w("strike")))?;
             for a in n.attrs() {
                 if a.name == "val" || a.name == w_name(n, "val") {
-                    wrap(h.remove_node_attr(n, &a.name))?;
+                    wrap(h.remove_node_attr(n, a.name))?;
                 }
             }
             continue;

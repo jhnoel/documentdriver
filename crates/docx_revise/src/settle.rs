@@ -4,6 +4,10 @@ use ooxml_tree::Node;
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
 
+/// JoinFn is called before a join moves the content of the second paragraph
+/// into the first.
+pub type JoinFn = Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>;
+
 /// Options say what Settle settles and how.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -17,7 +21,7 @@ pub struct Options {
     /// Join, when set, is called before a paragraph mark's join moves
     /// absorbed's content into survivor: the workspace records the join
     /// and moves the identity (docx edit's JoinParagraphs).
-    pub join: Option<Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>>,
+    pub join: Option<JoinFn>,
     /// Moved, when set, is called when a join moves a paragraph's identity
     /// to the next paragraph (docxedit.IdentityMoves): for a private copy,
     /// whose views key paragraphs by identity.
@@ -74,7 +78,7 @@ pub(crate) struct Settler {
     /// among is Options.among.
     pub(crate) among: Option<Rc<[Node]>>,
     pub(crate) moved: Option<Rc<dyn Fn(Node, Node)>>,
-    pub(crate) join: Option<Rc<dyn Fn(&ooxml_edit::Handle, Node, Node) -> std::result::Result<(), gostd::Error>>>,
+    pub(crate) join: Option<JoinFn>,
     pub(crate) count: i64,
     /// moves are the ids of settled move revisions, whose range markers
     /// go with them.
