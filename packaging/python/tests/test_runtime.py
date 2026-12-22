@@ -820,8 +820,10 @@ class LowLevelTest(ScratchTest):
 
     def test_run_failures(self) -> None:
         """run() raises its RuntimeErrors as the SDK's classes, and its EngineErrors by code."""
-        with self.assertRaisesRegex(EngineTimeout, "docx: ran past its 0.001 s limit"):
-            documentdriver.run("docx", ["help"], parse=False, timeout=0.001)
+        slow = self.program("exec sleep 60\n")
+        with mock.patch.dict(os.environ, DOCUMENTDRIVER_BINARY=slow):
+            with self.assertRaisesRegex(EngineTimeout, "docx: ran past its 0.5 s limit"):
+                documentdriver.run("docx", ["help"], parse=False, timeout=0.5)
         with self.assertRaisesRegex(RuntimeError, "stdout is larger than its 5-byte limit"):
             documentdriver.run("docx", ["help"], parse=False, stdout_cap=5)
         with self.assertRaisesRegex(EngineFailure, "output is not JSON"):
