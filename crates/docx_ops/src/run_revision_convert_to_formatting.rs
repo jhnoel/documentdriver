@@ -148,6 +148,7 @@ pub(crate) static REVISION_LOCAL: LazyLock<std::collections::BTreeMap<&'static s
             ("sectPrChange", true),
             ("tblGridChange", true),
             ("tblPrChange", true),
+            ("tblPrExChange", true),
             ("tcPrChange", true),
             ("trPrChange", true),
         ])

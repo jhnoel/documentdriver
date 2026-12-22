@@ -194,7 +194,8 @@ impl Settler {
 /// The order is docxdriver's: table rows (a row that goes takes its
 /// revisions with it), content wrappers first first (then the equations
 /// they left empty and, when asked, the hyperlinks they left empty), paragraph marks last
-/// first (a join consumes the next paragraph), cells, property records;
+/// first (a join consumes the next paragraph), cells, property records, the
+/// marks of inserted numbering;
 /// then rows that lost a cell are padded with w:gridAfter and the range
 /// markers of settled moves go. Every change goes through h, a region (a
 /// story, a range, or a private copy) whose write set covers the scope.
@@ -214,6 +215,7 @@ pub fn settle(
     s.marks(scope)?;
     s.cells(scope)?;
     s.properties(scope)?;
+    s.numbering(scope)?;
     s.emptied_mark_props()?;
     s.pad()?;
     s.move_markers(scope)?;
@@ -258,7 +260,7 @@ impl Settler {
     /// itself excluded) that keep picks, in document order: for those still
     /// under scope when their turn comes, as settling one can take others with
     /// it. Settling never adds one, so one walk finds them all.
-    fn each(
+    pub(crate) fn each(
         &mut self,
         region: Node,
         scope: Node,
@@ -863,6 +865,48 @@ mod tests {
                 r#"<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="1"><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>"#,
                 false,
                 "<w:p><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:p>",
+            ),
+            (
+                "accepted change of a row's table property exceptions",
+                r#"<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/><w:tblPrExChange w:id="1"><w:tblPrEx><w:jc w:val="right"/></w:tblPrEx></w:tblPrExChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                true,
+                r#"<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "rejected change of a row's table property exceptions",
+                r#"<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/><w:tblPrExChange w:id="1"><w:tblPrEx><w:jc w:val="right"/></w:tblPrEx></w:tblPrExChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                false,
+                r#"<w:tbl><w:tr><w:tblPrEx><w:jc w:val="right"/></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "rejected change that gave a row table property exceptions",
+                r#"<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/><w:tblPrExChange w:id="1"><w:tblPrEx/></w:tblPrExChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                false,
+                "<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>",
+            ),
+            (
+                "accepted numbering of a paragraph",
+                r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:p>"#,
+                true,
+                r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:p>"#,
+            ),
+            (
+                "rejected numbering of a paragraph",
+                r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:p>"#,
+                false,
+                "<w:p></w:p>",
+            ),
+            (
+                "rejected numbering keeps the other properties",
+                r#"<w:p><w:pPr><w:keepNext/><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:p>"#,
+                false,
+                "<w:p><w:pPr><w:keepNext/></w:pPr></w:p>",
+            ),
+            (
+                "rejected change brings back numbering that is rejected too",
+                r#"<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="2"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:pPrChange></w:pPr></w:p>"#,
+                false,
+                "<w:p></w:p>",
             ),
         ] {
             assert_eq!(settled(body, accept, false), want, "{name}");

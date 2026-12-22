@@ -31,7 +31,17 @@ pub(crate) fn is_record(n: Node) -> bool {
     docx_model::is_element(n) && snapshot_of(n.local()).is_some()
 }
 
-/// nextRecord returns the first record at or after from in document order,
+/// settledSnapshot returns the snapshot property-change record n keeps (""
+/// for none) when n is a record Settle resolves: every isRecord, and a
+/// w:tblPrExChange, which the revision listing and Convert leave out.
+fn settled_snapshot(n: Node) -> Option<&'static str> {
+    if docx_model::is_w(n, "tblPrExChange") {
+        return Some("tblPrEx");
+    }
+    snapshot_of(n.local()).filter(|_| is_record(n))
+}
+
+/// nextRecord returns the first record (settledSnapshot) at or after from in document order,
 /// within scope, that ok accepts.
 pub(crate) fn next_record(
     from: Node,
@@ -43,7 +53,7 @@ pub(crate) fn next_record(
         if found.get().is_some() {
             return false;
         }
-        if n != scope && is_record(n) && ok(n) {
+        if n != scope && settled_snapshot(n).is_some() && ok(n) {
             found.set(Some(n));
             return false;
         }
@@ -93,7 +103,7 @@ impl Settler {
     /// resolveProperty settles one property-change record (revisions.rs
     /// resolve_property_change).
     pub(crate) fn resolve_property(&mut self, r: Node) -> std::result::Result<(), gostd::Error> {
-        let inner = snapshot_of(r.local()).unwrap_or("");
+        let inner = settled_snapshot(r).unwrap_or("");
         let Some(parent) = r.parent() else {
             return self.remove(r);
         };
@@ -175,16 +185,50 @@ impl Settler {
         if inner != "sectPr" {
             append_all(&retained)?;
         }
-        // A row, cell or paragraph that had no properties before the change
+        // A row (its table property exceptions included), cell or paragraph that had no properties before the change
         // gets none back, rather than an empty optional container (a tracked
         // change creates the container to hold its record; R2). The container
         // held the record, so it is never one the input stored empty (R4).
         let paragraph = inner == "pPr" && docx_model::is_w(parent.parent(), "p");
-        if (inner == "trPr" || inner == "tcPr" || paragraph)
+        if (matches!(inner, "trPr" | "tblPrEx" | "tcPr") || paragraph)
             && parent.first_child().is_none()
             && !parent.has_attrs()
         {
             return self.remove(parent);
+        }
+        Ok(())
+    }
+
+    /// numbering settles the selected w:ins marks of w:numPr elements, which
+    /// record that the paragraph was numbered: accept drops the mark, reject
+    /// the w:numPr, and the w:pPr with it when it held nothing else.
+    pub(crate) fn numbering(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
+        let marked = |s: &Self, n: Node| {
+            docx_model::is_w(n, "ins") && docx_model::is_w(n.parent(), "numPr") && s.picked(n)
+        };
+        for region in self.regions(scope) {
+            self.each(region, scope, &marked, &mut |s, m| {
+                s.count += 1;
+                if s.accept {
+                    return s.remove(m);
+                }
+                let Some(num) = m.parent() else {
+                    return Ok(());
+                };
+                let ppr = num.parent();
+                s.remove(num)?;
+                match ppr {
+                    Some(ppr)
+                        if docx_model::is_w(ppr, "pPr")
+                            && docx_model::is_w(ppr.parent(), "p")
+                            && ppr.first_child().is_none()
+                            && !ppr.has_attrs() =>
+                    {
+                        s.remove(ppr)
+                    }
+                    _ => Ok(()),
+                }
+            })?;
         }
         Ok(())
     }
