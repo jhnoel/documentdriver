@@ -329,7 +329,7 @@ pub(crate) fn rewrite_sq_xml(
             patches.push(xmlscan::Edit {
                 start,
                 end,
-                text: xmlscan::escape_text(&shifted).into_owned(),
+                text: xlsx_sheet::escape_formula(src, start, &shifted),
             });
             adjusted += 1;
         }

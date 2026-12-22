@@ -45,6 +45,22 @@ pub(crate) fn law_apply(src: &str, dst: &str, ops: &[LawOp]) -> Result<()> {
     law_run(src, dst, ops).map(drop)
 }
 
+/// book_run applies ops as one plan to book and returns the parts of the
+/// workbook written (of book itself when the plan writes nothing).
+pub(crate) fn book_run(
+    book: &Book,
+    ops: &[LawOp],
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let dir = TempDir::new();
+    let (src, dst) = (book.write(&dir, "in.xlsx")?, dir.file("out.xlsx"));
+    let res = law_run(&src, &dst, ops)?;
+    let parts = laws::parts(if res.saved.is_empty() { &src } else { &dst })?;
+    Ok(parts
+        .into_iter()
+        .map(|(name, body)| (name, String::from_utf8_lossy(&body).into_owned()))
+        .collect())
+}
+
 /// refusal is the contract error in e, None for any other error.
 pub(crate) fn refusal(e: &Error) -> Option<cli::Error> {
     e.with_as::<cli::Error, _>(cli::Error::clone)

@@ -140,7 +140,7 @@ pub(crate) fn formula_edits(
             edits.push(Edit {
                 start: base + start,
                 end: base + end,
-                text: ooxml_xmlscan::escape_text(&changed).into_owned(),
+                text: xlsx_sheet::escape_formula(child, start, &changed),
             });
         }
         Ok(())
