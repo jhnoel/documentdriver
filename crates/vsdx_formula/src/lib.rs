@@ -3,8 +3,6 @@
 //! decision (c) (docs/vsdx-design.md); now the 1-D transform kernel the
 //! connector writers need.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod bounds;
 mod classify;
