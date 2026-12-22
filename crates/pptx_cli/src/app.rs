@@ -123,6 +123,25 @@ mod tests {
         }
     }
 
+    /// The colour with a modifier `help ops` shows is one a plan takes, and
+    /// its number is the percentage the text says.
+    #[test]
+    fn help_color_modifier() {
+        let help = run(&["help", "ops"]).1;
+        let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        let color = r#"{"scheme": "accent1", "mods": [{"lumMod": 75000}]}"#;
+        assert!(
+            words.contains(&format!("{color} is accent1 at 75% luminance")),
+            "{help}"
+        );
+        let (code, out, err) = apply(&format!(
+            r#"{{"op":"object.set","at":"slide1/s4","fill":{color}}}"#
+        ));
+        assert_eq!(code, 0, "{err}");
+        // accent1 is #18A303, whose luminance (HSL) is 0.325: 0.244 is left.
+        assert!(out.contains(r##""hex":"#127A02""##), "{out}");
+    }
+
     #[test]
     fn first_diff_is_the_first_unequal_byte() {
         for (a, b, want) in [

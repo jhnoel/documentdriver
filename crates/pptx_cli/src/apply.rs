@@ -77,7 +77,11 @@ Fields of object.add and object.set, as {} shows them:
   relative to the box, or a list of {{d, fill, stroke}}; custom (--detail
   full) sets the sites (cxn) and text rectangle (rect).
   fill and line: "none", a colour {{"scheme": "accent1"}} or {{"hex":
-  "#FF0000"}}, line {{w, color, dash, cap, head, tail}}.
+  "#FF0000"}}, line {{w, color, dash, cap, head, tail}}. mods changes a
+  scheme colour (or an rgb one), in order: {{"scheme": "accent1", "mods":
+  [{{"lumMod": 75000}}]}} is accent1 at 75% luminance. Its numbers are the
+  file's: a percentage in thousandths (75000 is 75%), a hue in 60000ths of
+  a degree; inv, gray, comp, gamma and invGamma are names without a number.
   Connectors: from, to (points), first (h or v), from_glue and to_glue
   ("s12:3": object on the same slide and site index; "$name:1"; "none").
   Pictures: image (a PNG, JPEG or GIF file, or a part as shown), svg (an
