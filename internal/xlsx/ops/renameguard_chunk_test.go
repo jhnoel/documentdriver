@@ -14,6 +14,7 @@ func TestRenameGuardChunk(t *testing.T) {
 		want  bool
 	}{
 		{"quoted chart", RenameParts{Charts: []string{`<chart><f>'Q1 Budget'!$A$1</f></chart>`}}, true},
+		{"chart name formula", RenameParts{ChartExs: []string{`<chart><nf>'Q1 Budget'!$A$1</nf></chart>`}}, true},
 		{"chart string", RenameParts{Charts: []string{`<chart><f>"Q1 Budget!A1"</f></chart>`}}, false},
 		{"external workbook", RenameParts{Charts: []string{`<chart><f>'[Book]Q1 Budget'!A1</f></chart>`}}, false},
 		{"pivot entity", RenameParts{PivotCaches: []string{`<pivot><worksheetSource sheet="Q1&#32;Budget"/></pivot>`}}, true},

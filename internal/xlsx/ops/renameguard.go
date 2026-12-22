@@ -132,7 +132,7 @@ func (v *renameGuardVisitor) Start(n *tree.Node) error {
 	v.ns.Push(n)
 	switch v.kind {
 	case "chart":
-		if (n.Local() == "f" || n.Local() == "sqref") && v.formulaDepth == 0 {
+		if (n.Local() == "f" || n.Local() == "nf" || n.Local() == "sqref") && v.formulaDepth == 0 {
 			v.formulaDepth = v.depth
 			v.text.Reset()
 		}

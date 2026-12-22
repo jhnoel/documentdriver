@@ -21,6 +21,7 @@ func TestChartRange(t *testing.T) {
 		{"other sheet", `<c:v xmlns:c="c"><c:f>Other!$A$20</c:f></c:v>`, ""},
 		{"no sheet", `<c:v xmlns:c="c"><c:f>$A$20</c:f></c:v>`, ""},
 		{"whole columns", `<c:v xmlns:c="c"><c:f>Data!$A:$A</c:f></c:v>`, ""},
+		{"name formula", `<cx:v xmlns:cx="cx"><cx:nf>Data!$B$20</cx:nf></cx:v>`, "Data!$B$20"},
 		{"extension", `<c:v xmlns:c="c"><e:sqref xmlns:e="e">Data!$A$15</e:sqref></c:v>`, "Data!$A$15"},
 	} {
 		got, err := ChartRange(tc.xml, []string{"Data", "Other"}, insert)

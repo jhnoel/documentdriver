@@ -42,8 +42,8 @@ func guardCharts(ws *edit.Workspace, e formula.Edit) error {
 
 // ChartRange returns the first formula of a chart or chartEx part (xml
 // its whole text) that e would change or cannot rewrite, "" when there
-// is none: the text of its f and sqref elements (c:f, cx:f, and the
-// extensions' c15:f and c15:sqref).
+// is none: the text of its f, nf and sqref elements (c:f, cx:f, cx:nf, and
+// the extensions' c15:f and c15:sqref).
 // order is the workbook's sheets in tab order. A reference with no sheet
 // names no cell in a chart and is passed over.
 func ChartRange(xml string, order []string, e formula.Edit) (string, error) {
@@ -60,7 +60,7 @@ type chartVisitor struct {
 	sheets formula.Sheets
 	edit   formula.Edit
 	// depth is the open elements, formula the depth of the open
-	// f or sqref element (0 for none).
+	// f, nf or sqref element (0 for none).
 	depth, formula int
 	text           strings.Builder
 	moved          string
@@ -69,7 +69,7 @@ type chartVisitor struct {
 // Start notes the start of a formula.
 func (v *chartVisitor) Start(n *tree.Node) error {
 	v.depth++
-	if name := n.Local(); (name == "f" || name == "sqref") && v.formula == 0 {
+	if name := n.Local(); (name == "f" || name == "nf" || name == "sqref") && v.formula == 0 {
 		v.formula = v.depth
 		v.text.Reset()
 	}
