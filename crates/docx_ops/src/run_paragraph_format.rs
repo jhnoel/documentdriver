@@ -52,7 +52,7 @@ impl Env {
     /// one read does not show (hiddenParagraph).
     pub(crate) fn paragraph(&self, at: &ParagraphAddress) -> std::result::Result<(Node, String), gostd::Error> {
         let mut id = at.0.clone();
-        let reg = self.work().registry().expect("the workspace opens with a registry");
+        let reg = self.work().registry();
         if at.is_alias() {
             let name = id.strip_prefix('$').unwrap_or(&id);
             id = reg.alias(name).map_err(|err| reject("not_found", "at", err.to_string()))?;

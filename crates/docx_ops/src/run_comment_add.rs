@@ -172,7 +172,7 @@ impl CommentAdd {
         let cid = ws.comment_id()?;
         if pristine && p.modified() {
             let split = gostd::unicode::utf8::lossy(&p.bytes());
-            ws.note_comment_split(&cid, &docx_edit::CommentSplit { para: p, split });
+            ws.note_comment_split(&cid, docx_edit::CommentSplit { para: p, split });
         }
         place_anchor(&h, p, &iso.units, &cid)?;
         let para_id = ws.comment_para_id()?;
