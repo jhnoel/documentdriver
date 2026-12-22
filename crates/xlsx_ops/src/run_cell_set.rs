@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// CellSet is cell.set.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -17,14 +13,16 @@ pub struct CellSet {
 
 impl Spec for CellSet {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        CellSet::run(self, env)
     }
 }
 
 /// opCellSet is cell.set's entry in the operation table.
-// PORT: the Go variable opCellSet (run_cell_set.go:10); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_cell_set() -> OpDef {
-    todo!()
+    new_op::<CellSet>(
+        "cell.set",
+        "Sets one cell to a value: a number, text, a boolean, an error, a date or time, or a formula (a string starting with =). The cell keeps its format; a date written into a cell whose format shows no date gets the built-in format 14 (date), 22 (date and time) or 21 (time). A formula is written without a cached value, and the saved workbook asks Excel to recalculate on open.",
+    )
 }
 
 impl CellSet {
@@ -52,6 +50,11 @@ impl CellSet {
     ///     a no-op: no bytes, no refusal, no changed unit.
     ///   - Changed: the cell, as a range unit.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let s = env.sheet(&self.at.sheet, "at")?;
+        let (row, col) = (self.at.row, self.at.col);
+        if env.write_value(&s, row, col, &self.value, "at")? {
+            env.changed_range(&s.name(), row, col, row, col);
+        }
+        Ok(())
     }
 }

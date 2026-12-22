@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// RangeDeleteHyperlink is range.delete_hyperlink.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -13,25 +9,36 @@ pub struct RangeDeleteHyperlink {
     pub at: RangeAddress,
 }
 
-impl Spec for RangeDeleteHyperlink {
-    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+/// opRangeDeleteHyperlink is range.delete_hyperlink's entry in the operation table.
+pub(crate) fn op_range_delete_hyperlink() -> OpDef {
+    OpDef {
+        rules: delete_hyperlink_rules(),
+        refuses: texts(&["a range that cuts a hyperlink (one that covers cells inside and outside it)"]),
+        ..new_op::<RangeDeleteHyperlink>(
+            "range.delete_hyperlink",
+            "Removes the hyperlinks of a cell or area. The cells' values and formats are not changed; a range without hyperlinks is left as it is.",
+        )
     }
 }
 
-/// opRangeDeleteHyperlink is range.delete_hyperlink's entry in the operation table.
-// PORT: the Go variable opRangeDeleteHyperlink (run_range_delete_hyperlink.go:9); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn op_range_delete_hyperlink() -> OpDef {
-    todo!()
-}
-
-impl RangeDeleteHyperlink {
+impl Spec for RangeDeleteHyperlink {
     /// Run removes every hyperlink whose range lies inside at; one whose
     /// range crosses at is operation_failed (LinksInside), and a range with
     /// none inside is a no-op. An emptied hyperlinks element is removed. A
     /// relationship a removed link named that nothing else in the sheet
     /// names any more is removed. Changed: the range.
-    pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        let a = &self.at;
+        let s = env.sheet(&a.sheet, "at")?;
+        let (xml, list) = sheet_links(&s)?;
+        let inside = links_inside(&list.links, &s.name(), a.r1, a.c1, a.r2, a.c2)?;
+        if inside.is_empty() {
+            return Ok(());
+        }
+        let out = splice_links(&xml, &list, &inside, "", "")?;
+        s.set_element("hyperlinks", &out)?;
+        drop_unused_link_rels(&s, &list, &inside, "")?;
+        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        Ok(())
     }
 }
