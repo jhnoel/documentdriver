@@ -160,7 +160,7 @@ pub fn shift(src: &str, sh: &Sheets, e: &Edit) -> Result<String> {
 /// afterRefError reports whether token i stands right after #REF!, which
 /// took the place of its sheet ("#REF!$A$1:$B$2", as Excel writes a name
 /// of a deleted sheet): it names no cell of any sheet.
-fn after_ref_error(toks: &[Token], i: i64) -> bool {
+pub(crate) fn after_ref_error(toks: &[Token], i: i64) -> bool {
     i > 0 && {
         let before = &toks[i as usize - 1];
         before.kind == Kind::Error && strings::equal_fold(before.text, "#REF!")

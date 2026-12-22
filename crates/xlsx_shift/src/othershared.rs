@@ -2,7 +2,7 @@ use crate::*;
 use gostd::Result;
 use std::collections::HashMap;
 use xlsx_formula::{Edit, FormulaCell, Sheets, parse_cell, reads_sheet};
-use xlsx_sheet::RawCell;
+use xlsx_sheet::{FormulaType, RawCell};
 
 /// otherShared collects the shared-formula groups of another worksheet
 /// whose master reads the edited sheet (OtherSheet). No cell of that
@@ -15,6 +15,8 @@ pub(crate) struct OtherShared {
     /// index is the place in groups of each collected master, by
     /// RawCell.Master.
     index: HashMap<i64, usize>,
+    /// nextSI is above every si of the sheet's shared formulas.
+    next_si: i64,
 }
 
 /// cell_at is the position of cell.
@@ -27,6 +29,13 @@ fn cell_at(cell: &RawCell) -> FormulaCell {
 }
 
 impl OtherShared {
+    /// noteSI keeps nextSI above cell's si.
+    pub(crate) fn note_si(&mut self, cell: &RawCell) {
+        if cell.f.type_ == FormulaType::Shared {
+            self.next_si = self.next_si.max(cell.f.si.wrapping_add(1));
+        }
+    }
+
     /// addMaster starts a group at cell when cell is a shared formula's
     /// master that reads name, and reports whether it did.
     pub(crate) fn add_master(&mut self, cell: &RawCell, name: &str) -> bool {
@@ -56,9 +65,8 @@ impl OtherShared {
     /// rewrites adds to edits and stats those of the collected groups for
     /// e, in cell order: a group whose members all read true from the
     /// shifted master keeps its type, ref and si, with the master's text
-    /// rewritten when it changes; in any other group each member becomes a
-    /// plain formula (PlanShared; a group off the edited sheet is never
-    /// split).
+    /// rewritten when it changes; any other is split into the groups and the
+    /// plain formulas that read true (PlanShared).
     pub(crate) fn rewrites(
         &self,
         edits: &mut Vec<FormulaEdit>,
@@ -69,19 +77,34 @@ impl OtherShared {
         if self.groups.is_empty() {
             return Ok(());
         }
-        let (cells, st) = plan_shared(&self.groups, 0, sh, e)?;
+        let (cells, st) = plan_shared(&self.groups, self.next_si, sh, e)?;
         for g in &self.groups {
             for c in &g.members {
-                if let Some(cell) = cells.get(c)
-                    && (!cell.shared || cell.master && cell.text != g.text)
-                {
-                    edits.push(FormulaEdit {
-                        row: c.row,
-                        col: c.col,
-                        text: cell.text.clone(),
-                        plain: !cell.shared,
-                    });
+                let Some(cell) = cells.get(c) else {
+                    continue;
+                };
+                // It stays as it is, or a child of the si it has.
+                let stays = if cell.kept {
+                    !cell.master || cell.text == g.text
+                } else {
+                    cell.shared && !cell.master && cell.si == g.si && *c != g.master
+                };
+                if stays {
+                    continue;
                 }
+                edits.push(FormulaEdit {
+                    row: c.row,
+                    col: c.col,
+                    text: cell.text.clone(),
+                    plain: !cell.shared,
+                    shared: cell.shared && !cell.kept,
+                    si: if cell.kept { 0 } else { cell.si },
+                    ref_: if cell.kept {
+                        String::new()
+                    } else {
+                        cell.ref_.clone()
+                    },
+                });
             }
         }
         edits.sort_by_key(|f| (f.row, f.col));
@@ -103,8 +126,8 @@ mod tests {
     use xlsx_formula::EditKind::{DeleteRows, InsertRows};
 
     // A shared group on another sheet stays shared while every member reads
-    // true from the shifted master; else each member becomes a plain
-    // formula reading what it read before the edit.
+    // true from the shifted master; else it is split where the edit reaches
+    // what its members read.
     #[test]
     fn shared_on_another_sheet() {
         let sh = Rc::new(Sheets {
@@ -124,12 +147,8 @@ mod tests {
                 "Budget!A3",
                 InsertRows,
                 5,
-                &[
-                    (1, 2, "Budget!A3", true),
-                    (2, 2, "Budget!A4", true),
-                    (3, 2, "Budget!A6", true),
-                ],
-                2,
+                &[(1, 2, "Budget!A3", false), (3, 2, "Budget!A6", true)],
+                1,
                 &[],
             ),
             (
@@ -152,10 +171,9 @@ mod tests {
                 &[
                     (1, 2, "Budget!#REF!", true),
                     (1, 3, "Budget!A3", false),
-                    (2, 2, "Budget!A3", true),
-                    (3, 2, "Budget!A4", true),
+                    (2, 2, "Budget!A3", false),
                 ],
-                4,
+                3,
                 &["B1"],
             ),
             (
@@ -183,6 +201,17 @@ mod tests {
                 .map(|f| (f.row, f.col, f.text.as_str(), f.plain))
                 .collect();
             assert_eq!(got, want, "{master} {e:?}");
+            let refs: Vec<_> = edits
+                .iter()
+                .filter(|f| f.shared)
+                .map(|f| f.ref_.as_str())
+                .collect();
+            let want_refs: &[&str] = match (kind, at, master) {
+                (InsertRows, 5, "Budget!A3") => &["B1:B2"],
+                (DeleteRows, 3, _) => &["B2:B3"],
+                _ => &[],
+            };
+            assert_eq!(refs, want_refs, "{master} {e:?}");
             assert_eq!(stats.adjusted.get(), adjusted, "{master} {e:?}");
             assert_eq!(stats.ref_errors.take(), ref_errors, "{master} {e:?}");
         }

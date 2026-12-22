@@ -10,13 +10,17 @@ use xlsx_formula::FormulaCell;
 /// FormulaEdit is one formula cell of another sheet to rewrite: its new
 /// <f> text (stored form). A cell keeps its <f>'s type, ref and si, except
 /// with Plain: a member of a shared group that the edit takes apart becomes
-/// a plain formula.
+/// a plain formula, or with Shared a member of the shared group SI, its
+/// master when Ref (the group's cells) is set.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct FormulaEdit {
     pub row: i64,
     pub col: i64,
     pub text: String,
     pub plain: bool,
+    pub shared: bool,
+    pub si: i64,
+    pub ref_: String,
 }
 
 /// OtherSheet returns the formula rewrites another worksheet needs for e
@@ -48,6 +52,7 @@ pub fn other_sheet(
         move |row: &xlsx_sheet::Row| -> Result<()> {
             for cell in &row.cells {
                 let text = &cell.f.text;
+                shared.borrow_mut().note_si(cell);
                 if text.is_empty() {
                     shared.borrow_mut().add_child(cell);
                     continue;
@@ -79,7 +84,7 @@ pub fn other_sheet(
                         row: cell.row,
                         col: cell.col,
                         text: out,
-                        plain: false,
+                        ..Default::default()
                     });
                 }
                 if ref_error {
@@ -311,7 +316,7 @@ mod tests {
                 row: 1,
                 col: 1,
                 text: "Budget!A4*2".into(),
-                plain: false,
+                ..Default::default()
             }]
         );
         assert_eq!(stats.adjusted.get(), 1);

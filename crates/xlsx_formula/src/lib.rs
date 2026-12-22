@@ -24,6 +24,7 @@
 #![forbid(unsafe_code)]
 
 mod a1;
+mod alike;
 mod area;
 mod display;
 mod dropsheet;
@@ -44,6 +45,7 @@ mod token;
 mod validate;
 
 pub use a1::*;
+pub(crate) use alike::*;
 pub use area::*;
 pub use display::*;
 pub use dropsheet::*;

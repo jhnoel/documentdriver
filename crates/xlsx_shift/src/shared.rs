@@ -1,7 +1,9 @@
 use crate::*;
 use gostd::{Result, strings};
 use std::collections::{BTreeMap, HashMap};
-use xlsx_formula::{Edit, EditKind, FormulaCell, Group, Sheets, decide_shared, shift, translate};
+use xlsx_formula::{
+    DecisionKind, Edit, EditKind, FormulaCell, Group, Sheets, decide_shared, shift, translate,
+};
 
 /// SharedGroup is one shared-formula group of the edited sheet before the
 /// edit: its si, master cell, master text and ref, and its members
@@ -22,6 +24,8 @@ pub struct SharedGroup {
 pub struct SharedCell {
     pub shared: bool,
     pub master: bool,
+    /// Kept says that the group stays whole.
+    pub kept: bool,
     pub si: i64,
     pub ref_: String,
     pub text: String,
@@ -88,7 +92,9 @@ pub fn plan_shared(
             }
             original.insert(moved, c);
         }
-        let mut record = |c: FormulaCell, cell: SharedCell| -> Result<()> {
+        // record keeps cell as what c becomes; gained says whether its formula
+        // gained #REF!, None when that is not known yet.
+        let mut record = |c: FormulaCell, cell: SharedCell, gained: Option<bool>| -> Result<()> {
             let before = original.get(&c).copied().unwrap_or_else(|| {
                 let mut before = c;
                 if on_sheet {
@@ -112,12 +118,18 @@ pub fn plan_shared(
                     && before.col == g.master.col
                     && cell.text == g.text);
             out.insert(c, cell);
-            let old = translate(&g.text, g.master, before)?;
             if written {
                 adjusted += 1;
             }
-            let shifted = shift(&old, sh, e)?;
-            if strings::count(&shifted, "#REF!") > strings::count(&old, "#REF!") {
+            let gained = match gained {
+                Some(gained) => gained,
+                None => {
+                    let old = translate(&g.text, g.master, before)?;
+                    let shifted = shift(&old, sh, e)?;
+                    strings::count(&shifted, "#REF!") > strings::count(&old, "#REF!")
+                }
+            };
+            if gained {
                 ref_errors.push(c.string());
             }
             Ok(())
@@ -139,6 +151,7 @@ pub fn plan_shared(
             for &c in &part.members {
                 let mut cell = SharedCell {
                     shared: true,
+                    kept: d.kind == DecisionKind::Keep,
                     si,
                     ..Default::default()
                 };
@@ -146,7 +159,7 @@ pub fn plan_shared(
                     (cell.master, cell.ref_, cell.text) =
                         (true, part.ref_.string(), part.text.clone());
                 }
-                record(c, cell)?;
+                record(c, cell, part.same.then_some(part.ref_error))?;
             }
         }
         for child in d.children {
@@ -156,6 +169,7 @@ pub fn plan_shared(
                     text: child.text,
                     ..Default::default()
                 },
+                Some(child.ref_error),
             )?;
         }
     }

@@ -231,12 +231,15 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
     for other in &others {
         let sheet = ws.sheet(&other.name)?;
         for f in &other.edits {
-            if f.plain {
-                let plain = xlsx_edit::Formula {
+            if f.plain || f.shared {
+                let formula = xlsx_edit::Formula {
                     text: f.text.clone(),
-                    ..Default::default()
+                    type_: if f.shared { "shared" } else { "" }.into(),
+                    ref_: f.ref_.clone(),
+                    si: f.si,
+                    has_si: f.shared,
                 };
-                sheet.set_formula(f.row, f.col, Some(&plain))?;
+                sheet.set_formula(f.row, f.col, Some(&formula))?;
             } else {
                 sheet.set_formula_text(f.row, f.col, &f.text)?;
             }
