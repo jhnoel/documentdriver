@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 /// Media returns the bytes and content type of a media part, false
 /// when it cannot be read.
-pub type Media = Rc<dyn Fn(&str) -> Option<(Vec<u8>, String)>>;
+pub type Media = Rc<dyn Fn(&str) -> Option<(Rc<Vec<u8>>, String)>>;
 
 /// Options are the view's inputs beyond the page.
 #[derive(Clone, Default)]

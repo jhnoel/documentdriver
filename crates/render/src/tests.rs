@@ -697,12 +697,12 @@ fn scenes_as_go() {
                         let mut im = Image {
                             frame: size.then(turn).then(geom::translate(at.x, at.y)),
                             type_: "image/png".into(),
-                            data: picture.clone(),
+                            data: Rc::new(picture.clone()),
                             ..Default::default()
                         };
                         match r.next() % 3 {
                             0 => im.crop = [0.1, 0.1, 0.5, 0.5],
-                            1 => im.data = b"not a png".to_vec(),
+                            1 => im.data = Rc::new(b"not a png".to_vec()),
                             _ => {}
                         }
                         grp.items.push(Item {

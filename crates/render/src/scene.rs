@@ -106,7 +106,7 @@ pub struct Span {
 pub struct Image {
     pub frame: geom::Affine,
     pub type_: String,
-    pub data: Vec<u8>,
+    pub data: Rc<Vec<u8>>,
     pub crop: [f64; 4],
 }
 
