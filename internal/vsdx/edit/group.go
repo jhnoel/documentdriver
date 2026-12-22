@@ -164,14 +164,7 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 			}
 			kids = append(kids, c)
 			cid, _ := shapeID(c)
-			dup := 1
-			for i, x := range idx.byID[cid] {
-				if x == c {
-					dup = i + 1
-					break
-				}
-			}
-			addrs = append(addrs, vsd.ShapeID(pageAddr, cid, dup))
+			addrs = append(addrs, vsd.ShapeID(pageAddr, cid, idx.dupOf(cid, c)))
 		}
 	}
 	// Last child first, each where it stood before a group this plan

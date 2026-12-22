@@ -88,7 +88,6 @@ func scaleGroup(ws *edit.Workspace, addr string, axes scaleAxes, field string, d
 	if !okW || !okH {
 		return nil, nil
 	}
-	pageAddr := vsd.PageID(a.Container, a.PageDup)
 	var changed []string
 	for shapes := range st.node.ElementsSeq() {
 		if shapes.Local() != vsd.ElemShapes {
@@ -99,11 +98,13 @@ func scaleGroup(ws *edit.Workspace, addr string, axes scaleAxes, field string, d
 				continue
 			}
 			idText, _ := c.Attr("ID")
-			id, err := strconv.ParseUint(idText, 10, 32)
-			if err != nil {
+			if _, err := strconv.ParseUint(idText, 10, 32); err != nil {
 				continue
 			}
-			child := vsd.ShapeID(pageAddr, uint32(id), 1) //nolint:gosec // G115: parsed with bitSize 32
+			child, err := ws.ShapeAddr(a, c)
+			if err != nil {
+				return nil, moveEditError(err)
+			}
 			cshape := textShapeOf(c)
 			var cells []edit.Cell
 			// names are the cells written; settled adds the bound

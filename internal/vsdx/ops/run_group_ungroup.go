@@ -81,8 +81,12 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 				continue
 			}
 			if id, ok := c.Attr("ID"); ok {
-				if n, err := strconv.ParseUint(id, 10, 32); err == nil {
-					wanted[vsd.ShapeID(pageAddr, uint32(n), 1)] = true
+				if _, err := strconv.ParseUint(id, 10, 32); err == nil {
+					child, err := ws.ShapeAddr(a, c)
+					if err != nil {
+						return "", nil, nil, "", moveEditError(err)
+					}
+					wanted[child] = true
 				}
 			}
 		}
@@ -114,11 +118,17 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 		}
 		return "", nil, nil, "", moveEditError(err)
 	}
-	for _, ch := range children {
+	for i, ch := range children {
 		loc, ok := located[ch]
 		if !ok || !loc.ok {
 			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s: the transform of its child %s is not derived", addr, ch)
 		}
+		// A repeated ID can have another duplicate number without the
+		// group.
+		if ch, err = ws.ShapeAddr(a, loc.node); err != nil {
+			return "", nil, nil, "", moveEditError(err)
+		}
+		children[i] = ch
 		ca, err := vsd.Parse(ch)
 		if err != nil {
 			return "", nil, nil, "", cli.Errorf(cli.CodeInternal, "", "%v", err)

@@ -415,6 +415,33 @@ func (idx *shapeIndex) find(id uint32, dup int) *tree.Node {
 	return nil
 }
 
+// dupOf returns the duplicate number of shape n among the shapes with
+// stored ID id (1 when it is not one of them).
+func (idx *shapeIndex) dupOf(id uint32, n *tree.Node) int {
+	for i, x := range idx.byID[id] {
+		if x == n {
+			return i + 1
+		}
+	}
+	return 1
+}
+
+// ShapeAddr returns the address of shape n of the page that holds the
+// address at: its stored ID and its duplicate number, so a shape whose
+// ID the page repeats is named as read names it.
+func (w *Workspace) ShapeAddr(at vsd.Address, n *tree.Node) (string, error) {
+	_, part, d, err := w.pageTree(vsd.Address{Kind: vsd.KindPage, Container: at.Container, PageDup: at.PageDup})
+	if err != nil {
+		return "", err
+	}
+	page := vsd.PageID(at.Container, at.PageDup)
+	id, ok := shapeID(n)
+	if !ok {
+		return "", fmt.Errorf("vsdx edit: a shape of %s has no readable ID", page)
+	}
+	return vsd.ShapeID(page, id, w.shapeIndexFor(part, d.Root()).dupOf(id, n)), nil
+}
+
 // ErrIDSpace is returned when a page has no shape ID left for a new
 // shape: a live shape already holds the largest ID (4294967295) or
 // the run of new IDs would pass it.
