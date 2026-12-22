@@ -42,19 +42,26 @@ pub fn num_fmt_of(t: &StyleTable, xf: i64) -> Option<(i64, String)> {
 /// PlanNumFmt plans xf with numFmtId id (a built-in id: 14, 21, 22) and
 /// applyNumberFormat="1", everything else of the xf kept as it is. An
 /// existing xf that is the same element (attributes compared as a set,
-/// children byte for byte) is reused. xf out of range is an error.
+/// children byte for byte) is reused. An id the file's numFmts give
+/// a code of another kind (keeps_kind) is not used: the built-in's code is
+/// planned as a custom format (num_fmt_id). xf out of range is an error.
 pub fn plan_num_fmt(t: &StyleTable, xf: i64, id: i64) -> Result<StylePlan> {
     let mut e = base_style(t, xf)?;
     if id < 0 {
         gostd::bail!("invalid number format id {id}");
     }
+    let (mut id, mut p) = (id, StylePlan::default());
+    if let Some(code) = xlsx_numfmt::built_in(id).filter(|_| !keeps_kind(t, id)) {
+        (id, p.new_num_fmt) = num_fmt_id(t, &code)?;
+    }
     e.set("numFmtId", &id.to_string());
     e.set("applyNumberFormat", "1");
-    finish_style(t, &e, StylePlan::default())
+    finish_style(t, &e, p)
 }
 
 /// PlanFormat plans xf with f applied:
-///   - NumberFormat: a code numfmt.BuiltIn has keeps its built-in id;
+///   - NumberFormat: a code numfmt.BuiltIn has keeps its built-in id,
+///     unless the file gives that id another code (numFmtID);
 ///     another reuses an existing custom numFmt with the same code or
 ///     appends one with id max(163, largest custom id)+1.
 ///   - Bold, Italic, Underline, Color: the xf's font (fontId) is copied
@@ -269,25 +276,8 @@ pub(crate) fn plan_format_(t: &StyleTable, xf: i64, f: &CellFormat) -> Result<St
     }
     let mut p = StylePlan::default();
     if let Some(code) = &f.number_format {
-        let built_in =
-            (0..164).find(|&i| xlsx_numfmt::built_in(i).is_some_and(|s| s == code.as_str()));
-        let custom = || t.num_fmts.iter().find(|&(_, s)| s == code).map(|(&n, _)| n);
-        let id = match built_in.or_else(custom) {
-            Some(id) => id,
-            None => {
-                let max_id = t
-                    .num_fmts
-                    .last_key_value()
-                    .map_or(163, |(&n, _)| n.max(163));
-                if max_id == i64::MAX {
-                    gostd::bail!("number format id overflow");
-                }
-                let code = ooxml_xmlscan::escape_attr_minimal(code, b'"');
-                p.new_num_fmt =
-                    format!(r#"<numFmt numFmtId="{}" formatCode="{code}"/>"#, max_id + 1);
-                max_id + 1
-            }
-        };
+        let (id, new_num_fmt) = num_fmt_id(t, code)?;
+        p.new_num_fmt = new_num_fmt;
         e.set("numFmtId", &id.to_string());
         e.set("applyNumberFormat", "1");
     }
