@@ -56,6 +56,9 @@ pub struct Sheet {
     pub(crate) cache: RefCell<Option<Rc<RowCache>>>,
     /// held is what the plan's inserts pushed past the grid (Held).
     pub(crate) held: RefCell<Option<Rc<Held>>>,
+    /// split holds, by number, the damaged rows of the base with edits and
+    /// the operation that first edited each (note_split).
+    split: RefCell<BTreeMap<i64, i64>>,
 }
 
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -90,6 +93,14 @@ pub(crate) struct RowCache {
     /// by binary search.
     pub(crate) sorted: bool,
     pub(crate) other: i64,
+}
+
+impl RowCache {
+    /// split reports whether the row is damaged: a cell follows a child that
+    /// is not a cell, which is where a new last cell goes.
+    fn split(&self) -> bool {
+        self.cells.last().is_some_and(|c| c.start > self.other)
+    }
 }
 
 /// AttrEdit sets attribute Name to Value, or removes it when Remove.
@@ -158,6 +169,7 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc
         elems: Default::default(),
         cache: Default::default(),
         held: Default::default(),
+        split: Default::default(),
     };
     s.index_(src)?;
     let lay = s.layout();
@@ -241,6 +253,7 @@ impl Sheet {
         self.rows.take();
         self.elems.take();
         self.cache.take();
+        self.split.take();
         self.current.take();
         Ok(())
     }
@@ -316,6 +329,21 @@ impl Sheet {
         let c = Rc::new(c);
         self.cache.replace(Some(c.clone()));
         Ok(c)
+    }
+
+    /// note_split remembers the operation that first edits row num when the
+    /// row, which its caller has just read, is damaged.
+    fn note_split(&self, num: i64) {
+        if self.cache.borrow().as_ref().is_some_and(|c| c.num == num && c.split()) {
+            self.split.borrow_mut().entry(num).or_insert(self.w.op.get());
+        }
+    }
+
+    /// split_row is the refusal of edits that a damaged row num has no place
+    /// for: writing them would drop or repeat some of its content.
+    fn split_row(&self, num: i64) -> gostd::Error {
+        self.w.at_fault.set(self.split.borrow().get(&num).copied());
+        self.unreadable(&gostd::errorf!("row {num}: a cell follows content that is not a cell"))
     }
 
     /// unreadable wraps err as an Unreadable for this sheet and returns it.
@@ -501,6 +529,7 @@ impl Sheet {
                 return Ok(());
             }
             self.edited();
+            self.note_split(row);
             self.cells.borrow_mut().insert(k, PendingCell { del: true, ..Default::default() });
             if values {
                 self.mark(old.raw.f.present);
@@ -513,6 +542,7 @@ impl Sheet {
         }
         if !self.restores(k, xml)? {
             self.edited();
+            self.note_split(row);
             self.cells.borrow_mut().insert(k, PendingCell { xml: xml.into(), del: false, fills: !raw.empty() });
         }
         if values {
@@ -598,6 +628,7 @@ impl Sheet {
             bail!("edit: a row's r is not edited");
         }
         self.edited();
+        self.note_split(num);
         self.rows.borrow_mut().entry(num).or_default().extend_from_slice(edits);
         Ok(())
     }
@@ -1024,7 +1055,10 @@ impl Sheet {
         let rs = rc.span;
         let adds = r.cells.iter().any(|c| !c.p.del);
         if r.attrs.is_empty() && !(rs.empty && adds) {
-            return self.splice_cells(p, &rc.cells, rc.other, &r.cells);
+            return self.splice_cells(p, &rc, &r.cells);
+        }
+        if rc.split() {
+            return Err(self.split_row(r.num));
         }
         let attrs = self.row_attrs(r.num)?.unwrap_or_default();
         let base = self.base_text();
@@ -1043,7 +1077,7 @@ impl Sheet {
             }
             at = oc.end;
         }
-        b += base.get(at as usize..rc.other as usize).unwrap_or_default();
+        b += slice(&base, at, rc.other);
         for e in edits {
             b += &e.p.xml;
         }
@@ -1060,7 +1094,8 @@ impl Sheet {
     /// is the same, and the patch (and the integrity check of it) holds one
     /// span a row rather than one a cell (range.format over whole columns
     /// edits every cell of every row).
-    pub(crate) fn splice_cells(&self, p: &ooxml_splice::Patch, cells: &[CellSpan], other: i64, edits: &[ColEdit]) -> gostd::Result<()> {
+    pub(crate) fn splice_cells(&self, p: &ooxml_splice::Patch, rc: &RowCache, edits: &[ColEdit]) -> gostd::Result<()> {
+        let (cells, other) = (&rc.cells, rc.other);
         // Every edit's span and replacement, in order.
         let mut spans: Vec<(i64, i64, &str)> = Vec::with_capacity(edits.len());
         let mut j = 0;
@@ -1083,13 +1118,16 @@ impl Sheet {
             [(start, end, repl)] => return p.replace(start, end, repl.to_string()),
             [first, .., last] => (first.0, last.1),
         };
+        if !spans.is_sorted_by(|a, b| a.1 <= b.0) {
+            return Err(self.split_row(rc.num));
+        }
         let base = self.base_text();
         let added: usize = spans.iter().map(|s| s.2.len()).sum();
         let gone: i64 = spans.iter().map(|s| s.1 - s.0).sum();
         let mut b = String::with_capacity((hi - lo - gone).max(0) as usize + added);
         let mut at = lo;
         for (start, end, repl) in spans {
-            b += base.get(at as usize..start as usize).unwrap_or_default();
+            b += slice(&base, at, start);
             b += repl;
             at = end;
         }
@@ -1411,6 +1449,46 @@ pub(crate) mod tests {
         s.set_cell(8, 8, r#"<c r="H8"><v>9</v></c>"#).unwrap();
         s.set_cell(8, 8, "").unwrap();
         assert!(!s.dirty());
+    }
+
+    /// A row with a stray element between its cells takes the edits that
+    /// have a place, and refuses the others at the operation that made them.
+    #[test]
+    fn a_split_row_refuses_what_has_no_place() {
+        let split = || rows(r#"<row r="1"><c r="A1"/></row><row r="2"><c r="A2"/><v>1</v><c r="G2"/></row>"#);
+        let (g, h) = (r#"<c r="G2"><v>7</v></c>"#, r#"<c r="H2"><v>8</v></c>"#);
+        let refused = |s: &Sheet| {
+            let err = s.w.flush().unwrap_err();
+            let detail = err.with_as(|u: &Unreadable| u.detail.clone());
+            assert_eq!(detail.as_deref(), Some("row 2: a cell follows content that is not a cell"));
+            s.w.at_fault()
+        };
+
+        let s = split();
+        s.set_cell(2, 7, g).unwrap();
+        s.set_cell(2, 1, r#"<c r="A2"><v>6</v></c>"#).unwrap();
+        assert_eq!(sheet_data(&flushed(&s)), r#"<sheetData><row r="1"><c r="A1"/></row><row r="2"><c r="A2"><v>6</v></c><v>1</v><c r="G2"><v>7</v></c></row></sheetData>"#);
+
+        let s = split();
+        s.set_cell(1, 1, r#"<c r="A1"><v>1</v></c>"#).unwrap();
+        s.w.set_op(3);
+        s.set_cell(2, 7, g).unwrap();
+        s.w.set_op(4);
+        s.set_cell(2, 8, h).unwrap();
+        assert_eq!(refused(&s), Some(3));
+
+        // An edit taken back leaves nothing to refuse.
+        let s = split();
+        s.set_cell(2, 7, g).unwrap();
+        s.set_cell(2, 8, h).unwrap();
+        s.set_cell(2, 8, "").unwrap();
+        assert!(flushed(&s).contains(g));
+
+        let s = split();
+        s.w.set_op(2);
+        s.row_attrs(2).unwrap();
+        s.set_row_attrs(2, &[attr("ht", "30")]).unwrap();
+        assert_eq!(refused(&s), Some(2));
     }
 
     #[test]

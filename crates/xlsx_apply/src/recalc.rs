@@ -60,7 +60,7 @@ pub(crate) fn recalc_commit(input: &Rc<Vec<u8>>, sealed: &Rc<Vec<u8>>, path: &st
         let t = if v.t == "n" { "" } else { v.t.as_str() };
         s.set_cached_value(v.row, v.col, t, &v.v).map_err(failed)?;
     }
-    ws.flush().map_err(finish_refusal)?;
+    ws.flush().map_err(|err| finish_refusal(err, None))?;
     let mut keys: HashSet<String> = scope.parts.iter().map(|p| part_key(p)).collect();
     for p in ws.package().changed_parts().map_err(failed)? {
         if keys.insert(part_key(&p)) {

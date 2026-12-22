@@ -98,6 +98,10 @@ pub struct Workspace {
     pub(crate) values: Cell<bool>,
     pub(crate) formulas: Cell<bool>,
     pub(crate) finished: Cell<bool>,
+    /// op is the plan's operation that runs (set_op), and at_fault the one
+    /// whose edit of a row could not be written.
+    pub(crate) op: Cell<i64>,
+    pub(crate) at_fault: Cell<Option<i64>>,
     /// newRels are the relationships parts this plan created (addRel),
     /// by part name, each with its source part: Finish drops those left
     /// empty (dropEmptyNewRels).
@@ -151,6 +155,8 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         strings: Default::default(),
         strings_done: Default::default(),
         strings_err: Default::default(),
+        op: Cell::new(0),
+        at_fault: Cell::new(None),
         styles: Default::default(),
         dangling_fn: Default::default(),
         dangling: Default::default(),
@@ -406,6 +412,17 @@ impl Workspace {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
         self.pkg.delete_part(name)
+    }
+
+    /// set_op says that the plan's operation op runs from now on.
+    pub fn set_op(&self, op: i64) {
+        self.op.set(op);
+    }
+
+    /// at_fault is the operation whose edit of a damaged row made finish
+    /// fail, or None when it failed for another reason.
+    pub fn at_fault(&self) -> Option<i64> {
+        self.at_fault.get()
     }
 
     /// Touched returns the keys of the parts the plan has changed or
