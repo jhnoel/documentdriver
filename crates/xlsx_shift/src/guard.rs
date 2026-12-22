@@ -1,9 +1,10 @@
 use crate::*;
-use ooxml_tree::Document;
+use gostd::errorf;
+use gostd::fmt::q;
+use gostd::strings;
+use gostd::Result;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{EditKind, RangeKind};
 
 /// Parts are the texts Guard checks, read by Apply: the edited sheet's
 /// relationship types, its drawing part, its legacy VML drawing and
@@ -13,12 +14,12 @@ use std::sync::LazyLock;
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Parts {
     pub sheet_rel_types: Vec<String>,
-    pub drawing: String,
-    pub vml: String,
-    pub comments: String,
-    pub threaded_comments: String,
-    pub pivot_caches: Vec<String>,
-    pub external_links: Vec<String>,
+    pub drawing: &'static str,
+    pub vml: &'static str,
+    pub comments: &'static str,
+    pub threaded_comments: &'static str,
+    pub pivot_caches: Vec<&'static str>,
+    pub external_links: Vec<&'static str>,
 }
 
 /// Guard refuses e when it would cut or move a construct on the refused
@@ -30,60 +31,176 @@ pub struct Parts {
 /// x:Column) and comments (comment@ref, threaded comment@ref) at or
 /// after the point; an external link part whose sheetNames list the
 /// sheet. Nothing at or after the point is never a refusal.
-pub fn guard(p: &Parts, sheet: &str, e: &xlsx_formula::Edit) -> std::result::Result<(), gostd::Error> {
-    todo!()
+pub fn guard(p: &Parts, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
+    for rel in &p.sheet_rel_types {
+        if rel == ooxml_ctypes::REL_PIVOT_TABLE {
+            return Err(Refused { construct: format!("a pivot table on {sheet}") }.into());
+        }
+    }
+    let groups: [(&str, &[&'static str]); 5] = [
+        ("drawing", &[p.drawing]),
+        ("VML drawing", &[p.vml]),
+        ("comments", &[p.comments, p.threaded_comments]),
+        ("pivot cache", &p.pivot_caches),
+        ("external link", &p.external_links),
+    ];
+    for (kind, parts) in groups {
+        for src in parts {
+            if src.is_empty() {
+                continue;
+            }
+            let mut v = GuardVisitor { kind, sheet, edit: e, stack: Vec::new(), text: String::new(), hit: false };
+            if let Err(err) = ooxml_tree::scan_string(src, &mut v) {
+                return Err(errorf!(wrap err; "checking {kind}: {err}"));
+            }
+            if v.hit {
+                return Err(Refused { construct: format!("a {kind} on {sheet}") }.into());
+            }
+        }
+    }
+    Ok(())
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct GuardVisitor {
-    pub(crate) kind: String,
-    pub(crate) sheet: String,
-    pub(crate) edit: xlsx_formula::Edit,
-    pub(crate) stack: Vec<String>,
+pub(crate) struct GuardVisitor<'a> {
+    pub(crate) kind: &'a str,
+    pub(crate) sheet: &'a str,
+    pub(crate) edit: &'a xlsx_formula::Edit,
+    pub(crate) stack: Vec<&'static str>,
     pub(crate) text: String,
     pub(crate) hit: bool,
 }
 
-impl ooxml_tree::Visitor for GuardVisitor {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-    fn start(&mut self, n: Option<Node>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
-    }
-}
-
-impl GuardVisitor {
-    /// rows reports whether the edit inserts or deletes rows.
-    pub(crate) fn rows(&self) -> bool {
-        todo!()
-    }
-
-    /// rangeHit reports whether reference s reaches the edit point, erroring on a bad reference.
-    pub(crate) fn range_hit(&self, s: &str) -> std::result::Result<bool, gostd::Error> {
-        todo!()
-    }
-
+impl ooxml_tree::Visitor for GuardVisitor<'_> {
     /// Start records whether an element of the visited part reaches the edit point.
-    pub fn start(&mut self, n: impl Into<Option<Node>>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn start(&mut self, n: Option<Node>) -> Result<()> {
+        let Some(n) = n else { return Ok(()) };
+        let name = n.local();
+        self.stack.push(name);
+        self.text.clear();
+        match self.kind {
+            "pivot cache" if name == "worksheetSource" => {
+                if strings::equal_fold(&n.attr("sheet").unwrap_or_default(), self.sheet) {
+                    match n.attr("ref") {
+                        None => self.hit = true,
+                        Some(ref_) => self.hit |= self.range_hit(&ref_)?,
+                    }
+                }
+            }
+            "external link" if name == "sheetName" && self.parent() == "sheetNames" => {
+                self.hit |= strings::equal_fold(&n.attr("val").unwrap_or_default(), self.sheet);
+            }
+            "comments" if name == "comment" || name == "threadedComment" => {
+                if let Some(ref_) = n.attr("ref") {
+                    self.hit |= self.range_hit(&ref_)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
     }
 
     /// End records whether a drawing or VML anchor coordinate reaches the edit point.
-    pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn end(&mut self, n: Node) -> Result<()> {
+        let name = n.local();
+        let text = std::mem::take(&mut self.text);
+        let text = strings::trim_space(&text);
+        if self.kind == "drawing" && matches!(self.parent(), "from" | "to") && name == if self.rows() { "row" } else { "col" } {
+            self.coordinate(text)?;
+        }
+        if self.kind == "VML drawing" {
+            if name == if self.rows() { "Row" } else { "Column" } {
+                self.coordinate(text)?;
+            }
+            if name == "Anchor" {
+                let fields = strings::split(text, ",");
+                if fields.len() != 8 {
+                    return Err(errorf!("invalid VML anchor {}", q(text)));
+                }
+                for i in if self.rows() { [2, 6] } else { [0, 4] } {
+                    self.coordinate(strings::trim_space(fields[i]))?;
+                }
+            }
+        }
+        self.stack.pop();
+        Ok(())
     }
 
     /// Leaf accumulates text-node content for a later anchor check.
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    fn leaf(&mut self, n: Node) -> Result<()> {
+        if n.kind() == ooxml_tree::Kind::TextNode {
+            self.text.push_str(n.raw_string());
+        }
+        Ok(())
+    }
+}
+
+impl GuardVisitor<'_> {
+    /// parent is the local name of the element around the open one, "" for
+    /// the root.
+    fn parent(&self) -> &'static str {
+        self.stack.iter().rev().nth(1).copied().unwrap_or_default()
+    }
+
+    /// rows reports whether the edit inserts or deletes rows.
+    pub(crate) fn rows(&self) -> bool {
+        matches!(self.edit.kind, EditKind::InsertRows | EditKind::DeleteRows)
+    }
+
+    /// rangeHit reports whether reference s reaches the edit point, erroring on a bad reference.
+    pub(crate) fn range_hit(&self, s: &str) -> Result<bool> {
+        let Some(r) = xlsx_formula::parse_range(s) else {
+            return Err(errorf!("invalid reference {}", q(s)));
+        };
+        if self.rows() {
+            return Ok(r.kind == RangeKind::Cols || r.from.row.max(r.to.row) >= self.edit.at);
+        }
+        Ok(r.kind == RangeKind::Rows || r.from.col.max(r.to.col) >= self.edit.at)
     }
 
     /// coordinate records an anchor coordinate at or after the edit point, erroring when invalid.
-    pub(crate) fn coordinate(&mut self, s: &str) -> std::result::Result<(), gostd::Error> {
-        todo!()
+    pub(crate) fn coordinate(&mut self, s: &str) -> Result<()> {
+        match gostd::strconv::atoi(s) {
+            Ok(n) if n >= 0 => {
+                if n >= self.edit.at - 1 {
+                    self.hit = true;
+                }
+                Ok(())
+            }
+            _ => Err(errorf!("invalid anchor coordinate {}", q(s))),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::elements::tests::{edit, is_refused};
+    use EditKind::*;
+
+    #[test]
+    fn parts_after_the_point() {
+        let e = edit(InsertRows, 3, 1);
+        for (name, p, want) in [
+            ("comment before", Parts { comments: r#"<comments><comment ref="A2"/></comments>"#, ..Default::default() }, false),
+            ("comment at", Parts { threaded_comments: r#"<comments><threadedComment ref="A3"/></comments>"#, ..Default::default() }, true),
+            ("pivot before", Parts { pivot_caches: vec![r#"<cache><worksheetSource sheet="budget" ref="A1:B2"/></cache>"#], ..Default::default() }, false),
+            ("pivot crossing", Parts { pivot_caches: vec![r#"<cache><worksheetSource sheet="budget" ref="A1:B3"/></cache>"#], ..Default::default() }, true),
+            ("external", Parts { external_links: vec![r#"<external><sheetNames><sheetName val="BUDGET"/></sheetNames></external>"#], ..Default::default() }, true),
+            ("vml", Parts { vml: "<xml><Anchor>0, 0, 0, 0, 1, 0, 2, 0</Anchor></xml>", ..Default::default() }, true),
+        ] {
+            let got = guard(&p, "Budget", &e);
+            assert_eq!(got.is_err(), want, "{name}: {got:?}");
+            assert!(!want || is_refused(got), "{name}");
+        }
+    }
+
+    #[test]
+    fn drawings_and_pivot_tables() {
+        let drawing = r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"><xdr:twoCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>4</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:to><xdr:col>3</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>9</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to></xdr:twoCellAnchor></xdr:wsDr>"#;
+        let p = Parts { drawing, ..Default::default() };
+        assert!(is_refused(guard(&p, "Budget", &edit(InsertRows, 2, 1))));
+        assert!(guard(&p, "Budget", &edit(InsertRows, 20, 1)).is_ok());
+        let p = Parts { sheet_rel_types: vec![ooxml_ctypes::REL_PIVOT_TABLE.into()], ..Default::default() };
+        assert!(is_refused(guard(&p, "Budget", &edit(InsertRows, 2, 1))));
     }
 }

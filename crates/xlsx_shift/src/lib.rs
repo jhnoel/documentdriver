@@ -25,8 +25,6 @@
 //! Memory: the target sheet's original, its current text and the new
 //! text (3 N at most); other sheets one at a time (Workspace.Release).
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod apply;
 mod autofilter;
@@ -48,7 +46,7 @@ pub use cols::*;
 pub use elements::*;
 pub use extlst::*;
 pub use guard::*;
-pub use held::*;
+pub(crate) use held::*;
 pub use shared::*;
 pub use sheetdata::*;
 pub use sqref::*;
