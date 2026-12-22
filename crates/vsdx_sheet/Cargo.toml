@@ -8,3 +8,6 @@ godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 ooxml_tree = { path = "../ooxml_tree" }
 vsdx_vsd = { path = "../vsdx_vsd" }
+
+[lints]
+workspace = true

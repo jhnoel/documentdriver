@@ -18,11 +18,23 @@ fn even_odd_suite() -> Suite<'static, bool, String> {
         read: Box::new(|path| {
             let d = model::open_document(&read_file(path))?;
             let part = d.pkg.settings_part_name();
-            let Some(root) = d.pkg.part(&part).and_then(|x| x.root()).filter(|&r| model::is_w(r, "settings")) else {
+            let Some(root) = d
+                .pkg
+                .part(&part)
+                .and_then(|x| x.root())
+                .filter(|&r| model::is_w(r, "settings"))
+            else {
                 return Ok(Vec::new());
             };
-            let on = model::child_w(root, "evenAndOddHeaders").is_some_and(|n| !matches!(&*model::attr_or(n, "val"), "0" | "false" | "off"));
-            Ok(vec![(Target { part, addr: "document".into() }, on)])
+            let on = model::child_w(root, "evenAndOddHeaders")
+                .is_some_and(|n| !matches!(&*model::attr_or(n, "val"), "0" | "false" | "off"));
+            Ok(vec![(
+                Target {
+                    part,
+                    addr: "document".into(),
+                },
+                on,
+            )])
         }),
         show: Box::new(bool::to_string),
         set: Box::new(|_, &on| set_op(on)),
@@ -44,11 +56,17 @@ fn even_odd_headers_laws() {
     let mut read_back = 0;
     for input in law_inputs() {
         let rep = even_odd_suite().check(&stored_section_ids(&input).path, 4);
-        assert_eq!((rep.unreadable, rep.inverse_ok), (0, rep.targets), "{input}: {rep:?}");
+        assert_eq!(
+            (rep.unreadable, rep.inverse_ok),
+            (0, rep.targets),
+            "{input}: {rep:?}"
+        );
         read_back += rep.inverse_ok;
         for on in [true, false] {
             let mut s = section_mode_suite(ModeClass::OnlyDirect, &format!("[{}]", set_op(on)));
-            s.guarded = Some(Box::new(|mode, e| mode == laws::TRACK && refusal(e).is_some_and(|d| d.code == "refused_in_mode")));
+            s.guarded = Some(Box::new(|mode, e| {
+                mode == laws::TRACK && refusal(e).is_some_and(|d| d.code == "refused_in_mode")
+            }));
             s.check(&input);
         }
     }

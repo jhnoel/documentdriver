@@ -46,18 +46,28 @@ pub(crate) fn main() {
     std::process::exit(code)
 }
 
-/// Runs the command line and returns the exit code. An argument that is not
-/// valid Unicode keeps U+FFFD where it is not.
+/// Runs the command line and returns the exit code.
 fn run() -> i32 {
-    let args: Vec<String> = std::env::args_os().skip(1).map(|a| a.to_string_lossy().into_owned()).collect();
-    program().run(&args, &mut stdio::stdout(), &mut stdio::stderr()) as i32
+    program().run(
+        &gostd::os::args(),
+        &mut stdio::stdout(),
+        &mut stdio::stderr(),
+    ) as i32
 }
 
 /// program returns the program: its four formats and how a document's
 /// format is recognised.
 pub(crate) fn program() -> cli::Program {
-    let apps = [docx_cli::app(VERSION), pptx_cli::app(VERSION), xlsx_cli::app(VERSION), vsdx_cli::app(VERSION)];
-    cli::Program { apps: apps.into_iter().map(Rc::unwrap_or_clone).collect(), recognise: Rc::new(recognise) }
+    let apps = [
+        docx_cli::app(VERSION),
+        pptx_cli::app(VERSION),
+        xlsx_cli::app(VERSION),
+        vsdx_cli::app(VERSION),
+    ];
+    cli::Program {
+        apps: apps.into_iter().map(Rc::unwrap_or_clone).collect(),
+        recognise: Rc::new(recognise),
+    }
 }
 
 /// recognise is opc.Recognise with its failures as the contract's errors:
@@ -71,6 +81,14 @@ pub(crate) fn recognise(path: &str) -> gostd::Result<String> {
             return cli::err!(cli::CODE_IO, "", "read the document: {e}").into();
         }
         let unrecognised = e.find::<opc::UnrecognisedError>().is_some();
-        cli::wrap(if unrecognised { cli::CODE_USAGE } else { cli::CODE_INVALID_DOCUMENT }, "", e)
+        cli::wrap(
+            if unrecognised {
+                cli::CODE_USAGE
+            } else {
+                cli::CODE_INVALID_DOCUMENT
+            },
+            "",
+            e,
+        )
     })
 }

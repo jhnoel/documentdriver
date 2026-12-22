@@ -52,7 +52,14 @@ pub fn build_segments(p: Node) -> Vec<Segment> {
 
 /// collectSegments appends the segments of n's children to out, advancing
 /// off by rune counts; inRun says whether n is a run.
-pub(crate) fn collect_segments(n: Node, wrapper: Option<Node>, wrap: RevWrap, in_run: bool, off: &mut i64, out: &mut Vec<Segment>) {
+pub(crate) fn collect_segments(
+    n: Node,
+    wrapper: Option<Node>,
+    wrap: RevWrap,
+    in_run: bool,
+    off: &mut i64,
+    out: &mut Vec<Segment>,
+) {
     for c in n.children_seq() {
         let s = shown_as(c, in_run);
         match s {
@@ -84,7 +91,16 @@ pub(crate) fn collect_segments(n: Node, wrapper: Option<Node>, wrap: RevWrap, in
             Shown::ShownText | Shown::ShownDeleted | Shown::ShownChar | Shown::ShownObject => {
                 let text = s.text(c);
                 let n = text.chars().count() as i64;
-                out.push(Segment { text, leaf: c, run: enclosing_run(c), wrapper, wrap, start: *off, end: *off + n, stray: false });
+                out.push(Segment {
+                    text,
+                    leaf: c,
+                    run: enclosing_run(c),
+                    wrapper,
+                    wrap,
+                    start: *off,
+                    end: *off + n,
+                    stray: false,
+                });
                 *off += n;
             }
             Shown::ShownNot => {}
@@ -140,7 +156,14 @@ mod tests {
 
     #[test]
     fn char_slices() {
-        for (s, start, end, want) in [("😀ab", 0, 1, "😀"), ("😀ab", 1, 3, "ab"), ("abc", 2, 9, "c"), ("abc", 5, 9, ""), ("abc", 2, 1, ""), ("abc", -1, 2, "")] {
+        for (s, start, end, want) in [
+            ("😀ab", 0, 1, "😀"),
+            ("😀ab", 1, 3, "ab"),
+            ("abc", 2, 9, "c"),
+            ("abc", 5, 9, ""),
+            ("abc", 2, 1, ""),
+            ("abc", -1, 2, ""),
+        ] {
             assert_eq!(char_slice(s, start, end), want, "{s:?} {start} {end}");
         }
     }

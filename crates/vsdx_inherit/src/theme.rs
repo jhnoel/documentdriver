@@ -40,7 +40,11 @@ impl Resolver {
     /// Theme, a default (THEMEVAL's second argument, for a shape with No
     /// Theme) keeps the cell's origin, and a value not derived reports V
     /// "Themed" with the reason, as a Themed cell does.
-    pub fn effective(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> (vsdx_sheet::SheetCell, Origin, bool, String) {
+    pub fn effective(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+    ) -> (vsdx_sheet::SheetCell, Origin, bool, String) {
         let Some((mut c, o)) = self.cell(s, k) else {
             return (Default::default(), "", false, String::new());
         };
@@ -56,7 +60,9 @@ impl Resolver {
         if o != MASTER && o != STYLE {
             return (c, o, true, String::new());
         }
-        let Some(tv) = self.inherited_formula(s, k) else { return (c, o, true, String::new()) };
+        let Some(tv) = self.inherited_formula(s, k) else {
+            return (c, o, true, String::new());
+        };
         match self.inherited_theme_val(s, k, &tv) {
             Ok((v, from_theme)) => {
                 c.v = v.into();
@@ -73,7 +79,12 @@ impl Resolver {
     /// be the bare THEMEVAL() or F="Inh" over one (a Themed cell under any
     /// other formula is not derived), and k must name a property
     /// theme.PropOf knows.
-    pub(crate) fn theme_value_(&self, s: Option<&Shape>, k: &vsdx_sheet::Key, c: &vsdx_sheet::SheetCell) -> Result<String> {
+    pub(crate) fn theme_value_(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+        c: &vsdx_sheet::SheetCell,
+    ) -> Result<String> {
         if vsdx_theme::prop_of(&k.section, &k.cell).is_none() {
             bail!("theme property of {} not derived", k.cell);
         }
@@ -86,8 +97,12 @@ impl Resolver {
     /// the cell stores: the value a Themed cell at k stands for. An error
     /// says why it is not derived.
     pub fn theme_value(&self, s: Option<&Shape>, k: &vsdx_sheet::Key) -> Result<String> {
-        let Some(doc) = &self.doc else { bail!("no document") };
-        let Some(prop) = vsdx_theme::prop_of(&k.section, &k.cell) else { bail!("theme property of {} not derived", k.cell) };
+        let Some(doc) = &self.doc else {
+            bail!("no document")
+        };
+        let Some(prop) = vsdx_theme::prop_of(&k.section, &k.cell) else {
+            bail!("theme property of {} not derived", k.cell)
+        };
         let t = doc.theme()?;
         let ctx = vsdx_theme::Context {
             index: &|name| self.theme_index(s, name),
@@ -103,15 +118,24 @@ impl Resolver {
     /// is Themed under THEMEVAL() or F="Inh" too. A style's Inh is taken
     /// as inherited from its parent chain, which ends at the style named
     /// Theme in the corpus (docs/vsdx-design.md, Theme resolution).
-    pub(crate) fn themed_formula(&self, s: Option<&Shape>, k: &vsdx_sheet::Key, c: &vsdx_sheet::SheetCell) -> Result<()> {
+    pub(crate) fn themed_formula(
+        &self,
+        s: Option<&Shape>,
+        k: &vsdx_sheet::Key,
+        c: &vsdx_sheet::SheetCell,
+    ) -> Result<()> {
         if c.has_f && c.f == FORMULA_THEME_VAL {
             return Ok(());
         }
         if !c.inherited() {
             bail!("themed value with formula {} not derived", q(&c.f));
         }
-        let Some(s) = s.filter(|s| s.sheet.borrow().is_some()) else { return Ok(()) };
-        let Some((inh, _)) = self.cell(Some(&s.without_sheet()), k) else { bail!("themed value inherits no cell") };
+        let Some(s) = s.filter(|s| s.sheet.borrow().is_some()) else {
+            return Ok(());
+        };
+        let Some((inh, _)) = self.cell(Some(&s.without_sheet()), k) else {
+            bail!("themed value inherits no cell")
+        };
         if inh.v != vsdx_vsd::VALUE_THEMED {
             bail!("themed value inherits {}", q(&inh.v));
         }
@@ -134,8 +158,12 @@ impl Resolver {
         if let Some(gv) = group_index_cell(s, name)? {
             return Ok(gv);
         }
-        let Some(page) = s.and_then(|s| s.page.borrow().clone()) else { bail!("{name} 65534: the page sheet is not known") };
-        let pv = self.index_cell(Some(&page), name).map_err(|err| errorf!(wrap err; "page sheet: {err}"))?;
+        let Some(page) = s.and_then(|s| s.page.borrow().clone()) else {
+            bail!("{name} 65534: the page sheet is not known")
+        };
+        let pv = self
+            .index_cell(Some(&page), name)
+            .map_err(|err| errorf!(wrap err; "page sheet: {err}"))?;
         if pv == vsdx_theme::PAGE_INDEX {
             bail!("page sheet {name} 65534 not derived");
         }
@@ -153,7 +181,11 @@ impl Resolver {
         let master = self.master_shape(s);
         let mut found: Option<vsdx_sheet::Text> = None;
         for cat in STYLE_CATEGORIES {
-            let Some(c) = style_start(s, master.as_deref(), cat).and_then(|id| self.style_cell_(cat, id, &(&k).into())) else { continue };
+            let Some(c) = style_start(s, master.as_deref(), cat)
+                .and_then(|id| self.style_cell_(cat, id, &(&k).into()))
+            else {
+                continue;
+            };
             if found.as_ref().is_some_and(|v| *v != c.v) {
                 bail!("{name} differs between the line, fill and text style chains");
             }
@@ -178,16 +210,21 @@ impl Resolver {
 /// are the theme's (TestThemeCorpus). It reads the ancestors' own Cell
 /// children only, walking up the tree the tokenizer built.
 pub(crate) fn group_index_cell(s: Option<&Shape>, name: &str) -> Result<Option<i64>> {
-    let Some(node) = s.and_then(|s| s.sheet.borrow().as_ref()?.node) else { return Ok(None) };
+    let Some(node) = s.and_then(|s| s.sheet.borrow().as_ref()?.node) else {
+        return Ok(None);
+    };
     let mut up = node.parent();
     while let Some(p) = up {
         up = p.parent();
         if p.kind() != Kind::ElementNode || p.local() != vsdx_vsd::ELEM_SHAPE {
             continue;
         }
-        let stored = p.elements_seq().find(|c| c.local() == vsdx_vsd::ELEM_CELL && c.attr("N").is_some_and(|n| n == name));
+        let stored = p
+            .elements_seq()
+            .find(|c| c.local() == vsdx_vsd::ELEM_CELL && c.attr("N").is_some_and(|n| n == name));
         if let Some(c) = stored {
-            let iv = index_value(name, &c.attr("V").unwrap_or_default()).map_err(|err| errorf!(wrap err; "enclosing group: {err}"))?;
+            let iv = index_value(name, &c.attr("V").unwrap_or_default())
+                .map_err(|err| errorf!(wrap err; "enclosing group: {err}"))?;
             if iv != vsdx_theme::PAGE_INDEX {
                 return Ok(Some(iv));
             }
@@ -213,7 +250,9 @@ impl Resolver {
         if k.section == vsdx_vsd::SECTION_CHARACTER {
             k.row_ix = 0;
         }
-        let Some((c, _)) = self.cell(None, &k) else { bail!("{} not stored", k.cell) };
+        let Some((c, _)) = self.cell(None, &k) else {
+            bail!("{} not stored", k.cell)
+        };
         if c.v == vsdx_vsd::VALUE_THEMED {
             bail!("{} is themed", k.cell);
         }
@@ -224,10 +263,14 @@ impl Resolver {
     /// Connector through any of its line, fill and text style chains
     /// (MS-VSDX 2.2.7.4.9).
     pub(crate) fn is_connector(&self, s: Option<&Shape>) -> bool {
-        let Some(doc) = self.doc.as_ref().filter(|_| s.is_some()) else { return false };
+        let Some(doc) = self.doc.as_ref().filter(|_| s.is_some()) else {
+            return false;
+        };
         let master = self.master_shape(s);
         STYLE_CATEGORIES.into_iter().any(|cat| {
-            let Some(id) = style_start(s, master.as_deref(), cat) else { return false };
+            let Some(id) = style_start(s, master.as_deref(), cat) else {
+                return false;
+            };
             let mut cur = id;
             self.style_walk(cat, id, &mut |_| {
                 let ss = doc.styles.borrow().get(&cur).cloned();
@@ -253,7 +296,8 @@ pub fn page_shape(node: impl Into<Option<Node>>) -> Rc<Shape> {
     let shape = Shape::default();
     if let Some(node) = node.into() {
         shape.sheet.replace(Some(vsdx_sheet::index(node).0));
-        let ids = ["LineStyle", "FillStyle", "TextStyle"].map(|name| node.attr(name).and_then(|v| parse_style_id(&v)));
+        let ids = ["LineStyle", "FillStyle", "TextStyle"]
+            .map(|name| node.attr(name).and_then(|v| parse_style_id(&v)));
         shape.styles.set(ids.map(Option::unwrap_or_default));
         shape.has_style.set(ids.map(|id| id.is_some()));
     }

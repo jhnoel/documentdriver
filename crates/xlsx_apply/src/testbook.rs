@@ -96,7 +96,11 @@ fn relationships(list: &str) -> String {
 
 /// element is the element name around content, "" without content.
 fn element(name: &str, content: &str) -> String {
-    if content.is_empty() { String::new() } else { format!("<{name}>{content}</{name}>") }
+    if content.is_empty() {
+        String::new()
+    } else {
+        format!("<{name}>{content}</{name}>")
+    }
 }
 
 impl Book {
@@ -119,25 +123,52 @@ impl Book {
             let part = format!("worksheets/sheet{n}.xml");
             ct += &content_override(&format!("xl/{part}"), ctypes::CT_SPREADSHEETML_WORKSHEET);
             rels += &relationship(&format!("rId{n}"), ctypes::REL_WORKSHEET, &part);
-            sheets += &format!(r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#, escape_attr(&s.name, b'"'));
+            sheets += &format!(
+                r#"<sheet name="{}" sheetId="{n}" r:id="rId{n}"/>"#,
+                escape_attr(&s.name, b'"')
+            );
             let (mut srels, mut table_parts) = (String::new(), String::new());
             for t in &s.tables {
                 table += 1;
                 let part = format!("tables/table{table}.xml");
                 ct += &content_override(&format!("xl/{part}"), ctypes::CT_SPREADSHEETML_TABLE);
-                srels += &relationship(&format!("rIdT{table}"), ctypes::REL_TABLE, &format!("../{part}"));
+                srels += &relationship(
+                    &format!("rIdT{table}"),
+                    ctypes::REL_TABLE,
+                    &format!("../{part}"),
+                );
                 table_parts += &format!(r#"<tablePart r:id="rIdT{table}"/>"#);
-                add(format!("xl/{part}"), format!("{XML_DECL}{}", t.replacen("<table ", &format!(r#"<table xmlns="{NS_MAIN}" "#), 1)));
+                add(
+                    format!("xl/{part}"),
+                    format!(
+                        "{XML_DECL}{}",
+                        t.replacen("<table ", &format!(r#"<table xmlns="{NS_MAIN}" "#), 1)
+                    ),
+                );
             }
             if !table_parts.is_empty() {
-                table_parts = format!(r#"<tableParts count="{}">{table_parts}</tableParts>"#, s.tables.len());
+                table_parts = format!(
+                    r#"<tableParts count="{}">{table_parts}</tableParts>"#,
+                    s.tables.len()
+                );
             }
             srels += &s.rels.concat();
             if !srels.is_empty() {
-                add(format!("xl/worksheets/_rels/sheet{n}.xml.rels"), relationships(&srels));
+                add(
+                    format!("xl/worksheets/_rels/sheet{n}.xml.rels"),
+                    relationships(&srels),
+                );
             }
-            let dimension = if s.dimension.is_empty() { String::new() } else { format!(r#"<dimension ref="{}"/>"#, s.dimension) };
-            let views = if s.views.is_empty() { r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"# } else { &s.views };
+            let dimension = if s.dimension.is_empty() {
+                String::new()
+            } else {
+                format!(r#"<dimension ref="{}"/>"#, s.dimension)
+            };
+            let views = if s.views.is_empty() {
+                r#"<sheetViews><sheetView workbookViewId="0"/></sheetViews>"#
+            } else {
+                &s.views
+            };
             add(
                 format!("xl/{part}"),
                 format!(
@@ -147,15 +178,34 @@ impl Book {
             );
         }
         if let Some(sst) = &self.sst {
-            ct += &content_override("xl/sharedStrings.xml", ctypes::CT_SPREADSHEETML_SHARED_STRINGS);
+            ct += &content_override(
+                "xl/sharedStrings.xml",
+                ctypes::CT_SPREADSHEETML_SHARED_STRINGS,
+            );
             rels += &relationship("rIdSST", ctypes::REL_SHARED_STRINGS, "sharedStrings.xml");
-            let (n, si) = (sst.len(), sst.iter().map(|s| format!("<si>{s}</si>")).collect::<String>());
-            add("xl/sharedStrings.xml".into(), format!(r#"{XML_DECL}<sst xmlns="{NS_MAIN}" count="{n}" uniqueCount="{n}">{si}</sst>"#));
+            let (n, si) = (
+                sst.len(),
+                sst.iter()
+                    .map(|s| format!("<si>{s}</si>"))
+                    .collect::<String>(),
+            );
+            add(
+                "xl/sharedStrings.xml".into(),
+                format!(
+                    r#"{XML_DECL}<sst xmlns="{NS_MAIN}" count="{n}" uniqueCount="{n}">{si}</sst>"#
+                ),
+            );
         }
         if !self.calc_chain.is_empty() {
             ct += &content_override("xl/calcChain.xml", ctypes::CT_SPREADSHEETML_CALC_CHAIN);
             rels += &relationship("rIdCalc", ctypes::REL_CALC_CHAIN, "calcChain.xml");
-            add("xl/calcChain.xml".into(), format!(r#"{XML_DECL}<calcChain xmlns="{NS_MAIN}">{}</calcChain>"#, self.calc_chain));
+            add(
+                "xl/calcChain.xml".into(),
+                format!(
+                    r#"{XML_DECL}<calcChain xmlns="{NS_MAIN}">{}</calcChain>"#,
+                    self.calc_chain
+                ),
+            );
         }
         for p in &self.parts {
             ct += &content_override(&p.name, &p.content_type);
@@ -163,7 +213,11 @@ impl Book {
         }
         rels += &self.rels.concat();
         let names = element("definedNames", &self.defined_names);
-        let tab = if self.active_tab == 0 { String::new() } else { format!(r#" activeTab="{}""#, self.active_tab) };
+        let tab = if self.active_tab == 0 {
+            String::new()
+        } else {
+            format!(r#" activeTab="{}""#, self.active_tab)
+        };
         let workbook = format!(
             r#"{XML_DECL}<workbook xmlns="{NS_MAIN}" xmlns:r="{NS_REL}"><workbookPr/><bookViews><workbookView xWindow="0" yWindow="0" windowWidth="21570" windowHeight="10215"{tab}/></bookViews><sheets>{sheets}</sheets>{names}{}</workbook>"#,
             self.calc_pr
@@ -183,12 +237,22 @@ impl Book {
 
     /// styles returns the styles part.
     fn styles(&self) -> String {
-        let xfs = if self.xfs.is_empty() { &[0][..] } else { &self.xfs };
+        let xfs = if self.xfs.is_empty() {
+            &[0][..]
+        } else {
+            &self.xfs
+        };
         let xf: String = xfs
             .iter()
             .map(|id| {
-                let apply = if *id != 0 { r#" applyNumberFormat="1""# } else { "" };
-                format!(r#"<xf numFmtId="{id}" fontId="0" fillId="0" borderId="0" xfId="0"{apply}/>"#)
+                let apply = if *id != 0 {
+                    r#" applyNumberFormat="1""#
+                } else {
+                    ""
+                };
+                format!(
+                    r#"<xf numFmtId="{id}" fontId="0" fillId="0" borderId="0" xfId="0"{apply}/>"#
+                )
             })
             .collect();
         let dxfs = match self.dxfs.len() {
@@ -240,5 +304,8 @@ pub(crate) fn grid(rows: usize, cols: usize) -> String {
 /// parts returns the members of an .xlsx's bytes by name.
 pub(crate) fn parts(data: &[u8]) -> gostd::Result<BTreeMap<String, Vec<u8>>> {
     let p = opc::open_bytes(data, opc::default_limits())?;
-    p.names().into_iter().map(|n| Ok((n.trim_start_matches('/').to_string(), p.part(&n)?.bytes()?))).collect()
+    p.names()
+        .into_iter()
+        .map(|n| Ok((n.trim_start_matches('/').to_string(), p.part(&n)?.bytes()?)))
+        .collect()
 }

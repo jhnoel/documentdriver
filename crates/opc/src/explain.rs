@@ -97,8 +97,16 @@ impl ErrorValue for PartError {
     }
     fn explain(&self) -> Option<String> {
         let name = self.name.strip_prefix('/').unwrap_or(&self.name);
-        let syntax = self.err.with_as(|se: &SyntaxError| format!("{name} is not well-formed XML (line {}: {})", se.line, se.msg));
-        let limit = || self.err.with_as(|le: &LimitError| le.explain().unwrap_or_default());
+        let syntax = self.err.with_as(|se: &SyntaxError| {
+            format!(
+                "{name} is not well-formed XML (line {}: {})",
+                se.line, se.msg
+            )
+        });
+        let limit = || {
+            self.err
+                .with_as(|le: &LimitError| le.explain().unwrap_or_default())
+        };
         Some(match syntax {
             Some(s) => s,
             None => match limit() {
@@ -160,11 +168,18 @@ impl ErrorValue for MainPartError {
     fn explain(&self) -> Option<String> {
         let name = self.name.strip_prefix('/').unwrap_or(&self.name);
         let none = format!("the package has no {} part", self.kind);
-        if let Some(why) = self.err.as_ref().and_then(|e| e.with_as(|pe: &PartError| pe.explain())) {
+        if let Some(why) = self
+            .err
+            .as_ref()
+            .and_then(|e| e.with_as(|pe: &PartError| pe.explain()))
+        {
             return why;
         }
         Some(if self.several > 1 {
-            format!("the package has {} {} relationships; it may have one", self.several, self.rel)
+            format!(
+                "the package has {} {} relationships; it may have one",
+                self.several, self.rel
+            )
         } else if name.is_empty() && self.err.is_some() {
             format!("{none}: its relationship names no part")
         } else if name.is_empty() && self.kind == MAIN_DOCUMENT {
@@ -190,15 +205,31 @@ impl Package {
     /// "" when no relationship names one) and checks its root with isRoot. A part that
     /// is missing, cannot be read, is not well formed or whose root isRoot
     /// refuses is a *MainPartError of kind, whose root is root.
-    pub fn main_tree(&self, name: &str, kind: &str, root: &str, is_root: &mut dyn FnMut(Node) -> bool) -> Result<Document> {
-        let fail = |err: Option<Error>| Error::of(MainPartError { kind: kind.into(), name: name.into(), err, ..Default::default() });
+    pub fn main_tree(
+        &self,
+        name: &str,
+        kind: &str,
+        root: &str,
+        is_root: &mut dyn FnMut(Node) -> bool,
+    ) -> Result<Document> {
+        let fail = |err: Option<Error>| {
+            Error::of(MainPartError {
+                kind: kind.into(),
+                name: name.into(),
+                err,
+                ..Default::default()
+            })
+        };
         if name.is_empty() {
             return Err(fail(None));
         }
         if !self.has(name) {
             return Err(fail(Some(err_no_part())));
         }
-        let doc = self.part(name).and_then(|pt| pt.tree()).map_err(|e| fail(Some(e)))?;
+        let doc = self
+            .part(name)
+            .and_then(|pt| pt.tree())
+            .map_err(|e| fail(Some(e)))?;
         if !doc.root().is_some_and(is_root) {
             return Err(Error::of(self.wrong_root(kind, name, root)));
         }

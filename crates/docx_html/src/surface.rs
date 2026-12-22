@@ -7,7 +7,9 @@ pub fn canonicalize_note_inner(rendered: &str) -> String {
         return String::new();
     }
     let stripped = strip_para_address_attrs(trimmed);
-    if let Some(inner) = stripped.strip_prefix("<p>").and_then(|rest| rest.strip_suffix("</p>"))
+    if let Some(inner) = stripped
+        .strip_prefix("<p>")
+        .and_then(|rest| rest.strip_suffix("</p>"))
         && !inner.contains('<')
         && !stripped.contains('\n')
     {
@@ -25,7 +27,10 @@ pub fn strip_para_address_attrs(markup: &str) -> String {
     while let Some(lt) = rest.find('<') {
         out.push_str(&rest[..=lt]);
         let after = &rest[lt + 1..];
-        let name_end = after.bytes().position(|c| !c.is_ascii_alphanumeric()).unwrap_or(after.len());
+        let name_end = after
+            .bytes()
+            .position(|c| !c.is_ascii_alphanumeric())
+            .unwrap_or(after.len());
         let is_para = match after.as_bytes()[..name_end] {
             [b'p'] => true,
             [b'h', level] => (b'1'..=b'6').contains(&level),
@@ -34,7 +39,10 @@ pub fn strip_para_address_attrs(markup: &str) -> String {
         rest = after;
         if is_para && after.as_bytes().get(name_end) == Some(&b' ') {
             let tag_end = after.find('>').map_or(after.len(), |k| k + 1);
-            out.push_str(&strip_one_attr(&strip_one_attr(&after[..tag_end], "id"), "ord"));
+            out.push_str(&strip_one_attr(
+                &strip_one_attr(&after[..tag_end], "id"),
+                "ord",
+            ));
             rest = &after[tag_end..];
         }
     }

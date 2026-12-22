@@ -25,22 +25,42 @@ pub fn paragraph_atoms(items: &[Item]) -> std::result::Result<Vec<Atom>, gostd::
 }
 
 /// inlineAtoms returns the inline atoms of items, requiring exactly one paragraph.
-pub(crate) fn inline_atoms_(items: &[Item], one_link: bool) -> std::result::Result<Vec<Atom>, gostd::Error> {
-    if items.iter().filter(|it| it.kind == ItemKind::ItemParaOpen).count() != 1 {
-        return Err(content_err("inline HTML only: the content of one paragraph, without block elements"));
+pub(crate) fn inline_atoms_(
+    items: &[Item],
+    one_link: bool,
+) -> std::result::Result<Vec<Atom>, gostd::Error> {
+    if items
+        .iter()
+        .filter(|it| it.kind == ItemKind::ItemParaOpen)
+        .count()
+        != 1
+    {
+        return Err(content_err(
+            "inline HTML only: the content of one paragraph, without block elements",
+        ));
     }
     let mut atoms = Vec::new();
-    let mut link = LinkState { off: !one_link, ..Default::default() };
+    let mut link = LinkState {
+        off: !one_link,
+        ..Default::default()
+    };
     let unlinked = Opt::default();
     for it in items {
         match it.kind {
             ItemKind::ItemParaOpen | ItemKind::ItemParaClose => continue,
-            ItemKind::ItemStruct => return Err(content_err(format!("table structure <{}> is not inline content", it.struct_))),
+            ItemKind::ItemStruct => {
+                return Err(content_err(format!(
+                    "table structure <{}> is not inline content",
+                    it.struct_
+                )));
+            }
             ItemKind::ItemAtom => {}
         }
         let a = &it.atom;
         if a.ins.ok || a.del.ok {
-            return Err(content_err("revision tags (<ins>, <del>) are not content: the engine records revisions"));
+            return Err(content_err(
+                "revision tags (<ins>, <del>) are not content: the engine records revisions",
+            ));
         }
         if a.field.ok {
             return Err(content_err("fields cannot be written through html"));
@@ -48,14 +68,20 @@ pub(crate) fn inline_atoms_(items: &[Item], one_link: bool) -> std::result::Resu
         match a.kind {
             AtomKind::AtomChar => {
                 if a.fmt_pending.ok {
-                    return Err(content_err("a pending-format tag is not content: format changes are separate operations"));
+                    return Err(content_err(
+                        "a pending-format tag is not content: format changes are separate operations",
+                    ));
                 }
                 link.note(&a.link)?;
             }
             AtomKind::AtomBr | AtomKind::AtomTab | AtomKind::AtomOpaque => link.note(&a.link)?,
             AtomKind::AtomEquation | AtomKind::AtomNote => link.note(&unlinked)?,
             AtomKind::AtomImage => return Err(content_err("images are not inline content")),
-            AtomKind::AtomMilestone => return Err(content_err("comment markers are not content: comments are separate operations")),
+            AtomKind::AtomMilestone => {
+                return Err(content_err(
+                    "comment markers are not content: comments are separate operations",
+                ));
+            }
         }
         atoms.push(a.clone());
     }
@@ -84,10 +110,14 @@ impl LinkState {
             return Ok(());
         }
         if self.href.ok && link.ok && self.href.v != link.v {
-            return Err(content_err("one paragraph's content cannot link to different targets: split it into separate operations"));
+            return Err(content_err(
+                "one paragraph's content cannot link to different targets: split it into separate operations",
+            ));
         }
         if self.href.ok != link.ok {
-            return Err(content_err("the content mixes linked and unlinked text: keep a link's content whole, or split it into separate operations"));
+            return Err(content_err(
+                "the content mixes linked and unlinked text: keep a link's content whole, or split it into separate operations",
+            ));
         }
         Ok(())
     }
@@ -99,15 +129,33 @@ mod tests {
 
     /// One paragraph holding atoms.
     fn paragraph(atoms: Vec<Atom>) -> Vec<Item> {
-        let mut items = vec![Item { kind: ItemKind::ItemParaOpen, para: Some(Default::default()), ..Default::default() }];
-        items.extend(atoms.into_iter().map(|atom| Item { kind: ItemKind::ItemAtom, atom, ..Default::default() }));
-        items.push(Item { kind: ItemKind::ItemParaClose, ..Default::default() });
+        let mut items = vec![Item {
+            kind: ItemKind::ItemParaOpen,
+            para: Some(Default::default()),
+            ..Default::default()
+        }];
+        items.extend(atoms.into_iter().map(|atom| Item {
+            kind: ItemKind::ItemAtom,
+            atom,
+            ..Default::default()
+        }));
+        items.push(Item {
+            kind: ItemKind::ItemParaClose,
+            ..Default::default()
+        });
         items
     }
 
     /// Text "a", linked to href unless that is "".
     fn text(href: &str) -> Atom {
-        Atom { text: "a".into(), link: Opt { v: href.into(), ok: !href.is_empty() }, ..Default::default() }
+        Atom {
+            text: "a".into(),
+            link: Opt {
+                v: href.into(),
+                ok: !href.is_empty(),
+            },
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -117,7 +165,16 @@ mod tests {
             (vec![text("x"), text("x")], true),
             (vec![text("x"), text("y")], false),
             (vec![text("x"), text("")], false),
-            (vec![text("x"), Atom { kind: AtomKind::AtomEquation, ..Default::default() }], false),
+            (
+                vec![
+                    text("x"),
+                    Atom {
+                        kind: AtomKind::AtomEquation,
+                        ..Default::default()
+                    },
+                ],
+                false,
+            ),
         ] {
             let items = paragraph(atoms);
             let got = inline_atoms(&items);

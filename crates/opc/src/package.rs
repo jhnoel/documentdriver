@@ -45,6 +45,10 @@ pub struct Package {
     /// notes are pre-existing package defects the package was opened
     /// despite (see Notes).
     pub(crate) notes: RefCell<Vec<String>>,
+    /// saved is the SHA-256 of the file the last save wrote, kept once
+    /// hash_saves was called.
+    pub(crate) saved: Cell<Option<[u8; 32]>>,
+    pub(crate) hash_saves: Cell<bool>,
 }
 
 thread_local! {
@@ -151,7 +155,9 @@ impl PartText {
 
 /// not_text returns the error parsing b, which is not UTF-8, gives.
 fn not_text(b: &[u8]) -> Error {
-    ooxml_tree::check(b).err().unwrap_or_else(|| gostd::errors::new("not UTF-8"))
+    ooxml_tree::check(b)
+        .err()
+        .unwrap_or_else(|| gostd::errors::new("not UTF-8"))
 }
 
 /// member is one zip entry, or a part added since the package was opened.
@@ -258,19 +264,28 @@ impl Input for Vec<u8> {
 /// OpenShared is OpenBytes without the copy: the package retains b.
 pub fn open_shared(b: &Rc<Vec<u8>>, l: Limits) -> Result<Rc<Package>> {
     let l = l.with_defaults();
-    let c = open_reader(zip::Reader::new(b.clone()), is_compound(b), None, "(in memory)", l)?;
+    let c = open_reader(
+        zip::Reader::new(b.clone()),
+        is_compound(b),
+        None,
+        "(in memory)",
+        l,
+    )?;
     Ok(Package::from_contents("", l, c))
 }
 
 /// open_file opens the file at path and reads its zip directory: what the
 /// file held when its size was taken, never an endless device.
 pub(crate) fn open_file(path: &str, l: Limits) -> Result<Contents> {
-    let f = fs::File::open(path).map_err(|e| path_error("open", path, e))?;
+    let f = fs::File::open(gostd::os::path(path)).map_err(|e| path_error("open", path, e))?;
     let info = f.metadata().map_err(|e| path_error("stat", path, e))?;
     let mut start = Vec::new();
     if info.len() > 0 {
         // A failed read is the zip reader's to report.
-        drop((&f).take(COMPOUND_MAGIC.len() as u64).read_to_end(&mut start));
+        drop(
+            (&f).take(COMPOUND_MAGIC.len() as u64)
+                .read_to_end(&mut start),
+        );
     }
     let zr = zip::Reader::from_file(f, info.len(), path);
     open_reader(zr, is_compound(&start), Some(info), path, l)
@@ -291,15 +306,33 @@ pub(crate) fn open_reader(
     name: &str,
     l: Limits,
 ) -> Result<Contents> {
-    let zr = zr.map_err(|err| Error::of(OpenError { name: name.into(), compound, err }))?;
+    let zr = zr.map_err(|err| {
+        Error::of(OpenError {
+            name: name.into(),
+            compound,
+            err,
+        })
+    })?;
     check_entries(&zr, l).map_err(|e| gostd::errorf!(wrap e; "opc: {name}: {e}"))?;
-    Ok(Contents::new(Rc::new(zr), info, l, &|_| Rc::default(), false))
+    Ok(Contents::new(
+        Rc::new(zr),
+        info,
+        l,
+        &|_| Rc::default(),
+        false,
+    ))
 }
 
 impl Contents {
     /// new returns the parts of zr; held gives what the arena already holds
     /// of the part with a name, and shared_tree says that its trees are too.
-    fn new(zr: Rc<zip::Reader>, info: Option<fs::Metadata>, l: Limits, held: &dyn Fn(&str) -> Rc<Held>, shared_tree: bool) -> Contents {
+    fn new(
+        zr: Rc<zip::Reader>,
+        info: Option<fs::Metadata>,
+        l: Limits,
+        held: &dyn Fn(&str) -> Rc<Held>,
+        shared_tree: bool,
+    ) -> Contents {
         let budget = Rc::new(Budget::new(l));
         let mut members = Vec::with_capacity(zr.file.len());
         let mut by_name = HashMap::with_capacity(zr.file.len());
@@ -313,15 +346,30 @@ impl Contents {
             if by_name.contains_key(&key) {
                 // The first entry wins; this one is not a part, and save
                 // copies it through as it is.
-                notes.push(format!("duplicate part name {name}: the first entry is used"));
+                notes.push(format!(
+                    "duplicate part name {name}: the first entry is used"
+                ));
                 continue;
             }
             let held = held(&name);
-            let m = Rc::new(Member { zf: Some(zf.clone()), name, budget: budget.clone(), held, shared_tree, ..Default::default() });
+            let m = Rc::new(Member {
+                zf: Some(zf.clone()),
+                name,
+                budget: budget.clone(),
+                held,
+                shared_tree,
+                ..Default::default()
+            });
             by_name.insert(key, m.clone());
             members.push(m);
         }
-        Contents { info, zr, members, by_name, notes }
+        Contents {
+            info,
+            zr,
+            members,
+            by_name,
+            notes,
+        }
     }
 }
 
@@ -344,8 +392,19 @@ impl Package {
 
     /// again is open_again, with shared trees or not.
     fn again(&self, shared_tree: bool) -> Rc<Package> {
-        let held = |name: &str| self.member(name).filter(|m| m.zf.is_some()).map(|m| m.held.clone()).unwrap_or_default();
-        let c = Contents::new(self.zr.borrow().clone(), None, self.limits, &held, shared_tree);
+        let held = |name: &str| {
+            self.member(name)
+                .filter(|m| m.zf.is_some())
+                .map(|m| m.held.clone())
+                .unwrap_or_default()
+        };
+        let c = Contents::new(
+            self.zr.borrow().clone(),
+            None,
+            self.limits,
+            &held,
+            shared_tree,
+        );
         Package::from_contents("", self.limits, c)
     }
 
@@ -364,6 +423,8 @@ impl Package {
             rels: RefCell::default(),
             limits,
             notes: RefCell::new(c.notes),
+            saved: Cell::new(None),
+            hash_saves: Cell::new(false),
         })
     }
 
@@ -431,13 +492,22 @@ impl Package {
     /// Names returns the names of all parts, including [Content_Types].xml and
     /// relationship parts, in zip order followed by added parts.
     pub fn names(&self) -> Vec<String> {
-        self.members.borrow().iter().filter(|m| !m.deleted.get()).map(|m| m.name.clone()).collect()
+        self.members
+            .borrow()
+            .iter()
+            .filter(|m| !m.deleted.get())
+            .map(|m| m.name.clone())
+            .collect()
     }
 }
 
 /// rooted is name with a leading slash.
 pub(crate) fn rooted(name: &str) -> Cow<'_, str> {
-    if name.starts_with('/') { Cow::Borrowed(name) } else { Cow::Owned(format!("/{name}")) }
+    if name.starts_with('/') {
+        Cow::Borrowed(name)
+    } else {
+        Cow::Owned(format!("/{name}"))
+    }
 }
 
 /// PartKey normalises a part name for lookup and declaration: a leading
@@ -486,7 +556,12 @@ impl Package {
             old.replace(data);
             return Ok(self.part_of(old));
         }
-        let m = Rc::new(Member { name: name.into(), data: RefCell::new(data), replaced: Cell::new(true), ..Default::default() });
+        let m = Rc::new(Member {
+            name: name.into(),
+            data: RefCell::new(data),
+            replaced: Cell::new(true),
+            ..Default::default()
+        });
         self.by_name.borrow_mut().insert(part_key(name), m.clone());
         self.members.borrow_mut().push(m.clone());
         Ok(self.part_of(m))
@@ -505,17 +580,22 @@ impl Package {
         m.patch.take();
         self.rels.borrow_mut().remove(&part_key(&m.name));
         Ok(())
-        }
+    }
 
-        /// part_of returns member m as a part.
-        fn part_of(&self, m: Rc<Member>) -> Rc<Part> {
+    /// part_of returns member m as a part.
+    fn part_of(&self, m: Rc<Member>) -> Rc<Part> {
         Rc::new(Part { pkg: self.rc(), m })
     }
 }
 
 /// checkPartName returns an error when name is an invalid part name.
 pub(crate) fn check_part_name(name: &str) -> Result<()> {
-    if name == "/" || name.ends_with('/') || ["//", "\\", "/./", "/../"].iter().any(|bad| name.contains(bad)) {
+    if name == "/"
+        || name.ends_with('/')
+        || ["//", "\\", "/./", "/../"]
+            .iter()
+            .any(|bad| name.contains(bad))
+    {
         gostd::bail!("opc: invalid part name {}", gostd::fmt::q(name));
     }
     Ok(())
@@ -543,7 +623,12 @@ impl Part {
     /// ContentType returns the part's content type from the content types
     /// stream.
     pub fn content_type(&self) -> Result<String> {
-        Ok(self.pkg.content_types()?.lookup(&self.m.name).unwrap_or_default().into_owned())
+        Ok(self
+            .pkg
+            .content_types()?
+            .lookup(&self.m.name)
+            .unwrap_or_default()
+            .into_owned())
     }
 }
 
@@ -551,30 +636,39 @@ impl Member {
     /// original returns the member's original bytes, caching them, or an error after sealing.
     pub(crate) fn original(&self) -> Result<Content> {
         if self.dropped.get() {
-            gostd::bail!("opc: {}: the package's contents were dropped after sealing", self.name);
+            gostd::bail!(
+                "opc: {}: the package's contents were dropped after sealing",
+                self.name
+            );
         }
         if let Some(b) = &*self.orig.borrow() {
             return Ok(b.clone());
         }
         let read = match (self.held.text.get(), &self.zf) {
             (Some(s), _) => self.count(s.len()).map(|()| Content::Text(s)),
-            (None, Some(zf)) => self.uncounted(|b| b.read(zf)).map(|b| Content::Bytes(Rc::new(b))),
+            (None, Some(zf)) => self
+                .uncounted(|b| b.read(zf))
+                .map(|b| Content::Bytes(Rc::new(b))),
             (None, None) => Ok(Content::default()), // an added member has no original
         };
         let b = read.map_err(|err| self.unreadable(err))?;
         self.orig.replace(Some(b.clone()));
         Ok(b)
-        }
+    }
 
-        /// unreadable is the error of a part that cannot be read because of err.
-        fn unreadable(&self, err: Error) -> Error {
-        Error::of(PartError { name: self.name.clone(), err })
-        }
+    /// unreadable is the error of a part that cannot be read because of err.
+    fn unreadable(&self, err: Error) -> Error {
+        Error::of(PartError {
+            name: self.name.clone(),
+            err,
+        })
+    }
 
     /// pristine reports whether the member's content is its original, not
     /// parsed.
     fn pristine(&self) -> bool {
-        let edited = self.doc.get().is_some() || self.replaced.get() || self.patch.borrow().is_some();
+        let edited =
+            self.doc.get().is_some() || self.replaced.get() || self.patch.borrow().is_some();
         self.zf.is_some() && !edited && !self.dropped.get() && !self.deleted.get()
     }
 
@@ -593,7 +687,11 @@ impl Member {
     /// count counts the n bytes of the original as read, unless they have
     /// been.
     fn count(&self, n: usize) -> Result<()> {
-        if self.counted.get() { Ok(()) } else { self.budget.reread(n) }
+        if self.counted.get() {
+            Ok(())
+        } else {
+            self.budget.reread(n)
+        }
     }
 
     /// count_once is count for a reader that does not keep the bytes.
@@ -616,7 +714,9 @@ impl Member {
             return Ok(Content::Bytes(b));
         }
         self.orig.take(); // so that b is the only owner, and nothing is copied
-        let text = Content::Shared(Rc::new(String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default()));
+        let text = Content::Shared(Rc::new(
+            String::from_utf8(Rc::unwrap_or_clone(b)).unwrap_or_default(),
+        ));
         self.orig.replace(Some(text.clone()));
         Ok(text)
     }
@@ -651,16 +751,16 @@ impl Member {
         s
     }
 
-        /// replace makes b the member's content, discarding any tree or patch.
-        fn replace(&self, b: Content) {
+    /// replace makes b the member's content, discarding any tree or patch.
+    fn replace(&self, b: Content) {
         self.doc.set(None);
         self.patch.take();
         self.data.replace(b);
         self.replaced.set(true);
-        }
+    }
 
-        /// tree is Part::tree.
-        pub(crate) fn tree(&self) -> Result<Document> {
+    /// tree is Part::tree.
+    pub(crate) fn tree(&self) -> Result<Document> {
         if let Some(doc) = self.doc.get() {
             return Ok(doc);
         }
@@ -673,7 +773,10 @@ impl Member {
             ooxml_tree::parse(&data)
         } else {
             let text = self.original_text()?; // read, and counted, in every package
-            match (self.held.tree.get().filter(|doc| shared && !doc.modified()), text) {
+            match (
+                self.held.tree.get().filter(|doc| shared && !doc.modified()),
+                text,
+            ) {
                 (Some(doc), _) => Ok(doc),
                 (None, Some(s)) => ooxml_tree::parse_string(s), // shares the original's bytes
                 (None, None) => ooxml_tree::parse(&self.original()?),
@@ -690,7 +793,11 @@ impl Member {
     /// current returns the member's bytes as they would be saved.
     pub(crate) fn current(&self) -> Result<Content> {
         if let Some(doc) = self.doc.get() {
-            return Ok(if doc.modified() { Content::Bytes(Rc::new(doc.bytes())) } else { Content::Text(doc.original_string()) });
+            return Ok(if doc.modified() {
+                Content::Bytes(Rc::new(doc.bytes()))
+            } else {
+                Content::Text(doc.original_string())
+            });
         }
         if self.replaced.get() {
             return Ok(self.data.borrow().clone());
@@ -739,7 +846,9 @@ pub(crate) fn same_as_original(p: &Patch) -> bool {
     if p.len() != orig.len() as i64 {
         return false;
     }
-    let mut c = CmpWriter { want: orig.as_bytes() };
+    let mut c = CmpWriter {
+        want: orig.as_bytes(),
+    };
     p.write_to(&mut c).is_ok() && c.want.is_empty()
 }
 
@@ -751,7 +860,10 @@ struct CmpWriter<'a> {
 
 impl Write for CmpWriter<'_> {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
-        self.want = self.want.strip_prefix(b).ok_or_else(|| io::Error::other("differs"))?;
+        self.want = self
+            .want
+            .strip_prefix(b)
+            .ok_or_else(|| io::Error::other("differs"))?;
         Ok(b.len())
     }
 
@@ -843,7 +955,8 @@ impl Part {
         let unread = m.orig.borrow().is_none() && !m.dropped.get() && !m.deleted.get();
         if let Some(zf) = m.zf.as_ref().filter(|_| !edited && unread) {
             let mut cw = CountingWriter { w, n: 0 };
-            m.uncounted(|b| b.stream(zf, &mut cw)).map_err(|e| m.unreadable(e))?;
+            m.uncounted(|b| b.stream(zf, &mut cw))
+                .map_err(|e| m.unreadable(e))?;
             return Ok(cw.n);
         }
         let b = m.current()?;
@@ -873,7 +986,9 @@ impl Write for CountingWriter<'_> {
 /// mask returns b as text of the same length, with U+0001 for every byte
 /// that is not UTF-8.
 fn mask(b: &[u8]) -> String {
-    b.utf8_chunks().map(|c| c.valid().to_string() + &"\u{1}".repeat(c.invalid().len())).collect()
+    b.utf8_chunks()
+        .map(|c| c.valid().to_string() + &"\u{1}".repeat(c.invalid().len()))
+        .collect()
 }
 
 impl Part {
@@ -990,7 +1105,10 @@ impl Part {
             gostd::bail!("opc: {}: an added part has no original to patch", m.name);
         }
         if m.replaced.get() || m.doc.get().is_some_and(|d| d.modified()) {
-            gostd::bail!("opc: {}: already changed; a patch would discard the change", m.name);
+            gostd::bail!(
+                "opc: {}: already changed; a patch would discard the change",
+                m.name
+            );
         }
         if p.original().as_bytes() != &*m.original()? {
             gostd::bail!("opc: {}: the patch is not over the part's original", m.name);
@@ -1012,7 +1130,12 @@ impl Part {
     /// next read finds.
     pub fn forget(&self) -> bool {
         let m = &self.m;
-        if m.zf.is_none() || m.replaced.get() || m.patch.borrow().is_some() || m.deleted.get() || m.doc.get().is_some() {
+        if m.zf.is_none()
+            || m.replaced.get()
+            || m.patch.borrow().is_some()
+            || m.deleted.get()
+            || m.doc.get().is_some()
+        {
             return false;
         }
         m.orig.take();
@@ -1032,7 +1155,10 @@ impl Part {
         if key == part_key(CONTENT_TYPES_NAME) {
             self.pkg.ct.take();
         }
-        self.pkg.rels.borrow_mut().retain(|_, r| part_key(&r.name) != key);
+        self.pkg
+            .rels
+            .borrow_mut()
+            .retain(|_, r| part_key(&r.name) != key);
     }
 
     /// Modified reports whether the part's bytes differ from the original.
@@ -1069,14 +1195,21 @@ impl Package {
     /// caller that skips the parts it already knew changed (the first
     /// operation to change each, asked after every operation) serialises each
     /// part about once, not once per call.
-    pub fn changed_parts_except(&self, mut skip: Option<&mut dyn FnMut(&str) -> bool>) -> Result<Vec<String>> {
+    pub fn changed_parts_except(
+        &self,
+        mut skip: Option<&mut dyn FnMut(&str) -> bool>,
+    ) -> Result<Vec<String>> {
         let members = self.members.borrow().clone(); // skip may use the package
         let mut out = Vec::new();
         for m in members {
             if skip.as_mut().is_some_and(|skip| skip(&m.name)) {
                 continue;
             }
-            if if m.deleted.get() { m.zf.is_some() } else { m.changed()?.is_some() } {
+            if if m.deleted.get() {
+                m.zf.is_some()
+            } else {
+                m.changed()?.is_some()
+            } {
                 out.push(m.name.clone());
             }
         }

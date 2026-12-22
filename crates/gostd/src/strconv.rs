@@ -24,7 +24,12 @@ pub struct NumError {
 
 impl ErrorValue for NumError {
     fn message(&self) -> String {
-        format!("strconv.{}: parsing {}: {}", self.func, quote(&self.num), self.err)
+        format!(
+            "strconv.{}: parsing {}: {}",
+            self.func,
+            quote(&self.num),
+            self.err
+        )
     }
     fn unwrap_errors(&self) -> Vec<Error> {
         vec![self.err.clone()]
@@ -46,7 +51,11 @@ fn num_error(func: &'static str, s: &str, f: Fault) -> Error {
         Fault::Base(b) => errors::new(format!("invalid base {b}")),
         Fault::BitSize(b) => errors::new(format!("invalid bit size {b}")),
     };
-    Error::of(NumError { func, num: s.to_string(), err })
+    Error::of(NumError {
+        func,
+        num: s.to_string(),
+        err,
+    })
 }
 
 fn pair<T>(func: &'static str, s: &str, (v, f): (T, Option<Fault>)) -> (T, Option<Error>) {
@@ -123,7 +132,11 @@ fn uint(s0: &[u8], base: i64, bits: i64) -> (u64, Option<Fault>) {
     if !(0..=64).contains(&bits) {
         return (0, Some(Fault::BitSize(bits)));
     }
-    let max = if bits == 0 || bits == 64 { u64::MAX } else { (1 << bits) - 1 };
+    let max = if bits == 0 || bits == 64 {
+        u64::MAX
+    } else {
+        (1 << bits) - 1
+    };
     let mut underscores = false;
     let mut n: u64 = 0;
     for &c in s {
@@ -220,7 +233,11 @@ fn special(s: &[u8]) -> Option<f64> {
         _ => (false, false, s),
     };
     if t.eq_ignore_ascii_case(b"inf") || t.eq_ignore_ascii_case(b"infinity") {
-        return Some(if neg { f64::NEG_INFINITY } else { f64::INFINITY });
+        return Some(if neg {
+            f64::NEG_INFINITY
+        } else {
+            f64::INFINITY
+        });
     }
     (!signed && t.eq_ignore_ascii_case(b"nan")).then_some(f64::NAN)
 }
@@ -294,13 +311,23 @@ fn read_float(s: &[u8]) -> Option<Literal> {
     if i != s.len() || underscores && !underscore_ok(s) {
         return None;
     }
-    Some(Literal { digits, exp, neg, hex })
+    Some(Literal {
+        digits,
+        exp,
+        neg,
+        hex,
+    })
 }
 
 /// Go's `atofHex` with its mantissa scan; the value is unsigned.
 fn hex_float(l: &Literal, bits: i64) -> (f64, Option<Fault>) {
-    let (mantbits, expbits, bias) = if bits == 32 { (23u32, 8u32, -127i64) } else { (52, 11, -1023) };
-    let (mut mant, mut trunc, mut nd, mut used, mut dp, mut dot) = (0u64, false, 0i64, 0i64, 0i64, false);
+    let (mantbits, expbits, bias) = if bits == 32 {
+        (23u32, 8u32, -127i64)
+    } else {
+        (52, 11, -1023)
+    };
+    let (mut mant, mut trunc, mut nd, mut used, mut dp, mut dot) =
+        (0u64, false, 0i64, 0i64, 0i64, false);
     for c in l.digits.bytes() {
         if c == b'.' {
             dot = true;
@@ -361,15 +388,25 @@ fn hex_float(l: &Literal, bits: i64) -> (f64, Option<Fault>) {
         exp = max_exp + 1;
         fault = Some(Fault::Range);
     }
-    let b = mant & ((1 << mantbits) - 1) | (((exp - bias) & ((1 << expbits) - 1)) as u64) << mantbits;
-    (if bits == 32 { f32::from_bits(b as u32) as f64 } else { f64::from_bits(b) }, fault)
+    let b =
+        mant & ((1 << mantbits) - 1) | (((exp - bias) & ((1 << expbits) - 1)) as u64) << mantbits;
+    (
+        if bits == 32 {
+            f32::from_bits(b as u32) as f64
+        } else {
+            f64::from_bits(b)
+        },
+        fault,
+    )
 }
 
 fn float(s: &[u8], bits: i64) -> (f64, Option<Fault>) {
     if let Some(f) = special(s) {
         return (f, None);
     }
-    let Some(mut l) = read_float(s) else { return (0.0, Some(Fault::Syntax)) };
+    let Some(mut l) = read_float(s) else {
+        return (0.0, Some(Fault::Syntax));
+    };
     let (f, fault) = if l.hex {
         hex_float(&l, bits)
     } else {
@@ -411,24 +448,42 @@ struct Digits {
 /// Reads the digits from Rust's `{:e}` form of a finite positive number.
 fn digits_of(e: &str) -> Digits {
     let (m, x) = e.split_once('e').unwrap_or((e, "0"));
-    let d: String = m.bytes().filter(u8::is_ascii_digit).map(char::from).collect();
+    let d: String = m
+        .bytes()
+        .filter(u8::is_ascii_digit)
+        .map(char::from)
+        .collect();
     let d = d.trim_end_matches('0').to_string();
-    let dp = if d.is_empty() { 0 } else { x.parse::<i64>().unwrap_or(0) + 1 };
+    let dp = if d.is_empty() {
+        0
+    } else {
+        x.parse::<i64>().unwrap_or(0) + 1
+    };
     Digits { d, dp }
 }
 
 /// The shortest digits that read back as `a`, and as Go the even ones of
 /// two that are equally near, where Rust takes the larger.
 fn shortest(a: f64, bits: i64) -> Digits {
-    let mut d = digits_of(&if bits == 32 { format!("{:e}", a as f32) } else { format!("{a:e}") });
-    let Some(n) = exact_ending_in_5(a) else { return d };
+    let mut d = digits_of(&if bits == 32 {
+        format!("{:e}", a as f32)
+    } else {
+        format!("{a:e}")
+    });
+    let Some(n) = exact_ending_in_5(a) else {
+        return d;
+    };
     if n.to_string().len() != d.d.len() + 1 {
         return d;
     }
     let even = n / 10 + n / 10 % 2;
     let text = even.to_string();
     let e = format!("{text}e{}", d.dp - text.len() as i64);
-    let same = if bits == 32 { e.parse() == Ok(a as f32) } else { e.parse() == Ok(a) };
+    let same = if bits == 32 {
+        e.parse() == Ok(a as f32)
+    } else {
+        e.parse() == Ok(a)
+    };
     if same && text.len() == d.d.len() {
         d.d = text.trim_end_matches('0').to_string();
     }
@@ -465,12 +520,23 @@ fn exponent_form(out: &mut String, d: &Digits, prec: i64, letter: char) {
         }
     }
     let exp = if b.is_empty() { 0 } else { d.dp - 1 };
-    let _ = write!(out, "{letter}{}{:02}", if exp < 0 { '-' } else { '+' }, exp.abs());
+    let _ = write!(
+        out,
+        "{letter}{}{:02}",
+        if exp < 0 { '-' } else { '+' },
+        exp.abs()
+    );
 }
 
 /// Appends ddd.ddd with `prec` digits after the point.
 fn plain_form(out: &mut String, d: &Digits, prec: i64) {
-    let digit = |i: i64| if i < 0 { '0' } else { d.d.as_bytes().get(i as usize).map_or('0', |&c| c as char) };
+    let digit = |i: i64| {
+        if i < 0 {
+            '0'
+        } else {
+            d.d.as_bytes().get(i as usize).map_or('0', |&c| c as char)
+        }
+    };
     if d.dp > 0 {
         (0..d.dp).for_each(|i| out.push(digit(i)));
     } else {
@@ -493,7 +559,11 @@ fn fixed(out: &mut String, a: f64, prec: i64) -> bool {
     let bits = a.to_bits();
     let (exp, frac) = ((bits >> 52) as i64, bits & ((1 << 52) - 1));
     // a = m / 2^shift, and shift is not negative below 2^53.
-    let (m, shift) = if exp == 0 { (frac, 1074) } else { (frac | 1 << 52, 1075 - exp) };
+    let (m, shift) = if exp == 0 {
+        (frac, 1074)
+    } else {
+        (frac | 1 << 52, 1075 - exp)
+    };
     let unit = 10u64.pow(prec as u32);
     let scaled = m as u128 * unit as u128; // under 2^103
     let mut q = 0;
@@ -571,7 +641,12 @@ pub(crate) fn float_text(out: &mut String, f: f64, fmt: char, prec: i64, bits: i
         return;
     }
     match fmt {
-        'e' | 'E' => exponent_form(out, &digits_of(&format!("{:.*e}", prec as usize, a)), prec, letter),
+        'e' | 'E' => exponent_form(
+            out,
+            &digits_of(&format!("{:.*e}", prec as usize, a)),
+            prec,
+            letter,
+        ),
         'f' | 'F' if !fixed(out, a, prec) => {
             let _ = write!(out, "{:.*}", prec as usize, a);
         }
@@ -679,6 +754,9 @@ fn escape_rune(out: &mut String, r: char, quote: char) {
 
 /// `strconv.Quote`: `s` as a double-quoted Go string literal.
 pub fn quote(s: &str) -> String {
+    if let std::borrow::Cow::Owned(b) = crate::os::bytes(s) {
+        return quote_bytes(&b);
+    }
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     s.chars().for_each(|r| escape_rune(&mut out, r, '"'));
@@ -732,7 +810,10 @@ fn unquote_char(s: &[u8], quote: u8) -> Option<(u32, bool, &[u8])> {
     let s = &s[2..];
     let number = |n: usize, radix: u32| {
         s.get(..n)?.iter().try_fold(0u32, |v, &b| {
-            Some(v.wrapping_mul(radix).wrapping_add((b as char).to_digit(radix)?))
+            Some(
+                v.wrapping_mul(radix)
+                    .wrapping_add((b as char).to_digit(radix)?),
+            )
         })
     };
     let simple = |v: u8| Some((v as u32, false, s));
@@ -772,7 +853,8 @@ fn unquoted(s: &[u8]) -> Option<Vec<u8>> {
     let quote = s[0];
     if quote == b'`' {
         let end = 1 + s[1..].iter().position(|&c| c == b'`')?;
-        return (end + 1 == s.len()).then(|| s[1..end].iter().copied().filter(|&c| c != b'\r').collect());
+        return (end + 1 == s.len())
+            .then(|| s[1..end].iter().copied().filter(|&c| c != b'\r').collect());
     }
     if quote != b'"' && quote != b'\'' {
         return None;
@@ -809,7 +891,23 @@ mod tests {
     /// to even, and the limits of the path hold.
     #[test]
     fn fixed_matches_std() {
-        let mut values = vec![0.0, 0.5, 1.5, 2.5, 0.125, 0.375, 1.005, 0.0005, 5e-324, 1e-300, 1e-40, 9.999999, 99.995, 4503599627370495.5, 9007199254740991.0];
+        let mut values = vec![
+            0.0,
+            0.5,
+            1.5,
+            2.5,
+            0.125,
+            0.375,
+            1.005,
+            0.0005,
+            5e-324,
+            1e-300,
+            1e-40,
+            9.999999,
+            99.995,
+            4503599627370495.5,
+            9007199254740991.0,
+        ];
         let mut s = 0x9e3779b97f4a7c15u64;
         for i in 0..200_000 {
             s ^= s << 13;
@@ -824,7 +922,11 @@ mod tests {
         }
         let mut taken = 0;
         for (i, &v) in values.iter().enumerate().filter(|(_, v)| v.is_finite()) {
-            for prec in if i < 15 { 0..=15 } else { (i % 16) as i64..=(i % 16) as i64 } {
+            for prec in if i < 15 {
+                0..=15
+            } else {
+                (i % 16) as i64..=(i % 16) as i64
+            } {
                 let mut got = String::new();
                 if fixed(&mut got, v, prec) {
                     taken += 1;
@@ -844,62 +946,140 @@ mod tests {
     #[test]
     fn float_edges_match_std() {
         let subnormal = f64::from_bits((1 << 52) - 1);
-        let mut values = vec![0.0, 5e-324, 1e-320, subnormal, f64::MIN_POSITIVE, 0.004, 0.005, 0.995, 0.9999999999999999, f64::MAX];
+        let mut values = vec![
+            0.0,
+            5e-324,
+            1e-320,
+            subnormal,
+            f64::MIN_POSITIVE,
+            0.004,
+            0.005,
+            0.995,
+            0.9999999999999999,
+            f64::MAX,
+        ];
         // An odd m over 2^(prec+1) lies halfway between two texts of prec
         // decimals.
         for prec in 0..=17 {
-            values.extend([1u64, 3, 5, 7, 1023, 1025, (1 << 40) + 1, (1 << 53) - 1].map(|m| m as f64 / (2u64 << prec) as f64));
+            values.extend(
+                [1u64, 3, 5, 7, 1023, 1025, (1 << 40) + 1, (1 << 53) - 1]
+                    .map(|m| m as f64 / (2u64 << prec) as f64),
+            );
         }
-        for near in [2f64.powi(52), 2f64.powi(53), 2f64.powi(54), 2f64.powi(63), 2f64.powi(64)].into_iter().chain((15..=22).map(|e| 10f64.powi(e))) {
-            values.extend([near.next_down(), near, near.next_up(), near + 2048.0, near / 3.0, near * 1.1]);
+        for near in [
+            2f64.powi(52),
+            2f64.powi(53),
+            2f64.powi(54),
+            2f64.powi(63),
+            2f64.powi(64),
+        ]
+        .into_iter()
+        .chain((15..=22).map(|e| 10f64.powi(e)))
+        {
+            values.extend([
+                near.next_down(),
+                near,
+                near.next_up(),
+                near + 2048.0,
+                near / 3.0,
+                near * 1.1,
+            ]);
         }
         for v in values.iter().flat_map(|&v| [v, -v]) {
             for prec in 0..=17 {
-                assert_eq!(format_float(v, 'f', prec, 64), format!("{v:.*}", prec as usize), "{v:e} {prec}");
+                assert_eq!(
+                    format_float(v, 'f', prec, 64),
+                    format!("{v:.*}", prec as usize),
+                    "{v:e} {prec}"
+                );
             }
             // The shortest text reads back, and is as short as std's.
             let text = format_float(v, 'f', -1, 64);
-            assert_eq!(text.parse::<f64>().unwrap().to_bits(), v.to_bits(), "{text}");
+            assert_eq!(
+                text.parse::<f64>().unwrap().to_bits(),
+                v.to_bits(),
+                "{text}"
+            );
             assert_eq!(text.len(), format!("{v}").len(), "{text}");
         }
     }
 
     #[test]
     fn quoting() {
-        assert_eq!(quote("a\"\\\n\x07\x01\x7f\u{a0}é\u{200b}\u{e0001}'"), r#""a\"\\\n\a\x01\x7f\u00a0é\u200b\U000e0001'""#);
+        assert_eq!(
+            quote("a\"\\\n\x07\x01\x7f\u{a0}é\u{200b}\u{e0001}'"),
+            r#""a\"\\\n\a\x01\x7f\u00a0é\u200b\U000e0001'""#
+        );
         assert_eq!(quote_bytes(b"a\xff\xe2\x82"), r#""a\xff\xe2\x82""#);
-        assert_eq!((quote_rune('\'').as_str(), quote_rune('"').as_str()), (r"'\''", "'\"'"));
+        assert_eq!(
+            (quote_rune('\'').as_str(), quote_rune('"').as_str()),
+            (r"'\''", "'\"'")
+        );
         assert_eq!(unquote(r#""a\n\u00e9\x41\101""#).unwrap(), "a\néAA");
         assert_eq!(unquote("`a\r\\n`").unwrap(), "a\\n");
-        for bad in ["", "\"", "a", "\"a", "'ab'", "\"a\nb\"", r#""\'""#, r#""\ud800""#, r#""\400""#, "\"a\"b"] {
-            assert_eq!(unquote(bad).unwrap_err().to_string(), "invalid syntax", "{bad:?}");
+        for bad in [
+            "",
+            "\"",
+            "a",
+            "\"a",
+            "'ab'",
+            "\"a\nb\"",
+            r#""\'""#,
+            r#""\ud800""#,
+            r#""\400""#,
+            "\"a\"b",
+        ] {
+            assert_eq!(
+                unquote(bad).unwrap_err().to_string(),
+                "invalid syntax",
+                "{bad:?}"
+            );
         }
     }
 
     #[test]
     fn integers() {
         let e = parse_int("99999999999999999999", 10, 64).unwrap_err();
-        assert_eq!(e.to_string(), "strconv.ParseInt: parsing \"99999999999999999999\": value out of range");
+        assert_eq!(
+            e.to_string(),
+            "strconv.ParseInt: parsing \"99999999999999999999\": value out of range"
+        );
         assert!(e.is(&err_range()) && e.with_as::<NumError, _>(|n| n.func == "ParseInt").unwrap());
         assert_eq!(parse_int_value("-129", 10, 8).0, -128);
         assert_eq!(parse_int("-9223372036854775808", 10, 64).unwrap(), i64::MIN);
         assert_eq!(parse_uint_value("4294967296", 10, 32).0, 4294967295);
         assert_eq!(parse_int("0x_1F", 0, 64).unwrap(), 31);
         assert_eq!(atoi("+7").unwrap(), 7);
-        assert_eq!(atoi("1_0").unwrap_err().to_string(), "strconv.Atoi: parsing \"1_0\": invalid syntax");
+        assert_eq!(
+            atoi("1_0").unwrap_err().to_string(),
+            "strconv.Atoi: parsing \"1_0\": invalid syntax"
+        );
         assert!(parse_uint("+1", 10, 64).unwrap_err().is(&err_syntax()));
-        assert_eq!((format_int(-255, 16).as_str(), format_uint(35, 36).as_str()), ("-ff", "z"));
+        assert_eq!(
+            (format_int(-255, 16).as_str(), format_uint(35, 36).as_str()),
+            ("-ff", "z")
+        );
     }
 
     #[test]
     fn floats_in() {
         for (s, want) in [
-            ("1.", 1.0), (".5e1", 5.0), ("+1E-2", 0.01), ("0x1p-2", 0.25), ("0x1.8P1", 3.0), ("-iNf", f64::NEG_INFINITY),
-            ("Infinity", f64::INFINITY), ("0x_1p0", 1.0), ("1e-99999", 0.0), ("4.9e-324", 5e-324),
+            ("1.", 1.0),
+            (".5e1", 5.0),
+            ("+1E-2", 0.01),
+            ("0x1p-2", 0.25),
+            ("0x1.8P1", 3.0),
+            ("-iNf", f64::NEG_INFINITY),
+            ("Infinity", f64::INFINITY),
+            ("0x_1p0", 1.0),
+            ("1e-99999", 0.0),
+            ("4.9e-324", 5e-324),
         ] {
             assert_eq!(parse_float(s, 64).unwrap(), want, "{s}");
         }
-        for s in ["", ".", "1e", "0x1", "1_", "1__0", "+nan", "infin", "1 ", "e5", "0x.p1", "1.2.3"] {
+        for s in [
+            "", ".", "1e", "0x1", "1_", "1__0", "+nan", "infin", "1 ", "e5", "0x.p1", "1.2.3",
+        ] {
             assert!(parse_float(s, 64).unwrap_err().is(&err_syntax()), "{s}");
         }
         let (f, e) = parse_float_value("-1e400", 64);
@@ -910,12 +1090,27 @@ mod tests {
     #[test]
     fn floats_out() {
         for (f, fmt, prec, want) in [
-            (0.1, 'f', -1, "0.1"), (1e21, 'f', -1, "1000000000000000000000"), (1e21, 'g', -1, "1e+21"),
-            (1e5, 'g', -1, "100000"), (1234567.0, 'g', -1, "1.234567e+06"), (1e-5, 'g', -1, "1e-05"), (0.0001, 'g', -1, "0.0001"),
-            (-0.0, 'g', -1, "-0"), (0.0, 'e', -1, "0e+00"), (1234.5, 'e', -1, "1.2345e+03"), (2.5, 'f', 0, "2"),
-            (3.5, 'f', 0, "4"), (0.125, 'f', 2, "0.12"), (100.0, 'g', 3, "100"), (1000.0, 'g', 3, "1e+03"),
-            (1234567.0, 'g', 6, "1.23457e+06"), (0.5, 'f', 3, "0.500"), (f64::INFINITY, 'f', 2, "+Inf"),
-            (f64::NAN, 'g', 3, "NaN"), (0.0, 'g', 6, "0"), (9.96, 'g', 2, "10"),
+            (0.1, 'f', -1, "0.1"),
+            (1e21, 'f', -1, "1000000000000000000000"),
+            (1e21, 'g', -1, "1e+21"),
+            (1e5, 'g', -1, "100000"),
+            (1234567.0, 'g', -1, "1.234567e+06"),
+            (1e-5, 'g', -1, "1e-05"),
+            (0.0001, 'g', -1, "0.0001"),
+            (-0.0, 'g', -1, "-0"),
+            (0.0, 'e', -1, "0e+00"),
+            (1234.5, 'e', -1, "1.2345e+03"),
+            (2.5, 'f', 0, "2"),
+            (3.5, 'f', 0, "4"),
+            (0.125, 'f', 2, "0.12"),
+            (100.0, 'g', 3, "100"),
+            (1000.0, 'g', 3, "1e+03"),
+            (1234567.0, 'g', 6, "1.23457e+06"),
+            (0.5, 'f', 3, "0.500"),
+            (f64::INFINITY, 'f', 2, "+Inf"),
+            (f64::NAN, 'g', 3, "NaN"),
+            (0.0, 'g', 6, "0"),
+            (9.96, 'g', 2, "10"),
             // Halfway between two shortest forms: the even digit.
             (2f64.powi(-25), 'e', -1, "2.9802322387695312e-08"),
         ] {

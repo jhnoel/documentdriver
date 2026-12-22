@@ -9,19 +9,20 @@
 #   clippy   no warning in any target
 #   test     every unit and integration test
 #   recycle  tests and committed cases, with every use of a recycled tree
-#            node refused (ooxml_tree's feature recycle-check)
+#            node refused (documentdriver's feature recycle-check)
 #   parity   the release program replays every committed case
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
 #   repro    two clean release builds of HEAD, in two directories, are equal
-#   wasip1   the program builds for wasm32-wasip1
+#   wasip1   the program builds for wasm32-wasip1, with no warning
+#   wasm     its WebAssembly build replays every committed case, in Node
 #
-# repro and hygiene check committed work only. wasip1 needs the target:
-# rustup target add wasm32-wasip1.
+# repro and hygiene check committed work only. wasip1 and wasm need the
+# target (rustup target add wasm32-wasip1), and wasm needs Node.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity deps hygiene repro wasip1)
+steps=(fmt clippy test recycle parity deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -36,12 +37,18 @@ step_clippy() { cargo clippy --workspace --all-targets --locked --keep-going -- 
 # The integration test of parity runs the debug program, so build it first.
 step_test() { cargo build --locked -p documentdriver && cargo test --workspace --locked --no-fail-fast; }
 
+# A program built without the check would pass everything here.
+has_recycle_check() {
+  grep -qaF "use of a recycled node" "$1" || { echo "$1 does not check for recycled nodes"; return 1; }
+}
+
 # In a target directory of its own: the feature changes every crate above
 # ooxml_tree.
 step_recycle() (
   export CARGO_TARGET_DIR="$target/recycle"
-  check=(--release --locked --features ooxml_tree/recycle-check)
+  check=(--release --locked --features documentdriver/recycle-check)
   cargo build "${check[@]}" --workspace --bins &&
+    has_recycle_check "$CARGO_TARGET_DIR/release/documentdriver" &&
     cargo test "${check[@]}" --workspace --no-fail-fast &&
     "$CARGO_TARGET_DIR/release/parity" --bin "$CARGO_TARGET_DIR/release/documentdriver" --cases crates/parity/cases
 )
@@ -69,7 +76,22 @@ step_repro() (
   cmp "$work/one.bin" "$work/two.bin"
 )
 
-step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1; }
+step_wasip1() { cargo build --locked -p documentdriver --target wasm32-wasip1 --config 'build.warnings="deny"'; }
+
+# The cases run with a PATH that has no node, so the program parity starts
+# names it by its path. Two cases are left out: they read a directory, which
+# Node's WASI answers with "bad file descriptor"; the SDK's own gives the
+# right error.
+step_wasm() {
+  local node program="$target/wasm32-wasip1/release/documentdriver"
+  node="$(command -v node)" || { echo "node is required"; return 1; }
+  cargo build --release --locked -p documentdriver --target wasm32-wasip1 &&
+    cargo build --release --locked -p parity &&
+    printf '#!/bin/sh\nexec "%s" --no-warnings "%s" "%s" "$@"\n' "$node" "$PWD/crates/parity/wasm.mjs" "$program.wasm" >"$program.sh" &&
+    chmod +x "$program.sh" &&
+    "$target/release/parity" --bin "$program.sh" --cases crates/parity/cases \
+      --skip pptx/read/10d4d9e9fa63 --skip vsdx/read/190624e911b3
+}
 
 [ $# -gt 0 ] || set -- "${steps[@]}"
 for s in "$@"; do

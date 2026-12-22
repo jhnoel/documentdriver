@@ -20,7 +20,12 @@ pub(crate) fn add_comment_rules() -> Vec<Rule> {
 pub(crate) fn check_comment_text(s: &str) -> std::result::Result<(), gostd::Error> {
     let max = xlsx_model::MAX_TEXT;
     if s.len() as i64 > max && s.encode_utf16().count() as i64 > max {
-        return Err(refuse(cli::CODE_INVALID_OPERATION, "text", format!("text must be at most {max} UTF-16 units")).into());
+        return Err(refuse(
+            cli::CODE_INVALID_OPERATION,
+            "text",
+            format!("text must be at most {max} UTF-16 units"),
+        )
+        .into());
     }
     Ok(())
 }

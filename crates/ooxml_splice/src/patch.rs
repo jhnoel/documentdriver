@@ -40,7 +40,10 @@ pub(crate) struct Edit {
 
 /// New returns an empty patch over orig.
 pub fn new(orig: impl Into<Text>) -> Rc<Patch> {
-    Rc::new(Patch { orig: orig.into(), ..Patch::default() })
+    Rc::new(Patch {
+        orig: orig.into(),
+        ..Patch::default()
+    })
 }
 
 /// NewWellFormed is New over an original the caller has already proved
@@ -51,7 +54,11 @@ pub fn new(orig: impl Into<Text>) -> Rc<Patch> {
 /// span, not the part. Passing an original that was not proved breaks
 /// Check's promise.
 pub fn new_well_formed(orig: impl Into<Text>) -> Rc<Patch> {
-    Rc::new(Patch { orig: orig.into(), well_formed: true, ..Patch::default() })
+    Rc::new(Patch {
+        orig: orig.into(),
+        well_formed: true,
+        ..Patch::default()
+    })
 }
 
 impl Patch {
@@ -68,10 +75,17 @@ impl Patch {
     /// a span's ends; several insertions at one point keep their call
     /// order). Whether the span is a run of whole nodes and repl is
     /// well-formed content is proved by Check.
-    pub fn replace(&self, start: i64, end: i64, repl: impl Into<Text>) -> std::result::Result<(), gostd::Error> {
+    pub fn replace(
+        &self,
+        start: i64,
+        end: i64,
+        repl: impl Into<Text>,
+    ) -> std::result::Result<(), gostd::Error> {
         let n = self.orig.len() as i64;
         if start < 0 || end < start || end > n {
-            return Err(gostd::errorf!("splice: span [{start}, {end}) outside the original ({n} bytes)"));
+            return Err(gostd::errorf!(
+                "splice: span [{start}, {end}) outside the original ({n} bytes)"
+            ));
         }
         let repl = repl.into();
         if &self.orig.as_bytes()[start as usize..end as usize] == repl.as_bytes() {
@@ -81,9 +95,13 @@ impl Patch {
         // The first edit that starts after start, or at start with a
         // non-empty span (an insertion at start goes after the insertions
         // already there and before a replacement starting there).
-        let i = edits.partition_point(|e| e.span.start < start || (e.span.start == start && e.span.end <= e.span.start));
+        let i = edits.partition_point(|e| {
+            e.span.start < start || (e.span.start == start && e.span.end <= e.span.start)
+        });
         let overlap = |s: Span| {
-            Err(gostd::errorf!(wrap err_overlap(); "{}: [{start}, {end}) and [{}, {})", err_overlap(), s.start, s.end))
+            Err(
+                gostd::errorf!(wrap err_overlap(); "{}: [{start}, {end}) and [{}, {})", err_overlap(), s.start, s.end),
+            )
         };
         if let Some(prev) = i.checked_sub(1).map(|i| edits[i].span)
             && prev.end > start
@@ -95,8 +113,15 @@ impl Patch {
         {
             return overlap(next);
         }
-        self.delta.set(self.delta.get() + repl.len() as i64 - (end - start));
-        edits.insert(i, Edit { span: Span { start, end }, repl });
+        self.delta
+            .set(self.delta.get() + repl.len() as i64 - (end - start));
+        edits.insert(
+            i,
+            Edit {
+                span: Span { start, end },
+                repl,
+            },
+        );
         self.checked.set(false);
         Ok(())
     }
@@ -141,6 +166,7 @@ impl Patch {
         let mut out = Vec::with_capacity(self.len() as usize);
         // Writing to a Vec never fails.
         let _ = self.write_to(&mut out);
-        String::from_utf8(out).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+        String::from_utf8(out)
+            .unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
     }
 }

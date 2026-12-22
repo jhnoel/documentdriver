@@ -12,6 +12,38 @@ use std::rc::Rc;
 /// discarded dry run.
 pub const PREVIEW_TIME: &str = "2000-01-01T00:00:00Z";
 
+/// Known are the bytes of a file and their SHA-256.
+#[derive(Clone, Debug)]
+pub struct Known {
+    pub bytes: Rc<Vec<u8>>,
+    pub sum: [u8; 32],
+}
+
+impl Known {
+    /// of hashes bytes.
+    pub fn of(bytes: Vec<u8>) -> Known {
+        Known {
+            sum: sha256(&bytes),
+            bytes: Rc::new(bytes),
+        }
+    }
+
+    /// again is Known::of of a file read again: it hashes bytes only when
+    /// they are not self's.
+    pub fn again(&self, bytes: Vec<u8>) -> Known {
+        if *self.bytes == bytes {
+            self.clone()
+        } else {
+            Known::of(bytes)
+        }
+    }
+
+    /// hash is "sha256:<hex>" of the bytes.
+    pub fn hash(&self) -> String {
+        format!("sha256:{}", gostd::hex::encode_to_string(&self.sum))
+    }
+}
+
 /// Options control a run.
 #[derive(Clone, Default)]
 pub struct Options {
@@ -31,6 +63,8 @@ pub struct Options {
     pub ids: Option<Rc<dyn ids::Source>>,
     /// View renders the report's markup (the equation converter).
     pub view: docx_view::Options,
+    /// known is the input as the caller read it, if it did.
+    pub known: Option<Known>,
     /// Input, when set, is called with the read model of the input before
     /// the operations run, for a caller that reads it too (the CLI's
     /// changed units), so the run need not keep it.
@@ -50,7 +84,15 @@ pub struct Options {
 }
 
 /// gateFunc is the commit gate's signature (integrity.GateEditWith).
-pub(crate) type GateFunc = Rc<dyn Fn(&[u8], &[u8], &dyn docx_integrity::Workspace, &docx_integrity::OpLog, &docx_integrity::GateOptions) -> gostd::Result<Rc<docx_integrity::Findings>>>;
+pub(crate) type GateFunc = Rc<
+    dyn Fn(
+        &[u8],
+        &[u8],
+        &dyn docx_integrity::Workspace,
+        &docx_integrity::OpLog,
+        &docx_integrity::GateOptions,
+    ) -> gostd::Result<Rc<docx_integrity::Findings>>,
+>;
 
 impl Options {
     /// mark calls the checkpoint, if any.
@@ -138,7 +180,7 @@ pub struct ApplyResult {
     pub hazards: Vec<Hazard>,
     /// Snapshot is the package as the plan leaves it (None when the plan
     /// changed nothing): what a commit writes.
-    pub snapshot: Option<Vec<u8>>,
+    pub snapshot: Option<Rc<Vec<u8>>>,
     /// Output is the read model of Snapshot (nil when the plan changed
     /// nothing). The CLI reads the changed units from it (and from the
     /// input's, given to Options.Input) without opening either again.
@@ -177,8 +219,10 @@ pub struct Hazard {
 /// read_input reads the file at path (Go's os.ReadFile).
 pub fn read_input(path: &str) -> Result<Vec<u8>> {
     let mut b = Vec::new();
-    let mut f = std::fs::File::open(path).map_err(|e| gostd::errors::path_error("open", path, e))?;
-    f.read_to_end(&mut b).map_err(|e| gostd::errors::path_error("read", path, e))?;
+    let mut f = std::fs::File::open(gostd::os::path(path))
+        .map_err(|e| gostd::errors::path_error("open", path, e))?;
+    f.read_to_end(&mut b)
+        .map_err(|e| gostd::errors::path_error("read", path, e))?;
     Ok(b)
 }
 
@@ -186,11 +230,21 @@ pub fn read_input(path: &str) -> Result<Vec<u8>> {
 /// the package at path. The operations' aliases are resolved in p itself,
 /// so a plan runs once.
 pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> {
-    let input = read_input(path)?;
-    let sum = sha256(&input);
-    let mut res = ApplyResult { source: format!("sha256:{}", gostd::hex::encode_to_string(&sum)), ..Default::default() };
+    // The run judges the bytes it read itself, whatever the caller read.
+    let read = read_input(path)?;
+    let input = match &opt.known {
+        Some(known) => known.again(read),
+        None => Known::of(read),
+    };
+    let mut res = ApplyResult {
+        source: input.hash(),
+        ..Default::default()
+    };
     if p.base.0 != res.source {
-        let d = Diagnostic { path: "base".into(), ..diag("source_mismatch", "plan base does not match input bytes") };
+        let d = Diagnostic {
+            path: "base".into(),
+            ..diag("source_mismatch", "plan base does not match input bytes")
+        };
         (res.outcome, res.diagnostic) = (REJECTED, Some(d));
         return Ok(res);
     }
@@ -201,7 +255,7 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
             return Ok(res);
         }
     };
-    let f = fold(path, &input, sum, p, now, opt)?;
+    let f = fold(path, &input, p, now, opt)?;
     res.report = Some(f.report);
     if f.diag.is_some() {
         (res.outcome, res.diagnostic) = (REJECTED, f.diag);
@@ -240,8 +294,14 @@ pub(crate) fn revision_time(opt: &Options) -> std::result::Result<Time, Diagnost
     match gostd::time::parse(DATE_LAYOUT, given) {
         Ok(t) if given.len() == 20 && t.format(DATE_LAYOUT) == given => Ok(t),
         _ => {
-            let msg = format!("now must be a UTC time YYYY-MM-DDTHH:MM:SSZ, got {}", gostd::strconv::quote(given));
-            Err(Diagnostic { path: "now".into(), ..diag("invalid_now", msg) })
+            let msg = format!(
+                "now must be a UTC time YYYY-MM-DDTHH:MM:SSZ, got {}",
+                gostd::strconv::quote(given)
+            );
+            Err(Diagnostic {
+                path: "now".into(),
+                ..diag("invalid_now", msg)
+            })
         }
     }
 }
@@ -255,7 +315,7 @@ pub(crate) struct Folded {
     pub(crate) paras: Vec<String>,
     pub(crate) deleted: Vec<String>,
     pub(crate) hazards: Vec<Hazard>,
-    pub(crate) snapshot: Option<Vec<u8>>,
+    pub(crate) snapshot: Option<Rc<Vec<u8>>>,
     pub(crate) aliases: BTreeMap<String, String>,
     pub(crate) output: Option<Rc<docx_model::Document>>,
     pub(crate) markup: BTreeMap<String, String>,
@@ -270,24 +330,38 @@ pub(crate) struct Folded {
 impl Folded {
     /// refused is a run that ended with report and was refused with diag.
     fn refused(report: Report, diag: Diagnostic) -> Folded {
-        Folded { report, diag: Some(diag), ..Default::default() }
+        Folded {
+            report,
+            diag: Some(diag),
+            ..Default::default()
+        }
     }
 }
 
 /// diag returns a Diagnostic with the given code and message.
 pub(crate) fn diag(code: &str, msg: impl Into<String>) -> Diagnostic {
-    Diagnostic { code: code.into(), message: msg.into(), ..Default::default() }
+    Diagnostic {
+        code: code.into(),
+        message: msg.into(),
+        ..Default::default()
+    }
 }
 
 /// sourceInvalid is the Diagnostic of an input that cannot be opened as a
 /// Word document, in opc's words (cli.Explain), with its detail.
 pub(crate) fn source_invalid(err: &Error) -> Diagnostic {
-    Diagnostic { detail: cli::explain_detail(err), ..diag("source_invalid", cli::explain(err)) }
+    Diagnostic {
+        detail: cli::explain_detail(err),
+        ..diag("source_invalid", cli::explain(err))
+    }
 }
 
 /// emptyReport returns a Report whose StoppedAt is -1.
 pub(crate) fn empty_report() -> Report {
-    Report { stopped_at: -1, ..Default::default() }
+    Report {
+        stopped_at: -1,
+        ..Default::default()
+    }
 }
 
 /// refused_by is the Rejection err holds, if it is a refusal.
@@ -297,26 +371,35 @@ fn refused_by(err: &Error) -> Option<Rejection> {
 
 /// InputFacts are what the run keeps of the input's read model.
 struct InputFacts<'a> {
-    bytes: &'a [u8],
-    source: [u8; 32],
+    known: &'a Known,
     facts: DocFacts,
     /// sections are the input's section boundaries (input_sections).
     sections: HashSet<String>,
 }
 
 /// fold runs the plan's operations on a transaction over the package.
-pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan, now: Time, opt: &Options) -> Result<Folded> {
+pub(crate) fn fold(
+    path: &str,
+    input: &Known,
+    p: docx_ops::Plan,
+    now: Time,
+    opt: &Options,
+) -> Result<Folded> {
     // The read model's open refuses a package that is not a zip or has
     // no usable document part, in opc's words (cli.Explain), as read and
     // the other tools give them (rule R7). It
     // is read once, for everything the run needs of the input (the
     // paragraphs before the plan, the caller's own reading), and not kept
     // while the operations run.
-    let in_doc = match docx_model::open_document(input) {
+    let in_doc = match docx_model::open_hashed(&input.bytes, input.sum) {
         Ok(d) => d,
         Err(err) => return Ok(Folded::refused(empty_report(), source_invalid(&err))),
     };
-    let before = InputFacts { bytes: input, source, facts: read_facts(&in_doc), sections: input_sections(&in_doc) };
+    let before = InputFacts {
+        known: input,
+        facts: read_facts(&in_doc),
+        sections: input_sections(&in_doc),
+    };
     if let Some(f) = &opt.input {
         f(&in_doc);
     }
@@ -329,7 +412,7 @@ pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan
     let mut opened = None;
     let begun = plan::begin(
         path,
-        &mut |pkg| match docx_edit::new(pkg, docx_edit::Options { source }) {
+        &mut |pkg| match docx_edit::new(pkg, docx_edit::Options { source: input.sum }) {
             Ok(ws) => {
                 opened = Some(Ok(ws.clone()));
                 ws
@@ -347,7 +430,10 @@ pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan
     };
     let done = match opened {
         Some(Ok(ws)) => fold_operations(&tx, ws, &before, p, now, opt),
-        Some(Err(err)) if err.is(&docx_model::err_para_id_space()) => Ok(Folded::refused(empty_report(), diag("paragraph_id_allocation", err.to_string()))),
+        Some(Err(err)) if err.is(&docx_model::err_para_id_space()) => Ok(Folded::refused(
+            empty_report(),
+            diag("paragraph_id_allocation", err.to_string()),
+        )),
         Some(Err(err)) => Ok(Folded::refused(empty_report(), source_invalid(&err))),
         None => Err(errorf!("the transaction opened no workspace")),
     };
@@ -357,18 +443,38 @@ pub(crate) fn fold(path: &str, input: &[u8], source: [u8; 32], p: docx_ops::Plan
 
 /// fold_operations is fold on the open transaction tx, whose workspace is
 /// ws; the caller rolls it back.
-fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &InputFacts, mut p: docx_ops::Plan, now: Time, opt: &Options) -> Result<Folded> {
+fn fold_operations(
+    tx: &Rc<plan::Tx>,
+    ws: Rc<docx_edit::Workspace>,
+    input: &InputFacts,
+    mut p: docx_ops::Plan,
+    now: Time,
+    opt: &Options,
+) -> Result<Folded> {
     let mut rep = empty_report();
     if !p.styles.is_empty()
         && let Err(err) = tx.run("styles", &mut || p.define_styles(&ws))
     {
         return match refused_by(&err) {
-            Some(r) => Ok(Folded::refused(rep, Diagnostic { code: r.code, path: r.field, message: r.msg, detail: r.detail, matches: 0 })),
+            Some(r) => Ok(Folded::refused(
+                rep,
+                Diagnostic {
+                    code: r.code,
+                    path: r.field,
+                    message: r.msg,
+                    detail: r.detail,
+                    matches: 0,
+                },
+            )),
             None => Err(errorf!(wrap err; "define paragraph styles: {err}")),
         };
     }
     let plan_seed = sha256(p.canonical_json().as_bytes());
-    let mode = if p.change_mode.0 == "direct" { docx_revise::Mode::Direct } else { docx_revise::Mode::Track };
+    let mode = if p.change_mode.0 == "direct" {
+        docx_revise::Mode::Direct
+    } else {
+        docx_revise::Mode::Track
+    };
     // removed are the addresses the operations deleted through their
     // delete fields (equations, placeholders) and the section
     // boundaries they removed, in operation order; inputRemoved keeps
@@ -383,28 +489,40 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
             rev.set_floor(ws.clone()); // ruling B39: one revision id counter for the document
         }
         let mut env = Env::default();
-        (env.author, env.mode, env.index, env.now) = (p.author.clone(), p.change_mode.clone(), i, now);
-        (env.source, env.plan_seed) = (input.source, plan_seed);
+        (env.author, env.mode, env.index, env.now) =
+            (p.author.clone(), p.change_mode.clone(), i, now);
+        (env.source, env.plan_seed) = (input.known.sum, plan_seed);
         (env.ws, env.rev) = (Some(ws.clone()), Some(rev));
         let env = Rc::new(env);
         let name = &op.name;
         let Some(spec) = op.spec.as_deref_mut() else {
             return Err(errorf!("ops[{i}] {name}: the operation was not decoded"));
         };
-        let applied = resolve_aliases(ws.registry(), spec).and_then(|()| claim_alias(ws.registry(), spec)).and_then(|()| {
-            tx.run(name, &mut || {
-                spec.run(&env)?;
-                env.reviser().finish()?;
-                let created = env.created.borrow().clone();
-                define_aliases(ws.registry(), spec, &created)
-            })
-        });
-        let mut entry = OpReport { index: i, op: name.clone(), applied: true };
+        let applied = resolve_aliases(ws.registry(), spec)
+            .and_then(|()| claim_alias(ws.registry(), spec))
+            .and_then(|()| {
+                tx.run(name, &mut || {
+                    spec.run(&env)?;
+                    env.reviser().finish()?;
+                    let created = env.created.borrow().clone();
+                    define_aliases(ws.registry(), spec, &created)
+                })
+            });
+        let mut entry = OpReport {
+            index: i,
+            op: name.clone(),
+            applied: true,
+        };
         if let Err(mut err) = applied {
             if err.is(&docx_ops::err_not_implemented()) {
                 // An operation not ported yet refuses at the operation,
                 // before it changes anything: the plan writes nothing.
-                err = Rejection { code: "operation_failed".into(), msg: format!("{name} is not implemented yet; nothing was written"), ..Default::default() }.into();
+                err = Rejection {
+                    code: "operation_failed".into(),
+                    msg: format!("{name} is not implemented yet; nothing was written"),
+                    ..Default::default()
+                }
+                .into();
             }
             if !docx_ops::is_rejection(&err) {
                 err = unreadable_at(name, err);
@@ -419,7 +537,16 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
             if !r.field.is_empty() {
                 path = format!("{path}.{}", r.field);
             }
-            return Ok(Folded::refused(rep, Diagnostic { code: r.code, message: r.msg, path, detail: r.detail, matches: r.matches }));
+            return Ok(Folded::refused(
+                rep,
+                Diagnostic {
+                    code: r.code,
+                    message: r.msg,
+                    path,
+                    detail: r.detail,
+                    matches: r.matches,
+                },
+            ));
         }
         oplog.record(i, &**ws.core())?;
         rep.ops.push(entry);
@@ -428,7 +555,9 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
         // The first operation to change each part, to name the operation
         // that introduced a nonconformity in it. The parts an earlier
         // operation changed are not compared again.
-        let changed = ws.package().changed_parts_except(Some(&mut |name| changed_by.contains_key(&plan::part_key(name))))?;
+        let changed = ws.package().changed_parts_except(Some(&mut |name| {
+            changed_by.contains_key(&plan::part_key(name))
+        }))?;
         changed_by.extend(changed.iter().map(|name| (plan::part_key(name), i)));
     }
     opt.mark("operations done");
@@ -449,7 +578,12 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
         tx.rollback();
         let mut aliases = alias_addresses(ws.registry());
         drop_dead_paragraphs(&mut aliases, &input.facts.has);
-        return Ok(Folded { report: rep, aliases, paragraphs: input.facts.order.len() as i64, ..Default::default() });
+        return Ok(Folded {
+            report: rep,
+            aliases,
+            paragraphs: input.facts.order.len() as i64,
+            ..Default::default()
+        });
     }
     // The repaired ids and the created paragraphs' ids are written now.
     if let Err(err) = ws.finish() {
@@ -457,24 +591,36 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
     }
     let changed = ws.package().changed_parts()?;
     let mut gate_err = None;
-    let mut f = Folded { aliases: alias_addresses(ws.registry()), ..Default::default() };
+    let mut f = Folded {
+        aliases: alias_addresses(ws.registry()),
+        ..Default::default()
+    };
     // The working copy is sealed into memory once; the gate checks those
     // bytes and a commit writes them. The gate parses every changed part
     // and refuses one that is not well formed (an "xml:" finding the input
     // lacks), so the seal does not tokenise them first.
-    let finish = plan::Options { dry_run: !opt.commit, out: opt.out.clone(), unchecked: true, ..Default::default() };
+    let finish = plan::Options {
+        dry_run: !opt.commit,
+        out: opt.out.clone(),
+        unchecked: true,
+        ..Default::default()
+    };
     let finished = tx.finish_sealed(&finish, &mut |out| {
         // One check of the output: the gate's, whose findings on the
         // changed parts are the hazards.
-        let o = docx_integrity::GateOptions { mark: opt.checkpoint.clone(), sealed: true, ..Default::default() };
+        let o = docx_integrity::GateOptions {
+            mark: opt.checkpoint.clone(),
+            sealed: true,
+            ..Default::default()
+        };
         let core: &dyn docx_integrity::Workspace = &**ws.core();
         let found = match &opt.gate {
-            Some(gate) => gate(input.bytes, out, core, &oplog, &o),
-            None => docx_integrity::gate_edit_with(input.bytes, out, core, &oplog, &o),
+            Some(gate) => gate(&input.known.bytes, out, core, &oplog, &o),
+            None => docx_integrity::gate_edit_with(&input.known.bytes, out, core, &oplog, &o),
         }
         .inspect_err(|err| gate_err = Some(err.clone()))?;
         f.hazards = hazards_in(&found, &changed);
-        f.snapshot = Some(out.to_vec());
+        f.snapshot = Some(Rc::new(out.to_vec()));
         Ok(plan::new_result())
     });
     if let Some(err) = gate_err {
@@ -507,12 +653,12 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
     pkg.recycle();
     // One read model of the output: the report's markup, the changed
     // paragraphs and the CLI's changed units.
-    let output = docx_model::open_document(f.snapshot.as_deref().unwrap_or_default())?;
+    let output = docx_model::open_document(&f.snapshot.clone().unwrap_or_default())?;
     let after = read_facts(&output);
     f.paragraphs = after.order.len() as i64;
     // The changed paragraphs, judged by what read shows of them, and
     // their markup, from the renders that judged them (judge).
-    f.judge(input.bytes, &output, &input.facts, &after, opt)?;
+    f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
     f.deleted.extend(input_removed(&removed, &input.sections));
@@ -531,10 +677,16 @@ fn fold_operations(tx: &Rc<plan::Tx>, ws: Rc<docx_edit::Workspace>, input: &Inpu
 /// is not a defect of a part and stays an error of the run.
 pub(crate) fn unreadable_at(op: &str, err: Error) -> Error {
     if err.is(&opc::err_content_types()) {
-        return docx_ops::unreadable("", format!("{op} must add a part, but the package's content types cannot register it"), docx_ops::fault_text(&err));
+        return docx_ops::unreadable(
+            "",
+            format!("{op} must add a part, but the package's content types cannot register it"),
+            docx_ops::fault_text(&err),
+        );
     }
     match docx_ops::explained(&err) {
-        Some(why) if !err.is(&opc::err_limit()) => docx_ops::unreadable("", format!("{op} needs a part that cannot be read"), why),
+        Some(why) if !err.is(&opc::err_limit()) => {
+            docx_ops::unreadable("", format!("{op} needs a part that cannot be read"), why)
+        }
         _ => err,
     }
 }
@@ -556,7 +708,10 @@ impl plan::Workspace for Failing {
 /// its input did not: the path names the operation that first changed the
 /// part it is in ("ops" when no single operation can be named), the
 /// message says nothing was written, the detail what was introduced.
-pub(crate) fn invalid_output(g: &docx_integrity::GateFailure, changed_by: &BTreeMap<String, i64>) -> Diagnostic {
+pub(crate) fn invalid_output(
+    g: &docx_integrity::GateFailure,
+    changed_by: &BTreeMap<String, i64>,
+) -> Diagnostic {
     let mut op = Some(g.op()).filter(|op| *op >= 0);
     if op.is_none() {
         for f in &g.introduced {
@@ -569,19 +724,34 @@ pub(crate) fn invalid_output(g: &docx_integrity::GateFailure, changed_by: &BTree
         }
     }
     let path = op.map_or("ops".to_string(), |op| format!("ops[{op}]"));
-    Diagnostic { path, detail: g.faults(), ..diag("invalid_output", docx_integrity::GATE_MESSAGE) }
+    Diagnostic {
+        path,
+        detail: g.faults(),
+        ..diag("invalid_output", docx_integrity::GATE_MESSAGE)
+    }
 }
 
 /// hazardsIn returns the integrity findings of the output on the changed
 /// parts, from the gate's findings (complete on every changed part).
 pub(crate) fn hazards_in(found: &docx_integrity::Findings, changed: &[String]) -> Vec<Hazard> {
     let in_: HashSet<String> = changed.iter().map(|c| plan::part_key(c)).collect();
-    let kinds = found.kinds().into_iter().filter(|k| in_.contains(&plan::part_key(&k.part)));
+    let kinds = found
+        .kinds()
+        .into_iter()
+        .filter(|k| in_.contains(&plan::part_key(&k.part)));
     kinds
         .map(|k| {
             // The kind is the field beside the detail, never its prefix.
-            let (kind, detail) = k.message.split_once(": ").unwrap_or((&k.message, &k.message));
-            Hazard { kind: kind.into(), detail: detail.into(), id: k.part, new: false }
+            let (kind, detail) = k
+                .message
+                .split_once(": ")
+                .unwrap_or((&k.message, &k.message));
+            Hazard {
+                kind: kind.into(),
+                detail: detail.into(),
+                id: k.part,
+                new: false,
+            }
         })
         .collect()
 }
@@ -592,15 +762,57 @@ mod tests {
 
     #[test]
     fn the_time_revisions_are_stamped_with() {
-        let at = |opt: Options| revision_time(&opt).map(|t| t.format(DATE_LAYOUT)).map_err(|d| (d.path, d.message));
+        let at = |opt: Options| {
+            revision_time(&opt)
+                .map(|t| t.format(DATE_LAYOUT))
+                .map_err(|d| (d.path, d.message))
+        };
         assert_eq!(at(Options::default()).unwrap(), PREVIEW_TIME);
         let clock = ids::fixed(0, gostd::time::date(2024, 2, 3, 4, 5, 6, 789));
-        assert_eq!(at(Options { commit: true, ids: Some(clock.clone()), ..Default::default() }).unwrap(), "2024-02-03T04:05:06Z");
-        assert_eq!(at(Options { preview_clock: true, ids: Some(clock), ..Default::default() }).unwrap(), "2024-02-03T04:05:06Z");
-        assert_eq!(at(Options { now: "2026-01-02T03:04:05Z".into(), ..Default::default() }).unwrap(), "2026-01-02T03:04:05Z");
-        for now in ["2026-01-02", "2026-02-30T00:00:00Z", "2026-01-02T03:04:05.5Z", "2026-01-02T03:04:05+00:00"] {
-            let (path, message) = at(Options { now: now.into(), ..Default::default() }).unwrap_err();
-            assert_eq!((path.as_str(), message), ("now", format!("now must be a UTC time YYYY-MM-DDTHH:MM:SSZ, got \"{now}\"")));
+        assert_eq!(
+            at(Options {
+                commit: true,
+                ids: Some(clock.clone()),
+                ..Default::default()
+            })
+            .unwrap(),
+            "2024-02-03T04:05:06Z"
+        );
+        assert_eq!(
+            at(Options {
+                preview_clock: true,
+                ids: Some(clock),
+                ..Default::default()
+            })
+            .unwrap(),
+            "2024-02-03T04:05:06Z"
+        );
+        assert_eq!(
+            at(Options {
+                now: "2026-01-02T03:04:05Z".into(),
+                ..Default::default()
+            })
+            .unwrap(),
+            "2026-01-02T03:04:05Z"
+        );
+        for now in [
+            "2026-01-02",
+            "2026-02-30T00:00:00Z",
+            "2026-01-02T03:04:05.5Z",
+            "2026-01-02T03:04:05+00:00",
+        ] {
+            let (path, message) = at(Options {
+                now: now.into(),
+                ..Default::default()
+            })
+            .unwrap_err();
+            assert_eq!(
+                (path.as_str(), message),
+                (
+                    "now",
+                    format!("now must be a UTC time YYYY-MM-DDTHH:MM:SSZ, got \"{now}\"")
+                )
+            );
         }
     }
 
@@ -608,7 +820,30 @@ mod tests {
     fn a_limit_is_not_a_defect_of_a_part() {
         let limit = opc::err_limit();
         assert!(unreadable_at("text.replace", limit.clone()).same(&limit));
-        let r = refused_by(&unreadable_at("comment.add", opc::err_content_types())).expect("a refusal");
-        assert_eq!((r.code.as_str(), r.msg.as_str()), ("unreadable_target", "comment.add must add a part, but the package's content types cannot register it"));
+        let r =
+            refused_by(&unreadable_at("comment.add", opc::err_content_types())).expect("a refusal");
+        assert_eq!(
+            (r.code.as_str(), r.msg.as_str()),
+            (
+                "unreadable_target",
+                "comment.add must add a part, but the package's content types cannot register it"
+            )
+        );
+    }
+
+    /// A file read again has the hash of the bytes read then.
+    #[test]
+    fn a_changed_file_is_hashed_again() {
+        let known = Known::of(b"one".to_vec());
+        assert_eq!(known.hash(), cli::hash(b"one"));
+        assert!(Rc::ptr_eq(
+            &known.again(b"one".to_vec()).bytes,
+            &known.bytes
+        ));
+        let other = known.again(b"two".to_vec());
+        assert_eq!(
+            (other.hash(), &**other.bytes),
+            (cli::hash(b"two"), &b"two"[..])
+        );
     }
 }

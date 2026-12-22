@@ -30,7 +30,8 @@ fn replaces_the_range() {
     let h = target(&w, "slide1#3");
     let part = || text(w.tree(SLIDE1).unwrap().bytes());
     let (start, old) = (part(), body_xml(&h, 0));
-    h.replace_paragraphs(&frags(&[&format!("{PA}\n{PB}")])).unwrap();
+    h.replace_paragraphs(&frags(&[&format!("{PA}\n{PB}")]))
+        .unwrap();
     let want = format!("<p:txBody><a:bodyPr/><a:lstStyle/>{PA}\n{PB}</p:txBody>");
     assert_eq!(body_xml(&h, 0), want);
     // Everything outside the paragraph range keeps its bytes.
@@ -51,13 +52,19 @@ fn inserts_when_none() {
         }
     }
     h.replace_paragraphs(&frags(&[PA])).unwrap();
-    assert_eq!(body_xml(&h, 0), format!("<p:txBody><a:bodyPr/><a:lstStyle/>{PA}</p:txBody>"));
+    assert_eq!(
+        body_xml(&h, 0),
+        format!("<p:txBody><a:bodyPr/><a:lstStyle/>{PA}</p:txBody>")
+    );
     // A new body in both mc branches: after a:bodyPr, each branch its own
     // fragment.
     let h30 = new_bodies(&w);
     h30.replace_paragraphs(&frags(&[PA, PB])).unwrap();
     for (i, para) in [PA, PB].iter().enumerate() {
-        assert_eq!(body_xml(&h30, i as i64), format!("<p:txBody><a:bodyPr/>{para}</p:txBody>"));
+        assert_eq!(
+            body_xml(&h30, i as i64),
+            format!("<p:txBody><a:bodyPr/>{para}</p:txBody>")
+        );
     }
     want_verify(&w, "");
 }
@@ -83,12 +90,16 @@ fn namespaces() {
         (&format!(r#"<p xmlns="{NS_A}"/><x/>"#), "x"),
     ] {
         let start = body_xml(&h, 0);
-        let err = h.replace_paragraphs(&frags(&[frag])).unwrap_err().to_string();
+        let err = h
+            .replace_paragraphs(&frags(&[frag]))
+            .unwrap_err()
+            .to_string();
         assert!(err.contains(want), "{frag:?}: {err}, want {want:?}");
         assert_eq!(body_xml(&h, 0), start);
     }
     // Whitespace and comments between paragraphs are allowed.
-    h.replace_paragraphs(&frags(&[&format!("{PA}\n  <!-- c -->{PB}")])).unwrap();
+    h.replace_paragraphs(&frags(&[&format!("{PA}\n  <!-- c -->{PB}")]))
+        .unwrap();
     want_verify(&w, "");
 }
 
@@ -109,11 +120,18 @@ fn all_or_nothing() {
     // A branch without a text body fails the whole call.
     h.find_in(1, &tx_body()).unwrap().remove().unwrap();
     let choice = body_xml(&h, 0);
-    want_err(h.replace_paragraphs(&frags(&[PA, PA])), err_branch(), "slide1/s30 has no text body");
+    want_err(
+        h.replace_paragraphs(&frags(&[PA, PA])),
+        err_branch(),
+        "slide1/s30 has no text body",
+    );
     assert_eq!(body_xml(&h, 0), choice);
     // A body without a:bodyPr is refused too.
     let h3 = target(&w, "slide1#3");
-    h3.find_in(0, &path(&[p("txBody"), a("bodyPr")])).unwrap().remove().unwrap();
+    h3.find_in(0, &path(&[p("txBody"), a("bodyPr")]))
+        .unwrap()
+        .remove()
+        .unwrap();
     want_err(h3.replace_paragraphs(&frags(&[PA])), err_branch(), "bodyPr");
 }
 
@@ -123,8 +141,12 @@ fn all_or_nothing() {
 #[test]
 fn untargeted() {
     let w = workspace();
-    target(&w, "slide1#10").replace_paragraphs(&frags(&[PA])).unwrap();
+    target(&w, "slide1#10")
+        .replace_paragraphs(&frags(&[PA]))
+        .unwrap();
     want_verify(&w, "");
-    at(raw(&w, "slide1#3"), &path(&[p("txBody"), a("p")])).remove().unwrap();
+    at(raw(&w, "slide1#3"), &path(&[p("txBody"), a("p")]))
+        .remove()
+        .unwrap();
     want_verify(&w, "object s3");
 }

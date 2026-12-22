@@ -38,7 +38,10 @@ pub struct Rectangle {
 
 /// Go's `image.Rect`: the corners in either order.
 pub fn rect(x0: i64, y0: i64, x1: i64, y1: i64) -> Rectangle {
-    Rectangle { min: pt(x0.min(x1), y0.min(y1)), max: pt(x0.max(x1), y0.max(y1)) }
+    Rectangle {
+        min: pt(x0.min(x1), y0.min(y1)),
+        max: pt(x0.max(x1), y0.max(y1)),
+    }
 }
 
 impl Rectangle {
@@ -57,7 +60,10 @@ impl Rectangle {
     /// The rectangle moved by `p`.
     #[expect(clippy::should_implement_trait, reason = "Go's name")]
     pub fn add(self, p: Point) -> Rectangle {
-        Rectangle { min: pt(self.min.x + p.x, self.min.y + p.y), max: pt(self.max.x + p.x, self.max.y + p.y) }
+        Rectangle {
+            min: pt(self.min.x + p.x, self.min.y + p.y),
+            max: pt(self.max.x + p.x, self.max.y + p.y),
+        }
     }
     /// The largest rectangle inside both; the zero one when there is none.
     pub fn intersect(self, s: Rectangle) -> Rectangle {
@@ -103,7 +109,11 @@ impl RGBA {
     /// Go's `image.NewRGBA`: transparent black.
     pub fn new(r: Rectangle) -> RGBA {
         let (w, h) = (r.dx().max(0), r.dy().max(0));
-        RGBA { pix: vec![0; (w * h * 4) as usize], stride: 4 * w, rect: r }
+        RGBA {
+            pix: vec![0; (w * h * 4) as usize],
+            stride: 4 * w,
+            rect: r,
+        }
     }
     /// The bounds.
     pub fn bounds(&self) -> Rectangle {
@@ -120,7 +130,12 @@ impl RGBA {
         }
         let i = self.pix_offset(x, y) as usize;
         let p = &self.pix[i..i + 4];
-        color::RGBA { r: p[0], g: p[1], b: p[2], a: p[3] }
+        color::RGBA {
+            r: p[0],
+            g: p[1],
+            b: p[2],
+            a: p[3],
+        }
     }
     /// Sets the pixel at (x, y), converting `c`; nothing outside the bounds.
     pub fn set(&mut self, x: i64, y: i64, c: impl Into<Color>) {
@@ -139,7 +154,11 @@ impl RGBA {
         let w = 4 * self.rect.dx() as usize;
         (0..self.rect.dy()).all(|y| {
             let i = (y * self.stride) as usize;
-            self.pix[i..i + w].iter().skip(3).step_by(4).all(|&a| a == 0xff)
+            self.pix[i..i + w]
+                .iter()
+                .skip(3)
+                .step_by(4)
+                .all(|&a| a == 0xff)
         })
     }
 }
@@ -157,7 +176,13 @@ pub(crate) enum Format {
     Paletted,
     CMYK,
     /// Y, Cb and Cr planes; chroma is divided by `h` and `v`.
-    YCbCr { cb: usize, cr: usize, cstride: usize, h: usize, v: usize },
+    YCbCr {
+        cb: usize,
+        cr: usize,
+        cstride: usize,
+        h: usize,
+        v: usize,
+    },
 }
 
 impl Format {
@@ -190,8 +215,15 @@ impl Image {
     /// The colour at (x, y), in the image's own colour type.
     pub fn at(&self, x: i64, y: i64) -> Color {
         let inside = pt(x, y).in_(self.rect);
-        let (px, py) = ((x - self.rect.min.x) as usize, (y - self.rect.min.y) as usize);
-        let i = if inside { py * self.stride + px * self.format.bytes() } else { 0 };
+        let (px, py) = (
+            (x - self.rect.min.x) as usize,
+            (y - self.rect.min.y) as usize,
+        );
+        let i = if inside {
+            py * self.stride + px * self.format.bytes()
+        } else {
+            0
+        };
         let mut p = [0u8; 8];
         if inside {
             let n = self.format.bytes();
@@ -201,13 +233,29 @@ impl Image {
         match self.format {
             Format::Gray => Color::Gray(p[0]),
             Format::Gray16 => Color::Gray16(w(0)),
-            Format::RGBA => Color::RGBA(color::RGBA { r: p[0], g: p[1], b: p[2], a: p[3] }),
-            Format::NRGBA => Color::NRGBA(color::NRGBA { r: p[0], g: p[1], b: p[2], a: p[3] }),
+            Format::RGBA => Color::RGBA(color::RGBA {
+                r: p[0],
+                g: p[1],
+                b: p[2],
+                a: p[3],
+            }),
+            Format::NRGBA => Color::NRGBA(color::NRGBA {
+                r: p[0],
+                g: p[1],
+                b: p[2],
+                a: p[3],
+            }),
             Format::RGBA64 => Color::RGBA64([w(0), w(2), w(4), w(6)]),
             Format::NRGBA64 => Color::NRGBA64([w(0), w(2), w(4), w(6)]),
             Format::CMYK => Color::CMYK([p[0], p[1], p[2], p[3]]),
             Format::Paletted => self.palette.get(p[0] as usize).copied().unwrap_or_default(),
-            Format::YCbCr { cb, cr, cstride, h, v } if inside => {
+            Format::YCbCr {
+                cb,
+                cr,
+                cstride,
+                h,
+                v,
+            } if inside => {
                 let c = py / v * cstride + px / h;
                 Color::YCbCr([p[0], self.pix[cb + c], self.pix[cr + c]])
             }

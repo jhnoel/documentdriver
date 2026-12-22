@@ -11,14 +11,70 @@ use std::fmt;
 fn is_unsupported(name: &str) -> bool {
     matches!(
         name,
-        "address" | "applet" | "area" | "aside" | "basefont" | "bgsound" | "big" | "button"
-            | "caption" | "center" | "code" | "col" | "colgroup" | "dd" | "details" | "dialog"
-            | "dir" | "dl" | "dt" | "embed" | "fieldset" | "figcaption" | "figure" | "font" | "form"
-            | "frame" | "frameset" | "hgroup" | "hr" | "iframe" | "input" | "keygen" | "listing"
-            | "marquee" | "math" | "menu" | "nav" | "nobr" | "noembed" | "noframes" | "noscript"
-            | "object" | "optgroup" | "option" | "param" | "plaintext" | "pre" | "rb" | "rp" | "rt"
-            | "rtc" | "script" | "search" | "select" | "small" | "source" | "summary" | "svg"
-            | "template" | "textarea" | "track" | "tt" | "wbr" | "xmp"
+        "address"
+            | "applet"
+            | "area"
+            | "aside"
+            | "basefont"
+            | "bgsound"
+            | "big"
+            | "button"
+            | "caption"
+            | "center"
+            | "code"
+            | "col"
+            | "colgroup"
+            | "dd"
+            | "details"
+            | "dialog"
+            | "dir"
+            | "dl"
+            | "dt"
+            | "embed"
+            | "fieldset"
+            | "figcaption"
+            | "figure"
+            | "font"
+            | "form"
+            | "frame"
+            | "frameset"
+            | "hgroup"
+            | "hr"
+            | "iframe"
+            | "input"
+            | "keygen"
+            | "listing"
+            | "marquee"
+            | "math"
+            | "menu"
+            | "nav"
+            | "nobr"
+            | "noembed"
+            | "noframes"
+            | "noscript"
+            | "object"
+            | "optgroup"
+            | "option"
+            | "param"
+            | "plaintext"
+            | "pre"
+            | "rb"
+            | "rp"
+            | "rt"
+            | "rtc"
+            | "script"
+            | "search"
+            | "select"
+            | "small"
+            | "source"
+            | "summary"
+            | "svg"
+            | "template"
+            | "textarea"
+            | "track"
+            | "tt"
+            | "wbr"
+            | "xmp"
     )
 }
 
@@ -27,9 +83,41 @@ fn is_unsupported(name: &str) -> bool {
 fn is_special(tag: &str) -> bool {
     matches!(
         tag,
-        "article" | "aside" | "base" | "blockquote" | "body" | "br" | "div" | "footer" | "h1" | "h2" | "h3" | "h4"
-            | "h5" | "h6" | "head" | "header" | "html" | "img" | "li" | "link" | "main" | "meta" | "ol" | "p"
-            | "section" | "style" | "table" | "tbody" | "td" | "tfoot" | "th" | "thead" | "title" | "tr" | "ul"
+        "article"
+            | "aside"
+            | "base"
+            | "blockquote"
+            | "body"
+            | "br"
+            | "div"
+            | "footer"
+            | "h1"
+            | "h2"
+            | "h3"
+            | "h4"
+            | "h5"
+            | "h6"
+            | "head"
+            | "header"
+            | "html"
+            | "img"
+            | "li"
+            | "link"
+            | "main"
+            | "meta"
+            | "ol"
+            | "p"
+            | "section"
+            | "style"
+            | "table"
+            | "tbody"
+            | "td"
+            | "tfoot"
+            | "th"
+            | "thead"
+            | "title"
+            | "tr"
+            | "ul"
     )
 }
 
@@ -55,7 +143,10 @@ fn is_table_structure(name: &str) -> bool {
 
 /// Reports whether `name` is a, b, i, u, s, strike, strong, or em.
 fn is_formatting(name: &str) -> bool {
-    matches!(name, "a" | "b" | "i" | "u" | "s" | "strike" | "strong" | "em")
+    matches!(
+        name,
+        "a" | "b" | "i" | "u" | "s" | "strike" | "strong" | "em"
+    )
 }
 
 /// Reports whether `name` is a block container: an element that closes an
@@ -63,7 +154,16 @@ fn is_formatting(name: &str) -> bool {
 fn is_container(name: &str) -> bool {
     matches!(
         name,
-        "div" | "ul" | "ol" | "blockquote" | "section" | "header" | "footer" | "main" | "article" | "aside"
+        "div"
+            | "ul"
+            | "ol"
+            | "blockquote"
+            | "section"
+            | "header"
+            | "footer"
+            | "main"
+            | "article"
+            | "aside"
     )
 }
 
@@ -153,7 +253,12 @@ impl<'a> H5<'a> {
                 self.start_tag(t);
                 if t.self_closing
                     && self.current_tag() == t.name
-                    && self.opts.self_closing.get(&*t.name).copied().unwrap_or(false)
+                    && self
+                        .opts
+                        .self_closing
+                        .get(&*t.name)
+                        .copied()
+                        .unwrap_or(false)
                 {
                     self.pop();
                 }
@@ -170,7 +275,9 @@ impl<'a> H5<'a> {
                     && name != "body"
                     && name != "html"
                 {
-                    self.fail(unsupported_structure(format_args!("</{name}> has no open <{name}> to close")));
+                    self.fail(unsupported_structure(format_args!(
+                        "</{name}> has no open <{name}> to close"
+                    )));
                 }
             }
             _ => {}
@@ -179,12 +286,19 @@ impl<'a> H5<'a> {
 
     /// Handles a body start tag, applying its element-specific insertion rules.
     fn start_tag(&mut self, t: &mut Token<'a>) {
-        let name = if t.name == "image" { Cow::Borrowed("img") } else { t.name.clone() };
+        let name = if t.name == "image" {
+            Cow::Borrowed("img")
+        } else {
+            t.name.clone()
+        };
         if is_unsupported(&name) && (name != "aside" || !self.opts.aside) {
             return self.fail(unsupported_element(&name));
         }
         let cur = self.current_tag();
-        if is_table_section(cur) && !is_table_structure(&name) && !matches!(&*name, "html" | "body" | "head") {
+        if is_table_section(cur)
+            && !is_table_structure(&name)
+            && !matches!(&*name, "html" | "body" | "head")
+        {
             let e = unsupported_structure(format_args!(
                 "<{name}> directly inside <{cur}> (docxdriver moves it before the table)"
             ));
@@ -206,11 +320,17 @@ impl<'a> H5<'a> {
             }
             "meta" | "link" | "base" | "br" | "img" => self.insert_void(name, attrs),
             tag if tag == "p" || is_container(tag) => {
-                self.close_p(Reason { tag, closes: "the open <p>" });
+                self.close_p(Reason {
+                    tag,
+                    closes: "the open <p>",
+                });
                 self.insert(name, attrs);
             }
             tag if is_heading(tag) => {
-                self.close_p(Reason { tag, closes: "the open <p>" });
+                self.close_p(Reason {
+                    tag,
+                    closes: "the open <p>",
+                });
                 if is_heading(self.current_tag()) {
                     self.pop();
                 }
@@ -218,12 +338,18 @@ impl<'a> H5<'a> {
             }
             "li" => {
                 self.close_list_item();
-                self.close_p(Reason { tag: "li", closes: "the open <p>" });
+                self.close_p(Reason {
+                    tag: "li",
+                    closes: "the open <p>",
+                });
                 self.insert(name, attrs);
             }
             "table" => {
                 if !self.quirks {
-                    self.close_p(Reason { tag: "table", closes: "the open <p>" });
+                    self.close_p(Reason {
+                        tag: "table",
+                        closes: "the open <p>",
+                    });
                 }
                 self.insert(name, attrs);
             }
@@ -259,7 +385,13 @@ impl<'a> H5<'a> {
         for i in (0..self.stack.len()).rev() {
             let tag = self.tag_at(i);
             if tag == "li" {
-                return self.close_to(i, Reason { tag: "li", closes: "the open <li>" });
+                return self.close_to(
+                    i,
+                    Reason {
+                        tag: "li",
+                        closes: "the open <li>",
+                    },
+                );
             }
             if is_special(tag) && tag != "div" && tag != "p" {
                 return;
@@ -303,7 +435,10 @@ impl<'a> H5<'a> {
             return; // ignored outside a table, as in the specification
         }
         if ctx == "td" || ctx == "th" {
-            if !self.close_cell(Reason { tag: &name, closes: "the open cell" }) {
+            if !self.close_cell(Reason {
+                tag: &name,
+                closes: "the open cell",
+            }) {
                 return;
             }
             ctx = "tr";

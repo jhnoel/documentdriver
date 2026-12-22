@@ -22,7 +22,10 @@ impl Iterator for Descendants {
 impl Node {
     /// descendants iterates over the nodes below n in document order.
     pub(crate) fn descendants(self) -> Descendants {
-        Descendants { root: self, at: Some(self) }
+        Descendants {
+            root: self,
+            at: Some(self),
+        }
     }
 
     /// next_within returns the node after n in document order below root:
@@ -81,7 +84,9 @@ impl Node {
     /// FindQName returns the descendant elements of n whose qualified name is
     /// exactly qname as written, in document order.
     pub fn find_q_name(self, qname: &str) -> Vec<Node> {
-        self.descendants().filter(|e| e.0.kind.get() == Kind::ElementNode && e.qname() == qname).collect()
+        self.descendants()
+            .filter(|e| e.0.kind.get() == Kind::ElementNode && e.qname() == qname)
+            .collect()
     }
 
     /// Child returns the first element child of n with namespace URI uri and
@@ -168,7 +173,9 @@ impl Step {
                 return false;
             }
         }
-        !self.has_attr || e.attr(&self.attr).is_some_and(|v| self.value.is_empty() || v == self.value)
+        !self.has_attr
+            || e.attr(&self.attr)
+                .is_some_and(|v| self.value.is_empty() || v == self.value)
     }
 }
 

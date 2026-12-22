@@ -22,7 +22,10 @@ mod tests {
     use opc::ZipMember;
 
     fn member(name: &str, body: String) -> ZipMember {
-        ZipMember { name: name.into(), body }
+        ZipMember {
+            name: name.into(),
+            body,
+        }
     }
 
     /// The workbook part is the target of the package's one internal
@@ -33,7 +36,11 @@ mod tests {
     #[test]
     fn workbook_part_is_the_one_target() {
         let rel = |id: &str, typ: &str, target: &str, mode: &str| {
-            let mode = if mode.is_empty() { String::new() } else { format!(r#" TargetMode="{mode}""#) };
+            let mode = if mode.is_empty() {
+                String::new()
+            } else {
+                format!(r#" TargetMode="{mode}""#)
+            };
             format!(r#"<Relationship Id="{id}" Type="{typ}" Target="{target}"{mode}/>"#)
         };
         let office = ooxml_ctypes::REL_OFFICE_DOCUMENT;
@@ -44,19 +51,65 @@ mod tests {
         let ext = |id: &str| rel(id, office, "http://example.com/x.xlsx", "External");
         for (name, rels, want, msg, miss) in [
             ("one", Some(one.clone()), "/xl/workbook.xml", "", ""),
-            ("absolute target", Some(rel("rId1", office, "/xl/workbook.xml", "")), "/xl/workbook.xml", "", ""),
-            ("strict type", Some(rel("rId1", strict, "xl/workbook.xml", "")), "/xl/workbook.xml", "", ""),
-            ("case differs", Some(rel("rId1", office, "XL/Workbook.XML", "")), "/XL/Workbook.XML", "", ""),
-            ("external not counted", Some(ext("rId9") + &one), "/xl/workbook.xml", "", ""),
             (
-                "other types ignored",
-                Some(rel("rId2", ooxml_ctypes::REL_CORE_PROPERTIES, "docProps/core.xml", "") + &one),
+                "absolute target",
+                Some(rel("rId1", office, "/xl/workbook.xml", "")),
                 "/xl/workbook.xml",
                 "",
                 "",
             ),
-            ("two, first missing", Some(rel("rId1", office, "xl/gone.xml", "") + &rel("rId2", office, "xl/workbook.xml", "")), "", two, ""),
-            ("two, both present", Some(one.clone() + &rel("rId2", office, "xl/workbook.xml", "")), "", two, ""),
+            (
+                "strict type",
+                Some(rel("rId1", strict, "xl/workbook.xml", "")),
+                "/xl/workbook.xml",
+                "",
+                "",
+            ),
+            (
+                "case differs",
+                Some(rel("rId1", office, "XL/Workbook.XML", "")),
+                "/XL/Workbook.XML",
+                "",
+                "",
+            ),
+            (
+                "external not counted",
+                Some(ext("rId9") + &one),
+                "/xl/workbook.xml",
+                "",
+                "",
+            ),
+            (
+                "other types ignored",
+                Some(
+                    rel(
+                        "rId2",
+                        ooxml_ctypes::REL_CORE_PROPERTIES,
+                        "docProps/core.xml",
+                        "",
+                    ) + &one,
+                ),
+                "/xl/workbook.xml",
+                "",
+                "",
+            ),
+            (
+                "two, first missing",
+                Some(
+                    rel("rId1", office, "xl/gone.xml", "")
+                        + &rel("rId2", office, "xl/workbook.xml", ""),
+                ),
+                "",
+                two,
+                "",
+            ),
+            (
+                "two, both present",
+                Some(one.clone() + &rel("rId2", office, "xl/workbook.xml", "")),
+                "",
+                two,
+                "",
+            ),
             (
                 "target missing",
                 Some(rel("rId1", office, "xl/gone.xml", "")),
@@ -76,9 +129,13 @@ mod tests {
                 member("xl/workbook.xml", format!(r#"<workbook xmlns="{NS_MAIN}"/>"#)),
             ];
             if let Some(rels) = rels {
-                members.push(member("_rels/.rels", format!(r#"<Relationships xmlns="{NS_PACKAGE_REL}">{rels}</Relationships>"#)));
+                members.push(member(
+                    "_rels/.rels",
+                    format!(r#"<Relationships xmlns="{NS_PACKAGE_REL}">{rels}</Relationships>"#),
+                ));
             }
-            let pkg = opc::open_bytes(&opc::build_zip(&members).unwrap(), opc::default_limits()).unwrap();
+            let pkg =
+                opc::open_bytes(&opc::build_zip(&members).unwrap(), opc::default_limits()).unwrap();
             let got = workbook_part(&pkg);
             if msg.is_empty() {
                 assert_eq!(got.unwrap(), want, "{name}");
@@ -91,7 +148,10 @@ mod tests {
             if miss.is_empty() {
                 assert!(mp.err.is_none(), "{name}: {err}");
             } else {
-                assert!(err.is(&opc::err_no_part()) && mp.name == miss, "{name}: {err}");
+                assert!(
+                    err.is(&opc::err_no_part()) && mp.name == miss,
+                    "{name}: {err}"
+                );
             }
         }
     }
@@ -101,14 +161,26 @@ mod tests {
     #[test]
     fn unreadable_relationships() {
         let data = opc::build_zip(&[
-            member("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#.into()),
+            member(
+                "[Content_Types].xml",
+                r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#
+                    .into(),
+            ),
             member("_rels/.rels", "<Relationships".into()),
         ])
         .unwrap();
         let pkg = opc::open_bytes(&data, opc::default_limits()).unwrap();
         let err = workbook_part(&pkg).unwrap_err();
         assert!(err.find::<opc::MainPartError>().is_none(), "{err}");
-        let pe = err.find::<opc::PartError>().unwrap().value().explain().unwrap();
-        assert!(pe.starts_with("_rels/.rels is not well-formed XML (line "), "{pe}");
+        let pe = err
+            .find::<opc::PartError>()
+            .unwrap()
+            .value()
+            .explain()
+            .unwrap();
+        assert!(
+            pe.starts_with("_rels/.rels is not well-formed XML (line "),
+            "{pe}"
+        );
     }
 }

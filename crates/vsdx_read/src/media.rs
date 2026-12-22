@@ -35,7 +35,12 @@ pub(crate) const MEDIA_PREFIX: &str = "/visio/media/";
 pub fn media(input: &[u8], base: &str, address: &str, w: &mut dyn Write) -> Result<MediaResult> {
     let part = if address.starts_with('/') {
         if !to_lower(address).starts_with(MEDIA_PREFIX) {
-            return Err(cli::err!(cli::CODE_NOT_FOUND, "", "{address} is not a media part of the drawing").into());
+            return Err(cli::err!(
+                cli::CODE_NOT_FOUND,
+                "",
+                "{address} is not a media part of the drawing"
+            )
+            .into());
         }
         address.to_string()
     } else {
@@ -48,8 +53,14 @@ pub fn media(input: &[u8], base: &str, address: &str, w: &mut dyn Write) -> Resu
     let cannot = |err: Error| unreadable("", &format!("{part} cannot be read"), &err);
     let pt = pkg.part(&part).map_err(cannot)?;
     let type_ = pt.content_type().unwrap_or_default();
-    let mut tee =
-        Tee { w, hash: Sha256::new(), head: HeadWriter { max: vsdx_model::HEADER_PREFIX, ..HeadWriter::default() } };
+    let mut tee = Tee {
+        w,
+        hash: Sha256::new(),
+        head: HeadWriter {
+            max: vsdx_model::HEADER_PREFIX,
+            ..HeadWriter::default()
+        },
+    };
     let bytes = pt.write_to(&mut tee).map_err(cannot)?;
     let px = vsdx_model::header_px(&type_, &tee.head.b);
     Ok(MediaResult {
@@ -67,19 +78,38 @@ pub fn media(input: &[u8], base: &str, address: &str, w: &mut dyn Write) -> Resu
 fn picture_part(input: &[u8], address: &str) -> Result<String> {
     let a = match vsdx_vsd::parse(address) {
         Ok(a) if a.kind == vsdx_vsd::KIND_SHAPE => a,
-        _ => return Err(cli::err!(cli::CODE_NOT_FOUND, "", "{address} is not a picture or a media part").into()),
+        _ => {
+            return Err(cli::err!(
+                cli::CODE_NOT_FOUND,
+                "",
+                "{address} is not a picture or a media part"
+            )
+            .into());
+        }
     };
-    let container =
-        if a.in_master { vsdx_vsd::master_id(a.container) } else { vsdx_vsd::page_id(a.container, a.page_dup) };
-    let p = page_model(input, &container, &Options { ids: vec![address.into()], ..Options::default() })?;
+    let container = if a.in_master {
+        vsdx_vsd::master_id(a.container)
+    } else {
+        vsdx_vsd::page_id(a.container, a.page_dup)
+    };
+    let p = page_model(
+        input,
+        &container,
+        &Options {
+            ids: vec![address.into()],
+            ..Options::default()
+        },
+    )?;
     let mut part = None;
     let objects = p.objects.borrow().clone();
     for o in objects.iter().filter(|o| o.id == address) {
         let Some(pic) = o.picture.borrow().clone() else {
             if o.kind == vsdx_model::PICTURE {
-                return Err(cli::err!(cli::CODE_UNREADABLE_TARGET, "", "{address} cannot be read")
-                    .with_detail("its image relationship or part is missing")
-                    .into());
+                return Err(
+                    cli::err!(cli::CODE_UNREADABLE_TARGET, "", "{address} cannot be read")
+                        .with_detail("its image relationship or part is missing")
+                        .into(),
+                );
             }
             return Err(cli::err!(cli::CODE_NOT_FOUND, "", "{address} is not a picture").into());
         };
@@ -100,7 +130,9 @@ impl Write for Tee<'_> {
     fn write(&mut self, b: &[u8]) -> io::Result<usize> {
         self.w.write_all(b)?;
         self.hash.write(b);
-        self.head.write(b).map_err(|err| io::Error::other(err.to_string()))?;
+        self.head
+            .write(b)
+            .map_err(|err| io::Error::other(err.to_string()))?;
         Ok(b.len())
     }
 

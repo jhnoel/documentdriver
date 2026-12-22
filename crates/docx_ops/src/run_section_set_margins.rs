@@ -3,10 +3,13 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// SetPageMargins is section.set_margins (docxdriver's set_page_margins).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetPageMargins {
-    #[tag(json = "at", doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.", default_ = "null")]
+    #[tag(
+        json = "at",
+        doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.",
+        default_ = "null"
+    )]
     pub at: Option<SectionAddress>,
     #[tag(json = "top", default_ = "null")]
     pub top: Option<Points>,
@@ -44,14 +47,14 @@ pub(crate) fn op_section_set_margins() -> OpDef {
 /// pageMarginDefaults are the margins a new w:pgMar starts from: CT_PageMar
 /// requires all seven attributes, and these are Word's (layout.rs
 /// ensure_pg_mar).
-pub(crate) static PAGE_MARGIN_DEFAULTS: [(&str, i64,); 7] = [
-    ("top", 1440,),
-    ("right", 1440,),
-    ("bottom", 1440,),
-    ("left", 1440,),
-    ("header", 720,),
-    ("footer", 720,),
-    ("gutter", 0,),
+pub(crate) static PAGE_MARGIN_DEFAULTS: [(&str, i64); 7] = [
+    ("top", 1440),
+    ("right", 1440),
+    ("bottom", 1440),
+    ("left", 1440),
+    ("header", 720),
+    ("footer", 720),
+    ("gutter", 0),
 ];
 
 impl SetPageMargins {
@@ -64,7 +67,15 @@ impl SetPageMargins {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let mut s = env.section(self.at.as_ref())?;
         s.guard_change(false)?;
-        let want = [self.top, self.right, self.bottom, self.left, self.header, self.footer, self.gutter];
+        let want = [
+            self.top,
+            self.right,
+            self.bottom,
+            self.left,
+            self.header,
+            self.footer,
+            self.gutter,
+        ];
         self.text_area(s.sect)?;
         s.change(&mut |h, sect| {
             let mar = match docx_model::child_w(sect, "pgMar") {
@@ -104,8 +115,22 @@ impl SetPageMargins {
             if t < 0 { t.wrapping_neg() } else { t }
         };
         let pairs = [
-            (self.left, self.right, "left", "right", sect_int(sect, "pgSz", "w", 12240), "wide"),
-            (self.top, self.bottom, "top", "bottom", sect_int(sect, "pgSz", "h", 15840), "tall"),
+            (
+                self.left,
+                self.right,
+                "left",
+                "right",
+                sect_int(sect, "pgSz", "w", 12240),
+                "wide",
+            ),
+            (
+                self.top,
+                self.bottom,
+                "top",
+                "bottom",
+                sect_int(sect, "pgSz", "h", 15840),
+                "tall",
+            ),
         ];
         for (a, b, la, lb, page, dimension) in pairs {
             if a.is_none() && b.is_none() {
@@ -116,7 +141,15 @@ impl SetPageMargins {
                 continue;
             }
             let field = if a.is_none() { lb } else { la };
-            return Err(reject("invalid_operation", field, format!("{la} and {lb} margins of {} pt leave no text area on a page {} pt {dimension}", format_points(sum), format_points(page))));
+            return Err(reject(
+                "invalid_operation",
+                field,
+                format!(
+                    "{la} and {lb} margins of {} pt leave no text area on a page {} pt {dimension}",
+                    format_points(sum),
+                    format_points(page)
+                ),
+            ));
         }
         Ok(())
     }

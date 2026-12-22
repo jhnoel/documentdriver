@@ -15,7 +15,11 @@ impl MovedEnd {
     /// String returns the end as the stale detail names it:
     /// "<connector address> begin" or "<connector address> end".
     pub fn string(&self) -> String {
-        format!("{} {}", self.connector, if self.begin { "begin" } else { "end" })
+        format!(
+            "{} {}",
+            self.connector,
+            if self.begin { "begin" } else { "end" }
+        )
     }
 }
 
@@ -28,12 +32,27 @@ impl Workspace {
     /// group keep their relative geometry and are not stale. An empty
     /// cells writes nothing, returns no stale ends, and declares nothing.
     /// A missing shape is an ErrNotFound error.
-    pub fn move_shape(&self, shape: &str, cells: &[EditCell]) -> std::result::Result<Vec<MovedEnd>, gostd::Error> {
+    pub fn move_shape(
+        &self,
+        shape: &str,
+        cells: &[EditCell],
+    ) -> std::result::Result<Vec<MovedEnd>, gostd::Error> {
         if cells.is_empty() {
             return Ok(Vec::new());
         }
-        let PageShape { a, root, idx, node: target, .. } = self.page_shape(shape)?;
-        let stale = move_stale_ends(root, &idx, target, &vsdx_vsd::page_id(a.container, a.page_dup));
+        let PageShape {
+            a,
+            root,
+            idx,
+            node: target,
+            ..
+        } = self.page_shape(shape)?;
+        let stale = move_stale_ends(
+            root,
+            &idx,
+            target,
+            &vsdx_vsd::page_id(a.container, a.page_dup),
+        );
         self.set_cells(shape, cells)?;
         Ok(stale)
     }
@@ -45,7 +64,12 @@ impl Workspace {
 /// inside it. Shape lookup is the cached
 /// shape index and ancestry is the parent chain, so no walk of the
 /// moved subtree is made.
-pub(crate) fn move_stale_ends(root: Node, idx: &ShapeIndex, target: Node, page_addr: &str) -> Vec<MovedEnd> {
+pub(crate) fn move_stale_ends(
+    root: Node,
+    idx: &ShapeIndex,
+    target: Node,
+    page_addr: &str,
+) -> Vec<MovedEnd> {
     let mut stale = Vec::new();
     let mut seen = std::collections::HashSet::new();
     for c in connect_rows(root) {
@@ -54,13 +78,20 @@ pub(crate) fn move_stale_ends(root: Node, idx: &ShapeIndex, target: Node, page_a
         if !begin && from_cell != vsdx_vsd::FROM_CELL_END {
             continue;
         }
-        let Some(from_id) = connect_id(c, "FromSheet") else { continue };
+        let Some(from_id) = connect_id(c, "FromSheet") else {
+            continue;
+        };
         let from_moved = move_inside(idx.find(from_id, 1), target);
-        let to_moved = connect_id(c, "ToSheet").is_some_and(|to_id| move_inside(idx.find(to_id, 1), target));
+        let to_moved =
+            connect_id(c, "ToSheet").is_some_and(|to_id| move_inside(idx.find(to_id, 1), target));
         if from_moved == to_moved || !seen.insert(MoveEnd { id: from_id, begin }) {
             continue;
         }
-        stale.push(MovedEnd { connector: move_addr(page_addr, from_id), id: from_id, begin });
+        stale.push(MovedEnd {
+            connector: move_addr(page_addr, from_id),
+            id: from_id,
+            begin,
+        });
     }
     stale
 }

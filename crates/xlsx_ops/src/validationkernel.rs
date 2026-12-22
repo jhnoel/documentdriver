@@ -54,14 +54,23 @@ pub(crate) const MODELED_VALIDATION_ATTRS: &[&str] = &[
 /// spec does not model, as stored; then formula1 and formula2. With
 /// wrap, the element is returned inside a new
 /// <p:dataValidations count="1"> of its own.
-pub fn validation_element(p: &str, spec: &ValidationSpec, old: Option<(&str, Token)>, wrap: bool) -> std::result::Result<String, gostd::Error> {
+pub fn validation_element(
+    p: &str,
+    spec: &ValidationSpec,
+    old: Option<(&str, Token)>,
+    wrap: bool,
+) -> std::result::Result<String, gostd::Error> {
     let mut w = ooxml_splice::Writer::default();
     if wrap {
         w.start(&format!("{p}dataValidations"));
         w.attr("count", "1");
     }
     w.start(&format!("{p}dataValidation"));
-    for (name, value) in [("type", &spec.type_), ("errorStyle", &spec.error_style), ("operator", &spec.operator)] {
+    for (name, value) in [
+        ("type", &spec.type_),
+        ("errorStyle", &spec.error_style),
+        ("operator", &spec.operator),
+    ] {
         if !value.is_empty() {
             w.attr(name, value);
         }
@@ -76,7 +85,12 @@ pub fn validation_element(p: &str, spec: &ValidationSpec, old: Option<(&str, Tok
             w.attr(name, "1");
         }
     }
-    for (name, value) in [("errorTitle", &spec.error_title), ("error", &spec.error), ("promptTitle", &spec.prompt_title), ("prompt", &spec.prompt)] {
+    for (name, value) in [
+        ("errorTitle", &spec.error_title),
+        ("error", &spec.error),
+        ("promptTitle", &spec.prompt_title),
+        ("prompt", &spec.prompt),
+    ] {
         if !value.is_empty() {
             w.attr(name, value);
         }
@@ -135,18 +149,33 @@ pub fn same_validation(v: &Validation, areas: &[SheetBox], spec: &ValidationSpec
 /// a Rejection too: replacing it would lose that markup. A validation
 /// whose sqref does not parse is left alone (a defect the input had;
 /// contract section 10). Cost: areas of items times areas of at.
-pub fn validations_inside(items: &[xlsx_sheet::Validation], sheet_name: &str, at: &[xlsx_sheet::SheetBox], opaque_ok: bool) -> std::result::Result<Vec<i64>, gostd::Error> {
+pub fn validations_inside(
+    items: &[xlsx_sheet::Validation],
+    sheet_name: &str,
+    at: &[xlsx_sheet::SheetBox],
+    opaque_ok: bool,
+) -> std::result::Result<Vec<i64>, gostd::Error> {
     let mut inside = Vec::new();
     for (i, v) in items.iter().enumerate() {
         if !v.areas_ok || !boxes_meet(&v.areas, at) {
             continue;
         }
-        let failed = |msg: &str| Err(Rejection { detail: sqref_text(sheet_name, &v.areas), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+        let failed = |msg: &str| {
+            Err(Rejection {
+                detail: sqref_text(sheet_name, &v.areas),
+                ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+            }
+            .into())
+        };
         if !boxes_inside(&v.areas, at) {
-            return failed("the range cuts a data validation: give a range that holds all of its cells, or none of them");
+            return failed(
+                "the range cuts a data validation: give a range that holds all of its cells, or none of them",
+            );
         }
         if v.opaque && !opaque_ok {
-            return failed("a data validation inside the range holds markup the tool does not model (such as an x12ac:list); it can be deleted but not replaced");
+            return failed(
+                "a data validation inside the range holds markup the tool does not model (such as an x12ac:list); it can be deleted but not replaced",
+            );
         }
         inside.push(i as i64);
     }
@@ -159,15 +188,26 @@ pub fn validations_inside(items: &[xlsx_sheet::Validation], sheet_name: &str, at
 /// one whose sqref does not parse (its cells are unknown), is a
 /// Rejection (operation_failed at at): the tool reads and writes no
 /// extension-list entry, so it does not write over one.
-pub fn x14_meets(sqrefs: &[String], sheet_name: &str, at: &[xlsx_sheet::SheetBox], what: &str) -> std::result::Result<(), gostd::Error> {
+pub fn x14_meets(
+    sqrefs: &[String],
+    sheet_name: &str,
+    at: &[xlsx_sheet::SheetBox],
+    what: &str,
+) -> std::result::Result<(), gostd::Error> {
     for sq in sqrefs {
         let detail = match xlsx_sheet::sqref_boxes(sq) {
             Some(boxes) if !boxes_meet(&boxes, at) => continue,
             Some(boxes) => sqref_text(sheet_name, &boxes),
             None => xlsx_model::sheet_id(sheet_name),
         };
-        let msg = format!("an extension-list (x14) {what} covers cells of the range; the tool does not write over it");
-        return Err(Rejection { detail, ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+        let msg = format!(
+            "an extension-list (x14) {what} covers cells of the range; the tool does not write over it"
+        );
+        return Err(Rejection {
+            detail,
+            ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+        }
+        .into());
     }
     Ok(())
 }
@@ -183,7 +223,13 @@ pub fn x14_meets(sqrefs: &[String], sheet_name: &str, at: &[xlsx_sheet::SheetBox
 /// ValidationElement with wrap). The result is
 /// "" when no validation is left; the bytes of every other validation
 /// and the element's other attributes are kept.
-pub fn splice_validations(xml: &str, list: &xlsx_sheet::ValidationList, remove: &[i64], add: &str, wrapped: &str) -> std::result::Result<String, gostd::Error> {
+pub fn splice_validations(
+    xml: &str,
+    list: &xlsx_sheet::ValidationList,
+    remove: &[i64],
+    add: &str,
+    wrapped: &str,
+) -> std::result::Result<String, gostd::Error> {
     let n = list.items.len() as i64 - remove.len() as i64 + i64::from(!add.is_empty());
     if n == 0 {
         return Ok(String::new());
@@ -194,16 +240,32 @@ pub fn splice_validations(xml: &str, list: &xlsx_sheet::ValidationList, remove: 
     }
     let mut edits = Vec::with_capacity(remove.len() + 2);
     if ooxml_xmlscan::find_attr(xml, root, "count").is_some() {
-        let count = AttrEdit { name: "count".into(), value: n.to_string(), remove: false };
-        edits.push(Edit { start: root.start, end: root.end, text: ooxml_xmlscan::edit_tag(xml, root, &[count])? });
+        let count = AttrEdit {
+            name: "count".into(),
+            value: n.to_string(),
+            remove: false,
+        };
+        edits.push(Edit {
+            start: root.start,
+            end: root.end,
+            text: ooxml_xmlscan::edit_tag(xml, root, &[count])?,
+        });
     }
     let mut add = add;
     for &i in remove {
         let v = &list.items[i as usize];
-        edits.push(Edit { start: v.start, end: v.end, text: std::mem::take(&mut add).to_string() });
+        edits.push(Edit {
+            start: v.start,
+            end: v.end,
+            text: std::mem::take(&mut add).to_string(),
+        });
     }
     if !add.is_empty() {
-        edits.push(Edit { start: list.content_end, end: list.content_end, text: add.to_string() });
+        edits.push(Edit {
+            start: list.content_end,
+            end: list.content_end,
+            text: add.to_string(),
+        });
     }
     ooxml_xmlscan::apply(xml, &mut edits)
 }
@@ -234,10 +296,15 @@ mod tests {
     /// none is left.
     #[test]
     fn splice_validations_bytes() {
-        let (a, b) = (r#"<dataValidation sqref="A1"/>"#, r#"<dataValidation sqref="B1"><formula1>1</formula1></dataValidation>"#);
+        let (a, b) = (
+            r#"<dataValidation sqref="A1"/>"#,
+            r#"<dataValidation sqref="B1"><formula1>1</formula1></dataValidation>"#,
+        );
         let add = r#"<dataValidation sqref="C1"/>"#;
         let wrapped = format!(r#"<x:dataValidations count="1">{add}</x:dataValidations>"#);
-        let counted = |n: i64, body: &str| format!(r#"<dataValidations count="{n}">{body}</dataValidations>"#);
+        let counted = |n: i64, body: &str| {
+            format!(r#"<dataValidations count="{n}">{body}</dataValidations>"#)
+        };
         let ab = [a, b].concat();
         let cases: [(String, &[i64], &str, String); 8] = [
             (String::new(), &[], add, wrapped.clone()),
@@ -252,11 +319,24 @@ mod tests {
                 add,
                 format!(r#"<dataValidations disablePrompts="1">{a}{add}</dataValidations>"#),
             ),
-            (r#"<dataValidations count="0" />"#.into(), &[], add, wrapped.clone()),
+            (
+                r#"<dataValidations count="0" />"#.into(),
+                &[],
+                add,
+                wrapped.clone(),
+            ),
         ];
         for (xml, remove, add, want) in cases {
-            let list = if xml.is_empty() { Default::default() } else { xlsx_sheet::read_validations(&xml).unwrap() };
-            assert_eq!(splice_validations(&xml, &list, remove, add, &wrapped).unwrap(), want, "{xml} {remove:?}");
+            let list = if xml.is_empty() {
+                Default::default()
+            } else {
+                xlsx_sheet::read_validations(&xml).unwrap()
+            };
+            assert_eq!(
+                splice_validations(&xml, &list, remove, add, &wrapped).unwrap(),
+                want,
+                "{xml} {remove:?}"
+            );
         }
     }
 
@@ -280,7 +360,16 @@ mod tests {
             r#"<x:dataValidation type="whole" operator="equal" allowBlank="1" error="no" sqref="A1" imeMode="off" xr:uid="{1}"><x:formula1>A2&lt;3</x:formula1></x:dataValidation>"#
         );
         assert_eq!(
-            validation_element("", &ValidationSpec { sqref: "A1".into(), ..Default::default() }, None, true).unwrap(),
+            validation_element(
+                "",
+                &ValidationSpec {
+                    sqref: "A1".into(),
+                    ..Default::default()
+                },
+                None,
+                true
+            )
+            .unwrap(),
             r#"<dataValidations count="1"><dataValidation sqref="A1"/></dataValidations>"#
         );
     }

@@ -7,7 +7,6 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 use xlsx_sml::main_child;
 
-
 /// DefinedName is one <definedName> as stored.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct DefinedName {
@@ -25,7 +24,9 @@ pub struct DefinedName {
 impl Workspace {
     /// namesRoot returns the workbook tree's root, or its load error.
     pub(crate) fn names_root(&self) -> std::result::Result<Node, gostd::Error> {
-        self.workbook_tree()?.root().ok_or_else(|| errorf!("edit: the workbook has no root element"))
+        self.workbook_tree()?
+            .root()
+            .ok_or_else(|| errorf!("edit: the workbook has no root element"))
     }
 
     /// DefinedNames returns the workbook's defined names in document order.
@@ -40,7 +41,11 @@ impl Workspace {
         Ok(entries
             .into_iter()
             .map(|n| DefinedName {
-                sheet: if n.local >= 0 { sheets[n.local as usize].name.clone() } else { String::new() },
+                sheet: if n.local >= 0 {
+                    sheets[n.local as usize].name.clone()
+                } else {
+                    String::new()
+                },
                 name: n.name,
                 text: n.text,
                 local_id: n.local,
@@ -53,7 +58,11 @@ impl Workspace {
     /// ("" for workbook scope), ignoring case. A name whose localSheetId is
     /// invalid (LocalID -2) is in no scope: it matches neither a sheet nor
     /// the workbook.
-    pub(crate) fn find_name(&self, name: &str, sheet: &str) -> std::result::Result<Option<Node>, gostd::Error> {
+    pub(crate) fn find_name(
+        &self,
+        name: &str,
+        sheet: &str,
+    ) -> std::result::Result<Option<Node>, gostd::Error> {
         let root = self.names_root()?;
         let Some(c) = main_child(root, "definedNames") else {
             return Ok(None);
@@ -64,7 +73,11 @@ impl Workspace {
             if !equal_fold(&n.name, name) {
                 return false;
             }
-            let scope = if n.local >= 0 { self.sheets.borrow()[n.local as usize].name.clone() } else { String::new() };
+            let scope = if n.local >= 0 {
+                self.sheets.borrow()[n.local as usize].name.clone()
+            } else {
+                String::new()
+            };
             equal_fold(&scope, sheet) && (!sheet.is_empty() || n.local == -1)
         });
         let Some(k) = k else {
@@ -72,20 +85,33 @@ impl Workspace {
         };
         // The k-th entry is the k-th definedName child in the namespace
         // xlsx_sml::defined_names counts, so the same count finds its element.
-        Ok(c.elements_seq().filter(|e| e.is(c.space(), "definedName")).nth(k))
+        Ok(c.elements_seq()
+            .filter(|e| e.is(c.space(), "definedName"))
+            .nth(k))
     }
 
     /// AddDefinedName appends <definedName name localSheetId?>text</definedName>
     /// to definedNames (made in x:CT_Workbook order when missing). A name
     /// already in that scope (ignoring case) is an error (the op refuses
     /// first); a scope sheet the workbook does not have is ErrNotFound.
-    pub fn add_defined_name(&self, name: &str, sheet: &str, text: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn add_defined_name(
+        &self,
+        name: &str,
+        sheet: &str,
+        text: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         self.add_defined_name_(name, sheet, text, false)
     }
 
     /// addDefinedName is AddDefinedName, with hidden="1" written after the
     /// scope when hidden is set (the attribute order Excel writes).
-    pub(crate) fn add_defined_name_(&self, name: &str, sheet: &str, text: &str, hidden: bool) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn add_defined_name_(
+        &self,
+        name: &str,
+        sheet: &str,
+        text: &str,
+        hidden: bool,
+    ) -> std::result::Result<(), gostd::Error> {
         if self.find_name(name, sheet)?.is_some() {
             bail!("edit: the name {name} exists");
         }
@@ -93,7 +119,9 @@ impl Workspace {
         wr.start("definedName");
         wr.attr("name", name);
         if !sheet.is_empty() {
-            let r = self.sheet_ref(sheet).ok_or_else(|| not_in_book("sheet", sheet))?;
+            let r = self
+                .sheet_ref(sheet)
+                .ok_or_else(|| not_in_book("sheet", sheet))?;
             wr.attr("localSheetId", &r.index.to_string());
         }
         if hidden {
@@ -115,15 +143,28 @@ impl Workspace {
 
     /// SetDefinedName replaces the stored formula of the name (keeping its
     /// attributes); ErrNotFound when there is none.
-    pub fn set_defined_name(&self, name: &str, sheet: &str, text: &str) -> std::result::Result<(), gostd::Error> {
-        let e = self.find_name(name, sheet)?.ok_or_else(|| not_in_book("name", name))?;
+    pub fn set_defined_name(
+        &self,
+        name: &str,
+        sheet: &str,
+        text: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        let e = self
+            .find_name(name, sheet)?
+            .ok_or_else(|| not_in_book("name", name))?;
         self.workbook_handle()?.set_text(e, text)
     }
 
     /// DeleteDefinedName removes the name, and definedNames when it empties
     /// (survey R7); ErrNotFound when there is none.
-    pub fn delete_defined_name(&self, name: &str, sheet: &str) -> std::result::Result<(), gostd::Error> {
-        let e = self.find_name(name, sheet)?.ok_or_else(|| not_in_book("name", name))?;
+    pub fn delete_defined_name(
+        &self,
+        name: &str,
+        sheet: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        let e = self
+            .find_name(name, sheet)?
+            .ok_or_else(|| not_in_book("name", name))?;
         let h = self.workbook_handle()?;
         let parent = e.parent();
         h.remove_node(e)?;
@@ -150,7 +191,10 @@ impl Workspace {
     /// edits; edits are in ascending Index order. An edit whose text the
     /// name already has changes nothing; an index that is not ascending or
     /// past the last definedName is an error.
-    pub fn set_defined_name_texts(&self, edits: &[NameText]) -> std::result::Result<(), gostd::Error> {
+    pub fn set_defined_name_texts(
+        &self,
+        edits: &[NameText],
+    ) -> std::result::Result<(), gostd::Error> {
         if edits.is_empty() {
             return Ok(());
         }
@@ -204,11 +248,18 @@ impl Workspace {
     /// relationship and a <sheet> entry named name after the last one
     /// (sheetId the largest plus one), then ReloadBook. It returns the new
     /// entry.
-    pub(crate) fn add_worksheet(&self, name: &str, data: &[u8]) -> std::result::Result<SheetRef, gostd::Error> {
+    pub(crate) fn add_worksheet(
+        &self,
+        name: &str,
+        data: &[u8],
+    ) -> std::result::Result<SheetRef, gostd::Error> {
         // Beside the workbook part, wherever the package keeps it, so that
         // the relationship's relative target names the part added.
         let dir = path::dir(&self.wb);
-        let part = first_free(&self.pkg, |n| path::join(&[&dir, "worksheets", &format!("sheet{n}.xml")])).1;
+        let part = first_free(&self.pkg, |n| {
+            path::join(&[&dir, "worksheets", &format!("sheet{n}.xml")])
+        })
+        .1;
         self.add_part(&part, data, ctypes::CT_SPREADSHEETML_WORKSHEET)?;
         self.add_sheet_entry(name, &part)
     }
@@ -218,7 +269,11 @@ impl Workspace {
     /// largest plus one), then ReloadBook. The relationship's target is
     /// relative to the workbook's folder when the part is under it (as
     /// Excel writes worksheets/sheetN.xml), else absolute.
-    pub(crate) fn add_sheet_entry(&self, name: &str, part: &str) -> std::result::Result<SheetRef, gostd::Error> {
+    pub(crate) fn add_sheet_entry(
+        &self,
+        name: &str,
+        part: &str,
+    ) -> std::result::Result<SheetRef, gostd::Error> {
         let dir = path::dir(&self.wb) + "/";
         let target = part.strip_prefix(dir.as_str()).unwrap_or(part);
         let rels = self.pkg.rels(&self.wb)?;
@@ -283,10 +338,16 @@ impl Workspace {
     /// RenameSheet sets the sheet entry's name (the caller checks it and
     /// rewrites the references), then ReloadBook.
     pub fn rename_sheet(&self, old: &str, name: &str) -> std::result::Result<(), gostd::Error> {
-        let r = self.sheet_ref(old).ok_or_else(|| not_in_book("sheet", old))?;
+        let r = self
+            .sheet_ref(old)
+            .ok_or_else(|| not_in_book("sheet", old))?;
         let h = self.workbook_handle()?;
-        let entry = main_child(h.elem(0), "sheets")
-            .and_then(|sheets| sheets.elements_seq().filter(|e| e.local() == "sheet").nth(r.index as usize));
+        let entry = main_child(h.elem(0), "sheets").and_then(|sheets| {
+            sheets
+                .elements_seq()
+                .filter(|e| e.local() == "sheet")
+                .nth(r.index as usize)
+        });
         let Some(e) = entry else {
             bail!("edit: sheet entry {} is gone", r.index);
         };
@@ -352,10 +413,17 @@ pub(crate) fn first_free(pkg: &opc::Package, name: impl Fn(i64) -> String) -> (i
     }
 }
 
-/// text_of returns a part's bytes as text. An XML part is UTF-8; bytes
-/// that are not are replaced rather than refused.
+/// text_of returns a part's bytes as text. The first byte that is not
+/// UTF-8 becomes U+0001, which XML refuses: whatever parses the text refuses
+/// it where it would refuse the bytes, and it is never written back.
 pub(crate) fn text_of(b: Vec<u8>) -> String {
-    String::from_utf8(b).unwrap_or_else(|e| String::from_utf8_lossy(e.as_bytes()).into_owned())
+    String::from_utf8(b).unwrap_or_else(|e| {
+        let (good, bad) = e.as_bytes().split_at(e.utf8_error().valid_up_to());
+        let mut text = String::from_utf8_lossy(good).into_owned();
+        text.push('\u{1}');
+        text.push_str(&String::from_utf8_lossy(&bad[1..]));
+        text
+    })
 }
 
 #[cfg(test)]
@@ -367,6 +435,25 @@ mod tests {
         let x = blank_worksheet(xlsx_sml::NS_STRICT);
         assert!(x.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://purl.oclc.org/ooxml/spreadsheetml/main\"><dimension ref=\"A1\"/>"));
         assert!(x.ends_with("header=\"0.3\" footer=\"0.3\"/></worksheet>"));
+    }
+
+    /// A byte that is not UTF-8 is refused where the bytes would be.
+    #[test]
+    fn bytes_that_are_not_text_do_not_parse() {
+        for bad in [
+            &b"<x>\xc4\xb0\n<y a=\"\xed\xa0\x80\"/></x>"[..],
+            b"<x>\n\xff</x>",
+            b"<x/>\xc3",
+        ] {
+            let raw = ooxml_tree::check(bad).unwrap_err().to_string();
+            assert_eq!(
+                ooxml_tree::check(text_of(bad.to_vec()).as_bytes())
+                    .unwrap_err()
+                    .to_string(),
+                raw
+            );
+        }
+        assert_eq!(text_of("<x>\u{130}</x>".into()), "<x>\u{130}</x>");
     }
 
     #[test]

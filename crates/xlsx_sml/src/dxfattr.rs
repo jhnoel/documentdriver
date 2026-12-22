@@ -8,8 +8,18 @@
 /// the integrity check's worksheet scan both read it.
 pub fn is_dxf_attr(elem: &str, attr: &str) -> bool {
     match elem {
-        "cfRule" | "colorFilter" | "format" | "sortCondition" | "tableStyleElement" => attr == "dxfId",
-        "table" => matches!(attr, "dataDxfId" | "headerRowBorderDxfId" | "headerRowDxfId" | "tableBorderDxfId" | "totalsRowBorderDxfId" | "totalsRowDxfId"),
+        "cfRule" | "colorFilter" | "format" | "sortCondition" | "tableStyleElement" => {
+            attr == "dxfId"
+        }
+        "table" => matches!(
+            attr,
+            "dataDxfId"
+                | "headerRowBorderDxfId"
+                | "headerRowDxfId"
+                | "tableBorderDxfId"
+                | "totalsRowBorderDxfId"
+                | "totalsRowDxfId"
+        ),
         "tableColumn" => matches!(attr, "dataDxfId" | "headerRowDxfId" | "totalsRowDxfId"),
         _ => false,
     }

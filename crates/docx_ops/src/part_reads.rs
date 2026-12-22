@@ -27,20 +27,30 @@ pub(crate) struct PartReads {
 impl Env {
     /// partReads returns the reads of part, none made yet.
     pub(crate) fn part_reads(self: &Rc<Self>, part: &str) -> Rc<PartReads> {
-        Rc::new(PartReads { env: self.clone(), part: part.into(), loaded: OnceCell::new(), targets: OnceCell::new(), links: OnceCell::new() })
+        Rc::new(PartReads {
+            env: self.clone(),
+            part: part.into(),
+            loaded: OnceCell::new(),
+            targets: OnceCell::new(),
+            links: OnceCell::new(),
+        })
     }
 }
 
 impl PartReads {
     /// styles returns the document's styles, loaded on the first call.
     pub(crate) fn styles(&self) -> Rc<docx_view::Styles> {
-        self.loaded.get_or_init(|| docx_view::load_styles(&self.env.read_model())).clone()
+        self.loaded
+            .get_or_init(|| docx_view::load_styles(&self.env.read_model()))
+            .clone()
     }
 
     /// hrefs returns the part's relationship targets by id (linkHrefs), read
     /// on the first call.
     pub(crate) fn hrefs(&self) -> std::result::Result<Rc<BTreeMap<String, String>>, gostd::Error> {
-        self.targets.get_or_init(|| self.env.link_hrefs(&self.part).map(Rc::new)).clone()
+        self.targets
+            .get_or_init(|| self.env.link_hrefs(&self.part).map(Rc::new))
+            .clone()
     }
 
     /// links returns the targets of the part's external hyperlink
@@ -50,8 +60,15 @@ impl PartReads {
             return Ok(links);
         }
         let rels = self.env.work().package().rels(&self.part)?;
-        let hyperlink = |rel: &opc::Relationship| ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external();
-        let links = rels.all().into_iter().filter(hyperlink).map(|rel| (rel.id, rel.target)).collect();
+        let hyperlink = |rel: &opc::Relationship| {
+            ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external()
+        };
+        let links = rels
+            .all()
+            .into_iter()
+            .filter(hyperlink)
+            .map(|rel| (rel.id, rel.target))
+            .collect();
         Ok(self.links.get_or_init(|| links))
     }
 }

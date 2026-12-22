@@ -27,7 +27,10 @@ pub fn store_at(s: &str) -> Result<String> {
                 };
                 let start = skip_space(i + 1);
                 let mut j = start;
-                while toks.get(j).is_some_and(|t| t.kind == Kind::Op && (t.text == "+" || t.text == "-")) {
+                while toks
+                    .get(j)
+                    .is_some_and(|t| t.kind == Kind::Op && (t.text == "+" || t.text == "-"))
+                {
                     j = skip_space(j + 1);
                 }
                 let Some(operand) = kind(j).filter(|&k| starts_operand(k)) else {
@@ -67,7 +70,10 @@ pub(crate) fn store_at_struct(text: &str) -> Cow<'_, str> {
     let Some((table, item)) = text.split_once('[') else {
         return Cow::Borrowed(text);
     };
-    let Some(inner) = item.strip_prefix('@').and_then(|inner| inner.strip_suffix(']')) else {
+    let Some(inner) = item
+        .strip_prefix('@')
+        .and_then(|inner| inner.strip_suffix(']'))
+    else {
         return Cow::Borrowed(text);
     };
     Cow::Owned(if inner.is_empty() {
@@ -93,7 +99,10 @@ mod tests {
             ("Tbl[@]", "Tbl[#This Row]"),
             (r#""@x"&A1"#, r#""@x"&A1"#),
             ("@5+@TRUE", "_xlfn.SINGLE((5))+_xlfn.SINGLE((TRUE))"),
-            ("@SUM(@A1,Tbl[@X])", "_xlfn.SINGLE(SUM(_xlfn.SINGLE(A1),Tbl[[#This Row],[X]]))"),
+            (
+                "@SUM(@A1,Tbl[@X])",
+                "_xlfn.SINGLE(SUM(_xlfn.SINGLE(A1),Tbl[[#This Row],[X]]))",
+            ),
             ("@(A1+B1)", "_xlfn.SINGLE((A1+B1))"),
             ("@{1,2}", "_xlfn.SINGLE({1,2})"),
             ("Tbl['@Col]+\"@\"", "Tbl['@Col]+\"@\""),
@@ -101,7 +110,10 @@ mod tests {
             assert_eq!(store_at(s).unwrap(), want, "{s:?}");
         }
         for s in ["1+@", "@", "@  ", "@+", "@)"] {
-            assert!(store_at(s).unwrap_err().downcast_ref::<Refusal>().is_some(), "{s:?}");
+            assert!(
+                store_at(s).unwrap_err().downcast_ref::<Refusal>().is_some(),
+                "{s:?}"
+            );
         }
     }
 }

@@ -17,12 +17,42 @@ pub(crate) fn read_command() -> cli::Command {
         summary: "show the workbook, or the cells of a sheet or range".into(),
         flags: vec![
             flag("sheet", "sheet:Name", &[], "read a sheet's used range"),
-            flag("range", "address", &[], "read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C"),
-            flag("view", "view", xlsx_model::VIEWS, "cells (default): values and formulas; values: stored values only; formulas: formulas only"),
-            flag("group", "", &[], "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)"),
-            flag("limit", "n", &[], "at most n cells, cut at a whole row (default 10000; 0 is no limit)"),
-            flag("kind", "kind", KINDS, "what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)"),
-            flag("detail", "detail", &["styles"], "with --sheet or --range: add styles, the stored cells' formats in range.format's fields"),
+            flag(
+                "range",
+                "address",
+                &[],
+                "read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C",
+            ),
+            flag(
+                "view",
+                "view",
+                xlsx_model::VIEWS,
+                "cells (default): values and formulas; values: stored values only; formulas: formulas only",
+            ),
+            flag(
+                "group",
+                "",
+                &[],
+                "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)",
+            ),
+            flag(
+                "limit",
+                "n",
+                &[],
+                "at most n cells, cut at a whole row (default 10000; 0 is no limit)",
+            ),
+            flag(
+                "kind",
+                "kind",
+                KINDS,
+                "what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)",
+            ),
+            flag(
+                "detail",
+                "detail",
+                &["styles"],
+                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields",
+            ),
         ],
         help: [
             r##"Prints JSON. With neither --sheet nor --range: the workbook summary,
@@ -79,12 +109,15 @@ fn usage(flag: &str, msg: String) -> gostd::Error {
 pub(crate) fn read_input(p: &cli::Parsed) -> Result<Vec<u8>> {
     let path = &p.args[0];
     let read = || {
-        let mut f = std::fs::File::open(path).map_err(|e| path_error("open", path, e))?;
+        let mut f =
+            std::fs::File::open(gostd::os::path(path)).map_err(|e| path_error("open", path, e))?;
         let mut b = Vec::new();
-        f.read_to_end(&mut b).map_err(|e| path_error("read", path, e))?;
+        f.read_to_end(&mut b)
+            .map_err(|e| path_error("read", path, e))?;
         Ok(b)
     };
-    read().map_err(|err: gostd::Error| cli::err!(cli::CODE_IO, "", "read the workbook: {err}").into())
+    read()
+        .map_err(|err: gostd::Error| cli::err!(cli::CODE_IO, "", "read the workbook: {err}").into())
 }
 
 /// view_flag is --view, or default when it is absent.
@@ -122,12 +155,18 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         return run_read_comments(p, stdout);
     }
     if p.has("kind") && p.get("kind") != "workbook" {
-        let msg = format!("not yet supported: --kind {} (workbook and comments are)", p.get("kind"));
+        let msg = format!(
+            "not yet supported: --kind {} (workbook and comments are)",
+            p.get("kind")
+        );
         return Err(cli::Error::new(cli::CODE_INVALID_OPERATION, "--kind", msg).into());
     }
     let cells = p.has("sheet") || p.has("range");
     if p.has("kind") && cells {
-        return Err(usage("kind", "--kind workbook goes with neither --sheet nor --range".into()));
+        return Err(usage(
+            "kind",
+            "--kind workbook goes with neither --sheet nor --range".into(),
+        ));
     }
     if p.has("group") && p.get("view") != "formulas" {
         return Err(usage("group", "--group goes with --view formulas".into()));
@@ -144,7 +183,11 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     range_flag(p)?;
     let input = Rc::new(read_input(p)?);
     if !cells {
-        return print(p, stdout, &xlsx_read::workbook(&input, &Default::default())?);
+        return print(
+            p,
+            stdout,
+            &xlsx_read::workbook(&input, &Default::default())?,
+        );
     }
     let req = xlsx_read::CellsRequest {
         range: p.get("range").to_string(),
@@ -155,7 +198,11 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         styles: p.has("detail"),
         ..Default::default()
     };
-    print(p, stdout, &xlsx_read::cells(&input, &req, &Default::default())?)
+    print(
+        p,
+        stdout,
+        &xlsx_read::cells(&input, &req, &Default::default())?,
+    )
 }
 
 /// runReadComments is --kind comments: read.Comments, narrowed to the
@@ -170,7 +217,11 @@ pub(crate) fn run_read_comments(p: &cli::Parsed, stdout: &mut dyn Write) -> Resu
     }
     let name = sheet_flag(p)?;
     let input = Rc::new(read_input(p)?);
-    print(p, stdout, &xlsx_read::comments(&input, &name, &Default::default())?)
+    print(
+        p,
+        stdout,
+        &xlsx_read::comments(&input, &name, &Default::default())?,
+    )
 }
 
 /// parseLimit reads --limit: read.DefaultLimit when absent; a usage error
@@ -185,6 +236,9 @@ pub(crate) fn parse_limit(p: &cli::Parsed) -> Result<i64> {
     let digits = s.bytes().all(|c| c.is_ascii_digit());
     match s.parse::<i64>() {
         Ok(n) if digits && n <= max => Ok(n),
-        _ => Err(usage("limit", format!("--limit must be a decimal integer from 0 to {max}"))),
+        _ => Err(usage(
+            "limit",
+            format!("--limit must be a decimal integer from 0 to {max}"),
+        )),
     }
 }

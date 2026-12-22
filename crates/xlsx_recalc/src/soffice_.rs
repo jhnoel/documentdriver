@@ -1,7 +1,7 @@
 use crate::*;
 use gostd::errors::path_error;
 use gostd::path::filepath;
-use gostd::{errorf, Error, Result};
+use gostd::{Error, Result, errorf};
 use std::fs;
 use std::io::Write;
 
@@ -22,7 +22,7 @@ pub fn compute(xlsx: &[u8], opt: &Options) -> Result<Vec<Value>> {
     }
     let mut name = opt.soffice.clone();
     if name.is_empty() {
-        name = std::env::var("DD_SOFFICE").unwrap_or_default();
+        name = gostd::os::text(&std::env::var_os("DD_SOFFICE").unwrap_or_default());
     }
     let bin = if name.is_empty() {
         name = "soffice".into();
@@ -34,11 +34,15 @@ pub fn compute(xlsx: &[u8], opt: &Options) -> Result<Vec<Value>> {
         let e = err_unavailable();
         return Err(errorf!(wrap e; "{e}: {name}"));
     }
-    let dir = mkdir_temp("xlsx-recalc-").map_err(|e| errorf!(wrap e; "recalc: create temporary directory: {e}"))?;
+    let dir = mkdir_temp("xlsx-recalc-")
+        .map_err(|e| errorf!(wrap e; "recalc: create temporary directory: {e}"))?;
     let values = convert(xlsx, opt, &bin, &dir);
-    match fs::remove_dir_all(&dir) {
+    match fs::remove_dir_all(gostd::os::path(&dir)) {
         Ok(()) => values,
-        Err(e) => Err(errors_join_cleanup(values.err().as_ref(), &path_error("unlinkat", &dir, e))),
+        Err(e) => Err(errors_join_cleanup(
+            values.err().as_ref(),
+            &path_error("unlinkat", &dir, e),
+        )),
     }
 }
 
@@ -49,8 +53,11 @@ fn convert(xlsx: &[u8], opt: &Options, bin: &str, dir: &str) -> Result<Vec<Value
     for path in [&profile, &user] {
         mkdir(path).map_err(|e| errorf!(wrap e; "recalc: create profile: {e}"))?;
     }
-    write_file(&filepath::join(&[&user, "registrymodifications.xcu"]), REGISTRY.as_bytes())
-        .map_err(|e| errorf!(wrap e; "recalc: write profile: {e}"))?;
+    write_file(
+        &filepath::join(&[&user, "registrymodifications.xcu"]),
+        REGISTRY.as_bytes(),
+    )
+    .map_err(|e| errorf!(wrap e; "recalc: write profile: {e}"))?;
     let input_dir = filepath::join(&[dir, "input"]);
     let output_dir = filepath::join(&[dir, "output"]);
     for path in [&input_dir, &output_dir] {
@@ -58,9 +65,17 @@ fn convert(xlsx: &[u8], opt: &Options, bin: &str, dir: &str) -> Result<Vec<Value
     }
     let input = filepath::join(&[&input_dir, "workbook.xlsx"]);
     write_file(&input, xlsx).map_err(|e| errorf!(wrap e; "recalc: write workbook: {e}"))?;
-    let timeout = if opt.timeout == 0 { 2 * gostd::time::MINUTE } else { opt.timeout };
-    let profile_url =
-        gostd::url::URL { scheme: "file".into(), path: filepath::to_slash(&profile), ..Default::default() }.to_string();
+    let timeout = if opt.timeout == 0 {
+        2 * gostd::time::MINUTE
+    } else {
+        opt.timeout
+    };
+    let profile_url = gostd::url::URL {
+        scheme: "file".into(),
+        path: filepath::to_slash(&profile),
+        ..Default::default()
+    }
+    .to_string();
     let installation = format!("-env:UserInstallation={profile_url}");
     // soffice.Run kills the process group on timeout and after the exit,
     // so LibreOffice's soffice.bin child never outlives the call.
@@ -81,7 +96,7 @@ fn convert(xlsx: &[u8], opt: &Options, bin: &str, dir: &str) -> Result<Vec<Value
         return Err(errorf!(wrap e; "recalc: conversion: {e}"));
     }
     let output = filepath::join(&[&output_dir, "workbook.xlsx"]);
-    let converted = fs::read(&output)
+    let converted = fs::read(gostd::os::path(&output))
         .map_err(|e| path_error("open", &output, e))
         .map_err(|e| errorf!(wrap e; "recalc: read converted workbook: {e}"))?;
     values(&converted)
@@ -100,10 +115,12 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
 
 /// mkdir makes a directory only its owner can use.
 fn mkdir(path: &str) -> Result<()> {
+    #[cfg_attr(not(unix), allow(unused_mut))] // only Unix has a mode to set
     let mut b = fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut b, 0o700);
-    b.create(path).map_err(|e| path_error("mkdir", path, e))
+    b.create(gostd::os::path(path))
+        .map_err(|e| path_error("mkdir", path, e))
 }
 
 /// write_file writes a new file only its owner can read.
@@ -112,7 +129,7 @@ fn write_file(path: &str, data: &[u8]) -> Result<()> {
     o.write(true).create(true).truncate(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut o, 0o600);
-    o.open(path)
+    o.open(gostd::os::path(path))
         .map_err(|e| path_error("open", path, e))?
         .write_all(data)
         .map_err(|e| path_error("write", path, e))
@@ -122,7 +139,9 @@ fn write_file(path: &str, data: &[u8]) -> Result<()> {
 pub(crate) fn errors_join_cleanup(err: Option<&Error>, cleanup: &Error) -> Error {
     match err {
         None => errorf!(wrap cleanup; "recalc: remove temporary directory: {cleanup}"),
-        Some(err) => errorf!(wrap err, cleanup; "{err}; recalc: remove temporary directory: {cleanup}"),
+        Some(err) => {
+            errorf!(wrap err, cleanup; "{err}; recalc: remove temporary directory: {cleanup}")
+        }
     }
 }
 
@@ -138,14 +157,25 @@ mod tests {
             return;
         };
         let rows = r#"<row r="1"><c r="A1"><v>7</v></c></row><row r="2"><c r="A2"><v>3</v></c></row><row r="3"><c r="A3"><f>A1+A2</f><v>5</v></c></row>"#;
-        let data = crate::values::tests::book(&[("A", rows)], &[], r#"<calcPr fullCalcOnLoad="1"/>"#);
-        let got = compute(&data, &Options { soffice: bin, ..Options::default() }).unwrap();
+        let data =
+            crate::values::tests::book(&[("A", rows)], &[], r#"<calcPr fullCalcOnLoad="1"/>"#);
+        let got = compute(
+            &data,
+            &Options {
+                soffice: bin,
+                ..Options::default()
+            },
+        )
+        .unwrap();
         assert_eq!(got.iter().map(|v| v.v.as_str()).collect::<Vec<_>>(), ["10"]);
     }
 
     #[test]
     fn compute_unavailable() {
-        let opt = Options { soffice: "/nonexistent/soffice".into(), ..Options::default() };
+        let opt = Options {
+            soffice: "/nonexistent/soffice".into(),
+            ..Options::default()
+        };
         let err = compute(b"", &opt).unwrap_err();
         assert!(err.is(&err_unavailable()), "{err}");
     }
@@ -154,9 +184,15 @@ mod tests {
     fn cleanup_failure_joins() {
         let (first, cleanup) = (gostd::errors::new("first"), gostd::errors::new("busy"));
         let alone = errors_join_cleanup(None, &cleanup);
-        assert_eq!(alone.to_string(), "recalc: remove temporary directory: busy");
+        assert_eq!(
+            alone.to_string(),
+            "recalc: remove temporary directory: busy"
+        );
         let both = errors_join_cleanup(Some(&first), &cleanup);
-        assert_eq!(both.to_string(), "first; recalc: remove temporary directory: busy");
+        assert_eq!(
+            both.to_string(),
+            "first; recalc: remove temporary directory: busy"
+        );
         assert!(both.is(&first) && both.is(&cleanup));
     }
 
@@ -173,8 +209,21 @@ mod tests {
             write_file(&bin, format!("#!/bin/sh\n{script}\n").as_bytes()).unwrap();
             fs::set_permissions(&bin, std::os::unix::fs::PermissionsExt::from_mode(0o700)).unwrap();
             let start = std::time::Instant::now();
-            assert!(compute(b"", &Options { soffice: bin, timeout }).is_err(), "{name}");
-            assert!(!late || start.elapsed().as_secs() < 8, "{name}: the program was not killed");
+            assert!(
+                compute(
+                    b"",
+                    &Options {
+                        soffice: bin,
+                        timeout
+                    }
+                )
+                .is_err(),
+                "{name}"
+            );
+            assert!(
+                !late || start.elapsed().as_secs() < 8,
+                "{name}: the program was not killed"
+            );
         }
         fs::remove_dir_all(&dir).unwrap();
     }

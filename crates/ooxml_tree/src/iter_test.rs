@@ -15,12 +15,18 @@ fn iterators() {
         for (i, k) in children.iter().enumerate() {
             assert_eq!(k.prev_sibling(), i.checked_sub(1).map(|i| children[i]));
         }
-        let elements: Vec<Node> = children.into_iter().filter(|c| c.kind() == Kind::ElementNode).collect();
+        let elements: Vec<Node> = children
+            .into_iter()
+            .filter(|c| c.kind() == Kind::ElementNode)
+            .collect();
         assert_eq!(n.elements(), elements);
         assert_eq!(n.has_elements(), !elements.is_empty());
         assert_eq!(n.first_element(), elements.first().copied());
         let want = n.attrs();
-        let attrs: Vec<Attribute> = n.attrs_seq().map(|(name, value)| Attribute { name, value }).collect();
+        let attrs: Vec<Attribute> = n
+            .attrs_seq()
+            .map(|(name, value)| Attribute { name, value })
+            .collect();
         assert_eq!(attrs, want);
         assert_eq!(n.has_attrs(), !want.is_empty());
         assert!(n.attr_names_seq().eq(want.iter().map(|a| a.name)));
@@ -34,7 +40,12 @@ fn iterator_edits() {
     type Edit = fn(Node, Node);
     let cases: [(&str, Edit, &str, &str); 7] = [
         ("none", |_, _| {}, "a b c d", "<r><a/>t<b/><c/><d/></r>"),
-        ("remove each", |_, c| c.remove().unwrap(), "a b c d", "<r>t</r>"),
+        (
+            "remove each",
+            |_, c| c.remove().unwrap(),
+            "a b c d",
+            "<r>t</r>",
+        ),
         (
             "remove b's next",
             |r, c| {
@@ -60,7 +71,8 @@ fn iterator_edits() {
             "insert after",
             |r, c| {
                 if c.name() == "b" {
-                    r.insert_after(new_element("", "", "x").unwrap(), c).unwrap();
+                    r.insert_after(new_element("", "", "x").unwrap(), c)
+                        .unwrap();
                 }
             },
             "a b c d",
@@ -70,7 +82,8 @@ fn iterator_edits() {
             "insert before",
             |r, c| {
                 if c.name() == "c" {
-                    r.insert_before(new_element("", "", "x").unwrap(), c).unwrap();
+                    r.insert_before(new_element("", "", "x").unwrap(), c)
+                        .unwrap();
                 }
             },
             "a b c d",
@@ -112,17 +125,31 @@ fn attr_agrees_with_attrs() {
         "<x:r xmlns:x='u' xmlns='v' x:a='&lt;1' a='2' aa='3'>",
         "<r a='0123456789abcdef0123456789abcdef' é='ü&#10;' b='='/>",
     ] {
-        let end = if tag.ends_with("/>") { "" } else if tag.starts_with("<x") { "</x:r>" } else { "</r>" };
+        let end = if tag.ends_with("/>") {
+            ""
+        } else if tag.starts_with("<x") {
+            "</x:r>"
+        } else {
+            "</r>"
+        };
         let d = parse_string(keep(format!("{tag}{end}"))).unwrap();
         let r = d.root().unwrap();
-        assert!(r.local_is(r.local()) && !r.local_is("") && !r.local_is("rr") && !r.local_is("x:r"), "{tag}");
+        assert!(
+            r.local_is(r.local()) && !r.local_is("") && !r.local_is("rr") && !r.local_is("x:r"),
+            "{tag}"
+        );
         for own in [false, true] {
             if own {
                 r.set_attr("new", "n").unwrap();
             }
             let all = r.attrs();
             for a in &all {
-                assert_eq!(r.attr(a.name).as_deref(), Some(&*a.value), "{tag}: {}", a.name);
+                assert_eq!(
+                    r.attr(a.name).as_deref(),
+                    Some(&*a.value),
+                    "{tag}: {}",
+                    a.name
+                );
             }
             for no in ["", "c", "r", "x", "xm", "aaa", "'", "=", "/"] {
                 assert_eq!(r.attr(no), None, "{tag}: {no}");

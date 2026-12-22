@@ -3,8 +3,7 @@ use std::rc::Rc;
 use xlsx_sheet::FormulaType;
 
 /// CellMerge is cell.merge.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CellMerge {
     #[tag(json = "at", doc = "The range to merge: Budget!A1:C1.")]
     pub at: RangeAddress,
@@ -22,7 +21,10 @@ pub(crate) fn op_cell_merge() -> OpDef {
         "cell.merge",
         "Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden.",
     );
-    OpDef { rules: merge_rules(), ..op }
+    OpDef {
+        rules: merge_rules(),
+        ..op
+    }
 }
 
 impl CellMerge {
@@ -36,16 +38,28 @@ impl CellMerge {
         let s = env.sheet(&self.at.sheet, "at")?;
         let a = &self.at;
         let xml = s.element("mergeCells").map_err(at)?;
-        if xml.as_ref().is_some_and(|xml| has_merge(xml, a.r1, a.c1, a.r2, a.c2)) {
+        if xml
+            .as_ref()
+            .is_some_and(|xml| has_merge(xml, a.r1, a.c1, a.r2, a.c2))
+        {
             // read's own merge: identity is a no-op.
             return Ok(());
         }
         let intersects = |(r1, c1, r2, c2)| a.r1 <= r2 && r1 <= a.r2 && a.c1 <= c2 && c1 <= a.c2;
-        let refused = |msg, detail| Err(Rejection { detail, ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+        let refused = |msg, detail| {
+            Err(Rejection {
+                detail,
+                ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+            }
+            .into())
+        };
         for anchor in s.index().map(|ix| ix.anchors()).unwrap_or_default().iter() {
             let (r1, c1, r2, c2) = anchor.ref_.bounds();
             if anchor.type_ == FormulaType::Array && intersects((r1, c1, r2, c2)) {
-                return refused("the range overlaps an array formula or spill", xlsx_model::area(&s.name(), r1, c1, r2, c2));
+                return refused(
+                    "the range overlaps an array formula or spill",
+                    xlsx_model::area(&s.name(), r1, c1, r2, c2),
+                );
             }
         }
         for table in env.ws.tables(&s.name()).map_err(at)?.iter() {
@@ -53,7 +67,11 @@ impl CellMerge {
                 return refused("the range overlaps a table", table.name.clone());
             }
         }
-        let area = format!("{}:{}", xlsx_model::cell_key(a.r1, a.c1), xlsx_model::cell_key(a.r2, a.c2));
+        let area = format!(
+            "{}:{}",
+            xlsx_model::cell_key(a.r1, a.c1),
+            xlsx_model::cell_key(a.r2, a.c2)
+        );
         let xml = add_merge(&xml.unwrap_or_default(), &s.prefix(), &area).map_err(at)?;
         s.set_element("mergeCells", &xml).map_err(at)?;
         env.changed_range(&s.name(), a.r1, a.c1, a.r2, a.c2);
@@ -65,5 +83,9 @@ impl CellMerge {
 /// merge of exactly r1:c1..r2:c2. A mergeCells that cannot be read holds
 /// none here; AddMerge reports it.
 pub(crate) fn has_merge(merge_cells: &str, r1: i64, c1: i64, r2: i64, c2: i64) -> bool {
-    xlsx_sheet::merges(merge_cells).is_ok_and(|list| list.cells.iter().any(|c| c.area.bounds() == (r1, c1, r2, c2)))
+    xlsx_sheet::merges(merge_cells).is_ok_and(|list| {
+        list.cells
+            .iter()
+            .any(|c| c.area.bounds() == (r1, c1, r2, c2))
+    })
 }

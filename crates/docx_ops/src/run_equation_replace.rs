@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// ReplaceEquation is equation.replace (docxdriver's replace_equation).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceEquation {
     #[tag(json = "at")]
     pub at: EquationAddress,
@@ -43,19 +42,35 @@ impl ReplaceEquation {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let (h, p, eq, _, _) = env.equation_target(&self.at, "equation.replace", "replacing")?;
         if p.space() == docx_model::NS_STRICT_W {
-            return Err(reject("operation_failed", "at", "new equations cannot be written into a Strict document"));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                "new equations cannot be written into a Strict document",
+            ));
         }
-        let display = self.display.unwrap_or_else(|| docx_model::is_local(eq, "oMathPara"));
+        let display = self
+            .display
+            .unwrap_or_else(|| docx_model::is_local(eq, "oMathPara"));
         if let Err(err) = docx_math::canonical_la_te_x(&self.la_te_x, display) {
             return Err(reject(
                 "invalid_operation",
                 "latex",
-                format!("{err} (the target is an inline equation; set display to true for a display equation)"),
+                format!(
+                    "{err} (the target is an inline equation; set display to true for a display equation)"
+                ),
             ));
         }
-        let options = docx_math::Options { run_properties: docx_math::run_properties(eq) };
-        let omml = docx_math::la_te_x_to_omml_with(&self.la_te_x, display, &options)
-            .map_err(|err| reject("invalid_operation", "latex", format!("invalid LaTeX equation: {err}")))?;
+        let options = docx_math::Options {
+            run_properties: docx_math::run_properties(eq),
+        };
+        let omml =
+            docx_math::la_te_x_to_omml_with(&self.la_te_x, display, &options).map_err(|err| {
+                reject(
+                    "invalid_operation",
+                    "latex",
+                    format!("invalid LaTeX equation: {err}"),
+                )
+            })?;
         let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
         let unparsed = "ops: the converted equation did not parse as one element";
         let nodes = match h.workspace().parse(p, omml.as_bytes(), &ns) {

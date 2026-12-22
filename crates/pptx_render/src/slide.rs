@@ -45,7 +45,10 @@ pub fn locate(pkg: &Rc<opc::Package>, slide: &str) -> Result<SlideInfo> {
     }
     let doc = pkg.part(&pres)?.tree()?;
     let rels = pkg.rels(&pres)?;
-    let mut info = SlideInfo { index: -1, ..Default::default() };
+    let mut info = SlideInfo {
+        index: -1,
+        ..Default::default()
+    };
     let Some(sz) = doc.root().and_then(|r| r.child(NS_P, "sldSz")) else {
         return Err(errorf!("render: {pres} has no sldSz"));
     };
@@ -91,13 +94,18 @@ pub fn locate(pkg: &Rc<opc::Package>, slide: &str) -> Result<SlideInfo> {
 
 /// shortNames returns each part's base name without its .xml suffix.
 fn short_names(parts: &[String]) -> Vec<&str> {
-    parts.iter().map(|p| trim_suffix(path::base(p), ".xml")).collect()
+    parts
+        .iter()
+        .map(|p| trim_suffix(path::base(p), ".xml"))
+        .collect()
 }
 
 /// emuAttr parses an attribute's value as an integer EMU count; none when
 /// the attribute is absent or no such count.
 fn emu_attr(v: Option<&str>) -> Option<f64> {
-    strconv::parse_int(trim_space(v?), 10, 64).ok().map(|n| n as f64)
+    strconv::parse_int(trim_space(v?), 10, 64)
+        .ok()
+        .map(|n| n as f64)
 }
 
 #[cfg(test)]

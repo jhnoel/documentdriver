@@ -15,7 +15,13 @@ use std::rc::Rc;
 /// unreadable_target); a marshal or write failure after the page is
 /// built is reported as io, as cli.WriteJSON reports it, because
 /// every value is a plain Go value and no marshal can fail for one.
-pub fn write_page<'a>(w: &mut dyn Write, input: impl Into<Input<'a>>, base: &str, address: &str, o: &Options) -> Result<()> {
+pub fn write_page<'a>(
+    w: &mut dyn Write,
+    input: impl Into<Input<'a>>,
+    base: &str,
+    address: &str,
+    o: &Options,
+) -> Result<()> {
     let in_ = o.units == "in";
     let full = o.detail == "full";
     // The nodes are released: nothing here needs them once the page is
@@ -27,9 +33,16 @@ pub fn write_page<'a>(w: &mut dyn Write, input: impl Into<Input<'a>>, base: &str
         checkpoint: o.checkpoint.clone(),
         ..Default::default()
     };
-    let a = vsdx_vsd::parse(address).map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
-    let no_page =
-        |path: &str| cli::err!(cli::CODE_NOT_FOUND, path, "no page {} in the drawing's page list", q(address));
+    let a = vsdx_vsd::parse(address)
+        .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
+    let no_page = |path: &str| {
+        cli::err!(
+            cli::CODE_NOT_FOUND,
+            path,
+            "no page {} in the drawing's page list",
+            q(address)
+        )
+    };
     if a.kind != vsdx_vsd::KIND_PAGE && a.kind != vsdx_vsd::KIND_MASTER {
         return Err(no_page("").into());
     }
@@ -47,12 +60,17 @@ pub fn write_page<'a>(w: &mut dyn Write, input: impl Into<Input<'a>>, base: &str
         ..PageHeadJSON::default()
     };
     if p.has_size.get() {
-        head.size = [p.w.get(), p.h.get()].map(|v| vsdx_vsd::show_inches(v, in_).into()).into();
+        head.size = [p.w.get(), p.h.get()]
+            .map(|v| vsdx_vsd::show_inches(v, in_).into())
+            .into();
     }
     let layers = p.layers.borrow().clone();
     for l in layers {
         let color = (!l.color.is_empty()).then(|| {
-            let mut c = LayerColorJSON { hex: l.color.clone(), ..LayerColorJSON::default() };
+            let mut c = LayerColorJSON {
+                hex: l.color.clone(),
+                ..LayerColorJSON::default()
+            };
             if l.has_transparency && l.transparency != 0.0 {
                 c.transparency = geom::format_num(l.transparency).into();
             }
@@ -79,10 +97,20 @@ pub fn write_page<'a>(w: &mut dyn Write, input: impl Into<Input<'a>>, base: &str
         });
     }
     for h in p.hazards.take() {
-        tail.hazards.push(HazardJSON { kind: h.kind, id: h.id, detail: h.detail });
+        tail.hazards.push(HazardJSON {
+            kind: h.kind,
+            id: h.id,
+            detail: h.detail,
+        });
     }
     let doc_notes = d.notes.borrow().clone();
-    tail.notes.extend(doc_notes.into_iter().chain(p.notes.take()).chain(r.notes()).map(Note::from));
+    tail.notes.extend(
+        doc_notes
+            .into_iter()
+            .chain(p.notes.take())
+            .chain(r.notes())
+            .map(Note::from),
+    );
     write_page_json(w, &head, &tail, &select_objects(&p, o), in_, full)
 }
 
@@ -136,12 +164,30 @@ mod tests {
     /// The pieces join into one object, its lists empty rather than null.
     #[test]
     fn joined() {
-        let head = PageHeadJSON { base: "sha256:0".into(), page: "page0".into(), ..Default::default() };
+        let head = PageHeadJSON {
+            base: "sha256:0".into(),
+            page: "page0".into(),
+            ..Default::default()
+        };
         let objects: Vec<_> = ["page0/s1", "page0/s2"]
-            .map(|id| Rc::new(vsdx_model::Object { id: id.into(), kind: "shape".into(), ..Default::default() }))
+            .map(|id| {
+                Rc::new(vsdx_model::Object {
+                    id: id.into(),
+                    kind: "shape".into(),
+                    ..Default::default()
+                })
+            })
             .into();
         let mut out = Vec::new();
-        write_page_json(&mut out, &head, &PageTailJSON::default(), &objects, false, false).unwrap();
+        write_page_json(
+            &mut out,
+            &head,
+            &PageTailJSON::default(),
+            &objects,
+            false,
+            false,
+        )
+        .unwrap();
         assert_eq!(
             String::from_utf8(out).unwrap(),
             concat!(
@@ -157,7 +203,18 @@ mod tests {
     #[test]
     fn write_fails() {
         let mut out: &mut [u8] = &mut [0; 4];
-        let err = write_page_json(&mut out, &PageHeadJSON::default(), &PageTailJSON::default(), &[], false, false);
-        assert!(err.unwrap_err().to_string().starts_with("io: write the result: "));
+        let err = write_page_json(
+            &mut out,
+            &PageHeadJSON::default(),
+            &PageTailJSON::default(),
+            &[],
+            false,
+            false,
+        );
+        assert!(
+            err.unwrap_err()
+                .to_string()
+                .starts_with("io: write the result: ")
+        );
     }
 }

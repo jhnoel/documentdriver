@@ -14,7 +14,9 @@ pub(crate) fn unit_node(u: &Unit) -> Option<Node> {
 /// tag or custom XML around runs. A simple field is not one: a change
 /// inside its result is a change of the field.
 pub(crate) fn keeps_identity(n: Node) -> bool {
-    ["hyperlink", "smartTag", "customXml"].iter().any(|local| docx_model::is_w(n, local))
+    ["hyperlink", "smartTag", "customXml"]
+        .iter()
+        .any(|local| docx_model::is_w(n, local))
 }
 
 /// within reports whether n lies inside c (or is c).
@@ -49,7 +51,13 @@ pub(crate) struct Inner {
 /// hyperlink) so they can go into it as they are; the old ones of the
 /// change outside a field. False when there is no such wrapper: the
 /// change is written beside the paragraph's children.
-pub(crate) fn inner_container(p: Node, old: &[Unit], news: &[Unit], kpre: i64, ksuf: i64) -> Option<Inner> {
+pub(crate) fn inner_container(
+    p: Node,
+    old: &[Unit],
+    news: &[Unit],
+    kpre: i64,
+    ksuf: i64,
+) -> Option<Inner> {
     let (a, b) = (kpre as usize, old.len() - ksuf as usize);
     let change = &old[a..b];
     let mut refs = change;
@@ -62,17 +70,26 @@ pub(crate) fn inner_container(p: Node, old: &[Unit], news: &[Unit], kpre: i64, k
     let first = unit_node(&refs[0])?;
     // The wrappers from p down to the first unit, outermost first, as
     // far as they keep their identity.
-    let chain: Vec<Node> = std::iter::successors(first.parent(), |n| n.parent()).take_while(|n| *n != p).collect();
+    let chain: Vec<Node> = std::iter::successors(first.parent(), |n| n.parent())
+        .take_while(|n| *n != p)
+        .collect();
     let mut c = None;
     for w in chain.into_iter().rev() {
-        if !keeps_identity(w) || !refs.iter().all(|u| unit_node(u).is_some_and(|n| within(n, w))) {
+        if !keeps_identity(w)
+            || !refs
+                .iter()
+                .all(|u| unit_node(u).is_some_and(|n| within(n, w)))
+        {
             break;
         }
         c = Some(w);
     }
     let c = c?;
     let mut link = docx_html::Opt::default();
-    if std::iter::successors(Some(c), |n| n.parent()).take_while(|n| *n != p).any(|n| docx_model::is_w(n, "hyperlink")) {
+    if std::iter::successors(Some(c), |n| n.parent())
+        .take_while(|n| *n != p)
+        .any(|n| docx_model::is_w(n, "hyperlink"))
+    {
         link = refs[0].ctx.link.clone();
     }
     let fits = |u: &Unit| !u.ctx.field.ok && (!link.ok || u.ctx.link == link);
@@ -80,7 +97,11 @@ pub(crate) fn inner_container(p: Node, old: &[Unit], news: &[Unit], kpre: i64, k
         return None;
     }
     for u in &news[a..news.len() - ksuf as usize] {
-        if !matches!(u.kind, Some(AtomKind::AtomChar | AtomKind::AtomTab | AtomKind::AtomBr)) || !fits(u) {
+        if !matches!(
+            u.kind,
+            Some(AtomKind::AtomChar | AtomKind::AtomTab | AtomKind::AtomBr)
+        ) || !fits(u)
+        {
             return None;
         }
     }
@@ -96,17 +117,34 @@ pub(crate) fn inner_container(p: Node, old: &[Unit], news: &[Unit], kpre: i64, k
 /// same way, so a change across a link's end keeps the link and its
 /// unchanged runs. It returns how many units of old[s0:s1] each kept end
 /// covers.
-pub(crate) fn kept_ends_deep(c: Node, old: &[Unit], s0: i64, s1: i64, pre: i64, suf: i64, keep: &mut std::collections::HashMap<Node, bool>) -> (i64, i64) {
+pub(crate) fn kept_ends_deep(
+    c: Node,
+    old: &[Unit],
+    s0: i64,
+    s1: i64,
+    pre: i64,
+    suf: i64,
+    keep: &mut std::collections::HashMap<Node, bool>,
+) -> (i64, i64) {
     let n = s1 - s0;
-    let tops: Vec<Option<Node>> = old[s0 as usize..s1 as usize].iter().map(|u| top_child(c, unit_node(u))).collect();
+    let tops: Vec<Option<Node>> = old[s0 as usize..s1 as usize]
+        .iter()
+        .map(|u| top_child(c, unit_node(u)))
+        .collect();
     let lp = (pre - s0).max(0).min(n);
     let ls = (suf - (old.len() as i64 - s1)).max(0).min(n);
     let (mut keep_pre, mut keep_suf) = kept_ends(c, &tops, lp, ls, keep);
     // span is the local range of the units of child w of c.
     let span = |i: i64| {
         let i = i as usize;
-        let a = tops[..i].iter().rposition(|t| *t != tops[i]).map_or(0, |a| a + 1);
-        let b = tops[i..].iter().position(|t| *t != tops[i]).map_or(tops.len(), |b| i + b);
+        let a = tops[..i]
+            .iter()
+            .rposition(|t| *t != tops[i])
+            .map_or(0, |a| a + 1);
+        let b = tops[i..]
+            .iter()
+            .position(|t| *t != tops[i])
+            .map_or(tops.len(), |b| i + b);
         (a as i64, b as i64)
     };
     if keep_pre < lp
@@ -136,7 +174,14 @@ pub(crate) fn kept_ends_deep(c: Node, old: &[Unit], s0: i64, s1: i64, pre: i64, 
 /// wholly in the common start (the first pre units of old) or end (the
 /// last suf); it returns how many units each kept end covers and the
 /// first kept child of c after the change (nil for c's end).
-pub(crate) fn kept_ends_inner(p: Node, c: Node, old: &[Unit], pre: i64, suf: i64, keep: &mut std::collections::HashMap<Node, bool>) -> (i64, i64, Option<Node>) {
+pub(crate) fn kept_ends_inner(
+    p: Node,
+    c: Node,
+    old: &[Unit],
+    pre: i64,
+    suf: i64,
+    keep: &mut std::collections::HashMap<Node, bool>,
+) -> (i64, i64, Option<Node>) {
     let mut w = c;
     while let Some(parent) = w.parent().filter(|_| w != p) {
         for s in parent.elements_seq().filter(|s| *s != w) {
@@ -158,6 +203,10 @@ pub(crate) fn kept_ends_inner(p: Node, c: Node, old: &[Unit], pre: i64, suf: i64
     }
     let n_o = old.len() as i64;
     let (in_pre, in_suf) = kept_ends(c, &tops, pre - cs, suf - (n_o - ce), keep);
-    let before = if in_suf > 0 { tops[tops.len() - in_suf as usize] } else { None };
+    let before = if in_suf > 0 {
+        tops[tops.len() - in_suf as usize]
+    } else {
+        None
+    };
     (cs + in_pre, n_o - ce + in_suf, before)
 }

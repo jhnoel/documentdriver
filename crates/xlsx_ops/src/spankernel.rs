@@ -13,10 +13,13 @@ pub fn span_moved(text: &str, before: &[String], after: &[String]) -> bool {
     if !text.contains(':') || !text.contains('!') {
         return false;
     }
-    xlsx_formula::lex(text).iter().filter(|t| t.kind == Kind::Ref).any(|t| match xlsx_formula::split_qualified(t.text) {
-        Some((p, _)) if !p.has_book && p.three_d() => span_of(&p, before) != span_of(&p, after),
-        _ => false,
-    })
+    xlsx_formula::lex(text)
+        .iter()
+        .filter(|t| t.kind == Kind::Ref)
+        .any(|t| match xlsx_formula::split_qualified(t.text) {
+            Some((p, _)) if !p.has_book && p.three_d() => span_of(&p, before) != span_of(&p, after),
+            _ => false,
+        })
 }
 
 /// spanOf is the set of sheet names (case-folded) a span from p.First to
@@ -36,20 +39,33 @@ pub(crate) fn span_of(p: &xlsx_formula::Prefix, order: &[String]) -> BTreeSet<St
 /// SpanMovedInSheet reports whether any cell formula of worksheet src
 /// (its whole text) is SpanMoved. A byte prefilter for "!" skips a sheet
 /// with no qualified reference.
-pub fn span_moved_in_sheet(src: &str, before: &[String], after: &[String]) -> std::result::Result<bool, gostd::Error> {
+pub fn span_moved_in_sheet(
+    src: &str,
+    before: &[String],
+    after: &[String],
+) -> std::result::Result<bool, gostd::Error> {
     if !src.contains('!') {
         return Ok(false);
     }
     let moved = Rc::new(Cell::new(false));
     let (seen, before, after) = (moved.clone(), before.to_vec(), after.to_vec());
     let row = move |row: &xlsx_sheet::Row| {
-        if row.cells.iter().any(|c| c.f.present && span_moved(&c.f.text, &before, &after)) {
+        if row
+            .cells
+            .iter()
+            .any(|c| c.f.present && span_moved(&c.f.text, &before, &after))
+        {
             seen.set(true);
             return Err(xlsx_sheet::err_stop_rows());
         }
         Ok(())
     };
-    let opt = xlsx_sheet::ScanOptions { from: 1, to: xlsx_formula::MAX_ROWS, row: Some(Rc::new(row)), ..Default::default() };
+    let opt = xlsx_sheet::ScanOptions {
+        from: 1,
+        to: xlsx_formula::MAX_ROWS,
+        row: Some(Rc::new(row)),
+        ..Default::default()
+    };
     match xlsx_sheet::scan(src, &opt) {
         Err(e) if !e.is(&xlsx_sheet::err_stop_rows()) => Err(e),
         _ => Ok(moved.get()),
@@ -76,7 +92,11 @@ mod tests {
             ("SUM(Jan:Apr!B2)", "Feb Jan Mar Sum", false),
             ("\"Jan:Mar!B2\"", "Feb Jan Mar Sum", false),
         ] {
-            assert_eq!(span_moved(text, &order("Jan Feb Mar Sum"), &order(after)), want, "{text} after {after}");
+            assert_eq!(
+                span_moved(text, &order("Jan Feb Mar Sum"), &order(after)),
+                want,
+                "{text} after {after}"
+            );
         }
     }
 }

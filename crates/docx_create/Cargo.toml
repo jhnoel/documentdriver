@@ -21,3 +21,6 @@ opc = { path = "../opc" }
 [dev-dependencies]
 docx_read = { path = "../docx_read" }
 laws = { path = "../laws" }
+
+[lints]
+workspace = true

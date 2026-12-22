@@ -20,7 +20,13 @@ pub struct LinkSpec {
 /// element goes; "" when none is, and the element then declares
 /// xmlns:r itself, as some writers do. With wrap, the element is
 /// returned inside a new <hyperlinks> element of its own.
-pub fn link_element(p: &str, rel_prefix: &str, rel_ns: &str, spec: &LinkSpec, wrap: bool) -> std::result::Result<String, gostd::Error> {
+pub fn link_element(
+    p: &str,
+    rel_prefix: &str,
+    rel_ns: &str,
+    spec: &LinkSpec,
+    wrap: bool,
+) -> std::result::Result<String, gostd::Error> {
     let mut w = ooxml_splice::Writer::default();
     if wrap {
         w.start(&format!("{p}hyperlinks"));
@@ -33,7 +39,12 @@ pub fn link_element(p: &str, rel_prefix: &str, rel_ns: &str, spec: &LinkSpec, wr
     }
     w.attr("ref", &spec.ref_);
     let id = format!("{rel_prefix}:id");
-    for (name, value) in [(id.as_str(), &spec.rid), ("location", &spec.location), ("tooltip", &spec.tooltip), ("display", &spec.display)] {
+    for (name, value) in [
+        (id.as_str(), &spec.rid),
+        ("location", &spec.location),
+        ("tooltip", &spec.tooltip),
+        ("display", &spec.display),
+    ] {
         if !value.is_empty() {
             w.attr(name, value);
         }
@@ -74,7 +85,14 @@ pub fn rel_prefix(tags: &[&str]) -> (String, String) {
 /// (operation_failed at at, detail its range): Excel keeps one hyperlink
 /// per cell, and the tool does not cut one. A link whose range does not
 /// parse is left alone (a defect the input had; contract section 10).
-pub fn links_inside(links: &[xlsx_sheet::Hyperlink], sheet_name: &str, r1: i64, c1: i64, r2: i64, c2: i64) -> std::result::Result<Vec<i64>, gostd::Error> {
+pub fn links_inside(
+    links: &[xlsx_sheet::Hyperlink],
+    sheet_name: &str,
+    r1: i64,
+    c1: i64,
+    r2: i64,
+    c2: i64,
+) -> std::result::Result<Vec<i64>, gostd::Error> {
     let mut inside = Vec::new();
     for (i, h) in links.iter().enumerate() {
         if !h.area_ok {
@@ -86,7 +104,11 @@ pub fn links_inside(links: &[xlsx_sheet::Hyperlink], sheet_name: &str, r1: i64, 
         }
         if a < r1 || c > r2 || b < c1 || d > c2 {
             let msg = "the range cuts a hyperlink: give a range that holds it whole, or none of it";
-            return Err(Rejection { detail: xlsx_model::area(sheet_name, a, b, c, d), ..refuse(cli::CODE_OPERATION_FAILED, "at", msg) }.into());
+            return Err(Rejection {
+                detail: xlsx_model::area(sheet_name, a, b, c, d),
+                ..refuse(cli::CODE_OPERATION_FAILED, "at", msg)
+            }
+            .into());
         }
         inside.push(i as i64);
     }
@@ -102,7 +124,13 @@ pub fn links_inside(links: &[xlsx_sheet::Hyperlink], sheet_name: &str, r1: i64, 
 /// the result is wrapped (add inside a <hyperlinks> element of its own,
 /// LinkElement with wrap). The result is "" when no link is left; the
 /// bytes of every other link and of the element's own tags are kept.
-pub fn splice_links(xml: &str, list: &xlsx_sheet::HyperlinkList, remove: &[i64], add: &str, wrapped: &str) -> std::result::Result<String, gostd::Error> {
+pub fn splice_links(
+    xml: &str,
+    list: &xlsx_sheet::HyperlinkList,
+    remove: &[i64],
+    add: &str,
+    wrapped: &str,
+) -> std::result::Result<String, gostd::Error> {
     if xml.is_empty() || list.empty {
         return Ok(if add.is_empty() { "" } else { wrapped }.to_string());
     }
@@ -113,10 +141,18 @@ pub fn splice_links(xml: &str, list: &xlsx_sheet::HyperlinkList, remove: &[i64],
     let mut edits = Vec::with_capacity(remove.len() + 1);
     for &i in remove {
         let h = &list.links[i as usize];
-        edits.push(Edit { start: h.start, end: h.end, text: std::mem::take(&mut add).to_string() });
+        edits.push(Edit {
+            start: h.start,
+            end: h.end,
+            text: std::mem::take(&mut add).to_string(),
+        });
     }
     if !add.is_empty() {
-        edits.push(Edit { start: list.content_end, end: list.content_end, text: add.to_string() });
+        edits.push(Edit {
+            start: list.content_end,
+            end: list.content_end,
+            text: add.to_string(),
+        });
     }
     ooxml_xmlscan::apply(xml, &mut edits)
 }
@@ -127,7 +163,11 @@ mod tests {
     use xlsx_sml::{NS_MAIN, NS_REL, NS_REL_STRICT};
 
     fn spec(ref_: &str, rid: &str) -> LinkSpec {
-        LinkSpec { ref_: ref_.into(), rid: rid.into(), ..LinkSpec::default() }
+        LinkSpec {
+            ref_: ref_.into(),
+            rid: rid.into(),
+            ..LinkSpec::default()
+        }
     }
 
     /// Attributes in the schema's order, escaped; an r:id in the prefix
@@ -138,11 +178,29 @@ mod tests {
             (
                 "",
                 "r",
-                LinkSpec { display: r#"a"<&>"#.into(), tooltip: "t".into(), ..spec("A1", "rId2") },
-                r#"<hyperlink ref="A1" r:id="rId2" tooltip="t" display="a&quot;&lt;&amp;&gt;"/>"#.to_string(),
+                LinkSpec {
+                    display: r#"a"<&>"#.into(),
+                    tooltip: "t".into(),
+                    ..spec("A1", "rId2")
+                },
+                r#"<hyperlink ref="A1" r:id="rId2" tooltip="t" display="a&quot;&lt;&amp;&gt;"/>"#
+                    .to_string(),
             ),
-            ("x:", "", spec("B2:C3", "rId1"), format!(r#"<x:hyperlink xmlns:r="{NS_REL}" ref="B2:C3" r:id="rId1"/>"#)),
-            ("", "", LinkSpec { location: "'Q 1'!A1".into(), ..spec("A1", "") }, r#"<hyperlink ref="A1" location="'Q 1'!A1"/>"#.to_string()),
+            (
+                "x:",
+                "",
+                spec("B2:C3", "rId1"),
+                format!(r#"<x:hyperlink xmlns:r="{NS_REL}" ref="B2:C3" r:id="rId1"/>"#),
+            ),
+            (
+                "",
+                "",
+                LinkSpec {
+                    location: "'Q 1'!A1".into(),
+                    ..spec("A1", "")
+                },
+                r#"<hyperlink ref="A1" location="'Q 1'!A1"/>"#.to_string(),
+            ),
         ] {
             assert_eq!(link_element(p, rp, NS_REL, &spec, false).unwrap(), want);
         }
@@ -152,10 +210,19 @@ mod tests {
     #[test]
     fn rel_prefix_innermost() {
         let root = format!(r#"<w xmlns="{NS_MAIN}" xmlns:r="{NS_REL}">"#);
-        assert_eq!(rel_prefix(&[&root, "<hyperlinks>"]), ("r".into(), NS_REL.into()));
+        assert_eq!(
+            rel_prefix(&[&root, "<hyperlinks>"]),
+            ("r".into(), NS_REL.into())
+        );
         let own = format!(r#"<hyperlinks xmlns:s="{NS_REL_STRICT}">"#);
-        assert_eq!(rel_prefix(&[&root, &own]), ("s".into(), NS_REL_STRICT.into()));
-        assert_eq!(rel_prefix(&[&format!(r#"<w xmlns="{NS_MAIN}">"#), ""]), (String::new(), NS_REL.into()));
+        assert_eq!(
+            rel_prefix(&[&root, &own]),
+            ("s".into(), NS_REL_STRICT.into())
+        );
+        assert_eq!(
+            rel_prefix(&[&format!(r#"<w xmlns="{NS_MAIN}">"#), ""]),
+            (String::new(), NS_REL.into())
+        );
     }
 
     /// Removal and insertion keep every other byte; the new link goes
@@ -168,18 +235,43 @@ mod tests {
         let list = xlsx_sheet::read_hyperlinks(xml, &decls).unwrap();
         let n = r#"<hyperlink ref="Z9"/>"#;
         let cases: [(&[i64], &str, &str); 5] = [
-            (&[], n, r#"<hyperlinks>  <hyperlink ref="A1" r:id="rId1"/><hyperlink ref='B2' location="S!A1"/> <hyperlink ref="C3"/><hyperlink ref="Z9"/></hyperlinks>"#),
-            (&[1], n, r#"<hyperlinks>  <hyperlink ref="A1" r:id="rId1"/><hyperlink ref="Z9"/> <hyperlink ref="C3"/></hyperlinks>"#),
-            (&[0, 2], n, r#"<hyperlinks>  <hyperlink ref="Z9"/><hyperlink ref='B2' location="S!A1"/> </hyperlinks>"#),
-            (&[1], "", r#"<hyperlinks>  <hyperlink ref="A1" r:id="rId1"/> <hyperlink ref="C3"/></hyperlinks>"#),
+            (
+                &[],
+                n,
+                r#"<hyperlinks>  <hyperlink ref="A1" r:id="rId1"/><hyperlink ref='B2' location="S!A1"/> <hyperlink ref="C3"/><hyperlink ref="Z9"/></hyperlinks>"#,
+            ),
+            (
+                &[1],
+                n,
+                r#"<hyperlinks>  <hyperlink ref="A1" r:id="rId1"/><hyperlink ref="Z9"/> <hyperlink ref="C3"/></hyperlinks>"#,
+            ),
+            (
+                &[0, 2],
+                n,
+                r#"<hyperlinks>  <hyperlink ref="Z9"/><hyperlink ref='B2' location="S!A1"/> </hyperlinks>"#,
+            ),
+            (
+                &[1],
+                "",
+                r#"<hyperlinks>  <hyperlink ref="A1" r:id="rId1"/> <hyperlink ref="C3"/></hyperlinks>"#,
+            ),
             (&[0, 1, 2], "", ""),
         ];
         for (remove, add, want) in cases {
-            assert_eq!(splice_links(xml, &list, remove, add, "unused").unwrap(), want);
+            assert_eq!(
+                splice_links(xml, &list, remove, add, "unused").unwrap(),
+                want
+            );
         }
         let wrapped = link_element("x:", "", NS_REL, &spec("Z9", ""), true).unwrap();
-        assert_eq!(wrapped, r#"<x:hyperlinks><x:hyperlink ref="Z9"/></x:hyperlinks>"#);
-        assert_eq!(splice_links("", &Default::default(), &[], n, &wrapped).unwrap(), wrapped);
+        assert_eq!(
+            wrapped,
+            r#"<x:hyperlinks><x:hyperlink ref="Z9"/></x:hyperlinks>"#
+        );
+        assert_eq!(
+            splice_links("", &Default::default(), &[], n, &wrapped).unwrap(),
+            wrapped
+        );
         let empty = "<x:hyperlinks/>";
         let el = xlsx_sheet::read_hyperlinks(empty, &format!(r#" xmlns:x="{NS_MAIN}""#)).unwrap();
         assert_eq!(splice_links(empty, &el, &[], n, &wrapped).unwrap(), wrapped);
@@ -195,6 +287,9 @@ mod tests {
         assert!(links_inside(&links, "S", 6, 6, 9, 9).unwrap().is_empty());
         let err = links_inside(&links, "S", 3, 3, 5, 5).unwrap_err();
         let r = err.downcast_ref::<Rejection>().unwrap();
-        assert_eq!((r.code.as_str(), r.field.as_str(), r.detail.as_str()), (cli::CODE_OPERATION_FAILED, "at", "S!B2:C3"));
+        assert_eq!(
+            (r.code.as_str(), r.field.as_str(), r.detail.as_str()),
+            (cli::CODE_OPERATION_FAILED, "at", "S!B2:C3")
+        );
     }
 }

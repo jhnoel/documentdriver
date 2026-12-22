@@ -35,7 +35,14 @@ pub fn check_scoped(data: &(impl opc::Input + ?Sized), s: &Scope) -> Rc<Findings
         Err(f) => return f,
     };
     let scope: BTreeSet<String> = s.parts.iter().map(|p| opc::part_key(p)).collect();
-    Checker { f: f.clone(), pkg, ct: None, mark: None, scope: Some(scope) }.run();
+    Checker {
+        f: f.clone(),
+        pkg,
+        ct: None,
+        mark: None,
+        scope: Some(scope),
+    }
+    .run();
     f
 }
 
@@ -60,7 +67,11 @@ pub fn check_scoped(data: &(impl opc::Input + ?Sized), s: &Scope) -> Rc<Findings
 /// reads.) Cost: the scoped parts of the output, and of the input when
 /// the output has findings, streamed (worksheets and shared strings
 /// never as trees).
-pub fn gate_scoped(input: &(impl opc::Input + ?Sized), output: &(impl opc::Input + ?Sized), s: &Scope) -> std::result::Result<Rc<Findings>, gostd::Error> {
+pub fn gate_scoped(
+    input: &(impl opc::Input + ?Sized),
+    output: &(impl opc::Input + ?Sized),
+    s: &Scope,
+) -> std::result::Result<Rc<Findings>, gostd::Error> {
     let after = check_scoped(output, s);
     if after.empty() {
         return Ok(after);
@@ -70,7 +81,13 @@ pub fn gate_scoped(input: &(impl opc::Input + ?Sized), output: &(impl opc::Input
     let mut from: Vec<String> = sources.values().cloned().collect();
     from.sort();
     parts.extend(from);
-    let before = check_scoped(input, &Scope { parts, copies: BTreeMap::new() });
+    let before = check_scoped(
+        input,
+        &Scope {
+            parts,
+            copies: BTreeMap::new(),
+        },
+    );
     let gated = gate_findings(&copy_budget(&before, &after, &sources), &after);
     label_copies(&after, &before, &sources);
     gated.map(|()| after)
@@ -83,7 +100,11 @@ pub fn gate_scoped(input: &(impl opc::Input + ?Sized), output: &(impl opc::Input
 /// part name, without the leading slash, when it lists none. A finding
 /// the copy carries is the input's, and the agent is told where it came
 /// from (rulings C17, C21).
-pub(crate) fn label_copies(after: &Findings, before: &Findings, sources: &BTreeMap<String, String>) {
+pub(crate) fn label_copies(
+    after: &Findings,
+    before: &Findings,
+    sources: &BTreeMap<String, String>,
+) {
     for (c, src) in sources {
         let sheet = before.sheets.borrow().get(src).cloned();
         let label = match sheet {
@@ -99,7 +120,10 @@ pub(crate) fn label_copies(after: &Findings, before: &Findings, sources: &BTreeM
 /// the input part its markup came from. A copy on a cycle (never made by
 /// a plan) has no source and carries nothing.
 pub(crate) fn copy_sources(copies: &BTreeMap<String, String>) -> BTreeMap<String, String> {
-    let keyed: BTreeMap<String, String> = copies.iter().map(|(c, src)| (opc::part_key(c), opc::part_key(src))).collect();
+    let keyed: BTreeMap<String, String> = copies
+        .iter()
+        .map(|(c, src)| (opc::part_key(c), opc::part_key(src)))
+        .collect();
     let mut out = BTreeMap::new();
     for (c, mut src) in &keyed {
         // At most len(keyed) steps: a longer walk has met a cycle.
@@ -122,21 +146,36 @@ pub(crate) fn copy_sources(copies: &BTreeMap<String, String>) -> BTreeMap<String
 /// introducing anything. Before's own counts in the copy's part (a part
 /// the input held under the same name) are not added: the copy's markup
 /// is its source's.
-pub(crate) fn copy_budget(before: &Rc<Findings>, after: &Findings, sources: &BTreeMap<String, String>) -> Rc<Findings> {
+pub(crate) fn copy_budget(
+    before: &Rc<Findings>,
+    after: &Findings,
+    sources: &BTreeMap<String, String>,
+) -> Rc<Findings> {
     if sources.is_empty() {
         return before.clone();
     }
     let mut counts = before.counts.borrow().clone();
     let mut by_key: BTreeMap<Finding, i64> = BTreeMap::new();
     for (k, n) in &counts {
-        *by_key.entry(Finding { part: opc::part_key(&k.part), ..k.clone() }).or_insert(0) += n;
+        *by_key
+            .entry(Finding {
+                part: opc::part_key(&k.part),
+                ..k.clone()
+            })
+            .or_insert(0) += n;
     }
     for k in after.kinds() {
         let Some(src) = sources.get(&opc::part_key(&k.part)) else {
             continue;
         };
         let k = identity(&k);
-        let n = by_key.get(&Finding { part: src.clone(), ..k.clone() }).copied().unwrap_or(0);
+        let n = by_key
+            .get(&Finding {
+                part: src.clone(),
+                ..k.clone()
+            })
+            .copied()
+            .unwrap_or(0);
         counts.insert(k, n);
     }
     let out = Findings::default();

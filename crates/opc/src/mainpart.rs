@@ -28,24 +28,60 @@ impl Package {
 
     /// MainPartOf is MainPart over package relationships the caller read
     /// itself: docx reads a relationships part in UTF-16, which Rels does not.
-    pub fn main_part_of(&self, kind: &str, rels: &[Relationship], rel_types: &[&str]) -> Result<String> {
-        let fail = |e: MainPartError| Error::of(MainPartError { kind: kind.into(), ..e });
-        let mut main = rels.iter().filter(|r| !r.external() && rel_types.iter().any(|want| ctypes::is(&r.type_, want)));
+    pub fn main_part_of(
+        &self,
+        kind: &str,
+        rels: &[Relationship],
+        rel_types: &[&str],
+    ) -> Result<String> {
+        let fail = |e: MainPartError| {
+            Error::of(MainPartError {
+                kind: kind.into(),
+                ..e
+            })
+        };
+        let mut main = rels
+            .iter()
+            .filter(|r| !r.external() && rel_types.iter().any(|want| ctypes::is(&r.type_, want)));
         let Some(first) = main.next() else {
-            return Err(Error::of(self.disagreement(MainPartError { kind: kind.into(), ..Default::default() })));
+            return Err(Error::of(self.disagreement(MainPartError {
+                kind: kind.into(),
+                ..Default::default()
+            })));
         };
         let name = resolve_target("/", first).and_then(|name| match name.as_str() {
-            "/" => Err(gostd::errorf!("opc: relationship {} names no part", first.id)),
+            "/" => Err(gostd::errorf!(
+                "opc: relationship {} names no part",
+                first.id
+            )),
             _ => Ok(name),
         });
-        let name = name.map_err(|e| fail(MainPartError { err: Some(e), ..Default::default() }))?;
+        let name = name.map_err(|e| {
+            fail(MainPartError {
+                err: Some(e),
+                ..Default::default()
+            })
+        })?;
         let more = main.count() as i64;
         if more > 0 {
-            let rel = if kind == MAIN_DOCUMENT { "main-document" } else { ctypes::last(&first.type_) };
-            return Err(fail(MainPartError { name, several: more + 1, rel: rel.into(), ..Default::default() }));
+            let rel = if kind == MAIN_DOCUMENT {
+                "main-document"
+            } else {
+                ctypes::last(&first.type_)
+            };
+            return Err(fail(MainPartError {
+                name,
+                several: more + 1,
+                rel: rel.into(),
+                ..Default::default()
+            }));
         }
         if !self.has(&name) {
-            return Err(fail(MainPartError { name, err: Some(err_no_part()), ..Default::default() }));
+            return Err(fail(MainPartError {
+                name,
+                err: Some(err_no_part()),
+                ..Default::default()
+            }));
         }
         Ok(name)
     }
@@ -79,7 +115,9 @@ impl Package {
     pub fn states_other(&self, kind: &str) -> String {
         let format = self.format("").unwrap_or_default();
         match stated_forms(&format) {
-            Some(s) if s.kind != kind => format!("the package states its main part is {}", s.phrase),
+            Some(s) if s.kind != kind => {
+                format!("the package states its main part is {}", s.phrase)
+            }
             _ => String::new(),
         }
     }
@@ -97,7 +135,12 @@ impl Package {
     /// root element is not root, with what the package states the part is
     /// instead (StatesOther).
     pub fn wrong_root(&self, kind: &str, name: &str, root: &str) -> MainPartError {
-        self.disagreement(MainPartError { kind: kind.into(), name: name.into(), root: root.into(), ..Default::default() })
+        self.disagreement(MainPartError {
+            kind: kind.into(),
+            name: name.into(),
+            root: root.into(),
+            ..Default::default()
+        })
     }
 }
 
@@ -117,7 +160,10 @@ impl ErrorValue for UnrecognisedError {
         format!("opc: {}", self.explain().unwrap_or_default())
     }
     fn explain(&self) -> Option<String> {
-        Some(format!("cannot recognise the format of {}: {}; name the format", self.path, self.why))
+        Some(format!(
+            "cannot recognise the format of {}: {}; name the format",
+            self.path, self.why
+        ))
     }
 }
 
@@ -145,8 +191,16 @@ pub(crate) const MAX_SHOWN_TYPE: usize = 200;
 impl Package {
     /// format is Recognise of the open package, which path names.
     pub(crate) fn format(&self, path: &str) -> Result<String> {
-        let main = self.main_part(MAIN_DOCUMENT, &[ctypes::REL_OFFICE_DOCUMENT, ctypes::REL_DOCUMENT])?;
-        let unrecognised = |why: String| Err(Error::of(UnrecognisedError { path: path.into(), why }));
+        let main = self.main_part(
+            MAIN_DOCUMENT,
+            &[ctypes::REL_OFFICE_DOCUMENT, ctypes::REL_DOCUMENT],
+        )?;
+        let unrecognised = |why: String| {
+            Err(Error::of(UnrecognisedError {
+                path: path.into(),
+                why,
+            }))
+        };
         if let Err(e) = self.registers_types() {
             return match e.with_as(|c: &ContentTypesError| c.detail()) {
                 Some(why) if !e.is(&err_limit()) => unrecognised(why),
@@ -156,7 +210,9 @@ impl Package {
         let typ = self.content_types()?.lookup(&main).unwrap_or_default();
         if typ.is_empty() {
             let main = main.strip_prefix('/').unwrap_or(&main);
-            return unrecognised(format!("the content types stream [Content_Types].xml gives the main part {main} no type"));
+            return unrecognised(format!(
+                "the content types stream [Content_Types].xml gives the main part {main} no type"
+            ));
         }
         if let Some(format) = ctypes::format_of(&typ) {
             return Ok(format.to_string());
@@ -166,6 +222,8 @@ impl Package {
             shown.truncate(shown.floor_char_boundary(MAX_SHOWN_TYPE));
             shown.push_str("...");
         }
-        unrecognised(format!("the main part's content type is `{shown}`, which is not one this tool knows"))
+        unrecognised(format!(
+            "the main part's content type is `{shown}`, which is not one this tool knows"
+        ))
     }
 }

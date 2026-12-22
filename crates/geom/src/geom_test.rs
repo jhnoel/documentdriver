@@ -8,7 +8,16 @@ fn near(a: f64, b: f64, tol: f64) -> bool {
 #[test]
 #[allow(clippy::approx_constant)]
 fn format_num_rows() {
-    for (f, want) in [(0.0, "0"), (-0.001, "0"), (1.5, "1.5"), (2.005, "2"), (72.0, "72"), (-3.14159, "-3.14"), (0.126, "0.13"), (100.0, "100")] {
+    for (f, want) in [
+        (0.0, "0"),
+        (-0.001, "0"),
+        (1.5, "1.5"),
+        (2.005, "2"),
+        (72.0, "72"),
+        (-3.14159, "-3.14"),
+        (0.126, "0.13"),
+        (100.0, "100"),
+    ] {
         assert_eq!(format_num(f), want);
     }
 }
@@ -16,9 +25,14 @@ fn format_num_rows() {
 /// Right angles give exact values.
 #[test]
 fn sin_cos_deg_exact() {
-    for (deg, want) in
-        [(0.0, (0.0, 1.0)), (90.0, (1.0, 0.0)), (180.0, (0.0, -1.0)), (270.0, (-1.0, 0.0)), (-90.0, (-1.0, 0.0)), (450.0, (1.0, 0.0))]
-    {
+    for (deg, want) in [
+        (0.0, (0.0, 1.0)),
+        (90.0, (1.0, 0.0)),
+        (180.0, (0.0, -1.0)),
+        (270.0, (-1.0, 0.0)),
+        (-90.0, (-1.0, 0.0)),
+        (450.0, (1.0, 0.0)),
+    ] {
         assert_eq!(sin_cos_deg(deg), want, "{deg}");
     }
 }
@@ -62,7 +76,13 @@ fn decompose_round_trip() {
 /// A sheared map is refused beyond the tolerance and accepted within it.
 #[test]
 fn decompose_skew() {
-    let shear = Affine { a: 1.0, b: 0.0, c: 0.1, d: 1.0, ..Affine::default() };
+    let shear = Affine {
+        a: 1.0,
+        b: 0.0,
+        c: 0.1,
+        d: 1.0,
+        ..Affine::default()
+    };
     let err = decompose(shear, 10.0, 10.0, false, 0.5).unwrap_err();
     assert!(err.is(&err_skew()));
     assert_eq!(
@@ -75,7 +95,9 @@ fn decompose_skew() {
 /// m.then(inverse) is the identity and a singular map is refused.
 #[test]
 fn invert() {
-    let m = rotate(30.0).then(scale(2.0, 3.0)).then(translate(5.0, -7.0));
+    let m = rotate(30.0)
+        .then(scale(2.0, 3.0))
+        .then(translate(5.0, -7.0));
     let p = m.then(m.invert().unwrap()).apply(Pt { x: 3.0, y: 4.0 });
     assert!(near(p.x, 3.0, 1e-9) && near(p.y, 4.0, 1e-9), "{p:?}");
     assert!(scale(0.0, 1.0).invert().is_none());

@@ -36,7 +36,13 @@ impl GroupCreateSpec {
     /// connector's (BeginX+EndX)/2 pin), whose value is moved and formula
     /// kept. Changed: the group, then the shapes. The alias names the
     /// group.
-    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, _arg2: &str, _arg3: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    pub fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        _arg2: &str,
+        _arg3: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         let mut addrs: Vec<String> = Vec::new();
         for (i, raw) in self.at.iter().enumerate() {
             let field = format!("at[{i}]");
@@ -48,14 +54,31 @@ impl GroupCreateSpec {
         let d = ws.doc();
         let addr0 = addrs.first().map(String::as_str).unwrap_or("");
         if d.kind.get() == vsdx_doc::STENCIL {
-            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at", "{addr0} is in a stencil: stencils cannot be edited").into());
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "at",
+                "{addr0} is in a stencil: stencils cannot be edited"
+            )
+            .into());
         }
         let Ok(first) = vsdx_vsd::parse(addr0) else {
-            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "at[0]", "{addr0} is not a shape address").into());
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "at[0]",
+                "{addr0} is not a shape address"
+            )
+            .into());
         };
         let page_addr = vsdx_vsd::page_id(first.container, first.page_dup);
         let r = vsdx_inherit::new(&d);
-        scaled_refusal(&r, Some(&d), first.container, first.page_dup, &page_addr, "at")?;
+        scaled_refusal(
+            &r,
+            Some(&d),
+            first.container,
+            first.page_dup,
+            &page_addr,
+            "at",
+        )?;
         let pg = add_load_page(ws, &r, first.container, first.page_dup)?;
         let wanted: BTreeMap<String, bool> = addrs.iter().map(|a| (a.clone(), true)).collect();
         let located = add_locate(ws, &pg, &page_addr, &wanted, &r);
@@ -88,10 +111,19 @@ impl GroupCreateSpec {
             }
             let st = load_shape_sheet(ws, &a, addr)?;
             let one_d = style_number_cell(&st, vsdx_vsd::CELL_BEGIN_X).is_some();
-            members.push(GroupMember { addr: addr.clone(), st, one_d });
+            members.push(GroupMember {
+                addr: addr.clone(),
+                st,
+                one_d,
+            });
             let t = &loc.t;
             let local = t.local();
-            for (x, y) in [(0.0, 0.0), (t.width, 0.0), (t.width, t.height), (0.0, t.height)] {
+            for (x, y) in [
+                (0.0, 0.0),
+                (t.width, 0.0),
+                (t.width, t.height),
+                (0.0, t.height),
+            ] {
                 let p = local.apply(geom::Pt { x, y });
                 (x0, y0) = (least(x0, p.x), least(y0, p.y));
                 (x1, y1) = (greatest(x1, p.x), greatest(y1, p.y));
@@ -112,20 +144,44 @@ impl GroupCreateSpec {
         let inches = vsdx_vsd::format_inches;
         let (pin_x, pin_y) = (inches(x0 + w / 2.0), inches(y0 + h / 2.0));
         let (loc_x, loc_y) = (inches(w / 2.0), inches(h / 2.0));
-        let corner = group_origin(&vsdx_place::Transform::default(), &pin_x, &pin_y, &loc_x, &loc_y);
-        let frag = group_fragment(self.name.as_ref(), &pin_x, &pin_y, &inches(w), &inches(h), &loc_x, &loc_y);
+        let corner = group_origin(
+            &vsdx_place::Transform::default(),
+            &pin_x,
+            &pin_y,
+            &loc_x,
+            &loc_y,
+        );
+        let frag = group_fragment(
+            self.name.as_ref(),
+            &pin_x,
+            &pin_y,
+            &inches(w),
+            &inches(h),
+            &loc_x,
+            &loc_y,
+        );
         let group = ws.group_shapes(&addrs, &frag).map_err(|e| {
-            let code = if e.is(&vsdx_edit::err_not_found()) { cli::CODE_NOT_FOUND } else { cli::CODE_OPERATION_FAILED };
+            let code = if e.is(&vsdx_edit::err_not_found()) {
+                cli::CODE_NOT_FOUND
+            } else {
+                cli::CODE_OPERATION_FAILED
+            };
             cli::err!(code, "at", "{e}")
         })?;
         if !vsdx_vsd::parse(&group).is_ok_and(|ga| ga.shape == gid) {
-            return Err(cli::err!(cli::CODE_INTERNAL, "", "group.create: the group is {group}, want ID {gid}").into());
+            return Err(cli::err!(
+                cli::CODE_INTERNAL,
+                "",
+                "group.create: the group is {group}, want ID {gid}"
+            )
+            .into());
         }
         let mut changed = vec![group.clone()];
         let sheet_ref = format!("Sheet.{gid}!");
         for m in &members {
             let cells = group_member_cells(m, x0, y0, w, h, &sheet_ref, corner.as_ref());
-            ws.set_cells(&m.addr, &cells).or_else(|e| move_edit_error(&e))?;
+            ws.set_cells(&m.addr, &cells)
+                .or_else(|e| move_edit_error(&e))?;
             changed.push(m.addr.clone());
         }
         Ok((group, changed, Vec::new(), String::new()))
@@ -134,25 +190,44 @@ impl GroupCreateSpec {
 
 /// least returns the smaller of a and b, NaN when either is NaN.
 fn least(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() { f64::NAN } else { gostd::math::min(a, b) }
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        gostd::math::min(a, b)
+    }
 }
 
 /// greatest returns the larger of a and b, NaN when either is NaN.
 fn greatest(a: f64, b: f64) -> f64 {
-    if a.is_nan() || b.is_nan() { f64::NAN } else { gostd::math::max(a, b) }
+    if a.is_nan() || b.is_nan() {
+        f64::NAN
+    } else {
+        gostd::math::max(a, b)
+    }
 }
 
 /// groupFragment is the new group's Shape element, without its ID:
 /// Visio's cells for a group whose centre is (pinX, pinY) in its
 /// container, w by h inches, with LocPin (locX, locY), all stored
 /// values, and an empty Shapes.
-pub(crate) fn group_fragment(name: Option<&String>, pin_x: &str, pin_y: &str, w: &str, h: &str, loc_x: &str, loc_y: &str) -> Vec<u8> {
+pub(crate) fn group_fragment(
+    name: Option<&String>,
+    pin_x: &str,
+    pin_y: &str,
+    w: &str,
+    h: &str,
+    loc_x: &str,
+    loc_y: &str,
+) -> Vec<u8> {
     let mut b = String::from("<Shape");
     if let Some(name) = name.filter(|n| !n.is_empty()) {
         let n = ooxml_xmlscan::escape_attr(name, b'\'');
         b.push_str(&format!(" NameU='{n}' Name='{n}'"));
     }
-    b.push_str(&format!(" Type='{}' LineStyle='3' FillStyle='3' TextStyle='3'>", vsdx_vsd::SHAPE_TYPE_GROUP));
+    b.push_str(&format!(
+        " Type='{}' LineStyle='3' FillStyle='3' TextStyle='3'>",
+        vsdx_vsd::SHAPE_TYPE_GROUP
+    ));
     let cells = [
         (vsdx_vsd::CELL_PIN_X, pin_x, ""),
         (vsdx_vsd::CELL_PIN_Y, pin_y, ""),
@@ -187,7 +262,15 @@ pub(crate) fn group_fragment(name: Option<&String>, pin_x: &str, pin_y: &str, w:
 /// exact decimal arithmetic and an unmoved one keeps its stored value,
 /// so ungrouping gives the stored values back byte for byte; a value
 /// that is not a plain decimal falls back to floats.
-pub(crate) fn group_member_cells(m: &GroupMember, x0: f64, y0: f64, w: f64, h: f64, sheet_ref: &str, corner: Option<&[String; 2]>) -> Vec<vsdx_edit::EditCell> {
+pub(crate) fn group_member_cells(
+    m: &GroupMember,
+    x0: f64,
+    y0: f64,
+    w: f64,
+    h: f64,
+    sheet_ref: &str,
+    corner: Option<&[String; 2]>,
+) -> Vec<vsdx_edit::EditCell> {
     // Each cell's name, the shift of its value, its axis in corner (None:
     // not moved), and the group's side and size it scales with.
     let places: &[(&str, f64, Option<usize>, &str, f64)] = if m.one_d {
@@ -224,7 +307,10 @@ pub(crate) fn group_member_cells(m: &GroupMember, x0: f64, y0: f64, w: f64, h: f
         let (f, origin) = text_cell_formula(&m.st, name);
         let constant = f.is_empty() || vsdx_formula::allowed(&f);
         let formula = if !side.is_empty() && constant && size > 0.0 {
-            format!("{sheet_ref}{side}*{}", strconv::format_float(nv / size, 'g', 12, 64))
+            format!(
+                "{sheet_ref}{side}*{}",
+                strconv::format_float(nv / size, 'g', 12, 64)
+            )
         } else if constant {
             String::new()
         } else if origin == vsdx_inherit::LOCAL {
@@ -246,7 +332,10 @@ pub(crate) fn group_member_cells(m: &GroupMember, x0: f64, y0: f64, w: f64, h: f
 /// storedUnit returns the U of the effective cell name of st, when it
 /// has one.
 pub(crate) fn stored_unit(st: &StyleShape, name: &str) -> Option<String> {
-    let (c, _) = st.res.cell(st.shape.as_deref(), &vsdx_sheet::shape_cell(name.to_string()))?;
+    let (c, _) = st.res.cell(
+        st.shape.as_deref(),
+        &vsdx_sheet::shape_cell(name.to_string()),
+    )?;
     (!c.u.is_empty()).then_some(c.u.into_owned())
 }
 
@@ -257,9 +346,14 @@ pub(crate) fn stored_unit(st: &StyleShape, name: &str) -> Option<String> {
 pub(crate) fn group_scale_formula(f: &str, id: u32) -> Option<(String, f64)> {
     let s = ascii::lower(&f.replace(' ', ""));
     let rest = s.strip_prefix(&format!("sheet.{id}!"))?;
-    for (lower, side) in [("width*", vsdx_vsd::CELL_WIDTH), ("height*", vsdx_vsd::CELL_HEIGHT)] {
+    for (lower, side) in [
+        ("width*", vsdx_vsd::CELL_WIDTH),
+        ("height*", vsdx_vsd::CELL_HEIGHT),
+    ] {
         if let Some(num) = rest.strip_prefix(lower) {
-            let k = strconv::parse_float(num, 64).ok().filter(|k| k.is_finite())?;
+            let k = strconv::parse_float(num, 64)
+                .ok()
+                .filter(|k| k.is_finite())?;
             return Some((side.to_string(), k));
         }
     }

@@ -3,7 +3,8 @@ use ooxml_tree::Node;
 
 /// placeFunc places new content seg in container before node before (nil:
 /// at its end), as replaceContent's place does.
-pub(crate) type PlaceFunc<'a> = dyn FnMut(Node, Option<Node>, &[docx_html::Atom]) -> std::result::Result<(), gostd::Error> + 'a;
+pub(crate) type PlaceFunc<'a> =
+    dyn FnMut(Node, Option<Node>, &[docx_html::Atom]) -> std::result::Result<(), gostd::Error> + 'a;
 
 /// placeBesideLinks places seg, new content going into paragraph p just
 /// before tail (nil: at p's end), so that text the html links where a
@@ -25,7 +26,13 @@ pub(crate) type PlaceFunc<'a> = dyn FnMut(Node, Option<Node>, &[docx_html::Atom]
 ///     reads in its place, and rejecting gives the old links back.
 ///
 /// The rest goes before tail.
-pub(crate) fn place_beside_links(place: &mut PlaceFunc<'_>, p: Node, tail: impl Into<Option<Node>>, seg: &[docx_html::Atom], hrefs: &std::collections::BTreeMap<String, String>) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn place_beside_links(
+    place: &mut PlaceFunc<'_>,
+    p: Node,
+    tail: impl Into<Option<Node>>,
+    seg: &[docx_html::Atom],
+    hrefs: &std::collections::BTreeMap<String, String>,
+) -> std::result::Result<(), gostd::Error> {
     let tail = tail.into();
     if seg.is_empty() {
         return Ok(());
@@ -51,8 +58,16 @@ pub(crate) fn place_beside_links(place: &mut PlaceFunc<'_>, p: Node, tail: impl 
     let mut from = 0;
     for hl in dead_links(prev) {
         let href = docx_view::hyperlink_href(hl, hrefs);
-        let start = from + seg[from..].iter().take_while(|a| !links_to(a, &href)).count();
-        let end = start + seg[start..].iter().take_while(|a| links_to(a, &href)).count();
+        let start = from
+            + seg[from..]
+                .iter()
+                .take_while(|a| !links_to(a, &href))
+                .count();
+        let end = start
+            + seg[start..]
+                .iter()
+                .take_while(|a| links_to(a, &href))
+                .count();
         if start == end {
             continue;
         }
@@ -70,7 +85,9 @@ pub(crate) fn dead_links(last: Option<Node>) -> Vec<Node> {
     let mut out = Vec::new();
     let mut n = last;
     while let Some(at) = n {
-        if !docx_model::is_rev_del(at) && docx_model::classify(at) != docx_model::LeafKind::KindMarker {
+        if !docx_model::is_rev_del(at)
+            && docx_model::classify(at) != docx_model::LeafKind::KindMarker
+        {
             if !docx_model::is_w(at, "hyperlink") || holds_live(at) {
                 break;
             }
@@ -91,7 +108,9 @@ pub(crate) fn links_to(a: &docx_html::Atom, href: &str) -> bool {
 /// holdsLive reports whether hyperlink hl holds content that is not
 /// deleted: any child element but a deletion or a marker.
 pub(crate) fn holds_live(hl: Node) -> bool {
-    hl.elements_seq().any(|c| !docx_model::is_rev_del(c) && docx_model::classify(c) != docx_model::LeafKind::KindMarker)
+    hl.elements_seq().any(|c| {
+        !docx_model::is_rev_del(c) && docx_model::classify(c) != docx_model::LeafKind::KindMarker
+    })
 }
 
 /// liveLinkBefore returns the hyperlink holding live content (holdsLive)
@@ -114,7 +133,9 @@ pub(crate) fn live_link_before(last: Option<Node>) -> Option<Node> {
             }
             continue;
         }
-        if !docx_model::is_rev_del(at) && docx_model::classify(at) != docx_model::LeafKind::KindMarker {
+        if !docx_model::is_rev_del(at)
+            && docx_model::classify(at) != docx_model::LeafKind::KindMarker
+        {
             return None;
         }
         n = docx_model::prev_element(at);

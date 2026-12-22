@@ -7,7 +7,6 @@ use std::fmt::Write;
 use std::rc::Rc;
 use vsdx_vsd::{ELEM_SECTION, SECTION_CHARACTER, SECTION_PARAGRAPH};
 
-
 /// Base returns the value a text row of the shape takes from below it
 /// (its master shape's row of the same IX, else the style chain): the
 /// stored V of cell in row ix of section (vsd.SectionCharacter or
@@ -72,7 +71,11 @@ pub(crate) static ZERO_DEFAULT: &[&str] = &["Style", "Strikethru", "Bullet"];
 /// writing every cell on every row removes that dependence. A body
 /// with no runs has no Character section and one with no paragraphs no
 /// Paragraph section.
-pub fn canonical_text_xml(b: &vsdx_text::Body, f: &vsdx_text::Formats, base: Option<&Base>) -> std::result::Result<(Vec<u8>, Vec<u8>), gostd::Error> {
+pub fn canonical_text_xml(
+    b: &vsdx_text::Body,
+    f: &vsdx_text::Formats,
+    base: Option<&Base>,
+) -> std::result::Result<(Vec<u8>, Vec<u8>), gostd::Error> {
     let none: Base = Rc::new(|_, _, _| None);
     let base = base.unwrap_or(&none);
     let (b, f) = vsdx_text::renumber(b, f);
@@ -114,7 +117,14 @@ impl RowCells {
     /// write writes the cells of names to b: the own value when there is
     /// one, else base's (escaped) with F="Inh", else 0 with F="Inh" for a
     /// zeroDefault cell; a Themed base value is left out.
-    pub(crate) fn write(&self, b: &mut String, section: &str, ix: i64, names: &[&str], base: &Base) {
+    pub(crate) fn write(
+        &self,
+        b: &mut String,
+        section: &str,
+        ix: i64,
+        names: &[&str],
+        base: &Base,
+    ) {
         for &n in names {
             if let Some(v) = self.own.get(n) {
                 write_cell(b, n, v);
@@ -122,8 +132,12 @@ impl RowCells {
             }
             match base(section, ix, n) {
                 Some(v) if v == vsdx_vsd::VALUE_THEMED => {}
-                Some(v) => write_formula_cell(b, n, &escape_attr(&v, b'\''), vsdx_vsd::FORMULA_INHERITED),
-                None if ZERO_DEFAULT.contains(&n) => write_formula_cell(b, n, ZERO, vsdx_vsd::FORMULA_INHERITED),
+                Some(v) => {
+                    write_formula_cell(b, n, &escape_attr(&v, b'\''), vsdx_vsd::FORMULA_INHERITED)
+                }
+                None if ZERO_DEFAULT.contains(&n) => {
+                    write_formula_cell(b, n, ZERO, vsdx_vsd::FORMULA_INHERITED)
+                }
                 None => {}
             }
         }
@@ -133,7 +147,11 @@ impl RowCells {
 /// canonicalCharCells returns the cells of Character row ix for cf: the
 /// Style bits cf sets over base's bits, and Font, Color, Size and
 /// Strikethru from cf or base.
-pub(crate) fn canonical_char_cells(ix: i64, cf: &vsdx_text::CharFormat, base: &Base) -> std::result::Result<String, gostd::Error> {
+pub(crate) fn canonical_char_cells(
+    ix: i64,
+    cf: &vsdx_text::CharFormat,
+    base: &Base,
+) -> std::result::Result<String, gostd::Error> {
     let mut rc = RowCells::default();
     if !cf.bold.is_empty() || !cf.italic.is_empty() || !cf.underline.is_empty() {
         let below = base(SECTION_CHARACTER, ix, "Style").and_then(|v| vsdx_vsd::number(&v));
@@ -143,7 +161,10 @@ pub(crate) fn canonical_char_cells(ix: i64, cf: &vsdx_text::CharFormat, base: &B
                 "" => {}
                 "on" => bits |= bit,
                 "off" => bits &= !bit,
-                _ => bail!("vsdx emit: CanonicalTextXML: character row {ix}: style value {} is not on, off or empty", q(value)),
+                _ => bail!(
+                    "vsdx emit: CanonicalTextXML: character row {ix}: style value {} is not on, off or empty",
+                    q(value)
+                ),
             }
         }
         rc.own.insert("Style", bits.to_string());
@@ -157,7 +178,10 @@ pub(crate) fn canonical_char_cells(ix: i64, cf: &vsdx_text::CharFormat, base: &B
         rc.set("Color", v);
     } else if !cf.color.is_empty() {
         if vsdx_vsd::color(&cf.color).is_none() {
-            bail!("vsdx emit: CanonicalTextXML: character row {ix}: color {} is not #RRGGBB", q(&cf.color));
+            bail!(
+                "vsdx emit: CanonicalTextXML: character row {ix}: color {} is not #RRGGBB",
+                q(&cf.color)
+            );
         }
         rc.set("Color", &cf.color);
     }
@@ -171,7 +195,10 @@ pub(crate) fn canonical_char_cells(ix: i64, cf: &vsdx_text::CharFormat, base: &B
             "" => {}
             "on" => rc.set("Strikethru", ONE),
             "off" => rc.set("Strikethru", ZERO),
-            strike => bail!("vsdx emit: CanonicalTextXML: character row {ix}: strikethru {} is not on, off or empty", q(strike)),
+            strike => bail!(
+                "vsdx emit: CanonicalTextXML: character row {ix}: strikethru {} is not on, off or empty",
+                q(strike)
+            ),
         }
     }
     let mut b = String::new();
@@ -181,7 +208,11 @@ pub(crate) fn canonical_char_cells(ix: i64, cf: &vsdx_text::CharFormat, base: &B
 
 /// canonicalParaCells returns the cells of Paragraph row ix for pf, each
 /// from pf or base.
-pub(crate) fn canonical_para_cells(ix: i64, pf: &vsdx_text::ParaFormat, base: &Base) -> std::result::Result<String, gostd::Error> {
+pub(crate) fn canonical_para_cells(
+    ix: i64,
+    pf: &vsdx_text::ParaFormat,
+    base: &Base,
+) -> std::result::Result<String, gostd::Error> {
     let mut rc = RowCells::default();
     if let Some(v) = stored_(&pf.align) {
         rc.set("HorzAlign", v);
@@ -204,7 +235,10 @@ pub(crate) fn canonical_para_cells(ix: i64, pf: &vsdx_text::ParaFormat, base: &B
         rc.set("Bullet", ZERO);
     }
     if !pf.bullet_char.is_empty() {
-        rc.set("BulletStr", stored_(&pf.bullet_char).unwrap_or(&pf.bullet_char));
+        rc.set(
+            "BulletStr",
+            stored_(&pf.bullet_char).unwrap_or(&pf.bullet_char),
+        );
     }
     for (name, value) in [
         ("IndLeft", &pf.margin_left),
@@ -222,7 +256,8 @@ pub(crate) fn canonical_para_cells(ix: i64, pf: &vsdx_text::ParaFormat, base: &B
     if let Some(v) = stored_(&pf.line_height) {
         rc.set("SpLine", v);
     } else if !pf.line_height.is_empty() {
-        rc.own.insert("SpLine", line_height_inches(ix, &pf.line_height)?);
+        rc.own
+            .insert("SpLine", line_height_inches(ix, &pf.line_height)?);
     }
     let mut b = String::new();
     rc.write(&mut b, SECTION_PARAGRAPH, ix, PARA_ROW_CELLS, base);
@@ -232,5 +267,9 @@ pub(crate) fn canonical_para_cells(ix: i64, pf: &vsdx_text::ParaFormat, base: &B
 /// to_int converts f as Go's int conversion does on amd64: truncated,
 /// and the smallest integer when it does not fit.
 fn to_int(f: f64) -> i64 {
-    if (-9223372036854775808.0..9223372036854775808.0).contains(&f) { f as i64 } else { i64::MIN }
+    if (-9223372036854775808.0..9223372036854775808.0).contains(&f) {
+        f as i64
+    } else {
+        i64::MIN
+    }
 }

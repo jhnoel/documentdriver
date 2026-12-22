@@ -4,7 +4,9 @@ use std::rc::Rc;
 
 /// groupScaleCells are the cells of a group's child that Visio's Group
 /// command binds to the group's size.
-pub(crate) static GROUP_SCALE_CELLS: &[&str] = &["PinX", "PinY", "Width", "Height", "BeginX", "BeginY", "EndX", "EndY"];
+pub(crate) static GROUP_SCALE_CELLS: &[&str] = &[
+    "PinX", "PinY", "Width", "Height", "BeginX", "BeginY", "EndX", "EndY",
+];
 
 /// scaleGroupChildren evaluates, after s.Box resized the group at
 /// s.At, the children cells whose own formula is Visio's
@@ -21,13 +23,21 @@ pub(crate) static GROUP_SCALE_CELLS: &[&str] = &["PinX", "PinY", "Width", "Heigh
 /// dependents cannot be recomputed is refused as D12 refuses a
 /// formula-bound cell (formulaRefusal at the box field). It returns
 /// the children it changed.
-pub(crate) fn scale_group_children(ws: &Rc<vsdx_edit::Workspace>, s: &ObjectSetSpec, aliases: &std::collections::BTreeMap<String, String>, written: &[String]) -> std::result::Result<Vec<String>, gostd::Error> {
+pub(crate) fn scale_group_children(
+    ws: &Rc<vsdx_edit::Workspace>,
+    s: &ObjectSetSpec,
+    aliases: &std::collections::BTreeMap<String, String>,
+    written: &[String],
+) -> std::result::Result<Vec<String>, gostd::Error> {
     if s.box_.is_none() {
         return Ok(Vec::new());
     }
     let addr = resolve_shape(&s.at, aliases)?;
     let has = |name: &str| written.iter().any(|w| w == name);
-    let axes = ScaleAxes { width: has(vsdx_vsd::CELL_WIDTH), height: has(vsdx_vsd::CELL_HEIGHT) };
+    let axes = ScaleAxes {
+        width: has(vsdx_vsd::CELL_WIDTH),
+        height: has(vsdx_vsd::CELL_HEIGHT),
+    };
     scale_group(ws, &addr, axes, &transform_field(s), 0)
 }
 
@@ -42,7 +52,11 @@ impl ScaleAxes {
     /// has reports whether side ("Width" or "Height", groupScaleFormula's)
     /// is a written component.
     pub(crate) fn has(self, side: &str) -> bool {
-        if side == vsdx_vsd::CELL_WIDTH { self.width } else { self.height }
+        if side == vsdx_vsd::CELL_WIDTH {
+            self.width
+        } else {
+            self.height
+        }
     }
 }
 
@@ -50,13 +64,20 @@ impl ScaleAxes {
 /// read the same in read's form (geom.FormatNum of points).
 pub(crate) fn shown_inches(a: f64, v: &str) -> bool {
     let per_inch = vsdx_vsd::POINTS_PER_INCH as f64;
-    vsdx_vsd::number(v).is_some_and(|old| geom::format_num(a * per_inch) == geom::format_num(old * per_inch))
+    vsdx_vsd::number(v)
+        .is_some_and(|old| geom::format_num(a * per_inch) == geom::format_num(old * per_inch))
 }
 
 /// scaleGroup scales the children of the group at addr on the axes
 /// written (scaleGroupChildren), depth levels below the resized group;
 /// field is the plan field a refusal is reported at.
-pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: ScaleAxes, field: &str, depth: i64) -> std::result::Result<Vec<String>, gostd::Error> {
+pub(crate) fn scale_group(
+    ws: &Rc<vsdx_edit::Workspace>,
+    addr: &str,
+    axes: ScaleAxes,
+    field: &str,
+    depth: i64,
+) -> std::result::Result<Vec<String>, gostd::Error> {
     if depth > 64 || (!axes.width && !axes.height) {
         return Ok(Vec::new());
     }
@@ -85,7 +106,8 @@ pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: Scale
             if c.local() != vsdx_vsd::ELEM_SHAPE || vsdx_vsd::deleted(c) {
                 continue;
             }
-            let Ok(id) = gostd::strconv::parse_uint(c.attr("ID").as_deref().unwrap_or(""), 10, 32) else {
+            let Ok(id) = gostd::strconv::parse_uint(c.attr("ID").as_deref().unwrap_or(""), 10, 32)
+            else {
                 continue;
             };
             let child = vsdx_vsd::shape_id(&page_addr, id as u32, 1);
@@ -99,7 +121,9 @@ pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: Scale
             // Y of Height*0, its input value stale) is left alone.
             let (mut names, mut settled) = (Vec::new(), Vec::new());
             for &name in GROUP_SCALE_CELLS {
-                let Some((cell, origin)) = st.res.cell(Some(&cshape), &vsdx_sheet::shape_cell(name)) else {
+                let Some((cell, origin)) =
+                    st.res.cell(Some(&cshape), &vsdx_sheet::shape_cell(name))
+                else {
                     continue;
                 };
                 if origin != vsdx_inherit::LOCAL {
@@ -111,7 +135,11 @@ pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: Scale
                 if !axes.has(&side) {
                     continue;
                 }
-                let v = if side == vsdx_vsd::CELL_HEIGHT { gh * k } else { gw * k };
+                let v = if side == vsdx_vsd::CELL_HEIGHT {
+                    gh * k
+                } else {
+                    gw * k
+                };
                 settled.push(name.to_string());
                 if shown_inches(v, &cell.v) {
                     continue;
@@ -128,17 +156,25 @@ pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: Scale
             if cells.is_empty() {
                 continue;
             }
-            ws.set_cells(&child, &cells).or_else(|e| move_edit_error(&e))?;
+            ws.set_cells(&child, &cells)
+                .or_else(|e| move_edit_error(&e))?;
             let stale = ws
                 .recompute_shape_fixed(&child, &names, &settled)
                 .or_else(|e| move_edit_error(&e).map(|()| Vec::new()))?;
             if !stale.is_empty() {
-                formula_refusal(&child, field, &stale_formulas(&st, Some(&cshape), &child, &stale))?;
+                formula_refusal(
+                    &child,
+                    field,
+                    &stale_formulas(&st, Some(&cshape), &child, &stale),
+                )?;
             }
             changed.push(child.clone());
             if is_group(c) {
                 let wrote = |name: &str| names.iter().any(|n| n == name);
-                let sub = ScaleAxes { width: wrote(vsdx_vsd::CELL_WIDTH), height: wrote(vsdx_vsd::CELL_HEIGHT) };
+                let sub = ScaleAxes {
+                    width: wrote(vsdx_vsd::CELL_WIDTH),
+                    height: wrote(vsdx_vsd::CELL_HEIGHT),
+                };
                 changed.extend(scale_group(ws, &child, sub, field, depth + 1)?);
             }
         }
@@ -149,14 +185,22 @@ pub(crate) fn scale_group(ws: &Rc<vsdx_edit::Workspace>, addr: &str, axes: Scale
 /// staleFormulas returns the cells of RecomputeShape's stale list for
 /// the child at addr (entries "<addr> <cell>") with their effective
 /// formulas as st's resolver gives them ("" when none is found).
-pub(crate) fn stale_formulas(st: &StyleShape, cshape: Option<&vsdx_inherit::Shape>, addr: &str, stale: &[String]) -> Vec<FormulaCell> {
+pub(crate) fn stale_formulas(
+    st: &StyleShape,
+    cshape: Option<&vsdx_inherit::Shape>,
+    addr: &str,
+    stale: &[String],
+) -> Vec<FormulaCell> {
     let prefix = format!("{addr} ");
     stale
         .iter()
         .map(|entry| {
             let name = entry.strip_prefix(&prefix).unwrap_or(entry);
             let cell = vsdx_edit::ref_key(name).and_then(|key| st.res.cell(cshape, &key));
-            FormulaCell { name: name.to_string(), formula: cell.map(|(c, _)| c.f).unwrap_or_default().into_owned() }
+            FormulaCell {
+                name: name.to_string(),
+                formula: cell.map(|(c, _)| c.f).unwrap_or_default().into_owned(),
+            }
         })
         .collect()
 }
@@ -168,9 +212,15 @@ mod tests {
     /// Each side reads its own axis.
     #[test]
     fn scale_axes_by_side() {
-        let a = ScaleAxes { width: true, height: false };
+        let a = ScaleAxes {
+            width: true,
+            height: false,
+        };
         assert!(a.has("Width") && !a.has("Height"));
-        let a = ScaleAxes { width: false, height: true };
+        let a = ScaleAxes {
+            width: false,
+            height: true,
+        };
         assert!(!a.has("Width") && a.has("Height"));
     }
 }

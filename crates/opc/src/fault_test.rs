@@ -7,7 +7,14 @@ use std::fs;
 use std::io;
 use std::rc::Rc;
 
-const STAGES: [&str; 6] = [STAGE_CREATE, STAGE_WRITE, STAGE_CHMOD, STAGE_SYNC, STAGE_CLOSE, STAGE_RENAME];
+const STAGES: [&str; 6] = [
+    STAGE_CREATE,
+    STAGE_WRITE,
+    STAGE_CHMOD,
+    STAGE_SYNC,
+    STAGE_CLOSE,
+    STAGE_RENAME,
+];
 
 #[test]
 fn fault_at_each_stage() {
@@ -19,9 +26,20 @@ fn fault_at_each_stage() {
             let p = must_open(&path);
             set_off(&p, SLIDE1, "42");
             let _f = fail_at(stage);
-            let err = if closing { p.save_and_close() } else { p.save() }.unwrap_err();
-            assert_eq!(explained::<WriteError>(&err), format!("cannot write {path}: {}", reason_of(&err)));
-            assert!(err.to_string().contains(&format!("injected at {stage}")), "{err}");
+            let err = if closing {
+                p.save_and_close()
+            } else {
+                p.save()
+            }
+            .unwrap_err();
+            assert_eq!(
+                explained::<WriteError>(&err),
+                format!("cannot write {path}: {}", reason_of(&err))
+            );
+            assert!(
+                err.to_string().contains(&format!("injected at {stage}")),
+                "{err}"
+            );
             assert_untouched(&path, &s);
         }
     }
@@ -55,7 +73,10 @@ fn sealed_commit() {
     let sealed = p.seal().unwrap();
     assert!(sealed.changed() && sealed.bytes() == want);
     p.commit_sealed(&sealed, "").unwrap();
-    assert!(fs::read(&path).unwrap() == want, "the commit did not write the sealed bytes");
+    assert!(
+        fs::read(&path).unwrap() == want,
+        "the commit did not write the sealed bytes"
+    );
     // Unchanged: in place writes nothing.
     let path = minimal();
     age_file(&path);
@@ -114,10 +135,17 @@ fn scoped_hook_sees_its_target() {
     let seen2 = seen.clone();
     // Named by another spelling of the path: hooks go by the cleaned one.
     let target = failing.replacen('/', "/./", 1);
-    let f = Fault(set_fault_hook_for(&target, Rc::new(move |st, _| {
-        *seen2.borrow_mut().entry(st.to_string()).or_default() += 1;
-        if st == STAGE_RENAME { Err(gostd::errorf!("injected at {st}")) } else { Ok(()) }
-    })));
+    let f = Fault(set_fault_hook_for(
+        &target,
+        Rc::new(move |st, _| {
+            *seen2.borrow_mut().entry(st.to_string()).or_default() += 1;
+            if st == STAGE_RENAME {
+                Err(gostd::errorf!("injected at {st}"))
+            } else {
+                Ok(())
+            }
+        }),
+    ));
     for _ in 0..8 {
         let p = must_open(&minimal());
         set_off(&p, SLIDE1, "43");
@@ -128,7 +156,10 @@ fn scoped_hook_sees_its_target() {
     set_off(&p, SLIDE1, "42");
     p.save().unwrap_err();
     assert_untouched(&failing, &before);
-    assert_eq!((seen.borrow()[STAGE_CREATE], seen.borrow()[STAGE_RENAME]), (1, 1));
+    assert_eq!(
+        (seen.borrow()[STAGE_CREATE], seen.borrow()[STAGE_RENAME]),
+        (1, 1)
+    );
     drop(f);
     p.save().unwrap();
 }
@@ -156,22 +187,46 @@ fn write_error_explain() {
     let err = write_file(&missing, b"x", 0o600).unwrap_err();
     let kind = err.with_as(|e: &gostd::errors::PathError| e.err.kind());
     assert_eq!(kind, Some(io::ErrorKind::NotFound), "{err}");
-    assert_eq!(explained::<WriteError>(&err), format!("cannot write {missing}: no such file or directory"));
+    assert_eq!(
+        explained::<WriteError>(&err),
+        format!("cannot write {missing}: no such file or directory")
+    );
 
     let dir = temp_dir();
     let dst = format!("{dir}/out.bin");
     let boom = gostd::errors::new("injected");
     let hook = boom.clone();
-    let f = Fault(set_fault_hook_for(&dst, Rc::new(move |stage, _| if stage == STAGE_RENAME { Err(hook.clone()) } else { Ok(()) })));
+    let f = Fault(set_fault_hook_for(
+        &dst,
+        Rc::new(move |stage, _| {
+            if stage == STAGE_RENAME {
+                Err(hook.clone())
+            } else {
+                Ok(())
+            }
+        }),
+    ));
     let err = write_file(&dst, b"x", 0o600).unwrap_err();
     drop(f);
     assert!(err.is(&boom));
-    assert_eq!(explained::<WriteError>(&err), format!("cannot write {dst}: injected"));
+    assert_eq!(
+        explained::<WriteError>(&err),
+        format!("cannot write {dst}: injected")
+    );
     assert!(dir_entries(&dir).is_empty(), "a failed write left files");
 
     // A failed write keeps the hook's own error in the chain too.
     let hook = boom.clone();
-    let f = Fault(set_fault_hook_for(&dst, Rc::new(move |stage, _| if stage == STAGE_WRITE { Err(hook.clone()) } else { Ok(()) })));
+    let f = Fault(set_fault_hook_for(
+        &dst,
+        Rc::new(move |stage, _| {
+            if stage == STAGE_WRITE {
+                Err(hook.clone())
+            } else {
+                Ok(())
+            }
+        }),
+    ));
     assert!(write_file(&dst, b"x", 0o600).unwrap_err().is(&boom));
     drop(f);
 
@@ -182,7 +237,10 @@ fn write_error_explain() {
     let sub = format!("{dir}/sub");
     fs::create_dir(&sub).unwrap();
     let err = write_file(&sub, b"x", 0o600).unwrap_err();
-    assert_eq!(explained::<WriteError>(&err), format!("cannot write {sub}: file exists"));
+    assert_eq!(
+        explained::<WriteError>(&err),
+        format!("cannot write {sub}: file exists")
+    );
     assert_eq!(dir_entries(&dir).len(), 2);
 }
 
@@ -196,5 +254,8 @@ fn save_keeps_permissions() {
     let p = must_open(&path);
     set_off(&p, SLIDE1, "42");
     p.save().unwrap();
-    assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o640
+    );
 }

@@ -5,15 +5,23 @@ use std::rc::Rc;
 /// ObjectDeleteSpec is object.delete: remove an object (a group with its children) and every Connect row that names it.
 /// Designer-owned (the spec, its decoding and its rules); the op's chunk
 /// adds Run in run_object_delete.go.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ObjectDeleteSpec {
-    #[tag(json = "at", doc = "A shape address as read shows it (page0/s1), or $name.")]
+    #[tag(
+        json = "at",
+        doc = "A shape address as read shows it (page0/s1), or $name."
+    )]
     pub at: String,
 }
 
 impl Runner for ObjectDeleteSpec {
-    fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &std::collections::BTreeMap<String, String>, units: &str, ids: Rc<dyn ids::Source>) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
+    fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &std::collections::BTreeMap<String, String>,
+        units: &str,
+        ids: Rc<dyn ids::Source>,
+    ) -> std::result::Result<(String, Vec<String>, Vec<String>, String), gostd::Error> {
         self.run(ws, aliases, units, ids)
     }
 }

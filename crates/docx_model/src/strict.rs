@@ -14,8 +14,12 @@ use ooxml_tree::Node;
 /// tdf116410.docx, strict.docx), saved by Word, use only the Strict
 /// names; Word's Strict files keep w:pgMar's w:left and w:right, which
 /// have no other name.
-pub(crate) const STRICT_SIDES: [(&str, &str); 4] =
-    [("left", "start"), ("right", "end"), ("leftChars", "startChars"), ("rightChars", "endChars")];
+pub(crate) const STRICT_SIDES: [(&str, &str); 4] = [
+    ("left", "start"),
+    ("right", "end"),
+    ("leftChars", "startChars"),
+    ("rightChars", "endChars"),
+];
 
 /// IsStrict reports whether element e is in the Strict WordprocessingML
 /// namespace: the conformance class whose names a write into its part
@@ -46,7 +50,10 @@ pub fn side_in(strict: bool, name: &str) -> &str {
 /// for right, startChars and endChars), name itself otherwise: the name
 /// a reader resolves whatever class the part is in.
 pub fn side_of(name: &str) -> &str {
-    STRICT_SIDES.iter().find(|(_, s)| *s == name).map_or(name, |(t, _)| t)
+    STRICT_SIDES
+        .iter()
+        .find(|(_, s)| *s == name)
+        .map_or(name, |(t, _)| t)
 }
 
 /// NewTwips is the value to write for a new length of v twips (an

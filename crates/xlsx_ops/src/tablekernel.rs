@@ -36,7 +36,8 @@ pub struct TableSpec {
 }
 
 /// tableXMLDecl is the declaration Excel writes on a table part.
-pub(crate) const TABLE_XML_DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+pub(crate) const TABLE_XML_DECL: &str =
+    "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 /// TableXML returns the text of a new table part for t. The error is a
 /// name or column the writer cannot carry (not XML characters), or a
@@ -45,7 +46,10 @@ pub fn table_xml(t: &TableSpec) -> gostd::Result<String> {
     let b = t.box_;
     let width = b.c2 - b.c1 + 1;
     if t.columns.len() as i64 != width {
-        bail!("table: {} column names for {width} columns", t.columns.len());
+        bail!(
+            "table: {} column names for {width} columns",
+            t.columns.len()
+        );
     }
     let mut ref_ = xlsx_model::cell_key(b.r1, b.c1);
     if b.r1 != b.r2 || b.c1 != b.c2 {
@@ -130,24 +134,36 @@ pub struct HeaderCell {
 /// ignoring case (Excel's rule for column names). It returns the column
 /// names (ColumnName of each text), or a Rejection (operation_failed at
 /// at, detail "header Budget!B1") naming the first cell at fault.
-pub fn check_headers(sheet_name: &str, row: i64, c1: i64, c2: i64, cells: &BTreeMap<i64, HeaderCell>) -> gostd::Result<Vec<String>> {
+pub fn check_headers(
+    sheet_name: &str,
+    row: i64,
+    c1: i64,
+    c2: i64,
+    cells: &BTreeMap<i64, HeaderCell>,
+) -> gostd::Result<Vec<String>> {
     let mut names = Vec::with_capacity((c2 - c1 + 1).max(0) as usize);
     let mut seen: HashMap<String, i64> = HashMap::new();
     for c in c1..=c2 {
-        let refused = |why: String| Err(header_refusal(&xlsx_model::cell(sheet_name, row, c), &why).into());
+        let refused =
+            |why: String| Err(header_refusal(&xlsx_model::cell(sheet_name, row, c), &why).into());
         let h = match cells.get(&c) {
             Some(h) if h.kind != "empty" => h,
             _ => return refused("is empty; a header cell holds the column's name".into()),
         };
         if !h.ok {
-            return refused(format!("holds {}, not text; a header cell holds the column's name as text", h.kind));
+            return refused(format!(
+                "holds {}, not text; a header cell holds the column's name as text",
+                h.kind
+            ));
         }
         if h.text.is_empty() {
             return refused("holds empty text; a header cell holds the column's name".into());
         }
         if let Some(prev) = seen.insert(casefold::simple(&h.text), c) {
             let prev = xlsx_model::cell(sheet_name, row, prev);
-            return refused(format!("repeats the column name of {prev} (column names are unique, ignoring case)"));
+            return refused(format!(
+                "repeats the column name of {prev} (column names are unique, ignoring case)"
+            ));
         }
         names.push(column_name(&h.text));
     }
@@ -156,7 +172,14 @@ pub fn check_headers(sheet_name: &str, row: i64, c1: i64, c2: i64, cells: &BTree
 
 /// headerRefusal is the operation_failed at at for header cell at.
 pub(crate) fn header_refusal(at: &str, why: &str) -> Rejection {
-    Rejection { detail: format!("header {at}"), ..refuse(cli::CODE_OPERATION_FAILED, "at", format!("the header cell {at} {why}")) }
+    Rejection {
+        detail: format!("header {at}"),
+        ..refuse(
+            cli::CODE_OPERATION_FAILED,
+            "at",
+            format!("the header cell {at} {why}"),
+        )
+    }
 }
 
 /// TablePartsAdd returns the sheet's tableParts element (xml as
@@ -201,7 +224,10 @@ pub fn table_parts_add(xml: &str, p: &str, root: &str, rid: &str) -> gostd::Resu
     }
     child(&mut w);
     let (before, after) = xml.split_at(l.content_end as usize);
-    set_table_parts_count(&[before, &w.string()?, after].concat(), l.rids.len() as i64 + 1)
+    set_table_parts_count(
+        &[before, &w.string()?, after].concat(),
+        l.rids.len() as i64 + 1,
+    )
 }
 
 /// TablePartsRemove returns the sheet's tableParts element xml without
@@ -238,7 +264,11 @@ pub(crate) fn read_table_parts(xml: &str) -> gostd::Result<TablePartsList> {
     if !root.is_element() || root.local(xml) != "tableParts" {
         bail!("table: not a tableParts element");
     }
-    let mut l = TablePartsList { root, content_end: root.end, ..Default::default() };
+    let mut l = TablePartsList {
+        root,
+        content_end: root.end,
+        ..Default::default()
+    };
     if root.kind == Kind::EmptyTag {
         return Ok(l);
     }
@@ -254,8 +284,14 @@ pub(crate) fn read_table_parts(xml: &str) -> gostd::Result<TablePartsList> {
                 if t.local(xml) != "tablePart" {
                     bail!("table: unexpected tableParts child {}", q(t.name(xml)));
                 }
-                let end = if t.kind == Kind::StartTag { xmlscan::element_end(xml, t)?.1 } else { t.end };
-                let rid = xmlscan::attrs(xml, t).filter(|a| a.name(xml).ends_with(":id")).last();
+                let end = if t.kind == Kind::StartTag {
+                    xmlscan::element_end(xml, t)?.1
+                } else {
+                    t.end
+                };
+                let rid = xmlscan::attrs(xml, t)
+                    .filter(|a| a.name(xml).ends_with(":id"))
+                    .last();
                 let rid = rid.map(|a| a.value(xml).into_owned()).unwrap_or_default();
                 if rid.is_empty() {
                     bail!("table: a tablePart without a relationship id");
@@ -274,7 +310,11 @@ pub(crate) fn read_table_parts(xml: &str) -> gostd::Result<TablePartsList> {
 /// absent).
 pub(crate) fn set_table_parts_count(xml: &str, n: i64) -> gostd::Result<String> {
     let root = xmlscan::next(xml, 0)?;
-    let count = xmlscan::AttrEdit { name: "count".into(), value: n.to_string(), remove: false };
+    let count = xmlscan::AttrEdit {
+        name: "count".into(),
+        value: n.to_string(),
+        remove: false,
+    };
     Ok(xmlscan::edit_tag(xml, root, &[count])? + &xml[root.end as usize..])
 }
 
@@ -297,7 +337,8 @@ pub fn reads_table(src: &str, name: &str, inside: bool) -> bool {
             xlsx_formula::Kind::Name => t.text,
             _ => return false,
         };
-        xlsx_formula::split_qualified(text).is_some_and(|(pre, rest)| !pre.has_book && gostd::strings::equal_fold(rest, name))
+        xlsx_formula::split_qualified(text)
+            .is_some_and(|(pre, rest)| !pre.has_book && gostd::strings::equal_fold(rest, name))
     })
 }
 
@@ -306,7 +347,8 @@ pub fn reads_table(src: &str, name: &str, inside: bool) -> bool {
 /// (closedxml writes <x:tableParts count="0" />), else "": what is left
 /// when the last table of the sheet is deleted.
 pub(crate) fn empty_table_parts(base: Option<String>) -> String {
-    base.filter(|b| read_table_parts(b).is_ok_and(|l| l.rids.is_empty())).unwrap_or_default()
+    base.filter(|b| read_table_parts(b).is_ok_and(|l| l.rids.is_empty()))
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
@@ -334,32 +376,95 @@ mod tests {
 
     #[test]
     fn headers_checked() {
-        let text = |col, s: &str| (col, HeaderCell { col, text: s.into(), ok: true, kind: String::new() });
-        let kind = |col, s: &str| (col, HeaderCell { col, kind: s.into(), ..Default::default() });
-        let check = |cells: Vec<(i64, HeaderCell)>| {
-            check_headers("Budget", 1, 1, 2, &cells.into_iter().collect()).map_err(|e| e.with_as(|r: &Rejection| (r.msg.clone(), r.detail.clone())).unwrap())
+        let text = |col, s: &str| {
+            (
+                col,
+                HeaderCell {
+                    col,
+                    text: s.into(),
+                    ok: true,
+                    kind: String::new(),
+                },
+            )
         };
-        assert_eq!(check(vec![text(1, "A"), text(2, "b\nc")]), Ok(vec!["A".into(), "b_x000a_c".into()]));
+        let kind = |col, s: &str| {
+            (
+                col,
+                HeaderCell {
+                    col,
+                    kind: s.into(),
+                    ..Default::default()
+                },
+            )
+        };
+        let check = |cells: Vec<(i64, HeaderCell)>| {
+            check_headers("Budget", 1, 1, 2, &cells.into_iter().collect()).map_err(|e| {
+                e.with_as(|r: &Rejection| (r.msg.clone(), r.detail.clone()))
+                    .unwrap()
+            })
+        };
+        assert_eq!(
+            check(vec![text(1, "A"), text(2, "b\nc")]),
+            Ok(vec!["A".into(), "b_x000a_c".into()])
+        );
         for (cells, why) in [
-            (vec![text(1, "A")], "is empty; a header cell holds the column's name"),
-            (vec![text(1, "A"), kind(2, "empty")], "is empty; a header cell holds the column's name"),
-            (vec![text(1, "A"), kind(2, "a number")], "holds a number, not text; a header cell holds the column's name as text"),
-            (vec![text(1, "A"), text(2, "")], "holds empty text; a header cell holds the column's name"),
-            (vec![text(1, "A"), text(2, "a")], "repeats the column name of Budget!A1 (column names are unique, ignoring case)"),
+            (
+                vec![text(1, "A")],
+                "is empty; a header cell holds the column's name",
+            ),
+            (
+                vec![text(1, "A"), kind(2, "empty")],
+                "is empty; a header cell holds the column's name",
+            ),
+            (
+                vec![text(1, "A"), kind(2, "a number")],
+                "holds a number, not text; a header cell holds the column's name as text",
+            ),
+            (
+                vec![text(1, "A"), text(2, "")],
+                "holds empty text; a header cell holds the column's name",
+            ),
+            (
+                vec![text(1, "A"), text(2, "a")],
+                "repeats the column name of Budget!A1 (column names are unique, ignoring case)",
+            ),
         ] {
-            assert_eq!(check(cells), Err((format!("the header cell Budget!B1 {why}"), "header Budget!B1".into())));
+            assert_eq!(
+                check(cells),
+                Err((
+                    format!("the header cell Budget!B1 {why}"),
+                    "header Budget!B1".into()
+                ))
+            );
         }
     }
 
     #[test]
     fn table_part_text() {
-        let box_ = xlsx_sheet::SheetBox { r1: 1, c1: 1, r2: 3, c2: 2 };
-        let t = TableSpec { ns: "m".into(), id: 4, name: "T".into(), box_, header: true, columns: vec!["a".into(), "b".into()], style: "S".into() };
+        let box_ = xlsx_sheet::SheetBox {
+            r1: 1,
+            c1: 1,
+            r2: 3,
+            c2: 2,
+        };
+        let t = TableSpec {
+            ns: "m".into(),
+            id: 4,
+            name: "T".into(),
+            box_,
+            header: true,
+            columns: vec!["a".into(), "b".into()],
+            style: "S".into(),
+        };
         assert_eq!(
             table_xml(&t).unwrap(),
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<table xmlns=\"m\" id=\"4\" name=\"T\" displayName=\"T\" ref=\"A1:B3\" totalsRowShown=\"0\"><autoFilter ref=\"A1:B3\"/><tableColumns count=\"2\"><tableColumn id=\"1\" name=\"a\"/><tableColumn id=\"2\" name=\"b\"/></tableColumns><tableStyleInfo name=\"S\" showFirstColumn=\"0\" showLastColumn=\"0\" showRowStripes=\"1\" showColumnStripes=\"0\"/></table>"
         );
-        let err = table_xml(&TableSpec { columns: generated_columns(3), ..t }).unwrap_err();
+        let err = table_xml(&TableSpec {
+            columns: generated_columns(3),
+            ..t
+        })
+        .unwrap_err();
         assert_eq!(err.to_string(), "table: 3 column names for 2 columns");
     }
 
@@ -369,14 +474,24 @@ mod tests {
     #[test]
     fn parts_added() {
         for (xml, p, root, want) in [
-            ("", "", ROOT, r#"<tableParts count="1"><tablePart r:id="rId3"/></tableParts>"#),
+            (
+                "",
+                "",
+                ROOT,
+                r#"<tableParts count="1"><tablePart r:id="rId3"/></tableParts>"#,
+            ),
             (
                 r#"<x:tableParts count="1"><x:tablePart r:id="rId1"/></x:tableParts>"#,
                 "x:",
                 ROOT,
                 r#"<x:tableParts count="2"><x:tablePart r:id="rId1"/><x:tablePart r:id="rId3"/></x:tableParts>"#,
             ),
-            (r#"<tableParts count="0"/>"#, "", ROOT, r#"<tableParts count="1"><tablePart r:id="rId3"/></tableParts>"#),
+            (
+                r#"<tableParts count="0"/>"#,
+                "",
+                ROOT,
+                r#"<tableParts count="1"><tablePart r:id="rId3"/></tableParts>"#,
+            ),
             (
                 r#"<tableParts><tablePart r:id="rId1"/></tableParts>"#,
                 "",
@@ -386,8 +501,12 @@ mod tests {
         ] {
             assert_eq!(table_parts_add(xml, p, root, "rId3").unwrap(), want);
         }
-        let err = table_parts_add("<tableParts><other/></tableParts>", "", ROOT, "rId3").unwrap_err();
-        assert_eq!(err.to_string(), r#"table: unexpected tableParts child "other""#);
+        let err =
+            table_parts_add("<tableParts><other/></tableParts>", "", ROOT, "rId3").unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            r#"table: unexpected tableParts child "other""#
+        );
     }
 
     /// The tablePart goes with its count updated; the last one takes the
@@ -396,8 +515,14 @@ mod tests {
     fn parts_removed() {
         let two = r#"<tableParts count="2"><tablePart r:id="rId1"/> <tablePart r:id="rId2"/></tableParts>"#;
         let want = r#"<tableParts count="1"> <tablePart r:id="rId2"/></tableParts>"#;
-        assert_eq!(table_parts_remove(two, "rId1").unwrap().as_deref(), Some(want));
-        assert_eq!(table_parts_remove(want, "rId2").unwrap().as_deref(), Some(""));
+        assert_eq!(
+            table_parts_remove(two, "rId1").unwrap().as_deref(),
+            Some(want)
+        );
+        assert_eq!(
+            table_parts_remove(want, "rId2").unwrap().as_deref(),
+            Some("")
+        );
         assert_eq!(table_parts_remove(two, "rId9").unwrap(), None);
     }
 

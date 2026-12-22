@@ -3,18 +3,26 @@ use super::*;
 #[test]
 fn accepts_declared_edits() {
     let w = workspace();
-    target(&w, "slide1#10").set_attr(&path_off(), "x", "1").unwrap();
+    target(&w, "slide1#10")
+        .set_attr(&path_off(), "x", "1")
+        .unwrap();
     // a group's own transform
-    target(&w, "slide1#20").set_attr(&path(&[p("grpSpPr"), a("xfrm"), a("off")]), "x", "1").unwrap();
+    target(&w, "slide1#20")
+        .set_attr(&path(&[p("grpSpPr"), a("xfrm"), a("off")]), "x", "1")
+        .unwrap();
     want_verify(&w, "");
 }
 
 #[test]
 fn rejects_untargeted_object() {
     let w = workspace();
-    target(&w, "slide1#10").set_attr(&path_off(), "x", "1").unwrap();
+    target(&w, "slide1#10")
+        .set_attr(&path_off(), "x", "1")
+        .unwrap();
     // A sneaky edit of a neighbour, nested in a group.
-    at(raw(&w, "slide1#21"), &path_off()).set_attr("x", "7").unwrap();
+    at(raw(&w, "slide1#21"), &path_off())
+        .set_attr("x", "7")
+        .unwrap();
     want_verify(&w, "object s21");
 }
 
@@ -53,7 +61,10 @@ fn container_own_content() {
     let w = workspace();
     w.slide_container(SLIDE1).unwrap();
     let (_, st) = w.sp_tree(SLIDE1).unwrap();
-    st.find(pptx_derive::DML[0], "off").unwrap().set_attr("x", "5").unwrap();
+    st.find(pptx_derive::DML[0], "off")
+        .unwrap()
+        .set_attr("x", "5")
+        .unwrap();
     want_verify(&w, "declared container but its own content changed");
 }
 
@@ -71,7 +82,12 @@ fn rejects_undeclared_part() {
 fn rejects_slide_root_change() {
     let w = workspace();
     target(&w, "slide1#10");
-    w.tree(SLIDE1).unwrap().root().unwrap().set_attr("show", "0").unwrap();
+    w.tree(SLIDE1)
+        .unwrap()
+        .root()
+        .unwrap()
+        .set_attr("show", "0")
+        .unwrap();
     want_verify(&w, "p:sld");
 }
 
@@ -80,7 +96,10 @@ fn handle_applies_to_every_branch() {
     let w = workspace();
     let h = target(&w, "slide1#30");
     let parent = |h: &Handle, i| h.elem(i).parent().unwrap().local();
-    assert_eq!((h.branches(), parent(&h, 0), parent(&h, 1)), (2, "Choice", "Fallback"));
+    assert_eq!(
+        (h.branches(), parent(&h, 0), parent(&h, 1)),
+        (2, "Choice", "Fallback")
+    );
     h.set_attr(&path_off(), "x", "1").unwrap();
     for i in 0..2 {
         assert_eq!(h.find_in(i, &path_off()).unwrap().attr("x").unwrap(), "1");
@@ -96,7 +115,10 @@ fn handle_fails_when_a_branch_lacks_the_path() {
     let w = workspace();
     let h = target(&w, "slide1#30");
     // Remove the Fallback's transform behind the handle's back.
-    h.find_in(1, &path(&[p("spPr"), a("xfrm")])).unwrap().remove().unwrap();
+    h.find_in(1, &path(&[p("spPr"), a("xfrm")]))
+        .unwrap()
+        .remove()
+        .unwrap();
     want_err(h.set_attr(&path_off(), "x", "1"), err_branch(), "");
     assert_ne!(h.find(&path_off()).unwrap().attr("x").unwrap(), "1");
 }
@@ -105,7 +127,10 @@ fn handle_fails_when_a_branch_lacks_the_path() {
 fn path_does_not_enter_other_objects() {
     let w = workspace();
     let g = target(&w, "slide1#20");
-    assert!(g.set_attr(&path(&[p("sp"), p("spPr")]), "bwMode", "auto").is_err());
+    assert!(
+        g.set_attr(&path(&[p("sp"), p("spPr")]), "bwMode", "auto")
+            .is_err()
+    );
 }
 
 #[test]

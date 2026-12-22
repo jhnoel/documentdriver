@@ -28,14 +28,38 @@ fn gate_copies() {
         detail: "page0/s11 has Master 99, which names no master".into(),
     };
     let input = [style("page0/s1", "LineStyle")];
-    let shape = |id| ShapeRef { part: PART.into(), id };
+    let shape = |id| ShapeRef {
+        part: PART.into(),
+        id,
+    };
     let copies = BTreeMap::from([(shape(11), shape(1))]);
     let none = BTreeMap::new();
-    let (line, fill) = (style("page0/s11", "LineStyle"), style("page0/s11", "FillStyle"));
+    let (line, fill) = (
+        style("page0/s11", "LineStyle"),
+        style("page0/s11", "FillStyle"),
+    );
     let rows = [
-        (vec![input[0].clone(), line.clone()], PART, &copies, vec![], vec!["page0/s1"]),
-        (vec![line.clone(), fill.clone()], PART, &copies, vec![line.clone(), fill], vec![]),
-        (vec![line.clone(), master.clone()], PART, &copies, vec![master], vec!["page0/s1"]),
+        (
+            vec![input[0].clone(), line.clone()],
+            PART,
+            &copies,
+            vec![],
+            vec!["page0/s1"],
+        ),
+        (
+            vec![line.clone(), fill.clone()],
+            PART,
+            &copies,
+            vec![line.clone(), fill],
+            vec![],
+        ),
+        (
+            vec![line.clone(), master.clone()],
+            PART,
+            &copies,
+            vec![master],
+            vec!["page0/s1"],
+        ),
         (vec![line.clone()], PART, &none, vec![line.clone()], vec![]),
         (vec![line], "/visio/pages/page2.xml", &none, vec![], vec![]),
     ];
@@ -51,13 +75,20 @@ fn gate_copies() {
 /// address of each finding.
 fn kinds_at(name: &str, edits: &[(&str, &str, &str)]) -> Vec<String> {
     let findings = check(Some(&package(name, edits))).unwrap();
-    findings.iter().map(|f| format!("{} {} {}", f.kind, f.part, f.at)).collect()
+    findings
+        .iter()
+        .map(|f| format!("{} {} {}", f.kind, f.part, f.at))
+        .collect()
 }
 
 #[test]
 fn check_clean() {
     for name in ["v1-minimal", "v2-master", "v5-glue", "create/blank"] {
-        assert!(kinds_at(name, &[]).is_empty(), "{name}: {:?}", kinds_at(name, &[]));
+        assert!(
+            kinds_at(name, &[]).is_empty(),
+            "{name}: {:?}",
+            kinds_at(name, &[])
+        );
     }
     assert!(check(None).is_err());
 }
@@ -88,15 +119,69 @@ fn check_mutations() {
     let other = override_.replace("visio.page+xml", "visio.master+xml");
     let live = "<Shape ID='4' Type='Shape' MasterShape='6'/>";
     let rows = [
-        ("v1-minimal", types, "</Types>", twice.as_str(), "duplicate-override /[Content_Types].xml /visio/pages/page1.xml"),
-        ("v1-minimal", rels, rel, "", "missing-part /visio/pages/pages.xml page0"),
-        ("v1-minimal", page, "<Shape ID='1'", "<Shape ID='1' Master='99'", "unresolved-master /visio/pages/page1.xml page0/s1"),
-        ("v1-minimal", pages, "<Page ID='0'", "<Page ID='0' BackPage='9'", "unresolved-backpage /visio/pages/pages.xml page0"),
-        ("v1-minimal", page, "LineStyle='3'", "LineStyle='99'", "unresolved-style /visio/pages/page1.xml page0/s1"),
-        ("v1-minimal", rels, "</Relationships>", &again, "duplicate-rel /visio/pages/_rels/pages.xml.rels /visio/pages/page1.xml"),
-        ("v1-minimal", types, override_, &other, "kind-mismatch /visio/pages/page1.xml page0"),
-        ("v2-master", page, live, "<Shape ID='4' Type='Shape' MasterShape='99'/>", "unresolved-master /visio/pages/page1.xml page0/s4"),
-        ("v2-master", page, live, "<Shape ID='5' Type='Shape' MasterShape='6'/>", "duplicate-shape-id /visio/pages/page1.xml page0/s5"),
+        (
+            "v1-minimal",
+            types,
+            "</Types>",
+            twice.as_str(),
+            "duplicate-override /[Content_Types].xml /visio/pages/page1.xml",
+        ),
+        (
+            "v1-minimal",
+            rels,
+            rel,
+            "",
+            "missing-part /visio/pages/pages.xml page0",
+        ),
+        (
+            "v1-minimal",
+            page,
+            "<Shape ID='1'",
+            "<Shape ID='1' Master='99'",
+            "unresolved-master /visio/pages/page1.xml page0/s1",
+        ),
+        (
+            "v1-minimal",
+            pages,
+            "<Page ID='0'",
+            "<Page ID='0' BackPage='9'",
+            "unresolved-backpage /visio/pages/pages.xml page0",
+        ),
+        (
+            "v1-minimal",
+            page,
+            "LineStyle='3'",
+            "LineStyle='99'",
+            "unresolved-style /visio/pages/page1.xml page0/s1",
+        ),
+        (
+            "v1-minimal",
+            rels,
+            "</Relationships>",
+            &again,
+            "duplicate-rel /visio/pages/_rels/pages.xml.rels /visio/pages/page1.xml",
+        ),
+        (
+            "v1-minimal",
+            types,
+            override_,
+            &other,
+            "kind-mismatch /visio/pages/page1.xml page0",
+        ),
+        (
+            "v2-master",
+            page,
+            live,
+            "<Shape ID='4' Type='Shape' MasterShape='99'/>",
+            "unresolved-master /visio/pages/page1.xml page0/s4",
+        ),
+        (
+            "v2-master",
+            page,
+            live,
+            "<Shape ID='5' Type='Shape' MasterShape='6'/>",
+            "duplicate-shape-id /visio/pages/page1.xml page0/s5",
+        ),
     ];
     for (name, member, old, new, want) in rows {
         assert_eq!(kinds_at(name, &[(member, old, new)]), [want]);

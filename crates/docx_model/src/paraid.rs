@@ -17,7 +17,8 @@ pub fn is_stored_para_id(v: &str) -> bool {
 /// eight hexadecimal digits with a value above 00000000 and below
 /// 80000000.
 pub fn is_valid_para_id(v: &str) -> bool {
-    is_stored_para_id(v) && gostd::strconv::parse_uint(v, 16, 32).is_ok_and(|n| n > 0 && n < 0x8000_0000)
+    is_stored_para_id(v)
+        && gostd::strconv::parse_uint(v, 16, 32).is_ok_and(|n| n > 0 && n < 0x8000_0000)
 }
 
 /// isHex reports whether byte c is a hexadecimal digit.
@@ -111,12 +112,19 @@ fn first_story_id(source: [u8; 32], part: &str, ord: i64, count: usize) -> u32 {
     let made = || para_id_candidate(&paragraph_id_seed(source, part, &format!("story/{ord}")), 0);
     LAST.with_borrow_mut(|last| {
         if last.source != source || last.part != part {
-            *last = StoryIDs { source, part: part.to_string(), first: Vec::new() };
+            *last = StoryIDs {
+                source,
+                part: part.to_string(),
+                first: Vec::new(),
+            };
         }
         if last.first.len() <= count {
             last.first.resize(count + 1, 0);
         }
-        match usize::try_from(ord).ok().and_then(|i| last.first.get_mut(i)) {
+        match usize::try_from(ord)
+            .ok()
+            .and_then(|i| last.first.get_mut(i))
+        {
             Some(id) if *id != 0 => *id,
             Some(id) => {
                 *id = made();
@@ -160,7 +168,9 @@ pub struct ParaIDIndex {
 /// (an "~n" suffix ignored), and false for an address that has none.
 pub fn para_id_value(id: &str) -> Option<u32> {
     let digits = id.get(..8).filter(|d| is_stored_para_id(d))?;
-    gostd::strconv::parse_uint(digits, 16, 32).ok().map(|n| n as u32)
+    gostd::strconv::parse_uint(digits, 16, 32)
+        .ok()
+        .map(|n| n as u32)
 }
 
 impl XML {
@@ -176,12 +186,22 @@ impl XML {
         let mut ids = HashMap::new();
         let mut alloc = new_para_id_allocator();
         let all = self.all_paragraphs();
-        let scope = self.body().or_else(|| self.root()).unwrap_or_else(|| self.doc.node());
-        let ord: HashMap<Node, i64> = paragraphs_in(scope).into_iter().map(|p| (p.node, p.index)).collect();
+        let scope = self
+            .body()
+            .or_else(|| self.root())
+            .unwrap_or_else(|| self.doc.node());
+        let ord: HashMap<Node, i64> = paragraphs_in(scope)
+            .into_iter()
+            .map(|p| (p.node, p.index))
+            .collect();
         let mut seen: HashMap<u32, i64> = HashMap::new();
         for &n in &all {
-            let Some(v) = attr(n, "paraId").filter(|v| is_stored_para_id(v)) else { continue };
-            let Ok(parsed) = gostd::strconv::parse_uint(&v, 16, 32) else { continue };
+            let Some(v) = attr(n, "paraId").filter(|v| is_stored_para_id(v)) else {
+                continue;
+            };
+            let Ok(parsed) = gostd::strconv::parse_uint(&v, 16, 32) else {
+                continue;
+            };
             let parsed = parsed as u32;
             alloc.reserve(parsed);
             let mut id = format_para_id(parsed);
@@ -190,7 +210,13 @@ impl XML {
             if *k > 1 {
                 id += &format!("~{k}");
             }
-            ids.insert(n, ParaID { id, ord: ord.get(&n).copied().unwrap_or_default() });
+            ids.insert(
+                n,
+                ParaID {
+                    id,
+                    ord: ord.get(&n).copied().unwrap_or_default(),
+                },
+            );
         }
         let mut nested = 0;
         for &n in &all {
@@ -201,11 +227,17 @@ impl XML {
             let allocated = match o {
                 Some(o) => match first_story_id(source, part, o, ord.len()) {
                     v if alloc.reserve(v) => Ok(v),
-                    _ => alloc.probe_from(&paragraph_id_seed(source, part, &format!("story/{o}")), 1),
+                    _ => {
+                        alloc.probe_from(&paragraph_id_seed(source, part, &format!("story/{o}")), 1)
+                    }
                 },
                 None => {
                     nested += 1;
-                    alloc.allocate(&paragraph_id_seed(source, part, &format!("nested/{nested}")))
+                    alloc.allocate(&paragraph_id_seed(
+                        source,
+                        part,
+                        &format!("nested/{nested}"),
+                    ))
                 }
             };
             let v = match allocated {
@@ -215,7 +247,13 @@ impl XML {
                     break;
                 }
             };
-            ids.insert(n, ParaID { id: format_para_id(v), ord: o.unwrap_or_default() });
+            ids.insert(
+                n,
+                ParaID {
+                    id: format_para_id(v),
+                    ord: o.unwrap_or_default(),
+                },
+            );
             if attr(n, "paraId").is_some() {
                 idx.unstable.insert(n, true);
             } else {
@@ -262,25 +300,39 @@ mod tests {
         assert_eq!(a.allocate(seed).unwrap(), para_id_candidate(seed, 1));
         assert!(!a.reserve(first));
         let d = gostd::hash::sha256(b"a\0\0\0\0\0\0\0\0");
-        assert_eq!(first, u32::from_be_bytes([d[0], d[1], d[2], d[3]]) % 0x7FFF_FFFF + 1);
+        assert_eq!(
+            first,
+            u32::from_be_bytes([d[0], d[1], d[2], d[3]]) % 0x7FFF_FFFF + 1
+        );
     }
 
     #[test]
     fn resolve() {
-        let parse = |body: &str| parse_xml(format!(r#"<w:document xmlns:w="{NSW}" xmlns:w14="{NSW14}"><w:body>{body}</w:body></w:document>"#).as_bytes()).unwrap();
+        let parse = |body: &str| {
+            parse_xml(format!(r#"<w:document xmlns:w="{NSW}" xmlns:w14="{NSW14}"><w:body>{body}</w:body></w:document>"#).as_bytes()).unwrap()
+        };
         let x = parse(concat!(
             r#"<w:p w14:paraId="0000000a"/><w:p w14:paraId="0000000A"/><w:p/>"#,
             r#"<w:p><w:r><w:drawing><w:txbxContent><w:p/></w:txbxContent></w:drawing></w:r></w:p>"#
         ));
         let idx = x.resolve_paragraph_ids(DOCUMENT_PART, [0; 32]);
         let ps = x.all_paragraphs();
-        assert_eq!(idx.ids[&ps[0]], ParaID { id: "0000000A".into(), ord: 1 });
+        assert_eq!(
+            idx.ids[&ps[0]],
+            ParaID {
+                id: "0000000A".into(),
+                ord: 1
+            }
+        );
         assert_eq!(idx.ids[&ps[1]].id, "0000000A~2");
         assert_eq!(idx.repairs, 3);
         assert!(!idx.repaired.contains_key(&ps[1]) && idx.repaired.contains_key(&ps[2]));
         assert!(idx.ids[&ps[4]].ord == 0 && is_valid_para_id(&idx.ids[&ps[4]].id));
         let y = parse(r#"<w:p w14:paraId="F0000000"/><w:p w14:paraId="ZZ"/>"#);
-        let (yi, yp) = (y.resolve_paragraph_ids(DOCUMENT_PART, [0; 32]), y.all_paragraphs());
+        let (yi, yp) = (
+            y.resolve_paragraph_ids(DOCUMENT_PART, [0; 32]),
+            y.all_paragraphs(),
+        );
         assert_eq!(yi.ids[&yp[0]].id, "F0000000");
         assert!(yi.unstable.contains_key(&yp[1]) && yi.repaired.is_empty() && yi.repairs == 1);
         assert!(is_valid_para_id(&yi.ids[&yp[1]].id));

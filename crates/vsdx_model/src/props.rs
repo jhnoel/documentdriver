@@ -112,7 +112,10 @@ pub(crate) fn prop_row_value(r: &Resolver, s: &Shape, key: &Key, code: usize) ->
         Some((c, origin)) => (c.v, c.u, Some(origin)),
         None => Default::default(),
     };
-    let mut out = PropValue { origin, ..PropValue::default() };
+    let mut out = PropValue {
+        origin,
+        ..PropValue::default()
+    };
     match code {
         // number, currency
         2 | 7 => {
@@ -136,7 +139,8 @@ pub(crate) fn prop_row_value(r: &Resolver, s: &Shape, key: &Key, code: usize) ->
         // date
         5 => {
             if valid_prop_date(&text) {
-                out.value = Value::Object([("date".to_string(), Value::String(text.into_owned()))].into());
+                out.value =
+                    Value::Object([("date".to_string(), Value::String(text.into_owned()))].into());
             } else {
                 out.omitted = Some(format!("date value {} is not a date", q(&text)));
             }
@@ -152,14 +156,22 @@ pub(crate) fn prop_row_value(r: &Resolver, s: &Shape, key: &Key, code: usize) ->
 /// propRowText returns the effective V of a Property cell (Format), or
 /// "" when no sheet on the chain stores it. Chunk M3.
 pub(crate) fn prop_row_text(r: &Resolver, s: &Shape, key: &Key, cell: &'static str) -> String {
-    r.cell(Some(s), &key.with_cell(cell)).map(|(c, _)| c.v).unwrap_or_default().into_owned()
+    r.cell(Some(s), &key.with_cell(cell))
+        .map(|(c, _)| c.v)
+        .unwrap_or_default()
+        .into_owned()
 }
 
 /// propRowBool returns the effective boolean of a Property cell
 /// (Invisible, DataLinked): absent is false; a stored value that does
 /// not parse comes back false with bad set and raw holding the stored
 /// text for an omission. Chunk M3.
-pub(crate) fn prop_row_bool(r: &Resolver, s: &Shape, key: &Key, cell: &'static str) -> Result<bool, String> {
+pub(crate) fn prop_row_bool(
+    r: &Resolver,
+    s: &Shape,
+    key: &Key,
+    cell: &'static str,
+) -> Result<bool, String> {
     match r.cell(Some(s), &key.with_cell(cell)) {
         None => Ok(false),
         Some((c, _)) => vsdx_vsd::bool(&c.v).ok_or(c.v.into_owned()),
@@ -171,7 +183,13 @@ pub(crate) fn prop_row_bool(r: &Resolver, s: &Shape, key: &Key, cell: &'static s
 /// (no zone, no fraction). Chunk CC8.
 pub(crate) fn valid_prop_date(s: &str) -> bool {
     let b = s.as_bytes();
-    if b.len() != 19 || b[4] != b'-' || b[7] != b'-' || b[10] != b'T' || b[13] != b':' || b[16] != b':' {
+    if b.len() != 19
+        || b[4] != b'-'
+        || b[7] != b'-'
+        || b[10] != b'T'
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return false;
     }
     if (0..b.len()).any(|i| !matches!(i, 4 | 7 | 10 | 13 | 16) && !b[i].is_ascii_digit()) {
@@ -183,5 +201,8 @@ pub(crate) fn valid_prop_date(s: &str) -> bool {
 /// propOmission returns one value that could not be derived faithfully,
 /// naming the prop by its ID. Chunk M3.
 pub(crate) fn prop_omission(id: &str, reason: &str) -> Omission {
-    Omission { prop: id.into(), reason: reason.into() }
+    Omission {
+        prop: id.into(),
+        reason: reason.into(),
+    }
 }

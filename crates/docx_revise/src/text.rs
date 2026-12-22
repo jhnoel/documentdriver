@@ -13,7 +13,11 @@ impl Reviser {
     /// already deleted stays as it is, and the author's own pending insertion
     /// is removed outright. Range markers, properties and content the engine
     /// does not know keep their place.
-    pub fn delete_units(&self, h: &Rc<ooxml_edit::Handle>, units: &[Node]) -> std::result::Result<(), gostd::Error> {
+    pub fn delete_units(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        units: &[Node],
+    ) -> std::result::Result<(), gostd::Error> {
         let mut group = Vec::new();
         for &u in units {
             if u.parent().is_some() {
@@ -24,7 +28,11 @@ impl Reviser {
     }
 
     /// delete_group deletes the runs gathered in group, which it empties.
-    fn delete_group(&self, h: &Rc<ooxml_edit::Handle>, group: &mut Vec<Node>) -> std::result::Result<(), gostd::Error> {
+    fn delete_group(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        group: &mut Vec<Node>,
+    ) -> std::result::Result<(), gostd::Error> {
         if group.is_empty() {
             return Ok(());
         }
@@ -32,7 +40,12 @@ impl Reviser {
     }
 
     /// delete_unit adds n to group, or deletes the group and descends into n.
-    fn delete_unit(&self, h: &Rc<ooxml_edit::Handle>, n: Node, group: &mut Vec<Node>) -> std::result::Result<(), gostd::Error> {
+    fn delete_unit(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        n: Node,
+        group: &mut Vec<Node>,
+    ) -> std::result::Result<(), gostd::Error> {
         if deletable(n) {
             if group.last().is_some_and(|&last| !adjacent(last, n)) {
                 self.delete_group(h, group)?;
@@ -72,19 +85,27 @@ impl Reviser {
     /// is recorded. Otherwise, unless join is false, new content beside the
     /// author's own pending insertion extends it (docxdriver's merge_own_ins:
     /// the left neighbour first), and anything else is wrapped in a new w:ins.
-    pub fn insert_placed(&self, h: &Rc<ooxml_edit::Handle>, nodes: &[Node], join: bool) -> std::result::Result<Node, gostd::Error> {
+    pub fn insert_placed(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        nodes: &[Node],
+        join: bool,
+    ) -> std::result::Result<Node, gostd::Error> {
         contiguous(nodes)?;
         if let Some(own) = nodes[0].parent().and_then(|p| self.own_insertion_(p, None)) {
             return Ok(own);
         }
         if join {
-            if let Some(left) = docx_model::prev_element(nodes[0]).filter(|&n| self.own_wrapper(n)) {
+            if let Some(left) = docx_model::prev_element(nodes[0]).filter(|&n| self.own_wrapper(n))
+            {
                 for &n in nodes {
                     h.append(left, n).map_err(revise_failed)?;
                 }
                 return Ok(left);
             }
-            if let Some(right) = docx_model::next_element(nodes[nodes.len() - 1]).filter(|&n| self.own_wrapper(n)) {
+            if let Some(right) =
+                docx_model::next_element(nodes[nodes.len() - 1]).filter(|&n| self.own_wrapper(n))
+            {
                 for &n in nodes.iter().rev() {
                     h.prepend(right, n).map_err(revise_failed)?;
                 }

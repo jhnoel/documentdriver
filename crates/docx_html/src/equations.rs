@@ -30,27 +30,40 @@ pub(crate) fn merge_block_equations(mut items: Vec<Item>) -> gostd::Result<Vec<I
         while k < items.len() {
             let next = &mut items[k];
             k += 1;
-            if is_block_equation(next) && next.atom.ins == run[0].ins && next.atom.del == run[0].del {
+            if is_block_equation(next) && next.atom.ins == run[0].ins && next.atom.del == run[0].del
+            {
                 run.push(std::mem::take(next).atom);
                 i = k;
             } else if !is_whitespace_char(next) {
                 break;
             }
         }
-        let atom = if run.len() == 1 { run.swap_remove(0) } else { merge_o_math_paras(run)? };
-        out.push(Item { kind: ItemKind::ItemAtom, atom, ..Item::default() });
+        let atom = if run.len() == 1 {
+            run.swap_remove(0)
+        } else {
+            merge_o_math_paras(run)?
+        };
+        out.push(Item {
+            kind: ItemKind::ItemAtom,
+            atom,
+            ..Item::default()
+        });
     }
     Ok(out)
 }
 
 /// isBlockEquation reports whether it is a displayed equation atom.
 pub(crate) fn is_block_equation(it: &Item) -> bool {
-    it.kind == ItemKind::ItemAtom && it.atom.kind == AtomKind::AtomEquation && it.atom.atom_object.as_ref().is_some_and(|o| o.display)
+    it.kind == ItemKind::ItemAtom
+        && it.atom.kind == AtomKind::AtomEquation
+        && it.atom.atom_object.as_ref().is_some_and(|o| o.display)
 }
 
 /// isWhitespaceChar reports whether it is a whitespace character atom.
 pub(crate) fn is_whitespace_char(it: &Item) -> bool {
-    it.kind == ItemKind::ItemAtom && it.atom.kind == AtomKind::AtomChar && it.atom.text.chars().all(is_space)
+    it.kind == ItemKind::ItemAtom
+        && it.atom.kind == AtomKind::AtomChar
+        && it.atom.text.chars().all(is_space)
 }
 
 gostd::sentinel! {
@@ -64,7 +77,10 @@ pub(crate) fn merge_o_math_paras(run: Vec<Atom>) -> gostd::Result<Atom> {
     let mut latex = String::new();
     for (i, a) in run.iter().enumerate() {
         let part = a.atom_object.as_ref().map_or("", |o| o.omml.as_str());
-        let root = ooxml_tree::parse(part.as_bytes()).ok().and_then(|doc| doc.root()).ok_or_else(err_block_omml)?;
+        let root = ooxml_tree::parse(part.as_bytes())
+            .ok()
+            .and_then(|doc| doc.root())
+            .ok_or_else(err_block_omml)?;
         if !root.is(OMML_NAMESPACE, "oMathPara") || root.prefix() != "m" {
             return Err(err_block_omml());
         }
@@ -72,7 +88,7 @@ pub(crate) fn merge_o_math_paras(run: Vec<Atom>) -> gostd::Result<Atom> {
             if !c.is(OMML_NAMESPACE, "oMath") || c.prefix() != "m" {
                 return Err(err_block_omml());
             }
-            omml.push_str(&c.raw_string());
+            omml.push_str(c.raw_string());
         }
         if i > 0 {
             latex.push_str(r" \\ ");
@@ -103,7 +119,11 @@ mod tests {
     }
 
     fn equations(items: &[Item]) -> Vec<&Atom> {
-        items.iter().map(|it| &it.atom).filter(|a| a.kind == AtomKind::AtomEquation).collect()
+        items
+            .iter()
+            .map(|it| &it.atom)
+            .filter(|a| a.kind == AtomKind::AtomEquation)
+            .collect()
     }
 
     fn omml(a: &Atom) -> &str {
@@ -117,11 +137,23 @@ mod tests {
             Some(&stub),
         )
         .expect("parses");
-        let texts: Vec<&str> = items.iter().filter(|it| it.kind == ItemKind::ItemAtom).map(|it| it.atom.text.as_str()).collect();
+        let texts: Vec<&str> = items
+            .iter()
+            .filter(|it| it.kind == ItemKind::ItemAtom)
+            .map(|it| it.atom.text.as_str())
+            .collect();
         assert_eq!(texts, [" ", r"a \\ b \\ c", " x ", "d"]);
         let eqs = equations(&items);
         let part = |t: &str| format!("<m:oMath><m:r><m:t>{t}</m:t></m:r></m:oMath>");
-        assert_eq!(omml(eqs[0]), format!("<m:oMathPara xmlns:m=\"{OMML_NAMESPACE}\">{}{}{}</m:oMathPara>", part("a"), part("b"), part("c")));
+        assert_eq!(
+            omml(eqs[0]),
+            format!(
+                "<m:oMathPara xmlns:m=\"{OMML_NAMESPACE}\">{}{}{}</m:oMathPara>",
+                part("a"),
+                part("b"),
+                part("c")
+            )
+        );
         assert_eq!(omml(eqs[1]), stub("d", true).expect("converts"));
     }
 
@@ -138,7 +170,10 @@ mod tests {
     #[test]
     fn block_equation_merge_checks_omml() {
         let bad = |_: &str, _: bool| Ok("<x/>".to_string());
-        let err = parse_fragment(r#"<p><equation display="block">a</equation><equation display="block">b</equation></p>"#, Some(&bad));
+        let err = parse_fragment(
+            r#"<p><equation display="block">a</equation><equation display="block">b</equation></p>"#,
+            Some(&bad),
+        );
         assert!(err.err().expect("refused").is(&err_block_omml()));
     }
 }

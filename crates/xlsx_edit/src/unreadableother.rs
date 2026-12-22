@@ -18,7 +18,12 @@ impl Workspace {
     /// sheet the op does not need to change never blocks it (contract §10);
     /// a sheet that may hold a reference to adjust still does. The part is
     /// read with tree.ScanString, no tree, and forgotten after.
-    pub fn leaves_alone(&self, name: &str, err: &gostd::Error, affects: &dyn Fn(&str) -> bool) -> bool {
+    pub fn leaves_alone(
+        &self,
+        name: &str,
+        err: &gostd::Error,
+        affects: &dyn Fn(&str) -> bool,
+    ) -> bool {
         if err.find::<Unreadable>().is_none() {
             return false;
         }
@@ -35,7 +40,16 @@ impl Workspace {
             return false;
         };
         let alone = match pt.original_shared() {
-            Ok(Some(src)) => src.text().is_ok_and(|src| ooxml_tree::scan_borrowed(src, &mut TextVisitor { affects, text: String::new() }).is_ok()),
+            Ok(Some(src)) => src.text().is_ok_and(|src| {
+                ooxml_tree::scan_borrowed(
+                    src,
+                    &mut TextVisitor {
+                        affects,
+                        text: String::new(),
+                    },
+                )
+                .is_ok()
+            }),
             _ => false,
         };
         pt.forget();

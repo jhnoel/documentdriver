@@ -11,8 +11,7 @@ use vsdx_vsd as vsd;
 /// stored value on an existing layer; on a new one Visible and Print
 /// default to true and Lock to false, as Visio adds a layer), and the
 /// layer's colour (nil keeps it; a new layer has none).
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct LayerSpec {
     #[tag(go = "ID")]
     pub id: String,
@@ -43,7 +42,8 @@ pub struct LayerColorSpec {
 
 /// layerFields are the members a layer object takes, for the
 /// unknown-field hint.
-pub(crate) static LAYER_FIELDS: &[&str] = &["id", "name", "index", "visible", "print", "lock", "color"];
+pub(crate) static LAYER_FIELDS: &[&str] =
+    &["id", "name", "index", "visible", "print", "lock", "color"];
 
 /// decodeLayers decodes page.set's layers: an array (possibly empty)
 /// of layer objects. A value of another form, an item that is not an
@@ -52,10 +52,19 @@ pub(crate) static LAYER_FIELDS: &[&str] = &["id", "name", "index", "visible", "p
 /// character, a negative index, an index given twice and a new layer
 /// (no index) without a name are invalid_operation faults at the
 /// member, all reported together.
-pub(crate) fn decode_layers(v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) -> Option<Vec<LayerSpec>> {
+pub(crate) fn decode_layers(
+    v: Option<&cli::Value>,
+    path: &str,
+    d: &mut cli::Decoder,
+) -> Option<Vec<LayerSpec>> {
     let v = v?;
     if v.kind != cli::Kind::Array {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an array of layer objects, found {}", v.kind));
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected an array of layer objects, found {}", v.kind),
+        );
         return None;
     }
     let mut out = vec![LayerSpec::default(); v.items.len()];
@@ -64,7 +73,12 @@ pub(crate) fn decode_layers(v: Option<&cli::Value>, path: &str, d: &mut cli::Dec
         let item = &**item;
         let ip = cli::index(path, i as i64);
         if item.kind != cli::Kind::Object {
-            d.fail(cli::CODE_INVALID_PLAN, &ip, item, format!("expected a layer object, found {}", item.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                &ip,
+                item,
+                format!("expected a layer object, found {}", item.kind),
+            );
             continue;
         }
         for m in &item.members {
@@ -89,9 +103,23 @@ pub(crate) fn decode_layers(v: Option<&cli::Value>, path: &str, d: &mut cli::Dec
                     }
                     let Some(index) = l.index else { continue };
                     if index < 0 {
-                        d.add(cli::err!(cli::CODE_INVALID_OPERATION, fp, "index {index}: a layer index is 0 or more"), value);
+                        d.add(
+                            cli::err!(
+                                cli::CODE_INVALID_OPERATION,
+                                fp,
+                                "index {index}: a layer index is 0 or more"
+                            ),
+                            value,
+                        );
                     } else if seen.contains(&index) {
-                        d.add(cli::err!(cli::CODE_INVALID_OPERATION, fp, "layer index {index} is given twice"), value);
+                        d.add(
+                            cli::err!(
+                                cli::CODE_INVALID_OPERATION,
+                                fp,
+                                "layer index {index} is given twice"
+                            ),
+                            value,
+                        );
                     }
                     seen.insert(index);
                 }
@@ -99,17 +127,35 @@ pub(crate) fn decode_layers(v: Option<&cli::Value>, path: &str, d: &mut cli::Dec
                 "print" => d.value(value, &fp, &mut l.print),
                 "lock" => d.value(value, &fp, &mut l.lock),
                 "color" => l.color = decode_layer_color(Some(value), &fp, d),
-                _ => d.add(cli::err!(cli::CODE_INVALID_PLAN, fp, "unknown field {}", q(&m.key)).with_hint(format!("fields: {}", LAYER_FIELDS.join(", "))), value),
+                _ => d.add(
+                    cli::err!(cli::CODE_INVALID_PLAN, fp, "unknown field {}", q(&m.key))
+                        .with_hint(format!("fields: {}", LAYER_FIELDS.join(", "))),
+                    value,
+                ),
             }
         }
         if l.index.is_some() {
             continue;
         }
         match l.name.as_deref() {
-            None => d.add(cli::err!(cli::CODE_INVALID_OPERATION, ip, "a new layer (no index) needs a name"), item),
+            None => d.add(
+                cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    ip,
+                    "a new layer (no index) needs a name"
+                ),
+                item,
+            ),
             // An existing layer may keep an empty stored name (read
             // shows it); set_page_layers refuses giving one.
-            Some("") => d.add(cli::err!(cli::CODE_INVALID_OPERATION, cli::join(&ip, "name"), "layer name \"\": want a non-empty name with no control character"), item),
+            Some("") => d.add(
+                cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    cli::join(&ip, "name"),
+                    "layer name \"\": want a non-empty name with no control character"
+                ),
+                item,
+            ),
             Some(_) => {}
         }
     }
@@ -122,19 +168,37 @@ pub(crate) fn decode_layers(v: Option<&cli::Value>, path: &str, d: &mut cli::Dec
 /// fault; a hex that is not #RRGGBB, another string, and a
 /// transparency that is not from 0 to 100 are invalid_operation faults
 /// at the member. It returns nil after a fault.
-pub(crate) fn decode_layer_color(v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) -> Option<Rc<LayerColorSpec>> {
+pub(crate) fn decode_layer_color(
+    v: Option<&cli::Value>,
+    path: &str,
+    d: &mut cli::Decoder,
+) -> Option<Rc<LayerColorSpec>> {
     let v = v?;
     match v.kind {
         cli::Kind::String => {
             if v.str == "none" {
-                return Some(Rc::new(LayerColorSpec { none: true, ..Default::default() }));
+                return Some(Rc::new(LayerColorSpec {
+                    none: true,
+                    ..Default::default()
+                }));
             }
             let hex = check_fill_hex(&v.str, path, v, d)?;
-            return Some(Rc::new(LayerColorSpec { hex, ..Default::default() }));
+            return Some(Rc::new(LayerColorSpec {
+                hex,
+                ..Default::default()
+            }));
         }
         cli::Kind::Object => {}
         _ => {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected \"none\", a string #RRGGBB or an object, found {}", v.kind));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                format!(
+                    "expected \"none\", a string #RRGGBB or an object, found {}",
+                    v.kind
+                ),
+            );
             return None;
         }
     }
@@ -157,14 +221,31 @@ pub(crate) fn decode_layer_color(v: Option<&cli::Value>, path: &str, d: &mut cli
             "transparency" => {
                 d.value(value, &mp, &mut out.transparency);
                 if d.errs().len() == k && !(out.transparency >= 0.0 && out.transparency <= 100.0) {
-                    d.add(cli::err!(cli::CODE_INVALID_OPERATION, mp, "transparency {}: want a percent from 0 to 100", v_f64(out.transparency)), value);
+                    d.add(
+                        cli::err!(
+                            cli::CODE_INVALID_OPERATION,
+                            mp,
+                            "transparency {}: want a percent from 0 to 100",
+                            v_f64(out.transparency)
+                        ),
+                        value,
+                    );
                 }
             }
-            _ => d.add(cli::err!(cli::CODE_INVALID_PLAN, mp, "unknown field {}", q(&m.key)).with_hint("fields: hex, transparency"), value),
+            _ => d.add(
+                cli::err!(cli::CODE_INVALID_PLAN, mp, "unknown field {}", q(&m.key))
+                    .with_hint("fields: hex, transparency"),
+                value,
+            ),
         }
     }
     if !seen_hex {
-        d.fail(cli::CODE_INVALID_PLAN, &cli::join(path, "hex"), v, "missing field \"hex\"");
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            &cli::join(path, "hex"),
+            v,
+            "missing field \"hex\"",
+        );
     }
     if d.errs().len() > n {
         return None;
@@ -186,10 +267,19 @@ pub(crate) fn layer_name_ok(s: &str) -> bool {
 /// faults; an item that is not a layer address and an address given
 /// twice, and one holding a character XML cannot store, are
 /// invalid_operation faults at the item.
-pub(crate) fn decode_layer_members(v: Option<&cli::Value>, path: &str, d: &mut cli::Decoder) -> Option<Vec<String>> {
+pub(crate) fn decode_layer_members(
+    v: Option<&cli::Value>,
+    path: &str,
+    d: &mut cli::Decoder,
+) -> Option<Vec<String>> {
     let v = v?;
     if v.kind != cli::Kind::Array {
-        d.fail(cli::CODE_INVALID_PLAN, path, v, format!("expected an array of layer addresses, found {}", v.kind));
+        d.fail(
+            cli::CODE_INVALID_PLAN,
+            path,
+            v,
+            format!("expected an array of layer addresses, found {}", v.kind),
+        );
         return None;
     }
     let mut out = vec![String::new(); v.items.len()];
@@ -209,12 +299,32 @@ pub(crate) fn decode_layer_members(v: Option<&cli::Value>, path: &str, d: &mut c
             continue;
         }
         if !layer_address_ok(addr) {
-            let hint = format!("a layer as read shows it in layers: {}, or {}", vsd::layer_id("page0", "Connector"), vsd::layer_id("$name", "Connector"));
-            d.add(cli::err!(cli::CODE_INVALID_OPERATION, ip, "{} is not a layer address", q(addr)).with_hint(hint), item);
+            let hint = format!(
+                "a layer as read shows it in layers: {}, or {}",
+                vsd::layer_id("page0", "Connector"),
+                vsd::layer_id("$name", "Connector")
+            );
+            d.add(
+                cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    ip,
+                    "{} is not a layer address",
+                    q(addr)
+                )
+                .with_hint(hint),
+                item,
+            );
             continue;
         }
         if !seen.insert(addr.clone()) {
-            d.add(cli::err!(cli::CODE_INVALID_OPERATION, ip, "layer {addr} is given twice"), item);
+            d.add(
+                cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    ip,
+                    "layer {addr} is given twice"
+                ),
+                item,
+            );
         }
     }
     Some(out)
@@ -236,7 +346,10 @@ pub(crate) fn layer_address_ok(s: &str) -> bool {
 mod tests {
     use super::*;
 
-    fn decode<T>(text: &str, f: impl Fn(Option<&cli::Value>, &str, &mut cli::Decoder) -> Option<T>) -> (Option<T>, Vec<String>) {
+    fn decode<T>(
+        text: &str,
+        f: impl Fn(Option<&cli::Value>, &str, &mut cli::Decoder) -> Option<T>,
+    ) -> (Option<T>, Vec<String>) {
         let v = cli::parse_json(text.as_bytes()).unwrap();
         let mut d = cli::Decoder::new(text.as_bytes());
         let out = f(Some(&v), "layers", &mut d);
@@ -252,7 +365,10 @@ mod tests {
         assert!(errs.is_empty(), "{errs:?}");
         let got = got.unwrap();
         assert_eq!((got[0].index, got[0].name.as_deref()), (Some(0), None));
-        assert_eq!((got[0].visible, got[0].print, got[0].lock), (Some(true), Some(false), Some(true)));
+        assert_eq!(
+            (got[0].visible, got[0].print, got[0].lock),
+            (Some(true), Some(false), Some(true))
+        );
         assert_eq!((got[1].index, got[1].visible), (Some(2), None));
         assert!(got[1].color.as_ref().unwrap().none);
         assert!(decode("[]", decode_layers).0.unwrap().is_empty());

@@ -23,7 +23,11 @@ pub fn quoted_name(v: &str) -> Result<String> {
             // is refused all the same, for want of a closing quote.
             b.push(chars.next().unwrap_or(c));
         } else if c == q {
-            return if chars.next().is_none() { Ok(b) } else { Err(err_quoted_name()) };
+            return if chars.next().is_none() {
+                Ok(b)
+            } else {
+                Err(err_quoted_name())
+            };
         } else {
             b.push(c);
         }

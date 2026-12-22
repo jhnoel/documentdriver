@@ -10,7 +10,11 @@ impl Workspace {
     /// SettingsPart returns the document settings part the main document's
     /// relationships name, or "" when it has none.
     pub fn settings_part(&self) -> gostd::Result<String> {
-        Ok(self.related_parts(REL_SETTINGS)?.into_iter().next().unwrap_or_default())
+        Ok(self
+            .related_parts(REL_SETTINGS)?
+            .into_iter()
+            .next()
+            .unwrap_or_default())
     }
 
     /// EnsureSettingsPart returns the document settings part, adding an empty
@@ -29,17 +33,29 @@ impl Workspace {
         if self.pkg.has(&name) {
             gostd::bail!("edit: {name} exists but the document does not relate to it as settings");
         }
-        self.add_sibling(&name, CT_WORDPROCESSINGML_SETTINGS, EMPTY_SETTINGS, REL_SETTINGS)?;
+        self.add_sibling(
+            &name,
+            CT_WORDPROCESSINGML_SETTINGS,
+            EMPTY_SETTINGS,
+            REL_SETTINGS,
+        )?;
         Ok(name)
     }
 
     /// add_sibling adds part name, which stands beside the main document,
     /// holding empty with content type ct, and relates it from the main
     /// document by type rel, declaring what it changes.
-    pub(crate) fn add_sibling(&self, name: &str, ct: &str, empty: &str, rel: &str) -> gostd::Result<()> {
+    pub(crate) fn add_sibling(
+        &self,
+        name: &str,
+        ct: &str,
+        empty: &str,
+        rel: &str,
+    ) -> gostd::Result<()> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
-        self.pkg.add_part(name, self.part_xml(empty).as_bytes(), ct)?;
+        self.pkg
+            .add_part(name, self.part_xml(empty).as_bytes(), ct)?;
         self.note_made(name);
         let rels = self.pkg.rels(&self.doc)?;
         self.core.declare_part(&rels.name());

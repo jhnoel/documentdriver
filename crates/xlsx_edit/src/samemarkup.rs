@@ -28,11 +28,19 @@ pub(crate) fn same_markup(a: &str, b: &str) -> bool {
 
 /// sameToken reports whether token ta of a and token tb of b read the
 /// same (sameMarkup's rule for one token).
-pub(crate) fn same_token(a: &str, ta: ooxml_xmlscan::Token, b: &str, tb: ooxml_xmlscan::Token) -> bool {
+pub(crate) fn same_token(
+    a: &str,
+    ta: ooxml_xmlscan::Token,
+    b: &str,
+    tb: ooxml_xmlscan::Token,
+) -> bool {
     if ta.kind != tb.kind {
         return false;
     }
-    let (ra, rb) = (&a[ta.start as usize..ta.end as usize], &b[tb.start as usize..tb.end as usize]);
+    let (ra, rb) = (
+        &a[ta.start as usize..ta.end as usize],
+        &b[tb.start as usize..tb.end as usize],
+    );
     if ra == rb {
         return true;
     }
@@ -46,10 +54,17 @@ pub(crate) fn same_token(a: &str, ta: ooxml_xmlscan::Token, b: &str, tb: ooxml_x
 
 /// sameAttrs reports whether the tags ta of a and tb of b have the same
 /// attributes in the same order with the same decoded values.
-pub(crate) fn same_attrs(a: &str, ta: ooxml_xmlscan::Token, b: &str, tb: ooxml_xmlscan::Token) -> bool {
+pub(crate) fn same_attrs(
+    a: &str,
+    ta: ooxml_xmlscan::Token,
+    b: &str,
+    tb: ooxml_xmlscan::Token,
+) -> bool {
     let mut left = ooxml_xmlscan::attrs(a, ta);
     for y in ooxml_xmlscan::attrs(b, tb) {
-        let same = left.next().is_some_and(|x| x.name(a) == y.name(b) && x.value(a) == y.value(b));
+        let same = left
+            .next()
+            .is_some_and(|x| x.name(a) == y.name(b) && x.value(a) == y.value(b));
         if !same {
             return false;
         }
@@ -67,13 +82,25 @@ mod tests {
     #[test]
     fn same_markup_reads_the_same() {
         for (a, b, want) in [
-            (r#"<c r="A1"><f>A1&gt;0</f></c>"#, r#"<c r="A1"><f>A1>0</f></c>"#, true),
-            ("<c r=\"A1\"><f>\"a\r\nb\"</f></c>", "<c r=\"A1\"><f>\"a\nb\"</f></c>", true),
+            (
+                r#"<c r="A1"><f>A1&gt;0</f></c>"#,
+                r#"<c r="A1"><f>A1>0</f></c>"#,
+                true,
+            ),
+            (
+                "<c r=\"A1\"><f>\"a\r\nb\"</f></c>",
+                "<c r=\"A1\"><f>\"a\nb\"</f></c>",
+                true,
+            ),
             (r#"<c r='A1' s="1"/>"#, r#"<c r="A1" s="1"/>"#, true),
             (r#"<c r="A1"  s="1"/>"#, r#"<c r="A1" s="1" />"#, true),
             (r#"<x a="&#65;"/>"#, r#"<x a="A"/>"#, true),
             ("", "", true),
-            (r#"<c r="A1"><f>A1&gt;0</f></c>"#, r#"<c r="A1"><f>A1&lt;0</f></c>"#, false),
+            (
+                r#"<c r="A1"><f>A1&gt;0</f></c>"#,
+                r#"<c r="A1"><f>A1&lt;0</f></c>"#,
+                false,
+            ),
             (r#"<c r="A1"/>"#, r#"<c r="A2"/>"#, false),
             (r#"<c r="A1" s="1"/>"#, r#"<c s="1" r="A1"/>"#, false),
             (r#"<c r="A1" s="1"/>"#, r#"<c r="A1"/>"#, false),

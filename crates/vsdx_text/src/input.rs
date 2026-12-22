@@ -1,12 +1,11 @@
 use crate::*;
-use gostd::fmt::{q, U};
+use gostd::fmt::{U, q};
 use gostd::strings::trim_space;
 use gostd::unicode::utf8::decode_rune;
 use gostd::{bail, errorf};
 use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
 use std::rc::Rc;
-
 
 /// ParseHTML reads the HTML of a text.set or object.add (the grammar
 /// Render writes, through htmlx.ParseHTML in strict mode and
@@ -33,10 +32,19 @@ pub fn parse_html(h: &str) -> std::result::Result<(Body, Formats), gostd::Error>
     let block = kids.iter().any(|k| matches!(k.tag.as_ref(), "p" | "ul"));
     if !block {
         if kids.is_empty() {
-            return Ok((Body { terminated: true, ..Body::default() }, Formats::default()));
+            return Ok((
+                Body {
+                    terminated: true,
+                    ..Body::default()
+                },
+                Formats::default(),
+            ));
         }
         let runs = walk_inline(kids, &CharFormat::default())?;
-        return Ok(build_body(&[ParaTmp { runs, ..ParaTmp::default() }]));
+        return Ok(build_body(&[ParaTmp {
+            runs,
+            ..ParaTmp::default()
+        }]));
     }
     let mut paras = Vec::new();
     for k in kids.iter() {
@@ -90,11 +98,22 @@ pub(crate) struct RunTmp {
 }
 
 /// parsePara reads a <p> (list false) or an <li> in a <ul> (list true).
-pub(crate) fn parse_para(n: &htmlx::Node, list: bool) -> std::result::Result<ParaTmp, gostd::Error> {
+pub(crate) fn parse_para(
+    n: &htmlx::Node,
+    list: bool,
+) -> std::result::Result<ParaTmp, gostd::Error> {
     let mut out = ParaTmp::default();
-    check_attrs(n, if list { &["style", "data-char"] } else { &["style"] })?;
+    check_attrs(
+        n,
+        if list {
+            &["style", "data-char"]
+        } else {
+            &["style"]
+        },
+    )?;
     if let Some(v) = n.attr("style") {
-        let decls = htmlx::style_decls(v).map_err(|err| errorf!(wrap err; "text: <{}> style: {err}", n.tag))?;
+        let decls = htmlx::style_decls(v)
+            .map_err(|err| errorf!(wrap err; "text: <{}> style: {err}", n.tag))?;
         for d in &decls {
             para_decl(&mut out.fmt, d)?;
         }
@@ -113,7 +132,10 @@ pub(crate) fn parse_para(n: &htmlx::Node, list: bool) -> std::result::Result<Par
 }
 
 /// paraDecl applies one paragraph style declaration to f.
-pub(crate) fn para_decl(f: &mut ParaFormat, d: &htmlx::StyleDecl) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn para_decl(
+    f: &mut ParaFormat,
+    d: &htmlx::StyleDecl,
+) -> std::result::Result<(), gostd::Error> {
     let v = &d.value;
     match d.name.as_str() {
         "text-align" => match v.as_str() {
@@ -162,7 +184,10 @@ pub(crate) fn para_decl(f: &mut ParaFormat, d: &htmlx::StyleDecl) -> std::result
 }
 
 /// walkInline reads inline content under the character format ctx.
-pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::result::Result<Vec<RunTmp>, gostd::Error> {
+pub(crate) fn walk_inline(
+    kids: &[Rc<htmlx::Node>],
+    ctx: &CharFormat,
+) -> std::result::Result<Vec<RunTmp>, gostd::Error> {
     let mut out = Vec::new();
     for k in kids {
         match k.tag.as_ref() {
@@ -173,18 +198,34 @@ pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::re
             }
             "br" => {
                 check_attrs(k, &[])?;
-                out.push(RunTmp { fmt: ctx.clone(), run: Run { br: true, field: -1, ..Run::default() } });
+                out.push(RunTmp {
+                    fmt: ctx.clone(),
+                    run: Run {
+                        br: true,
+                        field: -1,
+                        ..Run::default()
+                    },
+                });
             }
             "opaque" => {
                 let run = field_run(k)?;
-                out.push(RunTmp { fmt: ctx.clone(), run });
+                out.push(RunTmp {
+                    fmt: ctx.clone(),
+                    run,
+                });
             }
             "b" | "i" | "u" | "s" | "span" => {
                 let next = inline_format(k, ctx)?;
                 let kids = &k.kids;
                 if kids.is_empty() {
                     if next != CharFormat::default() {
-                        out.push(RunTmp { fmt: next, run: Run { field: -1, ..Run::default() } });
+                        out.push(RunTmp {
+                            fmt: next,
+                            run: Run {
+                                field: -1,
+                                ..Run::default()
+                            },
+                        });
                     }
                     continue;
                 }
@@ -197,7 +238,10 @@ pub(crate) fn walk_inline(kids: &[Rc<htmlx::Node>], ctx: &CharFormat) -> std::re
 }
 
 /// inlineFormat returns ctx with the formatting of element n added.
-pub(crate) fn inline_format(n: &htmlx::Node, ctx: &CharFormat) -> std::result::Result<CharFormat, gostd::Error> {
+pub(crate) fn inline_format(
+    n: &htmlx::Node,
+    ctx: &CharFormat,
+) -> std::result::Result<CharFormat, gostd::Error> {
     let mut f = ctx.clone();
     let tag = &n.tag;
     let (field, off) = match tag.as_ref() {
@@ -208,17 +252,23 @@ pub(crate) fn inline_format(n: &htmlx::Node, ctx: &CharFormat) -> std::result::R
         "span" => {
             check_attrs(n, &["style", "data-color"])?;
             if let Some(v) = n.attr("style") {
-                let decls = htmlx::style_decls(v).map_err(|err| errorf!(wrap err; "text: <span> style: {err}"))?;
+                let decls = htmlx::style_decls(v)
+                    .map_err(|err| errorf!(wrap err; "text: <span> style: {err}"))?;
                 for d in &decls {
                     char_decl(&mut f, d)?;
                 }
             }
             if let Some(v) = n.attr("data-color") {
                 let Some(hex) = vsdx_vsd::color(v) else {
-                    bail!("text: data-color:{v}: want #RRGGBB; Visio text has no theme colour references");
+                    bail!(
+                        "text: data-color:{v}: want #RRGGBB; Visio text has no theme colour references"
+                    );
                 };
                 if !f.color.is_empty() && f.color != hex {
-                    bail!("text: data-color:{v} and the colour in force {} disagree; the two must name the same colour", f.color);
+                    bail!(
+                        "text: data-color:{v} and the colour in force {} disagree; the two must name the same colour",
+                        f.color
+                    );
                 }
                 f.color = hex;
             }
@@ -235,7 +285,10 @@ pub(crate) fn inline_format(n: &htmlx::Node, ctx: &CharFormat) -> std::result::R
 }
 
 /// charDecl applies one span style declaration to f.
-pub(crate) fn char_decl(f: &mut CharFormat, d: &htmlx::StyleDecl) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn char_decl(
+    f: &mut CharFormat,
+    d: &htmlx::StyleDecl,
+) -> std::result::Result<(), gostd::Error> {
     let v = &d.value;
     match d.name.as_str() {
         "font-weight" => {
@@ -289,7 +342,8 @@ pub(crate) fn char_decl(f: &mut CharFormat, d: &htmlx::StyleDecl) -> std::result
             f.color = hex;
         }
         "font-family" => {
-            let font = htmlx::quoted_name(v).map_err(|err| errorf!(wrap err; "text: font-family:{v}: {err}"))?;
+            let font = htmlx::quoted_name(v)
+                .map_err(|err| errorf!(wrap err; "text: font-family:{v}: {err}"))?;
             if !f.font.is_empty() && f.font != font {
                 bail!("text: font-family contradicts an enclosing one");
             }
@@ -310,18 +364,27 @@ pub(crate) fn field_run(n: &htmlx::Node) -> std::result::Result<Run, gostd::Erro
         bail!("text: <opaque> needs data-ref");
     };
     if !vsdx_vsd::parse(ref_).is_ok_and(|addr| addr.kind == vsdx_vsd::KIND_FIELD) {
-        bail!("text: data-ref={} on <opaque>: want a field address", q(ref_));
+        bail!(
+            "text: data-ref={} on <opaque>: want a field address",
+            q(ref_)
+        );
     }
     if let Some(kind) = n.attr("data-kind")
-        && kind != "field" {
-            bail!("text: data-kind={} on <opaque>: want field", q(kind));
-        }
+        && kind != "field"
+    {
+        bail!("text: data-kind={} on <opaque>: want field", q(kind));
+    }
     if !n.kids.is_empty() {
         bail!("text: <opaque> takes no content");
     }
     let text = n.attr("data-text").unwrap_or_default();
     check_storable(text)?;
-    Ok(Run { text: text.to_string(), field: -1, ref_: ref_.to_string(), ..Run::default() })
+    Ok(Run {
+        text: text.to_string(),
+        field: -1,
+        ref_: ref_.to_string(),
+        ..Run::default()
+    })
 }
 
 /// appendText appends s as a text run under f, merging it into a
@@ -331,18 +394,36 @@ pub(crate) fn append_text(out: &mut Vec<RunTmp>, f: &CharFormat, s: &str) {
         return;
     }
     if let Some(last) = out.last_mut()
-        && !last.run.br && last.run.field < 0 && last.run.ref_.is_empty() && last.fmt == *f {
-            last.run.text.push_str(s);
-            return;
-        }
-    out.push(RunTmp { fmt: f.clone(), run: Run { text: s.to_string(), field: -1, ..Run::default() } });
+        && !last.run.br
+        && last.run.field < 0
+        && last.run.ref_.is_empty()
+        && last.fmt == *f
+    {
+        last.run.text.push_str(s);
+        return;
+    }
+    out.push(RunTmp {
+        fmt: f.clone(),
+        run: Run {
+            text: s.to_string(),
+            field: -1,
+            ..Run::default()
+        },
+    });
 }
 
 /// checkAttrs refuses every attribute of n outside allowed, naming it.
-pub(crate) fn check_attrs(n: &htmlx::Node, allowed: &[&str]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn check_attrs(
+    n: &htmlx::Node,
+    allowed: &[&str],
+) -> std::result::Result<(), gostd::Error> {
     for a in n.attrs.iter() {
         if !allowed.contains(&a.name.as_ref()) {
-            bail!("text: attribute {} on <{}> is not in the text grammar", a.name, n.tag);
+            bail!(
+                "text: attribute {} on <{}> is not in the text grammar",
+                a.name,
+                n.tag
+            );
         }
         check_storable(&a.value)?;
     }
@@ -365,18 +446,40 @@ pub(crate) fn check_storable(s: &str) -> std::result::Result<(), gostd::Error> {
 /// the empty format is row 0 and the formatted rows follow it.
 pub(crate) fn build_body(paras: &[ParaTmp]) -> (Body, Formats) {
     if paras.is_empty() {
-        return (Body { terminated: true, ..Body::default() }, Formats::default());
+        return (
+            Body {
+                terminated: true,
+                ..Body::default()
+            },
+            Formats::default(),
+        );
     }
     let mut chars = Rows::new(paras.iter().flat_map(|p| p.runs.iter().map(|r| &r.fmt)));
     let mut para_rows = Rows::new(paras.iter().map(|p| &p.fmt));
-    let mut body = Body { terminated: true, paras: Vec::with_capacity(paras.len()) };
+    let mut body = Body {
+        terminated: true,
+        paras: Vec::with_capacity(paras.len()),
+    };
     for p in paras {
         body.paras.push(Para {
             pp: para_rows.row(&p.fmt),
-            runs: p.runs.iter().map(|r| Run { cp: chars.row(&r.fmt), ..r.run.clone() }).collect(),
+            runs: p
+                .runs
+                .iter()
+                .map(|r| Run {
+                    cp: chars.row(&r.fmt),
+                    ..r.run.clone()
+                })
+                .collect(),
         });
     }
-    (body, Formats { char: chars.formats(), para: para_rows.formats() })
+    (
+        body,
+        Formats {
+            char: chars.formats(),
+            para: para_rows.formats(),
+        },
+    )
 }
 
 /// Rows numbers distinct formats from 0 in first use, the empty format
@@ -412,6 +515,9 @@ impl<'a, F: Clone + Default + Eq + Hash> Rows<'a, F> {
 
     /// formats returns the formats by row.
     fn formats(self) -> BTreeMap<i64, F> {
-        self.index.into_iter().map(|(f, i)| (i, f.clone())).collect()
+        self.index
+            .into_iter()
+            .map(|(f, i)| (i, f.clone()))
+            .collect()
     }
 }

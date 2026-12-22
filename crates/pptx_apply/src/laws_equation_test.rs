@@ -21,9 +21,16 @@ const DISPLAY: &str = r#"<a14:m><m:oMathPara xmlns:m="http://schemas.openxmlform
 /// mc:AlternateContent; s5 (Apache POI's stress013.pptx slide5 s34), an a14
 /// choice holding the equation and a fallback whose picture shows it.
 fn equations() -> String {
-    let para = |inner: &str| format!(r#"<a:p><a:pPr marL="0" indent="0"><a:buNone/></a:pPr>{inner}</a:p>"#);
+    let para = |inner: &str| {
+        format!(r#"<a:p><a:pPr marL="0" indent="0"><a:buNone/></a:pPr>{inner}</a:p>"#)
+    };
     let run = |s: &str| format!(r#"<a:r><a:rPr lang="en-US"/><a:t>{s}</a:t></a:r>"#);
-    let mixed = [para(&[&run("The mean is "), INLINE, &run(" here.")].concat()), para(DISPLAY), para(&run("After the equations."))].concat();
+    let mixed = [
+        para(&[&run("The mean is "), INLINE, &run(" here.")].concat()),
+        para(DISPLAY),
+        para(&run("After the equations.")),
+    ]
+    .concat();
     let pandoc = format!(
         concat!(
             r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">"#,
@@ -31,12 +38,24 @@ fn equations() -> String {
         ),
         text_box(3, "", &mixed)
     );
-    let bare = text_box(4, "", &para(&format!(r#"{DISPLAY}<a:endParaRPr lang="en-US"/>"#)));
-    let choice = text_box(5, "<a:noFill/>", &format!(r#"<a:p><a:pPr/>{DISPLAY}<a:endParaRPr lang="en-US" sz="3600"/></a:p>"#));
+    let bare = text_box(
+        4,
+        "",
+        &para(&format!(r#"{DISPLAY}<a:endParaRPr lang="en-US"/>"#)),
+    );
+    let choice = text_box(
+        5,
+        "<a:noFill/>",
+        &format!(r#"<a:p><a:pPr/>{DISPLAY}<a:endParaRPr lang="en-US" sz="3600"/></a:p>"#),
+    );
     decks::slide(&[
         decks::shape(2, "Title"),
         pandoc,
-        bare.replacen("<p:sp>", r#"<p:sp xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main">"#, 1),
+        bare.replacen(
+            "<p:sp>",
+            r#"<p:sp xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main">"#,
+            1,
+        ),
         mc_shape(&choice, &text_box(5, "<a:noFill/>", PICTURE_TEXT)),
     ])
 }
@@ -48,9 +67,15 @@ fn renumbered(html: &str) -> String {
     let (mut out, mut k) = (pieces.next().unwrap_or_default().to_string(), 0);
     for piece in pieces {
         let (addr, rest) = piece.split_once('"').unwrap_or((piece, ""));
-        let equation = addr.rsplit_once("equation:").is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+        let equation = addr
+            .rsplit_once("equation:")
+            .is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
         k += usize::from(equation);
-        let addr = if equation { format!("equation:{k}") } else { addr.to_string() };
+        let addr = if equation {
+            format!("equation:{k}")
+        } else {
+            addr.to_string()
+        };
         out += &format!("data-ref=\"{addr}\"{rest}");
     }
     out
@@ -70,7 +95,9 @@ fn equation_suite(budget: usize) -> Suite<'static, String, String> {
     Suite {
         read: Box::new(equation_texts),
         show: Box::new(|v| renumbered(v)),
-        vary: Box::new(|rng, _, cur| cur.replacen("<opaque", &format!("law {} <opaque", rng.int_n(10000)), 1)),
+        vary: Box::new(|rng, _, cur| {
+            cur.replacen("<opaque", &format!("law {} <opaque", rng.int_n(10000)), 1)
+        }),
         ..shape_suite("equation text", budget)
     }
 }
@@ -79,7 +106,10 @@ fn equation_suite(budget: usize) -> Suite<'static, String, String> {
 pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let mut c = Counts::default();
     if !damaged("equation text", path, &mut c) {
-        c.report("equation text", equation_suite(budget).check(path, seed(path)));
+        c.report(
+            "equation text",
+            equation_suite(budget).check(path, seed(path)),
+        );
     }
     c
 }
@@ -88,14 +118,31 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
 #[test]
 fn equation_text() {
     let c = deck(&decks::deck(&equations()), 1000);
-    c.want(&["equation text identity_plans", "equation text atomic_plans", "equation text atomic_stages", "equation text sequence_pairs"]);
-    assert_eq!((c.0["equation text targets"], c.0["equation text inverse_ok"]), (3, 3), "{c:?}");
+    c.want(&[
+        "equation text identity_plans",
+        "equation text atomic_plans",
+        "equation text atomic_stages",
+        "equation text sequence_pairs",
+    ]);
+    assert_eq!(
+        (
+            c.0["equation text targets"],
+            c.0["equation text inverse_ok"]
+        ),
+        (3, 3),
+        "{c:?}"
+    );
 }
 
 /// html_of is the HTML read shows for the object at an address.
 fn html_of(path: &str, at: &str) -> String {
-    let found = shape_texts(path).unwrap().into_iter().find(|(t, _)| t.addr == at);
-    found.unwrap_or_else(|| panic!("{path}: no html for {at}")).1
+    let found = shape_texts(path)
+        .unwrap()
+        .into_iter()
+        .find(|(t, _)| t.addr == at);
+    found
+        .unwrap_or_else(|| panic!("{path}: no html for {at}"))
+        .1
 }
 
 /// placeholder is the placeholder of the equation at an address.
@@ -112,7 +159,11 @@ fn equation_placeholders() {
     let src = decks::deck(&equations());
     let out = format!("{}/out.pptx", decks::temp_dir());
     let (first, second) = ("slide1/s3/equation:1", "slide1/s3/equation:2");
-    let para = |lang: &str, inner: &str| format!(r#"<p style="margin-left:0pt;text-indent:0pt" data-bullet="none"{lang}>{inner}</p>"#);
+    let para = |lang: &str, inner: &str| {
+        format!(
+            r#"<p style="margin-left:0pt;text-indent:0pt" data-bullet="none"{lang}>{inner}</p>"#
+        )
+    };
     let lang = r#" lang="en-US""#;
     let opening = para(lang, &format!("The mean is {} here.", placeholder(first)));
     let closing = para(lang, "After the equations.");
@@ -120,30 +171,87 @@ fn equation_placeholders() {
     let all = format!("{opening}{}{closing}", para("", &placeholder(second)));
     assert_eq!(html_of(&src, "slide1/s3"), all);
     let bare = html_of(&src, "slide1/s4");
-    assert!(bare.contains(&placeholder("slide1/s4/equation:1")), "outside mc:AlternateContent: {bare}");
-    assert_eq!(html_of(&src, "slide1/s5"), format!("<p>{}</p>", placeholder("slide1/s5/equation:1")));
+    assert!(
+        bare.contains(&placeholder("slide1/s4/equation:1")),
+        "outside mc:AlternateContent: {bare}"
+    );
+    assert_eq!(
+        html_of(&src, "slide1/s5"),
+        format!("<p>{}</p>", placeholder("slide1/s5/equation:1"))
+    );
 
-    let deleting = |at: &str, html: &str, gone: &[&str]| op("text.set", at, &[("html", html.into()), ("delete", Value::from(gone.to_vec()))]);
+    let deleting = |at: &str, html: &str, gone: &[&str]| {
+        op(
+            "text.set",
+            at,
+            &[
+                ("html", html.into()),
+                ("delete", Value::from(gone.to_vec())),
+            ],
+        )
+    };
     for (name, op, want) in [
-        ("left out", text_set("slide1/s3", &dropped), (cli::CODE_OPERATION_FAILED, "ops[0].html", second)),
-        ("names nothing", text_set("slide1/s3", &all.replacen("equation:2", "equation:3", 1)), (cli::CODE_NOT_FOUND, "ops[0].html", "")),
-        ("another shape's", text_set("slide1/s4", &all), (cli::CODE_NOT_FOUND, "ops[0].html", "")),
-        ("delete names nothing", deleting("slide1/s3", &dropped, &[second, "slide1/s4/equation:1"]), (cli::CODE_NOT_FOUND, "ops[0].delete[1]", "")),
-        ("picture fallback", deleting("slide1/s5", "<p>x</p>", &["slide1/s5/equation:1"]), (cli::CODE_OPERATION_FAILED, "ops[0].delete", "")),
+        (
+            "left out",
+            text_set("slide1/s3", &dropped),
+            (cli::CODE_OPERATION_FAILED, "ops[0].html", second),
+        ),
+        (
+            "names nothing",
+            text_set("slide1/s3", &all.replacen("equation:2", "equation:3", 1)),
+            (cli::CODE_NOT_FOUND, "ops[0].html", ""),
+        ),
+        (
+            "another shape's",
+            text_set("slide1/s4", &all),
+            (cli::CODE_NOT_FOUND, "ops[0].html", ""),
+        ),
+        (
+            "delete names nothing",
+            deleting("slide1/s3", &dropped, &[second, "slide1/s4/equation:1"]),
+            (cli::CODE_NOT_FOUND, "ops[0].delete[1]", ""),
+        ),
+        (
+            "picture fallback",
+            deleting("slide1/s5", "<p>x</p>", &["slide1/s5/equation:1"]),
+            (cli::CODE_OPERATION_FAILED, "ops[0].delete", ""),
+        ),
     ] {
         let err = run_ops(&src, &out, &[op], &Options::default()).expect_err(name);
-        let e = err.with_as(cli::Error::clone).unwrap_or_else(|| panic!("{name}: not a contract error: {err}"));
+        let e = err
+            .with_as(cli::Error::clone)
+            .unwrap_or_else(|| panic!("{name}: not a contract error: {err}"));
         assert_eq!((&*e.code, &*e.path, &*e.detail), want, "{name}: {e}");
-        assert!(!std::path::Path::new(&out).exists(), "{name}: a refused plan wrote");
+        assert!(
+            !std::path::Path::new(&out).exists(),
+            "{name}: a refused plan wrote"
+        );
     }
 
-    let done = run_ops(&src, &out, &[deleting("slide1/s3", &dropped, &[second])], &Options::default()).unwrap();
+    let done = run_ops(
+        &src,
+        &out,
+        &[deleting("slide1/s3", &dropped, &[second])],
+        &Options::default(),
+    )
+    .unwrap();
     assert_eq!(done.result.deleted, [second]);
     assert_eq!(html_of(&out, "slide1/s3"), dropped);
     let part = "/ppt/slides/slide1.xml";
-    let [before, after] = [&src, &out].map(|path| String::from_utf8(laws::parts(path).unwrap().remove(part).unwrap()).unwrap());
-    assert_eq!(after.matches(DISPLAY).count(), before.matches(DISPLAY).count() - 1, "{after}");
+    let [before, after] = [&src, &out]
+        .map(|path| String::from_utf8(laws::parts(path).unwrap().remove(part).unwrap()).unwrap());
+    assert_eq!(
+        after.matches(DISPLAY).count(),
+        before.matches(DISPLAY).count() - 1,
+        "{after}"
+    );
     assert!(after.contains(INLINE), "{after}");
-    let s3 = Target { part: part.into(), addr: "slide1/s3".into() };
-    laws::untargeted(&src, &out, part, &*pptx_ops_edit::units(), &|e| owns(&s3, e)).unwrap();
+    let s3 = Target {
+        part: part.into(),
+        addr: "slide1/s3".into(),
+    };
+    laws::untargeted(&src, &out, part, &*pptx_ops_edit::units(), &|e| {
+        owns(&s3, e)
+    })
+    .unwrap();
 }

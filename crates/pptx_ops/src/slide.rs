@@ -38,13 +38,25 @@ pub struct SlideReorder {
 /// refuse returns the operation_failed error of a slide operation at
 /// field, which the edit result reports at that field of the operation.
 pub(crate) fn refuse(field: &str, hint: &str, msg: impl Into<String>) -> gostd::Error {
-    cli::Error::new(cli::CODE_OPERATION_FAILED, field, msg).with_hint(hint).into()
+    cli::Error::new(cli::CODE_OPERATION_FAILED, field, msg)
+        .with_hint(hint)
+        .into()
 }
 
 /// slide_unreadable is the unreadable_target error of a slide operation
 /// at field, reporting cause with detail.
-pub(crate) fn slide_unreadable(field: &str, msg: &str, detail: String, cause: gostd::Error) -> gostd::Error {
-    cli::Error { detail, cause: Some(cause), ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, field, msg) }.into()
+pub(crate) fn slide_unreadable(
+    field: &str,
+    msg: &str,
+    detail: String,
+    cause: gostd::Error,
+) -> gostd::Error {
+    cli::Error {
+        detail,
+        cause: Some(cause),
+        ..cli::Error::new(cli::CODE_UNREADABLE_TARGET, field, msg)
+    }
+    .into()
 }
 
 impl Tx {
@@ -57,8 +69,15 @@ impl Tx {
                 return err;
             }
             let text = err.to_string();
-            let mut e = cli::Error::new(cli::CODE_NOT_FOUND, field, text.strip_prefix("edit: ").unwrap_or(&text));
-            e.hint = format!("slides are as `{}` lists them, such as slide3", cli::spell("pptx", "read"));
+            let mut e = cli::Error::new(
+                cli::CODE_NOT_FOUND,
+                field,
+                text.strip_prefix("edit: ").unwrap_or(&text),
+            );
+            e.hint = format!(
+                "slides are as `{}` lists them, such as slide3",
+                cli::spell("pptx", "read")
+            );
             e.cause = Some(err);
             e.into()
         })
@@ -79,20 +98,36 @@ impl Tx {
     /// slideEntries returns the p:sldId elements of the presentation root's
     /// p:sldIdLst whose relationship resolves to a part the package has, in
     /// order, with the part each names.
-    pub(crate) fn slide_entries(&self, root: impl Into<Option<Node>>, prels: &opc::Rels) -> Vec<SldEntry> {
+    pub(crate) fn slide_entries(
+        &self,
+        root: impl Into<Option<Node>>,
+        prels: &opc::Rels,
+    ) -> Vec<SldEntry> {
         let mut out = Vec::new();
-        let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") else { return out };
+        let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") else {
+            return out;
+        };
         for e in lst.elements_seq() {
             if !is(e, PML, "sldId") {
                 continue;
             }
-            let Some(rid) = pptx_derive::attr_ns(e, REL, "id") else { continue };
-            let Some(r) = prels.get(&rid).filter(|r| !r.external()) else { continue };
-            let Ok(part) = prels.target_part(&r) else { continue };
+            let Some(rid) = pptx_derive::attr_ns(e, REL, "id") else {
+                continue;
+            };
+            let Some(r) = prels.get(&rid).filter(|r| !r.external()) else {
+                continue;
+            };
+            let Ok(part) = prels.target_part(&r) else {
+                continue;
+            };
             if !self.pkg.has(&part) {
                 continue;
             }
-            out.push(SldEntry { el: e, part, id: e.attr("id").unwrap_or_default().into_owned() });
+            out.push(SldEntry {
+                el: e,
+                part,
+                id: e.attr("id").unwrap_or_default().into_owned(),
+            });
         }
         out
     }
@@ -103,14 +138,21 @@ impl Tx {
 /// once.
 pub(crate) fn entry_of(entries: &[SldEntry], part: &str, field: &str) -> gostd::Result<SldEntry> {
     let key = opc::part_key(part);
-    let found: Vec<&SldEntry> = entries.iter().filter(|e| opc::part_key(&e.part) == key).collect();
+    let found: Vec<&SldEntry> = entries
+        .iter()
+        .filter(|e| opc::part_key(&e.part) == key)
+        .collect();
     match found[..] {
         [e] => Ok(e.clone()),
         [] => Err(errorf!("{part} is not in the slide list")),
         _ => Err(refuse(
             field,
             "",
-            format!("the slide list names {} {} times; the tool does not choose one", slide_name(part), found.len()),
+            format!(
+                "the slide list names {} {} times; the tool does not choose one",
+                slide_name(part),
+                found.len()
+            ),
         )),
     }
 }
@@ -158,7 +200,12 @@ impl Op for SlideDelete {
         }
         if let Err(err) = t.pkg.rels(&part) {
             let detail = err.to_string();
-            return Err(slide_unreadable("at", "the slide's relationships cannot be read, so what only it holds cannot be found", detail, err));
+            return Err(slide_unreadable(
+                "at",
+                "the slide's relationships cannot be read, so what only it holds cannot be found",
+                detail,
+                err,
+            ));
         }
         let pres = t.ws.presentation()?;
         let prels = t.pkg.rels(&pres)?;
@@ -170,12 +217,16 @@ impl Op for SlideDelete {
             if r.external() {
                 continue;
             }
-            if prels.target_part(&r).is_ok_and(|tp| opc::part_key(&tp) == key) {
+            if prels
+                .target_part(&r)
+                .is_ok_and(|tp| opc::part_key(&tp) == key)
+            {
                 rids.insert(r.id);
             }
         }
         let h = t.ws.presentation_region()?;
-        let (mut gone, ids) = names_of(h.elem(0), &rids).map_err(|err| refuse("at", "", format!("{name}: {err}")))?;
+        let (mut gone, ids) =
+            names_of(h.elem(0), &rids).map_err(|err| refuse("at", "", format!("{name}: {err}")))?;
         for id in &ids {
             gone.extend(section_slides(h.elem(0), id).0);
         }
@@ -226,19 +277,35 @@ impl Tx {
     /// the slide from parts outside the set other than the presentation. A
     /// relationships part that cannot be read refuses the operation: what it
     /// refers to is unknown.
-    pub(crate) fn held_by(&self, part: &str, pres: &str) -> gostd::Result<(Vec<String>, Vec<InLink>)> {
+    pub(crate) fn held_by(
+        &self,
+        part: &str,
+        pres: &str,
+    ) -> gostd::Result<(Vec<String>, Vec<InLink>)> {
         let mut edges = Vec::new();
         for n in self.pkg.names() {
             let Some(src) = rels_source(&n) else { continue };
             let rels = self.pkg.rels(&src).map_err(|err| {
-                refuse("at", "", format!("{n} cannot be read, so what refers to {} cannot be known: {err}", slide_name(part)))
+                refuse(
+                    "at",
+                    "",
+                    format!(
+                        "{n} cannot be read, so what refers to {} cannot be known: {err}",
+                        slide_name(part)
+                    ),
+                )
             })?;
             for r in rels.all() {
                 if r.external() {
                     continue;
                 }
                 if let Ok(tp) = rels.target_part(&r) {
-                    edges.push(RelEdge { src: opc::part_key(&src), target: opc::part_key(&tp), name: src.clone(), rid: r.id });
+                    edges.push(RelEdge {
+                        src: opc::part_key(&src),
+                        target: opc::part_key(&tp),
+                        name: src.clone(),
+                        rid: r.id,
+                    });
                 }
             }
         }
@@ -248,7 +315,10 @@ impl Tx {
         while changed {
             changed = false;
             for e in &edges {
-                if !owned.contains_key(&e.src) && e.target != key && owned.remove(&e.target).is_some() {
+                if !owned.contains_key(&e.src)
+                    && e.target != key
+                    && owned.remove(&e.target).is_some()
+                {
                     changed = true;
                 }
             }
@@ -257,7 +327,10 @@ impl Tx {
         let in_ = edges
             .into_iter()
             .filter(|e| e.target == key && !owned.contains_key(&e.src) && e.src != pres_key)
-            .map(|e| InLink { src: e.name, rid: e.rid })
+            .map(|e| InLink {
+                src: e.name,
+                rid: e.rid,
+            })
             .collect();
         Ok((owned.into_values().collect(), in_))
     }
@@ -289,7 +362,12 @@ impl Tx {
                 let mut u = BTreeSet::new();
                 if let Some(root) = doc.root() {
                     root.walk(&mut |n| {
-                        u.extend(n.attrs().into_iter().filter(|a| is_rel_attr(n, a)).map(|a| a.value.into_owned()));
+                        u.extend(
+                            n.attrs()
+                                .into_iter()
+                                .filter(|a| is_rel_attr(n, a))
+                                .map(|a| a.value.into_owned()),
+                        );
                         true
                     });
                 }
@@ -305,7 +383,10 @@ impl Tx {
             return Err(refuse(
                 "at",
                 "remove the links and actions that jump to it first, or delete the objects that hold them",
-                format!("{name} is the target of {}; deleting it would leave a link to a part that is gone", links.join(", ")),
+                format!(
+                    "{name} is the target of {}; deleting it would leave a link to a part that is gone",
+                    links.join(", ")
+                ),
             ));
         }
         Ok(stale)
@@ -336,7 +417,10 @@ pub(crate) fn link_source(part: &str) -> String {
 /// and the p:sld entries of custom shows), and the p:sldId@id of each
 /// slide list entry. Any other element holding one of the ids is an
 /// error: the tool does not know what removing the slide would do to it.
-pub(crate) fn names_of(root: Node, rids: &BTreeSet<String>) -> gostd::Result<(Vec<Node>, BTreeSet<String>)> {
+pub(crate) fn names_of(
+    root: Node,
+    rids: &BTreeSet<String>,
+) -> gostd::Result<(Vec<Node>, BTreeSet<String>)> {
     let mut out = Vec::new();
     let mut ids = BTreeSet::new();
     let mut other = Vec::new();
@@ -354,7 +438,10 @@ pub(crate) fn names_of(root: Node, rids: &BTreeSet<String>) -> gostd::Result<(Ve
                 if let Some(id) = n.attr("id") {
                     ids.insert(id.into_owned());
                 }
-            } else if is(n, PML, "sld") && is(p, PML, "sldLst") && is(p.and_then(Node::parent), PML, "custShow") {
+            } else if is(n, PML, "sld")
+                && is(p, PML, "sldLst")
+                && is(p.and_then(Node::parent), PML, "custShow")
+            {
                 out.push(n);
             } else {
                 other.push(n.name());
@@ -363,7 +450,10 @@ pub(crate) fn names_of(root: Node, rids: &BTreeSet<String>) -> gostd::Result<(Ve
         true
     });
     if !other.is_empty() {
-        gostd::bail!("the presentation part also names it from {}, which the tool does not edit", other.join(", "));
+        gostd::bail!(
+            "the presentation part also names it from {}, which the tool does not edit",
+            other.join(", ")
+        );
     }
     Ok((out, ids))
 }
@@ -380,7 +470,11 @@ impl Op for SlideReorder {
         let part = t.slide_at("at", &self.slide)?;
         let to = t.slide_at("to", &self.to)?;
         if opc::part_key(&part) == opc::part_key(&to) {
-            return Err(refuse("to", "", "a slide cannot be placed relative to itself"));
+            return Err(refuse(
+                "to",
+                "",
+                "a slide cannot be placed relative to itself",
+            ));
         }
         let slides = t.ws.slides()?;
         let order = moved(&slides, &part, &to, &self.position);
@@ -415,8 +509,13 @@ impl Op for SlideReorder {
         t.ws.slides_changed();
         // Every slide whose index the move changes: the moved one and those
         // between its old and new place.
-        let changed = order.iter().zip(&slides).filter(|(s, was)| opc::part_key(s) != opc::part_key(was));
-        t.moved_slides.borrow_mut().extend(changed.map(|(s, _)| slide_name(s)));
+        let changed = order
+            .iter()
+            .zip(&slides)
+            .filter(|(s, was)| opc::part_key(s) != opc::part_key(was));
+        t.moved_slides
+            .borrow_mut()
+            .extend(changed.map(|(s, _)| slide_name(s)));
         Ok(())
     }
 }
@@ -429,7 +528,12 @@ impl Op for SlideReorder {
 /// started leave the list's bytes as they were. Entries of two lists (a
 /// slide joining another section) move as put moves them. An entry placed
 /// beside itself stays where it is.
-pub(crate) fn reslot(h: &ooxml_edit::Handle, n: Node, ref_: Node, position: &str) -> gostd::Result<()> {
+pub(crate) fn reslot(
+    h: &ooxml_edit::Handle,
+    n: Node,
+    ref_: Node,
+    position: &str,
+) -> gostd::Result<()> {
     if n == ref_ {
         return Ok(());
     }
@@ -465,7 +569,12 @@ pub(crate) fn reslot(h: &ooxml_edit::Handle, n: Node, ref_: Node, position: &str
 }
 
 /// put moves n immediately before or after ref through the region h.
-pub(crate) fn put(h: &ooxml_edit::Handle, n: Node, ref_: Node, position: &str) -> gostd::Result<()> {
+pub(crate) fn put(
+    h: &ooxml_edit::Handle,
+    n: Node,
+    ref_: Node,
+    position: &str,
+) -> gostd::Result<()> {
     if position == "before" {
         return h.put_before(n, ref_);
     }
@@ -475,8 +584,15 @@ pub(crate) fn put(h: &ooxml_edit::Handle, n: Node, ref_: Node, position: &str) -
 /// moved returns the slide order with part moved immediately before or
 /// after to.
 pub(crate) fn moved(slides: &[String], part: &str, to: &str, position: &str) -> Vec<String> {
-    let mut out: Vec<String> = slides.iter().filter(|s| opc::part_key(s) != opc::part_key(part)).cloned().collect();
-    match out.iter().position(|s| opc::part_key(s) == opc::part_key(to)) {
+    let mut out: Vec<String> = slides
+        .iter()
+        .filter(|s| opc::part_key(s) != opc::part_key(part))
+        .cloned()
+        .collect();
+    match out
+        .iter()
+        .position(|s| opc::part_key(s) == opc::part_key(to))
+    {
         Some(i) => {
             out.insert(if position == "after" { i + 1 } else { i }, part.into());
             out
@@ -514,8 +630,14 @@ mod tests {
     fn moved_places_the_slide_beside_the_other() {
         let s = |x: &str| x.split(' ').map(str::to_string).collect::<Vec<_>>();
         let slides = s("/a.xml /b.xml /c.xml");
-        assert_eq!(moved(&slides, "/A.xml", "/c.xml", "after"), s("/b.xml /c.xml /A.xml"));
-        assert_eq!(moved(&slides, "/c.xml", "/a.xml", "before"), s("/c.xml /a.xml /b.xml"));
+        assert_eq!(
+            moved(&slides, "/A.xml", "/c.xml", "after"),
+            s("/b.xml /c.xml /A.xml")
+        );
+        assert_eq!(
+            moved(&slides, "/c.xml", "/a.xml", "before"),
+            s("/c.xml /a.xml /b.xml")
+        );
         assert_eq!(moved(&slides, "/a.xml", "/z.xml", "before"), slides);
     }
 }

@@ -69,11 +69,15 @@ pub struct Refusal {
 impl Refusal {
     /// Help is the refusal as one line of the operation's help.
     pub fn help(&self) -> String {
-        format!("refused ({} at {}) when the target contains {}: {}", self.code, self.path, self.gist, self.note)
+        format!(
+            "refused ({} at {}) when the target contains {}: {}",
+            self.code, self.path, self.gist, self.note
+        )
     }
 }
 
-pub(crate) static TEXT_GUARD: &[&str] = &["a selection overlapping a tracked change or a comment range"];
+pub(crate) static TEXT_GUARD: &[&str] =
+    &["a selection overlapping a tracked change or a comment range"];
 
 /// refusedInTrack is the guard of operations track mode refuses: Word
 /// records no revision for them.
@@ -137,7 +141,11 @@ pub struct Rule {
 impl Rule {
     /// code is the contract's code for an operation that breaks the rule.
     pub(crate) fn code(&self) -> String {
-        if self.missing { cli::CODE_INVALID_PLAN.into() } else { cli::CODE_INVALID_OPERATION.into() }
+        if self.missing {
+            cli::CODE_INVALID_PLAN.into()
+        } else {
+            cli::CODE_INVALID_OPERATION.into()
+        }
     }
 }
 
@@ -194,7 +202,12 @@ pub fn op_of(s: &dyn Spec) -> Option<&'static OpDef> {
 }
 
 /// rule builds a Rule over one op struct type.
-pub(crate) fn rule<T: 'static>(msg: impl Into<String>, path: &str, bad: impl Fn(&T) -> bool + 'static, example: &str) -> Rule {
+pub(crate) fn rule<T: 'static>(
+    msg: impl Into<String>,
+    path: &str,
+    bad: impl Fn(&T) -> bool + 'static,
+    example: &str,
+) -> Rule {
     Rule {
         msg: msg.into(),
         path: path.into(),
@@ -219,14 +232,20 @@ pub(crate) fn spec_as_mut<T: 'static>(s: &mut dyn Spec) -> Option<&mut T> {
 
 /// ruleX builds a Rule whose message or path depends on the values:
 /// explain returns the message and path of a broken rule, else None.
-pub(crate) fn rule_x<T: 'static>(doc: impl Into<String>, explain: impl Fn(&T) -> Option<(String, String)> + 'static, example: &str) -> Rule {
+pub(crate) fn rule_x<T: 'static>(
+    doc: impl Into<String>,
+    explain: impl Fn(&T) -> Option<(String, String)> + 'static,
+    example: &str,
+) -> Rule {
     let explain = Rc::new(explain);
     let bad = explain.clone();
     Rule {
         msg: doc.into(),
         path: String::new(),
         bad: Rc::new(move |s| spec_as::<T>(s).is_some_and(|t| bad(t).is_some())),
-        explain: Some(Rc::new(move |s| spec_as::<T>(s).and_then(|t| explain(t)).unwrap_or_default())),
+        explain: Some(Rc::new(move |s| {
+            spec_as::<T>(s).and_then(|t| explain(t)).unwrap_or_default()
+        })),
         example: example.into(),
         stored: false,
         missing: false,
@@ -241,7 +260,14 @@ pub(crate) fn stored(mut r: Rule) -> Rule {
 
 /// beyondStored refuses v, the twips the plan gives field, when it lies
 /// outside lo to hi and is not cur, the value the target holds (nil: none).
-pub(crate) fn beyond_stored(v: i64, lo: i64, hi: i64, cur: Option<i64>, field: &str, msg: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn beyond_stored(
+    v: i64,
+    lo: i64,
+    hi: i64,
+    cur: Option<i64>,
+    field: &str,
+    msg: &str,
+) -> std::result::Result<(), gostd::Error> {
     if (lo..=hi).contains(&v) || cur == Some(v) {
         return Ok(());
     }

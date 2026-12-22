@@ -52,7 +52,11 @@ impl Ref {
     /// slide3#17~2, the form Resolve takes. It never reaches a message.
     pub fn key(&self) -> String {
         let short = self.short();
-        format!("{}#{}", slide_name(&self.part), short.strip_prefix('s').unwrap_or(&short))
+        format!(
+            "{}#{}",
+            slide_name(&self.part),
+            short.strip_prefix('s').unwrap_or(&short)
+        )
     }
 }
 
@@ -70,7 +74,10 @@ pub type Alias = String;
 /// ParseAlias returns the alias in s ("$cache") and whether s is one.
 pub fn parse_alias(s: &str) -> Option<Alias> {
     let name = s.strip_prefix('$').filter(|n| !n.is_empty())?;
-    if !name.chars().all(|r| r == '_' || r == '-' || r.is_ascii_alphanumeric()) {
+    if !name
+        .chars()
+        .all(|r| r == '_' || r == '-' || r.is_ascii_alphanumeric())
+    {
         return None;
     }
     Some(name.to_string())
@@ -100,7 +107,9 @@ pub(crate) fn parse_id(s: &str) -> std::result::Result<(String, i64), gostd::Err
         id = before;
         ord = match gostd::strconv::atoi(n) {
             Ok(v) if v >= 1 && n.bytes().all(|c| c.is_ascii_digit()) => v,
-            _ => gostd::bail!(wrap err_bad_address(); "{}: ordinal {}", err_bad_address(), gostd::fmt::q(n)),
+            _ => {
+                gostd::bail!(wrap err_bad_address(); "{}: ordinal {}", err_bad_address(), gostd::fmt::q(n))
+            }
         };
     }
     if id.is_empty() {

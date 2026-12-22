@@ -14,10 +14,16 @@ struct Json {
 
 /// The json tag of a field; None without one.
 fn json(a: &Attrs) -> Result<Option<Json>, String> {
-    let Some(tag) = a.get("json")? else { return Ok(None) };
+    let Some(tag) = a.get("json")? else {
+        return Ok(None);
+    };
     let mut parts = tag.split(',');
     let name = parts.next().unwrap_or("").to_string();
-    let mut j = Json { name, omitempty: false, omitzero: false };
+    let mut j = Json {
+        name,
+        omitempty: false,
+        omitzero: false,
+    };
     for o in parts {
         match o {
             "omitempty" => j.omitempty = true,
@@ -35,7 +41,9 @@ fn embedded(f: &Field) -> bool {
 
 /// The strings of an enum's variants: tag json, else the variant's name.
 fn names(vs: &[Field]) -> Result<Vec<String>, String> {
-    vs.iter().map(|v| Ok(json(&v.attrs)?.map_or(v.name.clone(), |j| j.name))).collect()
+    vs.iter()
+        .map(|v| Ok(json(&v.attrs)?.map_or(v.name.clone(), |j| j.name)))
+        .collect()
 }
 
 /// `derive(Plan)`.
@@ -51,7 +59,8 @@ pub fn plan(it: &Item) -> Result<String, String> {
 }
 
 fn plan_struct(it: &Item, fs: &[Field]) -> Result<String, String> {
-    let (mut list, mut arms, mut embeds, mut encode) = (String::new(), String::new(), String::new(), String::new());
+    let (mut list, mut arms, mut embeds, mut encode) =
+        (String::new(), String::new(), String::new(), String::new());
     let (mut visit, mut visit_mut) = (String::new(), String::new());
     for f in fs {
         let (n, ty) = (&f.name, &f.ty);
@@ -84,8 +93,18 @@ fn plan_struct(it: &Item, fs: &[Field]) -> Result<String, String> {
             plan == "needed"
         );
         write!(list, "out.push({field});").unwrap();
-        write!(arms, "{:?} => {{ d.value(v, path, &mut self.{n}); return true; }}", j.name).unwrap();
-        write!(encode, "{P}::Encoded::member(&mut out, {:?}, {}, {P}::PlanValue::encode_value(&self.{n}));", j.name, j.omitzero).unwrap();
+        write!(
+            arms,
+            "{:?} => {{ d.value(v, path, &mut self.{n}); return true; }}",
+            j.name
+        )
+        .unwrap();
+        write!(
+            encode,
+            "{P}::Encoded::member(&mut out, {:?}, {}, {P}::PlanValue::encode_value(&self.{n}));",
+            j.name, j.omitzero
+        )
+        .unwrap();
         write!(visit, "f(&{field}, &self.{n});").unwrap();
         write!(visit_mut, "f(&{field}, &mut self.{n});").unwrap();
     }
@@ -120,7 +139,14 @@ fn plan_struct(it: &Item, fs: &[Field]) -> Result<String, String> {
 /// The `PlanValue` of a derived type, which prefers the type's own
 /// `decode_plan`, `help_type` and `encode_plan`: inherent methods win over
 /// those of `cli::hooks::Hooks`.
-fn plan_value(name: &str, required: &str, zero: &str, ty: &str, decode: &str, encode: &str) -> String {
+fn plan_value(
+    name: &str,
+    required: &str,
+    zero: &str,
+    ty: &str,
+    decode: &str,
+    encode: &str,
+) -> String {
     format!(
         "#[automatically_derived] #[allow(unused_mut, unused_variables, clippy::all)]
         impl {P}::PlanValue for {name} {{
@@ -204,10 +230,19 @@ pub fn to_json(it: &Item) -> Result<String, String> {
                     (Some(j), _) if j.name == "-" => continue,
                     (Some(j), Some(go)) if j.name.is_empty() => (go, j),
                     (Some(j), None) if j.name.is_empty() => {
-                        return Err(format!("{n}: a json tag without a name needs go = \"FieldName\""));
+                        return Err(format!(
+                            "{n}: a json tag without a name needs go = \"FieldName\""
+                        ));
                     }
                     (Some(j), _) => (j.name.clone(), j),
-                    (None, Some(go)) => (go, Json { name: String::new(), omitempty: false, omitzero: false }),
+                    (None, Some(go)) => (
+                        go,
+                        Json {
+                            name: String::new(),
+                            omitempty: false,
+                            omitzero: false,
+                        },
+                    ),
                     (None, None) => continue,
                 };
                 let mut cond = String::new();

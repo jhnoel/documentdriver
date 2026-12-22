@@ -2,7 +2,9 @@
 //! `unicode/utf16` the program uses, over tables generated from Go's.
 #[rustfmt::skip]
 mod tables;
-pub use tables::{CC, L, LL, LT, LU, M, ME, MN, N, ND, NL, OTHER_ALPHABETIC, P, PRINT, S, VERSION, WHITE_SPACE};
+pub use tables::{
+    CC, L, LL, LT, LU, M, ME, MN, N, ND, NL, OTHER_ALPHABETIC, P, PRINT, S, VERSION, WHITE_SPACE,
+};
 use tables::{SIMPLE_FOLD, TO_LOWER, TO_TITLE, TO_UPPER};
 
 /// A set of code points as sorted inclusive ranges.
@@ -30,19 +32,35 @@ pub fn in_(r: char, tables: &[RangeTable]) -> bool {
 
 /// `unicode.IsLetter`.
 pub fn is_letter(r: char) -> bool {
-    if r.is_ascii() { r.is_ascii_alphabetic() } else { is(L, r) }
+    if r.is_ascii() {
+        r.is_ascii_alphabetic()
+    } else {
+        is(L, r)
+    }
 }
 /// `unicode.IsDigit`.
 pub fn is_digit(r: char) -> bool {
-    if r.is_ascii() { r.is_ascii_digit() } else { is(ND, r) }
+    if r.is_ascii() {
+        r.is_ascii_digit()
+    } else {
+        is(ND, r)
+    }
 }
 /// `unicode.IsNumber`.
 pub fn is_number(r: char) -> bool {
-    if r.is_ascii() { r.is_ascii_digit() } else { is(N, r) }
+    if r.is_ascii() {
+        r.is_ascii_digit()
+    } else {
+        is(N, r)
+    }
 }
 /// `unicode.IsSpace`.
 pub fn is_space(r: char) -> bool {
-    if r.is_ascii() { matches!(r, '\t'..='\r' | ' ') } else { is(WHITE_SPACE, r) }
+    if r.is_ascii() {
+        matches!(r, '\t'..='\r' | ' ')
+    } else {
+        is(WHITE_SPACE, r)
+    }
 }
 /// `unicode.IsPunct`.
 pub fn is_punct(r: char) -> bool {
@@ -62,15 +80,27 @@ pub fn is_control(r: char) -> bool {
 }
 /// `unicode.IsPrint`, the same set as `strconv.IsPrint`.
 pub fn is_print(r: char) -> bool {
-    if r.is_ascii() { matches!(r, ' '..='~') } else { is(PRINT, r) }
+    if r.is_ascii() {
+        matches!(r, ' '..='~')
+    } else {
+        is(PRINT, r)
+    }
 }
 /// `unicode.IsUpper`.
 pub fn is_upper(r: char) -> bool {
-    if r.is_ascii() { r.is_ascii_uppercase() } else { is(LU, r) }
+    if r.is_ascii() {
+        r.is_ascii_uppercase()
+    } else {
+        is(LU, r)
+    }
 }
 /// `unicode.IsLower`.
 pub fn is_lower(r: char) -> bool {
-    if r.is_ascii() { r.is_ascii_lowercase() } else { is(LL, r) }
+    if r.is_ascii() {
+        r.is_ascii_lowercase()
+    } else {
+        is(LL, r)
+    }
 }
 /// `unicode.IsTitle`.
 pub fn is_title(r: char) -> bool {
@@ -81,24 +111,37 @@ fn mapped(runs: &[CaseRun], r: char) -> char {
     let c = r as u32;
     let i = runs.partition_point(|run| run.1 < c);
     match runs.get(i) {
-        Some(&(lo, _, stride, delta)) if lo <= c && (c - lo).is_multiple_of(stride) => {
-            c.checked_add_signed(delta).and_then(char::from_u32).unwrap_or(r)
-        }
+        Some(&(lo, _, stride, delta)) if lo <= c && (c - lo).is_multiple_of(stride) => c
+            .checked_add_signed(delta)
+            .and_then(char::from_u32)
+            .unwrap_or(r),
         _ => r,
     }
 }
 
 /// `unicode.ToLower`: the simple, one to one mapping.
 pub fn to_lower(r: char) -> char {
-    if r.is_ascii() { r.to_ascii_lowercase() } else { mapped(TO_LOWER, r) }
+    if r.is_ascii() {
+        r.to_ascii_lowercase()
+    } else {
+        mapped(TO_LOWER, r)
+    }
 }
 /// `unicode.ToUpper`: the simple, one to one mapping.
 pub fn to_upper(r: char) -> char {
-    if r.is_ascii() { r.to_ascii_uppercase() } else { mapped(TO_UPPER, r) }
+    if r.is_ascii() {
+        r.to_ascii_uppercase()
+    } else {
+        mapped(TO_UPPER, r)
+    }
 }
 /// `unicode.ToTitle`: the simple, one to one mapping.
 pub fn to_title(r: char) -> char {
-    if r.is_ascii() { r.to_ascii_uppercase() } else { mapped(TO_TITLE, r) }
+    if r.is_ascii() {
+        r.to_ascii_uppercase()
+    } else {
+        mapped(TO_TITLE, r)
+    }
 }
 /// `unicode.SimpleFold`: the next larger equivalent under simple case
 /// folding, or the smallest one.
@@ -117,7 +160,9 @@ pub mod utf8 {
     /// byte is `(RUNE_ERROR, 1)`, no bytes are `(RUNE_ERROR, 0)`.
     pub fn decode_rune(p: &[u8]) -> (char, usize) {
         const BAD: (char, usize) = (RUNE_ERROR, 1);
-        let Some(&b0) = p.first() else { return (RUNE_ERROR, 0) };
+        let Some(&b0) = p.first() else {
+            return (RUNE_ERROR, 0);
+        };
         let (n, first) = match b0 {
             0..=0x7F => return (b0 as char, 1),
             0xC2..=0xDF => (2, b0 & 0x1F),
@@ -219,7 +264,9 @@ pub mod utf16 {
 
     /// `utf16.Decode`: an unpaired surrogate gives U+FFFD.
     pub fn decode(units: &[u16]) -> String {
-        char::decode_utf16(units.iter().copied()).map(|r| r.unwrap_or(REPLACEMENT_CHAR)).collect()
+        char::decode_utf16(units.iter().copied())
+            .map(|r| r.unwrap_or(REPLACEMENT_CHAR))
+            .collect()
     }
 
     /// `utf16.IsSurrogate`.
@@ -230,7 +277,8 @@ pub mod utf16 {
     /// `utf16.DecodeRune`: U+FFFD when the two are not a surrogate pair.
     pub fn decode_rune(r1: u32, r2: u32) -> char {
         if (0xD800..0xDC00).contains(&r1) && (0xDC00..0xE000).contains(&r2) {
-            return char::from_u32(((r1 - 0xD800) << 10 | (r2 - 0xDC00)) + 0x10000).unwrap_or(REPLACEMENT_CHAR);
+            return char::from_u32(((r1 - 0xD800) << 10 | (r2 - 0xDC00)) + 0x10000)
+                .unwrap_or(REPLACEMENT_CHAR);
         }
         REPLACEMENT_CHAR
     }
@@ -242,11 +290,29 @@ mod tests {
 
     #[test]
     fn classes_and_mappings() {
-        assert!(is_letter('é') && !is_letter('1') && is(MN, '\u{301}') && in_('Ⅷ', &[NL, OTHER_ALPHABETIC]));
-        assert!(is_space('\u{85}') && is_space('\u{a0}') && !is_space('\u{200b}') && !is_space('\u{1c}'));
-        assert!(is_print(' ') && !is_print('\u{a0}') && !is_print('\u{ad}') && is_print('\u{fffd}'));
-        assert_eq!((to_upper('ß'), to_lower('İ'), to_title('ǆ'), to_upper('ǆ')), ('ß', 'i', 'ǅ', 'Ǆ'));
-        assert_eq!((simple_fold('k'), simple_fold('\u{212a}'), simple_fold('1')), ('\u{212a}', 'K', '1'));
+        assert!(
+            is_letter('é')
+                && !is_letter('1')
+                && is(MN, '\u{301}')
+                && in_('Ⅷ', &[NL, OTHER_ALPHABETIC])
+        );
+        assert!(
+            is_space('\u{85}')
+                && is_space('\u{a0}')
+                && !is_space('\u{200b}')
+                && !is_space('\u{1c}')
+        );
+        assert!(
+            is_print(' ') && !is_print('\u{a0}') && !is_print('\u{ad}') && is_print('\u{fffd}')
+        );
+        assert_eq!(
+            (to_upper('ß'), to_lower('İ'), to_title('ǆ'), to_upper('ǆ')),
+            ('ß', 'i', 'ǅ', 'Ǆ')
+        );
+        assert_eq!(
+            (simple_fold('k'), simple_fold('\u{212a}'), simple_fold('1')),
+            ('\u{212a}', 'K', '1')
+        );
     }
 
     #[test]

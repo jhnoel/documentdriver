@@ -7,7 +7,12 @@ use xlsx_model::{AddressError, Ref};
 /// flag, exit 2 (contract section 2), with message msg and the grammar's
 /// reason as detail. A well-formed address the workbook lacks is left to
 /// the reader, which reports not_found.
-pub(crate) fn address_flag(p: &cli::Parsed, flag: &str, msg: &str, ok: impl Fn(&Ref) -> bool) -> Result<Ref> {
+pub(crate) fn address_flag(
+    p: &cli::Parsed,
+    flag: &str,
+    msg: &str,
+    ok: impl Fn(&Ref) -> bool,
+) -> Result<Ref> {
     let mut e = cli::err!(cli::CODE_USAGE, format!("--{flag}"), "{msg}");
     match xlsx_model::parse_ref(p.get(flag)) {
         Ok(r) if ok(&r) => return Ok(r),
@@ -41,7 +46,12 @@ pub(crate) fn sheet_flag(p: &cli::Parsed) -> Result<String> {
 /// range of the workbook is the reader's to say.
 pub(crate) fn range_flag(p: &cli::Parsed) -> Result<()> {
     if p.has("range") {
-        address_flag(p, "range", "--range takes a range address: Budget!A1:D10", |_| true)?;
+        address_flag(
+            p,
+            "range",
+            "--range takes a range address: Budget!A1:D10",
+            |_| true,
+        )?;
     }
     Ok(())
 }

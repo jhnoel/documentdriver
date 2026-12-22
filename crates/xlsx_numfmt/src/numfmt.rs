@@ -16,7 +16,9 @@ pub enum Kind {
     Duration = 6,
 }
 
-pub(crate) static KIND_NAMES: [&str; 7] = ["General", "Number", "Text", "Date", "DateTime", "Time", "Duration"];
+pub(crate) static KIND_NAMES: [&str; 7] = [
+    "General", "Number", "Text", "Date", "DateTime", "Time", "Duration",
+];
 
 impl Kind {
     /// String returns the name of the format kind.
@@ -31,40 +33,43 @@ impl Kind {
 /// by locale (en-US m/d/yyyy), and only their Kind matters here. Ids 5-8
 /// are locale currency formats the spec leaves to the application; the
 /// en-US forms are given.
-pub(crate) static BUILTINS: LazyLock<std::collections::BTreeMap<i64, &'static str>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    (0, "General"),
-    (1, "0"),
-    (2, "0.00"),
-    (3, "#,##0"),
-    (4, "#,##0.00"),
-    (5, "$#,##0_);($#,##0)"),
-    (6, "$#,##0_);[Red]($#,##0)"),
-    (7, "$#,##0.00_);($#,##0.00)"),
-    (8, "$#,##0.00_);[Red]($#,##0.00)"),
-    (9, "0%"),
-    (10, "0.00%"),
-    (11, "0.00E+00"),
-    (12, "# ?/?"),
-    (13, "# ??/??"),
-    (14, "mm-dd-yy"),
-    (15, "d-mmm-yy"),
-    (16, "d-mmm"),
-    (17, "mmm-yy"),
-    (18, "h:mm AM/PM"),
-    (19, "h:mm:ss AM/PM"),
-    (20, "h:mm"),
-    (21, "h:mm:ss"),
-    (22, "m/d/yy h:mm"),
-    (37, "#,##0_);(#,##0)"),
-    (38, "#,##0_);[Red](#,##0)"),
-    (39, "#,##0.00_);(#,##0.00)"),
-    (40, "#,##0.00_);[Red](#,##0.00)"),
-    (45, "mm:ss"),
-    (46, "[h]:mm:ss"),
-    (47, "mm:ss.0"),
-    (48, "##0.0E+0"),
-    (49, "@"),
-]));
+pub(crate) static BUILTINS: LazyLock<std::collections::BTreeMap<i64, &'static str>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            (0, "General"),
+            (1, "0"),
+            (2, "0.00"),
+            (3, "#,##0"),
+            (4, "#,##0.00"),
+            (5, "$#,##0_);($#,##0)"),
+            (6, "$#,##0_);[Red]($#,##0)"),
+            (7, "$#,##0.00_);($#,##0.00)"),
+            (8, "$#,##0.00_);[Red]($#,##0.00)"),
+            (9, "0%"),
+            (10, "0.00%"),
+            (11, "0.00E+00"),
+            (12, "# ?/?"),
+            (13, "# ??/??"),
+            (14, "mm-dd-yy"),
+            (15, "d-mmm-yy"),
+            (16, "d-mmm"),
+            (17, "mmm-yy"),
+            (18, "h:mm AM/PM"),
+            (19, "h:mm:ss AM/PM"),
+            (20, "h:mm"),
+            (21, "h:mm:ss"),
+            (22, "m/d/yy h:mm"),
+            (37, "#,##0_);(#,##0)"),
+            (38, "#,##0_);[Red](#,##0)"),
+            (39, "#,##0.00_);(#,##0.00)"),
+            (40, "#,##0.00_);[Red](#,##0.00)"),
+            (45, "mm:ss"),
+            (46, "[h]:mm:ss"),
+            (47, "mm:ss.0"),
+            (48, "##0.0E+0"),
+            (49, "@"),
+        ])
+    });
 
 /// BuiltIn returns the built-in number format with the given id, in its
 /// en-US form as ECMA-376 Part 1 §18.8.30 (numFmt) lists it. It reports
@@ -147,7 +152,9 @@ pub(crate) fn scan_section(sec: &str) -> (Vec<u8>, bool, bool) {
             b'"' => in_quotes = true,
             b'\\' | b'_' | b'*' => i += rune_len(&b[i + 1..]),
             b'[' => {
-                let Some(j) = b[i + 1..].iter().position(|&x| x == b']') else { break };
+                let Some(j) = b[i + 1..].iter().position(|&x| x == b']') else {
+                    break;
+                };
                 if elapsed_group(&sec[i + 1..i + 1 + j]) {
                     elapsed = true;
                 }
@@ -177,7 +184,10 @@ pub(crate) fn rune_len(s: &[u8]) -> usize {
 /// elapsedGroup reports whether a bracket group names an elapsed-time unit:
 /// [h], [hh], [m], [mm], [s] or [ss], in any case.
 pub(crate) fn elapsed_group(g: &str) -> bool {
-    matches!(strings::to_lower(strings::trim_space(g)).as_str(), "h" | "hh" | "m" | "mm" | "s" | "ss")
+    matches!(
+        strings::to_lower(strings::trim_space(g)).as_str(),
+        "h" | "hh" | "m" | "mm" | "s" | "ss"
+    )
 }
 
 /// detect scans the significant characters for date and time tokens. y and
@@ -323,7 +333,21 @@ mod tests {
 
     #[test]
     fn classify_never_panics() {
-        for format in ["\\", "_", "*", "[", "\"", "\\€", "_€m", "€[h", "a/", "am/p", "[ H ]", "m€s", "h\u{00a0}m"] {
+        for format in [
+            "\\",
+            "_",
+            "*",
+            "[",
+            "\"",
+            "\\€",
+            "_€m",
+            "€[h",
+            "a/",
+            "am/p",
+            "[ H ]",
+            "m€s",
+            "h\u{00a0}m",
+        ] {
             for tail in ["", ";", "]", "\\", "€"] {
                 classify(&format!("{format}{tail}"));
             }

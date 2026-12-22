@@ -13,12 +13,20 @@ fn edits() {
         let f: Vec<&str> = plan.split(' ').collect();
         let int = |i: usize| f[i].parse::<i64>().unwrap();
         let r = w.resolve(&format!("slide1#{}", f[0])).unwrap();
-        let line = if f[2] == "column" { Line::Columns } else { Line::Rows };
+        let line = if f[2] == "column" {
+            Line::Columns
+        } else {
+            Line::Rows
+        };
         let done = match f[1] {
             // ids that collide, so that unused_id has to probe
-            "insert" => w.insert_lines(&r, line, int(3), int(4), f[5] == "after", &mut |k| k.bytes().map(u32::from).sum::<u32>() % 11),
+            "insert" => w.insert_lines(&r, line, int(3), int(4), f[5] == "after", &mut |k| {
+                k.bytes().map(u32::from).sum::<u32>() % 11
+            }),
             "delete" => w.delete_lines(&r, line, int(3), int(4)),
-            _ => w.table_cell(&r, int(2), int(3)).and_then(|h| h.replace_paragraphs(&vec![Some(b"<a:p/>".to_vec()); h.branches() as usize])),
+            _ => w.table_cell(&r, int(2), int(3)).and_then(|h| {
+                h.replace_paragraphs(&vec![Some(b"<a:p/>".to_vec()); h.branches() as usize])
+            }),
         };
         writeln!(out, "# {plan}").unwrap();
         if let Err(err) = done {

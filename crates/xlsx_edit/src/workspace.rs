@@ -1,8 +1,8 @@
 use crate::*;
 use gostd::bail;
 use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::borrow::Cow;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 gostd::sentinel! {
@@ -98,6 +98,10 @@ pub struct Workspace {
     pub(crate) values: Cell<bool>,
     pub(crate) formulas: Cell<bool>,
     pub(crate) finished: Cell<bool>,
+    /// op is the plan's operation that runs (set_op), and at_fault the one
+    /// whose edit of a row could not be written.
+    pub(crate) op: Cell<i64>,
+    pub(crate) at_fault: Cell<Option<i64>>,
     /// newRels are the relationships parts this plan created (addRel),
     /// by part name, each with its source part: Finish drops those left
     /// empty (dropEmptyNewRels).
@@ -151,6 +155,8 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         strings: Default::default(),
         strings_done: Default::default(),
         strings_err: Default::default(),
+        op: Cell::new(0),
+        at_fault: Cell::new(None),
         styles: Default::default(),
         dangling_fn: Default::default(),
         dangling: Default::default(),
@@ -192,7 +198,11 @@ pub(crate) fn core_format() -> ooxml_edit::Format {
 /// SML is the SpreadsheetML namespace family (Transitional, Strict), the
 /// schema table "x".
 pub fn sml() -> &'static ooxml_edit::NS {
-    static NS: ooxml_edit::NS = ooxml_edit::NS { uris: &[xlsx_sml::NS_MAIN, xlsx_sml::NS_STRICT], prefix: "x", table: "x" };
+    static NS: ooxml_edit::NS = ooxml_edit::NS {
+        uris: &[xlsx_sml::NS_MAIN, xlsx_sml::NS_STRICT],
+        prefix: "x",
+        table: "x",
+    };
     &NS
 }
 
@@ -206,7 +216,10 @@ pub(crate) fn sml_type(e: impl Into<Option<Node>>) -> Option<Cow<'static, str>> 
     loop {
         let n = next.filter(|n| sml().has(*n))?;
         chain.push(n);
-        match n.parent().filter(|p| p.kind() == ooxml_tree::Kind::ElementNode) {
+        match n
+            .parent()
+            .filter(|p| p.kind() == ooxml_tree::Kind::ElementNode)
+        {
             Some(p) => next = Some(p),
             None => break,
         }
@@ -261,13 +274,21 @@ impl Workspace {
 
     /// Order returns the sheet names in tab order (formula.Sheets.Order).
     pub fn order(&self) -> Vec<String> {
-        self.sheets.borrow().iter().map(|s| s.name.clone()).collect()
+        self.sheets
+            .borrow()
+            .iter()
+            .map(|s| s.name.clone())
+            .collect()
     }
 
     /// SheetRef returns the entry of the sheet named name, ignoring case
     /// (Excel's rule).
     pub fn sheet_ref(&self, name: &str) -> Option<SheetRef> {
-        self.sheets.borrow().iter().find(|s| gostd::strings::equal_fold(&s.name, name)).cloned()
+        self.sheets
+            .borrow()
+            .iter()
+            .find(|s| gostd::strings::equal_fold(&s.name, name))
+            .cloned()
     }
 
     /// ReloadBook reads the sheet entries again from the workbook tree, after
@@ -295,7 +316,12 @@ impl Workspace {
         let Some(ref_) = self.sheet_ref(name) else {
             bail!(wrap err_not_found(); "{}: sheet {name}", err_not_found());
         };
-        let unreadable = |detail: &str| gostd::Error::of(Unreadable { target: xlsx_model::sheet_id(&ref_.name), detail: detail.to_string() });
+        let unreadable = |detail: &str| {
+            gostd::Error::of(Unreadable {
+                target: xlsx_model::sheet_id(&ref_.name),
+                detail: detail.to_string(),
+            })
+        };
         if ref_.part.is_empty() {
             return Err(unreadable("its part is missing"));
         }
@@ -343,13 +369,19 @@ impl Workspace {
                 Err(e) => {
                     self.strings_err.replace(Some(e));
                 }
-                Ok(pt) => match pt.original_string().and_then(|src| xlsx_sheet::open_sst(src.unwrap_or_default())) {
+                Ok(pt) => match pt
+                    .original_string()
+                    .and_then(|src| xlsx_sheet::open_sst(src.unwrap_or_default()))
+                {
                     Ok(sst) => {
                         self.strings.replace(Some(sst));
                     }
                     Err(e) => {
                         let detail = format!("the shared strings cannot be read: {e}");
-                        self.strings_err.replace(Some(gostd::Error::of(Unreadable { target: part, detail })));
+                        self.strings_err.replace(Some(gostd::Error::of(Unreadable {
+                            target: part,
+                            detail,
+                        })));
                     }
                 },
             }
@@ -389,7 +421,11 @@ impl Workspace {
     /// parts the plan leaves (a marked change that left every value as it
     /// was asks for none).
     pub fn recalc_requested(&self) -> bool {
-        if self.finished.get() { self.recalc.get() } else { self.values.get() }
+        if self.finished.get() {
+            self.recalc.get()
+        } else {
+            self.values.get()
+        }
     }
 
     /// AddPart adds a part of the given content type, declared as a whole
@@ -406,6 +442,17 @@ impl Workspace {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
         self.pkg.delete_part(name)
+    }
+
+    /// set_op says that the plan's operation op runs from now on.
+    pub fn set_op(&self, op: i64) {
+        self.op.set(op);
+    }
+
+    /// at_fault is the operation whose edit of a damaged row made finish
+    /// fail, or None when it failed for another reason.
+    pub fn at_fault(&self) -> Option<i64> {
+        self.at_fault.get()
     }
 
     /// Touched returns the keys of the parts the plan has changed or
@@ -517,7 +564,9 @@ impl Workspace {
     fn note_sheet_parts(&self) {
         for s in self.sheets.borrow().iter() {
             if !s.part.is_empty() {
-                self.sheet_parts.borrow_mut().insert(opc::part_key(&s.part), true);
+                self.sheet_parts
+                    .borrow_mut()
+                    .insert(opc::part_key(&s.part), true);
             }
         }
     }

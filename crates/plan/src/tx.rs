@@ -68,7 +68,11 @@ pub fn with_ids(s: Rc<dyn ids::Source>) -> PlanOption {
 
 /// Begin opens the package at path as a working copy and builds the
 /// format's workspace over it with open.
-pub fn begin(path: &str, open: &mut dyn FnMut(&Rc<opc::Package>) -> Rc<dyn Workspace>, opts: &[PlanOption]) -> Result<Rc<Tx>> {
+pub fn begin(
+    path: &str,
+    open: &mut dyn FnMut(&Rc<opc::Package>) -> Rc<dyn Workspace>,
+    opts: &[PlanOption],
+) -> Result<Rc<Tx>> {
     let pkg = opc::open(path)?;
     let ws = open(&pkg);
     let t = Rc::new(Tx {
@@ -120,7 +124,9 @@ impl Tx {
             return Err(err_tx_done());
         }
         self.unfailed()?;
-        self.verify().and_then(|()| self.pkg()?.save_as(dst)).map_err(|e| gostd::errorf!(wrap e; "plan: snapshot: {e}"))
+        self.verify()
+            .and_then(|()| self.pkg()?.save_as(dst))
+            .map_err(|e| gostd::errorf!(wrap e; "plan: snapshot: {e}"))
     }
 
     /// ChangedParts lists the parts whose bytes the plan changed so far.
@@ -191,7 +197,7 @@ impl Tx {
 
 /// sameFile reports whether paths a and b name the same file, false if b is absent.
 pub(crate) fn same_file(a: &str, b: &str) -> Result<bool> {
-    let stat = |p: &str| std::fs::metadata(p);
+    let stat = |p: &str| std::fs::metadata(gostd::os::path(p));
     let ai = stat(a).map_err(|e| gostd::errors::path_error("stat", a, e))?;
     let bi = match stat(b) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(false),
@@ -205,7 +211,10 @@ pub(crate) fn same_file(a: &str, b: &str) -> Result<bool> {
     #[cfg(not(unix))]
     {
         drop((ai, bi));
-        Ok(std::fs::canonicalize(a)? == std::fs::canonicalize(b)?)
+        Ok(
+            std::fs::canonicalize(gostd::os::path(a))?
+                == std::fs::canonicalize(gostd::os::path(b))?,
+        )
     }
 }
 
@@ -273,15 +282,22 @@ impl Tx {
     /// directory; build makes the edit result from the snapshot (reading it
     /// through the format's read model). Then, unless opt.DryRun, it commits
     /// to opt.Out, or in place when that is "", and records the file in the
-    /// result's Saved. A plan that changes nothing (no part's saved bytes
+    /// result's Saved, with its hash in NewBase. A plan that changes nothing (no part's saved bytes
     /// differ) writes nothing and records no Saved. Any failure leaves every
     /// file untouched.
-    pub fn finish(&self, opt: &Options, build: &mut dyn FnMut(&str) -> Result<PlanResult>) -> Result<PlanResult> {
-        let mut changed = self.changed_parts().map_err(|e| gostd::errorf!(wrap e; "plan: snapshot: {e}"))?;
+    pub fn finish(
+        &self,
+        opt: &Options,
+        build: &mut dyn FnMut(&str) -> Result<PlanResult>,
+    ) -> Result<PlanResult> {
+        let mut changed = self
+            .changed_parts()
+            .map_err(|e| gostd::errorf!(wrap e; "plan: snapshot: {e}"))?;
         changed.sort_unstable();
         let path = self.pkg()?.path();
         let dir = gostd::os::mkdir_temp("plan-")?;
-        let snap = gostd::path::join(&[dir.path(), &format!("snapshot{}", gostd::path::ext(&path))]);
+        let snap =
+            gostd::path::join(&[dir.path(), &format!("snapshot{}", gostd::path::ext(&path))]);
         self.snapshot(&snap)?;
         let mut res = build(&snap)?;
         let unchanged = changed.is_empty();
@@ -300,12 +316,17 @@ impl Tx {
             self.rollback();
             return Ok(res);
         }
+        let pkg = self.pkg()?;
+        pkg.hash_saves();
         if opt.out.is_empty() {
             self.commit()?;
             res.saved = path;
         } else {
             self.commit_to(&opt.out)?;
             res.saved = opt.out.clone();
+        }
+        if let Some(sum) = pkg.saved_digest() {
+            res.new_base = format!("sha256:{}", gostd::hex::encode_to_string(&sum));
         }
         self.release();
         Ok(res)
@@ -322,14 +343,23 @@ impl Tx {
     /// the bytes written. Once sealed, Run refuses. Any failure leaves every
     /// file untouched. The sealed bytes are held in memory, so a format whose
     /// packages carry large media (pptx) keeps Finish.
-    pub fn finish_sealed(&self, opt: &Options, build: &mut dyn FnMut(&Rc<Vec<u8>>) -> Result<PlanResult>) -> Result<PlanResult> {
+    pub fn finish_sealed(
+        &self,
+        opt: &Options,
+        build: &mut dyn FnMut(&Rc<Vec<u8>>) -> Result<PlanResult>,
+    ) -> Result<PlanResult> {
         if self.done.get() {
             return Err(err_tx_done());
         }
         self.unfailed()?;
         self.verify().map_err(commit_error)?;
         let pkg = self.pkg()?;
-        let sealed = if opt.unchecked { pkg.seal_unchecked() } else { pkg.seal() }.map_err(commit_error)?;
+        let sealed = if opt.unchecked {
+            pkg.seal_unchecked()
+        } else {
+            pkg.seal()
+        }
+        .map_err(commit_error)?;
         self.sealed.set(true);
         let mut res = build(&sealed.shared())?;
         res.dry_run = opt.dry_run;
@@ -341,7 +371,11 @@ impl Tx {
         let committed = pkg.commit_sealed(&sealed, &opt.out);
         self.release();
         committed.map_err(commit_error)?;
-        res.saved = if opt.out.is_empty() { path } else { opt.out.clone() };
+        res.saved = if opt.out.is_empty() {
+            path
+        } else {
+            opt.out.clone()
+        };
         Ok(res)
     }
 

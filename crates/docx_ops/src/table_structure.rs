@@ -10,7 +10,16 @@ pub(crate) const STRUCTURAL_LIMIT: i64 = 1000;
 /// wrappedBy are the containers a table must not sit in: a structural edit
 /// inside a revision, a content control, custom XML or an mc branch would
 /// edit one copy of content that has several.
-pub(crate) static WRAPPED_BY: &[&str] = &["ins", "del", "moveFrom", "moveTo", "sdt", "sdtContent", "customXml", "AlternateContent"];
+pub(crate) static WRAPPED_BY: &[&str] = &[
+    "ins",
+    "del",
+    "moveFrom",
+    "moveTo",
+    "sdt",
+    "sdtContent",
+    "customXml",
+    "AlternateContent",
+];
 
 /// heldMarkup are the elements a table must not hold for a structural edit:
 /// ranges, fields and controls whose ends a moved or removed cell would
@@ -57,7 +66,14 @@ impl Env {
         let mut a = t.parent();
         while let Some(n) = a {
             if WRAPPED_BY.iter().any(|l| model::is_local(n, l)) {
-                return Err(reject("operation_failed", "at", format!("{at} is inside a w:{}: structural table edits inside revision or content-control wrappers are not supported", n.local())));
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!(
+                        "{at} is inside a w:{}: structural table edits inside revision or content-control wrappers are not supported",
+                        n.local()
+                    ),
+                ));
             }
             a = n.parent();
         }
@@ -70,16 +86,33 @@ impl Env {
                 held = Some(n);
                 return false;
             }
-            if foreign.is_none() && (model::is_w(n, "ins") || model::is_w(n, "del")) && model::attr_or(n, "author") != self.author {
+            if foreign.is_none()
+                && (model::is_w(n, "ins") || model::is_w(n, "del"))
+                && model::attr_or(n, "author") != self.author
+            {
                 foreign = Some(n);
             }
             true
         });
         if let Some(held) = held {
-            return Err(reject("operation_failed", "at", format!("{at} holds a {}: structural table edits need settled revisions and no bookmarks, comments, fields or content controls in the table", held.name())));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "{at} holds a {}: structural table edits need settled revisions and no bookmarks, comments, fields or content controls in the table",
+                    held.name()
+                ),
+            ));
         }
         if let Some(foreign) = foreign {
-            return Err(reject("operation_failed", "at", format!("{at} holds another author's pending {}: accept or reject it before a structural edit", foreign.name())));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "{at} holds another author's pending {}: accept or reject it before a structural edit",
+                    foreign.name()
+                ),
+            ));
         }
         Ok(())
     }
@@ -90,7 +123,13 @@ impl Env {
 pub(crate) fn regular_table(t: Node, at: &str) -> gostd::Result<(TableGrid, i64)> {
     let g = read_grid(t);
     let Some(width) = g.regular() else {
-        return Err(reject("operation_failed", "at", format!("{at} is not a plain grid: this edit needs a rectangular table without merged cells or omitted cells (split merged cells first)")));
+        return Err(reject(
+            "operation_failed",
+            "at",
+            format!(
+                "{at} is not a plain grid: this edit needs a rectangular table without merged cells or omitted cells (split merged cells first)"
+            ),
+        ));
     };
     Ok((g, width))
 }
@@ -105,9 +144,16 @@ pub(crate) fn prefix_of(n: Node) -> &'static str {
 /// fragment parses markup to place under or beside element at (prefixes
 /// resolve as at has them).
 pub(crate) fn fragment(env: &Env, at: Node, markup: &str) -> gostd::Result<Node> {
-    let nodes = env.work().core().parse(at, markup.as_bytes(), &Default::default()).map_err(|err| gostd::errorf!(wrap err; "docx: new table markup does not parse: {err}"))?;
+    let nodes = env
+        .work()
+        .core()
+        .parse(at, markup.as_bytes(), &Default::default())
+        .map_err(|err| gostd::errorf!(wrap err; "docx: new table markup does not parse: {err}"))?;
     if nodes.len() != 1 {
-        return Err(gostd::errorf!("docx: new table markup parsed as {} elements", nodes.len()));
+        return Err(gostd::errorf!(
+            "docx: new table markup parsed as {} elements",
+            nodes.len()
+        ));
     }
     Ok(nodes[0])
 }
@@ -132,7 +178,9 @@ pub(crate) fn stripped(c: impl Into<Option<Node>>, leave: &[&str]) -> (Vec<Node>
 /// with its own start tag, or nothing when it keeps none.
 pub(crate) fn container_markup(c: impl Into<Option<Node>>, kept: &[Node], inner: &[u8]) -> String {
     match c.into() {
-        Some(c) if !kept.is_empty() => format!("<{0}>{1}</{0}>", c.name(), String::from_utf8_lossy(inner)),
+        Some(c) if !kept.is_empty() => {
+            format!("<{0}>{1}</{0}>", c.name(), String::from_utf8_lossy(inner))
+        }
         _ => String::new(),
     }
 }
@@ -153,7 +201,14 @@ pub(crate) fn blank_cell(env: &Env, src: Node) -> gostd::Result<Node> {
     let p = prefix_of(src);
     let tc_pr = model::child_w(src, "tcPr");
     let (kept, inner) = stripped(tc_pr, CELL_MARKS);
-    let c = fragment(env, src, &format!("<{p}tc>{}<{p}p/></{p}tc>", container_markup(tc_pr, &kept, &inner)))?;
+    let c = fragment(
+        env,
+        src,
+        &format!(
+            "<{p}tc>{}<{p}p/></{p}tc>",
+            container_markup(tc_pr, &kept, &inner)
+        ),
+    )?;
     record_copied(env, model::child_w(c, "tcPr"), &kept);
     Ok(c)
 }
@@ -170,7 +225,10 @@ pub(crate) fn blank_row(env: &Env, src: Node, width: i64) -> gostd::Result<(Node
     for tc in row_cells(src).into_iter().take(width.max(0) as usize) {
         let tc_pr = model::child_w(tc, "tcPr");
         let (kept, inner) = stripped(tc_pr, CELL_MARKS);
-        b.push_str(&format!("<{p}tc>{}<{p}p/></{p}tc>", container_markup(tc_pr, &kept, &inner)));
+        b.push_str(&format!(
+            "<{p}tc>{}<{p}p/></{p}tc>",
+            container_markup(tc_pr, &kept, &inner)
+        ));
         cell_kept.push(kept);
     }
     b.push_str(&format!("</{p}tr>"));
@@ -194,14 +252,22 @@ pub(crate) fn empty_paragraph(env: &Env, tc: Node) -> gostd::Result<Node> {
 /// one taller than one row, neither for a single cell; and a preferred
 /// width that no longer holds becomes auto, its w:w a zero length in the
 /// form of the part's conformance class (model.NewTwips: "0pt" Strict).
-pub(crate) fn set_merge(h: &Rc<ooxml_edit::Handle>, tc: Node, span: i64, vertical: Option<&bool>) -> gostd::Result<()> {
+pub(crate) fn set_merge(
+    h: &Rc<ooxml_edit::Handle>,
+    tc: Node,
+    span: i64,
+    vertical: Option<&bool>,
+) -> gostd::Result<()> {
     let tc_pr = h.ensure_in(tc, &docx_edit::w("tcPr"))?;
     for l in ["gridSpan", "vMerge", "hMerge"] {
         for c in children_w(tc_pr, l) {
             h.remove_node(c)?;
         }
     }
-    let w = PropWriter { h: h.clone(), bag: Some(tc_pr) };
+    let w = PropWriter {
+        h: h.clone(),
+        bag: Some(tc_pr),
+    };
     if span > 1 {
         w.val("gridSpan", &span.to_string())?;
     }
@@ -224,7 +290,11 @@ impl Env {
     /// A table in a story that is not itself a unit (a text box inside a
     /// paragraph) is part of that paragraph's own content, so the region is
     /// the nearest enclosing unit.
-    pub(crate) fn table_region(&self, t: Node, label: &str) -> gostd::Result<(Rc<ooxml_edit::Handle>, String)> {
+    pub(crate) fn table_region(
+        &self,
+        t: Node,
+        label: &str,
+    ) -> gostd::Result<(Rc<ooxml_edit::Handle>, String)> {
         let (main, _) = self.main()?;
         let mut u = t;
         if t.parent().is_some_and(|c| !docx_edit::is_unit(c)) {
@@ -239,7 +309,11 @@ impl Env {
         }
         match self.work().core().range(&main, label, u, u) {
             Ok(h) => Ok((h, main)),
-            Err(_) => Err(reject("unreadable_target", "at", format!("{label} cannot be edited as a block where it sits"))),
+            Err(_) => Err(reject(
+                "unreadable_target",
+                "at",
+                format!("{label} cannot be edited as a block where it sits"),
+            )),
         }
     }
 
@@ -251,7 +325,11 @@ impl Env {
 
     /// bindInserted binds the alias name of a row or column insertion: "$name"
     /// is claimed, and "$name/<suffix>" names each inserted row or cell.
-    pub(crate) fn bind_inserted(&self, name: Option<&String>, nodes: &std::collections::BTreeMap<String, Node>) -> gostd::Result<()> {
+    pub(crate) fn bind_inserted(
+        &self,
+        name: Option<&String>,
+        nodes: &std::collections::BTreeMap<String, Node>,
+    ) -> gostd::Result<()> {
         let Some(name) = name else { return Ok(()) };
         let reg = self.work().registry();
         if let Err(err) = reg.define_alias(name, &format!("${name}")) {
@@ -267,14 +345,25 @@ impl Env {
     /// removed instead (Word's rule; the Reviser's MarkRow). A row already
     /// marked deleted keeps its mark, as DeleteParagraphs keeps a
     /// paragraph's.
-    pub(crate) fn delete_row_tracked(&self, h: &Rc<ooxml_edit::Handle>, tr: Node) -> gostd::Result<()> {
-        if model::row_revision(tr).is_some_and(|m| model::is_w(m, "ins") && model::attr_or(m, "author") == self.author) {
+    pub(crate) fn delete_row_tracked(
+        &self,
+        h: &Rc<ooxml_edit::Handle>,
+        tr: Node,
+    ) -> gostd::Result<()> {
+        if model::row_revision(tr)
+            .is_some_and(|m| model::is_w(m, "ins") && model::attr_or(m, "author") == self.author)
+        {
             self.reviser().mark_row(h, tr, "del")?;
             return Ok(());
         }
         for p in model::descendants(tr, &mut |n| model::is_w(n, "p")) {
             if let Err(err) = self.reviser().delete_content(h, p) {
-                return Err(refuse_at("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change", deletion_fault(&err)));
+                return Err(refuse_at(
+                    "operation_failed",
+                    "at",
+                    "a paragraph of the row cannot be deleted as a tracked change",
+                    deletion_fault(&err),
+                ));
             }
         }
         if model::child_w(tr, "trPr").is_some_and(|pr| model::child_w(pr, "del").is_some()) {

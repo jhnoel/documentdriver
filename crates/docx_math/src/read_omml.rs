@@ -46,15 +46,28 @@ impl Reader {
 
     /// report returns the recorded losses sorted by kind and what.
     pub(crate) fn report(self) -> Vec<Loss> {
-        self.losses.into_iter().map(|((kind, what), count)| Loss { kind: kind.to_string(), what, count }).collect()
+        self.losses
+            .into_iter()
+            .map(|((kind, what), count)| Loss {
+                kind: kind.to_string(),
+                what,
+                count,
+            })
+            .collect()
     }
 
     /// readEquation reads an m:oMath or m:oMathPara.
     pub(crate) fn read_equation(&mut self, n: Option<XmlNode>) -> Equation {
         let Some(para) = n.filter(|n| is_elem(*n, "oMathPara")) else {
-            return Equation { display: false, lines: vec![self.read_line(n)] };
+            return Equation {
+                display: false,
+                lines: vec![self.read_line(n)],
+            };
         };
-        let mut eq = Equation { display: true, lines: Vec::new() };
+        let mut eq = Equation {
+            display: true,
+            lines: Vec::new(),
+        };
         for c in para.elements_seq() {
             if is_elem(c, "oMath") {
                 eq.lines.push(self.read_line(Some(c)));
@@ -98,7 +111,9 @@ impl Reader {
     /// readList reads the element children of n as a math list.
     pub(crate) fn read_list(&mut self, n: Option<XmlNode>, depth: i64, top: bool) -> List {
         let mut l = List::new();
-        let Some(n) = n.filter(|_| depth <= ooxml_tree::MAX_DEPTH) else { return l };
+        let Some(n) = n.filter(|_| depth <= ooxml_tree::MAX_DEPTH) else {
+            return l;
+        };
         for c in n.elements_seq() {
             self.read_element(&mut l, c, depth + 1, top);
         }
@@ -112,7 +127,10 @@ impl Reader {
 
     /// entries reads every m:e child of n as a list.
     fn entries(&mut self, n: XmlNode, depth: i64) -> Vec<List> {
-        n.children_seq().filter(|e| is_elem(*e, "e")).map(|e| self.read_list(Some(e), depth, false)).collect()
+        n.children_seq()
+            .filter(|e| is_elem(*e, "e"))
+            .map(|e| self.read_list(Some(e), depth, false))
+            .collect()
     }
 
     /// readElement reads OMML element n onto the end of list l, reporting losses.
@@ -146,8 +164,16 @@ impl Reader {
                 let (has_sub, has_sup) = (name != "sSup", name != "sSub");
                 Node::Script(Script {
                     base: self.arg(n, "e", depth),
-                    sub: if has_sub { self.arg(n, "sub", depth) } else { List::new() },
-                    sup: if has_sup { self.arg(n, "sup", depth) } else { List::new() },
+                    sub: if has_sub {
+                        self.arg(n, "sub", depth)
+                    } else {
+                        List::new()
+                    },
+                    sup: if has_sup {
+                        self.arg(n, "sup", depth)
+                    } else {
+                        List::new()
+                    },
                     has_sub,
                     has_sup,
                 })
@@ -167,11 +193,17 @@ impl Reader {
             "eqArr" => self.read_eq_arr(n, depth),
             "acc" => {
                 let bag = self.bag(n, "accPr", &["chr"]);
-                Node::Accent(Accent { chr: char_prop(bag, "chr", "\u{302}"), base: self.arg(n, "e", depth) })
+                Node::Accent(Accent {
+                    chr: char_prop(bag, "chr", "\u{302}"),
+                    base: self.arg(n, "e", depth),
+                })
             }
             "bar" => {
                 let bag = self.bag(n, "barPr", &["pos"]);
-                Node::Bar(Bar { top: is_top(bag), base: self.arg(n, "e", depth) })
+                Node::Bar(Bar {
+                    top: is_top(bag),
+                    base: self.arg(n, "e", depth),
+                })
             }
             "groupChr" => {
                 let bag = self.bag(n, "groupChrPr", &["chr", "pos", "vertJc"]);
@@ -181,7 +213,11 @@ impl Reader {
                     // position; this one cannot be written.
                     self.lose(LOSS_CONTENT, "m:groupChrPr/m:vertJc");
                 }
-                Node::Group(Group { chr: char_prop(bag, "chr", "\u{23df}"), top, base: self.arg(n, "e", depth) })
+                Node::Group(Group {
+                    chr: char_prop(bag, "chr", "\u{23df}"),
+                    top,
+                    base: self.arg(n, "e", depth),
+                })
             }
             "limLow" | "limUpp" => {
                 self.bag(n, &format!("{name}Pr"), &[]);
@@ -193,10 +229,17 @@ impl Reader {
             }
             "func" => {
                 self.bag(n, "funcPr", &[]);
-                Node::Function(Function { name: self.arg(n, "fName", depth), arg: self.arg(n, "e", depth) })
+                Node::Function(Function {
+                    name: self.arg(n, "fName", depth),
+                    arg: self.arg(n, "e", depth),
+                })
             }
             "phant" => {
-                let bag = self.bag(n, "phantPr", &["show", "zeroWid", "zeroAsc", "zeroDesc", "transp"]);
+                let bag = self.bag(
+                    n,
+                    "phantPr",
+                    &["show", "zeroWid", "zeroAsc", "zeroDesc", "transp"],
+                );
                 let on = |local| on_off(child_elem(bag, local));
                 Node::Phantom(Phantom {
                     show: child_elem(bag, "show").is_none() || on("show"),
@@ -210,7 +253,10 @@ impl Reader {
             "borderBox" => {
                 let bag = self.bag(n, "borderBoxPr", &BORDER_FLAGS);
                 let base = self.arg(n, "e", depth);
-                Node::BorderBox(BorderBox::from_flags(|i| on_off(child_elem(bag, BORDER_FLAGS[i])), base))
+                Node::BorderBox(BorderBox::from_flags(
+                    |i| on_off(child_elem(bag, BORDER_FLAGS[i])),
+                    base,
+                ))
             }
             "box" => {
                 let bag = self.bag(n, "boxPr", &["opEmu", "noBreak", "diff"]);
@@ -236,13 +282,20 @@ impl Reader {
             Some(FRAC_SKW) => FRAC_SKW,
             _ => FRAC_BAR,
         };
-        Node::Frac(Frac { kind, num: self.arg(n, "num", depth), den: self.arg(n, "den", depth) })
+        Node::Frac(Frac {
+            kind,
+            num: self.arg(n, "num", depth),
+            den: self.arg(n, "den", depth),
+        })
     }
 
     /// read_radical reads an m:rad element, reporting a hidden degree as a loss.
     fn read_radical(&mut self, n: XmlNode, depth: i64) -> Node {
         let bag = self.bag(n, "radPr", &["degHide"]);
-        let mut r = Radical { body: self.arg(n, "e", depth), ..Radical::default() };
+        let mut r = Radical {
+            body: self.arg(n, "e", depth),
+            ..Radical::default()
+        };
         let deg = self.arg(n, "deg", depth);
         if !deg.is_empty() {
             if on_off(child_elem(bag, "degHide")) {
@@ -316,7 +369,10 @@ impl Reader {
         let mut s = char_prop(bag, local, def);
         let size = s.chars().next().map_or(0, char::len_utf8);
         if size < s.len() {
-            self.lose(LOSS_CONTENT, format!("m:dPr/m:{local} after its first character"));
+            self.lose(
+                LOSS_CONTENT,
+                format!("m:dPr/m:{local} after its first character"),
+            );
         }
         s.truncate(size);
         s
@@ -325,8 +381,11 @@ impl Reader {
     /// readNary reads an m:nary element and returns its nary, reporting hidden limits as losses.
     pub(crate) fn read_nary(&mut self, n: XmlNode, depth: i64) -> Node {
         let bag = self.bag(n, "naryPr", &["chr", "limLoc", "subHide", "supHide"]);
-        let mut x =
-            Nary { chr: char_prop(bag, "chr", "\u{222b}"), body: self.arg(n, "e", depth), ..Nary::default() };
+        let mut x = Nary {
+            chr: char_prop(bag, "chr", "\u{222b}"),
+            body: self.arg(n, "e", depth),
+            ..Nary::default()
+        };
         x.lim_loc = match attr(child_elem(bag, "limLoc"), "val").as_deref() {
             Some("undOvr") => "undOvr",
             Some("subSup") => "subSup",
@@ -399,9 +458,13 @@ impl Reader {
                     self.lose(LOSS_CONTENT, "m:delText");
                     append_styled(l, &text_content(c), sty, &scr, plain, lit);
                 }
-                "br" | "cr" if in_word(c) => self.mark(l, Node::LineBreak(LineBreak::default()), top),
+                "br" | "cr" if in_word(c) => {
+                    self.mark(l, Node::LineBreak(LineBreak::default()), top)
+                }
                 "tab" if in_word(c) => append_styled(l, "\t", sty, &scr, plain, lit),
-                "noBreakHyphen" if in_word(c) => append_styled(l, "\u{2011}", sty, &scr, plain, lit),
+                "noBreakHyphen" if in_word(c) => {
+                    append_styled(l, "\u{2011}", sty, &scr, plain, lit)
+                }
                 _ => self.lose(LOSS_CONTENT, format!("m:r/{}", qname(c))),
             }
         }
@@ -448,15 +511,26 @@ mod tests {
     use super::*;
 
     fn convert(xml: &str) -> (String, Vec<(String, String, i64)>) {
-        let root = ooxml_tree::parse(xml.as_bytes()).expect("well-formed XML").root();
+        let root = ooxml_tree::parse(xml.as_bytes())
+            .expect("well-formed XML")
+            .root();
         let (latex, _, losses) = omml_to_la_te_x(root);
-        (latex, losses.into_iter().map(|l| (l.kind, l.what, l.count)).collect())
+        (
+            latex,
+            losses
+                .into_iter()
+                .map(|l| (l.kind, l.what, l.count))
+                .collect(),
+        )
     }
 
     #[test]
     fn omml_to_latex() {
         for (body, want) in [
-            (r#"<m:r><m:t>a=b</m:t><w:br/><m:t>c=d</m:t></m:r>"#, r"\begin{split}a=b \\ c=d\end{split}"),
+            (
+                r#"<m:r><m:t>a=b</m:t><w:br/><m:t>c=d</m:t></m:r>"#,
+                r"\begin{split}a=b \\ c=d\end{split}",
+            ),
             (
                 r#"<m:r><m:t>a</m:t></m:r><m:r><m:rPr><m:brk m:alnAt="1"/></m:rPr><m:t>=b</m:t></m:r>"#,
                 r"\begin{split}a \\\docxalnat{1} =b\end{split}",
@@ -473,13 +547,17 @@ mod tests {
                 r#"<m:groupChr><m:groupChrPr><m:pos m:val="top"/></m:groupChrPr><m:e><m:r><m:t>x</m:t></m:r></m:e></m:groupChr>"#,
                 "\\docxovergroup{\u{23df}}{x}",
             ),
-            (r#"<m:bar><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar>"#, r"\underline{x}"),
+            (
+                r#"<m:bar><m:e><m:r><m:t>x</m:t></m:r></m:e></m:bar>"#,
+                r"\underline{x}",
+            ),
             (
                 r#"<m:d><m:dPr><m:begChr m:val=""/></m:dPr><m:e><m:r><m:t>x</m:t></m:r></m:e><m:e><m:r><m:t>y</m:t></m:r></m:e></m:d>"#,
                 r"\left.x\middle|y\right)",
             ),
         ] {
-            let xml = format!(r#"<m:oMath xmlns:m="{OMMLNS}" xmlns:w="{WORD_NS}">{body}</m:oMath>"#);
+            let xml =
+                format!(r#"<m:oMath xmlns:m="{OMMLNS}" xmlns:w="{WORD_NS}">{body}</m:oMath>"#);
             assert_eq!(convert(&xml), (want.to_string(), vec![]), "{body}");
         }
     }
@@ -489,13 +567,39 @@ mod tests {
     fn delimiters() {
         const X: &str = "<m:e><m:r><m:t>x</m:t></m:r></m:e>";
         const Y: &str = "<m:e><m:r><m:t>y</m:t></m:r></m:e>";
-        let after = |p: &str| (LOSS_CONTENT.to_string(), format!("m:dPr/m:{p} after its first character"), 1);
+        let after = |p: &str| {
+            (
+                LOSS_CONTENT.to_string(),
+                format!("m:dPr/m:{p} after its first character"),
+                1,
+            )
+        };
         for (props, two, want, losses) in [
-            (r#"<m:begChr m:val=" "/><m:endChr m:val=" "/>"#, false, r"\left\unicode{x20}x\right\unicode{x20}", vec![]),
-            (r#"<m:begChr m:val="."/>"#, false, r"\left\unicode{x2E}x\right)", vec![]),
+            (
+                r#"<m:begChr m:val=" "/><m:endChr m:val=" "/>"#,
+                false,
+                r"\left\unicode{x20}x\right\unicode{x20}",
+                vec![],
+            ),
+            (
+                r#"<m:begChr m:val="."/>"#,
+                false,
+                r"\left\unicode{x2E}x\right)",
+                vec![],
+            ),
             (r#"<m:begChr m:val=""/>"#, false, r"\left.x\right)", vec![]),
-            (r#"<m:sepChr m:val="&#xA0;"/>"#, true, r"\left(x\middle\unicode{xA0}y\right)", vec![]),
-            (r#"<m:endChr m:val=")NN"/>"#, false, r"\left(x\right)", vec![after("endChr")]),
+            (
+                r#"<m:sepChr m:val="&#xA0;"/>"#,
+                true,
+                r"\left(x\middle\unicode{xA0}y\right)",
+                vec![],
+            ),
+            (
+                r#"<m:endChr m:val=")NN"/>"#,
+                false,
+                r"\left(x\right)",
+                vec![after("endChr")],
+            ),
             (
                 r#"<m:begChr m:val="⟨⟨"/><m:sepChr m:val=";;"/>"#,
                 true,
@@ -520,7 +624,10 @@ mod tests {
     /// OMML to LaTeX to OMML keeps every golden equation, and the LaTeX is canonical.
     #[test]
     fn round_trip_goldens() {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../internal/docx/math/testdata/omml");
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../internal/docx/math/testdata/omml"
+        );
         let mut total = 0;
         for f in std::fs::read_dir(dir).unwrap() {
             let doc = ooxml_tree::parse(&std::fs::read(f.unwrap().path()).unwrap()).unwrap();

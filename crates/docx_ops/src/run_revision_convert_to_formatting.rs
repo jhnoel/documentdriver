@@ -5,14 +5,25 @@ use std::rc::Rc;
 use std::sync::LazyLock;
 
 /// ConvertRevisionsToFormatting is revision.convert_to_formatting (docxdriver's convert_revisions_to_formatting).
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct ConvertRevisionsToFormatting {
-    #[tag(json = "at", doc = "One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.", default_ = "null")]
+    #[tag(
+        json = "at",
+        doc = "One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.",
+        default_ = "null"
+    )]
     pub at: Option<RevisionScope>,
-    #[tag(json = "all,omitzero", doc = "Every revision of the document.", default_ = "false")]
+    #[tag(
+        json = "all,omitzero",
+        doc = "Every revision of the document.",
+        default_ = "false"
+    )]
     pub all: bool,
-    #[tag(json = "author", doc = "Only this author's revisions (with all or paragraphs).", default_ = "null")]
+    #[tag(
+        json = "author",
+        doc = "Only this author's revisions (with all or paragraphs).",
+        default_ = "null"
+    )]
     pub author: Option<RevisionAuthor>,
 }
 
@@ -26,7 +37,9 @@ impl Spec for ConvertRevisionsToFormatting {
 pub(crate) fn op_revision_convert_to_formatting() -> OpDef {
     OpDef {
         name: "revision.convert_to_formatting".into(),
-        new: Some(Rc::new(|| Box::new(ConvertRevisionsToFormatting::default()))),
+        new: Some(Rc::new(
+            || Box::new(ConvertRevisionsToFormatting::default()),
+        )),
         rules: convert_rules(),
         track: Track::Untracked,
         direct: Direct::Same,
@@ -54,7 +67,10 @@ impl ConvertRevisionsToFormatting {
         let (main, x) = env.main()?;
         if let Some(at) = self.at.as_ref().filter(|at| !at.id.is_empty()) {
             let (part, px, rev) = env.revision_at(&env.read_model(), &main, &x, &at.id)?;
-            let opt = docx_revise::ConvertOptions { select: Some(Rc::new(move |n| n == rev)), ..Default::default() };
+            let opt = docx_revise::ConvertOptions {
+                select: Some(Rc::new(move |n| n == rev)),
+                ..Default::default()
+            };
             return convert_part(env, &part, &px, &opt);
         }
         let mut opt = docx_revise::ConvertOptions::default();
@@ -79,7 +95,9 @@ impl ConvertRevisionsToFormatting {
             };
             // The part is opened as a region only when it has something
             // to convert, so that an untouched part stays undeclared.
-            if !docx_revise::scope(&px).is_some_and(|scope| has_revision(scope, opt.select.as_deref())) {
+            if !docx_revise::scope(&px)
+                .is_some_and(|scope| has_revision(scope, opt.select.as_deref()))
+            {
                 continue;
             }
             convert_part(env, &part, &px, &opt)?;
@@ -90,7 +108,12 @@ impl ConvertRevisionsToFormatting {
 
 /// convert_part converts the revisions opt picks in the story of part,
 /// whose tree is x.
-fn convert_part(env: &Env, part: &str, x: &docx_model::XML, opt: &docx_revise::ConvertOptions) -> std::result::Result<(), gostd::Error> {
+fn convert_part(
+    env: &Env,
+    part: &str,
+    x: &docx_model::XML,
+    opt: &docx_revise::ConvertOptions,
+) -> std::result::Result<(), gostd::Error> {
     let Some(scope) = docx_revise::scope(x) else {
         return Ok(());
     };
@@ -101,25 +124,31 @@ fn convert_part(env: &Env, part: &str, x: &docx_model::XML, opt: &docx_revise::C
 /// hasRevision reports whether scope holds a revision element sel picks.
 pub(crate) fn has_revision(scope: Node, sel: Option<&dyn Fn(Node) -> bool>) -> bool {
     !docx_model::descendants(scope, &mut |n| {
-        docx_model::is_element(n) && docx_model::is_w(n, n.local()) && REVISION_LOCAL.contains_key(n.local()) && sel.is_none_or(|sel| sel(n))
+        docx_model::is_element(n)
+            && docx_model::is_w(n, n.local())
+            && REVISION_LOCAL.contains_key(n.local())
+            && sel.is_none_or(|sel| sel(n))
     })
     .is_empty()
 }
 
-pub(crate) static REVISION_LOCAL: LazyLock<std::collections::BTreeMap<&'static str, bool>> = LazyLock::new(|| std::collections::BTreeMap::from([
-    ("cellDel", true),
-    ("cellIns", true),
-    ("cellMerge", true),
-    ("del", true),
-    ("ins", true),
-    ("moveFrom", true),
-    ("moveTo", true),
-    ("numberingChange", true),
-    ("pPrChange", true),
-    ("rPrChange", true),
-    ("sectPrChange", true),
-    ("tblGridChange", true),
-    ("tblPrChange", true),
-    ("tcPrChange", true),
-    ("trPrChange", true),
-]));
+pub(crate) static REVISION_LOCAL: LazyLock<std::collections::BTreeMap<&'static str, bool>> =
+    LazyLock::new(|| {
+        std::collections::BTreeMap::from([
+            ("cellDel", true),
+            ("cellIns", true),
+            ("cellMerge", true),
+            ("del", true),
+            ("ins", true),
+            ("moveFrom", true),
+            ("moveTo", true),
+            ("numberingChange", true),
+            ("pPrChange", true),
+            ("rPrChange", true),
+            ("sectPrChange", true),
+            ("tblGridChange", true),
+            ("tblPrChange", true),
+            ("tcPrChange", true),
+            ("trPrChange", true),
+        ])
+    });

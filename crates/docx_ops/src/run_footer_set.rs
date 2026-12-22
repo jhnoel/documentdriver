@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// SetFooter is footer.set (docxdriver's set_footer).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetFooter {
     #[tag(json = "at")]
     pub at: SectionAddress,
@@ -11,7 +10,11 @@ pub struct SetFooter {
     pub kind: Option<ChromeKind>,
     #[tag(json = "html", chars = "xml")]
     pub html: String,
-    #[tag(json = "delete", doc = "Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.", default_ = "[]")]
+    #[tag(
+        json = "delete",
+        doc = "Addresses of the equations and placeholders of the footer that `html` leaves out on purpose, each as read shows it.",
+        default_ = "[]"
+    )]
     pub delete: Vec<String>,
 }
 
@@ -39,6 +42,12 @@ pub(crate) fn op_footer_set() -> OpDef {
 impl SetFooter {
     /// Run sets the section's footer of a kind to html's paragraphs (setStory).
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        env.set_story(&footer_story(), Some(&self.at), self.kind.as_ref(), &self.html, &self.delete)
+        env.set_story(
+            &footer_story(),
+            Some(&self.at),
+            self.kind.as_ref(),
+            &self.html,
+            &self.delete,
+        )
     }
 }

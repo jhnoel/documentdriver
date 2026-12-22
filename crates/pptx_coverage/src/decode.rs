@@ -165,7 +165,10 @@ impl<T: FromJson> FromJson for BTreeMap<String, T> {
 }
 
 /// The members of the object b for a struct of type T; null has none.
-pub(crate) fn members<T: FromJson>(b: &[u8], at: &At<'_>) -> Result<Vec<(String, json::RawMessage)>> {
+pub(crate) fn members<T: FromJson>(
+    b: &[u8],
+    at: &At<'_>,
+) -> Result<Vec<(String, json::RawMessage)>> {
     match b.first() {
         Some(b'{' | b'n') => json::raw_members(b),
         _ => Err(mismatch(b, false, at, &T::go_type())),
@@ -203,7 +206,9 @@ mod tests {
     use crate::{Counts, Universe};
 
     fn message<T: FromJson>(b: &str) -> String {
-        unmarshal(b.as_bytes(), &mut T::default()).unwrap_err().to_string()
+        unmarshal(b.as_bytes(), &mut T::default())
+            .unwrap_err()
+            .to_string()
     }
 
     /// The messages are Go 1.27's.
@@ -211,31 +216,79 @@ mod tests {
     fn messages() {
         for (b, want) in [
             ("[]", "array into Go value of type coverage.Universe"),
-            (r#"{"schema":1}"#, "number into Go struct field Universe.schema of type string"),
-            (r#"{"enums":[]}"#, "array into Go struct field Universe.enums of type map[string][]string"),
-            (r#"{"enums":{"a":[1]}}"#, "number into Universe.enums.a.0 of type string"),
-            (r#"{"items":{}}"#, "object into Go struct field Universe.items of type []coverage.Item"),
-            (r#"{"items":[1]}"#, "number into Universe.items.0 of type coverage.Item"),
-            (r#"{"items":[{"min":"x"}]}"#, "string into Go struct field Universe.items.0.min of type int"),
-            (r#"{"items":[{"min":1.5}]}"#, "number 1.5 into Go struct field Universe.items.0.min of type int"),
-            (r#"{"ITEMS":[{"MIN":true}]}"#, "bool into Go struct field Universe.ITEMS.0.MIN of type int"),
-            (r#"{"items":[{"default":1}]}"#, "number into Go struct field Universe.items.0.default of type string"),
+            (
+                r#"{"schema":1}"#,
+                "number into Go struct field Universe.schema of type string",
+            ),
+            (
+                r#"{"enums":[]}"#,
+                "array into Go struct field Universe.enums of type map[string][]string",
+            ),
+            (
+                r#"{"enums":{"a":[1]}}"#,
+                "number into Universe.enums.a.0 of type string",
+            ),
+            (
+                r#"{"items":{}}"#,
+                "object into Go struct field Universe.items of type []coverage.Item",
+            ),
+            (
+                r#"{"items":[1]}"#,
+                "number into Universe.items.0 of type coverage.Item",
+            ),
+            (
+                r#"{"items":[{"min":"x"}]}"#,
+                "string into Go struct field Universe.items.0.min of type int",
+            ),
+            (
+                r#"{"items":[{"min":1.5}]}"#,
+                "number 1.5 into Go struct field Universe.items.0.min of type int",
+            ),
+            (
+                r#"{"ITEMS":[{"MIN":true}]}"#,
+                "bool into Go struct field Universe.ITEMS.0.MIN of type int",
+            ),
+            (
+                r#"{"items":[{"default":1}]}"#,
+                "number into Go struct field Universe.items.0.default of type string",
+            ),
         ] {
-            assert_eq!(message::<Universe>(b), format!("json: cannot unmarshal {want}"), "{b}");
+            assert_eq!(
+                message::<Universe>(b),
+                format!("json: cannot unmarshal {want}"),
+                "{b}"
+            );
         }
         let b = r#"{"values":{"a":{"b":1.5}}}"#;
-        assert_eq!(message::<Counts>(b), "json: cannot unmarshal number 1.5 into Go struct field Counts.values.a.b of type int64");
+        assert_eq!(
+            message::<Counts>(b),
+            "json: cannot unmarshal number 1.5 into Go struct field Counts.values.a.b of type int64"
+        );
         assert_eq!(message::<Universe>(""), "unexpected end of JSON input");
-        assert_eq!(message::<Universe>("{} x"), "invalid character 'x' after top-level value");
+        assert_eq!(
+            message::<Universe>("{} x"),
+            "invalid character 'x' after top-level value"
+        );
     }
 
     #[test]
     fn repeated_members() {
         let mut u = Universe::default();
-        unmarshal(br#"{"items":[{"min":1}],"items":[{"path":"q"}],"schema":null}"#, &mut u).unwrap();
-        assert_eq!((u.items[0].path.as_str(), u.items[0].min, u.items.len()), ("q", 1, 1));
+        unmarshal(
+            br#"{"items":[{"min":1}],"items":[{"path":"q"}],"schema":null}"#,
+            &mut u,
+        )
+        .unwrap();
+        assert_eq!(
+            (u.items[0].path.as_str(), u.items[0].min, u.items.len()),
+            ("q", 1, 1)
+        );
         let mut c = Counts::default();
-        unmarshal(br#" {"values":{"a":{"b":1}},"values":{"a":{"c":2}}} "#, &mut c).unwrap();
+        unmarshal(
+            br#" {"values":{"a":{"b":1}},"values":{"a":{"c":2}}} "#,
+            &mut c,
+        )
+        .unwrap();
         assert_eq!(c.values["a"], BTreeMap::from([("c".to_string(), 2)]));
     }
 }

@@ -8,8 +8,7 @@ use gostd::{Result, errorf, fmt::q};
 /// was hidden, and the key of numbered marks.
 ///
 /// (Go: `Result`)
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
 pub struct RenderResult {
     #[tag(json = "saved")]
     pub saved: String,
@@ -71,13 +70,32 @@ mod tests {
 
     #[test]
     fn overlays() {
-        let all = Overlay { ids: true, sites: true, glue: true };
-        let ids = Overlay { ids: true, ..Default::default() };
+        let all = Overlay {
+            ids: true,
+            sites: true,
+            glue: true,
+        };
+        let ids = Overlay {
+            ids: true,
+            ..Default::default()
+        };
         for (value, want) in [
             ("", Overlay::default()),
             ("ids", ids),
-            ("sites", Overlay { sites: true, ..Default::default() }),
-            ("glue", Overlay { glue: true, ..Default::default() }),
+            (
+                "sites",
+                Overlay {
+                    sites: true,
+                    ..Default::default()
+                },
+            ),
+            (
+                "glue",
+                Overlay {
+                    glue: true,
+                    ..Default::default()
+                },
+            ),
             ("ids,sites,glue", all),
             ("ids, sites , glue", all),
             ("ids,", ids),
@@ -85,9 +103,18 @@ mod tests {
             assert_eq!(parse_overlay(value).unwrap(), want, "{value}");
         }
         for value in ["bogus", "id", "IDS", "ids,bogus", "ids sites"] {
-            assert!(parse_overlay(value).unwrap_err().to_string().contains("unknown overlay"), "{value}");
+            assert!(
+                parse_overlay(value)
+                    .unwrap_err()
+                    .to_string()
+                    .contains("unknown overlay"),
+                "{value}"
+            );
         }
-        assert_eq!(parse_overlay("bogus").unwrap_err().to_string(), r#"unknown overlay "bogus": ids, sites or glue"#);
+        assert_eq!(
+            parse_overlay("bogus").unwrap_err().to_string(),
+            r#"unknown overlay "bogus": ids, sites or glue"#
+        );
     }
 
     #[test]
@@ -95,8 +122,15 @@ mod tests {
         for (value, want) in [("1", 1.0), ("1.5", 1.5), ("0.5", 0.5), ("2e0", 2.0)] {
             assert_eq!(parse_scale(value).unwrap(), want);
         }
-        for value in ["", "0", "-1", "bogus", "1x", " 1", "Inf", "+Inf", "inf", "Infinity", "NaN", "nan", "1e999"] {
-            assert_eq!(parse_scale(value).unwrap_err().to_string(), "--scale is a positive number", "{value}");
+        for value in [
+            "", "0", "-1", "bogus", "1x", " 1", "Inf", "+Inf", "inf", "Infinity", "NaN", "nan",
+            "1e999",
+        ] {
+            assert_eq!(
+                parse_scale(value).unwrap_err().to_string(),
+                "--scale is a positive number",
+                "{value}"
+            );
         }
     }
 
@@ -115,7 +149,10 @@ mod tests {
             json(&result),
             r#"{"saved":"x.png","px":[612,792],"size":[612,792],"scale":1,"hidden":false,"key":[]}"#
         );
-        result.key = vec![KeyEntry { n: 1, id: "page0/s1".into() }];
+        result.key = vec![KeyEntry {
+            n: 1,
+            id: "page0/s1".into(),
+        }];
         assert!(json(&result).contains(r#""key":[{"n":1,"id":"page0/s1"}]"#));
     }
 }

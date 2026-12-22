@@ -38,7 +38,10 @@ gostd::sentinel! {
 ///
 /// New elements use the DrawingML prefix in scope at body, or declare
 /// prefix a on each new paragraph when none is.
-pub fn build(body: impl Into<Option<Node>>, want: &Body) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
+pub fn build(
+    body: impl Into<Option<Node>>,
+    want: &Body,
+) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
     build_with(body, want, None)
 }
 
@@ -49,13 +52,22 @@ pub fn build(body: impl Into<Option<Node>>, want: &Body) -> std::result::Result<
 /// want's equations are numbered as the body's (Run.Eq; see SetAt for
 /// placeholders as sent): each is written with its own bytes where want
 /// places it, and every equation of the body must be in want.
-pub fn build_with(body: impl Into<Option<Node>>, want: &Body, rels: Option<Rc<dyn Rels>>) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
+pub fn build_with(
+    body: impl Into<Option<Node>>,
+    want: &Body,
+    rels: Option<Rc<dyn Rels>>,
+) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
     build_(body, want, rels, &BTreeMap::new())
 }
 
 /// build is Build with rels; the equations gone lists (by number)
 /// are left out of the result, and must not be in want.
-pub(crate) fn build_(body: impl Into<Option<Node>>, want: &Body, rels: Option<Rc<dyn Rels>>, gone: &BTreeMap<i64, bool>) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
+pub(crate) fn build_(
+    body: impl Into<Option<Node>>,
+    want: &Body,
+    rels: Option<Rc<dyn Rels>>,
+    gone: &BTreeMap<i64, bool>,
+) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
     let Some(body) = body.into() else {
         let e = err_inexpressible();
         gostd::bail!(wrap e; "{e}: the text body is missing");
@@ -67,11 +79,17 @@ pub(crate) fn build_(body: impl Into<Option<Node>>, want: &Body, rels: Option<Rc
     }
     let mut paras = numbered(&paras, equations(body).len() as i64);
     if paras.is_empty() {
-        paras.push(Para { lvl: 1, ..Para::default() }); // the schema needs one a:p
+        paras.push(Para {
+            lvl: 1,
+            ..Para::default()
+        }); // the schema needs one a:p
     }
     let b = new_builder(body, rels);
     b.check_equations(&paras, gone)?;
-    let old_shown: Vec<Para> = olds.iter().map(|&o| read_para(o, b.ctx.as_deref(), &b.eqs)).collect();
+    let old_shown: Vec<Para> = olds
+        .iter()
+        .map(|&o| read_para(o, b.ctx.as_deref(), &b.eqs))
+        .collect();
     let old_keys: Vec<String> = old_shown.iter().map(para_key).collect();
     let new_keys: Vec<String> = paras.iter().map(para_key).collect();
     let mut matched: Vec<Option<usize>> = vec![None; paras.len()]; // the old paragraph kept unchanged
@@ -88,7 +106,9 @@ pub(crate) fn build_(body: impl Into<Option<Node>>, want: &Body, rels: Option<Rc
             ni += 1;
             continue;
         }
-        let nj = (ni..paras.len()).find(|&j| matched[j].is_some()).unwrap_or(paras.len());
+        let nj = (ni..paras.len())
+            .find(|&j| matched[j].is_some())
+            .unwrap_or(paras.len());
         let oj = matched.get(nj).copied().flatten().unwrap_or(olds.len());
         let new_text: Vec<String> = paras[ni..nj].iter().map(plain_text).collect();
         for [o, n] in pair_gap(&old_text[oi..oj], &new_text) {
@@ -138,7 +158,12 @@ pub(crate) fn build_(body: impl Into<Option<Node>>, want: &Body, rels: Option<Rc
 /// paragraph itself is shown, as a placeholder: where it goes is the
 /// html's to say.
 pub(crate) fn hidden_content(p: Node) -> Option<Node> {
-    let shown = |c| ["pPr", "endParaRPr", "r", "br", "fld"].iter().any(|l| is(c, DML, l)) || is_equation(c);
+    let shown = |c| {
+        ["pPr", "endParaRPr", "r", "br", "fld"]
+            .iter()
+            .any(|l| is(c, DML, l))
+            || is_equation(c)
+    };
     p.elements_seq().find(|&c| !shown(c))
 }
 
@@ -174,7 +199,12 @@ pub(crate) fn similarity(a: &str, b: &str) -> f64 {
 /// how many of the rest at their end.
 fn common_ends<T: PartialEq>(a: &[T], b: &[T]) -> (usize, usize) {
     let pre = a.iter().zip(b).take_while(|(x, y)| x == y).count();
-    let suf = a[pre..].iter().rev().zip(b[pre..].iter().rev()).take_while(|(x, y)| x == y).count();
+    let suf = a[pre..]
+        .iter()
+        .rev()
+        .zip(b[pre..].iter().rev())
+        .take_while(|(x, y)| x == y)
+        .count();
     (pre, suf)
 }
 
@@ -242,9 +272,17 @@ pub(crate) fn pair_gap(olds: &[String], news: &[String]) -> Vec<[usize; 2]> {
 /// neighbour returns the old paragraph whose a:pPr an unpaired new
 /// paragraph i takes: the one matched or paired with the nearest new
 /// paragraph before it, else after it; nil if none.
-pub(crate) fn neighbour(olds: &[Node], matched: &[Option<usize>], pair: &[Option<usize>], i: usize) -> Option<Node> {
+pub(crate) fn neighbour(
+    olds: &[Node],
+    matched: &[Option<usize>],
+    pair: &[Option<usize>],
+    i: usize,
+) -> Option<Node> {
     let at = |k: usize| matched[k].or(pair[k]).map(|o| olds[o]);
-    (0..i).rev().find_map(at).or_else(|| (i + 1..matched.len()).find_map(at))
+    (0..i)
+        .rev()
+        .find_map(at)
+        .or_else(|| (i + 1..matched.len()).find_map(at))
 }
 
 /// paraKey returns the HTML key for a paragraph without displayed colour values.
@@ -285,7 +323,11 @@ pub(crate) fn lcs(a: &[String], b: &[String]) -> Vec<[usize; 2]> {
         let mut t = vec![vec![0i32; lb + 1]; la + 1];
         for i in (0..la).rev() {
             for j in (0..lb).rev() {
-                t[i][j] = if a2[i] == b2[j] { t[i + 1][j + 1] + 1 } else { t[i + 1][j].max(t[i][j + 1]) };
+                t[i][j] = if a2[i] == b2[j] {
+                    t[i + 1][j + 1] + 1
+                } else {
+                    t[i + 1][j].max(t[i][j + 1])
+                };
             }
         }
         let (mut i, mut j) = (0, 0);
@@ -376,7 +418,11 @@ impl Builder {
     /// equation of the body once and every one that gone does not list: an
     /// equation left out would be lost silently, and one placed twice would
     /// be duplicated.
-    pub(crate) fn check_equations(&self, paras: &[Para], gone: &BTreeMap<i64, bool>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn check_equations(
+        &self,
+        paras: &[Para],
+        gone: &BTreeMap<i64, bool>,
+    ) -> std::result::Result<(), gostd::Error> {
         let n = self.eq_nodes.len() as i64;
         let mut placed = HashSet::new();
         for r in paras.iter().flat_map(|p| &p.runs).filter(|r| Run::eq(r)) {
@@ -391,7 +437,10 @@ impl Builder {
                 gostd::bail!(wrap e; "{e}: equation {} placed twice, or placed and deleted", r.eq);
             }
         }
-        let refs: Vec<String> = (1..=n).filter(|k| !placed.contains(k) && !gone.contains_key(k)).map(|k| eq_address("", k)).collect();
+        let refs: Vec<String> = (1..=n)
+            .filter(|k| !placed.contains(k) && !gone.contains_key(k))
+            .map(|k| eq_address("", k))
+            .collect();
         if !refs.is_empty() {
             return Err(gostd::Error::of(MissingError { refs }));
         }
@@ -400,11 +449,21 @@ impl Builder {
 
     /// name returns local with the builder's prefix when one is set.
     pub(crate) fn name(&self, local: &str) -> String {
-        if self.prefix.is_empty() { local.to_string() } else { format!("{}:{local}", self.prefix) }
+        if self.prefix.is_empty() {
+            local.to_string()
+        } else {
+            format!("{}:{local}", self.prefix)
+        }
     }
 
     /// para rewrites old paragraph o to show p (the i'th new paragraph).
-    pub(crate) fn para(&self, out: &mut Vec<u8>, o: Node, p: &Para, i: i64) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn para(
+        &self,
+        out: &mut Vec<u8>,
+        o: Node,
+        p: &Para,
+        i: i64,
+    ) -> std::result::Result<(), gostd::Error> {
         let at = |err: gostd::Error| gostd::errorf!(wrap err; "paragraph {}: {err}", i + 1);
         let mut body = self.p_pr(child(o, DML, "pPr"), p).map_err(at)?;
         self.runs(&mut body, o, &p.runs).map_err(at)?;
@@ -417,7 +476,12 @@ impl Builder {
 
     /// newPara writes paragraph p with no counterpart, taking the a:pPr of
     /// from.
-    pub(crate) fn new_para(&self, out: &mut Vec<u8>, p: &Para, from: Option<Node>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn new_para(
+        &self,
+        out: &mut Vec<u8>,
+        p: &Para,
+        from: Option<Node>,
+    ) -> std::result::Result<(), gostd::Error> {
         let src = from.and_then(|f| child(f, DML, "pPr"));
         let mut body = self.p_pr(src, p)?;
         for r in &p.runs {
@@ -425,7 +489,10 @@ impl Builder {
         }
         let mut attrs = Vec::new();
         if self.declare {
-            attrs.push(attribute(ooxml_tree::intern(&format!("xmlns:{}", self.prefix)), self.uri));
+            attrs.push(attribute(
+                ooxml_tree::intern(&format!("xmlns:{}", self.prefix)),
+                self.uri,
+            ));
         }
         write_elem(out, &self.name("p"), &attrs, &body);
         Ok(())
@@ -434,7 +501,12 @@ impl Builder {
     /// runs writes the runs of a rewritten paragraph: old runs whose HTML is
     /// unchanged keep their bytes; the others take the a:rPr of the old run
     /// covering where they start.
-    pub(crate) fn runs(&self, out: &mut Vec<u8>, o: Node, want: &[Run]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn runs(
+        &self,
+        out: &mut Vec<u8>,
+        o: Node,
+        want: &[Run],
+    ) -> std::result::Result<(), gostd::Error> {
         let its = items(o, self.ctx.as_deref(), &self.eqs);
         let old_keys: Vec<String> = its.iter().map(|it| run_key(&it.run)).collect();
         let new_keys: Vec<String> = want.iter().map(run_key).collect();
@@ -448,7 +520,11 @@ impl Builder {
                 out.extend(its[k].el.bytes());
                 continue;
             }
-            let src = if r.br || r.eq() { None } else { cover(i).map(|k| its[k].el) };
+            let src = if r.br || r.eq() {
+                None
+            } else {
+                cover(i).map(|k| its[k].el)
+            };
             out.extend(self.run(src, r)?);
         }
         Ok(())
@@ -510,7 +586,11 @@ impl Builder {
     /// run writes one run, line break or equation; src is the old a:r or
     /// a:fld whose a:rPr it takes, or nil. An equation is the body's own
     /// a14:m, byte for byte (checkEquations has checked its number).
-    pub(crate) fn run(&self, src: Option<Node>, r: &Run) -> std::result::Result<Vec<u8>, gostd::Error> {
+    pub(crate) fn run(
+        &self,
+        src: Option<Node>,
+        r: &Run,
+    ) -> std::result::Result<Vec<u8>, gostd::Error> {
         if r.eq() {
             if r.eq < 1 || r.eq > self.eq_nodes.len() as i64 {
                 let e = err_unsupported();
@@ -536,7 +616,11 @@ impl Builder {
     /// none): src's bytes when it already shows p, else src with the shown
     /// properties set as p says. It writes nothing when there is nothing to
     /// say.
-    pub(crate) fn p_pr(&self, src: Option<Node>, p: &Para) -> std::result::Result<Vec<u8>, gostd::Error> {
+    pub(crate) fn p_pr(
+        &self,
+        src: Option<Node>,
+        p: &Para,
+    ) -> std::result::Result<Vec<u8>, gostd::Error> {
         const PPR: &str = "a:CT_TextParagraphProperties";
         let (mut oa, mut ol, mut ob, mut of) = (String::new(), 1, String::new(), PFmt::default());
         if let Some(src) = src {
@@ -551,7 +635,12 @@ impl Builder {
         let mut e = self.edit(src, "pPr", slots, P_PR_ATTRS);
         if oa != p.algn {
             if !p.algn.is_empty() {
-                write_check("", schema_value("data-algn: ", PPR, "algn", &p.algn).err().as_ref())?;
+                write_check(
+                    "",
+                    schema_value("data-algn: ", PPR, "algn", &p.algn)
+                        .err()
+                        .as_ref(),
+                )?;
             }
             e.set_attr("algn", &p.algn);
         }
@@ -573,17 +662,23 @@ impl Builder {
                 continue;
             }
             if !want.is_empty() {
-                write_check(&format!("{css}:"), length_pt(want, neg, PPR, attr).2.as_ref())?;
+                write_check(
+                    &format!("{css}:"),
+                    length_pt(want, neg, PPR, attr).2.as_ref(),
+                )?;
             }
             let v = pt_emu(want).map_err(|err| gostd::errorf!(wrap err; "{attr}: {err}"))?;
             e.set_attr(attr, &v);
         }
         if f.dir != of.dir {
-            e.set_attr("rtl", match f.dir.as_str() {
-                "rtl" => "1",
-                "ltr" => "0",
-                _ => "",
-            });
+            e.set_attr(
+                "rtl",
+                match f.dir.as_str() {
+                    "rtl" => "1",
+                    "ltr" => "0",
+                    _ => "",
+                },
+            );
         }
         for (el, css, want, cur) in [
             ("lnSpc", "line-height", &f.ln_spc, &of.ln_spc),
@@ -596,7 +691,9 @@ impl Builder {
             let mut xml = String::new();
             if !want.is_empty() {
                 write_check(&format!("{css}:"), spacing(want).1.as_ref())?;
-                let inner = self.spacing(want).map_err(|err| gostd::errorf!(wrap err; "{el}: {err}"))?;
+                let inner = self
+                    .spacing(want)
+                    .map_err(|err| gostd::errorf!(wrap err; "{el}: {err}"))?;
                 xml = self.wrap(el, &inner);
             }
             e.replace_slot(slot_index(slots, el), &xml)?;
@@ -605,7 +702,10 @@ impl Builder {
             let el = match f.bu_clr.kind.as_str() {
                 "text" => self.empty("buClrTx", &[]),
                 "solid" => {
-                    write_check("data-bu-color: ", color_check(&f.bu_clr.color.color).err().as_ref())?;
+                    write_check(
+                        "data-bu-color: ",
+                        color_check(&f.bu_clr.color.color).err().as_ref(),
+                    )?;
                     self.wrap("buClr", &self.color(&f.bu_clr.color))
                 }
                 _ => String::new(),
@@ -614,7 +714,10 @@ impl Builder {
         }
         if f.bu_size != of.bu_size {
             if !f.bu_size.is_empty() && f.bu_size != "text" {
-                write_check(&format!("data-bu-size={}: ", q(&f.bu_size)), bullet_size(&f.bu_size).1.as_ref())?;
+                write_check(
+                    &format!("data-bu-size={}: ", q(&f.bu_size)),
+                    bullet_size(&f.bu_size).1.as_ref(),
+                )?;
             }
             let sized = |local: &str, n: &str, scale: i64| match undecimal(n, scale) {
                 Some(x) => Ok(self.empty(local, &[attribute("val", &x.to_string())])),
@@ -658,7 +761,12 @@ impl Builder {
                 self.empty("buChar", &[attribute("char", ch)])
             } else if let Some(scheme) = scheme {
                 if ob != p.bullet {
-                    write_check("", schema_value("data-type: ", "a:CT_TextAutonumberBullet", "type", scheme).err().as_ref())?;
+                    write_check(
+                        "",
+                        schema_value("data-type: ", "a:CT_TextAutonumberBullet", "type", scheme)
+                            .err()
+                            .as_ref(),
+                    )?;
                 }
                 let mut attrs = vec![attribute("type", scheme)];
                 if !f.start_at.is_empty() {
@@ -681,7 +789,8 @@ impl Builder {
                 let mut stops = String::new();
                 for s in gostd::strings::fields(&f.tabs) {
                     let (pos, algn) = s.split_once(':').unwrap_or((s, ""));
-                    let v = pt_emu(pos).map_err(|err| gostd::errorf!(wrap err; "tab stop {}: {err}", q(s)))?;
+                    let v = pt_emu(pos)
+                        .map_err(|err| gostd::errorf!(wrap err; "tab stop {}: {err}", q(s)))?;
                     let mut attrs = vec![attribute("pos", &v)];
                     if !algn.is_empty() {
                         attrs.push(attribute("algn", algn));
@@ -701,7 +810,17 @@ impl Builder {
 pub(crate) fn same_pf(a: &PFmt, b: &PFmt) -> bool {
     fn key(f: &PFmt) -> [&String; 12] {
         [
-            &f.ln_spc, &f.spc_bef, &f.spc_aft, &f.mar_l, &f.mar_r, &f.indent, &f.def_tab, &f.tabs, &f.dir, &f.start_at, &f.bu_font,
+            &f.ln_spc,
+            &f.spc_bef,
+            &f.spc_aft,
+            &f.mar_l,
+            &f.mar_r,
+            &f.indent,
+            &f.def_tab,
+            &f.tabs,
+            &f.dir,
+            &f.start_at,
+            &f.bu_font,
             &f.bu_size,
         ]
     }
@@ -714,7 +833,10 @@ pub(crate) fn pt_emu(s: &str) -> std::result::Result<String, gostd::Error> {
     if s.is_empty() {
         return Ok(String::new());
     }
-    match s.strip_suffix("pt").and_then(|n| gostd::strconv::parse_float(n, 64).ok()) {
+    match s
+        .strip_suffix("pt")
+        .and_then(|n| gostd::strconv::parse_float(n, 64).ok())
+    {
         Some(x) => Ok(round_emu(x * EMU_PER_POINT as f64).0.to_string()),
         None => Err(gostd::errorf!("length {}: want points", q(s))),
     }
@@ -722,7 +844,10 @@ pub(crate) fn pt_emu(s: &str) -> std::result::Result<String, gostd::Error> {
 
 /// attribute returns an attribute with the given name and value.
 fn attribute(name: &'static str, value: &str) -> Attribute {
-    Attribute { name, value: value.to_string().into() }
+    Attribute {
+        name,
+        value: value.to_string().into(),
+    }
 }
 
 /// text_of returns written XML as text.
@@ -732,7 +857,12 @@ fn text_of(xml: Vec<u8>) -> String {
 
 /// scaled turns attribute attr's value v, a decimal with the given unit,
 /// into its integer count of 10^-scale.
-fn scaled(attr: &str, v: &str, unit: &str, scale: i64) -> std::result::Result<String, gostd::Error> {
+fn scaled(
+    attr: &str,
+    v: &str,
+    unit: &str,
+    scale: i64,
+) -> std::result::Result<String, gostd::Error> {
     match undecimal(v.strip_suffix(unit).unwrap_or(v), scale) {
         Some(x) => Ok(x.to_string()),
         None => Err(gostd::errorf!("{attr} {}", q(v))),
@@ -764,13 +894,17 @@ impl Builder {
     }
 
     /// rPr writes the run properties for f, starting from src as pPr does.
-    pub(crate) fn r_pr(&self, src: Option<Node>, f: &Fmt) -> std::result::Result<Vec<u8>, gostd::Error> {
+    pub(crate) fn r_pr(
+        &self,
+        src: Option<Node>,
+        f: &Fmt,
+    ) -> std::result::Result<Vec<u8>, gostd::Error> {
         const RPR: &str = "a:CT_TextCharacterProperties";
         let old = rpr_shown(src, self.ctx.as_deref());
-        if let Some(src) = src {
-            if fmt_key(&old) == fmt_key(f) {
-                return Ok(src.bytes());
-            }
+        if let Some(src) = src
+            && fmt_key(&old) == fmt_key(f)
+        {
+            return Ok(src.bytes());
         }
         let slots = r_pr_slots();
         let mut e = self.edit(src, "rPr", slots, R_PR_ATTRS);
@@ -783,7 +917,8 @@ impl Builder {
             let mut v = String::new();
             if !f.size.is_empty() {
                 write_check("font-size:", font_size(&format!("{}pt", f.size)).1.as_ref())?;
-                let x = gostd::strconv::parse_float(&f.size, 64).map_err(|err| gostd::errorf!(wrap err; "font size {}: {err}", q(&f.size)))?;
+                let x = gostd::strconv::parse_float(&f.size, 64)
+                    .map_err(|err| gostd::errorf!(wrap err; "font size {}: {err}", q(&f.size)))?;
                 v = gostd::math::to_int((x * 100.0).round()).to_string();
             }
             e.set_attr("sz", &v);
@@ -828,7 +963,12 @@ impl Builder {
         }
         if f.strike != old.strike {
             if !f.strike.is_empty() {
-                write_check("", schema_value("data-strike: ", RPR, "strike", &f.strike).err().as_ref())?;
+                write_check(
+                    "",
+                    schema_value("data-strike: ", RPR, "strike", &f.strike)
+                        .err()
+                        .as_ref(),
+                )?;
             }
             e.set_attr("strike", &f.strike);
         }
@@ -858,7 +998,10 @@ impl Builder {
         if !same_fill(&f.highlight, &old.highlight) {
             let mut el = String::new();
             if f.highlight.kind == "solid" {
-                write_check("background-color: ", color_check(&f.highlight.color.color).err().as_ref())?;
+                write_check(
+                    "background-color: ",
+                    color_check(&f.highlight.color.color).err().as_ref(),
+                )?;
                 el = self.wrap("highlight", &self.color(&f.highlight.color));
             }
             e.replace_slot(slot_index(slots, "highlight"), &el)?;
@@ -892,14 +1035,27 @@ impl Builder {
                 }
             }
             "hsl" | "scrgb" => {
-                let names = if w.kind == "hsl" { ["hue", "sat", "lum"] } else { ["r", "g", "b"] };
-                attrs.extend(names.iter().zip(w.comp).map(|(n, v)| attribute(n, &v.to_string())));
+                let names = if w.kind == "hsl" {
+                    ["hue", "sat", "lum"]
+                } else {
+                    ["r", "g", "b"]
+                };
+                attrs.extend(
+                    names
+                        .iter()
+                        .zip(w.comp)
+                        .map(|(n, v)| attribute(n, &v.to_string())),
+                );
             }
             _ => {}
         }
         let mut mods = String::new();
         for m in &w.mods {
-            let val = if m.val.is_empty() { Vec::new() } else { vec![attribute("val", &m.val)] };
+            let val = if m.val.is_empty() {
+                Vec::new()
+            } else {
+                vec![attribute("val", &m.val)]
+            };
             mods.push_str(&self.empty(&m.name, &val));
         }
         let mut out = Vec::new();
@@ -927,7 +1083,13 @@ impl Builder {
     /// when the target stays, or a new a:hlinkClick to an external hyperlink
     /// relationship of the part (reused when one with the same target exists,
     /// else added with the next free id).
-    pub(crate) fn link(&self, e: &mut ElemEdit, rpr: Option<Node>, old: &Link, want: &Link) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn link(
+        &self,
+        e: &mut ElemEdit,
+        rpr: Option<Node>,
+        old: &Link,
+        want: &Link,
+    ) -> std::result::Result<(), gostd::Error> {
         let k = slot_index(r_pr_slots(), "hlinkClick");
         if want.zero() {
             return e.replace_slot(k, "");
@@ -936,12 +1098,12 @@ impl Builder {
             let e = err_inexpressible();
             gostd::bail!(wrap e; "{e}: a link shown as data-link={} cannot be created from HTML; keep it where it was", q(&want.other));
         }
-        if old.href == want.href {
-            if let Some(h) = rpr.and_then(|r| child(r, DML, "hlinkClick")) {
-                let mut he = self.edit(Some(h), "hlinkClick", &[], HLINK_ATTRS);
-                he.set_attr("tooltip", &want.title);
-                return e.replace_slot(k, &text_of(he.bytes()));
-            }
+        if old.href == want.href
+            && let Some(h) = rpr.and_then(|r| child(r, DML, "hlinkClick"))
+        {
+            let mut he = self.edit(Some(h), "hlinkClick", &[], HLINK_ATTRS);
+            he.set_attr("tooltip", &want.title);
+            return e.replace_slot(k, &text_of(he.bytes()));
         }
         self.check_new_link(&want.href)?;
         let Some(rels) = &self.rels else {
@@ -950,7 +1112,9 @@ impl Builder {
         };
         let rid = rels.hyperlink(&want.href)?;
         let mut attrs = Vec::new();
-        let in_scope = REL.iter().find_map(|u| self.body.lookup_namespace(u).filter(|p| !p.is_empty()));
+        let in_scope = REL
+            .iter()
+            .find_map(|u| self.body.lookup_namespace(u).filter(|p| !p.is_empty()));
         let prefix = in_scope.unwrap_or_else(|| {
             attrs.push(attribute("xmlns:r", REL[usize::from(self.strict)]));
             "r"
@@ -992,8 +1156,18 @@ pub(crate) struct Kid {
 impl Builder {
     /// edit starts rewriting src (or a new element named local when src is
     /// nil).
-    pub(crate) fn edit(&self, src: Option<Node>, local: &str, slots: &[Vec<String>], attr_order: &'static [&'static str]) -> ElemEdit {
-        let mut e = ElemEdit { name: self.name(local), attr_order, ..ElemEdit::default() };
+    pub(crate) fn edit(
+        &self,
+        src: Option<Node>,
+        local: &str,
+        slots: &[Vec<String>],
+        attr_order: &'static [&'static str],
+    ) -> ElemEdit {
+        let mut e = ElemEdit {
+            name: self.name(local),
+            attr_order,
+            ..ElemEdit::default()
+        };
         let Some(src) = src else {
             return e;
         };
@@ -1001,11 +1175,23 @@ impl Builder {
         e.attrs = attrs_of(src);
         for c in src.children_seq() {
             if c.kind() != ooxml_tree::Kind::ElementNode {
-                e.kids.push(Kid { b: c.raw(), slot: -1, elem: false });
+                e.kids.push(Kid {
+                    b: c.raw(),
+                    slot: -1,
+                    elem: false,
+                });
                 continue;
             }
-            let slot = if in_(c, DML) { slot_index(slots, c.local()) } else { -1 };
-            e.kids.push(Kid { b: c.bytes(), slot, elem: true });
+            let slot = if in_(c, DML) {
+                slot_index(slots, c.local())
+            } else {
+                -1
+            };
+            e.kids.push(Kid {
+                b: c.bytes(),
+                slot,
+                elem: true,
+            });
         }
         e
     }
@@ -1029,13 +1215,22 @@ impl ElemEdit {
         // An attribute the schema does not list ranks before every other.
         let rank = |n: &str| self.attr_order.iter().position(|&x| x == n);
         let r = rank(name);
-        let at = self.attrs.iter().position(|a| rank(&a.name) > r).unwrap_or(self.attrs.len());
-        self.attrs.insert(at, attribute(ooxml_tree::intern(name), v));
+        let at = self
+            .attrs
+            .iter()
+            .position(|a| rank(a.name) > r)
+            .unwrap_or(self.attrs.len());
+        self.attrs
+            .insert(at, attribute(ooxml_tree::intern(name), v));
     }
 
     /// replaceSlot removes every child element in slot k and, unless el is
     /// "", inserts el there.
-    pub(crate) fn replace_slot(&mut self, k: i64, el: &str) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn replace_slot(
+        &mut self,
+        k: i64,
+        el: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         if k < 0 {
             gostd::bail!("slot not in the schema table");
         }
@@ -1075,7 +1270,14 @@ impl ElemEdit {
             }
             (None, None) => self.kids.len(),
         };
-        self.kids.insert(at, Kid { b: el.as_bytes().to_vec(), slot: k, elem: true });
+        self.kids.insert(
+            at,
+            Kid {
+                b: el.as_bytes().to_vec(),
+                slot: k,
+                elem: true,
+            },
+        );
         Ok(())
     }
 

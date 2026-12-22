@@ -28,7 +28,13 @@ fn insertion_sort<T>(data: &mut [T], a: usize, b: usize, less: &mut impl FnMut(&
 }
 
 /// sift_down restores the heap on data[first+lo..first+hi].
-fn sift_down<T>(data: &mut [T], lo: usize, hi: usize, first: usize, less: &mut impl FnMut(&T, &T) -> bool) {
+fn sift_down<T>(
+    data: &mut [T],
+    lo: usize,
+    hi: usize,
+    first: usize,
+    less: &mut impl FnMut(&T, &T) -> bool,
+) {
     let mut root = lo;
     loop {
         let mut child = 2 * root + 1;
@@ -59,7 +65,13 @@ fn heap_sort<T>(data: &mut [T], a: usize, b: usize, less: &mut impl FnMut(&T, &T
 }
 
 /// pdqsort sorts data[a..b]; after limit bad pivots it turns to a heap.
-fn pdqsort<T>(data: &mut [T], mut a: usize, mut b: usize, mut limit: u32, less: &mut impl FnMut(&T, &T) -> bool) {
+fn pdqsort<T>(
+    data: &mut [T],
+    mut a: usize,
+    mut b: usize,
+    mut limit: u32,
+    less: &mut impl FnMut(&T, &T) -> bool,
+) {
     let (mut balanced, mut partitioned) = (true, true);
     loop {
         let length = b - a;
@@ -81,7 +93,11 @@ fn pdqsort<T>(data: &mut [T], mut a: usize, mut b: usize, mut limit: u32, less: 
             pivot = (b - 1) - (pivot - a);
             hint = Hint::Increasing;
         }
-        if balanced && partitioned && hint == Hint::Increasing && partial_insertion_sort(data, a, b, less) {
+        if balanced
+            && partitioned
+            && hint == Hint::Increasing
+            && partial_insertion_sort(data, a, b, less)
+        {
             return;
         }
         if a > 0 && !less(&data[a - 1], &data[pivot]) {
@@ -163,7 +179,12 @@ fn partition_equal<T>(
 
 /// partial_insertion_sort sorts data[a..b] when it is nearly sorted, and
 /// returns whether it is sorted now.
-fn partial_insertion_sort<T>(data: &mut [T], a: usize, b: usize, less: &mut impl FnMut(&T, &T) -> bool) -> bool {
+fn partial_insertion_sort<T>(
+    data: &mut [T],
+    a: usize,
+    b: usize,
+    less: &mut impl FnMut(&T, &T) -> bool,
+) -> bool {
     let mut i = a + 1;
     for _ in 0..5 {
         while i < b && !less(&data[i], &data[i - 1]) {
@@ -220,13 +241,22 @@ fn break_patterns<T>(data: &mut [T], a: usize, b: usize) {
 
 /// choose_pivot chooses a pivot in data[a..b]: a median of three, or of
 /// nine.
-fn choose_pivot<T>(data: &[T], a: usize, b: usize, less: &mut impl FnMut(&T, &T) -> bool) -> (usize, Hint) {
+fn choose_pivot<T>(
+    data: &[T],
+    a: usize,
+    b: usize,
+    less: &mut impl FnMut(&T, &T) -> bool,
+) -> (usize, Hint) {
     let l = b - a;
     let mut swaps = 0;
     let (mut i, mut j, mut k) = (a + l / 4, a + l / 4 * 2, a + l / 4 * 3);
     let mut median = |mut a: usize, mut b: usize, mut c: usize| {
         for step in 0..3 {
-            let (x, y) = if step == 1 { (&mut b, &mut c) } else { (&mut a, &mut b) };
+            let (x, y) = if step == 1 {
+                (&mut b, &mut c)
+            } else {
+                (&mut a, &mut b)
+            };
             if less(&data[*y], &data[*x]) {
                 swaps += 1;
                 std::mem::swap(x, y);

@@ -33,7 +33,9 @@ fn old_valid_q_name(s: &str) -> bool {
 /// Valid names with colons at every position, empty parts and non-ASCII
 /// starts.
 fn q_name_table() -> Vec<String> {
-    let parts = ["a", "b", "", "0", "-", ".", "é", "×", "÷", "ÿ", "α", "_", "x-y", "x.y", "x_2"];
+    let parts = [
+        "a", "b", "", "0", "-", ".", "é", "×", "÷", "ÿ", "α", "_", "x-y", "x.y", "x_2",
+    ];
     let mut out = Vec::new();
     for p in parts {
         out.push(p.to_string());
@@ -42,7 +44,20 @@ fn q_name_table() -> Vec<String> {
             out.extend(parts[..5].iter().map(|r| format!("{p}:{q}:{r}")));
         }
     }
-    let more = [":", "::", "a::b", ":a", "a:", "xml:space", "xmlns", "a b", "a/b", "x\0y", "a:b:c:d", "é:α"];
+    let more = [
+        ":",
+        "::",
+        "a::b",
+        ":a",
+        "a:",
+        "xml:space",
+        "xmlns",
+        "a b",
+        "a/b",
+        "x\0y",
+        "a:b:c:d",
+        "é:α",
+    ];
     out.extend(more.map(String::from));
     out
 }
@@ -50,13 +65,29 @@ fn q_name_table() -> Vec<String> {
 #[test]
 fn name_tables_equivalent() {
     for r in '\0'..=char::MAX {
-        assert_eq!(is_name_start(r), old_is_name_start(r), "is_name_start({r:?})");
+        assert_eq!(
+            is_name_start(r),
+            old_is_name_start(r),
+            "is_name_start({r:?})"
+        );
         assert_eq!(is_name_char(r), old_is_name_char(r), "is_name_char({r:?})");
         let mut buf = [0; 4];
-        assert_eq!(valid_chars(r.encode_utf8(&mut buf)), old_is_xml_char(r), "valid_chars({r:?})");
+        assert_eq!(
+            valid_chars(r.encode_utf8(&mut buf)),
+            old_is_xml_char(r),
+            "valid_chars({r:?})"
+        );
     }
     for s in q_name_table() {
-        assert_eq!(valid_q_name(&s), old_valid_q_name(&s), "valid_q_name({s:?})");
-        assert_eq!(valid_chars(&s), s.chars().all(old_is_xml_char), "valid_chars({s:?})");
+        assert_eq!(
+            valid_q_name(&s),
+            old_valid_q_name(&s),
+            "valid_q_name({s:?})"
+        );
+        assert_eq!(
+            valid_chars(&s),
+            s.chars().all(old_is_xml_char),
+            "valid_chars({s:?})"
+        );
     }
 }

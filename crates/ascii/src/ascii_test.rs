@@ -1,6 +1,18 @@
 use crate::*;
 
-const TEXTS: [&str; 11] = ["", "abc xyz 09", "ABC XYZ 09", "AbC", "aBc", "ab", "AéB", "İΣΑΣ", "\u{212a}", "k", "KELVIN"];
+const TEXTS: [&str; 11] = [
+    "",
+    "abc xyz 09",
+    "ABC XYZ 09",
+    "AbC",
+    "aBc",
+    "ab",
+    "AéB",
+    "İΣΑΣ",
+    "\u{212a}",
+    "k",
+    "KELVIN",
+];
 
 #[test]
 fn lower_maps_ascii_only() {
@@ -17,8 +29,18 @@ fn lower_maps_ascii_only() {
         assert_eq!(lower(s), want);
     }
     for b in 0..=255 {
-        assert_eq!(lower_byte(b), if b.is_ascii_uppercase() { b + 32 } else { b });
-        assert_eq!(lower_rune(b as char), if b.is_ascii_uppercase() { (b + 32) as char } else { b as char });
+        assert_eq!(
+            lower_byte(b),
+            if b.is_ascii_uppercase() { b + 32 } else { b }
+        );
+        assert_eq!(
+            lower_rune(b as char),
+            if b.is_ascii_uppercase() {
+                (b + 32) as char
+            } else {
+                b as char
+            }
+        );
     }
 }
 
@@ -58,7 +80,11 @@ fn classes() {
         ('\x7f', false, false, false, false),
         ('\u{80}', false, false, false, false),
     ] {
-        assert_eq!((is_alpha(r), is_digit(r), is_alnum(r), is_hex(r)), (alpha, digit, alnum, hex), "{r:?}");
+        assert_eq!(
+            (is_alpha(r), is_digit(r), is_alnum(r), is_hex(r)),
+            (alpha, digit, alnum, hex),
+            "{r:?}"
+        );
     }
 }
 

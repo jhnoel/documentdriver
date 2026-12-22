@@ -68,12 +68,18 @@ impl ErrorValue for UnsupportedError {
 
 /// Returns an UnsupportedError naming the unsupported element.
 pub(crate) fn unsupported_element(name: &str) -> UnsupportedError {
-    UnsupportedError { msg: format!("unsupported HTML element <{name}>"), off: 0 }
+    UnsupportedError {
+        msg: format!("unsupported HTML element <{name}>"),
+        off: 0,
+    }
 }
 
 /// Returns an UnsupportedError with the unsupported-structure message about `what`.
 pub(crate) fn unsupported_structure(what: impl std::fmt::Display) -> UnsupportedError {
-    UnsupportedError { msg: format!("unsupported HTML structure: {what}"), off: 0 }
+    UnsupportedError {
+        msg: format!("unsupported HTML structure: {what}"),
+        off: 0,
+    }
 }
 
 /// Options configures ParseHTML.
@@ -120,7 +126,10 @@ pub fn parse_html(input: &str, opts: &Options) -> Result<Rc<Node>> {
 pub fn parse_html_bytes(input: &[u8], opts: &Options) -> Result<Rc<Node>> {
     match std::str::from_utf8(input) {
         Ok(input) => parse_html(input, opts),
-        Err(_) => Err(Error::of(UnsupportedError { msg: "HTML input is not valid UTF-8".into(), off: 0 })),
+        Err(_) => Err(Error::of(UnsupportedError {
+            msg: "HTML input is not valid UTF-8".into(),
+            off: 0,
+        })),
     }
 }
 
@@ -143,7 +152,12 @@ pub(crate) fn new_builder<'a>(normalized: &'a str, opts: &'a Options) -> H5<'a> 
         attr_names: HashMap::new(),
     };
     if !opts.document {
-        let root = b.nodes.node(Node { tag: "html".into(), start: -1, end: -1, ..Node::default() });
+        let root = b.nodes.node(Node {
+            tag: "html".into(),
+            start: -1,
+            end: -1,
+            ..Node::default()
+        });
         b.stack.push(root);
         b.mode = Mode::InBody;
     }
@@ -235,12 +249,24 @@ impl<'a> H5<'a> {
         if let Some(e) = self.tok.err {
             let offset = original_offset(input, e.span);
             let (line, column) = byte_offset_to_line_col(input, offset);
-            return Err(Error::of(SyntaxError { code: e.code.into(), line, column, offset: offset as i64 }));
+            return Err(Error::of(SyntaxError {
+                code: e.code.into(),
+                line,
+                column,
+                offset: offset as i64,
+            }));
         }
         if let Some(e) = self.err {
             return Err(Error::of(e));
         }
-        let implied = || Rc::new(Node { tag: "html".into(), start: -1, end: -1, ..Node::default() });
+        let implied = || {
+            Rc::new(Node {
+                tag: "html".into(),
+                start: -1,
+                end: -1,
+                ..Node::default()
+            })
+        };
         Ok(self.nodes.finish().unwrap_or_else(implied))
     }
 
@@ -289,7 +315,9 @@ impl<'a> H5<'a> {
                 }
                 TokenKind::Comment => {
                     if self.opts.strict {
-                        self.fail(unsupported_structure("a comment; nothing stores comments, remove it"));
+                        self.fail(unsupported_structure(
+                            "a comment; nothing stores comments, remove it",
+                        ));
                         return;
                     }
                     continue; // dropped in every mode; text around it stays one node
@@ -304,7 +332,11 @@ impl<'a> H5<'a> {
         }
         self.flush();
         if self.opts.strict && !self.failed() {
-            let unclosed = self.stack.iter().map(|&n| &self.nodes.get(n).tag).find(|tag| !optional_end(tag));
+            let unclosed = self
+                .stack
+                .iter()
+                .map(|&n| &self.nodes.get(n).tag)
+                .find(|tag| !optional_end(tag));
             if let Some(tag) = unclosed {
                 self.fail(unsupported_structure(format_args!("<{tag}> is not closed")));
             }
@@ -337,7 +369,8 @@ impl<'a> H5<'a> {
         };
         let tag = &self.nodes.get(t).tag;
         if is_table_section(tag) && !s.trim_start_matches(is_ws).is_empty() {
-            let what = format!("text directly inside <{tag}> (docxdriver moves it before the table)");
+            let what =
+                format!("text directly inside <{tag}> (docxdriver moves it before the table)");
             self.fail(unsupported_structure(what));
         } else if !self.opts.skip_text {
             self.nodes.append_text(t, s, self.tok.pos as i64);
@@ -391,7 +424,11 @@ impl<'a> H5<'a> {
             _ => {}
         }
         self.flush();
-        self.process(&mut Token { kind: TokenKind::Char, r, ..Token::default() });
+        self.process(&mut Token {
+            kind: TokenKind::Char,
+            r,
+            ..Token::default()
+        });
     }
 
     /// Buffers a body character, dropping null characters.
@@ -407,9 +444,19 @@ impl<'a> H5<'a> {
         let from_tag = self.cur.kind == TokenKind::StartTag && self.cur.name == name;
         let start = if from_tag { self.cur.start } else { -1 };
         let off = self.tok.pos as i64;
-        let n = self.nodes.node(Node { tag: name, attrs, off, start, end: -1, ..Node::default() });
+        let n = self.nodes.node(Node {
+            tag: name,
+            attrs,
+            off,
+            start,
+            end: -1,
+            ..Node::default()
+        });
         if self.stack.len() as i64 >= MAX_DEPTH {
-            self.fail(UnsupportedError { msg: format!("HTML nesting exceeds {MAX_DEPTH} elements"), off: 0 });
+            self.fail(UnsupportedError {
+                msg: format!("HTML nesting exceeds {MAX_DEPTH} elements"),
+                off: 0,
+            });
             return n;
         }
         if let Some(&p) = self.stack.last() {
@@ -432,7 +479,8 @@ impl<'a> H5<'a> {
             .attr_names
             .entry(n)
             .or_insert_with(|| node.attrs.iter().map(|a| a.name.clone()).collect());
-        node.attrs.extend(attrs.into_iter().filter(|a| names.insert(a.name.clone())));
+        node.attrs
+            .extend(attrs.into_iter().filter(|a| names.insert(a.name.clone())));
     }
 
     /// `merge_attrs` into the root html element.
@@ -495,7 +543,13 @@ impl<'a> H5<'a> {
     fn new_root(&mut self, attrs: Vec<Attr>) {
         let from_tag = self.cur.kind == TokenKind::StartTag && self.cur.name == "html";
         let start = if from_tag { self.cur.start } else { -1 };
-        let root = self.nodes.node(Node { tag: "html".into(), attrs, start, end: -1, ..Node::default() });
+        let root = self.nodes.node(Node {
+            tag: "html".into(),
+            attrs,
+            start,
+            end: -1,
+            ..Node::default()
+        });
         self.stack = vec![root];
         self.mode = Mode::BeforeHead;
     }
@@ -517,7 +571,9 @@ impl<'a> H5<'a> {
     fn before_head(&mut self, t: &mut Token<'a>) {
         match t.kind {
             TokenKind::Comment | TokenKind::Doctype => {}
-            TokenKind::StartTag if t.name == "html" => self.merge_root_attrs(std::mem::take(&mut t.attrs)),
+            TokenKind::StartTag if t.name == "html" => {
+                self.merge_root_attrs(std::mem::take(&mut t.attrs))
+            }
             TokenKind::StartTag if t.name == "head" => {
                 self.head = Some(self.insert("head".into(), std::mem::take(&mut t.attrs)));
                 self.mode = Mode::InHead;
@@ -535,7 +591,9 @@ impl<'a> H5<'a> {
     /// anything else.
     fn head_start(&mut self, t: &mut Token<'a>) -> bool {
         match &*t.name {
-            "meta" | "link" | "base" => self.insert_void(t.name.clone(), std::mem::take(&mut t.attrs)),
+            "meta" | "link" | "base" => {
+                self.insert_void(t.name.clone(), std::mem::take(&mut t.attrs))
+            }
             "title" => self.raw_text(t, State::RcData),
             "style" => self.raw_text(t, State::RawText),
             "script" | "template" | "noscript" | "noframes" | "basefont" | "bgsound" => {
@@ -635,7 +693,19 @@ impl<'a> H5<'a> {
 fn optional_end(name: &str) -> bool {
     matches!(
         name,
-        "html" | "head" | "body" | "p" | "li" | "dd" | "dt" | "td" | "th" | "tr" | "tbody" | "thead" | "tfoot"
+        "html"
+            | "head"
+            | "body"
+            | "p"
+            | "li"
+            | "dd"
+            | "dt"
+            | "td"
+            | "th"
+            | "tr"
+            | "tbody"
+            | "thead"
+            | "tfoot"
     )
 }
 
@@ -653,6 +723,15 @@ fn is_head_body_html_br(name: &str) -> bool {
 fn is_head_content(name: &str) -> bool {
     matches!(
         name,
-        "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script" | "style" | "template" | "title"
+        "base"
+            | "basefont"
+            | "bgsound"
+            | "link"
+            | "meta"
+            | "noframes"
+            | "script"
+            | "style"
+            | "template"
+            | "title"
     )
 }

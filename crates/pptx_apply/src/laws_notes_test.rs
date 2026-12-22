@@ -15,7 +15,11 @@ use pptx_model::SlideInfo;
 /// NOTES are the notes the inverse law varies to: plain, formatted and
 /// several paragraphs (no links, which would add relationships to a part
 /// the harness holds untargeted).
-const NOTES: [&str; 3] = ["<p>Law notes</p>", "<p>First</p><p><b>Second</b> <i>line</i></p>", "<p>One</p><p></p><p>Three</p>"];
+const NOTES: [&str; 3] = [
+    "<p>Law notes</p>",
+    "<p>First</p><p><b>Second</b> <i>line</i></p>",
+    "<p>One</p><p></p><p>Three</p>",
+];
 
 /// notes_op is the slide.set_speaker_notes of a slide to html.
 fn notes_op(slide: &str, html: &str) -> String {
@@ -30,7 +34,17 @@ fn notes_suite(budget: usize) -> Suite<'static, String, String> {
         read: Box::new(|path| {
             let (_p, deck) = open_read(path)?;
             let shown = deck.list()?.into_iter().filter(|s| s.notes.shown);
-            Ok(shown.map(|s| (Target { part: s.notes.part, addr: s.name }, s.notes.html)).collect())
+            Ok(shown
+                .map(|s| {
+                    (
+                        Target {
+                            part: s.notes.part,
+                            addr: s.name,
+                        },
+                        s.notes.html,
+                    )
+                })
+                .collect())
         }),
         show: Box::new(String::clone),
         set: Box::new(|t, v| notes_op(&t.addr, v)),
@@ -41,7 +55,11 @@ fn notes_suite(budget: usize) -> Suite<'static, String, String> {
         apply: Box::new(apply_plan),
         refused: Box::new(refused),
         units: pptx_ops_edit::units(),
-        owns: Box::new(|_, e| read_ph(e).is_some_and(|ph| ph.type_ == "body") && is(e, PML, "sp") && is(e.parent(), PML, "spTree")),
+        owns: Box::new(|_, e| {
+            read_ph(e).is_some_and(|ph| ph.type_ == "body")
+                && is(e, PML, "sp")
+                && is(e.parent(), PML, "spTree")
+        }),
         fail: Box::new(failing),
         undo: None,
         sticky: None,
@@ -63,7 +81,12 @@ fn create_laws(a: &Pkg, b: &Pkg, before: &[SlideInfo], i: usize) -> Vec<String> 
     let after = b.deck.list().unwrap();
     let made = after.get(i).map(|s| s.notes.clone()).unwrap_or_default();
     let mut want: Vec<_> = before.iter().map(|s| (&s.name, s.notes.clone())).collect();
-    want[i].1 = pptx_model::Notes { part: made.part.clone(), html: NOTES[0].into(), shown: true, ..Default::default() };
+    want[i].1 = pptx_model::Notes {
+        part: made.part.clone(),
+        html: NOTES[0].into(),
+        shown: true,
+        ..Default::default()
+    };
     let got: Vec<_> = after.iter().map(|s| (&s.name, s.notes.clone())).collect();
     let mut errs = Vec::new();
     if got != want {
@@ -73,29 +96,52 @@ fn create_laws(a: &Pkg, b: &Pkg, before: &[SlideInfo], i: usize) -> Vec<String> 
         errs.push(format!("unreadable: {:?}", b.unread()));
     }
     let (slide, notes) = (&before[i].part, &made.part);
-    errs.extend(untargeted(a, b, &[opc::CONTENT_TYPES_NAME, &opc::rels_name(slide)].map(opc::part_key)));
+    errs.extend(untargeted(
+        a,
+        b,
+        &[opc::CONTENT_TYPES_NAME, &opc::rels_name(slide)].map(opc::part_key),
+    ));
     errs.extend(new_dangling(a, b));
     let added: Vec<&String> = b.keys().filter(|k| !a.has(k)).collect();
-    if added != [&opc::part_key(&opc::rels_name(notes)), &opc::part_key(notes)] {
+    if added
+        != [
+            &opc::part_key(&opc::rels_name(notes)),
+            &opc::part_key(notes),
+        ]
+    {
         errs.push(format!("new parts {added:?} for {notes}"));
     }
     let mine: Vec<String> = b.rels_from(notes).into_values().collect();
-    let others: Vec<&String> = mine.iter().filter(|to| **to != opc::part_key(slide)).collect();
+    let others: Vec<&String> = mine
+        .iter()
+        .filter(|to| **to != opc::part_key(slide))
+        .collect();
     if mine.len() != 2 || others.len() != 1 || !b.has(others[0]) {
-        errs.push(format!("the notes slide's relationships {mine:?} do not name the slide and a notes master"));
+        errs.push(format!(
+            "the notes slide's relationships {mine:?} do not name the slide and a notes master"
+        ));
     }
     let mut back = b.rels_from(slide);
     let all = back.len();
     back.retain(|_, to| *to != opc::part_key(notes));
     if back.len() + 1 != all || back != a.rels_from(slide) {
-        errs.push(format!("the slide's relationships {:?} became {:?}", a.rels_from(slide), b.rels_from(slide)));
+        errs.push(format!(
+            "the slide's relationships {:?} became {:?}",
+            a.rels_from(slide),
+            b.rels_from(slide)
+        ));
     }
     errs
 }
 
 /// showing counts the slides of a deck whose notes read NOTES[0].
 fn showing(p: &Pkg) -> usize {
-    p.deck.list().unwrap().iter().filter(|s| s.notes.shown && s.notes.html == NOTES[0]).count()
+    p.deck
+        .list()
+        .unwrap()
+        .iter()
+        .filter(|s| s.notes.shown && s.notes.html == NOTES[0])
+        .count()
 }
 
 /// create_deck runs the laws of making a notes slide on the first slide of
@@ -108,22 +154,46 @@ fn create_deck(src: &str, c: &mut Counts) {
     let read = Pkg::open(&doc.path).and_then(|p| p.deck.list().map(|list| (p, list)));
     // The parts of a deck with a member that does not decompress cannot be
     // compared.
-    let Some((before, list)) = read.ok().filter(|(p, _)| p.bad.is_empty()) else { return c.add("notes unreadable", 1) };
-    let Some(i) = list.iter().position(|s| s.notes.part.is_empty()) else { return };
+    let Some((before, list)) = read.ok().filter(|(p, _)| p.bad.is_empty()) else {
+        return c.add("notes unreadable", 1);
+    };
+    let Some(i) = list.iter().position(|s| s.notes.part.is_empty()) else {
+        return;
+    };
     let slide = &list[i].name;
     let was = laws::snapshot(&doc.path);
-    apply_plan(&doc.path, &doc.path, &[notes_op(slide, "")]).unwrap_or_else(|e| panic!("{src}: no notes on {slide}: {e}"));
-    was.same(&doc.path).unwrap_or_else(|e| panic!("{src}: no notes on {slide}: {e}"));
+    apply_plan(&doc.path, &doc.path, &[notes_op(slide, "")])
+        .unwrap_or_else(|e| panic!("{src}: no notes on {slide}: {e}"));
+    was.same(&doc.path)
+        .unwrap_or_else(|e| panic!("{src}: no notes on {slide}: {e}"));
     let set = notes_op(slide, NOTES[0]);
-    let Some(after) = applied(&doc.path, &set, "notes", c) else { return };
-    holds(&format!("{src}: {set}"), &create_laws(&before, &after, &list, i));
+    let Some(after) = applied(&doc.path, &set, "notes", c) else {
+        return;
+    };
+    holds(
+        &format!("{src}: {set}"),
+        &create_laws(&before, &after, &list, i),
+    );
     c.add("notes created", 1);
     c.add("notes atomic", check_atomic(&doc.path, &set));
     let base = showing(&before);
-    for (what, next, want) in [("duplicate", duplicate_op(slide), base + 2), ("delete", delete_op(slide), base)] {
-        let Some(made) = sequenced(&doc.path, &set, &next) else { continue };
-        assert_eq!(showing(&made), want, "{src}: slides that show the notes after {set}, {next}");
-        assert_eq!(made.slides().contains(slide), what == "duplicate", "{src}: {slide} after {next}");
+    for (what, next, want) in [
+        ("duplicate", duplicate_op(slide), base + 2),
+        ("delete", delete_op(slide), base),
+    ] {
+        let Some(made) = sequenced(&doc.path, &set, &next) else {
+            continue;
+        };
+        assert_eq!(
+            showing(&made),
+            want,
+            "{src}: slides that show the notes after {set}, {next}"
+        );
+        assert_eq!(
+            made.slides().contains(slide),
+            what == "duplicate",
+            "{src}: {slide} after {next}"
+        );
         c.add(format!("notes sequenced {what}"), 1);
     }
 }
@@ -131,7 +201,10 @@ fn create_deck(src: &str, c: &mut Counts) {
 /// deck runs the speaker notes laws on the deck at path.
 pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     let mut c = Counts::default();
-    c.report("slide notes", notes_suite(budget).check(path, path.len() as u64));
+    c.report(
+        "slide notes",
+        notes_suite(budget).check(path, path.len() as u64),
+    );
     create_deck(path, &mut c);
     c
 }
@@ -140,7 +213,20 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
 #[test]
 fn notes_laws() {
     let mut c = Counts::default();
-    slide_fixtures().iter().chain([&notes()]).for_each(|path| c.merge(deck(path, 1000)));
-    c.want(&["slide notes identity_plans", "slide notes inverse_ok", "slide notes atomic_stages", "slide notes sequence_pairs"]);
-    c.want(&["notes created", "notes atomic", "notes sequenced duplicate", "notes sequenced delete"]);
+    slide_fixtures()
+        .iter()
+        .chain([&notes()])
+        .for_each(|path| c.merge(deck(path, 1000)));
+    c.want(&[
+        "slide notes identity_plans",
+        "slide notes inverse_ok",
+        "slide notes atomic_stages",
+        "slide notes sequence_pairs",
+    ]);
+    c.want(&[
+        "notes created",
+        "notes atomic",
+        "notes sequenced duplicate",
+        "notes sequenced delete",
+    ]);
 }

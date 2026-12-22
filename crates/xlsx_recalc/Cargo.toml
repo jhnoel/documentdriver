@@ -11,3 +11,6 @@ soffice = { path = "../soffice" }
 xlsx_edit = { path = "../xlsx_edit" }
 xlsx_formula = { path = "../xlsx_formula" }
 xlsx_sheet = { path = "../xlsx_sheet" }
+
+[lints]
+workspace = true

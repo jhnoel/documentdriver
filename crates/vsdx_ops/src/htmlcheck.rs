@@ -17,7 +17,11 @@ pub fn check_html(p: Option<&Plan>) -> cli::Errors {
     };
     let fault = |(i, s): (usize, &Rc<dyn Spec>)| {
         let (msg, field) = html_fault(html_of(&**s)?)?;
-        Some(cli::Error::new(cli::CODE_INVALID_OPERATION, &cli::join(&cli::index("ops", i as i64), &field), msg))
+        Some(cli::Error::new(
+            cli::CODE_INVALID_OPERATION,
+            &cli::join(&cli::index("ops", i as i64), &field),
+            msg,
+        ))
     };
     p.ops.iter().enumerate().filter_map(fault).collect()
 }
@@ -51,7 +55,13 @@ pub(crate) fn html_field_of(msg: &str) -> String {
     if let Some(name) = names_after(msg, "attribute ").find(|n| starts_lower(n)) {
         return format!("@{name}");
     }
-    let closed = |n: &&str| starts_lower(n) && msg.as_bytes().get(n.as_ptr() as usize - msg.as_ptr() as usize + n.len()) == Some(&b'>');
+    let closed = |n: &&str| {
+        starts_lower(n)
+            && msg
+                .as_bytes()
+                .get(n.as_ptr() as usize - msg.as_ptr() as usize + n.len())
+                == Some(&b'>')
+    };
     if let Some(name) = names_after(msg, "element <").find(closed) {
         return format!("<{name}>");
     }
@@ -68,7 +78,10 @@ pub(crate) fn html_field_of(msg: &str) -> String {
 /// grammar reads, as a style value error words it ("color:red: ...",
 /// "font-weight:normal inside <b>").
 pub(crate) fn has_css_property_lead(msg: &str) -> bool {
-    CSS_PROPERTY_LEADS.iter().any(|prop| msg.strip_prefix(prop).is_some_and(|rest| rest.starts_with([':', ' '])))
+    CSS_PROPERTY_LEADS.iter().any(|prop| {
+        msg.strip_prefix(prop)
+            .is_some_and(|rest| rest.starts_with([':', ' ']))
+    })
 }
 
 /// cssPropertyLeads are the CSS properties of the text grammar, as the
@@ -95,7 +108,10 @@ pub(crate) static CSS_PROPERTY_LEADS: &[&str] = &[
 fn names_after<'a>(msg: &'a str, lead: &'a str) -> impl Iterator<Item = &'a str> {
     msg.match_indices(lead).map(move |(i, _)| {
         let rest = &msg[i + lead.len()..];
-        let n = rest.bytes().take_while(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'-')).count();
+        let n = rest
+            .bytes()
+            .take_while(|c| matches!(c, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+            .count();
         &rest[..n]
     })
 }

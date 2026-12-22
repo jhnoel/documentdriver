@@ -19,7 +19,8 @@ pub(crate) struct ParagraphHTML {
 }
 
 /// The refusals of a paragraph's html, each at the html field.
-pub(crate) const ERR_SEVERAL_PARAGRAPHS: &str = "one paragraph per html value; use the list form for several";
+pub(crate) const ERR_SEVERAL_PARAGRAPHS: &str =
+    "one paragraph per html value; use the list form for several";
 
 pub(crate) const ERR_MIXED_PARAGRAPH: &str = "html is one paragraph element (<p> or <h1>..<h6>) or inline content, not inline content with a paragraph element in it; one paragraph per html value; use the list form for several";
 
@@ -30,7 +31,9 @@ pub(crate) fn block_start(s: &str) -> bool {
     let b = s.as_bytes();
     let start = b.iter().position(|c| !space(c)).unwrap_or(b.len());
     let after = match &b[start..] {
-        [b'<', b'p' | b'P', rest @ ..] | [b'<', b'h' | b'H', b'1'..=b'6', rest @ ..] => rest.first(),
+        [b'<', b'p' | b'P', rest @ ..] | [b'<', b'h' | b'H', b'1'..=b'6', rest @ ..] => {
+            rest.first()
+        }
         _ => None,
     };
     after.is_some_and(|c| space(c) || matches!(c, b'/' | b'>'))
@@ -60,40 +63,78 @@ pub(crate) fn parse_replacement_html(s: &str) -> std::result::Result<ParagraphHT
 }
 
 /// InlineFn turns a fragment's items into a paragraph's atoms.
-pub(crate) type InlineFn<'a> = dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error> + 'a;
+pub(crate) type InlineFn<'a> =
+    dyn FnMut(&[docx_html::Item]) -> std::result::Result<Vec<docx_html::Atom>, gostd::Error> + 'a;
 
 /// FragmentFn parses an html fragment into its items.
-pub(crate) type FragmentFn<'a> = dyn Fn(&str, docx_html::LatexToOMML) -> std::result::Result<Vec<docx_html::Item>, gostd::Error> + 'a;
+pub(crate) type FragmentFn<'a> = dyn Fn(&str, docx_html::LatexToOMML) -> std::result::Result<Vec<docx_html::Item>, gostd::Error>
+    + 'a;
 
 /// parseParagraph parses html s into a paragraph's atoms and attributes,
 /// its content lowered by fragment.
-pub(crate) fn parse_paragraph(s: &str, inline: &mut InlineFn<'_>, fragment: &FragmentFn<'_>) -> std::result::Result<ParagraphHTML, gostd::Error> {
+pub(crate) fn parse_paragraph(
+    s: &str,
+    inline: &mut InlineFn<'_>,
+    fragment: &FragmentFn<'_>,
+) -> std::result::Result<ParagraphHTML, gostd::Error> {
     let parse = |s: &str| {
-        fragment(s, Some(&docx_math::la_te_x_to_omml)).map_err(|err| if is_stray_paragraph_end(&err) { gostd::errors::new(ERR_MIXED_PARAGRAPH) } else { err })
+        fragment(s, Some(&docx_math::la_te_x_to_omml)).map_err(|err| {
+            if is_stray_paragraph_end(&err) {
+                gostd::errors::new(ERR_MIXED_PARAGRAPH)
+            } else {
+                err
+            }
+        })
     };
     if !block_start(s) {
         let items = parse(&format!("<p>{s}</p>"))?;
-        return Ok(ParagraphHTML { atoms: inline(&items)?, ..Default::default() });
+        return Ok(ParagraphHTML {
+            atoms: inline(&items)?,
+            ..Default::default()
+        });
     }
     let items = parse(s)?;
     let mut attrs: Option<docx_html::ParaAttrs> = None;
-    for para in items.iter().filter(|it| it.kind == docx_html::ItemKind::ItemParaOpen).filter_map(|it| it.para.as_deref()) {
+    for para in items
+        .iter()
+        .filter(|it| it.kind == docx_html::ItemKind::ItemParaOpen)
+        .filter_map(|it| it.para.as_deref())
+    {
         if attrs.is_some() {
             return Err(gostd::errors::new(ERR_SEVERAL_PARAGRAPHS));
         }
-        attrs = Some(docx_html::ParaAttrs { break_ins: Default::default(), break_del: Default::default(), num: Default::default(), list: Default::default(), ..para.clone() });
+        attrs = Some(docx_html::ParaAttrs {
+            break_ins: Default::default(),
+            break_del: Default::default(),
+            num: Default::default(),
+            list: Default::default(),
+            ..para.clone()
+        });
     }
     let Some(mut attrs) = attrs else {
         return Err(gostd::errors::new(ERR_MIXED_PARAGRAPH));
     };
     if attrs.tag != "p" && attrs.class.ok {
         // read shows a heading's style as data-style; it is the tag's.
-        if attrs.class.v != docx_build::style_of(&docx_html::ParaAttrs { tag: attrs.tag.clone(), ..Default::default() }) {
-            return Err(gostd::errorf!("<{}> takes its style from the tag; {} is only for <p>", attrs.tag, attrs.style_attr()));
+        if attrs.class.v
+            != docx_build::style_of(&docx_html::ParaAttrs {
+                tag: attrs.tag.clone(),
+                ..Default::default()
+            })
+        {
+            return Err(gostd::errorf!(
+                "<{}> takes its style from the tag; {} is only for <p>",
+                attrs.tag,
+                attrs.style_attr()
+            ));
         }
         attrs.class = Default::default();
     }
-    Ok(ParagraphHTML { atoms: inline(&items)?, attrs: Some(Rc::new(attrs)), ..Default::default() })
+    Ok(ParagraphHTML {
+        atoms: inline(&items)?,
+        attrs: Some(Rc::new(attrs)),
+        ..Default::default()
+    })
 }
 
 /// isStrayParagraphEnd reports whether err is the HTML front end's
@@ -101,5 +142,7 @@ pub(crate) fn parse_paragraph(s: &str, inline: &mut InlineFn<'_>, fragment: &Fra
 /// a paragraph element inside inline content (or after it) reads as.
 pub(crate) fn is_stray_paragraph_end(err: &gostd::Error) -> bool {
     let m = err.to_string();
-    ["p", "h1", "h2", "h3", "h4", "h5", "h6"].iter().any(|t| m.contains(&format!("</{t}> has no open <{t}>")))
+    ["p", "h1", "h2", "h3", "h4", "h5", "h6"]
+        .iter()
+        .any(|t| m.contains(&format!("</{t}> has no open <{t}>")))
 }

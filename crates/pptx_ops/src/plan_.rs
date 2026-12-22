@@ -54,7 +54,12 @@ pub struct OpDef {
 
 /// def builds a table entry whose spec is a zero T.
 fn def<T: PlanOp + Default>(name: &'static str, summary: String, pending: bool) -> OpDef {
-    OpDef { name, new: || Box::new(T::default()), summary, pending }
+    OpDef {
+        name,
+        new: || Box::new(T::default()),
+        summary,
+        pending,
+    }
 }
 
 /// Ops is the operation table.
@@ -94,7 +99,13 @@ pub fn lookup_op(name: &str) -> Option<&'static OpDef> {
 pub fn decode_plan(r: &mut dyn std::io::Read) -> Result<Plan> {
     let mut b = Vec::new();
     if let Err(e) = r.read_to_end(&mut b) {
-        return Err(cli::err!(cli::CODE_IO, "", "read the plan: {}", gostd::errors::io_text(&e)).into());
+        return Err(cli::err!(
+            cli::CODE_IO,
+            "",
+            "read the plan: {}",
+            gostd::errors::io_text(&e)
+        )
+        .into());
     }
     parse_plan(&b)
 }
@@ -108,11 +119,20 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
     let Some(env) = env else {
         return Err(d.errs().clone().into());
     };
-    let mut p = Plan { units: "pt".into(), base: env.base.clone(), ..Plan::default() };
+    let mut p = Plan {
+        units: "pt".into(),
+        base: env.base.clone(),
+        ..Plan::default()
+    };
     if let Some(u) = env.settings.get("units") {
         d.value(u, "units", &mut p.units);
         if u.kind == cli::Kind::String && p.units != "pt" && p.units != "emu" {
-            d.fail(cli::CODE_INVALID_PLAN, "units", &**u, format!("units is pt or emu, not {}", q(&p.units)));
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                "units",
+                &**u,
+                format!("units is pt or emu, not {}", q(&p.units)),
+            );
         }
     }
     for (i, op) in env.ops.iter().enumerate() {
@@ -134,12 +154,14 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
 /// Transform holds the transform fields of object.add and object.set, in
 /// slide space and the plan's units: box [x, y, w, h], rotation in
 /// degrees, flips.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct Transform {
     #[tag(json = "box")]
     pub box_: Opt<[f64; 4]>,
-    #[tag(json = "rot", doc = "Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270).")]
+    #[tag(
+        json = "rot",
+        doc = "Degrees clockwise; any number, stored modulo 360 as read shows it (-90 is 270)."
+    )]
     pub rot: Opt<f64>,
     #[tag(json = "flip_h")]
     pub flip_h: Opt<bool>,
@@ -154,8 +176,7 @@ pub struct Transform {
 /// to a reference is the displayed value the views derive: it may be given
 /// back, and must then match. Type is a non-solid line fill shown as
 /// {"type": "gradFill"}, writable only unchanged.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct ColorSpec {
     #[tag(json = "scheme")]
     pub scheme: Opt<String>,
@@ -184,8 +205,7 @@ pub struct ColorSpec {
 /// FillSpec is a fill in the views' form: "none", a colour (a solid fill),
 /// or {"type": "gradFill"} for a fill shown as raw XML, writable only
 /// unchanged.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct FillSpec {
     #[tag(go = "None")]
     pub none: bool,
@@ -199,7 +219,12 @@ impl FillSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                d.fail(cli::CODE_INVALID_PLAN, path, v, format!("fill {}: want \"none\" or a colour", q(&v.str)));
+                d.fail(
+                    cli::CODE_INVALID_PLAN,
+                    path,
+                    v,
+                    format!("fill {}: want \"none\" or a colour", q(&v.str)),
+                );
                 return;
             }
             self.none = true;
@@ -213,8 +238,7 @@ impl FillSpec {
 /// set: w in the plan's units, color, dash and cap as DrawingML names them,
 /// head and tail as "triangle" or "triangle w=sm len=lg". Properties left
 /// out keep the value shown.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct LineSpec {
     #[tag(go = "None")]
     pub none: bool,
@@ -238,7 +262,12 @@ impl LineSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                d.fail(cli::CODE_INVALID_PLAN, path, v, format!("line {}: want \"none\" or an object", q(&v.str)));
+                d.fail(
+                    cli::CODE_INVALID_PLAN,
+                    path,
+                    v,
+                    format!("line {}: want \"none\" or an object", q(&v.str)),
+                );
                 return;
             }
             self.none = true;
@@ -261,7 +290,15 @@ impl LineSpec {
         }
         let mut w = Wire::default();
         d.struct_(v, path, &mut w, &[]);
-        *self = LineSpec { none: false, w: w.w, color: w.color, dash: w.dash, cap: w.cap, head: w.head, tail: w.tail };
+        *self = LineSpec {
+            none: false,
+            w: w.w,
+            color: w.color,
+            dash: w.dash,
+            cap: w.cap,
+            head: w.head,
+            tail: w.tail,
+        };
     }
 }
 
@@ -271,8 +308,7 @@ impl LineSpec {
 /// bottom] that --detail full shows (all four; not CSS order), or the
 /// object {"left", "top", "right", "bottom"} with any non-empty subset,
 /// the sides left out keeping the value shown.
-#[derive(Copy, Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct InsetsSpec {
     #[tag(go = "Sides")]
     pub sides: [Opt<f64>; 4],
@@ -288,7 +324,10 @@ impl InsetsSpec {
             return;
         }
         if v.kind != cli::Kind::Object {
-            let msg = format!("insets: want [left, top, right, bottom] (not CSS order) or an object of left, top, right, bottom, found {}", v.kind);
+            let msg = format!(
+                "insets: want [left, top, right, bottom] (not CSS order) or an object of left, top, right, bottom, found {}",
+                v.kind
+            );
             d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
             return;
         }
@@ -307,7 +346,12 @@ impl InsetsSpec {
         d.struct_(v, path, &mut w, &[]);
         self.sides = [w.left, w.top, w.right, w.bottom];
         if self.sides.iter().all(|s| !s.set) && v.members.is_empty() {
-            d.fail(cli::CODE_INVALID_PLAN, path, v, "insets: give at least one of left, top, right, bottom");
+            d.fail(
+                cli::CODE_INVALID_PLAN,
+                path,
+                v,
+                "insets: give at least one of left, top, right, bottom",
+            );
         }
     }
 }
@@ -320,14 +364,16 @@ impl InsetsSpec {
 /// booleans, autofit "none", "shape" (a:spAutoFit) or "shrink"
 /// (a:normAutofit) with fontScale and lnSpcReduction in percent.
 /// Properties left out keep the value shown.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct BodySpec {
     #[tag(json = "anchor")]
     pub anchor: Opt<String>,
     #[tag(json = "wrap")]
     pub wrap: Opt<String>,
-    #[tag(json = "insets", doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values.")]
+    #[tag(
+        json = "insets",
+        doc = "[left, top, right, bottom], not CSS order; or {\"left\",\"top\",\"right\",\"bottom\"}, any subset, the rest keep their shown values."
+    )]
     pub insets: Option<InsetsSpec>,
     #[tag(json = "autofit")]
     pub autofit: Opt<String>,
@@ -383,7 +429,10 @@ impl BodySpec {
             }
         }
         if let Some(insets) = &self.insets {
-            for (k, v) in ["lIns", "tIns", "rIns", "bIns"].into_iter().zip(insets.sides) {
+            for (k, v) in ["lIns", "tIns", "rIns", "bIns"]
+                .into_iter()
+                .zip(insets.sides)
+            {
                 if v.set {
                     out.insert(k.to_string(), emu_string(u.to_emu(v.v)));
                 }
@@ -416,7 +465,10 @@ impl BodySpec {
                 out.insert(k.to_string(), if v.v { "1" } else { "0" }.to_string());
             }
         }
-        for (k, v) in [("fontScale", self.font_scale), ("lnSpcReduction", self.ln_spc_reduction)] {
+        for (k, v) in [
+            ("fontScale", self.font_scale),
+            ("lnSpcReduction", self.ln_spc_reduction),
+        ] {
             if v.set {
                 let x = (v.v * 1000.0).round();
                 if x.abs() > f64::from(i32::MAX) {
@@ -439,8 +491,7 @@ pub(crate) fn emu_string(x: f64) -> String {
 }
 
 /// AddSpec is object.add.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct AddSpec {
     /// At is the slide ("slide3") or group ("slide3/s40", "$name") to add
     /// into, in front.
@@ -450,7 +501,11 @@ pub struct AddSpec {
     pub alias: Opt<String>,
     #[tag(json = "kind", enum_ = "shape,connector,picture")]
     pub kind: String,
-    #[tag(json = "name", plan = "needed", doc = "Every object has a name; \"\" is allowed.")]
+    #[tag(
+        json = "name",
+        plan = "needed",
+        doc = "Every object has a name; \"\" is allowed."
+    )]
     pub name: Opt<String>,
     #[tag(json = "geom")]
     pub geom: Opt<String>,
@@ -500,8 +555,7 @@ impl PlanOp for AddSpec {
 /// in the views' form: descr (alternative text) and title as strings (""
 /// removes them), hidden as a boolean, and txBox (a shape that is
 /// PowerPoint's text box) as a boolean.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct NonVisual {
     #[tag(json = "descr")]
     pub descr: Opt<String>,
@@ -520,8 +574,7 @@ pub struct NonVisual {
 /// in percent; fit is stretch (or tile, writable back unchanged only);
 /// locks sets the a:picLocks flags given, true or false, keeping the
 /// others.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct PictureFields {
     #[tag(json = "image")]
     pub image: Opt<String>,
@@ -540,14 +593,18 @@ pub struct PictureFields {
 impl PictureFields {
     /// any reports whether any picture field is given.
     pub(crate) fn any(&self) -> bool {
-        self.image.set || self.svg.set || self.crop.set || self.fit.set || self.fill_rect.set || self.locks.set
+        self.image.set
+            || self.svg.set
+            || self.crop.set
+            || self.fit.set
+            || self.fill_rect.set
+            || self.locks.set
     }
 }
 
 /// SetSpec is object.set: every written field is set, every absent field
 /// is left as it is. Fields take the form the views show them in.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct SetSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -597,12 +654,14 @@ impl PlanOp for SetSpec {
 
 /// MoveSpec is object.move: translate by dx, dy applied to the exact
 /// stored EMU.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct MoveSpec {
     #[tag(json = "at")]
     pub target: String,
-    #[tag(json = "dx", doc = "In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate).")]
+    #[tag(
+        json = "dx",
+        doc = "In the plan's units; with units emu a whole number. At most what a coordinate holds (a:ST_Coordinate)."
+    )]
     pub dx: Opt<f64>,
     #[tag(json = "dy", doc = "As dx.")]
     pub dy: Opt<f64>,
@@ -615,8 +674,7 @@ impl PlanOp for MoveSpec {
 }
 
 /// DeleteSpec is object.delete.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -629,8 +687,7 @@ impl PlanOp for DeleteSpec {
 }
 
 /// DuplicateSpec is object.duplicate.
-#[derive(Clone, Debug, Default, PartialEq)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct DuplicateSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -650,14 +707,20 @@ impl PlanOp for DuplicateSpec {
 
 /// ReorderSpec is object.reorder: to is front or back, or the address of
 /// another object with position before or after.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReorderSpec {
     #[tag(json = "at")]
     pub target: String,
-    #[tag(json = "to", doc = "front, back, or the address of another object on the slide.")]
+    #[tag(
+        json = "to",
+        doc = "front, back, or the address of another object on the slide."
+    )]
     pub to: String,
-    #[tag(json = "position", doc = "Required when to is an address.", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        doc = "Required when to is an address.",
+        enum_ = "before,after"
+    )]
     pub pos: Opt<String>,
     /// the object To addresses, from To (Compile)
     #[tag(json = "-")]
@@ -671,8 +734,7 @@ impl PlanOp for ReorderSpec {
 }
 
 /// GroupCreateSpec is group.create.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupCreateSpec {
     #[tag(json = "at")]
     pub targets: Vec<String>,
@@ -689,8 +751,7 @@ impl PlanOp for GroupCreateSpec {
 }
 
 /// GroupUngroupSpec is group.ungroup.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupUngroupSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -703,8 +764,7 @@ impl PlanOp for GroupUngroupSpec {
 }
 
 /// GroupFitSpec is group.fit.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct GroupFitSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -720,14 +780,16 @@ impl PlanOp for GroupFitSpec {
 /// grammar the read view emits (internal/pptx/ops/text). "" is a body with one
 /// empty paragraph; the field itself is required. Delete lists the
 /// equations html leaves out.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextSetSpec {
     #[tag(json = "at")]
     pub target: String,
     #[tag(json = "html", plan = "needed")]
     pub html: Opt<String>,
-    #[tag(json = "delete", doc = "Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused.")]
+    #[tag(
+        json = "delete",
+        doc = "Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused."
+    )]
     pub delete: Opt<Vec<String>>,
 }
 
@@ -740,8 +802,7 @@ impl PlanOp for TextSetSpec {
 /// TextReplaceSpec is text.replace: select (non-empty) replaced by with
 /// ("" deletes), in the run where each match starts. More than one match
 /// needs occurrence (1-based) or all.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextReplaceSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -763,16 +824,28 @@ impl PlanOp for TextReplaceSpec {
 
 /// SlideAddSpec is slide.add: a new slide made from the layout, at the
 /// end of the deck or before or after the slide to.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SlideAddSpec {
-    #[tag(json = "layout", doc = "A slide layout as read lists it, such as slideLayout2.")]
+    #[tag(
+        json = "layout",
+        doc = "A slide layout as read lists it, such as slideLayout2."
+    )]
     pub layout: String,
-    #[tag(json = "as", doc = "An alias for the new slide: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2).")]
+    #[tag(
+        json = "as",
+        doc = "An alias for the new slide: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2)."
+    )]
     pub alias: Opt<String>,
-    #[tag(json = "to", doc = "A slide to place the new slide beside, such as slide1; with position.")]
+    #[tag(
+        json = "to",
+        doc = "A slide to place the new slide beside, such as slide1; with position."
+    )]
     pub to: Opt<String>,
-    #[tag(json = "position", doc = "before or after to; only with to.", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        doc = "before or after to; only with to.",
+        enum_ = "before,after"
+    )]
     pub pos: Opt<String>,
 }
 
@@ -783,8 +856,7 @@ impl PlanOp for SlideAddSpec {
 }
 
 /// SlideDeleteSpec is slide.delete: at is the slide to delete.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SlideDeleteSpec {
     #[tag(json = "at", doc = "A slide, such as slide3.")]
     pub at: String,
@@ -798,8 +870,7 @@ impl PlanOp for SlideDeleteSpec {
 
 /// SlideReorderSpec is slide.reorder: the slide at moves immediately
 /// before or after the slide to.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SlideReorderSpec {
     #[tag(json = "at", doc = "A slide, such as slide3.")]
     pub at: String,
@@ -817,16 +888,25 @@ impl PlanOp for SlideReorderSpec {
 
 /// SlideDuplicateSpec is slide.duplicate: the slide at is copied to a
 /// new slide, right after it, or before or after the slide to.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SlideDuplicateSpec {
     #[tag(json = "at", doc = "A slide, such as slide3.")]
     pub at: String,
-    #[tag(json = "as", doc = "An alias for the copy: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2).")]
+    #[tag(
+        json = "as",
+        doc = "An alias for the copy: $name names it in later operations, as a slide and as the first segment of an object address ($name/s2)."
+    )]
     pub alias: Opt<String>,
-    #[tag(json = "to", doc = "Another slide to place the copy beside, such as slide1; with position.")]
+    #[tag(
+        json = "to",
+        doc = "Another slide to place the copy beside, such as slide1; with position."
+    )]
     pub to: Opt<String>,
-    #[tag(json = "position", doc = "before or after to; only with to.", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        doc = "before or after to; only with to.",
+        enum_ = "before,after"
+    )]
     pub pos: Opt<String>,
 }
 
@@ -838,12 +918,15 @@ impl PlanOp for SlideDuplicateSpec {
 
 /// SlideSetSpeakerNotesSpec is slide.set_speaker_notes: the speaker notes of the slide
 /// at become html, in text.set's grammar.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SlideSetSpeakerNotesSpec {
     #[tag(json = "at", doc = "A slide, such as slide3.")]
     pub at: String,
-    #[tag(json = "html", plan = "needed", doc = "The notes in text.set's grammar; \"\" is one empty paragraph.")]
+    #[tag(
+        json = "html",
+        plan = "needed",
+        doc = "The notes in text.set's grammar; \"\" is one empty paragraph."
+    )]
     pub html: Opt<String>,
 }
 
@@ -854,8 +937,7 @@ impl PlanOp for SlideSetSpeakerNotesSpec {
 }
 
 /// XMLSetSpec is xml.set.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct XMLSetSpec {
     #[tag(json = "at")]
     pub target: String,
@@ -900,31 +982,73 @@ mod tests {
         let mv: MoveSpec = spec(&p, 1);
         assert!(mv.dx.set && !mv.dy.set);
         let add: AddSpec = spec(&p, 2);
-        assert_eq!(add.fill.v.color.unwrap().scheme, some("accent2".to_string()));
+        assert_eq!(
+            add.fill.v.color.unwrap().scheme,
+            some("accent2".to_string())
+        );
         assert!(add.fill.set && !add.line.set);
     }
 
     #[test]
     fn refuses_faulty_plans() {
         for (plan, want) in [
-            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "bx": [1,2,3,4]}]}"#, r#"unknown field "bx""#),
-            (r#"{"extra": 1, "ops": [{"op": "object.delete", "at": "slide1/s1"}]}"#, r#"unknown field "extra""#),
-            (r#"{"slide": "slide1", "ops": [{"op": "object.delete", "at": "slide1/s1"}]}"#, r#"unknown field "slide""#),
-            (r#"{"ops": [{"op": "object.delete", "at": "slide1/s1", "at": "slide1/s2"}]}"#, r#"duplicate key "at""#),
-            (r#"{"ops": [{"op": "object.delete"}]}"#, r#"missing field "at""#),
-            (r#"{"ops": [{"op": "object.zap"}]}"#, r#"unknown operation "object.zap""#),
-            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "rot": null}]}"#, "null is not a value"),
-            (r#"{"ops": [{"op": "object.add", "at": "slide1", "kind": "shape", "fill": {"shceme": "x"}}]}"#, r#"unknown field "shceme""#),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "bx": [1,2,3,4]}]}"#,
+                r#"unknown field "bx""#,
+            ),
+            (
+                r#"{"extra": 1, "ops": [{"op": "object.delete", "at": "slide1/s1"}]}"#,
+                r#"unknown field "extra""#,
+            ),
+            (
+                r#"{"slide": "slide1", "ops": [{"op": "object.delete", "at": "slide1/s1"}]}"#,
+                r#"unknown field "slide""#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.delete", "at": "slide1/s1", "at": "slide1/s2"}]}"#,
+                r#"duplicate key "at""#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.delete"}]}"#,
+                r#"missing field "at""#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.zap"}]}"#,
+                r#"unknown operation "object.zap""#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "rot": null}]}"#,
+                "null is not a value",
+            ),
+            (
+                r#"{"ops": [{"op": "object.add", "at": "slide1", "kind": "shape", "fill": {"shceme": "x"}}]}"#,
+                r#"unknown field "shceme""#,
+            ),
             (r#"{"units": "px", "ops": []}"#, "units is pt or emu"),
             (r#"{"ops": []}"#, "at least one operation"),
             (r#"{"operations": []}"#, r#"unknown field "operations""#),
             (r#"{"ops": []} {}"#, "unexpected text after the JSON value"),
-            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": "red"}]}"#, r#"fill "red": want "none" or a colour"#),
-            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": "red"}]}"#, r#"line "red": want "none" or an object"#),
-            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": {}}}]}"#, "insets: give at least one of left, top, right, bottom"),
-            (r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": 3}}]}"#, "left, top, right, bottom, found a number"),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "fill": "red"}]}"#,
+                r#"fill "red": want "none" or a colour"#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "line": "red"}]}"#,
+                r#"line "red": want "none" or an object"#,
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": {}}}]}"#,
+                "insets: give at least one of left, top, right, bottom",
+            ),
+            (
+                r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "text": {"insets": 3}}]}"#,
+                "left, top, right, bottom, found a number",
+            ),
         ] {
-            let err = parse_plan(plan.as_bytes()).err().map(|e| e.to_string()).unwrap_or_default();
+            let err = parse_plan(plan.as_bytes())
+                .err()
+                .map(|e| e.to_string())
+                .unwrap_or_default();
             assert!(err.contains(want), "{plan}: {err}, want {want}");
         }
     }
@@ -957,8 +1081,17 @@ mod tests {
             ("tIns", "45720"),
             ("upright", "1"),
         ];
-        assert_eq!(attrs.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect::<Vec<_>>(), want);
-        let body = BodySpec { rot: some(1e6), ..Default::default() };
+        assert_eq!(
+            attrs
+                .iter()
+                .map(|(k, v)| (k.as_str(), v.as_str()))
+                .collect::<Vec<_>>(),
+            want
+        );
+        let body = BodySpec {
+            rot: some(1e6),
+            ..Default::default()
+        };
         let err = body.attrs(&pptx_ops_prop::Units("pt".into())).unwrap_err();
         assert_eq!(err.to_string(), "text rot 1e+06: out of range");
     }

@@ -23,7 +23,10 @@ pub(crate) fn uid() -> Option<u32> {
         if let Some(id) = line.and_then(|l| l.split_whitespace().next()?.parse().ok()) {
             return Some(id);
         }
-        let out = std::process::Command::new("/usr/bin/id").arg("-ru").output().ok()?;
+        let out = std::process::Command::new("/usr/bin/id")
+            .arg("-ru")
+            .output()
+            .ok()?;
         String::from_utf8(out.stdout).ok()?.trim().parse().ok()
     })
 }
@@ -59,14 +62,20 @@ pub(crate) fn pipe_paths(install: &str) -> Vec<String> {
         urls.push(r);
     }
     let names = urls.iter().filter_map(|u| pipe_name(u));
-    names.flat_map(|name| PIPE_DIRS.iter().map(move |d| path::join(&[d, &name]))).collect()
+    names
+        .flat_map(|name| PIPE_DIRS.iter().map(move |d| path::join(&[d, &name])))
+        .collect()
 }
 
 /// resolvedURL returns the file URL install with the symbolic links of its
 /// longest existing ancestor resolved, or "" when install is not a file
 /// URL or cannot be resolved.
 pub(crate) fn resolved_url(install: &str) -> String {
-    let Some(p) = install.strip_prefix("file://").and_then(|raw| gostd::url::path_unescape(raw).ok()) else {
+    let Some(p) = install
+        .strip_prefix("file://")
+        .and_then(|raw| gostd::url::path_unescape_bytes(raw).ok())
+        .map(|b| gostd::os::text(std::os::unix::ffi::OsStrExt::from_bytes(b.as_slice())))
+    else {
         return String::new();
     };
     if !path::is_abs(&p) {
@@ -75,8 +84,11 @@ pub(crate) fn resolved_url(install: &str) -> String {
     let mut p = path::clean(&p);
     let mut rest = String::new();
     loop {
-        if let Ok(r) = std::fs::canonicalize(&p) {
-            return format!("file://{}", path::join(&[&r.to_string_lossy(), &rest]));
+        if let Ok(r) = std::fs::canonicalize(gostd::os::path(&p)) {
+            return format!(
+                "file://{}",
+                path::join(&[&gostd::os::text(r.as_ref()), &rest])
+            );
         }
         let parent = path::dir(&p);
         if parent == p {
@@ -93,7 +105,11 @@ pub(crate) fn resolved_url(install: &str) -> String {
 /// belongs to another process with the same profile and is left out, so
 /// the run never removes it; a stale one is removed now.
 pub(crate) fn run_pipes(args: &[&str]) -> Result<Vec<String>> {
-    let install = args.iter().rev().find_map(|a| a.strip_prefix(INSTALL_FLAG)).unwrap_or_default();
+    let install = args
+        .iter()
+        .rev()
+        .find_map(|a| a.strip_prefix(INSTALL_FLAG))
+        .unwrap_or_default();
     if install.is_empty() || install.contains('$') {
         return Ok(Vec::new());
     }
@@ -110,7 +126,7 @@ pub(crate) fn run_pipes(args: &[&str]) -> Result<Vec<String>> {
 
 /// Reports whether path itself, not a link's target, is a socket.
 fn is_socket(path: &str) -> bool {
-    std::fs::symlink_metadata(path).is_ok_and(|st| st.file_type().is_socket())
+    std::fs::symlink_metadata(gostd::os::path(path)).is_ok_and(|st| st.file_type().is_socket())
 }
 
 /// live reports whether path is a socket that accepts a connection.
@@ -139,7 +155,7 @@ pub(crate) fn remove_stale(path: &str) -> Result<()> {
     if !is_socket(path) || live(path) {
         return Ok(());
     }
-    match std::fs::remove_file(path) {
+    match std::fs::remove_file(gostd::os::path(path)) {
         Err(e) if e.kind() != ErrorKind::NotFound => {
             let e = gostd::errors::path_error("remove", path, e);
             Err(gostd::errorf!(wrap e; "remove stale LibreOffice pipe: {e}"))

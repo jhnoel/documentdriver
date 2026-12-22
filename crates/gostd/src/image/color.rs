@@ -62,7 +62,11 @@ fn ycbcr([y, cb, cr]: [u8; 3], shift: u32) -> [u32; 3] {
     let yy = y as i32 * 0x10101;
     let (cb, cr) = (cb as i32 - 128, cr as i32 - 128);
     let cut = |v: i32| (v.clamp(0, 0xff_ffff) >> shift) as u32;
-    [cut(yy + 91881 * cr), cut(yy - 22554 * cb - 46802 * cr), cut(yy + 116130 * cb)]
+    [
+        cut(yy + 91881 * cr),
+        cut(yy - 22554 * cb - 46802 * cr),
+        cut(yy + 116130 * cb),
+    ]
 }
 
 /// Go's `color.YCbCrToRGB`.
@@ -105,7 +109,12 @@ impl Color {
             return c;
         }
         let (r, g, b, a) = self.rgba();
-        RGBA { r: (r >> 8) as u8, g: (g >> 8) as u8, b: (b >> 8) as u8, a: (a >> 8) as u8 }
+        RGBA {
+            r: (r >> 8) as u8,
+            g: (g >> 8) as u8,
+            b: (b >> 8) as u8,
+            a: (a >> 8) as u8,
+        }
     }
 
     /// Go's `color.NRGBAModel.Convert`.
@@ -117,7 +126,18 @@ impl Color {
         if a == 0 {
             return NRGBA::default();
         }
-        let f = |v: u32| if a == 0xffff { (v >> 8) as u8 } else { ((v * 0xffff / a) >> 8) as u8 };
-        NRGBA { r: f(r), g: f(g), b: f(b), a: (a >> 8) as u8 }
+        let f = |v: u32| {
+            if a == 0xffff {
+                (v >> 8) as u8
+            } else {
+                ((v * 0xffff / a) >> 8) as u8
+            }
+        };
+        NRGBA {
+            r: f(r),
+            g: f(g),
+            b: f(b),
+            a: (a >> 8) as u8,
+        }
     }
 }

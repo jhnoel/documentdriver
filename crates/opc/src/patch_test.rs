@@ -17,7 +17,13 @@ fn big_sheet(rows: usize) -> String {
     for r in 1..=rows {
         write!(b, r#"<row r="{r}">"#).unwrap();
         for c in 0..10 {
-            write!(b, r#"<c r="{}{r}"><v>{}</v></c>"#, char::from(b'A' + c), r * usize::from(c)).unwrap();
+            write!(
+                b,
+                r#"<c r="{}{r}"><v>{}</v></c>"#,
+                char::from(b'A' + c),
+                r * usize::from(c)
+            )
+            .unwrap();
         }
         b += "</row>";
     }
@@ -36,7 +42,8 @@ fn workbook(sheet: &str, method: u16) -> String {
 }
 
 fn replace(p: &Rc<Patch>, start: usize, end: usize, with: &str) {
-    p.replace(start as i64, end as i64, with.to_string()).unwrap();
+    p.replace(start as i64, end as i64, with.to_string())
+        .unwrap();
 }
 
 /// Values replaced, a row deleted, a row inserted.
@@ -45,7 +52,12 @@ fn cell_edits(orig: &'static str) -> Rc<Patch> {
     for r in [1, 7, 500, 2999] {
         let cell = format!(r#"<c r="B{r}"><v>{r}</v></c>"#);
         let i = orig.find(&cell).unwrap();
-        replace(&p, i, i + cell.len(), &format!(r#"<c r="B{r}" t="inlineStr"><is><t>new {r}</t></is></c>"#));
+        replace(
+            &p,
+            i,
+            i + cell.len(),
+            &format!(r#"<c r="B{r}" t="inlineStr"><is><t>new {r}</t></is></c>"#),
+        );
     }
     let s = orig.find(r#"<row r="1000">"#).unwrap();
     let e = orig.find(r#"<row r="1001">"#).unwrap();
@@ -88,8 +100,14 @@ fn matches_set_bytes() {
         pb.save_as(&b).unwrap();
 
         let saved = fs::read(&a).unwrap();
-        assert!(saved == fs::read(&b).unwrap(), "SetPatch and SetBytes saves differ");
-        assert!(sa.bytes() == sb.bytes() && sa.bytes() == saved, "sealed bytes differ from the save");
+        assert!(
+            saved == fs::read(&b).unwrap(),
+            "SetPatch and SetBytes saves differ"
+        );
+        assert!(
+            sa.bytes() == sb.bytes() && sa.bytes() == saved,
+            "sealed bytes differ from the save"
+        );
         assert!(must_open(&a).part(SHEET).unwrap().bytes().unwrap() == want);
     }
 }
@@ -129,12 +147,21 @@ fn refusals() {
     let p = must_open(&path);
     let (pt, orig) = sheet(&p);
     let over = |s: String| ooxml_splice::new(s);
-    assert!(pt.set_patch(&over(format!("{orig} "))).is_err(), "a patch over other bytes accepted");
+    assert!(
+        pt.set_patch(&over(format!("{orig} "))).is_err(),
+        "a patch over other bytes accepted"
+    );
     let added = p.add_part("/xl/new.xml", b"<n/>", "").unwrap();
-    assert!(added.set_patch(&ooxml_splice::new("<n/>")).is_err(), "a patch on an added part accepted");
+    assert!(
+        added.set_patch(&ooxml_splice::new("<n/>")).is_err(),
+        "a patch on an added part accepted"
+    );
     let other = p.part("/xl/other.xml").unwrap();
     other.set_bytes(b"<other a='1'/>");
-    assert!(other.set_patch(&ooxml_splice::new("<other/>")).is_err(), "a patch on a replaced part accepted");
+    assert!(
+        other.set_patch(&ooxml_splice::new("<other/>")).is_err(),
+        "a patch on a replaced part accepted"
+    );
 
     // An unmodified tree is dropped; a modified one refuses.
     pt.tree().unwrap();
@@ -144,8 +171,16 @@ fn refusals() {
     assert!(pt.patch().is_none(), "SetBytes kept the patch");
     let q = must_open(&path);
     let (qt, orig) = sheet(&q);
-    qt.tree().unwrap().root().unwrap().set_attr("a", "1").unwrap();
-    assert!(qt.set_patch(&ooxml_splice::new(orig)).is_err(), "a patch over a modified tree accepted");
+    qt.tree()
+        .unwrap()
+        .root()
+        .unwrap()
+        .set_attr("a", "1")
+        .unwrap();
+    assert!(
+        qt.set_patch(&ooxml_splice::new(orig)).is_err(),
+        "a patch over a modified tree accepted"
+    );
 }
 
 /// A patch whose result would not be well formed fails the save, which
@@ -184,13 +219,20 @@ fn faults() {
     let hook = |stage: &'static str, n: usize| {
         let count = Rc::new(Cell::new(0));
         let k = count.clone();
-        let f = set_fault_hook_for(&path, Rc::new(move |st, _| {
-            if st != stage {
-                return Ok(());
-            }
-            k.set(k.get() + 1);
-            if n == 0 || k.get() == n { Err(gostd::errors::new("injected")) } else { Ok(()) }
-        }));
+        let f = set_fault_hook_for(
+            &path,
+            Rc::new(move |st, _| {
+                if st != stage {
+                    return Ok(());
+                }
+                k.set(k.get() + 1);
+                if n == 0 || k.get() == n {
+                    Err(gostd::errors::new("injected"))
+                } else {
+                    Ok(())
+                }
+            }),
+        );
         (Fault(f), count)
     };
     let (f, writes) = hook(STAGE_WRITE, usize::MAX);
@@ -198,14 +240,31 @@ fn faults() {
     drop(f);
     let writes = writes.get();
     assert!(writes >= 2, "only {writes} writes");
-    let stages = [STAGE_CREATE, STAGE_CHMOD, STAGE_SYNC, STAGE_CLOSE, STAGE_RENAME];
-    for (stage, n) in stages.map(|st| (st, 0)).into_iter().chain((1..=writes).map(|n| (STAGE_WRITE, n))) {
+    let stages = [
+        STAGE_CREATE,
+        STAGE_CHMOD,
+        STAGE_SYNC,
+        STAGE_CLOSE,
+        STAGE_RENAME,
+    ];
+    for (stage, n) in stages
+        .map(|st| (st, 0))
+        .into_iter()
+        .chain((1..=writes).map(|n| (STAGE_WRITE, n)))
+    {
         for in_place in [true, false] {
             let dir = temp_dir();
             let _f = hook(stage, n).0;
             let p = edit();
-            let saved = if in_place { p.save_and_close() } else { p.save_as(&format!("{dir}/out.xlsx")) };
-            assert!(saved.is_err(), "{stage} #{n}, in place {in_place}: save succeeded");
+            let saved = if in_place {
+                p.save_and_close()
+            } else {
+                p.save_as(&format!("{dir}/out.xlsx"))
+            };
+            assert!(
+                saved.is_err(),
+                "{stage} #{n}, in place {in_place}: save succeeded"
+            );
             assert_untouched(&path, &s);
             assert!(dir_entries(&dir).is_empty(), "{stage} #{n}");
         }
@@ -244,5 +303,8 @@ fn forget() {
     let other = r.part("/xl/other.xml").unwrap();
     other.set_bytes(b"<other b='2'/>");
     assert!(!other.forget(), "a replaced part forgotten");
-    assert!(!r.add_part("/xl/added.xml", b"<a/>", "").unwrap().forget(), "an added part forgotten");
+    assert!(
+        !r.add_part("/xl/added.xml", b"<a/>", "").unwrap().forget(),
+        "an added part forgotten"
+    );
 }

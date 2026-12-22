@@ -12,12 +12,28 @@ fn restore_attr() {
     let cases: [(&str, &[Write], &[&str]); 9] = [
         ("value set and restored", &[("a", Some("one two"))], &["a"]),
         ("value changed", &[("a", Some("other"))], &["a"]),
-        ("reference rewritten", &[("b", Some("\"r\"")), ("b", Some("\"q\""))], &["b"]),
+        (
+            "reference rewritten",
+            &[("b", Some("\"r\"")), ("b", Some("\"q\""))],
+            &["b"],
+        ),
         ("removed, back in place", &[("a", None)], &["a"]),
-        ("middle removed", &[("b", None), ("x:c", Some("9"))], &["b", "x:c"]),
+        (
+            "middle removed",
+            &[("b", None), ("x:c", Some("9"))],
+            &["b", "x:c"],
+        ),
         ("added then dropped", &[("d", Some("new"))], &["d"]),
-        ("declaration added", &[("xmlns:y", Some("urn:y"))], &["xmlns:y"]),
-        ("all removed, restored out of order", &[("a", None), ("b", None), ("x:c", None)], &["x:c", "a", "b"]),
+        (
+            "declaration added",
+            &[("xmlns:y", Some("urn:y"))],
+            &["xmlns:y"],
+        ),
+        (
+            "all removed, restored out of order",
+            &[("a", None), ("b", None), ("x:c", None)],
+            &["x:c", "a", "b"],
+        ),
         ("untouched", &[], &["a"]),
     ];
     for (name, writes, restore) in cases {

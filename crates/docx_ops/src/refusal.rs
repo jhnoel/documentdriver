@@ -3,7 +3,9 @@ use crate::*;
 /// Explained returns the Explain text of the first cli.Explainer in
 /// err's chain, and whether there is one.
 pub fn explained(err: &gostd::Error) -> Option<String> {
-    err.value().explain().or_else(|| err.value().unwrap_errors().iter().find_map(explained))
+    err.value()
+        .explain()
+        .or_else(|| err.value().unwrap_errors().iter().find_map(explained))
 }
 
 /// FaultText returns what err says is wrong with a part, for a refusal's
@@ -27,19 +29,38 @@ pub(crate) fn root_fault(part: &str, err: Option<&gostd::Error>, root: &str) -> 
     if let Some(err) = err {
         return fault_text(err);
     }
-    format!("{} has no {root} root", part.strip_prefix('/').unwrap_or(part))
+    format!(
+        "{} has no {root} root",
+        part.strip_prefix('/').unwrap_or(part)
+    )
 }
 
 /// anchorField is the field a refusal about where a selection or
 /// insertion point falls is at: select when the operation has one (it
 /// places the point), else at (the whole paragraph, or its start or end).
 pub(crate) fn anchor_field(sel: Option<&String>) -> String {
-    if sel.is_some() { "select".into() } else { "at".into() }
+    if sel.is_some() {
+        "select".into()
+    } else {
+        "at".into()
+    }
 }
 
 /// refuseAt returns a refusal of code at field whose detail is detail.
-pub(crate) fn refuse_at(code: &str, field: &str, msg: impl Into<String>, detail: impl Into<String>) -> gostd::Error {
-    Rejection { code: code.into(), field: field.into(), msg: msg.into(), detail: detail.into(), ..Default::default() }.into()
+pub(crate) fn refuse_at(
+    code: &str,
+    field: &str,
+    msg: impl Into<String>,
+    detail: impl Into<String>,
+) -> gostd::Error {
+    Rejection {
+        code: code.into(),
+        field: field.into(),
+        msg: msg.into(),
+        detail: detail.into(),
+        ..Default::default()
+    }
+    .into()
 }
 
 /// deletionFault says in document terms why a paragraph's content
@@ -62,7 +83,8 @@ pub(crate) fn isolation_fault(err: &gostd::Error) -> String {
         return "an end falls inside text nested below its run (w:r)".into();
     }
     if err.is(&docx_span::err_unknown()) {
-        return "an end falls inside content the tool does not know, which it preserves as it is".into();
+        return "an end falls inside content the tool does not know, which it preserves as it is"
+            .into();
     }
     if err.is(&docx_span::err_run_order()) {
         return "an end splits a run (w:r) whose properties (w:rPr) follow its content".into();

@@ -80,18 +80,33 @@ impl Region {
 
 /// follow returns the element at path under e, nil when there is none.
 pub(crate) fn follow(e: Node, path: &edit::Path) -> Option<Node> {
-    path.0.iter().try_fold(e, |e, n| e.elements_seq().find(|&c| n.matches(c)))
+    path.0
+        .iter()
+        .try_fold(e, |e, n| e.elements_seq().find(|&c| n.matches(c)))
 }
 
 /// fillElems are the members of the shape properties' fill choice.
-pub(crate) const FILL_ELEMS: &[&str] = &["noFill", "solidFill", "gradFill", "blipFill", "pattFill", "grpFill"];
+pub(crate) const FILL_ELEMS: &[&str] = &[
+    "noFill",
+    "solidFill",
+    "gradFill",
+    "blipFill",
+    "pattFill",
+    "grpFill",
+];
 
 /// fillMember returns the fill choice member of object e's shape
 /// properties (p:spPr, or p:grpSpPr of a group), nil when it has none.
 pub(crate) fn fill_member(e: Node) -> Option<Node> {
-    let pp = edit::p(if e.local() == "grpSp" { "grpSpPr" } else { "spPr" });
+    let pp = edit::p(if e.local() == "grpSp" {
+        "grpSpPr"
+    } else {
+        "spPr"
+    });
     let props = follow(e, &ooxml_edit::Path(vec![pp]))?;
-    props.elements_seq().find(|&c| pptx_derive::is(c, pptx_derive::DML, c.local()) && FILL_ELEMS.contains(&c.local()))
+    props.elements_seq().find(|&c| {
+        pptx_derive::is(c, pptx_derive::DML, c.local()) && FILL_ELEMS.contains(&c.local())
+    })
 }
 
 /// xfrmOf returns object e's own transform element, nil when it has none.
@@ -101,26 +116,48 @@ pub(crate) fn xfrm_of(e: Node) -> Option<Node> {
 
 /// cNvPrAttr is the region of one cNvPr attribute.
 pub(crate) fn c_nv_pr_attr(name: &'static [&'static str; 1]) -> Option<Region> {
-    Some(Region { find: edit::c_nv_pr_of, part: true, attrs: name, kids: &[] })
+    Some(Region {
+        find: edit::c_nv_pr_of,
+        part: true,
+        attrs: name,
+        kids: &[],
+    })
 }
 
 /// regions are the parts of an object each codec alone writes, by codec
 /// name (at most one each). A codec not listed restores nothing: its
 /// writes stay as written.
 pub(crate) fn regions(codec: &str) -> Option<Region> {
-    let whole = |find| Some(Region { find, part: false, attrs: &[], kids: &[] });
+    let whole = |find| {
+        Some(Region {
+            find,
+            part: false,
+            attrs: &[],
+            kids: &[],
+        })
+    };
     match codec {
         // The transform's attributes and its offset and extent; a group's
         // child space (a:chOff, a:chExt) is not the codec's, so a group
         // whose child space the plan changed keeps its transform as written.
-        "transform" => Some(Region { find: xfrm_of, part: true, attrs: &["rot", "flipH", "flipV"], kids: &["off", "ext"] }),
+        "transform" => Some(Region {
+            find: xfrm_of,
+            part: true,
+            attrs: &["rot", "flipH", "flipV"],
+            kids: &["off", "ext"],
+        }),
         "line" => whole(|e| follow(e, &PATH_LN)),
         "fill" => whole(fill_member),
         "descr" => c_nv_pr_attr(&["descr"]),
         "title" => c_nv_pr_attr(&["title"]),
         "name" => c_nv_pr_attr(&["name"]),
         "hidden" => c_nv_pr_attr(&["hidden"]),
-        "tx_box" => Some(Region { find: |e| follow(e, &PATH_C_NV_SP_PR), part: true, attrs: &["txBox"], kids: &[] }),
+        "tx_box" => Some(Region {
+            find: |e| follow(e, &PATH_C_NV_SP_PR),
+            part: true,
+            attrs: &["txBox"],
+            kids: &[],
+        }),
         "text" => Some(Region {
             find: |e| follow(e, &PATH_BODY_PR),
             part: true,

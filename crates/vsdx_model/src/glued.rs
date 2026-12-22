@@ -15,7 +15,9 @@ pub(crate) fn glued_of(p: &Page, c: Node, by_id: &HashMap<u32, Placed>) -> bool 
     {
         return false;
     }
-    let from = by_id.get(&cr.from_id).filter(|_| cr.from_ok && cr.from_id != 0);
+    let from = by_id
+        .get(&cr.from_id)
+        .filter(|_| cr.from_ok && cr.from_id != 0);
     let Some(from) = from else {
         no_shape_note(p);
         return true;
@@ -26,10 +28,16 @@ pub(crate) fn glued_of(p: &Page, c: Node, by_id: &HashMap<u32, Placed>) -> bool 
         p.hazards.borrow_mut().push(Hazard {
             kind: "dangling-glue".into(),
             id: from.obj.id.clone(),
-            detail: format!("{} names shape {}, which is not on the page", cr.from_cell, cr.to_id),
+            detail: format!(
+                "{} names shape {}, which is not on the page",
+                cr.from_cell, cr.to_id
+            ),
         });
     }
-    from.obj.glued.borrow_mut().push(Glued { cell: cr.from_cell, to });
+    from.obj.glued.borrow_mut().push(Glued {
+        cell: cr.from_cell,
+        to,
+    });
     true
 }
 

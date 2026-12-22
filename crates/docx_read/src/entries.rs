@@ -17,12 +17,13 @@ pub(crate) fn paragraph_entries(
     opt: &Options,
     match_: &mut dyn FnMut(Node) -> Option<String>,
 ) -> gostd::Result<Vec<Object>> {
-    let ids = st.para_ids();
     let markers = st.list_markers(View::All);
     let lists = st.lists(View::All);
     let mut out = Vec::new();
     for p in st.xml.paragraphs() {
         let Some(text) = match_(p.node) else { continue };
+        // Only a hit needs the ids.
+        let ids = st.para_ids();
         let id = ids.ids.get(&p.node).map(|id| id.id.as_str());
         let mut e = paragraph_entry(p.node, text, id, opt)?;
         e.insert("index".into(), p.index.into());
@@ -54,7 +55,12 @@ pub(crate) fn paragraph_entries(
 /// with the content the LaTeX leaves out) and its style. The caller adds
 /// what depends on the paragraph's story (a body paragraph's index and
 /// list facts, another story's name).
-pub(crate) fn paragraph_entry(p: Node, text: String, id: Option<&str>, opt: &Options) -> gostd::Result<Object> {
+pub(crate) fn paragraph_entry(
+    p: Node,
+    text: String,
+    id: Option<&str>,
+    opt: &Options,
+) -> gostd::Result<Object> {
     let mut e = Object::new();
     let current = docx_model::paragraph_text(p, View::Current);
     if current != text {
@@ -66,7 +72,9 @@ pub(crate) fn paragraph_entry(p: Node, text: String, id: Option<&str>, opt: &Opt
     }
     let eqs = docx_model::current_equations(p);
     if !eqs.is_empty() {
-        let Some(equation) = &opt.equation else { return Err(err_no_equation()) };
+        let Some(equation) = &opt.equation else {
+            return Err(err_no_equation());
+        };
         let mut list: Vec<Value> = Vec::with_capacity(eqs.len());
         for (i, eq) in eqs.into_iter().enumerate() {
             let n = i as i64 + 1;

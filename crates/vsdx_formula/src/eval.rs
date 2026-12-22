@@ -45,7 +45,12 @@ pub type CellOf<'a> = &'a dyn Fn(&str) -> Option<f64>;
 /// plain error. It never panics, including for a nil cell when f
 /// names no reference.
 pub fn eval(f: &str, cell: Option<CellOf>) -> std::result::Result<f64, gostd::Error> {
-    Parser { toks: lex(f), cell, ..Default::default() }.parse()
+    Parser {
+        toks: lex(f),
+        cell,
+        ..Default::default()
+    }
+    .parse()
 }
 
 /// Refs returns the same-shape references of f in the order they
@@ -56,8 +61,13 @@ pub fn eval(f: &str, cell: Option<CellOf>) -> std::result::Result<f64, gostd::Er
 /// ThePage! reference, a function other than GUARD, SQRT and ATAN2,
 /// or a ^ with a non-constant exponent, and nil when f names none.
 pub fn refs(f: &str) -> Vec<String> {
-    let mut p =
-        Parser { toks: lex(f), cell: Some(&|_| Some(0.0)), syntact: true, want_refs: true, ..Default::default() };
+    let mut p = Parser {
+        toks: lex(f),
+        cell: Some(&|_| Some(0.0)),
+        syntact: true,
+        want_refs: true,
+        ..Default::default()
+    };
     if p.parse().is_err() {
         return Vec::new();
     }
@@ -110,7 +120,11 @@ impl<'a> Parser<'a> {
         while let Some(tok) = self.peek_op(&["+", "-"]) {
             self.consume();
             let right = self.term()?;
-            left = self.finite(if tok.text == "+" { left + right } else { left - right })?;
+            left = self.finite(if tok.text == "+" {
+                left + right
+            } else {
+                left - right
+            })?;
         }
         Ok(left)
     }
@@ -121,7 +135,11 @@ impl<'a> Parser<'a> {
         while let Some(tok) = self.peek_op(&["*", "/"]) {
             self.consume();
             let right = self.power()?;
-            left = self.finite(if tok.text == "*" { left * right } else { left / right })?;
+            left = self.finite(if tok.text == "*" {
+                left * right
+            } else {
+                left / right
+            })?;
         }
         Ok(left)
     }
@@ -137,7 +155,9 @@ impl<'a> Parser<'a> {
             let refs = self.ref_count;
             let exp = self.factor()?;
             if self.ref_count != refs {
-                let named = self.toks[start..self.pos].iter().find(|t| t.kind == Kind::Ref);
+                let named = self.toks[start..self.pos]
+                    .iter()
+                    .find(|t| t.kind == Kind::Ref);
                 return Err(outside_grammar(named.unwrap_or(&tok).text));
             }
             left = self.finite(math::pow(left, exp))?;
@@ -174,7 +194,10 @@ impl<'a> Parser<'a> {
             Kind::Func => self.call(tok),
             Kind::Number => {
                 self.consume();
-                match tok.number_value().and_then(|(v, unit)| vsdx_units::convert(v, unit)) {
+                match tok
+                    .number_value()
+                    .and_then(|(v, unit)| vsdx_units::convert(v, unit))
+                {
                     Some(v) => self.finite(v),
                     None => Err(outside_grammar(tok.text)),
                 }
@@ -193,7 +216,11 @@ impl<'a> Parser<'a> {
                     return Err(errorf!(wrap e; "{e}: {}", q(tok.text)));
                 };
                 if !self.syntact && !v.is_finite() {
-                    return Err(errorf!("formula cell {} is not finite: {}", q(tok.text), v_f64(v)));
+                    return Err(errorf!(
+                        "formula cell {} is not finite: {}",
+                        q(tok.text),
+                        v_f64(v)
+                    ));
                 }
                 Ok(v)
             }
@@ -233,7 +260,11 @@ impl<'a> Parser<'a> {
         let first = self.expr()?;
         let v = if one {
             self.take(Kind::RParen)?;
-            if guard { Ok(first) } else { self.finite(first.sqrt()) }
+            if guard {
+                Ok(first)
+            } else {
+                self.finite(first.sqrt())
+            }
         } else {
             self.take(Kind::Comma)?;
             let second = self.expr()?;
@@ -274,7 +305,8 @@ impl<'a> Parser<'a> {
 
     /// peekOp returns the next token when it is one of the operators ops.
     fn peek_op(&mut self, ops: &[&str]) -> Option<Token<'a>> {
-        self.peek().filter(|t| t.kind == Kind::Op && ops.contains(&t.text))
+        self.peek()
+            .filter(|t| t.kind == Kind::Op && ops.contains(&t.text))
     }
 
     /// consume drops the token peek last returned.
@@ -335,7 +367,11 @@ mod tests {
         for (open, close) in [("(", ")"), ("GUARD(", ")"), ("-", "")] {
             let nest = |n: usize| open.repeat(n) + "1" + &close.repeat(n);
             assert!(eval(&nest(64), None).is_ok());
-            assert!(eval(&nest(65), None).unwrap_err().is(&err_outside_grammar()));
+            assert!(
+                eval(&nest(65), None)
+                    .unwrap_err()
+                    .is(&err_outside_grammar())
+            );
         }
     }
 
@@ -365,7 +401,11 @@ mod tests {
         ] {
             let e = eval(f, Some(&cell)).unwrap_err();
             assert!(e.is(&err_outside_grammar()), "{f}: {e}");
-            assert_eq!(e.to_string(), format!("formula outside closed grammar: {token}"), "{f}");
+            assert_eq!(
+                e.to_string(),
+                format!("formula outside closed grammar: {token}"),
+                "{f}"
+            );
         }
         for (f, want) in [
             ("SQRT(-1)", "formula result is not finite: NaN"),
@@ -375,15 +415,30 @@ mod tests {
             assert_eq!(eval(f, Some(&cell)).unwrap_err().to_string(), want);
         }
         assert!(eval("Width", None).unwrap_err().is(&err_unknown_cell()));
-        assert_eq!(eval("X", Some(&|_| Some(f64::NAN))).unwrap_err().to_string(), "formula cell \"X\" is not finite: NaN");
+        assert_eq!(
+            eval("X", Some(&|_| Some(f64::NAN)))
+                .unwrap_err()
+                .to_string(),
+            "formula cell \"X\" is not finite: NaN"
+        );
     }
 
     /// References in the order they occur; none outside the grammar.
     #[test]
     fn lists_references() {
-        assert_eq!(refs("SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"), ["EndX", "BeginX", "EndY", "BeginY"]);
+        assert_eq!(
+            refs("SQRT((EndX-BeginX)^2+(EndY-BeginY)^2)"),
+            ["EndX", "BeginX", "EndY", "BeginY"]
+        );
         assert_eq!(refs("Width+Width/0"), ["Width", "Width"]);
-        for f in ["25.4MM", "Width^Height", "IF(Width,1,0)", "Sheet.5!Width+Width", "Width*", ""] {
+        for f in [
+            "25.4MM",
+            "Width^Height",
+            "IF(Width,1,0)",
+            "Sheet.5!Width+Width",
+            "Width*",
+            "",
+        ] {
             assert!(refs(f).is_empty(), "{f}");
         }
     }

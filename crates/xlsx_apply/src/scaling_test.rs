@@ -35,7 +35,15 @@ pub(crate) fn built(book: impl FnOnce() -> Book + Send) -> Vec<u8> {
 /// dry_run returns a dry run of the plan of specs on book.
 pub(crate) fn dry_run(book: impl FnOnce() -> Book + Send, specs: Vec<Box<dyn Spec>>) -> Run {
     let dir = TempDir::new();
-    running(dir, book, specs, Options { dry_run: true, ..Options::default() })
+    running(
+        dir,
+        book,
+        specs,
+        Options {
+            dry_run: true,
+            ..Options::default()
+        },
+    )
 }
 
 /// saving returns a run of the plan of specs on book that writes its
@@ -43,12 +51,25 @@ pub(crate) fn dry_run(book: impl FnOnce() -> Book + Send, specs: Vec<Box<dyn Spe
 fn saving(book: impl FnOnce() -> Book + Send, specs: Vec<Box<dyn Spec>>) -> Run {
     let dir = TempDir::new();
     let out = dir.file("out.xlsx");
-    running(dir, book, specs, Options { out, ..Options::default() })
+    running(
+        dir,
+        book,
+        specs,
+        Options {
+            out,
+            ..Options::default()
+        },
+    )
 }
 
 /// running is a run of the plan of specs on book, written to dir, which it
 /// keeps.
-fn running(dir: TempDir, book: impl FnOnce() -> Book + Send, specs: Vec<Box<dyn Spec>>, opt: Options) -> Run {
+fn running(
+    dir: TempDir,
+    book: impl FnOnce() -> Book + Send,
+    specs: Vec<Box<dyn Spec>>,
+    opt: Options,
+) -> Run {
     let path = dir.file("in.xlsx");
     std::fs::write(&path, built(book))?;
     let plan = RefCell::new(xlsx_ops::new_plan(specs));
@@ -65,13 +86,24 @@ pub(crate) fn sst() -> Option<Vec<String>> {
 
 /// sheet is the sheet name holding rows.
 pub(crate) fn sheet(name: &str, rows: String) -> Sheet {
-    Sheet { name: name.into(), rows, ..Sheet::default() }
+    Sheet {
+        name: name.into(),
+        rows,
+        ..Sheet::default()
+    }
 }
 
 /// budget is a book of one sheet, Budget, of rows x cols numbers, with
 /// tail after them.
 pub(crate) fn budget(rows: usize, cols: usize, tail: String) -> Book {
-    Book { sst: sst(), sheets: vec![Sheet { tail, ..sheet("Budget", grid(rows, cols)) }], ..Book::default() }
+    Book {
+        sst: sst(),
+        sheets: vec![Sheet {
+            tail,
+            ..sheet("Budget", grid(rows, cols))
+        }],
+        ..Book::default()
+    }
 }
 
 /// UNIT_ROWS is the rows of a unit where one row is too small a unit: the
@@ -85,25 +117,47 @@ pub(crate) const ONE_CELL: &str = r#"<row r="1"><c r="A1"><v>1</v></c></row>"#;
 /// one table.
 pub(crate) fn table_sheets(n: usize) -> Book {
     let one = |i: usize| Sheet {
-        tables: vec![format!(r#"<table id="{i}" name="T{i}" displayName="T{i}" ref="C1:C2"><autoFilter ref="C1:C2"/><tableColumns count="1"><tableColumn id="1" name="c"/></tableColumns></table>"#)],
+        tables: vec![format!(
+            r#"<table id="{i}" name="T{i}" displayName="T{i}" ref="C1:C2"><autoFilter ref="C1:C2"/><tableColumns count="1"><tableColumn id="1" name="c"/></tableColumns></table>"#
+        )],
         ..sheet(&format!("Sh_{i}"), ONE_CELL.into())
     };
-    Book { sheets: (1..=n).map(one).collect(), ..Book::default() }
+    Book {
+        sheets: (1..=n).map(one).collect(),
+        ..Book::default()
+    }
 }
 
 #[test]
 fn scaling_cell_set() {
-    scales("scaling_test::scaling_cell_set", "cell.set", &|n| saving(|| budget(n * UNIT_ROWS, 10, String::new()), vec![Box::new(xlsx_ops::CellSet { at: at_cell("Budget!C7"), value: num(1.0) })]));
+    scales("scaling_test::scaling_cell_set", "cell.set", &|n| {
+        saving(
+            || budget(n * UNIT_ROWS, 10, String::new()),
+            vec![Box::new(xlsx_ops::CellSet {
+                at: at_cell("Budget!C7"),
+                value: num(1.0),
+            })],
+        )
+    });
 }
 
 #[test]
 fn scaling_row_insert() {
-    scales("scaling_test::scaling_row_insert", "row.insert", &|n| dry_run(|| budget(n * UNIT_ROWS, 10, String::new()), vec![row_insert(2)]));
+    scales("scaling_test::scaling_row_insert", "row.insert", &|n| {
+        dry_run(
+            || budget(n * UNIT_ROWS, 10, String::new()),
+            vec![row_insert(2)],
+        )
+    });
 }
 
 /// row_insert inserts a row before row r of Budget.
 fn row_insert(r: usize) -> Box<dyn Spec> {
-    Box::new(xlsx_ops::RowInsert { at: at_rows(&format!("Budget!{r}:{r}")), position: Position(xlsx_ops::BEFORE.into()), ..Default::default() })
+    Box::new(xlsx_ops::RowInsert {
+        at: at_rows(&format!("Budget!{r}:{r}")),
+        position: Position(xlsx_ops::BEFORE.into()),
+        ..Default::default()
+    })
 }
 
 /// sheet.rename is linear in the workbook's parts: its guard looks up the
@@ -112,9 +166,19 @@ fn row_insert(r: usize) -> Box<dyn Spec> {
 /// makes it quadratic.
 #[test]
 fn scaling_sheet_rename() {
-    scales("scaling_test::scaling_sheet_rename", "sheet.rename, many sheets", &|n| {
-        dry_run(|| table_sheets(n / 4), vec![Box::new(xlsx_ops::SheetRename { at: at_sheet("sheet:Sh_1"), name: "Renamed".into() })])
-    });
+    scales(
+        "scaling_test::scaling_sheet_rename",
+        "sheet.rename, many sheets",
+        &|n| {
+            dry_run(
+                || table_sheets(n / 4),
+                vec![Box::new(xlsx_ops::SheetRename {
+                    at: at_sheet("sheet:Sh_1"),
+                    name: "Renamed".into(),
+                })],
+            )
+        },
+    );
 }
 
 /// One cell.set in a workbook of many small sheets is linear in the
@@ -122,10 +186,27 @@ fn scaling_sheet_rename() {
 /// quadratic. Units of 4 sheets.
 #[test]
 fn scaling_many_sheets() {
-    scales("scaling_test::scaling_many_sheets", "cell.set, many sheets", &|n| {
-        let sheets = move || (1..=n / 4).map(|i| sheet(&format!("Sh_{i}"), ONE_CELL.into())).collect();
-        saving(|| Book { sheets: sheets(), ..Book::default() }, vec![Box::new(xlsx_ops::CellSet { at: at_cell("Sh_1!B1"), value: num(2.0) })])
-    });
+    scales(
+        "scaling_test::scaling_many_sheets",
+        "cell.set, many sheets",
+        &|n| {
+            let sheets = move || {
+                (1..=n / 4)
+                    .map(|i| sheet(&format!("Sh_{i}"), ONE_CELL.into()))
+                    .collect()
+            };
+            saving(
+                || Book {
+                    sheets: sheets(),
+                    ..Book::default()
+                },
+                vec![Box::new(xlsx_ops::CellSet {
+                    at: at_cell("Sh_1!B1"),
+                    value: num(2.0),
+                })],
+            )
+        },
+    );
 }
 
 /// names_book is a book of sheets Budget and Other with n names scoped to
@@ -133,9 +214,18 @@ fn scaling_many_sheets() {
 fn names_book(n: usize) -> Book {
     let mut defined_names = String::new();
     for k in 1..=n {
-        write!(defined_names, r#"<definedName name="Name_{k}" localSheetId="0">Budget!$A${k}</definedName>"#).unwrap();
+        write!(
+            defined_names,
+            r#"<definedName name="Name_{k}" localSheetId="0">Budget!$A${k}</definedName>"#
+        )
+        .unwrap();
     }
-    Book { sst: sst(), defined_names, sheets: vec![sheet("Budget", grid(2, 2)), sheet("Other", grid(1, 1))], ..Book::default() }
+    Book {
+        sst: sst(),
+        defined_names,
+        sheets: vec![sheet("Budget", grid(2, 2)), sheet("Other", grid(1, 1))],
+        ..Book::default()
+    }
 }
 
 /// Reporting n changed sheet-scoped names in a workbook of n names is
@@ -145,24 +235,49 @@ fn names_book(n: usize) -> Book {
 fn scaling_changed_names() {
     let setup = |n: usize| -> Run {
         let data = std::rc::Rc::new(built(|| names_book(n)));
-        let unit = |i| xlsx_ops::Unit { kind: xlsx_ops::UnitKind::UnitName, id: xlsx_model::name_id("Budget", &format!("Name_{i}")), ..Default::default() };
+        let unit = |i| xlsx_ops::Unit {
+            kind: xlsx_ops::UnitKind::UnitName,
+            id: xlsx_model::name_id("Budget", &format!("Name_{i}")),
+            ..Default::default()
+        };
         let units: Vec<_> = (1..=n).map(unit).collect();
         Ok(Box::new(move || {
-            let mut res = ApplyResult { units: units.clone(), ..Default::default() };
+            let mut res = ApplyResult {
+                units: units.clone(),
+                ..Default::default()
+            };
             finish_units(&mut res, &data)?;
             assert_eq!(res.changed_ids.len(), n, "names reported");
             Ok(())
         }))
     };
-    scales("scaling_test::scaling_changed_names", "changed names", &setup);
-    time_scales("scaling_test::scaling_changed_names", "changed names", &setup);
+    scales(
+        "scaling_test::scaling_changed_names",
+        "changed names",
+        &setup,
+    );
+    time_scales(
+        "scaling_test::scaling_changed_names",
+        "changed names",
+        &setup,
+    );
 }
 
 /// range_grid is range.set's values for rows rows of 8 cells: strings in
 /// even columns and numbers in odd ones.
 fn range_grid(rows: usize) -> xlsx_ops::Grid {
-    let value = |i: usize| if i.is_multiple_of(2) { xlsx_ops::str(&format!("s{i}")) } else { num(i as f64 + 0.125) };
-    xlsx_ops::Grid((0..rows).map(|r| (r * 8..r * 8 + 8).map(value).collect()).collect())
+    let value = |i: usize| {
+        if i.is_multiple_of(2) {
+            xlsx_ops::str(&format!("s{i}"))
+        } else {
+            num(i as f64 + 0.125)
+        }
+    };
+    xlsx_ops::Grid(
+        (0..rows)
+            .map(|r| (r * 8..r * 8 + 8).map(value).collect())
+            .collect(),
+    )
 }
 
 /// range.set into an empty sheet and range.format of whole columns are
@@ -171,12 +286,31 @@ fn range_grid(rows: usize) -> xlsx_ops::Grid {
 fn scaling_range_cells() {
     let test = "scaling_test::scaling_range_cells";
     scales(test, "range.set, every cell of n rows", &|n| {
-        let blank = || Book { sheets: vec![sheet("Budget", String::new())], ..Book::default() };
-        dry_run(blank, vec![Box::new(xlsx_ops::RangeSet { at: at_range(&format!("Budget!A1:H{n}")), values: range_grid(n) })])
+        let blank = || Book {
+            sheets: vec![sheet("Budget", String::new())],
+            ..Book::default()
+        };
+        dry_run(
+            blank,
+            vec![Box::new(xlsx_ops::RangeSet {
+                at: at_range(&format!("Budget!A1:H{n}")),
+                values: range_grid(n),
+            })],
+        )
     });
     scales(test, "range.format, whole columns of n rows", &|n| {
-        let book = || Book { sst: None, ..budget(n, 8, String::new()) };
-        dry_run(book, vec![Box::new(xlsx_ops::RangeFormat { at: at_range("Budget!A:H"), bold: Some(true), ..Default::default() })])
+        let book = || Book {
+            sst: None,
+            ..budget(n, 8, String::new())
+        };
+        dry_run(
+            book,
+            vec![Box::new(xlsx_ops::RangeFormat {
+                at: at_range("Budget!A:H"),
+                bold: Some(true),
+                ..Default::default()
+            })],
+        )
     });
 }
 
@@ -188,7 +322,16 @@ fn other_names_book(n: usize) -> Book {
     for k in 1..=n {
         write!(defined_names, r#"<definedName name="W_{k}">Other!$A${k}</definedName><definedName name="L_{k}" localSheetId="0">Budget!$A${k}</definedName>"#).unwrap();
     }
-    Book { sst: sst(), defined_names, sheets: vec![sheet("Budget", grid(2, 2)), sheet("Other", grid(1, 1)), sheet("Third", grid(1, 1))], ..Book::default() }
+    Book {
+        sst: sst(),
+        defined_names,
+        sheets: vec![
+            sheet("Budget", grid(2, 2)),
+            sheet("Other", grid(1, 1)),
+            sheet("Third", grid(1, 1)),
+        ],
+        ..Book::default()
+    }
 }
 
 /// sheet.rename and sheet.delete of a sheet that n defined names refer to
@@ -202,8 +345,15 @@ fn scaling_sheet_names() {
         time_scales("scaling_test::scaling_sheet_names", name, &setup);
     };
     let at = || at_sheet(&xlsx_model::sheet_id("Other"));
-    check("sheet.rename, many names", &|| Box::new(xlsx_ops::SheetRename { at: at(), name: "Renamed".into() }));
-    check("sheet.delete, many names", &|| Box::new(xlsx_ops::SheetDelete { at: at() }));
+    check("sheet.rename, many names", &|| {
+        Box::new(xlsx_ops::SheetRename {
+            at: at(),
+            name: "Renamed".into(),
+        })
+    });
+    check("sheet.delete, many names", &|| {
+        Box::new(xlsx_ops::SheetDelete { at: at() })
+    });
 }
 
 /// growing_book is a sheet Budget of rows rows of 3 long texts, 4 KB a row:
@@ -215,11 +365,18 @@ fn growing_book(rows: usize) -> Book {
     for r in 1..=rows {
         write!(data, r#"<row r="{r}">"#).unwrap();
         for c in ["A", "B", "C"] {
-            write!(data, r#"<c r="{c}{r}" t="inlineStr"><is><t>{text}</t></is></c>"#).unwrap();
+            write!(
+                data,
+                r#"<c r="{c}{r}" t="inlineStr"><is><t>{text}</t></is></c>"#
+            )
+            .unwrap();
         }
         data += "</row>";
     }
-    Book { sheets: vec![sheet("Budget", data)], ..Book::default() }
+    Book {
+        sheets: vec![sheet("Budget", data)],
+        ..Book::default()
+    }
 }
 
 /// growing checks operations on a growing sheet: n rows and n/100
@@ -229,7 +386,11 @@ fn growing_book(rows: usize) -> Book {
 /// fixed number of operations would show 4. The time is not a law here:
 /// each operation reads the sheet.
 fn growing(test: &str, name: &str, op: &dyn Fn(usize) -> Box<dyn Spec>) {
-    scales(&format!("scaling_test::{test}"), &format!("{name}, operations on a growing sheet"), &|n| dry_run(|| growing_book(n), (1..=n / 100).map(op).collect()));
+    scales(
+        &format!("scaling_test::{test}"),
+        &format!("{name}, operations on a growing sheet"),
+        &|n| dry_run(|| growing_book(n), (1..=n / 100).map(op).collect()),
+    );
 }
 
 /// insert_at is the growing sheet's i-th row.insert.
@@ -239,7 +400,10 @@ fn insert_at(i: usize) -> Box<dyn Spec> {
 
 /// set_at is the growing sheet's i-th cell.set.
 fn set_at(i: usize) -> Box<dyn Spec> {
-    Box::new(xlsx_ops::CellSet { at: at_cell(&format!("Budget!B{}", i * 90)), value: num(i as f64) })
+    Box::new(xlsx_ops::CellSet {
+        at: at_cell(&format!("Budget!B{}", i * 90)),
+        value: num(i as f64),
+    })
 }
 
 #[test]
@@ -255,7 +419,13 @@ fn scaling_growing_cell_set() {
 /// An edit in place before each rewrite, which has to take it in.
 #[test]
 fn scaling_growing_both() {
-    growing("scaling_growing_both", "cell.set and row.insert", &|i| if i.is_multiple_of(2) { insert_at(i) } else { set_at(i) });
+    growing("scaling_growing_both", "cell.set and row.insert", &|i| {
+        if i.is_multiple_of(2) {
+            insert_at(i)
+        } else {
+            set_at(i)
+        }
+    });
 }
 
 /// Copying a sheet's scoped names, and reporting each copy as changed, is
@@ -264,7 +434,11 @@ fn scaling_growing_both() {
 fn scaling_sheet_duplicate_names() {
     let name = "sheet.duplicate, many sheet-scoped names";
     let setup: Setup = &|n| {
-        let copy = xlsx_ops::SheetDuplicate { at: at_sheet("sheet:Budget"), name: "Copy".into(), ..Default::default() };
+        let copy = xlsx_ops::SheetDuplicate {
+            at: at_sheet("sheet:Budget"),
+            name: "Copy".into(),
+            ..Default::default()
+        };
         dry_run(|| names_book(n), vec![Box::new(copy)])
     };
     scales("scaling_test::scaling_sheet_duplicate_names", name, setup);
@@ -276,12 +450,33 @@ fn scaling_sheet_duplicate_names() {
 /// changes, no two changed cells next to each other.
 #[test]
 fn scaling_changed_cells() {
-    let (test, name) = ("scaling_test::scaling_changed_cells", "text.replace, every other row");
+    let (test, name) = (
+        "scaling_test::scaling_changed_cells",
+        "text.replace, every other row",
+    );
     let setup: Setup = &|n| {
-        let text = |r: usize| if r.is_multiple_of(2) { "old text" } else { "other" };
+        let text = |r: usize| {
+            if r.is_multiple_of(2) {
+                "old text"
+            } else {
+                "other"
+            }
+        };
         let rows = (1..=n).map(|r| format!(r#"<row r="{r}"><c r="A{r}" t="inlineStr"><is><t>{}</t></is></c><c r="B{r}"><v>{r}</v></c></row>"#, text(r))).collect();
-        let op = xlsx_ops::TextReplace { at: xlsx_ops::at_text("sheet:Budget"), select: "old".into(), with: "new".into(), all: true, ..Default::default() };
-        dry_run(|| Book { sheets: vec![sheet("Budget", rows)], ..Book::default() }, vec![Box::new(op)])
+        let op = xlsx_ops::TextReplace {
+            at: xlsx_ops::at_text("sheet:Budget"),
+            select: "old".into(),
+            with: "new".into(),
+            all: true,
+            ..Default::default()
+        };
+        dry_run(
+            || Book {
+                sheets: vec![sheet("Budget", rows)],
+                ..Book::default()
+            },
+            vec![Box::new(op)],
+        )
     };
     scales(test, name, setup);
     time_scales(test, name, setup);
@@ -291,12 +486,32 @@ fn scaling_changed_cells() {
 /// link's cell, and compares it with the input's, in one scan of each.
 #[test]
 fn scaling_changed_links() {
-    let (test, name) = ("scaling_test::scaling_changed_links", "sheet.rename, many hyperlinks to it");
+    let (test, name) = (
+        "scaling_test::scaling_changed_links",
+        "sheet.rename, many hyperlinks to it",
+    );
     let setup: Setup = &|n| {
-        let links: String = (1..=n).map(|r| format!(r#"<hyperlink ref="A{r}" location="Other!A{r}"/>"#)).collect();
+        let links: String = (1..=n)
+            .map(|r| format!(r#"<hyperlink ref="A{r}" location="Other!A{r}"/>"#))
+            .collect();
         let tail = format!("<hyperlinks>{links}</hyperlinks>");
-        let book = || Book { sheets: vec![Sheet { tail, ..sheet("Budget", grid(n, 1)) }, sheet("Other", grid(1, 1))], ..Book::default() };
-        dry_run(book, vec![Box::new(xlsx_ops::SheetRename { at: at_sheet("sheet:Other"), name: "Renamed".into() })])
+        let book = || Book {
+            sheets: vec![
+                Sheet {
+                    tail,
+                    ..sheet("Budget", grid(n, 1))
+                },
+                sheet("Other", grid(1, 1)),
+            ],
+            ..Book::default()
+        };
+        dry_run(
+            book,
+            vec![Box::new(xlsx_ops::SheetRename {
+                at: at_sheet("sheet:Other"),
+                name: "Renamed".into(),
+            })],
+        )
     };
     scales(test, name, setup);
     time_scales(test, name, setup);
@@ -306,12 +521,30 @@ fn scaling_changed_links() {
 /// through all n each: n/4 cell.set.
 #[test]
 fn scaling_writes_among_ref_errors() {
-    let (test, name) = ("scaling_test::scaling_writes_among_ref_errors", "cell.set, many ref-errors");
+    let (test, name) = (
+        "scaling_test::scaling_writes_among_ref_errors",
+        "cell.set, many ref-errors",
+    );
     let setup: Setup = &|n| {
-        let rows = (1..=n).map(|r| format!(r#"<row r="{r}"><c r="A{r}"><f>Other!$A$2+{r}</f><v>1</v></c></row>"#)).collect();
-        let mut specs: Vec<Box<dyn Spec>> = vec![Box::new(xlsx_ops::RowDelete { at: at_rows("Other!2:2") })];
-        specs.extend((1..=n / 4).map(|r| Box::new(xlsx_ops::CellSet { at: at_cell(&format!("Budget!A{r}")), value: num(1.0) }) as Box<dyn Spec>));
-        dry_run(|| Book { sheets: vec![sheet("Budget", rows), sheet("Other", grid(3, 1))], ..Book::default() }, specs)
+        let rows = (1..=n)
+            .map(|r| format!(r#"<row r="{r}"><c r="A{r}"><f>Other!$A$2+{r}</f><v>1</v></c></row>"#))
+            .collect();
+        let mut specs: Vec<Box<dyn Spec>> = vec![Box::new(xlsx_ops::RowDelete {
+            at: at_rows("Other!2:2"),
+        })];
+        specs.extend((1..=n / 4).map(|r| {
+            Box::new(xlsx_ops::CellSet {
+                at: at_cell(&format!("Budget!A{r}")),
+                value: num(1.0),
+            }) as Box<dyn Spec>
+        }));
+        dry_run(
+            || Book {
+                sheets: vec![sheet("Budget", rows), sheet("Other", grid(3, 1))],
+                ..Book::default()
+            },
+            specs,
+        )
     };
     scales(test, name, setup);
     time_scales(test, name, setup);

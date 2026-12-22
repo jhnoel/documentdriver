@@ -24,15 +24,27 @@ pub type AttrEdit = ooxml_edit::AttrEdit;
 /// The namespace families the pptx edit layer writes, with the schema
 /// tables that place their elements.
 pub(crate) fn pml_ns() -> ooxml_edit::NS {
-    ooxml_edit::NS { uris: pptx_derive::PML, prefix: "p", table: "p" }
+    ooxml_edit::NS {
+        uris: pptx_derive::PML,
+        prefix: "p",
+        table: "p",
+    }
 }
 
 pub(crate) fn dml_ns() -> ooxml_edit::NS {
-    ooxml_edit::NS { uris: pptx_derive::DML, prefix: "a", table: "a" }
+    ooxml_edit::NS {
+        uris: pptx_derive::DML,
+        prefix: "a",
+        table: "a",
+    }
 }
 
 pub(crate) fn vocab() -> ooxml_edit::Vocab {
-    let rel = ooxml_edit::NS { uris: pptx_derive::REL, prefix: "r", table: "" };
+    let rel = ooxml_edit::NS {
+        uris: pptx_derive::REL,
+        prefix: "r",
+        table: "",
+    };
     ooxml_edit::Vocab(vec![pml_ns(), dml_ns(), rel])
 }
 
@@ -47,7 +59,11 @@ pub fn a(local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
 }
 
 /// Q returns an element name in a single namespace uri.
-pub fn q(uri: &'static str, prefix: &'static str, local: impl Into<std::borrow::Cow<'static, str>>) -> ooxml_edit::Name {
+pub fn q(
+    uri: &'static str,
+    prefix: &'static str,
+    local: impl Into<std::borrow::Cow<'static, str>>,
+) -> ooxml_edit::Name {
     ooxml_edit::q(uri, prefix, local)
 }
 
@@ -135,7 +151,12 @@ impl Workspace {
         let e = self.find(&ref_.part, &ref_.id, ref_.ord)?;
         let br = counterparts(e).map_err(|err| gostd::errorf!(wrap err; "{ref_}: {err}"))?;
         let handle = self.core.target(&ref_.part, &ref_.string(), &br);
-        Ok(Rc::new(Handle { handle, w: self.clone(), ref_: ref_.clone(), cell: false }))
+        Ok(Rc::new(Handle {
+            handle,
+            w: self.clone(),
+            ref_: ref_.clone(),
+            cell: false,
+        }))
     }
 
     /// SlideContainer declares a slide's shape tree as a container of the
@@ -165,10 +186,10 @@ impl Workspace {
 pub(crate) fn enclosing_branch(e: Node) -> Option<(Node, Node)> {
     let mut next = e.parent();
     while let Some(p) = next {
-        if is_branch(p) {
-            if let Some(ac) = p.parent().filter(|&ac| is_ac(ac)) {
-                return Some((p, ac));
-            }
+        if is_branch(p)
+            && let Some(ac) = p.parent().filter(|&ac| is_ac(ac))
+        {
+            return Some((p, ac));
         }
         if pptx_derive::is(p, pptx_derive::PML, "spTree") {
             return None;
@@ -254,7 +275,9 @@ impl Handle {
         let mut pm = pptx_derive::root();
         for group in self.groups(i).into_iter().rev() {
             let g = pptx_derive::read_group_xfrm(pptx_derive::xfrm_elem(group));
-            pm = g.and_then(|g| pm.child(g.float())).map_err(|err| gostd::errorf!(wrap err; "enclosing group: {err}"))?;
+            pm = g
+                .and_then(|g| pm.child(g.float()))
+                .map_err(|err| gostd::errorf!(wrap err; "enclosing group: {err}"))?;
         }
         Ok(pm)
     }
@@ -271,19 +294,27 @@ impl Handle {
 impl Workspace {
     /// layoutTrees returns the shape trees of a slide's layout and master, nil
     /// where there is none.
-    pub(crate) fn layout_trees(&self, part: &str) -> std::result::Result<(Option<Node>, Option<Node>), gostd::Error> {
+    pub(crate) fn layout_trees(
+        &self,
+        part: &str,
+    ) -> std::result::Result<(Option<Node>, Option<Node>), gostd::Error> {
         let (lay_name, lay_doc) = self.related(part, ooxml_ctypes::REL_SLIDE_LAYOUT)?;
         let Some(lay_doc) = lay_doc else {
             return Ok((None, None));
         };
-        let sp_tree = |doc: Document| pptx_derive::path(doc.root(), pptx_derive::PML, &["cSld", "spTree"]);
+        let sp_tree =
+            |doc: Document| pptx_derive::path(doc.root(), pptx_derive::PML, &["cSld", "spTree"]);
         let (_, mst_doc) = self.related(&lay_name, ooxml_ctypes::REL_SLIDE_MASTER)?;
         Ok((sp_tree(lay_doc), mst_doc.and_then(sp_tree)))
     }
 
     /// related loads the part related to src by the first relationship of type
     /// want (a ctypes.Rel constant, either vocabulary).
-    pub(crate) fn related(&self, src: &str, want: &str) -> std::result::Result<(String, Option<Document>), gostd::Error> {
+    pub(crate) fn related(
+        &self,
+        src: &str,
+        want: &str,
+    ) -> std::result::Result<(String, Option<Document>), gostd::Error> {
         let rels = self.pkg.rels(src)?;
         for r in rels.all() {
             if ooxml_ctypes::is(&r.type_, want) && !r.external() {

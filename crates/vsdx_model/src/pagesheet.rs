@@ -67,7 +67,11 @@ pub(crate) fn page_facts(p: &Page, d: &Document, r: &Resolver, e: &PageEntry) {
         let mut back = vsdx_vsd::page_id(e.back_page, 1);
         if !has_page_id(d, e.back_page) {
             back = format!("#{}", e.back_page);
-            note(p, &id, format!("background page {back} is not in the drawing"));
+            note(
+                p,
+                &id,
+                format!("background page {back} is not in the drawing"),
+            );
         }
         p.back_page.replace(back);
     }
@@ -90,12 +94,19 @@ pub(crate) fn page_facts(p: &Page, d: &Document, r: &Resolver, e: &PageEntry) {
             p.print_orientation.replace("landscape".into());
         }
     }
-    let cell = |name| r.cell(Some(&page_shape), &vsdx_sheet::shape_cell(name)).map(|(c, _)| c);
+    let cell = |name| {
+        r.cell(Some(&page_shape), &vsdx_sheet::shape_cell(name))
+            .map(|(c, _)| c)
+    };
     if let (Some(page_scale), Some(drawing_scale)) = (cell("PageScale"), cell("DrawingScale"))
         && scaled(&page_scale, &drawing_scale)
     {
         let text = scale_text(&page_scale, &drawing_scale);
-        note(p, &id, format!("drawing scale {text}: lengths are stored drawing units"));
+        note(
+            p,
+            &id,
+            format!("drawing scale {text}: lengths are stored drawing units"),
+        );
     }
     let (layers, _) = vsdx_inherit::page_layers(page_sheet.as_deref());
     for l in layers {
@@ -110,7 +121,11 @@ pub(crate) fn page_facts(p: &Page, d: &Document, r: &Resolver, e: &PageEntry) {
         };
         let paint = vsdx_inherit::layer_color(d, &l);
         if paint.underived {
-            note(p, &layer.id, format!("layer colour {} not derived", l.color));
+            note(
+                p,
+                &layer.id,
+                format!("layer colour {} not derived", l.color),
+            );
         } else if !paint.hex.is_empty() {
             layer.color = paint.hex;
             layer.transparency = paint.trans;
@@ -140,8 +155,13 @@ pub(crate) fn scale_text(page_scale: &SheetCell, drawing_scale: &SheetCell) -> S
 /// geometry v1 does not edit. A cell that is not a number is never
 /// scaled.
 pub(crate) fn scaled(page_scale: &SheetCell, drawing_scale: &SheetCell) -> bool {
-    match (vsdx_vsd::number(&page_scale.v), vsdx_vsd::number(&drawing_scale.v)) {
-        (Some(ps), Some(ds)) => ps != ds || scale_unit(&page_scale.u) != scale_unit(&drawing_scale.u),
+    match (
+        vsdx_vsd::number(&page_scale.v),
+        vsdx_vsd::number(&drawing_scale.v),
+    ) {
+        (Some(ps), Some(ds)) => {
+            ps != ds || scale_unit(&page_scale.u) != scale_unit(&drawing_scale.u)
+        }
         _ => false,
     }
 }
@@ -153,7 +173,11 @@ pub(crate) fn scale_pair(cell: &SheetCell) -> String {
         return String::new();
     };
     let u = scale_unit(&cell.u);
-    if u.is_empty() { geom::format_num(n) } else { format!("{} {u}", geom::format_num(n)) }
+    if u.is_empty() {
+        geom::format_num(n)
+    } else {
+        format!("{} {u}", geom::format_num(n))
+    }
 }
 
 /// scaleUnit returns Visio's abbreviation for a stored unit U: IN,
@@ -179,12 +203,20 @@ pub(crate) fn layer_members(p: &Page, v: &str) -> Vec<String> {
     }
     for tok in vsdx_inherit::member_tokens(v) {
         let Some(ix) = vsdx_inherit::member_index(tok) else {
-            note(p, &p.id.borrow(), format!("layer index {tok} has no layer row"));
+            note(
+                p,
+                &p.id.borrow(),
+                format!("layer index {tok} has no layer row"),
+            );
             continue;
         };
         match p.layers.borrow().iter().find(|l| l.index == ix) {
             Some(layer) => out.push(layer.id.clone()),
-            None => note(p, &p.id.borrow(), format!("layer index {ix} has no layer row")),
+            None => note(
+                p,
+                &p.id.borrow(),
+                format!("layer index {ix} has no layer row"),
+            ),
         }
     }
     out

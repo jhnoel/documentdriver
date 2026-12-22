@@ -12,7 +12,10 @@ pub(crate) type Pairs = &'static [(&'static str, &'static str)];
 /// Returns the entry of key in a generated table. Every table is sorted
 /// by key.
 pub(crate) fn lookup<T>(table: &'static [(&'static str, T)], key: &str) -> Option<&'static T> {
-    table.binary_search_by(|(k, _)| (*k).cmp(key)).ok().map(|i| &table[i].1)
+    table
+        .binary_search_by(|(k, _)| (*k).cmp(key))
+        .ok()
+        .map(|i| &table[i].1)
 }
 
 /// Returns the table prefix of a qualified name: what is before its first
@@ -108,7 +111,11 @@ pub fn untabulated(ctype: &str) -> Option<&'static str> {
 /// child, or -1 and the zero Child.
 pub fn find(slots: &[Slot], prefix: &str, local: &str) -> (i64, Child) {
     for (k, s) in slots.iter().enumerate() {
-        if let Some(c) = s.names.iter().find(|c| c.local == local && c.prefix == prefix) {
+        if let Some(c) = s
+            .names
+            .iter()
+            .find(|c| c.local == local && c.prefix == prefix)
+        {
             return (k as i64, *c);
         }
     }
@@ -134,7 +141,12 @@ pub fn child_type(ctype: &str, child: &str) -> Option<&'static str> {
 /// prefix:local ("a:buChar"), and whether ctype is tabulated. It is a
 /// fresh copy of the table.
 pub fn child_order(ctype: &str) -> Option<Vec<Vec<String>>> {
-    let slot = |s: &Slot| s.names.iter().map(|c| format!("{}:{}", c.prefix, c.local)).collect();
+    let slot = |s: &Slot| {
+        s.names
+            .iter()
+            .map(|c| format!("{}:{}", c.prefix, c.local))
+            .collect()
+    };
     Some(slots(ctype)?.iter().map(slot).collect())
 }
 

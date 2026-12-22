@@ -19,8 +19,14 @@ pub fn char_fault(name: &str, s: &str) -> String {
     if i < 0 {
         return String::new();
     }
-    let r = s[i as usize..].chars().next().unwrap_or(char::REPLACEMENT_CHARACTER);
-    format!("{name} holds the character {} at byte {i}, which a document cannot store (XML has no such character)", U(r))
+    let r = s[i as usize..]
+        .chars()
+        .next()
+        .unwrap_or(char::REPLACEMENT_CHARACTER);
+    format!(
+        "{name} holds the character {} at byte {i}, which a document cannot store (XML has no such character)",
+        U(r)
+    )
 }
 
 impl Decoder {

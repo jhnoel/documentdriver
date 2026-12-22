@@ -6,7 +6,8 @@ const SHEET: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"
 <dimension ref=\"A1:B2\"/><sheetData><row r=\"1\"><c r=\"A1\"><v>1</v></c><c r=\"B1\" t=\"s\"><v>0</v></c></row>\
 <row r=\"2\" x14ac:dyDescent=\"0.25\"><c r=\"A2\"><f>A1+1</f><v>2</v></c></row></sheetData><!-- c --></worksheet>";
 const CELL: &str = "<c r=\"A1\"><v>1</v></c>";
-const ROW2: &str = "<row r=\"2\" x14ac:dyDescent=\"0.25\"><c r=\"A2\"><f>A1+1</f><v>2</v></c></row>";
+const ROW2: &str =
+    "<row r=\"2\" x14ac:dyDescent=\"0.25\"><c r=\"A2\"><f>A1+1</f><v>2</v></c></row>";
 
 /// Where s first occurs in the sheet.
 fn at(s: &str) -> i64 {
@@ -47,7 +48,10 @@ fn replace() {
     let mut b = Vec::new();
     assert_eq!(p.write_to(&mut b).unwrap(), want.len() as i64);
     assert_eq!(b, want.as_bytes());
-    assert_eq!(p.spans(), [(ins, ins), (s, e), (s2, e2)].map(|(start, end)| Span { start, end }));
+    assert_eq!(
+        p.spans(),
+        [(ins, ins), (s, e), (s2, e2)].map(|(start, end)| Span { start, end })
+    );
     p.check().unwrap();
     assert!(well_formed(&p.string()));
 }
@@ -78,11 +82,22 @@ fn replace_overlap() {
     assert!(p.replace(-1, 0, "").is_err());
     let n = SHEET.len();
     let err = p.replace(0, n as i64 + 1, "").unwrap_err();
-    assert_eq!(err.to_string(), format!("splice: span [0, {}) outside the original ({n} bytes)", n + 1));
+    assert_eq!(
+        err.to_string(),
+        format!(
+            "splice: span [0, {}) outside the original ({n} bytes)",
+            n + 1
+        )
+    );
     // Insertions at one point keep call order and precede a span starting
     // there.
     let q = new("<a><b/></a>");
-    for (start, end, repl) in [(3, 3, "<x/>"), (3, 3, "<y/>"), (3, 7, "<c/>"), (3, 3, "<z/>")] {
+    for (start, end, repl) in [
+        (3, 3, "<x/>"),
+        (3, 3, "<y/>"),
+        (3, 7, "<c/>"),
+        (3, 3, "<z/>"),
+    ] {
         q.replace(start, end, repl).unwrap();
     }
     assert_eq!(q.string(), "<a><x/><y/><z/><c/></a>");
@@ -101,32 +116,83 @@ fn check_spans() {
         ("one element", cell, cell_end, "<c r=\"A1\"/>", &None),
         ("run of siblings", cell, at("</row>"), "", &None),
         ("text node", v1 + 3, v1 + 4, "7", &None),
-        ("insertion at content start", sd, sd, "<row r=\"0\"/>", &None),
-        ("insertion at content end", sd_end, sd_end, "<row r=\"9\"/>", &None),
-        ("insertion between children", cell_end, cell_end, "<c r=\"Z1\"/>", &None),
+        (
+            "insertion at content start",
+            sd,
+            sd,
+            "<row r=\"0\"/>",
+            &None,
+        ),
+        (
+            "insertion at content end",
+            sd_end,
+            sd_end,
+            "<row r=\"9\"/>",
+            &None,
+        ),
+        (
+            "insertion between children",
+            cell_end,
+            cell_end,
+            "<c r=\"Z1\"/>",
+            &None,
+        ),
         ("comment node", comment, comment_end, "", &None),
-        ("root's content", at("<dimension"), at("</worksheet>"), "<sheetData/>", &None),
+        (
+            "root's content",
+            at("<dimension"),
+            at("</worksheet>"),
+            "<sheetData/>",
+            &None,
+        ),
         ("prefixed in scope", cell, cell, "<x14ac:e/>", &None),
-        ("declared inside", cell, cell, "<p:e xmlns:p=\"urn:p\"/>", &None),
+        (
+            "declared inside",
+            cell,
+            cell,
+            "<p:e xmlns:p=\"urn:p\"/>",
+            &None,
+        ),
         ("inside a start tag", cell + 2, cell + 4, "", &span_fault),
         ("insertion at text start", v1 + 3, v1 + 3, "<x/>", &None),
         ("inside text", formula + 2, formula + 2, "<x/>", &span_fault),
         ("part of text", formula, formula + 2, "", &span_fault),
-        ("inside a comment", comment + 5, comment + 5, "<x/>", &span_fault),
+        (
+            "inside a comment",
+            comment + 5,
+            comment + 5,
+            "<x/>",
+            &span_fault,
+        ),
         ("crosses parents", cell, sd_end, "", &span_fault),
         ("start tag only", cell, cell + 10, "", &span_fault),
-        ("the root", at("<worksheet"), SHEET.len() as i64, "<w/>", &span_fault),
+        (
+            "the root",
+            at("<worksheet"),
+            SHEET.len() as i64,
+            "<w/>",
+            &span_fault,
+        ),
         ("the prolog", 0, 0, "<!-- -->", &span_fault),
         ("undeclared prefix", cell, cell, "<q:e/>", &repl_fault),
         ("unbalanced", cell, cell, "<c>", &repl_fault),
         ("stray end tag", cell, cell, "</c>", &repl_fault),
         ("bad entity", cell, cell, "&nbsp;", &repl_fault),
-        ("xml declaration", cell, cell, "<?xml version=\"1.0\"?>", &repl_fault),
+        (
+            "xml declaration",
+            cell,
+            cell,
+            "<?xml version=\"1.0\"?>",
+            &repl_fault,
+        ),
     ] {
         let p = new(SHEET);
         p.replace(start, end, repl).unwrap();
         match (p.check(), want) {
-            (Ok(()), None) => assert!(well_formed(&p.string()), "{name}: the result is not well formed"),
+            (Ok(()), None) => assert!(
+                well_formed(&p.string()),
+                "{name}: the result is not well formed"
+            ),
             (Err(err), Some(want)) => assert!(err.is(want), "{name}: {err}"),
             (got, _) => panic!("{name}: {got:?}, want {want:?}"),
         }
@@ -137,7 +203,12 @@ fn check_spans() {
 fn check_malformed_original() {
     let p = new("<a><b></a>");
     p.replace(3, 3, "<c/>").unwrap();
-    assert!(p.check().unwrap_err().to_string().starts_with("splice: original: "));
+    assert!(
+        p.check()
+            .unwrap_err()
+            .to_string()
+            .starts_with("splice: original: ")
+    );
 }
 
 /// "]]>" made where text of the original meets a replacement's, which
@@ -145,10 +216,10 @@ fn check_malformed_original() {
 #[test]
 fn check_junction() {
     for (orig, edits) in [
-        ("<a>]]<b/>></a>", &[(5, 9, "")][..]),               // a deletion joins "]]" and ">"
-        ("<a>]]<b/></a>", &[(5, 9, ">")]),                   // raw text after "]]"
-        ("<a><b/>></a>", &[(3, 7, "]]")]),                   // text before ">"
-        ("<a>]<b/>></a>", &[(4, 8, "]")]),                   // three pieces
+        ("<a>]]<b/>></a>", &[(5, 9, "")][..]), // a deletion joins "]]" and ">"
+        ("<a>]]<b/></a>", &[(5, 9, ">")]),     // raw text after "]]"
+        ("<a><b/>></a>", &[(3, 7, "]]")]),     // text before ">"
+        ("<a>]<b/>></a>", &[(4, 8, "]")]),     // three pieces
         ("<a>]<b/><c/>></a>", &[(4, 8, "]"), (8, 12, "")]), // with an empty piece beside
     ] {
         let p = new(orig);
@@ -216,7 +287,9 @@ fn writer() {
     type Case = (&'static str, fn(&mut Writer));
     let cases: [Case; 7] = [
         ("splice: invalid element name \"1c\"", |w| w.start("1c")),
-        ("splice: invalid element name \"a:b:c\"", |w| w.start("a:b:c")),
+        ("splice: invalid element name \"a:b:c\"", |w| {
+            w.start("a:b:c")
+        }),
         ("splice: invalid attribute name \"r r\"", |w| {
             w.start("c");
             w.attr("r r", "")
@@ -319,8 +392,16 @@ fn random_patches() {
         let mut out = Vec::new();
         p.write_to(&mut out).unwrap();
         let fine = ooxml_tree::check(&out).is_ok();
-        assert!(ok.is_err() || fine, "check passed but the result is not well formed: {}", p.string());
-        assert!(ok.is_ok() || !clean || !fine, "node spans with writer content refused: {ok:?}\n{}", p.string());
+        assert!(
+            ok.is_err() || fine,
+            "check passed but the result is not well formed: {}",
+            p.string()
+        );
+        assert!(
+            ok.is_ok() || !clean || !fine,
+            "node spans with writer content refused: {ok:?}\n{}",
+            p.string()
+        );
         assert_eq!(p.len(), out.len() as i64);
         passed += ok.is_ok() as usize;
     }

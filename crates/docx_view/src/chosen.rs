@@ -10,7 +10,10 @@ use std::rc::Rc;
 /// (effectiveStoryChildren), section by section. RenderAgentBlocks takes a
 /// set of them.
 pub fn body_blocks(d: &docx_model::Document) -> Vec<Node> {
-    d.xml.body().map(effective_block_children).unwrap_or_default()
+    d.xml
+        .body()
+        .map(effective_block_children)
+        .unwrap_or_default()
 }
 
 /// RenderAgentBlocks is RenderAgent in the markup view that emits only the
@@ -22,11 +25,18 @@ pub fn body_blocks(d: &docx_model::Document) -> Vec<Node> {
 /// block emitted is byte for byte RenderAgent's. A block it skips is not
 /// in Blocks or Regions. The header, footer and note paragraph addresses,
 /// which only those stories use, are not looked up.
-pub fn render_agent_blocks(d: &Rc<docx_model::Document>, opt: &Options, keep: &HashMap<Node, bool>) -> std::result::Result<Rc<Rendered>, gostd::Error> {
+pub fn render_agent_blocks(
+    d: &Rc<docx_model::Document>,
+    opt: &Options,
+    keep: &HashMap<Node, bool>,
+) -> std::result::Result<Rc<Rendered>, gostd::Error> {
     let r = new_renderer(d, &d.xml, View::Markup, opt, Overlay::default(), true);
     // No header, footer or note is rendered.
     *r.story.borrow_mut() = Some(ParaIDs::default());
-    let filter = RenderFilter { blocks: Cow::Borrowed(keep), chrome: HashSet::new() };
+    let filter = RenderFilter {
+        blocks: Cow::Borrowed(keep),
+        chrome: HashSet::new(),
+    };
     let out = r.render_parts(&d.para_ids().ids, Some(&filter));
     if let Some(err) = r.err.take() {
         return Err(err);

@@ -67,7 +67,9 @@ pub fn path(n: impl Into<Option<Node>>, fam: &[&str], locals: &[&str]) -> Option
 /// AttrNS returns the value of an attribute in one of the namespaces of
 /// fam with local name local.
 pub fn attr_ns(n: Node, fam: &[&str], local: &str) -> Option<String> {
-    fam.iter().find_map(|u| n.attr_ns(u, local)).map(|v| v.into_owned())
+    fam.iter()
+        .find_map(|u| n.attr_ns(u, local))
+        .map(|v| v.into_owned())
 }
 
 /// attr_or_empty returns an attribute's value, "" when it is not written.

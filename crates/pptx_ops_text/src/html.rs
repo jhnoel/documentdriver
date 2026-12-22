@@ -39,7 +39,10 @@ pub(crate) struct Hattr {
 impl Hnode {
     /// attr returns the value of the node's named attribute and whether it is present.
     pub(crate) fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|a| a.name == name).map(|a| a.val.as_str())
+        self.attrs
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.val.as_str())
     }
 }
 
@@ -97,7 +100,11 @@ impl Parser {
     /// fault returns the parse error for a value check's err at off: nil when
     /// err is a RangeError and ps reads for an edit (the build checks the
     /// value where it writes it), else err as a grammar error.
-    pub(crate) fn fault(self, off: i64, err: Option<gostd::Error>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn fault(
+        self,
+        off: i64,
+        err: Option<gostd::Error>,
+    ) -> std::result::Result<(), gostd::Error> {
         match err {
             Some(err) if !(self.edit && is_range(&err)) => Err(gerr(off, err.to_string())),
             _ => Ok(()),
@@ -106,7 +113,12 @@ impl Parser {
 
     /// kept returns v, a value's canonical form, or the parse error for its
     /// check's err: always when the value has no form (""), else as fault.
-    fn kept(self, off: i64, v: String, err: Option<gostd::Error>) -> std::result::Result<String, gostd::Error> {
+    fn kept(
+        self,
+        off: i64,
+        v: String,
+        err: Option<gostd::Error>,
+    ) -> std::result::Result<String, gostd::Error> {
         match err {
             Some(err) if v.is_empty() => Err(gerr(off, err.to_string())),
             err => self.fault(off, err).map(|()| v),
@@ -127,7 +139,11 @@ impl Parser {
         let mut b = Body::default();
         if !block {
             let runs = self.inline(&root.kids, &Fmt::default())?;
-            b.paras.push(Para { lvl: 1, runs, ..Default::default() });
+            b.paras.push(Para {
+                lvl: 1,
+                runs,
+                ..Default::default()
+            });
             return Ok(b);
         }
         let blank = |s: &str| strings::trim(s, " \t\r\n").is_empty();
@@ -135,7 +151,11 @@ impl Parser {
             match k.tag.as_str() {
                 "" => {
                     if !blank(&k.text) {
-                        bad!(k.off, "text {} beside block elements; put it in a <p>", short(&k.text));
+                        bad!(
+                            k.off,
+                            "text {} beside block elements; put it in a <p>",
+                            short(&k.text)
+                        );
                     }
                 }
                 "p" => b.paras.push(self.para(k, "")?),
@@ -148,7 +168,12 @@ impl Parser {
                         match li.tag.as_str() {
                             "" => {
                                 if !blank(&li.text) {
-                                    bad!(li.off, "text {} directly in <{}>; put it in an <li>", short(&li.text), k.tag);
+                                    bad!(
+                                        li.off,
+                                        "text {} directly in <{}>; put it in an <li>",
+                                        short(&li.text),
+                                        k.tag
+                                    );
                                 }
                                 continue;
                             }
@@ -167,7 +192,11 @@ impl Parser {
                         bad!(k.off, "empty <{}>", k.tag);
                     }
                 }
-                _ => bad!(k.off, "inline <{}> beside block elements; put it in a <p>", k.tag),
+                _ => bad!(
+                    k.off,
+                    "inline <{}> beside block elements; put it in a <p>",
+                    k.tag
+                ),
             }
         }
         Ok(b)
@@ -209,22 +238,31 @@ pub(crate) fn set_(s: &[&str]) -> BTreeMap<String, bool> {
 impl Parser {
     /// para reads a <p> (list "") or an <li> in a <ul> or <ol>.
     pub(crate) fn para(self, n: &Hnode, list: &str) -> std::result::Result<Para, gostd::Error> {
-        let mut p = Para { lvl: 1, ..Default::default() };
+        let mut p = Para {
+            lvl: 1,
+            ..Default::default()
+        };
         for a in &n.attrs {
             let allowed = match a.name.as_str() {
-                "style" | "data-algn" | "data-level" | "data-bu-font" | "data-bu-size" | "data-bu-color" | "data-tabs"
-                | "dir" | "lang" => true,
+                "style" | "data-algn" | "data-level" | "data-bu-font" | "data-bu-size"
+                | "data-bu-color" | "data-tabs" | "dir" | "lang" => true,
                 "data-bullet" => list.is_empty(),
                 "data-char" => list == "ul",
                 "data-type" | "data-start" => list == "ol",
                 _ => false,
             };
             if !allowed {
-                bad!(n.off, "attribute {} on <{}> not allowed here", a.name, n.tag);
+                bad!(
+                    n.off,
+                    "attribute {} on <{}> not allowed here",
+                    a.name,
+                    n.tag
+                );
             }
         }
         if let Some(v) = n.attr("style") {
-            let decls = css_decls(v).map_err(|err| gerr(n.off, format!("<{}> style: {err}", n.tag)))?;
+            let decls =
+                css_decls(v).map_err(|err| gerr(n.off, format!("<{}> style: {err}", n.tag)))?;
             let mut seen = BTreeSet::new();
             for d in &decls {
                 if !seen.insert(&d.prop) {
@@ -236,7 +274,10 @@ impl Parser {
             }
         }
         if let Some(v) = n.attr("data-algn") {
-            self.fault(n.off, schema_value("data-algn: ", "a:CT_TextParagraphProperties", "algn", v).err())?;
+            self.fault(
+                n.off,
+                schema_value("data-algn: ", "a:CT_TextParagraphProperties", "algn", v).err(),
+            )?;
             if !p.algn.is_empty() && p.algn != v {
                 bad!(n.off, "text-align and data-algn={} disagree", q(v));
             }
@@ -256,14 +297,21 @@ impl Parser {
             "" => {
                 if let Some(v) = n.attr("data-bullet") {
                     if v != "none" && v != "picture" {
-                        bad!(n.off, "data-bullet={}: want none or picture (bullets are <ul>/<ol>)", q(v));
+                        bad!(
+                            n.off,
+                            "data-bullet={}: want none or picture (bullets are <ul>/<ol>)",
+                            q(v)
+                        );
                     }
                     p.bullet = v.to_string();
                 }
             }
             "ul" => {
                 let Some(v) = n.attr("data-char") else {
-                    bad!(n.off, "<li> in <ul> needs data-char (the bullet character); for an inherited bullet use <p>");
+                    bad!(
+                        n.off,
+                        "<li> in <ul> needs data-char (the bullet character); for an inherited bullet use <p>"
+                    );
                 };
                 if v.is_empty() {
                     self.fault(n.off, Some(out_of_range("empty data-char")))?;
@@ -272,9 +320,15 @@ impl Parser {
             }
             "ol" => {
                 let Some(v) = n.attr("data-type") else {
-                    bad!(n.off, "<li> in <ol> needs data-type (the autonumber scheme); for an inherited bullet use <p>");
+                    bad!(
+                        n.off,
+                        "<li> in <ol> needs data-type (the autonumber scheme); for an inherited bullet use <p>"
+                    );
                 };
-                self.fault(n.off, schema_value("data-type: ", "a:CT_TextAutonumberBullet", "type", v).err())?;
+                self.fault(
+                    n.off,
+                    schema_value("data-type: ", "a:CT_TextAutonumberBullet", "type", v).err(),
+                )?;
                 p.bullet = format!("autonum:{v}");
                 if let Some(s) = n.attr("data-start") {
                     self.fault(n.off, wrap("data-start: ", start_at(s).err()))?;
@@ -312,12 +366,14 @@ fn number(s: &str, bare: bool) -> bool {
 
 /// reLen matches `^(-?([0-9]+(\.[0-9]+)?|\.[0-9]+))pt$` and returns the number.
 pub(crate) fn re_len(v: &str) -> Option<&str> {
-    v.strip_suffix("pt").filter(|m| number(m.strip_prefix('-').unwrap_or(m), true))
+    v.strip_suffix("pt")
+        .filter(|m| number(m.strip_prefix('-').unwrap_or(m), true))
 }
 
 /// rePct matches `^(-?([0-9]+(\.[0-9]+)?|\.[0-9]+))%$` and returns the number.
 pub(crate) fn re_pct(v: &str) -> Option<&str> {
-    v.strip_suffix('%').filter(|m| number(m.strip_prefix('-').unwrap_or(m), true))
+    v.strip_suffix('%')
+        .filter(|m| number(m.strip_prefix('-').unwrap_or(m), true))
 }
 
 /// reTabStop matches `^(-?[0-9]+(?:\.[0-9]+)?pt)(:([^:\s]*))?$` and returns
@@ -342,7 +398,10 @@ pub(crate) fn para_decl(p: &mut Para, d: &Decl) -> std::result::Result<(), gostd
     match d.prop.as_str() {
         "text-align" => {
             let Some(a) = css_align(&d.val) else {
-                gostd::bail!("text-align:{}: want left, center, right or justify (data-algn for others)", d.val);
+                gostd::bail!(
+                    "text-align:{}: want left, center, right or justify (data-algn for others)",
+                    d.val
+                );
             };
             p.algn = a.to_string();
             err = None;
@@ -367,14 +426,23 @@ pub(crate) fn para_decl(p: &mut Para, d: &Decl) -> std::result::Result<(), gostd
 
 impl Parser {
     /// bulletAttrs reads the bullet font, size and colour and the tab stops.
-    pub(crate) fn bullet_attrs(self, n: &Hnode, f: &mut PFmt) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn bullet_attrs(
+        self,
+        n: &Hnode,
+        f: &mut PFmt,
+    ) -> std::result::Result<(), gostd::Error> {
         if let Some(v) = n.attr("data-bu-font") {
             if v == "text" {
                 f.bu_font = v.to_string();
             } else {
-                let tf = font_family(v)
-                    .map_err(|err| gerr(n.off, format!("data-bu-font: {err} (or text, to follow the text)")))?;
-                check_attr("a:CT_TextFont", "typeface", &tf).map_err(|err| gerr(n.off, format!("data-bu-font: {err}")))?;
+                let tf = font_family(v).map_err(|err| {
+                    gerr(
+                        n.off,
+                        format!("data-bu-font: {err} (or text, to follow the text)"),
+                    )
+                })?;
+                check_attr("a:CT_TextFont", "typeface", &tf)
+                    .map_err(|err| gerr(n.off, format!("data-bu-font: {err}")))?;
                 f.bu_font = font_css(&tf);
             }
         }
@@ -389,7 +457,10 @@ impl Parser {
         }
         if let Some(v) = n.attr("data-bu-color") {
             if v == "text" {
-                f.bu_clr = Fill { kind: "text".into(), ..Default::default() };
+                f.bu_clr = Fill {
+                    kind: "text".into(),
+                    ..Default::default()
+                };
             } else {
                 let (c, disp, err) = parse_data_color(v);
                 self.fault(n.off, wrap(&format!("data-bu-color={}: ", q(v)), err))?;
@@ -404,7 +475,11 @@ impl Parser {
     }
 
     /// inline reads paragraph content under the formatting ctx.
-    pub(crate) fn inline(self, kids: &[Hnode], ctx: &Fmt) -> std::result::Result<Vec<Run>, gostd::Error> {
+    pub(crate) fn inline(
+        self,
+        kids: &[Hnode],
+        ctx: &Fmt,
+    ) -> std::result::Result<Vec<Run>, gostd::Error> {
         let mut out = Vec::new();
         self.walk(kids, ctx, true, &mut out)?;
         Ok(canonical(&out))
@@ -412,16 +487,32 @@ impl Parser {
 
     /// walk adds the runs of kids under the formatting ctx to out; top says
     /// that they stand directly in their paragraph.
-    fn walk(self, kids: &[Hnode], ctx: &Fmt, top: bool, out: &mut Vec<Run>) -> std::result::Result<(), gostd::Error> {
+    fn walk(
+        self,
+        kids: &[Hnode],
+        ctx: &Fmt,
+        top: bool,
+        out: &mut Vec<Run>,
+    ) -> std::result::Result<(), gostd::Error> {
         for k in kids {
             match k.tag.as_str() {
-                "" => out.push(Run { text: k.text.clone(), fmt: ctx.clone(), ..Default::default() }),
-                "br" => out.push(Run { br: true, ..Default::default() }),
+                "" => out.push(Run {
+                    text: k.text.clone(),
+                    fmt: ctx.clone(),
+                    ..Default::default()
+                }),
+                "br" => out.push(Run {
+                    br: true,
+                    ..Default::default()
+                }),
                 "opaque" => out.push(placeholder(k, top)?),
                 _ => {
                     let f = self.apply(k, ctx)?;
                     if k.kids.is_empty() && !f.zero() {
-                        out.push(Run { fmt: f, ..Default::default() }); // an empty formatted run
+                        out.push(Run {
+                            fmt: f,
+                            ..Default::default()
+                        }); // an empty formatted run
                         continue;
                     }
                     self.walk(&k.kids, &f, false, out)?;
@@ -453,7 +544,11 @@ pub(crate) fn re_eq_ref(v: &str) -> bool {
 /// its paragraph (top): formatting around it would say nothing about
 /// the equation, and is refused rather than dropped.
 pub(crate) fn placeholder(n: &Hnode, top: bool) -> std::result::Result<Run, gostd::Error> {
-    if let Some(a) = n.attrs.iter().find(|a| a.name != "data-ref" && a.name != "data-kind") {
+    if let Some(a) = n
+        .attrs
+        .iter()
+        .find(|a| a.name != "data-ref" && a.name != "data-kind")
+    {
         bad!(n.off, "attribute {} on <opaque> not allowed", a.name);
     }
     let Some(ref_) = n.attr("data-ref") else {
@@ -470,17 +565,27 @@ pub(crate) fn placeholder(n: &Hnode, top: bool) -> std::result::Result<Run, gost
         bad!(n.off, "<opaque> is an empty placeholder; it holds nothing");
     }
     if !top {
-        bad!(n.off, "<opaque> inside formatting; it stands directly in its paragraph");
+        bad!(
+            n.off,
+            "<opaque> inside formatting; it stands directly in its paragraph"
+        );
     }
-    Ok(Run { ref_: ref_.to_string(), ..Default::default() })
+    Ok(Run {
+        ref_: ref_.to_string(),
+        ..Default::default()
+    })
 }
 
 impl Parser {
     /// apply returns ctx with the formatting of element n added.
     pub(crate) fn apply(self, n: &Hnode, ctx: &Fmt) -> std::result::Result<Fmt, gostd::Error> {
         const RPR: &str = "a:CT_TextCharacterProperties";
-        let only = |names: &[&str]| match n.attrs.iter().find(|a| !names.contains(&a.name.as_str())) {
-            Some(a) => Err(gerr(n.off, format!("attribute {} on <{}> not allowed", a.name, n.tag))),
+        let only = |names: &[&str]| match n.attrs.iter().find(|a| !names.contains(&a.name.as_str()))
+        {
+            Some(a) => Err(gerr(
+                n.off,
+                format!("attribute {} on <{}> not allowed", a.name, n.tag),
+            )),
             None => Ok(()),
         };
         let mut f = ctx.clone();
@@ -513,7 +618,10 @@ impl Parser {
                 let mut st = "sngStrike";
                 if let Some(v) = n.attr("data-strike") {
                     if v == "noStrike" {
-                        bad!(n.off, "<s data-strike=\"noStrike\">: use <span data-strike=\"noStrike\">");
+                        bad!(
+                            n.off,
+                            "<s data-strike=\"noStrike\">: use <span data-strike=\"noStrike\">"
+                        );
                     }
                     self.fault(n.off, schema_value("data-strike: ", RPR, "strike", v).err())?;
                     st = v;
@@ -541,7 +649,10 @@ impl Parser {
                         l.other = other.to_string();
                     }
                     (None, None) => {
-                        bad!(n.off, "<a> needs href (an external link) or data-link (a link shown as read)")
+                        bad!(
+                            n.off,
+                            "<a> needs href (an external link) or data-link (a link shown as read)"
+                        )
                     }
                 }
                 l.title = n.attr("title").unwrap_or_default().to_string();
@@ -551,10 +662,21 @@ impl Parser {
                 f.link = l;
             }
             "span" => {
-                only(&["style", "data-color", "data-fill", "data-highlight", "data-strike", "lang"])?;
+                only(&[
+                    "style",
+                    "data-color",
+                    "data-fill",
+                    "data-highlight",
+                    "data-strike",
+                    "lang",
+                ])?;
                 if let Some(v) = n.attr("data-strike") {
                     if v != "noStrike" {
-                        bad!(n.off, "data-strike={} on <span>: only noStrike (use <s> for strikes)", q(v));
+                        bad!(
+                            n.off,
+                            "data-strike={} on <span>: only noStrike (use <s> for strikes)",
+                            q(v)
+                        );
                     }
                     if !f.strike.is_empty() && f.strike != v {
                         bad!(n.off, "data-strike=\"noStrike\" inside <s>");
@@ -582,22 +704,35 @@ pub(crate) fn re_hex(v: &str) -> bool {
 /// reVar matches `^var\(--([A-Za-z0-9-]+)\)$` and returns the name.
 pub(crate) fn re_var(v: &str) -> Option<&str> {
     let name = v.strip_prefix("var(--")?.strip_suffix(')')?;
-    (!name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')).then_some(name)
+    (!name.is_empty() && name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
+        .then_some(name)
 }
 
 /// solid returns the solid fill of colour c, displayed as hex.
 fn solid(c: pptx_derive::Color, hex: String) -> Fill {
-    Fill { kind: "solid".into(), color: Color { color: c, hex } }
+    Fill {
+        kind: "solid".into(),
+        color: Color { color: c, hex },
+    }
 }
 
 /// written returns the colour of the given kind and value.
 fn written(kind: &str, val: &str) -> pptx_derive::Color {
-    pptx_derive::Color { kind: kind.into(), val: val.into(), ..Default::default() }
+    pptx_derive::Color {
+        kind: kind.into(),
+        val: val.into(),
+        ..Default::default()
+    }
 }
 
 /// join sets cur, a property an enclosing element may have set, to v, or
 /// fails when that set another value: message says so.
-fn join(off: i64, cur: &mut String, v: String, message: impl FnOnce(&str) -> String) -> std::result::Result<(), gostd::Error> {
+fn join(
+    off: i64,
+    cur: &mut String,
+    v: String,
+    message: impl FnOnce(&str) -> String,
+) -> std::result::Result<(), gostd::Error> {
     if !cur.is_empty() && *cur != v {
         return Err(gerr(off, message(cur)));
     }
@@ -612,7 +747,9 @@ impl Parser {
         // The style's color and background-color values.
         let (mut color, mut bg) = (None, None);
         let set_cap = |f: &mut Fmt, c: &str| {
-            join(off, &mut f.cap, c.to_string(), |cur| format!("capitals {c} contradict an enclosing {cur}"))
+            join(off, &mut f.cap, c.to_string(), |cur| {
+                format!("capitals {c} contradict an enclosing {cur}")
+            })
         };
         let decls = match n.attr("style") {
             Some(v) => css_decls(v).map_err(|err| gerr(off, format!("<span> style: {err}")))?,
@@ -625,7 +762,11 @@ impl Parser {
             }
             match prop.as_str() {
                 "font-weight" | "font-style" => {
-                    let (tag, cur) = if prop == "font-style" { ("i", &mut f.i) } else { ("b", &mut f.b) };
+                    let (tag, cur) = if prop == "font-style" {
+                        ("i", &mut f.i)
+                    } else {
+                        ("b", &mut f.b)
+                    };
                     if val != "normal" {
                         bad!(off, "{prop}:{val}: only normal (use <{tag}> for the other)");
                     }
@@ -636,14 +777,21 @@ impl Parser {
                 }
                 "text-decoration" => {
                     if val != "none" {
-                        bad!(off, "text-decoration:{val}: only none (use <u> for underlines)");
+                        bad!(
+                            off,
+                            "text-decoration:{val}: only none (use <u> for underlines)"
+                        );
                     }
-                    join(off, &mut f.u, "none".to_string(), |_| "text-decoration:none inside <u>".to_string())?;
+                    join(off, &mut f.u, "none".to_string(), |_| {
+                        "text-decoration:none inside <u>".to_string()
+                    })?;
                 }
                 "font-size" => {
                     let (s, err) = font_size(val);
                     let s = self.kept(off, s, wrap("font-size:", err))?;
-                    join(off, &mut f.size, s, |cur| format!("font-size:{val} contradicts an enclosing {cur}pt"))?;
+                    join(off, &mut f.size, s, |cur| {
+                        format!("font-size:{val} contradicts an enclosing {cur}pt")
+                    })?;
                 }
                 "color" => color = Some(val.as_str()),
                 "background-color" => bg = Some(val.as_str()),
@@ -657,7 +805,9 @@ impl Parser {
                 "vertical-align" => {
                     let (b, err) = baseline(val);
                     let b = self.kept(off, b, wrap("vertical-align:", err))?;
-                    join(off, &mut f.baseline, b, |cur| format!("vertical-align:{val} contradicts an enclosing {cur}"))?;
+                    join(off, &mut f.baseline, b, |cur| {
+                        format!("vertical-align:{val} contradicts an enclosing {cur}")
+                    })?;
                 }
                 "text-transform" => match val.as_str() {
                     "uppercase" => set_cap(&mut f, "all")?,
@@ -673,21 +823,33 @@ impl Parser {
                 "letter-spacing" => {
                     let (sp, err) = letter_spacing(val);
                     let sp = self.kept(off, sp, wrap("letter-spacing:", err))?;
-                    join(off, &mut f.spc, sp, |cur| format!("letter-spacing:{val} contradicts an enclosing {cur}"))?;
+                    join(off, &mut f.spc, sp, |cur| {
+                        format!("letter-spacing:{val} contradicts an enclosing {cur}")
+                    })?;
                 }
-                _ => bad!(off, "<span> style property {prop} is not in the text grammar"),
+                _ => bad!(
+                    off,
+                    "<span> style property {prop} is not in the text grammar"
+                ),
             }
         }
         let fill = match (n.attr("data-color"), n.attr("data-fill")) {
             (Some(_), Some(_)) => bad!(off, "<span> has both data-color and data-fill"),
             (None, Some(df)) => {
                 if !OTHER_FILLS.contains(&df) {
-                    bad!(off, "data-fill={}: want gradFill, blipFill, pattFill or grpFill", q(df));
+                    bad!(
+                        off,
+                        "data-fill={}: want gradFill, blipFill, pattFill or grpFill",
+                        q(df)
+                    );
                 }
                 if color.is_some() {
                     bad!(off, "<span> has both color and data-fill");
                 }
-                Fill { kind: df.to_string(), ..Default::default() }
+                Fill {
+                    kind: df.to_string(),
+                    ..Default::default()
+                }
             }
             (dc, None) => self.color_value(n, "color", color, "data-color", dc, true)?,
         };
@@ -697,7 +859,14 @@ impl Parser {
             }
             f.fill = fill;
         }
-        let hl = self.color_value(n, "background-color", bg, "data-highlight", n.attr("data-highlight"), false)?;
+        let hl = self.color_value(
+            n,
+            "background-color",
+            bg,
+            "data-highlight",
+            n.attr("data-highlight"),
+            false,
+        )?;
         if !hl.kind.is_empty() {
             if !f.highlight.kind.is_empty() && !same_fill(&f.highlight, &hl) {
                 bad!(off, "<span> highlight contradicts an enclosing one");
@@ -735,11 +904,18 @@ impl Parser {
                         );
                     }
                     if !disp.is_empty() && disp != got {
-                        bad!(n.off, "{prop}:{css} and {attr}={} disagree; drop {attr} to set a plain colour", q(data));
+                        bad!(
+                            n.off,
+                            "{prop}:{css} and {attr}={} disagree; drop {attr} to set a plain colour",
+                            q(data)
+                        );
                     }
                     disp = got;
                 }
-                Some(css) => bad!(n.off, "{prop}:{css} with {attr}: {attr} goes with a #RRGGBB colour only"),
+                Some(css) => bad!(
+                    n.off,
+                    "{prop}:{css} with {attr}: {attr} goes with a #RRGGBB colour only"
+                ),
             }
             if disp == "?" {
                 disp.clear();
@@ -750,7 +926,10 @@ impl Parser {
             return Ok(Fill::default());
         };
         if css == "transparent" && transparent {
-            return Ok(Fill { kind: "none".into(), ..Default::default() });
+            return Ok(Fill {
+                kind: "none".into(),
+                ..Default::default()
+            });
         }
         if re_hex(css) {
             let v = css[1..].to_ascii_uppercase();
@@ -758,12 +937,18 @@ impl Parser {
         }
         let Some(name) = re_var(css) else {
             if transparent {
-                bad!(n.off, "{prop}:{css}: want var(--scheme), #RRGGBB or transparent");
+                bad!(
+                    n.off,
+                    "{prop}:{css}: want var(--scheme), #RRGGBB or transparent"
+                );
             }
             bad!(n.off, "{prop}:{css}: want var(--scheme) or #RRGGBB");
         };
         let c = written("scheme", name);
-        self.fault(n.off, wrap(&format!("{prop}:{css}: "), color_check(&c).err()))?;
+        self.fault(
+            n.off,
+            wrap(&format!("{prop}:{css}: "), color_check(&c).err()),
+        )?;
         Ok(solid(c, String::new()))
     }
 }
@@ -801,12 +986,18 @@ pub(crate) fn parse_data_color(s: &str) -> (pptx_derive::Color, String, Option<g
     let mut c = match base.split_once(':') {
         None if base.starts_with('#') => {
             if !toks.is_empty() || !disp.is_empty() {
-                return bad(errors::new("a #RRGGBB colour takes no modifiers; use srgb:RRGGBB"));
+                return bad(errors::new(
+                    "a #RRGGBB colour takes no modifiers; use srgb:RRGGBB",
+                ));
             }
             let v = strings::to_upper(&base[1..]);
             let c = written("srgb", &v);
             if color_check(&c).is_err() {
-                return (c, String::new(), Some(out_of_range(format!("{}: want #RRGGBB", q(base)))));
+                return (
+                    c,
+                    String::new(),
+                    Some(out_of_range(format!("{}: want #RRGGBB", q(base)))),
+                );
             }
             return (c, v, None);
         }
@@ -828,7 +1019,10 @@ pub(crate) fn parse_data_color(s: &str) -> (pptx_derive::Color, String, Option<g
             c
         }
         Some((kind, _)) => {
-            return bad(errorf!("colour kind {}: want srgb, sys, prst, hsl, scrgb or a scheme name", q(kind)));
+            return bad(errorf!(
+                "colour kind {}: want srgb, sys, prst, hsl, scrgb or a scheme name",
+                q(kind)
+            ));
         }
     };
     for t in toks {
@@ -836,7 +1030,10 @@ pub(crate) fn parse_data_color(s: &str) -> (pptx_derive::Color, String, Option<g
         if has_val && v.is_empty() {
             return bad(errorf!("modifier {name}: empty value"));
         }
-        c.mods.push(pptx_derive::Mod { name: name.to_string(), val: v.to_string() });
+        c.mods.push(pptx_derive::Mod {
+            name: name.to_string(),
+            val: v.to_string(),
+        });
     }
     // Names, components and modifiers against the generated schema
     // tables: a colour they do not allow is a RangeError, which an edit
@@ -854,7 +1051,9 @@ pub(crate) fn font_family(v: &str) -> std::result::Result<String, gostd::Error> 
     if v.len() >= 2 && v.starts_with(['\'', '"']) {
         return htmlx::quoted_name(v).map_err(|_| errorf!("font-family:{v}: one quoted name only"));
     }
-    Err(errorf!("font-family:{v}: want var(--theme-font) or one quoted name"))
+    Err(errorf!(
+        "font-family:{v}: want var(--theme-font) or one quoted name"
+    ))
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -905,7 +1104,10 @@ pub(crate) fn css_decls(s: &str) -> std::result::Result<Vec<Decl>, gostd::Error>
         let Some((prop, val)) = p.split_once(':') else {
             return Err(errorf!("declaration {} has no value", q(p)));
         };
-        out.push(Decl { prop: strings::trim_space(prop).to_string(), val: strings::trim_space(val).to_string() });
+        out.push(Decl {
+            prop: strings::trim_space(prop).to_string(),
+            val: strings::trim_space(val).to_string(),
+        });
     }
     Ok(out)
 }
@@ -918,14 +1120,23 @@ pub(crate) fn css_decls(s: &str) -> std::result::Result<Vec<Decl>, gostd::Error>
 /// grammar does not have is an error naming it (docs/contract.md,
 /// section 7).
 pub(crate) fn parse_dom(h: &str) -> std::result::Result<Hnode, gostd::Error> {
-    let opts = htmlx::Options { self_closing: GRAMMAR_TAGS.clone(), strict: true, ..Default::default() };
+    let opts = htmlx::Options {
+        self_closing: GRAMMAR_TAGS.clone(),
+        strict: true,
+        ..Default::default()
+    };
     let root = htmlx::parse_html(h, &opts).map_err(|err| {
-        err.with_as(|se: &htmlx::SyntaxError| gerr(se.offset, format!("HTML syntax error: {}", se.code)))
-            .or_else(|| err.with_as(|ue: &htmlx::UnsupportedError| gerr(ue.off, ue.msg.as_str())))
-            .unwrap_or(err)
+        err.with_as(|se: &htmlx::SyntaxError| {
+            gerr(se.offset, format!("HTML syntax error: {}", se.code))
+        })
+        .or_else(|| err.with_as(|ue: &htmlx::UnsupportedError| gerr(ue.off, ue.msg.as_str())))
+        .unwrap_or(err)
     })?;
     check_dom(&root)?;
-    Ok(Hnode { tag: "#root".into(), ..from_htmlx(&root) })
+    Ok(Hnode {
+        tag: "#root".into(),
+        ..from_htmlx(&root)
+    })
 }
 
 /// checkDOM checks a parsed tree against the grammar's vocabulary. The
@@ -937,7 +1148,11 @@ pub(crate) fn check_dom(n: &htmlx::Node) -> std::result::Result<(), gostd::Error
             let text = &k.text;
             let i = ooxml_xmlscan::invalid_char_at(text);
             if i >= 0 {
-                bad!(k.off.wrapping_add(i), "character {} cannot be stored in XML", U(rune_at(text, i)));
+                bad!(
+                    k.off.wrapping_add(i),
+                    "character {} cannot be stored in XML",
+                    U(rune_at(text, i))
+                );
             }
             continue;
         }
@@ -948,7 +1163,12 @@ pub(crate) fn check_dom(n: &htmlx::Node) -> std::result::Result<(), gostd::Error
         for a in attrs.iter() {
             let i = ooxml_xmlscan::invalid_char_at(&a.value);
             if i >= 0 {
-                bad!(k.off, "character {} in {} cannot be stored in XML", U(rune_at(&a.value, i)), a.name);
+                bad!(
+                    k.off,
+                    "character {} in {} cannot be stored in XML",
+                    U(rune_at(&a.value, i)),
+                    a.name
+                );
             }
         }
         if tag == "br" && !attrs.is_empty() {
@@ -961,7 +1181,10 @@ pub(crate) fn check_dom(n: &htmlx::Node) -> std::result::Result<(), gostd::Error
 
 /// fromHTMLX converts a parsed tree, less than htmlx.MaxDepth deep.
 pub(crate) fn from_htmlx(n: &htmlx::Node) -> Hnode {
-    let attr = |a: &htmlx::Attr| Hattr { name: a.name.to_string(), val: a.value.clone() };
+    let attr = |a: &htmlx::Attr| Hattr {
+        name: a.name.to_string(),
+        val: a.value.clone(),
+    };
     Hnode {
         tag: n.tag.to_string(),
         attrs: n.attrs.iter().map(attr).collect(),
@@ -972,8 +1195,11 @@ pub(crate) fn from_htmlx(n: &htmlx::Node) -> Hnode {
 }
 
 /// grammarTags are the elements of the text grammar.
-pub(crate) static GRAMMAR_TAGS: LazyLock<BTreeMap<String, bool>> =
-    LazyLock::new(|| set_(&["p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "br", "opaque"]));
+pub(crate) static GRAMMAR_TAGS: LazyLock<BTreeMap<String, bool>> = LazyLock::new(|| {
+    set_(&[
+        "p", "ul", "ol", "li", "b", "i", "u", "s", "a", "span", "br", "opaque",
+    ])
+});
 
 /// runeAt returns the character at byte offset i of s, the one
 /// xmlscan.InvalidCharAt names (U+FFFD for a byte that is not UTF-8).
@@ -1001,29 +1227,61 @@ mod tests {
         ] {
             assert_eq!(re_len(v), want, "{v}");
         }
-        assert_eq!((re_pct("-25%"), re_pct("%"), re_pct("1%%")), (Some("-25"), None, None));
+        assert_eq!(
+            (re_pct("-25%"), re_pct("%"), re_pct("1%%")),
+            (Some("-25"), None, None)
+        );
         assert_eq!(re_tab_stop("36pt"), Some(("36pt", "", "")));
         assert_eq!(re_tab_stop("-3.5pt:ctr"), Some(("-3.5pt", ":ctr", "ctr")));
         assert_eq!(re_tab_stop("36pt:"), Some(("36pt", ":", "")));
         for v in [".5pt", "1pt:a:b", "36", "1pt:a b"] {
             assert_eq!(re_tab_stop(v), None, "{v}");
         }
-        assert_eq!((re_var("var(--mj-lt)"), re_var("var(--)"), re_var("var(--a b)")), (Some("mj-lt"), None, None));
+        assert_eq!(
+            (
+                re_var("var(--mj-lt)"),
+                re_var("var(--)"),
+                re_var("var(--a b)")
+            ),
+            (Some("mj-lt"), None, None)
+        );
         assert!(re_hex("#00aAfF") && !re_hex("#00aAf") && !re_hex("#00aAfg") && !re_hex("#00é00"));
-        for v in ["equation:1", "slide3/s17/equation:123456789", "//equation:2"] {
+        for v in [
+            "equation:1",
+            "slide3/s17/equation:123456789",
+            "//equation:2",
+        ] {
             assert!(re_eq_ref(v), "{v}");
         }
-        for v in ["equation:", "equation:0", "equation:01", "equation:1234567890", "/equation:1", "xequation:1", "a\nb/equation:1", "equation:1 "] {
+        for v in [
+            "equation:",
+            "equation:0",
+            "equation:01",
+            "equation:1234567890",
+            "/equation:1",
+            "xequation:1",
+            "a\nb/equation:1",
+            "equation:1 ",
+        ] {
             assert!(!re_eq_ref(v), "{v}");
         }
     }
 
     #[test]
     fn declarations() {
-        let d = |s: &str| -> Vec<(String, String)> { css_decls(s).unwrap().into_iter().map(|d| (d.prop, d.val)).collect() };
+        let d = |s: &str| -> Vec<(String, String)> {
+            css_decls(s)
+                .unwrap()
+                .into_iter()
+                .map(|d| (d.prop, d.val))
+                .collect()
+        };
         let pair = |a: &str, b: &str| (a.to_string(), b.to_string());
         assert_eq!(d(" a : b ;; c:d:e; "), [pair("a", "b"), pair("c", "d:e")]);
-        assert_eq!(d(r"f:'x;\'é;y';g:(;)"), [pair("f", r"'x;\'é;y'"), pair("g", "(;)")]);
+        assert_eq!(
+            d(r"f:'x;\'é;y';g:(;)"),
+            [pair("f", r"'x;\'é;y'"), pair("g", "(;)")]
+        );
         for (s, want) in [
             ("a:'x", "unbalanced quotes or parentheses in \"a:'x\""),
             ("a:'x\\", "unbalanced quotes or parentheses in \"a:'x\\\\\""),
@@ -1038,20 +1296,46 @@ mod tests {
     #[test]
     fn short_cuts_bytes() {
         assert_eq!(short("abc"), "\"abc\"");
-        assert_eq!(short(&format!("{}é", "a".repeat(19))), format!("\"{}\\xc3...\"", "a".repeat(19)));
+        assert_eq!(
+            short(&format!("{}é", "a".repeat(19))),
+            format!("\"{}\\xc3...\"", "a".repeat(19))
+        );
     }
 
     /// HTML text and attribute values holding a character XML cannot store
     /// are refused.
     #[test]
     fn characters_xml_cannot_store() {
-        for (r, ok) in [('\t', true), ('\u{1}', false), ('\u{fffe}', false), ('\u{85}', true), ('\u{10ffff}', true)] {
+        for (r, ok) in [
+            ('\t', true),
+            ('\u{1}', false),
+            ('\u{fffe}', false),
+            ('\u{85}', true),
+            ('\u{10ffff}', true),
+        ] {
             let s = format!("a{r}b");
-            let node = |n: htmlx::Node| htmlx::Node { kids: vec![std::rc::Rc::new(n)].into(), ..Default::default() };
-            let text = node(htmlx::Node { text: s.clone().into(), ..Default::default() });
-            let attrs = vec![htmlx::Attr { name: "style".into(), value: s }];
-            let span = node(htmlx::Node { tag: "span".to_string().into(), attrs: attrs.into(), ..Default::default() });
-            assert_eq!((check_dom(&text).is_ok(), check_dom(&span).is_ok()), (ok, ok), "{r:?}");
+            let node = |n: htmlx::Node| htmlx::Node {
+                kids: vec![std::rc::Rc::new(n)],
+                ..Default::default()
+            };
+            let text = node(htmlx::Node {
+                text: s.clone(),
+                ..Default::default()
+            });
+            let attrs = vec![htmlx::Attr {
+                name: "style".into(),
+                value: s,
+            }];
+            let span = node(htmlx::Node {
+                tag: "span".to_string().into(),
+                attrs,
+                ..Default::default()
+            });
+            assert_eq!(
+                (check_dom(&text).is_ok(), check_dom(&span).is_ok()),
+                (ok, ok),
+                "{r:?}"
+            );
         }
     }
 }

@@ -54,10 +54,27 @@ fn invalid_chars() {
 #[test]
 fn xml_char_rows() {
     let controls = ('\0'..' ').map(|r| (r, matches!(r, '\t' | '\n' | '\r')));
-    let edges = [' ', '\x7F', '\u{85}', '\u{D7FF}', '\u{E000}', '\u{FFFD}', '\u{10000}', '\u{1F600}', '\u{10FFFF}'];
-    for (r, ok) in controls.chain([('\u{FFFE}', false), ('\u{FFFF}', false)]).chain(edges.map(|r| (r, true))) {
+    let edges = [
+        ' ',
+        '\x7F',
+        '\u{85}',
+        '\u{D7FF}',
+        '\u{E000}',
+        '\u{FFFD}',
+        '\u{10000}',
+        '\u{1F600}',
+        '\u{10FFFF}',
+    ];
+    for (r, ok) in controls
+        .chain([('\u{FFFE}', false), ('\u{FFFF}', false)])
+        .chain(edges.map(|r| (r, true)))
+    {
         assert_eq!(is_xml_char(r), ok, "{r:?}");
-        assert_eq!(invalid_char_at(&format!("a{r}b")), if ok { -1 } else { 1 }, "{r:?}");
+        assert_eq!(
+            invalid_char_at(&format!("a{r}b")),
+            if ok { -1 } else { 1 },
+            "{r:?}"
+        );
     }
 }
 

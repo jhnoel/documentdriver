@@ -31,7 +31,10 @@ impl Workspace {
     /// Workspace.Part) for a slide operation that changes a part with no
     /// shape tree beside the presentation: the comment authors' lastIdx
     /// when slide.duplicate copies comments.
-    pub fn part_region(&self, part: &str) -> std::result::Result<Rc<ooxml_edit::Handle>, gostd::Error> {
+    pub fn part_region(
+        &self,
+        part: &str,
+    ) -> std::result::Result<Rc<ooxml_edit::Handle>, gostd::Error> {
         self.core.part(part)
     }
 }

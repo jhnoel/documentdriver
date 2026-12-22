@@ -26,7 +26,13 @@ pub fn open_limits(path: &str, l: Limits) -> Rc<Package> {
 
 /// build_zip of (name, body) pairs.
 pub fn zip_of(ms: &[(&str, &str)]) -> Vec<u8> {
-    let ms: Vec<_> = ms.iter().map(|(n, b)| ZipMember { name: n.to_string(), body: b.to_string() }).collect();
+    let ms: Vec<_> = ms
+        .iter()
+        .map(|(n, b)| ZipMember {
+            name: n.to_string(),
+            body: b.to_string(),
+        })
+        .collect();
     build_zip(&ms).unwrap()
 }
 
@@ -34,7 +40,12 @@ pub fn zip_of(ms: &[(&str, &str)]) -> Vec<u8> {
 pub fn plain_zip(ms: &[(&str, &[u8], u16)]) -> Vec<u8> {
     let mut zw = Writer::new(Vec::new());
     for (name, data, method) in ms {
-        zw.create_header(FileHeader { name: name.as_bytes().into(), method: *method, ..Default::default() }).unwrap();
+        zw.create_header(FileHeader {
+            name: name.as_bytes().into(),
+            method: *method,
+            ..Default::default()
+        })
+        .unwrap();
         zw.write_all(data).unwrap();
     }
     zw.close().unwrap();
@@ -42,7 +53,14 @@ pub fn plain_zip(ms: &[(&str, &[u8], u16)]) -> Vec<u8> {
 }
 
 /// Adds a member with exactly these header fields and raw data.
-pub fn add_raw(zw: &mut Writer<Vec<u8>>, name: &str, method: u16, body: &[u8], crc: u32, size: usize) {
+pub fn add_raw(
+    zw: &mut Writer<Vec<u8>>,
+    name: &str,
+    method: u16,
+    body: &[u8],
+    crc: u32,
+    size: usize,
+) {
     zw.create_raw(FileHeader {
         name: name.into(),
         method,
@@ -74,7 +92,11 @@ pub fn round_trip_all(p: &Package) -> usize {
         }
         let pt = p.part(&name).unwrap();
         let orig = pt.original().unwrap();
-        assert_eq!(pt.tree().unwrap().bytes(), orig, "{name}: serialisation differs");
+        assert_eq!(
+            pt.tree().unwrap().bytes(),
+            orig,
+            "{name}: serialisation differs"
+        );
         n += 1;
     }
     n
@@ -84,7 +106,11 @@ pub fn round_trip_all(p: &Package) -> usize {
 pub fn set_off(p: &Package, part: &str, val: &str) -> String {
     let root = p.part(part).unwrap().tree().unwrap().root().unwrap();
     let of_shape = |n: &ooxml_tree::Node| n.parent().unwrap().parent().unwrap().local() == "spPr";
-    let off = root.find_all(NS_A, "off").into_iter().find(of_shape).expect("no shape a:off");
+    let off = root
+        .find_all(NS_A, "off")
+        .into_iter()
+        .find(of_shape)
+        .expect("no shape a:off");
     let old = off.attr("x").unwrap().into_owned();
     off.set_attr("x", val).unwrap();
     old
@@ -97,17 +123,28 @@ pub struct Snapshot {
 }
 
 pub fn snap(path: &str) -> Snapshot {
-    Snapshot { data: fs::read(path).unwrap(), mtime: fs::metadata(path).unwrap().modified().unwrap() }
+    Snapshot {
+        data: fs::read(path).unwrap(),
+        mtime: fs::metadata(path).unwrap().modified().unwrap(),
+    }
 }
 
 /// Sets the file's modification time into the past, so any rewrite shows.
 pub fn age_file(path: &str) {
     let old = SystemTime::now() - Duration::from_secs(48 * 3600);
-    fs::File::options().write(true).open(path).unwrap().set_modified(old).unwrap();
+    fs::File::options()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(old)
+        .unwrap();
 }
 
 pub fn dir_entries(dir: &str) -> Vec<String> {
-    fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect()
+    fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect()
 }
 
 #[track_caller]
@@ -138,7 +175,13 @@ type Hook = Rc<dyn Fn(&str, &str) -> Result<()>>;
 /// A hook that fails one stage.
 pub fn fail_hook(stage: &str) -> Hook {
     let stage = stage.to_string();
-    Rc::new(move |st, _| if st == stage { Err(gostd::errorf!("injected at {st}")) } else { Ok(()) })
+    Rc::new(move |st, _| {
+        if st == stage {
+            Err(gostd::errorf!("injected at {st}"))
+        } else {
+            Ok(())
+        }
+    })
 }
 
 /// A zip member as stored: central header, compressed bytes, and local
@@ -164,13 +207,21 @@ pub fn raw_entries(path: &str) -> (Vec<RawEntry>, Vec<u8>) {
     let file = Rc::new(fs::read(path).unwrap());
     let zr = Reader::new(file.clone()).unwrap();
     let mut locals = local_headers(&file).unwrap_or_default().into_iter();
-    let raw = |f: &Rc<zip::File>| RawEntry { hdr: f.header.clone(), raw: f.open_raw().unwrap().into(), local: locals.next() };
+    let raw = |f: &Rc<zip::File>| RawEntry {
+        hdr: f.header.clone(),
+        raw: f.open_raw().unwrap().into(),
+        local: locals.next(),
+    };
     (zr.file.iter().map(raw).collect(), zr.comment.clone())
 }
 
 /// The local header of each central directory record, in its order.
 fn local_headers(file: &[u8]) -> Option<Vec<Vec<u8>>> {
-    let u16_at = |i: usize| Some(usize::from(u16::from_le_bytes(file.get(i..i + 2)?.try_into().ok()?)));
+    let u16_at = |i: usize| {
+        Some(usize::from(u16::from_le_bytes(
+            file.get(i..i + 2)?.try_into().ok()?,
+        )))
+    };
     let u32_at = |i: usize| Some(u32::from_le_bytes(file.get(i..i + 4)?.try_into().ok()?) as usize);
     let eocd = file.windows(4).rposition(|w| w == b"PK\x05\x06")?;
     let (n, mut off) = (u16_at(eocd + 10)?, u32_at(eocd + 16)?);
@@ -180,12 +231,17 @@ fn local_headers(file: &[u8]) -> Option<Vec<Vec<u8>>> {
             return None;
         }
         let lo = u32_at(off + 42)?;
-        out.push(file.get(lo..lo + 30 + u16_at(lo + 26)? + u16_at(lo + 28)?)?.to_vec());
+        out.push(
+            file.get(lo..lo + 30 + u16_at(lo + 26)? + u16_at(lo + 28)?)?
+                .to_vec(),
+        );
         off += 46 + u16_at(off + 28)? + u16_at(off + 30)? + u16_at(off + 32)?;
     }
     Some(out)
 }
 
 pub fn index(b: &[u8], sub: &[u8]) -> usize {
-    b.windows(sub.len()).position(|w| w == sub).expect("not found")
+    b.windows(sub.len())
+        .position(|w| w == sub)
+        .expect("not found")
 }

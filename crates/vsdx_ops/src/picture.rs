@@ -36,8 +36,10 @@ type ImageFormat = (&'static [u8], &'static str, &'static str, &'static str);
 /// (image/png, image/jpeg) the Visio-authored V18 sample uses for JPEG
 /// (Default Extension "jpeg"), and CompressionType the token Visio
 /// stores on ForeignData (V18: JPEG; PNG by the same pattern).
-pub(crate) static IMAGE_FORMATS: [ImageFormat; 2] =
-    [(b"\x89PNG\r\n\x1a\n", CT_IMAGE_PNG, "png", "PNG"), (b"\xff\xd8\xff", CT_IMAGE_JPEG, "jpeg", "JPEG")];
+pub(crate) static IMAGE_FORMATS: [ImageFormat; 2] = [
+    (b"\x89PNG\r\n\x1a\n", CT_IMAGE_PNG, "png", "PNG"),
+    (b"\xff\xd8\xff", CT_IMAGE_JPEG, "jpeg", "JPEG"),
+];
 
 /// CheckImages reads and checks every image file a plan names, and
 /// every crop, before the document opens (docs/contract.md §3,
@@ -63,7 +65,11 @@ pub fn check_images(p: Option<&Plan>) -> cli::Errors {
             continue; // checked already (ParsePlan, then apply.Run)
         }
         if let Some(msg) = crop.as_deref().and_then(crop_fault) {
-            errs.push(cli::Error::new(cli::CODE_INVALID_OPERATION, &cli::join(&at, "crop"), msg));
+            errs.push(cli::Error::new(
+                cli::CODE_INVALID_OPERATION,
+                &cli::join(&at, "crop"),
+                msg,
+            ));
         }
         let Some(img) = img else {
             continue;
@@ -74,7 +80,11 @@ pub fn check_images(p: Option<&Plan>) -> cli::Errors {
             Ok((input, n)) => {
                 total += n;
                 if total > MAX_IMAGE_PLAN {
-                    errs.push(cli::err!(cli::CODE_INVALID_OPERATION, at, "the plan's image files hold more than 64 MiB together"));
+                    errs.push(cli::err!(
+                        cli::CODE_INVALID_OPERATION,
+                        at,
+                        "the plan's image files hold more than 64 MiB together"
+                    ));
                     continue;
                 }
                 dst.replace(Some(Rc::new(input)));
@@ -111,11 +121,21 @@ fn under_media(value: &str) -> bool {
 pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), Box<cli::Error>> {
     let io = |e: Error| Box::new(cli::err!(cli::CODE_IO, "", "image {value}: {e}"));
     // A NUL cannot reach the system: Go reports it as EINVAL.
-    let stat = if value.contains('\0') { Err(std::io::Error::from_raw_os_error(22)) } else { std::fs::metadata(value) };
+    let stat = if value.contains('\0') {
+        Err(std::io::Error::from_raw_os_error(22))
+    } else {
+        std::fs::metadata(gostd::os::path(value))
+    };
     let st = match stat {
         Ok(st) => st,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && under_media(value) => {
-            return Ok((ImageInput { part: value.to_string(), ..Default::default() }, 0));
+            return Ok((
+                ImageInput {
+                    part: value.to_string(),
+                    ..Default::default()
+                },
+                0,
+            ));
         }
         Err(e) => return Err(io(path_error("stat", value, e))),
     };
@@ -123,11 +143,22 @@ pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), 
         return Err(cli::err!(cli::CODE_IO, "", "image {value} is not a regular file").into());
     }
     if st.len() > MAX_IMAGE_FILE {
-        return Err(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value} is over 16 MiB").into());
+        return Err(cli::err!(
+            cli::CODE_INVALID_OPERATION,
+            "",
+            "image {value} is over 16 MiB"
+        )
+        .into());
     }
-    let b = std::fs::read(value).map_err(|e| io(path_error("open", value, e)))?;
+    let b = std::fs::read(gostd::os::path(value)).map_err(|e| io(path_error("open", value, e)))?;
     let n = b.len() as i64;
-    let mut input = sniff_image(b).map_err(|e| Box::new(cli::err!(cli::CODE_INVALID_OPERATION, "", "image {value}: {e}")))?;
+    let mut input = sniff_image(b).map_err(|e| {
+        Box::new(cli::err!(
+            cli::CODE_INVALID_OPERATION,
+            "",
+            "image {value}: {e}"
+        ))
+    })?;
     input.file = true;
     if under_media(value) {
         input.part = value.to_string();
@@ -138,7 +169,9 @@ pub(crate) fn load_image(value: &str) -> std::result::Result<(ImageInput, i64), 
 /// sniffImage identifies PNG or JPEG bytes by signature and decodes
 /// the header's pixel size.
 pub(crate) fn sniff_image(b: Vec<u8>) -> Result<ImageInput> {
-    let Some(&(_, content_type, ext, compression)) = IMAGE_FORMATS.iter().find(|f| b.starts_with(f.0)) else {
+    let Some(&(_, content_type, ext, compression)) =
+        IMAGE_FORMATS.iter().find(|f| b.starts_with(f.0))
+    else {
         gostd::bail!("not a PNG or JPEG image (from the bytes' signature)");
     };
     let Ok((cfg, _)) = gostd::image::decode_config(&b) else {
@@ -148,28 +181,58 @@ pub(crate) fn sniff_image(b: Vec<u8>) -> Result<ImageInput> {
     if !side.contains(&cfg.width) || !side.contains(&cfg.height) {
         gostd::bail!("width and height must be 1 to 16,384 pixels");
     }
-    Ok(ImageInput { file: false, data: b, part: String::new(), content_type, ext, compression, px: [cfg.width, cfg.height] })
+    Ok(ImageInput {
+        file: false,
+        data: b,
+        part: String::new(),
+        content_type,
+        ext,
+        compression,
+        px: [cfg.width, cfg.height],
+    })
 }
 
 /// resolveImage completes a plan image against the drawing: a media
 /// part reference must name a PNG or JPEG part (not_found otherwise);
 /// a file whose value also names an existing part is refused.
-pub(crate) fn resolve_image(ws: &vsdx_edit::Workspace, in_: &Rc<ImageInput>) -> Result<Rc<ImageInput>> {
+pub(crate) fn resolve_image(
+    ws: &vsdx_edit::Workspace,
+    in_: &Rc<ImageInput>,
+) -> Result<Rc<ImageInput>> {
     let pkg = ws.package();
     let part = &in_.part;
     if in_.file {
         if !part.is_empty() && pkg.has(part) {
-            return Err(cli::err!(cli::CODE_INVALID_OPERATION, "image", "{part} names both a media part and a file").into());
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                "image",
+                "{part} names both a media part and a file"
+            )
+            .into());
         }
         return Ok(in_.clone());
     }
     if !pkg.has(part) {
-        return Err(cli::err!(cli::CODE_NOT_FOUND, "image", "no media part {part} and no such file").into());
+        return Err(cli::err!(
+            cli::CODE_NOT_FOUND,
+            "image",
+            "no media part {part} and no such file"
+        )
+        .into());
     }
-    let unreadable = |e: Error| Error::of(vsdx_edit::Unreadable { target: part.clone(), detail: e.to_string() });
+    let unreadable = |e: Error| {
+        Error::of(vsdx_edit::Unreadable {
+            target: part.clone(),
+            detail: e.to_string(),
+        })
+    };
     let mut buf = Vec::new();
-    pkg.part(part).map_err(unreadable)?.write_to(&mut buf).map_err(unreadable)?;
-    let mut out = sniff_image(buf).map_err(|e| cli::err!(cli::CODE_OPERATION_FAILED, "image", "{part}: {e}"))?;
+    pkg.part(part)
+        .map_err(unreadable)?
+        .write_to(&mut buf)
+        .map_err(unreadable)?;
+    let mut out = sniff_image(buf)
+        .map_err(|e| cli::err!(cli::CODE_OPERATION_FAILED, "image", "{part}: {e}"))?;
     out.part = part.clone();
     Ok(Rc::new(out))
 }
@@ -251,16 +314,25 @@ pub(crate) fn rels_source(name: &str) -> String {
 pub(crate) fn image_number(name: &str) -> Option<i64> {
     let lower = strings::to_lower(name);
     let rest = lower.strip_prefix(MEDIA_DIR)?.strip_prefix("image")?;
-    strconv::atoi(strings::cut(rest, ".").0).ok().filter(|n| *n >= 0)
+    strconv::atoi(strings::cut(rest, ".").0)
+        .ok()
+        .filter(|n| *n >= 0)
 }
 
 /// pageImageRel returns the page part's image relationship to media,
 /// adding one with a relative target when the page has none.
-pub(crate) fn page_image_rel(ws: &vsdx_edit::Workspace, page_part: &str, media: &str) -> Result<String> {
+pub(crate) fn page_image_rel(
+    ws: &vsdx_edit::Workspace,
+    page_part: &str,
+    media: &str,
+) -> Result<String> {
     let rels = ws.package().rels(page_part)?;
     let key = opc::part_key(media);
     for rel in rels.by_type(REL_IMAGE) {
-        if rels.target_part(&rel).is_ok_and(|t| opc::part_key(&t) == key) {
+        if rels
+            .target_part(&rel)
+            .is_ok_and(|t| opc::part_key(&t) == key)
+        {
             return Ok(rel.id);
         }
     }
@@ -272,7 +344,11 @@ pub(crate) fn rel_target(source: &str, media: &str) -> String {
     let dir = path::dir(source);
     let from = strings::split(strings::trim(&dir, "/"), "/");
     let to = strings::split(strings::trim(media, "/"), "/");
-    let shared = from.iter().zip(&to[..to.len() - 1]).take_while(|(a, b)| a == b).count();
+    let shared = from
+        .iter()
+        .zip(&to[..to.len() - 1])
+        .take_while(|(a, b)| a == b)
+        .count();
     "../".repeat(from.len() - shared) + &to[shared..].join("/")
 }
 
@@ -280,7 +356,12 @@ pub(crate) fn rel_target(source: &str, media: &str) -> String {
 /// no shape of the page uses any more, and each released target part
 /// that no relationship of the package targets; it returns the parts
 /// it removed.
-pub(crate) fn release_media(ws: &vsdx_edit::Workspace, page_part: &str, root: Node, ids: &[String]) -> Result<Vec<String>> {
+pub(crate) fn release_media(
+    ws: &vsdx_edit::Workspace,
+    page_part: &str,
+    root: Node,
+    ids: &[String],
+) -> Result<Vec<String>> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
@@ -310,10 +391,17 @@ pub(crate) fn release_media(ws: &vsdx_edit::Workspace, page_part: &str, root: No
 /// part.
 pub(crate) fn targeted_anywhere(pkg: &Rc<opc::Package>, part: &str) -> bool {
     let key = opc::part_key(part);
-    pkg.names().iter().filter(|n| n.ends_with(".rels")).any(|name| {
-        pkg.rels(&rels_source(name))
-            .is_ok_and(|rels| rels.all().iter().any(|rel| rels.target_part(rel).is_ok_and(|t| opc::part_key(&t) == key)))
-    })
+    pkg.names()
+        .iter()
+        .filter(|n| n.ends_with(".rels"))
+        .any(|name| {
+            pkg.rels(&rels_source(name)).is_ok_and(|rels| {
+                rels.all().iter().any(|rel| {
+                    rels.target_part(rel)
+                        .is_ok_and(|t| opc::part_key(&t) == key)
+                })
+            })
+        })
 }
 
 /// pictureRelIDs returns the image relationship ids the ForeignData
@@ -381,9 +469,18 @@ mod tests {
     #[test]
     fn names_media() {
         assert_eq!(rels_source("/_rels/.rels"), "/");
-        assert_eq!(rels_source("/visio/pages/_rels/page1.xml.rels"), "/visio/pages/page1.xml");
-        assert_eq!(rel_target("/visio/pages/page1.xml", "/visio/media/image1.png"), "../media/image1.png");
-        assert_eq!(rel_target("/page1.xml", "/visio/media/image1.png"), "../visio/media/image1.png");
+        assert_eq!(
+            rels_source("/visio/pages/_rels/page1.xml.rels"),
+            "/visio/pages/page1.xml"
+        );
+        assert_eq!(
+            rel_target("/visio/pages/page1.xml", "/visio/media/image1.png"),
+            "../media/image1.png"
+        );
+        assert_eq!(
+            rel_target("/page1.xml", "/visio/media/image1.png"),
+            "../visio/media/image1.png"
+        );
         assert_eq!(image_number("/Visio/media/Image12.PNG"), Some(12));
         assert_eq!(image_number("/visio/media/image.png"), None);
         assert_eq!(image_number("/visio/media/image-1.png"), None);
@@ -397,7 +494,10 @@ mod tests {
         assert!(crop_fault(&[f64::NAN, 0.0, 0.0, 0.0]).is_some());
         assert!(crop_fault(&[50.0, 0.0, 50.0, 0.0]).is_some());
         let cells = crop_cells(&[25.0, 0.0, 25.0, 50.0], 2.0, 1.0);
-        let got: Vec<_> = cells.iter().map(|c| (c.n.as_str(), c.v.as_str(), c.f.as_str())).collect();
+        let got: Vec<_> = cells
+            .iter()
+            .map(|c| (c.n.as_str(), c.v.as_str(), c.f.as_str()))
+            .collect();
         assert_eq!(
             got,
             [
@@ -411,15 +511,37 @@ mod tests {
 
     #[test]
     fn sniffs_signatures() {
-        assert_eq!(sniff_image(b"GIF89a".to_vec()).unwrap_err().to_string(), "not a PNG or JPEG image (from the bytes' signature)");
-        assert_eq!(sniff_image(b"\x89PNG\r\n\x1a\nxx".to_vec()).unwrap_err().to_string(), "the header does not decode");
-        assert_eq!(sniff_image(b"\xff\xd8\xff".to_vec()).unwrap_err().to_string(), "the header does not decode");
+        assert_eq!(
+            sniff_image(b"GIF89a".to_vec()).unwrap_err().to_string(),
+            "not a PNG or JPEG image (from the bytes' signature)"
+        );
+        assert_eq!(
+            sniff_image(b"\x89PNG\r\n\x1a\nxx".to_vec())
+                .unwrap_err()
+                .to_string(),
+            "the header does not decode"
+        );
+        assert_eq!(
+            sniff_image(b"\xff\xd8\xff".to_vec())
+                .unwrap_err()
+                .to_string(),
+            "the header does not decode"
+        );
     }
 
     #[test]
     fn refuses_missing_files() {
-        assert_eq!(load_image("no-such.png").unwrap_err().message, "image no-such.png: stat no-such.png: no such file or directory");
-        assert_eq!(load_image("/Visio/media/none.png").unwrap().0.part, "/Visio/media/none.png");
-        assert_eq!(load_image("\0").unwrap_err().message, "image \0: stat \0: invalid argument");
+        assert_eq!(
+            load_image("no-such.png").unwrap_err().message,
+            "image no-such.png: stat no-such.png: no such file or directory"
+        );
+        assert_eq!(
+            load_image("/Visio/media/none.png").unwrap().0.part,
+            "/Visio/media/none.png"
+        );
+        assert_eq!(
+            load_image("\0").unwrap_err().message,
+            "image \0: stat \0: invalid argument"
+        );
     }
 }

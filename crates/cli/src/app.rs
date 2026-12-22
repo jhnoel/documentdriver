@@ -43,12 +43,20 @@ impl App {
 
     /// The top-level help.
     pub fn usage(&self) -> String {
-        let mut b = format!("{}\n\nusage: {}\n\ncommands:\n", self.summary, spell(&self.tool, "<command> [arguments]"));
+        let mut b = format!(
+            "{}\n\nusage: {}\n\ncommands:\n",
+            self.summary,
+            spell(&self.tool, "<command> [arguments]")
+        );
         for c in self.commands.iter().filter(|c| !c.hidden) {
             b += &format!("  {:<8} {}\n", c.name, c.summary);
         }
         let topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
-        b += &format!("  {:<8} help [<command>{}]\n", "help", prefixed_bar(&topics));
+        b += &format!(
+            "  {:<8} help [<command>{}]\n",
+            "help",
+            prefixed_bar(&topics)
+        );
         b += &format!(
             "\n{} prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n",
             spell(&self.tool, "--version")
@@ -70,7 +78,8 @@ impl App {
         if let Some(text) = self.topic.as_ref().and_then(|f| f(topic)) {
             return Ok(text);
         }
-        Err(err!(CODE_USAGE, "", "no help for {}", q(topic)).with_hint(format!("run `{}`", spell(&self.tool, "help"))))
+        Err(err!(CODE_USAGE, "", "no help for {}", q(topic))
+            .with_hint(format!("run `{}`", spell(&self.tool, "help"))))
     }
 
     /// Runs a format's command line: it parses it, runs the command and
@@ -82,7 +91,12 @@ impl App {
             Ok(Answer::Result(b)) => match stdout.write_all(&b) {
                 Ok(()) => EXIT_OK,
                 Err(e) => {
-                    let e = err!(CODE_IO, "", "write the result: {}", gostd::errors::io_text(&e));
+                    let e = err!(
+                        CODE_IO,
+                        "",
+                        "write the result: {}",
+                        gostd::errors::io_text(&e)
+                    );
                     write_errors(stderr, &self.tool, &e.into())
                 }
             },
@@ -114,16 +128,27 @@ impl App {
             _ => {}
         }
         let Some(c) = self.command(first) else {
-            return Err(err!(CODE_USAGE, "", "{} has no command {first}", self.tool).with_hint(hint).into());
+            return Err(err!(CODE_USAGE, "", "{} has no command {first}", self.tool)
+                .with_hint(hint)
+                .into());
         };
-        let p = c.parse(&self.tool, &args[1..]).map_err(|e| self.naming(c, &e.into()))?;
+        let p = c
+            .parse(&self.tool, &args[1..])
+            .map_err(|e| self.naming(c, &e.into()))?;
         if p.help {
             return Ok(Answer::Text(self.help(&c.name)?));
         }
         // The result is buffered so that a failure leaves stdout empty.
         let mut out = Vec::new();
         let Some(handler) = self.handlers.get(&c.name) else {
-            return Err(err!(CODE_INTERNAL, "", "{} has no handler for {}", self.tool, c.name).into());
+            return Err(err!(
+                CODE_INTERNAL,
+                "",
+                "{} has no handler for {}",
+                self.tool,
+                c.name
+            )
+            .into());
         };
         handler(&p, &mut out).map_err(|e| self.naming(c, &e))?;
         Ok(Answer::Result(out))
@@ -159,11 +184,21 @@ fn prefixed_bar(names: &[&str]) -> String {
 
 /// Writes a text answer (help, --version) and returns the exit code; format
 /// is the format it is about, or "".
-pub(crate) fn write_text(stdout: &mut dyn Write, stderr: &mut dyn Write, format: &str, s: &str) -> i64 {
+pub(crate) fn write_text(
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+    format: &str,
+    s: &str,
+) -> i64 {
     match stdout.write_all(s.as_bytes()) {
         Ok(()) => EXIT_OK,
         Err(e) => {
-            let e = err!(CODE_IO, "", "write the help: {}", gostd::errors::io_text(&e));
+            let e = err!(
+                CODE_IO,
+                "",
+                "write the help: {}",
+                gostd::errors::io_text(&e)
+            );
             write_errors(stderr, format, &e.into())
         }
     }

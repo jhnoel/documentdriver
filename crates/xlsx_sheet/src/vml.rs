@@ -123,7 +123,9 @@ impl<'a> VmlVisitor<'a> {
         let local = n.local();
         if self.depth == 1 {
             if !n.prefix().is_empty() || local != "xml" {
-                self.err = Some(new_error("sheet: the VML drawing's root is not an xml element"));
+                self.err = Some(new_error(
+                    "sheet: the VML drawing's root is not an xml element",
+                ));
                 return Ok(());
             }
             self.root = true;
@@ -151,7 +153,10 @@ impl<'a> VmlVisitor<'a> {
                 (self.m.note_type, self.note_type) = (true, true);
             }
         } else if self.depth == 2 && !(space == NSVML_OFFICE && local == "shapelayout") {
-            self.cur = VMLShape { type_: attr(n, "type").into_owned(), ..Default::default() };
+            self.cur = VMLShape {
+                type_: attr(n, "type").into_owned(),
+                ..Default::default()
+            };
             self.row.clear();
             self.col.clear();
             if let Some(Ok(k)) = attr(n, "id").strip_prefix("_x0000_s").map(strconv::atoi) {
@@ -176,7 +181,9 @@ impl<'a> VmlVisitor<'a> {
 /// attrIn returns the attribute local of n in namespace uri, or an
 /// unprefixed one of that name.
 pub(crate) fn attr_in(ns: &ScanStack, n: ScanNode, uri: &str, local: &str) -> Option<String> {
-    ns.attr_ns(n, uri, local).or_else(|| n.attr(local)).map(|v| v.into_owned())
+    ns.attr_ns(n, uri, local)
+        .or_else(|| n.attr(local))
+        .map(|v| v.into_owned())
 }
 
 impl<'a> VmlVisitor<'a> {
@@ -226,7 +233,8 @@ impl<'a> VmlVisitor<'a> {
         if self.cur.note {
             match (strconv::atoi(&self.row), strconv::atoi(&self.col)) {
                 (Ok(r), Ok(c)) if r >= 0 && c >= 0 => {
-                    (self.cur.row, self.cur.col, self.cur.cell_ok) = (r.wrapping_add(1), c.wrapping_add(1), true);
+                    (self.cur.row, self.cur.col, self.cur.cell_ok) =
+                        (r.wrapping_add(1), c.wrapping_add(1), true);
                 }
                 _ => {
                     self.err = Some(errorf!(

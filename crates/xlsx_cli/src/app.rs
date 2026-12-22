@@ -9,12 +9,21 @@ pub(crate) fn strings(list: &[&str]) -> Vec<String> {
 /// flag is a flag with its value's name ("" for a boolean flag), the
 /// values it takes (empty: not enumerated) and its help.
 pub(crate) fn flag(name: &str, value: &str, enum_: &[&str], help: &str) -> cli::Flag {
-    cli::Flag { name: name.into(), value: value.into(), enum_: strings(enum_), help: help.into(), ..Default::default() }
+    cli::Flag {
+        name: name.into(),
+        value: value.into(),
+        enum_: strings(enum_),
+        help: help.into(),
+        ..Default::default()
+    }
 }
 
 /// hidden is a flag that is not listed.
 fn hidden(name: &str, value: &str) -> cli::Flag {
-    cli::Flag { hidden: true, ..flag(name, value, &[], "") }
+    cli::Flag {
+        hidden: true,
+        ..flag(name, value, &[], "")
+    }
 }
 
 /// applyCommand is the grammar and help of xlsx apply.
@@ -27,8 +36,18 @@ pub(crate) fn apply_command() -> cli::Command {
         flags: vec![
             flag("dry-run", "", &[], "do everything except write"),
             cli::out_flag(),
-            flag("changed", "ids|full", &["ids", "full"], "show changed units as addresses only, or as read shows them (default)"),
-            flag("recalc", "", &[], "compute formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and store them"),
+            flag(
+                "changed",
+                "ids|full",
+                &["ids", "full"],
+                "show changed units as addresses only, or as read shows them (default)",
+            ),
+            flag(
+                "recalc",
+                "",
+                &[],
+                "compute formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and store them",
+            ),
             hidden("seed", "n"),
             hidden("clock", "rfc3339"),
         ],
@@ -48,7 +67,12 @@ pub(crate) fn create_command() -> cli::Command {
         flags: vec![
             flag("dry-run", "", &[], "check and write nothing"),
             cli::out_flag(),
-            flag("recalc", "", &[], "compute formula values with LibreOffice, as apply --recalc"),
+            flag(
+                "recalc",
+                "",
+                &[],
+                "compute formula values with LibreOffice, as apply --recalc",
+            ),
         ],
         help: CREATE_HELP.into(),
         ..Default::default()
@@ -66,15 +90,31 @@ pub fn app(version: &str) -> Rc<cli::App> {
         ("apply", Rc::new(run_apply)),
         ("create", Rc::new(run_create)),
     ];
-    let topics: [(&str, Topic); 3] =
-        [("values", Rc::new(values_help)), ("ops", Rc::new(ops_help)), ("hazards", Rc::new(hazards_help))];
+    let topics: [(&str, Topic); 3] = [
+        ("values", Rc::new(values_help)),
+        ("ops", Rc::new(ops_help)),
+        ("hazards", Rc::new(hazards_help)),
+    ];
     Rc::new(cli::App {
         tool: "xlsx".into(),
         version: version.into(),
-        summary: "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats.".into(),
-        commands: vec![read_command(), find_command(), apply_command(), create_command()],
-        handlers: handlers.into_iter().map(|(name, h)| (name.to_string(), h)).collect(),
-        topics: topics.into_iter().map(|(name, t)| (name.to_string(), t)).collect(),
+        summary:
+            "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats."
+                .into(),
+        commands: vec![
+            read_command(),
+            find_command(),
+            apply_command(),
+            create_command(),
+        ],
+        handlers: handlers
+            .into_iter()
+            .map(|(name, h)| (name.to_string(), h))
+            .collect(),
+        topics: topics
+            .into_iter()
+            .map(|(name, t)| (name.to_string(), t))
+            .collect(),
         topic: Some(Rc::new(op_help)),
         debug: None,
     })
@@ -88,7 +128,11 @@ mod tests {
     fn run(args: &[&str]) -> (i64, String, String) {
         let (mut out, mut err) = (Vec::new(), Vec::new());
         let code = app("1.2.3").run(&strings(args), &mut out, &mut err);
-        (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
+        (
+            code,
+            String::from_utf8(out).unwrap(),
+            String::from_utf8(err).unwrap(),
+        )
     }
 
     /// refused checks that args are refused with code at path before any
@@ -97,37 +141,67 @@ mod tests {
         let (got, out, err) = run(args);
         assert_eq!(got, exit, "{args:?}: {err}");
         assert_eq!(out, "", "{args:?}");
-        assert!(err.contains(&format!(r#""code":"{code}""#)), "{args:?}: {err}");
-        assert!(err.contains(&format!(r#""path":"{path}""#)), "{args:?}: {err}");
+        assert!(
+            err.contains(&format!(r#""code":"{code}""#)),
+            "{args:?}: {err}"
+        );
+        assert!(
+            err.contains(&format!(r#""path":"{path}""#)),
+            "{args:?}: {err}"
+        );
     }
 
     #[test]
     fn help_lists_every_command() {
         let (code, out, _) = run(&["help"]);
         assert_eq!(code, cli::EXIT_OK);
-        assert!(out.contains("usage: documentdriver xlsx <command>"), "{out}");
+        assert!(
+            out.contains("usage: documentdriver xlsx <command>"),
+            "{out}"
+        );
         for c in ["read", "find", "apply", "create"] {
             assert!(out.contains(&format!("  {c} ")), "{out}");
             let (code, out, _) = run(&["help", c]);
             assert_eq!(code, cli::EXIT_OK);
-            assert!(out.contains(&format!("usage: documentdriver xlsx {c}")), "{out}");
+            assert!(
+                out.contains(&format!("usage: documentdriver xlsx {c}")),
+                "{out}"
+            );
         }
     }
 
     #[test]
     fn flags_that_do_not_go_together() {
-        let usage = |args: &[&str], path: &str| refused(args, cli::EXIT_USAGE, cli::CODE_USAGE, path);
-        usage(&["read", "b.xlsx", "--kind", "workbook", "--sheet", "sheet:A"], "--kind");
-        usage(&["read", "b.xlsx", "--sheet", "sheet:A", "--group"], "--group");
+        let usage =
+            |args: &[&str], path: &str| refused(args, cli::EXIT_USAGE, cli::CODE_USAGE, path);
+        usage(
+            &["read", "b.xlsx", "--kind", "workbook", "--sheet", "sheet:A"],
+            "--kind",
+        );
+        usage(
+            &["read", "b.xlsx", "--sheet", "sheet:A", "--group"],
+            "--group",
+        );
         usage(&["read", "b.xlsx", "--view", "values"], "--view");
         usage(&["read", "b.xlsx", "--limit", "x"], "--limit");
         usage(&["read", "b.xlsx", "--detail", "styles"], "--detail");
-        usage(&["read", "b.xlsx", "--kind", "comments", "--view", "cells"], "--view");
+        usage(
+            &["read", "b.xlsx", "--kind", "comments", "--view", "cells"],
+            "--view",
+        );
         usage(&["create"], "-o");
         for limit in ["", "+1", "-1", " 1", "2147483648", "99999999999999999999"] {
-            usage(&["find", "b.xlsx", "q", &format!("--limit={limit}")], "--limit");
+            usage(
+                &["find", "b.xlsx", "q", &format!("--limit={limit}")],
+                "--limit",
+            );
         }
-        refused(&["read", "b.xlsx", "--kind", "names", "--limit", "x"], cli::EXIT_FAILED, cli::CODE_INVALID_OPERATION, "--kind");
+        refused(
+            &["read", "b.xlsx", "--kind", "names", "--limit", "x"],
+            cli::EXIT_FAILED,
+            cli::CODE_INVALID_OPERATION,
+            "--kind",
+        );
     }
 
     #[test]

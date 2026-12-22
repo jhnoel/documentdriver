@@ -79,7 +79,11 @@ impl AutoFilter {
     /// Criteria reports whether any column of f has criteria (they hide
     /// rows), or f holds an extension list (Excel 2010 criteria).
     pub fn criteria(&self) -> bool {
-        self.ext || self.columns.iter().any(|c| c.kind != FilterKind::FilterNone)
+        self.ext
+            || self
+                .columns
+                .iter()
+                .any(|c| c.kind != FilterKind::FilterNone)
     }
 }
 
@@ -102,7 +106,10 @@ pub fn read_auto_filter(xml: &str) -> std::result::Result<AutoFilter, gostd::Err
     if !root.is_element() || root.local(xml) != "autoFilter" {
         return Err(new_error("sheet: not an autoFilter element"));
     }
-    let mut f = AutoFilter { root, ..Default::default() };
+    let mut f = AutoFilter {
+        root,
+        ..Default::default()
+    };
     let Some(ref_) = xmlscan::find_attr(xml, root, "ref") else {
         return Err(new_error("sheet: autoFilter without ref"));
     };
@@ -154,7 +161,11 @@ pub fn read_auto_filter(xml: &str) -> std::result::Result<AutoFilter, gostd::Err
 
 /// filterColumnOf reads the filterColumn element whose start tag is t
 /// and which ends at end. It is part of ReadAutoFilter.
-pub(crate) fn filter_column_of(xml: &str, t: Token, end: i64) -> std::result::Result<FilterColumn, gostd::Error> {
+pub(crate) fn filter_column_of(
+    xml: &str,
+    t: Token,
+    end: i64,
+) -> std::result::Result<FilterColumn, gostd::Error> {
     let mut col = FilterColumn::default();
     let Some(id) = xmlscan::find_attr(xml, t, "colId") else {
         return Err(new_error("sheet: filterColumn without colId"));
@@ -182,7 +193,10 @@ pub(crate) fn filter_column_of(xml: &str, t: Token, end: i64) -> std::result::Re
         let cend = tag_element_end(xml, c)?;
         i = cend;
         if col.kind != FilterKind::FilterNone {
-            (col.kind, col.what) = (FilterKind::FilterOther, "more than one criteria element".to_string());
+            (col.kind, col.what) = (
+                FilterKind::FilterOther,
+                "more than one criteria element".to_string(),
+            );
             continue;
         }
         match c.local(xml) {
@@ -229,7 +243,9 @@ pub(crate) fn filters_of(xml: &str, t: Token, end: i64, col: &mut FilterColumn) 
         };
         i = cend;
         match xmlscan::find_attr(xml, c, "val") {
-            Some(v) if c.local(xml) == "filter" && c.kind == Kind::EmptyTag => col.values.push(v.value(xml).into_owned()),
+            Some(v) if c.local(xml) == "filter" && c.kind == Kind::EmptyTag => {
+                col.values.push(v.value(xml).into_owned())
+            }
             _ => (col.opaque, col.what) = (true, c.local(xml).to_string()),
         }
     }
@@ -262,12 +278,22 @@ pub(crate) fn custom_of(xml: &str, t: Token, end: i64, col: &mut FilterColumn) {
                 (col.opaque, col.what) = (true, c.local(xml).to_string());
                 continue;
             }
-            let attr = |name| xmlscan::find_attr(xml, c, name).map(|a| a.value(xml).into_owned()).unwrap_or_default();
-            col.custom.push(CustomFilter { operator: attr("operator"), val: attr("val") });
+            let attr = |name| {
+                xmlscan::find_attr(xml, c, name)
+                    .map(|a| a.value(xml).into_owned())
+                    .unwrap_or_default()
+            };
+            col.custom.push(CustomFilter {
+                operator: attr("operator"),
+                val: attr("val"),
+            });
         }
     }
     if col.custom.is_empty() || col.custom.len() > 2 {
-        (col.opaque, col.what) = (true, format!("a customFilters element with {} filters", col.custom.len()));
+        (col.opaque, col.what) = (
+            true,
+            format!("a customFilters element with {} filters", col.custom.len()),
+        );
     }
 }
 
@@ -301,7 +327,10 @@ pub fn show_auto_filter(f: &AutoFilter) -> (Vec<ShownColumn>, Vec<String>) {
     let mut out = Vec::new();
     let mut left = Vec::new();
     if !f.ref_ok {
-        return (out, vec!["the filter's range does not parse; its criteria are not shown".to_string()]);
+        return (
+            out,
+            vec!["the filter's range does not parse; its criteria are not shown".to_string()],
+        );
     }
     for c in &f.columns {
         let col = f.box_.c1 + c.col_id;
@@ -315,7 +344,10 @@ pub fn show_auto_filter(f: &AutoFilter) -> (Vec<ShownColumn>, Vec<String>) {
             continue;
         }
         if c.kind == FilterKind::FilterOther {
-            left.push(format!("the filter's criteria on {name} ({}) are read-only and not shown", c.what));
+            left.push(format!(
+                "the filter's criteria on {name} ({}) are read-only and not shown",
+                c.what
+            ));
             continue;
         }
         if c.opaque {
@@ -326,14 +358,23 @@ pub fn show_auto_filter(f: &AutoFilter) -> (Vec<ShownColumn>, Vec<String>) {
             continue;
         }
         if c.hidden_button || c.no_button {
-            left.push(format!("the filter's button setting on {name} is not shown"));
+            left.push(format!(
+                "the filter's button setting on {name} is not shown"
+            ));
         }
         let custom: Option<Vec<ShownCustom>> = c
             .custom
             .iter()
             .map(|cf| {
-                let op = if cf.operator.is_empty() { "equal" } else { &cf.operator };
-                Some(ShownCustom { operator: shown_enum(FILTER_OPERATOR_ENUM, op)?, value: cf.val.clone() })
+                let op = if cf.operator.is_empty() {
+                    "equal"
+                } else {
+                    &cf.operator
+                };
+                Some(ShownCustom {
+                    operator: shown_enum(FILTER_OPERATOR_ENUM, op)?,
+                    value: cf.val.clone(),
+                })
             })
             .collect();
         match custom {
@@ -366,15 +407,30 @@ mod tests {
     fn read() {
         let filter = |ref_: &str, r2, c2, columns| AutoFilter {
             ref_: ref_.into(),
-            box_: SheetBox { r1: 1, c1: 1, r2, c2 },
+            box_: SheetBox {
+                r1: 1,
+                c1: 1,
+                r2,
+                c2,
+            },
             ref_ok: true,
             columns,
             ..Default::default()
         };
-        let custom = |operator: &str, val: &str| CustomFilter { operator: operator.into(), val: val.into() };
-        let column = |col_id, kind| FilterColumn { col_id, kind, ..Default::default() };
+        let custom = |operator: &str, val: &str| CustomFilter {
+            operator: operator.into(),
+            val: val.into(),
+        };
+        let column = |col_id, kind| FilterColumn {
+            col_id,
+            kind,
+            ..Default::default()
+        };
         for (xml, want) in [
-            (r#"<autoFilter ref="A1:H558"/>"#, filter("A1:H558", 558, 8, vec![])),
+            (
+                r#"<autoFilter ref="A1:H558"/>"#,
+                filter("A1:H558", 558, 8, vec![]),
+            ),
             (
                 r#"<autoFilter ref="A1:B13" xr:uid="{2F}"><filterColumn colId="1"><filters blank="1"><filter val="April"/><filter val="May &amp; June"/></filters></filterColumn></autoFilter>"#,
                 filter(
@@ -407,24 +463,56 @@ mod tests {
                     "A1:B4",
                     4,
                     2,
-                    vec![FilterColumn { opaque: true, what: "dateGroupItem".into(), ..column(1, FilterKind::FilterValues) }],
+                    vec![FilterColumn {
+                        opaque: true,
+                        what: "dateGroupItem".into(),
+                        ..column(1, FilterKind::FilterValues)
+                    }],
                 ),
             ),
             (
                 r#"<autoFilter ref="A1:A11"><filterColumn colId="0"><top10 val="4" filterVal="7"/></filterColumn></autoFilter>"#,
-                filter("A1:A11", 11, 1, vec![FilterColumn { what: "top10".into(), ..column(0, FilterKind::FilterOther) }]),
+                filter(
+                    "A1:A11",
+                    11,
+                    1,
+                    vec![FilterColumn {
+                        what: "top10".into(),
+                        ..column(0, FilterKind::FilterOther)
+                    }],
+                ),
             ),
             (
                 r#"<autoFilter ref="A1:K1"><filterColumn colId="3" showButton="0"/></autoFilter>"#,
-                filter("A1:K1", 1, 11, vec![FilterColumn { no_button: true, ..column(3, FilterKind::FilterNone) }]),
+                filter(
+                    "A1:K1",
+                    1,
+                    11,
+                    vec![FilterColumn {
+                        no_button: true,
+                        ..column(3, FilterKind::FilterNone)
+                    }],
+                ),
             ),
             (
                 "<autoFilter ref=\"A1:B4\">\n <sortState ref=\"A2:B4\"><sortCondition ref=\"A2:A4\"/></sortState></autoFilter>",
-                AutoFilter { sort: true, ..filter("A1:B4", 4, 2, vec![]) },
+                AutoFilter {
+                    sort: true,
+                    ..filter("A1:B4", 4, 2, vec![])
+                },
             ),
-            (r##"<autoFilter ref="#REF!"></autoFilter>"##, AutoFilter { ref_: "#REF!".into(), ..Default::default() }),
+            (
+                r##"<autoFilter ref="#REF!"></autoFilter>"##,
+                AutoFilter {
+                    ref_: "#REF!".into(),
+                    ..Default::default()
+                },
+            ),
         ] {
-            let got = AutoFilter { root: Token::default(), ..read_auto_filter(xml).unwrap() };
+            let got = AutoFilter {
+                root: Token::default(),
+                ..read_auto_filter(xml).unwrap()
+            };
             assert_eq!(got, want, "{xml}");
         }
         for bad in [
@@ -435,7 +523,10 @@ mod tests {
             r#"<autoFilter ref="A1"><filterColumn colId="0"/><filterColumn colId="0"/></autoFilter>"#,
             r#"<autoFilter ref="A1"/><autoFilter ref="A2"/>"#,
         ] {
-            assert!(read_auto_filter(bad).is_err(), "{bad:?} read without an error");
+            assert!(
+                read_auto_filter(bad).is_err(),
+                "{bad:?} read without an error"
+            );
         }
     }
 
@@ -443,12 +534,22 @@ mod tests {
     fn criteria() {
         for (inner, want) in [
             (r#"<filterColumn colId="0" hiddenButton="1"/>"#, false),
-            (r#"<filterColumn colId="0"><filters blank="1"/></filterColumn>"#, true),
+            (
+                r#"<filterColumn colId="0"><filters blank="1"/></filterColumn>"#,
+                true,
+            ),
             (r#"<extLst><ext uri="{x}"/></extLst>"#, true),
-            (r#"<filterColumn colId="1"><colorFilter dxfId="0"/></filterColumn>"#, true),
-            (r#"<sortState ref="A2:B2"><sortCondition ref="A2"/></sortState>"#, false),
+            (
+                r#"<filterColumn colId="1"><colorFilter dxfId="0"/></filterColumn>"#,
+                true,
+            ),
+            (
+                r#"<sortState ref="A2:B2"><sortCondition ref="A2"/></sortState>"#,
+                false,
+            ),
         ] {
-            let f = read_auto_filter(&format!(r#"<autoFilter ref="A1:B2">{inner}</autoFilter>"#)).unwrap();
+            let f = read_auto_filter(&format!(r#"<autoFilter ref="A1:B2">{inner}</autoFilter>"#))
+                .unwrap();
             assert_eq!(f.criteria(), want, "{inner}");
         }
     }

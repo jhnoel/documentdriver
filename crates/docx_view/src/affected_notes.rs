@@ -23,9 +23,22 @@ pub(crate) struct NoteIndex<'a> {
 
 /// newNoteIndex indexes the note bodies of r, whose markup form turns
 /// into the agent form (the identity for an agent render).
-pub(crate) fn new_note_index<'a>(r: &'a Rendered, form: &'a dyn Fn(&str) -> String) -> NoteIndex<'a> {
-    let at = r.notes.iter().enumerate().map(|(i, n)| ((n.kind.as_str(), escape_attr(&n.id)), i)).collect();
-    NoteIndex { r, form, at, body: HashMap::new() }
+pub(crate) fn new_note_index<'a>(
+    r: &'a Rendered,
+    form: &'a dyn Fn(&str) -> String,
+) -> NoteIndex<'a> {
+    let at = r
+        .notes
+        .iter()
+        .enumerate()
+        .map(|(i, n)| ((n.kind.as_str(), escape_attr(&n.id)), i))
+        .collect();
+    NoteIndex {
+        r,
+        form,
+        at,
+        body: HashMap::new(),
+    }
 }
 
 impl NoteIndex<'_> {
@@ -59,7 +72,11 @@ impl NoteIndex<'_> {
                 put(&mut out, &["\n<aside data-notes=\"", kind, "\">"]);
             }
             let form = self.form;
-            out.push_str(self.body.entry(i).or_insert_with(|| form(&r.html[n.start as usize..n.end as usize])));
+            out.push_str(
+                self.body
+                    .entry(i)
+                    .or_insert_with(|| form(&r.html[n.start as usize..n.end as usize])),
+            );
         }
         if !kind.is_empty() {
             out.push_str("</aside>");
@@ -74,10 +91,19 @@ mod tests {
 
     #[test]
     fn asides_hold_the_referenced_notes() {
-        let note = |kind: &str, id: &str, start, end| NoteSpan { kind: kind.into(), id: id.into(), start, end };
+        let note = |kind: &str, id: &str, start, end| NoteSpan {
+            kind: kind.into(),
+            id: id.into(),
+            start,
+            end,
+        };
         let r = Rendered {
             html: "<a/><b/><c/>".into(),
-            notes: vec![note("footnote", "1", 0, 4), note("footnote", "2", 4, 8), note("endnote", "1", 8, 12)],
+            notes: vec![
+                note("footnote", "1", 0, 4),
+                note("footnote", "2", 4, 8),
+                note("endnote", "1", 8, 12),
+            ],
             ..Default::default()
         };
         let mut x = new_note_index(&r, &str::to_uppercase);

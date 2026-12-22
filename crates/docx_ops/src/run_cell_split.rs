@@ -2,8 +2,7 @@ use crate::*;
 use std::rc::Rc;
 
 /// SplitCell is cell.split (docxdriver's edit_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SplitCell {
     #[tag(json = "at")]
     pub at: String,
@@ -45,7 +44,11 @@ impl SplitCell {
         let row = &g.rows[g.row_index(t.row.expect("a logical cell has a row")) as usize];
         let span = row.cells[row.index(t.cell.expect("a logical cell has a cell")) as usize].span;
         if span == 1 && cells.len() == 1 {
-            return Err(reject("operation_failed", "at", format!("{} is not merged", self.at)));
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!("{} is not merged", self.at),
+            ));
         }
         let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();

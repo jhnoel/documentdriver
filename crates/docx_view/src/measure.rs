@@ -8,7 +8,9 @@ use std::sync::LazyLock;
 /// measure read to the twip, whole half points or not
 /// (model.HpsMeasure), at most the largest uint32.
 pub(crate) fn size_twips(v: &str) -> Option<u32> {
-    docx_model::hps_measure(v).filter(|&t| t <= i64::from(u32::MAX)).map(|t| t as u32)
+    docx_model::hps_measure(v)
+        .filter(|&t| t <= i64::from(u32::MAX))
+        .map(|t| t as u32)
 }
 
 /// lineTwips parses a w:spacing's w:line (a w:ST_SignedTwipsMeasure) in
@@ -46,7 +48,12 @@ pub(crate) fn shown_attrs() -> Vec<MeasureAttr> {
         // No type read shows a width for: w is checked against its union.
         _ => twips_ok(n, v) || docx_model::percent(v).is_some(),
     };
-    let attr = |elem, parent, attr, read| MeasureAttr { elem, parent, attr, read };
+    let attr = |elem, parent, attr, read| MeasureAttr {
+        elem,
+        parent,
+        attr,
+        read,
+    };
     let mut out = vec![
         attr("tblW", "tblPr", "w", width as fn(Node, &str) -> bool),
         attr("tcW", "tcPr", "w", width),
@@ -59,13 +66,21 @@ pub(crate) fn shown_attrs() -> Vec<MeasureAttr> {
         attr("spacing", "pPr", "line", |_, v| line_twips(v).is_some()),
     ];
     for m in ["tcMar", "tblCellMar"] {
-        out.extend(["top", "bottom", "left", "right", "start", "end"].map(|side| attr(side, m, "w", twips_ok)));
+        out.extend(
+            ["top", "bottom", "left", "right", "start", "end"]
+                .map(|side| attr(side, m, "w", twips_ok)),
+        );
     }
     let sides = ["left", "right", "start", "end", "firstLine", "hanging"];
     out.extend(sides.map(|a| attr("ind", "pPr", a, twips_ok)));
     let section: [(&str, &[&str]); 4] = [
         ("pgSz", &["w", "h"]),
-        ("pgMar", &["top", "right", "bottom", "left", "header", "footer", "gutter"]),
+        (
+            "pgMar",
+            &[
+                "top", "right", "bottom", "left", "header", "footer", "gutter",
+            ],
+        ),
         ("cols", &["space"]),
         ("col", &["w", "space"]),
     ];
@@ -103,7 +118,9 @@ pub fn measure_faults(root: impl Into<Option<Node>>) -> Vec<String> {
         if !docx_model::is_element(n) {
             return true;
         }
-        let Some(attrs) = by_elem.get(n.local()) else { return true };
+        let Some(attrs) = by_elem.get(n.local()) else {
+            return true;
+        };
         if !docx_model::is_w(n, n.local()) {
             return true;
         }
@@ -111,12 +128,17 @@ pub fn measure_faults(root: impl Into<Option<Node>>) -> Vec<String> {
             if !a.parent.is_empty() && !docx_model::is_w(n.parent(), a.parent) {
                 continue;
             }
-            let Some(v) = docx_model::attr(n, a.attr) else { continue };
+            let Some(v) = docx_model::attr(n, a.attr) else {
+                continue;
+            };
             if (a.read)(n, &v) {
                 continue;
             }
             let v = gostd::strconv::quote(&v);
-            let r = format!("w:{} w:{}={v} is not a length read can show; it is left out", a.elem, a.attr);
+            let r = format!(
+                "w:{} w:{}={v} is not a length read can show; it is left out",
+                a.elem, a.attr
+            );
             if seen.insert(r.clone()) {
                 out.push(r);
             }

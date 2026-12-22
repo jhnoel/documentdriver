@@ -11,10 +11,12 @@ pub(crate) const MAX_LINES: i64 = 1000;
 
 /// RowInsertSpec is row.insert: count empty rows before or after the row
 /// at, a table row such as slide3/s17/row:2.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RowInsertSpec {
-    #[tag(json = "at", doc = "A table row, such as slide3/s17/row:2 (1-based, as read lists the table's cells).")]
+    #[tag(
+        json = "at",
+        doc = "A table row, such as slide3/s17/row:2 (1-based, as read lists the table's cells)."
+    )]
     pub at: String,
     #[tag(json = "position", plan = "needed", enum_ = "before,after")]
     pub pos: Opt<String>,
@@ -29,10 +31,12 @@ impl PlanOp for RowInsertSpec {
 }
 
 /// RowDeleteSpec is row.delete: count rows from the row at.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RowDeleteSpec {
-    #[tag(json = "at", doc = "A table row, such as slide3/s17/row:2: the first row deleted.")]
+    #[tag(
+        json = "at",
+        doc = "A table row, such as slide3/s17/row:2: the first row deleted."
+    )]
     pub at: String,
     #[tag(json = "count", doc = "How many rows, 1 to 1000; default 1.")]
     pub count: Opt<i64>,
@@ -46,10 +50,12 @@ impl PlanOp for RowDeleteSpec {
 
 /// ColumnInsertSpec is column.insert: count empty columns before or after
 /// the grid column at, such as slide3/s17/column:2.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ColumnInsertSpec {
-    #[tag(json = "at", doc = "A table's grid column, such as slide3/s17/column:2 (1-based; cell:C of a row is column C).")]
+    #[tag(
+        json = "at",
+        doc = "A table's grid column, such as slide3/s17/column:2 (1-based; cell:C of a row is column C)."
+    )]
     pub at: String,
     #[tag(json = "position", plan = "needed", enum_ = "before,after")]
     pub pos: Opt<String>,
@@ -65,10 +71,12 @@ impl PlanOp for ColumnInsertSpec {
 
 /// ColumnDeleteSpec is column.delete: count grid columns from the column
 /// at.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ColumnDeleteSpec {
-    #[tag(json = "at", doc = "A table's grid column, such as slide3/s17/column:2: the first column deleted.")]
+    #[tag(
+        json = "at",
+        doc = "A table's grid column, such as slide3/s17/column:2: the first column deleted."
+    )]
     pub at: String,
     #[tag(json = "count", doc = "How many columns, 1 to 1000; default 1.")]
     pub count: Opt<i64>,
@@ -92,14 +100,22 @@ pub(crate) fn line_suffix(at: &str, l: Line) -> Result<(String, i64)> {
     };
     match positive(&at[i + key.len()..]) {
         Ok(n) => Ok((at[..i].to_string(), n)),
-        Err(_) => bail!("{}: {l}s count from 1, with no leading zero, such as {example}", q(at)),
+        Err(_) => bail!(
+            "{}: {l}s count from 1, with no leading zero, such as {example}",
+            q(at)
+        ),
     }
 }
 
 impl Compiler {
     /// lineOp compiles a row or column operation's address and count: the
     /// slide and object of the table, the line and the count (default 1).
-    pub(crate) fn line_op(&mut self, at: &str, l: Line, count: Opt<i64>) -> (String, String, i64, i64) {
+    pub(crate) fn line_op(
+        &mut self,
+        at: &str,
+        l: Line,
+        count: Opt<i64>,
+    ) -> (String, String, i64, i64) {
         let (mut slide, mut id, mut line) = Default::default();
         match line_suffix(at, l) {
             Err(err) => self.fail("at", err.to_string()),
@@ -124,7 +140,10 @@ impl Compiler {
             let e = err_missing();
             self.check(Err(errorf!(wrap e; "{e}: position (before or after {at})")));
         } else if pos.v != "before" && pos.v != "after" {
-            self.fail("position", format!("position is before or after, not {}", q(&pos.v)));
+            self.fail(
+                "position",
+                format!("position is before or after, not {}", q(&pos.v)),
+            );
         }
         pos.v == "after"
     }
@@ -163,8 +182,21 @@ impl LineInsert {
     /// apply inserts the rows or columns.
     pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let ref_ = t.resolve(&self.slide, &self.target)?;
-        t.ws.insert_lines(&ref_, self.line, self.at, self.count, self.after, &mut |key| t.line_id(key))
-            .map_err(|err| table_err(&line_addr(&self.slide, &self.target, self.line, self.at), &self.units, err))?;
+        t.ws.insert_lines(
+            &ref_,
+            self.line,
+            self.at,
+            self.count,
+            self.after,
+            &mut |key| t.line_id(key),
+        )
+        .map_err(|err| {
+            table_err(
+                &line_addr(&self.slide, &self.target, self.line, self.at),
+                &self.units,
+                err,
+            )
+        })?;
         t.log_insert(&ref_, self.line, self.at, self.count, self.after);
         Ok(())
     }
@@ -203,7 +235,13 @@ impl LineDelete {
     pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let ref_ = t.resolve(&self.slide, &self.target)?;
         t.ws.delete_lines(&ref_, self.line, self.at, self.count)
-            .map_err(|err| table_err(&line_addr(&self.slide, &self.target, self.line, self.at), &self.units, err))?;
+            .map_err(|err| {
+                table_err(
+                    &line_addr(&self.slide, &self.target, self.line, self.at),
+                    &self.units,
+                    err,
+                )
+            })?;
         t.log_delete(&ref_, self.line, self.at, self.count);
         Ok(())
     }
@@ -219,13 +257,21 @@ impl LineDelete {
 /// each worded without the edit layer's prefix; the rest stand.
 pub(crate) fn table_err(addr: &str, u: &Units, err: Error) -> Error {
     let unreadable = |detail: String| {
-        cli::Error::new(cli::CODE_UNREADABLE_TARGET, "at", "the target stores a value this operation needs in a form that cannot be read")
-            .with_detail(detail)
+        cli::Error::new(
+            cli::CODE_UNREADABLE_TARGET,
+            "at",
+            "the target stores a value this operation needs in a form that cannot be read",
+        )
+        .with_detail(detail)
     };
     let size = err.with_as(|se: &pptx_ops_edit::SizeError| {
         let why = se.describe(&mut |v| format!("{} {}", u.length(v), unit_name(u)));
         let why = format!("{addr}: {why}");
-        if se.stored { unreadable(why) } else { cli::Error::new(cli::CODE_OPERATION_FAILED, "at", why) }
+        if se.stored {
+            unreadable(why)
+        } else {
+            cli::Error::new(cli::CODE_OPERATION_FAILED, "at", why)
+        }
     });
     let text = err.to_string();
     let text = text.strip_prefix("edit: ").unwrap_or(&text);
@@ -238,12 +284,20 @@ pub(crate) fn table_err(addr: &str, u: &Units, err: Error) -> Error {
     } else {
         return addr_not_found("at", addr, err);
     };
-    cli::Error { cause: Some(err), ..e }.into()
+    cli::Error {
+        cause: Some(err),
+        ..e
+    }
+    .into()
 }
 
 /// unitName names u as messages write a length: "pt" or "EMU".
 pub(crate) fn unit_name(u: &Units) -> &'static str {
-    if u.0 == pptx_ops_prop::EMU { "EMU" } else { "pt" }
+    if u.0 == pptx_ops_prop::EMU {
+        "EMU"
+    } else {
+        "pt"
+    }
 }
 
 /// lineAddr returns a row or column address as a plan writes it
@@ -275,7 +329,10 @@ mod tests {
     #[test]
     fn splits_line_addresses() {
         let split = |at: &str, l| line_suffix(at, l).map_err(|e| e.to_string());
-        assert_eq!(split("slide3/s17/row:2", Line::Rows), Ok(("slide3/s17".into(), 2)));
+        assert_eq!(
+            split("slide3/s17/row:2", Line::Rows),
+            Ok(("slide3/s17".into(), 2))
+        );
         assert_eq!(split("$t/column:3", Line::Columns), Ok(("$t".into(), 3)));
         let none = "is not a table column; give one such as slide3/s17/column:2";
         for at in ["$t/row:3", "$t", "$t/column:3/cell:1"] {
@@ -283,7 +340,10 @@ mod tests {
         }
         assert_eq!(
             split("$t/row:03", Line::Rows),
-            Err(r#""$t/row:03": rows count from 1, with no leading zero, such as slide3/s17/row:2"#.into())
+            Err(
+                r#""$t/row:03": rows count from 1, with no leading zero, such as slide3/s17/row:2"#
+                    .into()
+            )
         );
     }
 }

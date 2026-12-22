@@ -26,7 +26,13 @@ pub(crate) const IMPRESS_FILTER: &str =
 pub use render::{KeyEntry, Mark, Options, Overlay};
 
 /// Draw paints the overlays onto img; it forwards to the shared renderer.
-pub fn draw(img: &mut Rgba, slide_w: f64, slide_h: f64, marks: &[Mark], ov: Overlay) -> Vec<KeyEntry> {
+pub fn draw(
+    img: &mut Rgba,
+    slide_w: f64,
+    slide_h: f64,
+    marks: &[Mark],
+    ov: Overlay,
+) -> Vec<KeyEntry> {
     render::draw(img, slide_w, slide_h, marks, ov)
 }
 
@@ -69,7 +75,7 @@ impl std::ops::Deref for Renderer {
 /// is missing, with ErrNoSoffice or ErrNoRasteriser.
 pub fn new() -> Result<Renderer> {
     let path = std::env::var_os("PPTX_SOFFICE").unwrap_or_default();
-    match render::new(&path.to_string_lossy()) {
+    match render::new(&gostd::os::text(&path)) {
         Ok(renderer) => Ok(Renderer { renderer }),
         Err(err) if err.is(&render::err_no_soffice()) => Err(err_no_soffice()),
         Err(err) => Err(err),
@@ -82,8 +88,16 @@ impl Renderer {
     /// (LibreOffice is asked to include them), so the page is always the slide's
     /// position in sldIdLst.
     pub fn slide(&self, deck: &str, slide: &str, opt: Options) -> Result<RenderResult> {
-        let scale = if opt.scale <= 0.0 { DEFAULT_SCALE } else { opt.scale };
-        let timeout = if opt.timeout <= 0 { DEFAULT_TIMEOUT } else { opt.timeout };
+        let scale = if opt.scale <= 0.0 {
+            DEFAULT_SCALE
+        } else {
+            opt.scale
+        };
+        let timeout = if opt.timeout <= 0 {
+            DEFAULT_TIMEOUT
+        } else {
+            opt.timeout
+        };
         let pkg = opc::open(deck)?;
         let made = self.locate_and_draw(&pkg, deck, slide, scale, timeout);
         // The package was only read: closing it cannot lose anything.

@@ -162,8 +162,24 @@ const SHA_K16: [[u32; 16]; 4] = {
 fn sha_blocks(st: &mut [u32; 8], blocks: &[[u8; 64]]) {
     for p in blocks {
         let words = p.as_chunks::<4>().0;
-        let [mut w0, mut w1, mut w2, mut w3, mut w4, mut w5, mut w6, mut w7, mut w8, mut w9, mut w10, mut w11, mut w12, mut w13, mut w14, mut w15] =
-            std::array::from_fn(|i| u32::from_be_bytes(words[i]));
+        let [
+            mut w0,
+            mut w1,
+            mut w2,
+            mut w3,
+            mut w4,
+            mut w5,
+            mut w6,
+            mut w7,
+            mut w8,
+            mut w9,
+            mut w10,
+            mut w11,
+            mut w12,
+            mut w13,
+            mut w14,
+            mut w15,
+        ] = std::array::from_fn(|i| u32::from_be_bytes(words[i]));
         let [mut a, mut b, mut c, mut d, mut e, mut f, mut g, mut h] = *st;
         // The round of word $w, with the constant $k[$i].
         macro_rules! round {
@@ -484,9 +500,18 @@ mod tests {
     fn sha256_vectors() {
         let two = b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq";
         for (b, want) in [
-            (&b""[..], "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"),
-            (&two[..], "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"),
-            (&[b'a'; 1_000_000][..], "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"),
+            (
+                &b""[..],
+                "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+            ),
+            (
+                &two[..],
+                "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1",
+            ),
+            (
+                &[b'a'; 1_000_000][..],
+                "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0",
+            ),
         ] {
             assert_eq!(hex::encode_to_string(&sha256(b)), want);
         }
@@ -498,12 +523,16 @@ mod tests {
     fn sha256_rounds() {
         let mut x = 1u64;
         let mut next = || {
-            x = x.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            x = x
+                .wrapping_mul(6_364_136_223_846_793_005)
+                .wrapping_add(1_442_695_040_888_963_407);
             (x >> 32) as u32
         };
         for _ in 0..2000 {
             let n = next() % 9;
-            let blocks: Vec<[u8; 64]> = (0..n).map(|_| std::array::from_fn(|_| next() as u8)).collect();
+            let blocks: Vec<[u8; 64]> = (0..n)
+                .map(|_| std::array::from_fn(|_| next() as u8))
+                .collect();
             let mut got: [u32; 8] = std::array::from_fn(|_| next());
             let mut want = got;
             sha_blocks(&mut got, &blocks);
@@ -523,7 +552,9 @@ mod tests {
             macro_rules! round {
                 ($a:ident $b:ident $c:ident $d:ident $e:ident $f:ident $g:ident $h:ident $i:expr) => {
                     let t1 = $h
-                        .wrapping_add($e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25))
+                        .wrapping_add(
+                            $e.rotate_right(6) ^ $e.rotate_right(11) ^ $e.rotate_right(25),
+                        )
                         .wrapping_add($g ^ ($e & ($f ^ $g)))
                         .wrapping_add(SHA_K[$i])
                         .wrapping_add(w[$i & 15]);

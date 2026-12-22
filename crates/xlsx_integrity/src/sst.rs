@@ -48,7 +48,8 @@ impl<'a> SstScan<'a> {
         self.ns.push(n);
         let local = n.local();
         let outer = self.frames.last().map(|parent| parent.default_main);
-        let (main, default_main) = xlsx_sml::main_scope(&self.ns, n, outer, |uri| uri == xlsx_sml::NS_MAIN);
+        let (main, default_main) =
+            xlsx_sml::main_scope(&self.ns, n, outer, |uri| uri == xlsx_sml::NS_MAIN);
         let d = self.frames.len() + 1;
         let mut skipped = self.skip > 0 || !main;
         if !skipped {
@@ -67,7 +68,11 @@ impl<'a> SstScan<'a> {
         if skipped {
             self.skip += 1;
         }
-        self.frames.push(Frame { local, skipped, default_main });
+        self.frames.push(Frame {
+            local,
+            skipped,
+            default_main,
+        });
     }
 
     /// End closes a shared-string item, checking its length and storing wanted text.
@@ -82,7 +87,12 @@ impl<'a> SstScan<'a> {
         }
         if self.frames.len() == 1 && self.in_si {
             if self.cur_len > MAX_CELL_CHARS {
-                self.f.add(LIMIT_SST_ITEM_LEN, &self.part, "", &format!("item {} has {} characters", self.n, self.cur_len));
+                self.f.add(
+                    LIMIT_SST_ITEM_LEN,
+                    &self.part,
+                    "",
+                    &format!("item {} has {} characters", self.n, self.cur_len),
+                );
             }
             if self.keep {
                 self.text.insert(self.n, std::mem::take(&mut self.cur));
@@ -114,16 +124,34 @@ impl<'a> SstScan<'a> {
 
 /// scanSST scans the shared strings text. It returns the number of items
 /// (-1 when the part does not scan) and the texts of the indexes in want.
-pub(crate) fn scan_sst(f: &Rc<Findings>, part: &str, src: &opc::PartText, want: BTreeSet<i64>) -> (i64, BTreeMap<i64, String>) {
-    let mut s = SstScan { f: f.clone(), part: part.into(), want, ..SstScan::default() };
-    if let Err(err) = src.text().and_then(|src| ooxml_tree::scan_borrowed(src, &mut s)) {
+pub(crate) fn scan_sst(
+    f: &Rc<Findings>,
+    part: &str,
+    src: &opc::PartText,
+    want: BTreeSet<i64>,
+) -> (i64, BTreeMap<i64, String>) {
+    let mut s = SstScan {
+        f: f.clone(),
+        part: part.into(),
+        want,
+        ..SstScan::default()
+    };
+    if let Err(err) = src
+        .text()
+        .and_then(|src| ooxml_tree::scan_borrowed(src, &mut s))
+    {
         f.add(XML_MALFORMED, part, "", &err.to_string());
         return (-1, s.text);
     }
     if let Some(u) = &s.unique
         && xlsx_sml::parse_index(u) != Some(s.n)
     {
-        f.add(SST_UNIQUE_COUNT, part, "", &format!("uniqueCount {u}, {} items", s.n));
+        f.add(
+            SST_UNIQUE_COUNT,
+            part,
+            "",
+            &format!("uniqueCount {u}, {} items", s.n),
+        );
     }
     (s.n, s.text)
 }

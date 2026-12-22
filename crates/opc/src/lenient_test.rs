@@ -11,23 +11,41 @@ use std::rc::Rc;
 const TYPES: &str = r#"<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#;
 
 fn zip_file(ms: &[(&str, &str)]) -> String {
-    let ms: Vec<_> = ms.iter().map(|(n, b)| (*n, b.as_bytes(), DEFLATE)).collect();
+    let ms: Vec<_> = ms
+        .iter()
+        .map(|(n, b)| (*n, b.as_bytes(), DEFLATE))
+        .collect();
     temp_file("p.zip", &plain_zip(&ms))
 }
 
 fn set_x(p: &Package, name: &str) {
-    p.part(name).unwrap().tree().unwrap().root().unwrap().set_attr("x", "1").unwrap();
+    p.part(name)
+        .unwrap()
+        .tree()
+        .unwrap()
+        .root()
+        .unwrap()
+        .set_attr("x", "1")
+        .unwrap();
 }
 
 /// A duplicate entry does not stop opening, editing or saving; the first
 /// entry is the part, and the second is copied through untouched.
 #[test]
 fn duplicate_part_name_first_wins() {
-    let path = zip_file(&[("[Content_Types].xml", TYPES), ("a.xml", "<a>first</a>"), ("b.xml", "<b/>"), ("A.xml", "<a>second</a>")]);
+    let path = zip_file(&[
+        ("[Content_Types].xml", TYPES),
+        ("a.xml", "<a>first</a>"),
+        ("b.xml", "<b/>"),
+        ("A.xml", "<a>second</a>"),
+    ]);
     let p = must_open(&path);
     let notes = p.notes();
     assert!(notes.len() == 1 && notes[0].contains("/A.xml"), "{notes:?}");
-    assert_eq!(p.part("/a.xml").unwrap().original().unwrap(), b"<a>first</a>");
+    assert_eq!(
+        p.part("/a.xml").unwrap().original().unwrap(),
+        b"<a>first</a>"
+    );
     set_x(&p, "/b.xml");
     p.save_and_close().unwrap();
     let names: Vec<_> = raw_entries(&path).0.iter().map(RawEntry::name).collect();
@@ -42,7 +60,10 @@ fn content_types_wrong_root() {
     let p = must_open(&path);
     assert!(p.content_types().unwrap().lookup("/a.xml").is_none());
     assert!(p.registers_types().unwrap_err().is(&err_content_types()));
-    let err = p.add_part("/b.xml", b"<b/>", "application/xml").err().unwrap();
+    let err = p
+        .add_part("/b.xml", b"<b/>", "application/xml")
+        .err()
+        .unwrap();
     assert!(err.is(&err_content_types()), "{err}");
     assert!(!p.has("/b.xml"), "a refused AddPart added the part");
     // An edit that adds no part saves, the stream copied through.
@@ -51,7 +72,10 @@ fn content_types_wrong_root() {
     let zr = Reader::new(Rc::new(fs::read(&path).unwrap())).unwrap();
     assert_eq!(zr.file[0].read_all().unwrap(), b"<Wrong/>");
     let notes = p.notes();
-    assert!(notes.len() == 1 && notes[0].contains("<Wrong>"), "{notes:?}");
+    assert!(
+        notes.len() == 1 && notes[0].contains("<Wrong>"),
+        "{notes:?}"
+    );
 }
 
 /// A member nothing reads is copied through as its original raw entry by
@@ -59,16 +83,28 @@ fn content_types_wrong_root() {
 #[test]
 fn damaged_member_copied_raw() {
     let mut zw = Writer::new(Vec::new());
-    for (name, body) in [("[Content_Types].xml", TYPES), ("word/document.xml", r#"<doc a="1"/>"#)] {
+    for (name, body) in [
+        ("[Content_Types].xml", TYPES),
+        ("word/document.xml", r#"<doc a="1"/>"#),
+    ] {
         zw.create(name).unwrap();
         zw.write_all(body.as_bytes()).unwrap();
     }
-    add_raw(&mut zw, "word/unused.xml", STORE, b"<unused/>", 0xdeadbeef, 9);
+    add_raw(
+        &mut zw,
+        "word/unused.xml",
+        STORE,
+        b"<unused/>",
+        0xdeadbeef,
+        9,
+    );
     zw.close().unwrap();
     let path = temp_file("damaged.docx", &zw.into_inner());
     let (before, _) = raw_entries(&path);
     let p = must_open(&path);
-    p.part("/word/document.xml").unwrap().set_bytes(br#"<doc a="2"/>"#);
+    p.part("/word/document.xml")
+        .unwrap()
+        .set_bytes(br#"<doc a="2"/>"#);
     let mut out = Vec::new();
     p.write_zip(&mut out).unwrap();
     let copy = temp_file("snap.docx", &out);
@@ -81,21 +117,51 @@ fn damaged_member_copied_raw() {
     }
 }
 
-const DAMAGED: [&str; 4] = ["/customXml/item1.xml", "/word/badcrc.xml", "/word/corrupt.xml", "/word/short.xml"];
+const DAMAGED: [&str; 4] = [
+    "/customXml/item1.xml",
+    "/word/badcrc.xml",
+    "/word/corrupt.xml",
+    "/word/short.xml",
+];
 
 /// A package with a wrong CRC, a corrupt deflate stream, one cut short,
 /// and an XML part that is not well formed. Its directory is sound.
 fn defects_zip() -> String {
     let mut zw = Writer::new(Vec::new());
-    for (name, body) in [("[Content_Types].xml", TYPES), ("word/document.xml", r#"<doc a="1"/>"#), ("customXml/item1.xml", "\0junk<a/>")] {
+    for (name, body) in [
+        ("[Content_Types].xml", TYPES),
+        ("word/document.xml", r#"<doc a="1"/>"#),
+        ("customXml/item1.xml", "\0junk<a/>"),
+    ] {
         zw.create(name).unwrap();
         zw.write_all(body.as_bytes()).unwrap();
     }
     let full = r#"<slide n="1"/>"#.repeat(200).into_bytes();
     let deflated = deflate(&full, DEFAULT_COMPRESSION).unwrap();
-    add_raw(&mut zw, "word/badcrc.xml", STORE, b"<unused/>", 0xdeadbeef, 9);
-    add_raw(&mut zw, "word/corrupt.xml", DEFLATE, &[0xff; 64], crc32(&full), full.len());
-    add_raw(&mut zw, "word/short.xml", DEFLATE, &deflated[..deflated.len() / 2], crc32(&full), full.len());
+    add_raw(
+        &mut zw,
+        "word/badcrc.xml",
+        STORE,
+        b"<unused/>",
+        0xdeadbeef,
+        9,
+    );
+    add_raw(
+        &mut zw,
+        "word/corrupt.xml",
+        DEFLATE,
+        &[0xff; 64],
+        crc32(&full),
+        full.len(),
+    );
+    add_raw(
+        &mut zw,
+        "word/short.xml",
+        DEFLATE,
+        &deflated[..deflated.len() / 2],
+        crc32(&full),
+        full.len(),
+    );
     zw.close().unwrap();
     temp_file("defects.docx", &zw.into_inner())
 }
@@ -111,7 +177,11 @@ fn defects_never_block_a_save() {
     let p = must_open(&path);
     for name in p.names() {
         let err = p.part(&name).unwrap().tree().err();
-        assert_eq!(err.is_some(), DAMAGED.contains(&name.as_str()), "{name}: {err:?}");
+        assert_eq!(
+            err.is_some(),
+            DAMAGED.contains(&name.as_str()),
+            "{name}: {err:?}"
+        );
     }
     assert!(p.changed_parts().unwrap().is_empty());
     let sealed = p.seal().unwrap();
@@ -121,7 +191,9 @@ fn defects_never_block_a_save() {
 
     let (before, _) = raw_entries(&path);
     let p = must_open(&path);
-    p.part("/word/document.xml").unwrap().set_bytes(br#"<doc a="2"/>"#);
+    p.part("/word/document.xml")
+        .unwrap()
+        .set_bytes(br#"<doc a="2"/>"#);
     p.save_and_close().unwrap();
     let (after, _) = raw_entries(&path);
     assert_eq!(after.len(), before.len());
@@ -140,10 +212,15 @@ fn damaged_member_explain() {
     for name in DAMAGED {
         let err = p.part(name).unwrap().tree().err().unwrap();
         let want = match name {
-            "/customXml/item1.xml" => "customXml/item1.xml is not well-formed XML (line 1: ".to_string(),
+            "/customXml/item1.xml" => {
+                "customXml/item1.xml is not well-formed XML (line 1: ".to_string()
+            }
             _ => format!("{} cannot be read: its zip member is damaged", &name[1..]),
         };
-        assert!(explained::<PartError>(&err).starts_with(&want), "{name}: {err}");
+        assert!(
+            explained::<PartError>(&err).starts_with(&want),
+            "{name}: {err}"
+        );
     }
 }
 
@@ -153,8 +230,13 @@ fn damaged_member_explain() {
 fn truncated_archives() {
     let b = fs::read(testdeck::minimal()).unwrap();
     for n in (0..b.len()).step_by(37).chain(b.len() - 30..b.len()) {
-        let err = open_bytes(&b[..n], Limits::default()).err().expect("opened a cut archive");
-        assert_eq!(explained::<OpenError>(&err), "the file is not a zip package");
+        let err = open_bytes(&b[..n], Limits::default())
+            .err()
+            .expect("opened a cut archive");
+        assert_eq!(
+            explained::<OpenError>(&err),
+            "the file is not a zip package"
+        );
     }
 }
 

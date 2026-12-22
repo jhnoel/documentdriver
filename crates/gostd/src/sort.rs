@@ -13,7 +13,11 @@ pub fn sort_func<T>(x: &mut [T], mut cmp: impl FnMut(&T, &T) -> Ordering) {
 /// indexes.
 pub fn slice<T>(x: &mut [T], mut less: impl FnMut(&T, &T) -> bool) {
     let n = x.len();
-    Sorter { data: x, less: &mut less }.pdqsort(0, n, bit_len(n));
+    Sorter {
+        data: x,
+        less: &mut less,
+    }
+    .pdqsort(0, n, bit_len(n));
 }
 
 /// Go's `bits.Len`.
@@ -101,7 +105,11 @@ impl<T, F: FnMut(&T, &T) -> bool> Sorter<'_, T, F> {
                 pivot = (b - 1) - (pivot - a);
                 hint = Hint::Increasing;
             }
-            if was_balanced && was_partitioned && hint == Hint::Increasing && self.partial_insertion_sort(a, b) {
+            if was_balanced
+                && was_partitioned
+                && hint == Hint::Increasing
+                && self.partial_insertion_sort(a, b)
+            {
                 return;
             }
             if a > 0 && !self.less(a - 1, pivot) {
@@ -272,14 +280,22 @@ mod tests {
         let mut r = n * 31 + shape;
         (0..n)
             .map(|i| {
-                r = r.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                r = r
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 let key = match shape {
                     0 => (r >> 33) % (n / 3 + 1),
                     1 => i / 3,
                     2 => (n - i) / 3,
                     3 => i.min(n - i),
                     4 => i % 7,
-                    _ => if (r >> 33).is_multiple_of(10) { r >> 60 } else { i / 2 },
+                    _ => {
+                        if (r >> 33).is_multiple_of(10) {
+                            r >> 60
+                        } else {
+                            i / 2
+                        }
+                    }
                 };
                 (key, i)
             })

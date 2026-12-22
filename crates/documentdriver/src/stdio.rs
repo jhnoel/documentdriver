@@ -31,7 +31,10 @@ pub(crate) fn stdout() -> Stream {
         Ok(f) => Box::new(f),
         Err(_) => Box::new(io::stdout()),
     };
-    Stream { to, name: "/dev/stdout" }
+    Stream {
+        to,
+        name: "/dev/stdout",
+    }
 }
 
 /// Returns standard error.
@@ -40,7 +43,10 @@ pub(crate) fn stderr() -> Stream {
         Ok(f) => Box::new(f),
         Err(_) => Box::new(io::stderr()),
     };
-    Stream { to, name: "/dev/stderr" }
+    Stream {
+        to,
+        name: "/dev/stderr",
+    }
 }
 
 impl Stream {
@@ -53,7 +59,10 @@ impl Stream {
         match e.kind() {
             ErrorKind::BrokenPipe => std::process::exit(EXIT_BROKEN_PIPE),
             ErrorKind::Interrupted => e,
-            kind => io::Error::new(kind, format!("write {}: {}", self.name, gostd::errors::io_text(&e))),
+            kind => io::Error::new(
+                kind,
+                format!("write {}: {}", self.name, gostd::errors::io_text(&e)),
+            ),
         }
     }
 }

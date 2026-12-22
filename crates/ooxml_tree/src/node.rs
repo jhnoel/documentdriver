@@ -155,7 +155,9 @@ impl Node {
     /// set sets or clears f on n.
     pub(crate) fn set(self, f: Flags, on: bool) {
         let old = self.0.flags.get().0;
-        self.0.flags.set(Flags(if on { old | f.0 } else { old & !f.0 }));
+        self.0
+            .flags
+            .set(Flags(if on { old | f.0 } else { old & !f.0 }));
     }
 }
 
@@ -226,7 +228,11 @@ impl Node {
     /// hint returns the namespace n's hints give prefix, if any.
     pub(crate) fn hint(self, prefix: &str) -> Option<&'static str> {
         let hints = self.0.x.get()?.ns_hints.borrow();
-        hints.as_ref()?.iter().find(|h| h.prefix == prefix).map(|h| h.uri)
+        hints
+            .as_ref()?
+            .iter()
+            .find(|h| h.prefix == prefix)
+            .map(|h| h.uri)
     }
 
     /// source returns the text n was parsed from, or "".
@@ -386,7 +392,8 @@ impl Node {
         }
         let at = usize::from(at);
         let start = self.0.start.get() as usize + 1;
-        len - at == local.len() && self.source().as_bytes().get(start + at..start + len) == Some(local.as_bytes())
+        len - at == local.len()
+            && self.source().as_bytes().get(start + at..start + len) == Some(local.as_bytes())
     }
 
     /// Local returns the local part of an element's name.
@@ -496,7 +503,10 @@ impl Node {
 /// piTarget returns the processing instruction target in raw markup.
 pub(crate) fn pi_target(raw: &str) -> &str {
     let rest = &raw[2..];
-    &rest[..rest.bytes().position(|c| is_space(c) || c == b'?').unwrap_or(rest.len())]
+    &rest[..rest
+        .bytes()
+        .position(|c| is_space(c) || c == b'?')
+        .unwrap_or(rest.len())]
 }
 
 /// splitQName splits qualified name q into its prefix and local parts.

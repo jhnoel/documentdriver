@@ -5,7 +5,6 @@ use ooxml_tree::Node;
 use std::collections::{BTreeMap, VecDeque};
 use xlsx_sml::main_child;
 
-
 /// Visit is told of an internal relationship and the part it names.
 type Visit<'v> = &'v mut dyn FnMut(&opc::Relationship, &str);
 
@@ -40,7 +39,10 @@ impl Workspace {
             return Ok(Vec::new());
         }
         let key = opc::part_key(part);
-        if sheets.iter().any(|o| o.index != index && !o.part.is_empty() && opc::part_key(&o.part) == key) {
+        if sheets
+            .iter()
+            .any(|o| o.index != index && !o.part.is_empty() && opc::part_key(&o.part) == key)
+        {
             return Ok(Vec::new());
         }
         let (alive, ok) = self.reach("/", &key, None);
@@ -49,7 +51,11 @@ impl Workspace {
         }
         // The map is in part key order, which is the order wanted.
         let (mine, _) = self.reach(part, "", None);
-        Ok(mine.into_iter().filter(|(k, _)| !alive.contains_key(k)).map(|(_, name)| name).collect())
+        Ok(mine
+            .into_iter()
+            .filter(|(k, _)| !alive.contains_key(k))
+            .map(|(_, name)| name)
+            .collect())
     }
 
     /// RelTargets returns the parts the package reaches through a
@@ -76,7 +82,12 @@ impl Workspace {
     /// package has. visit, when set, sees every internal relationship to a
     /// part the package has, once per relationship. ok is false when some
     /// relationships part did not parse (what it names is unknown).
-    pub(crate) fn reach(&self, source: &str, skip: &str, visit: Option<Visit>) -> (BTreeMap<String, String>, bool) {
+    pub(crate) fn reach(
+        &self,
+        source: &str,
+        skip: &str,
+        visit: Option<Visit>,
+    ) -> (BTreeMap<String, String>, bool) {
         let mut visit = visit;
         let mut seen = BTreeMap::new();
         let mut queue = VecDeque::from([source.to_string()]);
@@ -141,12 +152,16 @@ impl Workspace {
                 if e.local() != "definedName" {
                     continue;
                 }
-                let Some(i) = e.attr("localSheetId").and_then(|v| xlsx_sml::parse_index(&v)) else {
+                let Some(i) = e
+                    .attr("localSheetId")
+                    .and_then(|v| xlsx_sml::parse_index(&v))
+                else {
                     continue;
                 };
                 if i == index {
                     gone.push(e);
-                    del.names.push(e.attr("name").unwrap_or_default().into_owned());
+                    del.names
+                        .push(e.attr("name").unwrap_or_default().into_owned());
                 } else if i > index {
                     h.set_node_attr(e, "localSheetId", &(i - 1).to_string())?;
                 }
@@ -195,7 +210,13 @@ impl Workspace {
 /// firstSheet; absent is 0) for deleting sheet index of n: an index after
 /// it drops by one, and any index stays below n-1. 0 removes the
 /// attribute. A value that is not an index is left as it is.
-pub(crate) fn shift_tab(h: &ooxml_edit::Handle, e: Node, attr: &str, index: i64, n: i64) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn shift_tab(
+    h: &ooxml_edit::Handle,
+    e: Node,
+    attr: &str,
+    index: i64,
+    n: i64,
+) -> std::result::Result<(), gostd::Error> {
     let v = e.attr(attr);
     let has = v.is_some();
     let cur = match v {

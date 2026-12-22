@@ -4,7 +4,6 @@ use ooxml_splice::Writer;
 use ooxml_tree::Node;
 use xlsx_sml::main_child;
 
-
 impl Workspace {
     /// sheetEntry returns the workbook's index-th <sheet> element (tab
     /// order) through the workbook handle.
@@ -16,7 +15,12 @@ impl Workspace {
         // As xlsx_sml::sheet_entries counts.
         usize::try_from(index)
             .ok()
-            .and_then(|i| sheets.elements_seq().filter(|e| e.is(sheets.space(), "sheet")).nth(i))
+            .and_then(|i| {
+                sheets
+                    .elements_seq()
+                    .filter(|e| e.is(sheets.space(), "sheet"))
+                    .nth(i)
+            })
             .ok_or_else(|| errorf!("edit: sheet entry {index} is gone"))
     }
 
@@ -25,7 +29,11 @@ impl Workspace {
     /// "visible" (its default, as Excel writes a visible sheet), then
     /// ReloadBook. A sheet already in that state is left alone. The caller
     /// keeps one sheet visible.
-    pub fn set_sheet_state(&self, index: i64, state: &str) -> std::result::Result<(), gostd::Error> {
+    pub fn set_sheet_state(
+        &self,
+        index: i64,
+        state: &str,
+    ) -> std::result::Result<(), gostd::Error> {
         let e = self.sheet_entry(index)?;
         if e.attr("state").unwrap_or("visible".into()) == state {
             return Ok(());
@@ -50,7 +58,11 @@ impl Workspace {
         Ok(views
             .elements_seq()
             .filter(|e| e.local() == "workbookView")
-            .map(|e| e.attr("activeTab").and_then(|v| xlsx_sml::parse_index(&v)).unwrap_or(0))
+            .map(|e| {
+                e.attr("activeTab")
+                    .and_then(|v| xlsx_sml::parse_index(&v))
+                    .unwrap_or(0)
+            })
             .collect())
     }
 
@@ -69,7 +81,10 @@ impl Workspace {
         }
         let e = views.and_then(|views| {
             let i = usize::try_from(view).ok()?;
-            views.elements_seq().filter(|e| e.local() == "workbookView").nth(i)
+            views
+                .elements_seq()
+                .filter(|e| e.local() == "workbookView")
+                .nth(i)
         });
         let Some(e) = e else {
             bail!("edit: workbookView {view} is gone");

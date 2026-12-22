@@ -47,7 +47,11 @@ pub fn cell_key(k: &Key) -> String {
     } else {
         k.section.clone().into_owned()
     };
-    if k.cell.is_empty() { prefix } else { format!("{prefix}.{}", k.cell) }
+    if k.cell.is_empty() {
+        prefix
+    } else {
+        format!("{prefix}.{}", k.cell)
+    }
 }
 
 /// indexedHead returns the parts of an indexed row's key around its
@@ -61,7 +65,10 @@ pub fn cell_key(k: &Key) -> String {
 pub(crate) fn indexed_head(k: &Key) -> (String, String) {
     let n = k.row_ix.wrapping_add(1);
     match &*k.section {
-        vsdx_vsd::SECTION_GEOMETRY => (format!("Geometry{}.", k.section_ix.wrapping_add(1)), k.row_ix.to_string()),
+        vsdx_vsd::SECTION_GEOMETRY => (
+            format!("Geometry{}.", k.section_ix.wrapping_add(1)),
+            k.row_ix.to_string(),
+        ),
         vsdx_vsd::SECTION_CONNECTION => ("Connections.".into(), n.to_string()),
         vsdx_vsd::SECTION_LAYER => (format!("Layer[{n}]."), String::new()),
         vsdx_vsd::SECTION_CHARACTER => ("Char.".into(), format!("[{n}]")),
@@ -87,7 +94,12 @@ pub(crate) fn raw_cells(s: Option<&Sheet>) -> Vec<RawCell> {
         let Some(cell) = s.cell(&k) else {
             return;
         };
-        out.push(RawCell { key: cell_key(&k), v: cell.v.into_owned(), u: cell.u.into_owned(), f: cell.f.into_owned() });
+        out.push(RawCell {
+            key: cell_key(&k),
+            v: cell.v.into_owned(),
+            u: cell.u.into_owned(),
+            f: cell.f.into_owned(),
+        });
         seen.insert(k);
     };
     for child in node.elements_seq() {
@@ -128,7 +140,10 @@ pub(crate) fn raw_cells(s: Option<&Sheet>) -> Vec<RawCell> {
                                     None => continue,
                                 },
                             };
-                            for cell in sub.elements_seq().filter(|c| c.local() == vsdx_vsd::ELEM_CELL) {
+                            for cell in sub
+                                .elements_seq()
+                                .filter(|c| c.local() == vsdx_vsd::ELEM_CELL)
+                            {
                                 if let Some(name) = stored_name(cell) {
                                     add(key(row.clone(), row_ix, name));
                                 }

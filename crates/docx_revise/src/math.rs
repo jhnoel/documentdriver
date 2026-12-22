@@ -13,7 +13,10 @@ pub(crate) fn math_control(w: Node) -> Option<Node> {
     }
     let props = ctrl.parent()?;
     let st = props.parent()?;
-    if !docx_model::is_element(st) || props.local().strip_suffix("Pr") != Some(st.local()) || props.space() != st.space() {
+    if !docx_model::is_element(st)
+        || props.local().strip_suffix("Pr") != Some(st.local())
+        || props.space() != st.space()
+    {
         return None;
     }
     Some(st)
@@ -23,7 +26,9 @@ impl Settler {
     /// noteMath records the equation (m:oMath) that holds n, so that
     /// emptiedMath can remove it if settling leaves it without content.
     pub(crate) fn note_math(&mut self, n: Node) {
-        let math = ancestor_where(n, &mut |p| docx_model::is_local(p, "oMath") && !docx_model::is_w(p, "oMath"));
+        let math = ancestor_where(n, &mut |p| {
+            docx_model::is_local(p, "oMath") && !docx_model::is_w(p, "oMath")
+        });
         // Wrappers are settled in document order, so an equation's
         // come one after another.
         if let Some(p) = math
@@ -80,7 +85,9 @@ impl Settler {
                 && docx_model::is_local(para, "oMathPara")
                 && !docx_model::is_w(para, "oMathPara")
                 && attached(para)
-                && !para.elements_seq().any(|n| docx_model::is_local(n, "oMath"))
+                && !para
+                    .elements_seq()
+                    .any(|n| docx_model::is_local(n, "oMath"))
             {
                 self.remove(para)?;
             }

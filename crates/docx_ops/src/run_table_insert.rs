@@ -3,8 +3,7 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// InsertTable is table.insert (docxdriver's insert_table).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertTable {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
@@ -52,12 +51,26 @@ impl InsertTable {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let (part, _) = env.main()?;
         let (p, id) = env.body_paragraph(&self.at, "table.insert")?;
-        if docx_model::child_w(p, "pPr").is_some_and(|ppr| docx_model::child_w(ppr, "sectPr").is_some()) {
-            return Err(reject("operation_failed", "at", format!("paragraph {id} ends a section: a table cannot be inserted at a section-boundary paragraph")));
+        if docx_model::child_w(p, "pPr")
+            .is_some_and(|ppr| docx_model::child_w(ppr, "sectPr").is_some())
+        {
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "paragraph {id} ends a section: a table cannot be inserted at a section-boundary paragraph"
+                ),
+            ));
         }
         let c = match p.parent() {
             Some(c) if docx_model::is_w(c, "body") || docx_model::is_w(c, "tc") => c,
-            _ => return Err(reject("operation_failed", "at", format!("paragraph {id} is not a paragraph of the body or of a table cell"))),
+            _ => {
+                return Err(reject(
+                    "operation_failed",
+                    "at",
+                    format!("paragraph {id} is not a paragraph of the body or of a table cell"),
+                ));
+            }
         };
         let (rows, cols) = (self.rows.int(), self.columns.int());
         let mut contents = vec![ParagraphHTML::default(); (rows * cols) as usize];
@@ -70,7 +83,9 @@ impl InsertTable {
                     Ok(h) => h,
                     Err(err) => {
                         let mut field = cell_field(r as i64, k as i64);
-                        if let Some(attr) = err.with_as::<docx_html::AttrError, _>(|at| at.attr.clone()) {
+                        if let Some(attr) =
+                            err.with_as::<docx_html::AttrError, _>(|at| at.attr.clone())
+                        {
                             field = format!("{field}@{attr}");
                         }
                         return Err(reject("invalid_operation", &field, err.to_string()));
@@ -92,17 +107,33 @@ impl InsertTable {
         let ws = env.work();
         let reg = ws.registry();
         let before = self.position.0 == "before";
-        let ref_ = if before { Some(p) } else { docx_model::next_element(reg.insert_after(p)) };
+        let ref_ = if before {
+            Some(p)
+        } else {
+            docx_model::next_element(reg.insert_after(p))
+        };
         let ends_cell = docx_model::is_w(c, "tc") && ref_.is_none();
         if ends_cell && env.mode.0 == MODE_TRACK {
-            return Err(reject("refused_in_mode", "", "table.insert cannot be tracked as the last block of a table cell: the cell needs a new paragraph after it, which rejecting cannot take away; insert before the paragraph or use a change_mode direct plan"));
+            return Err(reject(
+                "refused_in_mode",
+                "",
+                "table.insert cannot be tracked as the last block of a table cell: the cell needs a new paragraph after it, which rejecting cannot take away; insert before the paragraph or use a change_mode direct plan",
+            ));
         }
         if let Some(alias) = &self.alias {
             for r in 1..=rows {
                 for k in 1..=cols {
                     let name = format!("{alias}_r{r}c{k}");
                     if reg.taken(&name) {
-                        return Err(reject("invalid_operation", "as", format!("cell alias {} of table alias {} is already defined", gostd::fmt::q(&name), gostd::fmt::q(alias))));
+                        return Err(reject(
+                            "invalid_operation",
+                            "as",
+                            format!(
+                                "cell alias {} of table alias {} is already defined",
+                                gostd::fmt::q(&name),
+                                gostd::fmt::q(alias)
+                            ),
+                        ));
                     }
                 }
             }
@@ -137,9 +168,10 @@ impl InsertTable {
             let ct = &contents[i];
             let field = || cell_field(i as i64 / cols, i as i64 % cols);
             if let Some(attrs) = &ct.attrs
-                && let Err(err) = docx_build::properties(&h, cp, attrs) {
-                    return Err(build_rejection(&err, &field()));
-                }
+                && let Err(err) = docx_build::properties(&h, cp, attrs)
+            {
+                return Err(build_rejection(&err, &field()));
+            }
             if ct.atoms.is_empty() && ct.attrs.is_none() {
                 continue;
             }

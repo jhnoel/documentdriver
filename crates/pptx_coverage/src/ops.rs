@@ -19,7 +19,15 @@ pub const OP_NON_GOAL: &str = "non-goal";
 /// Kinds are the matrix's columns: the design's object kinds, slide
 /// for the slide operations, and document for the operations on the
 /// package (document.set_properties).
-pub static KINDS: &[&str] = &["shape", "connector", "group", "picture", "other", "slide", "document"];
+pub static KINDS: &[&str] = &[
+    "shape",
+    "connector",
+    "group",
+    "picture",
+    "other",
+    "slide",
+    "document",
+];
 
 /// OpRow is one row of the operation matrix: an operation of the design's
 /// table, or one field of object.set, with its status per kind ("" where
@@ -34,8 +42,7 @@ pub struct OpRow {
 
 /// otherReadOnly notes the cells refused because graphic frames and
 /// content parts are read-only (design: Objects).
-const OTHER_READ_ONLY: &str =
-    "graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target";
+const OTHER_READ_ONLY: &str = "graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target";
 
 /// tableShapeNote begins the notes of the row and column operations.
 const TABLE_SHAPE_NOTE: &str = "tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide)";
@@ -67,140 +74,120 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
             field: "path",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN],
             notes: notes!["shape": "a freeform: box plus path; open paths with fill none and arrows on the line", "connector": "a connector is drawn by its preset"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.add",
             field: "at (a group)",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "picture": IMPLEMENTED],
             notes: notes!["shape": "into a group (its front); the box is in slide space; the frame is not refitted (group-frame hazard)"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "name",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
             notes: notes!["other": OTHER_READ_ONLY],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "box, rot, flip_h, flip_v",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
             notes: notes!["other": OTHER_READ_ONLY],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "geom, adj",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["group": "a group has no geometry"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "path",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["shape": "a preset becomes a custom geometry; geom with a preset switches back", "connector": "a connector is drawn by its preset; an open path is a shape", "group": "a group has no geometry", "picture": "the picture is clipped to the path"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "custom (cxn, rect)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["shape": "sites and the text rectangle; adjust values, guides and handles are formulas, writable back as shown", "connector": "a connector is drawn by its preset", "group": "a group has no geometry"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "fill",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": IMPLEMENTED, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["connector": "a connector's fill is never drawn: only none (fill none row)", "picture": "a picture's fill is its image"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "fill none",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["connector": "a:noFill, as PowerPoint writes it on connectors", "picture": "a picture's fill is its image"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "line",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["group": "a group has no outline"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "from_glue, to_glue",
             cells: cells!["shape": REFUSED_BY_DESIGN, "connector": IMPLEMENTED, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "only connectors are glued"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "from, to",
             cells: cells!["shape": REFUSED_BY_DESIGN, "connector": IMPLEMENTED, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "endpoints need a connector preset"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "html",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["connector": "only shapes hold text"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "text (anchor, wrap, insets)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "on a shape with a text body; object.add takes it with html", "connector": "only shapes hold text"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "text (autofit, vert, columns, flags)",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
             notes: notes!["shape": "on a shape with a text body; a new normAutofit holds only the scales given", "connector": "only shapes hold text"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "descr, title, hidden",
             cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
             notes: notes!["other": OTHER_READ_ONLY],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "tx_box",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": REFUSED_BY_DESIGN],
             notes: notes!["connector": "only shapes are text boxes", "other": "graphic frames and ink are read-only"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "image, svg",
             cells: cells!["shape": REFUSED_BY_DESIGN, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["shape": "picture fills of shapes are shown by type and replaced only by none or solid", "picture": "a new or shared media part; the old one is removed only when nothing refers to it"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "crop, fit, fill_rect",
             cells: cells!["shape": REFUSED_BY_DESIGN, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["shape": "only pictures have a blip fill of their own", "picture": "fit becomes stretch; a tile is writable back unchanged only"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.set",
             field: "locks",
             cells: cells!["shape": REFUSED_BY_DESIGN, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": IMPLEMENTED, "other": OP_NON_GOAL],
             notes: notes!["shape": "a:picLocks belongs to pictures"],
-            ..OpRow::default()
         },
         OpRow {
             op: "object.move",

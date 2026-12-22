@@ -56,6 +56,7 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
     if !dir.ends_with(std::path::MAIN_SEPARATOR) {
         dir.push(std::path::MAIN_SEPARATOR);
     }
+    #[cfg_attr(not(unix), allow(unused_mut))] // only Unix has a mode to set
     let mut builder = std::fs::DirBuilder::new();
     #[cfg(unix)]
     std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
@@ -64,7 +65,7 @@ fn mkdir_temp(prefix: &str) -> Result<String> {
         let mut b = [0; 4];
         gostd::rand::fill(&mut b)?;
         let name = format!("{dir}{prefix}{}", u32::from_ne_bytes(b));
-        match builder.create(&name) {
+        match builder.create(gostd::os::path(&name)) {
             Ok(()) => return Ok(name),
             Err(e) if e.kind() == ErrorKind::AlreadyExists && attempt < 10000 => attempt += 1,
             Err(e) => return Err(path_error("mkdir", &name, e)),
@@ -85,16 +86,30 @@ pub fn new(soffice_path: &str) -> Result<Renderer> {
     }
     let raster = ["pdftoppm", "mutool", "gs"]
         .into_iter()
-        .map(|n| soffice::find("", n, &[&format!("/opt/homebrew/bin/{n}"), &format!("/usr/local/bin/{n}")]))
+        .map(|n| {
+            soffice::find(
+                "",
+                n,
+                &[
+                    &format!("/opt/homebrew/bin/{n}"),
+                    &format!("/usr/local/bin/{n}"),
+                ],
+            )
+        })
         .find(|p| !p.is_empty())
         .ok_or_else(err_no_rasteriser)?;
-    Ok(Renderer { dir: mkdir_temp("render-")?, pdf: RefCell::default(), soffice: so, raster })
+    Ok(Renderer {
+        dir: mkdir_temp("render-")?,
+        pdf: RefCell::default(),
+        soffice: so,
+        raster,
+    })
 }
 
 impl Renderer {
     /// Close removes the Renderer's temporary files.
     pub fn close(&self) -> Result<()> {
-        match std::fs::remove_dir_all(&self.dir) {
+        match std::fs::remove_dir_all(gostd::os::path(&self.dir)) {
             Err(e) if e.kind() != ErrorKind::NotFound => Err(path_error("unlinkat", &self.dir, e)),
             _ => Ok(()),
         }
@@ -115,11 +130,19 @@ impl Renderer {
     /// soffice's --convert-to value ("pdf" when empty); the caller names the
     /// format's filter (for example the impress filter that exports hidden
     /// slides).
-    pub fn convert(&self, file: &str, name: &str, filter: &str, timeout: Duration) -> Result<String> {
+    pub fn convert(
+        &self,
+        file: &str,
+        name: &str,
+        filter: &str,
+        timeout: Duration,
+    ) -> Result<String> {
         let ext = path::ext(name);
         if name.contains(['/', '\\']) || ext.is_empty() || ext == "." {
             let name = gostd::fmt::q(name);
-            return Err(errorf!("render: Convert name {name} must be a base name with an extension"));
+            return Err(errorf!(
+                "render: Convert name {name} must be a base name with an extension"
+            ));
         }
         let filter = if filter.is_empty() { "pdf" } else { filter };
         let b = gostd::os::read_file(file)?;
@@ -129,9 +152,10 @@ impl Renderer {
             return Ok(p);
         }
         let work = path::join(&[&self.dir, &key[..16]]);
-        std::fs::create_dir_all(&work).map_err(|e| path_error("mkdir", &work, e))?;
+        std::fs::create_dir_all(gostd::os::path(&work))
+            .map_err(|e| path_error("mkdir", &work, e))?;
         let src = path::join(&[&work, name]);
-        std::fs::write(&src, &b).map_err(|e| path_error("open", &src, e))?;
+        std::fs::write(gostd::os::path(&src), &b).map_err(|e| path_error("open", &src, e))?;
         let profile = path::join(&[&work, "profile"]);
         let install = format!("-env:UserInstallation=file://{profile}");
         let run = soffice::run(
@@ -157,11 +181,16 @@ impl Renderer {
             (out, Ok(())) => out,
             (out, Err(err)) => {
                 let tail = tail(&out);
-                return Err(errorf!(wrap err; "render: LibreOffice could not convert {file}: {err}{tail}"));
+                return Err(
+                    errorf!(wrap err; "render: LibreOffice could not convert {file}: {err}{tail}"),
+                );
             }
         };
-        if !std::fs::metadata(&pdf).is_ok_and(|st| st.len() > 0) {
-            return Err(errorf!("render: LibreOffice produced no PDF for {file}{}", tail(&out)));
+        if !std::fs::metadata(gostd::os::path(&pdf)).is_ok_and(|st| st.len() > 0) {
+            return Err(errorf!(
+                "render: LibreOffice produced no PDF for {file}{}",
+                tail(&out)
+            ));
         }
         self.pdf.borrow_mut().insert(key, pdf.clone());
         Ok(pdf)
@@ -175,10 +204,23 @@ impl Renderer {
         let png1 = path::join(&[&dir, &format!("page-{pg}.png")]);
         let tool = path::base(&self.raster);
         let args: Vec<String> = match tool {
-            "pdftoppm" => {
-                ["-png", "-singlefile", "-r", &d, "-f", &pg, "-l", &pg, pdf, trim_suffix(&png1, ".png")].map(String::from).into()
-            }
-            "mutool" => ["draw", "-q", "-r", &d, "-o", &png1, pdf, &pg].map(String::from).into(),
+            "pdftoppm" => [
+                "-png",
+                "-singlefile",
+                "-r",
+                &d,
+                "-f",
+                &pg,
+                "-l",
+                &pg,
+                pdf,
+                trim_suffix(&png1, ".png"),
+            ]
+            .map(String::from)
+            .into(),
+            "mutool" => ["draw", "-q", "-r", &d, "-o", &png1, pdf, &pg]
+                .map(String::from)
+                .into(),
             // gs
             _ => vec![
                 "-q".into(),
@@ -196,18 +238,22 @@ impl Renderer {
             ],
         };
         // A picture of an earlier call; a failure shows when the tool runs.
-        std::fs::remove_file(&png1).ok();
+        std::fs::remove_file(gostd::os::path(&png1)).ok();
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
         let (out, err) = soffice::run(timeout, &dir, &self.raster, &args);
         if let Err(err) = err {
             let tail = tail(&out);
             return Err(errorf!(wrap err; "render: {tool} failed for page {page}: {err}{tail}"));
         }
-        let Ok(mut f) = std::fs::File::open(&png1) else {
-            return Err(errorf!("render: {tool} produced no image for page {page}{}", tail(&out)));
+        let Ok(mut f) = std::fs::File::open(gostd::os::path(&png1)) else {
+            return Err(errorf!(
+                "render: {tool} produced no image for page {page}{}",
+                tail(&out)
+            ));
         };
         let mut data = Vec::new();
-        f.read_to_end(&mut data).map_err(|e| path_error("read", &png1, e))?;
+        f.read_to_end(&mut data)
+            .map_err(|e| path_error("read", &png1, e))?;
         decode_rgba(&data)
     }
 }
@@ -328,8 +374,14 @@ mod tests {
     fn convert_refuses_names() {
         let r = Renderer::default();
         for name in ["a/b.pptx", "deck", "deck."] {
-            let err = r.convert("none", name, "", DEFAULT_TIMEOUT).unwrap_err().to_string();
-            assert_eq!(err, format!("render: Convert name \"{name}\" must be a base name with an extension"));
+            let err = r
+                .convert("none", name, "", DEFAULT_TIMEOUT)
+                .unwrap_err()
+                .to_string();
+            assert_eq!(
+                err,
+                format!("render: Convert name \"{name}\" must be a base name with an extension")
+            );
         }
         assert_eq!(r.conversions(), 0);
     }
@@ -352,8 +404,14 @@ mod tests {
     fn tails() {
         assert_eq!(tail(b" \n"), "");
         assert_eq!(tail("\u{a0} x\u{2028}\n".as_bytes()), ": x");
-        assert_eq!(tail("é".repeat(300).as_bytes()), format!(": {}", "é".repeat(200)));
-        assert_eq!(tail(format!("{}a", "é".repeat(300)).as_bytes()), format!(": \u{fffd}{}a", "é".repeat(199)));
+        assert_eq!(
+            tail("é".repeat(300).as_bytes()),
+            format!(": {}", "é".repeat(200))
+        );
+        assert_eq!(
+            tail(format!("{}a", "é".repeat(300)).as_bytes()),
+            format!(": \u{fffd}{}a", "é".repeat(199))
+        );
     }
 
     /// The raster is cut to one page's own size at the scale, keeping its
@@ -363,7 +421,16 @@ mod tests {
         let mut img = Rgba::new(rect(0, 0, 8, 6));
         for y in 0..6 {
             for x in 0..8 {
-                img.set(x, y, RGBA { r: x as u8, g: y as u8, b: 0, a: 255 });
+                img.set(
+                    x,
+                    y,
+                    RGBA {
+                        r: x as u8,
+                        g: y as u8,
+                        b: 0,
+                        a: 255,
+                    },
+                );
             }
         }
         for (w, h, scale, width, height) in [
@@ -382,7 +449,11 @@ mod tests {
             (5.0, 4.0, f64::INFINITY, 8, 6),
         ] {
             let got = crop_to_page(img.clone(), w, h, scale);
-            assert_eq!((got.bounds().dx(), got.bounds().dy()), (width, height), "{w} {h} {scale}");
+            assert_eq!(
+                (got.bounds().dx(), got.bounds().dy()),
+                (width, height),
+                "{w} {h} {scale}"
+            );
             for (x, y) in (0..height).flat_map(|y| (0..width).map(move |x| (x, y))) {
                 assert_eq!(got.at(x, y), img.at(x, y));
             }

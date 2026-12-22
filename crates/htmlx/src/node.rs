@@ -40,7 +40,10 @@ pub struct Node {
 impl Node {
     /// Returns the value of the first attribute named `name`.
     pub fn attr(&self, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|a| a.name == name).map(|a| a.value.as_str())
+        self.attrs
+            .iter()
+            .find(|a| a.name == name)
+            .map(|a| a.value.as_str())
     }
 
     /// Concatenates the text of the node and its descendants. Trees from

@@ -64,9 +64,22 @@ pub(crate) const ANGLE_UNIT_F: f64 = 60000.0;
 /// h (any consistent unit, normally EMU), then the adjust values (defaults
 /// in av, replaced by the shape's own values in adj, matched by name), then
 /// the formulas in gd, in order.
-pub(crate) fn new_guides<'a>(w: f64, h: f64, av: &[Guide<'a>], adj: &[Adjust], gd: &[Guide<'a>]) -> std::result::Result<Guides<'a>, gostd::Error> {
-    let mut g = Guides { w, h, vals: BTreeMap::new() };
-    let set: HashMap<&str, &str> = adj.iter().map(|a| (a.name.as_str(), a.fmla.as_str())).collect();
+pub(crate) fn new_guides<'a>(
+    w: f64,
+    h: f64,
+    av: &[Guide<'a>],
+    adj: &[Adjust],
+    gd: &[Guide<'a>],
+) -> std::result::Result<Guides<'a>, gostd::Error> {
+    let mut g = Guides {
+        w,
+        h,
+        vals: BTreeMap::new(),
+    };
+    let set: HashMap<&str, &str> = adj
+        .iter()
+        .map(|a| (a.name.as_str(), a.fmla.as_str()))
+        .collect();
     for a in av {
         g.define(a.name, set.get(a.name).unwrap_or(&a.fmla))?;
     }
@@ -127,8 +140,14 @@ fn builtin(name: &str, w: f64, h: f64) -> Option<f64> {
 
 impl<'a> Guides<'a> {
     /// define evaluates a guide formula and stores its value.
-    pub(crate) fn define(&mut self, name: &'a str, fmla: &str) -> std::result::Result<(), gostd::Error> {
-        let v = self.eval(fmla).map_err(|err| errorf!(wrap err; "guide {name}: {err}"))?;
+    pub(crate) fn define(
+        &mut self,
+        name: &'a str,
+        fmla: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        let v = self
+            .eval(fmla)
+            .map_err(|err| errorf!(wrap err; "guide {name}: {err}"))?;
         self.vals.insert(name, v);
         Ok(())
     }
@@ -136,7 +155,12 @@ impl<'a> Guides<'a> {
     /// Value returns a guide reference's value: a guide or builtin name, or an
     /// integer literal.
     pub fn value(&self, ref_: &str) -> std::result::Result<f64, gostd::Error> {
-        if let Some(v) = self.vals.get(ref_).copied().or_else(|| builtin(ref_, self.w, self.h)) {
+        if let Some(v) = self
+            .vals
+            .get(ref_)
+            .copied()
+            .or_else(|| builtin(ref_, self.w, self.h))
+        {
             return Ok(v);
         }
         gostd::strconv::parse_float(ref_, 64).map_err(|_| errorf!("unknown guide {}", q(ref_)))
@@ -193,7 +217,10 @@ impl<'a> Guides<'a> {
 
     /// Point evaluates a pair of guide references.
     pub fn point<S: AsRef<str>>(&self, p: &[S; 2]) -> std::result::Result<geom::Pt, gostd::Error> {
-        Ok(Pt { x: self.value(p[0].as_ref())?, y: self.value(p[1].as_ref())? })
+        Ok(Pt {
+            x: self.value(p[0].as_ref())?,
+            y: self.value(p[1].as_ref())?,
+        })
     }
 }
 
@@ -204,5 +231,9 @@ pub fn has_site_table(prst: &str) -> bool {
 
 /// SitePresets lists the presets in the connection-site table.
 pub fn site_presets() -> Vec<String> {
-    PRESET_TABLE.iter().filter(|(_, d)| !d.cxn.is_empty()).map(|(n, _)| n.to_string()).collect()
+    PRESET_TABLE
+        .iter()
+        .filter(|(_, d)| !d.cxn.is_empty())
+        .map(|(n, _)| n.to_string())
+        .collect()
 }

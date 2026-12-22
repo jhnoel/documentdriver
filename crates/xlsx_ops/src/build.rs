@@ -13,7 +13,12 @@ pub(crate) fn must_ref(s: &str) -> xlsx_model::Ref {
 /// AtCell is CellAddress s ("Budget!B2").
 pub fn at_cell(s: &str) -> CellAddress {
     let r = must_ref(s);
-    CellAddress { raw: s.into(), sheet: r.sheet, row: r.range.from.row, col: r.range.from.col }
+    CellAddress {
+        raw: s.into(),
+        sheet: r.sheet,
+        row: r.range.from.row,
+        col: r.range.from.col,
+    }
 }
 
 /// AtRange is RangeAddress s.
@@ -25,14 +30,24 @@ pub fn at_range(s: &str) -> RangeAddress {
 pub fn at_rows(s: &str) -> RowsAddress {
     let r = must_ref(s);
     let (from, _, to, _) = r.range.bounds();
-    RowsAddress { raw: s.into(), sheet: r.sheet, from, to }
+    RowsAddress {
+        raw: s.into(),
+        sheet: r.sheet,
+        from,
+        to,
+    }
 }
 
 /// AtCols is ColsAddress s ("Budget!C:E").
 pub fn at_cols(s: &str) -> ColsAddress {
     let r = must_ref(s);
     let (_, from, _, to) = r.range.bounds();
-    ColsAddress { raw: s.into(), sheet: r.sheet, from, to }
+    ColsAddress {
+        raw: s.into(),
+        sheet: r.sheet,
+        from,
+        to,
+    }
 }
 
 /// AtText is TextScope s (a range or "sheet:Name").
@@ -41,24 +56,42 @@ pub fn at_text(s: &str) -> TextScope {
     if r.kind == REF_SHEET {
         return whole_sheet(s, &r.sheet);
     }
-    TextScope { range_address: range_of(s, &r), whole: false }
+    TextScope {
+        range_address: range_of(s, &r),
+        whole: false,
+    }
 }
 
 /// AtSheet is SheetAddress s ("sheet:Budget" or "$name").
 pub fn at_sheet(s: &str) -> SheetAddress {
     match s.strip_prefix('$') {
-        Some(alias) if !alias.is_empty() => SheetAddress { raw: s.into(), alias: alias.into(), name: String::new() },
-        _ => SheetAddress { raw: s.into(), name: must_ref(s).sheet, alias: String::new() },
+        Some(alias) if !alias.is_empty() => SheetAddress {
+            raw: s.into(),
+            alias: alias.into(),
+            name: String::new(),
+        },
+        _ => SheetAddress {
+            raw: s.into(),
+            name: must_ref(s).sheet,
+            alias: String::new(),
+        },
     }
 }
 
 /// AtName is NameAddress s ("name:Tax", "name:Budget!Local").
 pub fn at_name(s: &str) -> NameAddress {
     let r = must_ref(s);
-    NameAddress { raw: s.into(), name: r.name, sheet: r.sheet }
+    NameAddress {
+        raw: s.into(),
+        name: r.name,
+        sheet: r.sheet,
+    }
 }
 
 /// AtTable is TableAddress s ("table:Sales").
 pub fn at_table(s: &str) -> TableAddress {
-    TableAddress { raw: s.into(), name: must_ref(s).name }
+    TableAddress {
+        raw: s.into(),
+        name: must_ref(s).name,
+    }
 }

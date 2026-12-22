@@ -1,22 +1,34 @@
 use crate::*;
-use gostd::fmt::q;
 use gostd::Result;
+use gostd::fmt::q;
 use std::rc::Rc;
 use xlsx_edit::SheetKind;
 
 /// SheetDuplicate is sheet.duplicate.
-#[derive(Clone, Default)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Default, godrive::Plan)]
 pub struct SheetDuplicate {
     #[tag(json = "at", doc = "The worksheet to copy: sheet:Budget, or $name.")]
     pub at: SheetAddress,
-    #[tag(json = "name", doc = "The copy's name: 1 to 31 characters, none of : \\ / ? * [ ], not starting or ending with an apostrophe, not History.")]
+    #[tag(
+        json = "name",
+        doc = "The copy's name: 1 to 31 characters, none of : \\ / ? * [ ], not starting or ending with an apostrophe, not History."
+    )]
     pub name: String,
-    #[tag(json = "as", doc = "A name for the copy; later operations write $name for it.")]
+    #[tag(
+        json = "as",
+        doc = "A name for the copy; later operations write $name for it."
+    )]
     pub as_: Option<String>,
-    #[tag(json = "to", doc = "The sheet the copy goes next to, with position; left out, the copy goes right after at.")]
+    #[tag(
+        json = "to",
+        doc = "The sheet the copy goes next to, with position; left out, the copy goes right after at."
+    )]
     pub to: Option<SheetAddress>,
-    #[tag(json = "position", doc = "Before or after to; given with to only.", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        doc = "Before or after to; given with to only.",
+        enum_ = "before,after"
+    )]
     pub position: Option<Position>,
 }
 
@@ -67,20 +79,44 @@ impl Spec for SheetDuplicate {
     /// source, and refuses anything more.
     fn run(&self, env: &Rc<Env>) -> Result<()> {
         let ws = &env.ws;
-        let refused = |detail: String| refusal_at(cli::CODE_OPERATION_FAILED, "sheet duplicate refused", detail);
+        let refused = |detail: String| {
+            refusal_at(
+                cli::CODE_OPERATION_FAILED,
+                "sheet duplicate refused",
+                detail,
+            )
+        };
         let Some(ref_) = ws.sheet_ref(&self.at.name) else {
-            return Err(refuse(cli::CODE_NOT_FOUND, "at", format!("sheet {} not found", self.at.name)).into());
+            return Err(refuse(
+                cli::CODE_NOT_FOUND,
+                "at",
+                format!("sheet {} not found", self.at.name),
+            )
+            .into());
         };
         if !matches!(ref_.kind, SheetKind::KindWorksheet | SheetKind::KindMissing) {
-            return Err(refused(format!("only a worksheet is copied; {} is a chartsheet, dialog sheet or macro sheet", ref_.name)));
+            return Err(refused(format!(
+                "only a worksheet is copied; {} is a chartsheet, dialog sheet or macro sheet",
+                ref_.name
+            )));
         }
         if ws.sheet_ref(&self.name).is_some() {
-            return Err(refuse(cli::CODE_OPERATION_FAILED, "name", format!("sheet {} already exists", q(&self.name))).into());
+            return Err(refuse(
+                cli::CODE_OPERATION_FAILED,
+                "name",
+                format!("sheet {} already exists", q(&self.name)),
+            )
+            .into());
         }
         let (mut to, mut after) = (ref_.index, true);
         if let Some(next) = &self.to {
             let Some(found) = ws.sheet_ref(&next.name) else {
-                return Err(refuse(cli::CODE_NOT_FOUND, "to", format!("sheet {} not found", next.name)).into());
+                return Err(refuse(
+                    cli::CODE_NOT_FOUND,
+                    "to",
+                    format!("sheet {} not found", next.name),
+                )
+                .into());
             };
             to = found.index;
             after = self.position.as_ref().is_some_and(|p| p.0 == AFTER);
@@ -96,11 +132,24 @@ impl Spec for SheetDuplicate {
             return Err(refused("the workbook has a VBA project, whose document modules are bound to sheets by code name".into()));
         }
         let s = env.sheet(&ref_.name, "at")?;
-        let unreadable =
-            |detail: String| refusal_at(cli::CODE_UNREADABLE_TARGET, format!("{} cannot be edited safely", xlsx_model::sheet_id(&ref_.name)), detail);
-        let rels = ws.sheet_rels(&ref_).map_err(|e| unreadable(format!("its relationships part cannot be read: {e}")))?;
+        let unreadable = |detail: String| {
+            refusal_at(
+                cli::CODE_UNREADABLE_TARGET,
+                format!(
+                    "{} cannot be edited safely",
+                    xlsx_model::sheet_id(&ref_.name)
+                ),
+                detail,
+            )
+        };
+        let rels = ws
+            .sheet_rels(&ref_)
+            .map_err(|e| unreadable(format!("its relationships part cannot be read: {e}")))?;
         if let Some(r) = rels.iter().find(|r| !xlsx_edit::copyable_rel(r)) {
-            return Err(refused(format!("the sheet holds {}, which sheet.duplicate does not copy", rel_construct(&r.type_))));
+            return Err(refused(format!(
+                "the sheet holds {}, which sheet.duplicate does not copy",
+                rel_construct(&r.type_)
+            )));
         }
         let mut copies = Vec::new();
         for (i, n) in ws.defined_names()?.into_iter().enumerate() {
@@ -108,20 +157,38 @@ impl Spec for SheetDuplicate {
                 continue;
             }
             let Some(text) = duplicate_name_text(&n.text, &ref_.name, &self.name) else {
-                return Err(refused(format!("the formula of the sheet's name {} names the sheet and cannot be rewritten for the copy", n.name)));
+                return Err(refused(format!(
+                    "the formula of the sheet's name {} names the sheet and cannot be rewritten for the copy",
+                    n.name
+                )));
             };
-            copies.push(ScopedName { index: i as i64, name: n.name, text });
+            copies.push(ScopedName {
+                index: i as i64,
+                name: n.name,
+                text,
+            });
         }
-        let copied =
-            duplicate_sheet_xml(&s.text()?, &mut || env.ids.guid()).map_err(|e| unreadable(format!("its markup cannot be read: {e}")))?;
+        let copied = duplicate_sheet_xml(&s.text()?, &mut || env.ids.guid())
+            .map_err(|e| unreadable(format!("its markup cannot be read: {e}")))?;
         let had_formulas = sheet_has_formulas(env, &ref_)?;
 
         let before = ws.order();
-        let nref = ws.copy_sheet(&ref_, &self.name, &copied).map_err(|e| from_edit(e, "at"))?;
+        let nref = ws
+            .copy_sheet(&ref_, &self.name, &copied)
+            .map_err(|e| from_edit(e, "at"))?;
         drop(copied);
-        let nc: Vec<_> = copies.iter().map(|c| xlsx_edit::NameCopy { index: c.index, text: c.text.clone() }).collect();
-        ws.copy_defined_names(&nref.name, &nc).map_err(|e| from_edit(e, "at"))?;
-        let perm = ws.move_sheet(nref.index, to, after).map_err(|e| from_edit(e, "at"))?;
+        let nc: Vec<_> = copies
+            .iter()
+            .map(|c| xlsx_edit::NameCopy {
+                index: c.index,
+                text: c.text.clone(),
+            })
+            .collect();
+        ws.copy_defined_names(&nref.name, &nc)
+            .map_err(|e| from_edit(e, "at"))?;
+        let perm = ws
+            .move_sheet(nref.index, to, after)
+            .map_err(|e| from_edit(e, "at"))?;
         // When the copy is not last, a 3-D span may now cover it.
         if perm[nref.index as usize] != nref.index && spans_moved(env, &before, &ws.order())? {
             ws.mark_values();
@@ -148,7 +215,10 @@ pub(crate) fn rel_construct(typ: &str) -> String {
         (ct::REL_TABLE, "a table"),
         (ct::REL_DRAWING, "a drawing (shapes, pictures or charts)"),
         (ct::REL_COMMENTS, "comments"),
-        (ct::REL_VML_DRAWING, "a legacy VML drawing (notes, form controls or header pictures)"),
+        (
+            ct::REL_VML_DRAWING,
+            "a legacy VML drawing (notes, form controls or header pictures)",
+        ),
         (ct::REL_PIVOT_TABLE, "a pivot table"),
         (ct::REL_CTRL_PROP, "a form control"),
         (ct::REL_CONTROL, "an ActiveX control"),
@@ -157,7 +227,10 @@ pub(crate) fn rel_construct(typ: &str) -> String {
         (ct::REL_PACKAGE, "an embedded package"),
         (ct::REL_CUSTOM_PROPERTY, "a custom property"),
         (ct::REL_HYPERLINK, "a hyperlink to a part of the package"),
-        (ct::REL_PRINTER_SETTINGS, "an external printer settings link"),
+        (
+            ct::REL_PRINTER_SETTINGS,
+            "an external printer settings link",
+        ),
     ];
     match CONSTRUCTS.iter().find(|(rel, _)| ct::is(typ, rel)) {
         Some((_, what)) => what.to_string(),

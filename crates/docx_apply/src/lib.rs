@@ -31,8 +31,6 @@ pub use units::*;
 #[cfg(test)]
 mod affected_law_test;
 #[cfg(test)]
-mod laws_test;
-#[cfg(test)]
 mod laws_bookmark_test;
 #[cfg(test)]
 mod laws_chrome_test;
@@ -58,6 +56,8 @@ mod laws_section_test;
 mod laws_settle_by_test;
 #[cfg(test)]
 mod laws_table_test;
+#[cfg(test)]
+mod laws_test;
 #[cfg(test)]
 mod laws_text_test;
 #[cfg(test)]

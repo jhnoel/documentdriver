@@ -2,20 +2,31 @@ use crate::*;
 use std::rc::Rc;
 
 /// InsertText is text.insert (the contract's own; docxdriver has no counterpart).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertText {
     #[tag(json = "at")]
     pub at: ParagraphAddress,
-    #[tag(json = "select", doc = "Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.", default_ = "null")]
+    #[tag(
+        json = "select",
+        doc = "Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.",
+        default_ = "null"
+    )]
     pub select: Option<String>,
     #[tag(json = "occurrence", default_ = "null")]
     pub occurrence: Option<Whole>,
     #[tag(json = "position")]
     pub position: InsertPosition,
-    #[tag(json = "with", doc = "Plain text: a tab is \\t, a line break \\n; no U+FFFC. One of with and html.", default_ = "null")]
+    #[tag(
+        json = "with",
+        doc = "Plain text: a tab is \\t, a line break \\n; no U+FFFC. One of with and html.",
+        default_ = "null"
+    )]
     pub with: Option<String>,
-    #[tag(json = "html", doc = "Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.", default_ = "null")]
+    #[tag(
+        json = "html",
+        doc = "Instead of with: inline HTML of text, <footnote> and <endnote> elements (a <br> is a line break). Each <footnote> or <endnote>, whose content is the note's inline content, is a new note with its reference there. Text takes the run properties with's would.",
+        default_ = "null"
+    )]
     pub html: Option<String>,
 }
 
@@ -60,7 +71,10 @@ impl InsertText {
             let (cs, ce, _) = select_one(t.p, &t.id, select, self.occurrence.as_ref())?;
             point = if self.position.0 == "after" { ce } else { cs };
         } else if self.position.0 == "after" {
-            point = docx_span::read(t.p).text(docx_model::View::Current).chars().count() as i64;
+            point = docx_span::read(t.p)
+                .text(docx_model::View::Current)
+                .chars()
+                .count() as i64;
         }
         let field = anchor_field(self.select.as_ref());
         if let Some(pieces) = pieces {
@@ -68,6 +82,15 @@ impl InsertText {
         }
         // The rules require one of with and html.
         let with = self.with.clone().unwrap_or_default();
-        env.edit_text(&t, &[TextEditInner { cs: point, ce: point, with, sel: field, field: "with".into() }])
+        env.edit_text(
+            &t,
+            &[TextEditInner {
+                cs: point,
+                ce: point,
+                with,
+                sel: field,
+                field: "with".into(),
+            }],
+        )
     }
 }

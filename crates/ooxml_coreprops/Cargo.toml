@@ -15,3 +15,6 @@ opc = { path = "../opc" }
 
 [dev-dependencies]
 plan = { path = "../plan" }
+
+[lints]
+workspace = true

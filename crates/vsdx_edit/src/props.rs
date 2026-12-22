@@ -24,13 +24,19 @@ pub(crate) static PROP_TYPE_NAMES: &[&str] = &[
 /// "fixed_list", "number", "boolean", "variable_list", "date",
 /// "duration", "currency"), and false when there is none.
 pub fn prop_type_code(name: &str) -> Option<i64> {
-    PROP_TYPE_NAMES.iter().position(|want| *want == name).map(|code| code as i64)
+    PROP_TYPE_NAMES
+        .iter()
+        .position(|want| *want == name)
+        .map(|code| code as i64)
 }
 
 /// PropTypeName returns the type name for a Type code, and false when
 /// the code is outside the table.
 pub fn prop_type_name(code: i64) -> Option<String> {
-    usize::try_from(code).ok().and_then(|code| PROP_TYPE_NAMES.get(code)).map(|name| name.to_string())
+    usize::try_from(code)
+        .ok()
+        .and_then(|code| PROP_TYPE_NAMES.get(code))
+        .map(|name| name.to_string())
 }
 
 /// PropState is the effective shape data row of a shape: whether the
@@ -77,15 +83,21 @@ impl Workspace {
         let Some(eff) = rows.iter().find(|eff| eff.key.row == row) else {
             return Ok(PropState::default());
         };
-        let mut out = PropState { exists: true, type_name: "string".to_string(), ..PropState::default() };
+        let mut out = PropState {
+            exists: true,
+            type_name: "string".to_string(),
+            ..PropState::default()
+        };
         if let Some((c, _)) = r.cell(Some(&is), &eff.key.with_cell("Type"))
-            && let Some(f) = vsd::number(&c.v) {
-                let n = gostd::math::to_int(f);
-                if f == n as f64
-                    && let Some(name) = prop_type_name(n) {
-                        (out.type_name, out.type_code) = (name, n);
-                    }
+            && let Some(f) = vsd::number(&c.v)
+        {
+            let n = gostd::math::to_int(f);
+            if f == n as f64
+                && let Some(name) = prop_type_name(n)
+            {
+                (out.type_name, out.type_code) = (name, n);
             }
+        }
         if let Some((c, _)) = r.cell(Some(&is), &eff.key.with_cell("DataLinked")) {
             out.linked = vsd::bool(&c.v).unwrap_or(false);
         }
@@ -112,7 +124,10 @@ impl Workspace {
         let section = self.ensure_property_section(&part, shape_node)?;
         if let Some(old) = find_child(section, vsd::ELEM_ROW, &p.name) {
             if old.attr("Del").as_deref() != Some("1") {
-                return Err(errorf!("vsdx edit: a row named {} already exists", gostd::fmt::q(&p.name)));
+                return Err(errorf!(
+                    "vsdx edit: a row named {} already exists",
+                    gostd::fmt::q(&p.name)
+                ));
             }
             h.remove_node(old).map_err(wrap_edit)?;
         }
@@ -137,12 +152,28 @@ impl Workspace {
             let Some(cell) = find_cell(local, "Value") else {
                 let nodes = self
                     .core
-                    .parse(local, prop_cell_fragment("Value", v, u).as_bytes(), &BTreeMap::new())
+                    .parse(
+                        local,
+                        prop_cell_fragment("Value", v, u).as_bytes(),
+                        &BTreeMap::new(),
+                    )
                     .map_err(|err| errorf!(wrap err; "vsdx edit: Value cell: {err}"))?;
                 let Some(n) = single_elem(&nodes, vsd::ELEM_CELL) else {
-                    return Err(errorf!("vsdx edit: Value fragment is not a single Cell element"));
+                    return Err(errorf!(
+                        "vsdx edit: Value fragment is not a single Cell element"
+                    ));
                 };
-                let pos = self.core.slot_end(local, "v:Row", &vsdx_ns().name(vsd::ELEM_CELL), true, None, None).map_err(wrap_edit)?;
+                let pos = self
+                    .core
+                    .slot_end(
+                        local,
+                        "v:Row",
+                        &vsdx_ns().name(vsd::ELEM_CELL),
+                        true,
+                        None,
+                        None,
+                    )
+                    .map_err(wrap_edit)?;
                 return self.core.insert(&part, pos, n, &[]).map_err(wrap_edit);
             };
             h.set_node_attr(cell, "V", v).map_err(wrap_edit)?;
@@ -156,7 +187,13 @@ impl Workspace {
             Some(section) => section,
             None => self.ensure_property_section(&part, shape_node)?,
         };
-        let p = PropAdd { name: row.to_string(), v: v.to_string(), u: u.to_string(), override_only_value: true, ..PropAdd::default() };
+        let p = PropAdd {
+            name: row.to_string(),
+            v: v.to_string(),
+            u: u.to_string(),
+            override_only_value: true,
+            ..PropAdd::default()
+        };
         self.insert_prop_row(&part, section, &p, "Value cell")
     }
 
@@ -168,9 +205,21 @@ impl Workspace {
             .parse(section, &prop_row_fragment(p), &BTreeMap::new())
             .map_err(|err| errorf!(wrap err; "vsdx edit: {what}: {err}"))?;
         let Some(n) = single_elem(&nodes, vsd::ELEM_ROW) else {
-            return Err(errorf!("vsdx edit: row fragment is not a single Row element"));
+            return Err(errorf!(
+                "vsdx edit: row fragment is not a single Row element"
+            ));
         };
-        let pos = self.core.slot_end(section, "v:Section", &vsdx_ns().name(vsd::ELEM_ROW), true, None, None).map_err(wrap_edit)?;
+        let pos = self
+            .core
+            .slot_end(
+                section,
+                "v:Section",
+                &vsdx_ns().name(vsd::ELEM_ROW),
+                true,
+                None,
+                None,
+            )
+            .map_err(wrap_edit)?;
         self.core.insert(part, pos, n, &[]).map_err(wrap_edit)
     }
 
@@ -179,7 +228,9 @@ impl Workspace {
     pub(crate) fn shape_for_prop(&self, shape: &str) -> Result<(String, Node)> {
         let a = vsd::parse(shape).map_err(wrap_edit)?;
         if a.kind != vsd::KIND_SHAPE || a.in_master {
-            return Err(errorf!("vsdx edit: {shape}: want a page shape address (page0/s5)"));
+            return Err(errorf!(
+                "vsdx edit: {shape}: want a page shape address (page0/s5)"
+            ));
         }
         let (part, root) = self.page_root(&page_of(&a))?;
         match self.shape_in(&part, root, a.shape, a.dup) {
@@ -192,7 +243,9 @@ impl Workspace {
 /// findChild returns the direct child of parent of local name elem
 /// with N equal to name, or nil.
 pub(crate) fn find_child(parent: Node, elem: &str, name: &str) -> Option<Node> {
-    parent.elements_seq().find(|c| is_elem(*c, elem) && c.attr("N").unwrap_or_default() == name)
+    parent
+        .elements_seq()
+        .find(|c| is_elem(*c, elem) && c.attr("N").unwrap_or_default() == name)
 }
 
 impl Workspace {

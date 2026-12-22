@@ -32,7 +32,11 @@ pub fn split(path: &str) -> (&str, &str) {
 /// `path.Join`: empty elements are left out, the result is clean.
 pub fn join(elems: &[&str]) -> String {
     let parts: Vec<&str> = elems.iter().copied().filter(|e| !e.is_empty()).collect();
-    if parts.is_empty() { String::new() } else { clean(&parts.join("/")) }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        clean(&parts.join("/"))
+    }
 }
 
 /// `path.Ext`: from the last dot of the last element, or "".
@@ -72,14 +76,23 @@ pub fn rel(base: &str, targ: &str) -> Result<String> {
     if is_abs(b) != is_abs(&t) {
         bail!("Rel: can't make {targ} relative to {base}");
     }
-    let elems = |p: &str| p.split('/').filter(|e| !e.is_empty()).map(String::from).collect::<Vec<_>>();
+    let elems = |p: &str| {
+        p.split('/')
+            .filter(|e| !e.is_empty())
+            .map(String::from)
+            .collect::<Vec<_>>()
+    };
     let (b, t) = (elems(b), elems(&t));
     let same = b.iter().zip(&t).take_while(|(x, y)| x == y).count();
     if b.get(same).is_some_and(|e| e == "..") {
         bail!("Rel: can't make {targ} relative to {base}");
     }
     let up = std::iter::repeat_n("..".to_string(), b.len() - same);
-    Ok(clean(&up.chain(t[same..].iter().cloned()).collect::<Vec<_>>().join("/")))
+    Ok(clean(
+        &up.chain(t[same..].iter().cloned())
+            .collect::<Vec<_>>()
+            .join("/"),
+    ))
 }
 
 /// `filepath.Abs`.
@@ -88,19 +101,14 @@ pub fn abs(path: &str) -> Result<String> {
         return Ok(clean(path));
     }
     let wd = std::env::current_dir()?;
-    match wd.to_str() {
-        Some(wd) => Ok(join(&[wd, path])),
-        None => Err(errors::new("getwd: the working directory's name is not UTF-8")),
-    }
+    Ok(join(&[&crate::os::text(wd.as_ref()), path]))
 }
 
 /// `filepath.EvalSymlinks` of an absolute path.
 pub fn eval_symlinks(path: &str) -> Result<String> {
-    let p = std::fs::canonicalize(path).map_err(|e| errors::path_error("lstat", path, e))?;
-    match p.to_str() {
-        Some(p) => Ok(p.to_string()),
-        None => Err(errors::new(format!("lstat {path}: the name is not UTF-8"))),
-    }
+    let p = std::fs::canonicalize(crate::os::path(path))
+        .map_err(|e| errors::path_error("lstat", path, e))?;
+    Ok(crate::os::text(p.as_ref()))
 }
 
 /// `filepath.ToSlash`: nothing to change on Unix.
@@ -110,7 +118,9 @@ pub fn to_slash(path: &str) -> String {
 
 /// `path/filepath`: the same functions.
 pub mod filepath {
-    pub use super::{abs, base, clean, dir, eval_symlinks, ext, is_abs, join, rel, split, to_slash};
+    pub use super::{
+        abs, base, clean, dir, eval_symlinks, ext, is_abs, join, rel, split, to_slash,
+    };
 }
 
 #[cfg(test)]
@@ -120,15 +130,42 @@ mod tests {
     #[test]
     fn paths() {
         for (p, want) in [
-            ("", "."), ("a//b/../c/.", "a/c"), ("/../a", "/a"), ("../../a", "../../a"), ("a/../..", ".."), ("/", "/"), ("//a/", "/a"),
+            ("", "."),
+            ("a//b/../c/.", "a/c"),
+            ("/../a", "/a"),
+            ("../../a", "../../a"),
+            ("a/../..", ".."),
+            ("/", "/"),
+            ("//a/", "/a"),
         ] {
             assert_eq!(clean(p), want, "{p}");
         }
-        assert_eq!((join(&["", "a", "../b"]), join(&["", ""]), join(&["/", "x"])), ("b".into(), "".into(), "/x".into()));
-        assert_eq!((dir("/a/b.xml"), dir("a"), dir("/a/b/")), ("/a".into(), ".".into(), "/a/b".into()));
-        assert_eq!((base("a/b/"), base("//"), base(""), ext("a.b/c"), ext("x.tar.gz")), ("b", "/", ".", "", ".gz"));
-        assert_eq!((rel("a/b", "a/c/d").unwrap(), rel("/", "/x").unwrap()), ("../c/d".into(), "x".into()));
+        assert_eq!(
+            (join(&["", "a", "../b"]), join(&["", ""]), join(&["/", "x"])),
+            ("b".into(), "".into(), "/x".into())
+        );
+        assert_eq!(
+            (dir("/a/b.xml"), dir("a"), dir("/a/b/")),
+            ("/a".into(), ".".into(), "/a/b".into())
+        );
+        assert_eq!(
+            (
+                base("a/b/"),
+                base("//"),
+                base(""),
+                ext("a.b/c"),
+                ext("x.tar.gz")
+            ),
+            ("b", "/", ".", "", ".gz")
+        );
+        assert_eq!(
+            (rel("a/b", "a/c/d").unwrap(), rel("/", "/x").unwrap()),
+            ("../c/d".into(), "x".into())
+        );
         assert_eq!(rel("a", ".").unwrap(), "..");
-        assert_eq!(rel("/a", "b").unwrap_err().to_string(), "Rel: can't make b relative to /a");
+        assert_eq!(
+            rel("/a", "b").unwrap_err().to_string(),
+            "Rel: can't make b relative to /a"
+        );
     }
 }

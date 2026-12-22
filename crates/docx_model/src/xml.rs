@@ -21,7 +21,11 @@ pub const NS_STRICT_W: &str = "http://purl.oclc.org/ooxml/wordprocessingml/main"
 /// WordML is the WordprocessingML main namespace family, transitional then
 /// Strict, as the edit core spells families.
 pub fn word_ml() -> &'static ooxml_edit::NS {
-    static NS: ooxml_edit::NS = ooxml_edit::NS { uris: &[NSW, NS_STRICT_W], prefix: "w", table: "w" };
+    static NS: ooxml_edit::NS = ooxml_edit::NS {
+        uris: &[NSW, NS_STRICT_W],
+        prefix: "w",
+        table: "w",
+    };
     &NS
 }
 
@@ -87,11 +91,12 @@ pub(crate) fn utf16_to_utf8(b: &[u8]) -> Cow<'_, [u8]> {
     let units: Vec<u16> = b[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect();
     let out = gostd::unicode::utf16::decode(&units).into_bytes();
     if out.starts_with(b"<?xml")
-        && let Some(end) = gostd::strings::bytes::index(&out, b"?>") {
-            let mut fixed = declare_utf8(&out[..end]);
-            fixed.extend_from_slice(&out[end..]);
-            return Cow::Owned(fixed);
-        }
+        && let Some(end) = gostd::strings::bytes::index(&out, b"?>")
+    {
+        let mut fixed = declare_utf8(&out[..end]);
+        fixed.extend_from_slice(&out[end..]);
+        return Cow::Owned(fixed);
+    }
     Cow::Owned(out)
 }
 
@@ -124,13 +129,14 @@ fn declare_utf8(decl: &[u8]) -> Vec<u8> {
     let mut i = 0;
     while i < decl.len() {
         if decl[i..].starts_with(WORD)
-            && let Some((start, end)) = value(i) {
-                out.extend_from_slice(&decl[i..start]);
-                out.extend_from_slice(b"UTF-8");
-                out.push(decl[end]);
-                i = end + 1;
-                continue;
-            }
+            && let Some((start, end)) = value(i)
+        {
+            out.extend_from_slice(&decl[i..start]);
+            out.extend_from_slice(b"UTF-8");
+            out.push(decl[end]);
+            i = end + 1;
+            continue;
+        }
         out.push(decl[i]);
         i += 1;
     }
@@ -201,7 +207,9 @@ pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
 /// prefix: xmlns:w has local name w).
 pub fn attr(n: impl Into<Option<Node>>, local: &str) -> Option<Cow<'static, str>> {
     let n = n.into().filter(|&n| is_element(n))?;
-    n.attrs_seq().find(|(name, _)| attr_local(name) == local).map(|(_, value)| value)
+    n.attrs_seq()
+        .find(|(name, _)| attr_local(name) == local)
+        .map(|(_, value)| value)
 }
 
 /// AttrOr returns Attr's value, or "" when the attribute is absent.
@@ -299,7 +307,9 @@ pub fn prev_element(n: Node) -> Option<Node> {
 /// tag); other failures keep the tree's description. The position is the
 /// 1-based line and column (in characters) of the offending markup.
 pub(crate) fn parse_error(src: &[u8], err: &gostd::Error) -> gostd::Error {
-    let Some((mut msg, off)) = err.with_as(|se: &ooxml_tree::SyntaxError| (se.msg.clone(), se.offset)) else {
+    let Some((mut msg, off)) =
+        err.with_as(|se: &ooxml_tree::SyntaxError| (se.msg.clone(), se.offset))
+    else {
         return gostd::errorf!(wrap err; "document.xml parse failed: {}", err);
     };
     let mut off = off.clamp(0, src.len() as i64) as usize;
@@ -313,12 +323,16 @@ pub(crate) fn parse_error(src: &[u8], err: &gostd::Error) -> gostd::Error {
                 off += q + 1 + e + 1;
             }
         }
-    } else if let Some((found, open)) =
-        msg.strip_prefix("end tag </").and_then(|rest| rest.split_once("> does not match <"))
+    } else if let Some((found, open)) = msg
+        .strip_prefix("end tag </")
+        .and_then(|rest| rest.split_once("> does not match <"))
     {
         // Reported after the end tag's name.
         off += "</".len() + found.len();
-        msg = format!("mismatched end tag: expected </{}>, found </{found}>", open.strip_suffix('>').unwrap_or(open));
+        msg = format!(
+            "mismatched end tag: expected </{}>, found </{found}>",
+            open.strip_suffix('>').unwrap_or(open)
+        );
     }
     let (line, col) = position(src, off as i64);
     gostd::Error::of(ParseError {
@@ -332,7 +346,10 @@ pub(crate) fn position(src: &[u8], off: i64) -> (i64, i64) {
     let before = &src[..off.clamp(0, src.len() as i64) as usize];
     let line = 1 + gostd::strings::bytes::count(before, b"\n");
     let start = gostd::strings::bytes::last_index_byte(before, b'\n').map_or(0, |i| i + 1);
-    (line, gostd::unicode::utf8::rune_count(&before[start..]) as i64 + 1)
+    (
+        line,
+        gostd::unicode::utf8::rune_count(&before[start..]) as i64 + 1,
+    )
 }
 
 /// ParseError is a part that is not well formed.
@@ -362,15 +379,25 @@ mod tests {
         let src = "<?xml version=\"1.0\" encoding = 'UTF-16' standalone=\"yes\"?>\r\n<a>h\u{e9} \u{1F600}</a>";
         let want = src.replace("UTF-16", "UTF-8");
         for le in [true, false] {
-            let mut b = if le { vec![0xFF, 0xFE] } else { vec![0xFE, 0xFF] };
+            let mut b = if le {
+                vec![0xFF, 0xFE]
+            } else {
+                vec![0xFE, 0xFF]
+            };
             for u in src.encode_utf16() {
                 b.extend(if le { u.to_le_bytes() } else { u.to_be_bytes() });
             }
             b.push(b'x'); // an odd trailing byte is dropped
             assert_eq!(utf16_to_utf8(&b), want.as_bytes());
         }
-        assert_eq!(declare_utf8(b"<?xml encoding encoding=\"a"), b"<?xml encoding encoding=\"a");
-        assert_eq!(declare_utf8(b"encoding='a\"encoding=\"\""), b"encoding='UTF-8\"encoding=\"UTF-8\"");
+        assert_eq!(
+            declare_utf8(b"<?xml encoding encoding=\"a"),
+            b"<?xml encoding encoding=\"a"
+        );
+        assert_eq!(
+            declare_utf8(b"encoding='a\"encoding=\"\""),
+            b"encoding='UTF-8\"encoding=\"UTF-8\""
+        );
     }
 
     #[test]
@@ -389,7 +416,10 @@ mod tests {
     #[test]
     fn parse_error_wording() {
         let err = parse_xml(b"<a>\n  <b x=\"1\" x=\"2\"/></a>").unwrap_err();
-        assert_eq!(err.to_string(), "document.xml parse failed: parse error at 2:17: duplicate attribute: 'x'");
+        assert_eq!(
+            err.to_string(),
+            "document.xml parse failed: parse error at 2:17: duplicate attribute: 'x'"
+        );
         assert!(err.find::<ParseError>().is_some());
         let err = parse_xml(b"<a><b></c></a>").unwrap_err();
         assert_eq!(
@@ -398,7 +428,10 @@ mod tests {
         );
         assert!(err.find::<ooxml_tree::SyntaxError>().is_some());
         let err = parse_xml(b"<a>\r\n\r<b x=\"1\" x=\"2\"/></a>").unwrap_err();
-        assert_eq!(err.to_string(), "document.xml parse failed: parse error at 3:15: duplicate attribute: 'x'");
+        assert_eq!(
+            err.to_string(),
+            "document.xml parse failed: parse error at 3:15: duplicate attribute: 'x'"
+        );
     }
 
     #[test]

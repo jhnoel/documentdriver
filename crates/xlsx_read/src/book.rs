@@ -34,7 +34,11 @@ pub const DEFAULT_MAX_OUTPUT: i64 = 67108864;
 impl Options {
     /// maxOutput is opt.MaxOutput or the default.
     pub(crate) fn max_output(&self) -> i64 {
-        if self.max_output > 0 { self.max_output } else { DEFAULT_MAX_OUTPUT }
+        if self.max_output > 0 {
+            self.max_output
+        } else {
+            DEFAULT_MAX_OUTPUT
+        }
     }
 
     /// mark calls the checkpoint, if any.
@@ -187,12 +191,21 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
         let detail = err.with_as::<opc::ContentTypesError, _>(|cte| cte.detail());
         match detail {
             Some(detail) if !err.is(&opc::err_limit()) => {
-                ct_note = format!("{detail}: no content type is read from it, and the workbook part's is not checked");
+                ct_note = format!(
+                    "{detail}: no content type is read from it, and the workbook part's is not checked"
+                );
             }
-            _ => return Err(fail("the package has no readable content types", Some(&err))),
+            _ => {
+                return Err(fail(
+                    "the package has no readable content types",
+                    Some(&err),
+                ));
+            }
         }
     } else {
-        let ct = pkg.content_types().map_err(|err| fail("the package has no readable content types", Some(&err)))?;
+        let ct = pkg
+            .content_types()
+            .map_err(|err| fail("the package has no readable content types", Some(&err)))?;
         let Some(got) = ct.lookup(&wb) else {
             return Err(fail("the workbook part has no content type", None));
         };
@@ -205,33 +218,58 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
         .contains(&&*got)
         {
             let detail = pkg.states_other(xlsx_sml::MAIN_KIND);
-            return Err(cli::Error::new(cli::CODE_INVALID_DOCUMENT, "", "the workbook part is not a SpreadsheetML workbook")
-                .with_detail(detail)
-                .into());
+            return Err(cli::Error::new(
+                cli::CODE_INVALID_DOCUMENT,
+                "",
+                "the workbook part is not a SpreadsheetML workbook",
+            )
+            .with_detail(detail)
+            .into());
         }
     }
 
-    let doc = pkg.main_tree(&wb, xlsx_sml::MAIN_KIND, "workbook", &mut is_workbook_root).map_err(|err| cannot_open(&err))?;
-    let rels = pkg.rels(&wb).map_err(|err| fail("the workbook relationships cannot be read", Some(&err)))?;
+    let doc = pkg
+        .main_tree(&wb, xlsx_sml::MAIN_KIND, "workbook", &mut is_workbook_root)
+        .map_err(|err| cannot_open(&err))?;
+    let rels = pkg
+        .rels(&wb)
+        .map_err(|err| fail("the workbook relationships cannot be read", Some(&err)))?;
 
     let notes = Rc::new(xlsx_model::Notes::default());
     for n in pkg.notes() {
         notes.add(xlsx_model::NOTE_PACKAGE, "package", &n);
     }
     if !ct_note.is_empty() {
-        notes.add(xlsx_model::NOTE_PACKAGE, opc::CONTENT_TYPES_NAME.trim_start_matches('/'), &ct_note);
+        notes.add(
+            xlsx_model::NOTE_PACKAGE,
+            opc::CONTENT_TYPES_NAME.trim_start_matches('/'),
+            &ct_note,
+        );
     }
 
     let wroot = doc.root();
     let child = |local: &str| wroot.and_then(|r| r.child(r.space(), local));
-    let flag = |el: &str, attr: &str| child(el).and_then(|n| n.attr(attr)).is_some_and(|v| xlsx_sml::is_true(&v));
+    let flag = |el: &str, attr: &str| {
+        child(el)
+            .and_then(|n| n.attr(attr))
+            .is_some_and(|v| xlsx_sml::is_true(&v))
+    };
     let sheets = read_sheets(child("sheets"), &rels, pkg, &notes);
     let names = xlsx_sml::defined_names(child("definedNames"), sheets.len() as i64)
         .into_iter()
-        .map(|n| DefinedName { name: n.name, local: n.local, text: n.text, hidden: n.hidden })
+        .map(|n| DefinedName {
+            name: n.name,
+            local: n.local,
+            text: n.text,
+            hidden: n.hidden,
+        })
         .collect();
     Ok(Book {
-        base: if opt.skip_base { String::new() } else { cli::hash(input) },
+        base: if opt.skip_base {
+            String::new()
+        } else {
+            cli::hash(input)
+        },
         sheets,
         names,
         date1904: flag("workbookPr", "date1904"),
@@ -261,8 +299,15 @@ pub(crate) fn is_workbook_root(n: Node) -> bool {
 /// resolving each through sml.SheetEntries and sml.ResolveSheet and
 /// recording a NoteSheet note for each entry that resolves to a missing
 /// or non-worksheet part.
-pub(crate) fn read_sheets(sheets_el: Option<Node>, rels: &Rc<opc::Rels>, pkg: &Rc<opc::Package>, notes: &xlsx_model::Notes) -> Vec<SheetInfo> {
-    let Some(sheets_el) = sheets_el else { return Vec::new() };
+pub(crate) fn read_sheets(
+    sheets_el: Option<Node>,
+    rels: &Rc<opc::Rels>,
+    pkg: &Rc<opc::Package>,
+    notes: &xlsx_model::Notes,
+) -> Vec<SheetInfo> {
+    let Some(sheets_el) = sheets_el else {
+        return Vec::new();
+    };
     // One pass over the relationships into a map: opc.Rels.Get walks
     // them all on every call, which made a workbook of n sheets cost
     // O(n^2) to open (AGENTS.md: never scan every relationship in a
@@ -280,9 +325,19 @@ pub(crate) fn read_sheets(sheets_el: Option<Node>, rels: &Rc<opc::Rels>, pkg: &R
             _ => SheetKind::MissingSheet,
         };
         if !problem.is_empty() {
-            notes.add(xlsx_model::NOTE_SHEET, &xlsx_model::sheet_id(&e.name), &problem);
+            notes.add(
+                xlsx_model::NOTE_SHEET,
+                &xlsx_model::sheet_id(&e.name),
+                &problem,
+            );
         }
-        out.push(SheetInfo { name: e.name, state: e.state, kind, part, pos: e.pos });
+        out.push(SheetInfo {
+            name: e.name,
+            state: e.state,
+            kind,
+            part,
+            pos: e.pos,
+        });
     }
     out
 }
@@ -337,7 +392,9 @@ impl Book {
     /// Sheet finds a sheet by name, ignoring case as Excel does
     /// (strings.EqualFold); ok is false when there is none.
     pub fn sheet(&self, name: &str) -> Option<&SheetInfo> {
-        self.sheets.iter().find(|sh| gostd::strings::equal_fold(&sh.name, name))
+        self.sheets
+            .iter()
+            .find(|sh| gostd::strings::equal_fold(&sh.name, name))
     }
 
     /// SheetText returns a worksheet part's text (Part::original_shared, no
@@ -345,7 +402,11 @@ impl Book {
     /// sheet unreadable; a limit trip is also recorded for Err.
     pub fn sheet_text(&self, sh: &SheetInfo) -> Result<opc::PartText> {
         let pt = self.pkg.part(&sh.part)?;
-        if let Some(last) = self.last.replace(Some(pt.clone())).filter(|last| last.name() != pt.name()) {
+        if let Some(last) = self
+            .last
+            .replace(Some(pt.clone()))
+            .filter(|last| last.name() != pt.name())
+        {
             last.forget();
         }
         match pt.original_shared() {
@@ -392,7 +453,10 @@ impl Book {
     /// open_sst indexes the shared strings part named part, or says why it
     /// cannot.
     fn open_sst(&self, part: &str) -> Result<Rc<xlsx_sheet::SST>, &'static str> {
-        let pt = self.pkg.part(part).map_err(|_| "the shared strings part is missing")?;
+        let pt = self
+            .pkg
+            .part(part)
+            .map_err(|_| "the shared strings part is missing")?;
         let text = pt.original_string().map_err(|err| {
             self.record_limit(&err);
             "the shared strings part cannot be read"
@@ -404,7 +468,10 @@ impl Book {
     /// sheetOf is the sheet the scope of name n refers to ("" for workbook
     /// scope or an invalid localSheetId).
     pub(crate) fn sheet_of(&self, n: &DefinedName) -> String {
-        match usize::try_from(n.local).ok().and_then(|i| self.sheets.get(i)) {
+        match usize::try_from(n.local)
+            .ok()
+            .and_then(|i| self.sheets.get(i))
+        {
             Some(sh) => xlsx_model::sheet_id(&sh.name),
             None => String::new(),
         }

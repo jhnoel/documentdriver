@@ -27,17 +27,28 @@ XML, not JSON.",
 /// refuses a bare slide name) is usage; a well-formed shape address
 /// that names nothing is read.XML's not_found.
 pub(crate) fn run_xml(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
-    if p.args[1].split_once('/').is_none_or(|(_, id)| id.is_empty()) {
+    if p.args[1]
+        .split_once('/')
+        .is_none_or(|(_, id)| id.is_empty())
+    {
         let (address, read) = (q(&p.args[1]), cli::spell("vsdx", "read"));
-        let message = format!("{address} is not a shape address; give one as {read} shows it, such as page0/s5");
+        let message = format!(
+            "{address} is not a shape address; give one as {read} shows it, such as page0/s5"
+        );
         return Err(cli::Error::new(cli::CODE_USAGE, "", message).into());
     }
     let input = read_input(&p.args[0])?;
     let mut out = vsdx_read::xml(&input, &p.args[1]).map_err(invalid_document)?;
     out.push(b'\n');
-    stdout
-        .write_all(&out)
-        .map_err(|err| cli::err!(cli::CODE_IO, "", "write the result: {}", gostd::errors::io_text(&err)).into())
+    stdout.write_all(&out).map_err(|err| {
+        cli::err!(
+            cli::CODE_IO,
+            "",
+            "write the result: {}",
+            gostd::errors::io_text(&err)
+        )
+        .into()
+    })
 }
 
 /// htmlHelp is `vsdx help html` (chunk C1 writes it from the grammar of

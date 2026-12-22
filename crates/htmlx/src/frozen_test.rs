@@ -17,12 +17,55 @@ const FROZEN_DIGEST: &str = "b61384cab078c455c2348d1da7aa43b3a28d5487fc1f584d622
 /// references in values, duplicates, CR inside a tag and stray
 /// characters in names and values.
 const ATTR_PIECES: &[&str] = &[
-    "<p", "<P", "<span", "<SPAN", "<a", "<td", "<table", "<section", "<image", "<br", "<h1", "<div",
-    " id=x", r#" ID="1""#, " class='c d'", r#" style="color:red;font-size:12pt""#, r#" STYLE="TEXT-ALIGN:CENTER""#,
-    r#" href="https://e.com/?a=1&amp;b=2""#, " title=a&amp;b", r#" title="&notin;&nbsp&#x41;&#65;&bogus;""#,
-    " hidden", " data-ref=\"0001/opaque:1\"", " x", " x=", " =y", r#" "q""#, " a<b", " a=b`c", "\r\n", "\r",
-    " id=x id=y", " ", "\t", "/", ">", "/>", "é", " é=日", "\0", "</p>", "</span>", "</a>",
-    "</TD>", "</table>", "text", " more text ", "&amp;", "&", "<!-- c -->",
+    "<p",
+    "<P",
+    "<span",
+    "<SPAN",
+    "<a",
+    "<td",
+    "<table",
+    "<section",
+    "<image",
+    "<br",
+    "<h1",
+    "<div",
+    " id=x",
+    r#" ID="1""#,
+    " class='c d'",
+    r#" style="color:red;font-size:12pt""#,
+    r#" STYLE="TEXT-ALIGN:CENTER""#,
+    r#" href="https://e.com/?a=1&amp;b=2""#,
+    " title=a&amp;b",
+    r#" title="&notin;&nbsp&#x41;&#65;&bogus;""#,
+    " hidden",
+    " data-ref=\"0001/opaque:1\"",
+    " x",
+    " x=",
+    " =y",
+    r#" "q""#,
+    " a<b",
+    " a=b`c",
+    "\r\n",
+    "\r",
+    " id=x id=y",
+    " ",
+    "\t",
+    "/",
+    ">",
+    "/>",
+    "é",
+    " é=日",
+    "\0",
+    "</p>",
+    "</span>",
+    "</a>",
+    "</TD>",
+    "</table>",
+    "text",
+    " more text ",
+    "&amp;",
+    "&",
+    "<!-- c -->",
 ];
 
 /// Calls `f` with the parse results the digest covers, one line
@@ -40,7 +83,11 @@ fn frozen_results(mut f: impl FnMut(&str)) {
     }
     for _ in 0..3000 {
         let n = 1 + r.int_n(30);
-        inputs.push((0..n).map(|_| ATTR_PIECES[r.int_n(ATTR_PIECES.len() as i64) as usize]).collect());
+        inputs.push(
+            (0..n)
+                .map(|_| ATTR_PIECES[r.int_n(ATTR_PIECES.len() as i64) as usize])
+                .collect(),
+        );
     }
     let long = "x".repeat(40);
     for reference in [
@@ -105,5 +152,9 @@ fn frozen_digest() {
         h.write(line.as_bytes());
         h.write(&[0]);
     });
-    assert_eq!(hex::encode_to_string(&h.sum()), FROZEN_DIGEST, "a parse result changed");
+    assert_eq!(
+        hex::encode_to_string(&h.sum()),
+        FROZEN_DIGEST,
+        "a parse result changed"
+    );
 }

@@ -49,7 +49,12 @@ pub(crate) fn newline(b: &mut String, depth: usize) {
 }
 
 /// encodeArray writes items as a JSON array, reporting an encoding error.
-pub(crate) fn encode_array(b: &mut String, items: &[Value], pretty: bool, depth: usize) -> gostd::Result<()> {
+pub(crate) fn encode_array(
+    b: &mut String,
+    items: &[Value],
+    pretty: bool,
+    depth: usize,
+) -> gostd::Result<()> {
     if items.is_empty() {
         b.push_str("[]");
         return Ok(());
@@ -72,7 +77,12 @@ pub(crate) fn encode_array(b: &mut String, items: &[Value], pretty: bool, depth:
 }
 
 /// encodeObject writes object members sorted by key as JSON, reporting errors.
-pub(crate) fn encode_object(b: &mut String, o: &Object, pretty: bool, depth: usize) -> gostd::Result<()> {
+pub(crate) fn encode_object(
+    b: &mut String,
+    o: &Object,
+    pretty: bool,
+    depth: usize,
+) -> gostd::Result<()> {
     if o.is_empty() {
         b.push_str("{}");
         return Ok(());

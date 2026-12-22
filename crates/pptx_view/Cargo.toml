@@ -11,3 +11,6 @@ gostd = { path = "../gostd" }
 pptx_derive = { path = "../pptx_derive" }
 pptx_model = { path = "../pptx_model" }
 pptx_show = { path = "../pptx_show" }
+
+[lints]
+workspace = true

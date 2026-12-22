@@ -31,7 +31,7 @@ pub fn run(p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<PlanResult> {
         .map_err(|err| cli::err!(cli::CODE_IO, "", "create temporary drawing: {err}"))?;
     let res = run_from(f, &temp, &template, p, opt, src);
     // Best-effort cleanup of a temporary file.
-    drop(std::fs::remove_file(&temp));
+    drop(std::fs::remove_file(gostd::os::path(&temp)));
     res
 }
 
@@ -45,8 +45,14 @@ fn run_from(
     opt: &Options,
     src: Rc<dyn ids::Source>,
 ) -> Result<PlanResult> {
-    f.write_all(template)
-        .map_err(|err| cli::err!(cli::CODE_IO, "", "write temporary drawing: {}", path_error("write", temp, err)))?;
+    f.write_all(template).map_err(|err| {
+        cli::err!(
+            cli::CODE_IO,
+            "",
+            "write temporary drawing: {}",
+            path_error("write", temp, err)
+        )
+    })?;
     drop(f);
     // The saves below preserve their source file's mode, as apply does
     // for its input, so the template must carry the drawing's mode:
@@ -54,14 +60,28 @@ fn run_from(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(temp, std::fs::Permissions::from_mode(0o644))
-            .map_err(|err| cli::err!(cli::CODE_IO, "", "set temporary drawing mode: {}", path_error("chmod", temp, err)))?;
+        std::fs::set_permissions(
+            gostd::os::path(temp),
+            std::fs::Permissions::from_mode(0o644),
+        )
+        .map_err(|err| {
+            cli::err!(
+                cli::CODE_IO,
+                "",
+                "set temporary drawing mode: {}",
+                path_error("chmod", temp, err)
+            )
+        })?;
     }
     let Some(p) = p else {
         return blank(temp, template, opt);
     };
-    let options =
-        vsdx_apply::Options { out: opt.out.clone(), dry_run: opt.dry_run, ids: Some(src.clone()), ..Default::default() };
+    let options = vsdx_apply::Options {
+        out: opt.out.clone(),
+        dry_run: opt.dry_run,
+        ids: Some(src.clone()),
+        ..Default::default()
+    };
     let mut res = vsdx_apply::run(temp, Some(p), &options)?;
     res.base.clear();
     if opt.dry_run || !res.saved.is_empty() {
@@ -91,9 +111,12 @@ pub(crate) fn blank(temp: &str, template: &[u8], opt: &Options) -> Result<PlanRe
 /// commit writes the drawing at temp to out unchanged, through the
 /// plan transaction's atomic copy path, with src as the id source.
 pub(crate) fn commit(temp: &str, out: &str, src: Rc<dyn ids::Source>) -> Result<()> {
-    let ws = vsdx_edit::begin(temp, &[plan::with_ids(src)])?.expect("begin returns the workspace it opened");
+    let ws = vsdx_edit::begin(temp, &[plan::with_ids(src)])?
+        .expect("begin returns the workspace it opened");
     let tx = ws.tx().expect("begin sets the workspace's transaction");
-    let saved = tx.commit_to(out).map_err(|err| cli::wrap(cli::CODE_IO, "", err));
+    let saved = tx
+        .commit_to(out)
+        .map_err(|err| cli::wrap(cli::CODE_IO, "", err));
     tx.rollback();
     saved
 }

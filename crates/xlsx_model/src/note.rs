@@ -6,8 +6,7 @@ use std::collections::{BTreeMap, HashMap};
 /// Note is one entry of a result's `notes` (contract §8, §10): what a
 /// read could not derive or chose not to show, and where. It is the
 /// shape docx and pptx print, {"at","reason"} (approved for xlsx).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::ToJson)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub struct Note {
     /// At is an address the agent can use: "package", "sheet:Budget", a
     /// sheet-qualified cell or range, "name:X", "table:T", or a part name
@@ -184,7 +183,11 @@ impl Notes {
     /// Add records a note, once: a second Add with the same at and reason is
     /// dropped. Past MaxNotes notes, Add only counts what it drops.
     pub fn add(&self, kind: &str, at: &str, reason: &str) {
-        let k = NoteKey { at: at.into(), reason: reason.into(), ..Default::default() };
+        let k = NoteKey {
+            at: at.into(),
+            reason: reason.into(),
+            ..Default::default()
+        };
         self.add_(k, kind, || at.to_string());
     }
 
@@ -195,7 +198,12 @@ impl Notes {
     /// aggregation keeps a sheet with a million duration cells to one note
     /// per distinct reason (aggregation approved).
     pub fn add_cell(&self, kind: &str, sheet: &str, row: i64, col: i64, reason: &str) {
-        let k = NoteKey { kind: kind.into(), at: sheet.into(), reason: reason.into(), cell: true };
+        let k = NoteKey {
+            kind: kind.into(),
+            at: sheet.into(),
+            reason: reason.into(),
+            cell: true,
+        };
         let i = find(&self.seen.borrow(), &k);
         if let Some(i) = i {
             self.count.borrow_mut()[i] += 1;
@@ -218,7 +226,11 @@ impl Notes {
             }
             return;
         }
-        let note = Note { at: at(), reason: k.reason.to_string(), kind: kind.to_string() };
+        let note = Note {
+            at: at(),
+            reason: k.reason.to_string(),
+            kind: kind.to_string(),
+        };
         self.seen.borrow_mut().insert(k.into_owned(), n);
         self.list.borrow_mut().push(note);
         self.count.borrow_mut().push(1);
@@ -264,26 +276,54 @@ mod tests {
         n.add(NOTE_PART, "/xl/styles.xml", "styles cannot be read");
         n.add(NOTE_PART, "/xl/styles.xml", "styles cannot be read");
         for r in 1..=1000 {
-            n.add_cell(NOTE_DURATION, "Budget", r, 2, "duration format [h]:mm shown as a number");
+            n.add_cell(
+                NOTE_DURATION,
+                "Budget",
+                r,
+                2,
+                "duration format [h]:mm shown as a number",
+            );
         }
-        n.add_cell(NOTE_DURATION, "Other", 3, 3, "duration format [h]:mm shown as a number");
+        n.add_cell(
+            NOTE_DURATION,
+            "Other",
+            3,
+            3,
+            "duration format [h]:mm shown as a number",
+        );
         let l = n.list();
-        assert_eq!(l.iter().map(|n| n.at.as_str()).collect::<Vec<_>>(), ["/xl/styles.xml", "Budget!B1", "Other!C3"]);
-        assert_eq!(l[1].reason, "duration format [h]:mm shown as a number; 1000 cells in all, the first at Budget!B1");
+        assert_eq!(
+            l.iter().map(|n| n.at.as_str()).collect::<Vec<_>>(),
+            ["/xl/styles.xml", "Budget!B1", "Other!C3"]
+        );
+        assert_eq!(
+            l[1].reason,
+            "duration format [h]:mm shown as a number; 1000 cells in all, the first at Budget!B1"
+        );
         assert_eq!(l[2].reason, "duration format [h]:mm shown as a number");
-        assert_eq!(gostd::json::marshal(&l[0]).unwrap(), br#"{"at":"/xl/styles.xml","reason":"styles cannot be read"}"#);
+        assert_eq!(
+            gostd::json::marshal(&l[0]).unwrap(),
+            br#"{"at":"/xl/styles.xml","reason":"styles cannot be read"}"#
+        );
     }
 
     #[test]
     fn past_max_notes() {
         let n = Notes::default();
         for i in 0..MAX_NOTES + 5 {
-            n.add(if i % 2 == 0 { NOTE_PART } else { NOTE_VALUE }, &format!("p{i}"), "r");
+            n.add(
+                if i % 2 == 0 { NOTE_PART } else { NOTE_VALUE },
+                &format!("p{i}"),
+                "r",
+            );
         }
         let l = n.list();
         assert_eq!((l.len() as i64, n.len()), (MAX_NOTES + 1, MAX_NOTES + 1));
         let last = l.last().unwrap();
-        assert_eq!((last.kind.as_str(), last.at.as_str()), (NOTE_MORE, "package"));
+        assert_eq!(
+            (last.kind.as_str(), last.at.as_str()),
+            (NOTE_MORE, "package")
+        );
         assert_eq!(last.reason, "5 more notes left out (part 3, value 2)");
     }
 }

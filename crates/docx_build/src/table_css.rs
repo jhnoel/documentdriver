@@ -17,7 +17,12 @@ pub(crate) enum Scope {
 use Scope::{Cell, Row, Table};
 
 /// tableCSS writes css into bag, the element's w:tblPr, w:trPr or w:tcPr.
-pub(crate) fn table_css(h: &ooxml_edit::Handle, bag: Node, sc: Scope, css: &str) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn table_css(
+    h: &ooxml_edit::Handle,
+    bag: Node,
+    sc: Scope,
+    css: &str,
+) -> std::result::Result<(), gostd::Error> {
     if css.is_empty() {
         return Ok(());
     }
@@ -41,14 +46,20 @@ pub(crate) struct CssWriter<'a> {
 
 impl CssWriter<'_> {
     /// in refuses name unless the element is one of scopes.
-    pub(crate) fn in_(&self, name: &str, scopes: &[Scope]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn in_(
+        &self,
+        name: &str,
+        scopes: &[Scope],
+    ) -> std::result::Result<(), gostd::Error> {
         if !scopes.contains(&self.sc) {
             let sc = match self.sc {
                 Table => "",
                 Row => "row",
                 Cell => "cell",
             };
-            return Err(style_err(format!("{name} is not a property of a table {sc}")));
+            return Err(style_err(format!(
+                "{name} is not a property of a table {sc}"
+            )));
         }
         Ok(())
     }
@@ -56,7 +67,12 @@ impl CssWriter<'_> {
     /// decl applies one CSS declaration to the current table, row or cell
     /// scope; a length or percentage is written in the form of the part's
     /// conformance class (model.NewTwips, model.FormatPercent).
-    pub(crate) fn decl(&self, name: &str, v: &str, all: &HashMap<&str, &str>) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn decl(
+        &self,
+        name: &str,
+        v: &str,
+        all: &HashMap<&str, &str>,
+    ) -> std::result::Result<(), gostd::Error> {
         let other = |name: &str| all.get(name).copied().unwrap_or_default();
         match name {
             "width" => {
@@ -81,14 +97,22 @@ impl CssWriter<'_> {
                     ("auto", "auto") => "center",
                     ("auto", "0") => "right",
                     ("0", "auto") => "left",
-                    _ => return Err(style_err("a table's margin-left and margin-right are its alignment: auto auto (center), auto 0 (right) or 0 auto (left)")),
+                    _ => {
+                        return Err(style_err(
+                            "a table's margin-left and margin-right are its alignment: auto auto (center), auto 0 (right) or 0 auto (left)",
+                        ));
+                    }
                 };
                 self.attrs("jc", &[("val", jc)])
             }
             "background-color" => {
                 self.in_(name, &[Table, Cell])?;
-                let fill = hex_color(v).ok_or_else(|| style_err("background-color must be #RRGGBB"))?;
-                self.attrs("shd", &[("val", "clear"), ("color", "auto"), ("fill", &fill)])
+                let fill =
+                    hex_color(v).ok_or_else(|| style_err("background-color must be #RRGGBB"))?;
+                self.attrs(
+                    "shd",
+                    &[("val", "clear"), ("color", "auto"), ("fill", &fill)],
+                )
             }
             "vertical-align" => {
                 self.in_(name, &[Cell])?;
@@ -116,7 +140,9 @@ impl CssWriter<'_> {
             "border-collapse" => {
                 self.in_(name, &[Table, Row])?;
                 if v != "separate" || other("border-spacing").is_empty() {
-                    return Err(style_err("border-collapse is written only as separate, with border-spacing"));
+                    return Err(style_err(
+                        "border-collapse is written only as separate, with border-spacing",
+                    ));
                 }
                 Ok(())
             }
@@ -126,21 +152,42 @@ impl CssWriter<'_> {
                     return Err(style_err("border-spacing needs border-collapse:separate"));
                 }
                 let tw = points(name, v)?;
-                self.attrs("tblCellSpacing", &[("w", &new_twips(self.bag, tw)), ("type", "dxa")])
+                self.attrs(
+                    "tblCellSpacing",
+                    &[("w", &new_twips(self.bag, tw)), ("type", "dxa")],
+                )
             }
             "padding-top" | "padding-left" | "padding-bottom" | "padding-right" => {
                 self.in_(name, &[Table, Cell])?;
                 let tw = points(name, v)?;
                 let side = name.strip_prefix("padding-").unwrap_or(name);
-                self.side("tblCellMar", "tcMar", side, &[("w", &new_twips(self.bag, tw)), ("type", "dxa")])
+                self.side(
+                    "tblCellMar",
+                    "tcMar",
+                    side,
+                    &[("w", &new_twips(self.bag, tw)), ("type", "dxa")],
+                )
             }
             "border-top" | "border-left" | "border-bottom" | "border-right" => {
                 self.in_(name, &[Table, Cell])?;
                 let b = border(name, v)?;
                 let side = name.strip_prefix("border-").unwrap_or(name);
-                self.side("tblBorders", "tcBorders", side, &[("val", b.val), ("sz", &b.sz), ("space", "0"), ("color", &b.color)])
+                self.side(
+                    "tblBorders",
+                    "tcBorders",
+                    side,
+                    &[
+                        ("val", b.val),
+                        ("sz", &b.sz),
+                        ("space", "0"),
+                        ("color", &b.color),
+                    ],
+                )
             }
-            _ => Err(style_err(format!("{name} is not a table property docx stores ({})", cli::spell("docx", "help html")))),
+            _ => Err(style_err(format!(
+                "{name} is not a table property docx stores ({})",
+                cli::spell("docx", "help html")
+            ))),
         }
     }
 
@@ -155,7 +202,9 @@ impl CssWriter<'_> {
         }
         if let Some(p) = v.strip_suffix('%') {
             let Some(f) = number(p).filter(|&f| f > 0.0 && f <= 100.0) else {
-                return Err(style_err("a percentage width must be more than 0 and at most 100"));
+                return Err(style_err(
+                    "a percentage width must be more than 0 and at most 100",
+                ));
             };
             let pct = docx_model::format_percent("", false, docx_model::is_strict(self.bag), f);
             return self.attrs(tag, &[("w", &pct), ("type", "pct")]);
@@ -167,14 +216,26 @@ impl CssWriter<'_> {
     /// side writes one side's attributes in the table's or the cell's
     /// container of sides, left and right named as the part's conformance
     /// class spells them (model.Side: start and end in a Strict part).
-    pub(crate) fn side(&self, table_tag: &str, cell_tag: &str, side: &str, kv: &[(&str, &str)]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn side(
+        &self,
+        table_tag: &str,
+        cell_tag: &str,
+        side: &str,
+        kv: &[(&str, &str)],
+    ) -> std::result::Result<(), gostd::Error> {
         let c = self.ensure(if self.sc == Cell { cell_tag } else { table_tag })?;
-        let e = self.h.ensure_in(c, &w(docx_model::side(self.bag, side).to_string()))?;
+        let e = self
+            .h
+            .ensure_in(c, &w(docx_model::side(self.bag, side).to_string()))?;
         set_attrs(self.h, e, kv)
     }
 
     /// attrs ensures the property tag and sets its attributes.
-    pub(crate) fn attrs(&self, tag: &str, kv: &[(&str, &str)]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn attrs(
+        &self,
+        tag: &str,
+        kv: &[(&str, &str)],
+    ) -> std::result::Result<(), gostd::Error> {
         let e = self.ensure(tag)?;
         set_attrs(self.h, e, kv)
     }
@@ -189,7 +250,11 @@ impl CssWriter<'_> {
 }
 
 /// setAttrs sets attribute pairs kv on element e, returning the first error.
-pub(crate) fn set_attrs(h: &ooxml_edit::Handle, e: Node, kv: &[(&str, &str)]) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn set_attrs(
+    h: &ooxml_edit::Handle,
+    e: Node,
+    kv: &[(&str, &str)],
+) -> std::result::Result<(), gostd::Error> {
     for (local, v) in kv {
         h.set_node_attr(e, &wq(e, local), v)?;
     }
@@ -219,7 +284,11 @@ pub static ROW_PROPERTY_ORDER: &[&str] = &[
 
 /// ensureRow returns w:trPr's child w:tag, placing a new one before the
 /// first child RowPropertyOrder puts after it.
-pub(crate) fn ensure_row(h: &ooxml_edit::Handle, tr_pr: Node, tag: &str) -> std::result::Result<Node, gostd::Error> {
+pub(crate) fn ensure_row(
+    h: &ooxml_edit::Handle,
+    tr_pr: Node,
+    tag: &str,
+) -> std::result::Result<Node, gostd::Error> {
     // None, a name the order does not list, sorts before every place.
     let rank = |local: &str| ROW_PROPERTY_ORDER.iter().position(|&n| n == local);
     let own = rank(tag);
@@ -244,14 +313,18 @@ pub(crate) fn zero(v: &str) -> &str {
 
 /// number parses a finite, non-negative decimal.
 pub(crate) fn number(s: &str) -> Option<f64> {
-    gostd::strconv::parse_float(s, 64).ok().filter(|f| f.is_finite() && *f >= 0.0)
+    gostd::strconv::parse_float(s, 64)
+        .ok()
+        .filter(|f| f.is_finite() && *f >= 0.0)
 }
 
 /// points converts a length in points to whole twips.
 pub(crate) fn points(name: &str, v: &str) -> std::result::Result<i64, gostd::Error> {
     match v.strip_suffix("pt").and_then(number) {
         Some(f) if f * 20.0 <= f64::from(i32::MAX) => Ok((f * 20.0).round() as i64),
-        _ => Err(style_err(format!("{name} must be a length in points (for example 12pt)"))),
+        _ => Err(style_err(format!(
+            "{name} must be a length in points (for example 12pt)"
+        ))),
     }
 }
 
@@ -262,7 +335,13 @@ pub(crate) fn hex_color(v: &str) -> Option<String> {
 }
 
 /// borderStyles maps the border styles read writes to w:val.
-pub(crate) const BORDER_STYLES: &[(&str, &str)] = &[("none", "nil"), ("solid", "single"), ("double", "double"), ("dotted", "dotted"), ("dashed", "dashed")];
+pub(crate) const BORDER_STYLES: &[(&str, &str)] = &[
+    ("none", "nil"),
+    ("solid", "single"),
+    ("double", "double"),
+    ("dotted", "dotted"),
+    ("dashed", "dashed"),
+];
 
 /// Border is a border's w:val, w:sz (eighths of a point) and w:color.
 pub(crate) struct Border {
@@ -275,17 +354,28 @@ pub(crate) struct Border {
 /// currentColor) as w:val, w:sz (eighths of a point) and w:color.
 pub(crate) fn border(name: &str, v: &str) -> std::result::Result<Border, gostd::Error> {
     let [width, style, color] = gostd::strings::fields(v)[..] else {
-        return Err(style_err(format!("{name} must be <width>pt <style> <color>, as read writes it")));
+        return Err(style_err(format!(
+            "{name} must be <width>pt <style> <color>, as read writes it"
+        )));
     };
-    let Some(pt) = width.strip_suffix("pt").and_then(number).filter(|&pt| pt <= 1000.0) else {
-        return Err(style_err(format!("{name} width must be a length in points (for example 0.5pt)")));
+    let Some(pt) = width
+        .strip_suffix("pt")
+        .and_then(number)
+        .filter(|&pt| pt <= 1000.0)
+    else {
+        return Err(style_err(format!(
+            "{name} width must be a length in points (for example 0.5pt)"
+        )));
     };
     let Some(&(_, val)) = BORDER_STYLES.iter().find(|(s, _)| *s == style) else {
-        return Err(style_err(format!("{name} style must be none, solid, double, dotted or dashed")));
+        return Err(style_err(format!(
+            "{name} style must be none, solid, double, dotted or dashed"
+        )));
     };
     let color = match color {
         "currentColor" => "auto".into(),
-        c => hex_color(c).ok_or_else(|| style_err(format!("{name} color must be #RRGGBB or currentColor")))?,
+        c => hex_color(c)
+            .ok_or_else(|| style_err(format!("{name} color must be #RRGGBB or currentColor")))?,
     };
     let sz = ((pt * 8.0).round() as i64).to_string(); // w:sz is in eighths of a point
     Ok(Border { val, sz, color })
@@ -297,12 +387,33 @@ mod tests {
 
     #[test]
     fn lengths_in_points() {
-        for (v, want) in [("12pt", Some(240)), ("0pt", Some(0)), ("0.025pt", Some(1)), ("5.4pt", Some(108)), ("107374182.35pt", Some(2147483647)), ("1e1pt", Some(200))] {
+        for (v, want) in [
+            ("12pt", Some(240)),
+            ("0pt", Some(0)),
+            ("0.025pt", Some(1)),
+            ("5.4pt", Some(108)),
+            ("107374182.35pt", Some(2147483647)),
+            ("1e1pt", Some(200)),
+        ] {
             assert_eq!(points("height", v).ok(), want, "{v}");
         }
-        for v in ["", "pt", "12", "12px", "-1pt", "NaNpt", "Infpt", "107374182.4pt", "1 pt"] {
+        for v in [
+            "",
+            "pt",
+            "12",
+            "12px",
+            "-1pt",
+            "NaNpt",
+            "Infpt",
+            "107374182.4pt",
+            "1 pt",
+        ] {
             let err = points("height", v).unwrap_err();
-            assert_eq!(err.to_string(), "style: height must be a length in points (for example 12pt)", "{v}");
+            assert_eq!(
+                err.to_string(),
+                "style: height must be a length in points (for example 12pt)",
+                "{v}"
+            );
         }
     }
 
@@ -321,12 +432,27 @@ mod tests {
         let b = border("border-top", "0pt none currentColor").unwrap();
         assert_eq!((b.val, &b.sz[..], &b.color[..]), ("nil", "0", "auto"));
         for (v, want) in [
-            ("1pt solid", "border-top must be <width>pt <style> <color>, as read writes it"),
-            ("1000.1pt groove red", "border-top width must be a length in points (for example 0.5pt)"),
-            ("1pt groove red", "border-top style must be none, solid, double, dotted or dashed"),
-            ("1pt solid red", "border-top color must be #RRGGBB or currentColor"),
+            (
+                "1pt solid",
+                "border-top must be <width>pt <style> <color>, as read writes it",
+            ),
+            (
+                "1000.1pt groove red",
+                "border-top width must be a length in points (for example 0.5pt)",
+            ),
+            (
+                "1pt groove red",
+                "border-top style must be none, solid, double, dotted or dashed",
+            ),
+            (
+                "1pt solid red",
+                "border-top color must be #RRGGBB or currentColor",
+            ),
         ] {
-            assert_eq!(border("border-top", v).err().unwrap().to_string(), format!("style: {want}"));
+            assert_eq!(
+                border("border-top", v).err().unwrap().to_string(),
+                format!("style: {want}")
+            );
         }
     }
 }

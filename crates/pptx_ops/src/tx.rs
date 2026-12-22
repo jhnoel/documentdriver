@@ -150,7 +150,12 @@ impl Tx {
     /// Aliases returns the plan's aliases (without $) and the full addresses
     /// they are bound to: an object's (slide3/s1001), a slide's (slide5).
     pub fn aliases(&self) -> BTreeMap<String, String> {
-        let mut out: BTreeMap<String, String> = self.ws.aliases().into_iter().map(|(a, r)| (a, r.string())).collect();
+        let mut out: BTreeMap<String, String> = self
+            .ws
+            .aliases()
+            .into_iter()
+            .map(|(a, r)| (a, r.string()))
+            .collect();
         let slides = self.slide_aliases.borrow().clone();
         for (a, part) in slides {
             out.insert(a, pptx_ops_edit::slide_name(&part));
@@ -174,7 +179,11 @@ impl Tx {
 
     /// Finish snapshots the working copy, builds the edit result from the
     /// snapshot with build, and commits unless opt.DryRun (plan.Tx.Finish).
-    pub fn finish(&self, opt: &plan::Options, build: &mut dyn FnMut(&str) -> Result<plan::PlanResult>) -> Result<plan::PlanResult> {
+    pub fn finish(
+        &self,
+        opt: &plan::Options,
+        build: &mut dyn FnMut(&str) -> Result<plan::PlanResult>,
+    ) -> Result<plan::PlanResult> {
         self.tx.finish(opt, build)
     }
 
@@ -188,7 +197,10 @@ impl Tx {
 /// ends with commit; anything that fails discards the working copy.
 fn run_all(src: &str, ops: Vec<Box<dyn Op>>, commit: impl FnOnce(&Tx) -> Result<()>) -> Result<()> {
     let tx = begin(src, &[])?;
-    let done = ops.into_iter().try_for_each(|mut op| tx.run(&mut *op)).and_then(|()| commit(&tx));
+    let done = ops
+        .into_iter()
+        .try_for_each(|mut op| tx.run(&mut *op))
+        .and_then(|()| commit(&tx));
     tx.rollback();
     done
 }

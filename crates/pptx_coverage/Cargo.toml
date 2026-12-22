@@ -10,3 +10,6 @@ ooxml_schema = { path = "../ooxml_schema" }
 ooxml_tree = { path = "../ooxml_tree" }
 pptx_derive = { path = "../pptx_derive" }
 pptx_ops_edit = { path = "../pptx_ops_edit" }
+
+[lints]
+workspace = true

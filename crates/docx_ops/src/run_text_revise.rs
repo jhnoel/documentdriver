@@ -3,12 +3,15 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// ReviseText is text.revise (docxdriver's revise_text).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReviseText {
     #[tag(json = "at", default_ = "null")]
     pub at: Option<ParagraphAddress>,
-    #[tag(json = "all,omitzero", doc = "The whole body, in place of at.", default_ = "false")]
+    #[tag(
+        json = "all,omitzero",
+        doc = "The whole body, in place of at.",
+        default_ = "false"
+    )]
     pub all: bool,
     #[tag(json = "within", default_ = "null")]
     pub within: Option<String>,
@@ -87,8 +90,18 @@ impl ReviseText {
     /// candidates are the paragraphs the operation may edit: at's, or (all)
     /// every paragraph of the main document part with its address (typed.rs
     /// addressable_paragraphs).
-    pub(crate) fn candidates(&self, env: &Env) -> std::result::Result<Vec<ReviseRegion>, gostd::Error> {
-        let region = |part: String, p, id| ReviseRegion { part, p, id, text: Rc::default(), start: 0, end: 0 };
+    pub(crate) fn candidates(
+        &self,
+        env: &Env,
+    ) -> std::result::Result<Vec<ReviseRegion>, gostd::Error> {
+        let region = |part: String, p, id| ReviseRegion {
+            part,
+            p,
+            id,
+            text: Rc::default(),
+            start: 0,
+            end: 0,
+        };
         if let Some(at) = &self.at {
             let (part, p, id) = env.text_paragraph(at)?;
             return Ok(vec![region(part, p, id)]);
@@ -98,7 +111,9 @@ impl ReviseText {
         for p in x.all_paragraphs() {
             if let Some(id) = env.work().para_id(p) {
                 out.push(region(main.clone(), p, id.id));
-            } else if let Some(v) = docx_model::attr(p, "paraId").filter(|v| docx_model::is_stored_para_id(v)) {
+            } else if let Some(v) =
+                docx_model::attr(p, "paraId").filter(|v| docx_model::is_stored_para_id(v))
+            {
                 // A paragraph an earlier operation created.
                 out.push(region(main.clone(), p, gostd::strings::to_upper(&v)));
             }
@@ -123,17 +138,27 @@ impl ReviseText {
             _ => String::new(),
         };
         let fail = |code: &str, field: &str, msg: String| {
-            let msg = if at.is_empty() { msg } else { format!("blocked in paragraph {at}: {msg}") };
+            let msg = if at.is_empty() {
+                msg
+            } else {
+                format!("blocked in paragraph {at}: {msg}")
+            };
             reject(code, field, msg)
         };
         for c in &mut cands {
-            c.text = docx_span::read(c.p).text(docx_model::View::Current).chars().collect();
+            c.text = docx_span::read(c.p)
+                .text(docx_model::View::Current)
+                .chars()
+                .collect();
         }
         let regions = self.regions(cands, &at, &fail)?;
         let scope = match (&self.within, &self.at, regions.first()) {
             (Some(within), _, _) => format!("within {}", gostd::fmt::q(within)),
             (None, Some(_), Some(r)) => {
-                format!("this paragraph (current visible text: {})", preview(&r.text.iter().collect::<String>()))
+                format!(
+                    "this paragraph (current visible text: {})",
+                    preview(&r.text.iter().collect::<String>())
+                )
             }
             _ => "the document".into(),
         };
@@ -142,14 +167,23 @@ impl ReviseText {
             let mut ms = Vec::new();
             for (r, reg) in regions.iter().enumerate() {
                 for m in char_matches(&reg.text[reg.start as usize..reg.end as usize], &e.select) {
-                    ms.push(ReviseSpan { region: r as i64, start: reg.start + m[0], end: reg.start + m[1], edit: i as i64 });
+                    ms.push(ReviseSpan {
+                        region: r as i64,
+                        start: reg.start + m[0],
+                        end: reg.start + m[1],
+                        edit: i as i64,
+                    });
                 }
             }
             let field = format!("edits[{i}]");
             let n = ms.len();
             let select = gostd::fmt::q(&e.select);
             if n == 0 {
-                return Err(fail("not_found", &(field + ".select"), format!("edits[{i}].select {select} matched nothing in {scope}")));
+                return Err(fail(
+                    "not_found",
+                    &(field + ".select"),
+                    format!("edits[{i}].select {select} matched nothing in {scope}"),
+                ));
             } else if e.all {
                 spans.append(&mut ms);
             } else if let Some(Whole(occurrence)) = e.occurrence {
@@ -160,7 +194,9 @@ impl ReviseText {
                         return Err(fail(
                             "not_found",
                             &(field + ".occurrence"),
-                            format!("edits[{i}].occurrence {occurrence} is out of range: select {select} matched {n} times in {scope}"),
+                            format!(
+                                "edits[{i}].occurrence {occurrence} is out of range: select {select} matched {n} times in {scope}"
+                            ),
                         ));
                     }
                 }
@@ -170,7 +206,9 @@ impl ReviseText {
                 let err = fail(
                     "ambiguous",
                     &(field + ".select"),
-                    format!("edits[{i}].select {select} matched {n} times in {scope} — narrow the scope with within, lengthen select, or pass occurrence or all"),
+                    format!(
+                        "edits[{i}].select {select} matched {n} times in {scope} — narrow the scope with within, lengthen select, or pass occurrence or all"
+                    ),
                 );
                 return Err(with_matches(err, n as i64));
             }
@@ -211,9 +249,12 @@ impl ReviseText {
             // revision it authored through the handle of the first.
             let h = match &story {
                 Some(h) => h.clone(),
-                None if self.at.is_some() => {
-                    env.work().core().range(&reg.part, &format!("paragraph {}", reg.id), reg.p, reg.p)?
-                }
+                None if self.at.is_some() => env.work().core().range(
+                    &reg.part,
+                    &format!("paragraph {}", reg.id),
+                    reg.p,
+                    reg.p,
+                )?,
                 None => env.body_story()?,
             };
             story = Some(h.clone());
@@ -232,7 +273,12 @@ impl ReviseText {
 
     /// regions resolves the scope: within's one match (occurrence picks one of
     /// several), or each candidate paragraph whole.
-    pub(crate) fn regions(&self, mut cands: Vec<ReviseRegion>, at: &str, fail: &dyn Fn(&str, &str, String) -> gostd::Error) -> std::result::Result<Vec<ReviseRegion>, gostd::Error> {
+    pub(crate) fn regions(
+        &self,
+        mut cands: Vec<ReviseRegion>,
+        at: &str,
+        fail: &dyn Fn(&str, &str, String) -> gostd::Error,
+    ) -> std::result::Result<Vec<ReviseRegion>, gostd::Error> {
         let Some(within) = &self.within else {
             for c in &mut cands {
                 c.start = 0;
@@ -243,15 +289,26 @@ impl ReviseText {
         let mut found = Vec::new();
         for c in &cands {
             for m in char_matches(&c.text, within) {
-                found.push(ReviseRegion { start: m[0], end: m[1], ..c.clone() });
+                found.push(ReviseRegion {
+                    start: m[0],
+                    end: m[1],
+                    ..c.clone()
+                });
             }
         }
-        let place = if at.is_empty() { "the document" } else { "this paragraph" };
+        let place = if at.is_empty() {
+            "the document"
+        } else {
+            "this paragraph"
+        };
         let n = found.len();
         if n == 0 {
             let detail = match cands.first() {
                 Some(c) if !at.is_empty() => {
-                    format!(" (current visible text: {})", preview(&c.text.iter().collect::<String>()))
+                    format!(
+                        " (current visible text: {})",
+                        preview(&c.text.iter().collect::<String>())
+                    )
                 }
                 _ => String::new(),
             };
@@ -261,7 +318,11 @@ impl ReviseText {
                 .find(|clause| !clause.is_empty())
                 .unwrap_or_default();
             let within = gostd::fmt::q(within);
-            return Err(fail("not_found", "within", format!("within {within} matched nothing in {place}{detail}{clause}")));
+            return Err(fail(
+                "not_found",
+                "within",
+                format!("within {within} matched nothing in {place}{detail}{clause}"),
+            ));
         }
         if let Some(Whole(occurrence)) = self.occurrence {
             // The rules require an occurrence of at least 1.
@@ -272,7 +333,9 @@ impl ReviseText {
             return Err(fail(
                 "not_found",
                 "occurrence",
-                format!("occurrence {occurrence} is out of range: within matched {n} times in {place}"),
+                format!(
+                    "occurrence {occurrence} is out of range: within matched {n} times in {place}"
+                ),
             ));
         }
         if n == 1 {
@@ -301,7 +364,9 @@ impl Env {
         let (main, x) = self.main()?;
         match x.body().or_else(|| x.root()) {
             Some(root) => Ok(self.story(&main, root)),
-            None => Err(gostd::errors::new("text.revise: the main document has no root element")),
+            None => Err(gostd::errors::new(
+                "text.revise: the main document has no root element",
+            )),
         }
     }
 }

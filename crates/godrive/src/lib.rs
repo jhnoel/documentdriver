@@ -28,5 +28,6 @@ fn run(input: TokenStream, f: fn(&parse::Item) -> Result<String, String>) -> Tok
         Ok(code) => code,
         Err(msg) => format!("::core::compile_error!({msg:?});"),
     };
-    code.parse().expect("godrive: generated code does not parse")
+    code.parse()
+        .expect("godrive: generated code does not parse")
 }

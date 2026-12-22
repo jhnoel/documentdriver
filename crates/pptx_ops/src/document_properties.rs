@@ -5,22 +5,33 @@ use std::rc::Rc;
 /// DocumentSetPropertiesSpec is document.set_properties: the deck's core
 /// properties (docProps/core.xml), as read's properties show them. It
 /// takes no at: a package has one set of core properties.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DocumentSetPropertiesSpec {
-    #[tag(json = "title", doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one.")]
+    #[tag(
+        json = "title",
+        doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one."
+    )]
     pub title: Opt<String>,
     #[tag(json = "subject", doc = "The subject (dc:subject).")]
     pub subject: Opt<String>,
     #[tag(json = "creator", doc = "The author (dc:creator).")]
     pub creator: Opt<String>,
-    #[tag(json = "keywords", doc = "The keywords (cp:keywords), one string as read shows it.")]
+    #[tag(
+        json = "keywords",
+        doc = "The keywords (cp:keywords), one string as read shows it."
+    )]
     pub keywords: Opt<String>,
-    #[tag(json = "description", doc = "The description, PowerPoint's Comments (dc:description).")]
+    #[tag(
+        json = "description",
+        doc = "The description, PowerPoint's Comments (dc:description)."
+    )]
     pub description: Opt<String>,
     #[tag(json = "category", doc = "The category (cp:category).")]
     pub category: Opt<String>,
-    #[tag(json = "content_status", doc = "The content status (cp:contentStatus).")]
+    #[tag(
+        json = "content_status",
+        doc = "The content status (cp:contentStatus)."
+    )]
     pub content_status: Opt<String>,
 }
 

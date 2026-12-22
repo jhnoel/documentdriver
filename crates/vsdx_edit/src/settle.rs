@@ -20,7 +20,10 @@ impl Workspace {
     /// part, once per element, in first-write order.
     pub(crate) fn note_written(&self, part: &str, el: Node) {
         if self.sheet_seen.borrow_mut().insert(el, true).is_none() {
-            self.sheets.borrow_mut().push(WrittenSheet { part: part.to_string(), el });
+            self.sheets.borrow_mut().push(WrittenSheet {
+                part: part.to_string(),
+                el,
+            });
         }
     }
 
@@ -92,7 +95,9 @@ impl Workspace {
             let mut judged: Vec<JudgedCell> = Vec::new();
             let mut kept = false;
             for c in written_cells(&self.core, s.el) {
-                let Some(wc) = self.written_cell(d, &s.part, s.el, c, page) else { continue };
+                let Some(wc) = self.written_cell(d, &s.part, s.el, c, page) else {
+                    continue;
+                };
                 let ruling = judge(&wc);
                 kept = kept || ruling == Settlement::Keep;
                 judged.push(JudgedCell { c, wc, ruling });
@@ -124,7 +129,14 @@ impl Workspace {
     /// writtenCell returns what SettleCells offers the judge for cell c of
     /// sheet el (in document d of part), and false for a cell with no key
     /// or a changed cell that is not of the input.
-    pub(crate) fn written_cell(&self, d: Document, part: &str, el: Node, c: Node, page: bool) -> Option<WrittenCell> {
+    pub(crate) fn written_cell(
+        &self,
+        d: Document,
+        part: &str,
+        el: Node,
+        c: Node,
+        page: bool,
+    ) -> Option<WrittenCell> {
         let key = cell_key(el, c)?;
         let attr = |name: &str| c.attr(name).unwrap_or_default().into_owned();
         let mut wc = WrittenCell {
@@ -151,7 +163,14 @@ impl Workspace {
 
     /// settleCell carries out ruling on cell c of sheet el (offered as wc),
     /// through handle h.
-    pub(crate) fn settle_cell(&self, h: &Handle, el: Node, c: Node, wc: &WrittenCell, ruling: Settlement) -> Result<()> {
+    pub(crate) fn settle_cell(
+        &self,
+        h: &Handle,
+        el: Node,
+        c: Node,
+        wc: &WrittenCell,
+        ruling: Settlement,
+    ) -> Result<()> {
         let cell_err = |err: Error| errorf!(wrap err; "vsdx edit: cell {}: {err}", wc.key.cell);
         match ruling {
             Settlement::Restore if !wc.made => {
@@ -167,7 +186,8 @@ impl Workspace {
                         break;
                     }
                     at = p.parent();
-                    h.remove_node(p).map_err(|err| errorf!(wrap err; "vsdx edit: {}: {err}", p.local()))?;
+                    h.remove_node(p)
+                        .map_err(|err| errorf!(wrap err; "vsdx edit: {}: {err}", p.local()))?;
                 }
             }
             _ => {}
@@ -203,7 +223,11 @@ pub(crate) fn written_cells(cw: &ooxml_edit::Workspace, el: Node) -> Vec<Node> {
             }
             match c.local() {
                 vsd::ELEM_CELL if c.modified() || cw.created(c) => out.push(c),
-                vsd::ELEM_SECTION | vsd::ELEM_ROW if depth < 2 && (c.modified() || cw.created(c)) => walk(cw, c, depth + 1, out),
+                vsd::ELEM_SECTION | vsd::ELEM_ROW
+                    if depth < 2 && (c.modified() || cw.created(c)) =>
+                {
+                    walk(cw, c, depth + 1, out)
+                }
                 _ => {}
             }
         }
@@ -236,7 +260,13 @@ pub(crate) fn cell_key(el: Node, c: Node) -> Option<vsdx_sheet::Key> {
         Some(v) => atoi(&v).ok().filter(|ix| *ix >= 0)?,
         None => -1,
     };
-    let mut k = Key { section: sec, section_ix, row_ix: -1, cell: name, ..Key::default() };
+    let mut k = Key {
+        section: sec,
+        section_ix,
+        row_ix: -1,
+        cell: name,
+        ..Key::default()
+    };
     if let Some(row) = row {
         (k.row, k.row_ix) = recompute_row_id(row)?;
     }

@@ -1,4 +1,3 @@
-
 /// Lower returns s with A-Z mapped to a-z and every other byte
 /// unchanged. It returns s itself, without allocating, when s has no
 /// ASCII uppercase letter; otherwise it allocates once.

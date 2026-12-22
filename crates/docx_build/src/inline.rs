@@ -92,8 +92,12 @@ pub struct Content {
 /// nsW are the prefixes new fragments use; the edit core maps them to the
 /// family member the part declares.
 pub(crate) fn ns_w() -> &'static BTreeMap<String, String> {
-    static NS_W: LazyLock<BTreeMap<String, String>> =
-        LazyLock::new(|| BTreeMap::from([("w".to_string(), docx_model::NSW.to_string()), ("r".to_string(), ooxml_edit::REL.uris[0].to_string())]));
+    static NS_W: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| {
+        BTreeMap::from([
+            ("w".to_string(), docx_model::NSW.to_string()),
+            ("r".to_string(), ooxml_edit::REL.uris[0].to_string()),
+        ])
+    });
     &NS_W
 }
 
@@ -132,11 +136,22 @@ pub(crate) fn wq(e: Node, local: &str) -> String {
 /// with a link goes into one w:hyperlink per link, content of a field
 /// (PAGE, NUMPAGES) into a w:fldSimple. Refusals of the content wrap
 /// ErrContent; an unknown data-ref is a RefError.
-pub fn inline(h: &ooxml_edit::Handle, p: Node, before: impl Into<Option<Node>>, atoms: &[Atom], opt: &Options) -> std::result::Result<Content, gostd::Error> {
+pub fn inline(
+    h: &ooxml_edit::Handle,
+    p: Node,
+    before: impl Into<Option<Node>>,
+    atoms: &[Atom],
+    opt: &Options,
+) -> std::result::Result<Content, gostd::Error> {
     let before = before.into();
     for a in atoms {
         let id = &a.fmt.character_style;
-        if id.ok && !opt.character_style.as_ref().is_some_and(|known| known(&id.v)) {
+        if id.ok
+            && !opt
+                .character_style
+                .as_ref()
+                .is_some_and(|known| known(&id.v))
+        {
             return Err(character_style_err(&id.v));
         }
     }
@@ -152,7 +167,13 @@ pub fn inline(h: &ooxml_edit::Handle, p: Node, before: impl Into<Option<Node>>, 
 /// and returns it, as Inline writes the hyperlink of linked content (the
 /// link's relationship from opt.Link, its fragment from opt.LinkAnchor),
 /// for existing content to move into.
-pub fn hyperlink(h: &ooxml_edit::Handle, container: Node, before: impl Into<Option<Node>>, href: &str, opt: &Options) -> std::result::Result<Node, gostd::Error> {
+pub fn hyperlink(
+    h: &ooxml_edit::Handle,
+    container: Node,
+    before: impl Into<Option<Node>>,
+    href: &str,
+    opt: &Options,
+) -> std::result::Result<Node, gostd::Error> {
     Builder::new(h, container, opt).hyperlink(container, before.into(), href)
 }
 
@@ -189,18 +210,33 @@ fn same_seed(a: &Option<Rc<RunSeed>>, b: &Option<Rc<RunSeed>>) -> bool {
 impl<'a> Builder<'a> {
     /// new returns the builder of paragraph p's content.
     pub(crate) fn new(h: &'a ooxml_edit::Handle, p: Node, opt: &'a Options) -> Builder<'a> {
-        Builder { h, p, opt, out: Content::default(), moved: HashSet::new(), kept: HashSet::new() }
+        Builder {
+            h,
+            p,
+            opt,
+            out: Content::default(),
+            moved: HashSet::new(),
+            kept: HashSet::new(),
+        }
     }
 
     /// elem parses frag (one element, w and r prefixes) as a detached element
     /// for placement under at.
     pub(crate) fn elem(&self, at: Node, frag: &str) -> std::result::Result<Node, gostd::Error> {
-        one_node(Ok(self.h.workspace().parse(at, frag.as_bytes(), ns_w())?), "build: a fragment did not parse as one element")
+        one_node(
+            Ok(self.h.workspace().parse(at, frag.as_bytes(), ns_w())?),
+            "build: a fragment did not parse as one element",
+        )
     }
 
     /// place places n in container before at, noting it as the paragraph's
     /// content when container is the paragraph.
-    fn place(&mut self, container: Node, at: Option<Node>, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn place(
+        &mut self,
+        container: Node,
+        at: Option<Node>,
+        n: Node,
+    ) -> std::result::Result<(), gostd::Error> {
         self.h.place_at(container, n, at)?;
         if container == self.p {
             self.out.nodes.push(n);
@@ -210,7 +246,11 @@ impl<'a> Builder<'a> {
 
     /// wrapper places atoms, which share a link and a field, in their wrapper
     /// elements (none, a hyperlink, a simple field, or both) before before.
-    pub(crate) fn wrapper(&mut self, before: Option<Node>, atoms: &[Atom]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn wrapper(
+        &mut self,
+        before: Option<Node>,
+        atoms: &[Atom],
+    ) -> std::result::Result<(), gostd::Error> {
         let (mut container, mut at) = (self.p, before);
         let Some(Atom { link, field, .. }) = atoms.first() else {
             return Ok(());
@@ -240,7 +280,12 @@ impl<'a> Builder<'a> {
         if container == self.p {
             self.out.nodes.extend_from_slice(&group);
         }
-        self.out.groups.extend(group.split(|n| self.kept.contains(n)).filter(|g| !g.is_empty()).map(<[Node]>::to_vec));
+        self.out.groups.extend(
+            group
+                .split(|n| self.kept.contains(n))
+                .filter(|g| !g.is_empty())
+                .map(<[Node]>::to_vec),
+        );
         Ok(())
     }
 
@@ -248,7 +293,12 @@ impl<'a> Builder<'a> {
     /// returns it: an r:id naming the relationship to the target (Link), and
     /// a w:anchor when LinkAnchor splits a fragment off (none and no r:id for
     /// an internal link).
-    pub(crate) fn hyperlink(&mut self, container: Node, at: Option<Node>, href: &str) -> std::result::Result<Node, gostd::Error> {
+    pub(crate) fn hyperlink(
+        &mut self,
+        container: Node,
+        at: Option<Node>,
+        href: &str,
+    ) -> std::result::Result<Node, gostd::Error> {
         let opt = self.opt;
         let Some(link) = &opt.link else {
             return Err(content_err("links cannot be written here"));
@@ -257,7 +307,11 @@ impl<'a> Builder<'a> {
         if !docx_html::safe_url(href) && !opt.own_link.as_ref().is_some_and(|own| own(&target)) {
             (target, anchor) = self.split_link("#");
         }
-        let rid = if target.is_empty() { String::new() } else { link(&target)? };
+        let rid = if target.is_empty() {
+            String::new()
+        } else {
+            link(&target)?
+        };
         let hl = self.elem(container, "<w:hyperlink/>")?;
         self.place(container, at, hl)?;
         if !rid.is_empty() {
@@ -302,17 +356,31 @@ impl<'a> Builder<'a> {
             Some(seed) => self.seeded_properties(r, f, seed)?,
             None => run_properties(self.h, r, f)?,
         }
-        *cur = Some(CurrentRun { node: r, fmt: f.clone(), seed: seed.clone() });
+        *cur = Some(CurrentRun {
+            node: r,
+            fmt: f.clone(),
+            seed: seed.clone(),
+        });
         placed.push(r);
         Ok(r)
     }
 
     /// runs places atoms as runs and equations in container before at and
     /// returns them in order.
-    pub(crate) fn runs(&mut self, container: Node, at: Option<Node>, atoms: &[Atom]) -> std::result::Result<Vec<Node>, gostd::Error> {
+    pub(crate) fn runs(
+        &mut self,
+        container: Node,
+        at: Option<Node>,
+        atoms: &[Atom],
+    ) -> std::result::Result<Vec<Node>, gostd::Error> {
         let mut placed = Vec::new();
         let mut run = None;
-        let alike = |a: &Atom, b: &Atom| a.kind == AtomKind::AtomChar && b.kind == AtomKind::AtomChar && a.fmt == b.fmt && same_seed(&a.seed, &b.seed);
+        let alike = |a: &Atom, b: &Atom| {
+            a.kind == AtomKind::AtomChar
+                && b.kind == AtomKind::AtomChar
+                && a.fmt == b.fmt
+                && same_seed(&a.seed, &b.seed)
+        };
         for same in atoms.chunk_by(alike) {
             let a = &same[0];
             match a.kind {
@@ -366,7 +434,11 @@ impl<'a> Builder<'a> {
                     placed.push(reference);
                     run = None;
                 }
-                AtomKind::AtomMilestone => return Err(content_err("comment markers are not content: comments are separate operations")),
+                AtomKind::AtomMilestone => {
+                    return Err(content_err(
+                        "comment markers are not content: comments are separate operations",
+                    ));
+                }
             }
         }
         Ok(placed)
@@ -376,10 +448,23 @@ impl<'a> Builder<'a> {
     /// before at: begin (not dirty: see wrapper), the instruction,
     /// separate, the result's runs, end. They are one group, as the runs a
     /// tracked insertion holds.
-    pub(crate) fn complex_field(&mut self, container: Node, at: Option<Node>, instr: &str, atoms: &[Atom]) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn complex_field(
+        &mut self,
+        container: Node,
+        at: Option<Node>,
+        instr: &str,
+        atoms: &[Atom],
+    ) -> std::result::Result<(), gostd::Error> {
         let mut group = Vec::new();
-        let instr = format!(r#"<w:instrText xml:space="preserve"> {} </w:instrText>"#, escaped(instr));
-        for frag in [r#"<w:fldChar w:fldCharType="begin"/>"#, &instr, r#"<w:fldChar w:fldCharType="separate"/>"#] {
+        let instr = format!(
+            r#"<w:instrText xml:space="preserve"> {} </w:instrText>"#,
+            escaped(instr)
+        );
+        for frag in [
+            r#"<w:fldChar w:fldCharType="begin"/>"#,
+            &instr,
+            r#"<w:fldChar w:fldCharType="separate"/>"#,
+        ] {
             group.push(self.field_run(container, at, frag)?);
         }
         let result = self.runs(container, at, atoms)?;
@@ -394,7 +479,12 @@ impl<'a> Builder<'a> {
 
     /// field_run places a run holding frag, a piece of a complex field, in
     /// container before at and returns it.
-    fn field_run(&mut self, container: Node, at: Option<Node>, frag: &str) -> std::result::Result<Node, gostd::Error> {
+    fn field_run(
+        &mut self,
+        container: Node,
+        at: Option<Node>,
+        frag: &str,
+    ) -> std::result::Result<Node, gostd::Error> {
         let r = self.elem(container, &format!("<w:r>{frag}</w:r>"))?;
         self.place(container, at, r)?;
         Ok(r)
@@ -433,7 +523,11 @@ pub(crate) mod tests {
     /// fixture_of returns a region over a private copy of src's body, a new
     /// empty paragraph placed at its end, and the existing paragraph.
     pub(crate) fn fixture_of(src: &str) -> (Rc<ooxml_edit::Handle>, Node, Node) {
-        let body = ooxml_tree::parse(src.as_bytes()).unwrap().root().unwrap().elements()[0];
+        let body = ooxml_tree::parse(src.as_bytes())
+            .unwrap()
+            .root()
+            .unwrap()
+            .elements()[0];
         let h = ooxml_edit::private(&docx_edit::format(), body);
         let p = h.workspace().parse(body, b"<w:p/>", ns_w()).unwrap()[0];
         h.place_at(body, p, None).unwrap();
@@ -447,20 +541,28 @@ pub(crate) mod tests {
 
     /// atoms are the inline atoms of the content s of one paragraph.
     pub(crate) fn atoms(s: &str) -> Vec<Atom> {
-        let items = docx_html::parse_fragment(&format!("<p>{s}</p>"), Some(&docx_math::la_te_x_to_omml)).unwrap();
+        let items =
+            docx_html::parse_fragment(&format!("<p>{s}</p>"), Some(&docx_math::la_te_x_to_omml))
+                .unwrap();
         paragraph_atoms(&items).unwrap()
     }
 
     /// linked are options whose links all have the id rId7.
     fn linked() -> Options {
-        Options { link: Some(Rc::new(|_: &str| Ok("rId7".to_string()))), ..Default::default() }
+        Options {
+            link: Some(Rc::new(|_: &str| Ok("rId7".to_string()))),
+            ..Default::default()
+        }
     }
 
     #[test]
     fn text_that_could_collapse_is_preserved() {
         assert_eq!(text_element("a b"), "<w:t>a b</w:t>");
         for s in [" a", "a ", "a  b"] {
-            assert_eq!(text_element(s), format!(r#"<w:t xml:space="preserve">{s}</w:t>"#));
+            assert_eq!(
+                text_element(s),
+                format!(r#"<w:t xml:space="preserve">{s}</w:t>"#)
+            );
         }
     }
 
@@ -481,7 +583,14 @@ pub(crate) mod tests {
     #[test]
     fn runs_and_groups() {
         let (h, p, _) = fixture_of(DOC);
-        let c = inline(&h, p, None, &atoms(r#"a  b<br/>c<b>d&#9;</b><equation display="inline">x</equation>e"#), &linked()).unwrap();
+        let c = inline(
+            &h,
+            p,
+            None,
+            &atoms(r#"a  b<br/>c<b>d&#9;</b><equation display="inline">x</equation>e"#),
+            &linked(),
+        )
+        .unwrap();
         let got = bytes(p);
         for want in [
             r#"<w:r><w:t xml:space="preserve">a  b</w:t><w:br/><w:t>c</w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>d</w:t><w:tab/></w:r><m:oMath"#,
@@ -489,10 +598,20 @@ pub(crate) mod tests {
         ] {
             assert!(got.contains(want), "no {want} in {got}");
         }
-        assert_eq!((c.groups.len(), c.groups[0].len(), c.nodes.len()), (1, 4, 4));
+        assert_eq!(
+            (c.groups.len(), c.groups[0].len(), c.nodes.len()),
+            (1, 4, 4)
+        );
 
         let (h, p, _) = fixture_of(DOC);
-        let c = inline(&h, p, None, &atoms(r#"<a href="https://e.com">l<b>k</b></a>"#), &linked()).unwrap();
+        let c = inline(
+            &h,
+            p,
+            None,
+            &atoms(r#"<a href="https://e.com">l<b>k</b></a>"#),
+            &linked(),
+        )
+        .unwrap();
         assert!(bytes(p).starts_with(r#"<w:p><w:hyperlink r:id="rId7"><w:r><w:t>l</w:t></w:r>"#));
         assert_eq!((c.groups.len(), c.nodes.len()), (1, 1));
         assert_eq!(c.groups[0][0].parent(), Some(c.nodes[0]));
@@ -504,11 +623,26 @@ pub(crate) mod tests {
     fn atom_format() {
         const TAB: &str = r#"<span data-tab="true">&#9;</span>"#;
         for (html, want) in [
-            (format!("<b>How</b><i>{TAB}</i>2"), r#"<w:r><w:rPr><w:b/></w:rPr><w:t>How</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:tab/></w:r><w:r><w:t>2</w:t></w:r>"#),
-            (format!("<b>How</b>{TAB}2"), r#"<w:r><w:rPr><w:b/></w:rPr><w:t>How</w:t></w:r><w:r><w:tab/><w:t>2</w:t></w:r>"#),
-            (format!("<b>How{TAB}</b>2"), r#"<w:r><w:rPr><w:b/></w:rPr><w:t>How</w:t><w:tab/></w:r><w:r><w:t>2</w:t></w:r>"#),
-            ("a<i><br/></i>b".into(), r#"<w:r><w:t>a</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:br/></w:r><w:r><w:t>b</w:t></w:r>"#),
-            ("<i>a</i><br/>b".into(), r#"<w:r><w:rPr><w:i/></w:rPr><w:t>a</w:t></w:r><w:r><w:br/><w:t>b</w:t></w:r>"#),
+            (
+                format!("<b>How</b><i>{TAB}</i>2"),
+                r#"<w:r><w:rPr><w:b/></w:rPr><w:t>How</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:tab/></w:r><w:r><w:t>2</w:t></w:r>"#,
+            ),
+            (
+                format!("<b>How</b>{TAB}2"),
+                r#"<w:r><w:rPr><w:b/></w:rPr><w:t>How</w:t></w:r><w:r><w:tab/><w:t>2</w:t></w:r>"#,
+            ),
+            (
+                format!("<b>How{TAB}</b>2"),
+                r#"<w:r><w:rPr><w:b/></w:rPr><w:t>How</w:t><w:tab/></w:r><w:r><w:t>2</w:t></w:r>"#,
+            ),
+            (
+                "a<i><br/></i>b".into(),
+                r#"<w:r><w:t>a</w:t></w:r><w:r><w:rPr><w:i/></w:rPr><w:br/></w:r><w:r><w:t>b</w:t></w:r>"#,
+            ),
+            (
+                "<i>a</i><br/>b".into(),
+                r#"<w:r><w:rPr><w:i/></w:rPr><w:t>a</w:t></w:r><w:r><w:br/><w:t>b</w:t></w:r>"#,
+            ),
             (
                 format!(r#"<a href="https://e.com"><b>k</b>{TAB}</a>2"#),
                 r#"<w:hyperlink r:id="rId7"><w:r><w:rPr><w:b/></w:rPr><w:t>k</w:t></w:r><w:r><w:tab/></w:r></w:hyperlink><w:r><w:t>2</w:t></w:r>"#,
@@ -530,11 +664,28 @@ pub(crate) mod tests {
     fn fields_are_not_dirty() {
         for complex_fields in [false, true] {
             let (h, p, _) = fixture_of(DOC);
-            let items = docx_html::parse_fragment("<p>Page <page-number/> of <page-count/></p>", Some(&docx_math::la_te_x_to_omml)).unwrap();
+            let items = docx_html::parse_fragment(
+                "<p>Page <page-number/> of <page-count/></p>",
+                Some(&docx_math::la_te_x_to_omml),
+            )
+            .unwrap();
             let paras = paragraphs(&items).unwrap();
-            inline(&h, p, None, &paras[0].atoms, &Options { complex_fields, ..Default::default() }).unwrap();
+            inline(
+                &h,
+                p,
+                None,
+                &paras[0].atoms,
+                &Options {
+                    complex_fields,
+                    ..Default::default()
+                },
+            )
+            .unwrap();
             let got = bytes(p);
-            assert!(!got.contains("dirty") && got.matches("<w:t>1</w:t>").count() == 2, "{got}");
+            assert!(
+                !got.contains("dirty") && got.matches("<w:t>1</w:t>").count() == 2,
+                "{got}"
+            );
         }
     }
 
@@ -542,11 +693,25 @@ pub(crate) mod tests {
     #[test]
     fn paragraph_properties() {
         let (h, p, _) = fixture_of(DOC);
-        let some = |v: &str| Opt { v: v.to_string(), ok: true };
-        let a = ParaAttrs { tag: "p".into(), class: some("Quote"), css: some("text-align:center;margin-top:6pt;margin-left:12pt"), ..Default::default() };
+        let some = |v: &str| Opt {
+            v: v.to_string(),
+            ok: true,
+        };
+        let a = ParaAttrs {
+            tag: "p".into(),
+            class: some("Quote"),
+            css: some("text-align:center;margin-top:6pt;margin-left:12pt"),
+            ..Default::default()
+        };
         properties(&h, p, &a).unwrap();
         let want = r#"<w:p><w:pPr><w:pStyle w:val="Quote"/><w:spacing w:before="120"/><w:ind w:left="240"/><w:jc w:val="center"/></w:pPr></w:p>"#;
         assert_eq!(bytes(p), want);
-        assert_eq!(style_of(&ParaAttrs { tag: "h2".into(), ..Default::default() }), "Heading2");
+        assert_eq!(
+            style_of(&ParaAttrs {
+                tag: "h2".into(),
+                ..Default::default()
+            }),
+            "Heading2"
+        );
     }
 }

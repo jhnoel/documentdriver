@@ -15,12 +15,24 @@ impl Book {
     /// which is read-only. Noted but shown: a read-only rule, and a dxf that
     /// shows in part or names no dxfs entry. The second result holds each
     /// entry's areas, for the read's cut.
-    pub(crate) fn cond_formats(&self, sh: &SheetInfo, text: &str, ix: &xlsx_sheet::Index, r1: i64, c1: i64, r2: i64, c2: i64) -> (Vec<CondFormatEntry>, Vec<Vec<SheetBox>>) {
+    pub(crate) fn cond_formats(
+        &self,
+        sh: &SheetInfo,
+        text: &str,
+        ix: &xlsx_sheet::Index,
+        r1: i64,
+        c1: i64,
+        r2: i64,
+        c2: i64,
+    ) -> (Vec<CondFormatEntry>, Vec<Vec<SheetBox>>) {
         let mut out = Vec::new();
         let mut areas = Vec::new();
         let rect = SheetBox { r1, c1, r2, c2 };
         let id = xlsx_model::sheet_id(&sh.name);
-        let note = |at: &str, reason: &str| self.notes.add(xlsx_model::NOTE_CONDITIONAL_FORMAT, at, reason);
+        let note = |at: &str, reason: &str| {
+            self.notes
+                .add(xlsx_model::NOTE_CONDITIONAL_FORMAT, at, reason)
+        };
         for span in ix.conditional_format_spans() {
             let Ok(blocks) = xlsx_sheet::read_conditional_formats(span_text(text, span)) else {
                 note(&id, "a conditional format cannot be read; it is left out");
@@ -28,7 +40,10 @@ impl Book {
             };
             for blk in blocks {
                 if !blk.areas_ok {
-                    note(&id, "a conditional format whose range does not parse is left out");
+                    note(
+                        &id,
+                        "a conditional format whose range does not parse is left out",
+                    );
                     continue;
                 }
                 if !meets(&blk.areas, rect) {
@@ -36,9 +51,15 @@ impl Book {
                 }
                 let at = sqref_at(&sh.name, &blk.areas);
                 if blk.pivot {
-                    note(&at, "a pivot table's conditional format is read-only and left out");
+                    note(
+                        &at,
+                        "a pivot table's conditional format is read-only and left out",
+                    );
                 } else if blk.opaque {
-                    note(&at, "the conditional format holds markup the tool does not model; it is left out");
+                    note(
+                        &at,
+                        "the conditional format holds markup the tool does not model; it is left out",
+                    );
                 } else if let Some(e) = self.cond_format_entry(&at, &blk) {
                     out.push(e);
                     areas.push(blk.areas);
@@ -51,8 +72,14 @@ impl Book {
             };
             for sq in sqrefs {
                 match xlsx_sheet::sqref_boxes(&sq) {
-                    None => note(&id, "an extension-list (x14) conditional format is read-only and left out"),
-                    Some(boxes) if meets(&boxes, rect) => note(&sqref_at(&sh.name, &boxes), "an extension-list (x14) conditional format, such as an Excel 2010 data bar, is read-only and left out"),
+                    None => note(
+                        &id,
+                        "an extension-list (x14) conditional format is read-only and left out",
+                    ),
+                    Some(boxes) if meets(&boxes, rect) => note(
+                        &sqref_at(&sh.name, &boxes),
+                        "an extension-list (x14) conditional format, such as an Excel 2010 data bar, is read-only and left out",
+                    ),
                     Some(_) => {}
                 }
             }
@@ -63,8 +90,15 @@ impl Book {
     /// condFormatEntry converts blk, at at, to its entry: false (with a
     /// note) when a rule cannot be shown. A read-only rule and a dxf that
     /// shows in part are noted at at.
-    pub(crate) fn cond_format_entry(&self, at: &str, blk: &xlsx_sheet::CFBlock) -> Option<CondFormatEntry> {
-        let mut e = CondFormatEntry { at: at.into(), rules: Vec::with_capacity(blk.rules.len()) };
+    pub(crate) fn cond_format_entry(
+        &self,
+        at: &str,
+        blk: &xlsx_sheet::CFBlock,
+    ) -> Option<CondFormatEntry> {
+        let mut e = CondFormatEntry {
+            at: at.into(),
+            rules: Vec::with_capacity(blk.rules.len()),
+        };
         let (row, col) = xlsx_sheet::top_left(&blk.areas);
         let mut notes: Vec<String> = Vec::new();
         let mut add = |reason: String| {
@@ -90,7 +124,9 @@ impl Book {
                     None if self.styles().is_some_and(|st| st.lists.dxfs_ambiguous) => {
                         add("the styles part's dxfs list holds an mc:AlternateContent whose branches differ in entries; the format of a rule naming an entry after it is not shown".into());
                     }
-                    None => add("a rule's dxfId names no dxfs entry; its format is not shown".into()),
+                    None => {
+                        add("a rule's dxfId names no dxfs entry; its format is not shown".into())
+                    }
                 }
             }
             e.rules.push(CondRuleEntry {

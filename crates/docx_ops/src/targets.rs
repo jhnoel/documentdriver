@@ -2,8 +2,7 @@ use crate::*;
 use cli::Encoded;
 
 /// ParagraphTargets retains the input shape for canonical JSON and diagnostics.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ParagraphTargets {
     #[tag(go = "Items")]
     pub items: Vec<ParagraphAddress>,
@@ -16,7 +15,10 @@ pub struct ParagraphTargets {
 
 /// OneParagraph addresses a single paragraph using the scalar syntax.
 pub fn one_paragraph(at: impl Into<ParagraphAddress>) -> ParagraphTargets {
-    ParagraphTargets { items: vec![at.into()], ..Default::default() }
+    ParagraphTargets {
+        items: vec![at.into()],
+        ..Default::default()
+    }
 }
 
 impl ParagraphTargets {

@@ -59,13 +59,21 @@ fn container<'a>(root: &'a mut Vec<Block>, stack: &'a mut [Frame]) -> Option<&'a
     match stack.last_mut() {
         None => Some(root),
         Some(f) if !f.in_cell => None,
-        Some(f) => f.table.rows.last_mut().and_then(|r| r.cells.last_mut()).map(|c| &mut c.blocks),
+        Some(f) => f
+            .table
+            .rows
+            .last_mut()
+            .and_then(|r| r.cells.last_mut())
+            .map(|c| &mut c.blocks),
     }
 }
 
 /// collect is Blocks; without tables, table structure is refused as
 /// Paragraphs refuses it.
-pub(crate) fn collect(items: &[Item], tables: bool) -> std::result::Result<Vec<Block>, gostd::Error> {
+pub(crate) fn collect(
+    items: &[Item],
+    tables: bool,
+) -> std::result::Result<Vec<Block>, gostd::Error> {
     // tables: document HTML
     let mut root = Vec::new();
     let mut stack = Vec::new();
@@ -80,7 +88,13 @@ pub(crate) fn collect(items: &[Item], tables: bool) -> std::result::Result<Vec<B
                 };
                 let attrs = it.para.as_deref().cloned().unwrap_or_default();
                 check_para(&attrs)?;
-                c.push(Block { para: Some(Para { attrs, atoms: Vec::new() }), table: None });
+                c.push(Block {
+                    para: Some(Para {
+                        attrs,
+                        atoms: Vec::new(),
+                    }),
+                    table: None,
+                });
                 open = true;
             }
             ItemKind::ItemParaClose => open = false,
@@ -92,7 +106,10 @@ pub(crate) fn collect(items: &[Item], tables: bool) -> std::result::Result<Vec<B
                 open = false;
             }
             ItemKind::ItemAtom => {
-                let para = container(&mut root, &mut stack).filter(|_| open).and_then(|c| c.last_mut()).and_then(|b| b.para.as_mut());
+                let para = container(&mut root, &mut stack)
+                    .filter(|_| open)
+                    .and_then(|c| c.last_mut())
+                    .and_then(|b| b.para.as_mut());
                 let Some(para) = para else {
                     return Err(content_err("content outside a paragraph"));
                 };
@@ -109,7 +126,11 @@ pub(crate) fn collect(items: &[Item], tables: bool) -> std::result::Result<Vec<B
 
 /// structure applies one table token to the open tables; root takes a
 /// closed table no other holds.
-pub(crate) fn structure(stack: &mut Vec<Frame>, root: &mut Vec<Block>, it: &Item) -> std::result::Result<(), gostd::Error> {
+pub(crate) fn structure(
+    stack: &mut Vec<Frame>,
+    root: &mut Vec<Block>,
+    it: &Item,
+) -> std::result::Result<(), gostd::Error> {
     let a = it.table.as_deref().cloned().unwrap_or_default();
     let css = if a.css.ok { a.css.v } else { String::new() };
     match it.struct_.as_str() {
@@ -117,7 +138,13 @@ pub(crate) fn structure(stack: &mut Vec<Frame>, root: &mut Vec<Block>, it: &Item
             if stack.last().is_some_and(|f| !f.in_cell) {
                 return Err(content_err("a table inside a table goes in a cell"));
             }
-            stack.push(Frame { table: Table { css, rows: Vec::new() }, in_cell: false });
+            stack.push(Frame {
+                table: Table {
+                    css,
+                    rows: Vec::new(),
+                },
+                in_cell: false,
+            });
         }
         "/table" => {
             let Some(f) = stack.pop_if(|f| !f.in_cell) else {
@@ -127,11 +154,17 @@ pub(crate) fn structure(stack: &mut Vec<Frame>, root: &mut Vec<Block>, it: &Item
                 return Err(content_err("a table needs at least one row"));
             }
             if let Some(c) = container(root, stack) {
-                c.push(Block { para: None, table: Some(Rc::new(f.table)) });
+                c.push(Block {
+                    para: None,
+                    table: Some(Rc::new(f.table)),
+                });
             }
         }
         "tr" => match stack.last_mut() {
-            Some(f) if !f.in_cell => f.table.rows.push(Row { css, cells: Vec::new() }),
+            Some(f) if !f.in_cell => f.table.rows.push(Row {
+                css,
+                cells: Vec::new(),
+            }),
             _ => return Err(content_err("<tr> belongs in a table")),
         },
         "/tr" => match stack.last() {
@@ -148,12 +181,21 @@ pub(crate) fn structure(stack: &mut Vec<Frame>, root: &mut Vec<Block>, it: &Item
         },
         // "td …"
         _ => {
-            let Some((f, row)) = stack.last_mut().filter(|f| !f.in_cell).and_then(|f| f.table.rows.last_mut().map(|r| (&mut f.in_cell, r))) else {
+            let Some((f, row)) = stack
+                .last_mut()
+                .filter(|f| !f.in_cell)
+                .and_then(|f| f.table.rows.last_mut().map(|r| (&mut f.in_cell, r)))
+            else {
                 return Err(content_err("<td> belongs in a table row"));
             };
             let colspan = span("colspan", &a.colspan)?;
             let rowspan = span("rowspan", &a.rowspan)?;
-            row.cells.push(BuildCell { css, colspan, rowspan, blocks: Vec::new() });
+            row.cells.push(BuildCell {
+                css,
+                colspan,
+                rowspan,
+                blocks: Vec::new(),
+            });
             *f = true;
         }
     }
@@ -166,10 +208,16 @@ pub(crate) fn span(name: &str, v: &Opt<String>) -> std::result::Result<i64, gost
     if !v.ok {
         return Ok(1);
     }
-    let limit = if name == "colspan" { MAX_GRID_COLUMNS } else { MAX_ROWSPAN };
+    let limit = if name == "colspan" {
+        MAX_GRID_COLUMNS
+    } else {
+        MAX_ROWSPAN
+    };
     match gostd::strconv::atoi(&v.v) {
         Ok(n) if (1..=limit).contains(&n) => Ok(n),
-        _ => Err(content_err(format!("{name} must be a whole number from 1 to {limit}"))),
+        _ => Err(content_err(format!(
+            "{name} must be a whole number from 1 to {limit}"
+        ))),
     }
 }
 
@@ -179,14 +227,20 @@ pub(crate) const MAX_ROWSPAN: i64 = 65534;
 /// checkPara refuses a paragraph open tag a new paragraph cannot carry.
 pub(crate) fn check_para(a: &ParaAttrs) -> std::result::Result<(), gostd::Error> {
     if a.break_ins.ok || a.break_del.ok {
-        return Err(content_err("revision markup is not content: the engine records revisions"));
+        return Err(content_err(
+            "revision markup is not content: the engine records revisions",
+        ));
     }
     if a.num.ok {
-        return Err(content_err("list markers are computed from the numbering part, never written"));
+        return Err(content_err(
+            "list markers are computed from the numbering part, never written",
+        ));
     }
     if a.list.ok {
         if a.list.v.continuation {
-            return Err(content_err("a list item of several paragraphs cannot be written: give each paragraph its own <li>"));
+            return Err(content_err(
+                "a list item of several paragraphs cannot be written: give each paragraph its own <li>",
+            ));
         }
         if a.list.v.level > 8 {
             return Err(content_err("DOCX lists support at most nine levels"));
@@ -194,10 +248,25 @@ pub(crate) fn check_para(a: &ParaAttrs) -> std::result::Result<(), gostd::Error>
     }
     // read writes a heading's own style as its data-style (the class
     // here), which is the tag's and changes nothing.
-    if a.tag != "p" && a.class.ok && a.class.v != style_of(&ParaAttrs { tag: a.tag.clone(), ..Default::default() }) {
+    if a.tag != "p"
+        && a.class.ok
+        && a.class.v
+            != style_of(&ParaAttrs {
+                tag: a.tag.clone(),
+                ..Default::default()
+            })
+    {
         let attr = a.style_attr().to_string();
-        let msg = format!("<{}> takes its style from the tag; {attr} is only for <p>", a.tag);
-        return Err(AttributeError { attr, msg, source: String::new() }.into());
+        let msg = format!(
+            "<{}> takes its style from the tag; {attr} is only for <p>",
+            a.tag
+        );
+        return Err(AttributeError {
+            attr,
+            msg,
+            source: String::new(),
+        }
+        .into());
     }
     Ok(())
 }
@@ -206,7 +275,9 @@ pub(crate) fn check_para(a: &ParaAttrs) -> std::result::Result<(), gostd::Error>
 /// document HTML (create, which places them through Options.Image).
 pub(crate) fn check_atom(a: &Atom, document: bool) -> std::result::Result<(), gostd::Error> {
     if a.ins.ok || a.del.ok || (a.kind == AtomKind::AtomChar && a.fmt_pending.ok) {
-        return Err(content_err("revision markup is not content: the engine records revisions"));
+        return Err(content_err(
+            "revision markup is not content: the engine records revisions",
+        ));
     }
     match a.kind {
         AtomKind::AtomImage if !document => Err(unsupported("img")),
@@ -226,11 +297,33 @@ mod tests {
         script
             .split(' ')
             .map(|w| match w {
-                "p" => Item { kind: ItemKind::ItemParaOpen, para: Some(Rc::new(ParaAttrs { tag: "p".into(), ..Default::default() })), ..Default::default() },
-                "/p" => Item { kind: ItemKind::ItemParaClose, ..Default::default() },
+                "p" => Item {
+                    kind: ItemKind::ItemParaOpen,
+                    para: Some(Rc::new(ParaAttrs {
+                        tag: "p".into(),
+                        ..Default::default()
+                    })),
+                    ..Default::default()
+                },
+                "/p" => Item {
+                    kind: ItemKind::ItemParaClose,
+                    ..Default::default()
+                },
                 _ => match w.strip_prefix('=') {
-                    Some(t) => Item { kind: ItemKind::ItemAtom, atom: Atom { text: t.into(), ..Default::default() }, ..Default::default() },
-                    None => Item { kind: ItemKind::ItemStruct, struct_: w.into(), table: Some(Rc::new(TableAttrs::default())), ..Default::default() },
+                    Some(t) => Item {
+                        kind: ItemKind::ItemAtom,
+                        atom: Atom {
+                            text: t.into(),
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                    None => Item {
+                        kind: ItemKind::ItemStruct,
+                        struct_: w.into(),
+                        table: Some(Rc::new(TableAttrs::default())),
+                        ..Default::default()
+                    },
                 },
             })
             .collect()
@@ -240,10 +333,25 @@ mod tests {
     fn shown(blocks: &[Block]) -> String {
         let one = |b: &Block| match &b.table {
             Some(t) => {
-                let rows: Vec<_> = t.rows.iter().map(|r| r.cells.iter().map(|c| shown(&c.blocks)).collect::<Vec<_>>().join("|")).collect();
+                let rows: Vec<_> = t
+                    .rows
+                    .iter()
+                    .map(|r| {
+                        r.cells
+                            .iter()
+                            .map(|c| shown(&c.blocks))
+                            .collect::<Vec<_>>()
+                            .join("|")
+                    })
+                    .collect();
                 format!("[{}]", rows.join("/"))
             }
-            None => b.para.iter().flat_map(|p| &p.atoms).map(|a| a.text.as_str()).collect(),
+            None => b
+                .para
+                .iter()
+                .flat_map(|p| &p.atoms)
+                .map(|a| a.text.as_str())
+                .collect(),
         };
         blocks.iter().map(one).collect::<Vec<_>>().join(",")
     }
@@ -275,17 +383,31 @@ mod tests {
             assert_eq!(err.to_string(), want, "{script}");
             assert!(err.is(&err_content()));
         }
-        assert_eq!(paragraphs(&items("table")).err().unwrap().to_string(), "<table>: not supported here yet");
+        assert_eq!(
+            paragraphs(&items("table")).err().unwrap().to_string(),
+            "<table>: not supported here yet"
+        );
     }
 
     #[test]
     fn spans() {
-        let v = |s: &str| Opt { v: s.to_string(), ok: true };
+        let v = |s: &str| Opt {
+            v: s.to_string(),
+            ok: true,
+        };
         assert_eq!(span("colspan", &Opt::default()).unwrap(), 1);
         assert_eq!(span("colspan", &v("63")).unwrap(), 63);
         assert_eq!(span("rowspan", &v("65534")).unwrap(), 65534);
-        for (name, s, limit) in [("colspan", "64", 63), ("colspan", "0", 63), ("rowspan", "65535", 65534), ("rowspan", "x", 65534)] {
-            assert_eq!(span(name, &v(s)).err().unwrap().to_string(), format!("{name} must be a whole number from 1 to {limit}"));
+        for (name, s, limit) in [
+            ("colspan", "64", 63),
+            ("colspan", "0", 63),
+            ("rowspan", "65535", 65534),
+            ("rowspan", "x", 65534),
+        ] {
+            assert_eq!(
+                span(name, &v(s)).err().unwrap().to_string(),
+                format!("{name} must be a whole number from 1 to {limit}")
+            );
         }
     }
 }

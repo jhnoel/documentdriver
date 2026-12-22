@@ -44,7 +44,12 @@ pub(crate) fn scan_tags(html: &str) -> Vec<StartTag<'_>> {
     let b = html.as_bytes();
     // skip returns the first position from p whose byte stop accepts, or
     // the end.
-    let skip = |p: usize, stop: &dyn Fn(u8) -> bool| b[p..].iter().position(|&c| stop(c)).map_or(b.len(), |i| p + i);
+    let skip = |p: usize, stop: &dyn Fn(u8) -> bool| {
+        b[p..]
+            .iter()
+            .position(|&c| stop(c))
+            .map_or(b.len(), |i| p + i)
+    };
     let not_space = |c| !is_ascii_space(c);
     let mut out = Vec::new();
     let mut p = 0;
@@ -60,7 +65,9 @@ pub(crate) fn scan_tags(html: &str) -> Vec<StartTag<'_>> {
         while p < b.len() && b[p] != b'>' {
             let start = p;
             let ns = skip(p, &not_space);
-            p = skip(ns, &|c| is_ascii_space(c) || matches!(c, b'=' | b'>' | b'/'));
+            p = skip(ns, &|c| {
+                is_ascii_space(c) || matches!(c, b'=' | b'>' | b'/')
+            });
             let name = &html[ns..p];
             if name.is_empty() {
                 if p < b.len() && b[p] != b'>' {
@@ -88,12 +95,22 @@ pub(crate) fn scan_tags(html: &str) -> Vec<StartTag<'_>> {
                     }
                 }
             }
-            attrs.push(Attr { start, end: p, name, value });
+            attrs.push(Attr {
+                start,
+                end: p,
+                name,
+                value,
+            });
         }
         if p < b.len() {
             p += 1;
         }
-        out.push(StartTag { name, start: tag, end: p, attrs });
+        out.push(StartTag {
+            name,
+            start: tag,
+            end: p,
+            attrs,
+        });
     }
     out
 }
@@ -161,7 +178,11 @@ pub fn alias_sources(html: &str, aliases: &BTreeMap<String, String>) -> String {
             continue;
         }
         if let Some(alias) = aliases.get(a.value) {
-            edits.push(Edit { start: a.start, end: a.end, with: format!(" src=\"{alias}\"") });
+            edits.push(Edit {
+                start: a.start,
+                end: a.end,
+                with: format!(" src=\"{alias}\""),
+            });
         }
     }
     rewrite(html, &edits)
@@ -174,7 +195,12 @@ pub(crate) static PARAGRAPH_TAGS: &[&str] = &["p", "h1", "h2", "h3", "h4", "h5",
 /// default style's id is dropped, a list number repeating its item's marker
 /// is dropped, note links and bodies lose their page-scoped DOM ids, and
 /// the presentation-only attributes go.
-pub fn agent_html(html: &str, styles: &BTreeMap<String, String>, default_style: &str, has_default: bool) -> String {
+pub fn agent_html(
+    html: &str,
+    styles: &BTreeMap<String, String>,
+    default_style: &str,
+    has_default: bool,
+) -> String {
     let default_attr = escape_attr(default_style);
     let mut edits = Vec::new();
     let mut prev: Option<&StartTag> = None;
@@ -189,26 +215,47 @@ pub fn agent_html(html: &str, styles: &BTreeMap<String, String>, default_style: 
                 base = styles.get(default_style);
             }
         }
-        let adjacent = |tag: &str, name: &str| prev.filter(|p| p.end == t.start && p.name == tag).and_then(|p| p.get(name));
+        let adjacent = |tag: &str, name: &str| {
+            prev.filter(|p| p.end == t.start && p.name == tag)
+                .and_then(|p| p.get(name))
+        };
         for a in &t.attrs {
             let drop = match a.name {
                 "style" => {
-                    let (Some(base), Some(dec)) = (base, decode_attr(a.value)) else { continue };
+                    let (Some(base), Some(dec)) = (base, decode_attr(a.value)) else {
+                        continue;
+                    };
                     let delta = css_delta(&dec, base);
                     if !delta.is_empty() {
-                        edits.push(Edit { start: a.start, end: a.end, with: format!(" style=\"{}\"", escape_attr(&delta)) });
+                        edits.push(Edit {
+                            start: a.start,
+                            end: a.end,
+                            with: format!(" style=\"{}\"", escape_attr(&delta)),
+                        });
                         continue;
                     }
                     true
                 }
                 "data-style" => paragraph && has_default && default_attr == a.value,
                 "data-number" => t.name == "p" && adjacent("li", "data-marker") == Some(a.value),
-                "href" => t.name == "a" && a.value.starts_with("#docx-") && adjacent("sup", "data-note").is_some(),
-                "id" => t.name == "div" && a.value.starts_with("docx-") && t.get("data-note-body").is_some(),
+                "href" => {
+                    t.name == "a"
+                        && a.value.starts_with("#docx-")
+                        && adjacent("sup", "data-note").is_some()
+                }
+                "id" => {
+                    t.name == "div"
+                        && a.value.starts_with("docx-")
+                        && t.get("data-note-body").is_some()
+                }
                 _ => false,
             };
             if drop {
-                edits.push(Edit { start: a.start, end: a.end, with: String::new() });
+                edits.push(Edit {
+                    start: a.start,
+                    end: a.end,
+                    with: String::new(),
+                });
             }
         }
         prev = Some(t);
@@ -231,7 +278,9 @@ pub fn style_ids(html: &str) -> BTreeMap<String, bool> {
 /// when the value would not parse.
 pub(crate) fn decode_attr(v: &str) -> Option<Cow<'_, str>> {
     // Printable ASCII without markup reads back as itself.
-    if v.bytes().all(|c| (0x20..0x7f).contains(&c) && !matches!(c, b'&' | b'<' | b'"')) {
+    if v.bytes()
+        .all(|c| (0x20..0x7f).contains(&c) && !matches!(c, b'&' | b'<' | b'"'))
+    {
         return Some(Cow::Borrowed(v));
     }
     let d = ooxml_tree::parse(format!("<x v=\"{v}\"/>").as_bytes()).ok()?;
@@ -298,7 +347,15 @@ mod tests {
         let html = "<p id=\"ABC\" data-ord=\"1\">😀 data-ord=\"9\" <span data-field=\"REF &quot;data-ord=&quot; &gt; value\" contenteditable=\"false\">Field</span></p>";
         let want = "<p id=\"ABC\">😀 data-ord=\"9\" <span data-field=\"REF &quot;data-ord=&quot; &gt; value\">Field</span></p>";
         assert_eq!(model_html(html), want);
-        for same in ["<p id=\"A\"> A\t B\n<br data-break=\"page\"></p>", "<", "<p", "<p a=", "<p a='é", "<p =/ é", "<p/ a = b"] {
+        for same in [
+            "<p id=\"A\"> A\t B\n<br data-break=\"page\"></p>",
+            "<",
+            "<p",
+            "<p a=",
+            "<p a='é",
+            "<p =/ é",
+            "<p/ a = b",
+        ] {
             assert_eq!(model_html(same), same);
         }
     }
@@ -307,14 +364,24 @@ mod tests {
     /// attributes naming it stay.
     #[test]
     fn sources() {
-        let aliases = BTreeMap::from([("assets/hash.png".to_string(), "assets/i1.png".to_string())]);
-        let got = alias_sources(r#"<p>assets/hash.png<img src="assets/hash.png" alt="assets/hash.png"><img src="assets/other.png"></p>"#, &aliases);
-        assert_eq!(got, r#"<p>assets/hash.png<img src="assets/i1.png" alt="assets/hash.png"><img src="assets/other.png"></p>"#);
+        let aliases =
+            BTreeMap::from([("assets/hash.png".to_string(), "assets/i1.png".to_string())]);
+        let got = alias_sources(
+            r#"<p>assets/hash.png<img src="assets/hash.png" alt="assets/hash.png"><img src="assets/other.png"></p>"#,
+            &aliases,
+        );
+        assert_eq!(
+            got,
+            r#"<p>assets/hash.png<img src="assets/i1.png" alt="assets/hash.png"><img src="assets/other.png"></p>"#
+        );
     }
 
     #[test]
     fn css_deltas() {
-        assert_eq!(css_delta("a:1;b:\"x;y\";", "b:\"x;y\";c:2;"), "a:1;c:unset;");
+        assert_eq!(
+            css_delta("a:1;b:\"x;y\";", "b:\"x;y\";c:2;"),
+            "a:1;c:unset;"
+        );
         assert_eq!(css_delta("a:1;", "a:1;"), "");
         // An unclosed quote drops the rest.
         assert_eq!(css_delta("a:1;b:'x;", ""), "a:1;");
@@ -323,8 +390,14 @@ mod tests {
     #[test]
     fn agent_styles() {
         let styles = BTreeMap::from([
-            ("Normal".to_string(), "color:#000000;font-size:12pt;line-height:1;".to_string()),
-            ("Quote".to_string(), r#"font-family:"A;B";font-style:italic;"#.to_string()),
+            (
+                "Normal".to_string(),
+                "color:#000000;font-size:12pt;line-height:1;".to_string(),
+            ),
+            (
+                "Quote".to_string(),
+                r#"font-family:"A;B";font-style:italic;"#.to_string(),
+            ),
         ]);
         let html = concat!(
             r#"<p id="A" data-style="Normal" style="color:#000000;font-size:12pt;line-height:1;">same</p>"#,

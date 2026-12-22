@@ -29,10 +29,23 @@ use std::collections::{BTreeMap, HashMap};
 /// changed nothing has no output model and no units. before are the
 /// input's units, read from apply's model of it (Options.Input); the
 /// output's model and the paragraphs' markup are apply's too.
-pub fn changed_units(before: &Object, res: &ApplyResult, ids_only: bool) -> (Vec<Value>, Vec<String>) {
+pub fn changed_units(
+    before: &Object,
+    res: &ApplyResult,
+    ids_only: bool,
+) -> (Vec<Value>, Vec<String>) {
     let now = res.output.as_ref().map(|d| docx_read::units(d));
     let same = |old: &Object, now: &Object| res.same_section(old, now);
-    unit_changes(before, now.as_ref(), &res.changed, &res.deleted, &res.markup, ids_only, Some(&same), &mut Kept::default())
+    unit_changes(
+        before,
+        now.as_ref(),
+        &res.changed,
+        &res.deleted,
+        &res.markup,
+        ids_only,
+        Some(&same),
+        &mut Kept::default(),
+    )
 }
 
 /// Kept counts the tables, sections and comment threads read shows the
@@ -57,9 +70,22 @@ pub type SameSection<'a> = &'a dyn Fn(&Object, &Object) -> bool;
 /// the same (its headers and footers outside their addressed paragraphs,
 /// ruling B38). docx diff calls it for two documents.
 #[allow(clippy::too_many_arguments)]
-pub fn unit_changes(before: &Object, now: Option<&Object>, paras: &[String], gone: &[String], markup: &BTreeMap<String, String>, ids_only: bool, same_section: Option<SameSection>, kept: &mut Kept) -> (Vec<Value>, Vec<String>) {
+pub fn unit_changes(
+    before: &Object,
+    now: Option<&Object>,
+    paras: &[String],
+    gone: &[String],
+    markup: &BTreeMap<String, String>,
+    ids_only: bool,
+    same_section: Option<SameSection>,
+    kept: &mut Kept,
+) -> (Vec<Value>, Vec<String>) {
     let (mut changed, mut deleted) = (Vec::new(), gone.to_vec());
-    let kinds = [("tables", &mut kept.tables), ("sections", &mut kept.sections), ("comments", &mut kept.comments)];
+    let kinds = [
+        ("tables", &mut kept.tables),
+        ("sections", &mut kept.sections),
+        ("comments", &mut kept.comments),
+    ];
     let Some(now) = now else {
         for (kind, n) in kinds {
             *n = entries(before, kind).len() as i64;
@@ -90,11 +116,18 @@ pub fn unit_changes(before: &Object, now: Option<&Object>, paras: &[String], gon
                 *n += 1;
                 continue;
             }
-            changed.push(if ids_only { id.unwrap_or_default().into() } else { Value::Object(unit.clone()) });
+            changed.push(if ids_only {
+                id.unwrap_or_default().into()
+            } else {
+                Value::Object(unit.clone())
+            });
         }
         if kind == "comments" {
             let is = by_id(now, kind);
-            let ids = entries(before, kind).iter().filter_map(|u| object(u)).map(|unit| address(unit).unwrap_or_default());
+            let ids = entries(before, kind)
+                .iter()
+                .filter_map(|u| object(u))
+                .map(|unit| address(unit).unwrap_or_default());
             deleted.extend(ids.filter(|id| !is.contains_key(id)));
         }
     }
@@ -128,13 +161,20 @@ fn address(unit: &Object) -> Option<String> {
 /// byID indexes the entries of the list o holds under kind by their
 /// address.
 pub(crate) fn by_id<'a>(o: &'a Object, kind: &str) -> HashMap<String, &'a Object> {
-    entries(o, kind).iter().filter_map(|u| object(u)).filter_map(|unit| Some((address(unit)?, unit))).collect()
+    entries(o, kind)
+        .iter()
+        .filter_map(|u| object(u))
+        .filter_map(|unit| Some((address(unit)?, unit)))
+        .collect()
 }
 
 /// same reports whether two read entries are equal as read prints them.
 pub(crate) fn same(a: &Object, b: &Object) -> bool {
     let as_printed = |x: &Value, y: &Value| matches!((docx_read::encode(x, false), docx_read::encode(y, false)), (Ok(x), Ok(y)) if x == y);
-    a.len() == b.len() && a.iter().zip(b).all(|((k, x), (l, y))| k == l && as_printed(x, y))
+    a.len() == b.len()
+        && a.iter()
+            .zip(b)
+            .all(|((k, x), (l, y))| k == l && as_printed(x, y))
 }
 
 /// sameStories reports whether what read shows of the headers and
@@ -167,21 +207,45 @@ mod tests {
 
     /// unit is a read entry with an address and an index.
     fn unit(id: &str, index: i64) -> Object {
-        Object::from([("id".to_string(), id.into()), ("index".to_string(), index.into())])
+        Object::from([
+            ("id".to_string(), id.into()),
+            ("index".to_string(), index.into()),
+        ])
     }
 
     /// units is a document's units with one kind of entries.
     fn units(kind: &str, list: Vec<Object>) -> Object {
-        Object::from([(kind.to_string(), Value::Array(list.into_iter().map(Value::Object).collect()))])
+        Object::from([(
+            kind.to_string(),
+            Value::Array(list.into_iter().map(Value::Object).collect()),
+        )])
     }
 
     #[test]
     fn a_plan_that_changes_nothing_keeps_every_unit() {
         let mut kept = Kept::default();
         let before = units("tables", vec![unit("table:1", 1), unit("table:2", 2)]);
-        let (changed, deleted) = unit_changes(&before, None, &[], &["X".into()], &BTreeMap::new(), false, None, &mut kept);
+        let (changed, deleted) = unit_changes(
+            &before,
+            None,
+            &[],
+            &["X".into()],
+            &BTreeMap::new(),
+            false,
+            None,
+            &mut kept,
+        );
         assert!(changed.is_empty());
-        assert_eq!((deleted, kept), (vec!["X".to_string()], Kept { tables: 2, ..Default::default() }));
+        assert_eq!(
+            (deleted, kept),
+            (
+                vec!["X".to_string()],
+                Kept {
+                    tables: 2,
+                    ..Default::default()
+                }
+            )
+        );
     }
 
     #[test]
@@ -189,16 +253,35 @@ mod tests {
         let before = units("comments", vec![unit("comment:1", 1)]);
         let markup = BTreeMap::from([("A".to_string(), "<p>a</p>".to_string())]);
         let paras = ["A".to_string(), "B".to_string()];
-        for (ids_only, want) in [(false, r#"[{"html":"<p>a</p>","id":"A"},{"id":"B"}]"#), (true, r#"["A","B"]"#)] {
-            let (changed, deleted) = unit_changes(&before, Some(&Object::new()), &paras, &[], &markup, ids_only, None, &mut Kept::default());
-            assert_eq!(String::from_utf8(cli::marshal(&changed).unwrap()).unwrap(), want);
+        for (ids_only, want) in [
+            (false, r#"[{"html":"<p>a</p>","id":"A"},{"id":"B"}]"#),
+            (true, r#"["A","B"]"#),
+        ] {
+            let (changed, deleted) = unit_changes(
+                &before,
+                Some(&Object::new()),
+                &paras,
+                &[],
+                &markup,
+                ids_only,
+                None,
+                &mut Kept::default(),
+            );
+            assert_eq!(
+                String::from_utf8(cli::marshal(&changed).unwrap()).unwrap(),
+                want
+            );
             assert_eq!(deleted, ["comment:1"]);
         }
     }
 
     #[test]
     fn stories_judge_a_section_by_index() {
-        let mut res = ApplyResult { stories_before: [(1, [1; 2])].into(), stories_after: [(1, [1; 2]), (2, [2; 2])].into(), ..Default::default() };
+        let mut res = ApplyResult {
+            stories_before: [(1, [1; 2])].into(),
+            stories_after: [(1, [1; 2]), (2, [2; 2])].into(),
+            ..Default::default()
+        };
         assert!(res.same_section(&unit("s", 1), &unit("s", 1)));
         assert!(!res.same_section(&unit("s", 1), &unit("s", 2)));
         assert!(res.same_section(&Object::new(), &unit("s", 2)));

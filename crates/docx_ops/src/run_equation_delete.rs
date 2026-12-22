@@ -3,8 +3,7 @@ use ooxml_tree::Node;
 use std::rc::Rc;
 
 /// DeleteEquation is equation.delete (docxdriver's delete_equation).
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-#[derive(godrive::Plan)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteEquation {
     #[tag(json = "at")]
     pub at: EquationAddress,
@@ -37,9 +36,11 @@ impl DeleteEquation {
         let (h, p, eq, id, n) = env.equation_target(&self.at, "equation.delete", "deleting")?;
         let reference = format!("{id}/equation:{n}");
         if env.sole_content(p, eq) {
-            DeleteParagraphs { at: vec![self.at.paragraph.clone()] }
-                .run(env)
-                .map_err(|err| amend_rejection(err, |r| r.field = "at".into()))?;
+            DeleteParagraphs {
+                at: vec![self.at.paragraph.clone()],
+            }
+            .run(env)
+            .map_err(|err| amend_rejection(err, |r| r.field = "at".into()))?;
             env.deleted.borrow_mut().push(reference);
             return Ok(());
         }
@@ -59,10 +60,19 @@ impl Env {
     /// is not content: direct mode has removed it by then (R9).
     pub(crate) fn sole_content(&self, p: Node, eq: Node) -> bool {
         let par = p.parent();
-        if !docx_model::is_w(par, "body") && !docx_model::is_w(par, "hdr") && !docx_model::is_w(par, "ftr") {
+        if !docx_model::is_w(par, "body")
+            && !docx_model::is_w(par, "hdr")
+            && !docx_model::is_w(par, "ftr")
+        {
             return false;
         }
-        let deleted = |c| self.mode.0 == MODE_TRACK && docx_model::is_w(c, "del") && docx_model::attr_or(c, "author") == self.author;
-        p.elements().into_iter().all(|c| c == eq || docx_model::is_w(c, "pPr") || deleted(c))
+        let deleted = |c| {
+            self.mode.0 == MODE_TRACK
+                && docx_model::is_w(c, "del")
+                && docx_model::attr_or(c, "author") == self.author
+        };
+        p.elements()
+            .into_iter()
+            .all(|c| c == eq || docx_model::is_w(c, "pPr") || deleted(c))
     }
 }

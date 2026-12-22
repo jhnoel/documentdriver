@@ -21,14 +21,20 @@ pub(crate) fn current_pages(root: Node) -> Vec<PageInfo> {
         .filter(|c| c.local() == vsd::ELEM_PAGE && vsd::is_main(c.space()))
         .filter_map(|c| {
             let attr = |name: &str| c.attr(name).unwrap_or_default().into_owned();
-            Some(PageInfo { id: shape_id_of(c)?, name: attr("Name"), name_u: attr("NameU") })
+            Some(PageInfo {
+                id: shape_id_of(c)?,
+                name: attr("Name"),
+                name_u: attr("NameU"),
+            })
         })
         .collect()
 }
 
 /// duplicateName reports whether name names a page already.
 pub(crate) fn duplicate_name(pages: &[PageInfo], name: &str) -> bool {
-    pages.iter().any(|p| ascii::equal_fold(&p.name, name) || ascii::equal_fold(&p.name_u, name))
+    pages
+        .iter()
+        .any(|p| ascii::equal_fold(&p.name, name) || ascii::equal_fold(&p.name_u, name))
 }
 
 /// afterFor returns the after address for a page.add, and the page
@@ -76,15 +82,36 @@ pub(crate) fn add_size(s: &PageAddSpec, units: &str) -> (f64, f64, i64) {
 
 impl PageAddSpec {
     /// Run applies page.add.
-    pub fn run(&self, ws: &Rc<vsdx_edit::Workspace>, aliases: &BTreeMap<String, String>, units: &str, _arg3: Rc<dyn ids::Source>) -> Result<(String, Vec<String>, Vec<String>, String)> {
+    pub fn run(
+        &self,
+        ws: &Rc<vsdx_edit::Workspace>,
+        aliases: &BTreeMap<String, String>,
+        units: &str,
+        _arg3: Rc<dyn ids::Source>,
+    ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         if self.name.is_empty() {
-            return Err(cli::err!(cli::CODE_INVALID_OPERATION, "name", "name must not be empty").into());
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                "name",
+                "name must not be empty"
+            )
+            .into());
         }
         if self.size.as_ref().is_some_and(|size| !size_okay(size)) {
-            return Err(cli::err!(cli::CODE_INVALID_OPERATION, "size", "size must be two positive numbers").into());
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                "size",
+                "size must be two positive numbers"
+            )
+            .into());
         }
         if !matches!(self.orientation.as_str(), "" | "portrait" | "landscape") {
-            return Err(cli::err!(cli::CODE_INVALID_OPERATION, "orientation", "orientation must be portrait or landscape").into());
+            return Err(cli::err!(
+                cli::CODE_INVALID_OPERATION,
+                "orientation",
+                "orientation must be portrait or landscape"
+            )
+            .into());
         }
         if let Some(size) = self.size.as_ref().filter(|_| !self.orientation.is_empty()) {
             let (w, h) = size_inches(size, units);
@@ -99,18 +126,30 @@ impl PageAddSpec {
         if let Some((msg, field)) = check_page_add_together(self) {
             return Err(cli::err!(cli::CODE_INVALID_OPERATION, field, "{msg}").into());
         }
-        let at_addr = if self.at.is_empty() { String::new() } else { resolve_page(&self.at, aliases)? };
+        let at_addr = if self.at.is_empty() {
+            String::new()
+        } else {
+            resolve_page(&self.at, aliases)?
+        };
         let (d, r) = open_doc(ws)?;
         let part = pages_part_name(ws, &d)?;
         // A page list that is missing or not well formed is the op's
         // target and cannot be read (§10): unreadable_target.
-        let pages_tree = ws
-            .core()
-            .tree(&part)
-            .map_err(|err| gostd::Error::of(vsdx_edit::Unreadable { target: "pages".to_string(), detail: err.to_string() }))?;
+        let pages_tree = ws.core().tree(&part).map_err(|err| {
+            gostd::Error::of(vsdx_edit::Unreadable {
+                target: "pages".to_string(),
+                detail: err.to_string(),
+            })
+        })?;
         let pages = pages_tree.root().map(current_pages).unwrap_or_default();
         if duplicate_name(&pages, &self.name) {
-            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "name", "page name {} is already used", q(&self.name)).into());
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "name",
+                "page name {} is already used",
+                q(&self.name)
+            )
+            .into());
         }
         let order = bg_pages(ws)?;
         let (mut after, before_first) = after_for(&pages, &at_addr, &self.position)?;
@@ -126,13 +165,29 @@ impl PageAddSpec {
             }
         }
         let (width, height, desired) = add_size(self, units);
-        let orientation = if desired != 0 && desired != inherited_print(&r) { desired } else { 0 };
+        let orientation = if desired != 0 && desired != inherited_print(&r) {
+            desired
+        } else {
+            0
+        };
         let mut entry = |rel_id: &str| -> Result<Vec<u8>> {
-            vsdx_emit::page_xml(&vsdx_emit::Page { name: self.name.clone(), width, height, orientation, rel_id: rel_id.to_string(), ..Default::default() })
+            vsdx_emit::page_xml(&vsdx_emit::Page {
+                name: self.name.clone(),
+                width,
+                height,
+                orientation,
+                rel_id: rel_id.to_string(),
+                ..Default::default()
+            })
         };
         let addr = ws.add_page(Some(&mut entry), &after)?;
         if !before_first.is_empty() && !ws.reorder_page(&addr, &before_first, "before")? {
-            return Err(cli::err!(cli::CODE_OPERATION_FAILED, "position", "the new page could not be placed before the first page").into());
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "position",
+                "the new page could not be placed before the first page"
+            )
+            .into());
         }
         if background {
             ws.set_page_background(&addr, Some(&true), None, false)?;
@@ -142,7 +197,12 @@ impl PageAddSpec {
         }
         if !self.background_page.is_empty() {
             if self.background_page == "none" {
-                return Err(cli::err!(cli::CODE_INVALID_OPERATION, "background_page", "page.add takes a background page's address, not \"none\"").into());
+                return Err(cli::err!(
+                    cli::CODE_INVALID_OPERATION,
+                    "background_page",
+                    "page.add takes a background page's address, not \"none\""
+                )
+                .into());
             }
             apply_background(ws, aliases, &addr, None, &self.background_page)?;
         }
@@ -156,14 +216,24 @@ mod tests {
 
     #[test]
     fn before_a_page_is_after_the_one_before_it() {
-        let pages = [0, 5, 5, 7].map(|id| PageInfo { id, ..Default::default() });
-        let got = |at: &str, position: &str| after_for(&pages, at, position).map_err(|e| e.to_string());
+        let pages = [0, 5, 5, 7].map(|id| PageInfo {
+            id,
+            ..Default::default()
+        });
+        let got =
+            |at: &str, position: &str| after_for(&pages, at, position).map_err(|e| e.to_string());
         let after = |s: &str| Ok((s.to_string(), String::new()));
         assert_eq!(got("", ""), after(""));
         assert_eq!(got("page5", "after"), after("page5"));
-        assert_eq!(got("page0", "before"), Ok((String::new(), "page0".to_string())));
+        assert_eq!(
+            got("page0", "before"),
+            Ok((String::new(), "page0".to_string()))
+        );
         assert_eq!(got("page5~2", "before"), after("page5"));
         assert_eq!(got("page7", "before"), after("page5~2"));
-        assert_eq!(got("page9", "before"), Err("vsdx edit: not found: page9".to_string()));
+        assert_eq!(
+            got("page9", "before"),
+            Err("vsdx edit: not found: page9".to_string())
+        );
     }
 }
