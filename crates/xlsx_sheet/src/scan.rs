@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_tree::{Node, Visitor};
+use ooxml_tree::{ScanNode, ScanVisitor};
 use std::borrow::Cow;
 use std::cell::Cell;
 use std::rc::Rc;
@@ -91,16 +91,17 @@ gostd::sentinel! {
 /// package doc says. Rows after the band are still tokenized (merges and
 /// the used range come after them), but their cells are not kept; with
 /// SkimAfterBand they are lexed without allocating instead.
-pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
+pub fn scan(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
     if src.len() > u32::MAX as usize {
         return Err(gostd::errorf!("sheet: part of {} bytes exceeds the 4 GiB offset range", src.len()));
     }
     let mut s = Scanner::over(opt);
-    match ooxml_tree::scan_string(src, &mut s) {
+    match ooxml_tree::scan_borrowed(src, &mut s) {
         Err(err) if err.is(&err_band_done()) => {
-            if s.skim(src)? {
-                return scan(src, &ScanOptions::default());
-            }
+            return match s.skim(src)? {
+                Some(ix) => Ok(ix),
+                None => scan(src, &ScanOptions::default()),
+            };
         }
         other => other?,
     }
@@ -108,10 +109,10 @@ pub fn scan(src: &'static str, opt: &ScanOptions) -> std::result::Result<Rc<Inde
 }
 
 /// scan_small is scan for a small synthesised worksheet (one cell being
-/// edited): src need not outlive the call. SkimAfterBand is not used.
+/// edited). SkimAfterBand is not used.
 pub fn scan_small(src: &str, opt: &ScanOptions) -> std::result::Result<Rc<Index>, gostd::Error> {
     let mut s = Scanner::over(&ScanOptions { skim_after_band: false, ..opt.clone() });
-    scan_text(src, &mut s)?;
+    ooxml_tree::scan_borrowed(src, &mut s)?;
     s.finish()
 }
 
@@ -148,11 +149,11 @@ pub(crate) enum Collect {
 }
 
 #[derive(Clone, Default)]
-pub(crate) struct Scanner<'a> {
-    pub(crate) opt: ScanOptions<'a>,
+pub(crate) struct Scanner<'o, 'a> {
+    pub(crate) opt: ScanOptions<'o>,
     pub(crate) ix: Rc<Index>,
-    pub(crate) ns: ooxml_tree::NSStack,
-    pub(crate) frames: Vec<Frame>,
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
+    pub(crate) frames: Vec<Frame<'a>>,
     /// skip counts open elements inside a subtree being ignored.
     pub(crate) skip: i64,
     /// the root is a main-namespace worksheet
@@ -184,21 +185,21 @@ pub(crate) struct Scanner<'a> {
     pub(crate) act: ActiveSet,
 }
 
-impl Visitor for Scanner<'_> {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+impl<'a> ScanVisitor<'a> for Scanner<'_, 'a> {
+    fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.end(n)
     }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.start(n)
     }
 }
 
-impl<'a> Scanner<'a> {
+impl<'o> Scanner<'o, '_> {
     /// over returns a scanner that has read nothing yet.
-    fn over(opt: &ScanOptions<'a>) -> Scanner<'a> {
+    fn over(opt: &ScanOptions<'o>) -> Self {
         let ix = Rc::new(Index { ordered: Cell::new(true), ..Default::default() });
         let mut s = Scanner { opt: opt.clone(), ix: ix.clone(), ..Default::default() };
         s.row.index = Some(ix);
@@ -209,7 +210,7 @@ impl<'a> Scanner<'a> {
     }
 
     /// finish returns the index of the scanned worksheet.
-    fn finish(self) -> std::result::Result<Rc<Index>, gostd::Error> {
+    pub(crate) fn finish(self) -> std::result::Result<Rc<Index>, gostd::Error> {
         if !self.root {
             return Err(err_not_worksheet());
         }
@@ -219,9 +220,9 @@ impl<'a> Scanner<'a> {
     }
 }
 
-impl Scanner<'_> {
+impl<'a> Scanner<'_, 'a> {
     /// Start handles a start-tag event, updating the scan state and returning any row or cell error.
-    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
@@ -238,7 +239,7 @@ impl Scanner<'_> {
         match (d, local) {
             (D_ROOT, "worksheet") => {
                 self.root = true;
-                self.root_at = n.span().map_or(0, |span| span.0);
+                self.root_at = n.span().0;
             }
             (D_PART, "dimension") => {
                 let ref_ = n.attr("ref");
@@ -298,7 +299,7 @@ impl Scanner<'_> {
     }
 
     /// End handles an end-tag event, closing the current row, cell, or value element and returning any row error.
-    pub fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         let d = self.frames.len();
         let Some(f) = self.frames.pop() else {
             return Ok(());
@@ -311,7 +312,8 @@ impl Scanner<'_> {
                 "dataValidations" => Some(&self.ix.validations),
                 _ => None,
             };
-            if let (Some(spans), Some((start, end))) = (spans, n.span()) {
+            if let Some(spans) = spans {
+                let (start, end) = n.span();
                 spans.borrow_mut().push([start + self.shift, end + self.shift]);
             }
         }
@@ -339,7 +341,7 @@ impl Scanner<'_> {
     }
 
     /// Leaf adds a text node to the current value, formula, or inline-string accumulator.
-    pub fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         if self.skip > 0 || self.into == Collect::CNone || !is_text(n) {
             return Ok(());
         }
@@ -362,7 +364,7 @@ impl Scanner<'_> {
     }
 
     /// startRow indexes a new row and prepares it for cells, skipping invalid or out-of-order rows.
-    pub(crate) fn start_row(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn start_row(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         let mut num = self.last_row + 1;
         let (mut hidden, mut custom, mut styled) = (false, false, false);
         for (name, value) in n.attrs_seq() {
@@ -389,7 +391,7 @@ impl Scanner<'_> {
             self.problem(PROBLEM_ORDER, num, 0, &format!("row comes after row {}", self.last_row));
             return self.skip_this();
         }
-        let start = n.span().map_or(0, |span| span.0);
+        let start = n.span().0;
         if self.opt.skim_after_band && !self.stopped && num > self.opt.to {
             self.skim_at = start;
             return Err(err_band_done());
@@ -428,7 +430,7 @@ impl Scanner<'_> {
     }
 
     /// startCell begins a cell, validating its address and recording its attributes, or skips a bad cell.
-    pub(crate) fn start_cell(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub(crate) fn start_cell(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         if !self.row_open {
             return self.skip_this();
         }
@@ -479,7 +481,7 @@ impl Scanner<'_> {
     }
 
     /// startFormula records a cell's formula type and attributes and resets its text accumulator.
-    pub(crate) fn start_formula(&mut self, n: Node) {
+    pub(crate) fn start_formula(&mut self, n: ScanNode<'a>) {
         let mut f = Formula { present: true, ..Default::default() };
         for (name, value) in n.attrs_seq() {
             match name {
@@ -558,7 +560,7 @@ impl Scanner<'_> {
 
     /// col records the hidden and the styled column range of a cols/col
     /// element, clamped to the grid.
-    pub(crate) fn col(&self, n: Node) {
+    pub(crate) fn col(&self, n: ScanNode<'a>) {
         let (Some(lo), Some(hi)) = (xlsx_sml::parse_index(&attr(n, "min")), xlsx_sml::parse_index(&attr(n, "max"))) else {
             return;
         };
@@ -576,7 +578,7 @@ impl Scanner<'_> {
     }
 
     /// merge records a mergeCell element's ref as a merged range, reporting an unparsable ref.
-    pub(crate) fn merge(&self, n: Node) {
+    pub(crate) fn merge(&self, n: ScanNode<'a>) {
         match xlsx_formula::parse_area(&attr(n, "ref")) {
             Some(r) => self.ix.merges.borrow_mut().push(r),
             None => self.problem(PROBLEM_GRID, 0, 0, "merged range does not parse as an area"),
@@ -585,7 +587,7 @@ impl Scanner<'_> {
 }
 
 /// attr returns the named attribute's value, or an empty string when it is absent.
-pub(crate) fn attr(n: Node, name: &str) -> Cow<'static, str> {
+pub(crate) fn attr<'a>(n: ScanNode<'a>, name: &str) -> Cow<'a, str> {
     n.attr(name).unwrap_or_default()
 }
 
@@ -599,7 +601,7 @@ pub(crate) fn positive(s: &str) -> i64 {
 /// what the workbook summary needs of each sheet, without tokenizing the
 /// cells. The error is the tokenizer's for malformed XML before sheetData,
 /// or ErrNotWorksheet.
-pub fn head(src: &'static str) -> std::result::Result<Option<String>, gostd::Error> {
+pub fn head(src: &str) -> std::result::Result<Option<String>, gostd::Error> {
     let h = read_head(src)?;
     Ok(h.has_dimension.then_some(h.dimension))
 }
@@ -628,9 +630,9 @@ pub struct HeadInfo {
 /// stored dimension and the first sheetView's topLeftCell and pane. The
 /// error is the tokenizer's for malformed XML before sheetData, or
 /// ErrNotWorksheet.
-pub fn read_head(src: &'static str) -> std::result::Result<HeadInfo, gostd::Error> {
+pub fn read_head(src: &str) -> std::result::Result<HeadInfo, gostd::Error> {
     let mut h = HeadScanner::default();
-    if let Err(err) = ooxml_tree::scan_string(src, &mut h) {
+    if let Err(err) = ooxml_tree::scan_borrowed(src, &mut h) {
         if !err.is(&err_head_done()) {
             return Err(err);
         }
@@ -647,29 +649,29 @@ gostd::sentinel! {
 
 /// headScanner is ReadHead's visitor.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct HeadScanner {
-    pub(crate) ns: ooxml_tree::NSStack,
-    pub(crate) frames: Vec<Frame>,
+pub(crate) struct HeadScanner<'a> {
+    pub(crate) ns: ooxml_tree::ScanStack<'a>,
+    pub(crate) frames: Vec<Frame<'a>>,
     pub(crate) skip: i64,
     pub(crate) root: bool,
     pub(crate) info: HeadInfo,
 }
 
-impl Visitor for HeadScanner {
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+impl<'a> ScanVisitor<'a> for HeadScanner<'a> {
+    fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.end(n)
     }
-    fn leaf(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.leaf(n)
     }
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.start(n)
     }
 }
 
-impl HeadScanner {
+impl<'a> HeadScanner<'a> {
     /// Start handles a start-tag event, seeking the worksheet root, dimension, or sheetData.
-    pub fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         let local = n.local();
         let main = xlsx_sml::is_main(self.ns.space(n));
@@ -714,7 +716,7 @@ impl HeadScanner {
     }
 
     /// End handles an end-tag event, popping the current frame and namespace.
-    pub fn end(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn end(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.frames.pop();
         self.ns.pop();
         if self.skip > 0 {
@@ -724,15 +726,9 @@ impl HeadScanner {
     }
 
     /// Leaf ignores a leaf node and returns nil.
-    pub fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    pub fn leaf(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         Ok(())
     }
-}
-
-/// scan_text runs v over src, a small or synthesised text; a whole part
-/// goes to ooxml_tree::scan_string.
-pub(crate) fn scan_text(src: &str, v: &mut dyn Visitor) -> std::result::Result<(), gostd::Error> {
-    ooxml_tree::scan(src.as_bytes(), v)
 }
 
 /// on reports whether an xsd:boolean attribute is true.

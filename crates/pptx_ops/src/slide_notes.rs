@@ -28,7 +28,7 @@ pub struct SlideSetSpeakerNotes {
 /// empty notes paragraph, and its p14:creationId extension (optional, as
 /// the PowerPoint 16 deck libreoffice-core/sd/qa/unit/data/pptx/
 /// tdf104788.pptx shows).
-pub(crate) static NOTES_SLIDE_XML: &[u8] = include_bytes!("../../../internal/pptx/ops/fragments/notesSlide.xml");
+pub(crate) static NOTES_SLIDE_XML: &[u8] = include_bytes!("../fragments/notesSlide.xml");
 
 impl Op for SlideSetSpeakerNotes {
     /// Name implements Op.
