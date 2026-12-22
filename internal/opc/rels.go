@@ -43,9 +43,11 @@ type Rels struct {
 	// after a check (see lookup), so tree edits that bypass Add and
 	// Remove cannot make it answer wrongly.
 	byID map[string]*tree.Node
-	// avoid are the ids NextID passes over, once read (avoided).
+	// avoid are the ids NextID passes over, once read (free), and removed
+	// the ids Remove took out, which it does not pass over.
 	avoid     map[string]bool
 	avoidRead bool
+	removed   map[string]bool
 }
 
 // nextID is a cached NextID and the element it holds for.
@@ -199,21 +201,12 @@ func (r *Rels) TargetPart(rel Relationship) (string, error) {
 	return path.Join(base, t), nil
 }
 
-// AvoidRelIDs sets the function that gives the relationship ids a source
-// part names in its content although its relationships do not have them:
-// a new relationship takes none of them, since the content that names
-// the id would then use it. It is called once for each source, when an
-// id is first asked for there.
-func (p *Package) AvoidRelIDs(named func(source string) map[string]bool) { p.named = named }
-
 // free returns the id rIdN of the first N from n on that the source does
-// not name without having it (AvoidRelIDs).
+// not name without having it (dangling).
 func (r *Rels) free(n int) string {
 	if !r.avoidRead {
 		r.avoidRead = true
-		if r.pkg.named != nil {
-			r.avoid = r.pkg.named(r.source)
-		}
+		r.avoid = r.dangling()
 	}
 	for {
 		id := "rId" + strconv.Itoa(n)
@@ -226,7 +219,8 @@ func (r *Rels) free(n int) string {
 
 // NextID returns the next free id of the form rIdN: one more than the
 // largest N in use, so an id is never reused within a part, passing over
-// the ids AvoidRelIDs gives.
+// the ids the source names without having them: its content would then
+// use the new relationship.
 func (r *Rels) NextID() string {
 	if r.doc != nil {
 		if c := r.next; c.id > 0 && c.last != nil && c.last.Parent() == r.doc.Root() && lastElement(c.last) {
@@ -280,10 +274,15 @@ func (r *Rels) Add(relType, target string, external bool) (string, error) {
 // Remove deletes the relationship with the given id. It reports whether it
 // existed.
 func (r *Rels) Remove(id string) bool {
-	if e := r.lookup(id); e != nil {
-		return e.Remove() == nil
+	e := r.lookup(id)
+	if e == nil || e.Remove() != nil {
+		return false
 	}
-	return false
+	if r.removed == nil {
+		r.removed = map[string]bool{}
+	}
+	r.removed[id] = true
+	return true
 }
 
 // ErrNoRelationship is SetTarget's error for an id the relationships

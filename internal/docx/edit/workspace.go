@@ -55,7 +55,6 @@ func New(pkg *opc.Package, opt Options) (*Workspace, error) {
 		return nil, err
 	}
 	w := &Workspace{pkg: pkg, core: core.New(pkg, Format), doc: doc, opt: opt}
-	pkg.AvoidRelIDs(w.danglingRelIDs)
 	if err := w.resolveParaIDs(); err != nil {
 		return nil, err
 	}

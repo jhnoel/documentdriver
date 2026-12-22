@@ -2,11 +2,9 @@ package edit
 
 import (
 	"strconv"
-	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
-	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -200,42 +198,4 @@ func (w *Workspace) NoteIDs(rel, part string) (*IDs, error) {
 		k, local = endnoteKind, "endnote"
 	}
 	return w.newIDs(k, part, func(e *tree.Node) bool { return model.IsW(e, local) }, "id", 1)
-}
-
-// danglingRelIDs returns the relationship ids of the form rIdN that
-// part source names (r:id, r:embed and the like) and its relationships
-// do not have; none for a part that cannot be read.
-func (w *Workspace) danglingRelIDs(source string) map[string]bool {
-	if source == "/" || !w.pkg.Has(source) || !w.pkg.IsXML(source) {
-		return nil
-	}
-	doc, err := w.Tree(source)
-	if err != nil {
-		return nil
-	}
-	rels, err := w.pkg.Rels(source)
-	if err != nil {
-		return nil
-	}
-	has := map[string]bool{}
-	for _, r := range rels.All() {
-		has[r.ID] = true
-	}
-	out := map[string]bool{}
-	doc.Node().Walk(func(n *tree.Node) bool {
-		if n.Kind() != tree.ElementNode {
-			return true
-		}
-		for name, v := range n.AttrsSeq() {
-			prefix, _, ok := strings.Cut(name, ":")
-			if !ok || !strings.HasPrefix(v, "rId") || has[v] || out[v] {
-				continue
-			}
-			if uri, ok := n.LookupPrefix(prefix); ok && (uri == core.REL.URIs[0] || uri == core.REL.URIs[1]) {
-				out[v] = true
-			}
-		}
-		return true
-	})
-	return out
 }

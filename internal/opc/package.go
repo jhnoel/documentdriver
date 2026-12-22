@@ -33,9 +33,6 @@ type Package struct {
 
 	ct   *ContentTypes
 	rels map[string]*Rels
-	// named gives the relationship ids a source part names and does not
-	// have (AvoidRelIDs); nil for none.
-	named func(source string) map[string]bool
 
 	budget *budget // decompression limits and bytes read so far
 
