@@ -105,10 +105,19 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 		}
 	}
 	var res *Result
+	var piped string // the hash of what a device or a pipe is to get
 	if _, err := tx.Finish(plan.Options{DryRun: opt.DryRun, IDs: opt.IDs, Out: opt.Out}, func(snap string) (*plan.Result, error) {
 		res, err = result(path, snap, p, tx, opt)
 		if err != nil {
 			return nil, err
+		}
+		if opc.WritesInto(opt.Out) {
+			// Not a file to read back: the snapshot has the same bytes.
+			b, err := os.ReadFile(snap) //nolint:gosec // G304: the transaction's own snapshot
+			if err != nil {
+				return nil, err
+			}
+			piped = cli.Hash(b)
 		}
 		return &res.Result, nil
 	}); err != nil {
@@ -127,6 +136,8 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 	if !res.DryRun {
 		if len(res.Parts) == 0 {
 			res.Saved, res.NewBase = "", res.Base // a no-op writes nothing
+		} else if piped != "" {
+			res.NewBase = piped
 		} else {
 			out, err := os.ReadFile(res.Saved)
 			if err != nil {

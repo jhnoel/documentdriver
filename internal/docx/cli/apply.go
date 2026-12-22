@@ -13,6 +13,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 // applyCommand is the grammar and help of docx apply.
@@ -313,9 +314,11 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 			if opt.Out != "" {
 				out.Saved = opt.Out
 			}
-			written, err := readFile(out.Saved)
-			if err != nil {
-				return err
+			written := res.Snapshot
+			if !opc.WritesInto(out.Saved) { // a file, which can be read back
+				if written, err = readFile(out.Saved); err != nil {
+					return err
+				}
 			}
 			out.NewBase = cli.Hash(written)
 		}

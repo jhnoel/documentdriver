@@ -289,13 +289,37 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 
 // WriteFile writes data to dst atomically, as a save does: through a
 // temporary file beside dst, synced and renamed over it with mode perm,
-// so dst is either the whole of data or untouched. A failure is a
-// *WriteError for dst.
+// so dst is either the whole of data or untouched; a dst WritesInto names
+// takes the bytes itself. A failure is a *WriteError for dst.
 func WriteFile(dst string, data []byte, perm os.FileMode) error {
 	return atomicWrite(dst, "", perm, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
 	})
+}
+
+// WritesInto reports whether a save to path writes into what is there
+// instead of replacing it: a device, a named pipe or a socket, which path
+// names itself or through links. What was written cannot be read back.
+func WritesInto(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode()&(os.ModeDevice|os.ModeNamedPipe|os.ModeSocket) != 0
+}
+
+// writeInto writes data into the device or pipe at.dst names.
+func writeInto(at faultScope, data []byte) error {
+	if err := fault(at, StageCreate, ""); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(at.dst, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := (faultWriter{f, at}).Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // atomicWrite writes a temporary file next to dst, syncs it and renames it
@@ -305,6 +329,8 @@ func WriteFile(dst string, data []byte, perm os.FileMode) error {
 // other files (snapshots) too. Any failure is a *WriteError for dst,
 // except one of fill's own that no write to the file caused (a damaged
 // member, a part that does not serialise), which is returned as it is.
+// A device or a pipe (WritesInto) is never replaced: it gets the bytes
+// once fill has given all of them.
 func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) (err error) {
 	var ownErr error // fill's failure that is not the file's
 	defer func() {
@@ -313,6 +339,14 @@ func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) 
 		}
 	}()
 	at := faultScope{dst, src}
+	if WritesInto(dst) {
+		var buf bytes.Buffer
+		if err = fill(&buf); err != nil {
+			ownErr = err
+			return err
+		}
+		return writeInto(at, buf.Bytes())
+	}
 	dir, base := filepath.Split(dst)
 	if dir == "" {
 		dir = "."
