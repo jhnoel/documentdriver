@@ -33,6 +33,9 @@ pub struct ChromeSection {
 /// slot chains carries forward to later sections until a section names its
 /// own; a reference that does not resolve to a part clears its chain.
 pub fn chrome_map(pkg: &docx_model::Package, x: &docx_model::XML) -> Vec<ChromeSection> {
+    if x.body().is_none() {
+        return Vec::new();
+    }
     let rels = pkg.rel_targets();
     let main = pkg.document_part_name();
     let mut chains: [[Option<String>; 3]; 2] = Default::default();
