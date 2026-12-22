@@ -689,10 +689,22 @@ func rowspanOf(rows [][]cellInfo, ri int, gridStart uint32) uint32 {
 	return span
 }
 
+// shownRows returns the rows of table t read shows, those inside content
+// controls and custom XML included, and each one's cells. A row's
+// properties, revision and address are read from its own node: only the
+// table's child rows have an address (tablePositions).
+func shownRows(t *tree.Node) (nodes []*tree.Node, cells [][]cellInfo) {
+	nodes = effectiveStoryChildren(t, "tr")
+	for _, r := range nodes {
+		cells = append(cells, cellInfos(r))
+	}
+	return nodes, cells
+}
+
 // tableSettledAway reports whether settling v's revisions removes every
 // row of the table.
 func tableSettledAway(t *tree.Node, v View) bool {
-	rows := childrenW(t, "tr")
+	rows := effectiveStoryChildren(t, "tr")
 	if len(rows) == 0 {
 		return false
 	}
@@ -711,11 +723,7 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 	base := out.Len()
 	v := c.r.view
 	original := v == Original
-	var rows [][]cellInfo
-	for _, r := range effectiveStoryChildren(t, "tr") {
-		rows = append(rows, cellInfos(r))
-	}
-	rowNodes := childrenW(t, "tr")
+	rowNodes, rows := shownRows(t)
 	if tableN != nil {
 		out.WriteString(`<table data-table="` + itoa(*tableN) + `"` + c.tableAttrs(t, "tblPr", original) + ">")
 		*tableN++
@@ -725,18 +733,11 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 	hidden := hiddenCells(t, v)
 	out.WriteString("<tbody>")
 	for ri, row := range rows {
-		var rowNode *tree.Node
-		if ri < len(rowNodes) {
-			rowNode = rowNodes[ri]
-		}
-		if v != Markup && rowNode != nil && model.RowGoes(rowNode, v == Final) {
+		rowNode := rowNodes[ri]
+		if v != Markup && model.RowGoes(rowNode, v == Final) {
 			continue
 		}
-		out.WriteString("\n<tr")
-		if rowNode != nil {
-			out.WriteString(c.tableAttrs(rowNode, "trPr", original))
-		}
-		out.WriteByte('>')
+		out.WriteString("\n<tr" + c.tableAttrs(rowNode, "trPr", original) + ">")
 		for _, cell := range row {
 			if hidden[cell.node] {
 				continue

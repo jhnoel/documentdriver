@@ -25,16 +25,12 @@ import (
 // markup, the cells of rows the view removes. It walks rows the way
 // renderTable does.
 func hiddenCells(t *tree.Node, v View) map[*tree.Node]bool {
-	var rows [][]cellInfo
-	for _, r := range effectiveStoryChildren(t, "tr") {
-		rows = append(rows, cellInfos(r))
-	}
-	rowNodes := childrenW(t, "tr")
+	rowNodes, rows := shownRows(t)
 	hidden := map[*tree.Node]bool{}
 	covered := map[uint32]uint32{}
 	type run struct{ col, left uint32 }
 	for ri, row := range rows {
-		if ri < len(rowNodes) && v != Markup && model.RowGoes(rowNodes[ri], v == Final) {
+		if v != Markup && model.RowGoes(rowNodes[ri], v == Final) {
 			for _, cell := range row {
 				hidden[cell.node] = true
 			}
