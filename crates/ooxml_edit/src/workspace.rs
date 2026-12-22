@@ -249,6 +249,12 @@ impl Declared {
         self.ws.containers(part)
     }
 
+    /// each_unit calls f with every declared target and container of part, in
+    /// no order.
+    pub fn each_unit(&self, part: &str, f: &mut dyn FnMut(Node)) {
+        self.ws.each_unit(part, f);
+    }
+
     /// Repairs returns the declared repaired attributes of part.
     pub fn repairs(&self, part: &str) -> Vec<plan::RepairedAttr> {
         self.ws.repairs(part)

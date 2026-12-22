@@ -172,6 +172,15 @@ impl WriteSet {
         self.containers.borrow().get(&part_key(part)).map_or_else(Vec::new, |m| by_offset(m.keys().copied()))
     }
 
+    /// each_unit calls f with each declared target of part and each declared
+    /// container, in no order: what Targets and Containers list, unsorted.
+    pub fn each_unit(&self, part: &str, f: &mut dyn FnMut(Node)) {
+        let k = part_key(part);
+        for m in [&self.targets, &self.containers] {
+            m.borrow().get(&k).into_iter().flat_map(|m| m.keys()).for_each(|&n| f(n));
+        }
+    }
+
     /// Repairs returns the declared repaired attributes of part, in original
     /// byte order of their elements, then by name.
     pub fn repairs(&self, part: &str) -> Vec<RepairedAttr> {
