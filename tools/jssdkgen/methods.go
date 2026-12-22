@@ -235,7 +235,11 @@ func union(values []string) string {
 
 // module returns the module of a format: what lib/core.js makes of its
 // table, under the names it exports.
-func module(format string, ms []method) string {
+func module(format string, ms []method) (string, error) {
+	made, err := definition(format, ms)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nimport { defineFormat } from \"./lib/core.js\";\n\nexport const { Document, open, help")
 	for _, m := range ms {
@@ -243,13 +247,17 @@ func module(format string, ms []method) string {
 			b.WriteString(", " + m.name)
 		}
 	}
-	b.WriteString(" } = /** @type {any} */ (" + definition(format, ms) + ");\n")
-	return b.String()
+	b.WriteString(" } = /** @type {any} */ (" + made + ");\n")
+	return b.String(), nil
 }
 
 // definition returns the call of lib/core.js that makes a format from
-// its table.
-func definition(format string, ms []method) string {
+// its table and its overview.
+func definition(format string, ms []method) (string, error) {
+	text, err := overview(format, ms)
+	if err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "defineFormat(%q, [\n", format)
 	for _, m := range ms {
@@ -267,8 +275,8 @@ func definition(format string, ms []method) string {
 		}
 		b.WriteString(" },\n")
 	}
-	b.WriteString("])")
-	return b.String()
+	b.WriteString("], " + template(text) + ")")
+	return b.String(), nil
 }
 
 // comma returns what stands before item i of a list.

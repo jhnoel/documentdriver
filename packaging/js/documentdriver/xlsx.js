@@ -9,4 +9,40 @@ export const { Document, open, help, create, createDryRun } = /** @type {any} */
   { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]], fixed: ["--dry-run"] },
   { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]] },
   { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]], fixed: ["--dry-run"] },
-]));
+], `xlsx reads, edits and creates Excel workbooks. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await xlsx.open("book.xlsx");             // or await xlsx.create(plan)
+const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
+const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
+const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });
+await r.document.save("out.xlsx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
+  doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
+  doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document
+  xlsx.create(plan?, { recalc? }) - Write a new workbook, optionally with a plan applied
+  xlsx.createDryRun(plan?, { recalc? }) - Checks what create would do and makes no document
+
+Common operations:
+  values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
+  look of cells: range.format (bold, fill: "FFFF00", number_format: "0.0%")
+  rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
+  sheets: sheet.add, sheet.rename, sheet.set (freeze)
+  dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
+  new workbook: xlsx.create(plan): it starts with one sheet, Sheet1
+
+xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
+look up the fields of an operation before you use it. xlsx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"values" lists the forms of a cell value.
+`));

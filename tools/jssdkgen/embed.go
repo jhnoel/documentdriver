@@ -48,7 +48,11 @@ func embed() (string, error) {
 		if err != nil {
 			return "", fmt.Errorf("%s: %w", f.Name, err)
 		}
-		b.WriteString("const " + f.Name + " = Object.freeze(" + definition(f.Name, ms) + ");\n")
+		made, err := definition(f.Name, ms)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", f.Name, err)
+		}
+		b.WriteString("const " + f.Name + " = Object.freeze(" + made + ");\n")
 		names = append(names, f.Name)
 		classes = append(classes, f.Name+": "+f.Name+".Document")
 	}

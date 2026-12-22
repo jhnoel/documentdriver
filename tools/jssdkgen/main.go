@@ -3,7 +3,8 @@
 // itself decodes and prints help with, as tools/pysdkgen does for
 // Python:
 //
-//	<format>.js      the format's methods, as a table lib/core.js runs
+//	<format>.js      the format's methods, as a table lib/core.js runs, and
+//	                 what its help() says (packaging/js/overview)
 //	<format>.d.ts    their types, and one type per operation of a plan
 //	lib/codes.d.ts   the contract's error codes
 //	embed.js         the package as one script, from its modules and tables
@@ -46,7 +47,11 @@ func outputs() (map[string][]byte, error) {
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f.Name, err)
 		}
-		files[tree.Dir+f.Name+".js"] = []byte(tree.Marker + module(f.Name, ms))
+		made, err := module(f.Name, ms)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", f.Name, err)
+		}
+		files[tree.Dir+f.Name+".js"] = []byte(tree.Marker + made)
 		files[tree.Dir+f.Name+".d.ts"] = []byte(tree.Marker + types)
 	}
 	script, err := embed()

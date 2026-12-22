@@ -237,7 +237,7 @@ class BaseDocument {
   }
   toJSON() { return { format: this.format, base: this.base }; }
 }
-function defineFormat(format, methods) {
+function defineFormat(format, methods, overview) {
   class Document extends BaseDocument {
     static format = format;
   }
@@ -264,7 +264,7 @@ function defineFormat(format, methods) {
     },
     async help(topic, options = {}) {
       const { engine = defaultEngine(), ...rest } = options;
-      return engine.help(format, topic, rest);
+      return topic === undefined ? overview : engine.help(format, topic, rest);
     },
   };
 }
@@ -515,7 +515,48 @@ const docx = Object.freeze(defineFormat("docx", [
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [] },
   { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [] },
   { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"] },
-]));
+], `docx reads, edits and creates Word documents. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await docx.open("report.docx");
+const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const r = await doc.apply({
+  change_mode: "track", author: "Ada",                // or change_mode: "direct"
+  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+});
+await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ kind?, view? }) - Show the document, or one kind of thing in it
+  doc.find(query, { ignoreCase?, view? }) - List the paragraphs whose text contains the query
+  doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
+  doc.diff(other, { changed? }) - Show what turns one document into the other
+  doc.validate({ against? }) - List every fault in the document
+  doc.xml(partOrAddress?) - List the parts, or print the XML of a part or a paragraph
+  docx.create(html) - Make a new document from HTML
+  docx.createDryRun(html) - Checks what create would do and makes no document
+
+Common operations:
+  change words, keep formatting: text.replace, text.format
+  add, rewrite or remove a paragraph: paragraph.insert, paragraph.replace, paragraph.delete
+  tracked changes: change_mode: "track" and author in the plan; revision.accept, revision.reject
+  comments: comment.add, comment.reply
+  tables: row.insert, column.insert, cell.format; a cell's text is a paragraph with an id of its own
+  page and header: section.set_layout, section.set_margins, header.set, footer.set
+
+docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
+look up the fields of an operation before you use it. docx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.
+`));
 const pptx = Object.freeze(defineFormat("pptx", [
   { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]] },
   { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"] },
@@ -524,7 +565,44 @@ const pptx = Object.freeze(defineFormat("pptx", [
   { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [] },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [] },
   { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]] },
-]));
+], `pptx reads and edits PowerPoint decks. What an edit does not target stays as it was.
+
+Work in this order: open, read to get addresses, apply one plan with every edit,
+look at hazards, save.
+
+const doc = await pptx.open("deck.pptx");
+const { slides } = await doc.read();                  // [{ slide: "slide1", title: "..." }]
+const { objects } = await doc.read({ slide: slides[0].slide });
+const box = objects.find((o) => o.name === "API");    // { id: "slide1/s10", box: [x, y, w, h], html, fill }
+const r = await doc.apply({ ops: [{ op: "object.set", at: box.id, fill: { hex: "#FFC000" }, html: "<p>API v2</p>" }] });
+await r.document.save("out.pptx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ slide?, detail?, ids?, region?, units? }) - List the slides, or show one slide's objects
+  doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
+  doc.xml(address) - Print the source XML of one object
+  doc.render({ slide?, overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
+
+Common operations:
+  change text: text.replace, text.set (html)
+  colour, size, place, name: object.set (fill, line, box), object.move
+  new box, arrow or picture: object.add with kind shape, connector or picture
+  attach an arrow: from_glue, to_glue: "s12:3" is shape s12, site 3; give from and to as well
+  move a box that has arrows: object.move, then object.set from or to of each arrow; hazards names the stale ones
+  slides: slide.add, slide.duplicate, slide.reorder, slide.delete
+
+pptx.help("ops") lists every operation of a plan and pptx.help("object.set") explains one:
+look up the fields of an operation before you use it. pptx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.
+`));
 const vsdx = Object.freeze(defineFormat("vsdx", [
   { name: "read", command: "read", shape: "json", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]] },
   { name: "readSvg", command: "read", shape: "text", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"] },
@@ -537,7 +615,47 @@ const vsdx = Object.freeze(defineFormat("vsdx", [
   { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [] },
   { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [], fixed: ["--dry-run"] },
   { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]] },
-]));
+], `vsdx reads, edits and creates Visio drawings. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await vsdx.open("drawing.vsdx");         // or await vsdx.create(plan)
+const { objects } = await doc.read({ page: "page0" });
+const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
+const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
+await r.document.save("out.vsdx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
+  doc.readSvg({ page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
+  doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
+  doc.xml(address) - Print the source XML of one shape
+  doc.media(address) - Write the bytes of one image to a file
+  doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
+  vsdx.create(plan?) - Write a new drawing, optionally with a plan applied
+  vsdx.createDryRun(plan?) - Checks what create would do and makes no document
+  doc.render({ page?, overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
+
+Common operations:
+  change text: text.set (html), text.replace
+  fill, line, place: object.set, object.move
+  new shape or connector: object.add with geom "rect", or kind "connector"
+  attach a connector: from_glue, to_glue: "s1:2" is shape s1, connection point 2 (read with detail: "sites" lists them)
+  shape data: prop.add, prop.set
+  pages: page.add, page.rename, page.set
+
+vsdx.help("ops") lists every operation of a plan and vsdx.help("object.add") explains one:
+look up the fields of an operation before you use it. vsdx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.
+`));
 const xlsx = Object.freeze(defineFormat("xlsx", [
   { name: "read", command: "read", shape: "json", args: [], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]] },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]] },
@@ -545,7 +663,43 @@ const xlsx = Object.freeze(defineFormat("xlsx", [
   { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]], fixed: ["--dry-run"] },
   { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]] },
   { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]], fixed: ["--dry-run"] },
-]));
+], `xlsx reads, edits and creates Excel workbooks. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await xlsx.open("book.xlsx");             // or await xlsx.create(plan)
+const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
+const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
+const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });
+await r.document.save("out.xlsx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+  doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
+  doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
+  doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
+  doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document
+  xlsx.create(plan?, { recalc? }) - Write a new workbook, optionally with a plan applied
+  xlsx.createDryRun(plan?, { recalc? }) - Checks what create would do and makes no document
+
+Common operations:
+  values and formulas: cell.set, range.set (rows of values; a formula is a string that starts with "=")
+  look of cells: range.format (bold, fill: "FFFF00", number_format: "0.0%")
+  rows and columns: row.insert, column.insert; formulas elsewhere are adjusted
+  sheets: sheet.add, sheet.rename, sheet.set (freeze)
+  dropdown, filter, conditional format: range.set_validation, range.set_auto_filter, range.set_conditional_format
+  new workbook: xlsx.create(plan): it starts with one sheet, Sheet1
+
+xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
+look up the fields of an operation before you use it. xlsx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"values" lists the forms of a cell value.
+`));
 return Object.freeze({ docx, pptx, vsdx, xlsx,
 open: (source, options) => openAny({ docx: docx.Document, pptx: pptx.Document, vsdx: vsdx.Document, xlsx: xlsx.Document }, source, options),
 recognise: shortcut("recognise"), version: shortcut("version"), help: shortcut("help"),

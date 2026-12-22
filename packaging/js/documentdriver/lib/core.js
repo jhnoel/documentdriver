@@ -188,8 +188,9 @@ export class BaseDocument {
  * Makes the module of a format from its table.
  * @param {string} format
  * @param {MethodSpec[]} methods
+ * @param {string} overview what help() says without a topic
  */
-export function defineFormat(format, methods) {
+export function defineFormat(format, methods, overview) {
   class Document extends BaseDocument {
     static format = format;
   }
@@ -219,7 +220,7 @@ export function defineFormat(format, methods) {
     /** @param {string} [topic] @param {{engine?: Engine, signal?: AbortSignal}} [options] */
     async help(topic, options = {}) {
       const { engine = defaultEngine(), ...rest } = options;
-      return engine.help(format, topic, rest);
+      return topic === undefined ? overview : engine.help(format, topic, rest);
     },
   };
 }

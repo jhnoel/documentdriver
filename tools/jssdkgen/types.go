@@ -84,7 +84,7 @@ func declarations(f tables.Format, ms []method) (string, error) {
 		"export class Document extends Base {\n  private constructor();\n  static readonly format: \"" + f.Name + "\";\n  readonly format: \"" + f.Name + "\";\n" + body.String() + "}\n\n" +
 		comment("", "Opens a document: reads the whole source, once.") +
 		"export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;\n\n" +
-		comment("", "The program's help for the format, or for a command, a topic or an operation of it.") +
+		comment("", "What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic (\"ops\" lists the operations) or an operation it is the program's help.") +
 		"export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n" +
 		surface.String() + "\n" + strings.Join(t.decls[:optionTypes], "\n") + "\n" + plan + "\n" +
 		comment("", "One operation of a plan, by its op.") + "export type Op =\n  | " + strings.Join(ops, "\n  | ") + ";\n\n" +

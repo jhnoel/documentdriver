@@ -1,0 +1,31 @@
+vsdx reads, edits and creates Visio drawings. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+const doc = await vsdx.open("drawing.vsdx");         // or await vsdx.create(plan)
+const { objects } = await doc.read({ page: "page0" });
+const box = objects.find((o) => o.name === "Web");    // { id: "page0/s1", box: [x, y, w, h], html, props }
+const r = await doc.apply({ ops: [{ op: "text.set", at: box.id, html: "<p>Web server</p>" }] });
+await r.document.save("out.vsdx");                    // r.hazards lists what the edit left wrong
+
+A document never changes: apply returns { document, hazards, changed, aliases, ... },
+all or nothing, and document is the new one: save that, for doc is still the old one.
+await document.save(path) writes it and document.toBytes() gives its bytes. A refusal
+throws an EngineError with code, path and message.
+
+Methods, each giving a promise:
+{methods}
+
+Common operations:
+  change text: text.set (html), text.replace
+  fill, line, place: object.set, object.move
+  new shape or connector: object.add with geom "rect", or kind "connector"
+  attach a connector: from_glue, to_glue: "s1:2" is shape s1, connection point 2 (read with detail: "sites" lists them)
+  shape data: prop.add, prop.set
+  pages: page.add, page.rename, page.set
+
+vsdx.help("ops") lists every operation of a plan and vsdx.help("object.add") explains one:
+look up the fields of an operation before you use it. vsdx.help("read") explains a
+command; its flags are the method's options, --ignore-case being ignoreCase.
+"html" is the HTML that read shows and plans take.

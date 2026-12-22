@@ -64,7 +64,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
         let ms = methods(f).map_err(named)?;
         files.push((
             format!("{DIR}{}.js", f.name),
-            MARKER.to_string() + &module(f.name, &ms),
+            MARKER.to_string() + &module(f.name, &ms).map_err(named)?,
         ));
         files.push((
             format!("{DIR}{}.d.ts", f.name),
@@ -295,20 +295,21 @@ pub fn union<S: AsRef<str>>(values: &[S]) -> String {
 }
 
 /// Returns the module of a format: what lib/core.js makes of its table.
-fn module(format: &str, ms: &[Method]) -> String {
+fn module(format: &str, ms: &[Method]) -> Result<String> {
     let functions: String = ms
         .iter()
         .filter(|m| m.function())
         .map(|m| format!(", {}", m.name))
         .collect();
-    format!(
+    Ok(format!(
         "\nimport {{ defineFormat }} from \"./lib/core.js\";\n\nexport const {{ Document, open, help{functions} }} = /** @type {{any}} */ ({});\n",
-        definition(format, ms)
-    )
+        definition(format, ms)?
+    ))
 }
 
-/// Returns the call of lib/core.js that makes a format from its table.
-pub fn definition(format: &str, ms: &[Method]) -> String {
+/// Returns the call of lib/core.js that makes a format from its table and its
+/// overview.
+pub fn definition(format: &str, ms: &[Method]) -> Result<String> {
     let mut b = format!("defineFormat({}, [\n", q(format));
     for m in ms {
         let args: Vec<String> = m
@@ -342,5 +343,6 @@ pub fn definition(format: &str, ms: &[Method]) -> String {
             flags.join(", ")
         );
     }
-    b + "])"
+    let text = js_overview::overview(format, ms)?;
+    Ok(b + "], " + &js_overview::template(&text) + ")")
 }

@@ -2,7 +2,9 @@
 // build must behave the same, so every test here runs on both.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, it } from "node:test";
 import { Engine, EngineError, EngineFailure, docx, help, open, pptx, recognise, version, vsdx, xlsx } from "../documentdriver/index.js";
@@ -179,6 +181,38 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
       assert.match(await help({ engine }), /usage: documentdriver/);
+    });
+
+    it("says in help() how to work, with an example that runs and operations that exist", async () => {
+      const box = /** @type {vsdx.Op} */ ({ op: "object.add", at: "page0", geom: "rect", box: [60, 60, 100, 50], name: "Web" });
+      const deck = await pptx.open(deckPath, { engine }), { objects } = await deck.read({ slide: "slide1" });
+      const shape = objects.find((/** @type {any} */ o) => o.kind === "shape" && o.html).id;
+      const inputs = {
+        docx: (await docx.create("<p>Mend teh roof.</p>", { engine })).document,
+        pptx: (await deck.apply({ ops: [{ op: "object.set", at: shape, name: "API" }] })).document,
+        vsdx: (await vsdx.create({ ops: [box] }, { engine })).document,
+        xlsx: (await xlsx.create({ ops: [{ op: "sheet.rename", at: "sheet:Sheet1", name: "Budget" }] }, { engine })).document,
+      };
+      const dir = await mkdtemp(join(tmpdir(), "documentdriver-help-"));
+      try {
+        for (const [format, sdk] of /** @type {[keyof typeof inputs, any][]} */ (Object.entries({ docx, pptx, vsdx, xlsx }))) {
+          const text = await sdk.help();
+          const example = text.match(/^const doc = [^]*?\n\n/m)[0];
+          const file = example.match(/open\("(.*?)"\)/)[1];
+          await inputs[format].save(join(dir, file));
+          const code = example.replace(/"(\w+\.\w+)"(?=\))/g, (/** @type {string} */ _, /** @type {string} */ f) => JSON.stringify(join(dir, f)));
+          const run = new (/** @type {any} */ (async () => {}).constructor)(format, `${code}\nreturn r;`);
+          const r = await run({ ...sdk, open: (/** @type {string} */ path) => sdk.open(path, { engine }) });
+          assert.equal(r.written, true, format);
+          assert.equal((await sdk.open(join(dir, `out.${format}`), { engine })).base, r.new_base);
+          const listed = await sdk.help("ops", { engine });
+          const named = text.split("Common operations:")[1].match(/\b[a-z]+\.[a-z_]+\b/g).filter((/** @type {string} */ n) => !n.startsWith(format));
+          assert(named.length > 5);
+          for (const op of named) assert(new RegExp(`^${op.replace(".", "\\.")}\\b`, "m").test(listed), `${format}: ${op}`);
+        }
+      } finally {
+        await rm(dir, { recursive: true });
+      }
     });
 
     it("limits what a call may print", async () => {
