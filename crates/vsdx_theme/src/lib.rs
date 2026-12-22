@@ -9,8 +9,6 @@
 //! tokenizer built (its depth is capped), and every walk here is a loop
 //! over one element's children.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod colour;
 mod theme;
@@ -19,3 +17,6 @@ mod value;
 pub use colour::*;
 pub use theme::*;
 pub use value::*;
+
+#[cfg(test)]
+mod theme_test;
