@@ -7,7 +7,8 @@
 # cmd/difffuzz and is never a package of the module.
 set -euo pipefail
 [ $# = 1 ] || { echo "usage: tools/difffuzz/build.sh <output>" >&2; exit 2; }
-out="$(realpath -m "$1")"
+mkdir -p "$(dirname "$1")"
+out="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 cd "$(git rev-parse --show-toplevel)"
 overlay="$(mktemp)"
 trap 'rm -f "$overlay"' EXIT

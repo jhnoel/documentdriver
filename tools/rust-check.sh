@@ -78,7 +78,7 @@ step_repro() (
     (cd "$work/$i" && CARGO_TARGET_DIR="$work/$i/target" tools/build-wasm.sh "$work/$i.wasm") || exit 1
     cp "$work/$i/target/release/documentdriver" "$work/$i.bin" && rm -rf "${work:?}/$i" || exit 1
   done
-  sha256sum "$work"/*.bin "$work"/*.wasm
+  shasum -a 256 "$work"/*.bin "$work"/*.wasm
   cmp "$work/one.bin" "$work/two.bin" && cmp "$work/one.wasm" "$work/two.wasm"
 )
 

@@ -1,8 +1,12 @@
-.PHONY: build test vet fmt norequire wasip1 check corpus fuzz tools tool-golangci-lint tool-govulncheck lint vuln race repro pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship ci hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
+# The program is Rust (crates/). The Go program (cmd/, internal/) is not
+# shipped: it is the reference the Rust one is compared with, and its
+# checks are the go-* targets. The tools that generate and pack are Go too.
+.PHONY: build install fmt clippy test scaling check ci repro parity fuzz corpus go-build go-tools go-check go-fmt go-vet go-test norequire go-wasip1 go-corpus go-fuzz tools tool-golangci-lint tool-govulncheck go-lint go-vuln go-race go-repro go-scaling recipes pysdk pysdk-gen jssdk jssdk-gen jssdk-smoke release release-check release-smoke publish ship hooks powerpoint-smoke word-smoke excel-smoke conformance vsdx-schema vsdx-schema-check ooxml-strict-schema
 
-# Builds and tests are pure Go: no cgo. The one exception is `make race`,
-# because the race detector needs cgo on macOS and Linux (see below).
+# Go builds use no cgo, except go-race: the race detector needs it.
 export CGO_ENABLED := 0
+
+TARGET = $(or $(CARGO_TARGET_DIR),target)
 
 # Dev tools that are modules are pinned here and installed into the
 # repo-ignored bin/ with `go install pkg@version`, which never touches
@@ -13,47 +17,119 @@ MYPY_VERSION = 2.5.0
 BIN = $(CURDIR)/bin
 
 build:
-	go build -o bin/documentdriver ./cmd/documentdriver
+	cargo build --release --locked -p documentdriver
+	@mkdir -p $(BIN) && install -m 755 "$(TARGET)/release/documentdriver" $(BIN)/documentdriver
 
-test:
+# install puts the program where cargo puts programs (~/.cargo/bin).
+install:
+	cargo install --locked --path crates/documentdriver
+
+fmt clippy test:
+	tools/rust-check.sh $@
+
+# check is the quick gate, for every commit.
+check: recipes go-tools
+	tools/rust-check.sh fmt clippy deps sdkgen test
+
+# ci is the whole gate, before a merge to main and a push (tools/ci.sh).
+ci:
+	tools/ci.sh
+
+# repro builds the committed HEAD twice, in two directories, and compares.
+repro:
+	tools/rust-check.sh repro
+
+# scaling holds time to the size of the document (LAWS_TIME_VERDICT=1,
+# one test at a time; crates/laws/src/scaling.rs). make test holds memory
+# to it, on Linux. A debug build takes ten times as long.
+SCALING_CRATES := $(shell grep -rl -w --include='*.rs' time_scales crates | grep -v '^crates/laws/' | cut -d/ -f2 | sort -u)
+
+scaling:
+	LAWS_TIME_VERDICT=1 cargo test --release --locked $(SCALING_CRATES:%=-p %) scaling -- --test-threads=1
+
+# parity compares the Go program with the Rust one: both replay the
+# recorded cases, then both get the same PARITY_COUNT mutated cases.
+PARITY_COUNT ?= 2000
+
+parity: build go-build
+	cargo build --release --locked -p parity -p difffuzz
+	"$(TARGET)/release/parity" --bin $(BIN)/documentdriver-go --cases crates/parity/cases
+	"$(TARGET)/release/parity" --bin $(BIN)/documentdriver --cases crates/parity/cases
+	"$(TARGET)/release/difffuzz" --go-program $(BIN)/documentdriver-go --program $(BIN)/documentdriver --count $(PARITY_COUNT) program
+
+# fuzz sends FUZZ_COUNT mutated inputs from FUZZ_SEED on to the parsers
+# of both sides and compares them (crates/difffuzz). It is not in ci.
+# The zip target fails on a few inputs with one message, "not a valid zip
+# file" where Go writes an archive: the known difference at the save
+# (docs/rust-port.md). A crash it finds is reported to the maintainer, not committed.
+FUZZ_COUNT ?= 2000
+FUZZ_SEED ?= 1
+
+fuzz:
+	cargo build --release --locked -p difffuzz
+	tools/difffuzz/build.sh $(BIN)/difffuzz-go
+	"$(TARGET)/release/difffuzz" --go $(BIN)/difffuzz-go --seed $(FUZZ_SEED) --count $(FUZZ_COUNT)
+
+# corpus runs the pptx laws on the corpus decks, the one suite the Rust
+# side has there; go-corpus is the full sweep. SHARD=i/n runs one shard.
+corpus:
+	@d="$${PPTX_CORPUS:-$$(go run ./tools/corpusdir)}"; \
+	[ -f "$$d/manifest.jsonl" ] || { echo "corpus: no manifest.jsonl in $$d (set PPTX_CORPUS, or run eval/corpus/fetch.sh)"; exit 2; }; \
+	PPTX_CORPUS="$$d" CORPUS_SHARD="$(SHARD)" cargo test --release --locked -p pptx_apply corpus -- --nocapture
+
+# go-tools checks the Go that a release runs, and the architecture rules.
+go-tools: norequire go-fmt
+	go vet ./tools/...
+	go test ./tools/release/... ./tools/pysdkgen/... ./tools/jssdkgen/... ./internal/archtest
+
+go-build:
+	go build -o $(BIN)/documentdriver-go ./cmd/documentdriver
+
+go-test:
 	go test ./...
 
-vet:
+go-vet:
 	go vet ./...
 
-fmt:
+go-fmt:
 	@out="$$(gofmt -l .)"; if [ -n "$$out" ]; then echo "$$out"; exit 1; fi
 
 # Standard library only: go.mod must not require any module.
 norequire:
 	@if grep -Eq '^[[:space:]]*require([[:space:](]|$$)' go.mod; then echo "go.mod has a require line; the module is stdlib only"; exit 1; fi
 
+# go-check is every check of the Go side. It runs each even after a failure.
+GO_STEPS = norequire go-vet go-test go-fmt go-lint go-vuln go-race go-repro go-wasip1 go-scaling
+
+go-check:
+	@failed=""; \
+	for s in $(GO_STEPS); do \
+		echo "=== make $$s"; \
+		$(MAKE) --no-print-directory $$s || failed="$$failed $$s"; \
+	done; \
+	if [ -n "$$failed" ]; then echo "make go-check FAILED:$$failed"; exit 1; fi; \
+	echo "make go-check OK: $(GO_STEPS)"
+
 # Portability guard: everything (cmd/... is the one program) but the
 # bench harness eval/cmd/pptxbench (which sets process groups through
 # syscall.SysProcAttr.Setpgid) builds for wasip1.
 WASIP1_PKGS = ./cmd/... ./internal/... ./tools/... ./eval/grade/... ./eval/oracle/... ./eval/corpus/...
 
-wasip1:
+go-wasip1:
 	GOOS=wasip1 GOARCH=wasm go build $(WASIP1_PKGS)
 
-check: norequire vet test fmt recipes
-
-# recipes syntax-checks the shell of every target make ci runs (and
-# fuzz): make -n prints each recipe as the shell gets it,
-# after make's own $ expansion, and bash -n parses it without running
-# anything. A quoting slip that only the slow step would hit (RSS1's
-# unescaped $' in scaling) then fails make check. ci itself is left
-# out: its recipe runs $(MAKE), which make -n executes rather than
-# prints; so are recipes and check (whose prerequisites include
-# recipes), for the same reason: check's other prerequisites are listed.
-RECIPE_TARGETS = $(filter-out recipes,$(CI_STEPS)) fuzz
+# recipes syntax-checks the shell of these targets: make -n prints each
+# recipe after make's own $ expansion, and bash -n parses it without
+# running anything. A target whose recipe runs $(MAKE) cannot be listed:
+# make -n would run it.
+RECIPE_TARGETS = build install clippy ci repro scaling parity fuzz corpus go-tools go-corpus go-fuzz pysdk jssdk release release-check release-smoke jssdk-smoke publish conformance $(GO_STEPS)
 recipes:
 	@for t in $(RECIPE_TARGETS); do \
 		out=$$($(MAKE) -s -n --no-print-directory $$t) || { echo "make recipes: make -n $$t failed"; exit 1; }; \
 		printf '%s\n' "$$out" | bash -n || { echo "make recipes: $$t: shell syntax error in its recipe"; exit 1; }; \
 	done
 
-# corpus is the full corpus sweep: every test of the module with both
+# go-corpus is the full corpus sweep: every Go test of the module with both
 # corpora set, PPTX_CORPUS (default: the repository's corpus/, from a
 # worktree too, via tools/corpusdir) and DOCX_CORPUS (default: the
 # docx/ directory of the main checkout's corpus/, where
@@ -71,12 +147,12 @@ recipes:
 # n shards together check exactly the full set, so n machines can each run
 # one with no coordination. CORPUS_P is go test -p, the packages tested
 # at once.
-# Usage: make corpus [SHARD=i/n] [CORPUS_PARALLEL=k] [CORPUS_P=p]
+# Usage: make go-corpus [SHARD=i/n] [CORPUS_PARALLEL=k] [CORPUS_P=p]
 SHARD ?=
 CORPUS_P ?= 2
 CORPUS_TIMEOUT ?= 3h
 
-corpus:
+go-corpus:
 	@set -e; \
 	main="$$(go run ./tools/corpusdir)"; \
 	pptx="$${PPTX_CORPUS:-$$main}"; \
@@ -96,7 +172,7 @@ corpus:
 	PPTX_CORPUS="$$pptx" DOCX_CORPUS="$$docx" XLSX_CORPUS="$$xlsx" VSDX_CORPUS="$$vsdx" CORPUS_SHARD="$(SHARD)" \
 		go test -count=1 -timeout $(CORPUS_TIMEOUT) -p $(CORPUS_P) ./...
 
-# Native Go fuzzing, FUZZTIME per target (go test fuzzes one target per
+# go-fuzz is native Go fuzzing, FUZZTIME per target (go test fuzzes one target per
 # run). Not part of check or ci: the saved seeds run there as tests, and
 # the maintainer runs this nightly. Every target runs even after one
 # fails, and the failed ones are listed. The targets are every Fuzz
@@ -111,7 +187,7 @@ corpus:
 FUZZTIME ?= 10s
 FUZZ_TARGETS := $(shell grep -rnoE --include='*_test.go' '^func Fuzz[A-Za-z0-9_]+' internal cmd tools | sed -E 's|^(.*)/[^/]+:[0-9]+:func (Fuzz.*)$$|./\1:\2|' | sort -u)
 
-fuzz:
+go-fuzz:
 	@log=$$(mktemp); trap 'rm -f "$$log"' EXIT; failed=""; \
 	[ -n "$(FUZZ_TARGETS)" ] || { echo "fuzz: no targets found"; exit 1; }; \
 	for t in $(FUZZ_TARGETS); do \
@@ -125,7 +201,7 @@ fuzz:
 			cat "$$log"; failed="$$failed $$t"; \
 		fi; \
 	done; \
-	if [ -n "$$failed" ]; then echo "make fuzz FAILED:$$failed"; exit 1; fi
+	if [ -n "$$failed" ]; then echo "make go-fuzz FAILED:$$failed"; exit 1; fi
 
 # Install the pinned dev tools into bin/ (not into go.mod, not globally).
 tools: tool-golangci-lint tool-govulncheck
@@ -136,9 +212,9 @@ tool-golangci-lint:
 tool-govulncheck:
 	GOBIN=$(BIN) go install golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION)
 
-# lint runs a locally installed golangci-lint (bin/ first, then PATH); it
+# go-lint runs a locally installed golangci-lint (bin/ first, then PATH); it
 # never installs anything itself.
-lint:
+go-lint:
 	@l="$$(if [ -x $(BIN)/golangci-lint ]; then echo $(BIN)/golangci-lint; else command -v golangci-lint; fi)"; \
 	if [ -z "$$l" ]; then \
 		echo "golangci-lint not found. Install the pinned $(GOLANGCI_LINT_VERSION) into bin/ with: make tools"; \
@@ -146,14 +222,14 @@ lint:
 	fi; \
 	"$$l" run ./...
 
-# vuln runs govulncheck over the module. With no dependencies it reports
+# go-vuln runs govulncheck over the module. With no dependencies it reports
 # Go toolchain and standard-library issues, so it needs a current Go.
 # VULNDB is another address of the Go vulnerability database, for a
 # network that does not allow the default: the database's own bucket is
 # https://storage.googleapis.com/go-vulndb.
 VULNDB ?= https://vuln.go.dev
 
-vuln:
+go-vuln:
 	@v="$$(if [ -x $(BIN)/govulncheck ]; then echo $(BIN)/govulncheck; else command -v govulncheck; fi)"; \
 	if [ -z "$$v" ]; then \
 		echo "govulncheck not found. Install the pinned $(GOVULNCHECK_VERSION) into bin/ with: make tools"; \
@@ -161,7 +237,7 @@ vuln:
 	fi; \
 	"$$v" -db "$(VULNDB)" ./... || { rc=$$?; echo "govulncheck failed ($$rc). A standard-library finding means the local Go toolchain ($$(go env GOVERSION)) is older than the fixed release: update Go."; exit $$rc; }
 
-# race is the one documented exception to CGO_ENABLED=0: the race detector
+# go-race is the one documented exception to CGO_ENABLED=0: the race detector
 # needs cgo on macOS and Linux (a C toolchain must be installed). Nothing
 # else builds with cgo, and archtest still forbids `import "C"` in source.
 # The timeout is 60m, not go test's 10m: from a worktree the docx and
@@ -169,9 +245,9 @@ vuln:
 # than 10m per package under the race detector.
 # The scaling and memory-budget tests are left out: they measure bytes
 # and allocations, which the detector distorts, start no goroutine, and
-# run in make test and make scaling. With them internal/xlsx/apply alone
+# run in go-test and go-scaling. With them internal/xlsx/apply alone
 # took 41 minutes of a 67 minute make ci; without them it takes 70 s.
-race:
+go-race:
 	CGO_ENABLED=1 go test -race -timeout 60m -skip '^TestScaling|^TestMemoryBudget' ./...
 
 # SCALING_PKGS is every package with a test file that calls
@@ -181,7 +257,7 @@ race:
 # in Test...Scaling... functions that do not call t.Parallel.
 SCALING_PKGS := ./internal/docx/apply ./internal/docx/create ./internal/pptx/apply ./internal/xlsx/read ./internal/xlsx/apply ./internal/xlsx/shift ./internal/vsdx/read $(shell grep -rl --include='*_test.go' -e 'laws.TimeScales' -e 'laws.Scales' internal cmd tools | xargs -n1 dirname | sort -u | sed 's|^|./|')
 
-# scaling is the scaling gate (internal/laws.Scales; every test whose
+# go-scaling is the scaling gate (internal/laws.Scales; every test whose
 # name starts TestScaling, so a family adds its own), in two parts:
 # bytes and allocations are deterministic and stay enforced in every
 # run, while time ratios (internal/laws.TimeScales) give their verdict
@@ -196,24 +272,24 @@ SCALING_PKGS := ./internal/docx/apply ./internal/docx/create ./internal/pptx/app
 # memory budget (TestMemoryBudget, laws.WithinMemory): peak live heap
 # at checkpoints and bytes allocated of each docx command at 4,000
 # paragraphs. It runs the TestScaling/TestMemoryBudget selection of
-# SCALING_PKGS; make test runs it too, this target runs it alone and
+# SCALING_PKGS; go-test runs it too, this target runs it alone and
 # uncached.
 # With it runs the vsdx process-memory gate (tools/memgate, RSS1):
 # each of documentdriver vsdx's read --page page0, read --detail full and find
 # runs 3 times on Generated(20000) and 3 on Generated(5000),
 # interleaved, every run at most twice the RM1 live-heap ceiling of
 # the same command, and the 20k/5k ratio of the largest runs at most 5.5 (darwin and linux; other platforms skip).
-scaling:
+go-scaling:
 	LAWS_TIME_VERDICT=1 go test -p 1 -count=1 -run 'Scaling|^TestMemoryBudget' $(SCALING_PKGS)
 	go test -count=1 -run '^TestMemGate$$' ./tools/memgate
 
-# repro builds each program of REPRO_CMDS twice from `git archive HEAD` in two
+# go-repro builds each program of REPRO_CMDS twice from `git archive HEAD` in two
 # separate clean directories (fresh build caches, different paths) with
 # CGO_ENABLED=0 -trimpath and fails if any binary differs. It checks the
 # committed HEAD, not uncommitted changes.
 REPRO_CMDS = documentdriver
 
-repro:
+go-repro:
 	@set -e; \
 	a="$$(mktemp -d)"; b="$$(mktemp -d)"; trap 'rm -rf "$$a" "$$b"' EXIT; \
 	for d in "$$a" "$$b"; do \
@@ -232,7 +308,7 @@ repro:
 
 # pysdk-gen regenerates the per-format modules of the Python SDK
 # (packaging/python/documentdriver) from the command and operation tables
-# (tools/pysdkgen). make test fails while they are stale.
+# (tools/pysdkgen). make check fails while they are stale.
 pysdk-gen:
 	go run ./tools/pysdkgen
 
@@ -269,7 +345,7 @@ pysdk: build
 
 # jssdk-gen regenerates the per-format modules of the JavaScript SDK
 # (packaging/js/documentdriver) from the command and operation tables
-# (tools/jssdkgen). make test fails while they are stale.
+# (tools/jssdkgen). make check fails while they are stale.
 jssdk-gen:
 	go run ./tools/jssdkgen
 
@@ -422,7 +498,7 @@ publish:
 	uv publish --trusted-publishing never --publish-url "$$up" --check-url "$$check" $(if $(PUBLISH_DRY_RUN),--dry-run) "$$@"
 
 # ship cuts a release in one command, from a clean main: make ci (skipped
-# when this tree already passed with this Go), release-check, release,
+# when this tree already passed with these tools), release-check, release,
 # release-smoke, the annotated tag vVERSION, publish to PyPI, and git
 # push of main and the tag. A rerun after a failure picks up where it
 # stopped: a tag already at HEAD is kept, uploaded files are skipped and
@@ -438,8 +514,7 @@ ship:
 	if t="$$(git rev-parse -q --verify 'refs/tags/v$(VERSION)^{commit}')"; then \
 		[ "$$t" = "$$(git rev-parse HEAD)" ] || { echo "ship: v$(VERSION) already tags another commit ($$t)"; exit 1; }; \
 	fi; \
-	passed="$$(git rev-parse --git-common-dir)/$(CI_PASSED)"; \
-	if [ -f "$$passed" ] && grep -qx "$$(git rev-parse HEAD^{tree}) $$(go env GOVERSION)" "$$passed"; then \
+	if tools/ci.sh passed HEAD; then \
 		echo "ship: this tree already passed make ci"; \
 	else \
 		$(MAKE) --no-print-directory ci; \
@@ -451,39 +526,6 @@ ship:
 	$(MAKE) --no-print-directory publish VERSION=$(VERSION) PYPI=pypi; \
 	git push origin main v$(VERSION); \
 	echo "ship: documentdriver $(VERSION) is on PyPI and v$(VERSION) is pushed"
-
-# ci is the single local gate (run before merging to main, and by the
-# pre-push hook for a commit it has not passed). It runs every step even
-# after a failure and lists what failed. fuzz is
-# not a step: it is never cached, so it runs nightly instead.
-#
-# When it passes on a clean tree (git status --porcelain empty, so no
-# untracked or modified file took part), and the tree is still the same
-# afterwards, it appends "<tree hash> <go version>" to CI_PASSED in the
-# repository's common git directory, which every worktree shares. The
-# pre-push hook pushes a commit whose tree and Go toolchain are listed
-# without running ci again; a fast-forward merge keeps the tree, so a
-# pass on a wt/ branch covers main. The file is local and untracked.
-CI_STEPS = norequire vet test fmt recipes lint vuln race repro wasip1 pysdk jssdk scaling
-CI_PASSED = documentdriver-ci-passed
-
-ci:
-	@steps="$(CI_STEPS)"; \
-	tree=""; \
-	if [ -z "$$(git status --porcelain)" ]; then tree="$$(git rev-parse HEAD^{tree})"; fi; \
-	failed=""; \
-	for s in $$steps; do \
-		echo "=== make $$s"; \
-		$(MAKE) --no-print-directory $$s || failed="$$failed $$s"; \
-	done; \
-	if [ -n "$$failed" ]; then echo "make ci FAILED:$$failed"; exit 1; fi; \
-	echo "make ci OK: $$steps"; \
-	if [ -n "$$tree" ] && [ -z "$$(git status --porcelain)" ] && [ "$$(git rev-parse HEAD^{tree})" = "$$tree" ]; then \
-		echo "$$tree $$(go env GOVERSION)" >> "$$(git rev-parse --git-common-dir)/$(CI_PASSED)"; \
-		echo "make ci: recorded tree $$tree as passed"; \
-	else \
-		echo "make ci: the tree was not clean (or changed during the run), so this pass is not recorded for git push"; \
-	fi
 
 # hooks points this clone at the committed hooks in .githooks (per clone;
 # it writes only to this clone's config). Never bypass them with
@@ -532,10 +574,9 @@ excel-smoke:
 #   make conformance [CONFORMANCE_ARGS="--jobs 4"]
 CONFORMANCE_ARGS ?=
 
-conformance:
+conformance: build
 	@command -v uv >/dev/null || { echo "uv is required (Python runs through uv run)"; exit 1; }
 	@command -v dotnet >/dev/null || { echo "dotnet (SDK 10 or later) is required for the Open XML SDK validator: brew install dotnet"; exit 1; }
-	go build -o bin/documentdriver ./cmd/documentdriver
 	@set -e; d="$$(mktemp -d)"; trap 'rm -r "$$d"' EXIT; \
 	TESTDECK_EXPORT="$$d" go test ./internal/testdeck -run '^TestExport$$' -count=1 >/dev/null; \
 	docx=""; if [ -n "$$DOCX_CORPUS" ]; then docx="$$docx --docx-corpus $$DOCX_CORPUS"; fi; \

@@ -1,6 +1,6 @@
 # Releasing documentdriver
 
-A release is built locally by `make release` (the stdlib Go tool
+A release is built locally by `make release` (the Go tool
 `tools/release`) and published by the owner: the wheels with
 `make publish`, which uploads to PyPI with a token the owner gives it.
 Nothing uploads, tags remotely or pushes on its own: there is no hosted
@@ -86,7 +86,7 @@ spelling:
 | `0.1.0-dev`, `0.1.0-dev3` | as given | `0.1.0.dev0`, `0.1.0.dev3` |
 | `0.1.0-a1`, `-b1`, `-rc1` | as given | `0.1.0a1`, `0.1.0b1`, `0.1.0rc1` |
 
-A plain `go build` (no release flags) reports `0.0.0`.
+A plain `make build` reports `0.0.0`.
 
 Everything is reproducible: two releases of one commit give byte-identical files, so identical `SHA256SUMS`. The
 programs are built by the compiler `rust-toolchain.toml` pins, with this
@@ -94,7 +94,7 @@ machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
 
 The programs are the Rust ones; the Go sources stay the reference their
-output is compared with (`tools/rust-check.sh parity`). A release needs
+output is compared with (`make parity`). A release needs
 `rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
 `make release` stops at once. To put a release together from programs built
 on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on
@@ -144,7 +144,7 @@ The steps one by one:
      from, at a URL per version (for example `<base>/v0.1.0/<file>`).
 
    Publish the files exactly as built: a rebuild of the same commit gives
-   the same bytes, but a different Go toolchain does not.
+   the same bytes, but a different Go or Rust toolchain does not.
 5. Push the tag: `git push origin v0.1.0`.
 
 ## Publishing to npm

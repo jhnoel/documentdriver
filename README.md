@@ -1,8 +1,8 @@
 # documentdriver
 
 One command-line program that lets an agent read and edit Office documents
-without breaking them, built on one lossless OOXML engine in standard-library
-Go. A command is `documentdriver <format> <command>`, for four formats:
+without breaking them, built on one lossless OOXML engine in Rust,
+with no `unsafe` code and one small dependency. A command is `documentdriver <format> <command>`, for four formats:
 
 - `pptx` reads and edits the objects on PowerPoint slides (shapes,
   connectors, groups, pictures and their text) as native DrawingML.
@@ -165,7 +165,10 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 
 | Path | Role |
 | --- | --- |
-| `cmd/documentdriver` | The program |
+| `crates/documentdriver` | The program |
+| `crates/<a>_<b>` | The Rust port of the Go package `internal/<a>/<b>` below, which says what it does ([docs/rust-port.md](docs/rust-port.md)) |
+| `crates/parity`, `crates/difffuzz` | Compare the program with the Go one |
+| `cmd/documentdriver`, `internal` | The Go program: the reference, not shipped ([docs/switch.md](docs/switch.md)) |
 | `internal/{docx,pptx,xlsx,vsdx}/cli` | Each format's commands |
 | `internal/cli` | The dispatcher and the shared contract: command grammar, errors object, exit codes, plan envelope and decoder, generated help |
 | `internal/opc` | Zip package: lazy reads, copy-through, atomic save, input limits |
@@ -189,15 +192,16 @@ documentdriver vsdx create plan.json -o new.vsdx         # a new drawing with th
 
 ```sh
 make build   # bin/documentdriver
-make check   # vet, tests, gofmt, no-require
+make check   # format, lints, tests, dependencies
 make ci      # the full local gate (see AGENTS.md)
 make pysdk   # the Python SDK's tests and type check (needs uv)
+make parity  # compare the Rust program with the Go one
 make jssdk   # the JavaScript SDK's tests and type check (needs Node 20 or later)
 make release VERSION=0.1.0   # dist/: binary per platform, wheels, SHA256SUMS (RELEASING.md)
 ```
 
-Standard library only: `go.mod` has no `require` lines, and builds use
-`CGO_ENABLED=0`. Read [AGENTS.md](AGENTS.md) before changing anything, then
+You need `rustup`, which installs the pinned compiler, and Go for the
+tools. The one external crate is `miniz_oxide` (`tools/deps.sh`). Read [AGENTS.md](AGENTS.md) before changing anything, then
 [docs/plan.md](docs/plan.md) and [docs/design.md](docs/design.md).
 
 ## License
