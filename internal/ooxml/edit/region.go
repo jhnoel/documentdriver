@@ -34,7 +34,7 @@ type region struct {
 	members map[*tree.Node]bool
 	root    *tree.Node
 	// For a range: its container, and the workspace's created elements
-	// when it opened (w.order[:since]). An element created since and
+	// when it opened (those of w.seq below since). An element created since and
 	// placed in the container belongs to the range with its content: a
 	// unit the region placed among its members is the region's.
 	container *tree.Node
@@ -115,7 +115,7 @@ func (w *Workspace) Range(part, label string, first, last *tree.Node) (*Handle, 
 			w.declareAll(part, e)
 		}
 	}
-	return &Handle{w: w, part: part, label: label, br: []*tree.Node{c}, reg: &region{members: members, container: c, w: w, since: len(w.order)}}, nil
+	return &Handle{w: w, part: part, label: label, br: []*tree.Node{c}, reg: &region{members: members, container: c, w: w, since: len(w.created)}}, nil
 }
 
 // Story opens a region over the content of root, a story's container
@@ -149,7 +149,7 @@ func (w *Workspace) Part(part string) (*Handle, error) {
 // declarations go to a write set nothing verifies, and what it creates
 // is recorded only in it.
 func Private(f Format, root *tree.Node) *Handle {
-	w := &Workspace{ws: plan.NewWriteSet(), f: &f, created: map[*tree.Node]string{}}
+	w := &Workspace{ws: plan.NewWriteSet(), f: &f, created: map[*tree.Node]string{}, order: map[string][]*tree.Node{}}
 	return &Handle{w: w, part: "private", label: "private copy", br: []*tree.Node{root}, reg: &region{root: root}}
 }
 

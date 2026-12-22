@@ -20,21 +20,32 @@ import (
 type Workspace interface {
 	Tree(part string) (*tree.Document, error)
 	Declared() edit.Declared
-	CreatedIn(part string) ([]*tree.Node, error)
+	CreatedNew(part string, c *edit.Cursor) ([]*tree.Node, error)
 	SourceOf(n *tree.Node) *tree.Node
 }
 
 // OpLog records which operation first declared or created each element,
 // so that a refusal names the operation that introduced the fault. Call
-// Record after each operation that succeeded. The zero value is not
+// Record after each operation that succeeded, always with the same
+// workspace. The zero value is not
 // usable; use NewOpLog. A nil *OpLog records nothing.
 type OpLog struct {
 	nodes map[*tree.Node]int
 	parts map[string]int // by plan.PartKey
+	read  map[string]*partRead
+}
+
+// partRead is how much of a part's declared units and created elements
+// the log has read: Record reads what is new.
+type partRead struct {
+	units   int
+	created edit.Cursor
 }
 
 // NewOpLog returns an empty log.
-func NewOpLog() *OpLog { return &OpLog{nodes: map[*tree.Node]int{}, parts: map[string]int{}} }
+func NewOpLog() *OpLog {
+	return &OpLog{nodes: map[*tree.Node]int{}, parts: map[string]int{}, read: map[string]*partRead{}}
+}
 
 // Record attributes to operation op everything ws declared or created
 // that no earlier operation did: its declared parts, target and container
@@ -48,15 +59,21 @@ func (l *OpLog) Record(op int, ws Workspace) error {
 		if _, ok := l.parts[part]; !ok {
 			l.parts[part] = op
 		}
-		targets, containers := d.Targets(part), d.Containers(part)
-		if len(targets) == 0 && len(containers) == 0 {
+		read := l.read[part]
+		if read == nil {
+			read = &partRead{}
+			l.read[part] = read
+		}
+		units := d.UnitsFrom(part, read.units)
+		read.units += len(units)
+		if read.units == 0 {
 			continue // declared as a whole: attributed by part
 		}
-		created, err := ws.CreatedIn(part)
+		created, err := ws.CreatedNew(part, &read.created)
 		if err != nil {
 			return err
 		}
-		for _, set := range [][]*tree.Node{created, targets, containers} {
+		for _, set := range [][]*tree.Node{created, units} {
 			for _, n := range set {
 				if _, ok := l.nodes[n]; !ok {
 					l.nodes[n] = op

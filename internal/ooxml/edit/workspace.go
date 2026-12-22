@@ -39,12 +39,14 @@ type Workspace struct {
 	ws  *plan.WriteSet
 	f   *Format
 	// created holds every element the workspace inserted new, with its
-	// part key, and order the same elements in creation order (see
-	// Created).
+	// part key, seq its position among them in creation order, and order
+	// the elements recorded in each part, by part key (see Created). moved
+	// reports that one was recorded in a second part: it is then in the
+	// order of both, and not at its place.
 	created map[*tree.Node]string
-	order   []*tree.Node
-	// seq is each created element's position in order.
-	seq map[*tree.Node]int
+	seq     map[*tree.Node]int
+	order   map[string][]*tree.Node
+	moved   bool
 	// source maps a copy to the element it was made from (SourceOf).
 	source map[*tree.Node]*tree.Node
 	// roots are the root declarations the plan added, by part key
@@ -60,7 +62,7 @@ type Workspace struct {
 
 // New returns a workspace over pkg for format f.
 func New(pkg *opc.Package, f Format) *Workspace {
-	return &Workspace{pkg: pkg, ws: plan.NewWriteSet(), f: &f, created: map[*tree.Node]string{}}
+	return &Workspace{pkg: pkg, ws: plan.NewWriteSet(), f: &f, created: map[*tree.Node]string{}, order: map[string][]*tree.Node{}}
 }
 
 // Tree returns the parsed tree of a part of the working copy.
@@ -161,6 +163,10 @@ type Declared struct{ ws *plan.WriteSet }
 
 // Parts returns the declared part keys, sorted.
 func (d Declared) Parts() []string { return d.ws.Parts() }
+
+// UnitsFrom returns the declared target and container units of part, each
+// once, in the order they were declared, without the first i.
+func (d Declared) UnitsFrom(part string, i int) []*tree.Node { return d.ws.UnitsFrom(part, i) }
 
 // Targets returns the declared target units of part.
 func (d Declared) Targets(part string) []*tree.Node { return d.ws.Targets(part) }

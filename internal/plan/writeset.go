@@ -28,6 +28,8 @@ type WriteSet struct {
 	// targets and containers are declared unit elements, by part key.
 	targets    map[string]map[*tree.Node]bool
 	containers map[string]map[*tree.Node]bool
+	// units are both, each once, in the order they were declared.
+	units map[string][]*tree.Node
 	// roots are the declared root namespaces, by part key and prefix.
 	roots map[string]map[string]RootNamespace
 	// repairs are the declared repaired attributes, by part key, element
@@ -51,6 +53,7 @@ func NewWriteSet() *WriteSet {
 		parts:      map[string]bool{},
 		targets:    map[string]map[*tree.Node]bool{},
 		containers: map[string]map[*tree.Node]bool{},
+		units:      map[string][]*tree.Node{},
 		roots:      map[string]map[string]RootNamespace{},
 		repairs:    map[string]map[*tree.Node]map[string]bool{},
 		spliced:    map[string][]splice.Span{},
@@ -79,8 +82,17 @@ func (s *WriteSet) add(m map[string]map[*tree.Node]bool, part string, n *tree.No
 	if m[k] == nil {
 		m[k] = map[*tree.Node]bool{}
 	}
+	if !s.targets[k][n] && !s.containers[k][n] {
+		s.units[k] = append(s.units[k], n)
+	}
 	m[k][n] = true
 }
+
+// UnitsFrom returns the declared target and container units of part, each
+// once, in the order they were declared, without the first i. A caller
+// that has read i of them reads what was declared since. The slice is the
+// write set's: do not change it.
+func (s *WriteSet) UnitsFrom(part string, i int) []*tree.Node { return s.units[PartKey(part)][i:] }
 
 // DeclareRootNamespace declares that the root element of part may gain
 // the declaration xmlns:prefix="uri" and, when ignorable, prefix at the
