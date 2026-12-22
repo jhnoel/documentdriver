@@ -3,7 +3,7 @@ use gostd::errorf;
 use gostd::fmt::q;
 use gostd::strings;
 use gostd::Result;
-use ooxml_tree::Node;
+use ooxml_tree::ScanNode;
 use xlsx_formula::{EditKind, RangeKind};
 
 /// Parts are the texts Guard checks, read by Apply: the edited sheet's
@@ -12,14 +12,14 @@ use xlsx_formula::{EditKind, RangeKind};
 /// definition and every external link part of the workbook ("" or nil
 /// for none).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Parts {
+pub struct Parts<'a> {
     pub sheet_rel_types: Vec<String>,
-    pub drawing: &'static str,
-    pub vml: &'static str,
-    pub comments: &'static str,
-    pub threaded_comments: &'static str,
-    pub pivot_caches: Vec<&'static str>,
-    pub external_links: Vec<&'static str>,
+    pub drawing: &'a str,
+    pub vml: &'a str,
+    pub comments: &'a str,
+    pub threaded_comments: &'a str,
+    pub pivot_caches: Vec<&'a str>,
+    pub external_links: Vec<&'a str>,
 }
 
 /// Guard refuses e when it would cut or move a construct on the refused
@@ -31,13 +31,13 @@ pub struct Parts {
 /// x:Column) and comments (comment@ref, threaded comment@ref) at or
 /// after the point; an external link part whose sheetNames list the
 /// sheet. Nothing at or after the point is never a refusal.
-pub fn guard(p: &Parts, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
+pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
     for rel in &p.sheet_rel_types {
         if rel == ooxml_ctypes::REL_PIVOT_TABLE {
             return Err(Refused { construct: format!("a pivot table on {sheet}") }.into());
         }
     }
-    let groups: [(&str, &[&'static str]); 5] = [
+    let groups: [(&str, &[&'a str]); 5] = [
         ("drawing", &[p.drawing]),
         ("VML drawing", &[p.vml]),
         ("comments", &[p.comments, p.threaded_comments]),
@@ -50,7 +50,7 @@ pub fn guard(p: &Parts, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
                 continue;
             }
             let mut v = GuardVisitor { kind, sheet, edit: e, stack: Vec::new(), text: String::new(), hit: false };
-            if let Err(err) = ooxml_tree::scan_string(src, &mut v) {
+            if let Err(err) = ooxml_tree::scan_borrowed(src, &mut v) {
                 return Err(errorf!(wrap err; "checking {kind}: {err}"));
             }
             if v.hit {
@@ -61,18 +61,18 @@ pub fn guard(p: &Parts, sheet: &str, e: &xlsx_formula::Edit) -> Result<()> {
     Ok(())
 }
 
-pub(crate) struct GuardVisitor<'a> {
-    pub(crate) kind: &'a str,
-    pub(crate) sheet: &'a str,
-    pub(crate) edit: &'a xlsx_formula::Edit,
-    pub(crate) stack: Vec<&'static str>,
+pub(crate) struct GuardVisitor<'g, 'a> {
+    pub(crate) kind: &'g str,
+    pub(crate) sheet: &'g str,
+    pub(crate) edit: &'g xlsx_formula::Edit,
+    pub(crate) stack: Vec<&'a str>,
     pub(crate) text: String,
     pub(crate) hit: bool,
 }
 
-impl ooxml_tree::Visitor for GuardVisitor<'_> {
+impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
     /// Start records whether an element of the visited part reaches the edit point.
-    fn start(&mut self, n: Node) -> Result<()> {
+    fn start(&mut self, n: ScanNode<'a>) -> Result<()> {
         let name = n.local();
         self.stack.push(name);
         self.text.clear();
@@ -99,7 +99,7 @@ impl ooxml_tree::Visitor for GuardVisitor<'_> {
     }
 
     /// End records whether a drawing or VML anchor coordinate reaches the edit point.
-    fn end(&mut self, n: Node) -> Result<()> {
+    fn end(&mut self, n: ScanNode<'a>) -> Result<()> {
         let name = n.local();
         let text = std::mem::take(&mut self.text);
         let text = strings::trim_space(&text);
@@ -125,18 +125,18 @@ impl ooxml_tree::Visitor for GuardVisitor<'_> {
     }
 
     /// Leaf accumulates text-node content for a later anchor check.
-    fn leaf(&mut self, n: Node) -> Result<()> {
+    fn leaf(&mut self, n: ScanNode<'a>) -> Result<()> {
         if n.kind() == ooxml_tree::Kind::TextNode {
-            self.text.push_str(&n.raw_string());
+            self.text.push_str(n.raw());
         }
         Ok(())
     }
 }
 
-impl GuardVisitor<'_> {
+impl<'a> GuardVisitor<'_, 'a> {
     /// parent is the local name of the element around the open one, "" for
     /// the root.
-    fn parent(&self) -> &'static str {
+    fn parent(&self) -> &'a str {
         self.stack.iter().rev().nth(1).copied().unwrap_or_default()
     }
 

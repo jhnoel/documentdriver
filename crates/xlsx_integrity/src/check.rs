@@ -133,7 +133,7 @@ impl Checker {
             if !p.is_empty() {
                 self.expect_type(&p, &[ooxml_ctypes::CT_SPREADSHEETML_SHARED_STRINGS]);
                 nsst = match self.text(&p) {
-                    Some(src) => scan_sst(&self.f, &p, src, BTreeSet::new()).0,
+                    Some(src) => scan_sst(&self.f, &p, &src, BTreeSet::new()).0,
                     None => -1,
                 };
             }
@@ -188,7 +188,7 @@ impl Checker {
                 continue;
             };
             let mut s = new_sheet_scan(&self.f, &sh.part, &sh.name, nxf, ndxf, nsst, wants);
-            if let Err(err) = ooxml_tree::scan_string(src, &mut s) {
+            if let Err(err) = src.text().and_then(|src| ooxml_tree::scan_borrowed(src, &mut s)) {
                 self.f.add(XML_MALFORMED, &sh.part, "", &err.to_string());
             }
             if let Some(mark) = &self.mark {
@@ -219,7 +219,7 @@ impl Checker {
             if !p.is_empty() {
                 if let Some(src) = self.text(&p) {
                     // The findings of this second read were made by the first.
-                    text = scan_sst(&Rc::new(Findings::default()), &p, src, want).1;
+                    text = scan_sst(&Rc::new(Findings::default()), &p, &src, want).1;
                 }
             }
         }
@@ -266,8 +266,8 @@ impl Checker {
         }
     }
 
-    /// text returns a part's text, adding a finding when it cannot be read.
-    pub(crate) fn text(&self, name: &str) -> Option<&'static str> {
+    /// text returns a part's content, adding a finding when it cannot be read.
+    pub(crate) fn text(&self, name: &str) -> Option<opc::PartText> {
         let pt = match self.pkg.part(name) {
             Ok(pt) => pt,
             Err(err) => {
@@ -275,7 +275,7 @@ impl Checker {
                 return None;
             }
         };
-        let msg = match pt.original_string() {
+        let msg = match pt.original_shared() {
             Ok(Some(s)) => return Some(s),
             Ok(None) => "part has no stored bytes".to_string(),
             Err(err) => err.to_string(),

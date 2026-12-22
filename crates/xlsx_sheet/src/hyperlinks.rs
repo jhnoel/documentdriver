@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_tree::Node;
+use ooxml_tree::{ScanNode, ScanStack, ScanVisitor};
 
 /// Hyperlink is one <hyperlink> of a worksheet's <hyperlinks> element,
 /// its attributes decoded (CT_Hyperlink: ref, r:id, location, tooltip,
@@ -26,7 +26,7 @@ pub struct Hyperlink {
 
 /// hyperlinkOf reads the attributes of a <hyperlink> start tag n, its
 /// namespace scope pushed on ns.
-pub(crate) fn hyperlink_of(ns: &ooxml_tree::NSStack, n: Node) -> Hyperlink {
+pub(crate) fn hyperlink_of(ns: &ScanStack, n: ScanNode) -> Hyperlink {
     let ref_ = attr(n, "ref").into_owned();
     let area = xlsx_formula::parse_area(&ref_);
     let rid = ns.attr_ns(n, xlsx_sml::NS_REL, "id").or_else(|| ns.attr_ns(n, xlsx_sml::NS_REL_STRICT, "id"));
@@ -71,8 +71,9 @@ pub struct HyperlinkList {
 /// root other than hyperlinks, or a child of it other than hyperlink.
 pub fn read_hyperlinks(xml: &str, decls: &str) -> std::result::Result<HyperlinkList, gostd::Error> {
     let head = format!("<w{decls}>");
+    let doc = format!("{head}{xml}</w>");
     let mut v = LinkVisitor { base: head.len() as i64, ..Default::default() };
-    scan_text(&format!("{head}{xml}</w>"), &mut v)?;
+    ooxml_tree::scan_borrowed(&doc, &mut v)?;
     if let Some(err) = v.err {
         return Err(err);
     }
@@ -85,8 +86,8 @@ pub fn read_hyperlinks(xml: &str, decls: &str) -> std::result::Result<HyperlinkL
 /// linkVisitor is ReadHyperlinks' scan: the wrapper at depth 1, the
 /// hyperlinks element at depth 2, its hyperlink children at depth 3.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct LinkVisitor {
-    pub(crate) ns: ooxml_tree::NSStack,
+pub(crate) struct LinkVisitor<'a> {
+    pub(crate) ns: ScanStack<'a>,
     pub(crate) depth: i64,
     pub(crate) base: i64,
     pub(crate) roots: i64,
@@ -95,10 +96,10 @@ pub(crate) struct LinkVisitor {
     pub(crate) err: Option<gostd::Error>,
 }
 
-impl ooxml_tree::Visitor for LinkVisitor {
+impl<'a> ScanVisitor<'a> for LinkVisitor<'a> {
     /// start records the hyperlinks root and reads each hyperlink's
     /// attributes.
-    fn start(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
+    fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         self.depth += 1;
         match self.depth {
@@ -120,8 +121,8 @@ impl ooxml_tree::Visitor for LinkVisitor {
     }
 
     /// end records a hyperlink's span and the root's content end.
-    fn end(&mut self, n: Node) -> std::result::Result<(), gostd::Error> {
-        let (start, end) = n.span().unwrap_or_default();
+    fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
+        let (start, end) = n.span();
         match self.depth {
             2 => {
                 let et = n.end_tag();
@@ -140,7 +141,7 @@ impl ooxml_tree::Visitor for LinkVisitor {
     }
 
     /// leaf ignores text and comments: only elements matter.
-    fn leaf(&mut self, _: Node) -> std::result::Result<(), gostd::Error> {
+    fn leaf(&mut self, _: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         Ok(())
     }
 }
