@@ -1,4 +1,3 @@
-use crate::*;
 use gostd::errors;
 use gostd::strconv::itoa;
 use ooxml_splice::Writer;
@@ -145,10 +144,9 @@ pub(crate) fn text_string(p: &str, text: &str) -> std::result::Result<String, go
 pub fn comments_delete(xml: &str, part: &xlsx_sheet::CommentsPart, i: i64, drop_author: bool) -> std::result::Result<String, gostd::Error> {
     let c = &part.comments[i as usize];
     let mut edits = Vec::new();
-    if drop_author {
-        if let Some(a) = part.author_spans.last() {
-            edits.push(Edit { start: a[0], end: a[1], text: String::new() });
-        }
+    if drop_author
+        && let Some(a) = part.author_spans.last() {
+        edits.push(Edit { start: a[0], end: a[1], text: String::new() });
     }
     edits.push(Edit { start: c.start, end: c.end, text: String::new() });
     ooxml_xmlscan::apply(xml, &mut edits)
@@ -397,14 +395,13 @@ pub fn vmlid_blocks(xml: &str) -> std::result::Result<Vec<i64>, gostd::Error> {
     let mut i = 0;
     while i < xml.len() as i64 {
         let t = ooxml_xmlscan::next(xml, i)?;
-        if t.is_element() && t.local(xml) == "idmap" {
-            if let Some(a) = ooxml_xmlscan::find_attr(xml, t, "data") {
-                let data = a.value(xml);
-                for f in data.split([',', ' ']).filter(|f| !f.is_empty()) {
-                    match gostd::strconv::atoi(f) {
-                        Ok(k) if k >= 0 => out.push(k),
-                        _ => return Err(errors::new(format!("ops: VML idmap data {}", gostd::strconv::quote(&data)))),
-                    }
+        if t.is_element() && t.local(xml) == "idmap"
+            && let Some(a) = ooxml_xmlscan::find_attr(xml, t, "data") {
+            let data = a.value(xml);
+            for f in data.split([',', ' ']).filter(|f| !f.is_empty()) {
+                match gostd::strconv::atoi(f) {
+                    Ok(k) if k >= 0 => out.push(k),
+                    _ => return Err(errors::new(format!("ops: VML idmap data {}", gostd::strconv::quote(&data)))),
                 }
             }
         }

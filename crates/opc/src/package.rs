@@ -37,13 +37,30 @@ pub struct Package {
     pub(crate) members: RefCell<Vec<Rc<Member>>>,
     pub(crate) by_name: RefCell<HashMap<String, Rc<Member>>>,
     pub(crate) ct: RefCell<Option<Rc<ContentTypes>>>,
-    pub(crate) rels: RefCell<HashMap<String, Rc<Rels>>>,
+    pub(crate) rels: RefCell<HashMap<String, Rc<RelsState>>>,
     /// limits are the decompression limits; the members share the budget of
     /// bytes read so far.
     pub(crate) limits: Limits,
     /// notes are pre-existing package defects the package was opened
     /// despite (see Notes).
     pub(crate) notes: RefCell<Vec<String>>,
+}
+
+thread_local! {
+    /// LIVE counts the packages of this thread that are not freed.
+    static LIVE: Cell<usize> = const { Cell::new(0) };
+}
+
+/// live_packages returns how many packages opened on this thread are not
+/// freed yet, for tests that no cycle of references keeps one.
+pub fn live_packages() -> usize {
+    LIVE.get()
+}
+
+impl Drop for Package {
+    fn drop(&mut self) {
+        LIVE.set(LIVE.get().saturating_sub(1));
+    }
 }
 
 /// Contents is what opening a zip gives a package: everything a reopen
@@ -290,6 +307,7 @@ impl Package {
     /// from_contents returns the package at path ("" for one held in
     /// memory) with contents c, read under the limits l.
     fn from_contents(path: &str, limits: Limits, c: Contents) -> Rc<Package> {
+        LIVE.set(LIVE.get() + 1);
         Rc::new_cyclic(|me| Package {
             me: me.clone(),
             path: path.into(),

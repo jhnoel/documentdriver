@@ -20,7 +20,7 @@ pub(crate) fn column_insert_rules() -> Vec<Rule> {
 /// insert or delete rewrites (docs/design.md, xlsx: Formulas, the
 /// "rewritten" tier); help prints it. Anything not listed here or in
 /// structuralRefuses is never touched.
-pub(crate) static STRUCTURAL_ADJUSTS: &'static [&'static str] = &[
+pub(crate) static STRUCTURAL_ADJUSTS: &[&str] = &[
     "cell formulas on every sheet (shared formulas kept, split or unshared by position)",
     "defined names",
     "the sheet's dimension, merged cells, column widths (cols), row and column breaks",
@@ -36,7 +36,7 @@ pub(crate) static STRUCTURAL_ADJUSTS: &'static [&'static str] = &[
 /// when it would cut or move them (decision 12), each with the
 /// operation_failed detail it gives, except the one marked
 /// unreadable_target (a defect of the input, ruling C2).
-pub(crate) static STRUCTURAL_REFUSES: &'static [&'static str] = &[
+pub(crate) static STRUCTURAL_REFUSES: &[&str] = &[
     "a multi-cell array formula or a dynamic-array spill the shift cuts",
     "a data table the shift cuts",
     "a pivot table or pivot cache source on the sheet",
