@@ -622,12 +622,10 @@ impl Emitter<'_> {
                         self.object(ch, iw, dw);
                     }
                 }
-                docx_model::Shown::ShownContent => {
-                    // A ruby inside a run, where Word puts it: its annotation
-                    // and base text, as the selectable text has them.
-                    if !hidden {
-                        self.wrapped(ch, Some(ch), "ruby", ins, del);
-                    }
+                // A ruby inside a run, where Word puts it: its annotation
+                // and base text, as the selectable text has them.
+                docx_model::Shown::ShownContent if !hidden => {
+                    self.wrapped(ch, Some(ch), "ruby", ins, del);
                 }
                 // ShownNot and ShownStray (a wrapper or an equation inside a
                 // run): nothing is shown.
