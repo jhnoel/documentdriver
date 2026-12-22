@@ -121,7 +121,7 @@ pub(crate) fn formats_cells(
     key: &Key,
 ) -> Option<(SheetCell, Option<SheetCell>)> {
     let (own, _) = r.shape_cell(Some(owner), key)?;
-    Some((own, r.style_cell(Some(below), &mut key.clone())))
+    Some((own, r.style_cell(Some(below), key)))
 }
 
 /// formatsOnOff returns "on" when own is set and inherited is not,

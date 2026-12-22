@@ -1,20 +1,24 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::bail;
 
 /// ContentKind is the kind of content a new cell holds.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]
 pub enum ContentKind {
     #[default]
+    /// ContentEmpty is a style-only cell (<c r s/>).
     ContentEmpty = 0,
+    /// ContentNumber is a number: <v> with no t (Num, finite).
     ContentNumber = 1,
+    /// ContentString is text, written inline (decision 11): t="inlineStr"
+    /// and <is><t>, never a shared string.
     ContentString = 2,
+    /// ContentBool is t="b" and <v>1</v> or <v>0</v>.
     ContentBool = 3,
+    /// ContentError is t="e" and the error literal in <v> (Text).
     ContentError = 4,
+    /// ContentFormula is <f> with the stored formula (Formula) and no <v>
+    /// and no t (E1): the tool never writes a value it computed.
     ContentFormula = 5,
 }
 
@@ -59,6 +63,70 @@ pub struct Content {
 ///
 /// Every byte comes from one splice.Writer, so the result is well formed
 /// by construction; SetCell scans it again.
-pub fn render_cell(prefix: &str, row: i64, col: i64, style: i64, c: &Content) -> std::result::Result<String, gostd::Error> {
-    todo!()
+pub fn render_cell(prefix: &str, row: i64, col: i64, style: i64, c: &Content) -> gostd::Result<String> {
+    if row < 1 || row > xlsx_formula::MAX_ROWS || col < 1 || col > xlsx_formula::MAX_COLS || style < 0 {
+        bail!("invalid cell coordinates or style");
+    }
+    let mut w = ooxml_splice::Writer::default();
+    let name = |local: &str| format!("{prefix}{local}");
+    w.start(&name("c"));
+    w.attr("r", &xlsx_model::cell_key(row, col));
+    if style != 0 {
+        w.attr("s", &style.to_string());
+    }
+    match c.kind {
+        ContentKind::ContentEmpty => {
+            if style == 0 {
+                bail!("empty cell has no style");
+            }
+        }
+        ContentKind::ContentNumber => {
+            if !c.num.is_finite() {
+                bail!("cell number is not finite");
+            }
+            w.start(&name("v"));
+            w.text(&xlsx_model::format_number(c.num));
+            w.end();
+        }
+        ContentKind::ContentString => {
+            if xlsx_model::text_len(&c.text, xlsx_model::MAX_TEXT) > xlsx_model::MAX_TEXT {
+                bail!("invalid or overlong cell text");
+            }
+            w.attr("t", "inlineStr");
+            w.start(&name("is"));
+            w.start(&name("t"));
+            let edge = [' ', '\t', '\n'];
+            if c.text.contains('\n') || c.text.starts_with(edge) || c.text.ends_with(edge) {
+                w.attr("xml:space", "preserve");
+            }
+            w.text(&xlsx_sml::escape_x(&c.text));
+            w.end();
+            w.end();
+        }
+        ContentKind::ContentBool => {
+            w.attr("t", "b");
+            w.start(&name("v"));
+            w.text(if c.bool { "1" } else { "0" });
+            w.end();
+        }
+        ContentKind::ContentError => {
+            if !matches!(c.text.as_str(), "#NULL!" | "#DIV/0!" | "#VALUE!" | "#REF!" | "#NAME?" | "#NUM!" | "#N/A" | "#GETTING_DATA") {
+                bail!("invalid cell error {}", gostd::fmt::q(&c.text));
+            }
+            w.attr("t", "e");
+            w.start(&name("v"));
+            w.text(&c.text);
+            w.end();
+        }
+        ContentKind::ContentFormula => {
+            if xlsx_model::text_len(&c.formula, xlsx_model::MAX_FORMULA) > xlsx_model::MAX_FORMULA {
+                bail!("formula is too long");
+            }
+            w.start(&name("f"));
+            w.text(&c.formula);
+            w.end();
+        }
+    }
+    w.end();
+    w.string()
 }

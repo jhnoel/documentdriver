@@ -6,8 +6,6 @@
 //! returns glyph 0 (the missing glyph), a zero advance or an error.
 //! Hinting, kerning and OpenType layout are not applied.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod ttf;
 

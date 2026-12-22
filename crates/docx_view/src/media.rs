@@ -32,7 +32,7 @@ pub(crate) fn descendant_elements(n: Node) -> Vec<Node> {
 /// (r:embed, else r:link) or v:imagedata (r:id), DrawingML extent and
 /// docPr alt text, else the VML shape's style size and alt or title. A
 /// container without a picture (a chart, a shape) gives false.
-pub(crate) fn picture_info(c: impl Into<Option<Node>>) -> (ImageInfo, bool) {
+pub(crate) fn picture_info(c: impl Into<Option<Node>>) -> Option<ImageInfo> {
     todo!()
 }
 

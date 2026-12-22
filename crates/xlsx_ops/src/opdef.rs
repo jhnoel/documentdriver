@@ -1,9 +1,6 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use std::any::Any;
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// Spec is one decoded operation: a pointer to the operation's struct,
 /// whose fields are its plan fields (the json tag is the contract's
@@ -51,30 +48,97 @@ pub struct Rule {
 }
 
 /// rule builds a Rule over one op struct type.
-pub(crate) fn rule<T: Clone + 'static>(msg: &str, path: &str, bad: &mut dyn FnMut(&mut T) -> bool, example: &str) -> Rule {
-    todo!()
+pub(crate) fn rule<T: Spec>(msg: &str, path: &str, bad: impl Fn(&T) -> bool + 'static, example: &str) -> Rule {
+    let bad = move |s: &dyn Spec| (s as &dyn Any).downcast_ref::<T>().is_some_and(&bad);
+    Rule { msg: msg.into(), path: path.into(), bad: Rc::new(bad), example: example.into() }
+}
+
+/// new_op is the table entry of the operation `name` whose Spec is T,
+/// without rules, Adjusts and Refuses.
+pub(crate) fn new_op<T: Spec + Default>(name: &str, summary: &str) -> OpDef {
+    OpDef { name: name.into(), summary: summary.into(), new: Some(Rc::new(|| Box::new(T::default()))), ..OpDef::default() }
+}
+
+/// texts are the lines of a help list (Adjusts, Refuses) as OpDef holds
+/// them.
+pub(crate) fn texts(lines: &[&str]) -> Vec<String> {
+    lines.iter().map(|s| s.to_string()).collect()
+}
+
+thread_local! {
+    static OP_INDEX: Rc<cli::OpIndex<'static, OpDef>> = Rc::new(cli::OpIndex::new(ops(), |d| d.name.clone(), |d| d.zero().plan_type_id()));
 }
 
 /// opIndex is the operation table indexed by name and by Spec type,
 /// built once on first use.
-// PORT: the Go variable opIndex (opdef.go:58); use a LazyLock or thread_local if building it per call costs.
-pub(crate) fn op_index() -> Rc<dyn Fn() -> cli::OpIndex<'static, OpDef>> {
-    todo!()
+pub(crate) fn op_index() -> Rc<cli::OpIndex<'static, OpDef>> {
+    OP_INDEX.with(Rc::clone)
 }
 
 /// Lookup returns the operation named name.
-pub fn lookup(name: &str) -> Option<OpDef> {
-    todo!()
+pub fn lookup(name: &str) -> Option<&'static OpDef> {
+    op_index().lookup(name)
 }
 
 /// OpOf returns the table entry of a Spec value, by its type.
-pub fn op_of(s: &dyn Spec) -> Option<OpDef> {
-    todo!()
+pub fn op_of(s: &dyn Spec) -> Option<&'static OpDef> {
+    op_index().of(s)
 }
 
 impl OpDef {
-    /// check runs d's rules over s: the first broken rule's message and path.
-    pub(crate) fn check(&self, s: &dyn Spec) -> (String, String, bool) {
-        todo!()
+    /// zero is a zero Spec to decode into (New). An entry made by Op::def
+    /// for a name outside the table has none.
+    pub fn zero(&self) -> Box<dyn Spec> {
+        let new = self.new.as_ref().expect("an operation of the table has a Spec");
+        new()
+    }
+
+    /// check runs d's rules over s: the first broken rule, whose message
+    /// and path refuse the operation.
+    pub(crate) fn check(&self, s: &dyn Spec) -> Option<&Rule> {
+        self.rules.iter().find(|r| (r.bad)(s))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn table_entries_are_distinct() {
+        let mut seen = HashSet::new();
+        for d in ops() {
+            assert!(d.name.contains('.') && !d.summary.is_empty(), "{}", d.name);
+            assert!(seen.insert(d.zero().plan_type_id()), "{} shares a Spec type", d.name);
+            assert_eq!(op_of(&*d.zero()).unwrap().name, d.name);
+        }
+        assert_eq!(ops().len(), 36);
+    }
+
+    /// The names, required fields and [optional fields] of `help ops`.
+    #[test]
+    fn fields_are_the_recorded_ones() {
+        let got = ops().iter().map(|d| {
+            let fields = d.zero().plan_fields();
+            let names = |required| fields.iter().filter(|f| f.required == required).map(|f| f.name).collect::<Vec<_>>().join(", ");
+            let optional = names(false);
+            let optional = if optional.is_empty() { optional } else { format!(" [{optional}]") };
+            format!("{:<31}  {}{optional}", d.name, names(true))
+        });
+        let want: Vec<&str> = include_str!("../testdata/help_ops.txt").lines().take(36).collect();
+        assert_eq!(got.collect::<Vec<_>>(), want);
+    }
+
+    /// Each rule's example breaks that rule: it is refused with
+    /// invalid_operation at the rule's path.
+    #[test]
+    fn rule_examples_break_their_rule() {
+        for (d, r) in ops().iter().flat_map(|d| d.rules.iter().map(move |r| (d, r))) {
+            let (_, errs) = parse_plan(format!(r#"{{"ops":[{}]}}"#, r.example).as_bytes());
+            let first = errs.first().unwrap_or_else(|| panic!("{}: {} is accepted", d.name, r.example));
+            let got = (first.code.as_str(), first.path.clone(), first.message.as_str());
+            assert_eq!(got, (cli::CODE_INVALID_OPERATION, cli::join("ops[0]", &r.path), r.msg.as_str()), "{}", r.example);
+        }
     }
 }

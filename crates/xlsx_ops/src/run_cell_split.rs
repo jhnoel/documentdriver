@@ -1,9 +1,5 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::LazyLock;
 
 /// CellSplit is cell.split.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -15,14 +11,17 @@ pub struct CellSplit {
 
 impl Spec for CellSplit {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        CellSplit::run(self, env)
     }
 }
 
 /// opCellSplit is cell.split's entry in the operation table.
-// PORT: the Go variable opCellSplit (run_cell_split.go:15); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_cell_split() -> OpDef {
-    todo!()
+    let op = new_op::<CellSplit>(
+        "cell.split",
+        "Splits a merged range back into its cells.",
+    );
+    OpDef { rules: split_rules(), ..op }
 }
 
 impl CellSplit {
@@ -30,6 +29,14 @@ impl CellSplit {
     /// that is not a merge is not_found (path at). An emptied mergeCells is
     /// removed (R7). Changed: the range.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let at = |e| from_edit(e, "at");
+        let a = &self.at;
+        let s = env.sheet(&a.sheet, "at")?;
+        let merges = s.element("mergeCells").map_err(at)?.unwrap_or_default();
+        let area = format!("{}:{}", xlsx_model::cell_key(a.r1, a.c1), xlsx_model::cell_key(a.r2, a.c2));
+        let updated = remove_merge(&merges, &area).map_err(at)?;
+        s.set_element("mergeCells", &updated).map_err(at)?;
+        env.changed_range(&a.sheet, a.r1, a.c1, a.r2, a.c2);
+        Ok(())
     }
 }

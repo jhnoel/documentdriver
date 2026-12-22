@@ -1,9 +1,7 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
+use gostd::strconv;
 use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_edit::AttrEdit;
 
 /// RowFormat is row.format.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -19,14 +17,17 @@ pub struct RowFormat {
 
 impl Spec for RowFormat {
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!() // PORT: call the method of the same name
+        RowFormat::run(self, env)
     }
 }
 
 /// opRowFormat is row.format's entry in the operation table.
-// PORT: the Go variable opRowFormat (run_row_format.go:18); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn op_row_format() -> OpDef {
-    todo!()
+    let op = new_op::<RowFormat>(
+        "row.format",
+        "Sets the height of rows (points) or hides or shows them.",
+    );
+    OpDef { rules: row_format_rules(), ..op }
 }
 
 impl RowFormat {
@@ -37,18 +38,34 @@ impl RowFormat {
     /// all keeps its bytes. Changed: none (rows are not units); the result's
     /// parts show the sheet.
     pub fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        let set = |name: &str, value: String| AttrEdit { name: name.into(), value, ..AttrEdit::default() };
+        let s = env.sheet(&self.at.sheet, "at")?;
+        for row in self.at.from..=self.at.to {
+            let have = s.row_attrs(row).map_err(|e| from_edit(e, "at"))?.unwrap_or_default();
+            let mut attrs = Vec::new();
+            if let Some(h) = self.height.filter(|h| !row_holds(&have, "ht", "customHeight", *h)) {
+                attrs.push(set("ht", strconv::format_float(h, 'f', -1, 64)));
+                attrs.push(set("customHeight", "1".into()));
+            }
+            if let Some(hidden) = self.hidden.filter(|h| xlsx_sml::is_true(attr_value(&have, "hidden")) != *h) {
+                attrs.push(AttrEdit { remove: !hidden, ..set("hidden", "1".into()) });
+            }
+            if !attrs.is_empty() {
+                s.set_row_attrs(row, &attrs).map_err(|e| from_edit(e, "at"))?;
+            }
+        }
+        Ok(())
     }
 }
 
 /// rowHolds reports whether row attributes have already the number v in
 /// attribute num (equal as a number) with the flag attribute true.
-pub(crate) fn row_holds(attrs: &[xlsx_edit::AttrEdit], num: &str, flag: &str, v: Option<&f64>) -> bool {
-    todo!()
+pub(crate) fn row_holds(attrs: &[AttrEdit], num: &str, flag: &str, v: f64) -> bool {
+    strconv::parse_float(attr_value(attrs, num), 64).is_ok_and(|f| f == v) && xlsx_sml::is_true(attr_value(attrs, flag))
 }
 
 /// attrValue returns the value of attribute name in attrs, "" when it
 /// has none.
-pub(crate) fn attr_value(attrs: &[xlsx_edit::AttrEdit], name: &str) -> String {
-    todo!()
+pub(crate) fn attr_value<'a>(attrs: &'a [AttrEdit], name: &str) -> &'a str {
+    attrs.iter().find(|a| a.name == name).map_or("", |a| &a.value)
 }

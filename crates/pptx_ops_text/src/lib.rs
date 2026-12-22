@@ -23,8 +23,6 @@
 //! model; a law test in internal/pptx/laws checks that ReadBody and the read
 //! model agree on every corpus text body.
 #![forbid(unsafe_code)]
-// Skeleton allowances: remove them once every body is ported.
-#![allow(warnings, clippy::all)]
 
 mod body;
 mod build;
@@ -39,15 +37,23 @@ mod read;
 mod replace;
 mod schema;
 
+#[cfg(test)]
+mod build_test;
+#[cfg(test)]
+mod equation_test;
+#[cfg(test)]
+mod fake_test;
+#[cfg(test)]
+mod op_test;
+
 pub use body::*;
 pub use build::*;
 pub use empty::*;
 pub use equation::*;
 pub use html::*;
-pub use linktarget::*;
 pub use op::*;
-pub use original::*;
+pub(crate) use original::*;
 pub use ranges::*;
 pub use read::*;
 pub use replace::*;
-pub use schema::*;
+pub(crate) use schema::*;

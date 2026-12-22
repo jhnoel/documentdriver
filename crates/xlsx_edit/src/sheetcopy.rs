@@ -1,9 +1,12 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use gostd::strings::index_any;
+use gostd::{bail, errorf, path};
+use ooxml_ctypes as ctypes;
+use ooxml_splice::Writer;
+use ooxml_xmlscan as xmlscan;
+use std::collections::{HashMap, HashSet};
+use xlsx_sml::main_child;
+
 
 /// CopyableRel reports whether CopySheet copies relationship r of a
 /// worksheet: an external hyperlink (kept as it is) or an internal
@@ -11,7 +14,13 @@ use std::sync::LazyLock;
 /// (tables, drawings, comments, VML, pivot tables, controls, anything
 /// unknown) is not copied, and the caller refuses the copy.
 pub fn copyable_rel(r: &opc::Relationship) -> bool {
-    todo!()
+    if ctypes::is(&r.type_, ctypes::REL_HYPERLINK) {
+        r.external()
+    } else if ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS) {
+        !r.external()
+    } else {
+        false
+    }
 }
 
 impl Workspace {
@@ -19,7 +28,7 @@ impl Workspace {
     /// relationships part as the plan leaves it), nil for none; an error
     /// when the part does not parse.
     pub fn sheet_rels(&self, from: &SheetRef) -> std::result::Result<Vec<opc::Relationship>, gostd::Error> {
-        todo!()
+        Ok(self.pkg.rels(&from.part)?.all())
     }
 
     /// CopySheet adds a worksheet named name after the last sheet (as
@@ -32,7 +41,46 @@ impl Workspace {
     /// is. A relationship CopyableRel refuses is an error, before anything
     /// is written. Then ReloadBook; it returns the new entry.
     pub fn copy_sheet(&self, from: &SheetRef, name: &str, text: &str) -> std::result::Result<SheetRef, gostd::Error> {
-        todo!()
+        if from.part.is_empty() {
+            let err = err_not_found();
+            return Err(errorf!(wrap err; "{err}: sheet {} has no part", from.name));
+        }
+        let rels = self.pkg.rels(&from.part)?;
+        let mut by_id: HashMap<String, opc::Relationship> = HashMap::new();
+        for r in rels.all() {
+            if !copyable_rel(&r) {
+                bail!("edit: sheet {}: a relationship of type {} is not copied", from.name, r.type_);
+            }
+            by_id.entry(r.id.clone()).or_insert(r);
+        }
+        let ref_ = self.add_worksheet(name, text.as_bytes())?;
+        if by_id.is_empty() {
+            return Ok(ref_);
+        }
+        let rels_name = rels.name();
+        let src = text_of(self.pkg.part(&rels_name)?.bytes()?);
+        let mut edits = Vec::new();
+        let mut i = 0;
+        while i < src.len() as i64 {
+            let t = xmlscan::next(&src, i).map_err(|err| errorf!(wrap err; "edit: {rels_name}: {err}"))?;
+            i = t.end;
+            if !t.is_element() || t.local(&src) != "Relationship" {
+                continue;
+            }
+            let id = xmlscan::find_attr(&src, t, "Id").map(|a| a.value(&src)).unwrap_or_default();
+            let Some(r) = by_id.get(&*id).filter(|r| ctypes::is(&r.type_, ctypes::REL_PRINTER_SETTINGS)) else {
+                continue;
+            };
+            let target = self.copy_printer_settings(&rels, r, &from.part, &ref_.part)?;
+            if target.is_empty() {
+                continue;
+            }
+            let tag = xmlscan::edit_tag(&src, t, &[xmlscan::AttrEdit { name: "Target".into(), value: target, remove: false }])?;
+            edits.push(xmlscan::Edit { start: t.start, end: t.end, text: tag });
+        }
+        let out = xmlscan::apply(&src, &mut edits)?;
+        self.add_part(&opc::rels_name(&ref_.part), out.as_bytes(), ctypes::CT_PACKAGE_RELATIONSHIPS)?;
+        Ok(ref_)
     }
 
     /// copyPrinterSettings copies the printer settings part relationship r
@@ -41,7 +89,24 @@ impl Workspace {
     /// as r's when both sheets share a folder, else absolute. It returns ""
     /// when r's part is missing (the relationship is kept as it is).
     pub(crate) fn copy_printer_settings(&self, rels: &opc::Rels, r: &opc::Relationship, from: &str, to: &str) -> std::result::Result<String, gostd::Error> {
-        todo!()
+        // A target that does not resolve to a part is kept as it is (the
+        // defect the input had).
+        let part = match rels.target_part(r) {
+            Ok(part) if self.pkg.has(&part) => part,
+            _ => return Ok(String::new()),
+        };
+        let data = self.pkg.part(&part)?.bytes()?;
+        let (dir, ext) = (path::dir(&part), path::ext(&part));
+        let (_, name) = first_free(&self.pkg, |n| format!("{dir}/printerSettings{n}{ext}"));
+        self.add_part(&name, &data, ctypes::CT_SPREADSHEETML_PRINTER_SETTINGS)?;
+        let target = match index_any(&r.target, "#?") {
+            Some(i) => &r.target[..i],
+            None => &r.target,
+        };
+        if target.starts_with('/') || path::dir(from) != path::dir(to) {
+            return Ok(name);
+        }
+        Ok(path::join(&[&path::dir(target), path::base(&name)]))
     }
 }
 
@@ -64,6 +129,52 @@ impl Workspace {
     /// ErrNotFound. It reads the names once, so its cost is linear in the
     /// names, not in the names times the copies.
     pub fn copy_defined_names(&self, sheet: &str, copies: &[NameCopy]) -> std::result::Result<(), gostd::Error> {
-        todo!()
+        if copies.is_empty() {
+            return Ok(());
+        }
+        let ref_ = self.sheet_ref(sheet).ok_or_else(|| not_in_book("sheet", sheet))?;
+        let root = self.names_root()?;
+        let Some(c) = main_child(root, "definedNames") else {
+            bail!("edit: no definedName {}", copies[0].index);
+        };
+        // One pass: the elements by index, and the names already in the
+        // scope, keyed by their simple case fold (equal exactly when
+        // strings::equal_fold is, as find_name compares). The scope of an
+        // entry is the sheet at its localSheetId; sheet names are unique
+        // ignoring case, so that is ref_.index.
+        let nsheets = self.sheets.borrow().len() as i64;
+        let els = defined_name_els(c);
+        let mut taken: HashSet<String> = xlsx_sml::defined_names(c, nsheets)
+            .iter()
+            .filter(|n| n.local == ref_.index)
+            .map(|n| casefold::simple(&n.name))
+            .collect();
+        let mut frags = Vec::with_capacity(copies.len());
+        for cp in copies {
+            let Some(e) = usize::try_from(cp.index).ok().and_then(|i| els.get(i)) else {
+                bail!("edit: no definedName {}", cp.index);
+            };
+            let name = e.attr("name").unwrap_or_default();
+            if !taken.insert(casefold::simple(&name)) {
+                bail!("edit: the name {name} exists in sheet {}", ref_.name);
+            }
+            let mut wr = Writer::default();
+            wr.start("definedName");
+            for (q, v) in e.attrs_seq() {
+                if q == "xmlns" || q.starts_with("xmlns:") {
+                    continue;
+                }
+                if q == "localSheetId" {
+                    wr.attr(q, &ref_.index.to_string());
+                } else {
+                    wr.attr(q, &v);
+                }
+            }
+            wr.text(&cp.text);
+            wr.end();
+            frags.push(wr.string()?);
+        }
+        self.workbook_handle()?;
+        self.insert_small_each(&self.wb, c, "x:CT_DefinedNames", "definedName", &frags)
     }
 }

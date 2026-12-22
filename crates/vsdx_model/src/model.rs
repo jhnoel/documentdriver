@@ -217,7 +217,7 @@ pub struct TextBlockInfo {
 }
 
 /// Prop is one effective shape data row.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Prop {
     /// page0/s5/prop:Cost
     pub id: String,

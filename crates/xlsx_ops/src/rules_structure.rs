@@ -1,19 +1,19 @@
 use crate::*;
-use ooxml_tree::Document;
-use ooxml_tree::Node;
-use std::cell::{Cell, RefCell};
-use std::rc::Rc;
-use std::sync::LazyLock;
+use xlsx_formula::{MAX_COLS, MAX_ROWS};
 
 /// The structural ops' rules and help lists (designer-owned).
-// PORT: the Go variable rowInsertRules (rules_structure.go:7); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn row_insert_rules() -> Vec<Rule> {
-    todo!()
+    vec![
+        rule("at must be one row (Budget!5:5)", "at", |o: &RowInsert| o.at.from != o.at.to, r#"{"op":"row.insert","at":"Budget!5:6","position":"before"}"#),
+        rule("count must be from 1 to 1048576", "count", |o: &RowInsert| o.count.is_some_and(|n| !(1..=MAX_ROWS).contains(&n)), r#"{"op":"row.insert","at":"Budget!5:5","position":"before","count":0}"#),
+    ]
 }
 
-// PORT: the Go variable columnInsertRules (rules_structure.go:15); use a LazyLock or thread_local if building it per call costs.
 pub(crate) fn column_insert_rules() -> Vec<Rule> {
-    todo!()
+    vec![
+        rule("at must be one column (Budget!C:C)", "at", |o: &ColumnInsert| o.at.from != o.at.to, r#"{"op":"column.insert","at":"Budget!C:D","position":"after"}"#),
+        rule("count must be from 1 to 16384", "count", |o: &ColumnInsert| o.count.is_some_and(|n| !(1..=MAX_COLS).contains(&n)), r#"{"op":"column.insert","at":"Budget!C:C","position":"after","count":0}"#),
+    ]
 }
 
 /// structuralAdjusts is the closed list of references a row or column

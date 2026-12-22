@@ -1,0 +1,38 @@
+cell.set                         at, value
+range.set                        at, values
+range.clear                      at
+text.replace                     at, select, with [occurrence, all]
+row.insert                       at, position [count]
+row.delete                       at
+column.insert                    at, position [count]
+column.delete                    at
+row.format                       at [height, hidden]
+column.format                    at [width, hidden]
+range.format                     at [number_format, bold, italic, underline, color, fill, align, valign, wrap, border, border_color]
+range.set_hyperlink              at [url, location, display, tooltip]
+range.delete_hyperlink           at
+range.set_validation             at, type [operator, formula1, formula2, items, allow_blank, show_drop_down, show_input_message, show_error_message, prompt, error]
+range.delete_validation          at
+range.set_conditional_format     at, rules
+range.delete_conditional_format  at
+range.set_auto_filter            at [columns]
+range.delete_auto_filter         at
+cell.merge                       at
+cell.split                       at
+sheet.add                        name [as]
+sheet.duplicate                  at, name [as, to, position]
+sheet.rename                     at, name
+sheet.set                        at [state, freeze]
+sheet.reorder                    at, to, position
+sheet.delete                     at
+name.add                         name, refers_to [scope]
+name.set                         at, refers_to
+name.delete                      at
+comment.add                      at, text, author
+comment.set                      at, text
+comment.delete                   at
+table.add                        at, name [header, style]
+table.delete                     at
+document.set_properties          [title, subject, creator, keywords, description, category, content_status]
+
+`documentdriver xlsx help <op>` gives one operation's fields, types and rules.
