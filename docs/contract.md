@@ -787,6 +787,9 @@ documentdriver docx xml      <file> [<part>|<address>]
   the same file shows the same ids, and any `apply` that writes the file
   stores them (P1's exception). `read` reports how many are not yet
   stored (`id_repairs_needed`). Storing an id is not a change.
+- The separator notes Word keeps in the footnotes and endnotes parts
+  are not content: their paragraphs get no id, are not counted and are
+  never changed.
 - Paragraphs that share a stored id are counted for `~n` (4.1) with the
   body first, then the headers and footers the sections name, the
   notes, the headers and footers no section names, and comments; inside
