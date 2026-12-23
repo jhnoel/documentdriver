@@ -7,7 +7,7 @@ take the checkout's own build, and the formats and commands come from
 the generated _spec.py.
 """
 
-__all__ = ["VERSION", "DIGESTS", "TOOLS", "COMMANDS"]
+__all__ = ["VERSION", "DIGESTS", "TOOLS", "COMMANDS", "format_name"]
 
 try:
     from ._digests import COMMANDS, DIGESTS, TOOLS, VERSION
@@ -18,3 +18,11 @@ except ModuleNotFoundError:
     DIGESTS = {}
     TOOLS = list(_spec.FORMATS)
     COMMANDS = sorted({"help"}.union(*_spec.COMMANDS.values()))
+
+# What a format is taken for by the name of the program its documents are made with.
+_ALIASES = {"excel": "xlsx", "powerpoint": "pptx", "visio": "vsdx", "word": "docx"}
+
+
+def format_name(name: str) -> str:
+    """Return the format's own name for one it is also called ("word"), or any other name as it is."""
+    return _ALIASES.get(name, name)

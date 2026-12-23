@@ -275,7 +275,11 @@ async function pages(topics, help) {
 /** The package's help: a format's, or without one the program's own. @param {Record<string, any>} formats */
 export function helpOf(formats) {
   const ofProgram = shortcut("help");
-  return async (/** @type {any[]} */ ...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...given.slice(1)) : ofProgram(...given));
+  return async (/** @type {any[]} */ ...given) => {
+    // A format is also called by the program its documents are made with.
+    const format = /** @type {Record<string, string>} */ ({ excel: "xlsx", powerpoint: "pptx", visio: "vsdx", word: "docx" })[given[0]] ?? given[0];
+    return Object.hasOwn(formats, format) ? formats[format].help(...given.slice(1)) : ofProgram(...given);
+  };
 }
 
 /**

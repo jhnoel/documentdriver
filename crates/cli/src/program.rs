@@ -38,7 +38,8 @@ fn run_hint(command: &str) -> String {
 impl Program {
     /// Returns the application of the named format, or None.
     fn app(&self, format: &str) -> Option<&App> {
-        self.apps.iter().find(|a| a.tool == format)
+        let named = |a: &&App| a.tool == format || !a.alias.is_empty() && a.alias == format;
+        self.apps.iter().find(named)
     }
 
     /// Returns the formats, in help order, whose application ok accepts.

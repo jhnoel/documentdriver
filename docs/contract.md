@@ -23,7 +23,9 @@ part it cannot identify is `invalid_document`, and one whose main content
 type it does not know is a `usage` error that says to name the format. A
 named format is never overridden: `documentdriver docx read book.xlsx` is
 `invalid_document`. `create` has no input document and always names the
-format. Apart from errors found before a format is established (§2), both
+format. As a format's name, on a command line and in the SDKs, `word`,
+`excel`, `powerpoint` and `visio` are taken for `docx`, `xlsx`, `pptx` and
+`vsdx`; results and help show the standard names only. Apart from errors found before a format is established (§2), both
 forms print the same result.
 
 ```

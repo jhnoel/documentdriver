@@ -14,6 +14,7 @@ import (
 func App(version string) *cli.App {
 	return &cli.App{
 		Tool:    "pptx",
+		Alias:   "powerpoint",
 		Version: version,
 		Summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.",
 		Commands: []*cli.Command{

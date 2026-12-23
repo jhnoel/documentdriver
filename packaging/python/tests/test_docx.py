@@ -147,6 +147,17 @@ class DocxTest(unittest.TestCase):
         self.assertEqual(docx.Document.help("find"), docx.help("find"))
         self.assertEqual(documentdriver.help("docx", "find"), docx.help("find"))
 
+    def test_format_by_its_programs_name(self):
+        """word, excel, powerpoint and visio are taken for the formats, which keep their names."""
+        for name, format in {"word": "docx", "excel": "xlsx", "powerpoint": "pptx", "visio": "vsdx"}.items():
+            self.assertEqual(documentdriver.help(name), documentdriver.help(format))
+            self.assertEqual(documentdriver.command(name), documentdriver.command(format))
+            self.assertEqual(documentdriver.Engine().help(name), documentdriver.Engine().help(format))
+        self.assertNotIn("word", documentdriver.names())
+        with self.assertRaises(NotFoundError) as caught:
+            documentdriver.run("word", ["xml", "in.docx", "nope"], {"in.docx": self.doc.to_bytes()}, parse=False)
+        self.assertEqual(caught.exception.format, "docx")
+
     def test_help_on_several_topics(self):
         """Each page is as it is alone; a topic there is no help on is a line, and an error when it is all."""
         self.assertEqual(docx.help("find", "row.insert"), docx.help("find") + "\n" + docx.help("row.insert"))

@@ -17,6 +17,9 @@ type Handler func(p *Parsed, stdout io.Writer) error
 type App struct {
 	// Tool is the format's name ("docx"); Version the program's release.
 	Tool, Version string
+	// Alias is the name of the program its documents are made with
+	// ("word"), taken for Tool on a command line and shown nowhere.
+	Alias string
 	// Summary is one line about the tool.
 	Summary string
 	// Commands are the commands, in help order, each with its handler.

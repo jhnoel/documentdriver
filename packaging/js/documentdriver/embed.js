@@ -302,7 +302,10 @@ async function pages(topics, help) {
 }
 function helpOf(formats) {
   const ofProgram = shortcut("help");
-  return async (...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...given.slice(1)) : ofProgram(...given));
+  return async (...given) => {
+    const format = ({ excel: "xlsx", powerpoint: "pptx", visio: "vsdx", word: "docx" })[given[0]] ?? given[0];
+    return Object.hasOwn(formats, format) ? formats[format].help(...given.slice(1)) : ofProgram(...given);
+  };
 }
 async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");

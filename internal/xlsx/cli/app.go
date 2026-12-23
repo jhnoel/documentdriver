@@ -50,6 +50,7 @@ func createCommand() *cli.Command {
 func App(version string) *cli.App {
 	return &cli.App{
 		Tool:     "xlsx",
+		Alias:    "excel",
 		Version:  version,
 		Summary:  "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats.",
 		Commands: []*cli.Command{readCommand(), findCommand(), applyCommand(), createCommand()},

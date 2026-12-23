@@ -288,6 +288,7 @@ fn test_program(asked: &Rc<RefCell<Vec<String>>>) -> Program {
             },
         ],
     );
+    aa.alias = "alpha";
     aa.topics
         .insert("ops".into(), Rc::new(|| "the aa ops\n".into()));
     let asked = asked.clone();
@@ -323,6 +324,12 @@ fn dispatches() {
             r#"{"format":"aa","args":["bb.x"],"ran":"read"}"#,
             "",
         ),
+        (
+            "alpha read f.x",
+            r#"{"format":"aa","args":["f.x"],"ran":"read"}"#,
+            "",
+        ),
+        ("help alpha ops", "the aa ops", ""),
         (
             "read aa.x",
             r#"{"format":"aa","args":["aa.x"],"ran":"read"}"#,
@@ -426,6 +433,14 @@ fn dispatches() {
             AA_HELP,
         ),
         ("aa", 2, "aa", CODE_USAGE, "no command", AA_HELP),
+        (
+            "alpha nope",
+            2,
+            "aa",
+            CODE_USAGE,
+            "aa has no command nope",
+            AA_HELP,
+        ),
         (
             "read aa.x --nope",
             2,

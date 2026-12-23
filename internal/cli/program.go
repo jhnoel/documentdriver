@@ -38,7 +38,7 @@ type Program struct {
 // app returns the application of the named format, or nil.
 func (d *Program) app(format string) *App {
 	for _, a := range d.Apps {
-		if a.Tool == format {
+		if a.Tool == format || a.Alias != "" && a.Alias == format {
 			return a
 		}
 	}

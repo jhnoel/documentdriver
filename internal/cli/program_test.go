@@ -33,7 +33,7 @@ func testProgram(recognised *[]string) *Program {
 	read := func() *Command {
 		return &Command{Name: "read", Args: []string{"file"}, JSON: true, Summary: "read it", Flags: []Flag{{Name: "fail"}}}
 	}
-	return &Program{
+	program := &Program{
 		Apps: []*App{
 			app("bb", nil, read(), &Command{Name: "draw", Args: []string{"file"}, JSON: true, Summary: "draw it"}),
 			app("aa", map[string]func() string{"ops": func() string { return "the aa ops\n" }}, read(), &Command{Name: "create", Args: []string{"plan"}, JSON: true, NoDocument: true, Summary: "make it"}),
@@ -47,6 +47,8 @@ func testProgram(recognised *[]string) *Program {
 			return format, nil
 		},
 	}
+	program.Apps[1].Alias = "alpha"
+	return program
 }
 
 // TestProgramDispatch is the table of design sections 2.1 to 2.4: what
@@ -65,6 +67,9 @@ func TestProgramDispatch(t *testing.T) {
 		asked string
 	}{
 		{args: "aa read f.x", out: `{"format":"aa","args":["f.x"],"ran":"read"}`},
+		{args: "alpha read f.x", out: `{"format":"aa","args":["f.x"],"ran":"read"}`},
+		{args: "help alpha ops", out: "the aa ops"},
+		{args: "alpha nope", code: 2, errFormat: "aa", errCode: CodeUsage, errMessage: "aa has no command nope", errHint: "run `documentdriver aa help`"},
 		{args: "aa read bb.x", out: `{"format":"aa","args":["bb.x"],"ran":"read"}`}, // a name is never overridden
 		{args: "read aa.x", out: `{"format":"aa","args":["aa.x"],"ran":"read"}`, asked: "aa.x"},
 		{args: "read bb.x --pretty", out: "{\n  \"format\": \"bb\",\n  \"args\": [", asked: "bb.x"},

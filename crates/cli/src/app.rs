@@ -17,6 +17,9 @@ pub type DebugCommand = Rc<dyn Fn(&[String], &mut dyn Write, &mut dyn Write) -> 
 pub struct App {
     /// The format's name ("docx").
     pub tool: String,
+    /// The name of the program its documents are made with ("word"), taken
+    /// for tool on a command line and shown nowhere.
+    pub alias: &'static str,
     /// The program's release.
     pub version: String,
     /// One line about the tool.

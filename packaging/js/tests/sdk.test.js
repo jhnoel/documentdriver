@@ -193,6 +193,10 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
       assert.match(await help({ engine }), /usage: documentdriver/);
       assert.equal(await help("docx", { engine }), await docx.help());
+      for (const [name, format] of /** @type {const} */ ([["word", docx], ["excel", xlsx], ["powerpoint", pptx], ["visio", vsdx]])) {
+        assert.equal(await help(name, "read", { engine }), await format.help("read", { engine }));
+        assert.equal(await engine.help(name), await engine.help(format.Document.format));
+      }
       assert.equal(await help("docx", "find", { engine }), await docx.help("find", { engine }));
       await assert.rejects(help("odt", { engine }), refusal("usage"));
       await assert.rejects(docx.help("nope", { engine }), refusal("usage"));
