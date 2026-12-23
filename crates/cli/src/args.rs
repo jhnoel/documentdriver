@@ -227,6 +227,13 @@ impl Command {
             ));
         }
         if let Some(extra) = p.args.get(n) {
+            if extra == "-" && n > 0 {
+                let message = format!(
+                    "unexpected argument \"-\": {} is the input already, leave the \"-\" out",
+                    q(&p.args[n - 1])
+                );
+                return Err(self.usage_err(tool, "", message));
+            }
             return Err(self.usage_err(tool, "", format!("unexpected argument {}", q(extra))));
         }
         Ok(p)

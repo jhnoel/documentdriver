@@ -160,7 +160,8 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 - Shared flags: `--pretty` (indent JSON, and the XML that `xml` prints:
   each element that holds no text on a line of its own), `--help`.
 - A flag or command the tool does not know is a `usage` error; nothing is
-  guessed. No command, an unknown command, a command the format does not
+  guessed. A `-` after a command's file is one too, which says that the file
+  is the input already. No command, an unknown command, a command the format does not
   have, `create` without a format, a flag where the document must be, or
   a format that cannot be recognised: exit 2, code `usage`.
 

@@ -69,6 +69,7 @@ func TestProgramDispatch(t *testing.T) {
 		{args: "aa read f.x", out: `{"format":"aa","args":["f.x"],"ran":"read"}`},
 		{args: "alpha read f.x", out: `{"format":"aa","args":["f.x"],"ran":"read"}`},
 		{args: "help alpha ops", out: "the aa ops"},
+		{args: "aa create p.json -", code: 2, errFormat: "aa", errCode: CodeUsage, errMessage: `aa create: unexpected argument "-": "p.json" is the input already, leave the "-" out`, errHint: "run `documentdriver aa help create`"},
 		{args: "alpha nope", code: 2, errFormat: "aa", errCode: CodeUsage, errMessage: "aa has no command nope", errHint: "run `documentdriver aa help`"},
 		{args: "aa read bb.x", out: `{"format":"aa","args":["bb.x"],"ran":"read"}`}, // a name is never overridden
 		{args: "read aa.x", out: `{"format":"aa","args":["aa.x"],"ran":"read"}`, asked: "aa.x"},

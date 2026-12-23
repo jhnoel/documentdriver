@@ -190,7 +190,11 @@ func (c *Command) Parse(tool string, args []string) (*Parsed, *Error) {
 	case len(p.Args) < len(c.Args):
 		return nil, c.usageErr(tool, "", "missing argument <%s>", c.Args[len(p.Args)])
 	case len(p.Args) > len(c.Args)+len(c.Optional):
-		return nil, c.usageErr(tool, "", "unexpected argument %q", p.Args[len(c.Args)+len(c.Optional)])
+		n := len(c.Args) + len(c.Optional)
+		if n > 0 && p.Args[n] == "-" {
+			return nil, c.usageErr(tool, "", "unexpected argument \"-\": %q is the input already, leave the \"-\" out", p.Args[n-1])
+		}
+		return nil, c.usageErr(tool, "", "unexpected argument %q", p.Args[n])
 	}
 	return p, nil
 }

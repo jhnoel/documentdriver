@@ -434,6 +434,14 @@ fn dispatches() {
         ),
         ("aa", 2, "aa", CODE_USAGE, "no command", AA_HELP),
         (
+            "aa create p.json -",
+            2,
+            "aa",
+            CODE_USAGE,
+            "aa create: unexpected argument \"-\": \"p.json\" is the input already, leave the \"-\" out",
+            "run `documentdriver aa help create`",
+        ),
+        (
             "alpha nope",
             2,
             "aa",
