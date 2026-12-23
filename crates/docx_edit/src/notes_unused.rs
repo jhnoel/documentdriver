@@ -144,6 +144,14 @@ impl Workspace {
         {
             return Ok(());
         }
+        if let Err(err) = self.pkg.rels(&self.doc)
+            && err.find::<opc::PartError>().is_some()
+        {
+            // The document's relationships cannot be read: which parts hold
+            // its notes is not known, so every note stays, and the plan,
+            // which read none either, added none.
+            return Ok(());
+        }
         let mut parts = [String::new(), String::new()];
         for (part, k) in parts.iter_mut().zip(&NOTE_KINDS) {
             *part = self.notes_part(k.rel)?.unwrap_or_default();

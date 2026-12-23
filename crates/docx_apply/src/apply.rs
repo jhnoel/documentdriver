@@ -449,7 +449,7 @@ pub(crate) fn fold(
         Err(err) => return Ok(Folded::refused(empty_report(), source_invalid(&err))),
     };
     let done = match opened {
-        Some(Ok(ws)) => fold_operations(&tx, ws, &before, p, now, opt),
+        Some(Ok(ws)) => fold_operations(&tx, ws, &before, p, now, opt).or_else(input_fault),
         Some(Err(err)) if err.is(&docx_model::err_para_id_space()) => Ok(Folded::refused(
             empty_report(),
             diag("paragraph_id_allocation", err.to_string()),
@@ -459,6 +459,18 @@ pub(crate) fn fold(
     };
     tx.rollback();
     done
+}
+
+/// input_fault is the refusal of a run a step outside the operations stopped
+/// with err because a part of the input, or its content types, cannot be
+/// read, or one exceeds a safety limit; any other error stays (internal, a
+/// bug).
+fn input_fault(err: Error) -> Result<Folded> {
+    let faults = [opc::err_content_types(), opc::err_limit()];
+    if err.find::<opc::PartError>().is_some() || faults.iter().any(|f| err.is(f)) {
+        return Ok(Folded::refused(empty_report(), source_invalid(&err)));
+    }
+    Err(err)
 }
 
 /// fold_operations is fold on the open transaction tx, whose workspace is
