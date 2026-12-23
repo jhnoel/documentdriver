@@ -57,15 +57,21 @@ func slidePlace() *cli.Place {
 	return &cli.Place{Name: "slideN", Flags: []string{"slide"}, Flag: func(string) string { return "slide" }}
 }
 
+// slidesHint lists the slides of the deck, for an error of a command that
+// names none, or none there is.
+func slidesHint(d *model.Deck) string {
+	names := make([]string, len(d.Slides))
+	for i, s := range d.Slides {
+		names[i] = model.ShortName(s)
+	}
+	return cli.Exist("slides", names)
+}
+
 // readSlide resolves and reads one slide of an open deck.
 func readSlide(d *model.Deck, slide, flag string) (*model.Slide, error) {
 	part, err := d.ResolveSlide(slide)
 	if err != nil {
-		names := make([]string, len(d.Slides))
-		for i, s := range d.Slides {
-			names[i] = model.ShortName(s)
-		}
-		return nil, cli.Errorf(cli.CodeNotFound, flag, "%v", err).WithHint(cli.Exist("slides", names))
+		return nil, cli.Errorf(cli.CodeNotFound, flag, "%v", err).WithHint(slidesHint(d))
 	}
 	s, err := d.ReadSlide(part)
 	if err != nil {
@@ -98,7 +104,7 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	if !p.Has("slide") {
 		for _, f := range []string{"format", "detail", "ids", "region", "units"} {
 			if p.Has(f) && !(f == "format" && p.Get(f) == "json") {
-				return cli.Errorf(cli.CodeUsage, "--"+f, "--%s goes with --slide", f)
+				return cli.Errorf(cli.CodeUsage, "--"+f, "--%s goes with --slide", f).WithHint(slidesHint(d))
 			}
 		}
 		list, som := d.Readable()
@@ -135,6 +141,7 @@ func xmlCommand() *cli.Command {
 		Name:    "xml",
 		XML:     true,
 		Args:    []string{"deck.pptx", "address"},
+		ArgHint: "`" + cli.Spell("pptx", "read <file> <slideN>") + "` shows the address of each object of a slide",
 		Summary: "print the source XML of one object",
 		Help: `Prints the exact source bytes of one object, addressed as ` + cli.Spell("pptx", "read") + ` shows
 it (slide3/s17, or slide3/s17~2 for the second object with id 17). An

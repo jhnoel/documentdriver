@@ -149,6 +149,8 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   drawing lacks is `not_found` at the flag. A number is never taken for
   a place in the list, here or in pptx `--slide`: the `hint` lists the
   pages, masters or slides the file has, the first 20 and how many.
+  So it does, with the sheets of a workbook, for a flag that needs one of
+  them where none is named, and for a sheet or range that is no address.
 - `media` writes the bytes of one image to the file named by `-o`
   (required) and prints `{"base","saved","image","type","bytes","sha256","px"}`.
   `<address>` is a picture (`page0/s5`) or a media part as `read`

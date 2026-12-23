@@ -100,6 +100,15 @@ func placeFlag(arg string) string {
 	return "page"
 }
 
+// pagesHint gives err, the error of a command line that names no page, a
+// hint that lists those of the file, when it can be read.
+func pagesHint(file string, err *cli.Error) *cli.Error {
+	if input, ioErr := readInput(file); ioErr == nil {
+		err.Hint = read.Exist(input, vsd.KindPage)
+	}
+	return err
+}
+
 // checkPageValue reports a usage error at flag when value is not
 // an address of kind want, with the pages or masters of file as the hint,
 // or the form read lists when file cannot be read. A well-formed address of that kind that the drawing lacks
@@ -147,11 +156,11 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	}
 	if !p.Has("page") && !p.Has("master") {
 		if svg {
-			return cli.Errorf(cli.CodeUsage, "--format", "--format svg goes with --page or --master")
+			return pagesHint(p.Args[0], cli.Errorf(cli.CodeUsage, "--format", "--format svg goes with --page or --master"))
 		}
 		for _, f := range []string{"detail", "ids", "region", "units"} {
 			if p.Has(f) {
-				return cli.Errorf(cli.CodeUsage, "--"+f, "--%s goes with --page or --master", f)
+				return pagesHint(p.Args[0], cli.Errorf(cli.CodeUsage, "--"+f, "--%s goes with --page or --master", f))
 			}
 		}
 	}

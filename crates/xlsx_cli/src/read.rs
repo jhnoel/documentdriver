@@ -186,7 +186,9 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     if !cells {
         for f in ["view", "limit", "detail"] {
             if p.has(f) {
-                return Err(usage(f, format!("--{f} goes with --sheet or --range")));
+                let message = format!("--{f} goes with --sheet or --range");
+                let err = cli::Error::new(cli::CODE_USAGE, &format!("--{f}"), message);
+                return Err(sheets_hint(p, err));
             }
         }
     }

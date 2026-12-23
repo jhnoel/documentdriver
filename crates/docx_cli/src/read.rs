@@ -83,6 +83,10 @@ pub(crate) fn find_command() -> cli::Command {
     cli::Command {
         name: "find".into(),
         args: vec!["file.docx".into(), "query".into()],
+        arg_hint: format!(
+            "the query is the text to look for: `{}`",
+            cli::spell("docx", "find <file> <text>")
+        ),
         json: true,
         summary: "list the paragraphs whose text contains the query".into(),
         flags: vec![

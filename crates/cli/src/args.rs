@@ -30,6 +30,9 @@ pub struct Command {
     /// Positional arguments after args that may be left out (xlsx create's
     /// plan).
     pub optional: Vec<String>,
+    /// The hint when an argument after the first is missing; "" is where
+    /// the command's help is.
+    pub arg_hint: String,
     /// The argument after those that says which part of the document is
     /// meant, None for a command without one.
     pub place: Option<Place>,
@@ -220,11 +223,12 @@ impl Command {
             p.values.insert(name.to_string(), arg);
         }
         if p.args.len() < self.args.len() {
-            return Err(self.usage_err(
-                tool,
-                "",
-                format!("missing argument <{}>", self.args[p.args.len()]),
-            ));
+            let message = format!("missing argument <{}>", self.args[p.args.len()]);
+            let mut err = self.usage_err(tool, "", message);
+            if !p.args.is_empty() && !self.arg_hint.is_empty() {
+                err = err.with_hint(self.arg_hint.clone());
+            }
+            return Err(err);
         }
         if let Some(extra) = p.args.get(n) {
             if extra == "-" && n > 0 {

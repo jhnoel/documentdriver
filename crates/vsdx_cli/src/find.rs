@@ -12,6 +12,10 @@ truncated.after, the last match returned."#
     cli::Command {
         name: "find".into(),
         args: vec!["drawing.vsdx".into(), "query".into()],
+        arg_hint: format!(
+            "the query is the text to look for: `{}`",
+            cli::spell("vsdx", "find <file> <text>")
+        ),
         flags: vec![
             cli::Flag {
                 name: "ignore-case".into(),

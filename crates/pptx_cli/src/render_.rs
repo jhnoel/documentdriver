@@ -44,7 +44,11 @@ come from the read model, so site labels equal the indices {}
 pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Result<()> {
     let (deck, slide, out) = (&p.args[0], p.get("slide"), p.get("out"));
     if slide.is_empty() {
-        return Err(cli::err!(cli::CODE_USAGE, "--slide", "render needs --slide").into());
+        let mut err = cli::err!(cli::CODE_USAGE, "--slide", "render needs --slide");
+        if let Ok((_pkg, d)) = pptx_model::open(deck) {
+            err = err.with_hint(slides_hint(&d));
+        }
+        return Err(err.into());
     }
     if out.is_empty() {
         return Err(cli::err!(

@@ -15,6 +15,10 @@ writes only -o (docs/contract.md, sections 1 and 5)."#
     cli::Command {
         name: "media".into(),
         args: vec!["drawing.vsdx".into(), "address".into()],
+        arg_hint: format!(
+            "`{}` shows the address of each object of a page",
+            cli::spell("vsdx", "read <file> <pageN>")
+        ),
         flags: vec![cli::required_out_flag()],
         json: true,
         summary: "write the bytes of one image to a file".into(),

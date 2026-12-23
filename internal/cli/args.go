@@ -31,6 +31,9 @@ type Command struct {
 	// Optional names positional arguments after Args that may be left
 	// out (xlsx create's plan).
 	Optional []string
+	// ArgHint is the hint when an argument after the first is missing;
+	// "" is where the command's help is.
+	ArgHint string
 	// Place is the argument after those that says which part of the
 	// document is meant, nil for a command without one.
 	Place *Place
@@ -188,7 +191,11 @@ func (c *Command) Parse(tool string, args []string) (*Parsed, *Error) {
 	}
 	switch {
 	case len(p.Args) < len(c.Args):
-		return nil, c.usageErr(tool, "", "missing argument <%s>", c.Args[len(p.Args)])
+		err := c.usageErr(tool, "", "missing argument <%s>", c.Args[len(p.Args)])
+		if len(p.Args) != 0 && c.ArgHint != "" {
+			err.Hint = c.ArgHint
+		}
+		return nil, err
 	case len(p.Args) > len(c.Args)+len(c.Optional):
 		n := len(c.Args) + len(c.Optional)
 		if n > 0 && p.Args[n] == "-" {

@@ -105,13 +105,13 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	}
 	if !p.Has("sheet") && !p.Has("range") {
 		if p.Has("view") {
-			return cli.Errorf(cli.CodeUsage, "--view", "--view goes with --sheet or --range")
+			return sheetsHint(p, cli.Errorf(cli.CodeUsage, "--view", "--view goes with --sheet or --range"))
 		}
 		if p.Has("limit") {
-			return cli.Errorf(cli.CodeUsage, "--limit", "--limit goes with --sheet or --range")
+			return sheetsHint(p, cli.Errorf(cli.CodeUsage, "--limit", "--limit goes with --sheet or --range"))
 		}
 		if p.Has("detail") {
-			return cli.Errorf(cli.CodeUsage, "--detail", "--detail goes with --sheet or --range")
+			return sheetsHint(p, cli.Errorf(cli.CodeUsage, "--detail", "--detail goes with --sheet or --range"))
 		}
 	}
 	limit, err := parseLimit(p)
