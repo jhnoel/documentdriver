@@ -507,7 +507,7 @@ fn run_xlsx_find(b: &[u8], w: &mut Out) -> Result<()> {
     for m in &res.matches {
         put(
             w,
-            format_args!("{} {}\n", m.cell, String::from_utf8_lossy(&m.value.0)),
+            format_args!("{} {}\n", m.at, String::from_utf8_lossy(&m.value.0)),
         );
     }
     for n in &res.notes {

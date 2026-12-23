@@ -390,7 +390,7 @@ fn read_sheet(book: &mut BookReader, e: &SheetEntry) -> Option<SheetRead> {
         ..Default::default()
     };
     let mut cells = book.cells(&req).ok()?;
-    cells.values_stale = false; // the package's, not the sheet's; so is base, which is not read
+    cells.hazards = Vec::new(); // the package's, not the sheet's; so is base, which is not read
     let cm = book.comments(&e.name).ok()?;
     Some(SheetRead {
         entry: e.clone(),
@@ -415,7 +415,7 @@ pub(crate) struct LinkRange {
 
 /// sheetRead is what dropSameReads compares of a sheet: its summary
 /// entry, read --sheet with --detail styles and no limit (without the
-/// package's base and values_stale), and read --kind comments --sheet.
+/// package's base and hazards), and read --kind comments --sheet.
 #[derive(Clone, Default, godrive::ToJson)]
 pub(crate) struct SheetRead {
     #[tag(json = "entry")]

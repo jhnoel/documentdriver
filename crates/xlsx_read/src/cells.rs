@@ -158,7 +158,7 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
         base: b.base.clone(),
         sheet: sheet_id.clone(),
         view: req.view.string(),
-        values_stale: b.full_calc_on_load,
+        hazards: b.hazards(),
         ..empty_result()
     };
     if sh.kind != SheetKind::Worksheet {
@@ -344,7 +344,6 @@ pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Res
             base: res.base,
             sheet: res.sheet,
             view: res.view,
-            values_stale: res.values_stale,
             cells: res.cells,
             groups: res.groups,
             truncated: res.truncated,
@@ -407,7 +406,6 @@ fn empty_result() -> CellsResult {
         range: String::new(),
         used_range: String::new(),
         view: String::new(),
-        values_stale: false,
         cells: Rc::default(),
         groups: Vec::new(),
         merges: Vec::new(),
@@ -418,6 +416,7 @@ fn empty_result() -> CellsResult {
         hidden: Vec::new(),
         styles: None,
         truncated: None,
+        hazards: Vec::new(),
         notes: Vec::new(),
     }
 }

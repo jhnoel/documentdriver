@@ -28,7 +28,7 @@ OVERVIEWS: Dict[str, str] = {
         "raises an EngineError with code, path and message.\n"
         "\n"
         "Methods:\n"
-        "  doc.read(*, kind, view) - Show the document, or one kind of thing in it\n"
+        "  doc.read(*, kind, view, limit) - Show the document, or one kind of thing in it\n"
         "  doc.find(query, *, ignore_case, limit) - List the paragraphs whose text contains the query\n"
         "  doc.apply(plan, *, changed, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"

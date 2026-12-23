@@ -106,7 +106,7 @@ impl Origins {
     /// goneSheets returns the names (as they were when deleted) of the
     /// sheets one op deleted that the input had: a reference to one of them
     /// that the plan leaves, while no sheet of the output takes its name, is
-    /// a dangling_link (ruling C10). A sheet the plan made is left out (a
+    /// a dead_reference (ruling C10). A sheet the plan made is left out (a
     /// location naming it named a sheet the input lacked).
     pub(crate) fn gone_sheets(&self, removed: &[String]) -> Vec<String> {
         removed
@@ -117,7 +117,7 @@ impl Origins {
     }
 }
 
-/// danglingHazards returns the dangling_link hazards of the plan's end
+/// danglingHazards returns the dead_reference hazards of the plan's end
 /// state ws (ruling C10): the references ops.DanglingLinks finds to the
 /// sheets in gone that no sheet of ws is called, each once (by id and
 /// detail), new.
@@ -138,7 +138,7 @@ pub(crate) fn dangling_hazards(
     for l in xlsx_ops::dangling_links(ws, &missing) {
         if seen.insert(l.clone()) {
             out.push(plan::Hazard {
-                kind: "dangling_link".into(),
+                kind: "dead_reference".into(),
                 at: l.id,
                 new: true,
                 detail: l.detail,

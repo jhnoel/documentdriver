@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:501133742c7745bd95586abdf26c4d4f30ceb3b6282a5e66d2f93d6508ffad7d","matches":[{"at":"Budget!B1","text":"1200","value":1200,"not_replaceable":"not_text"}],"truncated":{"after":"Budget!B1"},"notes":[{"at":"Budget!B1","reason":"search stopped after 1 matches at --limit"}]}

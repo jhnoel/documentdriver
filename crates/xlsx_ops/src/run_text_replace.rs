@@ -1,6 +1,5 @@
 use crate::*;
 use gostd::strconv;
-use ooxml_tree::ScanNode;
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
@@ -110,7 +109,7 @@ impl TextReplace {
                 "inlineStr" if raw.has_is => {
                     let text = xlsx_sml::unescape_x(&raw.is).into_owned();
                     let count = text.matches(select).count();
-                    (TextOf::Inline(text), count)
+                    (TextOf::Inline(text, raw.rich), count)
                 }
                 "s" if raw.has_v => {
                     let index = strconv::atoi(&raw.v).ok().filter(|i| *i >= 0);
@@ -181,7 +180,7 @@ impl TextReplace {
                 continue;
             }
             let was = match (&c.text, &sst) {
-                (TextOf::Inline(text), _) => Cow::Borrowed(text.as_str()),
+                (TextOf::Inline(text, _), _) => Cow::Borrowed(text.as_str()),
                 (TextOf::Shared(index), Some(sst)) => Cow::Owned(sst.text(*index).map_err(at)?),
                 (TextOf::Shared(_), None) => continue,
             };
@@ -229,19 +228,8 @@ impl TextReplace {
             }
             let rich = match (&c.text, &sst) {
                 (TextOf::Shared(index), Some(sst)) => sst.rich(*index).map_err(at)?,
-                _ => {
-                    // The cell is scanned inside a wrapper carrying the
-                    // worksheet root's declarations, so that a prefixed main
-                    // namespace (x:c) resolves.
-                    let cell = s.cell(c.row, c.col).map_err(at)?;
-                    let mut v = InlineRuns {
-                        prefix: s.prefix().to_string(),
-                        ..InlineRuns::default()
-                    };
-                    let src = format!("<w{}>{}</w>", s.root_declarations(), cell.xml);
-                    ooxml_tree::scan_borrowed(&src, &mut v).map_err(at)?;
-                    v.rich
-                }
+                (TextOf::Inline(_, rich), _) => *rich,
+                (TextOf::Shared(_), None) => false,
             };
             if rich {
                 return refused(
@@ -266,11 +254,12 @@ impl TextReplace {
     }
 }
 
-/// TextOf is where a cell's text is: an inline string's text, or the index
+/// TextOf is where a cell's text is: an inline string's text and whether it
+/// has runs, or the index
 /// of a shared string, which is decoded again when the cell changes, as one
 /// long string can stand in many cells.
 enum TextOf {
-    Inline(String),
+    Inline(String, bool),
     Shared(i64),
 }
 
@@ -284,44 +273,4 @@ struct Candidate {
     /// The matches of the cells before it, and its own.
     first: usize,
     count: usize,
-}
-
-/// inlineRuns detects direct run children of the inline string without
-/// building a tree. It scans a cell inside a wrapper element (depth 1), so
-/// the cell is at depth 2 and its inline string at depth 3.
-#[derive(Default)]
-struct InlineRuns {
-    prefix: String,
-    depth: i64,
-    is_depth: i64,
-    rich: bool,
-}
-
-impl<'n> ooxml_tree::ScanVisitor<'n> for InlineRuns {
-    /// Start tracks nesting and marks rich inline strings with direct run children.
-    fn start(&mut self, n: ScanNode<'n>) -> std::result::Result<(), gostd::Error> {
-        self.depth += 1;
-        let local = n.name().strip_prefix(self.prefix.as_str());
-        if self.depth == 3 && local == Some("is") {
-            self.is_depth = self.depth;
-        }
-        if self.is_depth > 0 && self.depth == self.is_depth + 1 && local == Some("r") {
-            self.rich = true;
-        }
-        Ok(())
-    }
-
-    /// End unwinds nesting and clears the inline-string depth when its element closes.
-    fn end(&mut self, _: ScanNode<'n>) -> std::result::Result<(), gostd::Error> {
-        if self.depth == self.is_depth {
-            self.is_depth = 0;
-        }
-        self.depth -= 1;
-        Ok(())
-    }
-
-    /// Leaf does nothing, as inlineRuns only tracks element nesting.
-    fn leaf(&mut self, _: ScanNode<'n>) -> std::result::Result<(), gostd::Error> {
-        Ok(())
-    }
 }

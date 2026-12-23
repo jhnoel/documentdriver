@@ -320,7 +320,7 @@ mod tests {
         let (h, old, p, opt) = placeholders();
         let run = old.elements()[0];
         let sym = run.elements()[2];
-        let html = r#"x<span data-field="AUTHOR" data-ref="0000000A/opaque:2" contenteditable="false">Ada</span><opaque data-ref="0000000a/opaque:1" data-kind="symbol"></opaque>y"#;
+        let html = r#"x<span data-field="AUTHOR" data-ref="0000000A/opaque:2">Ada</span><opaque data-ref="0000000a/opaque:1" data-kind="symbol"></opaque>y"#;
         let c = inline(&h, p, None, &atoms(html), &opt).unwrap();
         let want = r#"<w:p><w:r><w:t>x</w:t></w:r><w:fldSimple w:instr="AUTHOR"><w:r><w:t>Ada</w:t></w:r></w:fldSimple><w:r><w:rPr><w:b/></w:rPr><w:sym w:font="Symbol" w:char="F020"/></w:r><w:r><w:t>y</w:t></w:r></w:p>"#;
         assert_eq!(bytes(p), want);

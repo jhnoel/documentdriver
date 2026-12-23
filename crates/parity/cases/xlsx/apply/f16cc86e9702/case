@@ -1,0 +1,10 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+in db4d107da404133674b8cf5d369d2eb52a79e013477e5d55db76ca2434572aea in.xlsx
+in 7bf2367de6790ea92099a3ed3592aa82de8d80a46ffbbac44b41f4e5bab41744 plan.json
+ops sheet.add
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr f4ecd68e64203a0c2ecc0a40abfdaab15288d583a447d7b82d84a9b0d1919f5d

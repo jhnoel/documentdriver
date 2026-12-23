@@ -214,12 +214,15 @@ fn inventory(x: &docx_model::XML, agent: bool) -> Vec<Value> {
                 if !agent || merge.is_some() {
                     set("vertical_merge", merge.map_or(Value::Null, Value::from));
                 }
-                set("properties", properties(c, "tcPr").into());
+                set("properties", properties(c, "tcPr", CELL_PROPERTIES).into());
                 cells.push(Value::Object(cell));
                 column = column.wrapping_add(span.max(1));
             }
             let mut row = BTreeMap::from([
-                ("properties".to_string(), properties(r, "trPr").into()),
+                (
+                    "properties".to_string(),
+                    properties(r, "trPr", ROW_PROPERTIES).into(),
+                ),
                 ("cells".to_string(), Value::Array(cells)),
             ]);
             if !agent {
@@ -230,7 +233,10 @@ fn inventory(x: &docx_model::XML, agent: bool) -> Vec<Value> {
         out.push(object([
             ("id", at.into()),
             ("grid_twips", Value::Array(grid)),
-            ("properties", properties(t, "tblPr").into()),
+            (
+                "properties",
+                properties(t, "tblPr", TABLE_PROPERTIES).into(),
+            ),
             ("rows", Value::Array(rows)),
         ]));
     }
@@ -245,57 +251,6 @@ fn object<const N: usize>(members: [(&str, Value); N]) -> Value {
             .map(|(k, v)| (k.to_string(), v))
             .collect(),
     )
-}
-
-/// properties lists a property container's child elements (except
-/// tracked change records) by local name, each as propertyValue shows it.
-pub(crate) fn properties(n: Node, tag: &str) -> BTreeMap<String, Value> {
-    let mut props = BTreeMap::new();
-    let Some(p) = docx_model::child_w(n, tag) else {
-        return props;
-    };
-    // Not the white space of pretty-printed XML (docxdriver shows it as "").
-    for c in p.children_seq().filter(|&c| docx_model::is_element(c)) {
-        let name = local_name(c);
-        if !name.ends_with("Change") {
-            props.insert(name.to_string(), property_value(c, 1).into());
-        }
-    }
-    props
-}
-
-/// maxPropertyDepth bounds how deep propertyValue shows a property's child
-/// elements; table properties nest two levels (w:tblBorders/w:top).
-pub(crate) const MAX_PROPERTY_DEPTH: i64 = 8;
-
-/// propertyValue is property element n as read shows it: its attributes by
-/// local name (AttrMap) and its child elements by local name, each shown
-/// the same way, to maxPropertyDepth levels (docxdriver shows the
-/// attributes alone, so w:tblBorders read as {}).
-pub(crate) fn property_value(n: Node, depth: i64) -> BTreeMap<String, Value> {
-    let mut v = attr_map(n);
-    if depth < MAX_PROPERTY_DEPTH {
-        for c in n.children_seq().filter(|&c| docx_model::is_element(c)) {
-            v.insert(
-                local_name(c).to_string(),
-                property_value(c, depth + 1).into(),
-            );
-        }
-    }
-    v
-}
-
-/// AttrMap is an element's attributes by local name (namespace
-/// declarations by their declared prefix; a later duplicate wins).
-pub fn attr_map(n: impl Into<Option<Node>>) -> BTreeMap<String, Value> {
-    let mut attrs = BTreeMap::new();
-    if let Some(n) = n.into().filter(|&n| docx_model::is_element(n)) {
-        for (name, value) in n.attrs_seq() {
-            let local = name.rsplit(':').next().unwrap_or(name);
-            attrs.insert(local.to_string(), value.into());
-        }
-    }
-    attrs
 }
 
 /// AgentTableInventory is the inventory without what positions already
@@ -407,14 +362,14 @@ mod tests {
         );
         let top = full
             .get("properties")
-            .and_then(|p| p.get("tblBorders"))
+            .and_then(|p| p.get("tbl_borders"))
             .and_then(|b| b.get("top"));
         assert_eq!(
             top,
             Some(&object([("val", "single".into()), ("sz", "12".into())]))
         );
         assert_eq!(
-            full.get("properties").and_then(|p| p.get("tblPrChange")),
+            full.get("properties").and_then(|p| p.get("tbl_pr_change")),
             None
         );
         let agent = agent_table_inventory(&x);

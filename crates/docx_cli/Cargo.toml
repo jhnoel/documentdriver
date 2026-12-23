@@ -8,7 +8,9 @@ ascii = { path = "../ascii" }
 cli = { path = "../cli" }
 docs = { path = "../docs" }
 docx_apply = { path = "../docx_apply" }
+docx_build = { path = "../docx_build" }
 docx_create = { path = "../docx_create" }
+docx_html = { path = "../docx_html" }
 docx_integrity = { path = "../docx_integrity" }
 docx_math = { path = "../docx_math" }
 docx_model = { path = "../docx_model" }
@@ -22,3 +24,6 @@ opc = { path = "../opc" }
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+laws = { path = "../laws" }
