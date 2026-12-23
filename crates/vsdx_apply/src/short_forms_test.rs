@@ -546,6 +546,14 @@ fn four_sides() {
         r#""crop":{"left":25,"top":25,"right":25,"bottom":25}"#,
     );
     shows(
+        r#"{"op":"object.set","at":"$p","crop":{"left":-50,"right":120}}"#,
+        r#""crop":{"left":-50,"top":0,"right":120,"bottom":0}"#,
+    );
+    shows(
+        r#"{"op":"object.set","at":"$p","crop":-10000}"#,
+        r#""crop":{"left":-10000,"top":-10000,"right":-10000,"bottom":-10000}"#,
+    );
+    shows(
         r#"{"op":"object.set","at":"page0/s1","text_block":{"insets":3}},{"op":"object.set","at":"page0/s1","text_block":{"insets":{"bottom":7}}}"#,
         r#""insets":{"left":3,"top":3,"right":3,"bottom":7}"#,
     );
@@ -560,8 +568,8 @@ fn four_sides() {
             "a crop of left 95, top 0, right 5.5, bottom 0 percent",
         ),
         (
-            r#"{"op":"object.set","at":"$p","crop":{"left":100}}"#,
-            "ops[2].crop.left: 100: a crop side is from 0 to under 100 percent",
+            r#"{"op":"object.set","at":"$p","crop":{"left":10001}}"#,
+            "ops[2].crop.left: 10001: a crop side is from -10000 to 10000 percent",
         ),
         (
             r#"{"op":"object.set","at":"$p","crop":[1,2,3,4]}"#,

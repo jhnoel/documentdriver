@@ -279,9 +279,10 @@ pub(crate) fn set_picture(
             .with_hint("give left, top, right and bottom")
             .into());
         }
-        let crop = crop_over(given, now.unwrap_or_default())?;
         let shown = |c: [f64; 4]| c.map(geom::format_num);
-        if now.map(shown) != Some(shown(crop)) {
+        let held = now.unwrap_or_default();
+        if now.is_none() || shown(held) != shown(given.over(held)) {
+            let crop = crop_over(given, held)?;
             let [w, h] = load_cells_only(&pn).unwrap_or_default();
             ws.set_cells(&addr, &crop_cells(&crop, w, h))?;
             wrote = true;

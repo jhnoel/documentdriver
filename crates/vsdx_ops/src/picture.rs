@@ -86,18 +86,18 @@ pub fn check_images(p: Option<&Plan>) -> cli::Errors {
 }
 
 /// The crop, in the order of [`cli::SIDES`], once the sides given are set
-/// over those now held: each from 0 to under 100, left + right and top +
-/// bottom under 100.
+/// over those now held: left + right and top + bottom under 100, so that
+/// some of the image is left.
 pub(crate) fn crop_over(given: &cli::Sides, now: [f64; 4]) -> Result<[f64; 4]> {
     let crop = given.over(now);
     let [l, t, r, b] = crop;
-    let sides = crop.iter().all(|v| (0.0..100.0).contains(v));
-    if !sides || l + r >= 100.0 || t + b >= 100.0 {
+    let left = |a: f64, b: f64| a + b < 100.0; // false for a sum that is no number
+    if !left(l, r) || !left(t, b) {
         let shown = crop.map(geom::format_num);
         return Err(cli::err!(
             cli::CODE_INVALID_OPERATION,
             "crop",
-            "a crop of left {}, top {}, right {}, bottom {} percent: each side is 0 to under 100, and so are left + right and top + bottom",
+            "a crop of left {}, top {}, right {}, bottom {} percent leaves none of the image: left + right and top + bottom are under 100",
             shown[0], shown[1], shown[2], shown[3]
         )
         .into());
@@ -427,6 +427,7 @@ mod tests {
         );
         assert_eq!(over(left(f64::NAN), [0.0; 4]), None);
         assert_eq!(over(left(50.0), [0.0, 0.0, 50.0, 0.0]), None);
+        assert_eq!(over(left(-50.0), [0.0; 4]), Some([-50.0, 0.0, 0.0, 0.0]));
         let cells = crop_cells(&[25.0, 0.0, 25.0, 50.0], 2.0, 1.0);
         let got: Vec<_> = cells
             .iter()

@@ -717,12 +717,12 @@ fn decode_sides(
     (d.errs().len() == faults).then_some(sides)
 }
 
-/// Decodes a picture's crop, in percent of the image: each side from 0 to
-/// under 100. What the sides leave of the image is checked once those left
+/// Decodes a picture's crop, in percent of the image: each side from -10000
+/// to 10000. What the sides leave of the image is checked once those left
 /// out are known.
 fn decode_crop(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Option<CropSpec> {
-    let rule = "a crop side is from 0 to under 100 percent";
-    decode_sides(v, path, d, |x| (0.0..100.0).contains(&x), rule).map(CropSpec)
+    let rule = "a crop side is from -10000 to 10000 percent";
+    decode_sides(v, path, d, |x| x.abs() <= 10000.0, rule).map(CropSpec)
 }
 
 /// Decodes a colour that may be partly transparent: "none", a colour, or

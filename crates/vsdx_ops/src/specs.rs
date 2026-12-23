@@ -227,7 +227,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop."
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
     pub crop: Option<CropSpec>,
     #[tag(
@@ -356,7 +356,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop."
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
     pub crop: Option<CropSpec>,
     #[tag(
