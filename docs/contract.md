@@ -428,8 +428,8 @@ Text is addressed by content, never by offsets.
 
 A result starts with `format`. `read` and `find` then have `base`, the
 hash of the file read, and always `notes`: `[{"at","reason"}]`, one for
-each thing left out or not read; `at` is the nearest address or the
-part. An empty list means the output is complete.
+each thing left out or not read; `at` is the nearest address, the
+part, or `"document"` for the file as a whole. An empty list means the output is complete.
 
 - Lists are always present (`[]`); a fact the tool cannot derive is
   omitted (P2).
@@ -498,7 +498,7 @@ list.
 
 `create [<plan.json|->] [--dry-run] -o <out>` makes the format's blank
 document and applies the plan to it. The result is the edit result
-without `base`, with a plan or without. The plan must not have `base`
+without `base` and `unchanged`, with a plan or without. The plan must not have `base`
 (`invalid_plan`). An existing `<out>` is replaced. What the blank
 document holds is in the format's chapter and `help create`.
 
@@ -506,8 +506,10 @@ document holds is in the format's chapter and `help create`.
 
 A hazard is `{"kind","at","new"}`, with `reason` where the kind has
 several causes and `detail` for a reader. `at` is the address, or
-`"document"`. `read` reports the hazards it can derive; `apply` reports
-those of what it touched, `new` marking the ones the plan introduced.
+`"document"`. `read` reports the hazards it can derive, without `new`
+(nothing is before or after); `apply` reports those of what it touched,
+`new` marking the ones the plan introduced. Every `help apply` prints
+its format's kinds and reasons.
 The tool reports hazards and never fixes them.
 
 | Kind | Formats | On `read` | Meaning |
@@ -519,11 +521,11 @@ The tool reports hazards and never fixes them.
 | `off_page` | vsdx | yes | an object wholly outside its page |
 | `inset_overflow` | pptx | no | a changed shape's insets leave no room for text |
 | `stale_picture` | pptx | no | a text was changed whose stored picture, for programs that cannot show its equations, still shows the old text |
-| `dead_reference` | vsdx | no | a formula or link names a shape or page the plan deleted |
+| `dead_reference` | xlsx, vsdx | no | a formula or link still names a shape, page or sheet the plan deleted |
 | `ref_error` | xlsx | no | a delete turned a reference into `#REF!` |
 | `lost_direction` | docx | no | a header or footer written anew lost text direction `read` does not show |
 | `text_box_copy` | docx | no | a text box was changed whose second stored copy read differently before |
-| `defect` | all | no | a finding of the integrity check that the input already had, on a part the plan touched; `new` is false. `reason`: `schema`, `xml`, `integrity`, `package` |
+| `defect` | all | no | a finding of the integrity check that the input already had, on a part the plan touched; `new` is false. `reason`: `schema`, `xml`, `integrity`, `package`; `detail` starts with the check's own name for the finding |
 
 ### 5.7 Dry run, staleness, files
 
@@ -681,8 +683,8 @@ documentdriver docx xml      <file> [<part>|<address>]
   of than the original, the rule by which `apply` refuses. It exits 0
   whether or not the file is valid.
 - `xml` lists the parts (`{"base","parts":[{"name","content_type",
-  "size"}]}`), or prints one part's bytes, or the `<w:p>` of the
-  paragraph with that address.
+  "size"}]}`), or prints one part's bytes (the part named with
+  its leading slash), or the `<w:p>` of the paragraph with that address.
 
 ### 8.3 Addresses
 
@@ -1001,7 +1003,7 @@ renumbers what follows it for later operations.
 ### 10.6 Hazards
 
 `stale_values` (on `read` too, `at` `"document"`), `ref_error`,
-`defect`.
+`dead_reference`, `defect`.
 
 ### 10.7 Exceptions, confirmation, not supported
 
