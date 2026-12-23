@@ -131,7 +131,7 @@ class TableFormatFormatBordersTop(_TableFormatFormatBordersTopRequired, total=Fa
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -151,7 +151,7 @@ class TableFormatFormatBordersLeft(_TableFormatFormatBordersLeftRequired, total=
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -171,7 +171,7 @@ class TableFormatFormatBordersBottom(_TableFormatFormatBordersBottomRequired, to
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -191,7 +191,7 @@ class TableFormatFormatBordersRight(_TableFormatFormatBordersRightRequired, tota
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -211,7 +211,7 @@ class TableFormatFormatBordersInsideHorizontal(_TableFormatFormatBordersInsideHo
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -231,7 +231,7 @@ class TableFormatFormatBordersInsideVertical(_TableFormatFormatBordersInsideVert
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -247,27 +247,27 @@ class TableFormatFormatBorders(TypedDict, total=False):
     fields:
       top                object, optional. The top edge.
         top.style        nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        top.color        string, optional. #RRGGBB, with A to F in upper case.
+        top.color        string, optional. #RRGGBB.
         top.width        points, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge.
         left.style       nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        left.color       string, optional. #RRGGBB, with A to F in upper case.
+        left.color       string, optional. #RRGGBB.
         left.width       points, optional. 0.25 to 12, in steps of 0.25.
       bottom             object, optional. The bottom edge.
         bottom.style     nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        bottom.color     string, optional. #RRGGBB, with A to F in upper case.
+        bottom.color     string, optional. #RRGGBB.
         bottom.width     points, optional. 0.25 to 12, in steps of 0.25.
       right              object, optional. The right edge.
         right.style      nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        right.color      string, optional. #RRGGBB, with A to F in upper case.
+        right.color      string, optional. #RRGGBB.
         right.width      points, optional. 0.25 to 12, in steps of 0.25.
       inside_horizontal  object, optional. The lines between rows.
         inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+        inside_horizontal.color string, optional. #RRGGBB.
         inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
       inside_vertical    object, optional. The lines between columns.
         inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+        inside_vertical.color string, optional. #RRGGBB.
         inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -312,27 +312,27 @@ class TableFormatFormat(TypedDict, total=False):
       borders            object, optional. The sides given are set, the others stay.
         borders.top      object, optional. The top edge.
           borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.top.color string, optional. #RRGGBB.
           borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.left     object, optional. The left edge.
           borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.left.color string, optional. #RRGGBB.
           borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.bottom   object, optional. The bottom edge.
           borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.bottom.color string, optional. #RRGGBB.
           borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.right    object, optional. The right edge.
           borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.right.color string, optional. #RRGGBB.
           borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.inside_horizontal object, optional. The lines between rows.
           borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.inside_horizontal.color string, optional. #RRGGBB.
           borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.inside_vertical object, optional. The lines between columns.
           borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.inside_vertical.color string, optional. #RRGGBB.
           borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
       cell_spacing       points, optional. The space between cells.
       padding            object, optional. The space inside every cell; the sides given are set.
@@ -387,7 +387,7 @@ class CellFormatFormatBordersTop(_CellFormatFormatBordersTopRequired, total=Fals
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -407,7 +407,7 @@ class CellFormatFormatBordersLeft(_CellFormatFormatBordersLeftRequired, total=Fa
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -427,7 +427,7 @@ class CellFormatFormatBordersBottom(_CellFormatFormatBordersBottomRequired, tota
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -447,7 +447,7 @@ class CellFormatFormatBordersRight(_CellFormatFormatBordersRightRequired, total=
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -467,7 +467,7 @@ class CellFormatFormatBordersInsideHorizontal(_CellFormatFormatBordersInsideHori
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -487,7 +487,7 @@ class CellFormatFormatBordersInsideVertical(_CellFormatFormatBordersInsideVertic
 
     fields:
       style              nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-      color              string, optional. #RRGGBB, with A to F in upper case.
+      color              string, optional. #RRGGBB.
       width              points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -503,27 +503,27 @@ class CellFormatFormatBorders(TypedDict, total=False):
     fields:
       top                object, optional. The top edge.
         top.style        nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        top.color        string, optional. #RRGGBB, with A to F in upper case.
+        top.color        string, optional. #RRGGBB.
         top.width        points, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge.
         left.style       nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        left.color       string, optional. #RRGGBB, with A to F in upper case.
+        left.color       string, optional. #RRGGBB.
         left.width       points, optional. 0.25 to 12, in steps of 0.25.
       bottom             object, optional. The bottom edge.
         bottom.style     nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        bottom.color     string, optional. #RRGGBB, with A to F in upper case.
+        bottom.color     string, optional. #RRGGBB.
         bottom.width     points, optional. 0.25 to 12, in steps of 0.25.
       right              object, optional. The right edge.
         right.style      nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        right.color      string, optional. #RRGGBB, with A to F in upper case.
+        right.color      string, optional. #RRGGBB.
         right.width      points, optional. 0.25 to 12, in steps of 0.25.
       inside_horizontal  object, optional. The lines between rows.
         inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+        inside_horizontal.color string, optional. #RRGGBB.
         inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
       inside_vertical    object, optional. The lines between columns.
         inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-        inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+        inside_vertical.color string, optional. #RRGGBB.
         inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
     """
 
@@ -565,29 +565,29 @@ class CellFormatFormat(TypedDict, total=False):
       borders            object, optional. The sides given are set, the others stay.
         borders.top      object, optional. The top edge.
           borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.top.color string, optional. #RRGGBB.
           borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.left     object, optional. The left edge.
           borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.left.color string, optional. #RRGGBB.
           borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.bottom   object, optional. The bottom edge.
           borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.bottom.color string, optional. #RRGGBB.
           borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.right    object, optional. The right edge.
           borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.right.color string, optional. #RRGGBB.
           borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.inside_horizontal object, optional. The lines between rows.
           borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.inside_horizontal.color string, optional. #RRGGBB.
           borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
         borders.inside_vertical object, optional. The lines between columns.
           borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-          borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+          borders.inside_vertical.color string, optional. #RRGGBB.
           borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
-      fill               string, optional. #RRGGBB, with A to F in upper case.
+      fill               string, optional. #RRGGBB.
       padding            object, optional. The space inside the cell; the sides given are set.
         padding.top      points, optional. 0 to 1584.
         padding.right    points, optional. 0 to 1584.
@@ -729,7 +729,7 @@ class Plan(_Plan):
           strike             boolean, optional. true sets it, false turns it off, also where the style has it.
           superscript        boolean, optional. true sets it, false turns it off, also where the style has it.
           subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
-          color              string, optional. #RRGGBB, with A to F in upper case.
+          color              string, optional. #RRGGBB.
           highlight          black|blue|cyan|green|magenta|red|yellow|white|darkBlue|darkCyan|darkGreen|darkMagenta|darkRed|darkYellow|darkGray|lightGray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
           font_size          points, optional. 1 to 1638, in steps of 0.5.
           clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
@@ -739,7 +739,7 @@ class Plan(_Plan):
           select must be non-empty
           occurrence must be positive
           superscript and subscript cannot both be enabled
-          color must be #RRGGBB with A to F in upper case
+          color must be #RRGGBB
           text.format requires a property
           text.format clear contains an unknown property
         """
@@ -967,27 +967,27 @@ class Plan(_Plan):
             format.borders   object, optional. The sides given are set, the others stay.
               format.borders.top object, optional. The top edge.
                 format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.top.color string, optional. #RRGGBB.
                 format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.left object, optional. The left edge.
                 format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.left.color string, optional. #RRGGBB.
                 format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.bottom object, optional. The bottom edge.
                 format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.bottom.color string, optional. #RRGGBB.
                 format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.right object, optional. The right edge.
                 format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.right.color string, optional. #RRGGBB.
                 format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.inside_horizontal object, optional. The lines between rows.
                 format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.inside_horizontal.color string, optional. #RRGGBB.
                 format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.inside_vertical object, optional. The lines between columns.
                 format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.inside_vertical.color string, optional. #RRGGBB.
                 format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
             format.cell_spacing points, optional. The space between cells.
             format.padding   object, optional. The space inside every cell; the sides given are set.
@@ -1004,7 +1004,7 @@ class Plan(_Plan):
           column_widths cannot be cleared: the grid must retain its dimensions
           table percentage width must be > 0 and <= 100
           unsupported table border style
-          border color must be #RRGGBB with A to F in upper case
+          border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
           format.clear lists only width, column_widths, layout, alignment, borders, cell_spacing, padding, style
           layout must be autofit or fixed
@@ -1151,29 +1151,29 @@ class Plan(_Plan):
             format.borders   object, optional. The sides given are set, the others stay.
               format.borders.top object, optional. The top edge.
                 format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.top.color string, optional. #RRGGBB.
                 format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.left object, optional. The left edge.
                 format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.left.color string, optional. #RRGGBB.
                 format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.bottom object, optional. The bottom edge.
                 format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.bottom.color string, optional. #RRGGBB.
                 format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.right object, optional. The right edge.
                 format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.right.color string, optional. #RRGGBB.
                 format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.inside_horizontal object, optional. The lines between rows.
                 format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.inside_horizontal.color string, optional. #RRGGBB.
                 format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
               format.borders.inside_vertical object, optional. The lines between columns.
                 format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
-                format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
+                format.borders.inside_vertical.color string, optional. #RRGGBB.
                 format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
-            format.fill      string, optional. #RRGGBB, with A to F in upper case.
+            format.fill      string, optional. #RRGGBB.
             format.padding   object, optional. The space inside the cell; the sides given are set.
               format.padding.top points, optional. 0 to 1584.
               format.padding.right points, optional. 0 to 1584.
@@ -1187,10 +1187,10 @@ class Plan(_Plan):
           table, row and cell lengths must be between 0 and 1584 points
           table percentage width must be > 0 and <= 100
           unsupported table border style
-          border color must be #RRGGBB with A to F in upper case
+          border color must be #RRGGBB
           border width must be 0.25..12 points in quarter-point increments
           format.clear lists only width, borders, fill, padding, vertical_alignment
-          cell fill must be #RRGGBB with A to F in upper case
+          cell fill must be #RRGGBB
           vertical_alignment must be top, center or bottom
           cell.format requires a property
         """
