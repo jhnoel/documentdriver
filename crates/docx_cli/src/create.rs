@@ -85,7 +85,7 @@ struct CreateResult {
     #[tag(json = "deleted")]
     deleted: Vec<String>,
     #[tag(json = "hazards")]
-    hazards: Vec<Hazard>,
+    hazards: Vec<docx_apply::Hazard>,
     #[tag(json = "parts")]
     parts: Vec<String>,
     #[tag(json = "contents")]

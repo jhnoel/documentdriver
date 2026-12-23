@@ -6,7 +6,7 @@ use geom::{Affine, GeomBox, Pt};
 pub const SKEW_TOLERANCE: f64 = 0.5;
 
 /// GlueTolerance is how far, in points, a glued end may sit from its
-/// site before read reports stale-connector (as pptx).
+/// site before read reports stale_connector (as pptx).
 pub const GLUE_TOLERANCE: f64 = 0.5;
 
 /// Transform is a shape's effective transform cells in stored units

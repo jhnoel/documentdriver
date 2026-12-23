@@ -1,0 +1,1 @@
+{"format":"xlsx","errors":[{"code":"unreadable_target","path":"ops[0]","message":"the package's content types cannot be edited safely","detail":"the package has no content types stream /[Content_Types].xml"}]}

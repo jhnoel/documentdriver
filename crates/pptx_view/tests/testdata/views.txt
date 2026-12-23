@@ -21,13 +21,13 @@
   {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
     <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
@@ -101,13 +101,13 @@
   {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
     <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
@@ -183,13 +183,13 @@
   {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
     <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
@@ -265,13 +265,13 @@
   {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[]}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
     <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
@@ -345,13 +345,13 @@
   {"id":"slide1/s14","kind":"other","type":"table","cols":[],"cells":[],"z":12}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="emu" viewBox="0 0 12192000 6858000" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
     <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>
@@ -419,13 +419,13 @@
   {"id":"slide1/s9","kind":"shape","geom":"ellipse","box":[1,1,2,3],"flip_h":true,"flip_v":true}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-base="sha256:ab" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-base="sha256:ab" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <g id="slide1/s3" data-kind="group" data-name="G" data-rot="45" data-box="0 0 200 200" data-flip="hv" fill="none" data-fill="gradFill">
   <g id="slide1/s4" data-kind="picture" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
@@ -449,13 +449,13 @@
   {"id":"slide1/s4","kind":"picture","parent":"slide1/s3","geom":"rect","box":[0,0,100,100],"rot":90,"flip_v":true,"line":"none","image":"/ppt/media/i.png","svg":"/ppt/media/i.svg","media":{"type":"image/png","sha256":"ab","px":[3,4]},"svg_media":{"type":"image/svg+xml","sha256":"cd"},"crop":[33.333,-0.001,8.125,0],"fit":"stretch","fill_rect":[1,2,3,4],"locks":{"no_change_aspect":true,"no_crop":true}}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <g id="slide1/s4" data-kind="picture" data-parent="slide1/s3" data-geom="rect" data-image="/ppt/media/i.png" data-svg="/ppt/media/i.svg" data-media="{&quot;type&quot;:&quot;image/png&quot;,&quot;sha256&quot;:&quot;ab&quot;,&quot;px&quot;:[3,4]}" data-svg-media="{&quot;type&quot;:&quot;image/svg+xml&quot;,&quot;sha256&quot;:&quot;cd&quot;}" data-crop="33.333 -0.001 8.125 0" data-fit="stretch" data-fill-rect="1 2 3 4" data-locks="{&quot;no_change_aspect&quot;:true,&quot;no_crop&quot;:true}">
     <g transform="rotate(90 50 50) matrix(1 0 0 -1 0 100)"><svg x="1" y="2" width="96" height="94" viewBox="0.33333 -1e-05 0.58542 1.00001" preserveAspectRatio="none"><image width="1" height="1" preserveAspectRatio="none" href="/ppt/media/i.png"/></svg></g>
@@ -483,13 +483,13 @@
   {"id":"slide1/s13","kind":"other","type":"table","box":[1,2,3,2],"cols":[1,2],"rows":[1,1],"cells":[[{"html":"<p>W</p>","column_span":2},{"merged":true}],[{},{"html":"","row_span":5}]]}
  ],
  "hazards": [
-  {"kind":"stale-connector","id":"slide1/s5","detail":"start \"is\" <2> pt"}
+  {"kind":"stale_connector","at":"slide1/s5","reason":"off_site","detail":"start \"is\" <2> pt"}
  ],
  "notes": [
   {"at":"slide1","reason":"theme: none\u2028x"}
  ]
 }
-<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale-connector&quot;,&quot;id&quot;:&quot;slide1/s5&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
+<svg xmlns="http://www.w3.org/2000/svg" data-slide="slide1" data-units="pt" viewBox="0 0 960 540" data-hazards="[{&quot;kind&quot;:&quot;stale_connector&quot;,&quot;at&quot;:&quot;slide1/s5&quot;,&quot;reason&quot;:&quot;off_site&quot;,&quot;detail&quot;:&quot;start \&quot;is\&quot; &lt;2&gt; pt&quot;}]" data-notes="[{&quot;at&quot;:&quot;slide1&quot;,&quot;reason&quot;:&quot;theme: none\u2028x&quot;}]">
   <style>:root { --a&lt;b&amp;: #1; --accent1: #4472C4; --dk1: #000000; --mj-lt: 'O\'Neil &amp; &lt;Co&gt;'; --mn-lt: 'Calibri' }</style>
   <defs>
     <marker id="none" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 Z"/></marker>

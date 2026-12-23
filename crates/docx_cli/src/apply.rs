@@ -44,11 +44,10 @@ addresses given to aliases, every changed unit as ",
             &cli::spell("docx", "read"),
             r#" shows it (a
 paragraph as its id and html, a table, a section, a comment thread),
-deleted addresses, hazards (the findings of the integrity check on the
-parts the plan touched, and text direction a header or footer written
-anew lost) and the parts changed. Without -o the document is
-replaced in place, atomically; --dry-run prints the result and writes
-nothing. A plan that fails changes no file.
+deleted addresses, hazards, the parts changed and unchanged (how many
+paragraphs, tables, sections, comments and parts are as they were).
+Without -o the document is replaced in place, atomically; --dry-run prints
+the result and writes nothing. A plan that fails changes no file.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -58,6 +57,9 @@ read shows; the plan is refused if the document has changed. redline is how
 a tracked replacement is marked: auto (default) marks the words that differ,
 exact strikes the whole old text and inserts the whole new text.
 
+"#,
+            &docx_apply::hazards_help("docx"),
+            r#"
 A direct plan can add persistent styles before its operations:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
 Use a new name. Reuse it with paragraph.format style or <p data-style="Callout">.
@@ -269,31 +271,18 @@ pub(crate) struct ApplyResult {
     #[tag(json = "deleted")]
     pub deleted: Vec<String>,
     #[tag(json = "hazards")]
-    pub hazards: Vec<Hazard>,
+    pub hazards: Vec<docx_apply::Hazard>,
     #[tag(json = "parts")]
     pub parts: Vec<String>,
     #[tag(json = "unchanged")]
     pub unchanged: Unchanged,
 }
 
-/// Hazard is a finding of the integrity check on a part the plan touched.
-#[derive(Clone, Default, godrive::ToJson)]
-pub(crate) struct Hazard {
-    #[tag(json = "kind")]
-    pub kind: String,
-    #[tag(json = "id")]
-    pub id: String,
-    #[tag(json = "detail")]
-    pub detail: String,
-    #[tag(json = "new")]
-    pub new: bool,
-}
-
 /// Changes are the lists of the edit result.
 pub(crate) struct Changes {
     pub changed: Vec<gostd::json::Value>,
     pub deleted: Vec<String>,
-    pub hazards: Vec<Hazard>,
+    pub hazards: Vec<docx_apply::Hazard>,
     /// kept counts the units the plan left as they were.
     pub kept: docx_apply::Kept,
 }
@@ -320,16 +309,10 @@ impl Changes {
             Some(&same_section),
             &mut kept,
         );
-        let hazard = |h: &docx_apply::Hazard| Hazard {
-            kind: h.kind.clone(),
-            id: h.id.strip_prefix('/').unwrap_or(&h.id).into(),
-            detail: h.detail.clone(),
-            new: h.new,
-        };
         Changes {
             changed,
             deleted,
-            hazards: res.hazards.iter().map(hazard).collect(),
+            hazards: res.hazards.clone(),
             kept,
         }
     }

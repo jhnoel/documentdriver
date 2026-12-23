@@ -12,7 +12,7 @@ impl Deck {
         let om = notes
             .into_iter()
             .map(|n| Omission {
-                prop: format!("/{}", n.at),
+                prop: n.at,
                 reason: n.reason.into(),
             })
             .collect();

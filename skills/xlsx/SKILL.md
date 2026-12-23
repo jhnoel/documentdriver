@@ -83,7 +83,7 @@ Easily got wrong:
     null empties a cell.
   - Colours are RRGGBB without #.
   - Formulas have no value until Excel opens the file (the hazard
-    stale-values says so); --recalc computes them when LibreOffice is there.
+    stale_values says so); --recalc computes them when LibreOffice is there.
     A name or a sheet that does not exist in a formula is not reported.
 
 Where to go next:

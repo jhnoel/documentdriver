@@ -42,11 +42,18 @@ pub struct Note {
     pub reason: String,
 }
 
+/// rooted is a part name as the tool shows it, with its leading slash.
+pub fn rooted(name: &str) -> String {
+    format!("/{}", name.trim_start_matches('/'))
+}
+
 impl Package {
-    /// Note records a note once.
+    /// Note records a note once: at an address, or at a part by its name
+    /// here, which the note shows with its leading slash.
     pub fn note(&self, at: &str, reason: &str) {
+        let part = at == &opc::CONTENT_TYPES_NAME[1..] || self.has(at);
         let note = Note {
-            at: at.to_string(),
+            at: if part { rooted(at) } else { at.to_string() },
             reason: reason.to_string(),
         };
         if self.noted.borrow_mut().insert(note.clone()) {

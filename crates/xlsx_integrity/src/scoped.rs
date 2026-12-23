@@ -97,7 +97,7 @@ pub fn gate_scoped(
 /// of the input part its markup came from), what after's findings in
 /// the copy say of their source (Finding.From): the address of the
 /// source's sheet as before's workbook lists it (sheet:Budget), or its
-/// part name, without the leading slash, when it lists none. A finding
+/// part name when it lists none. A finding
 /// the copy carries is the input's, and the agent is told where it came
 /// from (rulings C17, C21).
 pub(crate) fn label_copies(
@@ -109,7 +109,7 @@ pub(crate) fn label_copies(
         let sheet = before.sheets.borrow().get(src).cloned();
         let label = match sheet {
             Some(name) => xlsx_model::sheet_id(&name),
-            None => src.strip_prefix('/').unwrap_or(src).to_string(),
+            None => src.clone(),
         };
         after.from.borrow_mut().insert(c.clone(), label);
     }

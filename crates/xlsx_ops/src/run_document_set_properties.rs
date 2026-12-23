@@ -7,7 +7,7 @@ use std::rc::Rc;
 pub struct DocumentSetProperties {
     #[tag(
         json = "title",
-        doc = "The title (dc:title in docProps/core.xml), as read's properties show it; \"\" writes an empty one."
+        doc = "The title (dc:title in /docProps/core.xml), as read's properties show it; \"\" writes an empty one."
     )]
     pub title: Option<String>,
     #[tag(json = "subject", doc = "The subject (dc:subject).")]
@@ -44,7 +44,7 @@ impl Spec for DocumentSetProperties {
 pub(crate) fn op_document_set_properties() -> OpDef {
     let op = new_op::<DocumentSetProperties>(
         "document.set_properties",
-        "Sets the workbook's core properties (docProps/core.xml) as read's properties show them: each field given is set (\"\" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.",
+        "Sets the workbook's core properties (/docProps/core.xml) as read's properties show them: each field given is set (\"\" writes an empty value), a field left out keeps its value, and a value the workbook already has writes nothing. last_modified_by, revision, created and modified are never changed. A workbook with no core properties part gets one.",
     );
     let mut rules = vec![rule(
         "document.set_properties takes at least one property",

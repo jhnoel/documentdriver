@@ -166,7 +166,6 @@ fn run_in(
                 return Err(op_refusal(stale_op, &err));
             }
             let part = ws.custom_part();
-            let part = part.strip_prefix('/').unwrap_or(&part);
             stale_detail = format!("RecalcDocument not set: {part} cannot be read");
         }
         note_parts(&ws.package(), &mut seen_part, &mut first_op, stale_op)?;
@@ -181,9 +180,10 @@ fn run_in(
         .collect();
     if parts.is_empty() {
         drop_aliases(&mut res.aliases, &dead);
-        return Ok(net_nothing(tx, res, opt));
+        return Ok(net_nothing(tx, res, input_pkg, opt));
     }
     parts.sort();
+    res.unchanged = Some(plan::Unchanged::of(&ws.package(), &parts));
     res.parts = parts.clone();
     res.deleted = input_deleted(Input::Package(input_pkg), &res.base, &p.units, &deleted)?;
     let copies =
@@ -238,16 +238,17 @@ fn run_in(
             &origins,
         )?;
         res.hazards.extend(carried_hazards(&carried));
-        res.hazards.extend(dead_refs.iter().map(|d| plan::Hazard {
-            kind: "dead-reference".to_string(),
-            id: d.at.clone(),
-            detail: d.detail(),
+        res.hazards.extend(dead_refs.iter().map(|d| Hazard {
+            kind: "dead_reference".to_string(),
+            at: d.at.clone(),
             new: true,
+            detail: d.detail(),
+            ..Hazard::default()
         }));
         Ok(std::mem::take(&mut res))
     });
     if unchanged {
-        return Ok(net_nothing(tx, res, opt));
+        return Ok(net_nothing(tx, res, input_pkg, opt));
     }
     if let Some(err) = gate_err {
         let introduced = err
@@ -269,10 +270,11 @@ fn run_in(
     }
     if !stale_detail.is_empty() {
         let stale = Hazard {
-            kind: "stale-values".into(),
-            id: "document".into(),
-            detail: stale_detail,
+            kind: "stale_values".into(),
+            at: plan::DOCUMENT.into(),
             new: !input_recalc,
+            detail: stale_detail,
+            ..Hazard::default()
         };
         res.hazards.insert(0, stale);
     }
@@ -503,8 +505,14 @@ gostd::sentinel! {
 
 /// netNothing ends a plan that leaves the drawing as it was: the
 /// transaction is rolled back, nothing is written, and res lists no
-/// change, deletion, hazard or part (ruling R2).
-pub(crate) fn net_nothing(tx: &plan::Tx, mut res: PlanResult, opt: &Options) -> PlanResult {
+/// change, deletion, hazard or part (ruling R2), every part of input
+/// unchanged.
+pub(crate) fn net_nothing(
+    tx: &plan::Tx,
+    mut res: PlanResult,
+    input: &opc::Package,
+    opt: &Options,
+) -> PlanResult {
     tx.rollback();
     if !opt.dry_run {
         res.new_base = res.base.clone();
@@ -513,6 +521,7 @@ pub(crate) fn net_nothing(tx: &plan::Tx, mut res: PlanResult, opt: &Options) -> 
     res.deleted.clear();
     res.hazards.clear();
     res.parts.clear();
+    res.unchanged = Some(plan::Unchanged::of(input, &[]));
     res
 }
 
@@ -588,9 +597,10 @@ fn hazard_json(b: &[u8]) -> Result<Hazard> {
     let h = raw_object(b)?;
     Ok(Hazard {
         kind: text_member(&h, "kind")?,
-        id: text_member(&h, "id")?,
-        detail: text_member(&h, "detail")?,
+        at: text_member(&h, "at")?,
         new: false,
+        reason: text_member(&h, "reason")?,
+        detail: text_member(&h, "detail")?,
     })
 }
 

@@ -53,12 +53,12 @@ fn part_error_explain() {
     for (part, want, limit) in [
         (
             "/a.xml",
-            "a.xml is not well-formed XML (line 2: invalid or undefined reference)",
+            "/a.xml is not well-formed XML (line 2: invalid or undefined reference)",
             false,
         ),
         (
             "/big.xml",
-            "big.xml cannot be read: the package exceeds a safety limit: ",
+            "/big.xml cannot be read: the package exceeds a safety limit: ",
             true,
         ),
     ] {
@@ -101,7 +101,7 @@ fn open_error_causes() {
 }
 
 /// Each way a main part is unusable is a MainPartError with one wording,
-/// naming the part without its leading slash.
+/// naming the part with its leading slash.
 #[test]
 fn main_part_explain() {
     let p = open_mem(&zip_of(&[
@@ -119,10 +119,10 @@ fn main_part_explain() {
         ("", "the package has no document part"),
         (
             "/w/missing.xml",
-            "the package has no document part: its relationship names w/missing.xml, which is not in the package",
+            "the package has no document part: its relationship names /w/missing.xml, which is not in the package",
         ),
-        ("/w/bad.xml", "w/bad.xml is not well-formed XML (line 1: "),
-        ("/w/other.xml", "w/other.xml has no document root"),
+        ("/w/bad.xml", "/w/bad.xml is not well-formed XML (line 1: "),
+        ("/w/other.xml", "/w/other.xml has no document root"),
     ] {
         let why = explained::<MainPartError>(&main(name).err().unwrap());
         assert!(

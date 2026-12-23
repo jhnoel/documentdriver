@@ -594,7 +594,7 @@ pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
     out
 }
 
-/// insetHazards returns the inset-overflow hazard of an object whose text
+/// insetHazards returns the inset_overflow hazard of an object whose text
 /// insets leave no room for text: left + right at least the box width, or
 /// top + bottom at least its height (both in slide space). It is checked
 /// only on objects a plan changed, so it is reported at apply time, never
@@ -627,17 +627,17 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
         return None;
     }
     Some(Hazard {
-        kind: "inset-overflow".into(),
-        id: format!("{slide}/{}", o.id),
+        kind: "inset_overflow".into(),
+        at: format!("{slide}/{}", o.id),
         detail: format!(
             "{}: no room for text (insets are [left, top, right, bottom], not CSS order)",
             why.join("; ")
         ),
-        new: false,
+        ..Hazard::default()
     })
 }
 
-/// stalePictures returns the stale-picture hazards of a plan: the objects,
+/// stalePictures returns the stale_picture hazards of a plan: the objects,
 /// among those present (ids by lower-case slide), whose text the plan
 /// changed while the picture that stands for it in programs that cannot show
 /// its equations stays as it was. Only the plan knows, so read never reports
@@ -651,10 +651,10 @@ fn stale_pictures(tx: &pptx_ops::Tx, present: &BTreeMap<String, BTreeSet<String>
             .is_some_and(|ids| ids.contains(id))
         {
             out.push(Hazard {
-                kind: "stale-picture".into(),
+                kind: "stale_picture".into(),
                 detail: "the picture that programs without equation support show instead of the text still shows the text as it was".into(),
-                id: at,
-                new: false,
+                at,
+                ..Hazard::default()
             });
         }
     }
@@ -665,9 +665,10 @@ fn stale_pictures(tx: &pptx_ops::Tx, present: &BTreeMap<String, BTreeSet<String>
 pub(crate) fn hazards(s: &Slide) -> Vec<Hazard> {
     let hazard = |h: &pptx_model::Hazard| Hazard {
         kind: h.kind.clone(),
-        id: format!("{}/{}", s.name, h.id),
-        detail: h.detail.clone(),
+        at: format!("{}/{}", s.name, h.at),
         new: false,
+        reason: h.reason.clone(),
+        detail: h.detail.clone(),
     };
     s.hazards.borrow().iter().map(hazard).collect()
 }
@@ -828,8 +829,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            (h.kind.as_str(), h.id.as_str(), h.new),
-            ("inset-overflow", "slide1/s4", false)
+            (h.kind.as_str(), h.at.as_str(), h.new),
+            ("inset_overflow", "slide1/s4", false)
         );
         assert_eq!(
             h.detail,

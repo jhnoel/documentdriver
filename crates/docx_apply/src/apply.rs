@@ -210,20 +210,7 @@ pub struct ApplyResult {
     pub paragraphs: i64,
 }
 
-/// Hazard is an integrity finding on a part the plan changed, or a loss an
-/// operation reported.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub struct Hazard {
-    /// Kind is the finding's class ("schema", "integrity", "xml",
-    /// "package") or the operation's kind, ID the part, Detail the finding
-    /// without its kind.
-    pub kind: String,
-    pub id: String,
-    pub detail: String,
-    /// New is false for a finding (a plan that adds one is refused), true
-    /// for a loss.
-    pub new: bool,
-}
+pub use plan::{Hazard, hazards_help};
 
 /// read_input reads the file at path (Go's os.ReadFile).
 pub fn read_input(path: &str) -> Result<Vec<u8>> {
@@ -666,12 +653,13 @@ fn fold_operations(
         .inspect_err(|err| gate_err = Some(err.clone()))?;
         f.hazards = hazards_in(&found, &changed);
         // A story a later operation deleted lost nothing.
-        let there = lost.drain(..).filter(|h| ws.package().has(&h.id));
+        let there = lost.drain(..).filter(|h| ws.package().has(&h.at));
         f.hazards.extend(there.map(|h| Hazard {
             kind: h.kind,
-            id: h.id,
-            detail: h.detail,
+            at: h.at,
             new: true,
+            detail: h.detail,
+            ..Hazard::default()
         }));
         f.hazards.extend(unsynced.iter().cloned());
         f.snapshot = Some(Rc::new(out.to_vec()));
@@ -789,7 +777,7 @@ pub(crate) fn invalid_output(
 }
 
 /// hazardsIn returns the integrity findings of the output on the changed
-/// parts, from the gate's findings (complete on every changed part).
+/// parts, as defects, from the gate's findings (complete on every changed part).
 pub(crate) fn hazards_in(found: &docx_integrity::Findings, changed: &[String]) -> Vec<Hazard> {
     let in_: HashSet<String> = changed.iter().map(|c| plan::part_key(c)).collect();
     let kinds = found
@@ -798,16 +786,17 @@ pub(crate) fn hazards_in(found: &docx_integrity::Findings, changed: &[String]) -
         .filter(|k| in_.contains(&plan::part_key(&k.part)));
     kinds
         .map(|k| {
-            // The kind is the field beside the detail, never its prefix.
-            let (kind, detail) = k
+            // The class is the reason beside the detail, never its prefix.
+            let (reason, detail) = k
                 .message
                 .split_once(": ")
                 .unwrap_or((&k.message, &k.message));
             Hazard {
-                kind: kind.into(),
-                detail: detail.into(),
-                id: k.part,
+                kind: plan::DEFECT.into(),
+                at: docx_model::rooted(&k.part),
                 new: false,
+                reason: reason.into(),
+                detail: detail.into(),
             }
         })
         .collect()

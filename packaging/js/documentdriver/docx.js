@@ -65,10 +65,10 @@ The result's document is a new one; this one never changes.
 Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
 changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
-section, a comment thread), deleted addresses, hazards (the findings of the
-integrity check on the parts the plan touched, and text direction a header or
-footer written anew lost) and the parts changed. \`applyDryRun()\` checks a plan
-and makes no document. A plan that fails changes nothing.
+section, a comment thread), deleted addresses, hazards, the parts changed and
+unchanged (how many paragraphs, tables, sections, comments and parts are as
+they were). \`applyDryRun()\` checks a plan and makes no document. A plan that
+fails changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -77,6 +77,24 @@ plan tracks changes or adds a comment. base is optional: the hash read shows;
 the plan is refused if the document has changed. redline is how a tracked
 replacement is marked: auto (default) marks the words that differ, exact
 strikes the whole old text and inserts the whole new text.
+
+A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
+causes and a "detail" to read, whose wording may change. at is an address, a
+part name or "document"; new is true when the plan made the hazard, false when
+the input had it.
+  lost_direction  at the part: a header or footer was written anew without the
+                  text direction its paragraphs had
+  text_box_copy   at the paragraph of a text box stored twice: the copy for
+                  older programs read differently and still holds the old text
+  defect          a fault the input already had in a part the plan touched; a
+                  plan that would add one is refused (invalid_output)
+                  schema     an element or value the format's schema does not
+                             allow there
+                  xml        a part that is not well-formed XML
+                  integrity  an id, name, count or reference that does not
+                             agree with the rest
+                  package    a part, content type or relationship that is
+                             missing or wrong
 
 A direct plan can add persistent styles before its operations:
 "styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
@@ -150,7 +168,7 @@ options:
 List the parts, or get the XML of a part or a paragraph.
 
 Without an argument, lists the package's parts as JSON text: name, content
-type and size in bytes. With a part's name (word/document.xml), returns the
+type and size in bytes. With a part's name (/word/document.xml), returns the
 part's bytes exactly as the file holds them. With a paragraph's address, the
 id \`read()\` shows in the main document, a header, a footer or a note
 (02ADD37D), returns that paragraph's <w:p> element as the part writes it. A

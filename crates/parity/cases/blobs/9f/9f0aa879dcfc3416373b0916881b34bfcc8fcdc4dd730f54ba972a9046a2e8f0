@@ -1,0 +1,1 @@
+{"format":"xlsx","base":"sha256:0237bcbae16c8ddabc24f2d60918d66f2cb11d11b9cb834b2ca9027eb917fc42","new_base":"sha256:467a5d0a72ee9d33754d4155cfcd2f7d80ec01ef6880b0935f28e046866ff935","dry_run":false,"saved":"out.xlsx","aliases":{},"changed":[],"deleted":[],"hazards":[],"parts":["/xl/worksheets/sheet1.xml"],"unchanged":{"parts":5}}

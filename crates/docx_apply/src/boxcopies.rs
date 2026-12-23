@@ -2,7 +2,7 @@
 //! the copy read shows. When they are done, BoxCopies::sync writes what
 //! changed there into the other copies that read the same before the plan,
 //! so both keep one text; a copy that read differently is left as it was,
-//! and the result says so (a text-box-copy hazard).
+//! and the result says so (a text_box_copy hazard).
 
 use crate::*;
 use docx_model::BoxCopy;
@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 /// The kind of the hazard of a changed text box whose stored copy reads
 /// differently.
-const HAZARD_BOX_COPY: &str = "text-box-copy";
+const HAZARD_BOX_COPY: &str = "text_box_copy";
 
 /// BoxCopies are the stored copies of a package's text boxes before a
 /// plan.
@@ -155,9 +155,9 @@ impl BoxCopies {
                 if !c.same && left {
                     found.push(Hazard {
                         kind: HAZARD_BOX_COPY.into(),
-                        id: host_address(ws, &name, pair.host),
+                        at: host_address(ws, &name, pair.host),
                         detail: "the text box is stored twice and the copy for older programs read differently before the plan; the plan changed the text read shows and left that copy as it was".into(),
-                        new: false,
+                        ..Hazard::default()
                     });
                 } else if c.same && (left || !pair.same()) {
                     c.write(ws.core(), &name, pair)

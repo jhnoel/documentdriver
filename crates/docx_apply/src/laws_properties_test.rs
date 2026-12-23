@@ -237,7 +237,7 @@ fn set_properties_defects() {
         assert!(
             r.notes
                 .iter()
-                .any(|n| n.at == CORE && n.reason.contains(note)),
+                .any(|n| n.at == format!("/{CORE}") && n.reason.contains(note)),
             "{name}: notes {:?}",
             r.notes
         );

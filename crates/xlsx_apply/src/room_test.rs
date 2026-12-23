@@ -99,7 +99,7 @@ fn shared_formulas_over_the_part_limit() {
             .err()
             .unwrap();
         let got = err.with_as(|e: &cli::Error| (e.code.to_string(), e.message.clone()));
-        let want = "xl/worksheets/sheet1.xml cannot be read: the package exceeds a safety limit: part decompresses to more than 268435456 bytes";
+        let want = "/xl/worksheets/sheet1.xml cannot be read: the package exceeds a safety limit: part decompresses to more than 268435456 bytes";
         assert_eq!(
             got,
             Some((cli::CODE_INVALID_DOCUMENT.to_string(), want.to_string()))
