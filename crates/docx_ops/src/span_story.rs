@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::{strconv, strings};
+use gostd::strings;
 use ooxml_tree::Node;
 
 /// Stories a paragraph address may resolve into besides the main
@@ -64,9 +64,8 @@ impl Env {
 
     /// storyParagraph resolves a paragraph address: a body paragraph
     /// (env.paragraph), or else a paragraph of another story (headers,
-    /// footers, footnotes, endnotes, comments) by its stored w14:paraId, as
-    /// read shows it; "~n" picks the n-th of several sharing the id, and an
-    /// alias resolves to the id it names (a paragraph an earlier operation
+    /// footers, footnotes, endnotes, comments) by its address as read shows
+    /// it (Workspace::story_paragraph); an alias resolves to the id it names (a paragraph an earlier operation
     /// inserted into a header has one). A paragraph of a story outside
     /// allow is refused with operation_failed naming the story and op; an
     /// address found nowhere keeps the body lookup's not_found.
@@ -92,58 +91,23 @@ impl Env {
                 _ => return Err(err),
             }
         }
-        let (mut base, mut nth) = (want.as_str(), 1);
-        if let Some((b, n)) = want.split_once('~') {
-            match strconv::atoi(n) {
-                Ok(k) if k >= 2 => (base, nth) = (b, k),
-                _ => return Err(err),
-            }
-        }
-        let Ok(parts) = self.work().story_parts() else {
+        let Some((part, found)) = self.work().story_paragraph(&want) else {
             return Err(err);
         };
-        let mut seen = 0;
-        for name in parts {
-            if name == document {
-                continue;
-            }
-            let Some(root) = self.work().tree(&name).ok().and_then(|doc| doc.root()) else {
-                continue;
-            };
-            let mut found = None;
-            root.walk(&mut |n| {
-                if found.is_some() {
-                    return false;
-                }
-                if docx_model::is_w(n, "p")
-                    && docx_model::attr(n, "paraId").is_some_and(|v| strings::to_upper(&v) == base)
-                {
-                    seen += 1;
-                    if seen == nth {
-                        found = Some(n);
-                    }
-                }
-                found.is_none()
-            });
-            let Some(found) = found else {
-                continue;
-            };
-            if let Some((kind, label)) = story_of(found)
-                && allow.0 & kind.0 == 0
-            {
-                return Err(reject(
-                    "operation_failed",
-                    "at",
-                    format!(
-                        "paragraph {want} is in {label}; {op} takes paragraphs of the body{}",
-                        story_list(allow)
-                    ),
-                ));
-            }
-            hidden_paragraph(found, &want)?;
-            return Ok((name, found, want));
+        if let Some((kind, label)) = story_of(found)
+            && allow.0 & kind.0 == 0
+        {
+            return Err(reject(
+                "operation_failed",
+                "at",
+                format!(
+                    "paragraph {want} is in {label}; {op} takes paragraphs of the body{}",
+                    story_list(allow)
+                ),
+            ));
         }
-        Err(err)
+        hidden_paragraph(found, &want)?;
+        Ok((part, found, want))
     }
 }
 

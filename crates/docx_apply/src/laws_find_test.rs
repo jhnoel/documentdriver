@@ -11,14 +11,14 @@ use std::collections::BTreeMap;
 const FOUND_WITH: &str = "Zq";
 
 /// Found is one match: its address, text and not_replaceable.
-struct Found {
-    at: String,
-    text: String,
+pub(crate) struct Found {
+    pub(crate) at: String,
+    pub(crate) text: String,
     refused: String,
 }
 
 /// find_in lists the matches of query in the document at path.
-fn find_in(path: &str, query: &str) -> Vec<Found> {
+pub(crate) fn find_in(path: &str, query: &str) -> Vec<Found> {
     let req = FindRequest {
         query: query.into(),
         ..Default::default()

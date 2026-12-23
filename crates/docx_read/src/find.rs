@@ -40,7 +40,7 @@ pub fn find(
     if st.has_unstable_ids() {
         st.para_ids();
     }
-    docx_view::load_stories(&st.pkg);
+    docx_view::load_stories(&st);
     let mut s = Search {
         st: &st,
         query: fold(&req.query, req.ignore_case).into_owned(),
@@ -51,13 +51,13 @@ pub fn find(
         truncated: None,
     };
     for p in st.xml.paragraphs() {
-        if shown.rendered(p.node).is_some() && s.add(p.node, "index", p.index.into(), "") {
+        if shown.rendered(p.node).is_some() && s.add(p.node, "index", p.index.into()) {
             break;
         }
     }
     if s.truncated.is_none() {
         for p in shown_story_paragraphs(&st, &st.xml, View::All) {
-            if shown.rendered(p.node).is_some() && s.add(p.node, "story", p.story.into(), &p.part) {
+            if shown.rendered(p.node).is_some() && s.add(p.node, "story", p.story.into()) {
                 break;
             }
         }
@@ -75,17 +75,14 @@ pub fn find(
     Ok(res)
 }
 
-/// Searched is one paragraph find looks in: its part and its address, None
-/// where it has none and find lists no match in it.
+/// Searched is one paragraph find looks in, with its part.
 pub struct Searched {
     pub part: Rc<str>,
     pub paragraph: Node,
-    pub address: Option<String>,
 }
 
 /// searched are the paragraphs find looks in, in its order.
 pub fn searched(st: &Rc<docx_model::Document>) -> Vec<Searched> {
-    let mut ids = addresses(st);
     let shown = docx_view::new_visibility(docx_view::View::Markup);
     let main: Rc<str> = st.pkg.document_part_name().into();
     let body = st.xml.paragraphs().into_iter();
@@ -96,11 +93,7 @@ pub fn searched(st: &Rc<docx_model::Document>) -> Vec<Searched> {
                 .map(|p| (p.part, p.node)),
         )
         .filter(|(_, p)| shown.shown(*p))
-        .map(|(part, paragraph)| Searched {
-            part,
-            paragraph,
-            address: ids.remove(&paragraph),
-        })
+        .map(|(part, paragraph)| Searched { part, paragraph })
         .collect()
 }
 
@@ -129,9 +122,8 @@ struct Search<'a> {
 impl Search<'_> {
     /// add lists paragraph p, with extra as its member key, when its current
     /// text contains the query, and reports whether the limit cut the search
-    /// there. A paragraph without an address, which only one of a story other
-    /// than the body can be, is left out with a note at its part.
-    fn add(&mut self, p: Node, key: &str, extra: gostd::json::Value, part: &str) -> bool {
+    /// there.
+    fn add(&mut self, p: Node, key: &str, extra: gostd::json::Value) -> bool {
         let text = docx_model::paragraph_text(p, View::Current);
         let folded = fold(&text, self.ignore_case);
         if text.is_empty() || !folded.contains(&self.query) {

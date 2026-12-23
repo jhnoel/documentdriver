@@ -67,27 +67,14 @@ impl ReplaceText {
 
     /// everywhere replaces the matches in every paragraph of the document,
     /// counted in the order of its parts: the body, the headers, the footers
-    /// and the notes. Text in a paragraph without an address is refused, so
-    /// that no match is passed by in silence.
+    /// and the notes.
     fn everywhere(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let mut found = Vec::new();
         let paragraphs = env.document_paragraphs()?;
         for s in &paragraphs {
             let matches = span_find(s.paragraph, &self.select);
-            let Some(id) = &s.address else {
-                if matches.is_empty() {
-                    continue;
-                }
-                return Err(reject(
-                    "operation_failed",
-                    "at",
-                    format!(
-                        "{} has select in a paragraph without an id, which text.replace cannot reach: nothing is replaced — replace the text paragraph by paragraph, and a header or footer whole with header.set or footer.set",
-                        docx_model::rooted(&s.part)
-                    ),
-                ));
-            };
-            found.extend(matches.into_iter().map(|m| (s, id, m)));
+            let id = env.work().story_address(s.paragraph);
+            found.extend(matches.into_iter().map(|m| (s, id.clone(), m)));
         }
         let n = found.len();
         match self.occurrence {

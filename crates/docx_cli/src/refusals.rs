@@ -87,9 +87,6 @@ fn own(op: &str) -> &'static [&'static str] {
         "paragraph.format" => &[
             "takes paragraphs of the body, headers, footers, footnotes and endnotes; operation_failed for one of a comment",
         ],
-        "text.replace" => &[
-            "at \"document\" is operation_failed when text select matches is in a paragraph stored without an id (find notes it): nothing is replaced",
-        ],
         "text.insert" => &[
             "a <footnote> or <endnote> goes only into a paragraph of the body outside text boxes; elsewhere invalid_operation",
         ],

@@ -1,8 +1,7 @@
 use crate::*;
-use docx_model::{BODY_MILESTONES, attr, is_element, is_rev_del, is_rev_ins, is_w};
+use docx_model::{BODY_MILESTONES, is_element, is_rev_del, is_rev_ins, is_w};
 use gostd::strings::to_upper;
 use ooxml_tree::Node;
-use std::collections::HashMap;
 
 /// Join is one paragraph join a plan made: Absorbed's identity is gone and
 /// Survivor's remains (addresses as read shows them at open, or ids bound
@@ -75,13 +74,9 @@ impl Workspace {
     /// survivor through region h, in any story part (the body, a header, a
     /// footer, a note or a text box in one): call it before moving the
     /// content. When the identity moves (IdentityMoves), survivor takes
-    /// absorbed's w14:paraId and w14:textId, both its stored attributes and,
-    /// in the main document part, its binding (an unstored id there is
-    /// written at Finish); otherwise survivor keeps its own. A paragraph
-    /// outside the main document part is named by its address as read shows
-    /// it (storyAddress: its stored w14:paraId, with "~n" for the n-th
-    /// sharing it across the other stories, and none where a body paragraph
-    /// holds that address). Either way the address that is gone stays
+    /// absorbed's w14:paraId and w14:textId, both its stored attributes and
+    /// its binding (an unstored id is written at Finish); otherwise survivor
+    /// keeps its own. Either way the address that is gone stays
     /// recorded: the registry refuses it from then on, naming the survivor
     /// (Registry.Joined), and Joins lists the join for the plan's result. A
     /// paragraph that has no address is not recorded, so the address another
@@ -97,12 +92,12 @@ impl Workspace {
         let main = part == self.doc;
         let id = |p| {
             if main {
-                Ok(self.para_id(p).unwrap_or_default().id)
+                self.para_id(p).unwrap_or_default().id
             } else {
                 self.story_address(p)
             }
         };
-        let (mut keep, mut gone) = (id(survivor)?, id(absorbed)?);
+        let (mut keep, mut gone) = (id(survivor), id(absorbed));
         let reg = self.registry();
         if identity_moves(absorbed, survivor) {
             std::mem::swap(&mut keep, &mut gone);
@@ -123,10 +118,16 @@ impl Workspace {
                 }
             }
             if !main {
-                if let Some(story) = reg.story.borrow_mut().as_mut() {
-                    story.insert(survivor, keep.clone());
-                }
-            } else if let Some(aid) = self.para_id(absorbed) {
+                let mut stories = self.stories.borrow_mut();
+                stories.remove(&gone);
+                stories.insert(keep.clone(), (part.to_string(), survivor));
+            }
+            let known = self.para_id(absorbed);
+            let made = (!main && known.is_none()).then(|| docx_model::ParaID {
+                id: keep.clone(),
+                ord: -1,
+            });
+            if let Some(aid) = known.or(made) {
                 self.ids.borrow_mut().insert(survivor, aid);
                 let mut repaired = self.repaired.borrow_mut();
                 let r = repaired.get(&absorbed).copied().unwrap_or(false);
@@ -149,66 +150,6 @@ impl Workspace {
             }
         }
         Ok(keep)
-    }
-
-    /// storyAddress returns the address read shows for paragraph p of a story
-    /// part other than the main document's (view.StoryParagraphs): its stored
-    /// w14:paraId in upper case, "~n" for the n-th paragraph of the other
-    /// stories sharing it, or "" when it has no stored id or a main-document
-    /// paragraph holds that address (the body paragraph wins it, and keeps
-    /// it once an earlier join took it away, as an address already recorded
-    /// gone does). The numbering is that of the stories as they stood at the
-    /// plan's first join outside the main document part, a survivor taking
-    /// the address of the paragraph whose identity moved onto it; a paragraph
-    /// made since, whose id is fresh, is its stored id.
-    pub fn story_address(&self, p: Node) -> gostd::Result<String> {
-        let mut addr = stored_para_id(p);
-        if addr.is_empty() {
-            return Ok(addr);
-        }
-        let reg = self.registry();
-        if reg.story.borrow().is_none() {
-            let idx = self.story_addresses()?;
-            reg.story.replace(Some(idx));
-        }
-        if let Some(a) = reg.story.borrow().as_ref().and_then(|s| s.get(&p)) {
-            addr = a.clone();
-        }
-        if reg.paras.borrow().contains_key(&addr) || reg.joined.borrow().contains_key(&addr) {
-            addr.clear();
-        }
-        Ok(addr)
-    }
-
-    /// storyAddresses numbers the paragraphs of the other stories (headers,
-    /// footers, notes, comments: StoryParts after the main document part)
-    /// that have a stored w14:paraId as read does: the id in upper case, and
-    /// "~n" for the n-th sharing it, counted across the parts in order, each
-    /// in document order. It walks each part once.
-    pub(crate) fn story_addresses(&self) -> gostd::Result<HashMap<Node, String>> {
-        let mut out = HashMap::new();
-        let mut seen: HashMap<String, i64> = HashMap::new();
-        for name in self.story_parts()? {
-            if name == self.doc {
-                continue;
-            }
-            // read leaves an unreadable story out, and so does the resolver
-            let Some(root) = self.tree(&name).ok().and_then(|doc| doc.root()) else {
-                continue;
-            };
-            root.walk(&mut |n| {
-                if is_w(n, "p")
-                    && let Some(v) = attr(n, "paraId")
-                {
-                    let base = to_upper(&v);
-                    let k = seen.entry(base.clone()).or_default();
-                    *k += 1;
-                    out.insert(n, if *k > 1 { format!("{base}~{k}") } else { base });
-                }
-                true
-            });
-        }
-        Ok(out)
     }
 }
 
