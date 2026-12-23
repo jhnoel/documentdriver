@@ -28,7 +28,7 @@ pub(crate) fn set_validation_rules() -> Vec<Rule> {
             r#"{"op":"range.set_validation","at":"Budget!A1","type":"whole","items":["1","2"]}"#,
         ),
         rule(
-            "items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 253 characters with the commas",
+            "items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 255 UTF-16 units with the commas",
             "items",
             |o: &RangeSetValidation| {
                 o.items

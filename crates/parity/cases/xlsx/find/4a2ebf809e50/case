@@ -2,5 +2,5 @@ arg xlsx
 arg find
 arg --help
 exit 0
-stdout bdbdfdaa93f5b771ec9f1ffb0fa0ccaf2d00efd2e608b13b40d7648d37af8422
+stdout 1facdf9865238b97d5f23d0dba6b84b017a56a556cb01b3b4409ca659bc4e178
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

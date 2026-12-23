@@ -21,10 +21,10 @@ pub(crate) fn op_sheet_rename() -> OpDef {
     OpDef {
         rules: sheet_rename_rules(),
         adjusts: texts(RENAME_ADJUSTS),
-        refuses: texts(RENAME_REFUSES),
+        refuses: RENAME_REFUSES.to_vec(),
         ..new_op::<SheetRename>(
             "sheet.rename",
-            "Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists.",
+            "Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists. changed has the sheet with formulas_adjusted.",
         )
     }
 }
@@ -255,7 +255,7 @@ pub(crate) fn rename_guard_parts(env: &Env) -> Result<(RenameParts, Vec<DrawingL
     let pkg = env.ws.package();
     let content_types = pkg.content_types()?;
     let unreadable = || {
-        rename_refused(
+        rename_unreadable(
             "a relationships part cannot be read, so what names the sheet cannot all be found",
         )
     };
@@ -316,11 +316,11 @@ pub(crate) fn set_drawing_links(env: &Env, links: &[DrawingLink]) -> Result<()> 
 }
 
 /// guardText is part's text for RenameGuard. A part whose bytes cannot be
-/// read (a corrupt zip member) refuses with operation_failed: whether it
+/// read (a corrupt zip member) refuses with unreadable_target: whether it
 /// names the sheet is unknown.
 pub(crate) fn guard_text(env: &Env, part: &str) -> Result<String> {
     env.ws.part_text(part).map_err(|_| {
-        rename_refused(format!(
+        rename_unreadable(format!(
             "{part} cannot be read, so whether it names the sheet is unknown"
         ))
     })
@@ -398,7 +398,7 @@ pub(crate) fn rename_tables(
 
 /// invalidFormula turns a kernel's *InvalidFormula into the refusal help
 /// lists ("a formula naming the sheet that does not lex cleanly"):
-/// operation_failed at at, the detail naming where (what the formula is,
+/// unreadable_target at at, the detail naming where (what the formula is,
 /// then place, or the cell the kernel knows, qualified by the sheet
 /// place). Any other error is returned as it is.
 pub(crate) fn invalid_formula(err: Error, old: &str, what: &str, place: &str) -> Error {
@@ -408,7 +408,7 @@ pub(crate) fn invalid_formula(err: Error, old: &str, what: &str, place: &str) ->
         } else {
             xlsx_formula::sheet_prefix(place, "") + &bad.at
         };
-        rename_refused(format!(
+        rename_unreadable(format!(
             "{what}{place} does not lex cleanly and names sheet {}, so it cannot be renamed",
             q(old)
         ))

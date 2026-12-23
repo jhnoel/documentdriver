@@ -176,7 +176,7 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The cell, sheet-qualified: Budget!B2.
-          value              value, required. The value, in the form read shows (help values).
+          value              value, required. The value, in the form read shows (help values); not null: range.clear empties a cell.
         """
         return self._op("cell.set", ("at", at), ("value", value))
 
@@ -190,7 +190,7 @@ class Plan(_Plan):
 
         fields:
           at                 address, required. The range (Budget!A1:C3) or its top-left cell (Budget!A1).
-          values             rows of values, required. Rows of values, top row first, all the same length; null leaves a cell empty, "" writes an empty string.
+          values             rows of values, required. Rows of values, top row first, all the same length, one row and one value or more; null leaves a cell empty, "" writes an empty string.
 
         rules:
           at must be a cell or an area, not whole rows or columns
@@ -259,7 +259,7 @@ class Plan(_Plan):
     def row_delete(self, *, at: str) -> "Plan":
         r"""row.delete
 
-        Deletes rows; the rows below move up, references into the deleted rows become #REF!, and ranges across them shrink.
+        Deletes rows; the rows below move up, references into the deleted rows become #REF!, and ranges across them shrink. A hyperlink, validation or conditional format whose cells are all deleted goes; one that loses its top left cell keeps its rules for the cells left. Each formula left with #REF! is a ref_error hazard.
 
         example:
           plan.row_delete(at="Budget!5:6")
@@ -292,7 +292,7 @@ class Plan(_Plan):
     def column_delete(self, *, at: str) -> "Plan":
         r"""column.delete
 
-        Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink.
+        Deletes columns; the columns to the right move left, references into the deleted columns become #REF!, and ranges across them shrink. A hyperlink, validation or conditional format whose cells are all deleted goes; one that loses its top left cell keeps its rules for the cells left. Each formula left with #REF! is a ref_error hazard. A deleted column's filter criteria go.
 
         example:
           plan.column_delete(at="Budget!C:C")
@@ -306,7 +306,7 @@ class Plan(_Plan):
                    hidden: Optional[bool] = None) -> "Plan":
         r"""row.format
 
-        Sets the height of rows (points) or hides or shows them.
+        Sets the height of rows (points) or hides or shows them. The rows are not listed in changed.
 
         example:
           plan.row_format(at="Budget!1:1", height=24)
@@ -326,7 +326,7 @@ class Plan(_Plan):
                       hidden: Optional[bool] = None) -> "Plan":
         r"""column.format
 
-        Sets the width of columns (Excel character widths, as read shows them) or hides or shows them.
+        Sets the width of columns (Excel character widths, as read shows them) or hides or shows them. The columns are not listed in changed.
 
         example:
           plan.column_format(at="Budget!B:C", width=14)
@@ -353,7 +353,7 @@ class Plan(_Plan):
                      border_color: Optional[str] = None) -> "Plan":
         r"""range.format
 
-        Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.
+        Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content and diagonal borders are unchanged. A workbook without styles gets a styles part.
 
         example:
           plan.range_format(at="Budget!A1:C1", bold=True, fill="#DDEBF7", number_format="#,##0.00")
@@ -388,7 +388,7 @@ class Plan(_Plan):
                             tooltip: Optional[str] = None) -> "Plan":
         r"""range.set_hyperlink
 
-        Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed.
+        Links a cell or area to a URL or to a place in the workbook, replacing the hyperlinks inside it. The cells' values are not changed. An entry of read's hyperlinks sent back writes nothing.
 
         example:
           plan.range_set_hyperlink(at="Budget!A2", url="https://example.com/lease", display="Lease")
@@ -396,7 +396,7 @@ class Plan(_Plan):
         fields:
           at                 address, required. The cell or area the link covers: Budget!A1, Budget!B2:C3 (as read lists it in hyperlinks).
           url                string, optional. An http, https, mailto or tel URL: https://example.com/docs. The url the link at at already stores is kept as read shows it, whatever its scheme.
-          location           string, optional. Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name. With url, a place in the target (a fragment).
+          location           string, optional. Without url, a place in the workbook: a sheet-qualified cell or range (Budget!A1) or a defined name; $ is allowed. The location a link already stores is kept whatever it names. With url, a place in the target (a fragment).
           display            string, optional. The link's display text attribute; the cell's value is not changed.
           tooltip            string, optional. The text shown when the pointer rests on the link.
 
@@ -440,13 +440,13 @@ class Plan(_Plan):
                              error: Optional[RangeSetValidationError] = None) -> "Plan":
         r"""range.set_validation
 
-        Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked.
+        Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked. An entry of read's validations sent back writes nothing.
 
         example:
           plan.range_set_validation(at="Budget!D2:D20", type="list", items=["Open", "Paid"])
 
         fields:
-          at                 address, required. The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations).
+          at                 address, required. The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). Whole rows or columns are stored as their cells: Budget!A:A is Budget!A1:A1048576.
           type               none|whole|decimal|list|date|time|text_length|custom, required. none (any value, for an input message only), whole, decimal, list, date, time, text_length or custom.
           operator           between|not_between|equal|not_equal|greater_than|less_than|greater_than_or_equal|less_than_or_equal, optional. For whole, decimal, date, time and text_length: between (the default when left out), not_between, equal, not_equal, less_than, less_than_or_equal, greater_than or greater_than_or_equal.
           formula1           string, optional. = and a formula: the bound (=0, =Budget!$E$1), a list's source range (=$E$1:$E$4), or custom's test (=A2>B2). References are relative to the first cell of at.
@@ -468,7 +468,7 @@ class Plan(_Plan):
           at's areas must not overlap
           type none takes no formula1, formula2 or items
           items go with type list, instead of formula1
-          items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 253 characters with the commas
+          items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 255 UTF-16 units with the commas
           give formula1 (or, for a list, items) for every type but none
           formula1 must be a formula: = and a valid formula
           formula2 must be a formula: = and a valid formula
@@ -486,7 +486,7 @@ class Plan(_Plan):
     def range_delete_validation(self, *, at: str) -> "Plan":
         r"""range.delete_validation
 
-        Removes the data validations of one or more areas of a sheet. The cells' values are not changed; a range without validations is left as it is.
+        Removes the data validations of one or more areas of a sheet, those that hold markup the tool does not model included. The cells' values are not changed; a range without validations is left as it is.
 
         example:
           plan.range_delete_validation(at="Budget!D2:D20")
@@ -503,7 +503,7 @@ class Plan(_Plan):
                                      rules: Sequence[RangeSetConditionalFormatRules]) -> "Plan":
         r"""range.set_conditional_format
 
-        Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed.
+        Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed. An entry of read's conditional_formats sent back writes nothing.
 
         example:
           plan.range_set_conditional_format(at="Budget!C2:C20", rules=[{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "#FFC7CE"}}])
@@ -549,7 +549,7 @@ class Plan(_Plan):
     def range_delete_conditional_format(self, *, at: str) -> "Plan":
         r"""range.delete_conditional_format
 
-        Removes the conditional formats of one or more areas of a sheet. Cell values and cell formats are not changed; a range without conditional formats is left as it is.
+        Removes the conditional formats of one or more areas of a sheet, read-only ones (color scales, data bars, icon sets) included. Cell values and cell formats are not changed; a range without conditional formats is left as it is.
 
         example:
           plan.range_delete_conditional_format(at="Budget!C2:C20")
@@ -566,7 +566,7 @@ class Plan(_Plan):
                               columns: Optional[Sequence[RangeSetAutoFilterColumns]] = None) -> "Plan":
         r"""range.set_auto_filter
 
-        Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row.
+        Turns on a sheet's filter (the header-row buttons) over a range, or moves it there; a sheet has one. Criteria are not written: a new or moved filter shows every row, and a moved one loses its button settings and sort state. The hidden name _xlnm._FilterDatabase of the sheet is written with it.
 
         example:
           plan.range_set_auto_filter(at="Budget!A1:C20")
@@ -594,7 +594,7 @@ class Plan(_Plan):
     def range_delete_auto_filter(self, *, at: str) -> "Plan":
         r"""range.delete_auto_filter
 
-        Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is.
+        Turns off a sheet's filter. Cell values, formats and hidden rows are not changed; a sheet or range without a filter is left as it is, and so is the hidden name _xlnm._FilterDatabase.
 
         example:
           plan.range_delete_auto_filter(at="sheet:Budget")
@@ -607,7 +607,7 @@ class Plan(_Plan):
     def cell_merge(self, *, at: str) -> "Plan":
         r"""cell.merge
 
-        Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden.
+        Merges a range into one cell. Excel shows the top-left cell's content; the other cells' content is kept in the file but hidden. A range the sheet already merges writes nothing.
 
         example:
           plan.cell_merge(at="Budget!A1:C1")
@@ -664,7 +664,7 @@ class Plan(_Plan):
                         position: Optional[Literal["before", "after"]] = None) -> "Plan":
         r"""sheet.duplicate
 
-        Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to.
+        Copies a worksheet: its cells, formats, merges, columns, rows, views, conditional formats, validations, filter, hyperlinks and print settings, and its sheet-scoped names (scoped to the copy, pointing at it). Formulas are copied as they are: one that names the source sheet still reads it. The copy goes right after the source, or before or after to; it is visible and not selected. A copy that lands inside a 3-D reference (Jan:Mar!B2) makes its values stale. changed lists the copy and each copied name. A source sheet with a fault the integrity check finds is not copied: the plan is invalid_output, its detail the fault.
 
         example:
           plan.sheet_duplicate(at="sheet:Budget", name="Budget 2025")
@@ -687,7 +687,7 @@ class Plan(_Plan):
     def sheet_rename(self, *, at: str, name: str) -> "Plan":
         r"""sheet.rename
 
-        Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists.
+        Renames a sheet and every reference to it: formulas on every sheet, defined names, and the other references help lists. changed has the sheet with formulas_adjusted.
 
         example:
           plan.sheet_rename(at="sheet:Budget", name="Plan")
@@ -706,7 +706,7 @@ class Plan(_Plan):
                   freeze: Optional[str] = None) -> "Plan":
         r"""sheet.set
 
-        Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does.
+        Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does. A freeze is set in every view of the sheet, scrolled to its top left. A value read shows writes nothing (a sheet without freeze reads as A1).
 
         example:
           plan.sheet_set(at="sheet:Budget", freeze="A2")
@@ -725,7 +725,7 @@ class Plan(_Plan):
     def sheet_reorder(self, *, at: str, to: str, position: Literal["before", "after"]) -> "Plan":
         r"""sheet.reorder
 
-        Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale.
+        Moves a sheet's tab before or after another sheet. Sheet-scoped names and the active sheet follow it; a 3-D reference (Jan:Mar!B2) covers the sheets between its ends in the new order, as in Excel, and its cached values go stale (a stale_values hazard; other moves have none). A move that leaves the order as it was writes nothing.
 
         example:
           plan.sheet_reorder(at="sheet:Notes", to="sheet:Budget", position="after")
@@ -740,7 +740,7 @@ class Plan(_Plan):
     def sheet_delete(self, *, at: str) -> "Plan":
         r"""sheet.delete
 
-        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards.
+        Deletes a sheet with its drawings, charts, comments and tables; references to it on other sheets and in defined names become #REF!, and its own defined names go; hyperlinks, drawing text links and form control links to it are left and reported as dead_reference hazards. Sheet names inside text, as in INDIRECT("Gone!A1"), are left, and so is a 3-D reference with the sheet inside its span (Jan:Mar!B2; its values go stale). deleted lists the sheet and its names; a formula or name turned to #REF! is a ref_error hazard. What earlier operations of the plan did to the sheet leaves changed, hazards and aliases.
 
         example:
           plan.sheet_delete(at="sheet:Notes")
@@ -810,6 +810,9 @@ class Plan(_Plan):
         fields:
           at                 address, required. The cell the comment is on: Budget!B2.
           text               string, required. The comment's text, as `read(kind="comments")` shows it; new lines are kept.
+
+        rules:
+          text is at most 32,767 UTF-16 units
         """
         return self._op("comment.add", ("at", at), ("text", text))
 
@@ -824,6 +827,9 @@ class Plan(_Plan):
         fields:
           at                 address, required. The cell whose comment changes: Budget!B2.
           text               string, required. The comment's new text, as `read(kind="comments")` shows it.
+
+        rules:
+          text is at most 32,767 UTF-16 units
         """
         return self._op("comment.set", ("at", at), ("text", text))
 
@@ -844,7 +850,7 @@ class Plan(_Plan):
                   style: Optional[str] = None) -> "Plan":
         r"""table.add
 
-        Makes a range an Excel table (a ListObject) with a header row of column names and a filter on it, as Excel's Format as Table does. The cells' values and formats are not changed.
+        Makes a range an Excel table (a ListObject) with a header row of column names and a filter on it, as Excel's Format as Table does. The cells' values and formats are not changed. The table has no totals row. A table of that name at that range, with the same header and style, writes nothing.
 
         example:
           plan.table_add(at="Budget!A1:C20", name="Costs")
@@ -852,7 +858,7 @@ class Plan(_Plan):
         fields:
           at                 address, required. The table's range, its header row first: Budget!A1:D10.
           name               string, required. The table's name, unique in the workbook among tables and defined names (ignoring case): starts with a letter, _ or \; letters, digits, _ and . after; not a cell reference; at most 255 characters.
-          header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and its columns are named Column1, Column2, ...
+          header             boolean, optional. The first row holds the column names (default true): each header cell holds text, not empty, no two the same ignoring case. false: the table has no header row and no filter, and its columns are named Column1, Column2, ...
           style              string, optional. The table style's name: the workbook's default table style, one of its own table styles, or one another table of the workbook uses (the built-in styles are not listed in the tool yet). Left out: the workbook's default table style, or none when the workbook names none.
 
         rules:
@@ -867,7 +873,7 @@ class Plan(_Plan):
     def table_delete(self, *, at: str) -> "Plan":
         r"""table.delete
 
-        Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats.
+        Turns a table back into a plain range, as Excel's Convert to Range does: the table and its filter go; the cells keep their values, formulas and formats. deleted lists the table.
 
         example:
           plan.table_delete(at="table:Costs")

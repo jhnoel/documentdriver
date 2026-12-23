@@ -118,16 +118,19 @@ pub struct CondDxf {
 pub(crate) fn op_range_set_conditional_format() -> OpDef {
     OpDef {
         rules: set_cond_format_rules(),
-        refuses: texts(&[
-            "a range that cuts a conditional format (one that covers cells inside and outside it)",
-            "a range with cells of an extension-list (x14) conditional format, which is read-only",
-            "replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format",
-            "a priority another rule on the sheet has",
-            "priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is",
-        ]),
+        refuses: vec![
+        no("a range that cuts a conditional format (one that covers cells inside and outside it)").detail("the conditional format's range"),
+        no("a range with cells of an extension-list (x14) conditional format, which is read-only").detail("its range"),
+        no("replacing a rule that is read-only (a color scale, data bar or icon set, or one holding markup the tool does not model) or a pivot table's conditional format").detail("its range"),
+        no("a priority another rule on the sheet has").at("rules[i].priority"),
+        no("priorities of several conditional formats at the same areas (several blocks read lists there), unless the rules are one of them as it is").at("rules").detail("the range"),
+        no("a changed rule with a formula, a number of formulas or a priority the rules above do not allow (one kept as read shows it may have them)").code(cli::CODE_INVALID_OPERATION).at("rules"),
+        no("a dxf in a workbook without styles, or whose dxfs cannot be read").unreadable().at("rules[i].dxf"),
+        no("conditional formats that cannot be read").unreadable(),
+    ],
         ..new_op::<RangeSetConditionalFormat>(
             "range.set_conditional_format",
-            "Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed.",
+            "Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed. An entry of read's conditional_formats sent back writes nothing.",
         )
     }
 }

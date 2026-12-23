@@ -8,7 +8,7 @@ pub struct CellSet {
     pub at: CellAddress,
     #[tag(
         json = "value",
-        doc = "The value, in the form read shows (help values)."
+        doc = "The value, in the form read shows (help values); not null: range.clear empties a cell."
     )]
     pub value: CellValue,
 }
@@ -21,10 +21,13 @@ impl Spec for CellSet {
 
 /// opCellSet is cell.set's entry in the operation table.
 pub(crate) fn op_cell_set() -> OpDef {
-    new_op::<CellSet>(
-        "cell.set",
-        "Sets one cell to a value: a number, text, a boolean, an error, a date or time, or a formula (a string starting with =). The cell keeps its format; a date written into a cell whose format shows no date gets the built-in format 14 (date), 22 (date and time) or 21 (time). A formula is written without a cached value, and the saved workbook asks Excel to recalculate on open.",
-    )
+    OpDef {
+        refuses: vec![IN_ARRAY, IN_HEADER, SHARED_FORMULA, NO_STYLES],
+        ..new_op::<CellSet>(
+            "cell.set",
+            "Sets one cell to a value: a number, text, a boolean, an error, a date or time, or a formula (a string starting with =). The cell keeps its format; a date written into a cell whose format shows no date gets the built-in format 14 (date), 22 (date and time) or 21 (time). A formula is written without a cached value, and the saved workbook asks Excel to recalculate on open.",
+        )
+    }
 }
 
 impl CellSet {

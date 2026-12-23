@@ -61,10 +61,15 @@ pub struct RangeFormat {
 pub(crate) fn op_range_format() -> OpDef {
     let op = new_op::<RangeFormat>(
         "range.format",
-        "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.",
+        "Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content and diagonal borders are unchanged. A workbook without styles gets a styles part.",
     );
     OpDef {
         rules: range_format_rules(),
+        refuses: vec![
+            no("a range of more than 100,000 cells (format whole rows or columns)"),
+            no("columns, when every row has a format of its own"),
+            no("a style that cannot be read, or a Strict workbook without styles").unreadable(),
+        ],
         ..op
     }
 }

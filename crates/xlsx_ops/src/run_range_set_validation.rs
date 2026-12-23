@@ -7,7 +7,7 @@ use std::rc::Rc;
 pub struct RangeSetValidation {
     #[tag(
         json = "at",
-        doc = "The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations)."
+        doc = "The cells the validation covers: Budget!A2:A10, or several areas with the sheet once, Budget!A2:A10 C2 (as read lists it in validations). Whole rows or columns are stored as their cells: Budget!A:A is Budget!A1:A1048576."
     )]
     pub at: SqrefAddress,
     #[tag(
@@ -100,14 +100,18 @@ pub struct ValidationError {
 pub(crate) fn op_range_set_validation() -> OpDef {
     OpDef {
         rules: set_validation_rules(),
-        refuses: texts(&[
-            "a range that cuts a data validation (one that covers cells inside and outside it)",
-            "a range with cells of an extension-list (x14) data validation, which is read-only",
-            "replacing a data validation that holds markup the tool does not model",
-        ]),
+        refuses: vec![
+            no("a range that cuts a data validation (one that covers cells inside and outside it)")
+                .detail("the validation's range"),
+            no("a range with cells of an extension-list (x14) data validation, which is read-only")
+                .detail("its range"),
+            no("replacing a data validation that holds markup the tool does not model")
+                .detail("its range"),
+            no("validations that cannot be read").unreadable(),
+        ],
         ..new_op::<RangeSetValidation>(
             "range.set_validation",
-            "Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked.",
+            "Sets the data validation of one or more areas of a sheet, replacing the validations inside them. The cells' values are not changed or checked. An entry of read's validations sent back writes nothing.",
         )
     }
 }

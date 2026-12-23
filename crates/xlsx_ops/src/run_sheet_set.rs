@@ -25,10 +25,16 @@ pub struct SheetSet {
 pub(crate) fn op_sheet_set() -> OpDef {
     let op = new_op::<SheetSet>(
         "sheet.set",
-        "Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does.",
+        "Hides or shows a sheet, and freezes or unfreezes its panes. A workbook keeps at least one visible sheet; hiding the active sheet makes the nearest visible sheet active, as Excel does. A freeze is set in every view of the sheet, scrolled to its top left. A value read shows writes nothing (a sheet without freeze reads as A1).",
     );
     OpDef {
         rules: sheet_set_rules(),
+        refuses: vec![
+            no("hiding the only visible sheet").at("state"),
+            no("freeze on a sheet that is not a worksheet (a chartsheet, dialog or macro sheet)")
+                .at("freeze"),
+            no("sheet views that cannot be read").unreadable(),
+        ],
         ..op
     }
 }

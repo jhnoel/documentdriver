@@ -1,0 +1,13 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg items255.json
+arg -o
+arg out.xlsx
+in db4d107da404133674b8cf5d369d2eb52a79e013477e5d55db76ca2434572aea in.xlsx
+in 6337fcb2652db1c5acece358bac2e7f8c5d22f600ffefcb70e49f6e3391d0b19 items255.json
+ops range.set_validation
+exit 0
+stdout 43b9d3203e6b80f1a827aab8dbf98405b5e3d5ef6d40859315b133aadc8da73a
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out f09360db6cb5766fab014b69f2da07d3927b2ceb48ef9cac0ce93aa170bfceaa out.xlsx
