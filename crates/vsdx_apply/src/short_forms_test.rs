@@ -508,3 +508,70 @@ fn shown_colors() {
         assert!(page.contains(want), "{want}: {page}");
     }
 }
+
+/// A four-sided value is one number or any of its sides; a side left out
+/// keeps its value, and read shows all four.
+#[test]
+fn four_sides() {
+    let png = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../testdata/vsdx/v15-foreign/visio/media/image1.png"
+    );
+    let set = |op: &str| {
+        let ops = format!(
+            r#"{{"op":"object.add","at":"page0","kind":"picture","image":"{png}","pin":[300,300],"as":"p"}},
+            {{"op":"object.set","at":"$p","crop":{{"left":10,"right":5.5}}}},{op}"#
+        );
+        form_run("v5-glue", &ops).map(|b| crate::numbers_test::read_page(&b))
+    };
+    let shows = |op: &str, want: &str| {
+        let page = set(op).unwrap();
+        assert!(page.contains(want), "{op}: {page}, want {want}");
+    };
+    shows(
+        r#"{"op":"object.set","at":"$p","crop":{"top":20}}"#,
+        r#""crop":{"left":10,"top":20,"right":5.5,"bottom":0}"#,
+    );
+    shows(
+        r#"{"op":"object.set","at":"$p","crop":25}"#,
+        r#""crop":{"left":25,"top":25,"right":25,"bottom":25}"#,
+    );
+    shows(
+        r#"{"op":"object.set","at":"page0/s1","text_block":{"insets":3}},{"op":"object.set","at":"page0/s1","text_block":{"insets":{"bottom":7}}}"#,
+        r#""insets":{"left":3,"top":3,"right":3,"bottom":7}"#,
+    );
+    assert!(
+        !set(r#"{"op":"object.set","at":"$p","crop":0}"#)
+            .unwrap()
+            .contains("crop")
+    );
+    for (op, want) in [
+        (
+            r#"{"op":"object.set","at":"$p","crop":{"left":95}}"#,
+            "a crop of left 95, top 0, right 5.5, bottom 0 percent",
+        ),
+        (
+            r#"{"op":"object.set","at":"$p","crop":{"left":100}}"#,
+            "ops[2].crop.left: 100: a crop side is from 0 to under 100 percent",
+        ),
+        (
+            r#"{"op":"object.set","at":"$p","crop":[1,2,3,4]}"#,
+            "expected a number for all four sides or an object of left, top, right, bottom, found a list",
+        ),
+        (
+            r#"{"op":"object.set","at":"$p","crop":{}}"#,
+            "give at least one of left, top, right, bottom",
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s1","text_block":{"insets":-1}}"#,
+            "ops[2].text_block.insets: -1: an inset is 0 or more",
+        ),
+        (
+            r#"{"op":"object.set","at":"page0/s1","text_block":{"margins":1}}"#,
+            "unknown field \"margins\"",
+        ),
+    ] {
+        let err = set(op).unwrap_err();
+        assert!(err.contains(want), "{op}: {err}");
+    }
+}

@@ -350,7 +350,7 @@ pub(crate) struct ObjectJSON {
     #[tag(json = "media,omitempty")]
     pub media: Option<MediaJSON>,
     #[tag(json = "crop,omitempty")]
-    pub crop: Vec<Number>,
+    pub crop: Option<cli::SidesShown<Number>>,
     #[tag(json = "html,omitempty")]
     pub html: String,
     #[tag(json = "text,omitempty")]
@@ -507,14 +507,14 @@ pub(crate) struct TextBlockJSON {
     pub angle: Number,
     #[tag(json = "valign,omitempty")]
     pub v_align: String,
-    #[tag(json = "margins,omitempty")]
-    pub margins: Vec<Number>,
+    #[tag(json = "insets,omitempty")]
+    pub insets: Option<cli::SidesShown<Number>>,
     #[tag(json = "background,omitempty")]
     pub background: Option<Short<ClearColorJSON>>,
 }
 
 /// textBlockJSONOf shows a text block: box (the block's place on the
-/// page) and angle (when not 0) in the selected units, valign, margins
+/// page) and angle (when not 0) in the selected units, valign, insets
 /// and background "none" or {hex, transparency}, each when derived.
 pub(crate) fn text_block_json_of(tb: &vsdx_model::TextBlockInfo, in_: bool) -> TextBlockJSON {
     let mut j = TextBlockJSON::default();
@@ -529,16 +529,13 @@ pub(crate) fn text_block_json_of(tb: &vsdx_model::TextBlockInfo, in_: bool) -> T
         j.v_align = tb.v_align.clone();
     }
     if tb.has_margins {
-        j.margins = tb
-            .margins
-            .map(|m| {
-                if m == 0.0 {
-                    "0".into()
-                } else {
-                    length_num(m, in_)
-                }
-            })
-            .into();
+        j.insets = Some(cli::SidesShown(tb.margins.map(|m| {
+            if m == 0.0 {
+                "0".into()
+            } else {
+                length_num(m, in_)
+            }
+        })));
     }
     if tb.has_bg {
         j.background = Some(if tb.bg_none {
@@ -641,7 +638,9 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
             },
         });
         if pic.has_crop.get() {
-            j.crop = pic.crop.get().map(|v| geom::format_num(v).into()).into();
+            j.crop = Some(cli::SidesShown(
+                pic.crop.get().map(|v| geom::format_num(v).into()),
+            ));
         }
     }
     if obj.has_text.get() {
@@ -870,7 +869,7 @@ mod tests {
         assert!(full.ends_with(r#","z":0}"#), "{full}");
     }
 
-    /// A text block shows zero margins as 0 and its background.
+    /// A text block shows insets of 0 as 0 and its background.
     #[test]
     fn text_blocks() {
         let tb = vsdx_model::TextBlockInfo {
@@ -882,7 +881,7 @@ mod tests {
         };
         assert_eq!(
             json(&text_block_json_of(&tb, true)),
-            r##"{"margins":[0,0.125,0,0.25],"background":"#FFFFFF"}"##
+            r##"{"insets":{"left":0,"top":0.125,"right":0,"bottom":0.25},"background":"#FFFFFF"}"##
         );
     }
 

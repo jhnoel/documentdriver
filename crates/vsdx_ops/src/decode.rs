@@ -481,6 +481,7 @@ impl ObjectAddSpec {
                 "fill" => self.fill = own!(PaintSpec, v, path, d),
                 "line" => self.line = own!(LineSpec, v, path, d),
                 "shadow" => self.shadow = own!(ShadowSpec, v, path, d),
+                "crop" => self.crop = decode_crop(v, path, d),
                 "text_block" => self.text_block = own!(TextBlockSpec, v, path, d),
                 "hyperlinks" => self.hyperlinks = decode_hyperlinks(v, path, d, true),
                 "layers" => self.layers = decode_layer_members(v.into(), path, d),
@@ -523,6 +524,7 @@ impl ObjectSetSpec {
                 "fill" => self.fill = own!(PaintSpec, v, path, d),
                 "line" => self.line = own!(LineSpec, v, path, d),
                 "shadow" => self.shadow = own!(ShadowSpec, v, path, d),
+                "crop" => self.crop = decode_crop(v, path, d),
                 "text_block" => self.text_block = own!(TextBlockSpec, v, path, d),
                 "hyperlinks" => self.hyperlinks = decode_hyperlinks(v, path, d, false),
                 "layers" => self.layers = decode_layer_members(v.into(), path, d),
@@ -672,12 +674,12 @@ impl PageSetSpec {
 
 impl TextBlockSpec {
     /// DecodePlan implements cli.PlanDecoder: an object {box, angle,
-    /// valign, margins, background} with at least one member. box is four
+    /// valign, insets, background} with at least one member. box is four
     /// finite numbers (positive width and height are checked when it is
     /// written, as the box read shows is a no-op whatever its size), angle finite
     /// degrees; valign is top, middle or
-    /// bottom; margins one number (all four sides) or four, each finite and
-    /// 0 or more; background "none", a colour, or {hex, transparency} with
+    /// bottom; insets one number for all four sides or an object of any
+    /// of them, each 0 or more; background "none", a colour, or {hex, transparency} with
     /// transparency 0 to 100. A value out of range is an invalid_operation
     /// fault at the member; an unknown member, an empty object and any
     /// other form are invalid_plan faults.
@@ -689,7 +691,7 @@ impl TextBlockSpec {
                 path,
                 v,
                 format!(
-                    "expected an object {{box, angle, valign, margins, background}}, found {}",
+                    "expected an object {{box, angle, valign, insets, background}}, found {}",
                     v.kind
                 ),
             );
@@ -700,7 +702,7 @@ impl TextBlockSpec {
                 cli::CODE_INVALID_PLAN,
                 path,
                 v,
-                "text_block needs box, angle, valign, margins or background",
+                "text_block needs box, angle, valign, insets or background",
             );
             return;
         }
@@ -752,12 +754,15 @@ impl TextBlockSpec {
                     }
                     self.v_align = s;
                 }
-                "margins" => self.margins = decode_margins(&m.value, &mp, d).unwrap_or_default(),
+                "insets" => {
+                    let rule = "an inset is 0 or more";
+                    self.insets = decode_sides(&m.value, &mp, d, |x| x >= 0.0, rule);
+                }
                 "background" => self.background = decode_clear_color(&m.value, &mp, d),
                 _ => unknown_field(
                     m,
                     &mp,
-                    &["box", "angle", "valign", "margins", "background"],
+                    &["box", "angle", "valign", "insets", "background"],
                     d,
                 ),
             }
@@ -765,25 +770,41 @@ impl TextBlockSpec {
     }
 }
 
-/// decodeMargins decodes text margins: one number for all four sides or
-/// [left, top, right, bottom], each finite and 0 or more; nil after a
-/// fault.
-pub(crate) fn decode_margins(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Option<Vec<f64>> {
-    let out = if v.kind == cli::Kind::Number {
-        vec![decoded::<f64>(v, path, d)?; 4]
-    } else {
-        decoded::<Vec<f64>>(v, path, d)?
+/// Decodes a value for each side of a box, one number for all four or an
+/// object of any of them, each of which ok takes; rule says which those
+/// are.
+fn decode_sides(
+    v: &cli::Value,
+    path: &str,
+    d: &mut cli::Decoder,
+    ok: fn(f64) -> bool,
+    rule: &str,
+) -> Option<cli::Sides> {
+    let sides = decoded::<cli::Sides>(v, path, d)?;
+    let faults = d.errs().len();
+    let members: Vec<(&cli::Value, String)> = match v.kind {
+        cli::Kind::Object => v
+            .members
+            .iter()
+            .map(|m| (&*m.value, cli::join(path, &m.key)))
+            .collect(),
+        _ => vec![(v, path.to_string())],
     };
-    if out.len() != 4 || !add_finite(&out) || out.iter().any(|&x| x < 0.0) {
-        refuse(
-            v,
-            path,
-            d,
-            "margins: want one number or [left, top, right, bottom], finite and 0 or more".into(),
-        );
-        return None;
+    for (v, at) in members {
+        let n = decoded::<f64>(v, &at, d);
+        if n.is_some_and(|n| !ok(n)) {
+            refuse(v, &at, d, format!("{}: {rule}", v.num));
+        }
     }
-    Some(out)
+    (d.errs().len() == faults).then_some(sides)
+}
+
+/// Decodes a picture's crop, in percent of the image: each side from 0 to
+/// under 100. What the sides leave of the image is checked once those left
+/// out are known.
+fn decode_crop(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> Option<cli::Sides> {
+    let rule = "a crop side is from 0 to under 100 percent";
+    decode_sides(v, path, d, |x| (0.0..100.0).contains(&x), rule)
 }
 
 /// Decodes a colour that may be partly transparent: "none", a colour, or

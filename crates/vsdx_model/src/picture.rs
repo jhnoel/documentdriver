@@ -201,37 +201,17 @@ pub(crate) fn crop_of(o: &Object, pic: &PictureInfo, r: &Resolver, s: &Shape) {
     if cells.iter().all(Option::is_none) {
         return;
     }
-    let [wf, hf, xf, yf] = cells.map(Option::unwrap_or_default);
-    let form = (
-        factor(&wf, "Width"),
-        factor(&hf, "Height"),
-        factor(&xf, "ImgWidth"),
-        factor(&yf, "ImgHeight"),
-    );
-    let (Some(a), Some(c), Some(bx), Some(by)) = form else {
+    let cells = cells.map(Option::unwrap_or_default);
+    let Some(exact) = vsdx_vsd::crop_of_formulas(&cells) else {
         omit(o, "crop", "Img cells not in the crop form");
         return;
     };
-    if a <= 0.0 || c <= 0.0 {
-        omit(o, "crop", "Img cells not in the crop form");
-        return;
-    }
-    let (l, bottom) = (-bx * 100.0, -by * 100.0);
-    let (right, top) = (100.0 - 100.0 / a - l, 100.0 - 100.0 / c - bottom);
-    let crop = [round2(l), round2(top), round2(right), round2(bottom)];
+    let crop = exact.map(round2);
     if crop == [0.0; 4] {
         return;
     }
     pic.crop.set(crop);
     pic.has_crop.set(true);
-}
-
-/// factor parses "Name*k" (spaces allowed) and returns k.
-pub(crate) fn factor(f: &str, name: &str) -> Option<f64> {
-    let f = f.replace(' ', "");
-    let rest = f.strip_prefix(name)?.strip_prefix('*')?;
-    let rest = rest.strip_prefix('(').unwrap_or(rest);
-    vsdx_vsd::number(rest.strip_suffix(')').unwrap_or(rest))
 }
 
 /// round2 rounds to two decimals, as read's percentages show.

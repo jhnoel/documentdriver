@@ -162,7 +162,7 @@ pub(crate) fn text_block_info_of(
                 *margin = n * PPI;
                 got += 1;
             }
-            None => text_block_omit(o, "margins", &v.v),
+            None => text_block_omit(o, "insets", &v.v),
         }
     }
     tb.has_margins = got == 4;

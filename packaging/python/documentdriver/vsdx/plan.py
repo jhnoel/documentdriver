@@ -7,7 +7,7 @@ from .._plan import Plan as _Plan
 from .._types import Json
 
 __all__ = ["Plan", "Path", "FillHex", "Color", "FillPattern", "Fill", "LineEnd", "Line", "Shadow",
-           "ClearColor", "TextBlock", "Hyperlink", "Layer"]
+           "Sides", "ClearColor", "TextBlock", "Hyperlink", "Layer"]
 
 
 _PathRequired = TypedDict("_PathRequired", {
@@ -113,6 +113,22 @@ class Shadow(TypedDict, total=False):
     offset: Sequence[float]
 
 
+class Sides(TypedDict, total=False):
+    r"""Sides
+
+    fields:
+      left               number, optional
+      top                number, optional
+      right              number, optional
+      bottom             number, optional
+    """
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+
 _ClearColorRequired = TypedDict("_ClearColorRequired", {
     "hex": str,
 })
@@ -136,7 +152,11 @@ class TextBlock(TypedDict, total=False):
       box                list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
       angle              number, optional. The text's angle on the page, in degrees.
       valign             top|middle|bottom, optional. Where the text stands in the block.
-      margins            number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
+      insets             number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units. One number for all four sides, or an object of any of them; a side left out keeps its value.
+        insets.left      number, optional
+        insets.top       number, optional
+        insets.right     number, optional
+        insets.bottom    number, optional
       background         string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
         background.hex   string, required. The colour, #RRGGBB.
         background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
@@ -145,7 +165,7 @@ class TextBlock(TypedDict, total=False):
     box: Sequence[float]
     angle: float
     valign: Literal["top", "middle", "bottom"]
-    margins: Union[float, Sequence[float]]
+    insets: Union[float, Sides]
     background: Union[str, ClearColor]
 
 
@@ -281,12 +301,16 @@ class Plan(_Plan):
             shadow.transparency number, optional. 0 to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
           image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
-          crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
-          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
+          crop               list of 4 numbers, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+          text_block         object, optional. The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render).
             text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
             text_block.angle number, optional. The text's angle on the page, in degrees.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
-            text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
+            text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units. One number for all four sides, or an object of any of them; a side left out keeps its value.
+              text_block.insets.left number, optional
+              text_block.insets.top number, optional
+              text_block.insets.right number, optional
+              text_block.insets.bottom number, optional
             text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
@@ -400,12 +424,16 @@ class Plan(_Plan):
             shadow.transparency number, optional. 0 to 100 percent.
             shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
           image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
-          crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
-          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
+          crop               list of 4 numbers, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+          text_block         object, optional. The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render).
             text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
             text_block.angle number, optional. The text's angle on the page, in degrees.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
-            text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
+            text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units. One number for all four sides, or an object of any of them; a side left out keeps its value.
+              text_block.insets.left number, optional
+              text_block.insets.top number, optional
+              text_block.insets.right number, optional
+              text_block.insets.bottom number, optional
             text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
               text_block.background.hex string, required. The colour, #RRGGBB.
               text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.

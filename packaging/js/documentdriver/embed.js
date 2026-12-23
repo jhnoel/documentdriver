@@ -1293,8 +1293,8 @@ the result's renderer says which one did:
                LibreOffice 26.2: it draws a shape's whole text in the
                formatting of its last run (Visio-written text too), so a
                label with mixed sizes or bold words shows one style; it
-               honours text_block box, angle, valign and margins, but
-               draws a background only behind the letters (no margins)
+               honours text_block box, angle, valign and insets, but
+               draws a background only behind the letters (no insets)
                and opaque (no transparency).
   svg          the drawing \`readSvg()\` writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads

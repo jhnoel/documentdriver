@@ -137,7 +137,7 @@ fn values_that_are_not_finite_when_shown() {
     for (cells, lacks) in [
         ("<Cell N='ShdwForegndTrans' V='1E+307'/>", "transparency"),
         ("<Cell N='TextBkgndTrans' V='1E+307'/>", "background\":"),
-        ("<Cell N='LeftMargin' V='1E+307'/>", "margins\":"),
+        ("<Cell N='LeftMargin' V='1E+307'/>", "insets\":"),
         ("<Cell N='TxtPinX' V='1E+308'/>", "never"),
         (
             "<Section N='Character'><Row IX='0'><Cell N='Size' V='1E+307'/></Row></Section>",

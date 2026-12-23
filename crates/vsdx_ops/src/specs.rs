@@ -227,14 +227,14 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.",
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.",
         type_ = "list of 4 numbers"
     )]
-    pub crop: Option<Vec<f64>>,
+    pub crop: Option<cli::Sides>,
     #[tag(
         json = "text_block,omitempty",
         plan = "optional",
-        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", \"#RRGGBB\", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
+        doc = "The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background \"none\", \"#RRGGBB\", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render)."
     )]
     pub text_block: Option<TextBlockSpec>,
     #[tag(
@@ -357,14 +357,14 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.",
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.",
         type_ = "list of 4 numbers"
     )]
-    pub crop: Option<Vec<f64>>,
+    pub crop: Option<cli::Sides>,
     #[tag(
         json = "text_block,omitempty",
         plan = "optional",
-        doc = "The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background \"none\", \"#RRGGBB\", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render)."
+        doc = "The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background \"none\", \"#RRGGBB\", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render)."
     )]
     pub text_block: Option<TextBlockSpec>,
     #[tag(
@@ -565,9 +565,8 @@ impl ShadowSpec {
 /// TextBlockSpec is a text block: Box [x, y, width, height] its place
 /// on the page in the plan's units, y down, before rotation, and Angle
 /// its baseline's angle in degrees (nil leaves each); VAlign "top",
-/// "middle" or "bottom" ("" leaves it), Margins left, top, right and
-/// bottom in the plan's units (nil leaves them; a single number gives
-/// all four), and Background (nil leaves it).
+/// "middle" or "bottom" ("" leaves it), Insets in the plan's units (nil,
+/// and a side it does not give, leave them), and Background (nil leaves it).
 #[derive(Clone, Default, godrive::Plan)]
 pub struct TextBlockSpec {
     #[tag(go = "Box")]
@@ -576,8 +575,8 @@ pub struct TextBlockSpec {
     pub angle: Option<f64>,
     #[tag(go = "VAlign")]
     pub v_align: String,
-    #[tag(go = "Margins")]
-    pub margins: Vec<f64>,
+    #[tag(go = "Insets")]
+    pub insets: Option<cli::Sides>,
     #[tag(go = "Background")]
     pub background: Option<Rc<ClearColorSpec>>,
 }
@@ -603,10 +602,9 @@ impl TextBlockSpec {
                     "top|middle|bottom",
                     "Where the text stands in the block.",
                 ),
-                cli::field_doc(
-                    "margins",
-                    "number or list of 4 numbers",
-                    "One for all sides, or [left, top, right, bottom].",
+                sides_doc(
+                    "insets",
+                    "The space between the block's edges and the text, 0 or more, in points or the plan's units.",
                 ),
                 clear_color_doc("background", "What is behind the text"),
             ],
@@ -652,6 +650,15 @@ pub(crate) fn clear_color_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
     let doc =
         format!("{doc}: \"none\", a colour ({COLOR}), or an object when it is partly transparent.");
     cli::field_doc(name, "string or object", &doc).holding("ClearColor", color_fields(true))
+}
+
+/// The help of a field that holds a value for each side of a box.
+fn sides_doc(name: &'static str, doc: &str) -> cli::FieldDoc {
+    let doc = format!(
+        "{doc} One number for all four sides, or an object of any of them; a side left out keeps its value."
+    );
+    let sides = cli::Sides::default();
+    cli::field_doc(name, &sides.help_type(), &doc).holding("Sides", sides.help_object().fields)
 }
 
 /// The help of a field that holds a plain colour.

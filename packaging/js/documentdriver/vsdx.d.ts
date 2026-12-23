@@ -123,8 +123,8 @@ export class Document extends Base {
    *                LibreOffice 26.2: it draws a shape's whole text in the
    *                formatting of its last run (Visio-written text too), so a
    *                label with mixed sizes or bold words shows one style; it
-   *                honours text_block box, angle, valign and margins, but
-   *                draws a background only behind the letters (no margins)
+   *                honours text_block box, angle, valign and insets, but
+   *                draws a background only behind the letters (no insets)
    *                and opaque (no transparency).
    *   svg          the drawing `readSvg()` writes, rasterised with
    *                no other program: the same paths, hatches, dashes, arrowheads
@@ -303,12 +303,16 @@ export type Op =
  *     shadow.transparency number, optional. 0 to 100 percent.
  *     shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
  *   image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
- *   crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
- *   text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
+ *   crop               list of 4 numbers, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+ *   text_block         object, optional. The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render).
  *     text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
  *     text_block.angle number, optional. The text's angle on the page, in degrees.
  *     text_block.valign top|middle|bottom, optional. Where the text stands in the block.
- *     text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
+ *     text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units. One number for all four sides, or an object of any of them; a side left out keeps its value.
+ *       text_block.insets.left number, optional
+ *       text_block.insets.top number, optional
+ *       text_block.insets.right number, optional
+ *       text_block.insets.bottom number, optional
  *     text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
  *       text_block.background.hex string, required. The colour, #RRGGBB.
  *       text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
@@ -407,9 +411,9 @@ export interface ObjectAdd {
   shadow?: "none" | Shadow;
   /** A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png). */
   image?: string;
-  /** A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100. */
+  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop. */
   crop?: readonly number[];
-  /** The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render). */
+  /** The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render). */
   text_block?: TextBlock;
   /** The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken. */
   hyperlinks?: readonly Hyperlink[];
@@ -494,10 +498,18 @@ export interface TextBlock {
   angle?: number;
   /** Where the text stands in the block. */
   valign?: "top" | "middle" | "bottom";
-  /** One for all sides, or [left, top, right, bottom]. */
-  margins?: number | readonly number[];
+  /** The space between the block's edges and the text, 0 or more, in points or the plan's units. One number for all four sides, or an object of any of them; a side left out keeps its value. */
+  insets?: number | Sides;
   /** What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent. */
   background?: string | ClearColor;
+}
+
+/** Sides of object.add and others. */
+export interface Sides {
+  left?: number;
+  top?: number;
+  right?: number;
+  bottom?: number;
 }
 
 /** ClearColor of object.add and others. */
@@ -571,12 +583,16 @@ export interface Hyperlink {
  *     shadow.transparency number, optional. 0 to 100 percent.
  *     shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
  *   image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
- *   crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
- *   text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
+ *   crop               list of 4 numbers, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+ *   text_block         object, optional. The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render).
  *     text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
  *     text_block.angle number, optional. The text's angle on the page, in degrees.
  *     text_block.valign top|middle|bottom, optional. Where the text stands in the block.
- *     text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
+ *     text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units. One number for all four sides, or an object of any of them; a side left out keeps its value.
+ *       text_block.insets.left number, optional
+ *       text_block.insets.top number, optional
+ *       text_block.insets.right number, optional
+ *       text_block.insets.bottom number, optional
  *     text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
  *       text_block.background.hex string, required. The colour, #RRGGBB.
  *       text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
@@ -632,9 +648,9 @@ export interface ObjectSet {
   shadow?: "none" | Shadow;
   /** A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png). */
   image?: string;
-  /** A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100. */
+  /** What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop. */
   crop?: readonly number[];
-  /** The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render). */
+  /** The text block: {box, angle, valign, insets, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); insets the space around the text; background "none", "#RRGGBB", or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and insets, and the background only behind the letters and opaque (help render). */
   text_block?: TextBlock;
   /** The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken. */
   hyperlinks?: readonly Hyperlink[];
