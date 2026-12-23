@@ -55,7 +55,7 @@ pub(crate) static PROP_DELETE_RULES: &[&str] = &["at must be a shape data row ad
 /// propDeleteRefuses are prop.delete's document-dependent refusals,
 /// one per line. Chunk CC7.
 pub(crate) static PROP_DELETE_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "masters and stencils: at must name a page shape data row, not a master shape",
-    "a data-linked shape data row",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout",
+    "a row linked to external data",
 ];

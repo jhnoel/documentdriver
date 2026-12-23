@@ -97,8 +97,7 @@ pub(crate) static OBJECT_REORDER_RULES: &[&str] = &[
 /// objectReorderRefuses are object.reorder's document-dependent
 /// refusals, one per line. Chunk CC7.
 pub(crate) static OBJECT_REORDER_REFUSES: &[&str] = &[
-    "containers/lists/callouts: a container, list or callout (User.msvStructureType) is not edited in v1",
-    "masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil cannot be edited",
-    "reorder relative to an object of another parent",
-    "reorder relative to itself",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout",
+    "a shape in to that is in another container, or is the shape itself",
 ];

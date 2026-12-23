@@ -199,6 +199,7 @@ WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {
         ("`documentdriver vsdx help <op>`", "`vsdx.help(op)`"),
         ("documentdriver vsdx read", "`read()`"),
         ("render --renderer svg", "`render(renderer=\"svg\")`"),
+        ("read --detail sites", "`read(detail=\"sites\")`"),
     ),
     "xlsx": (
         ("`documentdriver xlsx help <op>`", "`xlsx.help(op)`"),

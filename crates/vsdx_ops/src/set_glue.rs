@@ -356,7 +356,7 @@ pub(crate) fn set_ends(
         (&end_req, end_site, end_view, "end"),
     ] {
         if req.point_given && req.glued && end_off_site(req, site, view, &located, pg.height) {
-            stale_parts.push(format!("{shape_addr} {end} left stale (stale_connector)"));
+            stale_parts.push(format!("{shape_addr} {end}"));
         }
     }
     stale_parts.retain(|p| !p.is_empty());

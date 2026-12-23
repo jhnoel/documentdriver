@@ -995,6 +995,7 @@ dependencies = [
  "vsdx_doc",
  "vsdx_inherit",
  "vsdx_model",
+ "vsdx_text",
  "vsdx_view",
  "vsdx_vsd",
 ]
@@ -1013,6 +1014,7 @@ dependencies = [
 name = "vsdx_text"
 version = "0.0.0"
 dependencies = [
+ "cli",
  "godrive",
  "gostd",
  "htmlx",

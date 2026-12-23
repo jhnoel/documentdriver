@@ -12,11 +12,13 @@
 //! formats.
 #![forbid(unsafe_code)]
 
+mod find;
 mod html;
 mod input;
 mod renumber;
 mod text;
 
+pub use find::*;
 pub use html::*;
 pub use input::*;
 pub use renumber::*;

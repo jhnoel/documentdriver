@@ -1,6 +1,7 @@
 use crate::*;
 use ooxml_tree::Node;
 use std::rc::Rc;
+use vsdx_text::Match as ReplaceMatch;
 
 impl TextReplaceSpec {
     /// Run implements text.replace: it replaces exact text in a shape's
@@ -337,19 +338,6 @@ pub(crate) fn replace_is_shape(n: Node) -> bool {
         && vsdx_vsd::is_main(n.space())
 }
 
-/// replaceMatch is one occurrence of the selection in a body, as
-/// (para, ks, os, ke, oe): the paragraph, the run where it starts and
-/// the byte offset in that run, and the run where it ends and the byte
-/// offset past it in that run.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct ReplaceMatch {
-    pub(crate) para: usize,
-    pub(crate) ks: usize,
-    pub(crate) os: usize,
-    pub(crate) ke: usize,
-    pub(crate) oe: usize,
-}
-
 /// replaceChoice is which matches of a scope are replaced: all of
 /// them, or the one at index (0-based) in scope order.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -424,24 +412,6 @@ pub(crate) fn replace_selected(
         .collect()
 }
 
-/// replaceSegment maps a byte range of the plain text to its source:
-/// a run, a line break or a paragraph separator.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub(crate) struct ReplaceSegment {
-    pub(crate) kind: i64,
-    pub(crate) start: usize,
-    pub(crate) para: usize,
-    pub(crate) item: usize,
-    pub(crate) n: usize,
-}
-
-/// segment kinds of replaceSegment.
-pub(crate) const SEGMENT_RUN: i64 = 0;
-
-pub(crate) const SEGMENT_BREAK: i64 = 1;
-
-pub(crate) const SEGMENT_PARA: i64 = 2;
-
 gostd::sentinel! {
     /// errReplaceCrossing is reported when a match crosses a paragraph or
     /// line break or touches a field, which replacing text in the run
@@ -456,74 +426,10 @@ pub(crate) fn replace_matches(
     body: &vsdx_text::Body,
     sel: &str,
 ) -> std::result::Result<Vec<ReplaceMatch>, gostd::Error> {
-    let plain = vsdx_text::plain(body);
-    let mut segs = Vec::new();
-    let mut offset = 0;
-    for (pi, para) in body.paras.iter().enumerate() {
-        if pi > 0 {
-            segs.push(ReplaceSegment {
-                kind: SEGMENT_PARA,
-                start: offset,
-                para: pi,
-                item: 0,
-                n: 1,
-            });
-            offset += 1;
-        }
-        for (ri, run) in para.runs.iter().enumerate() {
-            let (kind, n) = if run.br {
-                (SEGMENT_BREAK, 1)
-            } else {
-                (SEGMENT_RUN, run.text.len())
-            };
-            segs.push(ReplaceSegment {
-                kind,
-                start: offset,
-                para: pi,
-                item: ri,
-                n,
-            });
-            offset += n;
-        }
-    }
-    let mut out = Vec::new();
-    let mut from = 0;
-    while let Some(i) = gostd::strings::index(&plain[from..], sel) {
-        let (a, z) = (from + i, from + i + sel.len());
-        out.push(replace_locate(body, &segs, a, z)?);
-        from = z;
-    }
-    Ok(out)
-}
-
-/// replaceLocate maps the plain-text byte range [a, z) to a
-/// replaceMatch, failing with errReplaceCrossing when it covers a
-/// paragraph or line break or a field run.
-pub(crate) fn replace_locate(
-    body: &vsdx_text::Body,
-    segs: &[ReplaceSegment],
-    a: usize,
-    z: usize,
-) -> std::result::Result<ReplaceMatch, gostd::Error> {
-    let k = segs.partition_point(|s| s.start + s.n <= a);
-    let mut m: Option<ReplaceMatch> = None;
-    for sg in segs[k..].iter().take_while(|s| s.start < z) {
-        if sg.n == 0 {
-            continue;
-        }
-        if sg.kind != SEGMENT_RUN || body.paras[sg.para].runs[sg.item].field >= 0 {
-            return Err(err_replace_crossing());
-        }
-        let m = m.get_or_insert_with(|| ReplaceMatch {
-            para: sg.para,
-            ks: sg.item,
-            os: a - sg.start,
-            ke: 0,
-            oe: 0,
-        });
-        (m.ke, m.oe) = (sg.item, z.min(sg.start + sg.n) - sg.start);
-    }
-    m.ok_or_else(err_replace_crossing)
+    vsdx_text::find(body, sel, None)
+        .into_iter()
+        .map(|m| m.map_err(|_| err_replace_crossing()))
+        .collect()
 }
 
 /// applyReplace returns a copy of body with matches replaced by with:

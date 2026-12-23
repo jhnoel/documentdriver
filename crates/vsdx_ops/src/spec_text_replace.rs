@@ -19,7 +19,7 @@ pub struct TextReplaceSpec {
     #[tag(
         json = "occurrence",
         plan = "optional",
-        doc = "1-based: which match, counting in paint order; not with all."
+        doc = "Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous."
     )]
     pub occurrence: i64,
     #[tag(
@@ -95,9 +95,9 @@ pub(crate) static TEXT_REPLACE_RULES: &[&str] = &[
 /// textReplaceRefuses are text.replace's document-dependent refusals,
 /// one per line. Chunk CC7.
 pub(crate) static TEXT_REPLACE_REFUSES: &[&str] = &[
-    "containers, lists and callouts are skipped by a page-wide replace",
-    "containers/lists/callouts: a container, list or callout named directly at at (User.msvStructureType) is not edited in v1",
-    "masters and stencils: a master shape (masters cannot be edited) or a shape in a stencil (stencils cannot be edited)",
-    "text on a picture or other read-only kind (Foreign or guide shape)",
-    "a match crossing a paragraph or line break or touching a field",
+    "a master shape, or a shape in a stencil: both are read only",
+    "a container, list or callout named by at; on a page they are skipped, and when only they have a match it is not_found (select)",
+    "an object of kind picture or other",
+    "a match that crosses a paragraph or line break, or touches a field",
+    "several matches with neither occurrence nor all: ambiguous (select)",
 ];

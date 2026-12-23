@@ -17,8 +17,8 @@ draw it, and the result's renderer says which one did:
                LibreOffice 26.2: it draws a shape's whole text in the
                formatting of its last run (Visio-written text too), so a
                label with mixed sizes or bold words shows one style; it
-               honours text_block box, angle, valign and margins, but
-               draws a background only behind the letters (no margins)
+               honours text_block box, angle, valign and insets, but
+               draws a background only behind the letters (no insets)
                and opaque (no transparency).
   svg          the drawing read --format svg writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
@@ -33,9 +33,14 @@ draw it, and the result's renderer says which one did:
 
 --renderer auto (the default) uses libreoffice when it is installed (DD_SOFFICE
 names a file that exists, or soffice is on PATH or in its usual place, and a
-PDF rasteriser is on PATH) and svg otherwise; libreoffice without LibreOffice is operation_failed and writes
-nothing. Either picture is for checking, not proof of what Visio draws.
-Overlays come from the read model, in the page's coordinates.",
+PDF rasteriser is on PATH) and svg otherwise; libreoffice without
+LibreOffice is operation_failed and writes nothing. Either picture is for checking, not proof of what Visio draws.
+Overlays come from the read model, in the page's coordinates.
+
+The result: saved, px [width, height] in pixels, size [width, height] in
+points, scale, hidden, key [{n, id}] (the number each marked object has in
+the picture), renderer, notes [{at, reason}] (what svg left out; always
+empty for libreoffice).",
     ]
     .concat();
     cli::Command {

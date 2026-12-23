@@ -145,16 +145,12 @@ impl Pages<'_> {
         }
         let layers = p.layers.borrow().clone();
         for l in layers {
-            let color = (!l.color.is_empty()).then(|| {
-                let mut c = LayerColorJSON {
-                    hex: l.color.clone(),
-                    ..LayerColorJSON::default()
-                };
-                if l.has_transparency && l.transparency != 0.0 {
-                    c.transparency = geom::format_num(l.transparency).into();
-                }
-                c
-            });
+            let transparency = if l.has_transparency {
+                l.transparency
+            } else {
+                0.0
+            };
+            let color = (!l.color.is_empty()).then(|| clear_color(&l.color, transparency));
             head.layers.push(LayerJSON {
                 id: l.id,
                 name: l.name,

@@ -20,11 +20,6 @@ fn not_checked() -> Error {
     .into()
 }
 
-/// crop_sides are a crop's four sides, 0 for one it does not give.
-fn crop_sides(c: &[f64]) -> [f64; 4] {
-    std::array::from_fn(|i| c.get(i).copied().unwrap_or(0.0))
-}
-
 impl ObjectAddSpec {
     /// runPicture adds a picture (object.add kind picture): a rect placed
     /// as box or pin gives (pin alone: the image's pixel size at 96 pixels
@@ -39,6 +34,7 @@ impl ObjectAddSpec {
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
         let img = self.img.borrow().clone().ok_or_else(not_checked)?;
         let input = resolve_image(ws, &img)?;
+        let crop = crop_over(&self.crop.unwrap_or_default().0, [0.0; 4])?;
         let box_ = match (&self.box_, self.pin.as_deref()) {
             (Some(b), _) => b.clone(),
             (None, Some(&[x, y, ..])) => {
@@ -69,7 +65,7 @@ impl ObjectAddSpec {
         };
         let out = rect.run_add(ws, aliases, units, id_src)?;
         if let Some(addr) = out.1.first() {
-            make_picture(ws, addr, &input, self.crop.as_deref().unwrap_or_default())?;
+            make_picture(ws, addr, &input, &crop)?;
         }
         Ok(out)
     }
@@ -87,7 +83,7 @@ pub(crate) fn make_picture(
     ws: &vsdx_edit::Workspace,
     addr: &str,
     in_: &ImageInput,
-    crop: &[f64],
+    crop: &[f64; 4],
 ) -> Result<()> {
     let a = vsdx_vsd::parse(addr)?;
     let st = load_style_shape(ws, &a, addr)?;
@@ -127,7 +123,7 @@ pub(crate) fn make_picture(
         none(vsdx_vsd::CELL_LINE_PATTERN),
         none(vsdx_vsd::CELL_FILL_PATTERN),
     ];
-    cells.extend(crop_cells(&crop_sides(crop), w, h));
+    cells.extend(crop_cells(crop, w, h));
     // The Img cells and the ForeignData are written as one fragment
     // in the page's single-quote style.
     let mut frag = cells_xml(&cells);
@@ -272,16 +268,39 @@ pub(crate) fn set_picture(
             wrote = true;
         }
     }
-    if let Some(crop) = &s.crop {
-        let [w, h] = load_cells_only(&pn).unwrap_or_default();
-        let mut cells = crop_cells(&crop_sides(crop), w, h);
-        cells.retain(|c| cell_of(node, &c.n).is_none_or(|cur| attr_of(cur, "F") != c.f));
-        if !cells.is_empty() {
-            ws.set_cells(&addr, &cells)?;
+    if let Some(CropSpec(given)) = &s.crop {
+        let now = stored_crop(node);
+        if now.is_none() && given.given().contains(&None) {
+            return Err(cli::err!(
+                cli::CODE_OPERATION_FAILED,
+                "crop",
+                "read cannot show the picture's crop, so a side left out has no value to keep"
+            )
+            .with_hint("give left, top, right and bottom")
+            .into());
+        }
+        let crop = crop_over(given, now.unwrap_or_default())?;
+        let shown = |c: [f64; 4]| c.map(geom::format_num);
+        if now.map(shown) != Some(shown(crop)) {
+            let [w, h] = load_cells_only(&pn).unwrap_or_default();
+            ws.set_cells(&addr, &crop_cells(&crop, w, h))?;
             wrote = true;
         }
     }
     Ok((if wrote { vec![addr] } else { Vec::new() }, String::new()))
+}
+
+/// The crop a picture's own Img cells hold, without the noise of the
+/// division that gives it: no sides when it has none of them, None when
+/// they are in another form.
+fn stored_crop(node: Node) -> Option<[f64; 4]> {
+    let cells = ["ImgWidth", "ImgHeight", "ImgOffsetX", "ImgOffsetY"].map(|n| cell_of(node, n));
+    if cells.iter().all(Option::is_none) {
+        return Some([0.0; 4]);
+    }
+    let formulas = cells.map(|c| c.and_then(|c| c.attr("F")).unwrap_or_default());
+    let crop = vsdx_vsd::crop_of_formulas(&formulas)?;
+    Some(crop.map(|v| (v * 1e9).round() / 1e9 + 0.0))
 }
 
 /// loadCellsOnly returns the picture's Width and Height in inches as

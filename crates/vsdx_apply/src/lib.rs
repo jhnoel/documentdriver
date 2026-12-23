@@ -16,6 +16,10 @@ pub(crate) use deleted::*;
 pub use plan::hazards_help;
 
 #[cfg(test)]
+mod find_test;
+#[cfg(test)]
+mod hazards_test;
+#[cfg(test)]
 mod index_test;
 #[cfg(test)]
 mod input_forms_test;

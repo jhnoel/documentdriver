@@ -71,7 +71,9 @@ optional may be left out, <br> needs no slash, attribute values need
 no quotes, named character references work. Anything the text cannot
 store is refused, never dropped: an element or attribute not listed
 here, an end tag with nothing to close, an element left open, a
-comment. The error's path names the attribute or element.
+comment. All of a plan's faults are found together, before the drawing
+is opened, and an error's path names the element or attribute:
+ops[0].html<a>, ops[1].html@bogus.
 
 Elements:
   <p>                      a paragraph
@@ -83,6 +85,7 @@ Elements:
                            a field placeholder
 
 Attributes: style on <p>, <li> and <span> (the CSS properties below),
+data-color on <span> (its colour; beside color, the same one),
 data-char on <li> (the bullet character), and data-ref, data-kind and
 data-text on <opaque> (data-kind is "field", data-text the cached
 text). Send them back as read; an attribute or style property the
@@ -90,9 +93,10 @@ grammar does not have is refused by name.
 
 CSS properties in a <span> style: font-weight, font-style,
 text-decoration (the normal/none forms), font-size, color,
-font-family.  CSS properties in a paragraph style: text-align,
-line-height, margin-top, margin-bottom, margin-left, margin-right,
-text-indent.
+font-family. font-size is at least 1pt, a color is #RRGGBB (RRGGBB and
+#RGB are taken too), and font-family is one name, not a list.
+CSS properties in a paragraph style: text-align, line-height,
+margin-top, margin-bottom, margin-left, margin-right, text-indent.
 
 The HTML shows only the text's own formatting, never what it inherits
 from style sheets or its master. A trailing line feed of the stored

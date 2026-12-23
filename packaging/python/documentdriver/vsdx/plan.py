@@ -7,7 +7,7 @@ from .._plan import Plan as _Plan
 from .._types import Json
 
 __all__ = ["Plan", "Path", "FillHex", "Color", "FillPattern", "Fill", "LineEnd", "Line", "Shadow",
-           "Background", "TextBlock", "Hyperlink", "Layer"]
+           "Sides", "ClearColor", "TextBlock", "Hyperlink", "Layer"]
 
 
 _PathRequired = TypedDict("_PathRequired", {
@@ -47,10 +47,10 @@ class FillPattern(_FillPatternRequired, total=False):
     r"""Fill
 
     fields:
-      pattern            hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, required. A pattern by its name, or by its FillPattern number, 2 to 24.
-      hex                string, optional. #RRGGBB: the colour, or a pattern's lines (#000000 when left out).
-      bg                 string or object, optional. What is behind the pattern: #RRGGBB, {"hex"} or "none", the default.
-        bg.hex           string, required. #RRGGBB.
+      pattern            hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, required. A pattern by its name, or by its number from 2 to 24, as a number or a string: hatch_up 2, grid 3, cross_hatch 4, hatch_down 5, horizontal 6, vertical 7, dots 8, horizontal_fine 19, vertical_fine 20, hatch_down_fine 21, hatch_up_fine 22, grid_fine 23, cross_hatch_fine 24.
+      hex                string, optional. The colour as "#RRGGBB" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.
+      bg                 string or object, optional. What is behind the pattern, only with pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+        bg.hex           string, required. The colour, #RRGGBB.
     """
 
     hex: str
@@ -71,7 +71,7 @@ class LineEnd(_LineEndRequired, total=False):
 
     fields:
       arrow              string, required. triangle, stealth, dot, none, or the number.
-      size               integer, optional. 0 to 6.
+      size               integer, optional. A whole number from 0 to 6; left out, the end keeps the size it has.
     """
 
     size: int
@@ -81,17 +81,17 @@ class Line(TypedDict, total=False):
     r"""Line
 
     fields:
-      w                  number, optional. The width in points, or the plan's units.
-      color              string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-        color.hex        string, required. #RRGGBB.
-      dash               string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
-      begin              string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
+      width              number, optional. The width, 0 or more, in points or the plan's units.
+      color              string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+        color.hex        string, required. The colour, #RRGGBB.
+      dash               string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored.
+      begin              string or object, optional. The arrowhead at from, of a connector or an open polyline or curve: "none", triangle, stealth or dot (a circle centred on the end), or another arrow's number as a string, "1" to "45", as read shows it; "4" is triangle, "5" stealth, "10" dot, "0" none. An object gives the size too. It may be given while the line is "none"; read then shows no arrowhead.
         begin.arrow      string, required. triangle, stealth, dot, none, or the number.
-        begin.size       integer, optional. 0 to 6.
+        begin.size       integer, optional. A whole number from 0 to 6; left out, the end keeps the size it has.
       end                string or object, optional. The same at to. Its fields are those of begin.
     """
 
-    w: float
+    width: float
     color: Union[str, Color]
     dash: Union[str, int]
     begin: Union[str, LineEnd]
@@ -102,10 +102,10 @@ class Shadow(TypedDict, total=False):
     r"""Shadow
 
     fields:
-      color              string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-        color.hex        string, required. #RRGGBB.
-      transparency       number, optional. 0 to 100 percent.
-      offset             list of 2 numbers, optional. [dx, dy], y down.
+      color              string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+        color.hex        string, required. The colour, #RRGGBB.
+      transparency       number, optional. 0, opaque, to 100 percent.
+      offset             list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
     """
 
     color: Union[str, Color]
@@ -113,17 +113,33 @@ class Shadow(TypedDict, total=False):
     offset: Sequence[float]
 
 
-_BackgroundRequired = TypedDict("_BackgroundRequired", {
+class Sides(TypedDict, total=False):
+    r"""Sides
+
+    fields:
+      left               number, optional. The left side.
+      top                number, optional. The top side.
+      right              number, optional. The right side.
+      bottom             number, optional. The bottom side.
+    """
+
+    left: float
+    top: float
+    right: float
+    bottom: float
+
+
+_ClearColorRequired = TypedDict("_ClearColorRequired", {
     "hex": str,
 })
 
 
-class Background(_BackgroundRequired, total=False):
-    r"""Background
+class ClearColor(_ClearColorRequired, total=False):
+    r"""ClearColor
 
     fields:
-      hex                string, required. #RRGGBB.
-      transparency       number, optional. 0 to 100 percent.
+      hex                string, required. The colour, #RRGGBB.
+      transparency       number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
     transparency: float
@@ -133,28 +149,32 @@ class TextBlock(TypedDict, total=False):
     r"""TextBlock
 
     fields:
-      box                list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
-      angle              number, optional. The text's angle on the page, in degrees.
+      box                list of 4 numbers, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
+      angle              number, optional. The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.
       valign             top|middle|bottom, optional. Where the text stands in the block.
-      margins            number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
-      background         string or object, optional. "none", #RRGGBB, or an object.
-        background.hex   string, required. #RRGGBB.
-        background.transparency number, optional. 0 to 100 percent.
+      insets             number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value.
+        insets.left      number, optional. The left side.
+        insets.top       number, optional. The top side.
+        insets.right     number, optional. The right side.
+        insets.bottom    number, optional. The bottom side.
+      background         string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+        background.hex   string, required. The colour, #RRGGBB.
+        background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
     box: Sequence[float]
     angle: float
     valign: Literal["top", "middle", "bottom"]
-    margins: Union[float, Sequence[float]]
-    background: Union[str, Background]
+    insets: Union[float, Sides]
+    background: Union[str, ClearColor]
 
 
 class Hyperlink(TypedDict, total=False):
     r"""Hyperlink
 
     fields:
-      name               string, optional. The row's name; Row_1, Row_2, ... by place when left out.
-      address            string, optional. A URL: http, https, mailto or tel.
+      name               string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+      address            string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
       sub_address        string, optional. A place in the target: a page, or page/shape.
       description        string, optional. What Visio shows for the link.
       extra_info         string, optional. What is sent with the URL.
@@ -181,15 +201,15 @@ class Layer(TypedDict, total=False):
     r"""Layer
 
     fields:
-      id                 string, optional. As read shows it; not used.
-      name               string, optional. The layer's name; needed for a new one.
-      index              integer, optional. The existing layer; left out: a new one.
-      visible            boolean, optional. Its shapes are shown.
-      print              boolean, optional. Its shapes are printed.
-      lock               boolean, optional. Its shapes cannot be changed in Visio.
-      color              string or object, optional. "none", #RRGGBB, or an object.
-        color.hex        string, required. #RRGGBB.
-        color.transparency number, optional. 0 to 100 percent.
+      id                 string, optional. The address read shows; taken and not used.
+      name               string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
+      index              integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
+      visible            boolean, optional. Its shapes are shown; true for a new layer when left out.
+      print              boolean, optional. Its shapes are printed; true for a new layer when left out.
+      lock               boolean, optional. Its shapes cannot be changed in Visio; false for a new layer when left out.
+      color              string or object, optional. The colour Visio draws its shapes in, or "none" for their own, as on a new layer when left out: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+        color.hex        string, required. The colour, #RRGGBB.
+        color.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
     """
 
     id: str
@@ -198,7 +218,7 @@ class Layer(TypedDict, total=False):
     visible: bool
     print: bool
     lock: bool
-    color: Union[str, Background]
+    color: Union[str, ClearColor]
 
 
 class Plan(_Plan):
@@ -226,12 +246,12 @@ class Plan(_Plan):
                    closed: Optional[bool] = None, paths: Optional[Sequence[Path]] = None,
                    box: Optional[Sequence[float]] = None, pin: Optional[Sequence[float]] = None,
                    name: Optional[str] = None, html: Optional[str] = None,
-                   fill: Optional[Union[Literal["none"], Fill]] = None,
+                   fill: Optional[Union[str, Fill]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None,
                    from_: Optional[Sequence[float]] = None, to: Optional[Sequence[float]] = None,
                    from_glue: Optional[str] = None, to_glue: Optional[str] = None,
                    shadow: Optional[Union[Literal["none"], Shadow]] = None,
-                   image: Optional[str] = None, crop: Optional[Sequence[float]] = None,
+                   image: Optional[str] = None, crop: Optional[Union[float, Sides]] = None,
                    text_block: Optional[TextBlock] = None,
                    hyperlinks: Optional[Sequence[Hyperlink]] = None,
                    layers: Optional[Union[List[str], Tuple[str, ...]]] = None) -> "Plan":
@@ -240,59 +260,63 @@ class Plan(_Plan):
         add a shape (from a master, or a rect, ellipse, polyline or curve), a straight connector or a picture
 
         example:
-          plan.object_add(at="page0", geom="rect", box=[72, 72, 144, 72], html="<p>Start</p>", fill={"hex": "#DDEBF7"}, as_="start")
+          plan.object_add(at="page0", geom="rect", box=[72, 72, 144, 72], html="<p>Start</p>", fill="#DDEBF7", as_="start")
 
         fields:
           at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
           as                 string, optional. A name for the new shape; later operations write $name for it.
-          kind               connector|picture, optional. connector for a master-less straight connector, picture for a picture; absent for a shape.
-          master             string, optional. A master address (master2), or the master's name or name_u as read shows it when no other master has it.
-          geom               rect|ellipse|polyline|curve, optional. rect or ellipse (placed by box or pin), or polyline or curve (placed by points), for a master-less shape.
-          points             list of list of 2 numbers, optional. A polyline's or curve's points [[x, y], ...] in view points (or the plan's units), y down, as read shows points; the shape's box is their bounds. A curve passes through every point (a Catmull-Rom spline stored as RelCubBezTo rows).
-          closed             boolean, optional. true: the polyline or curve returns to its first point and may be filled; absent or false: an open path, which takes line begin and end arrowheads, as read shows closed.
-          paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed: [{points, closed}, ...], each as points and closed are, as read shows paths (one Geometry section each, e.g. a hatch of disjoint lines with one line style). The shape's box is the bounds of every path; it may be filled when one path is closed, and takes no arrowheads.
+          kind               connector|picture, optional. connector for a straight connector that is not from a master, picture for a picture; left out for a shape.
+          master             string, optional. A master's address (master2), or the name or name_u read shows for it, when only one master has that name; an address is looked for first.
+          geom               rect|ellipse|polyline|curve, optional. The form of a shape that is not from a master: rect or ellipse, placed by box or pin, or polyline or curve, placed by points. A rect or ellipse has four connection sites, 1 top, 2 right, 3 bottom and 4 left; a polyline, a curve and a picture have none.
+          points             list of list of 2 numbers, optional. The points of a polyline or curve, [[x, y], ...], in points or the plan's units, y down, as read shows points; the shape's box is their bounds. A curve passes through every point.
+          closed             boolean, optional. true: the polyline or curve returns to its first point, and may be filled. Left out or false: an open path, which may have arrowheads.
+          paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
             paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
             paths[].closed   boolean, optional. The path returns to its first point.
-          box                list of 4 numbers, optional. [x, y, width, height] in view points, y down, as read shows box; for a 2-D master or geom shape.
-          pin                list of 2 numbers, optional. [x, y], the centre in view points (input only: read shows box); for a 2-D master or geom shape. Without box, a geom shape is 72 x 72 pt and a master instance takes the master's size.
+          box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+          pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
           name               string, optional. The shape's name, as read shows name.
           html               string, optional. The shape's text as HTML (help html), as read shows html.
-          fill               object|"none", optional. "none", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or "none" (default "none": clear). It takes hex; or pattern [hex, bg].
-            fill.hex         string, optional. #RRGGBB: the colour, or a pattern's lines (#000000 when left out).
-            fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its FillPattern number, 2 to 24.
-            fill.bg          string or object, optional. What is behind the pattern: #RRGGBB, {"hex"} or "none", the default.
-              fill.bg.hex    string, required. #RRGGBB.
-          line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
-            line.w           number, optional. The width in points, or the plan's units.
-            line.color       string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              line.color.hex string, required. #RRGGBB.
-            line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
-            line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
+          fill               string or object, optional. "none", a colour for a solid fill, or an object for a pattern fill, as read shows fill. A colour on an object that has a pattern makes it solid. When read names fill.bg in omitted, a pattern sent back needs bg. An open path takes only "none". It takes hex; or pattern [hex, bg].
+            fill.hex         string, optional. The colour as "#RRGGBB" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.
+            fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its number from 2 to 24, as a number or a string: hatch_up 2, grid 3, cross_hatch 4, hatch_down 5, horizontal 6, vertical 7, dots 8, horizontal_fine 19, vertical_fine 20, hatch_down_fine 21, hatch_up_fine 22, grid_fine 23, cross_hatch_fine 24.
+            fill.bg          string or object, optional. What is behind the pattern, only with pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              fill.bg.hex    string, required. The colour, #RRGGBB.
+          line               object|"none", optional. "none", or any of its fields, as read shows line; a new connector has no arrowheads unless begin or end gives one.
+            line.width       number, optional. The width, 0 or more, in points or the plan's units.
+            line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              line.color.hex string, required. The colour, #RRGGBB.
+            line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored.
+            line.begin       string or object, optional. The arrowhead at from, of a connector or an open polyline or curve: "none", triangle, stealth or dot (a circle centred on the end), or another arrow's number as a string, "1" to "45", as read shows it; "4" is triangle, "5" stealth, "10" dot, "0" none. An object gives the size too. It may be given while the line is "none"; read then shows no arrowhead.
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
-              line.begin.size integer, optional. 0 to 6.
+              line.begin.size integer, optional. A whole number from 0 to 6; left out, the end keeps the size it has.
             line.end         string or object, optional. The same at to. Its fields are those of line.begin.
-          from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector or 1-D master.
-          to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector or 1-D master.
-          from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
-          to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
-          shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
-            shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              shadow.color.hex string, required. #RRGGBB.
-            shadow.transparency number, optional. 0 to 100 percent.
-            shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
-          image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
-          crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
-          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
-            text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
-            text_block.angle number, optional. The text's angle on the page, in degrees.
+          from               list of 2 numbers, optional. [x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector or a 1-D master. Left out, a glued end is at its site.
+          to                 list of 2 numbers, optional. [x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector or a 1-D master. Left out, a glued end is at its site.
+          from_glue          string, optional. What the end at from is glued to: s12:3, the site `read(detail="sites")` shows as n 3 of page0/s12 (n counts from 1); s12:top, right, bottom or left, the site nearest the middle of that side of the shape as it is drawn; s12, the whole shape. page0/s12:3, and $name:3 for a shape the plan adds, are taken too. The end goes to the site, or to from when that is given: off the site it is reported as a hazard.
+          to_glue            string, optional. What the end at to is glued to, in the forms of from_glue.
+          shadow             object|"none", optional. "none", or an object, as read shows shadow; for a shape or a group, not a connector or a picture. An object with no shadow needs all three fields.
+            shadow.color     string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              shadow.color.hex string, required. The colour, #RRGGBB.
+            shadow.transparency number, optional. 0, opaque, to 100 percent.
+            shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
+          image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation.
+          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+            crop.left        number, optional. The left side.
+            crop.top         number, optional. The top side.
+            crop.right       number, optional. The right side.
+            crop.bottom      number, optional. The bottom side.
+          text_block         object, optional. The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture.
+            text_block.box   list of 4 numbers, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
+            text_block.angle number, optional. The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
-            text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
-            text_block.background string or object, optional. "none", #RRGGBB, or an object.
-              text_block.background.hex string, required. #RRGGBB.
-              text_block.background.transparency number, optional. 0 to 100 percent.
-          hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
-            hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
-            hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
+            text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value. Its fields are those of crop.
+            text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+              text_block.background.hex string, required. The colour, #RRGGBB.
+              text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
+          hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
             hyperlinks[].extra_info string, optional. What is sent with the URL.
@@ -301,7 +325,7 @@ class Plan(_Plan):
             hyperlinks[].new_window boolean, optional. It opens in a new window.
             hyperlinks[].default boolean, optional. It is the one a click follows.
             hyperlinks[].invisible boolean, optional. It is not in Visio's menu.
-          layers             list of string, optional. The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op.
+          layers             list of string, optional. The layers the shape is on, in place of the ones it is on now, as read shows layers: layer addresses of its page (page0/layer:Connector; page0/layer: for a layer with no name; $name/layer:Connector on a page the plan adds), in any order. [] takes it off every layer.
 
         rules:
           at must be a page or shape address or $name
@@ -353,12 +377,12 @@ class Plan(_Plan):
     def object_set(self, *, at: str, box: Optional[Sequence[float]] = None,
                    rot: Optional[float] = None, flip_h: Optional[bool] = None,
                    flip_v: Optional[bool] = None, name: Optional[str] = None,
-                   fill: Optional[Union[Literal["none"], Fill]] = None,
+                   fill: Optional[Union[str, Fill]] = None,
                    line: Optional[Union[Literal["none"], Line]] = None,
                    from_: Optional[Sequence[float]] = None, to: Optional[Sequence[float]] = None,
                    from_glue: Optional[str] = None, to_glue: Optional[str] = None,
                    shadow: Optional[Union[Literal["none"], Shadow]] = None,
-                   image: Optional[str] = None, crop: Optional[Sequence[float]] = None,
+                   image: Optional[str] = None, crop: Optional[Union[float, Sides]] = None,
                    text_block: Optional[TextBlock] = None,
                    hyperlinks: Optional[Sequence[Hyperlink]] = None,
                    layers: Optional[Union[List[str], Tuple[str, ...]]] = None) -> "Plan":
@@ -367,51 +391,55 @@ class Plan(_Plan):
         set an object's box, rotation, flips, name, fill, line, ends or glue
 
         example:
-          plan.object_set(at="page0/s5", box=[72, 72, 144, 72], fill={"hex": "#DDEBF7"})
+          plan.object_set(at="page0/s5", box=[72, 72, 144, 72], fill="#DDEBF7")
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          box                list of 4 numbers, optional. [x, y, width, height] in view points, y down, as read shows box.
-          rot                number, optional. Rotation in degrees, as read shows rot.
+          box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box. Children of a group whose size follows the group's scale with it; other children keep their place in it. Ends of connectors glued to the shape follow it, and those that cannot are reported as a hazard.
+          rot                number, optional. The rotation in degrees clockwise, as read shows rot.
           flip_h             boolean, optional. Flip horizontally, as read shows flip_h.
           flip_v             boolean, optional. Flip vertically, as read shows flip_v.
           name               string, optional. The shape's name, as read shows name.
-          fill               object|"none", optional. "none", {hex: #RRGGBB} for a solid fill, or a pattern fill {pattern, hex, bg} as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background #RRGGBB, {hex} or "none" (default "none": clear). It takes hex; or pattern [hex, bg].
-            fill.hex         string, optional. #RRGGBB: the colour, or a pattern's lines (#000000 when left out).
-            fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its FillPattern number, 2 to 24.
-            fill.bg          string or object, optional. What is behind the pattern: #RRGGBB, {"hex"} or "none", the default.
-              fill.bg.hex    string, required. #RRGGBB.
-          line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
-            line.w           number, optional. The width in points, or the plan's units.
-            line.color       string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              line.color.hex string, required. #RRGGBB.
-            line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
-            line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
+          fill               string or object, optional. "none", a colour for a solid fill, or an object for a pattern fill, as read shows fill. A colour on an object that has a pattern makes it solid. When read names fill.bg in omitted, a pattern sent back needs bg. It takes hex; or pattern [hex, bg].
+            fill.hex         string, optional. The colour as "#RRGGBB" (RRGGBB and #RGB are taken too), or a pattern's lines (#000000 when left out). A fill of one colour is also written as the string alone, as read shows it.
+            fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its number from 2 to 24, as a number or a string: hatch_up 2, grid 3, cross_hatch 4, hatch_down 5, horizontal 6, vertical 7, dots 8, horizontal_fine 19, vertical_fine 20, hatch_down_fine 21, hatch_up_fine 22, grid_fine 23, cross_hatch_fine 24.
+            fill.bg          string or object, optional. What is behind the pattern, only with pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              fill.bg.hex    string, required. The colour, #RRGGBB.
+          line               object|"none", optional. "none", or any of its fields, as read shows line; a field left out keeps its value.
+            line.width       number, optional. The width, 0 or more, in points or the plan's units.
+            line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              line.color.hex string, required. The colour, #RRGGBB.
+            line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot; read shows the one stored.
+            line.begin       string or object, optional. The arrowhead at from, of a connector or an open polyline or curve: "none", triangle, stealth or dot (a circle centred on the end), or another arrow's number as a string, "1" to "45", as read shows it; "4" is triangle, "5" stealth, "10" dot, "0" none. An object gives the size too. It may be given while the line is "none"; read then shows no arrowhead.
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
-              line.begin.size integer, optional. 0 to 6.
+              line.begin.size integer, optional. A whole number from 0 to 6; left out, the end keeps the size it has.
             line.end         string or object, optional. The same at to. Its fields are those of line.begin.
-          from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector.
-          to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector.
-          from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
-          to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
-          shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
-            shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
-              shadow.color.hex string, required. #RRGGBB.
-            shadow.transparency number, optional. 0 to 100 percent.
-            shadow.offset    list of 2 numbers, optional. [dx, dy], y down.
-          image              string, optional. A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png).
-          crop               list of 4 numbers, optional. A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100.
-          text_block         object, optional. The text block: {box, angle, valign, margins, background}, any non-empty subset, as read shows text_block; box [x, y, width, height] the block's place on the page in view points (or the plan's units), y down, before rotation, as an object's box (TxtPinX, TxtPinY, TxtWidth, TxtHeight, TxtLocPinX, TxtLocPinY); angle the text's angle on the page in degrees, as rot (TxtAngle); valign top, middle or bottom (VerticalAlign); margins one number for all four sides or [left, top, right, bottom] (not CSS order) in points (or the plan's units), each 0 or more (LeftMargin, TopMargin, RightMargin, BottomMargin); background "none", #RRGGBB, or {hex, transparency} with transparency 0 to 100 percent (TextBkgnd, TextBkgndTrans). Members left out keep their value. LibreOffice draws valign and margins, and the background only behind the letters and opaque (help render).
-            text_block.box   list of 4 numbers, optional. [x, y, width, height] on the page, before rotation.
-            text_block.angle number, optional. The text's angle on the page, in degrees.
+          from               list of 2 numbers, optional. [x, y], where the connector begins, in points or the plan's units, y down, as read shows from; for a connector. Without from_glue it also takes the glue off, unless it is the point read shows.
+          to                 list of 2 numbers, optional. [x, y], where the connector ends, in points or the plan's units, y down, as read shows to; for a connector. Without to_glue it also takes the glue off, unless it is the point read shows.
+          from_glue          string, optional. What the end at from is glued to: s12:3, the site `read(detail="sites")` shows as n 3 of page0/s12 (n counts from 1); s12:top, right, bottom or left, the site nearest the middle of that side of the shape as it is drawn; s12, the whole shape. page0/s12:3, and $name:3 for a shape the plan adds, are taken too. "none" takes the glue off. The end goes to the site, or to from when that is given: off the site it is reported as a hazard.
+          to_glue            string, optional. What the end at to is glued to, in the forms of from_glue.
+          shadow             object|"none", optional. "none", or an object, as read shows shadow; for a shape or a group, not a connector or a picture. An object with no shadow needs all three fields; on one that has a shadow, a field left out keeps its value.
+            shadow.color     string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
+              shadow.color.hex string, required. The colour, #RRGGBB.
+            shadow.transparency number, optional. 0, opaque, to 100 percent.
+            shadow.offset    list of 2 numbers, optional. [dx, dy], in points or the plan's units, y down: [2, 2] is below and to the right.
+          image              string, optional. A picture's image: a PNG or JPEG file, or a media part as read shows image (/visio/media/image1.png). A path is absolute or relative to the working directory, not to the plan; a symbolic link is followed. Files are checked before the drawing is opened, in a dry run too: at most 16 MiB and 16384 pixels a side each, 64 MiB for the plan. A file that cannot be read is io, one that is not such an image invalid_operation. The box, rotation, flips and crop stay; the image the picture has writes nothing.
+          crop               number or object, optional. What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop.
+            crop.left        number, optional. The left side.
+            crop.top         number, optional. The top side.
+            crop.right       number, optional. The right side.
+            crop.bottom      number, optional. The bottom side.
+          text_block         object, optional. The area that holds the text, as read shows text_block: any of its fields; those left out keep their value. For a shape, a group or a connector, not a picture.
+            text_block.box   list of 4 numbers, optional. [x, y, width, height], the block's place on the page before it is turned by angle, in points or the plan's units; its centre is where the block's centre is.
+            text_block.angle number, optional. The text's angle on the page, in degrees clockwise; 0 is level text, whatever the shape's rotation.
             text_block.valign top|middle|bottom, optional. Where the text stands in the block.
-            text_block.margins number or list of 4 numbers, optional. One for all sides, or [left, top, right, bottom].
-            text_block.background string or object, optional. "none", #RRGGBB, or an object.
-              text_block.background.hex string, required. #RRGGBB.
-              text_block.background.transparency number, optional. 0 to 100 percent.
-          hyperlinks         list of object, optional. The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken.
-            hyperlinks[].name string, optional. The row's name; Row_1, Row_2, ... by place when left out.
-            hyperlinks[].address string, optional. A URL: http, https, mailto or tel.
+            text_block.insets number or object, optional. The space between the block's edges and the text, 0 or more, in points or the plan's units: one number for all four sides, or an object of any of them; a side left out keeps its value. Its fields are those of crop.
+            text_block.background string or object, optional. What is behind the text: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+              text_block.background.hex string, required. The colour, #RRGGBB.
+              text_block.background.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
+          hyperlinks         list of object, optional. The shape's hyperlinks, as read shows hyperlinks, in place of the ones it has; [] removes them. A shape whose master has hyperlinks takes only the list read shows.
+            hyperlinks[].name string, optional. The link's name: ASCII letters, digits and _, not starting with a digit, each used once; Row_1, Row_2, ... by place when left out.
+            hyperlinks[].address string, optional. An http, https, mailto or tel URL, the scheme in any case. An address of another kind that the shape already stores is kept as read shows it.
             hyperlinks[].sub_address string, optional. A place in the target: a page, or page/shape.
             hyperlinks[].description string, optional. What Visio shows for the link.
             hyperlinks[].extra_info string, optional. What is sent with the URL.
@@ -420,7 +448,7 @@ class Plan(_Plan):
             hyperlinks[].new_window boolean, optional. It opens in a new window.
             hyperlinks[].default boolean, optional. It is the one a click follows.
             hyperlinks[].invisible boolean, optional. It is not in Visio's menu.
-          layers             list of string, optional. The layers the shape belongs to, as read shows layers: layer addresses of the shape's page as read shows them (or $name followed by the layer suffix, for a page an earlier op added), replacing its membership (stored as the LayerMember indices); [] takes it off every layer. The set read shows, in any order, is a no-op.
+          layers             list of string, optional. The layers the shape is on, in place of the ones it is on now, as read shows layers: layer addresses of its page (page0/layer:Connector; page0/layer: for a layer with no name; $name/layer:Connector on a page the plan adds), in any order. [] takes it off every layer.
 
         rules:
           at must be a shape address or $name
@@ -448,7 +476,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          html               string, required. Replacement text as HTML (help html), as read shows html.
+          html               string, required. Replacement text as HTML (help html), as read shows html. Every field the text shows is sent back in it or listed in delete.
           delete             list of string, optional. Field addresses (page0/s5/field:1) or $name of shown fields the HTML does not send back.
 
         rules:
@@ -474,7 +502,7 @@ class Plan(_Plan):
           name               string, required. The row name: ASCII letters, digits and _, not starting with a digit, as read shows it in props.
           label              string, optional. The row's label, as read shows label; absent means name.
           type               string|number|boolean|date|duration|currency|fixed_list|variable_list, required. The row's type, as read shows type.
-          value              value, optional. In the form read shows for the type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text.
+          value              value, optional. The value, in the form read shows for the type. A string; a number for number and currency; true or false for boolean; {"date": "YYYY-MM-DDThh:mm:ss"} for date; the stored text for duration, whose unit is not converted; the text of an item for a list.
           format             string, optional. For fixed_list and variable_list the ;-separated choices, as read shows format.
 
         rules:
@@ -496,7 +524,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
-          value              value, required. In the form read shows for the row's type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text.
+          value              value, required. The value, in the form read shows for the row's type. A string; a number for number and currency; true or false for boolean; {"date": "YYYY-MM-DDThh:mm:ss"} for date; the stored text for duration, whose unit is not converted; the text of an item for a list.
 
         rules:
           at must name a shape data row or $name
@@ -522,9 +550,9 @@ class Plan(_Plan):
           as                 string, optional. A name for the new page; later operations write $name for it.
           to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
           position           before|after, optional. Before or after to.
-          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
-          orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
-          background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
+          size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.
+          orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
+          background         boolean, optional. true: a background page; false or left out: a foreground page.
           background_page    string, optional. A background page's address for this page to use, as read shows background_page.
 
         rules:
@@ -549,7 +577,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
-          name               string, required. The page's new name, as read shows it.
+          name               string, required. The page's new name, as read shows it. Formulas and hyperlinks that name the page are rewritten to it, and the shapes that hold them are in changed.
 
         rules:
           at must be a page address or $name
@@ -571,19 +599,19 @@ class Plan(_Plan):
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
           size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size.
-          orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation.
-          background         boolean, optional. true: a background page; false: a foreground page, as read shows background.
-          background_page    string, optional. A background page's address for this page to use, as read shows background_page, or "none".
-          layers             list of object, optional. The page's layers as read shows layers, replacing them: [{id, name, index, visible, print, lock, color}, ...]. An entry with index is that layer, and name renames it (its members stay), visible, print, lock and color set it, and members left out keep their value; id is taken as read shows it and not used. An entry without index is a new layer, added after the others with the next index; name is needed, visible and print default to true, lock to false, and it has no colour. color is the colour Visio draws the layer's shapes in: none (the shapes' own colours, stored as Color 255), a hex #RRGGBB, or an object {hex, transparency} with transparency 0 to 100 percent, as read shows it. A layer left out is deleted, and objects on it leave it. A list in another order than read's (or with a new layer before a kept one, or deleting a layer below one that stays) renumbers the layers 0, 1, ... in the list's order and rewrites every membership that names a renumbered layer, so objects stay on the same layers by name.
-            layers[].id      string, optional. As read shows it; not used.
-            layers[].name    string, optional. The layer's name; needed for a new one.
-            layers[].index   integer, optional. The existing layer; left out: a new one.
-            layers[].visible boolean, optional. Its shapes are shown.
-            layers[].print   boolean, optional. Its shapes are printed.
-            layers[].lock    boolean, optional. Its shapes cannot be changed in Visio.
-            layers[].color   string or object, optional. "none", #RRGGBB, or an object.
-              layers[].color.hex string, required. #RRGGBB.
-              layers[].color.transparency number, optional. 0 to 100 percent.
+          orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. Alone, it swaps the width and height when they differ from it; what is on the page keeps its stored place, so y changes, and what is then off the page is reported as a hazard.
+          background         boolean, optional. true: a background page, moved to the end; false: a foreground page, moved after the last foreground page.
+          background_page    string, optional. The address of the background page this page uses, as read shows background_page, or "none". Applied after background.
+          layers             list of object, optional. The page's layers, as read shows layers, in place of the ones it has: a layer left out is deleted, and objects on it leave it; [] deletes them all. The list's order is the layers' order: when it changes, indexes are given again from 0, and objects stay on the same layers. changed also lists every object whose layers read differently, and deleted the old address of a renamed layer.
+            layers[].id      string, optional. The address read shows; taken and not used.
+            layers[].name    string, optional. The layer's name, which no other layer of the page has, in any case; a new layer needs one, and a new name on an existing one renames it.
+            layers[].index   integer, optional. The index read shows of an existing layer, each once, whose fields left out keep their value. Left out: a new layer, which gets the next index above every one in use.
+            layers[].visible boolean, optional. Its shapes are shown; true for a new layer when left out.
+            layers[].print   boolean, optional. Its shapes are printed; true for a new layer when left out.
+            layers[].lock    boolean, optional. Its shapes cannot be changed in Visio; false for a new layer when left out.
+            layers[].color   string or object, optional. The colour Visio draws its shapes in, or "none" for their own, as on a new layer when left out: "none", a colour (#RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too), or an object when it is partly transparent.
+              layers[].color.hex string, required. The colour, #RRGGBB.
+              layers[].color.transparency number, optional. 0, opaque, to 100 percent; 0 when left out.
 
         rules:
           at must be a page address or $name
@@ -606,8 +634,8 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
-          dx                 number, default 0. Translation in points, or the plan's units, as read's box moves.
-          dy                 number, default 0. Translation in points, or the plan's units, as read's box moves.
+          dx                 number, default 0. How far to the right, in points or the plan's units. A connector moves by its ends that are not glued; ends glued to a shape that moves follow it, and those that cannot are reported as a hazard.
+          dy                 number, default 0. How far down, in points or the plan's units.
 
         rules:
           at must be a shape address or $name
@@ -623,7 +651,7 @@ class Plan(_Plan):
           plan.object_delete(at="page0/s5")
 
         fields:
-          at                 string, required. A shape address as read shows it (page0/s1), or $name.
+          at                 string, required. A shape address as read shows it (page0/s1), or $name. Connectors glued to it stay where they are and lose that glue. Its comments, data links and validation issues go with it, and so does media nothing else uses; a formula or hyperlink elsewhere that names it stays and is reported as a hazard.
 
         rules:
           at must be a shape address or $name
@@ -640,7 +668,7 @@ class Plan(_Plan):
           plan.object_duplicate(at="page0/s5", dx=0, dy=108, as_="copy")
 
         fields:
-          at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture.
+          at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
           as                 string, optional. A name for the copy; later operations write $name for it.
           dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
           dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
@@ -683,7 +711,7 @@ class Plan(_Plan):
           plan.object_group(at=["page0/s5", "page0/s6"], as_="group")
 
         fields:
-          at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
+          at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). They keep their addresses; the group takes the place in paint order of the frontmost, and its box is their bounds.
           as                 string, optional. A name for the new group; later operations write $name for it.
           name               string, optional. The group's name, as read shows name.
 
@@ -703,7 +731,7 @@ class Plan(_Plan):
           plan.object_ungroup(at="page0/s7")
 
         fields:
-          at                 string, required. A group address as read shows it (page0/s3), or $name.
+          at                 string, required. A group address as read shows it (page0/s3), or $name. Its children keep their addresses and the boxes read shows.
 
         rules:
           at must be a shape address or $name
@@ -723,7 +751,7 @@ class Plan(_Plan):
           at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
           select             string, required. Exact text to find, as read shows text.
           with               string, required. The replacement text.
-          occurrence         integer, optional. 1-based: which match, counting in paint order; not with all.
+          occurrence         integer, optional. Which match, from 1, in paint order; not with all. With neither, several matches are refused as ambiguous.
           all                boolean, optional. Replace every match; not with occurrence.
 
         rules:
@@ -760,7 +788,7 @@ class Plan(_Plan):
           plan.page_delete(at="page1")
 
         fields:
-          at                 string, required. A page address as read shows it (page0), or $name.
+          at                 string, required. A page address as read shows it (page0), or $name. Its shapes, comments, data links and validation issues go with it, and so does media nothing else uses.
 
         rules:
           at must be a page address or $name
