@@ -31,8 +31,6 @@ rules:
   at must be one row (Budget!5:5)
   count must be from 1 to 1048576
 
-adjusts: cell formulas on every sheet (shared formulas kept, split or unshared by position), defined names, the sheet's dimension, merged cells, column widths (cols), row and column breaks, hyperlink ranges, conditional formatting and data validation ranges and formulas, the formulas of every other sheet's extension list (x14 conditional formatting, data validation, sparklines), the sheet's filter (its range, the filtered columns, its sort state) and the sheet's sort state, selections of the sheet's views (a view's topLeftCell, the sheet view's and a pane's, frozen or split, is a scroll position and stays), table ranges (row shifts), with their autoFilter and sortState, comments, with their boxes (moved as far as the comment's cell, their size kept) and their threads; those of a deleted cell go
-
 refuses (operation_failed at at, unless said):
   an array formula or a dynamic-array spill the shift cuts; detail: such as the array formula at Budget!B2:B5
   a data table the shift cuts, or whose input cell a delete removes; detail: what was found
@@ -46,3 +44,5 @@ refuses (operation_failed at at, unless said):
   comments to move that cannot be read or that two sheets share (unreadable_target)
   a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there); detail: such as a cell past column XFD
   a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens (unreadable_target); detail: the cell and the formula
+
+adjusts: cell formulas on every sheet (shared formulas kept, split or unshared by position), defined names, the sheet's dimension, merged cells, column widths (cols), row and column breaks, hyperlink ranges, conditional formatting and data validation ranges and formulas, the formulas of every other sheet's extension list (x14 conditional formatting, data validation, sparklines), the sheet's filter (its range, the filtered columns, its sort state) and the sheet's sort state, selections of the sheet's views (a view's topLeftCell, the sheet view's and a pane's, frozen or split, is a scroll position and stays), table ranges (row shifts), with their autoFilter and sortState, comments, with their boxes (moved as far as the comment's cell, their size kept) and their threads; those of a deleted cell go

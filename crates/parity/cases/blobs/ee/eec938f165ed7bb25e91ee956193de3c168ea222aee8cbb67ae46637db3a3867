@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","message":"pptx apply: unexpected argument \"-\": \"plan.json\" is the input already, leave the \"-\" out","hint":"give the plan as a file or as -, not both"}]}

@@ -14,3 +14,10 @@ pub const ALIASES: &[cli::Alias] = &[
     cli::op_alias("page.setup", "page.set", "trials"),
     cli::op_alias("shape.add", "object.add", "trials"),
 ];
+
+/// The operations that people look for and vsdx does not have.
+pub const NO_OPS: &[cli::NoOp] = &[cli::NoOp {
+    name: "text.delete",
+    instead: &["text.replace", "text.set", "object.delete"],
+    how: "text.replace with \"\" as with deletes words, text.set with \"\" as html all text of a shape",
+}];

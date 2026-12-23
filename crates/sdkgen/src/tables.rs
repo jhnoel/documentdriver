@@ -44,13 +44,17 @@ pub fn formats() -> Vec<Format> {
     ]
 }
 
-/// Returns the contract's error codes: the values of the CODE_ constants of
-/// crates/cli/src/errors.rs, in source order.
+/// The help topics of a format that the SDKs name: aliases are of the command
+/// line too, and nothing names them.
+pub fn topics(f: &Format) -> Vec<&str> {
+    let mut names = f.app.topic_names();
+    names.retain(|n| *n != "aliases");
+    names
+}
+
+/// Returns the codes of errors, in the order of their reference.
 pub fn error_codes() -> Vec<&'static str> {
-    include_str!("../../cli/src/errors.rs")
-        .lines()
-        .filter_map(|l| l.strip_prefix("pub const CODE_")?.split('"').nth(1))
-        .collect()
+    cli::ERROR_CODES.iter().map(|c| c.code).collect()
 }
 
 /// A JSON string.
@@ -133,7 +137,7 @@ pub fn json(formats: &[Format]) -> String {
             r#"{{"name":{},"summary":{},"topics":{},"commands":{},"settings":{},"ops":{}}}"#,
             string(f.name),
             string(&f.app.summary),
-            list(f.app.topics.keys(), |t| string(t)),
+            list(topics(f), string),
             list(f.app.commands.iter().filter(|c| !c.hidden), command),
             list(&f.settings, field),
             list(&f.ops, op)

@@ -6003,6 +6003,17 @@ every spelling with its standard form, so a row needs no test of its own.
 A form that needs code, another shape or another address grammar is no
 alias.
 
+An operation that people look for and a format does not have (`text.delete`)
+is a row of the format's `NO_OPS` (`cli::NoOp`): `help` and the plan decoder
+answer it with the operations that do the work. It is no alias, because each
+of them means something else as well. A plan that is a list alone is the plan
+with those `ops`.
+
+The topics `plans`, `addresses`, `values`, `results`, `errors` and `aliases`
+are written once, in `crates/cli/src/topics.rs`; a format's own topic of the
+same name (xlsx `values`) follows the shared text. The codes in `help errors`
+are `cli::ERROR_CODES`, which the SDKs' types are generated from too.
+
 ## Names near a wrong one (all formats)
 
 An unknown operation, field, flag, command or help topic gets up to five

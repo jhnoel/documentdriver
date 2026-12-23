@@ -256,9 +256,21 @@ look up the fields of an operation before you use it. xlsx.help("read") explains
 method and its options.
 "values" lists the forms of a cell value.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["documentdriver xlsx help schema", "`xlsx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver xlsx help ops", "`xlsx.help(\"ops\")`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --sheet", "`read({ sheet })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "an .xlsx file is a zip: its images are under xl/media",

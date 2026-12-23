@@ -324,13 +324,26 @@ look up the fields of an operation before you use it. pptx.help("read") explains
 method and its options.
 "html" is the HTML that read shows and plans take.
 `, [
+  ["A command that fails prints one object on stderr and nothing on stdout. The exit\ncode is 1, or 2 for a wrong command line. Nothing was written.", "A call that is refused throws an EngineError. What it holds of each error:"],
+  ["saved       the file written; absent on a dry run or when nothing changed", "document    the new document, in memory; none on a dry run"],
+  ["A command prints one JSON object on one line; --pretty indents it.", "A method that shows or edits returns one object."],
+  ["the command line is wrong: correct the argument or flag in path", "an argument is wrong: correct the one in path"],
+  ["a field of the plan (ops from 0) or a flag", "a field of the plan (ops from 0) or an argument"],
   ["documentdriver pptx read --detail full", "`read({ detail: \"full\" })`"],
   ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
+  ["documentdriver pptx help schema", "`pptx.help(\"schema\")`"],
+  ["apply --dry-run checks a plan", "`applyDryRun()` checks a plan"],
+  ["documentdriver pptx help ops", "`pptx.help(\"ops\")`"],
   ["`documentdriver pptx read`", "`read()`"],
   ["documentdriver pptx read", "`read()`"],
+  ["(usage at a\n    flag)", "(usage in an argument)"],
   ["read --detail sites", "`read({ detail: \"sites\" })`"],
   ["read --detail full", "`read({ detail: \"full\" })`"],
   ["--detail\n  full", "`detail: \"full\"`"],
+  ["--changed ids", "`changed: \"ids\"`"],
+  ["apply prints:", "apply returns:"],
+  ["read --slide", "`read({ slide })`"],
+  ["--units", "`units`"],
 ], {
   diff: "compare what `read()` shows of each document",
   media: "a .pptx file is a zip: its images are under ppt/media",

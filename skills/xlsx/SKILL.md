@@ -12,14 +12,15 @@ commands:
   find     list the cells whose value or formula contains the query
   apply    apply a plan of operations, all or nothing
   create   write a new workbook, optionally with a plan applied
-  help     help [<command>|aliases|hazards|ops|values|<op>]...
+  help     help [<command>|addresses|aliases|errors|hazards|ops|plans|results|schema|values|<op>]...
 
 How to work:
   1. documentdriver xlsx read in.xlsx
      shows the document and the address of everything in it.
-  2. Write plan.json: {"ops": [...]}, the operations in order. One plan can
-     hold every change; an operation that makes something names it with
-     "as", and later ones write $name for it.
+  2. Write plan.json, the operations in order:
+     {"ops": [...]}
+     One plan can hold every change; an operation that makes something
+     names it with "as", and later ones write $name for it.
   3. documentdriver xlsx apply in.xlsx plan.json --dry-run
      checks the plan and shows what it would change. An error names the
      field at fault (ops[2].at) and what it takes.

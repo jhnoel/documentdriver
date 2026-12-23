@@ -11,7 +11,7 @@ fields:
 rules:
   at must be a shape address or $name
 
-refuses:
+refuses (operation_failed at at, unless said):
   a shape that is not a group, or an instance of a master
   a group that holds text, shape data or a comment, which would be lost
   a group a connector is glued to

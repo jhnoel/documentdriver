@@ -11,6 +11,6 @@ fields:
 rules:
   at must be a page address or $name
 
-refuses:
+refuses (operation_failed at at, unless said):
   the last foreground page
   a page another page uses as its background, or belongs to as a reviewer's markup
