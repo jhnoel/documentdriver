@@ -41,8 +41,8 @@ document has one empty paragraph, {BLANK_PARAGRAPH}, on Letter paper with margin
 of 72 points, or with --html the body the HTML gives. The plan must not have
 base, and may leave change_mode out: it is then direct.
 
-Prints the edit result without base (author, change_mode, new_base,
-dry_run, saved, aliases, changed, deleted, hazards, parts) and contents,
+Prints the edit result without base (author, change_mode, redline,
+new_base, dry_run, saved, aliases, changed, deleted, hazards, parts) and contents,
 which counts what the body holds: {{"paragraphs", "tables", "pictures"}}.
 changed is what the plan changed, not what the HTML gave.
 
@@ -72,6 +72,8 @@ struct CreateResult {
     author: String,
     #[tag(json = "change_mode")]
     change_mode: String,
+    #[tag(json = "redline,omitempty")]
+    redline: String,
     #[tag(json = "new_base,omitempty")]
     new_base: String,
     #[tag(json = "dry_run")]
@@ -197,6 +199,7 @@ pub(crate) fn run_create(
     let mut doc = Rc::new(doc);
     if let Some(plan) = plan {
         (result.author, result.change_mode) = (plan.author.clone(), plan.change_mode.0.clone());
+        result.redline = plan.redline.0.clone();
         let res = apply_new(&mut result, &doc, plan, p.get("clock"), ropt)?;
         if let Some(bytes) = res.snapshot {
             doc = bytes;

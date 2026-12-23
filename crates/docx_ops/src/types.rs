@@ -129,7 +129,7 @@ pub const MODE_DIRECT: &str = "direct";
 pub struct Redline(pub String);
 
 /// The redlines: the words that differ, or the old text and the new whole.
-pub const REDLINE_AUTO: &str = "auto";
+pub const REDLINE_DIFF: &str = "diff";
 
 pub const REDLINE_EXACT: &str = "exact";
 
@@ -152,7 +152,7 @@ pub(crate) static UNIT_ENUMS: LazyLock<
 > = LazyLock::new(|| {
     std::collections::BTreeMap::from([
         ("ChangeMode", &["track", "direct"][..]),
-        ("Redline", &["auto", "exact"][..]),
+        ("Redline", &["diff", "exact"][..]),
         ("ChromeKind", &["default", "first", "even"][..]),
         ("CommentStatus", &["open", "resolved"][..]),
         (

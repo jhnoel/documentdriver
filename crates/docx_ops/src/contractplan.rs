@@ -79,6 +79,7 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     }
     if let Some(v) = env.settings.get("redline") {
         d.value(v, "redline", &mut p.redline);
+        tracked_only(&mut d, &p.change_mode, v, "redline");
     }
     if let Some(v) = env.settings.get("styles") {
         let n = d.errs().len();
@@ -104,6 +105,9 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
         let mut spec = def.new_spec();
         if !decode_spec(&mut d, op, &at, &mut *spec) {
             continue;
+        }
+        if let Some(v) = op.get("redline") {
+            tracked_only(&mut d, &p.change_mode, v, &cli::join(&at, "redline"));
         }
         if let Some((code, msg, path)) = def.check(&*spec) {
             d.fail(&code, &cli::join(&at, &path), &**op, msg);
@@ -131,6 +135,14 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     (Some(p), cli::Errors::default())
 }
 
+/// tracked_only refuses v, the redline at path, in a direct plan.
+fn tracked_only(d: &mut cli::Decoder, mode: &ChangeMode, v: &cli::Value, path: &str) {
+    if mode.0 == MODE_DIRECT {
+        let msg = "redline is how tracked changes are marked, and change_mode direct tracks none: leave redline out";
+        d.fail(cli::CODE_INVALID_PLAN, path, v, msg);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,8 +167,9 @@ mod tests {
         }
     }
 
-    /// redline is auto or exact, on the plan and on an operation that
-    /// replaces text, in both modes; it moves no id (SeedJSON).
+    /// redline is diff or exact, on a tracked plan and on an operation of
+    /// one that replaces text; it moves no id (SeedJSON). A direct plan has
+    /// none.
     #[test]
     fn redlines() {
         let plan = |mode: &str, plan: &str, op: &str| {
@@ -164,29 +177,30 @@ mod tests {
                 r#"{{"author":"Ann","change_mode":"{mode}"{plan},"ops":[{{"op":"text.replace","at":"0000000A","select":"x","with":"redline"{op}}}]}}"#
             )
         };
-        let auto = parse_plan(plan("track", "", "").as_bytes()).0.unwrap();
-        for mode in ["track", "direct"] {
-            for (field, want) in [
-                (r#","redline":"auto""#, vec![]),
-                (r#","redline":"exact""#, vec!["redline"]),
-                (r#","redline":"Exact""#, vec!["invalid_plan redline"]),
-                (r#","redline":true"#, vec!["invalid_plan redline"]),
-                (r#","redline":null"#, vec!["invalid_plan redline"]),
-            ] {
-                let bad = want.first().is_some_and(|w| w.starts_with("invalid"));
-                let (on_plan, on_op) = (plan(mode, field, ""), plan(mode, "", field));
-                if bad {
-                    assert_eq!(faults(&on_plan), want, "{on_plan}");
-                    assert_eq!(faults(&on_op), ["invalid_plan ops[0].redline"], "{on_op}");
+        let without = parse_plan(plan("track", "", "").as_bytes()).0.unwrap();
+        for (value, good) in [
+            (r#""diff""#, true),
+            (r#""exact""#, true),
+            (r#""auto""#, false),
+            (r#""Exact""#, false),
+            ("true", false),
+            ("null", false),
+        ] {
+            let field = format!(r#","redline":{value}"#);
+            for (on_plan, on_op, path) in
+                [(&field[..], "", "redline"), ("", &field, "ops[0].redline")]
+            {
+                let direct = faults(&plan("direct", on_plan, on_op));
+                let refused = format!("invalid_plan {path}");
+                assert!(direct.contains(&refused), "{field}: {direct:?}");
+                let text = plan("track", on_plan, on_op);
+                if !good {
+                    assert_eq!(faults(&text), [refused], "{text}");
                     continue;
                 }
-                for text in [on_plan, on_op] {
-                    let p = parse_plan(text.as_bytes()).0.expect("a plan");
-                    assert!(p.canonical_json().contains(r#""redline":""#), "{text}");
-                    if mode == "track" {
-                        assert_eq!(p.seed_json(), auto.canonical_json(), "{text}");
-                    }
-                }
+                let p = parse_plan(text.as_bytes()).0.expect("a plan");
+                assert!(p.canonical_json().contains(r#""redline":""#), "{text}");
+                assert_eq!(p.seed_json(), without.canonical_json(), "{text}");
             }
         }
         check(&[(

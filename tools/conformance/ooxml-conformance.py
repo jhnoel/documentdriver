@@ -461,6 +461,8 @@ def check_docx_source(job):
         result['input'] = before
         for name, ops in plans:
             for mode in DOCX_MODES:
+                if mode == 'direct':  # redline is of a tracked plan alone
+                    ops = [{key: value for key, value in op.items() if key != 'redline'} for op in ops]
                 plan = work / 'plan.json'
                 plan.write_text(json.dumps({'author': 'Conformance', 'change_mode': mode, 'ops': ops}))
                 out = work / 'out.docx'

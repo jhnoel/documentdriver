@@ -68,9 +68,9 @@ fn docx_settings() -> Vec<cli::FieldDoc> {
         cli::FieldDoc {
             name: "redline".into(),
             type_: "string".into(),
-            default: "auto".into(),
-            enum_: vec!["auto".into(), "exact".into()],
-            doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. An operation's own redline overrides it. No effect in direct mode.".into(),
+            default: "diff".into(),
+            enum_: vec!["diff".into(), "exact".into()],
+            doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.".into(),
             ..Default::default()
         },
         cli::FieldDoc {

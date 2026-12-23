@@ -109,8 +109,9 @@ class Document(_Document):
         change_mode is track (record revisions) or direct. author is required when the
         plan tracks changes or adds a comment. base is optional: the hash read shows;
         the plan is refused if the document has changed. redline is how a tracked
-        replacement is marked: auto (default) marks the words that differ, exact
-        strikes the whole old text and inserts the whole new text.
+        replacement is marked: diff (default) compares the old and the new text by
+        word and marks only what differs, exact marks the whole old text deleted and
+        the whole new text inserted; a direct plan with one is refused.
 
         A hazard is {"kind", "at", "new"}, with a "reason" where the kind has several
         causes and a "detail" to read, whose wording may change. at is an address, a
@@ -266,10 +267,10 @@ class Document(_Document):
         points, or with `html` the body the HTML gives. The plan must not have base,
         and may leave change_mode out: it is then direct.
 
-        Returns the edit result without base (author, change_mode, new_base, dry_run,
-        aliases, changed, deleted, hazards, parts) and contents, which counts what the
-        body holds: {"paragraphs", "tables", "pictures"}. changed is what the plan
-        changed, not what the HTML gave.
+        Returns the edit result without base (author, change_mode, redline, new_base,
+        dry_run, aliases, changed, deleted, hazards, parts) and contents, which counts
+        what the body holds: {"paragraphs", "tables", "pictures"}. changed is what the
+        plan changed, not what the HTML gave.
 
         A plan for a new document:
         {"ops": [

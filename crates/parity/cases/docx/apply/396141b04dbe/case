@@ -8,8 +8,8 @@ arg --dry-run
 arg --changed
 arg ids
 in 871e5723b496c3ef8525049bf2a09991962b7ced8da4ffca9014caafc5a320cd in.docx
-in 70b60e3affa1ae6a16f8ba4714fd27c6fe96066c21374982925fddbb23976842 plan.json
+in 382db613ce60ab0eed1e7fd98614fe2baafa4d480169ed5c9908490fdecd1c4a plan.json
 ops paragraph.replace
 exit 0
-stdout 711b6cb62275a5b0e6e4758299f94ebc4daac07f8309025454dc1e3fd5ac4d86
+stdout 00d11c9cf2dd5afa3c9d5ff27c97dc4ab2147a0b884656f21fc19ccfa116999c
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

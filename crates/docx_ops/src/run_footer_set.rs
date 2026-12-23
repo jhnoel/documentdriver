@@ -30,7 +30,7 @@ pub struct SetFooter {
     #[tag(
         json = "redline",
         default_ = "null",
-        doc = "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+        doc = "How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode."
     )]
     pub redline: Option<Redline>,
 }

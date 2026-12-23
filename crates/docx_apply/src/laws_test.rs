@@ -180,6 +180,13 @@ pub(crate) fn run_plan(src: &str, dst: &str, mode: &str, ops: &str) -> Result<()
     if src != dst {
         laws::copy_file(src, dst)?;
     }
+    let mut ops = ops.to_string();
+    if mode == laws::DIRECT {
+        // Only a tracked plan says how its changes are marked.
+        for redline in ["diff", "exact"] {
+            ops = ops.replace(&format!(r#""redline":"{redline}","#), "");
+        }
+    }
     let text = format!(
         r#"{{"base":"{}","author":"{LAW_AUTHOR}","change_mode":"{mode}","ops":{ops}}}"#,
         docx_read::source_hash(&read_file(dst))

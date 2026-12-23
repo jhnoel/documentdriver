@@ -89,7 +89,7 @@ fn the_result_is_the_edit_result() {
             if planned {
                 args.push("-");
             }
-            let (code, v) = run(&dir, &[&args[..], &["--dry-run"]].concat(), &plan);
+            let (code, v) = run(&dir, &[&args[..], &["--dry-run"]].concat(), plan);
             assert_eq!(code, 0, "{format}: {v:?}");
             assert!(
                 !dir.join(&name).exists(),
@@ -101,7 +101,7 @@ fn the_result_is_the_edit_result() {
             );
             // An existing file is replaced.
             std::fs::write(dir.join(&name), "old").unwrap();
-            let (code, v) = run(&dir, &args, &plan);
+            let (code, v) = run(&dir, &args, plan);
             assert_eq!(code, 0, "{format}: {v:?}");
             assert_eq!(text(&v, "saved"), &name[..], "{format}");
             assert!(!has(&v, "base") && !has(&v, "unchanged"), "{format}: {v:?}");
