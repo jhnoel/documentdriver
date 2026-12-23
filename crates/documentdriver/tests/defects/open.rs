@@ -344,3 +344,29 @@ fn main_part_relationships_under_another_root() {
         }
     }
 }
+
+/// Every vsdx command that opens a drawing gives a file that does not open
+/// the same error.
+#[test]
+fn vsdx_commands_agree() {
+    let f = FORMATS.iter().find(|f| f.name == "vsdx").unwrap();
+    let png = format!("{}/x.png", temp_dir());
+    for c in package_cases("vsdx").into_iter().chain(main_part_cases(f)) {
+        for args in [
+            &["vsdx", "read", &c.file, "--page", "page0"][..],
+            &["vsdx", "find", &c.file, "a"],
+            &["vsdx", "xml", &c.file, "page0/s1"],
+            &[
+                "vsdx",
+                "media",
+                &c.file,
+                "/visio/media/image1.png",
+                "-o",
+                &png,
+            ],
+            &["vsdx", "render", &c.file, "--page", "page0", "-o", &png],
+        ] {
+            check(args[1], &c, &fails(c.name, args));
+        }
+    }
+}

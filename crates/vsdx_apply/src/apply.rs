@@ -55,7 +55,7 @@ pub fn run(path: &str, p: Option<&vsdx_ops::Plan>, opt: &Options) -> Result<Plan
         &input_findings,
     );
     tx.rollback();
-    res
+    res.map_err(coded_error)
 }
 
 /// The rest of run, inside the transaction, which run rolls back after it.
@@ -117,7 +117,7 @@ fn run_in(
             (as_addr, ch, del, stale) = runner.run(ws, &res.aliases, &p.units, tx.ids())?;
             Ok(())
         })
-        .map_err(|err| op_refusal(i, &unwrap_run(err)))?;
+        .map_err(|err| listed(&ws.doc(), op_refusal(i, &unwrap_run(err))))?;
         debug_assert_eq!(ws.index_fault(), None, "after op {i}, {name}");
         if !alias.is_empty() {
             if as_addr.is_empty() {
@@ -358,6 +358,43 @@ pub(crate) fn open_refusal(err: Error) -> Error {
     cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err)
 }
 
+/// listed is err, or unreadable_target at its path when it says that an
+/// address names nothing in a list of pages or masters that cannot be read.
+fn listed(d: &vsdx_doc::Document, err: Error) -> Error {
+    let Some(e) = err.with_as(cli::Error::clone) else {
+        return err;
+    };
+    if e.code != cli::CODE_NOT_FOUND {
+        return err;
+    }
+    let masters = e.path.ends_with(".master");
+    let Some(why) = d.unlisted(masters) else {
+        return err;
+    };
+    cli::err!(
+        cli::CODE_UNREADABLE_TARGET,
+        e.path,
+        "the {} cannot be read",
+        if masters { "master list" } else { "page list" }
+    )
+    .with_detail(why)
+    .into()
+}
+
+/// coded_error gives an error no operation reports its own code: a
+/// part of the input that cannot be read is invalid_document. One that has
+/// a code keeps it.
+fn coded_error(err: Error) -> Error {
+    if err.find::<cli::Error>().is_none()
+        && (err.find::<opc::PartError>().is_some()
+            || err.find::<opc::ContentTypesError>().is_some()
+            || err.is(&opc::err_limit()))
+    {
+        return cli::wrap(cli::CODE_INVALID_DOCUMENT, "", err);
+    }
+    err
+}
+
 /// unwrapRun takes the op's own error back out of plan.Tx.Run's wrapping.
 pub(crate) fn unwrap_run(err: Error) -> Error {
     err
@@ -366,7 +403,8 @@ pub(crate) fn unwrap_run(err: Error) -> Error {
 /// opRefusal maps op i's error: a *cli.Error is the contract error at
 /// ops[i] or ops[i].<field>; an edit not-found or unreadable error is
 /// not_found or unreadable_target at ops[i], as is a content types
-/// stream an op must register a part in and cannot; a page with no free
+/// stream an op must register a part in and cannot, and any other part it
+/// must change that is damaged; a page with no free
 /// shape ID is operation_failed at ops[i]; anything else is internal.
 pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
     let path = cli::index("ops", i);
@@ -421,6 +459,15 @@ pub(crate) fn op_refusal(i: i64, err: &Error) -> Error {
             "the package's content types cannot be edited safely"
         );
         return e.with_detail(ct.detail()).into();
+    }
+    if let Some(part) = err.with_as(|e: &opc::PartError| e.name.clone()) {
+        return cli::err!(
+            cli::CODE_UNREADABLE_TARGET,
+            path,
+            "{part} cannot be edited safely"
+        )
+        .with_detail(cli::explain(err))
+        .into();
     }
     if let Some(x) = err.with_as(vsdx_edit::ShapeIDsExhausted::clone) {
         return cli::err!(cli::CODE_OPERATION_FAILED, path, "{}", x.reason()).into();

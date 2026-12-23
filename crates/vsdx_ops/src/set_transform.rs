@@ -240,16 +240,10 @@ pub(crate) fn set_transform(
         in_: Cell::new(units == "in"),
     };
     let cells = mark_inherits(&style, &cells);
-    let stale_ends = match ws.move_shape(&shape_addr, &cells) {
-        Ok(ends) => ends,
-        Err(err) => return move_edit_error(&err).map(|()| Default::default()),
-    };
+    let stale_ends = ws.move_shape(&shape_addr, &cells)?;
     let mut stale_re = Vec::new();
     if !cells.is_empty() {
-        stale_re = match ws.recompute_shape(&shape_addr, &changed_names) {
-            Ok(stale) => stale,
-            Err(err) => return move_edit_error(&err).map(|()| Default::default()),
-        };
+        stale_re = ws.recompute_shape(&shape_addr, &changed_names)?;
     }
     // A held LocPin that recompute_shape left stale (because
     // another dependent failed) is materialised directly with
@@ -273,9 +267,7 @@ pub(crate) fn set_transform(
             })
             .collect();
         if !fallback.is_empty() {
-            if let Err(err) = ws.set_cells(&shape_addr, &fallback) {
-                return move_edit_error(&err).map(|()| Default::default());
-            }
+            ws.set_cells(&shape_addr, &fallback)?;
             stale_re.retain(|entry| {
                 let name = entry
                     .rsplit_once(' ')

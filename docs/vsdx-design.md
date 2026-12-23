@@ -1933,6 +1933,11 @@ unchanged and get the same names.
   master's rows by name and hiding the rest with `Del` rows, which is
   pinning or hiding an inherited value, deferred in §12; and whether
   Visio merges such rows as vsdx reads them is unconfirmed (VE24).
+- Rows without a name: a row stored with no `N` is shown as `Row_<n>`, n
+  its place in the list or the next number no other row has, so its link
+  can be sent back; a new list writes it under that name. A row with no
+  `IX` either overrides no master row. A row that repeats a name is not
+  shown (`omitted` says so), and any list but the one shown is refused.
 - Formulas: a local Hyperlink cell with a formula (other than `Inh`
   or `No Formula`) refuses a different list in the formula refusal
   form; replacing the section would drop the formula.

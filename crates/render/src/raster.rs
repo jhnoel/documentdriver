@@ -653,11 +653,11 @@ impl Canvas {
                 let sx = sb
                     .min
                     .x
-                    .wrapping_add(to_int((crop[0] + u.x * crop[2]) * sb.dx() as f64));
+                    .wrapping_add(to_int(((crop[0] + u.x * crop[2]) * sb.dx() as f64).floor()));
                 let sy = sb
                     .min
                     .y
-                    .wrapping_add(to_int((crop[1] + u.y * crop[3]) * sb.dy() as f64));
+                    .wrapping_add(to_int(((crop[1] + u.y * crop[3]) * sb.dy() as f64).floor()));
                 if sx < sb.min.x || sx >= sb.max.x || sy < sb.min.y || sy >= sb.max.y {
                     continue;
                 }
@@ -693,6 +693,26 @@ mod tests {
             pic: None,
             pic_src: Err(String::new()),
         }
+    }
+
+    /// A crop that starts before the image leaves room there: one pixel of
+    /// image in the middle of a frame twice its size.
+    #[test]
+    fn crop_beside_the_image() {
+        let mut one = Rgba::new(rect(0, 0, 1, 1));
+        one.pix.copy_from_slice(&[0, 128, 0, 255]);
+        let picture = Rc::new(Image {
+            frame: geom::scale(8.0, 8.0),
+            type_: "image/png".into(),
+            data: Rc::new(gostd::image::png::encode(&one).unwrap()),
+            crop: [-0.5, -0.5, 2.0, 2.0],
+        });
+        let mut c = canvas(8, 8);
+        assert_eq!(c.image(Some(&picture)), "");
+        let drawn = |x: i64, y: i64| c.img.pix[(y * c.img.stride + x * 4) as usize + 3] != 0;
+        let columns: Vec<i64> = (0..8).filter(|&x| drawn(x, 4)).collect();
+        let rows: Vec<i64> = (0..8).filter(|&y| drawn(4, y)).collect();
+        assert_eq!((columns, rows), (vec![2, 3, 4, 5], vec![2, 3, 4, 5]));
     }
 
     /// Text far off the page on any side changes no pixel and its glyphs

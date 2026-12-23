@@ -1708,6 +1708,7 @@ method and its options.
   ["documentdriver vsdx read", "`read()`"],
   ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
   ["read --detail sites", "`read({ detail: \"sites\" })`"],
+  ["read --detail full", "`read({ detail: \"full\" })`"],
 ], {
   diff: "compare what `read()` shows of each document",
   validate: "the notes of `read()` say what of the file cannot be read",

@@ -142,7 +142,7 @@ impl PageAddSpec {
         let pages_tree = ws.core().tree(&part).map_err(|err| {
             gostd::Error::of(vsdx_edit::Unreadable {
                 target: "pages".to_string(),
-                detail: err.to_string(),
+                detail: vsdx_doc::why(&err),
             })
         })?;
         let pages = pages_tree.root().map(current_pages).unwrap_or_default();

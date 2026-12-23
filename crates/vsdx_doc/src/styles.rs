@@ -110,7 +110,7 @@ impl Document {
         };
         let root_rels = match pkg.rels("/") {
             Ok(rels) => rels,
-            Err(err) => return self.note("/", format!("unreadable: {err}")),
+            Err(err) => return self.note("/", format!("unreadable: {}", why(&err))),
         };
         let Some(rel) = rel_by_type(&root_rels, ooxml_ctypes::REL_CUSTOM_PROPERTIES) else {
             return;
@@ -123,7 +123,7 @@ impl Document {
         }
         let doc = match part_tree(pkg, &part) {
             Ok(doc) => doc,
-            Err(err) => return self.note(&part, format!("unreadable: {err}")),
+            Err(err) => return self.note(&part, format!("unreadable: {}", why(&err))),
         };
         let Some(root) = doc.root().filter(|root| root.local() == "Properties") else {
             return self.note(&part, "not a Properties part");

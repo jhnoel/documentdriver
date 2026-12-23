@@ -286,11 +286,7 @@ pub(crate) fn follow_connector(
     {
         return left(FOLLOW_ROUTE);
     }
-    let written = ws.set_connector_ends(&c.addr, &tr.connector_ends(begin, end));
-    if let Err(e) = &written {
-        move_edit_error(e)?;
-    }
-    let mut changed = written?;
+    let mut changed = ws.set_connector_ends(&c.addr, &tr.connector_ends(begin, end))?;
     changed |= materialise_transform(ws, r, h, &c.addr, tr)?;
     changed |= write_geometry1(ws, part, &c.addr, node, line, tr, begin_y, end_y)?;
     if !changed {

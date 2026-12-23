@@ -333,6 +333,27 @@ fn hyperlinks_that_are_stored() {
     );
     let r = hyperlinks_suite().check(&inherited.path, 28);
     assert!(r.inverse_refused > 0, "{r:?}");
+    // So for a master's link without a name, which an instance's own does
+    // not override.
+    let unnamed = |id: &str| section(id, props).replace("<Row N='Row_1'>", "<Row>");
+    let master = unnamed("https://example.com/m");
+    let own = section("https://example.com/i", "</Shape>").replace("<Row N='Row_1'>", "<Row>");
+    let both = patched(
+        "v2-master",
+        &[
+            ("visio/masters/master1.xml", props, &master),
+            ("visio/pages/page1.xml", "</Shape>", &own),
+        ],
+    );
+    let r = hyperlinks_suite().check(&both.path, 29);
+    assert!(r.inverse_refused > 0, "{r:?}");
+    let page = crate::numbers_test::read_page(&std::fs::read(&both.path).unwrap());
+    for want in [
+        r#"{"name":"Row_1","address":"https://example.com/m""#,
+        r#"{"name":"Row_2","address":"https://example.com/i""#,
+    ] {
+        assert!(page.contains(want), "{want}: {page}");
+    }
 }
 
 /// A shape's input is parsed once, however often it is asked for.

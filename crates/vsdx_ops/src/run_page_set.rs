@@ -401,7 +401,7 @@ impl PageSetSpec {
         let pages = ws
             .core()
             .tree(&part)
-            .map_err(|err| unreadable(&addr, err.to_string()))?;
+            .map_err(|err| unreadable(&addr, vsdx_doc::why(&err)))?;
         let Some(a) = vsd::parse(&addr)
             .ok()
             .filter(|a| a.kind == vsd::KIND_PAGE && !a.in_master)

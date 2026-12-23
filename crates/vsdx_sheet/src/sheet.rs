@@ -63,11 +63,14 @@ pub struct Sheet {
     /// sections and rows with Del="1", keyed with Cell ""
     pub(crate) deleted: HashSet<Key>,
     pub(crate) rows: Vec<RowGroup>,
+    /// the Hyperlink rows with neither a name nor an index
+    pub(crate) unnamed: i64,
 }
 
 /// Index walks the direct children of el (a Shape, PageSheet or
 /// StyleSheet) and their Sections and Rows, and returns its sheet. A
-/// Section or Row without the attributes its key needs, and a repeated
+/// Section or Row without the attributes its key needs (but a Hyperlink
+/// row, which gets a key of its own: Sheet::unnamed_row), and a repeated
 /// key (the first one wins), are skipped and reported in skipped, which
 /// the caller turns into notes. The cells are kept in a slice in
 /// document order, sized from one count of the element's Cell and
@@ -159,9 +162,16 @@ impl Sheet {
         seen: &mut Option<HashSet<Key>>,
         skipped: &mut Vec<String>,
     ) {
-        let Some((row_name, row_ix)) = row_identity(row) else {
-            skipped.push(format!("row without N or IX in section {section}"));
-            return;
+        let (row_name, row_ix) = match row_identity(row) {
+            Some(id) => id,
+            None if section == vsdx_vsd::SECTION_HYPERLINK => {
+                self.unnamed += 1;
+                (Text::default(), -1 - self.unnamed)
+            }
+            None => {
+                skipped.push(format!("row without N or IX in section {section}"));
+                return;
+            }
         };
         let row_key = Key {
             section: section.clone(),
@@ -368,6 +378,14 @@ impl Sheet {
                 .deleted
                 .contains(&indexed_row_cell(k.section.clone(), k.section_ix, -1, ""))
                 || self.deleted.contains(&k.with_cell("")))
+    }
+
+    /// unnamed_row reports whether k is the key of a Hyperlink row this
+    /// sheet stores with neither a name nor an index and does not delete.
+    /// Such a row has a RowIX below -1, by its place among them: it names
+    /// nothing, so the same key in another sheet is another row.
+    pub fn unnamed_row(&self, k: &Key) -> bool {
+        k.row_ix < -1 && k.row_ix >= -1 - self.unnamed && !self.deleted(k)
     }
 
     /// Rows returns the row keys (Cell "") of every section of that name in

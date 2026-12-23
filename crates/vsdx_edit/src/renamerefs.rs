@@ -164,9 +164,14 @@ impl Workspace {
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: {part}: {e}"))
     }
 
-    /// locate finds the elements of the cells x has in part.
+    /// locate finds the elements of the cells x has in part: none in a part
+    /// that broke after them, which is left as it is.
     fn locate(&self, x: &mut RenameIndex, part: &str) -> gostd::Result<()> {
-        let d = self.core.tree(part).map_err(wrap_edit)?;
+        let d = match self.core.tree(part) {
+            Ok(d) => d,
+            Err(err) if err.find::<opc::PartError>().is_some() => return Ok(()),
+            Err(err) => return Err(wrap_edit(err)),
+        };
         let Some(root) = d.root() else { return Ok(()) };
         let mut by_ord: HashMap<i64, Vec<usize>> = HashMap::new();
         for &j in x.by_part.get(part).into_iter().flatten() {

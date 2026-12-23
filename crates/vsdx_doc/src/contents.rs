@@ -1,5 +1,5 @@
 use crate::*;
-use gostd::{bail, errorf};
+use gostd::bail;
 
 impl Document {
     /// PageContents parses the page's part and returns its tree; it is not
@@ -56,8 +56,7 @@ impl Document {
         part: &str,
         local: &str,
     ) -> std::result::Result<ooxml_tree::Document, gostd::Error> {
-        let doc = part_tree(self.package()?, part)
-            .map_err(|err| errorf!(wrap err; "vsdx: {part}: {err}"))?;
+        let doc = part_tree(self.package()?, part)?;
         if !is_main(doc.root(), local) {
             bail!("vsdx: {part} is not a {local} part");
         }

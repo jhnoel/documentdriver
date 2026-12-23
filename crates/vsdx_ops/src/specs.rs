@@ -227,7 +227,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop."
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
     pub crop: Option<CropSpec>,
     #[tag(
@@ -356,7 +356,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "crop,omitempty",
         plan = "optional",
-        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. Each is 0 to under 100, and so are left + right and top + bottom; 0 on every side is no crop."
+        doc = "What a picture hides at each side, in percent of the image, as read shows crop: one number for all four sides, or an object of any of left, top, right and bottom. A negative side leaves room beside the image. Each is -10000 to 10000, left + right and top + bottom under 100; 0 on every side is no crop."
     )]
     pub crop: Option<CropSpec>,
     #[tag(
@@ -1043,7 +1043,7 @@ pub(crate) static OBJECT_SET_REFUSES: &[&str] = &[
     "crop on a picture whose image is missing or cannot be read: unreadable_target; a new image, a move and a delete are taken",
     "line.begin or line.end on an object that is not a connector or an open path; an arrow number out of range is invalid_operation, unless it is the one read shows",
     "shadow on a connector, or with a field left out on an object that has none",
-    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; or bound to a formula",
+    "hyperlinks on an instance of a master that has hyperlinks, but for the list read shows; on a guide; bound to a formula; or, but for the list read shows, on a shape that stores a link read does not show (read --detail full names hyperlinks in omitted)",
     "a layer of another page (layers[i]); a layer the page does not have is not_found; layers bound to a formula",
 ];
 

@@ -376,7 +376,7 @@ pub(crate) fn add_master_is1_d(r: &vsdx_inherit::Resolver, master_id: u32) -> Re
 pub(crate) fn add_master_top_shape(d: &vsdx_doc::Document, master_id: u32) -> Result<Node> {
     let contents = d
         .master_contents(master_id)
-        .map_err(|e| not_editable("master", &vsdx_vsd::master_id(master_id), e.to_string()))?;
+        .map_err(|e| not_editable("master", &vsdx_vsd::master_id(master_id), vsdx_doc::why(&e)))?;
     contents
         .root()
         .and_then(add_shapes_child)
@@ -476,7 +476,7 @@ pub(crate) fn add_load_page(
     let pages_doc = ws
         .core()
         .tree(pages_part)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     let mut page_node = None;
     let mut seen = 0;
     for c in pages_doc.root().into_iter().flat_map(|n| n.elements_seq()) {
@@ -526,17 +526,17 @@ pub(crate) fn add_load_page(
     let rels = ws
         .package()
         .rels(pages_part)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     let Some(rel) = rels.get(&rel_id) else {
         return Err(unreadable("it has no part".to_string()));
     };
     let part_name = rels
         .target_part(&rel)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     let contents = ws
         .core()
         .tree(&part_name)
-        .map_err(|e| unreadable(e.to_string()))?;
+        .map_err(|e| unreadable(vsdx_doc::why(&e)))?;
     match contents.root() {
         Some(root)
             if root.local() == vsdx_vsd::ELEM_PAGE_CONTENTS && vsdx_vsd::is_main(root.space()) =>

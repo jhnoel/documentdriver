@@ -13,11 +13,11 @@
     },
     {
       "at": "page2",
-      "reason": "unreadable: vsdx: /visio/pages/page2.xml: xml: line 2 (offset 192): end tag </Shapes> does not match <Shape>"
+      "reason": "unreadable: /visio/pages/page2.xml is not well-formed XML (line 2: end tag </Shapes> does not match <Shape>)"
     },
     {
       "at": "page4",
-      "reason": "unreadable: vsdx: page4 has no part"
+      "reason": "unreadable: page4 has no part"
     },
     {
       "at": "master99",
