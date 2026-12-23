@@ -35,17 +35,25 @@ impl Settler {
 /// held content that was deleted, settled or removed) that is still in its
 /// document and holds nothing but range markers (and a field's own data):
 /// the markers move just before it, in order, and it goes, through h. A
-/// link listed twice is handled once.
+/// link listed twice is handled once, and one inside another before it,
+/// which may hold nothing else.
 pub(crate) fn drop_emptied_links(
     h: &ooxml_edit::Handle,
     links: &[Node],
 ) -> std::result::Result<(), gostd::Error> {
     let mut seen = HashSet::new();
+    let mut inner: Vec<(usize, Node)> = Vec::new();
     for &hl in links {
-        if seen.contains(&hl) || !attached(hl) {
+        if seen.insert(hl) {
+            let depth = std::iter::successors(hl.parent(), |a| a.parent()).count();
+            inner.push((depth, hl));
+        }
+    }
+    inner.sort_by_key(|&(depth, _)| std::cmp::Reverse(depth));
+    for (_, hl) in inner {
+        if !attached(hl) {
             continue;
         }
-        seen.insert(hl);
         let mut markers = hl.elements();
         if docx_model::is_w(hl, "fldSimple") {
             markers.retain(|&c| !docx_model::is_w(c, "fldData"));

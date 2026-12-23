@@ -843,6 +843,12 @@ mod tests {
                 r#"<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/><w:fldSimple w:instr="PAGE"/></w:p>"#,
             ),
             (
+                "accepted deletions in two fields inside a simple field take all three",
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr="DATE"><w:fldSimple w:instr="A"><w:del w:id="1"><w:r><w:delText>x</w:delText></w:r></w:del></w:fldSimple><w:fldSimple w:instr="B"><w:bookmarkStart w:id="0" w:name="b"/><w:del w:id="2"><w:r><w:delText>y</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:fldSimple></w:fldSimple></w:p>"#,
+                true,
+                r#"<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:p>"#,
+            ),
+            (
                 "rejected insertion of a simple field's result keeps the field",
                 r#"<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="1"><w:r><w:t>x</w:t></w:r></w:ins><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>"#,
                 false,
