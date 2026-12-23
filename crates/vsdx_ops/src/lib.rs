@@ -12,6 +12,7 @@ mod exact_decimal;
 mod fill_cells;
 mod formula_refusal;
 mod glue_follow;
+mod glue_side;
 mod group_bound;
 mod htmlcheck;
 mod hyperlinks;

@@ -1,0 +1,84 @@
+package apply
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
+	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
+)
+
+// glueForms are operations on v5-glue that name a glue in another form,
+// with the ones that name it by its number.
+var glueForms = [][2]string{
+	{`{"op":"object.set","at":"page0/s5","from_glue":"s1:left","to_glue":"s2:right"}`,
+		`{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}`},
+	{`{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to_glue":"s2:left"}`,
+		`{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}`},
+	// A side is that of the shape as it stands.
+	{`{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:top","to_glue":"s1:bottom"}`,
+		`{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s1:1"}`},
+	{`{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:left"}`,
+		`{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:1"}`},
+	{`{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:bottom","to_glue":"s2:left"}`,
+		`{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:3","to_glue":"s2:1"}`},
+	{`{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:right"}`,
+		`{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:2"}`},
+}
+
+// glueFormRun applies the operations plan to a fixture and returns the
+// output's bytes.
+func glueFormRun(t *testing.T, fixture, plan string) ([]byte, error) {
+	t.Helper()
+	p, errs := ops.ParsePlan([]byte(`{"ops":[` + plan + `]}`))
+	if len(errs) != 0 {
+		return nil, errs
+	}
+	out := filepath.Join(t.TempDir(), "out.vsdx")
+	if _, err := Run(vsdxtest.Fixture(t, fixture), p, Options{Out: out}); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(out)
+}
+
+// TestGlueForms checks that a glue in another form writes what the
+// standard form writes.
+func TestGlueForms(t *testing.T) {
+	for _, tc := range glueForms {
+		want, err := glueFormRun(t, "v5-glue", tc[1])
+		if err != nil {
+			t.Fatalf("%s: %v", tc[1], err)
+		}
+		if got, err := glueFormRun(t, "v5-glue", tc[0]); err != nil || !bytes.Equal(got, want) {
+			t.Errorf("%s does not write what %s does: %v", tc[0], tc[1], err)
+		}
+	}
+}
+
+// glueRefusals are operations on a fixture whose glue names no connection
+// point, with what the error says.
+var glueRefusals = [][3]string{
+	{"v5-glue", `{"op":"object.set","at":"page0/s5","from_glue":"s1:top"}`,
+		"page0/s1 has no connection point on its top: it has 1 right, 2 left"},
+	{"v5-glue", `{"op":"object.set","at":"page0/s5","to_glue":"s3:top"}`,
+		"page0/s3 has no connection point on its top: it has no connection points"},
+	{"v5-glue", `{"op":"object.set","at":"page0/s5","to_glue":"s99:top"}`, "no shape page0/s99: not found"},
+	// The one point is the centre.
+	{"v2-master", `{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to":[300,300]}`,
+		"page0/s1 has no connection point on its right: it has 1"},
+	{"v5-glue", `{"op":"object.set","at":"page0/s5","to_glue":"s1:Top"}`, "must be s12:3, s12:top, s12, $name:3 or none"},
+	{"v5-glue", `{"op":"object.set","at":"page0/s5","to_glue":"s1:middle"}`, "must be s12:3, s12:top, s12, $name:3 or none"},
+}
+
+// TestGlueRefusals checks what the refusals of a glue that names no
+// connection point say.
+func TestGlueRefusals(t *testing.T) {
+	for _, tc := range glueRefusals {
+		if _, err := glueFormRun(t, tc[0], tc[1]); err == nil || !strings.Contains(err.Error(), tc[2]) {
+			t.Errorf("%s: %v, want %q", tc[1], err, tc[2])
+		}
+	}
+}

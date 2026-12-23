@@ -141,6 +141,10 @@ pub(crate) fn set_ends(
     };
     let begin_at = (stored(CELL_BEGIN_X)?, stored(CELL_BEGIN_Y)?);
     let end_at = (stored(CELL_END_X)?, stored(CELL_END_Y)?);
+    begin_req
+        .glue
+        .resolve_side(&located, "from_glue", pg.height)?;
+    end_req.glue.resolve_side(&located, "to_glue", pg.height)?;
     let scale = if units == "in" {
         vsdx_vsd::POINTS_PER_INCH as f64
     } else {

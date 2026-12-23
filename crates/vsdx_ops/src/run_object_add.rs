@@ -6,7 +6,7 @@ use std::rc::Rc;
 use vsdx_edit::EditCell;
 
 type Aliases = BTreeMap<String, String>;
-type Located = BTreeMap<String, AddLocated>;
+pub(crate) type Located = BTreeMap<String, AddLocated>;
 type Outcome = (String, Vec<String>, Vec<String>, String);
 
 /// addConnPt is one connection point of a shape: its row index (IX, the
@@ -20,7 +20,8 @@ pub(crate) struct AddConnPt {
 
 /// addLocated is the frame data of one wanted shape: its transform in
 /// its parent space, the frame of that space, its stored type, and its
-/// connection points in row order, and its element in the page tree.
+/// connection points in row order, whether it is 1-D, and its element in
+/// the page tree.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct AddLocated {
     pub(crate) t: vsdx_place::Transform,
@@ -28,16 +29,19 @@ pub(crate) struct AddLocated {
     pub(crate) ok: bool,
     pub(crate) typ: String,
     pub(crate) pts: Vec<AddConnPt>,
+    pub(crate) one_d: bool,
     pub(crate) node: Option<Node>,
 }
 
 /// addGlue is one parsed glue reference: the target shape's address,
-/// its stored ID, and the connection point (1-based) when hasPoint holds.
+/// its stored ID, and the connection point (1-based) when hasPoint holds,
+/// 0 until resolve_side finds the point on side.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct AddGlue {
     pub(crate) target: String,
     pub(crate) id: u32,
     pub(crate) point: i64,
+    pub(crate) side: String,
     pub(crate) has_point: bool,
 }
 
@@ -572,7 +576,8 @@ pub(crate) fn add_page_height(
     })
 }
 
-/// addParseGlue parses one glue reference into its target and point.
+/// addParseGlue parses one glue reference into its target and point or
+/// side.
 pub(crate) fn add_parse_glue(
     raw: &str,
     aliases: &Aliases,
@@ -585,13 +590,15 @@ pub(crate) fn add_parse_glue(
         cli::err!(
             cli::CODE_OPERATION_FAILED,
             field,
-            "{raw} must name a shape or $name, with an optional point"
+            "{raw} must be s12:3, s12:top, s12 or $name:3"
         )
         .into()
     };
     let (head, point_text, has_point) = strings::cut(raw, ":");
-    let mut point = 0;
-    if has_point {
+    let (mut point, mut side) = (0, "");
+    if vsdx_place::is_side(point_text) {
+        side = point_text;
+    } else if has_point {
         point = strconv::atoi(point_text)
             .ok()
             .filter(|n| *n > 0)
@@ -622,6 +629,7 @@ pub(crate) fn add_parse_glue(
             target,
             id: a.shape,
             point,
+            side: side.into(),
             has_point,
         });
     }
@@ -630,6 +638,7 @@ pub(crate) fn add_parse_glue(
         target: vsdx_vsd::shape_id(page_addr, id, 1),
         id,
         point,
+        side: side.into(),
         has_point,
     })
 }
@@ -832,6 +841,9 @@ fn located_at(
         ok,
         typ,
         pts: add_points(r, Some(h)),
+        one_d: r
+            .cell(Some(h), &vsdx_sheet::shape_cell(vsdx_vsd::CELL_BEGIN_X))
+            .is_some(),
         node: Some(node),
     }
 }
@@ -1446,10 +1458,12 @@ impl ObjectAddSpec {
             wanted.insert(g.target.clone(), true);
             Ok(g)
         };
-        let from_glue = parse(&self.from_glue, "from_glue")?;
-        let to_glue = parse(&self.to_glue, "to_glue")?;
+        let mut from_glue = parse(&self.from_glue, "from_glue")?;
+        let mut to_glue = parse(&self.to_glue, "to_glue")?;
         let located = add_locate(ws, pg, page_addr, &wanted, r);
         let frame = add_parent_frame(parent, &located)?;
+        from_glue.resolve_side(&located, "from_glue", pg.height)?;
+        to_glue.resolve_side(&located, "to_glue", pg.height)?;
         let view_of = |point: Option<&[f64]>,
                        glued: bool,
                        g: &AddGlue,
@@ -1703,10 +1717,12 @@ impl ObjectAddSpec {
             wanted.insert(g.target.clone(), true);
             Ok(g)
         };
-        let from_glue = parse(&self.from_glue, "from_glue")?;
-        let to_glue = parse(&self.to_glue, "to_glue")?;
+        let mut from_glue = parse(&self.from_glue, "from_glue")?;
+        let mut to_glue = parse(&self.to_glue, "to_glue")?;
         let located = add_locate(ws, pg, page_addr, &wanted, r);
         let frame = add_parent_frame(parent, &located)?;
+        from_glue.resolve_side(&located, "from_glue", pg.height)?;
+        to_glue.resolve_side(&located, "to_glue", pg.height)?;
         let begin_view = add_end_view(
             from,
             from_glued,
@@ -1950,7 +1966,8 @@ mod tests {
                 target: "page0/s12".into(),
                 id: 12,
                 point: 3,
-                has_point: true
+                has_point: true,
+                ..Default::default()
             }
         );
         assert_eq!(
@@ -1959,7 +1976,8 @@ mod tests {
                 target: "page0/s12".into(),
                 id: 12,
                 point: 0,
-                has_point: false
+                has_point: false,
+                ..Default::default()
             }
         );
         for raw in [
@@ -1974,9 +1992,7 @@ mod tests {
         ] {
             assert_eq!(
                 parse(raw).unwrap_err().to_string(),
-                format!(
-                    "operation_failed from_glue: {raw} must name a shape or $name, with an optional point"
-                )
+                format!("operation_failed from_glue: {raw} must be s12:3, s12:top, s12 or $name:3")
             );
         }
     }

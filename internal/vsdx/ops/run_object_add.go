@@ -32,22 +32,26 @@ type addConnPt struct {
 
 // addLocated is the frame data of one wanted shape: its transform in
 // its parent space, the frame of that space, its stored type, and its
-// connection points in row order, and its element in the page tree.
+// connection points in row order, whether it is 1-D, and its element in
+// the page tree.
 type addLocated struct {
 	t    place.Transform
 	f    place.Frame
 	ok   bool
 	typ  string
 	pts  []addConnPt
+	oneD bool
 	node *tree.Node
 }
 
 // addGlue is one parsed glue reference: the target shape's address,
-// its stored ID, and the connection point (1-based) when hasPoint holds.
+// its stored ID, and the connection point (1-based) when hasPoint holds,
+// 0 until resolveSide finds the point on side.
 type addGlue struct {
 	target   string
 	id       uint32
 	point    int
+	side     string
 	hasPoint bool
 }
 
@@ -436,14 +440,17 @@ func addPageHeight(r *inherit.Resolver, sheetNode *tree.Node) (float64, error) {
 	return h, nil
 }
 
-// addParseGlue parses one glue reference into its target and point.
+// addParseGlue parses one glue reference into its target and point or
+// side.
 func addParseGlue(raw string, aliases map[string]string, pageAddr string, container uint32, dup int, field string) (addGlue, error) {
 	head, pointText, hasPoint := strings.Cut(raw, ":")
-	point := 0
-	if hasPoint {
+	point, side := 0, ""
+	if place.IsSide(pointText) {
+		side = pointText
+	} else if hasPoint {
 		n, err := strconv.Atoi(pointText)
 		if err != nil || n <= 0 {
-			return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must name a shape or $name, with an optional point", raw)
+			return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must be s12:3, s12:top, s12 or $name:3", raw)
 		}
 		point = n
 	}
@@ -459,16 +466,16 @@ func addParseGlue(raw string, aliases map[string]string, pageAddr string, contai
 		if a.Container != container || a.PageDup != dup {
 			return addGlue{}, cli.Errorf(cli.CodeNotFound, field, "%s is not on %s: not found", target, pageAddr)
 		}
-		return addGlue{target: target, id: a.Shape, point: point, hasPoint: hasPoint}, nil
+		return addGlue{target: target, id: a.Shape, point: point, side: side, hasPoint: hasPoint}, nil
 	}
 	if !strings.HasPrefix(head, "s") {
-		return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must name a shape or $name, with an optional point", raw)
+		return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must be s12:3, s12:top, s12 or $name:3", raw)
 	}
 	id, err := strconv.ParseUint(head[1:], 10, 32)
 	if err != nil {
-		return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must name a shape or $name, with an optional point", raw)
+		return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s must be s12:3, s12:top, s12 or $name:3", raw)
 	}
-	return addGlue{target: vsd.ShapeID(pageAddr, uint32(id), 1), id: uint32(id), point: point, hasPoint: hasPoint}, nil
+	return addGlue{target: vsd.ShapeID(pageAddr, uint32(id), 1), id: uint32(id), point: point, side: side, hasPoint: hasPoint}, nil
 }
 
 // addShapesChild returns the first Shapes element child of node.
@@ -618,7 +625,8 @@ func addLocate(root *tree.Node, pageAddr string, wanted map[string]bool, r *inhe
 			t, ok := addTransform(r, h)
 			if wanted[addr] {
 				typ, _ := node.Attr("Type")
-				out[addr] = addLocated{t: t, f: it.f, ok: ok, typ: typ, pts: addPoints(r, h), node: node}
+				_, _, oneD := r.Cell(h, sheet.ShapeCell(vsd.CellBeginX))
+				out[addr] = addLocated{t: t, f: it.f, ok: ok, typ: typ, pts: addPoints(r, h), oneD: oneD, node: node}
 			}
 			if nested != nil {
 				childF := it.f
@@ -964,6 +972,12 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	if err != nil {
 		return "", nil, nil, "", err
 	}
+	if err := fromGlue.resolveSide(located, "from_glue", pg.height); err != nil {
+		return "", nil, nil, "", err
+	}
+	if err := toGlue.resolveSide(located, "to_glue", pg.height); err != nil {
+		return "", nil, nil, "", err
+	}
 	viewOf := func(point []float64, glued bool, g addGlue, field, glueField string) (geom.Pt, error) {
 		if point != nil && glued && !g.hasPoint {
 			if err := validateGlueTarget(g, located, glueField); err != nil {
@@ -1233,6 +1247,12 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 	}
 	frame, err := addParentFrame(parent, located)
 	if err != nil {
+		return "", nil, nil, "", err
+	}
+	if err := fromGlue.resolveSide(located, "from_glue", pg.height); err != nil {
+		return "", nil, nil, "", err
+	}
+	if err := toGlue.resolveSide(located, "to_glue", pg.height); err != nil {
 		return "", nil, nil, "", err
 	}
 	beginView, err := addEndView(s.From, s.FromGlue != "", fromGlue, located, "from", "from_glue", pg.height, scale)

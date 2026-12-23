@@ -1,0 +1,76 @@
+package ops
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/geom"
+	"github.com/jhnoel/documentdriver/internal/vsdx/place"
+)
+
+// pointListMax is how many connection points an error lists.
+const pointListMax = 24
+
+// glueBox returns the view box of the glue target loc, false for a 1-D
+// shape and one whose box cannot be derived: its points are on no side.
+func glueBox(loc addLocated, height float64) (geom.Box, bool) {
+	if !loc.ok || loc.oneD {
+		return geom.Box{}, false
+	}
+	box, err := place.Box(loc.f, loc.t, height)
+	return box, err == nil
+}
+
+// resolveSide sets the point of a glue that names a side ("s12:top") to
+// the target's connection point nearest the middle of that side of its
+// box (place.Side), the lower number of two as near. It leaves any other
+// glue. A target without a point on the side is not_found at field, with
+// the points it has.
+func (g *addGlue) resolveSide(located map[string]addLocated, field string, height float64) error {
+	if g.side == "" {
+		return nil
+	}
+	if err := validateGlueTarget(*g, located, field); err != nil {
+		return err
+	}
+	loc := located[g.target]
+	best := math.Inf(1)
+	if box, ok := glueBox(loc, height); ok {
+		for _, pt := range loc.pts {
+			side, off := place.Side(box, place.Site(loc.f, loc.t, pt.x, pt.y, height))
+			if side == g.side && (off < best-place.GlueTolerance || g.point == 0) {
+				best, g.point = off, pt.ix+1
+			}
+		}
+	}
+	if g.point == 0 {
+		return cli.Errorf(cli.CodeNotFound, field, "%s has no connection point on its %s: %s", g.target, g.side, pointList(loc, height))
+	}
+	return nil
+}
+
+// pointList says which connection points loc has, each with its number
+// and the side it is on: "it has 1 top, 2 right, 3".
+func pointList(loc addLocated, height float64) string {
+	if len(loc.pts) == 0 {
+		return "it has no connection points"
+	}
+	box, ok := glueBox(loc, height)
+	var list []string
+	for _, pt := range loc.pts[:min(len(loc.pts), pointListMax)] {
+		item := fmt.Sprint(pt.ix + 1)
+		if ok {
+			if side, _ := place.Side(box, place.Site(loc.f, loc.t, pt.x, pt.y, height)); side != "" {
+				item += " " + side
+			}
+		}
+		list = append(list, item)
+	}
+	text := "it has " + strings.Join(list, ", ")
+	if more := len(loc.pts) - len(list); more > 0 {
+		text += fmt.Sprintf(" and %d more", more)
+	}
+	return text
+}

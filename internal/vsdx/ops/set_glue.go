@@ -125,6 +125,12 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 	if !ok {
 		return nil, "", endsCellRefusal(shapeAddr, vsd.CellEndY)
 	}
+	if err := beginReq.glue.resolveSide(located, "from_glue", pg.height); err != nil {
+		return nil, "", err
+	}
+	if err := endReq.glue.resolveSide(located, "to_glue", pg.height); err != nil {
+		return nil, "", err
+	}
 	scale := 1.0
 	if units == "in" {
 		scale = vsd.PointsPerInch

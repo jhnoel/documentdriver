@@ -1,0 +1,102 @@
+//! Glue named in other forms than a point's number, and the refusals of glue
+//! that names no connection point.
+use crate::testdrawing::fixture;
+use crate::*;
+
+/// Operations on v5-glue that name a glue in another form, with the ones
+/// that name it by its number.
+const FORMS: &[[&str; 2]] = &[
+    [
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:left","to_glue":"s2:right"}"#,
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to_glue":"s2:left"}"#,
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:top","to_glue":"s1:bottom"}"#,
+        r#"{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s1:1"}"#,
+    ],
+    [
+        r#"{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:left"}"#,
+        r#"{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:1"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:bottom","to_glue":"s2:left"}"#,
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$r:3","to_glue":"s2:1"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:right"}"#,
+        r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:2"}"#,
+    ],
+];
+
+/// Operations on a fixture whose glue names no connection point, with what
+/// the error says.
+const REFUSALS: &[[&str; 3]] = &[
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:top"}"#,
+        "page0/s1 has no connection point on its top: it has 1 right, 2 left",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s3:top"}"#,
+        "page0/s3 has no connection point on its top: it has no connection points",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s99:top"}"#,
+        "no shape page0/s99: not found",
+    ],
+    [
+        "v2-master",
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to":[300,300]}"#,
+        "page0/s1 has no connection point on its right: it has 1",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:Top"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:middle"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+];
+
+/// form_run applies the operations plan to a fixture and returns the
+/// output's bytes, or the error.
+fn form_run(name: &str, plan: &str) -> std::result::Result<Vec<u8>, String> {
+    let (plan, errs) = vsdx_ops::parse_plan(format!("{{\"ops\":[{plan}]}}").as_bytes());
+    if !errs.is_empty() {
+        return Err(errs.to_string());
+    }
+    let d = fixture(name);
+    let opt = Options {
+        out: d.dir.file("out.vsdx"),
+        ..Default::default()
+    };
+    run(&d.path, plan.as_ref(), &opt).map_err(|err| err.to_string())?;
+    Ok(std::fs::read(&opt.out).unwrap())
+}
+
+/// A glue in another form writes what the standard form writes.
+#[test]
+fn glue_forms() {
+    for [form, standard] in FORMS {
+        let want = form_run("v5-glue", standard).unwrap();
+        assert!(form_run("v5-glue", form).as_ref() == Ok(&want), "{form}");
+    }
+}
+
+/// What the refusals of a glue that names no connection point say.
+#[test]
+fn glue_refusals() {
+    for [name, plan, want] in REFUSALS {
+        let err = form_run(name, plan).unwrap_err();
+        assert!(err.contains(want), "{plan}: {err}");
+    }
+}

@@ -1174,10 +1174,16 @@ Layers.
 **vsdx** rules:
 
 - **Glue.** `from_glue`/`to_glue` is `"s12:3"` (connection point 3 of
-  object 12), `"s12"` (the whole shape: Visio's dynamic glue, which
+  object 12; points count from 1), `"s12:top"` (or `right`, `bottom`,
+  `left`: the point nearest the middle of that side of the shape's box as
+  it stands, rotated and flipped; stored and shown as its number),
+  `"s12"` (the whole shape: Visio's dynamic glue, which
   needs only the target's pin, so any shape can be glued to), an
-  alias with or without a point (`"$box:2"`), or `"none"`. Point glue
-  works on every connector. Whole-shape glue works on a connector
+  alias with or without a point or side (`"$box:2"`), or `"none"`. A
+  point nearer the shape's centre than a side, or on a corner, is on no
+  side; a side no point is on is `not_found`, and the error lists the
+  points the shape has, each with its number and side. Point glue works
+  on every connector. Whole-shape glue works on a connector
   from a master that stores Visio's dynamic glue cells (Dynamic
   connector); on a master-less connector it is refused
   (`operation_failed` at the glue field, hint: add the connector from
@@ -2557,7 +2563,7 @@ An address is a string that names one thing in one document.
 | page | `page0` (the page's stored ID); `page0~2` for the second page sharing it | vsdx | yes |
 | master | `master2` (stored ID), read only | vsdx | yes |
 | object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group. A shape stored with `Del` true (Visio's marker for a master sub-shape an instance deleted, ID 4294967295) is not an object: `read`, `find` and the SVG leave it out, no address names it (`not_found`), no op writes it, a copy of its instance keeps it byte for byte, and its ID is not one a new shape counts from (a new shape takes one more than the largest live ID, never a marker's). A page whose live shape already holds ID 4294967295 refuses a new shape as `operation_failed` at `at` | vsdx | yes (`~n` is positional) |
-| connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
+| connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. A plan may name a point by its side, `s12:top` (§3, Glue). `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
 | layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |

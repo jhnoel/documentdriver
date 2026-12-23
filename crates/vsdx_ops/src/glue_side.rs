@@ -1,0 +1,95 @@
+//! Glue to a side of a shape: "s12:top" (docs/contract.md §3, vsdx, Glue).
+use crate::run_object_add::{AddConnPt, AddGlue, AddLocated, Located};
+use crate::set_glue::validate_glue_target;
+use gostd::Result;
+
+/// pointListMax is how many connection points an error lists.
+const POINT_LIST_MAX: usize = 24;
+
+/// glueBox returns the view box of the glue target loc, None for a 1-D
+/// shape and one whose box cannot be derived: its points are on no side.
+fn glue_box(loc: &AddLocated, height: f64) -> Option<geom::GeomBox> {
+    if !loc.ok || loc.one_d {
+        return None;
+    }
+    vsdx_place::box_(loc.f, &loc.t, height).ok()
+}
+
+/// The side of box b the point pt of loc is on, and how far it is from the
+/// middle of that side.
+fn side_of(
+    b: Option<&geom::GeomBox>,
+    loc: &AddLocated,
+    pt: &AddConnPt,
+    height: f64,
+) -> Option<(&'static str, f64)> {
+    vsdx_place::side(b?, vsdx_place::site(loc.f, &loc.t, pt.x, pt.y, height))
+}
+
+impl AddGlue {
+    /// resolveSide sets the point of a glue that names a side ("s12:top")
+    /// to the target's connection point nearest the middle of that side of
+    /// its box (vsdx_place::side), the lower number of two as near. It
+    /// leaves any other glue. A target without a point on the side is
+    /// not_found at field, with the points it has.
+    pub(crate) fn resolve_side(
+        &mut self,
+        located: &Located,
+        field: &str,
+        height: f64,
+    ) -> Result<()> {
+        if self.side.is_empty() {
+            return Ok(());
+        }
+        validate_glue_target(self, located, field)?;
+        let loc = &located[&self.target];
+        let shown = glue_box(loc, height);
+        let mut best = f64::INFINITY;
+        for pt in &loc.pts {
+            if let Some((side, off)) = side_of(shown.as_ref(), loc, pt, height)
+                && side == self.side
+                && (off < best - vsdx_place::GLUE_TOLERANCE || self.point == 0)
+            {
+                (best, self.point) = (off, pt.ix.wrapping_add(1));
+            }
+        }
+        if self.point == 0 {
+            return Err(cli::err!(
+                cli::CODE_NOT_FOUND,
+                field,
+                "{} has no connection point on its {}: {}",
+                self.target,
+                self.side,
+                point_list(loc, height)
+            )
+            .into());
+        }
+        Ok(())
+    }
+}
+
+/// pointList says which connection points loc has, each with its number
+/// and the side it is on: "it has 1 top, 2 right, 3".
+pub(crate) fn point_list(loc: &AddLocated, height: f64) -> String {
+    if loc.pts.is_empty() {
+        return "it has no connection points".into();
+    }
+    let shown = glue_box(loc, height);
+    let list: Vec<String> = loc
+        .pts
+        .iter()
+        .take(POINT_LIST_MAX)
+        .map(|pt| {
+            let n = pt.ix.wrapping_add(1);
+            match side_of(shown.as_ref(), loc, pt, height) {
+                Some((side, _)) => format!("{n} {side}"),
+                None => n.to_string(),
+            }
+        })
+        .collect();
+    let mut text = format!("it has {}", list.join(", "));
+    if loc.pts.len() > list.len() {
+        text += &format!(" and {} more", loc.pts.len() - list.len());
+    }
+    text
+}
