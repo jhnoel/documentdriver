@@ -145,9 +145,10 @@ impl IDs {
     }
 
     /// Claim takes id, one the plan names, and reports whether it was free:
-    /// no lower than the first fresh id and not handed out before.
+    /// no lower than the first fresh id, not used without a definition and not
+    /// handed out before.
     pub fn claim(&mut self, id: u64) -> bool {
-        id >= self.floor && self.given.insert(id)
+        id >= self.floor && !self.dangling.contains(&id) && self.given.insert(id)
     }
 }
 

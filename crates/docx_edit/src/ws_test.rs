@@ -137,11 +137,11 @@ fn new_ids_pass_over_used_ones() {
 }
 
 /// An id the plan names is taken once, and not when it is below the part's
-/// next one.
+/// next one or used without a definition.
 #[test]
 fn claimed_ids() {
     let ws = open(
-        "<w:p/>",
+        r#"<w:p><w:pPr><w:numPr><w:numId w:val="7"/></w:numPr></w:pPr></w:p>"#,
         &[("rId1", ctypes::REL_NUMBERING, "numbering.xml")],
         &[(
             "word/numbering.xml",
@@ -150,8 +150,8 @@ fn claimed_ids() {
     );
     let mut ids = ws.num_ids("/word/numbering.xml").unwrap();
     assert_eq!(
-        [ids.claim(3), ids.claim(5), ids.claim(5)],
-        [false, true, false]
+        [ids.claim(3), ids.claim(5), ids.claim(5), ids.claim(7)],
+        [false, true, false, false]
     );
     assert_eq!([ids.next_id(), ids.next_id()], [4, 6]);
 }
