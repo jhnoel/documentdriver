@@ -306,8 +306,13 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 // WriteFile writes data to dst atomically, as a save does: through a
 // temporary file beside dst, synced and renamed over it with mode perm,
 // so dst is either the whole of data or untouched; a dst WritesInto names
-// takes the bytes itself. A failure is a *WriteError for dst.
+// takes the bytes itself. A file already at dst takes away the permissions
+// it does not have, so a private file stays private. A failure is a
+// *WriteError for dst.
 func WriteFile(dst string, data []byte, perm os.FileMode) error {
+	if st, err := os.Stat(dst); err == nil && st.Mode().IsRegular() {
+		perm &= st.Mode().Perm()
+	}
 	return atomicWrite(dst, "", perm, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
