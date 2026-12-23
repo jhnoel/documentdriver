@@ -30,7 +30,7 @@ pub struct SetHeader {
     #[tag(
         json = "redline",
         default_ = "null",
-        doc = "How a tracked replacement is marked: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode."
+        doc = "How a tracked replacement is marked: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. Default: the plan's redline, diff without one. Refused in direct mode."
     )]
     pub redline: Option<Redline>,
 }

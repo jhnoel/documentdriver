@@ -25,7 +25,7 @@ pub fn settings() -> Vec<cli::FieldDoc> {
             type_: "string".into(),
             default: "diff".into(),
             enum_: vec!["diff".into(), "exact".into()],
-            doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text by word and marks only what differs, exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.".into(),
+            doc: "How text.replace, text.revise, paragraph.replace, header.set and footer.set mark a tracked replacement: diff compares the old and the new text word by word, a punctuation mark being a word of its own, and marks only what differs (from 4.50 to 4.75 it marks 50 and 75); exact marks the whole old text deleted and the whole new text inserted. An operation's own redline overrides it. Refused in direct mode.".into(),
             ..Default::default()
         },
         cli::FieldDoc {
