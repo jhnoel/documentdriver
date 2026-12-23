@@ -617,6 +617,14 @@ impl Op for Add {
                 *end = t.glued_point(&self.slide, &self.units, (field, name), &spec.v)?;
             }
         }
+        if s.kind == "connector" && !s.line.set {
+            // A connector is nothing but its line.
+            let color = Some(crate::paint::text_color());
+            fields.line = some(LineSpec {
+                color,
+                ..Default::default()
+            });
+        }
         fields.write(t, &h, &self.slide, &self.units, &who)?;
         // The template has no text body: text.Set gives the shape a p:txBody
         // with an empty a:bodyPr through Ensure, then its paragraphs.

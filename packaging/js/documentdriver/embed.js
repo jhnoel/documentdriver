@@ -1052,8 +1052,12 @@ slide show, but in the editor it does.
 
 Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
 content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
-368]. With \`size\` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368],
-columns [48, 114, 296, 368] and [376, 114, 296, 368].
+368]; on slideLayout1 title [48, 132, 704, 154] and subtitle [48, 298, 704,
+84]; on slideLayout3 title [80, 150, 832, 120] and text [80, 280, 832, 90].
+With \`size\` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368], columns
+[48, 114, 296, 368] and [376, 114, 296, 368]; on slideLayout1 [48, 132, 504,
+154] and [48, 298, 504, 84]; on slideLayout3 [80, 150, 592, 120] and [80, 280,
+592, 90]. A closing slide is slideLayout1 or slideLayout3 again.
 
 Shapes and pictures are object.add. A new shape has no fill and no line, and
 its text is 18 pt, dark, at the top left: set fill, text_block {"valign":

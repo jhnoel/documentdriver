@@ -77,7 +77,7 @@ with this plan.json:
      "fill": {"scheme": "accent1"}},
     {"op": "object.add", "at": "slide1", "kind": "connector", "name": "Order to Ship",
      "geom": "straight_connector1", "from_glue": "$a:right", "to_glue": "$b:left",
-     "line": {"width": 1.5, "end": "triangle"}}
+     "line": {"width": 1.5, "color": {"scheme": "tx1"}, "end": "triangle"}}
   ]}
 
 Example: a new deck: a title slide, and a slide with bullets

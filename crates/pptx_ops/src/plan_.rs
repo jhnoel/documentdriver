@@ -144,7 +144,12 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
             continue;
         }
         let Some(def) = lookup_op(&env.names[i]) else {
-            d.unknown_op(i as i64, op, "pptx", &op_names());
+            match env.names[i].as_str() {
+                "table.add" | "table.create" | "table.insert" => {
+                    d.no_op(i as i64, op, "pptx", NO_NEW_TABLE);
+                }
+                _ => d.unknown_op(i as i64, op, "pptx", &op_names()),
+            }
             continue;
         };
         let mut spec = (def.new)();
@@ -154,6 +159,9 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
     d.err()?;
     Ok(p)
 }
+
+/// NO_NEW_TABLE is what a plan that asks for a new table is told.
+pub(crate) const NO_NEW_TABLE: &str = "tables cannot be created, only the rows, columns and cells of a table the deck has changed; draw a grid with shapes, or set columns in one text with data-tabs";
 
 /// Transform holds the transform fields of object.add and object.set, in
 /// slide space and the plan's units: box [x, y, w, h], rotation in
@@ -226,7 +234,7 @@ pub struct AddSpec {
     pub fill: Opt<FillSpec>,
     #[tag(
         json = "line",
-        doc = "\"none\", or the properties of the outline to set; those left out keep their value."
+        doc = "\"none\", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1."
     )]
     pub line: Opt<LineSpec>,
     #[tag(json = "html", doc = "The text, as read shows html (see help html).")]
@@ -386,7 +394,7 @@ pub struct SetSpec {
     pub fill: Opt<FillSpec>,
     #[tag(
         json = "line",
-        doc = "\"none\", or the properties of the outline to set; those left out keep their value."
+        doc = "\"none\", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1."
     )]
     pub line: Opt<LineSpec>,
     #[tag(json = "html", doc = "The text, as read shows html (see help html).")]
@@ -483,6 +491,11 @@ pub struct DuplicateSpec {
         doc = "A name for the copy; later operations write $name for it."
     )]
     pub alias: Opt<String>,
+    #[tag(
+        json = "name",
+        doc = "The copy's name; without it the copy has the original's."
+    )]
+    pub name: Opt<String>,
     #[tag(json = "dx", doc = "As object.move's dx.")]
     pub dx: Opt<f64>,
     #[tag(json = "dy", doc = "As object.move's dy.")]
@@ -836,6 +849,10 @@ mod tests {
             (
                 r#"{"ops": [{"op": "object.zap"}]}"#,
                 r#"unknown operation "object.zap""#,
+            ),
+            (
+                r#"{"ops": [{"op": "table.add", "at": "slide1"}]}"#,
+                r#"unknown operation "table.add""#,
             ),
             (
                 r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "rot": null}]}"#,

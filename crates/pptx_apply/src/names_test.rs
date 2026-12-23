@@ -48,3 +48,51 @@ fn new_names() {
         assert_eq!(*name, want);
     }
 }
+
+/// A copy has the name the plan gives it, else the original's, which keeps
+/// its own.
+#[test]
+fn names_of_copies() {
+    let path = slides();
+    let copy = |more: &str| format!(r#"{{"op":"object.duplicate","at":"slide1/s2"{more}}}"#);
+    let ops = [copy(r#","dx":9,"name":"Second""#), copy("")];
+    let names = || -> Vec<String> {
+        let slide = read_raw(&path).unwrap().swap_remove(0);
+        slide.objects.iter().map(|o| text(o, "name")).collect()
+    };
+    let old = names()[0].clone();
+    apply_fixed(&path, &path, &ops).unwrap();
+    assert_eq!(names()[..3], [old.clone(), old, "Second".into()]);
+    let err = apply_fixed(&path, &path, &[copy(r#","name":"\u0001""#)]).unwrap_err();
+    assert!(err.to_string().contains("ops[0].name"), "{err}");
+}
+
+/// The kind is checked before the fields that depend on it, and a plan that
+/// asks for a table is told there is no way to make one.
+#[test]
+fn kinds() {
+    let path = slides();
+    let fault = |op: &str| {
+        let e = apply_fixed(&path, &path, &[op.to_string()]).unwrap_err();
+        let found = e.find::<cli::Error>();
+        let c = found.as_ref().and_then(|e| e.downcast_ref::<cli::Error>());
+        format!("{e} ({})", c.map_or("", |c| c.hint.as_str()))
+    };
+    let add = |kind: &str| {
+        fault(&format!(
+            r#"{{"op":"object.add","at":"slide1","kind":"{kind}"}}"#
+        ))
+    };
+    let list = "is not one of shape, connector, picture";
+    let e = add("chart");
+    assert!(e.contains(list) && e.contains("ops[0].kind"), "{e}");
+    assert!(!e.contains("geom") && !e.contains("tables"), "{e}");
+    let table = "tables cannot be created";
+    let e = add("table");
+    assert!(
+        e.contains(list) && e.contains(table) && !e.contains("geom"),
+        "{e}"
+    );
+    let e = fault(r#"{"op":"table.add","at":"slide1"}"#);
+    assert!(e.contains(table) && !e.contains("did you mean"), "{e}");
+}

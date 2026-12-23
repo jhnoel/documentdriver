@@ -85,3 +85,42 @@ fn room_between_sides() {
         Ok(true)
     );
 }
+
+/// A line with nothing to paint it is not drawn: a new one, and one an
+/// object without a style gets, has the text colour unless the plan gives a
+/// colour. One a style paints is left to it, and "none" is none.
+#[test]
+fn lines_are_painted() {
+    let styled = decks::shape(2, "Styled").replace(
+        "</p:spPr>",
+        r#"</p:spPr><p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="0"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="tx1"/></a:fontRef></p:style>"#,
+    );
+    let path = decks::deck(&decks::slide(&[styled, decks::shape(3, "Bare")]));
+    let line = |i: usize| json(&read_raw(&path).unwrap()[0].objects[i], "line");
+    let bare = line(1);
+    set(&path, "slide1/s3", "name", r#""Bare""#).unwrap();
+    assert_eq!(line(1), bare);
+    let given = r#"{"width":1.5,"end":"triangle"}"#;
+    for (addr, i, painted) in [("slide1/s2", 0, "accent1"), ("slide1/s3", 1, "tx1")] {
+        set(&path, addr, "line", given).unwrap();
+        assert!(line(i).contains(painted), "{addr}: {}", line(i));
+    }
+    let parts = laws::parts(&path).unwrap();
+    let part = parts
+        .iter()
+        .find(|p| p.0.ends_with("ppt/slides/slide1.xml"));
+    let xml = String::from_utf8_lossy(part.unwrap().1);
+    let own = r#"<a:solidFill><a:schemeClr val="tx1"/></a:solidFill>"#;
+    assert_eq!(xml.matches(own).count(), 1, "{xml}");
+    let add = |more: &str| {
+        let op = format!(
+            r#"{{"op":"object.add","at":"slide1","kind":"connector","geom":"line","from":[0,0],"to":[9,9]{more}}}"#
+        );
+        apply_fixed(&path, &path, &[op]).unwrap();
+        line(read_raw(&path).unwrap()[0].objects.len() - 1)
+    };
+    for more in ["", r#","line":{"width":1.5,"end":"triangle"}"#] {
+        assert!(add(more).contains("tx1"), "{more}");
+    }
+    assert_eq!(add(r#","line":"none""#), r#""none""#);
+}

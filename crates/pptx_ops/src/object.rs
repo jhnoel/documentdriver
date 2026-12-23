@@ -486,6 +486,9 @@ impl Compiler {
             self.define(&s.alias, &slide);
             self.check(check_delta("dx", units, s.dx));
             self.check(check_delta("dy", units, s.dy));
+            if s.name.set {
+                self.check(check_chars("name", &s.name.v));
+            }
             return Some(Box::new(Duplicate {
                 slide,
                 units: units.clone(),
@@ -717,6 +720,16 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
     let missing = |f: &str, why: &str| Err(missing_field(f, why));
     let freeform = s.path.set || s.custom.set;
     let geom = pptx_show::geom(false, &s.geom.v);
+    // What the other fields may be depends on the kind.
+    const KINDS: [&str; 3] = ["shape", "connector", "picture"];
+    if !KINDS.contains(&s.kind.as_str()) {
+        let more = if s.kind == "table" {
+            format!("; {}", crate::NO_NEW_TABLE)
+        } else {
+            String::new()
+        };
+        bail!("kind: {}{more}", cli::not_a_token(&s.kind, &KINDS));
+    }
     if (s.html.set || s.text_block.set) && s.kind == "connector" {
         bail!("html: connectors hold no text; add a shape");
     }
@@ -777,7 +790,8 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 }
             }
         }
-        "connector" => {
+        // Pictures are checked above.
+        _ => {
             if !pptx_derive::is_connector_preset(&s.geom.v) {
                 bail!(
                     "geom: {} is not a connector preset (line, straight_connector1, bent_connector2 to 5, curved_connector2 to 5)",
@@ -811,10 +825,6 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
                 );
             }
         }
-        k => bail!(
-            "kind: {}",
-            cli::not_a_token(k, &["shape", "connector", "picture"])
-        ),
     }
     Ok(())
 }
@@ -1252,6 +1262,11 @@ impl Op for Duplicate {
             t.copy_stale_pictures(&copies);
         }
         t.bind(&self.spec.alias, &cp)?;
+        if self.spec.name.set {
+            let h = t.ws.target(&cp)?;
+            prop::set(&h, &prop::name(), &self.spec.name.v)
+                .map_err(|e| refuse_at("name", &format!("the copy {cp}"), e))?;
+        }
         let (dx, dy) = (self.spec.dx, self.spec.dy);
         if dx.set || dy.set {
             let h = t.ws.target(&cp)?;

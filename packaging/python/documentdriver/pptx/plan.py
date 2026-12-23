@@ -472,7 +472,7 @@ class Plan(_Plan):
             fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
             fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
-          line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
+          line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
             line.width       number, optional. 0 or more, in the plan's units.
             line.color       string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
             line.dash        solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
@@ -599,7 +599,7 @@ class Plan(_Plan):
             fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
             fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
             fill.xml         string, optional. That paint's XML, as `read(detail="full")` shows it.
-          line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
+          line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
             line.width       number, optional. 0 or more, in the plan's units.
             line.color       string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
             line.dash        solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
@@ -695,8 +695,8 @@ class Plan(_Plan):
         """
         return self._op("object.delete", ("at", at))
 
-    def object_duplicate(self, *, at: str, as_: Optional[str] = None, dx: Optional[float] = None,
-                         dy: Optional[float] = None) -> "Plan":
+    def object_duplicate(self, *, at: str, as_: Optional[str] = None, name: Optional[str] = None,
+                         dx: Optional[float] = None, dy: Optional[float] = None) -> "Plan":
         r"""object.duplicate
 
         Copy the object in front of the original, offset by dx, dy.
@@ -707,10 +707,12 @@ class Plan(_Plan):
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name.
           as                 string, optional. A name for the copy; later operations write $name for it.
+          name               string, optional. The copy's name; without it the copy has the original's.
           dx                 number, optional. As object.move's dx.
           dy                 number, optional. As object.move's dy.
         """
-        return self._op("object.duplicate", ("at", at), ("as", as_), ("dx", dx), ("dy", dy))
+        return self._op("object.duplicate", ("at", at), ("as", as_), ("name", name), ("dx", dx),
+                        ("dy", dy))
 
     def object_reorder(self, *, at: str, to: str,
                        position: Optional[Literal["before", "after"]] = None) -> "Plan":

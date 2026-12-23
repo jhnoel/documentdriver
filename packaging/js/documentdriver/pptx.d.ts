@@ -187,8 +187,12 @@ export function help(...topics: string[]): Promise<string>;
  *
  * Boxes of a 960 x 540 slide, in points [x, y, w, h]: title [48, 28, 864, 70],
  * content [48, 114, 864, 368], columns [48, 114, 416, 368] and [496, 114, 416,
- * 368]. With `size` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368],
- * columns [48, 114, 296, 368] and [376, 114, 296, 368].
+ * 368]; on slideLayout1 title [48, 132, 704, 154] and subtitle [48, 298, 704,
+ * 84]; on slideLayout3 title [80, 150, 832, 120] and text [80, 280, 832, 90].
+ * With `size` 4:3, title [48, 28, 624, 70], content [48, 114, 624, 368], columns
+ * [48, 114, 296, 368] and [376, 114, 296, 368]; on slideLayout1 [48, 132, 504,
+ * 154] and [48, 298, 504, 84]; on slideLayout3 [80, 150, 592, 120] and [80, 280,
+ * 592, 90]. A closing slide is slideLayout1 or slideLayout3 again.
  *
  * Shapes and pictures are object.add. A new shape has no fill and no line, and
  * its text is 18 pt, dark, at the top left: set fill, text_block {"valign":
@@ -372,7 +376,7 @@ export type Op =
  *     fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
  *     fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
  *     fill.xml         string, optional. That paint's XML, as `read({ detail: "full" })` shows it.
- *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
+ *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
  *     line.width       number, optional. 0 or more, in the plan's units.
  *     line.color       string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
  *     line.dash        solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
@@ -457,7 +461,7 @@ export interface ObjectAdd {
   custom?: ObjectAddCustom;
   /** "none", or a colour: "#FF0000", {"scheme": "accent1"}. */
   fill?: string | Color;
-  /** "none", or the properties of the outline to set; those left out keep their value. */
+  /** "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1. */
   line?: "none" | Line;
   /** The text, as read shows html (see help html). */
   html?: string;
@@ -780,7 +784,7 @@ export interface Sides {
  *     fill.hex         string, optional. #RRGGBB. Beside scheme, sys, preset, hsl or scrgb it is the colour displayed, as read derives it: sent back it must match.
  *     fill.type        string, optional. A paint that is no single colour (grad_fill, patt_fill, blip_fill, grp_fill), as read shows it: taken only unchanged.
  *     fill.xml         string, optional. That paint's XML, as `read({ detail: "full" })` shows it.
- *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value.
+ *   line               object|"none", optional. "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1.
  *     line.width       number, optional. 0 or more, in the plan's units.
  *     line.color       string or object, optional. A colour, as fill takes one. It takes hex [mods]; or scheme [mods, hex]; or sys [mods, hex]; or preset [mods, hex]; or hsl [mods, hex]; or scrgb [mods, hex]; or type [xml]. Its fields are those of fill.
  *     line.dash        solid|dot|dash|lg_dash|dash_dot|lg_dash_dot|lg_dash_dot_dot|sys_dash|sys_dot|sys_dash_dot|sys_dash_dot_dot|custom, optional. The dash pattern; custom is taken only where read shows it.
@@ -862,7 +866,7 @@ export interface ObjectSet {
   custom?: ObjectSetCustom;
   /** "none", or a colour: "#FF0000", {"scheme": "accent1"}. */
   fill?: string | Color;
-  /** "none", or the properties of the outline to set; those left out keep their value. */
+  /** "none", or the properties of the outline to set; those left out keep their value. A line with no colour of its own or from a style gets the text colour, tx1. */
   line?: "none" | Line;
   /** The text, as read shows html (see help html). */
   html?: string;
@@ -1009,6 +1013,7 @@ export interface ObjectDelete {
  * fields:
  *   at                 string, required. The object, as read shows its id (slide3/s17), or $name.
  *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   name               string, optional. The copy's name; without it the copy has the original's.
  *   dx                 number, optional. As object.move's dx.
  *   dy                 number, optional. As object.move's dy.
  */
@@ -1018,6 +1023,8 @@ export interface ObjectDuplicate {
   at: string;
   /** A name for the copy; later operations write $name for it. */
   as?: string;
+  /** The copy's name; without it the copy has the original's. */
+  name?: string;
   /** As object.move's dx. */
   dx?: number;
   /** As object.move's dy. */

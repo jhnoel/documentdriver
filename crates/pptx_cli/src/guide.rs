@@ -67,7 +67,7 @@ its place: it stays when slides are moved.",
    "fill": {"scheme": "accent1"}},
   {"op": "object.add", "at": "slide1", "kind": "connector", "name": "Order to Ship",
    "geom": "straight_connector1", "from_glue": "$a:right", "to_glue": "$b:left",
-   "line": {"width": 1.5, "end": "triangle"}}
+   "line": {"width": 1.5, "color": {"scheme": "tx1"}, "end": "triangle"}}
 ]}"#,
         },
         Example {

@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::json::{self, RawMessage};
 use gostd::{Result, bail, errorf, strconv, strings};
+use ooxml_tree::Node;
 use pptx_derive::{Arrow, Color, Fill, ShownColor};
 use pptx_ops_edit::Handle;
 use pptx_ops_prop as prop;
@@ -591,7 +592,35 @@ pub(crate) fn line_value(
     if let Some(e) = &l.end {
         want.tail = Some(Rc::new(e.over(cur.tail.as_deref())?));
     }
+    let painted = want.none || want.color.is_some() || !want.fill_xml.is_empty();
+    if !painted && (c.show)(&want) != (c.show)(&cur) && !line_from_elsewhere(h) {
+        want.color = Some(Rc::new(color_value(h, &text_color(), None, "line.color")?));
+    }
     Ok(want)
+}
+
+/// text_color is the theme's text colour, which a line gets that is given
+/// no colour and has none: without one it is not drawn.
+pub(crate) fn text_color() -> ColorSpec {
+    let mut c = ColorSpec::default();
+    c.fields.scheme = some("tx1".to_string());
+    c
+}
+
+/// line_from_elsewhere reports whether what the object's own properties say
+/// nothing of may still draw its line: a style with a line, or the
+/// placeholder of the layout.
+fn line_from_elsewhere(h: &Handle) -> bool {
+    let is = |n: Node, name: &str| pptx_derive::is(n, pptx_derive::PML, name);
+    let draws = |n: Node| {
+        let line = pptx_derive::child(n, pptx_derive::DML, "lnRef");
+        is(n, "style") && pptx_derive::ref_idx(line).is_some_and(|idx| idx != 0)
+    };
+    (0..h.branches()).any(|i| {
+        let parts = || h.elem(i).elements_seq();
+        let names = parts().flat_map(|n| n.elements_seq());
+        parts().any(draws) || names.flat_map(|n| n.elements_seq()).any(|n| is(n, "ph"))
+    })
 }
 
 impl LineEndSpec {
