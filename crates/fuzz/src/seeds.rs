@@ -12,7 +12,7 @@ const MAX_SEED: u64 = 64 << 10;
 pub fn is_text(target: &str) -> bool {
     matches!(
         target,
-        "lex" | "codec" | "html" | "strict" | "htmldoc" | "xlsxfind"
+        "lex" | "codec" | "html" | "strict" | "htmldoc" | "xlsxfind" | "link" | "names"
     )
 }
 
@@ -67,6 +67,46 @@ pub fn load(root: &Path, target: &str, seed: u64) -> io::Result<Seeds> {
             };
             mutate::searches(seed, &list("cells.txt")?, &list("queries.txt")?, &mut seeds);
             mutate::CELL
+        }
+        "link" => {
+            let links = [
+                "https://example.com/a?b=c#d",
+                " HtTp://example.com ",
+                "mailto:a@example.com",
+                "tel:+123",
+                "file:///a",
+                "C:\\a",
+                "\\\\host\\a",
+                "javascript:x",
+                "a/b:c",
+                "http\u{85}:x",
+                "#a",
+            ];
+            seeds.extend(links.map(|s| s.as_bytes().to_vec()));
+            mutate::LINK
+        }
+        "names" => {
+            let names = [
+                "a",
+                "x:a",
+                ":a",
+                "a:b:c",
+                "\u{e9}",
+                "1",
+                "w:p-r.t_2",
+                "xmlns:a",
+            ];
+            seeds.extend(names.map(|s| s.as_bytes().to_vec()));
+            mutate::NAME
+        }
+        "font" => {
+            // Whole, for the glyphs, and the start alone, for the tables.
+            for name in ["LiberationSerif-Regular.ttf", "Carlito-Italic.ttf"] {
+                let b = std::fs::read(root.join("crates/render_fonts/fonts").join(name))?;
+                seeds.push(b[..b.len().min(4096)].to_vec());
+                seeds.push(b);
+            }
+            &[]
         }
         "zip" => {
             fixtures(

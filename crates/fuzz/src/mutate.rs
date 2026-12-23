@@ -227,6 +227,30 @@ pub const UTF16: &[&[u8]] = &[
     b"\0",
 ];
 
+/// Tokens of link targets.
+pub const LINK: &[&[u8]] = &[
+    b"http:",
+    b"https:",
+    b":",
+    b" ",
+    b"\t",
+    b"\0",
+    b"\x7f",
+    b"//",
+    b"\xc2\x85",
+];
+
+/// Characters that a name may hold, start with or not.
+pub const NAME: &[&[u8]] = &[
+    b":",
+    b"-",
+    b".",
+    b"\xc2\xb7",
+    b"\xcc\x80",
+    b"\xc3\x97",
+    b"\xf0\x90\x80\x80",
+];
+
 /// Tokens of XML.
 pub const XML: &[&[u8]] = &[
     b"<a>",
