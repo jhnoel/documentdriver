@@ -535,7 +535,7 @@ type TextSetSpec struct {
 type TextReplaceSpec struct {
 	Target string      `json:"at"`
 	Find   Opt[string] `json:"select" plan:"needed" doc:"Exact text, not empty."`
-	With   Opt[string] `json:"with" plan:"needed" doc:"Plain text; \"\" deletes."`
+	With   Opt[string] `json:"with" plan:"needed" doc:"Plain text; \"\" deletes, \\n is a line break."`
 	All    Opt[bool]   `json:"all" doc:"Replace every match. Not with occurrence."`
 	Occ    Opt[int]    `json:"occurrence" doc:"Which match, counting from 1."`
 }

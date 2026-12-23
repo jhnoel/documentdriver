@@ -360,7 +360,9 @@ object may already hold it, §10):
   an `as` an earlier op of the plan defined is refused at `ops[n].as`.
 - `with` (text.replace), `name`, `descr` and `title` hold only
   characters XML can store (no U+0000 and no control character other
-  than tab, line feed and carriage return).
+  than tab, line feed and carriage return). A line feed in `with` is a
+  line break with the formatting of the text it stands in, which `read`
+  shows as `<br/>`.
 - `data-bu-size` takes a percentage from 25% to 400% to 1000ths of a
   percent (`46.985%`), the form `read` shows.
 

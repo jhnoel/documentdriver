@@ -685,7 +685,7 @@ class Plan(_Plan):
         fields:
           at                 string, required. The object, as read shows its id (slide3/s17), or $name; or a table cell, slide3/s17/row:2/cell:1.
           select             string, required. Exact text, not empty.
-          with               string, required. Plain text; "" deletes.
+          with               string, required. Plain text; "" deletes, \n is a line break.
           all                boolean, optional. Replace every match. Not with occurrence.
           occurrence         integer, optional. Which match, counting from 1.
         """

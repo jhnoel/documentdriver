@@ -1680,7 +1680,10 @@ PowerPoint; each says what it rests on.
   PowerPoint) or content in `mc:AlternateContent` are `ErrCrossing`.
 - The replacement goes in the run where the match starts, keeping its
   `a:rPr`; runs the match spans into are merged into it (removed, with
-  what follows the match in the last kept). Every other run, paragraph
+  what follows the match in the last kept). A line feed in the
+  replacement (`\r\n` counts as one) splits that run around an `a:br`
+  that carries the same `a:rPr`, so the line keeps its height; a line
+  feed the run already held stays as it is. Every other run, paragraph
   and byte keeps its bytes. Replacing a text with itself checks the
   matches and touches nothing. Every branch must hold the same number of
   matches, but a picture fallback, which holds no text to match, is left

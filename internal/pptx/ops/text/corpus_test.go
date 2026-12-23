@@ -353,7 +353,8 @@ func checkReplace(t *testing.T, path string, src []byte, body *tree.Node, c tall
 }
 
 func replaceCase(t *testing.T, path string, src []byte, body *tree.Node, c tally, find string, pi int, kind string) {
-	with := "«" + find + "»"
+	// A line feed in with would add a line break and split the run.
+	with := "«" + strings.ReplaceAll(find, "\n", " ") + "»"
 	frag, n, err := Replace(body, find, with, false, 0)
 	if err != nil || n != 1 {
 		c["replace ("+kind+") failed"]++

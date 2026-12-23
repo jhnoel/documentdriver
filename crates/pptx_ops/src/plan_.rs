@@ -1099,7 +1099,11 @@ pub struct TextReplaceSpec {
     pub target: String,
     #[tag(json = "select", plan = "needed", doc = "Exact text, not empty.")]
     pub find: Opt<String>,
-    #[tag(json = "with", plan = "needed", doc = "Plain text; \"\" deletes.")]
+    #[tag(
+        json = "with",
+        plan = "needed",
+        doc = "Plain text; \"\" deletes, \\n is a line break."
+    )]
     pub with: Opt<String>,
     #[tag(json = "all", doc = "Replace every match. Not with occurrence.")]
     pub all: Opt<bool>,
