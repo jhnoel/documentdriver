@@ -185,7 +185,7 @@ func layerRowFragment(ix int, cells []Cell) []byte {
 // appendRow parses frag, one Row element, under the section sec of
 // part and inserts it at the end of the section's rows.
 func (w *Workspace) appendRow(part string, sec *tree.Node, frag []byte) error {
-	nodes, err := w.core.Parse(sec, frag, nil)
+	nodes, err := w.Parse(sec, frag)
 	if err != nil {
 		return fmt.Errorf("vsdx edit: layer row: %w", err)
 	}
@@ -209,7 +209,7 @@ func (w *Workspace) ensureSectionIn(part string, el *tree.Node, typ, name string
 	if s := findChild(el, vsd.ElemSection, name); s != nil {
 		return s, nil
 	}
-	nodes, err := w.core.Parse(el, []byte("<Section N='"+xmlscan.EscapeAttr(name, '\'')+"'/>"), nil)
+	nodes, err := w.Parse(el, []byte("<Section N='"+xmlscan.EscapeAttr(name, '\'')+"'/>"))
 	if err != nil {
 		return nil, fmt.Errorf("vsdx edit: %s section: %w", name, err)
 	}

@@ -165,7 +165,9 @@ fn run_in(
             if !err.is(&vsdx_edit::err_custom_unreadable()) {
                 return Err(op_refusal(stale_op, &err));
             }
-            stale_detail = "RecalcDocument not set: docProps/custom.xml cannot be read".to_string();
+            let part = ws.custom_part();
+            let part = part.strip_prefix('/').unwrap_or(&part);
+            stale_detail = format!("RecalcDocument not set: {part} cannot be read");
         }
         note_parts(&ws.package(), &mut seen_part, &mut first_op, stale_op)?;
     }

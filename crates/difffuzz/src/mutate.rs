@@ -211,6 +211,22 @@ pub const CELL: &[&[u8]] = &[
     b"\xce\xa3",
 ];
 
+/// Units of UTF-16 text in both byte orders: marks, halves of surrogate
+/// pairs, a whole pair and markup.
+pub const UTF16: &[&[u8]] = &[
+    b"\xFF\xFE",
+    b"\xFE\xFF",
+    b"\x00\xD8",
+    b"\xD8\x00",
+    b"\x00\xDC",
+    b"\xDC\x00",
+    b"\x3D\xD8\x00\xDE",
+    b"\xD8\x3D\xDE\x00",
+    b"<\0a\0>\0",
+    b"\0<\0/\0a\0>",
+    b"\0",
+];
+
 /// Tokens of XML.
 pub const XML: &[&[u8]] = &[
     b"<a>",

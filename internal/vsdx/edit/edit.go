@@ -248,12 +248,25 @@ func (w *Workspace) Tx() *plan.Tx { return w.tx }
 // lacks such a page. Callers must not modify it.
 func (w *Workspace) Doc() *doc.Document { return w.doc }
 
+// PagesPart returns the name of the pages part: the target of the
+// document part's pages relationship, whatever it is called, or ""
+// when there is none.
+func (w *Workspace) PagesPart() string { return w.pagesPart }
+
 // Package returns the transaction's working copy.
 func (w *Workspace) Package() *opc.Package { return w.pkg }
 
 // Core returns the edit core's workspace: unit placement and the
 // declared write set behind the shape writes.
 func (w *Workspace) Core() *core.Workspace { return w.core }
+
+// Parse parses frag, new elements in the Visio vocabulary written with
+// no prefix, to insert at or under element at. They are in at's Visio
+// namespace whatever the default namespace is there, and Insert gives
+// them the prefix the part uses for it.
+func (w *Workspace) Parse(at *tree.Node, frag []byte) ([]*tree.Node, error) {
+	return w.core.Parse(at, frag, map[string]string{"": vsd.NSMain2012})
+}
 
 // Verify checks the working copy against the declared write set (the
 // plan.Workspace interface). Chunk E1.
@@ -587,7 +600,7 @@ func (w *Workspace) InsertShape(page, parent string, frag []byte) (string, error
 		}
 		container, label = g, parent
 	}
-	nodes, err := w.core.Parse(container, frag, nil)
+	nodes, err := w.Parse(container, frag)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: fragment: %w", err)
 	}
@@ -658,7 +671,7 @@ func (w *Workspace) InsertConnects(page string, frags [][]byte) error {
 	root := d.Root()
 	nodes := make([]*tree.Node, 0, len(frags))
 	for i, f := range frags {
-		parsed, err := w.core.Parse(root, f, nil)
+		parsed, err := w.Parse(root, f)
 		if err != nil {
 			return fmt.Errorf("vsdx edit: fragment %d: %w", i, err)
 		}
@@ -706,7 +719,7 @@ func (w *Workspace) SetText(shape string, sections, text []byte) error {
 	}
 	var sectionNodes []*tree.Node
 	if len(bytes.TrimSpace(sections)) > 0 {
-		parsed, err := w.core.Parse(shapeNode, sections, nil)
+		parsed, err := w.Parse(shapeNode, sections)
 		if err != nil {
 			return fmt.Errorf("vsdx edit: sections: %w", err)
 		}

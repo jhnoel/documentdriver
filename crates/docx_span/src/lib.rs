@@ -27,9 +27,8 @@
 //! Comment and bookmark anchors use the same Select and Isolate. The
 //! package authors no revisions: the revision core consumes Isolated.
 //!
-//! UTF-16 parts: the read model transcodes a UTF-16 part before parsing,
-//! the working tree does not (it reads UTF-8 only), so such a part fails to
-//! open for editing and no span is ever computed over text the read side
+//! The read model and the working tree parse the same text of a part, a
+//! UTF-16 one included, so no span is ever computed over text the read side
 //! saw differently. Line ends are normalised alike on both sides
 //! (model.TextContent).
 #![forbid(unsafe_code)]

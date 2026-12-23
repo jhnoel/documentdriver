@@ -100,7 +100,7 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: page entry: %w", err)
 	}
-	nodes, err := w.core.Parse(root, frag, nil)
+	nodes, err := w.Parse(root, frag)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: page entry: %w", err)
 	}

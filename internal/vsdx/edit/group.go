@@ -83,7 +83,7 @@ func (w *Workspace) GroupShapes(addrs []string, frag []byte) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	parsed, err := w.core.Parse(container, frag, nil)
+	parsed, err := w.Parse(container, frag)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: group fragment: %w", err)
 	}

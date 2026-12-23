@@ -107,7 +107,7 @@ func (p *Package) CommitSealed(s *Sealed, dst string) error {
 // closed; reading or editing a part again is an error.
 func (p *Package) DropContents() {
 	for _, m := range p.members {
-		m.orig, m.loaded, m.doc, m.data, m.patch = "", false, nil, nil, nil
+		m.orig, m.loaded, m.decoded, m.doc, m.data, m.patch = "", false, "", nil, nil, nil
 		m.dropped = true
 	}
 	p.ct, p.rels = nil, nil

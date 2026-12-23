@@ -7,9 +7,6 @@ use std::rc::Rc;
 /// DocumentPart is the conventional main document part name.
 pub const DOCUMENT_PART: &str = "word/document.xml";
 
-/// packageRelsPart is the package relationships part.
-pub(crate) const PACKAGE_RELS_PART: &str = "_rels/.rels";
-
 /// Package is a docx package: its part names in zip order over an
 /// internal/opc package, each part read (and parsed) lazily on first use,
 /// so a read touches only the parts it needs. Part names have no leading
@@ -234,10 +231,7 @@ impl Package {
     }
 
     /// XML returns the parsed part called name: the opc package's tree of it,
-    /// parsed once from its original bytes. A part with a UTF-16 byte order
-    /// mark is transcoded into a private tree instead (the working tree reads
-    /// UTF-8 only, so the edit side cannot open such a part). Errors are
-    /// ParseXML's.
+    /// parsed once from its original bytes. Errors are ParseXML's.
     pub fn xml(&self, name: &str) -> std::result::Result<Rc<XML>, gostd::Error> {
         let parsed = self.xml.borrow().get(name).cloned();
         if let Some(x) = parsed {
@@ -248,17 +242,14 @@ impl Package {
             return Err(gostd::errorf!(wrap err; "{}: {}", err, name));
         }
         let b = self.read(name).map_err(|err| zip_error(&err))?;
-        let x = if is_utf16(&b) {
-            parse_xml(&b)?
-        } else {
-            let doc: Option<ooxml_tree::Document> = match self.opc.part(name)?.tree() {
-                Ok(doc) => doc.into(),
-                Err(_) => None,
-            };
-            Rc::new(XML {
-                doc: doc.ok_or_else(|| parse_failure(&b))?,
-            })
-        };
+        let doc = self.opc.part(name)?.tree().map_err(|err| {
+            if err.is(&opc::err_limit()) {
+                zip_error(&err)
+            } else {
+                parse_failure(&b)
+            }
+        })?;
+        let x = Rc::new(XML { doc });
         self.xml.borrow_mut().insert(name.to_string(), x.clone());
         Ok(x)
     }
@@ -297,48 +288,15 @@ impl Package {
     }
 
     /// mainPart is opc's MainPart, the resolver the four tools share, for the
-    /// officeDocument relationship. Package relationships in UTF-16, which
-    /// the engine does not read, are read here through the model's private
-    /// transcoded tree (XML) and resolved by the same rule.
+    /// officeDocument relationship.
     pub(crate) fn main_part(&self) -> std::result::Result<String, gostd::Error> {
-        let main = self
-            .opc
-            .main_part(MAIN_KIND, &[ooxml_ctypes::REL_OFFICE_DOCUMENT]);
-        if main
-            .as_ref()
-            .is_err_and(|err| err.find::<opc::PartError>().is_some())
-            && self.read(PACKAGE_RELS_PART).is_ok_and(|b| is_utf16(&b))
-            && let Some(x) = self.part(PACKAGE_RELS_PART)
-        {
-            return self.opc.main_part_of(
-                MAIN_KIND,
-                &package_rels(&x),
-                &[ooxml_ctypes::REL_OFFICE_DOCUMENT],
-            );
-        }
-        main
+        self.opc
+            .main_part(MAIN_KIND, &[ooxml_ctypes::REL_OFFICE_DOCUMENT])
     }
 }
 
 /// mainKind names the main document part in opc's open failure wording.
 pub(crate) const MAIN_KIND: &str = "document";
-
-/// packageRels returns the relationships x, a relationships part, holds.
-pub(crate) fn package_rels(x: &XML) -> Vec<opc::Relationship> {
-    let mut out = Vec::new();
-    x.doc.node().walk(&mut |n| {
-        if is_local(n, "Relationship") {
-            out.push(opc::Relationship {
-                id: attr_or(n, "Id").into_owned(),
-                type_: attr_or(n, "Type").into_owned(),
-                target: attr_or(n, "Target").into_owned(),
-                target_mode: attr_or(n, "TargetMode").into_owned(),
-            });
-        }
-        true
-    });
-    out
-}
 
 impl Package {
     /// MainDocumentPart returns the main document part's name

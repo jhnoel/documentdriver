@@ -273,6 +273,21 @@ func (b *budget) growLimit(f *zip.File) int64 {
 	return n
 }
 
+// countText counts the n bytes of a part's text decoded from UTF-16, which
+// is held beside the stored bytes, within the limits of a part and of all
+// parts read.
+func (b *budget) countText(n int64) error {
+	lim := b.limits
+	if n > lim.MaxPartSize {
+		return limitf("part decompresses to more than %d bytes", lim.MaxPartSize)
+	}
+	if n > lim.MaxTotalSize-b.used {
+		return limitf("parts read decompress to more than %d bytes in total", lim.MaxTotalSize)
+	}
+	b.used += n
+	return nil
+}
+
 // countReader counts bytes consumed through it. It is an io.ByteReader so
 // that flate reads exactly the bytes it needs, without buffering ahead.
 type countReader struct {

@@ -13,6 +13,7 @@ import (
 	"os"
 	"reflect"
 	"slices"
+	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
@@ -163,7 +164,7 @@ func Run(path string, p *ops.Plan, opt Options) (*plan.Result, error) {
 			if !errors.Is(err, edit.ErrCustomUnreadable) {
 				return nil, opRefusal(staleOp, err)
 			}
-			staleDetail = "RecalcDocument not set: docProps/custom.xml cannot be read"
+			staleDetail = "RecalcDocument not set: " + strings.TrimPrefix(ws.CustomPart(), "/") + " cannot be read"
 		}
 		if err := noteParts(ws.Package(), seenPart, firstOp, staleOp); err != nil {
 			return nil, err

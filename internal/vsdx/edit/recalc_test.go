@@ -99,7 +99,7 @@ func TestSetRecalcDocumentNew(t *testing.T) {
 	if got := customBytes(t, w); got != want {
 		t.Errorf("custom.xml =\n%s\nwant\n%s", got, want)
 	}
-	if fixed, err := w.ensureCustomLinks(); err != nil || fixed {
+	if fixed, err := w.ensureCustomLinks(customPart); err != nil || fixed {
 		t.Errorf("relationship or Override missing after the add (fixed %v, %v)", fixed, err)
 	}
 	if err := w.Verify(); err != nil {
@@ -161,7 +161,7 @@ func TestSetRecalcDocumentLinks(t *testing.T) {
 	if err != nil || !changed {
 		t.Fatalf("SetRecalcDocument() = %v, %v; want true, nil", changed, err)
 	}
-	if fixed, err := w.ensureCustomLinks(); err != nil || fixed {
+	if fixed, err := w.ensureCustomLinks(customPart); err != nil || fixed {
 		t.Errorf("links still missing (fixed %v, %v)", fixed, err)
 	}
 	if err := w.Verify(); err != nil {
@@ -193,7 +193,7 @@ func TestSetRecalcDocumentRelWithoutPart(t *testing.T) {
 	if n != 1 {
 		t.Errorf("%d custom-properties relationships, want 1", n)
 	}
-	if fixed, err := w.ensureCustomLinks(); err != nil || fixed {
+	if fixed, err := w.ensureCustomLinks(customPart); err != nil || fixed {
 		t.Errorf("links missing after the add (fixed %v, %v)", fixed, err)
 	}
 	if err := w.Verify(); err != nil {

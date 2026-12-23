@@ -132,7 +132,7 @@ pub(crate) fn make_picture(
     // in the page's single-quote style.
     let mut frag = cells_xml(&cells);
     frag.extend(foreign_data_xml(in_.compression, &rel_id));
-    for n in core.parse(node, &frag, &BTreeMap::new())? {
+    for n in ws.parse(node, &frag)? {
         core.insert(&st.part, ooxml_edit::into(node), n, &[])?;
     }
     Ok(())

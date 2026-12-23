@@ -141,7 +141,7 @@ func (w *Workspace) AddProp(shape string, p PropAdd) error {
 		}
 	}
 	frag := propRowFragment(p)
-	nodes, err := w.core.Parse(section, frag, nil)
+	nodes, err := w.Parse(section, frag)
 	if err != nil {
 		return fmt.Errorf("vsdx edit: row %s: %w", p.Name, err)
 	}
@@ -181,7 +181,7 @@ func (w *Workspace) SetProp(shape, row, v, u string) error {
 				cell := findCell(local, "Value")
 				if cell == nil {
 					frag := []byte(propCellFragment("Value", v, u))
-					nodes, err := w.core.Parse(local, frag, nil)
+					nodes, err := w.Parse(local, frag)
 					if err != nil {
 						return fmt.Errorf("vsdx edit: Value cell: %w", err)
 					}
@@ -220,7 +220,7 @@ func (w *Workspace) SetProp(shape, row, v, u string) error {
 		}
 	}
 	frag := propRowFragment(PropAdd{Name: row, V: v, U: u, TypeCode: 0, overrideOnlyValue: true})
-	nodes, err := w.core.Parse(section, frag, nil)
+	nodes, err := w.Parse(section, frag)
 	if err != nil {
 		return fmt.Errorf("vsdx edit: Value cell: %w", err)
 	}

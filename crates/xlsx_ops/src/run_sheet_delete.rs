@@ -466,7 +466,7 @@ pub fn dangling_links(ws: &Rc<Workspace>, gone: &[String]) -> Vec<DanglingLink> 
 /// mayHoldLinks reports whether worksheet sr may hold cell hyperlinks,
 /// so that cellLinks opens it: true when the plan touched its part
 /// (touched is ws.Touched) or its part cannot be read here, and
-/// otherwise when its text has "hyperlink" in it. The test is a
+/// otherwise when its text has "hyperlink" in it or is UTF-16. The test is a
 /// prefilter on the text, not a parse: it spares a full scan of every
 /// large untouched sheet with no hyperlinks (a sheet.delete of a small
 /// sheet beside a 200,000-row one took twice the time and 30 MB more
@@ -481,6 +481,7 @@ pub(crate) fn may_hold_links(ws: &Workspace, sr: &SheetRef, touched: &[String]) 
     let mut w = ContainsWriter {
         needle: b"hyperlink",
         tail: Vec::new(),
+        begun: false,
     };
     ws.package()
         .part(&sr.part)
@@ -665,11 +666,14 @@ pub(crate) fn vml_formulas(src: &str) -> Vec<String> {
 
 /// containsWriter is an io::Write that looks for needle in the bytes
 /// streamed through it, across write boundaries, and fails with
-/// "found" once it has seen it.
+/// "found" once it has seen it, or at once when the stream starts as
+/// UTF-16, in which it cannot see it.
 pub(crate) struct ContainsWriter {
     pub(crate) needle: &'static [u8],
     /// the last needle.len()-1 bytes written
     pub(crate) tail: Vec<u8>,
+    /// something was written
+    pub(crate) begun: bool,
 }
 
 /// contains_bytes reports whether needle, not empty, is in b.
@@ -687,6 +691,11 @@ impl std::io::Write for ContainsWriter {
     /// Write looks for the needle in p and where it straddles the previous
     /// write; it fails on a match.
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
+        let utf16 = !self.begun && matches!(p, [0xFF | 0xFE, ..]);
+        self.begun = true;
+        if utf16 {
+            return Err(std::io::Error::other("found"));
+        }
         let k = self.needle.len() - 1;
         self.tail.extend_from_slice(&p[..k.min(p.len())]);
         if contains_bytes(&self.tail, self.needle) || contains_bytes(p, self.needle) {
@@ -725,6 +734,7 @@ mod tests {
         let new = || ContainsWriter {
             needle: b"hyperlink",
             tail: Vec::new(),
+            begun: false,
         };
         for text in ["<hyperlinks>", "xx<x:hyperlink ref=\"A1\"/>", "hyperlink"] {
             for split in 0..=text.len() {

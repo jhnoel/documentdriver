@@ -457,12 +457,12 @@ func (t *Tx) commentIndexes() map[string]int {
 		if err != nil {
 			continue
 		}
-		data, err := pt.Bytes()
+		data, err := pt.Text()
 		if err != nil {
 			continue
 		}
 		used := map[string]int{}
-		_, err = rewriteAttrs(string(data), nil, func(space string, n *tree.Node) []attrValue {
+		_, err = rewriteAttrs(data, nil, func(space string, n *tree.Node) []attrValue {
 			if n.Local() == "cm" && slices.Contains(derive.PML, space) {
 				a, _ := n.Attr("authorId")
 				v, _ := n.Attr("idx")
@@ -515,7 +515,11 @@ func (c *slideCopy) copyPart(src string) error {
 	}
 	used := map[string]bool{}
 	if t.pkg.IsXML(src) {
-		out, err := c.rewrite(src, string(data), used)
+		text, err := pt.Text()
+		if err != nil {
+			return err
+		}
+		out, err := c.rewrite(src, text, used)
 		switch {
 		case err == nil:
 			data = []byte(out)
@@ -585,7 +589,7 @@ func (c *slideCopy) copyRels(src, name string, used map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	data, err := rpt.Bytes()
+	data, err := rpt.Text()
 	if err != nil {
 		return err
 	}
@@ -593,7 +597,7 @@ func (c *slideCopy) copyRels(src, name string, used map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	out, err := rewriteAttrs(string(data), nil, func(_ string, n *tree.Node) []attrValue {
+	out, err := rewriteAttrs(data, nil, func(_ string, n *tree.Node) []attrValue {
 		if n.Local() != "Relationship" {
 			return nil
 		}

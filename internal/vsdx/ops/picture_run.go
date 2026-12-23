@@ -104,7 +104,7 @@ func makePicture(ws *edit.Workspace, addr string, in *imageInput, crop []float64
 	// The Img cells and the ForeignData are written as one fragment
 	// in the page's single-quote style.
 	frag := append(cellsXML(cells), foreignDataXML(in.compression, relID)...)
-	nodes, err := ws.Core().Parse(st.node, frag, nil)
+	nodes, err := ws.Parse(st.node, frag)
 	if err != nil {
 		return err
 	}

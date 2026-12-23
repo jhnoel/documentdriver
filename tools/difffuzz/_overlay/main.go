@@ -49,6 +49,7 @@ var targets = map[string]func(b []byte, w *bytes.Buffer) error{
 	"strict":   func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, false, true) },
 	"htmldoc":  func(b []byte, w *bytes.Buffer) error { return runHTML(b, w, true, false) },
 	"xlsxfind": runXlsxFind,
+	"utf16":    runUTF16,
 }
 
 // workbook is the workbook runXlsxFind puts its rows in: a line "== name"
@@ -261,6 +262,23 @@ func runCodec(b []byte, w *bytes.Buffer) error {
 		w.WriteByte('\n')
 	}
 	return nil
+}
+
+// runUTF16 decodes b, with a byte order mark put before it when it has
+// none, and parses the text.
+func runUTF16(b []byte, w *bytes.Buffer) error {
+	s := string(b)
+	if !xmlscan.IsUTF16(s) {
+		s = "\xFF\xFE" + s
+	}
+	text, ok := xmlscan.DecodeUTF16(s)
+	if !ok {
+		w.WriteString("not UTF-16\n")
+		return nil
+	}
+	n, _ := xmlscan.UTF16Size(s)
+	fmt.Fprintf(w, "%d\n", n)
+	return runXML([]byte(xmlscan.DeclareUTF8(text)), w)
 }
 
 // runZip opens b as a package, reads everything in it, then writes the

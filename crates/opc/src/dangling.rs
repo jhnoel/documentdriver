@@ -63,7 +63,7 @@ impl Rels {
             return Ok(v.ids);
         }
         let part = self.pkg.part(&self.source)?;
-        let content = part.m.current()?;
+        let content = part.m.text()?;
         let text: &[u8] = &content;
         if gostd::strings::bytes::contains(text, b"rId") {
             match content {

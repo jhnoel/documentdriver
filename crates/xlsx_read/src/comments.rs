@@ -199,7 +199,7 @@ impl Book {
             return None;
         }
         let pt = self.pkg.part(&name).ok()?;
-        match pt.bytes() {
+        match pt.text() {
             Ok(data) => Some(SmallPart {
                 name,
                 text: String::from_utf8(data).ok(),

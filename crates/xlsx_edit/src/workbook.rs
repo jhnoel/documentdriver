@@ -392,7 +392,7 @@ impl Workspace {
         if self.is_big(part) {
             bail!("edit: {part} is read through Sheet");
         }
-        Ok(text_of(self.pkg.part(part)?.bytes()?))
+        Ok(text_of(self.pkg.part(part)?.text()?))
     }
 
     /// SetPartText replaces a small part that no tree edit of this plan has

@@ -2,7 +2,6 @@ use crate::*;
 use gostd::{Result, errorf};
 use ooxml_tree::Node;
 use ooxml_xmlscan::escape_attr;
-use std::collections::BTreeMap;
 use vsdx_vsd as vsd;
 
 impl Workspace {
@@ -58,8 +57,7 @@ impl Workspace {
     /// parse_del_row parses the deletion Row of row under section.
     fn parse_del_row(&self, section: Node, row: &str) -> Result<Node> {
         let nodes = self
-            .core
-            .parse(section, prop_del_fragment(row).as_bytes(), &BTreeMap::new())
+            .parse(section, prop_del_fragment(row).as_bytes())
             .map_err(|err| errorf!(wrap err; "vsdx edit: Del row {row}: {err}"))?;
         single_elem(&nodes, vsd::ELEM_ROW)
             .ok_or_else(|| errorf!("vsdx edit: Del row fragment is not a single Row element"))
