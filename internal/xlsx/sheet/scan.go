@@ -456,7 +456,7 @@ func (s *scanner) startFormula(n *tree.Node) {
 		case "ref":
 			f.Ref = value
 		case "si":
-			f.SI, f.SIOK = sml.ParseIndex(value)
+			f.SI, f.SIOK = sml.ParseSharedIndex(value)
 		case "dt2D":
 			f.DT2D = value == "1" || value == "true"
 		case "dtr":

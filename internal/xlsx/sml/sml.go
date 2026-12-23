@@ -10,7 +10,12 @@
 // pass nodes here.
 package sml
 
-import "github.com/jhnoel/documentdriver/internal/ooxml/tree"
+import (
+	"math"
+	"strconv"
+
+	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+)
 
 // The namespaces of SpreadsheetML parts, Transitional and Strict.
 const (
@@ -97,4 +102,19 @@ func ParseIndex(s string) (int, bool) {
 		n = n*10 + int(c-'0')
 	}
 	return n, true
+}
+
+// MaxSharedIndex is the largest si of a shared formula, an unsigned
+// 32-bit number (CT_CellFormula, ECMA-376 Part 1 §18.3.1.40).
+const MaxSharedIndex = math.MaxUint32
+
+// ParseSharedIndex parses the si of a shared formula: an unsigned decimal
+// up to MaxSharedIndex, no sign, no spaces. It names a group and counts
+// nothing, so its size costs nothing. It reports false for anything else.
+func ParseSharedIndex(s string) (int, bool) {
+	n, err := strconv.ParseUint(s, 10, 32)
+	if err != nil || n > math.MaxInt {
+		return 0, false
+	}
+	return int(n), true
 }
