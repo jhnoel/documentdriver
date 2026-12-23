@@ -365,19 +365,16 @@ impl Reviser {
         let c = h
             .ensure_in(e, &docx_edit::w(local.to_string()))
             .map_err(revise_failed)?;
-        // Innermost first: a w:rPr is created after its w:pPr.
-        self.shells
-            .borrow_mut()
-            .insert(0, Shell { h: h.clone(), n: c });
+        self.shells.borrow_mut().push(Shell { h: h.clone(), n: c });
         Ok(c)
     }
 
     /// dropEmptyShells removes the containers the reviser created that are
     /// still in the document with no attributes and nothing but whitespace
-    /// in them.
+    /// in them, innermost first: a w:rPr is created after its w:pPr.
     pub(crate) fn drop_empty_shells(&self) -> std::result::Result<(), gostd::Error> {
         let shells = self.shells.borrow().clone();
-        for s in shells {
+        for s in shells.into_iter().rev() {
             if root_of(s.n).is_none() || s.n.has_attrs() || s.n.has_elements() {
                 continue;
             }

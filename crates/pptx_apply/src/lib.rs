@@ -29,6 +29,8 @@ mod laws_cross_test;
 #[cfg(test)]
 mod laws_equation_test;
 #[cfg(test)]
+mod laws_find_test;
+#[cfg(test)]
 mod laws_geometry_test;
 #[cfg(test)]
 mod laws_notes_test;

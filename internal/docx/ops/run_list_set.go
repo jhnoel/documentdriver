@@ -26,7 +26,7 @@ type SetList struct {
 // opListSet is list.set's entry in the operation table.
 var opListSet = OpDef{
 	Name: "list.set", New: func() Spec { return &SetList{} },
-	Rules: setListRules,
+	Rules: setListRules, Normalize: normalizeSetList,
 }
 
 // Run sets the list membership of paragraphs of the main document

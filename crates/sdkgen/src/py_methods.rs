@@ -169,6 +169,31 @@ fn flag_param(format: &str, f: &cli::Flag) -> Result<Param> {
     Ok(Param::optional(name, typ, flag))
 }
 
+/// Returns the name of the argument that is short for one of several flags
+/// ("page or master"), in words.
+pub fn place_words(place: &cli::Place) -> String {
+    place.flags.join(" or ")
+}
+
+/// Takes the parameter of c's place out of its flags' ones: the flag itself
+/// where the argument is short for one, which its name still sets; one of
+/// its own where it is short for several, which the program tells apart.
+fn place_param(place: &cli::Place, flags: &mut Vec<Param>) -> Result<Param> {
+    if let [name] = place.flags {
+        let flag = format!("--{name}");
+        let at = (flags.iter().position(|p| p.flag == flag))
+            .ok_or_else(|| format!("no flag {flag} to be short for"))?;
+        return Ok(flags.remove(at));
+    }
+    let words = place_words(place);
+    let name = ident(&words.replace(' ', "-"))?;
+    Ok(Param {
+        value: name.clone(),
+        doc: format!("short for {words}"),
+        ..Param::optional(&name, "str", "")
+    })
+}
+
 /// Reports whether c has the named flag.
 pub fn has_flag(c: &cli::Command, name: &str) -> bool {
     c.flags.iter().any(|f| f.name == name)
@@ -219,7 +244,7 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
     for f in c
         .flags
         .iter()
-        .filter(|f| !f.hidden && f.name != "out" && f.name != "dry-run")
+        .filter(|f| !f.hidden && !matches!(f.name.as_str(), "out" | "dry-run" | "plain"))
     {
         if f.name == "format" {
             (other_views, at) = (views(c, f)?, flags.len());
@@ -239,6 +264,13 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         ..Default::default()
     };
     let pairs = flag_pairs(&flags);
+    let mut base = base;
+    if let Some(place) = &c.place {
+        if !base.args.is_empty() {
+            return Err("a place after other arguments has no shape".into());
+        }
+        base.args.push(place_param(place, &mut flags)?);
+    }
     let base = Method {
         keywords: flags,
         ..base
@@ -305,10 +337,12 @@ impl Method {
         self.name += suffix;
         (self.result, self.call) = (result, call);
         self.passed = vec![quote(command)];
-        if !pairs.is_empty() || !self.args.is_empty() {
+        // An argument that sets a flag is one of the pairs.
+        let args: Vec<&Param> = self.args.iter().filter(|a| a.flag.is_empty()).collect();
+        if !pairs.is_empty() || !args.is_empty() {
             self.passed.extend(tuple(pairs));
         }
-        match &self.args[..] {
+        match &args[..] {
             [] => {}
             [a] if a.def == "None" => self
                 .passed

@@ -50,7 +50,11 @@ fn call(format: &str, m: &Method) -> String {
         .iter()
         .map(|a| a.name.clone() + if a.optional { "?" } else { "" })
         .collect();
-    let flags: Vec<String> = m.flags.iter().map(|f| f.name.clone() + "?").collect();
+    // An argument that is short for an option is shown once.
+    let flags: Vec<String> = (m.flags.iter())
+        .filter(|f| m.args.iter().all(|a| a.name != f.name))
+        .map(|f| f.name.clone() + "?")
+        .collect();
     if !flags.is_empty() {
         args.push(format!("{{ {} }}", flags.join(", ")));
     }

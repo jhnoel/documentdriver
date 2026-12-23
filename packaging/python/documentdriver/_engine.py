@@ -242,15 +242,16 @@ class Engine:
         """Return the program's version object: {"tool", "version", "contract", "formats"}."""
         return dict(self._transport().send(Request(None, "--version")).result or {})
 
-    def help(self, format: Optional[str] = None, topic: Optional[str] = None) -> str:
+    def help(self, format: Optional[str] = None, topic: Optional[str] = None, *more: str) -> str:
         """Return the program's own help text, or a format's: that of its command line.
 
         How to use this package is what the help of a format's module says.
 
         topic is a command, a help topic (ops, html, ...) or an operation's
-        name. A topic without a format is refused (UsageError).
+        name. A topic without a format is refused (UsageError), and so are
+        several topics when there is no help on one of them.
         """
-        words = [word for word in (format, topic) if word is not None]
+        words = [word for word in (format, topic, *more) if word is not None]
         printed = self._transport().send(Request(None, "help", words, json=False)).printed
         return (printed or b"").decode("utf-8", "replace")
 

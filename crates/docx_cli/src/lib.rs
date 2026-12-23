@@ -11,6 +11,7 @@ mod apply;
 mod create;
 mod diff;
 mod guide;
+mod instead;
 mod read;
 mod validate;
 mod xml;

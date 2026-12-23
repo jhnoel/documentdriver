@@ -10,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/vsdx/doc"
 	"github.com/jhnoel/documentdriver/internal/vsdx/inherit"
+	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 )
 
 // Kind is an object kind, as pptx names them.
@@ -78,14 +79,17 @@ type Object struct {
 	Points  []geom.Pt
 	Closed  bool
 	HasText bool
-	ShapeID uint32
+	// FromSide and ToSide are the sides of the target's box the points
+	// are on that FromGlue and ToGlue name (SideOf).
+	FromSide, ToSide place.OnSide
+	ShapeID          uint32
 	// Paths, for a polyline or curve of several paths (one Geometry
 	// section each), are all of them in section order; Points and
 	// Closed are then unset. A pointer, as most objects have none
 	// (the Object stays in the 512-byte size class, which
 	// TestBuildPagePeakMemory30000's budget measures). Closed,
-	// HasText and ShapeID sit together, the two booleans first, so
-	// the three fill one 8-byte word, for the same reason.
+	// HasText, the sides and ShapeID sit together, the bytes first, so
+	// they fill one 8-byte word, for the same reason.
 	Paths  *[]PathInfo
 	Line   *Line
 	Shadow *Shadow

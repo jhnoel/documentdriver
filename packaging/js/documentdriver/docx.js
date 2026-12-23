@@ -175,7 +175,8 @@ The result's document is the new one.
 
 Makes a new Word document whose body is the HTML. The HTML is the dialect
 \`read()\` shows (\`docx.help("html")\`). The result holds the document and its
-hash, new_base; use it as the base of a plan on the new document.
+hash, new_base, the base of a plan on the new document, and counts its body:
+{"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
 Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
 document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -196,7 +197,7 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding-*, border-*), and images (<img
+border-spacing, padding, border), and images (<img
 src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
 with neither size the image's own, with one its aspect), and footnotes and
 endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
@@ -223,7 +224,7 @@ refused):
                            style of the new document
   html@class               a class that names no style of the new document
   html@data-style          likewise a data-style (read's form of class)
-  html@style               a table, row or cell style read does not write;
+  html@style               a table, row or cell style Word does not store;
                            run CSS on a paragraph with no content
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
@@ -310,4 +311,7 @@ method and its options.
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
-]));
+], {
+  media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+}));

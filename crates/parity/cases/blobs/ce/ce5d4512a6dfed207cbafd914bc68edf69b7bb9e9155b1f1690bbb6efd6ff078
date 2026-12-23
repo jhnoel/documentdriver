@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","message":"pptx has no command media","hint":"a .pptx file is a zip: its images are under ppt/media"}]}

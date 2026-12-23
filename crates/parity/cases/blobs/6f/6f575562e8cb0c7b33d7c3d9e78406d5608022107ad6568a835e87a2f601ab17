@@ -1,0 +1,1 @@
+{"format":"pptx","base":"sha256:e87d4958a3d979b1889e99cb897c1fd05eacd6ebe8bfc936115e6c77e04376c2","matches":[{"at":"slide1/s2","text":"Straße Page 42\nnext\nline"},{"at":"slide1/s3","text":"Area ￼ today"}],"truncated":{"after":"slide1/s3"},"notes":[{"at":"slide1/s3","reason":"search stopped after 2 matches at --limit"}]}

@@ -178,6 +178,9 @@ pub(crate) fn para_decl(
             }
             f.indent = v.clone();
         }
+        name if CHAR_DECLS.contains(&name) => bail!(
+            "text: paragraph style property {name} is not in the text grammar: put it on a <span> in the paragraph"
+        ),
         name => bail!("text: paragraph style property {name} is not in the text grammar"),
     }
     Ok(())
@@ -284,6 +287,58 @@ pub(crate) fn inline_format(
     Ok(f)
 }
 
+/// charDecls names the style properties char_decl takes.
+const CHAR_DECLS: &[&str] = &[
+    "font-weight",
+    "font-style",
+    "text-decoration",
+    "font-size",
+    "color",
+    "font-family",
+];
+
+/// cssFontWords are the unquoted font-family values that name no font: the
+/// generic families and the keywords every property takes.
+const CSS_FONT_WORDS: &[&str] = &[
+    "serif",
+    "sans-serif",
+    "monospace",
+    "cursive",
+    "fantasy",
+    "math",
+    "emoji",
+    "system-ui",
+    "ui-serif",
+    "ui-sans-serif",
+    "ui-monospace",
+    "ui-rounded",
+    "inherit",
+    "initial",
+    "unset",
+    "revert",
+    "revert-layer",
+    "default",
+];
+
+/// fontName reads a font-family value: one name, quoted as read shows it
+/// or, when it is a letter and then letters, digits, spaces, hyphens and
+/// underscores, without quotes. A list of names and a word that names no
+/// font (serif, inherit) are refused.
+fn font_name(v: &str) -> std::result::Result<String, gostd::Error> {
+    if v.starts_with(['\'', '"']) {
+        return htmlx::quoted_name(v);
+    }
+    let first = |c: char| c.is_ascii_alphabetic() || !c.is_ascii();
+    let plain = v.starts_with(first)
+        && v.chars()
+            .all(|c| first(c) || c.is_ascii_digit() || matches!(c, ' ' | '-' | '_'))
+        && !CSS_FONT_WORDS.contains(&v.to_ascii_lowercase().as_str());
+    if !plain {
+        bail!("want the name of one font, such as 'Calibri'");
+    }
+    Ok(v.into())
+}
+
 /// charDecl applies one span style declaration to f.
 pub(crate) fn char_decl(
     f: &mut CharFormat,
@@ -342,8 +397,8 @@ pub(crate) fn char_decl(
             f.color = hex;
         }
         "font-family" => {
-            let font = htmlx::quoted_name(v)
-                .map_err(|err| errorf!(wrap err; "text: font-family:{v}: {err}"))?;
+            let font =
+                font_name(v).map_err(|err| errorf!(wrap err; "text: font-family:{v}: {err}"))?;
             if !f.font.is_empty() && f.font != font {
                 bail!("text: font-family contradicts an enclosing one");
             }

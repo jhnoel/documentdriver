@@ -1,0 +1,11 @@
+arg vsdx
+arg render
+arg in.vsdx
+arg --page
+arg page9
+arg -o
+arg o.png
+in bfa0bd4116ca60641e218d6b34350d95b200ceb6eedb1044c8a580b40002d4d4 in.vsdx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 372debdb539f8abe7495230b2ce8adf4750db35a8a2a0f805132e728de562c9d

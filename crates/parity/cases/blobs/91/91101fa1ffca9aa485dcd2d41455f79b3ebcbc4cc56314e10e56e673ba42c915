@@ -1,0 +1,9 @@
+slide.delete
+
+Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows, its section (a section left empty stays) and the list of slides folded in outline view; its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read.
+
+example:
+  {"op": "slide.delete", "at": "slide3"}
+
+fields:
+  at                 string, required. A slide, such as slide3.

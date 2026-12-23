@@ -1,0 +1,11 @@
+arg vsdx
+arg help
+arg connector.create
+arg object.style
+arg page.setup
+arg data.add
+arg shape.remove
+arg rend
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr dda529f0fdc930860570230530b8579bcfd51706d3e241d4f7715bf71b56f676

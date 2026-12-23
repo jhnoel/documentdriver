@@ -133,10 +133,15 @@ pub(crate) fn read_input(path: &str) -> Result<Vec<u8>> {
 }
 
 /// checkPageValue reports a usage error at flag when value is not
-/// an address of kind want, with the hint naming the form read
-/// lists. A well-formed address of that kind that the drawing lacks
+/// an address of kind want, with the pages or masters of file as the hint,
+/// or the form read lists when file cannot be read. A well-formed address of that kind that the drawing lacks
 /// stays not_found downstream.
-pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) -> Result<()> {
+pub(crate) fn check_page_value(
+    file: &str,
+    value: &str,
+    flag: &str,
+    want: vsdx_vsd::Kind,
+) -> Result<()> {
     if vsdx_vsd::parse(value).is_ok_and(|a| a.kind == want) {
         return Ok(());
     }
@@ -145,6 +150,9 @@ pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) ->
     } else {
         "want page<id>, as read lists them"
     };
+    let have = read_input(file)
+        .ok()
+        .and_then(|input| vsdx_read::exist(&input, want));
     let name = gostd::strings::trim_prefix(flag, "--");
     Err(cli::err!(
         cli::CODE_USAGE,
@@ -152,7 +160,7 @@ pub(crate) fn check_page_value(value: &str, flag: &str, want: vsdx_vsd::Kind) ->
         "{} is not a {name} address",
         q(value)
     )
-    .with_hint(hint)
+    .with_hint(have.unwrap_or_else(|| hint.into()))
     .into())
 }
 
@@ -169,10 +177,15 @@ pub(crate) fn run_read(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
         return usage("--master", "--page and --master are exclusive".to_string());
     }
     if p.has("page") {
-        check_page_value(p.get("page"), "--page", vsdx_vsd::KIND_PAGE)?;
+        check_page_value(&p.args[0], p.get("page"), "--page", vsdx_vsd::KIND_PAGE)?;
     }
     if p.has("master") {
-        check_page_value(p.get("master"), "--master", vsdx_vsd::KIND_MASTER)?;
+        check_page_value(
+            &p.args[0],
+            p.get("master"),
+            "--master",
+            vsdx_vsd::KIND_MASTER,
+        )?;
     }
     let svg = p.get("format") == "svg";
     if svg && let Some(f) = ["detail", "units"].into_iter().find(|f| p.has(f)) {
@@ -278,9 +291,9 @@ mod tests {
     /// A value of another kind is a usage error at the flag.
     #[test]
     fn page_values() {
-        assert!(check_page_value("page0~2", "--page", vsdx_vsd::KIND_PAGE).is_ok());
+        assert!(check_page_value("", "page0~2", "--page", vsdx_vsd::KIND_PAGE).is_ok());
         for v in ["master1", "page0/s1", "x", ""] {
-            let e = check_page_value(v, "--page", vsdx_vsd::KIND_PAGE)
+            let e = check_page_value("", v, "--page", vsdx_vsd::KIND_PAGE)
                 .unwrap_err()
                 .with_as(cli::Error::clone)
                 .unwrap();

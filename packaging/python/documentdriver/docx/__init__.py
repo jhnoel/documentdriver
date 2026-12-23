@@ -245,7 +245,8 @@ class Document(_Document):
 
         Makes a new Word document whose body is the HTML. The HTML is the dialect
         `read()` shows (`docx.help("html")`). The result holds the document and its
-        hash, new_base; use it as the base of a plan on the new document.
+        hash, new_base, the base of a plan on the new document, and counts its body:
+        {"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
         Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
         document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -266,7 +267,7 @@ class Document(_Document):
         tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
         read writes on a table, row or cell: width, table-layout, margin-left/right as
         alignment, background-color, vertical-align, height, break-inside,
-        border-spacing, padding-*, border-*), and images (<img
+        border-spacing, padding, border), and images (<img
         src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
         with neither size the image's own, with one its aspect), and footnotes and
         endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
@@ -293,7 +294,7 @@ class Document(_Document):
                                    style of the new document
           html@class               a class that names no style of the new document
           html@data-style          likewise a data-style (read's form of class)
-          html@style               a table, row or cell style read does not write;
+          html@style               a table, row or cell style Word does not store;
                                    run CSS on a paragraph with no content
           html@data-indent-chars  a value that is not left, right and
                                    first-line in characters, or an indent CSS
@@ -377,6 +378,6 @@ def create_dry_run(html: Text, *, files: Optional[Files] = None, engine: Optiona
     return Document.create_dry_run(html, files=files, engine=engine)
 
 
-def help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
+def help(topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:
     r"""Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
-    return Document.help(topic, engine=engine)
+    return Document.help(topic, *more, engine=engine)

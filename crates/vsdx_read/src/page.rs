@@ -308,6 +308,10 @@ pub(crate) struct ObjectJSON {
     pub from_glue: String,
     #[tag(json = "to_glue,omitempty")]
     pub to_glue: String,
+    #[tag(json = "from_side,omitempty")]
+    pub from_side: String,
+    #[tag(json = "to_side,omitempty")]
+    pub to_side: String,
     #[tag(json = "glued,omitempty")]
     pub glued: Vec<GluedJSON>,
     #[tag(json = "fill,omitempty")]
@@ -336,6 +340,8 @@ pub(crate) struct ObjectJSON {
     pub layers: Vec<String>,
     #[tag(json = "sites,omitempty")]
     pub sites: Vec<Vec<Number>>,
+    #[tag(json = "site_names,omitempty")]
+    pub site_names: Vec<String>,
     #[tag(json = "z,omitempty")]
     pub z: Option<i64>,
     #[tag(json = "origins,omitempty")]
@@ -570,6 +576,8 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
         to: point_json(to.as_deref(), in_),
         from_glue: obj.from_glue.borrow().clone(),
         to_glue: obj.to_glue.borrow().clone(),
+        from_side: obj.from_side.get().into(),
+        to_side: obj.to_side.get().into(),
         fill: fill_json(fill.as_deref()),
         line: line_json_of(line.as_deref(), in_),
         shadow: shadow_json_of(shadow.as_deref(), in_),
@@ -667,6 +675,7 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
     }
     let sites = obj.sites.borrow().clone();
     j.sites = sites.iter().map(|s| point_json(Some(&s.pt), in_)).collect();
+    j.site_names = sites.iter().map(|s| site_name(obj, s)).collect();
     if full {
         j.z = Some(obj.z);
         j.origins = Some(obj.origins.borrow().clone()).filter(|m| !(**m).is_empty());
@@ -688,6 +697,15 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
             .collect();
     }
     j
+}
+
+/// siteName returns connection site s of obj as a plan names it: its
+/// number and, where it lies on a side of the box, the side ("1 top").
+fn site_name(obj: &vsdx_model::Object, s: &vsdx_model::Site) -> String {
+    match vsdx_model::side_of(obj, s.pt) {
+        "" => s.n.to_string(),
+        side => format!("{} {side}", s.n),
+    }
 }
 
 /// selectObjects returns the objects of p kept by o.IDs and o.Region, in paint order.

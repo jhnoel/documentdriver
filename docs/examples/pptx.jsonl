@@ -1,0 +1,21 @@
+{"op": "object.add", "at": "slide3", "kind": "shape", "name": "Note", "geom": "roundRect", "box": [72, 72, 200, 60], "fill": {"scheme": "accent1"}, "html": "<p>Next steps</p>"}
+{"op": "object.set", "at": "slide3/s17", "box": [72, 72, 200, 60], "fill": {"hex": "#1F4E79"}, "line": "none"}
+{"op": "object.move", "at": "slide3/s17", "dx": 36, "dy": 0}
+{"op": "object.delete", "at": "slide3/s17"}
+{"op": "object.duplicate", "at": "slide3/s17", "dx": 0, "dy": 72, "as": "copy"}
+{"op": "object.reorder", "at": "slide3/s17", "to": "front"}
+{"op": "text.set", "at": "slide3/s17", "html": "<p><b>Next steps</b></p><p>Hire two people</p>"}
+{"op": "text.replace", "at": "slide3/s17", "select": "2024", "with": "2025", "all": true}
+{"op": "group.create", "at": ["slide3/s17", "slide3/s18"], "name": "Legend"}
+{"op": "group.ungroup", "at": "slide3/s20"}
+{"op": "group.fit", "at": "slide3/s20"}
+{"op": "row.insert", "at": "slide3/s9/row:2", "position": "after"}
+{"op": "row.delete", "at": "slide3/s9/row:2"}
+{"op": "column.insert", "at": "slide3/s9/column:2", "position": "after"}
+{"op": "column.delete", "at": "slide3/s9/column:2"}
+{"op": "slide.add", "layout": "slideLayout2", "to": "slide3", "position": "after", "as": "new"}
+{"op": "slide.delete", "at": "slide3"}
+{"op": "slide.reorder", "at": "slide3", "to": "slide1", "position": "after"}
+{"op": "slide.duplicate", "at": "slide3", "as": "copy"}
+{"op": "slide.set_speaker_notes", "at": "slide3", "html": "<p>Pause for questions.</p>"}
+{"op": "document.set_properties", "title": "Third quarter review", "creator": "Operations"}

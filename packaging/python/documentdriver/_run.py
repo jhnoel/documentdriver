@@ -18,7 +18,7 @@ import weakref
 from types import TracebackType
 from typing import Any, Dict, List, Mapping, NamedTuple, Optional, Sequence, Tuple, Type, Union
 
-from ._build import COMMANDS, TOOLS
+from ._build import COMMANDS, TOOLS, format_name
 
 __all__ = ["run", "Run", "EngineError", "EngineFailure", "EngineTimeout", "DEFAULT_TIMEOUT", "STDOUT_CAP",
            "STDERR_CAP"]
@@ -358,6 +358,7 @@ def run(tool: Optional[str], args: Sequence[Any],
     """
     from . import binary  # late: __init__ imports this module
 
+    tool = None if tool is None else format_name(tool)
     argv = _argv(tool, args)
     exe = binary()
     label = _label(tool)

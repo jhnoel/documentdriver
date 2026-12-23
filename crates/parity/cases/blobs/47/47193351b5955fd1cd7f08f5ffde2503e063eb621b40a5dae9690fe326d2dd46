@@ -1,0 +1,56 @@
+<p:sp>
+  <p:nvSpPr>
+    <p:cNvPr id="4" name="API"></p:cNvPr>
+    <p:cNvSpPr/>
+    <p:nvPr/>
+  </p:nvSpPr>
+  <p:spPr>
+    <a:xfrm>
+      <a:off x="1180440" y="1852920"/>
+      <a:ext cx="1238760" cy="253440"/>
+    </a:xfrm>
+    <a:prstGeom prst="rect">
+      <a:avLst/>
+    </a:prstGeom>
+    <a:solidFill>
+      <a:srgbClr val="4472C4"/>
+    </a:solidFill>
+    <a:ln w="0">
+      <a:solidFill>
+        <a:srgbClr val="2F528F"/>
+      </a:solidFill>
+    </a:ln>
+  </p:spPr>
+  <p:style>
+    <a:lnRef idx="0"/>
+    <a:fillRef idx="0"/>
+    <a:effectRef idx="0"/>
+    <a:fontRef idx="minor"/>
+  </p:style>
+  <p:txBody>
+    <a:bodyPr wrap="none" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr">
+      <a:spAutoFit/>
+    </a:bodyPr>
+    <a:p>
+      <a:r>
+        <a:rPr lang="en-US" sz="1800" b="0" u="none" strike="noStrike">
+          <a:solidFill>
+            <a:srgbClr val="FFFFFF"/>
+          </a:solidFill>
+          <a:effectLst></a:effectLst>
+          <a:uFillTx/>
+          <a:latin typeface="Times New Roman"/>
+        </a:rPr>
+        <a:t>API Gateway</a:t>
+      </a:r>
+      <a:endParaRPr lang="en-US" sz="1800" b="0" u="none" strike="noStrike">
+        <a:solidFill>
+          <a:srgbClr val="FFFFFF"/>
+        </a:solidFill>
+        <a:effectLst></a:effectLst>
+        <a:uFillTx/>
+        <a:latin typeface="Times New Roman"/>
+      </a:endParaRPr>
+    </a:p>
+  </p:txBody>
+</p:sp>

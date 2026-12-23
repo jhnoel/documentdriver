@@ -256,6 +256,10 @@ func (p *percentage) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	}
 }
 
+// widthUnits are the other spellings of a width's unit that can only mean
+// one: they are taken as it, and shown nowhere.
+var widthUnits = map[string]string{"pt": "points", "percentage": "percent"}
+
 // DecodePlan implements cli.PlanDecoder: an object whose unit names the
 // kind, with a value for points and percent.
 func (w *TableWidth) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
@@ -265,11 +269,12 @@ func (w *TableWidth) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	}
 	u := v.Get("unit")
 	if u == nil {
-		bad(d, v, cli.Join(path, "unit"), "missing field \"unit\"")
+		bad(d, v, cli.Join(path, "unit"), "missing field \"unit\" (auto, points or percent)")
 		return
 	}
-	var unit string
-	if !cli.DecodeEnum(d, u, cli.Join(path, "unit"), []string{"auto", "points", "percent"}, &unit) {
+	unit, spelled := widthUnits[u.Str]
+	if (u.Kind != cli.String || !spelled) &&
+		!cli.DecodeEnum(d, u, cli.Join(path, "unit"), []string{"auto", "points", "percent"}, &unit) {
 		return
 	}
 	*w = TableWidth{Unit: unit}

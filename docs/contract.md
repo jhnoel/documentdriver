@@ -23,12 +23,14 @@ part it cannot identify is `invalid_document`, and one whose main content
 type it does not know is a `usage` error that says to name the format. A
 named format is never overridden: `documentdriver docx read book.xlsx` is
 `invalid_document`. `create` has no input document and always names the
-format. Apart from errors found before a format is established (§2), both
+format. As a format's name, on a command line and in the SDKs, `word`,
+`excel`, `powerpoint` and `visio` are taken for `docx`, `xlsx`, `pptx` and
+`vsdx`; results and help show the standard names only. Apart from errors found before a format is established (§2), both
 forms print the same result.
 
 ```
 documentdriver [<format>] read  <file> [flags]              facts about the document; never writes
-documentdriver [<format>] find  <file> <query> [flags]      docx: paragraphs; xlsx: cells; vsdx: shapes and shape data containing text
+documentdriver [<format>] find  <file> <query> [flags]      docx: paragraphs; pptx: shapes, table cells and speaker notes; xlsx: cells; vsdx: shapes and shape data containing text
 documentdriver [<format>] apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
 documentdriver [<format>] diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
 documentdriver [<format>] validate <file> [--against <original>]  docx: every fault in the file
@@ -36,8 +38,8 @@ documentdriver <format> create <doc.html|-> [--dry-run] -o <out>     docx: a new
 documentdriver <format> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
 documentdriver [<format>] xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
 documentdriver [<format>] render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
-documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]   same text as --help
-documentdriver help [<format> [<topic>]]   the formats and their commands; the same text as `<format> help`
+documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]...   same text as --help
+documentdriver help [<format> [<topic>...]]   the formats and their commands; the same text as `<format> help`
 documentdriver --version
 ```
 
@@ -53,6 +55,11 @@ Every further document a command takes (`diff`'s second file,
 `validate --against`) is opened as the first one's format. Help and
 hints always show the form that names the format. `help <topic>` without
 a format is `usage`, naming the formats that have the topic.
+`help` takes several topics and prints them in order, each as it is
+alone, with an empty line between two. A topic there is none of does not
+keep the others from being printed: stdout has the pages found, stderr
+one errors object with a `usage` error for each topic that was not, and
+the exit code is 2.
 
 **xlsx** has `read`, `find`, `apply`, `create`, `help` and `--version`;
 there is no `xml` or `render`. Its help topics are `ops`, `<op>` and
@@ -139,7 +146,9 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   written, as xlsx `--recalc` is at `--recalc`.
 - `--page` and `--master` take an address as `read` lists it; any
   other value is `usage` at the flag, exit 2; a page address the
-  drawing lacks is `not_found` at the flag.
+  drawing lacks is `not_found` at the flag. A number is never taken for
+  a place in the list, here or in pptx `--slide`: the `hint` lists the
+  pages, masters or slides the file has, the first 20 and how many.
 - `media` writes the bytes of one image to the file named by `-o`
   (required) and prints `{"base","saved","image","type","bytes","sha256","px"}`.
   `<address>` is a picture (`page0/s5`) or a media part as `read`
@@ -150,10 +159,12 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 - Flags are `--name value` or `--name=value`, anywhere after the command;
   `--` ends flags. Boolean flags take no value. There are no short flags
   except `-o` (`--out`) and `-h` (`--help`).
-- Shared flags: `--pretty` (indent JSON), `--help`.
+- Shared flags: `--pretty` (indent JSON, and the XML that `xml` prints:
+  each element that holds no text on a line of its own), `--help`.
 - A flag or command the tool does not know is a `usage` error; nothing is
-  guessed. No command, an unknown command, a command the format does not
-  have, `create` without a format, a flag where the document must be, or
+  guessed. A `-` after a command's file is one too, which says that the file
+  is the input already. No command, an unknown command, a command the format does not
+  have (the `hint` says what to use instead of one that other formats have), `create` without a format, a flag where the document must be, or
   a format that cannot be recognised: exit 2, code `usage`.
 
 ## 2. Output and exit codes
@@ -162,7 +173,7 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 | --- | --- | --- | --- |
 | 0 | done | the result | empty |
 | 1 | refused or failed; nothing was written | empty | one errors object |
-| 2 | the command line is wrong | empty | one errors object, code `usage` |
+| 2 | the command line is wrong | empty, but for `help` with several topics (§1) | one errors object, code `usage` |
 
 - stdout holds exactly one JSON document, UTF-8, ending in a newline.
   Default layout is compact; `--pretty` indents. Whitespace is not part
@@ -192,7 +203,7 @@ failure: `{"format":"docx","errors":[…]}`.
 | `code` | one of the codes below; stable; switch on this |
 | `path` | what is wrong: a plan path (`ops[2].at`, `author`), or a flag (`--view`). Omitted when nothing narrower than the whole input applies |
 | `message` | one sentence for a reader; wording may change |
-| `hint` | optional: the next step that usually fixes it; for a name that is no operation (in a plan or after `help`), up to six near ones |
+| `hint` | optional: the next step that usually fixes it; for a name that is no operation, field of a plan or topic of `help`, up to six near ones, and of those equally near all |
 | `span` | optional, plan text errors: `{"line","column","end_line","end_column"}`, 1-based, columns in characters |
 | `matches` | `ambiguous` only: how many matches there were |
 | `detail` | where the code says so: what would be introduced (`invalid_output`), what is wrong with the target (`unreadable_target`), what was left out (`operation_failed` for omitted content) |
@@ -697,12 +708,15 @@ them per operation.
 - **Values that are not OOXML tokens**, matched exactly as spelled, as
   every enumerated value is: paragraph `alignment` `left`, `center`,
   `right`, `justify`; `line_spacing` `mode` `multiple`, `exact`,
-  `at_least`; `width` `unit` `auto`, `points`, `percent`; `height_rule`
+  `at_least`; `width` `unit` `auto`, `points`, `percent` (`pt` and
+  `percentage` are taken as `points` and `percent`); `height_rule`
   `auto`, `at_least`, `exact`; `page_size` `letter`, `legal`, `a4`, `a3`,
   `a5`; a header's or footer's `kind` `default` (the one meant when left
   out), `first`, `even`; a comment's `status` `open`, `resolved`.
 - **Colours** are `#RRGGBB` in upper case; `marker_color` of a `list.set`
-  level is six hex digits without the `#`.
+  level is six hex digits without the `#`. Six hex digits in either case,
+  with or without the `#`, are taken as that, also in `html`; results
+  show the standard form.
 - **`html`** of `paragraph.insert` is a string, or a list of strings: a
   list gives one paragraph per string.
 
@@ -1205,14 +1219,24 @@ Layers.
 **vsdx** rules:
 
 - **Glue.** `from_glue`/`to_glue` is `"s12:3"` (connection point 3 of
-  object 12), `"s12"` (the whole shape: Visio's dynamic glue, which
+  object 12; points count from 1), `"s12:top"` (or `right`, `bottom`,
+  `left`: the point nearest the middle of that side of the shape's box as
+  it stands, rotated and flipped; stored and shown as its number),
+  `"s12"` (the whole shape: Visio's dynamic glue, which
   needs only the target's pin, so any shape can be glued to), an
-  alias with or without a point (`"$box:2"`), or `"none"`. Point glue
-  works on every connector. Whole-shape glue works on a connector
+  alias with or without a point or side (`"$box:2"`), or `"none"`. The
+  shape's address on the connector's page (`"page0/s12:3"`) is taken as
+  well; glue stays on one page, so one on another page is `not_found`. A
+  point nearer the shape's centre than a side, or on a corner, is on no
+  side; a side no point is on and a number the shape lacks are
+  `not_found`, and `:0` is `invalid_operation`; the error lists the
+  points the shape has, each with its number and side ("it has 1 top, 2
+  right"). Point glue works
+  on every connector. Whole-shape glue works on a connector
   from a master that stores Visio's dynamic glue cells (Dynamic
   connector); on a master-less connector it is refused
-  (`operation_failed` at the glue field, hint: add the connector from
-  the Dynamic connector master), because no Visio-authored file
+  (`operation_failed` at the glue field; the hint gives a side instead,
+  and the Dynamic connector master when the drawing has it), because no Visio-authored file
   shows those cells on a master-less shape. Whole-shape glue is
   written in the form Visio stores; that Visio re-walks it when a
   glued shape moves, and reroutes a dynamic connector whose ends
@@ -1470,7 +1494,8 @@ Layers.
     `ShapeShdwShow` does not hide it, are **Visio unconfirmed
     (VE17)**.
 - **Pattern fills.** `fill` is `"none"`, `{"hex"}` (a solid fill,
-  FillPattern 1), or `{"pattern", "hex", "bg"}`, a pattern drawn in
+  FillPattern 1; the bare string `"#RRGGBB"` is taken as well, as for
+  `line.color`), or `{"pattern", "hex", "bg"}`, a pattern drawn in
   `hex` over the background `bg`, for black-and-white line art:
   - `pattern` is a name from the closed table, or the FillPattern
     number 2 to 24 (a number or its string) for a pattern the table
@@ -2043,10 +2068,12 @@ a Word check before it ships. Its text is `with` (plain) or `html` (text,
 `<br>`, `<footnote>` and `<endnote>` only, §7): exactly one of the two.
 
 `documentdriver <format> help ops` lists every op with its fields; `documentdriver <format> help <op>`
-gives one op's fields, types, defaults and rules. A field that holds an
+gives an example of the op as a plan holds it, then its fields, types, defaults and rules. A field that holds an
 object, or a list of objects, is followed by that object's fields, named
 by their path in the plan (`edits[].select`, `format.borders.top.style`);
-a field whose value has its own form (an address, points) is not. Both are generated from
+a field whose value has its own form (an address, points) is not. An object
+with the fields of one before it on the page names that one instead (`Its
+fields are those of format.borders.top.`). Both are generated from
 the op table the tool decodes and validates with, so they cannot drift.
 **docx** `help schema` prints the plan JSON Schema (draft-07), generated
 from the same table.
@@ -2230,9 +2257,13 @@ package); only a file it cannot open fails, with `io`. It is the check for a doc
 means, such as its XML by hand: a fault it reports, old or new, can
 then be fixed there.
 
-**docx** `create` prints `{"dry_run", "saved", "new_base"}`: the file
-written and its hash, to use as the `base` of a plan on the new
-document. With `--dry-run` it checks the HTML and writes nothing. Its
+**docx** `create` prints `{"dry_run", "saved", "new_base", "contents"}`:
+the file written, its hash, to use as the `base` of a plan on the new
+document, and what its body holds, `{"paragraphs": 12, "tables":
+["table:1", "table:2"], "figures": 1}`: the number of paragraphs (those
+in table cells, and an empty one a last table needs after it, included),
+the tables' addresses in document order (nested ones included) and the
+number of pictures. With `--dry-run` it checks the HTML and writes nothing. Its
 HTML is the dialect of §7, and what it cannot build is refused with
 `invalid_operation` and a path into the HTML (`html<footnote>`,
 `html@class`; `html@data-style` when the style was written as read
@@ -2240,8 +2271,8 @@ writes it). It builds paragraphs, headings, inline content (formatted
 runs, links, breaks, tabs), footnotes and endnotes (`<footnote>`,
 `<endnote>`, §7) in body paragraphs and table cells, equations, page fields, lists (each `<ol>` or
 `<ul>` a numbering definition of its own), tables (spans, nested tables,
-and the style `read` writes on a table, row or cell; any other style is
-refused at `html@style`), images (`<img>` whose `src` is a `data:` URL of
+and the style properties of §7 on a table, row or cell; any other is
+refused at `html@style`, all of them in one answer), images (`<img>` whose `src` is a `data:` URL of
 a PNG, JPEG or GIF), and sections with their headers and footers
 (default, first page, even pages). A footnote or endnote in a header or
 footer, or inside a note of either kind (`html<footnote>`,
@@ -2588,7 +2619,7 @@ An address is a string that names one thing in one document.
 | page | `page0` (the page's stored ID); `page0~2` for the second page sharing it | vsdx | yes |
 | master | `master2` (stored ID), read only | vsdx | yes |
 | object | `page0/s5`, `master2/s5`; `page0/s5~2` for the second shape sharing id 5. Group children are addressed by their own id; `parent` names the group. A shape stored with `Del` true (Visio's marker for a master sub-shape an instance deleted, ID 4294967295) is not an object: `read`, `find` and the SVG leave it out, no address names it (`not_found`), no op writes it, a copy of its instance keeps it byte for byte, and its ID is not one a new shape counts from (a new shape takes one more than the largest live ID, never a marker's). A page whose live shape already holds ID 4294967295 refuses a new shape as `operation_failed` at `at` | vsdx | yes (`~n` is positional) |
-| connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
+| connection site | `s12:3` (point 3 of object 12 on the connector's page), `s12` (the whole shape); `none`. A plan may name a point by its side, `s12:top` (§3, Glue). `read` also shows, read only, glue to another cell as `s12@Geometry1.X2` and glue to a shape the page lacks as `#12` | vsdx | yes |
 | shape data row | `page0/s5/prop:Cost` (the row name) | vsdx | yes |
 | layer | `page0/layer:Connector` (the layer's name; `page0/layer:` for a layer stored with an empty name); `page.set` `layers` writes them by `index` | vsdx | until renamed |
 | field | `page0/s5/field:1` (1-based in the shape's text): a placeholder (§7) | vsdx | positional |
@@ -2834,8 +2865,9 @@ supported.
 **Visio unconfirmed, VE7**); `<span style>` with `font-weight`, `font-style`,
 `text-decoration` (with the `normal` and `none` forms), `font-size`
 (at least 1pt, Visio's minimum; less is refused),
-`color`, `font-family`, and `data-color` beside `color` in pptx's
-canonical form (always `#RRGGBB`: Visio text has no theme colour
+`color`, `font-family` (one name; a plain one, `Calibri`, is taken
+without its quotes, a list is refused), and `data-color` beside `color`
+in pptx's canonical form (always `#RRGGBB`: Visio text has no theme colour
 references; on input `data-color` must agree with `color`);
 paragraph `style` with `text-align`, `margin-left`, `margin-right`,
 `text-indent`, `margin-top`, `margin-bottom`, `line-height`. Fields
@@ -2915,8 +2947,29 @@ operation take those their own rules allow (`create` refuses `<ins>`,
   `text-align`, `margin-top`, `margin-bottom`, `margin-left`,
   `margin-right`, `text-indent` and `line-height`. `style` is taken on
   a paragraph or heading, a `<span>` and the formatting elements `<b>` to
-  `<sub>` above, and in `create` on a table, row or cell with the
-  properties `read` writes there; on any other element it is refused.
+  `<sub>` above, and in `create` on a table, row or cell; on any other
+  element it is refused.
+- Style properties of a table, row or cell, in `create`: those `read`
+  writes, and other CSS that can only mean the same. `read` always shows
+  the first form.
+  - Lengths are in `pt`; `px` (0.75 points) and a bare `0` are taken.
+    Colours are `#RRGGBB`; `#RGB` is taken.
+  - `<table>`, `<td>` and `<th>`: `border-top`, `border-right`,
+    `border-bottom` and `border-left`, each `<width> <style> <colour>`
+    (`0.5pt solid #000000`; styles `none`, `solid`, `double`, `dotted`,
+    `dashed`; colour `currentColor` is automatic), and `padding-top` to
+    `padding-left`, written as `table.format` and `cell.format` write
+    `borders` and `padding`. `border` is all four sides and `padding`
+    one to four lengths, the later property of a style winning; a
+    border's parts may come in any order, its colour may be left out
+    (automatic), and `none` or `0` alone is no border. A width is
+    quarter points, or whole eighths, which is how a document holds it.
+  - `text-align` on `<td>` or `<th>` is that of each paragraph in the
+    cell that gives none; `read` shows it on the paragraphs.
+  - `border-collapse:collapse` is what Word does, and changes nothing.
+  - `create` reports every style property and table attribute it refuses
+    in the HTML together, each once for an element name, with the
+    property, attribute or operation that does it.
 
 docx footnotes and endnotes: `<footnote>…</footnote>` is inline content
 that writes a **new** footnote: its reference where the element stands
@@ -3224,7 +3277,13 @@ form in `read` output and in plans (`help values`).
   sections, styles, equations, comments it refers to); `--kind
   document|comments|revisions|bookmarks|styles|assets`; `--view
   markup|final|original`. `find <file> <query> [--ignore-case] [--view]`
-  gives `{"base","matches":[…]}`. For each match use `selectable_text`
+  gives `{"base","matches":[…]}`. With `--plain` they print text instead
+  of JSON: `read` its `markup` and a line feed (only with `--kind
+  document`), `find` one line per match, its `id` (empty when it has
+  none), a tab and its `text`, in which a backslash, tab, line feed and
+  carriage return are `\\`, `\t`, `\n` and `\r`; no match prints
+  nothing. `base` and `notes` are not printed; `--pretty` with it is
+  `usage`; errors are as ever. For each match use `selectable_text`
   when present and `text` otherwise (§6). find searches every paragraph
   read shows: the body's matches come first (each with its `index`),
   then those of its text boxes, then those of the headers and footers (the parts the sections name, in
@@ -3380,6 +3439,24 @@ form in `read` output and in plans (`help values`).
   extension-list or unmodeled one; the others are in `validations`), `sparkline`, `slicer`,
   `control`. Workbook kinds: `vba_project`, `external_link`,
   `connection`, `custom_xml`.
+- **pptx** `find <file> <query> [--ignore-case] [--slide slideN]
+  [--limit n]` gives `{"base","matches":[{"at","text"}],"notes"}`: each
+  shape, table cell (`slide3/s17/row:2/cell:1`) and slide's speaker notes
+  whose text contains the query, slides in presentation order, a slide's
+  objects in paint order and then its notes (`at` is the slide).
+  `text` is the whole text, plain: a paragraph or line break is `\n`, an
+  equation one U+FFFC (its content is not searched), a field the text it
+  shows. The empty query matches every text that is not empty.
+  `text.replace` at `at` takes the query as `select` (with
+  `--ignore-case`, spelled as `text` shows it), and refuses it when the
+  match has `not_replaceable`, which says why: `field` (a match touches a
+  field's text), `equation`, `line_break`, `paragraph_break`,
+  `alternate_content` (a match touches a paragraph's own
+  `mc:AlternateContent`), or `speaker_notes`
+  (`slide.set_speaker_notes` writes them, whole). `--ignore-case`,
+  `--limit` and `truncated` are as in vsdx; a slide, notes page or table
+  that cannot be read is left out with a note, and a `--slide` that
+  cannot be read is `unreadable_target`.
 - **xlsx** `find <file> <query>` gives `{"base","matches":[…]}`: the
   cells whose text (`--view values`, default) or formula
   (`--view formulas`) contains the query.
@@ -3410,7 +3487,11 @@ form in `read` output and in plans (`help values`).
 - Object keys are pptx's where pptx has them (`id`, `kind`, `type`,
   `name`, `parent`, `hidden`, `box`, `rot`, `flip_h`, `flip_v`,
   `from`, `to`, `from_glue`, `to_glue`, `fill`, `line`, `html`,
-  `sites` with `--detail sites`, `z`, `origins`, `omitted`, `xml` for
+  `from_side`, `to_side` (read only: the side, `top`, `right`,
+  `bottom` or `left`, the point of `from_glue` or `to_glue` is on; left
+  out when it is on none, §3, Glue), `sites` with `--detail sites` (beside it
+  `site_names`, one per site in the same order: the number a plan gives
+  the point and the side it is on, `["1 top", "2 right", "3"]`), `z`, `origins`, `omitted`, `xml` for
   kind `other` with `--detail full`); vsdx adds `name_u` (when it
   differs), `master`, `text` (plain), `props`, `hyperlinks`, `layers`, `glued`
   (control-handle glue, read only) and, with `--detail full`, `cells`

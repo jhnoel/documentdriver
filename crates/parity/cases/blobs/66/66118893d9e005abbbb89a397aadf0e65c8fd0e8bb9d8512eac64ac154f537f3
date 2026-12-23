@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"usage","path":"--master","message":"vsdx read: \"1\" is not a master address","hint":"want master<id>, as read lists them"}]}

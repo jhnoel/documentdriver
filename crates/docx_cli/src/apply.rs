@@ -116,6 +116,7 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
             summary: d.description(),
             fields: cli::field_docs(&*d.new_spec(), Some(&type_name)),
             rules,
+            example: cli::example(docs::DOCX_EXAMPLES, &d.name),
         }
     };
     docx_ops::ops().iter().map(doc).collect()

@@ -234,16 +234,23 @@ pub fn convert(
     Ok(done)
 }
 
-/// wrapperText is the text of n's live and deleted text leaves.
-pub(crate) fn wrapper_text(n: Node) -> Vec<char> {
-    let mut out = Vec::new();
+/// wrapperText is the text of n's live and deleted text leaves, and its
+/// runs, without what is in the elements removed.
+pub(crate) fn wrapper_text(n: Node, removed: &HashSet<Node>) -> (Vec<char>, Vec<Node>) {
+    let (mut text, mut runs) = (Vec::new(), Vec::new());
     n.walk(&mut |d| {
+        if removed.contains(&d) {
+            return false;
+        }
         if docx_model::is_w(d, "t") || docx_model::is_w(d, "delText") {
-            out.extend(d.text().chars());
+            text.extend(d.text().chars());
+        }
+        if docx_model::is_w(d, "r") {
+            runs.push(d);
         }
         true
     });
-    out
+    (text, runs)
 }
 
 /// replacementGaps are the places where a converted deletion and a
@@ -251,7 +258,8 @@ pub(crate) fn wrapper_text(n: Node) -> Vec<char> {
 /// (revisions.rs replacement_gaps): the redline of a replaced word shares
 /// one surrounding space between them, so converted they would run
 /// together. Each is the last run of the first and the first run of the
-/// second; a plain space goes between them.
+/// second; a plain space goes between them. What is in the elements
+/// removed is not converted but goes, so it counts for neither.
 pub(crate) fn replacement_gaps(entries: &[ConvEntry], removed: &HashSet<Node>) -> Vec<[Node; 2]> {
     let order: Vec<Node> = entries
         .iter()
@@ -270,11 +278,12 @@ pub(crate) fn replacement_gaps(entries: &[ConvEntry], removed: &HashSet<Node>) -
         if docx_model::is_rev_ins(left) == docx_model::is_rev_ins(right) {
             continue;
         }
-        if !word(wrapper_text(left).last()) || !word(wrapper_text(right).first()) {
+        let (left_text, left_runs) = wrapper_text(left, removed);
+        let (right_text, right_runs) = wrapper_text(right, removed);
+        if !word(left_text.last()) || !word(right_text.first()) {
             continue;
         }
-        let runs = |n: Node| docx_model::descendants(n, &mut |n| docx_model::is_w(n, "r"));
-        if let (Some(&l), Some(&r)) = (runs(left).last(), runs(right).first()) {
+        if let (Some(&l), Some(&r)) = (left_runs.last(), right_runs.first()) {
             gaps.push([l, r]);
         }
     }
@@ -368,5 +377,27 @@ mod tests {
             body_of(&x),
             r#"<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>i</w:t></w:r></w:p>"#
         );
+    }
+
+    // A deletion beside an insertion whose text at that side was deleted
+    // again takes a space only for the text that stays.
+    #[test]
+    fn no_gap_beside_removed_text() {
+        let old = r#"<w:del w:id="1"><w:r><w:delText>old</w:delText></w:r></w:del>"#;
+        let gone = r#"<w:del w:id="3"><w:r><w:delText>gone</w:delText></w:r></w:del>"#;
+        let struck = "<w:r><w:rPr><w:strike/></w:rPr><w:t>old</w:t></w:r>";
+        let space = r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#;
+        let added = r#"<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>new</w:t></w:r>"#;
+        for (ins, want) in [
+            (gone.to_string(), struck.to_string()),
+            (
+                format!("{gone}<w:r><w:t>new</w:t></w:r>"),
+                format!("{struck}{space}{added}"),
+            ),
+        ] {
+            let x = parse(&format!(r#"<w:p>{old}<w:ins w:id="2">{ins}</w:ins></w:p>"#));
+            convert(&private(&x), scope(&x), &ConvertOptions::default()).unwrap();
+            assert_eq!(body_of(&x), format!("<w:p>{want}</w:p>"));
+        }
     }
 }

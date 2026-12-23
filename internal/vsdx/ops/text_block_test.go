@@ -85,8 +85,8 @@ func TestTextBlockWriteRead(t *testing.T) {
 	if got := readObj(t, out, "page0/s3")["text_block"]; got != nil {
 		t.Errorf("s3 text_block = %s, want none (only the style sheets' values)", got)
 	}
-	if got := shapeCells(t, out, 2)["TextBkgnd"]; got != [3]string{"0", "", ""} {
-		t.Errorf("s2 TextBkgnd = %q, want 0", got)
+	if got, ok := shapeCells(t, out, 2)["TextBkgnd"]; ok {
+		t.Errorf("s2 TextBkgnd = %q, want none (the style's 0)", got)
 	}
 	if _, changed := refusalOut(t, out, `{"ops":[
 		{"op":"object.set","at":"page0/s1","text_block":{"valign":"bottom","margins":[20,4,4,12],"background":{"hex":"#FFFF00","transparency":25}}},
@@ -95,8 +95,38 @@ func TestTextBlockWriteRead(t *testing.T) {
 		t.Errorf("writing back read's text_block: changed = %v, want none", changed)
 	}
 	set, _ := refusalOut(t, out, `{"ops":[{"op":"object.set","at":"page0/s3","text_block":{"valign":"top"}}]}`)
-	if got := string(readObj(t, set, "page0/s3")["text_block"]); got != `{"valign":"top","margins":[4,4,4,4]}` {
+	if got := string(readObj(t, set, "page0/s3")["text_block"]); got != `{"valign":"top","margins":[4,4,4,4],"background":"none"}` {
 		t.Errorf("s3 after valign top: text_block = %s, want valign top and the style's margins", got)
+	}
+}
+
+// TestTextBackgroundNone checks where "none" is stored in a created
+// drawing. Its style No Style holds TextBkgnd 0, as Visio's does, so a
+// shape without a background of its own stores no cell (LibreOffice 24.2
+// draws a black bar behind the text of a shape that stores 0), also when
+// the plan set a colour before. A colour the drawing stored becomes 0,
+// the form of a shape of Visio's own (tdf154379-QuickStyleFillMatrix.vsdx
+// shape 317).
+func TestTextBackgroundNone(t *testing.T) {
+	const none = `"text_block":{"background":"none"}`
+	const add = `{"op":"object.add","at":"page0","geom":"rect","box":[0,0,90,40],"html":"<p>a</p>","as":"a",`
+	const colour = add + `"text_block":{"background":"#FFFF00"}}`
+	set := func(at string) string { return `{"op":"object.set","at":"` + at + `",` + none + `}` }
+	for name, ops := range map[string]string{
+		"added":             add + none + `}`,
+		"colour, then none": colour + "," + set("$a"),
+	} {
+		out, _ := refusalOut(t, vsdxtest.Blank(t), `{"ops":[`+ops+`]}`)
+		for _, cell := range []string{"TextBkgnd", "TextBkgndTrans"} {
+			if got, ok := shapeCells(t, out, 1)[cell]; ok {
+				t.Errorf("%s: %s = %q, want no cell", name, cell, got)
+			}
+		}
+	}
+	out, _ := refusalOut(t, vsdxtest.Blank(t), `{"ops":[`+colour+`]}`)
+	out, _ = refusalOut(t, out, `{"ops":[`+set("page0/s1")+`]}`)
+	if got := shapeCells(t, out, 1)["TextBkgnd"]; got != [3]string{"0", "", ""} {
+		t.Errorf("a stored colour, then none: TextBkgnd = %q, want 0", got)
 	}
 }
 
@@ -327,9 +357,9 @@ func TestTextBoxPlacements(t *testing.T) {
 		{"op":"object.add","at":"page0","geom":"rect","box":[400,250,120,80],"html":"<p>turned</p>","text_block":{"box":[400,280,120,20],"angle":30}}]}`)
 	for id, want := range map[string]string{
 		"page0/s1": `{"box":[110,72,200,16],"valign":"middle","margins":[4,4,4,4],"background":{"hex":"#FFFFFF"}}`,
-		"page0/s2": `{"box":[160,300,100,16],"valign":"middle","margins":[4,4,4,4]}`,
-		"page0/s3": `{"box":[482,86,30,18],"valign":"middle","margins":[0,0,0,0]}`,
-		"page0/s4": `{"box":[400,280,120,20],"angle":30,"valign":"middle","margins":[4,4,4,4]}`,
+		"page0/s2": `{"box":[160,300,100,16],"valign":"middle","margins":[4,4,4,4],"background":"none"}`,
+		"page0/s3": `{"box":[482,86,30,18],"valign":"middle","margins":[0,0,0,0],"background":"none"}`,
+		"page0/s4": `{"box":[400,280,120,20],"angle":30,"valign":"middle","margins":[4,4,4,4],"background":"none"}`,
 	} {
 		if got := string(readObj(t, out, id)["text_block"]); got != want {
 			t.Errorf("%s text_block = %s, want %s", id, got, want)

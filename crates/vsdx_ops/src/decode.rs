@@ -44,9 +44,9 @@ pub(crate) type FieldDecode<'a> = dyn FnMut(&str, &cli::Value, &str, &mut cli::D
 
 /// Records the unknown member m at path, hinting at the fields; the span
 /// is the value's.
-fn unknown_field(m: &cli::Member, path: &str, fields: &str, d: &mut cli::Decoder) {
+fn unknown_field(m: &cli::Member, path: &str, fields: &[&str], d: &mut cli::Decoder) {
     let e = cli::err!(cli::CODE_INVALID_PLAN, path, "unknown field {}", q(&m.key))
-        .with_hint(format!("fields: {fields}"));
+        .with_hint(d.fields_hint(&m.key, fields));
     d.add(e, &*m.value);
 }
 
@@ -114,7 +114,7 @@ pub(crate) fn decode_members(
         let mp = cli::join(path, &m.key);
         let Some(f) = fields.iter().find(|f| f.name == m.key) else {
             let names: Vec<&str> = fields.iter().map(|f| f.name).collect();
-            unknown_field(m, &mp, &names.join(", "), d);
+            unknown_field(m, &mp, &names, d);
             continue;
         };
         decode(f.name, &m.value, &mp, d);
@@ -130,8 +130,8 @@ pub(crate) fn decode_members(
 }
 
 impl PaintSpec {
-    /// DecodePlan implements cli.PlanDecoder: "none", {"hex": "#RRGGBB"}
-    /// (solid), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
+    /// DecodePlan implements cli.PlanDecoder: "none", a colour (#RRGGBB or
+    /// {"hex": "#RRGGBB"}, a solid fill), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
     /// §3, Pattern fills): pattern a name of vsd.FillPatternIndex or a
     /// FillPattern number from 2 to 24 (a number or its string), hex the
     /// pattern's colour (default #000000), bg the background, a colour
@@ -142,16 +142,22 @@ impl PaintSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         *self = PaintSpec::default();
         if v.kind == cli::Kind::String {
-            if v.str != "none" {
-                refuse(
+            if v.str == "none" {
+                self.none = true;
+                return;
+            }
+            match vsdx_vsd::color(&v.str) {
+                Some(hex) => self.hex = hex,
+                None => refuse(
                     v,
                     path,
                     d,
-                    format!("fill {}: want \"none\" or a colour object", q(&v.str)),
-                );
-                return;
+                    format!(
+                        "fill {}: want \"none\", a colour as \"#RRGGBB\" or an object",
+                        q(&v.str)
+                    ),
+                ),
             }
-            self.none = true;
             return;
         }
         if v.kind != cli::Kind::Object {
@@ -159,7 +165,10 @@ impl PaintSpec {
                 cli::CODE_INVALID_PLAN,
                 path,
                 v,
-                format!("expected \"none\" or an object, found {}", v.kind),
+                format!(
+                    "expected \"none\", a colour as \"#RRGGBB\" or an object, found {}",
+                    v.kind
+                ),
             );
             return;
         }
@@ -179,7 +188,7 @@ impl PaintSpec {
                         self.bg_hex = hex;
                     }
                 }
-                _ => unknown_field(m, &mp, "hex, pattern, bg", d),
+                _ => unknown_field(m, &mp, &["hex", "pattern", "bg"], d),
             }
         }
         let seen = |name| v.get(name).is_some();
@@ -221,7 +230,7 @@ pub(crate) fn decode_fill_color(
         let mut hex = None;
         for m in &v.members {
             if m.key != "hex" {
-                unknown_field(m, &cli::join(path, &m.key), "hex", d);
+                unknown_field(m, &cli::join(path, &m.key), &["hex"], d);
                 return None;
             }
             hex = Some(decoded::<String>(&m.value, &mp, d)?);
@@ -356,7 +365,7 @@ impl LineSpec {
                 "dash" => self.dash = decode_dash(&m.value, &mp, d),
                 "begin" => self.begin = decode_line_end(&m.value, &mp, d),
                 "end" => self.end = decode_line_end(&m.value, &mp, d),
-                _ => unknown_field(m, &mp, "w, color, dash, begin, end", d),
+                _ => unknown_field(m, &mp, &["w", "color", "dash", "begin", "end"], d),
             }
         }
     }
@@ -439,7 +448,7 @@ pub(crate) fn decode_line_end(
                 }
                 e.size = Some(sz);
             }
-            _ => unknown_field(m, &mp, "arrow, size", d),
+            _ => unknown_field(m, &mp, &["arrow", "size"], d),
         }
     }
     if !seen {
@@ -516,7 +525,7 @@ impl ShadowSpec {
                     }
                     self.offset = off;
                 }
-                _ => unknown_field(m, &mp, "color, transparency, offset", d),
+                _ => unknown_field(m, &mp, &["color", "transparency", "offset"], d),
             }
         }
     }
@@ -539,7 +548,7 @@ pub(crate) fn decode_line_color(
             for m in &v.members {
                 let mp = cli::join(path, &m.key);
                 if m.key != "hex" {
-                    unknown_field(m, &mp, "hex", d);
+                    unknown_field(m, &mp, &["hex"], d);
                     continue;
                 }
                 let Some(hex) = decoded::<String>(&m.value, &mp, d) else {
@@ -874,7 +883,12 @@ impl TextBlockSpec {
                 }
                 "margins" => self.margins = decode_margins(&m.value, &mp, d).unwrap_or_default(),
                 "background" => self.background = decode_text_bg(&m.value, &mp, d),
-                _ => unknown_field(m, &mp, "box, angle, valign, margins, background", d),
+                _ => unknown_field(
+                    m,
+                    &mp,
+                    &["box", "angle", "valign", "margins", "background"],
+                    d,
+                ),
             }
         }
     }
@@ -965,7 +979,7 @@ pub(crate) fn decode_text_bg(
                         }
                         bg.transparency = Some(t);
                     }
-                    _ => unknown_field(m, &mp, "hex, transparency", d),
+                    _ => unknown_field(m, &mp, &["hex", "transparency"], d),
                 }
             }
             if d.errs().len() > n {

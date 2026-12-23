@@ -1,0 +1,9 @@
+arg xlsx
+arg read
+arg in.xlsx
+arg --kind
+arg tables
+in d1bccc76b1976a1ffb69300fe6ac27d49da1a3919abe9a833f166989e6a767f8 in.xlsx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 7e15e660357b0496a027ace4810e3e7075ead56cfcc9167ffe6e2bca2a907570

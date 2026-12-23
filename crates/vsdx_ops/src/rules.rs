@@ -31,10 +31,11 @@ pub(crate) fn master_ok(s: &str) -> bool {
     !(s.contains('/') || s.starts_with("page") || s.starts_with("master"))
 }
 
-/// glueOK reports whether s is a glue reference: a shape or an alias
-/// (with what may follow a shape, such as a page alias's /s5),
-/// with an optional colon and a point number, and "none" only on
-/// the ops that disconnect.
+/// glueOK reports whether s is a glue reference: a shape (s5, or its
+/// address, page0/s5) or an alias (with what may follow a shape, such as
+/// a page alias's /s5),
+/// with an optional colon and a point number or side, and "none" only
+/// on the ops that disconnect.
 pub(crate) fn glue_ok(s: &str, allow_none: bool) -> bool {
     if s == "none" {
         return allow_none;
@@ -47,6 +48,11 @@ pub(crate) fn glue_ok(s: &str, allow_none: bool) -> bool {
         let (head, point) = cut(s);
         return point.is_none_or(point_ok)
             && split_alias(head).is_some_and(|(_, suffix)| suffix_shape_valid(suffix));
+    }
+    if s.starts_with("page") {
+        let (head, point) = cut(s);
+        return point.is_none_or(point_ok)
+            && vsdx_vsd::parse(head).is_ok_and(|a| a.kind == vsdx_vsd::KIND_SHAPE && a.dup == 1);
     }
     if let Some(rest) = s.strip_prefix('s') {
         let (head, point) = cut(rest);
@@ -61,9 +67,11 @@ pub(crate) fn id_ok(s: &str) -> bool {
     strconv::parse_uint(s, 10, 32).is_ok_and(|n| strconv::format_uint(n, 10) == s)
 }
 
-/// pointOK reports whether s is a canonical 1-based point number.
+/// pointOK reports whether s is a canonical point number or a side. Point
+/// 0, which no shape has, is refused with the points the shape has
+/// (resolve_point).
 pub(crate) fn point_ok(s: &str) -> bool {
-    strconv::atoi(s).is_ok_and(|n| n > 0 && strconv::itoa(n) == s)
+    vsdx_place::is_side(s) || strconv::atoi(s).is_ok_and(|n| n >= 0 && strconv::itoa(n) == s)
 }
 
 /// boxRule is the rule a box breaks when it is not [x, y, width,
@@ -202,15 +210,12 @@ pub(crate) fn check_object_add(s: &ObjectAddSpec) -> Option<(String, String)> {
     }
     if !s.from_glue.is_empty() && !glue_ok(&s.from_glue, false) {
         return broken(
-            "from_glue must name a shape or $name, with an optional point",
+            "from_glue must be s12:3, s12:top, s12 or $name:3",
             "from_glue",
         );
     }
     if !s.to_glue.is_empty() && !glue_ok(&s.to_glue, false) {
-        return broken(
-            "to_glue must name a shape or $name, with an optional point",
-            "to_glue",
-        );
+        return broken("to_glue must be s12:3, s12:top, s12 or $name:3", "to_glue");
     }
     None
 }
@@ -232,13 +237,13 @@ pub(crate) fn check_object_set(s: &ObjectSetSpec) -> Option<(String, String)> {
     }
     if s.from_glue.as_ref().is_some_and(|g| !glue_ok(g, true)) {
         return broken(
-            "from_glue must name a shape or $name, with an optional point, or none",
+            "from_glue must be s12:3, s12:top, s12, $name:3 or none",
             "from_glue",
         );
     }
     if s.to_glue.as_ref().is_some_and(|g| !glue_ok(g, true)) {
         return broken(
-            "to_glue must name a shape or $name, with an optional point, or none",
+            "to_glue must be s12:3, s12:top, s12, $name:3 or none",
             "to_glue",
         );
     }

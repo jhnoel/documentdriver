@@ -3,8 +3,8 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help, create, createDryRun } = /** @type {any} */ (defineFormat("xlsx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
-    help: `doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? })
+  { name: "read", command: "read", shape: "json", args: [["sheetOrRange", "place", true]], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
+    help: `doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? })
 
 Show the workbook, or the cells of a sheet or range.
 
@@ -152,7 +152,7 @@ edit, look at hazards, save.
 
 const doc = await xlsx.open("book.xlsx");             // or (await xlsx.create(plan)).document
 const { sheets } = await doc.read();                  // [{ id: "sheet:Budget", name: "Budget", ... }]
-const { cells } = await doc.read({ sheet: "sheet:Budget" }); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
+const { cells } = await doc.read("Budget"); // { A1: "Item", B2: 1200, C2: { f: "=B2*2", v: 2400 } }
 const r = await doc.apply({ ops: [{ op: "cell.set", at: "Budget!B3", value: "=SUM(B1:B2)" }] });
 await r.document.save("out.xlsx");                    // r.hazards lists what the edit left wrong
 
@@ -162,7 +162,7 @@ await document.save(path) writes it and document.toBytes() gives its bytes. A re
 throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
-  doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
+  doc.read(sheetOrRange?, { sheet?, range?, view?, group?, limit?, kind?, detail? }) - Show the workbook, or the cells of a sheet or range
   doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
   doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document
@@ -184,4 +184,10 @@ method and its options.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
-]));
+], {
+  diff: "compare what `read()` shows of each document",
+  media: "an .xlsx file is a zip: its images are under xl/media",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+  validate: "the notes of `read()` say what of the file cannot be read",
+  xml: "`read(sheet, { detail: \"styles\" })` shows values, formulas and formats; the XML is in the parts of the file, which is a zip",
+}));

@@ -135,7 +135,7 @@ func flagParam(format string, f cli.Flag) (param, error) {
 func flagParams(format string, c *cli.Command) (params []param, views []string, at int, err error) {
 	for _, f := range c.Flags {
 		switch {
-		case f.Hidden || f.Name == "out" || f.Name == "dry-run":
+		case f.Hidden || f.Name == "out" || f.Name == "dry-run" || f.Name == "plain":
 			continue
 		case f.Name == "format":
 			if !c.JSON || !slices.Contains(f.Enum, "json") {

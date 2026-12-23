@@ -1,0 +1,10 @@
+arg pptx
+arg find
+arg in.pptx
+arg page
+arg --ignore-case
+arg --pretty
+in e87d4958a3d979b1889e99cb897c1fd05eacd6ebe8bfc936115e6c77e04376c2 in.pptx
+exit 0
+stdout 43bec83c39f72986252cd7fba9e78b1d91521a23dfa91c24471f4686bf158494
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

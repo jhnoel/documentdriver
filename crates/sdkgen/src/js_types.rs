@@ -87,12 +87,31 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             if needed { "" } else { "?" }
         ));
         let doc = method_doc(m, true);
-        let sig = format!(
+        let mut sig = format!(
             "{}({}): Promise<{}>;\n",
             m.name,
             params.join(", "),
             m.result
         );
+        if let [a] = &m.args[..]
+            && a.kind == "place"
+        {
+            // The argument is short for an option, so the options may come
+            // alone, and need not have the one it stands for. One signature,
+            // not two: what embed.d.ts makes of a method infers from one.
+            let given = match m.flags.iter().find(|f| f.name == a.name) {
+                Some(f) => format!("Omit<{options}, {:?}>", f.name),
+                None => options.clone(),
+            };
+            sig = format!(
+                "{}(...given: [options{}: {options}] | [{}: {}, options?: {given}]): Promise<{}>;\n",
+                m.name,
+                if needed { "" } else { "?" },
+                a.name,
+                a.typ,
+                m.result,
+            );
+        }
         if m.function() {
             surface += &format!("\n{}export function {sig}", comment("", &doc));
         } else {
@@ -168,6 +187,9 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             "What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic (\"ops\" lists the operations) or an operation what a plan holds.",
         )
         + "export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n"
+        + "/** Several topics in one call. One there is no help on is then a line that names the nearest. */\n"
+        + "export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;\n"
+        + "export function help(...topics: string[]): Promise<string>;\n"
         + &format!(
             "{surface}\n{}\n{plan}\n",
             t.decls[..option_types].join("\n")

@@ -106,11 +106,11 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
             key if settings.contains(&key) => {
                 env.settings.insert(key.to_string(), v.clone());
             }
-            key => d.unknown_field(
-                m,
-                key,
-                format!("plan fields: ops, base, contract{}", prefixed(settings)),
-            ),
+            key => {
+                let known = [&["ops", "base", "contract"], settings].concat();
+                let hint = format!("{}plan fields: {}", d.near(key, &known), known.join(", "));
+                d.unknown_field(m, key, hint)
+            }
         }
     }
     match ops {
@@ -166,11 +166,6 @@ pub fn parse_plan(text: &[u8], settings: &[&str]) -> (Option<Envelope>, Decoder)
     (Some(env), d)
 }
 
-/// Joins names with commas, prefixed by one, or returns empty when none.
-fn prefixed(names: &[&str]) -> String {
-    names.iter().map(|n| format!(", {n}")).collect()
-}
-
 /// Reports whether s is a sha256: hash with 64 lowercase hex digits.
 fn valid_base(s: &str) -> bool {
     s.strip_prefix("sha256:")
@@ -189,7 +184,7 @@ impl Decoder {
             "unknown operation {}",
             q(name)
         )
-        .with_hint(ops_hint(tool, name, names));
+        .with_hint(self.near(name, names) + &list_hint(tool));
         self.add(e, v.map(|v| &**v));
     }
 }

@@ -6,13 +6,15 @@ import inspect
 import shutil
 import weakref
 from types import TracebackType
-from typing import Any, ClassVar, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Type, TypeVar, Union
+from typing import (
+    TYPE_CHECKING, Any, Callable, ClassVar, Dict, Iterator, List, NoReturn, Optional, Sequence, Tuple, Type, TypeVar, Union,
+)
 
 from . import _help
 from ._engine import Engine, Snapshot
 from ._plan import PlanInput, plan_bytes
 from ._results import Applied, Created, EditResult, Output, Result, write_atomically
-from ._run import EngineFailure
+from ._run import EngineError, EngineFailure
 from ._transport import InputFile, Request, Response
 from ._types import Files, Path, Source
 
@@ -225,9 +227,23 @@ class Document:
         """Close the document."""
         self.close()
 
+    if not TYPE_CHECKING:  # a checker would take every name for one the class has
+        def __getattr__(self, name: str) -> Any:
+            """Refuse a name the class has not; for a method that other formats have, say what to use."""
+            use = _help.INSTEAD.get(getattr(type(self), "format", None), {}).get(name)
+            raise AttributeError("a %s document has no %s()%s" % (type(self).format, name, ": " + use) if use else
+                                 "%r object has no attribute %r" % (type(self).__name__, name))
+
     @classmethod
-    def help(cls, topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
-        """Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
+    def help(cls, topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:
+        """Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does.
+
+        With several topics it returns their texts in order. One there is
+        no help on is then a line that says so and names the nearest;
+        EngineError is raised only when there is none on any.
+        """
+        if more:
+            return _pages(lambda t: cls.help(t, engine=engine), [t for t in (topic, *more) if t is not None])
         if topic is None:
             return _help.OVERVIEWS[cls.format]
         method = getattr(cls, topic) if topic in vars(cls) else None
@@ -317,6 +333,23 @@ class Document:
         with Snapshot(engine.scratch, "document." + cls.format).held() as made:
             return EditResult(_object(cls._send_create(engine, content, [*flags, ("--dry-run", True)],
                                                        files, made.path)))
+
+
+def _pages(help: Callable[[str], str], topics: Sequence[str]) -> str:
+    """The texts of several help topics, in order; a line for each refused, and its refusal when all are."""
+    texts: List[str] = []
+    refused: List[EngineError] = []
+    for topic in topics:
+        try:
+            texts.append(help(topic))
+        except EngineError as e:
+            refused.append(e)
+            texts.append("".join("%s\n" % ": ".join(filter(None, (error.get("message"), error.get("hint"))))
+                                 for error in e.errors))
+    if len(refused) == len(topics):
+        first = refused[0]
+        raise type(first)(first.tool, [error for e in refused for error in e.errors], first.exit_code)
+    return "\n".join(texts)
 
 
 def text_bytes(text: Any) -> bytes:

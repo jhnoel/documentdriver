@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"operation_failed","path":"ops[1].to_glue","message":"$a is not from a master with Visio's dynamic glue cells: whole-shape glue needs one","hint":"add the connector with object.add master \"Dynamic connector\", or glue to a connection point"}]}

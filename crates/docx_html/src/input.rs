@@ -282,25 +282,16 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
     ) {
         for a in &names {
             if one_of(a, TABLE_FORMATTING_ATTRS) && (a != "style" || !table_style) {
+                if document {
+                    return Err(table_attr_err(&name, a));
+                }
                 gostd::bail!(
-                    "unsupported table formatting attribute {a} on <{name}>; set table formatting with format_table, format_row or format_cell"
+                    "unsupported table formatting attribute {a} on <{name}>; set table formatting with table.format, row.format or cell.format"
                 );
             }
         }
     }
-    let consumes_style = is_paragraph_tag(&name)
-        || table_style
-        || (one_of(
-            &name,
-            &[
-                "span", "strong", "b", "em", "i", "u", "s", "strike", "sup", "sub",
-            ],
-        ) && !has("data-field")
-            && !has("data-comment-start")
-            && !has("data-comment-end")
-            && !has("data-format-change")
-            && !has("pending"));
-    if has("style") && !consumes_style {
+    if has("style") && !is_paragraph_tag(&name) && !table_style && !takes_run_style(n) {
         gostd::bail!(
             "unsupported HTML style attribute on <{name}>; apply formatting to paragraphs or inline spans"
         );
@@ -324,6 +315,25 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
         }
     }
     Ok(())
+}
+
+/// takesRunStyle reports whether n is a formatting element whose style is
+/// text formatting.
+pub(crate) fn takes_run_style(n: &htmlx::Node) -> bool {
+    one_of(
+        &n.tag,
+        &[
+            "span", "strong", "b", "em", "i", "u", "s", "strike", "sup", "sub",
+        ],
+    ) && ![
+        "data-field",
+        "data-comment-start",
+        "data-comment-end",
+        "data-format-change",
+        "pending",
+    ]
+    .iter()
+    .any(|a| has_attr(n, a))
 }
 
 /// knownAttrs are the attributes HTML input may carry: the ones the

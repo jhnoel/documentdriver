@@ -47,6 +47,7 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
             summary: d.summary.into(),
             fields,
             rules,
+            example: cli::example(docs::VSDX_EXAMPLES, d.name),
         });
     }
     out

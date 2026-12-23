@@ -54,6 +54,7 @@ func NotesShown(r *Rendered) *ShownNotes {
 // NotesShownOf renders d as agents read it (RenderAgent, the Markup
 // view, opt) and returns NotesShown of that render.
 func NotesShownOf(d *model.Document, opt Options) (*ShownNotes, error) {
+	opt.StoriesOnce = true // a note is shown once, whatever refers to it
 	r, err := RenderAgent(d, Markup, opt)
 	if err != nil {
 		return nil, err
