@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::Result;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// PageInfo locates one page: its stored order, which is also its PDF
@@ -92,61 +92,21 @@ pub fn glued_ends<'a>(
     Ok(ends.collect())
 }
 
-/// text_overflows are the objects among ids on the page at address, but its
-/// connectors, whose text box cannot hold their text: the address, the reason
-/// (box: lower than one line or narrower than one character; insets: they
-/// leave no room) and the numbers in words. A line is as high as its font. A
-/// page that is not there or cannot be read has none.
-pub fn text_overflows<'a>(
-    input: impl Into<Input<'a>>,
-    address: &str,
-    ids: &HashSet<&str>,
-) -> Result<Vec<(String, &'static str, String)>> {
-    let (_, d, r) = open_doc(input)?;
-    let Ok(a) = vsdx_vsd::parse(address) else {
-        return Ok(Vec::new());
-    };
-    let e = page_entry(&d, a.container, a.page_dup);
-    let o = vsdx_model::Options {
-        draw: true,
-        ..Default::default()
-    };
-    let Ok(p) = vsdx_model::build_page(Some(&d), &r, e.as_deref(), &o) else {
-        return Ok(Vec::new());
-    };
-    let mut out = Vec::new();
-    for o in p.objects.borrow().iter() {
-        if o.kind == vsdx_model::CONNECTOR || !ids.contains(o.id.as_str()) {
-            continue;
-        }
-        let drawing = o.draw.borrow().clone();
-        let text = drawing.and_then(|d| d.text.borrow().clone());
-        if let Some((reason, detail)) = text.and_then(|text| overflow(&text)) {
-            out.push((o.id.clone(), reason, detail));
-        }
-    }
-    Ok(out)
-}
-
 /// overflow is why the text block text cannot hold its text, and the numbers
 /// in words, or None when it can or has none.
-fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
-    // The lowest line and the widest character.
+pub(crate) fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
+    // The font size of the lowest line and of the largest character. A
+    // character counts as half as wide as its font is high: an edit does not
+    // read the fonts.
     let (mut line, mut wide) = (f64::INFINITY, 0.0f64);
     for para in &text.paras {
         let shown = |run: &&vsdx_model::TextRun| !run.text.trim().is_empty();
-        let mut high = 0.0f64;
-        for run in para.runs.iter().filter(shown) {
-            let style = &run.style;
-            high = high.max(style.size);
-            for c in run.text.chars().filter(|c| !c.is_whitespace()) {
-                let ems = render::rune_width(&style.font, style.bold, style.italic, c);
-                wide = wide.max(ems * style.size);
-            }
-        }
+        let sizes = para.runs.iter().filter(shown).map(|run| run.style.size);
+        let high = sizes.fold(0.0, f64::max);
         if high > 0.0 {
             line = line.min(high);
         }
+        wide = wide.max(high / 2.0);
     }
     if line == f64::INFINITY {
         return None;
@@ -157,7 +117,11 @@ fn overflow(text: &vsdx_model::TextBlock) -> Option<(&'static str, String)> {
         return Some(("box", detail));
     }
     if text.w < wide {
-        let detail = format!("text box {} pt wide, a character {} pt", n(text.w), n(wide));
+        let detail = format!(
+            "text box {} pt wide, a character about {} pt",
+            n(text.w),
+            n(wide)
+        );
         return Some(("box", detail));
     }
     let [left, top, right, bottom] = text.margin;

@@ -1428,7 +1428,7 @@ had it. read lists those marked (read) too, without new.
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
                    box     its text box is lower than one line or narrower
-                           than one character
+                           than one character, taken as half its font size
   dead_reference   a formula or hyperlink still names a shape or page the plan
                    deleted
   defect           a fault the input already had in a part the plan touched; a

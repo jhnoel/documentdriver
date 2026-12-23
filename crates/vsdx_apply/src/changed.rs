@@ -213,8 +213,12 @@ pub(crate) fn text_overflows(
         }
     }
     let mut out = Vec::new();
+    if on_page.is_empty() {
+        return Ok(out);
+    }
+    let mut pages = vsdx_read::open_pages(input)?;
     for (page, ids) in on_page {
-        for (at, reason, detail) in vsdx_read::text_overflows(input, &page, &ids)? {
+        for (at, reason, detail) in pages.text_overflows(&page, &ids)? {
             out.push(plan::Hazard {
                 kind: "text_overflow".into(),
                 at,
