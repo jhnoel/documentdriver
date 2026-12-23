@@ -37,6 +37,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/integrity"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
+	"github.com/jhnoel/documentdriver/internal/xlsx/shift"
 )
 
 // Options control a run.
@@ -170,9 +171,14 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// units is where res.Units holds each id: built anew only after an op
 	// that moved or dropped units, for a plan may have thousands of ops.
 	var units map[string]int
+	growing := onlyGrows(p.Ops)
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
 		ws.SetOp(i)
+		ws.SetRoom(0)
+		if i >= growing && writesOnce(op.Spec) {
+			ws.SetRoom(opc.DefaultLimits().MaxPartSize)
+		}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
 			return nil, opRefusal(i, err)
 		}
@@ -422,8 +428,12 @@ func unwrapRun(err error) error {
 // opRefusal maps op i's error: a Rejection (or an edit error FromEdit
 // maps) is the contract error at ops[i] or ops[i].<field>; a safety
 // limit tripping on a part read lazily is invalid_document; anything else
-// is a bug.
+// is a bug. A sheet the op would make too large is refused as the save
+// refuses it (commitError).
 func opRefusal(i int, err error) error {
+	if large, ok := errors.AsType[*shift.TooLarge](err); ok {
+		return commitError(opc.PartTooLarge(large.Part, large.Room))
+	}
 	if errors.Is(err, opc.ErrLimit) {
 		return cli.Because(cli.CodeInvalidDocument, "", "the workbook exceeds a safety limit", err)
 	}

@@ -30,26 +30,32 @@ type alike struct {
 	// ok is false for a text that does not lex cleanly, which is never
 	// decided here.
 	ok bool
+	// plain says that each reference stands apart from the text around
+	// it, whatever cells it names (alike.write).
+	plain bool
 }
 
 // alikeRef is one reference of the master's text; edited is set when it
-// may be on the edited sheet, span for a 3-D one.
+// may be on the edited sheet, span for a 3-D one; pos is where its text
+// starts, text and prefix the lengths of its text and of the prefix in it.
 type alikeRef struct {
-	r            Range
-	edited, span bool
+	r                 Range
+	edited, span      bool
+	pos, text, prefix int
 }
 
 // newAlike reads the references of group g, whose cells are on the
 // edited sheet when onSheet.
 func newAlike(g Group, sh Sheets, e Edit, onSheet bool) alike {
 	a := alike{master: g.Master, edit: e, onSheet: onSheet, ok: Validate(g.Text) == nil}
-	if !a.ok {
-		return a
-	}
 	toks := Lex(g.Text)
+	a.plain = sh.Own != "" && !strings.Contains(g.Text, "#")
 	for i, t := range toks {
 		if t.Kind != Ref {
 			continue
+		}
+		if i > 0 && toks[i-1].Text == ":" || i+1 < len(toks) && toks[i+1].Text == ":" {
+			a.plain = false
 		}
 		pre, body, ok := SplitQualified(t.Text)
 		if !ok {
@@ -69,7 +75,7 @@ func newAlike(g Group, sh Sheets, e Edit, onSheet bool) alike {
 		default:
 			edited = sh.Own == "" || onSheet
 		}
-		a.refs = append(a.refs, alikeRef{r, edited, pre.ThreeD()})
+		a.refs = append(a.refs, alikeRef{r, edited, pre.ThreeD(), t.Pos, len(t.Text), len(pre.Text)})
 	}
 	return a
 }

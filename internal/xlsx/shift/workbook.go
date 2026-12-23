@@ -43,6 +43,12 @@ type FormulaEdit struct {
 // cleanly (formula.Validate fails) and mentions the sheet's name is an
 // *Unlexed naming the cell (unreadable_target, ruling C2).
 func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, Stats, error) {
+	return otherSheet(src, sh, e, 0)
+}
+
+// otherSheet is OtherSheet, and errTooLarge when the shared formulas it
+// takes apart need more than room bytes (checkRoom).
+func otherSheet(src string, sh formula.Sheets, e formula.Edit, room int64) ([]FormulaEdit, Stats, error) {
 	if !mayName(src, e.Sheet) {
 		return nil, Stats{}, nil
 	}
@@ -89,7 +95,7 @@ func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, S
 	if err != nil {
 		return nil, Stats{}, err
 	}
-	return shared.rewrites(edits, stats, sh, e)
+	return shared.rewrites(edits, stats, sh, e, room)
 }
 
 // DefinedName rewrites one definedName's stored formula for e (sh.Own

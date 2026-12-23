@@ -56,10 +56,13 @@ func (o *otherShared) addChild(cell *sheet.RawCell) {
 // for e added, in cell order: a group whose members all read true from
 // the shifted master keeps its type, ref and si, with the master's text
 // rewritten when it changes; any other is split into the groups and the
-// plain formulas that read true (PlanShared).
-func (o *otherShared) rewrites(edits []FormulaEdit, stats Stats, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, Stats, error) {
+// plain formulas that read true (PlanShared). room is checkRoom's.
+func (o *otherShared) rewrites(edits []FormulaEdit, stats Stats, sh formula.Sheets, e formula.Edit, room int64) ([]FormulaEdit, Stats, error) {
 	if len(o.groups) == 0 {
 		return edits, stats, nil
+	}
+	if err := checkRoom(o.groups, sh, e, room); err != nil {
+		return nil, Stats{}, err
 	}
 	cells, st, err := PlanShared(o.groups, o.nextSI, sh, e)
 	if err != nil {

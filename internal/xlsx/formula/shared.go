@@ -176,6 +176,9 @@ func DecideShared(g Group, sh Sheets, e Edit) (Decision, error) {
 	// wanted is what member c reads after the edit, and whether it gained
 	// #REF!.
 	wanted := func(c Cell) (string, bool, error) {
+		if t, gained, ok := alike.write(g.Text, c); ok {
+			return t, gained, nil
+		}
 		old, err := Translate(g.Text, g.Master, c)
 		if err != nil {
 			return "", false, err

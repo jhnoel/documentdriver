@@ -59,25 +59,29 @@ type Stats struct {
 // gained #REF!. The output is well formed (each piece is built with
 // splice.Writer or copied); the caller re-indexes it (SetPieces).
 func SheetData(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, error) {
-	out, stats, _, err := sheetData(xml, sh, e, false)
+	out, stats, _, err := sheetData(xml, sh, e, false, 0)
 	return out, stats, err
 }
 
 // sheetDataHeld is SheetData that returns the formatting an insert
 // pushes past the grid (whole rows and cells, each with the text before
 // it, at their positions after e) instead of dropping it, to be held
-// for the rest of the plan (ruling B52).
-func sheetDataHeld(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, *edit.Held, error) {
-	return sheetData(xml, sh, e, true)
+// for the rest of the plan (ruling B52). It is errTooLarge when the
+// shared formulas it takes apart need more than room bytes (checkRoom).
+func sheetDataHeld(xml string, sh formula.Sheets, e formula.Edit, room int64) (string, Stats, *edit.Held, error) {
+	return sheetData(xml, sh, e, true, room)
 }
 
 // sheetData is SheetData, and with hold sheetDataHeld.
-func sheetData(xml string, sh formula.Sheets, e formula.Edit, hold bool) (string, Stats, *edit.Held, error) {
+func sheetData(xml string, sh formula.Sheets, e formula.Edit, hold bool, room int64) (string, Stats, *edit.Held, error) {
 	if _, err := formula.Shift("", sh, e); err != nil {
 		return "", Stats{}, nil, err
 	}
 	groups, nextSI, err := sdSharedGroups(xml)
 	if err != nil {
+		return "", Stats{}, nil, err
+	}
+	if err := checkRoom(groups, sh, e, room); err != nil {
 		return "", Stats{}, nil, err
 	}
 	stats := Stats{}
