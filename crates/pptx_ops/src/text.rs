@@ -2,6 +2,7 @@ use crate::*;
 use gostd::{Error, Result};
 use pptx_ops_edit::{Handle, Ref, slide_name};
 use pptx_ops_text::Mark;
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// TextSet is text.set: the object's text body is made to show HTML, in
@@ -112,6 +113,21 @@ impl Tx {
             self.stale_pictures.borrow_mut().push(at.to_string());
         }
         Ok(())
+    }
+
+    /// copyStalePictures records that each object of copies, addressed by its
+    /// source (slide3/s17), holds the picture its source does now, stale if
+    /// the source's is. A copy of a whole slide passes the slides (slide3).
+    pub(crate) fn copy_stale_pictures(&self, copies: &BTreeMap<String, String>) {
+        let mut stale = self.stale_pictures.borrow_mut();
+        for at in stale.clone() {
+            let ends = at.match_indices('/').map(|(i, _)| i).chain([at.len()]);
+            for end in ends.take(2) {
+                if let Some(to) = copies.get(&at[..end]) {
+                    stale.push(format!("{to}{}", &at[end..]));
+                }
+            }
+        }
     }
 
     /// StalePictures returns the addresses of the objects a text the plan

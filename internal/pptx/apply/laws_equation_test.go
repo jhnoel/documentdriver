@@ -296,3 +296,46 @@ func TestStalePicture(t *testing.T) {
 		}
 	}
 }
+
+// TestStalePictureCopies: a copy made of a text whose picture is stale (the
+// object's, a group's, a slide's, a copy's) is reported too, and one made
+// before the edit, whose picture is right, is not.
+func TestStalePictureCopies(t *testing.T) {
+	src := pptxtest.Deck(t, eqSlide())
+	edit := map[string]any{"op": "text.set", "at": "slide1/s5", "html": strings.Replace(eqHTMLOf(t, src, "slide1/s5"), "<p>", "<p>Mass is ", 1)}
+	dup := func(at, as string) map[string]any {
+		return map[string]any{"op": "object.duplicate", "at": at, "as": as}
+	}
+	group := map[string]any{"op": "group.create", "name": "G", "at": []string{"slide1/s2", "slide1/s5"}, "as": "g"}
+	for _, c := range []struct {
+		name string
+		ops  []any
+		want string
+	}{
+		{"object", []any{edit, dup("slide1/s5", "a")}, "slide1/s5 slide1/s6"},
+		{"copy of a copy", []any{edit, dup("slide1/s5", "a"), dup("$a", "b")}, "slide1/s5 slide1/s6 slide1/s7"},
+		{"copied before", []any{dup("slide1/s5", "a"), edit}, "slide1/s5"},
+		{"edited copy copied", []any{dup("slide1/s5", "a"), map[string]any{"op": "text.set", "at": "$a", "html": `<p>x <opaque data-ref="$a/equation:1"></opaque></p>`}, dup("$a", "b")}, "slide1/s6 slide1/s7"},
+		{"group", []any{edit, group, dup("$g", "h")}, "slide1/s5 slide1/s9"},
+		{"slide", []any{edit, map[string]any{"op": "slide.duplicate", "at": "slide1"}}, "slide1/s5 slide2/s5"},
+	} {
+		plan, err := json.Marshal(map[string]any{"ops": c.ops})
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Run(src, plan, Options{Out: filepath.Join(t.TempDir(), "out.pptx")})
+		if err != nil {
+			t.Errorf("%s: %v", c.name, err)
+			continue
+		}
+		var got []string
+		for _, h := range res.Hazards {
+			if h.Kind == "stale-picture" {
+				got = append(got, h.ID)
+			}
+		}
+		if strings.Join(got, " ") != c.want {
+			t.Errorf("%s: %v, want %s", c.name, got, c.want)
+		}
+	}
+}

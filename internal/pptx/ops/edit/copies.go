@@ -52,3 +52,48 @@ func (w *Workspace) CreatedObjects(part string) (map[Ref]Ref, error) {
 	}
 	return out, nil
 }
+
+// CopiedObjects maps the object at orig, and each object inside it when it
+// is a group, to its copy in the object at cp, which DuplicateObject has
+// just made of it: the two hold the same objects in the same order.
+func (w *Workspace) CopiedObjects(orig, cp Ref) (map[Ref]Ref, error) {
+	_, st, err := w.spTree(orig.part)
+	if err != nil {
+		return nil, err
+	}
+	refs := map[*tree.Node]Ref{}
+	seen := map[string]int{}
+	walkProjected(st, func(e *tree.Node) bool {
+		id := objectID(e)
+		seen[id]++
+		refs[e] = Ref{part: orig.part, id: id, ord: seen[id]}
+		return true
+	})
+	under := func(r Ref) ([]Ref, error) {
+		e, err := w.find(r.part, r.id, r.ord)
+		if err != nil {
+			return nil, err
+		}
+		out := []Ref{refs[e]}
+		if isGroup(e) {
+			walkProjected(e, func(c *tree.Node) bool {
+				out = append(out, refs[c])
+				return true
+			})
+		}
+		return out, nil
+	}
+	from, err := under(orig)
+	if err != nil {
+		return nil, err
+	}
+	to, err := under(cp)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[Ref]Ref, len(from))
+	for i := range min(len(from), len(to)) {
+		out[from[i]] = to[i]
+	}
+	return out, nil
+}

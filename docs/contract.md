@@ -2728,7 +2728,8 @@ a number past the last), or names one twice, is `not_found` at
 `mc:AlternateContent`, an a14 choice with the equation and a fallback
 whose picture shows the whole text, takes a `text.set` that keeps every
 equation, in its order, and a `text.replace`: the choice is written and the fallback, picture
-and all, stays as it was, reported as the hazard `stale-picture` (a
+and all, stays as it was, reported as the hazard `stale-picture`, on copies the plan makes of it
+afterwards too (a
 fallback that holds text and no picture is written too, without the
 equations). Deleting or reordering an equation is refused
 (`operation_failed` at `ops[n].delete`, or `ops[n].html` for a

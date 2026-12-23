@@ -70,4 +70,36 @@ impl Workspace {
         }
         Ok(out)
     }
+    /// CopiedObjects maps the object at orig, and each object inside it when
+    /// it is a group, to its copy in the object at cp, which DuplicateObject
+    /// has just made of it: the two hold the same objects in the same order.
+    pub fn copied_objects(
+        &self,
+        orig: &Ref,
+        cp: &Ref,
+    ) -> std::result::Result<BTreeMap<Ref, Ref>, gostd::Error> {
+        let (_, st) = self.sp_tree(&orig.part)?;
+        let mut refs: HashMap<Node, Ref> = HashMap::new();
+        let mut seen: HashMap<String, i64> = HashMap::new();
+        walk_projected(st, &mut |e| {
+            let id = object_id(e);
+            let n = seen.entry(id.clone()).or_insert(0);
+            *n += 1;
+            let (part, ord) = (orig.part.clone(), *n);
+            refs.insert(e, Ref { part, id, ord });
+            true
+        });
+        let under = |r: &Ref| -> std::result::Result<Vec<Ref>, gostd::Error> {
+            let e = self.find(&r.part, &r.id, r.ord)?;
+            let mut out: Vec<Ref> = refs.get(&e).cloned().into_iter().collect();
+            if is_group(e) {
+                walk_projected(e, &mut |c| {
+                    out.extend(refs.get(&c).cloned());
+                    true
+                });
+            }
+            Ok(out)
+        };
+        Ok(under(orig)?.into_iter().zip(under(cp)?).collect())
+    }
 }

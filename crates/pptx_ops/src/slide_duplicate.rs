@@ -150,6 +150,7 @@ impl Op for SlideDuplicate {
         }
         t.ws.slides_changed();
         t.created_slides.borrow_mut().push(slide_name(&copied));
+        t.copy_stale_pictures(&[(slide_name(&part), slide_name(&copied))].into());
         t.bind_slide(&self.alias, &copied);
         Ok(())
     }
