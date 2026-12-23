@@ -111,6 +111,8 @@ from the system becomes a string through `gostd::os::text`.
   `help <op>` (`crates/*_cli/src/guide.rs`; also `skills/` and the SDKs'
   types), and the errors that quote those texts, such as the form of a
   colour.
+- The usage line of `pptx render --help` writes the slide argument as
+  `(<slideN> | --slide <slideN>)`.
 
 ## Public repository
 
