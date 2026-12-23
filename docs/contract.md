@@ -5,7 +5,8 @@
 - **Status.** Not signed. This page was rewritten to
   `docs/contract-target.md`, which the owner signed on 2026-12-23; until
   the owner signs this page, `docs/contract-v1.md` is kept beside it as
-  the record of the text before. When signed, this paragraph becomes
+  the record of the text before. Open for the owner: the version number
+  (chapter 12). When signed, this paragraph becomes
   "signed by the owner through `<commit>` on `<date>`", followed by the
   list of anything added since and not yet signed.
 - **What the contract is.** This page, and the help the program prints
@@ -1172,10 +1173,11 @@ rename one by its index with `page.set`.
 
 ### Change log
 
-**2026-12-23, the first form of version 1.** Nothing was released on
-this program before it, so these are not changes to a released
-contract; they are listed by the class they would have had against
-`docs/contract-v1.md`.
+**2026-12-23, the rewrite to the signed target.** Releases up to
+0.4.2 carry the contract of `docs/contract-v1.md`, so the entries are
+classed against it. The breaking ones raise the version under P10:
+whether this page is released as version 2, and how long the released
+names are kept as aliases (3.6), is open for the owner (chapter 0).
 
 - *Breaking (renamed or reshaped):* `group.create`, `group.ungroup`,
   `group.fit` are `object.group`, `object.ungroup`, `object.fit`; pptx
