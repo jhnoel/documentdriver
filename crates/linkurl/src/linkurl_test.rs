@@ -78,3 +78,24 @@ fn allowed_rows() {
     }
     assert_eq!(schemes(), ["http", "https", "mailto", "tel"]);
 }
+
+/// What an <a> shows of a stored target is read as that target, and holds
+/// no live link of a scheme a plan may not write.
+#[test]
+fn href_rows() {
+    for (target, href, data) in [
+        ("https://a/", "https://a/", None),
+        ("mailto:a@b", "mailto:a@b", None),
+        ("file:///x", "#", Some("file:///x")),
+        ("javascript:x", "#", Some("javascript:x")),
+        ("../sibling.pptx", "#", Some("../sibling.pptx")),
+        ("#frag", "#", Some("#frag")),
+        ("#", "#", Some("#")),
+    ] {
+        assert_eq!(shown_href(target), (href, data), "{target}");
+        assert_eq!(target_of(href, data), target);
+    }
+    assert_eq!(target_of("https://a/", Some("file:///x")), "https://a/");
+    assert_eq!(target_of("#", Some("")), "#");
+    assert_eq!(target_of("#", None), "#");
+}
