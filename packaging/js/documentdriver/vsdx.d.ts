@@ -248,12 +248,12 @@ export type Op =
   | ObjectDelete
   | ObjectDuplicate
   | ObjectReorder
+  | ObjectGroup
+  | ObjectUngroup
   | TextReplace
   | PropDelete
   | PageDelete
   | PageReorder
-  | ObjectGroup
-  | ObjectUngroup
   | DocumentSetProperties;
 
 /**
@@ -985,6 +985,54 @@ export interface ObjectReorder {
 }
 
 /**
+ * object.group
+ *
+ * group shapes of one container into a new group
+ *
+ * example:
+ *   {"op": "object.group", "at": ["page0/s5", "page0/s6"], "as": "group"}
+ *
+ * fields:
+ *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
+ *   as                 string, optional. A name for the new group; later operations write $name for it.
+ *   name               string, optional. The group's name, as read shows name.
+ *
+ * rules:
+ *   at must list two or more shapes
+ *   at must not name a shape twice
+ *   as must match [A-Za-z_][A-Za-z0-9_]*
+ */
+export interface ObjectGroup {
+  op: "object.group";
+  /** The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). */
+  at: readonly string[];
+  /** A name for the new group; later operations write $name for it. */
+  as?: string;
+  /** The group's name, as read shows name. */
+  name?: string;
+}
+
+/**
+ * object.ungroup
+ *
+ * move a group's children into its container and remove the group
+ *
+ * example:
+ *   {"op": "object.ungroup", "at": "page0/s7"}
+ *
+ * fields:
+ *   at                 string, required. A group address as read shows it (page0/s3), or $name.
+ *
+ * rules:
+ *   at must be a shape address or $name
+ */
+export interface ObjectUngroup {
+  op: "object.ungroup";
+  /** A group address as read shows it (page0/s3), or $name. */
+  at: string;
+}
+
+/**
  * text.replace
  *
  * replace exact text in a shape or in every shape of a page
@@ -1084,54 +1132,6 @@ export interface PageReorder {
   to: string;
   /** Before or after to. */
   position: "before" | "after";
-}
-
-/**
- * object.group
- *
- * group shapes of one container into a new group
- *
- * example:
- *   {"op": "object.group", "at": ["page0/s5", "page0/s6"], "as": "group"}
- *
- * fields:
- *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
- *   as                 string, optional. A name for the new group; later operations write $name for it.
- *   name               string, optional. The group's name, as read shows name.
- *
- * rules:
- *   at must list two or more shapes
- *   at must not name a shape twice
- *   as must match [A-Za-z_][A-Za-z0-9_]*
- */
-export interface ObjectGroup {
-  op: "object.group";
-  /** The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group). */
-  at: readonly string[];
-  /** A name for the new group; later operations write $name for it. */
-  as?: string;
-  /** The group's name, as read shows name. */
-  name?: string;
-}
-
-/**
- * object.ungroup
- *
- * move a group's children into its container and remove the group
- *
- * example:
- *   {"op": "object.ungroup", "at": "page0/s7"}
- *
- * fields:
- *   at                 string, required. A group address as read shows it (page0/s3), or $name.
- *
- * rules:
- *   at must be a shape address or $name
- */
-export interface ObjectUngroup {
-  op: "object.ungroup";
-  /** A group address as read shows it (page0/s3), or $name. */
-  at: string;
 }
 
 /**

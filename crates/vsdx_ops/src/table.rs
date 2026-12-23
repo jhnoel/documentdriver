@@ -106,6 +106,16 @@ pub static OPS: [OpDef; 19] = [
         new: || Box::<ObjectReorderSpec>::default(),
     },
     OpDef {
+        name: "object.group",
+        summary: "group shapes of one container into a new group",
+        new: || Box::<ObjectGroupSpec>::default(),
+    },
+    OpDef {
+        name: "object.ungroup",
+        summary: "move a group's children into its container and remove the group",
+        new: || Box::<ObjectUngroupSpec>::default(),
+    },
+    OpDef {
         name: "text.replace",
         summary: "replace exact text in a shape or in every shape of a page",
         new: || Box::<TextReplaceSpec>::default(),
@@ -124,16 +134,6 @@ pub static OPS: [OpDef; 19] = [
         name: "page.reorder",
         summary: "move a page before or after another",
         new: || Box::<PageReorderSpec>::default(),
-    },
-    OpDef {
-        name: "object.group",
-        summary: "group shapes of one container into a new group",
-        new: || Box::<ObjectGroupSpec>::default(),
-    },
-    OpDef {
-        name: "object.ungroup",
-        summary: "move a group's children into its container and remove the group",
-        new: || Box::<ObjectUngroupSpec>::default(),
     },
     OpDef {
         name: "document.set_properties",

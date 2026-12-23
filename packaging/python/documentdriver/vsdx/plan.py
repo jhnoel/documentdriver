@@ -673,6 +673,43 @@ class Plan(_Plan):
         """
         return self._op("object.reorder", ("at", at), ("to", to), ("position", position))
 
+    def object_group(self, *, at: Union[List[str], Tuple[str, ...]], as_: Optional[str] = None,
+                     name: Optional[str] = None) -> "Plan":
+        r"""object.group
+
+        group shapes of one container into a new group
+
+        example:
+          plan.object_group(at=["page0/s5", "page0/s6"], as_="group")
+
+        fields:
+          at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
+          as                 string, optional. A name for the new group; later operations write $name for it.
+          name               string, optional. The group's name, as read shows name.
+
+        rules:
+          at must list two or more shapes
+          at must not name a shape twice
+          as must match [A-Za-z_][A-Za-z0-9_]*
+        """
+        return self._op("object.group", ("at", at), ("as", as_), ("name", name))
+
+    def object_ungroup(self, *, at: str) -> "Plan":
+        r"""object.ungroup
+
+        move a group's children into its container and remove the group
+
+        example:
+          plan.object_ungroup(at="page0/s7")
+
+        fields:
+          at                 string, required. A group address as read shows it (page0/s3), or $name.
+
+        rules:
+          at must be a shape address or $name
+        """
+        return self._op("object.ungroup", ("at", at))
+
     def text_replace(self, *, at: str, select: str, with_: str, occurrence: Optional[int] = None,
                      all: Optional[bool] = None) -> "Plan":
         r"""text.replace
@@ -748,43 +785,6 @@ class Plan(_Plan):
           to must be a page address or $name
         """
         return self._op("page.reorder", ("at", at), ("to", to), ("position", position))
-
-    def object_group(self, *, at: Union[List[str], Tuple[str, ...]], as_: Optional[str] = None,
-                     name: Optional[str] = None) -> "Plan":
-        r"""object.group
-
-        group shapes of one container into a new group
-
-        example:
-          plan.object_group(at=["page0/s5", "page0/s6"], as_="group")
-
-        fields:
-          at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
-          as                 string, optional. A name for the new group; later operations write $name for it.
-          name               string, optional. The group's name, as read shows name.
-
-        rules:
-          at must list two or more shapes
-          at must not name a shape twice
-          as must match [A-Za-z_][A-Za-z0-9_]*
-        """
-        return self._op("object.group", ("at", at), ("as", as_), ("name", name))
-
-    def object_ungroup(self, *, at: str) -> "Plan":
-        r"""object.ungroup
-
-        move a group's children into its container and remove the group
-
-        example:
-          plan.object_ungroup(at="page0/s7")
-
-        fields:
-          at                 string, required. A group address as read shows it (page0/s3), or $name.
-
-        rules:
-          at must be a shape address or $name
-        """
-        return self._op("object.ungroup", ("at", at))
 
     def document_set_properties(self, *, title: Optional[str] = None, subject: Optional[str] = None,
                                 creator: Optional[str] = None, keywords: Optional[str] = None,
