@@ -1,10 +1,10 @@
-//! Glue named in other forms than a point's number, and the refusals of glue
-//! that names no connection point.
+//! Values given in other forms than the standard one, and the refusals of
+//! forms that are not taken.
 use crate::testdrawing::{fixture, patched};
 use crate::*;
 
-/// Operations on v5-glue that name a glue in another form, with the ones
-/// that name it by its number.
+/// Operations on v5-glue that give a value in another form, with the ones
+/// that give it in the standard form.
 const FORMS: &[[&str; 2]] = &[
     [
         r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:left","to_glue":"s2:right"}"#,
@@ -38,10 +38,18 @@ const FORMS: &[[&str; 2]] = &[
         r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:right"}"#,
         r#"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"as":"r"},{"op":"object.set","at":"page0/s5","from":[60,35],"from_glue":"$r:2"}"#,
     ],
+    [
+        r##"{"op":"object.set","at":"page0/s1","fill":"#ffcc00"}"##,
+        r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#FFCC00"}}"##,
+    ],
+    [
+        r##"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":"#FFFFFF"}"##,
+        r##"{"op":"object.add","at":"page0","geom":"rect","box":[10,10,50,50],"fill":{"hex":"#FFFFFF"}}"##,
+    ],
 ];
 
-/// Operations on a fixture whose glue names no connection point, with what
-/// the error says.
+/// Operations on a fixture that give a value in a form that is not taken,
+/// with what the error says.
 const REFUSALS: &[[&str; 3]] = &[
     [
         "v5-glue",
@@ -113,6 +121,16 @@ const REFUSALS: &[[&str; 3]] = &[
         r#"{"op":"object.set","at":"page0/s5","to_glue":"s1:middle"}"#,
         "must be s12:3, s12:top, s12, $name:3 or none",
     ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s1","fill":"FFCC00"}"#,
+        "fill \"FFCC00\": want \"none\", a colour as \"#RRGGBB\" or an object",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s1","fill":3}"#,
+        "expected \"none\", a colour as \"#RRGGBB\" or an object, found a number",
+    ],
 ];
 
 /// form_run applies the operations plan to a fixture and returns the
@@ -131,18 +149,18 @@ fn form_run(name: &str, plan: &str) -> std::result::Result<Vec<u8>, String> {
     Ok(std::fs::read(&opt.out).unwrap())
 }
 
-/// A glue in another form writes what the standard form writes.
+/// A value in another form writes what the standard form writes.
 #[test]
-fn glue_forms() {
+fn short_forms() {
     for [form, standard] in FORMS {
         let want = form_run("v5-glue", standard).unwrap();
         assert!(form_run("v5-glue", form).as_ref() == Ok(&want), "{form}");
     }
 }
 
-/// What the refusals of a glue that names no connection point say.
+/// What the refusals of a form say.
 #[test]
-fn glue_refusals() {
+fn form_refusals() {
     for [name, plan, want] in REFUSALS {
         let err = form_run(name, plan).unwrap_err();
         assert!(err.contains(want), "{plan}: {err}");

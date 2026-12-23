@@ -68,8 +68,8 @@ func decodeFields(v *cli.Value, path string, d *cli.Decoder, fields []planField)
 	}
 }
 
-// DecodePlan implements cli.PlanDecoder: "none", {"hex": "#RRGGBB"}
-// (solid), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
+// DecodePlan implements cli.PlanDecoder: "none", a colour (#RRGGBB or
+// {"hex": "#RRGGBB"}, a solid fill), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
 // §3, Pattern fills): pattern a name of vsd.FillPatternIndex or a
 // FillPattern number from 2 to 24 (a number or its string), hex the
 // pattern's colour (default #000000), bg the background, a colour
@@ -80,16 +80,20 @@ func decodeFields(v *cli.Value, path string, d *cli.Decoder, fields []planField)
 func (p *PaintSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	*p = PaintSpec{}
 	if v.Kind == cli.String {
-		if v.Str != "none" {
-			e := cli.Errorf(cli.CodeInvalidOperation, path, "fill %q: want \"none\" or a colour object", v.Str)
-			d.Add(e, v)
+		if v.Str == "none" {
+			p.None = true
 			return
 		}
-		p.None = true
+		hex, ok := vsd.Color(v.Str)
+		if !ok {
+			d.Add(cli.Errorf(cli.CodeInvalidOperation, path, "fill %q: want \"none\", a colour as \"#RRGGBB\" or an object", v.Str), v)
+			return
+		}
+		p.Hex = hex
 		return
 	}
 	if v.Kind != cli.Object {
-		d.Fail(cli.CodeInvalidPlan, path, v, "expected \"none\" or an object, found %s", v.Kind)
+		d.Fail(cli.CodeInvalidPlan, path, v, "expected \"none\", a colour as \"#RRGGBB\" or an object, found %s", v.Kind)
 		return
 	}
 	seenHex, seenPattern, seenBg := false, false, false

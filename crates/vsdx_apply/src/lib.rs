@@ -15,8 +15,6 @@ pub(crate) use copies::*;
 pub(crate) use deleted::*;
 
 #[cfg(test)]
-mod glue_forms_test;
-#[cfg(test)]
 mod index_test;
 #[cfg(test)]
 mod input_forms_test;
@@ -54,5 +52,7 @@ mod refs_test;
 mod repeated_ids_test;
 #[cfg(test)]
 mod scaling_test;
+#[cfg(test)]
+mod short_forms_test;
 #[cfg(test)]
 mod testdrawing;

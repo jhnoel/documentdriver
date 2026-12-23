@@ -1449,7 +1449,8 @@ Layers.
     `ShapeShdwShow` does not hide it, are **Visio unconfirmed
     (VE17)**.
 - **Pattern fills.** `fill` is `"none"`, `{"hex"}` (a solid fill,
-  FillPattern 1), or `{"pattern", "hex", "bg"}`, a pattern drawn in
+  FillPattern 1; the bare string `"#RRGGBB"` is taken as well, as for
+  `line.color`), or `{"pattern", "hex", "bg"}`, a pattern drawn in
   `hex` over the background `bg`, for black-and-white line art:
   - `pattern` is a name from the closed table, or the FillPattern
     number 2 to 24 (a number or its string) for a pattern the table
