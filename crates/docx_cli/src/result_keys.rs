@@ -37,6 +37,8 @@ pub(crate) const READ: Keys = &[
 /// READ_KINDS are the keys of read with each other --kind.
 #[rustfmt::skip]
 pub(crate) const READ_KINDS: Keys = &[
+    ("sections[]", "as above"),
+    ("tables[], shared_cell_properties[]", "as above; --limit counts tables"),
     ("comments[]", "id; status, open or resolved; root and replies[], each author, date, text and the stored para_id and durable_id, a reply also id"),
     ("comments[].anchor.ranges[]", "the text the thread is on: at, select and occurrence as a plan takes them; start and end, for reading only; marked_text, when the marked text holds deleted text"),
     ("revisions[]", "in document order (a change of a paragraph's mark or format before those of its text), the body's first, then headers and footers, then notes: id; kind, the element's name (ins, del, move_from, move_to, r_pr_change, p_pr_change, sect_pr_change, tbl_pr_change, tr_pr_change, tc_pr_change, cell_ins, cell_del, cell_merge, ...); author; date"),
@@ -66,7 +68,7 @@ pub(crate) const FIND: Keys = &[
 #[rustfmt::skip]
 pub(crate) const DIFF: Keys = &[
     ("base, other", "the two files' hashes"),
-    ("changed[]", "every unit of other that is new or not as in the first, as read shows it: a paragraph id and html, tables, sections, comments and bookmarks as in read; was, the old address of a renamed bookmark"),
+    ("changed[]", "every unit of other that is new or not as in the first, as read shows it: a paragraph id and html, tables, sections, comments and bookmarks as in read; was, the old address of a bookmark that looks renamed: another name, but the id, part and paragraphs of one that is gone"),
     ("deleted[]", "the paragraphs, comment threads and bookmarks other lacks"),
     ("parts[]", "the parts that differ, and those only one file has"),
     ("unchanged", "how many paragraphs, tables, sections, comments, bookmarks and parts are the same"),

@@ -12,7 +12,9 @@ result:
   changed[]                 every unit of other that is new or not as in the
                             first, as read shows it: a paragraph id and html,
                             tables, sections, comments and bookmarks as in
-                            read; was, the old address of a renamed bookmark
+                            read; was, the old address of a bookmark that looks
+                            renamed: another name, but the id, part and
+                            paragraphs of one that is gone
   deleted[]                 the paragraphs, comment threads and bookmarks other
                             lacks
   parts[]                   the parts that differ, and those only one file has

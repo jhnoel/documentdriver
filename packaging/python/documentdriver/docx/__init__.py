@@ -26,7 +26,7 @@ class Document(_Document):
     format = "docx"
 
     def read(self, *,
-             kind: Optional[Literal["document", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
+             kind: Optional[Literal["document", "sections", "tables", "comments", "revisions", "bookmarks", "styles", "assets"]] = None,
              view: Optional[Literal["markup", "final", "original"]] = None, limit: Optional[int] = None) -> Result:
         r"""Show the document, or one kind of thing in it.
 
@@ -35,8 +35,8 @@ class Document(_Document):
 
         Returns the document as JSON: markup (HTML, with each paragraph's address in
         its id), and the tables, sections, styles, equations and comments the markup
-        refers to. `kind` lists one kind of thing instead: comments, revisions,
-        bookmarks, styles or assets. Read never writes.
+        refers to. `kind` lists one kind of thing instead: sections, tables, comments,
+        revisions, bookmarks, styles or assets. Read never writes.
 
         A text box's paragraphs are in an <aside data-box> after the section (or the
         header, footer or note) that holds it, each with its id. data-box is the
@@ -120,6 +120,9 @@ class Document(_Document):
           notes[]                   at, reason: each thing left out or not read
 
         result with another `kind` (and base, kind, notes):
+          sections[]                as above
+          tables[], shared_cell_properties[]
+                                    as above; `limit` counts tables
           comments[]                id; status, open or resolved; root and replies[],
                                     each author, date, text and the stored para_id and
                                     durable_id, a reply also id
@@ -153,8 +156,8 @@ class Document(_Document):
           assets[]                  url; mime; size; parts; data_url, the image's bytes
 
         Keyword arguments:
-          kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
-              "assets" - what to list (default document)
+          kind: "document" | "sections" | "tables" | "comments" | "revisions" |
+              "bookmarks" | "styles" | "assets" - what to list (default document)
           view: "markup" | "final" | "original" - the text with tracked changes
               shown (markup, the default), accepted (final) or rejected (original)
           limit: int - at most n paragraphs of the document, or entries of another
@@ -228,9 +231,10 @@ class Document(_Document):
         Applies a plan to the document and returns the edit result: base and new_base
         (the file's hash before and after), the addresses given to aliases, every
         changed unit as `read()` shows it (a paragraph as its id and html, a table, a
-        section, a comment thread), deleted addresses, hazards, the parts changed and
-        unchanged (how many paragraphs, tables, sections, comments and parts are as
-        they were). `apply_dry_run()` checks a plan and makes no document. A plan that
+        section, a comment thread, a bookmark; a renamed one with was, its old
+        address), deleted addresses, hazards, the parts changed and unchanged (how
+        many paragraphs, tables, sections, comments, bookmarks and parts are as they
+        were). `apply_dry_run()` checks a plan and makes no document. A plan that
         fails changes nothing.
 
         plan: {"author": "Ada", "change_mode": "track",
@@ -306,7 +310,9 @@ class Document(_Document):
           changed[]                 every unit of other that is new or not as in the
                                     first, as read shows it: a paragraph id and html,
                                     tables, sections, comments and bookmarks as in
-                                    read; was, the old address of a renamed bookmark
+                                    read; was, the old address of a bookmark that looks
+                                    renamed: another name, but the id, part and
+                                    paragraphs of one that is gone
           deleted[]                 the paragraphs, comment threads and bookmarks other
                                     lacks
           parts[]                   the parts that differ, and those only one file has

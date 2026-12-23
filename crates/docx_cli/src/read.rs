@@ -29,6 +29,10 @@ pub(crate) fn read_command() -> cli::Command {
                 name: "kind".into(),
                 value: "kind".into(),
                 enum_: docx_read::KINDS.iter().map(|k| k.to_string()).collect(),
+                hint: format!(
+                    "without --kind, `{}` shows the whole document; with --format text, its markup alone",
+                    cli::spell("docx", "read <file>")
+                ),
                 help: "what to list (default document)".into(),
                 ..Default::default()
             },
@@ -44,8 +48,8 @@ pub(crate) fn read_command() -> cli::Command {
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
 in its id), and the tables, sections, styles, equations and comments the
-markup refers to. --kind lists one kind of thing instead: comments,
-revisions, bookmarks, styles or assets. Read never writes.
+markup refers to. --kind lists one kind of thing instead: sections, tables,
+comments, revisions, bookmarks, styles or assets. Read never writes.
 
 A text box's paragraphs are in an <aside data-box> after the section (or
 the header, footer or note) that holds it, each with its id. data-box is

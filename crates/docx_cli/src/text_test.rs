@@ -1,4 +1,4 @@
-//! What xml, read and find print that is not JSON.
+//! What xml, read and find print: text, lists of one kind and hints.
 
 /// A document of a table and three paragraphs.
 const HTML: &str = "<table><tr><td>x</td><td>y</td></tr><tr><td>z</td><td>w</td></tr></table><p>one</p><p>two</p><p>three</p>";
@@ -63,5 +63,32 @@ fn text_says_where_limit_cut() {
             last.contains("more after") && last.contains("--limit cut"),
             "{what}: {last}"
         );
+    }
+}
+
+#[test]
+fn tables_and_sections_are_kinds() {
+    let dir = laws::TempDir::new();
+    let file = document(&dir);
+    let read = |args: &[&str]| {
+        let out = printed(&[&["read", file.as_str()], args].concat());
+        gostd::json::parse(out.as_bytes()).expect("JSON")
+    };
+    let whole = read(&[]);
+    for kind in ["tables", "sections"] {
+        let listed = read(&["--kind", kind]);
+        assert!(listed.get(kind).is_some(), "{kind}");
+        for key in [kind, "shared_cell_properties"] {
+            if kind == "tables" || key == kind {
+                assert_eq!(listed.get(key), whole.get(key), "{kind}: {key}");
+            }
+        }
+        assert!(listed.get("markup").is_none(), "{kind}");
+    }
+    for kind in ["markup", "all", "text", "paragraphs"] {
+        let refused = printed(&["read", &file, "--kind", kind]);
+        for part in ["\"usage\"", "without --kind", "--format text"] {
+            assert!(refused.contains(part), "{kind}: {refused}");
+        }
     }
 }

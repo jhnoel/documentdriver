@@ -175,6 +175,9 @@ pub struct ApplyResult {
     /// read side.
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
+    /// Renamed maps the address of each thing the plan renamed to the one it
+    /// had in the input.
+    pub renamed: BTreeMap<String, String>,
     /// Hazards are the integrity findings on the parts the plan changed:
     /// pre-existing, since a plan that adds one is refused. Then what its
     /// operations lost there (ops.Env.Hazards), in operation order.
@@ -258,6 +261,7 @@ pub fn run(path: &str, p: docx_ops::Plan, opt: &Options) -> Result<ApplyResult> 
         aliases: f.aliases,
         changed: f.paras,
         deleted: f.deleted,
+        renamed: f.renamed,
         hazards: f.hazards,
         snapshot: f.snapshot,
         output: f.output,
@@ -305,6 +309,7 @@ pub(crate) struct Folded {
     pub(crate) changed: Vec<String>,
     pub(crate) paras: Vec<String>,
     pub(crate) deleted: Vec<String>,
+    pub(crate) renamed: BTreeMap<String, String>,
     pub(crate) hazards: Vec<Hazard>,
     pub(crate) snapshot: Option<Rc<Vec<u8>>>,
     pub(crate) aliases: BTreeMap<String, String>,
@@ -472,6 +477,7 @@ fn fold_operations(
     // boundaries they removed, in operation order; inputRemoved keeps
     // those deleted lists.
     let mut removed = Vec::new();
+    let mut renamed = BTreeMap::new();
     // lost are the losses the operations reported, in operation order.
     let mut lost = Vec::new();
     let mut changed_by: BTreeMap<String, i64> = BTreeMap::new();
@@ -550,6 +556,10 @@ fn fold_operations(
         rep.ops.push(entry);
         rep.completed = i + 1;
         removed.append(&mut env.deleted.borrow_mut());
+        for (old, new) in env.renamed.borrow_mut().drain(..) {
+            let first = renamed.remove(&old).unwrap_or(old);
+            renamed.insert(new, first);
+        }
         lost.append(&mut env.hazards.borrow_mut());
         // The first operation to change each part, to name the operation
         // that introduced a nonconformity in it. The parts an earlier
@@ -674,6 +684,7 @@ fn fold_operations(
     f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
+    f.renamed = renamed;
     f.deleted.extend(input_removed(
         &input_content(&removed, &input.facts.has),
         &input.sections,

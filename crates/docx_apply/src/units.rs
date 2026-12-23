@@ -1,7 +1,7 @@
 use crate::*;
 use docx_read::Object;
 use gostd::json::Value;
-use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 /// ChangedUnits builds the edit result's changed and deleted lists
 /// (docs/contract.md, section 4) by reading the document before and after
@@ -45,6 +45,7 @@ pub fn changed_units(
         &res.changed,
         &res.deleted,
         &res.markup,
+        Some(&res.renamed),
         ids_only,
         Some(&same),
         &mut Kept::default(),
@@ -72,7 +73,9 @@ pub type SameSection<'a> = &'a dyn Fn(&Object, &Object) -> bool;
 /// view.AffectedMarkup). The counts of units left as they were go into
 /// kept. sameSection, when not nil, also judges a section entry read shows
 /// the same (its headers and footers outside their addressed paragraphs,
-/// ruling B38). docx diff calls it for two documents.
+/// ruling B38). renamed is what a plan renamed, by the new address; None
+/// takes a bookmark that kept its id and place for a renamed one: docx diff,
+/// which has two documents and no plan.
 #[allow(clippy::too_many_arguments)]
 pub fn unit_changes(
     before: &Object,
@@ -80,6 +83,7 @@ pub fn unit_changes(
     paras: &[String],
     gone: &[String],
     markup: &docx_view::Affected,
+    renamed: Option<&BTreeMap<String, String>>,
     ids_only: bool,
     same_section: Option<SameSection>,
     kept: &mut Kept,
@@ -112,22 +116,27 @@ pub fn unit_changes(
     }
     for (kind, n) in kinds {
         let mut was = by_id(before, kind);
-        // The bookmarks that are gone and those that are new, by what a
-        // rename leaves as it was.
+        let had: HashSet<String> = was.keys().cloned().collect();
         let is = by_id(now, kind);
         let mut gone = Vec::new();
-        let mut renamed = HashMap::new();
+        // Without a plan, the bookmarks that are gone by what a rename
+        // leaves as it was.
+        let mut moved = HashMap::new();
         if kind == "comments" || kind == "bookmarks" {
             for unit in entries(before, kind).iter().filter_map(object) {
                 let id = address(unit).unwrap_or_default();
                 if !is.contains_key(&id) {
-                    if let Some(key) = unnamed(unit).filter(|_| kind == "bookmarks") {
-                        renamed.insert(key, id.clone());
+                    if renamed.is_none()
+                        && kind == "bookmarks"
+                        && let Some(key) = unnamed(unit)
+                    {
+                        moved.insert(key, id.clone());
                     }
                     gone.push(id);
                 }
             }
         }
+        let mut claimed = HashSet::new();
         for unit in entries(now, kind).iter().filter_map(object) {
             let id = address(unit).unwrap_or_default();
             let old = was.get_mut(&id).and_then(VecDeque::pop_front);
@@ -139,12 +148,17 @@ pub fn unit_changes(
                 continue;
             }
             let mut unit = unit.clone();
-            if old.is_none()
-                && kind == "bookmarks"
-                && let Some(old) = unnamed(&unit).and_then(|key| renamed.remove(&key))
+            let was = match renamed {
+                Some(renamed) => renamed.get(&id).filter(|w| **w != id && had.contains(*w)),
+                None if old.is_none() && !moved.is_empty() => {
+                    unnamed(&unit).and_then(|key| moved.get(&key))
+                }
+                None => None,
+            };
+            if let Some(was) = was
+                && claimed.insert(was.clone())
             {
-                gone.retain(|id| *id != old);
-                unit.insert("was".into(), old.into());
+                unit.insert("was".into(), was.as_str().into());
             }
             changed.push(if ids_only {
                 id.into()
@@ -152,7 +166,7 @@ pub fn unit_changes(
                 Value::Object(unit)
             });
         }
-        deleted.extend(gone);
+        deleted.extend(gone.into_iter().filter(|id| !claimed.contains(id)));
     }
     (changed, deleted)
 }
@@ -287,6 +301,7 @@ mod tests {
             &[],
             &["X".into()],
             &BTreeMap::new(),
+            None,
             false,
             None,
             &mut kept,
@@ -319,6 +334,7 @@ mod tests {
                 &paras,
                 &[],
                 &markup,
+                None,
                 ids_only,
                 None,
                 &mut Kept::default(),
@@ -399,6 +415,7 @@ mod tests {
                 &[],
                 &[],
                 &BTreeMap::new(),
+                None,
                 false,
                 None,
                 &mut n,

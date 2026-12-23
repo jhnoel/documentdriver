@@ -44,18 +44,11 @@ pub(crate) fn read_document(
             other.push(id.into());
         }
     }
-    set("tables", docx_view::agent_table_inventory(&st.xml).into());
-    for at in docx_view::hidden_tables(&st.xml) {
-        st.pkg.note(&at, "the table is inside a text box, which the markup shows without table addresses, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it");
-    }
-    share_cell_properties(&mut value)?;
+    value.extend(tables(st)?);
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
     };
-    set(
-        "sections",
-        docx_view::prune_empty(section_inventory(st, v == docx_view::View::Original).into()),
-    );
+    set("sections", sections(st, v == docx_view::View::Original));
     set("styles", kept.into());
     if let Some(def) = def {
         set("default_style", def.into());
@@ -100,6 +93,24 @@ pub(crate) fn read_document(
         Ok(_) => {}
     }
     Ok(value)
+}
+
+/// tables lists the tables of the body with their addresses (tables), and
+/// the properties their cells share (shared_cell_properties); a table it
+/// leaves out has a note.
+pub(crate) fn tables(st: &docx_model::Document) -> gostd::Result<Object> {
+    let mut value = object! { "tables" => docx_view::agent_table_inventory(&st.xml) };
+    for at in docx_view::hidden_tables(&st.xml) {
+        st.pkg.note(&at, "the table is inside a text box, which the markup shows without table addresses, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it");
+    }
+    share_cell_properties(&mut value)?;
+    Ok(value)
+}
+
+/// sections lists the sections with their addresses, as they are or, with
+/// original, as rejecting every tracked change leaves them.
+pub(crate) fn sections(st: &docx_model::Document, original: bool) -> Value {
+    docx_view::prune_empty(section_inventory(st, original).into())
 }
 
 /// mathErr maps the view's missing-converter error to the read side's.

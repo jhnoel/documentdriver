@@ -207,6 +207,7 @@ pub(crate) fn run_diff(
         &paras,
         &gone,
         &markup,
+        None,
         ids_only,
         None,
         &mut kept,
