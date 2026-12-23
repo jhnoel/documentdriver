@@ -43,6 +43,8 @@ fn check(command: &str, v: &Value, rows: &[Keys]) {
         .collect();
     let mut found = BTreeSet::new();
     keys(v, &["properties", "cell_properties", "styles"], &mut found);
+    // Every result of the program has it.
+    found.remove("format");
     for k in found {
         assert!(
             words.contains(k.as_str()),
@@ -70,4 +72,59 @@ fn help_names_every_key_read_and_find_print() {
     };
     let res = docx_read::find(&input, &req, &opt).expect("finds");
     check("find", &res.object().into(), &[FIND]);
+}
+
+/// run is the JSON a command line prints.
+fn run(args: &[&str]) -> Value {
+    let args: Vec<String> = args.iter().map(ToString::to_string).collect();
+    let (mut out, mut err) = (Vec::new(), Vec::new());
+    let code = crate::app("").run(&args, &mut out, &mut err);
+    let err = String::from_utf8(err).expect("text");
+    assert_eq!(code, cli::EXIT_OK, "{args:?}: {err}");
+    gostd::json::parse(&out).expect("JSON")
+}
+
+/// count is how many items list key of v has.
+fn count(v: &Value, key: &str) -> usize {
+    v.get(key).and_then(Value::as_array).map_or(0, <[_]>::len)
+}
+
+#[test]
+fn help_names_every_key_diff_validate_and_xml_print() {
+    let dir = laws::TempDir::new();
+    let file = |name: &str, bytes: &[u8]| {
+        let path = dir.file(name);
+        std::fs::write(&path, bytes).expect("writes");
+        path
+    };
+    let empty = docx_create::build("<p>x</p>").expect("builds");
+    let (a, b) = (file("a.docx", &empty), dir.file("b.docx"));
+    std::fs::write(&b, docx_create::build(HTML).expect("builds")).expect("writes");
+    let diff = run(&["diff", &a, &b]);
+    assert!(count(&diff, "changed") > 3 && count(&diff, "deleted") > 0);
+    // A changed unit is as read shows it.
+    check("diff", &diff, &[DIFF, READ, &[("html", "")]]);
+
+    let xml = run(&["xml", &a]);
+    assert!(count(&xml, "parts") > 1);
+    check("xml", &xml, &[XML]);
+
+    // A bold that is no boolean, and a file that is no package.
+    let mut parts = laws::parts(&a).expect("opens");
+    let main = parts.get_mut("/word/document.xml").expect("a main part");
+    let text = String::from_utf8(std::mem::take(main)).expect("text");
+    *main = text
+        .replacen("<w:r>", r#"<w:r><w:rPr><w:b w:val="x"/></w:rPr>"#, 1)
+        .into_bytes();
+    let members = parts
+        .iter()
+        .map(|(name, body)| (name.trim_start_matches('/'), &body[..]));
+    let bad = file("bad.docx", &opc::build_zip_of(members).expect("zips"));
+    for v in [
+        run(&["validate", &bad, "--against", &a]),
+        run(&["validate", &file("text.docx", b"text")]),
+    ] {
+        assert!(count(&v, "findings") > 0);
+        check("validate", &v, &[VALIDATE]);
+    }
 }

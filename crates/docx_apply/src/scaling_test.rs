@@ -185,6 +185,20 @@ fn reads() {
             docx_read::read(&b, "document", "", &opt()).map(drop)
         }))
     });
+    // Half of the paragraphs, so that the cut grows with the document.
+    check("reads", "docx read --limit", &|n| {
+        let b = input(n);
+        let all = docx_read::read(&b, "document", "", &opt())?.object();
+        let markup = all.get("markup").and_then(gostd::json::Value::as_str);
+        let half = markup.unwrap_or_default().matches("<p ").count() / 2;
+        assert!(half > 0, "read shows no paragraphs");
+        Ok(Box::new(move || {
+            let mut res = docx_read::read(&b, "document", "", &opt())?;
+            docx_read::limit(&mut res, "document", half as i64);
+            assert!(res.value.contains_key("truncated"), "nothing was cut");
+            Ok(())
+        }))
+    });
     check("reads", "docx find", &|n| {
         let b = input(n);
         Ok(Box::new(move || {
