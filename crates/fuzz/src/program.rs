@@ -59,10 +59,7 @@ impl Outcome {
         if !text.contains("\"code\":\"internal\"") {
             return None;
         }
-        let known = KNOWN_INTERNAL
-            .lines()
-            .any(|l| !l.is_empty() && text.contains(l));
-        let start = if known { KNOWN } else { "" };
+        let start = if known(&self.stderr) { KNOWN } else { "" };
         Some(format!("{start}code internal: {}", reason(&self.stderr)))
     }
 
@@ -91,9 +88,17 @@ impl Outcome {
     }
 }
 
-/// The answers with the code internal that wait for a fix: a line is text of
-/// the message. A fix takes its line out; the list only shrinks.
-const KNOWN_INTERNAL: &str = include_str!("known_internal.txt");
+/// The answers that wait for a fix, because they have the code internal or
+/// left a file behind: a line is text of the message. A fix takes its line
+/// out; the list only shrinks.
+const KNOWN_FAULTS: &str = include_str!("known_faults.txt");
+
+/// Reports whether an answer is one of KNOWN_FAULTS.
+fn known(stderr: &[u8]) -> bool {
+    let text = String::from_utf8_lossy(stderr);
+    let mut lines = KNOWN_FAULTS.lines();
+    lines.any(|l| !l.is_empty() && text.contains(l))
+}
 
 /// What starts the name of a finding that is known and no fault.
 const KNOWN: &str = "known, not counted: ";
@@ -645,7 +650,8 @@ pub fn run(o: &Options, bin: &Path, target: &str) -> io::Result<u64> {
             }
             let mut fault = done.crash().or_else(|| done.misanswers(&c.args));
             if fault.is_none() && !done.ok() && done.files != inputs {
-                fault = Some("a refused command changed a file".into());
+                let start = if known(&done.stderr) { KNOWN } else { "" };
+                fault = Some(format!("{start}a refused command changed a file"));
             }
             if bad_text && fault.is_none() {
                 let mut n = 0;
