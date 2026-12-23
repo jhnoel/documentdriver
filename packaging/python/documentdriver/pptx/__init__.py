@@ -84,6 +84,31 @@ class Document(_Document):
         return self._text("read", (("--slide", slide), ("--format", "svg"), ("--detail", detail), ("--ids", ids),
                           ("--region", region), ("--units", units)))
 
+    def find(self, query: str, *, ignore_case: bool = False, slide: Optional[str] = None,
+             limit: Optional[int] = None) -> Result:
+        r"""List the shapes, table cells and speaker notes whose text contains the query.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        Returns {"base", "matches", "notes"}: one entry per text that contains the
+        query, as {"at", "text"}. text.replace at that address takes the query,
+        spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
+          {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
+        A match with not_replaceable is one text.replace refuses, and why: it touches
+        a field, an equation, a line_break, a paragraph_break or alternate_content, or
+        is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
+        cut search has truncated.after, the last match returned.
+
+        Keyword arguments:
+          ignore_case: bool - match letters of either case (simple Unicode case
+              folding)
+          slide: str - search one slide (default every slide, in presentation
+              order)
+          limit: int - at most n matches (default 10000; 0 is no limit)
+        """
+        return self._json("find", (("--ignore-case", ignore_case), ("--slide", slide), ("--limit", limit)), (query,))
+
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
               files: Optional[Files] = None) -> "Applied[Document]":
         r"""Apply a plan of operations, all or nothing.

@@ -514,6 +514,7 @@ dependencies = [
 name = "pptx_cli"
 version = "0.0.0"
 dependencies = [
+ "ascii",
  "cli",
  "geom",
  "godrive",
@@ -576,6 +577,7 @@ dependencies = [
 name = "pptx_model"
 version = "0.0.0"
 dependencies = [
+ "casefold",
  "cli",
  "geom",
  "godrive",

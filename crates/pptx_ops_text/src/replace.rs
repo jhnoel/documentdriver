@@ -85,62 +85,9 @@ pub fn replace(
         bail!("character {} cannot be stored in XML", U(rune_at(with, i)));
     }
     let paras: Vec<Node> = body.elements_seq().filter(|&c| is(c, DML, "p")).collect();
-    let mut s = String::new();
-    let mut segs: Vec<Seg> = Vec::new();
-    let mut its: Vec<Vec<Item>> = Vec::with_capacity(paras.len());
     let eqs = placeholders(body);
-    for (pi, &p) in paras.iter().enumerate() {
-        let para = pi as i64;
-        if pi > 0 {
-            segs.push(Seg {
-                kind: SEG_PARA,
-                start: s.len() as i64,
-                para,
-                item: 0,
-                n: 1,
-            });
-            s.push('\n');
-        }
-        let list = items(p, None, &eqs);
-        for (k, it) in list.iter().enumerate() {
-            let (start, item) = (s.len() as i64, k as i64);
-            if it.run.br {
-                segs.push(Seg {
-                    kind: SEG_BREAK,
-                    start,
-                    para,
-                    item,
-                    n: 1,
-                });
-                s.push('\x0b');
-                continue;
-            }
-            if it.run.eq() {
-                // U+FFFC, as in docx's selectable text: text either side
-                // of an equation is not adjacent.
-                segs.push(Seg {
-                    kind: SEG_EQ,
-                    start,
-                    para,
-                    item,
-                    n: OBJ_CHAR.len_utf8() as i64,
-                });
-                s.push(OBJ_CHAR);
-                continue;
-            }
-            if let Some(t) = it.text {
-                s.push_str(&t.text());
-            }
-            segs.push(Seg {
-                kind: SEG_RUN,
-                start,
-                para,
-                item,
-                n: s.len() as i64 - start,
-            });
-        }
-        its.push(list);
-    }
+    let its: Vec<Vec<Item>> = paras.iter().map(|&p| items(p, None, &eqs)).collect();
+    let (s, segs) = searched(&its, None);
     let mut ms: Vec<Match> = Vec::new();
     let mut from = 0;
     while let Some(i) = strings::index(&s[from..], find) {
@@ -239,6 +186,68 @@ impl gostd::ErrorValue for OccurrenceError {
     }
 }
 
+/// searched returns the text text.replace searches in paragraphs its, each
+/// run's text through fold, and the source of its bytes: a line feed
+/// between paragraphs, a vertical tab for a line break.
+pub(crate) fn searched(its: &[Vec<Item>], fold: Option<fn(&str) -> String>) -> (String, Vec<Seg>) {
+    let mut s = String::new();
+    let mut segs: Vec<Seg> = Vec::new();
+    for (pi, list) in its.iter().enumerate() {
+        let para = pi as i64;
+        if pi > 0 {
+            segs.push(Seg {
+                kind: SEG_PARA,
+                start: s.len() as i64,
+                para,
+                item: 0,
+                n: 1,
+            });
+            s.push('\n');
+        }
+        for (k, it) in list.iter().enumerate() {
+            let (start, item) = (s.len() as i64, k as i64);
+            if it.run.br {
+                segs.push(Seg {
+                    kind: SEG_BREAK,
+                    start,
+                    para,
+                    item,
+                    n: 1,
+                });
+                s.push('\x0b');
+                continue;
+            }
+            if it.run.eq() {
+                // U+FFFC, as in docx's selectable text: text either side
+                // of an equation is not adjacent.
+                segs.push(Seg {
+                    kind: SEG_EQ,
+                    start,
+                    para,
+                    item,
+                    n: OBJ_CHAR.len_utf8() as i64,
+                });
+                s.push(OBJ_CHAR);
+                continue;
+            }
+            if let Some(t) = it.text {
+                match fold {
+                    Some(fold) => s.push_str(&fold(&t.text())),
+                    None => s.push_str(&t.text()),
+                }
+            }
+            segs.push(Seg {
+                kind: SEG_RUN,
+                start,
+                para,
+                item,
+                n: s.len() as i64 - start,
+            });
+        }
+    }
+    (s, segs)
+}
+
 /// locate maps the byte range [a, z) of the searched text to one
 /// paragraph's items, failing when it crosses what a replacement cannot.
 pub(crate) fn locate(
@@ -257,19 +266,19 @@ pub(crate) fn locate(
         if sg.n == 0 {
             continue; // an empty run inside the match: merged away
         }
-        match sg.kind {
-            SEG_PARA => bail!(wrap e; "{e}: it crosses a paragraph break"),
-            SEG_BREAK => bail!(wrap e; "{e}: it crosses a line break"),
-            SEG_EQ => bail!(wrap e; "{e}: it crosses an equation"),
+        match sg.refused(its) {
+            REFUSED_PARAGRAPH_BREAK => bail!(wrap e; "{e}: it crosses a paragraph break"),
+            REFUSED_LINE_BREAK => bail!(wrap e; "{e}: it crosses a line break"),
+            REFUSED_EQUATION => bail!(wrap e; "{e}: it crosses an equation"),
+            REFUSED_ALTERNATE_CONTENT => {
+                bail!(wrap e; "{e}: it touches content in mc:AlternateContent")
+            }
+            REFUSED_FIELD => {
+                let it = &its[sg.para as usize][sg.item as usize];
+                let typ = it.el.attr("type").unwrap_or_default();
+                bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates; select only text beside it", q(&typ));
+            }
             _ => {}
-        }
-        let it = &its[sg.para as usize][sg.item as usize];
-        if it.mc.is_some() {
-            bail!(wrap e; "{e}: it touches content in mc:AlternateContent");
-        }
-        if is(it.el, DML, "fld") {
-            let typ = it.el.attr("type").unwrap_or_default();
-            bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates; select only text beside it", q(&typ));
         }
         if m.para < 0 {
             (m.para, m.ks, m.os) = (sg.para, sg.item, a - sg.start);

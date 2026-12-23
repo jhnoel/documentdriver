@@ -609,6 +609,7 @@ format's `Document`.
 | docx | topics `html`, `ops`, `schema`, `<op>` | `docx.help("schema")` |
 | pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=, detail=, ids=, region=, units=)` |
 | pptx | `read --format svg` | `D.read_svg(slide=, detail=, ids=, region=, units=)` |
+| pptx | `find <query> [--ignore-case] [--slide] [--limit]` | `D.find(query, ignore_case=, slide=, limit=)` |
 | pptx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)` |
 | pptx | `create [<plan>] [--dry-run] [--size] [--accents] [--fonts] -o` | `pptx.create(plan=None, size=, accents=, fonts=, files=, engine=)`, `pptx.create_dry_run(...)` |
 | pptx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |

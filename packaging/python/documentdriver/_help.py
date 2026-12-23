@@ -73,6 +73,7 @@ OVERVIEWS: Dict[str, str] = {
         "Methods:\n"
         "  doc.read(*, slide, detail, ids, region, units) - List the slides, or show one slide's objects\n"
         "  doc.read_svg(*, slide, detail, ids, region, units) - The same as read, as SVG text\n"
+        "  doc.find(query, *, ignore_case, slide, limit) - List the shapes, table cells and speaker notes whose text contains the query\n"
         "  doc.apply(plan, *, changed, files) - Apply a plan of operations, all or nothing\n"
         "  doc.apply_dry_run(plan, *, changed, files) - Check what apply would do, without making a document\n"
         "  pptx.create(plan=None, *, size, accents, fonts, files, engine) - Make a new deck, optionally with a plan applied\n"

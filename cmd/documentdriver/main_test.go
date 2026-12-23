@@ -310,7 +310,7 @@ func errorObject(t *testing.T, stderr string) (string, cli.Error) {
 // the command says so, as usage, with the format (design section 2.2).
 func TestFormatWithoutTheCommand(t *testing.T) {
 	files := fixtures(t)
-	for _, c := range []struct{ format, command string }{{"xlsx", "render"}, {"pptx", "find"}, {"vsdx", "diff"}} {
+	for _, c := range []struct{ format, command string }{{"xlsx", "render"}, {"pptx", "media"}, {"vsdx", "diff"}} {
 		for _, args := range [][]string{{c.command, files[c.format]}, {c.format, c.command, files[c.format]}} {
 			code, stdout, stderr := exec(args...)
 			format, e := errorObject(t, stderr)

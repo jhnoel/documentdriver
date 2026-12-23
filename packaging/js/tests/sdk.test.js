@@ -210,6 +210,15 @@ for (const [name, engine] of Object.entries(engines)) {
       }
     });
 
+    it("finds text in a deck, at the address text.replace takes", async () => {
+      const deck = await pptx.open(deckPath, { engine });
+      const { text } = (await deck.find("")).matches.find((/** @type {any} */ m) => /^[A-Za-z]+$/.test(m.text));
+      const { matches } = await deck.find(text.toUpperCase(), { ignoreCase: true, slide: "slide1", limit: 1 });
+      assert.deepEqual(matches, [{ at: matches[0].at, text }]);
+      const { document } = await deck.apply({ ops: [{ op: "text.replace", at: matches[0].at, select: text, with: "Found" }] });
+      assert.deepEqual((await document.find("Found")).matches, [{ at: matches[0].at, text: "Found" }]);
+    });
+
     it("says in help() how to work, with an example that runs and operations that exist", async () => {
       const rename = /** @type {xlsx.Op} */ ({ op: "sheet.rename", at: "sheet:Sheet1", name: "Budget" });
       const box = /** @type {vsdx.Op} */ ({ op: "object.add", at: "page0", geom: "rect", box: [60, 60, 100, 50], name: "Web" });

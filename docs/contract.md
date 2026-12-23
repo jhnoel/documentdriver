@@ -28,7 +28,7 @@ forms print the same result.
 
 ```
 documentdriver [<format>] read  <file> [flags]              facts about the document; never writes
-documentdriver [<format>] find  <file> <query> [flags]      docx: paragraphs; xlsx: cells; vsdx: shapes and shape data containing text
+documentdriver [<format>] find  <file> <query> [flags]      docx: paragraphs; pptx: shapes, table cells and speaker notes; xlsx: cells; vsdx: shapes and shape data containing text
 documentdriver [<format>] apply <file> <plan.json|-> [--dry-run] [-o <out>] [--changed ids|full]
 documentdriver [<format>] diff  <file> <other> [--changed ids|full]   docx: what turns one document into the other
 documentdriver [<format>] validate <file> [--against <original>]  docx: every fault in the file
@@ -3405,6 +3405,24 @@ form in `read` output and in plans (`help values`).
   extension-list or unmodeled one; the others are in `validations`), `sparkline`, `slicer`,
   `control`. Workbook kinds: `vba_project`, `external_link`,
   `connection`, `custom_xml`.
+- **pptx** `find <file> <query> [--ignore-case] [--slide slideN]
+  [--limit n]` gives `{"base","matches":[{"at","text"}],"notes"}`: each
+  shape, table cell (`slide3/s17/row:2/cell:1`) and slide's speaker notes
+  whose text contains the query, slides in presentation order, a slide's
+  objects in paint order and then its notes (`at` is the slide).
+  `text` is the whole text, plain: a paragraph or line break is `\n`, an
+  equation one U+FFFC (its content is not searched), a field the text it
+  shows. The empty query matches every text that is not empty.
+  `text.replace` at `at` takes the query as `select` (with
+  `--ignore-case`, spelled as `text` shows it), and refuses it when the
+  match has `not_replaceable`, which says why: `field` (a match touches a
+  field's text), `equation`, `line_break`, `paragraph_break`,
+  `alternate_content` (a match touches a paragraph's own
+  `mc:AlternateContent`), or `speaker_notes`
+  (`slide.set_speaker_notes` writes them, whole). `--ignore-case`,
+  `--limit` and `truncated` are as in vsdx; a slide, notes page or table
+  that cannot be read is left out with a note, and a `--slide` that
+  cannot be read is `unreadable_target`.
 - **xlsx** `find <file> <query>` gives `{"base","matches":[…]}`: the
   cells whose text (`--view values`, default) or formula
   (`--view formulas`) contains the query.

@@ -54,6 +54,26 @@ fn reading(path: String) -> Result<Run> {
     }))
 }
 
+/// finding searches the deck at path, ignoring case, and wants texts texts
+/// in it.
+fn finding(path: String, texts: usize) -> Run {
+    Box::new(move || {
+        let (_open, d) = open_read(&path)?;
+        let find = |query: &str| {
+            let req = pptx_model::FindRequest {
+                query: query.into(),
+                ignore_case: true,
+                limit: 0,
+            };
+            d.find("", &req).matches.len()
+        };
+        match (find("E"), find("")) {
+            (n, all) if n <= all && all == texts => Ok(()),
+            (n, all) => Err(gostd::errorf!("{n} of {all} matches, want {texts}")),
+        }
+    })
+}
+
 /// shapes is a deck of one slide with n shapes.
 fn shapes(n: usize) -> String {
     decks::deck(&decks::many_shapes(n))
@@ -69,11 +89,25 @@ fn table(n: usize) -> String {
 #[test]
 fn shape_slide() {
     check("shape_slide", "read", &|n| reading(shapes(n)));
+    check("shape_slide", "find", &|n| Ok(finding(shapes(n), n)));
     check("shape_slide", "apply object.set", &|n| {
         applying(
             shapes(n),
             format!(r#"{{"op":"object.set","at":"slide1/s{}","rot":15}}"#, n / 2),
         )
+    });
+}
+
+/// One text of n paragraphs that each match and hold a line break.
+#[test]
+fn long_text() {
+    check("long_text", "find in one text", &|n| {
+        let whole = decks::shape(2, "@");
+        let (i, j) = (whole.find("<a:p>"), whole.find("</p:txBody>"));
+        let para =
+            "<a:p><a:r><a:t>one text</a:t></a:r><a:br/><a:r><a:t>more</a:t></a:r></a:p>".repeat(n);
+        let shape = format!("{}{para}{}", &whole[..i.unwrap()], &whole[j.unwrap()..]);
+        Ok(finding(decks::deck(&decks::slide(&[shape])), 1))
     });
 }
 
@@ -94,6 +128,9 @@ fn table_op(test: &str, name: &str, at: &str, fields: &str) {
 #[test]
 fn table_rows() {
     check("table_rows", "read table", &|n| reading(table(n)));
+    check("table_rows", "find table", &|n| {
+        Ok(finding(table(n), 5 * n + 1))
+    });
     table_op(
         "table_rows",
         "text.set",

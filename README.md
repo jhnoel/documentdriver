@@ -133,6 +133,7 @@ The program follows one contract, [docs/contract.md](docs/contract.md):
 ```sh
 documentdriver pptx read deck.pptx                       # slides, as JSON
 documentdriver pptx read deck.pptx --slide slide3        # the slide's objects
+documentdriver pptx find deck.pptx "Q3 plan"             # shapes, table cells and notes with the text
 documentdriver pptx help ops                             # the operations of a plan
 documentdriver pptx apply deck.pptx plan.json --dry-run  # check a plan; writes nothing
 documentdriver pptx apply deck.pptx plan.json -o out.pptx

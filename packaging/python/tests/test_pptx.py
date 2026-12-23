@@ -63,6 +63,15 @@ class PptxTest(unittest.TestCase):
         self.assertEqual([o["id"] for o in slide["objects"]], ["slide1/s%d" % n for n in range(4, 11)])
         self.assertEqual(self.deck.read(slide="slide1", units="emu")["size"], [12192000, 6858000])
 
+    def test_find(self):
+        """What find shows can be replaced at its address, and is then found with the new text."""
+        text = next(m["text"] for m in self.deck.find("")["matches"] if m["text"].isalpha())
+        match = self.deck.find(text.upper(), ignore_case=True, slide="slide1", limit=1)["matches"][0]
+        self.assertEqual(match, {"at": match["at"], "text": text})
+        plan = pptx.Plan().text_replace(at=match["at"], select=text, with_="Found")
+        with self.deck.apply(plan).document as edited:
+            self.assertEqual(list(edited.find("Found")["matches"]), [{"at": match["at"], "text": "Found"}])
+
     def test_recognised(self):
         """documentdriver.open gives the pptx class for a path."""
         with documentdriver.open(DECK) as deck:

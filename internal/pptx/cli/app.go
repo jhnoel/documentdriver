@@ -17,10 +17,10 @@ func App(version string) *cli.App {
 		Version: version,
 		Summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.",
 		Commands: []*cli.Command{
-			readCommand(), applyCommand(), xmlCommand(), renderCommand(),
+			readCommand(), findCommand(), applyCommand(), xmlCommand(), renderCommand(),
 		},
 		Handlers: map[string]cli.Handler{
-			"read": runRead, "apply": runApply, "xml": runXML, "render": runRender,
+			"read": runRead, "find": runFind, "apply": runApply, "xml": runXML, "render": runRender,
 		},
 		Topics: map[string]func() string{"ops": opsHelp, "html": htmlHelp},
 		Topic:  opHelp,
