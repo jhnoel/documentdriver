@@ -781,7 +781,8 @@ documentdriver docx xml      <file> [<part>|<address>]
 | comment, revision | `comment:3`, `revision:7` (the file's id) | yes |
 | bookmark | `bookmark:Name` | yes |
 
-- **Paragraph ids.** For a paragraph without a stored id the tool
+- **Paragraph ids.** For a paragraph without a stored id, in any story,
+  the tool
   assigns one that is a function of the file's bytes, so every read of
   the same file shows the same ids, and any `apply` that writes the file
   stores them (P1's exception). `read` reports how many are not yet
