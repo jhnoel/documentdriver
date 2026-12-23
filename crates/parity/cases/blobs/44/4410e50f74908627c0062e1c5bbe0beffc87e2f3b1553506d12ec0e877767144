@@ -19,7 +19,7 @@
         {
           "explicit": true,
           "kind": "default",
-          "part": "word/header1.xml",
+          "part": "/word/header1.xml",
           "scope": "hdr"
         }
       ]
