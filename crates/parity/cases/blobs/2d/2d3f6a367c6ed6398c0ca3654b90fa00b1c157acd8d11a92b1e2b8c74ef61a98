@@ -1,0 +1,15 @@
+{"format":"pptx",
+ "base": "sha256:6dd7609b562790817d7009e9869e2c925d8bb17b4825b81b1bce2122cffd2bb9",
+ "units": "pt",
+ "new_base": "sha256:c3bf46dcaa7df55ee4806d6518928fc98dc409ddbd34e95ac65ec49caa5de47b",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {},
+ "changed": [
+  {"id":"slide1/s3","kind":"other","type":"table","name":"Table 3","box":[72,108,800,87.6],"cols":[160,160,160,160,160,160,160],"rows":[29.2,29.2,29.2,29.2,29.2],"cells":[[{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"}],[{"html":"<p></p>"},{"html":"<p></p>","column_span":5,"row_span":3},{"merged":true},{"merged":true},{"merged":true},{"merged":true},{"html":"<p></p>"}],[{"html":"<p></p>"},{"merged":true},{"merged":true},{"merged":true},{"merged":true},{"merged":true},{"html":"<p></p>"}],[{"html":"<p></p>"},{"merged":true},{"merged":true},{"merged":true},{"merged":true},{"merged":true},{"html":"<p></p>"}],[{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"}]]}
+ ],
+ "deleted": [],
+ "hazards": [],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}

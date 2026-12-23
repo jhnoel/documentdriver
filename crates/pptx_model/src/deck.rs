@@ -119,11 +119,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
     let Some(lst) = child(root, PML, "sldIdLst") else {
         return Ok(Rc::new(d));
     };
-    let pres = d
-        .pres_part
-        .strip_prefix('/')
-        .unwrap_or(&d.pres_part)
-        .to_string();
+    let pres = d.pres_part.clone();
     for id in lst.elements_seq() {
         let Some(rid) = attr_ns(id, REL, "id") else {
             continue;
@@ -153,10 +149,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
             }
         };
         if !p.has(&name) {
-            let reason = format!(
-                "{} is not in the package, though the presentation lists it",
-                name.strip_prefix('/').unwrap_or(&name)
-            );
+            let reason = format!("{name} is not in the package, though the presentation lists it");
             d.unlisted.push(Omission {
                 prop: short_name(&name),
                 reason: reason.into(),

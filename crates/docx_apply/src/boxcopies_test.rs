@@ -84,12 +84,12 @@ fn copies_of(r: &ApplyResult) -> Vec<BoxCopy> {
     docx_model::find_text_boxes(d.xml.root()).copies
 }
 
-/// unequal are the addresses of r's text-box-copy hazards.
+/// unequal are the addresses of r's text_box_copy hazards.
 fn unequal(r: &ApplyResult) -> Vec<&str> {
     r.hazards
         .iter()
-        .filter(|h| h.kind == "text-box-copy")
-        .map(|h| h.id.as_str())
+        .filter(|h| h.kind == "text_box_copy")
+        .map(|h| h.at.as_str())
         .collect()
 }
 

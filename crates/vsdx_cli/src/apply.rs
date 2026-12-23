@@ -11,9 +11,10 @@ the addresses given to aliases, every changed object as ",
         &cli::spell("vsdx", "read"),
         r#" shows
 it, deleted addresses, the hazards on the drawing after the plan (new
-marks those the plan introduced) and the parts touched. Without -o the
-drawing is replaced in place, atomically; --dry-run prints the result
-and writes nothing. A plan that fails changes no file.
+marks those the plan introduced), the parts touched and unchanged
+({"parts": n}, the parts that are as they were). Without -o the drawing
+is replaced in place, atomically; --dry-run prints the result and writes
+nothing. A plan that fails changes no file.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash "#,
@@ -21,6 +22,9 @@ optional plan fields: base (the hash "#,
         " shows: the plan is refused
 if the drawing has changed), units (pt, the default, or in).
 
+",
+        &vsdx_apply::hazards_help("vsdx"),
+        "
 `",
         &cli::spell("vsdx", "help ops"),
         "` lists the operations; `",

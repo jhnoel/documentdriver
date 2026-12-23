@@ -1,5 +1,4 @@
 use crate::*;
-use gostd::strings::trim_prefix;
 use gostd::{bail, errorf};
 use ooxml_tree::Node;
 use std::cell::{Cell, RefCell};
@@ -261,10 +260,9 @@ impl Document {
             // that an empty page list is not silent (contract section 10).
             let rp = opc::rels_name(&doc_part);
             if want == ooxml_ctypes::REL_PAGES && !pkg.has(&rp) {
-                let name = trim_prefix(&rp, "/");
                 self.note(
                     &rp,
-                    format!("{name} is not in the package: no pages or masters can be found"),
+                    format!("{rp} is not in the package: no pages or masters can be found"),
                 );
             }
             return Ok(None);

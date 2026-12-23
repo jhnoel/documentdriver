@@ -251,7 +251,7 @@ pub(crate) fn list_bookmarks(d: &docx_model::Document) -> Object {
         }
         Value::Object(object! {
             "id" => format!("bookmark:{}", e.name), "hidden" => e.name.starts_with('_'), "name" => e.name, "ooxml_id" => e.id,
-            "start" => opt_value(e.start), "end" => opt_value(e.end), "text" => text, "part" => e.part,
+            "start" => opt_value(e.start), "end" => opt_value(e.end), "text" => text, "part" => docx_model::rooted(&e.part),
         })
     };
     let list: Vec<Value> = entries.into_iter().map(entry).collect();

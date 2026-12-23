@@ -100,18 +100,23 @@ pub(crate) fn shape_id(n: Node) -> Option<u32> {
         .map(|id| id as u32)
 }
 
-/// carriedHazards returns the hazards of the findings carried into
-/// copies: each on the copy's output address, new (the output has an
-/// occurrence the input did not; ruling C21), its detail the finding's
-/// ending with the input shape it was copied from.
+/// carriedHazards returns the findings the input already had as defects.
+/// One on a copy the plan made is at the copy's output address, new (the
+/// output has an occurrence the input did not; ruling C21), its detail the
+/// finding's ending with the input shape it was copied from.
 pub(crate) fn carried_hazards(carried: &[Carried]) -> Vec<Hazard> {
     carried
         .iter()
         .map(|c| Hazard {
-            kind: c.finding.kind.clone(),
-            id: c.finding.at.clone(),
-            detail: c.finding.detail.clone() + &copied_from(&c.source),
-            new: true,
+            kind: plan::DEFECT.into(),
+            at: c.finding.at.clone(),
+            new: !c.source.is_empty(),
+            reason: vsdx_integrity::reason(&c.finding.kind).into(),
+            detail: if c.source.is_empty() {
+                c.finding.detail.clone()
+            } else {
+                c.finding.detail.clone() + &copied_from(&c.source)
+            },
         })
         .collect()
 }
@@ -231,7 +236,7 @@ pub(crate) fn mark_copies(
     origins: &BTreeMap<String, CopyOrigin>,
 ) {
     for h in hazards {
-        let Some(o) = origins.get(&h.id) else {
+        let Some(o) = origins.get(&h.at) else {
             continue;
         };
         if let Some(src) = source_hazard(input, &h.kind, o) {
@@ -245,12 +250,12 @@ pub(crate) fn mark_copies(
 pub(crate) fn source_hazard(input: &[Hazard], kind: &str, o: &CopyOrigin) -> Option<String> {
     let on_source = |h: &&Hazard| {
         h.kind == kind
-            && vsdx_vsd::parse(&h.id).is_ok_and(|a| {
+            && vsdx_vsd::parse(&h.at).is_ok_and(|a| {
                 a.kind == vsdx_vsd::KIND_SHAPE
                     && !a.in_master
                     && a.shape == o.source
                     && container_of(&a) == o.page
             })
     };
-    input.iter().find(on_source).map(|h| h.id.clone())
+    input.iter().find(on_source).map(|h| h.at.clone())
 }

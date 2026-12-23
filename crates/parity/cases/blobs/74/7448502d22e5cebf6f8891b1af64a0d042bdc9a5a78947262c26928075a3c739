@@ -1,1 +1,0 @@
-{"format":"vsdx","base":"sha256:05d363b33e0b959a5473d96ae3a1d479332f7a3242bca4cd6c22011428d55378","new_base":"sha256:b6ac0539a2f930d6289d1cede0ac5609ce29d6d4b535eab8e6a335b44995d70d","dry_run":false,"saved":"out.vsdx","aliases":{},"changed":[{"id":"page0/s1/prop:Owner","label":"Owner","type":"string","value":"Ada"}],"deleted":[],"hazards":[],"parts":["/visio/pages/page1.xml"]}

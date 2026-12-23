@@ -68,7 +68,7 @@ fn other_forms_are_left_alone() {
     let (_dir, path) = write_docx(&body.concat());
     assert_eq!(
         notes_at(&path, "several forms"),
-        ["word/document.xml", "00000002", "00000003"]
+        ["/word/document.xml", "00000002", "00000003"]
     );
     let opt = docx_read::Options {
         equation: view_opt().equation,

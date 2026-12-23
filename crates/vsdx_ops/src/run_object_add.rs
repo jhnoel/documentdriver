@@ -1378,10 +1378,10 @@ fn stale_ends(addr: &str, route: bool, begin: bool, end: bool) -> String {
         parts.push(format!("{addr} route"));
     }
     if begin {
-        parts.push(format!("{addr} begin left stale (stale-connector)"));
+        parts.push(format!("{addr} begin left stale (stale_connector)"));
     }
     if end {
-        parts.push(format!("{addr} end left stale (stale-connector)"));
+        parts.push(format!("{addr} end left stale (stale_connector)"));
     }
     parts.join("; ")
 }
@@ -1402,10 +1402,10 @@ impl ObjectAddSpec {
     /// master-less connector, its transform is the master's CC1
     /// evaluable cells re-evaluated over those ends and materialised
     /// as F="Inh", its Geometry is CC2's straight line, and it
-    /// reports stale-values "<address> route" when the master is a
+    /// reports stale_values "<address> route" when the master is a
     /// dynamic connector, so apply sets RecalcDocument. A point
     /// with a glue places the end at the point and glues it, and
-    /// reports stale-connector when the point is off the glue site,
+    /// reports stale_connector when the point is off the glue site,
     /// as object.set does since CC10.
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn add_master_connector(

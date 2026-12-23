@@ -243,11 +243,7 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
         notes.add(xlsx_model::NOTE_PACKAGE, "package", &n);
     }
     if !ct_note.is_empty() {
-        notes.add(
-            xlsx_model::NOTE_PACKAGE,
-            opc::CONTENT_TYPES_NAME.trim_start_matches('/'),
-            &ct_note,
-        );
+        notes.add(xlsx_model::NOTE_PACKAGE, opc::CONTENT_TYPES_NAME, &ct_note);
     }
 
     let wroot = doc.root();

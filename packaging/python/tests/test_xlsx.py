@@ -39,10 +39,10 @@ class XlsxTest(unittest.TestCase):
                 self.assertIsInstance(opened, xlsx.Document)
 
     def test_create(self):
-        """create with a plan: aliases, the stale-values hazard, and formulas without values."""
+        """create with a plan: aliases, the stale_values hazard, and formulas without values."""
         made = xlsx.create(book_plan())
         self.assertEqual(made.aliases, {"d": "sheet:Data"})
-        self.assertEqual(made.hazards[0]["kind"], "stale-values")
+        self.assertEqual(made.hazards[0]["kind"], "stale_values")
         with made.document as book:
             self.assertEqual(book.base, made.new_base)
             self.assertEqual(book.read(range="Sheet1!A1:C2")["cells"]["C1"], {"f": "=A1+B1"})
@@ -63,7 +63,7 @@ class XlsxTest(unittest.TestCase):
         """With recalc the formulas have the values LibreOffice computed."""
         made = xlsx.create(book_plan(), recalc=True)
         self.assertEqual(made.aliases, {"d": "sheet:Data"})
-        self.assertEqual(made.hazards[0]["kind"], "stale-values")
+        self.assertEqual(made.hazards[0]["kind"], "stale_values")
         with made.document as book:
             self.assertEqual(book.read(range="Sheet1!A1:C2", view="values")["cells"],
                              {"A1": 1, "B1": 2, "C1": 3, "A2": "x", "C2": True})

@@ -139,7 +139,7 @@ pub(crate) fn formula_has_func(f: &str, name: &str) -> bool {
 /// isDynamicConnector reports whether a connector is dynamic: an
 /// end's formula is _WALKGLUE, the master uses one, or the shape
 /// stores ShapeRouteStyle. A dynamic free-end write sets
-/// RecalcDocument and reports stale-values "<address> route".
+/// RecalcDocument and reports stale_values "<address> route".
 pub(crate) fn is_dynamic_connector(
     r: &vsdx_inherit::Resolver,
     h: Option<&vsdx_inherit::Shape>,
