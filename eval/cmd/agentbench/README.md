@@ -1,7 +1,7 @@
 # Office tasks for agents
 
-44 requests in the words of an office worker over five small documents this
-repository makes (docx, xlsx and vsdx 12 each, pptx 8), each with a machine
+46 requests in the words of an office worker over five small documents this
+repository makes (docx and xlsx 13 each, vsdx 12, pptx 8), each with a machine
 check. They are for watching how an agent uses the program and its help:
 which help it reads, where it guesses, and whether what it calls done is done.
 

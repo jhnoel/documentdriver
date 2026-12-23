@@ -23,7 +23,7 @@ var noise = map[string]bool{
 	"base": true, "part": true, "parts": true, "notes": true, "date": true, "durable_id": true,
 	"para_id": true, "projection_version": true, "id_repairs_needed": true, "ranges": true,
 	"author": true, "paragraph_start": true, "paragraph_end": true, "other_styles": true,
-	"styles": true, "stories": true, "hazards": true, "values_stale": true, "ppt": true,
+	"created": true, "modified": true, "styles": true, "stories": true, "hazards": true, "values_stale": true, "ppt": true,
 }
 
 // reads are the commands that show all of a document but its pages.
@@ -208,12 +208,37 @@ func (n *normaliser) clean(v any) any {
 				out[k] = list
 			case n.task.format() == "xlsx" && k == "v" && v["f"] != nil:
 			default:
-				out[k] = n.clean(v[k])
+				out[k] = n.clean(n.open(k, v[k]))
 			}
 		}
 		return out
 	}
 	return v
+}
+
+// open returns the list called name without its members' fields that the
+// prompt leaves open. An error alert that only warns is never open: it lets
+// the entry pass.
+func (n *normaliser) open(name string, v any) any {
+	list, ok := v.([]any)
+	if !ok {
+		return v
+	}
+	out := slices.Clone(list)
+	for i, x := range list {
+		o, ok := x.(map[string]any)
+		if !ok {
+			continue
+		}
+		o = maps.Clone(o)
+		maps.DeleteFunc(o, func(k string, v any) bool {
+			alert, _ := v.(map[string]any) //nolint:errcheck // most fields are none
+			style := alert["style"]
+			return slices.Contains(n.task.Free, name+"."+k) && (style == nil || style == "stop")
+		})
+		out[i] = o
+	}
+	return out
 }
 
 // byID orders objects by id; their order on the page counts through z only

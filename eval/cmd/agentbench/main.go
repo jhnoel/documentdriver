@@ -43,11 +43,14 @@ type task struct {
 	// Plan makes the wanted document, and Then after it.
 	Plan json.RawMessage `json:"plan"`
 	Then json.RawMessage `json:"then"`
-	// Free are the fields of an object that the prompt leaves open.
+	// Free are the fields of a new object that the prompt leaves open, and
+	// as "list.field" those of every member of a list without ids.
 	Free []string `json:"free"`
 	// Same are formulas as good as the formula As; # is the row.
 	Same []string `json:"same"`
 	As   string   `json:"as"`
+	// Notes say why the task was changed.
+	Notes string `json:"notes"`
 }
 
 // format is the format of the task's document.
