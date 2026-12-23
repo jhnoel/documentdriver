@@ -382,7 +382,7 @@ impl SheetAddress {
                     v,
                     path,
                     None,
-                    "an alias $name with name matching [A-Za-z_][A-Za-z0-9_]*",
+                    "an alias $name, the name letters, digits, _ and -",
                 );
                 return;
             }

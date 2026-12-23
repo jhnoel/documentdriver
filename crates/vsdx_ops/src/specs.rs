@@ -910,7 +910,7 @@ impl Runner for PageSetSpec {
 pub(crate) fn object_add_rules() -> Vec<String> {
     let before = [
         "at must be a page or shape address or $name",
-        "as must match [A-Za-z_][A-Za-z0-9_]*",
+        cli::ALIAS_RULE,
         "kind must be connector or picture",
         "image and crop go with kind picture",
         "picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block",
@@ -1050,7 +1050,7 @@ pub(crate) static PROP_SET_REFUSES: &[&str] = &[
 /// order checkPageAdd and checkPageAddTogether return them. Chunk CC7.
 pub(crate) static PAGE_ADD_RULES: &[&str] = &[
     "name must not be empty",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
+    cli::ALIAS_RULE,
     "to must be a page address or $name",
     "orientation must be portrait or landscape",
     "size must be two positive numbers",

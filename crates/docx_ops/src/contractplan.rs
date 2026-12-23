@@ -512,7 +512,7 @@ mod tests {
                 "invalid_operation ops[0].at",
             ),
             (
-                r#"{"op":"paragraph.insert","at":"$1x","position":"after","html":"x"}"#,
+                r#"{"op":"paragraph.insert","at":"$1.x","position":"after","html":"x"}"#,
                 "invalid_operation ops[0].at",
             ),
             (

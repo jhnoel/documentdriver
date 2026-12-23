@@ -384,7 +384,7 @@ pub(crate) fn insert_paragraph_rules() -> Vec<Rule> {
             ALIAS_MSG,
             "as",
             |p: &InsertParagraph| p.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
-            r#"{"op":"paragraph.insert","at":"0000000A","position":"after","as":"1st"}"#,
+            r#"{"op":"paragraph.insert","at":"0000000A","position":"after","as":"the 1st"}"#,
         ),
         rule(
             "an html list must not be empty",

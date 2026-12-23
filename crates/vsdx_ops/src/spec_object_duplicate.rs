@@ -78,10 +78,8 @@ impl Checker for ObjectDuplicateSpec {
 
 /// objectDuplicateRules are object.duplicate's document-independent
 /// checks, in the order its check returns them.
-pub(crate) static OBJECT_DUPLICATE_RULES: &[&str] = &[
-    "at must be a shape address or $name",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
-];
+pub(crate) static OBJECT_DUPLICATE_RULES: &[&str] =
+    &["at must be a shape address or $name", cli::ALIAS_RULE];
 
 /// objectDuplicateRefuses are object.duplicate's document-dependent
 /// refusals, one per line.

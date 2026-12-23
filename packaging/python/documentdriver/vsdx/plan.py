@@ -304,7 +304,7 @@ class Plan(_Plan):
 
         rules:
           at must be a page or shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           kind must be connector or picture
           image and crop go with kind picture
           picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block
@@ -571,7 +571,7 @@ class Plan(_Plan):
 
         rules:
           name must not be empty
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           to must be a page address or $name
           orientation must be portrait or landscape
           size must be two positive numbers
@@ -717,7 +717,7 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
 
         refuses (operation_failed at at, unless said):
           masters and stencils: a master shape or a shape in a stencil cannot be edited
@@ -777,7 +777,7 @@ class Plan(_Plan):
         rules:
           at must list two or more shapes
           at must not name a shape twice
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
 
         refuses (operation_failed at at, unless said):
           shapes of different containers: group shapes of one container (the page or one group)

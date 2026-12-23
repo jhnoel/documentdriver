@@ -743,7 +743,7 @@ class Plan(_Plan):
 
         rules:
           a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
         """
         return self._op("sheet.add", ("name", name), ("as", as_))
 
@@ -766,7 +766,7 @@ class Plan(_Plan):
 
         rules:
           a sheet name is 1 to 31 characters, none of : \ / ? * [ ], does not start or end with an apostrophe, and is not History
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as is letters, digits, _ and -
           to and position go together
 
         refuses (operation_failed at at, unless said):

@@ -90,6 +90,9 @@ One match needs nothing more. Several need occurrence (1 is the first) or
 meant.
 ",
     );
+    if takes_document(&app.op_docs.map_or_else(Vec::new, |f| f())) {
+        b += "\nIn text.replace, at \"document\" is all the text find searches, in find's order.\n";
+    }
     if !app.guide.addresses.is_empty() {
         b += &format!("\nIn {}:\n{}\n", app.tool, app.guide.addresses);
     }
@@ -126,6 +129,14 @@ fn values(app: &App) -> String {
   nothing     leave the field out. null is refused where help does not name it.
 ";
     b
+}
+
+/// Reports whether text.replace takes the whole document, as its at says.
+fn takes_document(ops: &[OpDoc]) -> bool {
+    ops.iter()
+        .filter(|op| op.name == "text.replace")
+        .flat_map(|op| &op.fields)
+        .any(|f| f.name == "at" && f.doc.contains("\"document\""))
 }
 
 /// Reports whether a field, at any depth, takes a length with its unit.
@@ -292,5 +303,24 @@ mod tests {
         let codes = source.filter_map(|l| l.strip_prefix("pub const CODE_")?.split('"').nth(1));
         let listed: Vec<&str> = ERROR_CODES.iter().map(|c| c.code).collect();
         assert_eq!(listed, codes.collect::<Vec<_>>());
+    }
+
+    /// The whole document is named where the format's text.replace takes it.
+    #[test]
+    fn whole_document() {
+        let takes = |op: &str, doc: &str| {
+            takes_document(&[OpDoc {
+                name: op.into(),
+                fields: vec![FieldDoc {
+                    name: "at".into(),
+                    doc: doc.into(),
+                    ..FieldDoc::default()
+                }],
+                ..OpDoc::default()
+            }])
+        };
+        assert!(takes("text.replace", "A page (page0) or \"document\"."));
+        assert!(!takes("text.replace", "A page of the document."));
+        assert!(!takes("text.set", "A page or \"document\"."));
     }
 }

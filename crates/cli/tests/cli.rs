@@ -907,8 +907,13 @@ fn encoder_and_size() {
             valid_alias(""),
             valid_alias("1a"),
             valid_alias("a-b"),
-            valid_alias("é")
+            valid_alias("é"),
+            valid_alias("a b")
         ],
+        [true, false, true, true, false, false]
+    );
+    assert_eq!(
+        ["_a1", "", "1a", "a-b", "é"].map(valid_name),
         [true, false, false, false, false]
     );
 }
