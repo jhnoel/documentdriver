@@ -967,7 +967,7 @@ fn text_replace_in_the_document() {
 }
 
 /// An object the plan moves over the page's edge is reported, and is not new
-/// when it was over it before; one the plan leaves alone is not.
+/// when it was over it before; one the plan leaves alone is only on a page whose size it changes.
 #[test]
 fn objects_that_cross_the_edge() {
     let found = |ops: &str| {
@@ -984,6 +984,31 @@ fn objects_that_cross_the_edge() {
     assert_eq!(found(&add(0)), []);
     assert_eq!(found(&add(-9)), hazard("crosses_edge"));
     assert_eq!(found(&add(-90)), hazard("outside"));
+    // A page that a plan makes narrower has every object over its new edge.
+    let wide = |w: i32| format!(r#"{{"op":"page.set","at":"page0","size":[{w},792]}}"#);
+    assert_eq!(found(&wide(600)), []);
+    let crossing = found(&wide(150));
+    let s1 = ("page0/s1".to_string(), "crosses_edge".to_string(), true);
+    assert!(crossing.contains(&s1), "{crossing:?}");
+
+    // One that was over the old edge too is not new.
+    let over = br#"{"ops":[{"op":"object.add","at":"page0","geom":"rect","box":[-9,9,80,40]}]}"#;
+    let d = fixture("v5-glue");
+    let opt = Options {
+        out: d.dir.file("over.vsdx"),
+        ..Default::default()
+    };
+    run(&d.path, vsdx_ops::parse_plan(over).0.as_ref(), &opt).unwrap();
+    let set = format!(r#"{{"ops":[{}]}}"#, wide(600));
+    let again = Options {
+        out: d.dir.file("out.vsdx"),
+        ..Default::default()
+    };
+    let plan = vsdx_ops::parse_plan(set.as_bytes()).0;
+    let res = run(&opt.out, plan.as_ref(), &again).unwrap();
+    let off = res.hazards.iter().filter(|h| h.kind == "off_page");
+    let off: Vec<_> = off.map(|h| (h.at.as_str(), h.new)).collect();
+    assert_eq!(off, [("page0/s10", false)]);
 }
 
 /// Core properties that are not well formed stop no edit elsewhere and are

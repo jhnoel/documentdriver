@@ -113,15 +113,16 @@ impl Pages<'_> {
     }
 
     /// changed_hazards are the hazards of the objects among ids on the page at
-    /// address that read does not show: the kind, the address, the reason and
+    /// address, whose size changed when resized, that read does not show: the kind, the address, the reason and
     /// the numbers in words. off_page is an object that crosses the page's
-    /// edge, text_overflow one, but a connector, whose text box cannot hold
+    /// edge, whether or not it is among ids on a resized page, text_overflow one, but a connector, whose text box cannot hold
     /// its text (overflow). A page that is not there or cannot be read has
     /// none.
     pub fn changed_hazards(
         &mut self,
         address: &str,
         ids: &HashSet<&str>,
+        resized: bool,
     ) -> Result<Vec<(&'static str, String, &'static str, String)>> {
         self.renew()?;
         let (d, r) = (&self.drawing.d, &self.drawing.r);
@@ -130,7 +131,7 @@ impl Pages<'_> {
         };
         let e = page_entry(d, a.container, a.page_dup);
         let o = vsdx_model::Options {
-            draw: true,
+            draw: !ids.is_empty(),
             release_nodes: true,
             ..Default::default()
         };
@@ -139,13 +140,14 @@ impl Pages<'_> {
         };
         let mut out = Vec::new();
         for o in p.objects.borrow().iter() {
-            if !ids.contains(o.id.as_str()) {
+            let changed = ids.contains(o.id.as_str());
+            if !changed && !resized {
                 continue;
             }
             if let Some((reason @ "crosses_edge", detail)) = p.beyond_edge(o) {
                 out.push(("off_page", o.id.clone(), reason, detail));
             }
-            if o.kind == vsdx_model::CONNECTOR {
+            if !changed || o.kind == vsdx_model::CONNECTOR {
                 continue;
             }
             let drawing = o.draw.borrow().clone();

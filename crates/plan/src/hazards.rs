@@ -122,7 +122,7 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
             ("outside", "no part of it is on the slide or page"),
             (
                 "crosses_edge",
-                "part of it is; only for an object the plan changed, so not in read",
+                "part of it is; only where the plan changed the object or the size of its page, so not in read",
             ),
         ],
     },
