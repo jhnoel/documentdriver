@@ -47,6 +47,7 @@ pub use layers::*;
 pub use move_::*;
 pub(crate) use pagereorder::*;
 pub(crate) use pages::*;
+pub(crate) use parts::*;
 pub use props::*;
 pub(crate) use propshape::*;
 pub use recalc::*;

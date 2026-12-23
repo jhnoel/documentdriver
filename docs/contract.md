@@ -1160,7 +1160,7 @@ Layers.
 | `prop.delete` | `at` (a row) |
 | `page.add` | `name`, `as`, `size`, `orientation`, `background` (`true`: the new page is a background page), `background_page` (a background page's address: the new page uses it), and `at` (another page) with `position` (`before`, `after`): the two go together; with neither, a foreground page is added after the last foreground page and a background page at the end. A new page is 8.5 x 11 in portrait unless `size` or `orientation` says otherwise |
 | `page.rename` | `at`, `name` |
-| `page.delete` | `at` |
+| `page.delete` | `at`. The comments, data links and validation issues on the page go with it, and so do the pictures and embedded documents nothing else uses (below, Pictures) |
 | `page.reorder` | `at`, `to` (another page), `position` |
 | `page.set` | `at`, and at least one of `orientation` (`portrait`, `landscape`), `size` (`[w, h]`), `background` (`true`, `false`), `background_page` (a background page's address, or `"none"`), `layers` (the page's layers, below, Layers) |
 
@@ -1682,7 +1682,10 @@ Layers.
   - A replaced or deleted picture (the object, or any picture in a
     deleted group) releases its media: the page's relationship is
     removed when no shape of the page uses it, and the part when no
-    relationship in the package targets it. `parts` lists them.
+    relationship in the package targets it. A deleted embedded document
+    and a deleted page release their parts in the same way, with the
+    parts only those refer to. When a relationships part cannot be read,
+    the parts stay. `parts` lists what is removed.
   - A picture that a master instance inherits (a picture with
     `MasterShape` inside an instance) is refused for `image` and
     `crop`. EMF, SVG, GIF

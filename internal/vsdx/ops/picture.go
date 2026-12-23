@@ -8,7 +8,6 @@ import (
 	"io/fs"
 	"os"
 	"path"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -331,92 +330,6 @@ func relTarget(source, media string) string {
 		i++
 	}
 	return strings.Repeat("../", len(from)-i) + strings.Join(to[i:], "/")
-}
-
-// releaseMedia removes the page's image relationships among ids that
-// no shape of the page uses any more, and each released target part
-// that no relationship of the package targets; it returns the parts
-// it removed.
-func releaseMedia(ws *edit.Workspace, pagePart string, root *tree.Node, ids []string) ([]string, error) {
-	if len(ids) == 0 {
-		return nil, nil
-	}
-	used := map[string]bool{}
-	root.Walk(func(n *tree.Node) bool {
-		if n.Local() == "ForeignData" {
-			if id := foreignRelID(n); id != "" {
-				used[id] = true
-			}
-		}
-		return true
-	})
-	pkg := ws.Package()
-	rels, err := pkg.Rels(pagePart)
-	if err != nil {
-		return nil, err
-	}
-	var targets []string
-	for _, id := range ids {
-		if used[id] {
-			continue
-		}
-		rel, ok := rels.Get(id)
-		if !ok || rel.Type != ctypes.RelImage {
-			continue
-		}
-		if t, err := rels.TargetPart(rel); err == nil {
-			targets = append(targets, t)
-		}
-		if err := ws.RemoveRel(pagePart, id); err != nil {
-			return nil, err
-		}
-	}
-	var removed []string
-	for _, t := range targets {
-		if targetedAnywhere(pkg, t) || !pkg.Has(t) {
-			continue
-		}
-		if err := ws.DeletePart(t); err != nil {
-			return nil, err
-		}
-		removed = append(removed, t)
-	}
-	return removed, nil
-}
-
-// targetedAnywhere reports whether any relationship of pkg targets
-// part.
-func targetedAnywhere(pkg *opc.Package, part string) bool {
-	for _, name := range pkg.Names() {
-		if !strings.HasSuffix(name, ".rels") {
-			continue
-		}
-		rels, err := pkg.Rels(relsSource(name))
-		if err != nil {
-			continue
-		}
-		for _, rel := range rels.All() {
-			if t, err := rels.TargetPart(rel); err == nil && opc.PartKey(t) == opc.PartKey(part) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// pictureRelIDs returns the image relationship ids the ForeignData
-// elements under n use.
-func pictureRelIDs(n *tree.Node) []string {
-	var out []string
-	n.Walk(func(c *tree.Node) bool {
-		if c.Local() == "ForeignData" {
-			if id := foreignRelID(c); id != "" && !slices.Contains(out, id) {
-				out = append(out, id)
-			}
-		}
-		return true
-	})
-	return out
 }
 
 // cropCells returns the Img cells of crop c on a picture of width w

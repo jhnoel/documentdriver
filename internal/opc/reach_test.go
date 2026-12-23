@@ -88,3 +88,41 @@ func TestReach(t *testing.T) {
 		t.Error("an unreadable relationships part was not reported")
 	}
 }
+
+// TestOnlyFrom: a part goes with the parts it refers to that nothing else
+// refers to, a cycle with it; a part another part refers to stays, one the
+// package does not reach included; and an unreadable relationships part
+// keeps everything.
+func TestOnlyFrom(t *testing.T) {
+	p := reachPackage(t, false)
+	for _, c := range []struct{ start, want string }{
+		{"/x/b.xml", ""},
+		{"/x/d.xml", "/x/d.xml"},
+		{"/x/none.xml", ""},
+	} {
+		if got := strings.Join(p.OnlyFrom([]string{c.start}), " "); got != c.want {
+			t.Errorf("from %s: %q, want %q", c.start, got, c.want)
+		}
+	}
+	rels, err := p.Rels("/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rels.Remove("r1")
+	if got := strings.Join(p.OnlyFrom([]string{"/x/a.xml"}), " "); got != "/x/a.xml /x/b.xml /x/c.xml" {
+		t.Errorf("a on its own: %q", got)
+	}
+	d, err := p.Rels("/x/d.xml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.Add("urn:t", "c.xml", false); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(p.OnlyFrom([]string{"/x/a.xml"}), " "); got != "/x/a.xml /x/b.xml" {
+		t.Errorf("with c named by d, which nothing reaches: %q", got)
+	}
+	if got := reachPackage(t, true).OnlyFrom([]string{"/x/d.xml"}); len(got) != 0 {
+		t.Errorf("with an unreadable relationships part: %v", got)
+	}
+}

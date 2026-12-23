@@ -1,5 +1,10 @@
 package opc
 
+import (
+	"maps"
+	"slices"
+)
+
 // Reach walks the package's internal relationships breadth first from
 // source (a part name, or "/" for the package's own relationships) and
 // returns every part it reaches, by PartKey: source itself when it is a
@@ -47,4 +52,45 @@ func (p *Package) Reach(source string, skip func(name string) bool, visit func(s
 		}
 	}
 	return parts, complete
+}
+
+// OnlyFrom returns the parts that starts reach through internal
+// relationships, starts included, and that nothing else refers to: not
+// the package's relationships, nor any part outside the result, reached
+// from the package or not. The names are sorted. It returns none when a
+// relationships part outside them cannot be read, since what that names
+// is unknown.
+func (p *Package) OnlyFrom(starts []string) []string {
+	owned, kept := map[string]string{}, map[string]string{}
+	for _, s := range starts {
+		if _, seen := owned[PartKey(s)]; !seen {
+			parts, _ := p.Reach(s, func(n string) bool { return owned[PartKey(n)] != "" }, nil)
+			maps.Copy(owned, parts)
+		}
+	}
+	known := true
+	keep := func(source string) {
+		if _, seen := kept[PartKey(source)]; seen || !known {
+			return
+		}
+		parts, complete := p.Reach(source, func(n string) bool { return kept[PartKey(n)] != "" }, nil)
+		known = complete
+		maps.Copy(kept, parts)
+	}
+	keep("/")
+	for _, n := range p.Names() {
+		if owned[PartKey(n)] == "" && p.Has(RelsName(n)) {
+			keep(n)
+		}
+	}
+	if !known {
+		return nil
+	}
+	var out []string
+	for _, k := range slices.Sorted(maps.Keys(owned)) {
+		if kept[k] == "" {
+			out = append(out, owned[k])
+		}
+	}
+	return out
 }

@@ -152,3 +152,96 @@ func TestDeleteWithBrokenComments(t *testing.T) {
 		t.Error("the comments part changed")
 	}
 }
+
+// inPackage checks that the drawing at path has the parts of want and none
+// of gone.
+func inPackage(t *testing.T, path string, want, gone []string) {
+	t.Helper()
+	parts := partsOf(t, path)
+	for _, name := range want {
+		if _, ok := parts[name]; !ok {
+			t.Errorf("%s went", name)
+		}
+	}
+	for _, name := range gone {
+		if _, ok := parts[name]; ok {
+			t.Errorf("%s is still in the file", name)
+		}
+	}
+}
+
+// TestDeletedPageReleasesItsParts checks that page.delete takes the page's
+// picture, embedded document and relationships with it, and what names the
+// page by ID, and that a part something else uses stays: a picture of
+// another page, or one a part the package does not reach refers to.
+func TestDeletedPageReleasesItsParts(t *testing.T) {
+	const (
+		plan    = `{"ops":[{"op":"page.delete","at":"page1"}]}`
+		picture = "/visio/media/image1.png"
+		object  = "/visio/embeddings/oleObject1.bin"
+	)
+	_, out, err := runPlan(t, vsdxtest.Fixture(t, "v20-refs"), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPackage(t, out, []string{"/visio/media/image2.png"}, []string{picture, object, "/visio/pages/page2.xml", "/visio/pages/_rels/page2.xml.rels"})
+	parts := partsOf(t, out)
+	holds(t, parts, "/visio/comments.xml", []string{"about box 6", "about the page"}, []string{"on page 2"})
+	holds(t, parts, "/visio/data/recordsets.xml", []string{"RowID='1'"}, []string{"RowID='2'"})
+	holds(t, parts, "/visio/validation.xml", []string{"Issue ID='1'"}, []string{"Issue ID='2'"})
+	holds(t, parts, "/visio/windows.xml", []string{"Page='0'"}, []string{"Page='1'"})
+	holds(t, parts, "/visio/document.xml", []string{"<PublishedPage ID='0'/>"}, []string{"<PublishedPage ID='1'/>"})
+
+	_, out, err = runPlan(t, vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/pages/_rels/page3.xml.rels": {"image2.png", "image1.png"},
+	}), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPackage(t, out, []string{picture}, []string{object})
+
+	stray := laws.WithParts(t, vsdxtest.Fixture(t, "v20-refs"), map[string]string{
+		"visio/stray.xml":            "<stray/>",
+		"visio/_rels/stray.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="urn:t" Target="media/image1.png"/></Relationships>`,
+	})
+	if _, out, err = runPlan(t, stray, plan); err != nil {
+		t.Fatal(err)
+	}
+	inPackage(t, out, []string{picture}, []string{object})
+}
+
+// TestPageDeleteKeepsPartsItCannotJudge checks that no picture goes when a
+// relationships part cannot be read: it may name the picture.
+func TestPageDeleteKeepsPartsItCannotJudge(t *testing.T) {
+	src := vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/pages/_rels/page3.xml.rels": {"</Relationships>", ""},
+	})
+	_, out, err := runPlan(t, src, `{"ops":[{"op":"page.delete","at":"page1"}]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPackage(t, out, []string{"/visio/media/image1.png", "/visio/embeddings/oleObject1.bin"}, []string{"/visio/pages/page2.xml"})
+}
+
+// TestDeletedObjectReleasesItsDocument checks that object.delete takes an
+// embedded document with it, and that a relationship another shape of the
+// page uses stays.
+func TestDeletedObjectReleasesItsDocument(t *testing.T) {
+	const (
+		plan   = `{"ops":[{"op":"object.delete","at":"page1/s2"}]}`
+		object = "/visio/embeddings/oleObject1.bin"
+	)
+	_, out, err := runPlan(t, vsdxtest.Fixture(t, "v20-refs"), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPackage(t, out, []string{"/visio/media/image1.png"}, []string{object})
+	holds(t, partsOf(t, out), "/visio/pages/_rels/page2.xml.rels", []string{"rId1"}, []string{"rId2"})
+	_, out, err = runPlan(t, vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+		"visio/pages/page2.xml": {"r:id='rId1'", "r:id='rId2'"},
+	}), plan)
+	if err != nil {
+		t.Fatal(err)
+	}
+	inPackage(t, out, []string{object}, nil)
+}

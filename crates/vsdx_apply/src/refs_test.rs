@@ -1,6 +1,6 @@
 //! What names a deleted shape or page, from refs_test.go, on the fixture
 //! v20-refs.
-use crate::testdrawing::{Drawing, fixture, patched};
+use crate::testdrawing::{Drawing, fixture, members_of, patched, write};
 use crate::*;
 use plan::PlanResult;
 use std::collections::BTreeMap;
@@ -138,4 +138,99 @@ fn delete_with_broken_comments() {
         parts_of(&d)["/visio/comments.xml"],
         parts_of(&broken())["/visio/comments.xml"]
     );
+}
+
+/// in_package checks that d has the parts of want and none of gone.
+fn in_package(d: &Drawing, want: &[&str], gone: &[&str]) {
+    let parts = parts_of(d);
+    for name in want {
+        assert!(parts.contains_key(*name), "{name} went");
+    }
+    for name in gone {
+        assert!(!parts.contains_key(*name), "{name} is still in the file");
+    }
+}
+
+const PICTURE: &str = "/visio/media/image1.png";
+const OBJECT: &str = "/visio/embeddings/oleObject1.bin";
+const PAGE_DELETE: &str = r#"{"op":"page.delete","at":"page1"}"#;
+
+/// Page.delete takes the page's picture, embedded document and
+/// relationships with it, and what names the page by ID, and a part
+/// something else uses stays: a picture of another page, or one a part the
+/// package does not reach refers to.
+#[test]
+fn deleted_page_releases_its_parts() {
+    let (_, d) = run_on(fixture("v20-refs"), PAGE_DELETE).unwrap();
+    in_package(
+        &d,
+        &["/visio/media/image2.png"],
+        &[
+            PICTURE,
+            OBJECT,
+            "/visio/pages/page2.xml",
+            "/visio/pages/_rels/page2.xml.rels",
+        ],
+    );
+    let parts = parts_of(&d);
+    for (part, want, gone) in [
+        ("/visio/comments.xml", "about box 6", "on page 2"),
+        ("/visio/data/recordsets.xml", "RowID='1'", "RowID='2'"),
+        ("/visio/validation.xml", "Issue ID='1'", "Issue ID='2'"),
+        ("/visio/windows.xml", "Page='0'", "Page='1'"),
+        (
+            "/visio/document.xml",
+            "<PublishedPage ID='0'/>",
+            "<PublishedPage ID='1'/>",
+        ),
+    ] {
+        let body = &parts[part];
+        assert!(body.contains(want) && !body.contains(gone), "{body}");
+    }
+    let shared = patched(
+        "v20-refs",
+        &[(
+            "visio/pages/_rels/page3.xml.rels",
+            "image2.png",
+            "image1.png",
+        )],
+    );
+    let (_, d) = run_on(shared, PAGE_DELETE).unwrap();
+    in_package(&d, &[PICTURE], &[OBJECT]);
+
+    let mut members = members_of("v20-refs");
+    members.insert("visio/stray.xml".into(), b"<stray/>".to_vec());
+    members.insert(
+        "visio/_rels/stray.xml.rels".into(),
+        br#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="urn:t" Target="media/image1.png"/></Relationships>"#.to_vec(),
+    );
+    let (_, d) = run_on(write(&members), PAGE_DELETE).unwrap();
+    in_package(&d, &[PICTURE], &[OBJECT]);
+}
+
+/// No picture goes when a relationships part cannot be read: it may name
+/// the picture.
+#[test]
+fn page_delete_keeps_parts_it_cannot_judge() {
+    let broken = patched(
+        "v20-refs",
+        &[("visio/pages/_rels/page3.xml.rels", "</Relationships>", "")],
+    );
+    let (_, d) = run_on(broken, PAGE_DELETE).unwrap();
+    in_package(&d, &[PICTURE, OBJECT], &["/visio/pages/page2.xml"]);
+}
+
+/// Object.delete takes an embedded document with it, and a relationship
+/// another shape of the page uses stays.
+#[test]
+fn deleted_object_releases_its_document() {
+    const OP: &str = r#"{"op":"object.delete","at":"page1/s2"}"#;
+    let (_, d) = run_on(fixture("v20-refs"), OP).unwrap();
+    in_package(&d, &[PICTURE], &[OBJECT]);
+    let shared = patched(
+        "v20-refs",
+        &[("visio/pages/page2.xml", "r:id='rId1'", "r:id='rId2'")],
+    );
+    let (_, d) = run_on(shared, OP).unwrap();
+    in_package(&d, &[OBJECT], &[]);
 }

@@ -2,6 +2,8 @@ package edit
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -137,6 +139,7 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 	if err := w.freeEnds(part, pageAddr, frees, deletedFirst); err != nil {
 		return nil, nil, err
 	}
+	relIDs := slices.Sorted(maps.Keys(usedRels(target)))
 	shapes := target.Parent()
 	if err := w.core.Delete(part, target); err != nil {
 		return nil, nil, fmt.Errorf("vsdx edit: %w", err)
@@ -145,6 +148,9 @@ func (w *Workspace) DeleteShape(shape string) ([]string, []string, error) {
 		return nil, nil, err
 	}
 	delete(w.shapes, part)
+	if err := w.ReleaseRels(part, root, relIDs); err != nil {
+		return nil, nil, err
+	}
 	if a.PageDup == 1 {
 		if err := w.dropIDRefs(a.Container, deletedFirst); err != nil {
 			return nil, nil, err

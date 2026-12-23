@@ -101,10 +101,12 @@ impl Workspace {
         }
         self.delete_connect_rows(&part, &removals)?;
         self.free_ends(&part, &page_addr, &frees, &deleted_first)?;
+        let rel_ids: Vec<String> = used_rels(target).into_iter().collect();
         let shapes = target.parent();
         self.core.delete(&part, target).map_err(wrap_edit)?;
         self.delete_made_shapes(&part, root, shapes)?;
         self.drop_index(&part);
+        self.release_rels(&part, root, &rel_ids)?;
         if a.page_dup == 1 {
             self.drop_id_refs(a.container, Some(&deleted_first))?;
         }

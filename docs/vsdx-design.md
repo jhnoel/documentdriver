@@ -1253,6 +1253,12 @@ each write stores, and its grounding:
   (fixture V18, derived from `overzichtfoto's.vsdx`, CC BY 4.0:
   `CompressionType='JPEG'`, `imageN.jpeg`, `image/jpeg`); PNG takes the
   same form with `CompressionType='PNG'`, `imageN.png`, `image/png`.
+- **Released parts**: a deleted shape's or page's relationships go, and
+  `opc.OnlyFrom` finds what only they reached: the parts reached from
+  their targets, less every part that the package's relationships or any
+  part outside that set reaches. One walk of the relationships, whatever
+  the number of parts; with a relationships part it cannot read, nothing
+  is released.
 - **No fill, no line, no style reference**: an added picture stores
   `LinePattern` 0 and `FillPattern` 0 (visio.xsd `LinePattern_Type`
   line 621, `FillPattern_Type` line 698, cells of `ShapeSheet_Type`
