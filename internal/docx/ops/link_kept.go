@@ -126,6 +126,32 @@ func unlinkKept(h *core.Handle, rev *revise.Reviser, hl *tree.Node, nodes []*tre
 	return h.Unwrap(w)
 }
 
+// errInLink refuses new content the html does not have in a link, between
+// two kept pieces one wrapper inside that link holds.
+func errInLink() error {
+	return reject("operation_failed", "html", "the html takes the text between two kept pieces out of the hyperlink they are in, and a wrapper inside the hyperlink holds both: keep the text in the link")
+}
+
+// linksOnly reports whether every atom of seg links to href.
+func linksOnly(seg []html.Atom, href string) bool {
+	return !slices.ContainsFunc(seg, func(a html.Atom) bool { return !linksTo(a, href) })
+}
+
+// cutLink splits hyperlink hl (through h) before its child at and puts
+// seg, new content that is not in the link, between the halves. A
+// hyperlink's extent has no revision form, so a tracked cut is refused.
+// It returns the second half, which holds at and what follows it.
+func cutLink(env *Env, h *core.Handle, place placeFunc, hl, at *tree.Node, seg []html.Atom, hrefs map[string]string) (*tree.Node, error) {
+	if env.Mode == ModeTrack {
+		return nil, reject("refused_in_mode", "html", "text cannot be put between two parts of a link as a tracked change unless it is in the link; use change_mode direct")
+	}
+	right, err := h.SplitAt(hl, slices.Index(hl.Children(), at), nil)
+	if err != nil {
+		return nil, err
+	}
+	return right, placeBesideLinks(place, hl.Parent(), right, seg, hrefs)
+}
+
 // linkKept puts nodes, children of paragraph p in order, into a
 // hyperlink to href: at the end of the hyperlink to href right before
 // them when the new content between (before) all links to href, or at

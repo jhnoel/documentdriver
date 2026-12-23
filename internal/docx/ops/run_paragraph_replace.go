@@ -418,6 +418,25 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		if err != nil {
 			return err
 		}
+		// Splitting a hyperlink can leave ru.before in, or make it, the
+		// first half: after is content the place comes before, and
+		// follow finds the half that holds it.
+		var after, outer *tree.Node
+		if n := len(keepList); n > 0 && ru.before != nil {
+			nodes := keepList[n-1].nodes
+			if end := nodes[len(nodes)-1]; ru.before != end && within(end, ru.before) {
+				after, outer = nextKept(ru.before, end, keepNodes), ru.before.Parent()
+			}
+		}
+		follow := func() {
+			if after != nil {
+				ru.before = topChild(outer, after)
+				tail = ru.before
+			}
+			if ru.in.c != nil && ru.before != nil {
+				ru.in.c = ru.before.Parent()
+			}
+		}
 		// A kept piece is in a link only where the html has it in one.
 		for i, k := range keepList {
 			if err := relinkKept(h, env.Rev, p, k, want[k.ref], segs[i], segs[i+1], hrefs, opt); err != nil {
@@ -456,16 +475,34 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 				// Inside a link, however deep, the segment is in it as
 				// it is: a hyperlink never goes into another. Before the
 				// first kept content of the link, only the part that
-				// links there goes in.
+				// links there goes in; between two, the link is cut
+				// around the part that does not.
 				href := view.HyperlinkHref(hl, hrefs)
-				if keptBefore(hl, k.nodes[0]) {
-					seg = unlinked(seg, href)
-				} else {
+				if !keptBefore(hl, k.nodes[0]) {
 					out, in := splitLinked(seg, href, true)
 					if err := placeBesideLinks(place, hl.Parent(), hl, out, hrefs); err != nil {
 						return err
 					}
 					seg = in
+				} else if at := topChild(hl, k.nodes[0]); linksOnly(seg, href) {
+					seg = unlinked(seg, href)
+				} else if at != k.nodes[0] && keptBefore(at, k.nodes[0]) {
+					return errInLink()
+				} else {
+					var in, out []html.Atom
+					in, out = splitLinked(seg, href, false)
+					out, seg = splitLinked(out, href, true)
+					if err := place(hl, at, in); err != nil {
+						return err
+					}
+					right, err := cutLink(env, h, place, hl, at, out, hrefs)
+					if err != nil {
+						return err
+					}
+					container = before.Parent()
+					if ru.in.c == hl {
+						ru.in.c = right
+					}
 				}
 			} else if container == p {
 				// Text linked where a hyperlink right before links (the
@@ -479,6 +516,7 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 				return err
 			}
 		}
+		follow()
 		last := segs[len(keepList)]
 		if n := len(keepList); n > 0 {
 			k := keepList[n-1]
@@ -498,7 +536,24 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 						}
 						return placeBesideLinks(place, hl.Parent(), tail, out, hrefs)
 					}
-					last = unlinked(last, view.HyperlinkHref(hl, hrefs))
+					href := view.HyperlinkHref(hl, hrefs)
+					if !linksOnly(last, href) {
+						at := topChild(hl, next)
+						if within(end, at) {
+							return errInLink()
+						}
+						in, out := splitLinked(last, href, false)
+						if err := place(end.Parent(), model.NextElement(end), in); err != nil {
+							return err
+						}
+						out, in = splitLinked(out, href, true)
+						right, err := cutLink(env, h, place, hl, at, out, hrefs)
+						if err != nil {
+							return err
+						}
+						return place(right, at, in)
+					}
+					last = unlinked(last, href)
 				}
 				return place(end.Parent(), model.NextElement(end), last)
 			}
