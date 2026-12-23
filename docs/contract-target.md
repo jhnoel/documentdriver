@@ -29,7 +29,8 @@ Each is one sentence a detail can cite. Exceptions are closed lists.
   normalise or tidy.
   Exceptions: what `create` puts in a new document (page size, theme,
   `created` and `modified`), each listed in `help create`; a default
-  the file format itself defines.
+  the file format itself defines; the name of a new pptx object given
+  none (D10).
 - **P3 Defects never block unrelated work.** A defect the input had
   stops only an operation whose own target is unreadable, at that
   operation (`unreadable_target`). Checks stop the tool from adding a
@@ -229,8 +230,10 @@ A scope is given after the file or by its flag, never both (as today).
 ### D10 `count`, `name`, where a new thing goes (R9, R11, R12, F12)
 
 - **Text.** `count` is optional and 1 when left out, in every
-  operation that has it. `name` is optional wherever the file format
-  lets a thing have none or an empty one. `at` is the existing thing an
+  operation that has it. `name` is optional: left out, a thing has
+  no name where the format allows that, and otherwise the name its
+  application would give it (owner decision; a stated exception to
+  P2). `at` is the existing thing an
   operation acts on, inserts beside (`insert`, with `position`) or adds
   into (`add` of an object: its slide, page or group). `to` with
   `position` is a destination in an order: where a moved, copied or
@@ -240,7 +243,10 @@ A scope is given after the file or by its flag, never both (as today).
   "position":"after"}`.
 - **Changes.** docx: `count` optional in the four row and column
   operations. pptx: `name` optional in `object.add` and the grouping
-  operation (stored `""`). vsdx: `page.add` takes `to`, not `at`.
+  operation; left out, it is PowerPoint's own ("Rectangle 5": the
+  preset's name and the object's id less one, as `slide.add` already
+  names placeholders; the table of names comes from PowerPoint-authored
+  files). vsdx: `page.add` takes `to`, not `at`.
   xlsx: `sheet.add` takes `to` and `position` too.
 
 ### D11 Aliases (F13)
@@ -285,8 +291,9 @@ A scope is given after the file or by its flag, never both (as today).
   `base`, in every format, with a plan or without (`changed`,
   `deleted`, `hazards` and `parts` present, lists empty when there is
   nothing).
-- **docx.** In `create`, `change_mode` may be left out (there is
-  nothing to track against) and is then `direct`. `contents` is counts
+- **docx.** In `create`, and only there, `change_mode` may be left
+  out and is then `direct` (owner decision: there is nothing to track
+  against). `contents` is counts
   only: `{"paragraphs":12,"tables":2,"pictures":1}`.
 - **Changes.** docx: the positional HTML argument becomes `--html`; a
   plan is taken; `contents` reshaped. xlsx: `parts`. pptx: signed with
@@ -440,22 +447,29 @@ form.
 
 ### D25 docx `redline`
 
-As described (plan field `redline`: `auto` | `exact`, an
-operation may override); its design was not available to this review.
+The owner's account: `exact` records the revisions the plan itself
+states; `auto` chooses nothing, it is the mechanism that compares the
+old content with the new and records the difference.
 
-- **Place.** A plan-wide setting an operation may override is new:
-  today "everything about one operation is inside it". Allow it as a
-  stated rule (a plan setting is the default of the operation field of
-  the same name), and only for this.
-- **Name.** The contract's words are "tracked change" and "revision";
-  "redline" appears nowhere, and `auto` names no behaviour (P4: an
-  agent cannot tell what it will get). Decide: `revision_grain`:
-  `"word"` (the default: a change is recorded to whole words, as the
-  contract already describes for `paragraph.replace`) or `"exact"`
-  (the characters that changed). It is `invalid_plan` with
-  `change_mode: direct`.
-- If `auto` is to mean something `word` does not (choosing per edit),
-  the rule it chooses by must be written before it is signed.
+- **Text.** In a tracked plan, `revisions` says how a replacement is
+  recorded: `"diff"` (the default): the tool compares the content
+  replaced with its replacement and records only what differs, to
+  whole words; `"exact"`: the whole of what the operation replaces is
+  recorded as deleted and the whole replacement as inserted, as the
+  plan wrote it. An operation that replaces content may carry the same
+  field, which wins for that operation.
+- **Name.** `auto` becomes `diff`: the value should name what is done,
+  and "auto" reads as a choice the tool makes, which it is not. The
+  field is `revisions`, the contract's word; "redline" appears nowhere
+  else in it. The other pick is to keep `redline` as the field, since
+  it is the word of the people who ask for this; then still `diff`,
+  not `auto`.
+- **Place.** A plan setting an operation may override is new: today
+  "everything about one operation is inside it". State the rule once
+  (a plan setting is the default of the operation field of the same
+  name) and use it only here.
+- `invalid_plan` with `change_mode: direct`, at the plan and at an
+  operation.
 
 ### D26 The findings not covered above
 
@@ -525,7 +539,10 @@ Target size: under 900 lines.
 
 ## 5. Work list
 
-Shared decisions first, so a format builds on them once. S, M, L are
+The Go program is retired as the reference (owner decision), so each
+item is built once, in the crates; item 0 is to say so in AGENTS.md and
+`docs/switch.md` and to take `make parity` and the Go gates out of the
+workflow. Shared decisions first, so a format builds on them once. S, M, L are
 rough sizes; "cases" marks items that change the recorded cases widely.
 
 **Shared engine (`cli` and what every format uses)**
@@ -558,7 +575,7 @@ rough sizes; "cases" marks items that change the recorded cases widely.
 15. D8 find; D9 `--format text`, `--limit` on `read`. M.
 16. D19 levels from 1. S, cases (every list in `read`).
 17. D13 `--html` and plan in `create`; `contents`. M.
-18. D15 `defect`; D25 once its design is signed. S.
+18. D15 `defect`; D25. S.
 
 **xlsx**
 
@@ -583,28 +600,25 @@ not after each.
 
 ## 6. Questions for the owner
 
+Decided by the owner on 2026-12-23 and folded in above: the Go
+reference is retired; a pptx object given no name takes the name
+PowerPoint would give; `change_mode` defaults to `direct` in docx
+`create` only; `redline`'s `auto` is the diff mechanism (D25).
+
+Still open:
+
 1. **Enumerated values (D20).** Shown as snake_case with the OOXML
    token accepted, or shown as OOXML tokens as today? I picked
    snake_case for one vocabulary; the cost is that `read` no longer
    shows the spelling `xml` shows, and item 9 grows.
-2. **The Go reference.** AGENTS.md says behaviour is changed in both
-   programs. For this work list that doubles the cost. Is the Go
-   program retired as the reference before the work starts, or are the
-   changes made twice?
-3. **vsdx links to files (D17).** Drop writing them, or keep them as
-   vsdx's own exception?
-4. **A missing `name` in pptx (D10).** Stored as `""`. PowerPoint's
-   selection pane then shows an empty row; whether that is acceptable
-   needs a look in PowerPoint, which I cannot open. The other pick is
-   the name PowerPoint would give ("Rectangle 5"), which is a decision
-   the tool makes (against P2).
-5. **`redline` (D25).** Is `auto` meant to choose per edit? If so, by
-   what rule?
-6. **docx `create` (D13).** Is `change_mode` left out in `create`
-   acceptable as the one place it has a default?
+2. **vsdx links to files (D17).** Drop writing them (my pick), or keep
+   them as vsdx's own exception?
+3. **D25's names.** `revisions: diff | exact` (my pick), or `redline:
+   diff | exact`?
 
 Not decidable without Office, and unchanged by this document: every
-"Visio unconfirmed" item, and that PowerPoint and Word open the output
-of the renamed and reshaped operations as they open today's (the
-written bytes do not change with a field's name, so the risk is in
-items 10, 14 and 17 only).
+"Visio unconfirmed" item; the table of PowerPoint's default object
+names (D10) should be taken from PowerPoint-authored files; and that
+PowerPoint and Word open the output of the reshaped operations as they
+open today's (the written bytes do not change with a field's name, so
+the risk is in items 10, 14 and 17 only).
