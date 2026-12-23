@@ -110,8 +110,27 @@ pub fn rels_name(source: &str) -> String {
     format!("{dir}_rels/{file}.rels")
 }
 
+/// The namespace of a relationships part.
+const NS_RELS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
+
+/// checked_root returns a relationships part's document, or a *PartError
+/// with a *RelsRootError when its root is not Relationships of NS_RELS: it
+/// states no relationships then, and cannot be read as if it did.
+fn checked_root(name: &str, doc: Document) -> Result<Document> {
+    if doc.root().is_some_and(|r| r.is(NS_RELS, "Relationships")) {
+        return Ok(doc);
+    }
+    let root = doc.root().map_or("(none)".into(), |r| r.name().to_string());
+    Err(Error::of(PartError {
+        name: name.into(),
+        err: Error::of(RelsRootError { root }),
+    }))
+}
+
 impl Package {
-    /// Rels returns the relationships of source ("/" for the package).
+    /// Rels returns the relationships of source ("/" for the package). A
+    /// relationships part that cannot be read, or whose root is not
+    /// Relationships, is a *PartError.
     pub fn rels(&self, source: &str) -> Result<Rc<Rels>> {
         let source = rooted(source);
         let key = part_key(&source);
@@ -123,7 +142,7 @@ impl Package {
         }
         let name = rels_name(&source);
         let doc = match self.member(&name).filter(|m| !m.deleted.get()) {
-            Some(m) => Some(m.tree()?),
+            Some(m) => Some(checked_root(&m.name, m.tree()?)?),
             None => None,
         };
         let state = Rc::new(RelsState {
