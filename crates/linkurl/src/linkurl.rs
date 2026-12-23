@@ -35,3 +35,27 @@ pub fn allowed(target: &str) -> bool {
     scheme(target.trim_matches(' '))
         .is_some_and(|s| SCHEMES.iter().any(|w| ascii::equal_fold(&s, w)))
 }
+
+/// NEW_TARGET says what a link a plan writes may be, for the messages of
+/// a refusal and help.
+pub const NEW_TARGET: &str = "a new link is an http, https, mailto or tel URL";
+
+/// ShownHref returns the href and, for a target Allowed refuses, the
+/// data-href an <a> shows a stored target in: HTML handed to a browser
+/// then holds no live link of another scheme.
+pub fn shown_href(target: &str) -> (&str, Option<&str>) {
+    if allowed(target) {
+        (target, None)
+    } else {
+        ("#", Some(target))
+    }
+}
+
+/// TargetOf returns the target an <a> written in either form ShownHref
+/// gives means: data-href where href is "#".
+pub fn target_of<'a>(href: &'a str, data_href: Option<&'a str>) -> &'a str {
+    match data_href {
+        Some(kept) if href == "#" && !kept.is_empty() => kept,
+        _ => href,
+    }
+}
