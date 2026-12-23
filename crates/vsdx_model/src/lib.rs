@@ -30,6 +30,7 @@ mod visit;
 
 pub use build::*;
 pub use cells::*;
+pub use connects::side_of;
 pub(crate) use connects::*;
 pub use drawing::*;
 pub use drawtext::*;

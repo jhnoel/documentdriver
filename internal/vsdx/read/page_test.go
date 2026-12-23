@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
@@ -380,4 +381,18 @@ func TestScalingPage(t *testing.T) {
 	}
 	laws.Scales(t, "vsdx Page", setup)
 	laws.TimeScales(t, "vsdx Page", setup)
+}
+
+// TestSiteNames checks that --detail sites gives each connection site
+// its number, and its side where it lies on one.
+func TestSiteNames(t *testing.T) {
+	for fixture, want := range map[string]string{
+		"v5-glue":   `"sites":[[180,144],[108,144]],"site_names":["1 right","2 left"]`,
+		"v2-master": `"sites":[[144,117]],"site_names":["1 top"]`,
+	} {
+		got, err := Page(fixtureBytes(t, fixture), "BASE", "page0", Options{Detail: "sites"})
+		if err != nil || !strings.Contains(string(got), want) {
+			t.Errorf("%s: %s, %v; want %s", fixture, got, err, want)
+		}
+	}
 }

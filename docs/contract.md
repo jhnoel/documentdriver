@@ -3391,7 +3391,9 @@ form in `read` output and in plans (`help values`).
   `from`, `to`, `from_glue`, `to_glue`, `fill`, `line`, `html`,
   `from_side`, `to_side` (read only: the side, `top`, `right`,
   `bottom` or `left`, the point of `from_glue` or `to_glue` is on; left
-  out when it is on none, §3, Glue), `sites` with `--detail sites`, `z`, `origins`, `omitted`, `xml` for
+  out when it is on none, §3, Glue), `sites` with `--detail sites` (beside it
+  `site_names`, one per site in the same order: the number a plan gives
+  the point and the side it is on, `["1 top", "2 right", "3"]`), `z`, `origins`, `omitted`, `xml` for
   kind `other` with `--detail full`); vsdx adds `name_u` (when it
   differs), `master`, `text` (plain), `props`, `hyperlinks`, `layers`, `glued`
   (control-handle glue, read only) and, with `--detail full`, `cells`

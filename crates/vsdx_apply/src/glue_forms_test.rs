@@ -207,3 +207,25 @@ fn glue_sides() {
         assert!(got.contains(want), "changed {got}, want {want}");
     }
 }
+
+/// read --detail sites gives each connection site its number, and its
+/// side where it lies on one.
+#[test]
+fn site_names() {
+    let opt = vsdx_read::Options {
+        detail: "sites".into(),
+        ..Default::default()
+    };
+    for (name, want) in [
+        (
+            "v5-glue",
+            r#""sites":[[180,144],[108,144]],"site_names":["1 right","2 left"]"#,
+        ),
+        ("v2-master", r#""sites":[[144,117]],"site_names":["1 top"]"#),
+    ] {
+        let input = std::fs::read(&fixture(name).path).unwrap();
+        let page = vsdx_read::page(&input[..], "", "page0", &opt).unwrap();
+        let page = String::from_utf8(page).unwrap();
+        assert!(page.contains(want), "{name}: {page}, want {want}");
+    }
+}

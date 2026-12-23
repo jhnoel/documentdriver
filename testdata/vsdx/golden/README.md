@@ -21,7 +21,8 @@ Layout rules the goldens fix (R2 implements them):
   (only when it differs from name), master (only on the shape that
   stores Master), parent, hidden, box (2-D shapes; 1-D only with full),
   rot (when not 0), flip_h, flip_v, from, to, from_glue, to_glue,
-  from_side, to_side, glued, fill, line, html, text, props, layers, sites; with full: z,
+  from_side, to_side, glued, fill, line, html, text, props, layers, sites,
+  site_names; with full: z,
   origins (keys sorted), cells (stored order), omitted. Empty or absent
   values are left out.
 - Numbers: points through geom.FormatNum; inches through
