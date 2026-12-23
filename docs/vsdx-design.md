@@ -746,7 +746,7 @@ in force, and its own laws.
   1. `text.set`, `text.replace`;
   2. `prop.set` (value), `prop.add`, `prop.delete`;
   3. `object.move`, `object.set` (box, rot, flips: resize per decision c);
-  4. `object.set` fill (`"none"`, `{"hex"}`), line (`w`, `color`, `dash`
+  4. `object.set` fill (`"none"`, `"#RRGGBB"`), line (`width`, `color`, `dash`
      as the stored LinePattern number), `name`;
   5. `object.add` from an existing master (`master: "master2"` or the
      master's `name`), `at` page or group, `box` or `pin`, `html`, `as`;

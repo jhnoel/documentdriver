@@ -48,7 +48,7 @@ class Document(_Document):
         recalculate the drawing). orientation is left out for a square page;
         print_orientation is the printer's and may differ. A stencil has masters and
         no pages. A second page or shape that has the ID of another is page0~2,
-        page0/s5~2.
+        page0/s5~2; a background_page that is not there is #7.
 
         A page: page, name, units, size, orientation, layers, objects, connections,
         hazards. An object has
@@ -140,7 +140,7 @@ class Document(_Document):
         recalculate the drawing). orientation is left out for a square page;
         print_orientation is the printer's and may differ. A stencil has masters and
         no pages. A second page or shape that has the ID of another is page0~2,
-        page0/s5~2.
+        page0/s5~2; a background_page that is not there is #7.
 
         A page: page, name, units, size, orientation, layers, objects, connections,
         hazards. An object has
