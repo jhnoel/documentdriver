@@ -181,7 +181,7 @@ Elements:
 
 Attributes: the ones {read} writes on these elements (style with the
 properties it shows, lang, dir, href and data-* such as data-level, the
-0-based level of a paragraph). Send them back as read; an attribute or
+level of a paragraph, 1 to 9). Send them back as read; an attribute or
 style property the grammar does not have is refused by name.
 
 A value the file stores that the HTML does not show (east Asian and symbol

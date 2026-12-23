@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -165,8 +166,8 @@ func TestTableShapeUndo(t *testing.T) {
 }
 
 // blockSlide is a 3 by 3 table whose row 1 cell 1 spans two rows and two
-// columns, as PowerPoint writes a block merge: (1,2) hMerge, (2,1)
-// vMerge, (2,2) both.
+// columns: (1,2) hMerge, (2,1) vMerge, (2,2) both. Its merged cells do
+// not repeat the spans, as those PowerPoint writes do (repeatedSpans).
 func blockSlide() []byte {
 	tbl := pptxtest.TblPr + pptxtest.Grid(3) +
 		pptxtest.Row(pptxtest.Cell(` gridSpan="2" rowSpan="2"`, "Block"), pptxtest.EmptyCell(` hMerge="1"`), pptxtest.Cell("", "r1c3")) +
@@ -233,14 +234,15 @@ func flags(t *testing.T, path string) [][]string {
 // TestTableShapeBlockMerge: inserting a row or column strictly inside a
 // region merged both ways grows the span along that axis only and merges
 // the new cells the way PowerPoint marks a block's covered cells: the
-// region's first column (row) vMerge (hMerge), the others both.
+// region's first column (row) vMerge (hMerge) with the region's gridSpan
+// (rowSpan), the others both.
 func TestTableShapeBlockMerge(t *testing.T) {
 	for _, c := range []struct {
 		op   string
 		want string
 	}{
-		{`{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}`, "[[gs2rs3 h -] [v hv -] [v hv -] [- - -]]"},
-		{`{"op":"column.insert","at":"slide1/s3/column:2","position":"before"}`, "[[gs3rs2 h h -] [v hv hv -] [- - - -]]"},
+		{`{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}`, "[[gs2rs3 h -] [gs2v hv -] [v hv -] [- - -]]"},
+		{`{"op":"column.insert","at":"slide1/s3/column:2","position":"before"}`, "[[gs3rs2 rs2h h -] [v hv hv -] [- - - -]]"},
 		{`{"op":"column.insert","at":"slide1/s3/column:3","position":"before"}`, "[[gs2rs2 h - -] [v hv - -] [- - - -]]"},
 		{`{"op":"row.delete","at":"slide1/s3/row:2"}`, "[[gs2 h -] [- - -]]"},
 		{`{"op":"column.delete","at":"slide1/s3/column:2"}`, "[[rs2 -] [v -] [- -]]"},
@@ -287,8 +289,9 @@ func repeatedSpans() []byte {
 
 // TestTableShapeRepeatedSpans: every insert and delete of one or two rows
 // or columns of a table whose merged cells repeat the block's spans
-// leaves a table that reads back whole, each repeated span equal to the
-// anchor's; only a delete that cuts the anchor off is refused.
+// leaves a table that reads back whole, its block written as before, new
+// cells included: each first cell of a row (column) repeats the anchor's
+// gridSpan (rowSpan); only a delete that cuts the anchor off is refused.
 func TestTableShapeRepeatedSpans(t *testing.T) {
 	for _, line := range []string{"row", "column"} {
 		for at := 1; at <= 5; at++ {
@@ -324,27 +327,38 @@ func TestTableShapeRepeatedSpans(t *testing.T) {
 					}
 					want := map[string]int{"row": 3, "column": 3}
 					want[line] = along
-					blocks := 0
+					gs, rs := "", ""
+					if want["column"] > 1 {
+						gs = fmt.Sprintf("gs%d", want["column"])
+					}
+					if want["row"] > 1 {
+						rs = fmt.Sprintf("rs%d", want["row"])
+					}
+					var block [][]string // the block's cells, the rest left out
 					for _, row := range flags(t, path) {
-						for _, f := range row {
-							gs, rs := "", ""
-							if want["column"] > 1 {
-								gs = fmt.Sprintf("gs%d", want["column"])
-							}
-							if want["row"] > 1 {
-								rs = fmt.Sprintf("rs%d", want["row"])
-							}
-							switch f {
-							case gs + rs:
-								blocks++
-							case "-", gs + "v", rs + "h", "v", "h", "hv":
-							default:
-								t.Errorf("%s: a cell states %s", op, f)
-							}
+						if row = slices.DeleteFunc(row, func(f string) bool { return f == "-" }); len(row) > 0 {
+							block = append(block, row)
 						}
 					}
-					if blocks != 1 {
-						t.Errorf("%s: %d anchors", op, blocks)
+					var wantBlock [][]string
+					for r := range want["row"] {
+						var row []string
+						for c := range want["column"] {
+							switch {
+							case r == 0 && c == 0:
+								row = append(row, gs+rs)
+							case r == 0:
+								row = append(row, rs+"h")
+							case c == 0:
+								row = append(row, gs+"v")
+							default:
+								row = append(row, "hv")
+							}
+						}
+						wantBlock = append(wantBlock, row)
+					}
+					if got, want := fmtRows(block), fmtRows(wantBlock); got != want {
+						t.Errorf("%s:\n got %s\nwant %s", op, got, want)
 					}
 				}
 			}

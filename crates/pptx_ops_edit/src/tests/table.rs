@@ -88,8 +88,9 @@ fn repeated_spans() -> String {
 
 /// Every insert and delete of one or two rows or columns of a table whose
 /// merged cells repeat the block's spans leaves a table that reads back
-/// whole, each repeated span equal to the anchor's; only a delete that cuts
-/// the anchor off is refused.
+/// whole, its block written as before, new cells included: each first cell
+/// of a row (column) repeats the anchor's gridSpan (rowSpan); only a delete
+/// that cuts the anchor off is refused.
 #[test]
 fn repeated_spans_follow() {
     for (line, how) in [Line::Rows, Line::Columns]
@@ -130,19 +131,23 @@ fn repeated_spans_follow() {
                 Line::Rows => (along as i64, 3),
                 Line::Columns => (3, along as i64),
             };
-            let mut anchors = 0;
-            for cell in grid.cells.iter().flatten() {
-                let spans = (cell.row_span, cell.grid_span);
-                if spans == (rows, cols) && !cell.merged() {
-                    anchors += 1;
-                    continue;
-                }
-                assert!(
-                    [(1, 1), (rows, 1), (1, cols)].contains(&spans),
-                    "{what}: {spans:?}"
-                );
-            }
-            assert_eq!(anchors, 1, "{what}");
+            // The block's cells, row by row: spans, hMerge and vMerge.
+            let block: Vec<_> = grid
+                .cells
+                .iter()
+                .flatten()
+                .map(|c| (c.row_span, c.grid_span, c.h_merge, c.v_merge))
+                .filter(|c| *c != (1, 1, false, false))
+                .collect();
+            let want: Vec<_> = (0..rows)
+                .flat_map(|r| (0..cols).map(move |c| (r, c)))
+                .map(|(r, c)| {
+                    let rs = if r == 0 { rows } else { 1 };
+                    let gs = if c == 0 { cols } else { 1 };
+                    (rs, gs, c > 0, r > 0)
+                })
+                .collect();
+            assert_eq!(block, want, "{what}");
         }
     }
 }

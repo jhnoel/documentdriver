@@ -373,8 +373,9 @@ pptx slide operations:
   same plan that names the deleted slide, an object on it, or an alias
   made on it is `not_found`, and the plan applies nothing.
 - **`slide.delete {at}`** removes the slide from the slide list, the
-  custom shows that list it (a show left empty stays) and its section
-  (a section left empty stays), and deletes the slide part and every
+  custom shows that list it (a show left empty stays), its section
+  (a section left empty stays) and the list of slides folded in outline
+  view (how the editor last showed it), and deletes the slide part and every
   part only it holds: its notes slide, comments, tags, charts, embedded
   objects and media that no other part refers to. Layouts, masters,
   the notes master, the comment authors and media another slide uses
@@ -541,10 +542,11 @@ columns.
   inserted strictly inside a merged cell's span (between two of the
   rows, or columns, it covers) join it: its `row_span`
   (`column_span`) grows by `count` and the new cells it covers are
-  `merged`. Inserting at a merge's edge leaves it as it is. The other
-  rows (columns) keep their heights (widths), and the frame grows by
-  the new lines' size. A copied `a16:rowId` or `a16:colId` gets a new
-  value, unique in the table.
+  `merged` (in the file the first of each new row, or column, repeats
+  the merge's other span, as PowerPoint writes it). Inserting at a
+  merge's edge leaves it as it is. The other rows (columns) keep their
+  heights (widths), and the frame grows by the new lines' size. A copied
+  `a16:rowId` or `a16:colId` gets a new value, unique in the table.
 - `row.delete` and `column.delete` remove `count` rows (columns) from
   `at`, with their cells and text; a merged cell that spans deleted and
   kept lines loses the deleted ones from its span, one whose lines are
@@ -2767,8 +2769,9 @@ Attribute conventions, both tools:
 - Everything else is `data-<name>`: lower case, words joined by `-`, no
   tool or format prefix (`data-revision`, not `data-docx-revision`). The
   JSON key `foo_bar` and the attribute `data-foo-bar` name the same fact.
-- The same name means the same thing in both tools: `data-level` (0-based
-  list or outline level), `data-color`, `data-highlight`, `data-kind`.
+- The same name means the same thing in both tools: `data-level` (list or
+  outline level; docx counts from 0, 0 to 8, and pptx from 1, 1 to 9),
+  `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
 
 docx dialect: the elements,

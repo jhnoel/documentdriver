@@ -211,7 +211,7 @@ impl Op for SlideDelete {
         let prels = t.pkg.rels(&pres)?;
         let key = opc::part_key(&part);
         let (owned, in_) = t.held_by(&part, &pres)?;
-        let stale = t.unused_links(&name, &in_)?;
+        let (stale, folded) = t.unused_links(&name, &in_)?;
         let mut rids = BTreeSet::new();
         for r in prels.all() {
             if r.external() {
@@ -238,6 +238,9 @@ impl Op for SlideDelete {
             for rid in &rids {
                 prels.remove(rid);
             }
+        }
+        for (src, rids) in &folded {
+            t.unfold(src, rids)?;
         }
         for l in &stale {
             let rels = t.pkg.rels(&l.src)?;
@@ -358,20 +361,28 @@ impl Tx {
     /// whose action used it), which slide.delete removes with the slide. A
     /// relationship an attribute still uses is a link (a hyperlink or action
     /// that jumps to the slide, a zoom): it refuses the operation, as does a
-    /// part that cannot be read to tell.
-    pub(crate) fn unused_links(&self, name: &str, in_: &[InLink]) -> gostd::Result<Vec<InLink>> {
+    /// part that cannot be read to tell. One used only by the entry of a
+    /// slide folded in outline view (folded_slide) is no link: it is among
+    /// those returned, and its id is in the map under its part, so that the
+    /// entry goes with it.
+    pub(crate) fn unused_links(
+        &self,
+        name: &str,
+        in_: &[InLink],
+    ) -> gostd::Result<(Vec<InLink>, IdsByPart)> {
         let mut stale = Vec::new();
+        let mut folded = IdsByPart::new();
         let mut links = Vec::new();
-        // The relationship ids each source's attributes use; None for a
-        // source that cannot be read.
-        let mut used: BTreeMap<&str, Option<BTreeSet<String>>> = BTreeMap::new();
+        // The relationship ids each source's attributes use, and those its
+        // folded_slide entries do; None for a source that cannot be read.
+        let mut used: BTreeMap<&str, Option<[BTreeSet<String>; 2]>> = BTreeMap::new();
         for l in in_ {
             let u = used.entry(&l.src).or_insert_with(|| {
                 let doc = self.pkg.part(&l.src).and_then(|pt| pt.tree()).ok()?;
-                let mut u = BTreeSet::new();
+                let mut u = [BTreeSet::new(), BTreeSet::new()];
                 if let Some(root) = doc.root() {
                     root.walk(&mut |n| {
-                        u.extend(
+                        u[usize::from(folded_slide(n))].extend(
                             n.attrs()
                                 .into_iter()
                                 .filter(|a| is_rel_attr(n, a))
@@ -382,8 +393,16 @@ impl Tx {
                 }
                 Some(u)
             });
-            if u.as_ref().is_some_and(|u| !u.contains(&l.rid)) {
+            if let Some([links, folds]) = u
+                && !links.contains(&l.rid)
+            {
                 stale.push(l.clone());
+                if folds.contains(&l.rid) {
+                    folded
+                        .entry(l.src.clone())
+                        .or_default()
+                        .insert(l.rid.clone());
+                }
                 continue;
             }
             links.push(format!("{} (relationship {})", link_source(&l.src), l.rid));
@@ -398,8 +417,41 @@ impl Tx {
                 ),
             ));
         }
-        Ok(stale)
+        Ok((stale, folded))
     }
+
+    /// unfold removes from part src the folded_slide entries that name one
+    /// of the relationships rids; the list stays, empty or not.
+    fn unfold(&self, src: &str, rids: &BTreeSet<String>) -> gostd::Result<()> {
+        let h = self.ws.part_region(src)?;
+        let mut gone = Vec::new();
+        h.elem(0).walk(&mut |n| {
+            if n.kind() != Kind::ElementNode {
+                return false;
+            }
+            let named =
+                |a: &ooxml_tree::Attribute| rids.contains(a.value.as_ref()) && is_rel_attr(n, a);
+            if folded_slide(n) && n.attrs().iter().any(named) {
+                gone.push(n);
+            }
+            true
+        });
+        gone.into_iter().try_for_each(|n| h.remove_node(n))
+    }
+}
+
+/// IdsByPart are relationship ids under the part they are of.
+type IdsByPart = BTreeMap<String, BTreeSet<String>>;
+
+/// folded_slide reports whether n is the entry of a slide folded to its
+/// title in outline view (p:sld in the p:sldLst of p:outlineViewPr in the
+/// view properties part): how the editor last showed the slide, not a link
+/// to it.
+fn folded_slide(n: Node) -> bool {
+    let list = n.parent();
+    is(n, PML, "sld")
+        && is(list, PML, "sldLst")
+        && is(list.and_then(Node::parent), PML, "outlineViewPr")
 }
 
 /// isRelAttr reports whether attribute a of element n is in the

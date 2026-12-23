@@ -1,0 +1,6 @@
+arg pptx
+arg help
+arg html
+exit 0
+stdout 71689feb2bf6dba31e27173b13b7168d89bf6204c988b5aa3b5b1f0a3560a103
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

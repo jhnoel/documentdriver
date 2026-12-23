@@ -389,10 +389,10 @@ func twoTablesSlide() []byte {
 }
 
 // TestLawsTableShape runs the shape suite on the merged fixture, the
-// block merge fixture, a two-table slide and a plain table, requiring
+// block merge fixtures, a two-table slide and a plain table, requiring
 // every law to run on each.
 func TestLawsTableShape(t *testing.T) {
-	for i, slide := range [][]byte{pptxtest.MergedTableSlide(), blockSlide(), twoTablesSlide(), pptxtest.TableSlide(3, 4)} {
+	for i, slide := range [][]byte{pptxtest.MergedTableSlide(), blockSlide(), twoTablesSlide(), pptxtest.TableSlide(3, 4), repeatedSpans()} {
 		for seed := range uint64(10) {
 			var rep laws.Report
 			shapeSuite().Check(t, pptxtest.Deck(t, slide), 60+10*uint64(i)+seed, &rep)
