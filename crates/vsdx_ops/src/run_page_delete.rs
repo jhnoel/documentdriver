@@ -12,7 +12,7 @@ impl PageDeleteSpec {
         _arg2: &str,
         _arg3: Rc<dyn ids::Source>,
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
-        let addr = resolve_page(&self.at, aliases)?;
+        let addr = resolve_page(&self.at, aliases, "at")?;
         if let Err(err) = ws.delete_page(&addr) {
             if err.is(&vsdx_edit::err_not_found()) || err.find::<vsdx_edit::Unreadable>().is_some()
             {

@@ -1,6 +1,5 @@
-//! Values of a plan written in another form than help shows: one that can
-//! mean one thing only is taken, any other refused with the form to write.
-//! The Go program has the same tests.
+//! Values of a plan written in another form than help shows: those that
+//! docs/contract.md names are taken, any other refused with the form to write.
 use std::path::PathBuf;
 use std::process::{Command, Output};
 
@@ -72,54 +71,6 @@ fn other_forms() {
     for (format, op, other, standard) in [
         (
             "xlsx",
-            r##""op":"row.insert","at":"VALUE","position":"before","count":2"##,
-            r##"Sheet1!2"##,
-            r##"Sheet1!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"row.format","at":"VALUE","height":30"##,
-            r##"Sheet1!2"##,
-            r##"Sheet1!2:2"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"row.delete","at":"VALUE""##,
-            r##"Sheet1!1"##,
-            r##"Sheet1!1:1"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"column.insert","at":"VALUE","position":"after","count":1"##,
-            r##"Sheet1!A"##,
-            r##"Sheet1!A:A"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"column.format","at":"VALUE","width":20"##,
-            r##"Sheet1!b"##,
-            r##"Sheet1!B:B"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"column.delete","at":"VALUE""##,
-            r##"Sheet1!A"##,
-            r##"Sheet1!A:A"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"sheet.rename","at":"VALUE","name":"Data""##,
-            r##"Sheet1"##,
-            r##"sheet:Sheet1"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"sheet.duplicate","at":"VALUE","name":"Copy""##,
-            r##"Sheet1"##,
-            r##"sheet:Sheet1"##,
-        ),
-        (
-            "xlsx",
             r##""op":"range.format","at":"Sheet1!A1","fill":"VALUE""##,
             r##"#ffCC00"##,
             r##"ffCC00"##,
@@ -141,18 +92,6 @@ fn other_forms() {
             r##""op":"range.set_conditional_format","at":"Sheet1!A1:A2","rules":[{"type":"expression","formulas":["=A1>1"],"dxf":{"fill":"VALUE"}}]"##,
             r##"#FFCC00"##,
             r##"FFCC00"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"range.set_validation","at":"Sheet1!A1:A2","type":"list","items":["1","3"],"show_error_message":true,"error":VALUE"##,
-            r##""Pick one""##,
-            r##"{"text":"Pick one"}"##,
-        ),
-        (
-            "xlsx",
-            r##""op":"range.set_validation","at":"Sheet1!A1:A2","type":"none","show_input_message":true,"prompt":VALUE"##,
-            r##""Pick one""##,
-            r##"{"text":"Pick one"}"##,
         ),
         (
             "pptx",
@@ -178,11 +117,36 @@ fn other_forms() {
     }
 }
 
-/// What could mean more is refused, with the form to write.
+/// Any other form is refused, with the one to write.
 #[test]
-fn two_meanings() {
+fn refused_forms() {
     let files = Files::new("two");
     for (format, op, hint) in [
+        (
+            "xlsx",
+            r##""op":"row.insert","at":"Sheet1!2","position":"before""##,
+            r##"write Sheet1!2:2"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"row.delete","at":"'Q1 A'!2""##,
+            r##"write 'Q1 A'!2:2"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"column.format","at":"Sheet1!B","width":20"##,
+            r##"write Sheet1!B:B"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"sheet.rename","at":"Sheet1","name":"Data""##,
+            r##"write sheet:Sheet1"##,
+        ),
+        (
+            "xlsx",
+            r##""op":"range.set_validation","at":"Sheet1!A1:A2","type":"none","show_input_message":true,"prompt":"Pick one""##,
+            r##""##,
+        ),
         (
             "xlsx",
             r##""op":"row.delete","at":"Sheet1!A4""##,

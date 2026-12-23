@@ -7,6 +7,44 @@ use std::io::Write;
 /// The most entries printed when --limit does not say.
 pub const DEFAULT_LIMIT: i64 = 10000;
 
+/// Where a result stopped that --limit, or the most bytes a format prints,
+/// cut: the last address printed or, where a scope names the rest, that
+/// scope, in the form the command takes it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+pub struct Truncated {
+    #[tag(json = "after,omitempty")]
+    pub after: String,
+    #[tag(json = "next,omitempty")]
+    pub next: String,
+}
+
+impl Truncated {
+    /// The cut after the last address printed.
+    pub fn after(at: &str) -> Self {
+        Self {
+            after: at.into(),
+            ..Self::default()
+        }
+    }
+
+    /// The cut whose rest is the scope next.
+    pub fn next(scope: &str) -> Self {
+        Self {
+            next: scope.into(),
+            ..Self::default()
+        }
+    }
+}
+
+/// What cut a result, as its note says it.
+pub const AT_LIMIT: &str = "at --limit";
+
+/// The note of a search cut after n matches: by what is AT_LIMIT, or says
+/// which other bound it was.
+pub fn cut_note(n: usize, by: &str) -> String {
+    format!("search stopped after {n} matches {by}")
+}
+
 /// The --format flag with the forms a command has, json first.
 pub fn format_flag(forms: &[&str], help: &str) -> Flag {
     Flag {
@@ -64,23 +102,19 @@ impl Parsed {
 
     /// Writes find's matches as --format text prints them: a line each, its
     /// address, a tab and its text. A search that --limit cut ends with a
-    /// line that has no address and says so.
+    /// line that has no tab and says so.
     pub fn write_matches<'a>(
         &self,
         w: &mut dyn Write,
         matches: impl IntoIterator<Item = (&'a str, &'a str)>,
-        cut_after: Option<&str>,
+        cut: Option<&Truncated>,
     ) -> gostd::Result<()> {
         let mut b = String::new();
         for (at, text) in matches {
             text_line(&mut b, at, text);
         }
-        if let Some(at) = cut_after {
-            text_line(
-                &mut b,
-                "",
-                &format!("(more after {at}: --limit cut the search)"),
-            );
+        if let Some(Truncated { after: at, .. }) = cut {
+            b += &format!("(more after {at}: --limit cut the search)\n");
         }
         self.write_text(w, &b)
     }

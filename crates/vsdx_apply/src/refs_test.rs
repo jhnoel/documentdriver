@@ -118,7 +118,7 @@ fn new_page_takes_no_named_id() {
 /// Group.ungroup refuses a group that has a comment and takes one without.
 #[test]
 fn ungroup_keeps_the_comment() {
-    const OP: &str = r#"{"op":"group.ungroup","at":"page0/s3"}"#;
+    const OP: &str = r#"{"op":"object.ungroup","at":"page0/s3"}"#;
     let err = run_on(fixture("v20-refs"), OP).err().unwrap();
     assert!(err.to_string().contains("page0/s3 has a comment"), "{err}");
     let d = patched(

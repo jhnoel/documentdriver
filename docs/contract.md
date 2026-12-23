@@ -707,8 +707,8 @@ them per operation.
   last match is `not_found`. `level` and `restart_after` are 0 to 8, the
   nine levels a list has (`restart_after` names a level above its own).
   `start` is 0 to 2147483647, the tool's limit (Word's is unconfirmed).
-  `count` of rows or columns, and `rows` and `columns` of `table.insert`,
-  are 1 to 100, the tool's limit. `columns` of `section.set_layout` is 1
+  `count` of rows or columns (default 1), and `rows` and `columns` of
+  `table.insert`, are 1 to 100, the tool's limit. `columns` of `section.set_layout` is 1
   to 45; `num_id` and `page_number_start` are 1 to 2147483647.
 - **Values that are not OOXML tokens**, matched exactly as spelled, as
   every enumerated value is: paragraph `alignment` `left`, `center`,
@@ -2689,10 +2689,10 @@ An address is a string that names one thing in one document.
   `w14:paraId` only (the read markup shows it as the paragraph's `id`;
   one without a stored id has none), counted with `~n` across those
   stories; a body paragraph with the same address wins. Such a
-  paragraph is listed in `changed` with the markup of its header or
-  footer; a note's paragraph with the markup of the smallest block of
-  its note that holds it (the paragraph as `read` shows it in the note,
-  or its list, in a table cell too), as a body paragraph is.
+  paragraph is listed in `changed` once, however many sections show it,
+  with the markup of the smallest block of its header, footer or note
+  that holds it (the paragraph as `read` shows it there, or its list, in
+  a table cell too), as a body paragraph is.
   An operation that edits main-document paragraphs
   only (`table.insert`, `list.set`, `section.set_boundary`,
   `comment.add`, `equation.replace`, `equation.delete`) refuses such an

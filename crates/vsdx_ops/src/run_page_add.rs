@@ -40,12 +40,12 @@ pub(crate) fn duplicate_name(pages: &[PageInfo], name: &str) -> bool {
 /// afterFor returns the after address for a page.add, and the page
 /// the new page is moved before when it goes before the first page:
 /// AddPage only appends or inserts after a page, so a page before
-/// the first is appended and then reordered before at, the first page.
-pub(crate) fn after_for(pages: &[PageInfo], at: &str, position: &str) -> Result<(String, String)> {
-    if at.is_empty() || position != "before" {
-        return Ok((at.to_string(), String::new()));
+/// the first is appended and then reordered before to, the first page.
+pub(crate) fn after_for(pages: &[PageInfo], to: &str, position: &str) -> Result<(String, String)> {
+    if to.is_empty() || position != "before" {
+        return Ok((to.to_string(), String::new()));
     }
-    let a = vsd::parse(at)?;
+    let a = vsd::parse(to)?;
     let mut seen = 0;
     let idx = pages.iter().position(|p| {
         if p.id == a.container {
@@ -55,10 +55,10 @@ pub(crate) fn after_for(pages: &[PageInfo], at: &str, position: &str) -> Result<
     });
     let Some(idx) = idx else {
         let err = vsdx_edit::err_not_found();
-        return Err(errorf!(wrap err; "{err}: {at}"));
+        return Err(errorf!(wrap err; "{err}: {to}"));
     };
     if idx == 0 {
-        return Ok((String::new(), at.to_string()));
+        return Ok((String::new(), to.to_string()));
     }
     let prev = &pages[idx - 1];
     let dup = pages[..idx].iter().filter(|p| p.id == prev.id).count() as i64;
@@ -124,16 +124,16 @@ impl PageAddSpec {
                 return Err(orientation_mismatch(size, &shape, &self.orientation).into());
             }
         }
-        // at and position go together (chunk CC13), as the plan rules
+        // to and position go together (chunk CC13), as the plan rules
         // refuse a lone one before the drawing is opened: a direct
         // caller gets the same refusal here, before any page is added.
         if let Some((msg, field)) = check_page_add_together(self) {
             return Err(cli::err!(cli::CODE_INVALID_OPERATION, field, "{msg}").into());
         }
-        let at_addr = if self.at.is_empty() {
+        let to_addr = if self.to.is_empty() {
             String::new()
         } else {
-            resolve_page(&self.at, aliases)?
+            resolve_page(&self.to, aliases, "to")?
         };
         let (d, r) = open_doc(ws)?;
         let part = pages_part_name(ws, &d)?;
@@ -156,9 +156,12 @@ impl PageAddSpec {
             .into());
         }
         let order = bg_pages(ws)?;
-        let (mut after, before_first) = after_for(&pages, &at_addr, &self.position)?;
+        if !to_addr.is_empty() && !order.iter().any(|p| p.addr == to_addr) {
+            return Err(cli::err!(cli::CODE_NOT_FOUND, "to", "no {to_addr}: not found").into());
+        }
+        let (mut after, before_first) = after_for(&pages, &to_addr, &self.position)?;
         let background = self.background == Some(true);
-        if at_addr.is_empty() && !background {
+        if to_addr.is_empty() && !background {
             // A foreground page goes after the last foreground page, so
             // it stays before the background pages (§3, Background pages).
             if let Some(p) = order.iter().rfind(|p| !p.background) {
@@ -196,7 +199,7 @@ impl PageAddSpec {
         if background {
             ws.set_page_background(&addr, Some(&true), None, false)?;
         }
-        if !at_addr.is_empty() {
+        if !to_addr.is_empty() {
             check_page_order(ws, &order, "position")?;
         }
         if !self.background_page.is_empty() {

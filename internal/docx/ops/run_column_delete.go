@@ -3,12 +3,12 @@ package ops
 // DeleteColumns is column.delete (docxdriver's edit_table).
 type DeleteColumns struct {
 	At    string `json:"at"`
-	Count Whole  `json:"count"`
+	Count Whole  `json:"count" default:"1"`
 }
 
 // opColumnDelete is column.delete's entry in the operation table.
 var opColumnDelete = OpDef{
-	Name: "column.delete", New: func() Spec { return &DeleteColumns{} },
+	Name: "column.delete", New: func() Spec { return &DeleteColumns{Count: 1} },
 	Rules: deleteColumnsRules,
 	Track: DirectOnly, Direct: OnlyDirect, TrackGuards: refusedInTrack,
 }

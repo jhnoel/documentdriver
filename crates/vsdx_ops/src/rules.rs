@@ -318,8 +318,8 @@ pub(crate) fn check_page_add(s: &PageAddSpec) -> Option<(String, String)> {
     if !s.as_.is_empty() && !cli::valid_alias(&s.as_) {
         return broken("as must match [A-Za-z_][A-Za-z0-9_]*", "as");
     }
-    if !s.at.is_empty() && !address_ok(&s.at, &[vsdx_vsd::KIND_PAGE]) {
-        return broken("at must be a page address or $name", "at");
+    if !s.to.is_empty() && !address_ok(&s.to, &[vsdx_vsd::KIND_PAGE]) {
+        return broken("to must be a page address or $name", "to");
     }
     if !s.orientation.is_empty() && !orientation_ok(&s.orientation) {
         return broken("orientation must be portrait or landscape", "orientation");

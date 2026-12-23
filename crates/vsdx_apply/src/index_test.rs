@@ -91,15 +91,15 @@ fn an_op(
         6 => {
             let at = vec![at, a_shape(rnd, page, ids, made)];
             (
-                "group.create",
-                Rc::new(GroupCreateSpec {
+                "object.group",
+                Rc::new(ObjectGroupSpec {
                     at,
                     as_,
                     ..Default::default()
                 }),
             )
         }
-        7 => ("group.ungroup", Rc::new(GroupUngroupSpec { at })),
+        7 => ("object.ungroup", Rc::new(ObjectUngroupSpec { at })),
         8 => (
             "object.move",
             Rc::new(ObjectMoveSpec {
@@ -183,7 +183,7 @@ fn index_is_the_walk() {
                     "object.add",
                     "object.add in a group",
                     "object.duplicate",
-                    "group.create",
+                    "object.group",
                 ]
                 .contains(&name)
                 {

@@ -756,8 +756,8 @@ in force, and its own laws.
   8. `page.add` (`name`, `as`, `position`), `page.rename`, `page.delete`,
      `page.reorder` (`to`, `position`), `page.set` (`orientation`, `size`).
 - **P3:** master import (copying a master from another file), layers (`layer.add`,
-  `object.set layers`), `object.duplicate` (done, §21), `group.create`,
-  `group.ungroup`, master import, comments.
+  `object.set layers`), `object.duplicate` (done, §21), `object.group`,
+  `object.ungroup`, master import, comments.
 
 ## 6. Performance
 
@@ -1014,7 +1014,7 @@ labelled "LibreOffice ...: Visio unconfirmed" as xlsx did.
 | VE19 | Does Visio draw FillPattern 2 to 8 and 19 to 24 as the Fill dialog names them (contract §3, Pattern fills), at what spacing and line weight, does `FillBkgndTrans` 1 make the background clear, and do the patterns print and export to PDF as vector hatching or as bitmaps? |
 | VE20 | Does Visio open and draw a master-less shape whose one Geometry section is `RelMoveTo` then `RelLineTo` or `RelCubBezTo` rows as vsdx writes them (NoFill 1 open, 0 closed), with line ends on the open ones, and does a resize scale the rows? |
 | VE21 | Does Visio draw `TextBkgnd` stored as `#RRGGBB` (no formula) as that colour, at `TextBkgndTrans`, over the text and its margins rather than the whole text block; and does it read Character and Paragraph rows written with `F="Inh"` cells as inherited, showing the formatting vsdx's html says? |
-| VE22 | Does Visio open a group `group.create` writes (Type Group, no geometry, `ResizeMode` 0, no `GroupProperties` section) as its own: members scale with it through their `Sheet.<id>!Width*k` cells, a double-click on a member edits that member's text, and the group selects first? |
+| VE22 | Does Visio open a group `object.group` writes (Type Group, no geometry, `ResizeMode` 0, no `GroupProperties` section) as its own: members scale with it through their `Sheet.<id>!Width*k` cells, a double-click on a member edits that member's text, and the group selects first? |
 | VE23 | When Visio duplicates a shape (Ctrl+D, or copy and paste on the page), does it rename the copy (`Name`/`NameU` `base.<new ID>`), and does it accept a copy that keeps the original's names, as `object.duplicate` writes it? Does it keep glue between copied shapes and drop glue to shapes outside the selection, as `object.duplicate` does? |
 | VE24 | Does Visio read a Hyperlink section as vsdx writes it (a full row of Description, Address, SubAddress, ExtraInfo, Frame, SortKey, NewWindow, Default, Invisible, booleans 0 or 1, rows named Row_<n> or by the plan), list the links on the shape's menu and follow an address, a relative file path and a sub_address page? Does an instance whose master has Hyperlink rows show local rows merged by name, as vsdx reads them? |
 | VE25 | Does Visio read Layer rows as `page.set` writes them (a new row's eleven cells in the corpus's order, Color 255, Snap 1, Glue 1, NameUniv the name), show a renamed layer's members on it, hide a layer's shapes when Visible is 0, and read a shape's LayerMember `"1;0"` as both layers? Does it accept a new layer whose index skips one a shape names with no layer row (IX 1 with no row 0), and what does it do with such a dangling index? |
@@ -1689,7 +1689,7 @@ allows `LicenseRef-`). `verifyWheel` (every release) and
 copied without the wheel prints the notices and licence texts with
 `vsdx help fonts`.
 
-## 19. Groups: group.create and group.ungroup (2026-11-25, accepted by the owner 2026-12-16)
+## 19. Groups: object.group and object.ungroup (2026-11-25, accepted by the owner 2026-12-16)
 
 Hatching is best drawn as real lines with their own weight
 (LibreOffice's pattern fills are fixed hairlines whose densities are
@@ -1697,7 +1697,7 @@ hard to tell apart in black-and-white reproduction), so a box and its
 hatch lines must be one object: moving or resizing the box carries the
 hatching. vsdx had no way to make a group.
 
-`group.create {at, as, name}` and `group.ungroup {at}` take pptx's
+`object.group {at, as, name}` and `object.ungroup {at}` take pptx's
 names and fields (the contract's rule: pptx's keys where pptx has
 them). Wrapping existing shapes was chosen over `object.add kind:
 group`, because it is what Visio's Group command does and what the
@@ -1753,7 +1753,7 @@ children not so bound: a moved member keeps its local place when the
 group is later resized. Writing `Sheet.<group>!Width*k'` instead is
 the alternative, an owner question.
 
-`group.ungroup` rewrites each child from its page box (`place.Box` in
+`object.ungroup` rewrites each child from its page box (`place.Box` in
 the group, `place.Unplace` in the container: Unplace takes the LocPin
 as a fraction of the box, which the first version passed in inches)
 and drops formulas on the group; it refuses what it would destroy: the
@@ -1763,7 +1763,7 @@ A group that is neither turned nor flipped only translates its
 children by its corner (PinX - LocPinX, PinY - LocPinY). For such a
 group both ops move the position cells in exact decimal arithmetic on
 the stored values (`exactShift`), and the size and angle cells keep
-their stored values, so `group.create` then `group.ungroup` restores
+their stored values, so `object.group` then `object.ungroup` restores
 every member's cells byte for byte (hunt3 finding 10: through floats
 60489.vsdx's s111 came back as 3.6318405859880665 for
 3.631840585988066, a 0.01 pt drift of a text block). Turned or flipped

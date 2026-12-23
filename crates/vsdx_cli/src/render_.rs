@@ -267,6 +267,7 @@ pub(crate) fn page_marks(
             .iter()
             .map(|site| [site.pt.x, site.pt.y])
             .collect();
+        mark.site_numbers = o.sites.borrow().iter().map(|site| site.n).collect();
         for (glue, end) in [(&o.from_glue, &from), (&o.to_glue, &to)] {
             if !glue.borrow().is_empty()
                 && let Some(end) = &**end

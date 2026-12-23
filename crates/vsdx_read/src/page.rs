@@ -259,6 +259,19 @@ pub(crate) struct CellJSON {
     pub f: String,
 }
 
+/// siteJSON is one connection site as --detail sites shows it: its number,
+/// the file's own, which glue names ("s12:3"), where it is, and the side of
+/// the shape's box it is on, "" on none.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
+pub(crate) struct SiteJSON {
+    #[tag(json = "n")]
+    pub n: i64,
+    #[tag(json = "at")]
+    pub at: Vec<Number>,
+    #[tag(json = "side,omitempty")]
+    pub side: &'static str,
+}
+
 /// omissionJSON is one omitted property as --detail full shows it.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
 pub(crate) struct OmissionJSON {
@@ -342,9 +355,7 @@ pub(crate) struct ObjectJSON {
     #[tag(json = "layers,omitempty")]
     pub layers: Vec<String>,
     #[tag(json = "sites,omitempty")]
-    pub sites: Vec<Vec<Number>>,
-    #[tag(json = "site_names,omitempty")]
-    pub site_names: Vec<String>,
+    pub sites: Vec<SiteJSON>,
     #[tag(json = "z,omitempty")]
     pub z: Option<i64>,
     #[tag(json = "origins,omitempty")]
@@ -677,8 +688,14 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
         });
     }
     let sites = obj.sites.borrow().clone();
-    j.sites = sites.iter().map(|s| point_json(Some(&s.pt), in_)).collect();
-    j.site_names = sites.iter().map(|s| site_name(obj, s)).collect();
+    j.sites = sites
+        .iter()
+        .map(|s| SiteJSON {
+            n: s.n,
+            at: point_json(Some(&s.pt), in_),
+            side: vsdx_model::side_of(obj, s.pt),
+        })
+        .collect();
     if full {
         j.z = Some(obj.z);
         j.origins = Some(obj.origins.borrow().clone()).filter(|m| !(**m).is_empty());
@@ -700,15 +717,6 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
             .collect();
     }
     j
-}
-
-/// siteName returns connection site s of obj as a plan names it: its
-/// number and, where it lies on a side of the box, the side ("1 top").
-fn site_name(obj: &vsdx_model::Object, s: &vsdx_model::Site) -> String {
-    match vsdx_model::side_of(obj, s.pt) {
-        "" => s.n.to_string(),
-        side => format!("{} {side}", s.n),
-    }
 }
 
 /// selectObjects returns the objects of p kept by o.IDs and o.Region, in paint order.

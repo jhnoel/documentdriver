@@ -13,9 +13,8 @@ use std::rc::Rc;
 /// paragraph has the markup of the smallest block of the box holding it,
 /// an address no block lists is found by its rendered id attribute, and
 /// an address not rendered at all is absent from the result. A paragraph
-/// of a header or footer (StoryParagraphs) has the markup of the header or
-/// footer it is in, one of a note the markup of the note's block holding
-/// it. Markup that references notes is followed by the asides read
+/// of a header, footer or note (StoryParagraphs) has the markup of the
+/// smallest block of the story holding it. Markup that references notes is followed by the asides read
 /// writes, cut to those notes (withNotes): what read shows of that
 /// address (ruling B43).
 ///
@@ -194,7 +193,7 @@ pub(crate) fn agent_form(styles: &Styles) -> impl Fn(&str) -> String + use<> {
 }
 
 /// Affected is the markup of each paragraph address. Addresses whose
-/// markup is one element, as those of a header's paragraphs are, share it.
+/// markup is one element, as those of a list's items are, share it.
 pub type Affected = BTreeMap<String, Rc<str>>;
 
 /// Span is a piece of a rendering: the block of its body or, with a region
@@ -219,6 +218,7 @@ pub(crate) fn markup_of(
     let mut found = Affected::new();
     let mut notes = new_note_index(r, form);
     let (in_body, in_html) = (IdPlaces::default(), IdPlaces::default());
+    let stories = OnceCell::new();
     for id in para_ids {
         let block = block_of.get(id.as_str()).copied().or_else(|| {
             let at = in_body.first(&r.body, id)? as i64;
@@ -229,9 +229,11 @@ pub(crate) fn markup_of(
                 ..Default::default()
             })
         });
-        let span = block
-            .map(Span::Block)
-            .or_else(|| story_region(r, in_html.first(&r.html, id)? as i64).map(Span::Region));
+        let span = block.map(Span::Block).or_else(|| {
+            let at = in_html.first(&r.html, id)? as i64;
+            let stories = stories.get_or_init(|| StoryRegions::new(&r.regions));
+            stories.at(at).map(Span::Region)
+        });
         let Some(span) = span else { continue };
         let m = rendered.entry(span).or_insert_with(|| {
             let (html, start, end) = match span {
@@ -277,15 +279,54 @@ impl<'a> IdPlaces<'a> {
     }
 }
 
-/// storyRegion is the index of the region of r that is the header or footer
-/// whose rendering holds the offset at of r's HTML, or the smallest block of
-/// a note that does (the paragraph, or the list holding it, in a table's
-/// cell too, as for a body paragraph).
-fn story_region(r: &Rendered, at: i64) -> Option<usize> {
-    let holds = |g: &Region| !g.part.is_empty() && g.start <= at && at < g.end;
-    (0..r.regions.len())
-        .filter(|&i| holds(&r.regions[i]))
-        .min_by_key(|&i| r.regions[i].end - r.regions[i].start)
+/// storyRegions finds the smallest region of a story holding an offset of
+/// a rendering's HTML. Regions nest or are apart.
+struct StoryRegions<'a> {
+    regions: &'a [Region],
+    /// The regions' indexes by start, outer before inner, each with the
+    /// place here of the one around it.
+    order: Vec<(usize, Option<usize>)>,
+}
+
+impl<'a> StoryRegions<'a> {
+    /// Orders regions.
+    fn new(regions: &'a [Region]) -> StoryRegions<'a> {
+        let mut order: Vec<_> = (0..regions.len())
+            .filter(|&i| !regions[i].part.is_empty())
+            .map(|i| (i, None))
+            .collect();
+        order.sort_by_key(|&(i, _)| (regions[i].start, -regions[i].end));
+        let mut around: Option<usize> = None;
+        for k in 0..order.len() {
+            let start = regions[order[k].0].start;
+            while let Some((i, outer)) = around.map(|a| order[a])
+                && regions[i].end <= start
+            {
+                around = outer;
+            }
+            order[k].1 = around;
+            around = Some(k);
+        }
+        StoryRegions { regions, order }
+    }
+
+    /// at is the index of the smallest region whose markup holds the offset
+    /// at: a header's or footer's, a note's or a text box's block (the
+    /// paragraph, or the list holding it, in a table's cell too, as for a
+    /// body paragraph), or a header or footer.
+    fn at(&self, at: i64) -> Option<usize> {
+        let after = self
+            .order
+            .partition_point(|&(i, _)| self.regions[i].start <= at);
+        let mut next = after.checked_sub(1);
+        while let Some((i, outer)) = next.map(|k| self.order[k]) {
+            if at < self.regions[i].end {
+                return Some(i);
+            }
+            next = outer;
+        }
+        None
+    }
 }
 
 /// AffectedMarkupOf is AffectedMarkup from r, a whole-document agent

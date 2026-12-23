@@ -53,12 +53,12 @@ fn group_child_repeated_id() {
         ("3", RESIZE, "<Cell N='Width' V='4' F='Sheet.3!Width*1'/>"),
         (
             "3",
-            r#"{"ops":[{"op":"group.ungroup","at":"page0/s3"}]}"#,
+            r#"{"ops":[{"op":"object.ungroup","at":"page0/s3"}]}"#,
             MOVED,
         ),
         (
             "1",
-            r#"{"ops":[{"op":"group.ungroup","at":"page0/s1~2"}]}"#,
+            r#"{"ops":[{"op":"object.ungroup","at":"page0/s1~2"}]}"#,
             MOVED,
         ),
     ] {

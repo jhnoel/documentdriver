@@ -125,9 +125,9 @@ func TestWholeGlueHint(t *testing.T) {
 	for _, tc := range []struct {
 		cell, want string
 	}{
-		{"", `glue to a connection point or side, as "s1:right"`},
+		{"", `glue to a connection point or side, as "s1:top"`},
 		{"<Cell N='BegTrigger' V='1' F='_XFTRIGGER(EventXFMod)'/>",
-			`glue to a connection point or side, as "s1:right", or add the connector with object.add master "Dynamic connector"`},
+			`glue to a connection point or side, as "s1:top", or add the connector with object.add master "Dynamic connector"`},
 	} {
 		path := vsdxtest.Patched(t, "v2-master", map[string][2]string{
 			"visio/masters/masters.xml": {named, strings.ReplaceAll(named, "Pair", "Dynamic connector")},
@@ -141,6 +141,52 @@ func TestWholeGlueHint(t *testing.T) {
 		e, ok := errors.AsType[*cli.Error](err)
 		if !ok || e.Hint != tc.want || !strings.HasPrefix(e.Message, "the connector is not from a master") {
 			t.Errorf("%v, hint %q; want %q", err, e.Hint, tc.want)
+		}
+	}
+}
+
+// wholeGlueHints are whole-shape glue the connector does not take, with
+// the code and hint of the refusal. Of v5-glue's shapes, s1 has points on
+// its right and left and s3 has none; "left" moves the right one to the
+// left, and "centre" both of s2 to its centre.
+var wholeGlueHints = [][4]string{
+	{`{"op":"object.set","at":"page0/s4","from_glue":"s1"}`, "", cli.CodeOperationFailed, `glue to a connection point or side, as "s1:right"`},
+	{`{"op":"object.set","at":"page0/s4","from_glue":"s1"}`, "left", cli.CodeOperationFailed, `glue to a connection point or side, as "s1:left"`},
+	{`{"op":"object.set","at":"page0/s4","to_glue":"s3"}`, "", cli.CodeOperationFailed,
+		`page0/s3 has no connection points: give the position of the end in "to" instead of "to_glue"`},
+	{`{"op":"object.add","at":"page0","geom":"polyline","closed":true,"points":[[100,130],[150,100],[200,130],[150,160]],"as":"d"},{"op":"object.add","at":"page0","kind":"connector","from_glue":"$d","to":[300,300]}`, "", cli.CodeOperationFailed,
+		` has no connection points: give the position of the end in "from" instead of "from_glue"`},
+	{`{"op":"object.set","at":"page0/s4","to_glue":"s2"}`, "centre", cli.CodeOperationFailed, `glue to a connection point, as "s2:1"`},
+	{`{"op":"object.set","at":"page0/s4","to_glue":"s99"}`, "", cli.CodeNotFound, ""},
+	{`{"op":"object.add","at":"page0","kind":"connector","from_glue":"s99","to":[300,300]}`, "", cli.CodeNotFound, ""},
+}
+
+// betweenX is what v5-glue stores between the X cells of a shape's two
+// connection points.
+const betweenX = "<Cell N='Y' V='0.25'/><Cell N='DirX' V='0'/><Cell N='DirY' V='0'/><Cell N='Type' V='0'/><Cell N='AutoGen' V='0'/></Row><Row T='Connection' IX='1'>"
+
+// movedPoints are the edits of v5-glue's page that wholeGlueHints name.
+var movedPoints = map[string][2]string{
+	"left":   {"IX='0'><Cell N='X' V='1'/>", "IX='0'><Cell N='X' V='0'/>"},
+	"centre": {"IX='0'><Cell N='X' V='0'/>" + betweenX + "<Cell N='X' V='1'/>", "IX='0'><Cell N='X' V='0.5'/>" + betweenX + "<Cell N='X' V='0.5'/>"},
+}
+
+// TestWholeGlueHintTarget checks that the hint of a refused whole-shape
+// glue names what the target has, and that a missing target is not_found.
+func TestWholeGlueHintTarget(t *testing.T) {
+	for _, tc := range wholeGlueHints {
+		path := vsdxtest.Fixture(t, "v5-glue")
+		if edit, ok := movedPoints[tc[1]]; ok {
+			path = vsdxtest.Patched(t, "v5-glue", map[string][2]string{"visio/pages/page1.xml": edit})
+		}
+		p, errs := ops.ParsePlan([]byte(`{"ops":[` + tc[0] + `]}`))
+		if len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		_, err := Run(path, p, Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+		e, ok := errors.AsType[*cli.Error](err)
+		if !ok || e.Code != tc[2] || !strings.HasSuffix(e.Hint, tc[3]) || (tc[3] == "") != (e.Hint == "") {
+			t.Errorf("%s: %v, hint %q; want %s, hint %q", tc[0], err, e.Hint, tc[2], tc[3])
 		}
 	}
 }

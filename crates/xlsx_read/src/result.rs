@@ -162,7 +162,7 @@ pub struct CellsResult {
     pub styles: Option<Vec<StyleRegion>>,
     /// Truncated is set when --limit cut the read (decision 6).
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<Truncated>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
 }
@@ -301,17 +301,6 @@ pub struct ValidationAlert {
     pub text: String,
 }
 
-/// Truncated is where a cut read resumes.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub struct Truncated {
-    /// Next is the rest of Range from the first row not read: "Budget!A501:D1000"
-    /// (for a whole-rows range, "Budget!501:1000"), its last row the
-    /// smaller of Range's and the last row a cell or a listed unit
-    /// reaches (ruling B53).
-    #[tag(json = "next")]
-    pub next: String,
-}
-
 /// Group is one --group entry (approved shape): the members
 /// of one shared-formula group inside the range, which fill the rectangle
 /// At, all holding F written relative to At's top-left cell, as Excel
@@ -403,7 +392,7 @@ pub struct FindResult {
     #[tag(json = "matches")]
     pub matches: Vec<Match>,
     #[tag(json = "truncated,omitempty")]
-    pub truncated: Option<FindCut>,
+    pub truncated: Option<cli::Truncated>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
 }
@@ -419,14 +408,6 @@ pub struct Match {
     /// "=..." for --view formulas.
     #[tag(json = "value")]
     pub value: RawJSON,
-}
-
-/// FindCut is where a cut find stopped (approved shape: find
-/// has no --range to resume with): the last cell matched.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::ToJson)]
-pub struct FindCut {
-    #[tag(json = "after")]
-    pub after: String,
 }
 
 /// RawJSON is a pre-encoded JSON value (encoding/json.RawMessage without

@@ -1,4 +1,5 @@
 use crate::*;
+use std::collections::HashSet;
 
 /// setHyperlinks writes want as the hyperlinks of the shape at at
 /// (resolved through aliases) and returns its address when it wrote
@@ -39,7 +40,7 @@ pub(crate) fn set_hyperlinks(
     if hyperlinks_equal(want, &cur) {
         return Ok(Vec::new());
     }
-    check_new_addresses(want, &cur)?;
+    check_new_links(want, &cur)?;
     if let Some(typ) = st
         .node
         .and_then(|n| n.attr("Type"))
@@ -144,22 +145,55 @@ pub(crate) fn link_bool(b: bool) -> String {
     if b { "1" } else { "0" }.to_string()
 }
 
-/// checkNewAddresses returns the fault of the first address of want
-/// that is new (no hyperlink of cur, the shape's effective list, stores
-/// it) and outside newAddressOK, at hyperlinks[i].address.
-pub(crate) fn check_new_addresses(
+/// checkNewLinks returns the first fault of a value of want that is new: no
+/// hyperlink of cur, the shape's effective list, stores it in that member. A
+/// new name must pass the row-name rule, a new address newAddressOK, and a
+/// new text has no control character; no row name is given twice.
+pub(crate) fn check_new_links(
     want: &[HyperlinkSpec],
     cur: &[vsdx_inherit::Hyperlink],
 ) -> std::result::Result<(), gostd::Error> {
-    let stored: std::collections::HashSet<&str> = cur.iter().map(|c| c.address.as_str()).collect();
+    /// A text member of a hyperlink: its name, and what a plan and the
+    /// drawing hold in it.
+    type Member = (
+        &'static str,
+        fn(&HyperlinkSpec) -> &str,
+        fn(&vsdx_inherit::Hyperlink) -> &str,
+    );
+    const TEXTS: [Member; 6] = [
+        ("address", |h| &h.address, |c| &c.address),
+        ("sub_address", |h| &h.sub_address, |c| &c.sub_address),
+        ("description", |h| &h.description, |c| &c.description),
+        ("extra_info", |h| &h.extra_info, |c| &c.extra_info),
+        ("frame", |h| &h.frame, |c| &c.frame),
+        ("sort_key", |h| &h.sort_key, |c| &c.sort_key),
+    ];
+    let mut names = HashSet::new();
+    let named: HashSet<&str> = cur.iter().map(|c| c.name.as_str()).collect();
+    let stored = TEXTS.map(|(_, _, get)| cur.iter().map(get).collect::<HashSet<&str>>());
     for (i, h) in want.iter().enumerate() {
-        if !stored.contains(h.address.as_str()) && !new_address_ok(&h.address) {
-            return Err(address_error(
-                &cli::join(&cli::index("hyperlinks", i as i64), "address"),
-                &h.address,
-            )
-            .into());
+        let path = cli::index("hyperlinks", i as i64);
+        if !h.name.is_empty() && !named.contains(h.name.as_str()) && !cli::valid_alias(&h.name) {
+            return Err(name_error(&cli::join(&path, "name"), &h.name).into());
         }
+        for ((member, get, _), stored) in TEXTS.iter().zip(&stored) {
+            let text = get(h);
+            if stored.contains(text) {
+                continue;
+            }
+            let path = cli::join(&path, member);
+            if let Some(e) = control_error(&path, text) {
+                return Err(e.into());
+            }
+            if *member == "address" && !new_address_ok(text) {
+                return Err(address_error(&path, text).into());
+            }
+        }
+        let name = hyperlink_row_name(h, i as i64);
+        if names.contains(&name) {
+            return Err(twice_error(&path, &name).into());
+        }
+        names.insert(name);
     }
     Ok(())
 }

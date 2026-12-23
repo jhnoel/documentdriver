@@ -14,6 +14,6 @@
 {"op": "prop.delete", "at": "page0/s5/prop:Owner"}
 {"op": "page.delete", "at": "page1"}
 {"op": "page.reorder", "at": "page1", "to": "page0", "position": "before"}
-{"op": "group.create", "at": ["page0/s5", "page0/s6"], "as": "group"}
-{"op": "group.ungroup", "at": "page0/s7"}
+{"op": "object.group", "at": ["page0/s5", "page0/s6"], "as": "group"}
+{"op": "object.ungroup", "at": "page0/s7"}
 {"op": "document.set_properties", "title": "Order process", "creator": "Operations"}

@@ -179,6 +179,30 @@ mod tests {
         )]);
     }
 
+    /// A row or column operation without count means one row or column,
+    /// with cells or without.
+    #[test]
+    fn count_default() {
+        for op in [
+            r#""op":"row.insert","at":"table:1/row:1","position":"after""#,
+            r#""op":"row.insert","at":"table:1/row:1","position":"after","cells":["a"]"#,
+            r#""op":"row.delete","at":"table:1/row:1""#,
+            r#""op":"column.insert","at":"table:1/column:1","position":"after""#,
+            r#""op":"column.insert","at":"table:1/column:1","position":"after","cells":["a"]"#,
+            r#""op":"column.delete","at":"table:1/column:1""#,
+        ] {
+            let canonical = |count: &str| {
+                let text = format!(r#"{{"change_mode":"direct","ops":[{{{op}{count}}}]}}"#);
+                assert_eq!(faults(&text), Vec::<String>::new(), "{text}");
+                parse_plan(text.as_bytes())
+                    .0
+                    .expect("a plan")
+                    .canonical_json()
+            };
+            assert_eq!(canonical(""), canonical(r#","count":1"#));
+        }
+    }
+
     #[test]
     fn plan_values() {
         check(&[
