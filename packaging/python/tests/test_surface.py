@@ -6,6 +6,7 @@ or class, and the public names speak of documents, not processes.
 
 import importlib
 import inspect
+import json
 import keyword
 import os
 import re
@@ -15,7 +16,7 @@ import unittest
 import documentdriver
 from documentdriver import _document, _engine, _formats, _plan, _results, _spec, errors
 
-from .helpers import DECK
+from .helpers import DECK, ROOT
 
 # Flags with no parameter: the method's shape supplies them, or they change whitespace only.
 IMPLIED_FLAGS = {"out", "dry-run", "pretty", "help"}
@@ -197,6 +198,19 @@ class SurfaceTest(unittest.TestCase):
             text += " " + " ".join(inspect.signature(member).parameters)
         for word in PROCESS_WORDS:
             self.assertNotIn(word, text.lower())
+
+    def test_examples_are_calls(self):
+        """The example of each operation's method makes the operation the program's help shows."""
+        for fmt in _formats.DOCUMENTS:
+            plans = importlib.import_module("documentdriver.%s.plan" % fmt)
+            with open(os.path.join(ROOT, "docs", "examples", fmt + ".jsonl"), encoding="utf-8") as f:
+                for line in f:
+                    op = json.loads(line)
+                    plan = plans.Plan(**({"change_mode": "direct"} if fmt == "docx" else {}))
+                    method = getattr(plan, op["op"].replace(".", "_"))
+                    call = re.search(r"^ *example:\n *(.*)$", method.__doc__, re.M).group(1)
+                    eval(call, {"plan": plan})
+                    self.assertEqual(plan.to_dict()["ops"], [op], call)
 
 
 if __name__ == "__main__":

@@ -359,6 +359,9 @@ export interface PlanStyles {
  *
  * Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
  *
+ * example:
+ *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
+ *
  * fields:
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
  *   select             string, required. The exact text, as read shows it.
@@ -392,6 +395,9 @@ export interface TextReplace {
  * text.revise
  *
  * Several exact replacements inside one bounded scope: the paragraph `at`, the unique `within` span (in `at`, or anywhere in the body with `all`), or the whole body (`all: true`). Every edit resolves against the scope as it stands when this operation starts. Tracked: w:del / w:ins per edit. Direct: replaced, no revision.
+ *
+ * example:
+ *   {"op": "text.revise", "at": "0A1B2C3D", "edits": [{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}]}
  *
  * fields:
  *   at                 address, optional. The paragraph, by the id read shows (0A1B2C3D), or $name.
@@ -450,6 +456,9 @@ export interface TextReviseEdits {
  *
  * Insert `with` (or `html`: text and new footnotes and endnotes) at an insertion point: just before or after the selected text, or at the start (`before`) or end (`after`) of the paragraph when `select` is omitted. Tracked: w:ins. Direct: inserted, no revision.
  *
+ * example:
+ *   {"op": "text.insert", "at": "0A1B2C3D", "select": "the Supplier", "position": "after", "with": " and its agents"}
+ *
  * fields:
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
  *   select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
@@ -485,6 +494,9 @@ export interface TextInsert {
  * text.format
  *
  * Tracked: w:rPrChange. Direct: applied, no revision.
+ *
+ * example:
+ *   {"op": "text.format", "at": "0A1B2C3D", "select": "30 days", "bold": true, "color": "#C00000"}
  *
  * fields:
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
@@ -551,6 +563,9 @@ export interface TextFormat {
  *
  * One paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>_N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
  *
+ * example:
+ *   {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
+ *
  * fields:
  *   at                 address, required. A paragraph or a body table (table:1) to insert beside, as read shows it, or $name.
  *   position           before|after, required. Before or after at.
@@ -584,6 +599,9 @@ export interface ParagraphInsert {
  *
  * Tracked: old content deleted, new inserted. Direct: replaced, no revision. A <p> or heading replaces the paragraph's CSS: a property read shows on the paragraph that the html leaves out is removed, and the paragraph then inherits it; bare inline content keeps the paragraph's properties. An html that leaves the paragraph as it is (read's markup sent back) writes nothing in either mode.
  *
+ * example:
+ *   {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
+ *
  * fields:
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
  *   html               string, required. The paragraph as read shows it, or its content alone.
@@ -613,6 +631,9 @@ export interface ParagraphReplace {
  *
  * Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
  *
+ * example:
+ *   {"op": "paragraph.delete", "at": ["0A1B2C3D"]}
+ *
  * fields:
  *   at                 list of address, required. The paragraphs, always a list: ["0A1B2C3D"].
  *
@@ -629,6 +650,9 @@ export interface ParagraphDelete {
  * paragraph.format
  *
  * Tracked: w:pPrChange. Direct: applied, no revision.
+ *
+ * example:
+ *   {"op": "paragraph.format", "at": "0A1B2C3D", "alignment": "center", "space_after": 12}
  *
  * fields:
  *   at                 address or list of addresses, required. One address or a nonempty list. Group aliases expand in a list.
@@ -693,6 +717,9 @@ export interface LineSpacing {
  * list.set
  *
  * Assign selected paragraphs to a new or existing list. `remove` explicitly suppresses inherited numbering. Tracked: w:pPrChange; rejecting it also removes the list definitions it added once nothing refers to them (definitions the input already left unreferenced stay). Direct: applied, no revision.
+ *
+ * example:
+ *   {"op": "list.set", "at": ["0A1B2C3D", "0A1B2C3E"], "levels": [{"format": "decimal", "label": "%1.", "indent_left": 36, "first_line_indent": -18}]}
  *
  * fields:
  *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
@@ -777,6 +804,9 @@ export interface ListSetLevels {
  *
  * Replace one current equation with the LaTeX `latex`, without matching its reconstructed LaTeX. Tracked: the old equation deleted, the new one inserted. Direct: replaced.
  *
+ * example:
+ *   {"op": "equation.replace", "at": "0A1B2C3D/equation:1", "latex": "\\frac{a}{b}"}
+ *
  * fields:
  *   at                 address, required. The equation, as read shows it (0A1B2C3D/equation:1).
  *   latex              string, required. The new equation, in LaTeX.
@@ -801,6 +831,9 @@ export interface EquationReplace {
  *
  * Delete one current equation. A paragraph with other content keeps it; an equation that is all its paragraph holds (a display equation on its own line) takes the paragraph with it, as paragraph.delete does, where paragraph.delete takes that paragraph (not in a table cell, text box or note, which keep an empty paragraph). Tracked: a tracked deletion. Direct: removed.
  *
+ * example:
+ *   {"op": "equation.delete", "at": "0A1B2C3D/equation:1"}
+ *
  * fields:
  *   at                 address, required. The equation, as read shows it (0A1B2C3D/equation:1).
  *
@@ -817,6 +850,9 @@ export interface EquationDelete {
  * table.insert
  *
  * A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, cell row N column M is the paragraph alias `$<as>_rNcM` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
+ *
+ * example:
+ *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
  *
  * fields:
  *   at                 address, required. The paragraph to insert beside, by the id read shows, or $name.
@@ -853,6 +889,9 @@ export interface TableInsert {
  *
  * Delete the table. Tracked: every row a tracked deletion. Direct: removed, no revision.
  *
+ * example:
+ *   {"op": "table.delete", "at": "table:1"}
+ *
  * fields:
  *   at                 string, required. The table, table:1 as read shows it, or $name.
  *
@@ -870,6 +909,9 @@ export interface TableDelete {
  *
  * Tracked: w:tblPrChange. Direct: applied, no revision.
  *
+ * example:
+ *   {"op": "table.format", "at": "table:1", "format": {"alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}}
+ *
  * fields:
  *   at                 string, required. The table, table:1 as read shows it, or $name.
  *   format             object, required. The properties to set; those left out keep their value.
@@ -884,26 +926,11 @@ export interface TableDelete {
  *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
  *         format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
  *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.left object, optional. The left edge.
- *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.bottom object, optional. The bottom edge.
- *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.right object, optional. The right edge.
- *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.inside_horizontal object, optional. The lines between rows.
- *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.inside_vertical object, optional. The lines between columns.
- *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
+ *       format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
+ *       format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
+ *       format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
+ *       format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
  *     format.cell_spacing points, optional. The space between cells.
  *     format.padding   object, optional. The space inside every cell; the sides given are set.
  *       format.padding.top points, optional. 0 to 1584.
@@ -1061,6 +1088,9 @@ export interface TableFormatFormatPadding {
  *
  * Insert `count` rows before or after the row `at`. With `as`, the rows are the group `$<as>`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
  *
+ * example:
+ *   {"op": "row.insert", "at": "table:1/row:2", "position": "after", "count": 1}
+ *
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
  *   position           before|after, required. Before or after at.
@@ -1089,6 +1119,9 @@ export interface RowInsert {
  *
  * Delete `count` rows from the row `at`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
  *
+ * example:
+ *   {"op": "row.delete", "at": "table:1/row:2", "count": 1}
+ *
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
  *   count              integer, required. 1 to 100, at included.
@@ -1109,6 +1142,9 @@ export interface RowDelete {
  * row.format
  *
  * Tracked: w:trPrChange. Direct: applied, no revision.
+ *
+ * example:
+ *   {"op": "row.format", "at": "table:1/row:1", "format": {"repeating_header": true}}
  *
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
@@ -1156,6 +1192,9 @@ export interface RowFormatFormat {
  *
  * Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.
  *
+ * example:
+ *   {"op": "column.insert", "at": "table:1/column:2", "position": "after", "count": 1}
+ *
  * fields:
  *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
  *   position           before|after, required. Before or after at.
@@ -1184,6 +1223,9 @@ export interface ColumnInsert {
  *
  * Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.
  *
+ * example:
+ *   {"op": "column.delete", "at": "table:1/column:2", "count": 1}
+ *
  * fields:
  *   at                 string, required. The column, table:1/column:2 (counting from 1), or $name/column:2.
  *   count              integer, required. 1 to 100, at included.
@@ -1204,6 +1246,9 @@ export interface ColumnDelete {
  * cell.merge
  *
  * Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Refused in track mode: Word does not track it. Direct only.
+ *
+ * example:
+ *   {"op": "cell.merge", "at": "table:1/row:1/cell:1", "row_span": 1, "column_span": 2}
  *
  * fields:
  *   at                 string, required. The block's top left cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
@@ -1229,6 +1274,9 @@ export interface CellMerge {
  *
  * Split the merged cell `at`. Refused in track mode: Word does not track it. Direct only.
  *
+ * example:
+ *   {"op": "cell.split", "at": "table:1/row:1/cell:1"}
+ *
  * fields:
  *   at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
  *
@@ -1246,6 +1294,9 @@ export interface CellSplit {
  *
  * Tracked: w:tcPrChange. Direct: applied, no revision.
  *
+ * example:
+ *   {"op": "cell.format", "at": "table:1/row:1/cell:1", "format": {"fill": "#DDEBF7", "vertical_alignment": "center"}}
+ *
  * fields:
  *   at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
  *   format             object, required. The properties to set; those left out keep their value.
@@ -1257,26 +1308,11 @@ export interface CellSplit {
  *         format.borders.top.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
  *         format.borders.top.color string, optional. #RRGGBB, with A to F in upper case.
  *         format.borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.left object, optional. The left edge.
- *         format.borders.left.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.left.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.left.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.bottom object, optional. The bottom edge.
- *         format.borders.bottom.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.bottom.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.bottom.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.right object, optional. The right edge.
- *         format.borders.right.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.right.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.right.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.inside_horizontal object, optional. The lines between rows.
- *         format.borders.inside_horizontal.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_horizontal.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.inside_horizontal.width points, optional. 0.25 to 12, in steps of 0.25.
- *       format.borders.inside_vertical object, optional. The lines between columns.
- *         format.borders.inside_vertical.style nil|none|single|double|dotted|dashed|dotDash|dotDotDash|triple|wave|doubleWave, required. nil and none draw no line.
- *         format.borders.inside_vertical.color string, optional. #RRGGBB, with A to F in upper case.
- *         format.borders.inside_vertical.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       format.borders.left object, optional. The left edge. Its fields are those of format.borders.top.
+ *       format.borders.bottom object, optional. The bottom edge. Its fields are those of format.borders.top.
+ *       format.borders.right object, optional. The right edge. Its fields are those of format.borders.top.
+ *       format.borders.inside_horizontal object, optional. The lines between rows. Its fields are those of format.borders.top.
+ *       format.borders.inside_vertical object, optional. The lines between columns. Its fields are those of format.borders.top.
  *     format.fill      string, optional. #RRGGBB, with A to F in upper case.
  *     format.padding   object, optional. The space inside the cell; the sides given are set.
  *       format.padding.top points, optional. 0 to 1584.
@@ -1418,6 +1454,9 @@ export interface CellFormatFormatPadding {
  *
  * Tracked: w:sectPrChange. Direct: applied, no revision.
  *
+ * example:
+ *   {"op": "section.set_margins", "at": "section:1", "top": 72, "bottom": 72}
+ *
  * fields:
  *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
  *   top                points, optional. From the page's edge to the text.
@@ -1457,6 +1496,9 @@ export interface SectionSetMargins {
  * section.set_layout
  *
  * Tracked: w:sectPrChange. Direct: applied, no revision.
+ *
+ * example:
+ *   {"op": "section.set_layout", "at": "section:1", "page_size": "a4", "orientation": "landscape"}
  *
  * fields:
  *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
@@ -1526,6 +1568,9 @@ export interface SectionSetLayout {
  *
  * Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.
  *
+ * example:
+ *   {"op": "section.set_boundary", "at": "0A1B2C3D", "break_type": "nextPage"}
+ *
  * fields:
  *   at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
  *   remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
@@ -1553,6 +1598,9 @@ export interface SectionSetBoundary {
  *
  * Tracked: w:sectPrChange. Direct: applied, no revision.
  *
+ * example:
+ *   {"op": "section.set_first_page", "at": "section:1", "enabled": true}
+ *
  * fields:
  *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
  *   enabled            boolean, required. Whether the section's first page has its own header and footer (w:titlePg).
@@ -1573,6 +1621,9 @@ export interface SectionSetFirstPage {
  *
  * Refused in track mode: a document setting (settings.xml) Word records no revision for. Direct only.
  *
+ * example:
+ *   {"op": "document.set_even_odd_headers", "even_and_odd": true}
+ *
  * fields:
  *   even_and_odd       boolean, required. Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings).
  */
@@ -1586,6 +1637,9 @@ export interface DocumentSetEvenOddHeaders {
  * document.set_properties
  *
  * Set the document's core properties (docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+ *
+ * example:
+ *   {"op": "document.set_properties", "title": "Supply agreement", "creator": "Legal"}
  *
  * fields:
  *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
@@ -1622,6 +1676,9 @@ export interface DocumentSetProperties {
  *
  * Tracked: the old content a tracked deletion and the new a tracked insertion (simple fields written as complex field runs); a new header's part and reference cannot be tracked, so reject-all leaves it empty. `kind: first` records titlePg in a w:sectPrChange; `kind: even` is refused while even/odd headers are off. Direct: replaced, no revision.
  *
+ * example:
+ *   {"op": "header.set", "at": "section:1", "html": "<p>Confidential</p>"}
+ *
  * fields:
  *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
@@ -1652,6 +1709,9 @@ export interface HeaderSet {
  *
  * Tracked: the content becomes a tracked deletion and the (then empty) header stays referenced; refused after section 1, where removing a reference changes inheritance. Direct: the reference is removed. A header an earlier op of the plan made goes in either mode, with the w:titlePg (kind first) or even-and-odd setting (kind even, once no section has an even header) its making turned on: making it and deleting it writes nothing.
  *
+ * example:
+ *   {"op": "header.delete", "at": "section:1", "kind": "first"}
+ *
  * fields:
  *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
@@ -1671,6 +1731,9 @@ export interface HeaderDelete {
  * footer.set
  *
  * Tracked and direct as `header.set`.
+ *
+ * example:
+ *   {"op": "footer.set", "at": "section:1", "html": "<p>Page <page-number/> of <page-count/></p>"}
  *
  * fields:
  *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
@@ -1702,6 +1765,9 @@ export interface FooterSet {
  *
  * Tracked and direct as `header.delete`.
  *
+ * example:
+ *   {"op": "footer.delete", "at": "section:1", "kind": "first"}
+ *
  * fields:
  *   at                 address, required. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name.
  *   kind               default|first|even, optional. default when left out; first is the first page's, even the even pages'.
@@ -1721,6 +1787,9 @@ export interface FooterDelete {
  * comment.add
  *
  * Applied directly in both change modes: Word does not track comments.
+ *
+ * example:
+ *   {"op": "comment.add", "at": "0A1B2C3D", "select": "30 days", "text": "Check with finance."}
  *
  * fields:
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
@@ -1750,6 +1819,9 @@ export interface CommentAdd {
  *
  * Applied directly in both change modes: Word does not track comments.
  *
+ * example:
+ *   {"op": "comment.reply", "at": "comment:3", "text": "Done."}
+ *
  * fields:
  *   at                 address, required. The comment replied to (comment:N).
  *   text               string, required. The reply, plain text; \n starts a new paragraph.
@@ -1771,6 +1843,9 @@ export interface CommentReply {
  *
  * Applied directly in both change modes: Word does not track comments.
  *
+ * example:
+ *   {"op": "comment.set_status", "at": "comment:3", "status": "resolved"}
+ *
  * fields:
  *   at                 address, required. The comment (comment:N).
  *   status             open|resolved, required. The state of the comment's whole thread.
@@ -1791,6 +1866,9 @@ export interface CommentSetStatus {
  *
  * Applied directly in both change modes: Word does not track comments.
  *
+ * example:
+ *   {"op": "comment.delete", "at": "comment:3"}
+ *
  * fields:
  *   at                 address, required. The comment (comment:N): it goes with every reply in its thread.
  *
@@ -1807,6 +1885,9 @@ export interface CommentDelete {
  * bookmark.add
  *
  * Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). Body paragraphs only.
+ *
+ * example:
+ *   {"op": "bookmark.add", "at": "0A1B2C3D", "name": "Payment", "select": "30 days"}
  *
  * fields:
  *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
@@ -1837,6 +1918,9 @@ export interface BookmarkAdd {
  *
  * Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).
  *
+ * example:
+ *   {"op": "bookmark.rename", "at": "bookmark:Payment", "name": "Terms"}
+ *
  * fields:
  *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
  *   name               string, required. The new name.
@@ -1857,6 +1941,9 @@ export interface BookmarkRename {
  * bookmark.move
  *
  * Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).
+ *
+ * example:
+ *   {"op": "bookmark.move", "at": "bookmark:Payment", "to": "0A1B2C3E"}
  *
  * fields:
  *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
@@ -1887,6 +1974,9 @@ export interface BookmarkMove {
  *
  * Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).
  *
+ * example:
+ *   {"op": "bookmark.delete", "at": "bookmark:Payment"}
+ *
  * fields:
  *   at                 address, required. The bookmark, bookmark:Name as `read({ kind: "bookmarks" })` shows it.
  *
@@ -1903,6 +1993,9 @@ export interface BookmarkDelete {
  * revision.accept
  *
  * Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read({ kind: "revisions" })` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
+ *
+ * example:
+ *   {"op": "revision.accept", "at": "revision:7"}
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
@@ -1933,6 +2026,9 @@ export interface RevisionAccept {
  *
  * Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read({ kind: "revisions" })` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
  *
+ * example:
+ *   {"op": "revision.reject", "all": true, "author": "Ann"}
+ *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
  *   all                boolean, default false. Every revision of the document.
@@ -1961,6 +2057,9 @@ export interface RevisionReject {
  * revision.convert_to_formatting
  *
  * Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. When the file holds an id on more than one revision, `read({ kind: "revisions" })` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions, so it writes none of its own in either change mode.
+ *
+ * example:
+ *   {"op": "revision.convert_to_formatting", "at": "revision:7"}
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.

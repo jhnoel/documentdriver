@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/docs"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
@@ -36,7 +37,7 @@ func opDocs() []cli.OpDoc {
 		if !d.Implemented() {
 			continue
 		}
-		doc := cli.OpDoc{Name: d.Name, Summary: d.Summary,
+		doc := cli.OpDoc{Name: d.Name, Summary: d.Summary, Example: cli.Example(docs.VsdxExamples, d.Name),
 			Fields: cli.FieldDocs(reflect.TypeOf(d.New()).Elem(), nil)}
 		for j := range doc.Fields {
 			doc.Fields[j].Doc = docExamples.Replace(doc.Fields[j].Doc)

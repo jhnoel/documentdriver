@@ -5,6 +5,7 @@ edition.workspace = true
 
 [dependencies]
 cli = { path = "../cli" }
+docs = { path = "../docs" }
 geom = { path = "../geom" }
 godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }

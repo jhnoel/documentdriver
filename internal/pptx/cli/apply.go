@@ -5,6 +5,7 @@ import (
 	"os"
 	"reflect"
 
+	"github.com/jhnoel/documentdriver/docs"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/pptx/apply"
 	"github.com/jhnoel/documentdriver/internal/pptx/ops"
@@ -88,7 +89,7 @@ func opDocs() []cli.OpDoc {
 		if d.Pending {
 			continue
 		}
-		out = append(out, cli.OpDoc{Name: d.Name, Summary: d.Summary,
+		out = append(out, cli.OpDoc{Name: d.Name, Summary: d.Summary, Example: cli.Example(docs.PptxExamples, d.Name),
 			Fields: cli.FieldDocs(reflect.TypeOf(d.New()).Elem(), nil)})
 	}
 	return out

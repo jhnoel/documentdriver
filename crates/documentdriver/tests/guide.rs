@@ -132,3 +132,87 @@ fn guides_work() {
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
+
+/// Each operation's page starts with an example that a plan takes: what is
+/// refused is only what the example's addresses name, which the file lacks.
+#[test]
+fn examples_are_operations() {
+    let author = r#""change_mode": "direct", "author": "Ann", "#;
+    for (format, settings, examples, ops) in [
+        ("docx", author, docs::DOCX_EXAMPLES, docx_cli::op_docs()),
+        ("pptx", "", docs::PPTX_EXAMPLES, pptx_cli::op_docs()),
+        ("vsdx", "", docs::VSDX_EXAMPLES, vsdx_cli::op_docs()),
+        ("xlsx", "", docs::XLSX_EXAMPLES, xlsx_cli::op_docs()),
+    ] {
+        let dir = std::env::temp_dir().join(format!("examples-{format}-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        input(
+            format,
+            &dir,
+            r#"{"ops": [{"op": "document.set_properties", "title": "T"}]}"#,
+        );
+        assert_eq!(examples.lines().count(), ops.len(), "{format}");
+        for op in ops {
+            let page = cli::op_help(&op);
+            let shown = format!("\n\nexample:\n  {}\n", op.example);
+            assert!(!op.example.is_empty() && page.contains(&shown), "{page}");
+            let plan = format!("{{{settings}\"ops\": [{}]}}", op.example);
+            std::fs::write(dir.join("plan.json"), plan).unwrap();
+            let file = format!("in.{format}");
+            let (code, out) = run(&dir, &[format, "apply", "--dry-run", &file, "plan.json"]);
+            let refused = out.matches("\"code\":").count();
+            let missing = out.matches("\"code\":\"not_found\"").count();
+            assert!(code == 0 || refused == missing, "{}: {out}", op.name);
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}
+
+/// Reports in lost the paths under fields that page does not name: a path has
+/// a line of its own, or stands under one that refers to another's fields.
+fn unnamed(page: &str, fields: &[cli::FieldDoc], lost: &mut Vec<String>) {
+    for f in fields {
+        let line = page
+            .lines()
+            .find(|l| l.trim_start().starts_with(&format!("{} ", f.name)));
+        let Some(line) = line else {
+            lost.push(f.name.clone());
+            continue;
+        };
+        match line.rsplit_once(" Its fields are those of ") {
+            None => unnamed(page, &f.fields, lost),
+            Some((_, same)) => {
+                let same = same.trim_end_matches('.');
+                for sub in &f.fields {
+                    let there = format!("{same}{}", &sub.name[f.name.len()..]);
+                    let sub = cli::FieldDoc {
+                        name: there,
+                        fields: Vec::new(),
+                        ..sub.clone()
+                    };
+                    unnamed(page, &[sub], lost);
+                }
+            }
+        }
+    }
+}
+
+/// A page that prints a repeated block once still names every field of the
+/// operation's table.
+#[test]
+fn pages_name_every_field() {
+    let all = [
+        docx_cli::op_docs(),
+        pptx_cli::op_docs(),
+        vsdx_cli::op_docs(),
+        xlsx_cli::op_docs(),
+    ];
+    let mut shared = 0;
+    for op in all.iter().flatten() {
+        let (page, mut lost) = (cli::op_help(op), Vec::new());
+        unnamed(&page, &op.fields, &mut lost);
+        assert!(lost.is_empty(), "{}: {lost:?}", op.name);
+        shared += page.matches(" Its fields are those of ").count();
+    }
+    assert!(shared > 10, "{shared} blocks are printed once");
+}

@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/docs"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/opc"
@@ -362,6 +363,31 @@ func TestVersion(t *testing.T) {
 	for _, args := range [][]string{{"--version"}, {"docx", "--version"}, {"pptx", "--version"}, {"xlsx", "--version"}, {"vsdx", "--version"}} {
 		if code, out, _ := exec(args...); code != cli.ExitOK || out != want {
 			t.Errorf("%v: exit %d, %s", args, code, out)
+		}
+	}
+}
+
+// TestExamplesAreOperations checks that the page of each operation shows its
+// example, and that a plan takes it: what is refused is only what the
+// example's addresses name, which the file lacks.
+func TestExamplesAreOperations(t *testing.T) {
+	files := fixtures(t)
+	for f, examples := range map[string]string{"docx": docs.DocxExamples, "pptx": docs.PptxExamples, "vsdx": docs.VsdxExamples, "xlsx": docs.XlsxExamples} {
+		_, table, _ := exec(f, "help", "ops")
+		for line := range strings.Lines(examples) {
+			line = strings.TrimSpace(line)
+			op := strings.Split(line, `"`)[3]
+			if _, page, _ := exec(f, "help", op); !strings.Contains(page, "\n\nexample:\n  "+line+"\n") || !strings.Contains(table, "\n"+op+" ") {
+				t.Errorf("%s: no page with the example of %s", f, op)
+			}
+			plan := write(t, "plan.json", `{"ops": [`+line+`]}`)
+			if f == "docx" {
+				plan = write(t, "plan.json", `{"change_mode": "direct", "author": "Ann", "ops": [`+line+`]}`)
+			}
+			code, _, stderr := exec(f, "apply", "--dry-run", files[f], plan)
+			if code != cli.ExitOK && strings.Count(stderr, `"code":`) != strings.Count(stderr, `"code":"not_found"`) {
+				t.Errorf("%s: %s", op, stderr)
+			}
 		}
 	}
 }

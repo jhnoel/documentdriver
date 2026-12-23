@@ -88,9 +88,7 @@ class Line(TypedDict, total=False):
       begin              string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
         begin.arrow      string, required. triangle, stealth, dot, none, or the number.
         begin.size       integer, optional. 0 to 6.
-      end                string or object, optional. The same at to.
-        end.arrow        string, required. triangle, stealth, dot, none, or the number.
-        end.size         integer, optional. 0 to 6.
+      end                string or object, optional. The same at to. Its fields are those of begin.
     """
 
     w: float
@@ -241,6 +239,9 @@ class Plan(_Plan):
 
         add a shape (from a master, or a rect, ellipse, polyline or curve), a straight connector or a picture
 
+        example:
+          plan.object_add(at="page0", geom="rect", box=[72, 72, 144, 72], html="<p>Start</p>", fill={"hex": "#DDEBF7"}, as_="start")
+
         fields:
           at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
           as                 string, optional. A name for the new shape; later operations write $name for it.
@@ -269,9 +270,7 @@ class Plan(_Plan):
             line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
               line.begin.size integer, optional. 0 to 6.
-            line.end         string or object, optional. The same at to.
-              line.end.arrow string, required. triangle, stealth, dot, none, or the number.
-              line.end.size  integer, optional. 0 to 6.
+            line.end         string or object, optional. The same at to. Its fields are those of line.begin.
           from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector or 1-D master.
           to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector or 1-D master.
           from_glue          string, optional. s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue.
@@ -367,6 +366,9 @@ class Plan(_Plan):
 
         set an object's box, rotation, flips, name, fill, line, ends or glue
 
+        example:
+          plan.object_set(at="page0/s5", box=[72, 72, 144, 72], fill={"hex": "#DDEBF7"})
+
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
           box                list of 4 numbers, optional. [x, y, width, height] in view points, y down, as read shows box.
@@ -387,9 +389,7 @@ class Plan(_Plan):
             line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
               line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
               line.begin.size integer, optional. 0 to 6.
-            line.end         string or object, optional. The same at to.
-              line.end.arrow string, required. triangle, stealth, dot, none, or the number.
-              line.end.size  integer, optional. 0 to 6.
+            line.end         string or object, optional. The same at to. Its fields are those of line.begin.
           from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector.
           to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector.
           from_glue          string, optional. s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue.
@@ -443,6 +443,9 @@ class Plan(_Plan):
 
         replace a shape's text with HTML
 
+        example:
+          plan.text_set(at="page0/s5", html="<p><b>Start</b></p>")
+
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
           html               string, required. Replacement text as HTML (help html), as read shows html.
@@ -462,6 +465,9 @@ class Plan(_Plan):
         r"""prop.add
 
         add a shape data row
+
+        example:
+          plan.prop_add(at="page0/s5", name="Owner", type="string", value="Ada")
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
@@ -485,6 +491,9 @@ class Plan(_Plan):
 
         set a shape data row's value
 
+        example:
+          plan.prop_set(at="page0/s5/prop:Owner", value="Ada")
+
         fields:
           at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
           value              value, required. In the form read shows for the row's type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text.
@@ -504,6 +513,9 @@ class Plan(_Plan):
         r"""page.add
 
         add a page
+
+        example:
+          plan.page_add(name="Details", as_="details")
 
         fields:
           name               string, required. The new page's name, as read shows it.
@@ -532,6 +544,9 @@ class Plan(_Plan):
 
         rename a page
 
+        example:
+          plan.page_rename(at="page0", name="Overview")
+
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
           name               string, required. The page's new name, as read shows it.
@@ -549,6 +564,9 @@ class Plan(_Plan):
         r"""page.set
 
         set a page's size, orientation, background or layers
+
+        example:
+          plan.page_set(at="page0", size=[842, 595], orientation="landscape")
 
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
@@ -583,6 +601,9 @@ class Plan(_Plan):
 
         translate an object by dx, dy
 
+        example:
+          plan.object_move(at="page0/s5", dx=36, dy=0)
+
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
           dx                 number, default 0. Translation in points, or the plan's units, as read's box moves.
@@ -598,6 +619,9 @@ class Plan(_Plan):
 
         delete an object and the Connect rows that name it
 
+        example:
+          plan.object_delete(at="page0/s5")
+
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
 
@@ -611,6 +635,9 @@ class Plan(_Plan):
         r"""object.duplicate
 
         copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy
+
+        example:
+          plan.object_duplicate(at="page0/s5", dx=0, dy=108, as_="copy")
 
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture.
@@ -630,6 +657,9 @@ class Plan(_Plan):
 
         move an object in paint order within its parent
 
+        example:
+          plan.object_reorder(at="page0/s5", to="front")
+
         fields:
           at                 string, required. A shape address as read shows it (page0/s1), or $name.
           to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
@@ -648,6 +678,9 @@ class Plan(_Plan):
         r"""text.replace
 
         replace exact text in a shape or in every shape of a page
+
+        example:
+          plan.text_replace(at="page0/s5", select="Start", with_="Begin")
 
         fields:
           at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
@@ -670,6 +703,9 @@ class Plan(_Plan):
 
         delete a shape data row (hide a master's with Del)
 
+        example:
+          plan.prop_delete(at="page0/s5/prop:Owner")
+
         fields:
           at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
 
@@ -683,6 +719,9 @@ class Plan(_Plan):
 
         delete a page
 
+        example:
+          plan.page_delete(at="page1")
+
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
 
@@ -695,6 +734,9 @@ class Plan(_Plan):
         r"""page.reorder
 
         move a page before or after another
+
+        example:
+          plan.page_reorder(at="page1", to="page0", position="before")
 
         fields:
           at                 string, required. A page address as read shows it (page0), or $name.
@@ -713,6 +755,9 @@ class Plan(_Plan):
 
         group shapes of one container into a new group
 
+        example:
+          plan.group_create(at=["page0/s5", "page0/s6"], as_="group")
+
         fields:
           at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
           as                 string, optional. A name for the new group; later operations write $name for it.
@@ -730,6 +775,9 @@ class Plan(_Plan):
 
         move a group's children into its container and remove the group
 
+        example:
+          plan.group_ungroup(at="page0/s7")
+
         fields:
           at                 string, required. A group address as read shows it (page0/s3), or $name.
 
@@ -745,6 +793,9 @@ class Plan(_Plan):
         r"""document.set_properties
 
         set the drawing's core properties (title, subject, creator, keywords, description, category, content_status), as read's properties show them; "" writes an empty value
+
+        example:
+          plan.document_set_properties(title="Order process", creator="Operations")
 
         fields:
           title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.

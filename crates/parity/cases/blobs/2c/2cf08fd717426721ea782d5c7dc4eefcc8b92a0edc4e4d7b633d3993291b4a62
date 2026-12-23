@@ -2,6 +2,9 @@ group.ungroup
 
 move a group's children into its container and remove the group
 
+example:
+  {"op": "group.ungroup", "at": "page0/s7"}
+
 fields:
   at                 string, required. A group address as read shows it (page0/s3), or $name.
 

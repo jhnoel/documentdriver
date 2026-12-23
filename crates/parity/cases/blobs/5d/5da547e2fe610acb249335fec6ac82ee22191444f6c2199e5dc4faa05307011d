@@ -2,6 +2,9 @@ page.delete
 
 delete a page
 
+example:
+  {"op": "page.delete", "at": "page1"}
+
 fields:
   at                 string, required. A page address as read shows it (page0), or $name.
 

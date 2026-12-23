@@ -2,6 +2,9 @@ cell.set
 
 Sets one cell to a value: a number, text, a boolean, an error, a date or time, or a formula (a string starting with =). The cell keeps its format; a date written into a cell whose format shows no date gets the built-in format 14 (date), 22 (date and time) or 21 (time). A formula is written without a cached value, and the saved workbook asks Excel to recalculate on open.
 
+example:
+  {"op": "cell.set", "at": "Budget!C5", "value": "=SUM(C2:C4)"}
+
 fields:
   at                 address, required. The cell, sheet-qualified: Budget!B2.
   value              value, required. The value, in the form read shows (help values).
@@ -9,6 +12,9 @@ fields:
 row.insert
 
 Inserts count empty rows before or after a row; the rows below move down and every reference to them is adjusted.
+
+example:
+  {"op": "row.insert", "at": "Budget!5:5", "position": "before"}
 
 fields:
   at                 address, required. One row: Budget!5:5.

@@ -2,6 +2,9 @@ page.rename
 
 rename a page
 
+example:
+  {"op": "page.rename", "at": "page0", "name": "Overview"}
+
 fields:
   at                 string, required. A page address as read shows it (page0), or $name.
   name               string, required. The page's new name, as read shows it.

@@ -1,5 +1,6 @@
 use crate::*;
 use std::any::TypeId;
+use std::collections::HashMap;
 
 /// One operation in the reference a format's op table generates.
 #[derive(Clone, Default, Debug)]
@@ -12,6 +13,16 @@ pub struct OpDoc {
     pub fields: Vec<FieldDoc>,
     /// Its validation rules, as sentences.
     pub rules: Vec<String>,
+    /// The operation as a plan holds it, or "".
+    pub example: String,
+}
+
+/// The example of the operation `op` among `examples`, one JSON object a
+/// line that starts with its op, or "" when there is none.
+pub fn example(examples: &str, op: &str) -> String {
+    let start = format!("{{\"op\": \"{op}\"");
+    let line = examples.lines().find(|l| l.starts_with(&start));
+    line.unwrap_or_default().to_string()
 }
 
 /// One field of an operation.
@@ -249,17 +260,22 @@ pub fn ops_help(tool: &str, intro: &str, ops: &[OpDoc]) -> String {
     b
 }
 
-/// The `help <op>` text.
+/// The `help <op>` text. An object whose fields are those of one before it
+/// refers to that one.
 pub fn op_help(op: &OpDoc) -> String {
     let mut b = format!("{}\n", op.name);
     if !op.summary.is_empty() {
         b += &format!("\n{}\n", gostd::strings::trim_space(&op.summary));
     }
+    if !op.example.is_empty() {
+        b += &format!("\nexample:\n  {}\n", op.example);
+    }
     if !op.fields.is_empty() {
         b += "\nfields:\n";
     }
+    let mut seen = HashMap::new();
     for f in &op.fields {
-        write_field_help(&mut b, f, "  ", 18);
+        write_field_help(&mut b, f, "  ", 18, &mut seen);
     }
     if !op.rules.is_empty() {
         b += "\nrules:\n";
@@ -270,9 +286,28 @@ pub fn op_help(op: &OpDoc) -> String {
     b
 }
 
+/// The fields with their paths counted from the object that holds them, whose
+/// own path has n bytes.
+fn relative(fields: &[FieldDoc], n: usize) -> Vec<FieldDoc> {
+    let one = |f: &FieldDoc| FieldDoc {
+        name: f.name[n..].to_string(),
+        fields: relative(&f.fields, n),
+        ..f.clone()
+    };
+    fields.iter().map(one).collect()
+}
+
 /// Writes one field's line of `help <op>`, indented and padded to width,
-/// then the fields of the object it holds, two spaces further in.
-fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
+/// then the fields of the object it holds, two spaces further in, or the
+/// path of the field before it that has the same ones. seen holds that path
+/// by the fields' text.
+fn write_field_help(
+    b: &mut String,
+    f: &FieldDoc,
+    indent: &str,
+    width: usize,
+    seen: &mut HashMap<String, String>,
+) {
     let list = if f.type_.starts_with("list of ") {
         "list of "
     } else {
@@ -297,6 +332,14 @@ fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
     if !f.forms.is_empty() {
         *b += &format!(" It takes {}.", forms(f.forms));
     }
+    if f.fields.len() > 1 {
+        let block = format!("{:?}", relative(&f.fields, f.name.len()));
+        if let Some(same) = seen.get(&block) {
+            *b += &format!(" Its fields are those of {same}.\n");
+            return;
+        }
+        seen.insert(block, f.name.clone());
+    }
     b.push('\n');
     for sub in &f.fields {
         write_field_help(
@@ -304,6 +347,7 @@ fn write_field_help(b: &mut String, f: &FieldDoc, indent: &str, width: usize) {
             sub,
             &format!("{indent}  "),
             width.saturating_sub(2).max(1),
+            seen,
         );
     }
 }

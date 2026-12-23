@@ -261,6 +261,9 @@ export type Op =
  *
  * add a shape (from a master, or a rect, ellipse, polyline or curve), a straight connector or a picture
  *
+ * example:
+ *   {"op": "object.add", "at": "page0", "geom": "rect", "box": [72, 72, 144, 72], "html": "<p>Start</p>", "fill": {"hex": "#DDEBF7"}, "as": "start"}
+ *
  * fields:
  *   at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
  *   as                 string, optional. A name for the new shape; later operations write $name for it.
@@ -289,9 +292,7 @@ export type Op =
  *     line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
  *       line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
  *       line.begin.size integer, optional. 0 to 6.
- *     line.end         string or object, optional. The same at to.
- *       line.end.arrow string, required. triangle, stealth, dot, none, or the number.
- *       line.end.size  integer, optional. 0 to 6.
+ *     line.end         string or object, optional. The same at to. Its fields are those of line.begin.
  *   from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector or 1-D master.
  *   to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector or 1-D master.
  *   from_glue          string, optional. s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue.
@@ -536,6 +537,9 @@ export interface Hyperlink {
  *
  * set an object's box, rotation, flips, name, fill, line, ends or glue
  *
+ * example:
+ *   {"op": "object.set", "at": "page0/s5", "box": [72, 72, 144, 72], "fill": {"hex": "#DDEBF7"}}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   box                list of 4 numbers, optional. [x, y, width, height] in view points, y down, as read shows box.
@@ -556,9 +560,7 @@ export interface Hyperlink {
  *     line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
  *       line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
  *       line.begin.size integer, optional. 0 to 6.
- *     line.end         string or object, optional. The same at to.
- *       line.end.arrow string, required. triangle, stealth, dot, none, or the number.
- *       line.end.size  integer, optional. 0 to 6.
+ *     line.end         string or object, optional. The same at to. Its fields are those of line.begin.
  *   from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector.
  *   to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector.
  *   from_glue          string, optional. s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue.
@@ -645,6 +647,9 @@ export interface ObjectSet {
  *
  * replace a shape's text with HTML
  *
+ * example:
+ *   {"op": "text.set", "at": "page0/s5", "html": "<p><b>Start</b></p>"}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   html               string, required. Replacement text as HTML (help html), as read shows html.
@@ -669,6 +674,9 @@ export interface TextSet {
  * prop.add
  *
  * add a shape data row
+ *
+ * example:
+ *   {"op": "prop.add", "at": "page0/s5", "name": "Owner", "type": "string", "value": "Ada"}
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
@@ -705,6 +713,9 @@ export interface PropAdd {
  *
  * set a shape data row's value
  *
+ * example:
+ *   {"op": "prop.set", "at": "page0/s5/prop:Owner", "value": "Ada"}
+ *
  * fields:
  *   at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
  *   value              value, required. In the form read shows for the row's type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text.
@@ -725,6 +736,9 @@ export interface PropSet {
  * page.add
  *
  * add a page
+ *
+ * example:
+ *   {"op": "page.add", "name": "Details", "as": "details"}
  *
  * fields:
  *   name               string, required. The new page's name, as read shows it.
@@ -769,6 +783,9 @@ export interface PageAdd {
  *
  * rename a page
  *
+ * example:
+ *   {"op": "page.rename", "at": "page0", "name": "Overview"}
+ *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
  *   name               string, required. The page's new name, as read shows it.
@@ -789,6 +806,9 @@ export interface PageRename {
  * page.set
  *
  * set a page's size, orientation, background or layers
+ *
+ * example:
+ *   {"op": "page.set", "at": "page0", "size": [842, 595], "orientation": "landscape"}
  *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
@@ -852,6 +872,9 @@ export interface Layer {
  *
  * translate an object by dx, dy
  *
+ * example:
+ *   {"op": "object.move", "at": "page0/s5", "dx": 36, "dy": 0}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   dx                 number, default 0. Translation in points, or the plan's units, as read's box moves.
@@ -881,6 +904,9 @@ export interface ObjectMove {
  *
  * delete an object and the Connect rows that name it
  *
+ * example:
+ *   {"op": "object.delete", "at": "page0/s5"}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *
@@ -897,6 +923,9 @@ export interface ObjectDelete {
  * object.duplicate
  *
  * copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy
+ *
+ * example:
+ *   {"op": "object.duplicate", "at": "page0/s5", "dx": 0, "dy": 108, "as": "copy"}
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture.
@@ -931,6 +960,9 @@ export interface ObjectDuplicate {
  *
  * move an object in paint order within its parent
  *
+ * example:
+ *   {"op": "object.reorder", "at": "page0/s5", "to": "front"}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
@@ -956,6 +988,9 @@ export interface ObjectReorder {
  * text.replace
  *
  * replace exact text in a shape or in every shape of a page
+ *
+ * example:
+ *   {"op": "text.replace", "at": "page0/s5", "select": "Start", "with": "Begin"}
  *
  * fields:
  *   at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
@@ -989,6 +1024,9 @@ export interface TextReplace {
  *
  * delete a shape data row (hide a master's with Del)
  *
+ * example:
+ *   {"op": "prop.delete", "at": "page0/s5/prop:Owner"}
+ *
  * fields:
  *   at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
  *
@@ -1006,6 +1044,9 @@ export interface PropDelete {
  *
  * delete a page
  *
+ * example:
+ *   {"op": "page.delete", "at": "page1"}
+ *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
  *
@@ -1022,6 +1063,9 @@ export interface PageDelete {
  * page.reorder
  *
  * move a page before or after another
+ *
+ * example:
+ *   {"op": "page.reorder", "at": "page1", "to": "page0", "position": "before"}
  *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
@@ -1046,6 +1090,9 @@ export interface PageReorder {
  * group.create
  *
  * group shapes of one container into a new group
+ *
+ * example:
+ *   {"op": "group.create", "at": ["page0/s5", "page0/s6"], "as": "group"}
  *
  * fields:
  *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
@@ -1072,6 +1119,9 @@ export interface GroupCreate {
  *
  * move a group's children into its container and remove the group
  *
+ * example:
+ *   {"op": "group.ungroup", "at": "page0/s7"}
+ *
  * fields:
  *   at                 string, required. A group address as read shows it (page0/s3), or $name.
  *
@@ -1088,6 +1138,9 @@ export interface GroupUngroup {
  * document.set_properties
  *
  * set the drawing's core properties (title, subject, creator, keywords, description, category, content_status), as read's properties show them; "" writes an empty value
+ *
+ * example:
+ *   {"op": "document.set_properties", "title": "Order process", "creator": "Operations"}
  *
  * fields:
  *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
