@@ -1,0 +1,1 @@
+{"base":"sha256:fc2bbcb226ca928f00043f6a976e2850dbeaf1d8ed8d8af1317b5633756af745","author":"Law Author","change_mode":"direct","ops":[{"op":"paragraph.insert","at":"0000000C","position":"after","html":"<p>new</p>"}]}

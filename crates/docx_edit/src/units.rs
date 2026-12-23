@@ -28,6 +28,8 @@ impl plan::Units for Units {
             "content control"
         } else if is(e, "sdtContent") {
             "content control content"
+        } else if is(e, "customXml") {
+            "custom XML"
         } else {
             e.name()
         };
@@ -52,9 +54,9 @@ pub fn units() -> Rc<dyn plan::Units> {
 
 /// IsUnit reports whether element e is a unit the verifier compares on its
 /// own: w:body; every w:p, w:tbl, w:tr and w:tc; a w:sectPr outside
-/// w:sectPrChange; and a w:sdt that is not inside a paragraph (block, row
-/// or cell level), with its w:sdtContent. Part roots are units by
-/// plan.Verify itself.
+/// w:sectPrChange; and a w:sdt, with its w:sdtContent, or a w:customXml
+/// that is not inside a paragraph (block, row or cell level). Part roots
+/// are units by plan.Verify itself.
 pub fn is_unit(e: impl Into<Option<Node>>) -> bool {
     let Some(e) = e.into() else { return false };
     // The name first: it rules out most elements at less cost than the
@@ -62,7 +64,7 @@ pub fn is_unit(e: impl Into<Option<Node>>) -> bool {
     if e.kind() != Kind::ElementNode
         || !matches!(
             e.local(),
-            "body" | "p" | "tbl" | "tr" | "tc" | "sectPr" | "sdt" | "sdtContent"
+            "body" | "p" | "tbl" | "tr" | "tc" | "sectPr" | "sdt" | "sdtContent" | "customXml"
         )
         || !wml().has(e)
     {
@@ -72,7 +74,7 @@ pub fn is_unit(e: impl Into<Option<Node>>) -> bool {
     match e.local() {
         "body" | "p" | "tbl" | "tr" | "tc" => true,
         "sectPr" => !is(p, "sectPrChange"),
-        "sdt" => is_root(p) || is_unit(p) && !is(p, "p"),
+        "sdt" | "customXml" => is_root(p) || is_unit(p) && !is(p, "p"),
         "sdtContent" => is(p, "sdt") && is_unit(p),
         _ => false,
     }
@@ -173,6 +175,25 @@ mod tests {
             ];
             assert_eq!(count, BTreeMap::from(want));
         }
+    }
+
+    /// A block w:customXml is a unit, wherever paragraphs stand, and one
+    /// around runs in a paragraph is not.
+    #[test]
+    fn custom_xml_units() {
+        let uri = &wml().uris[0];
+        let xml = format!(
+            r#"<w:body xmlns:w="{uri}"><w:customXml w:element="block"><w:customXml w:element="nested"><w:p><w:customXml w:element="run"><w:r/></w:customXml></w:p></w:customXml></w:customXml><w:tbl><w:tr><w:tc><w:customXml w:element="cell"><w:p/></w:customXml></w:tc></w:tr></w:tbl></w:body>"#
+        );
+        let doc = ooxml_tree::parse(xml.as_bytes()).unwrap();
+        let got: Vec<bool> = doc
+            .root()
+            .unwrap()
+            .find_all(uri, "customXml")
+            .into_iter()
+            .map(is_unit)
+            .collect();
+        assert_eq!(got, [true, true, false, true]);
     }
 
     #[test]

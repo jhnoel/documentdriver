@@ -292,6 +292,9 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	// it and kept, so the revision records only the words that change.
 	track := env.Mode == ModeTrack
 	ru := reuseContent(t.reads, p, atoms, pieces, ordered, track)
+	if ru.noDirection {
+		return refuseDirection("html", id)
+	}
 
 	h := t.h
 	if h == nil {

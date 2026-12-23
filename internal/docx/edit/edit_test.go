@@ -141,6 +141,30 @@ func TestUnits(t *testing.T) {
 	}
 }
 
+// TestCustomXMLUnits: a block w:customXml is a unit, wherever paragraphs
+// stand, and one around runs in a paragraph is not.
+func TestCustomXMLUnits(t *testing.T) {
+	doc, err := tree.Parse([]byte(`<w:body` + nsDecl + `><w:customXml w:element="block"><w:customXml w:element="nested"><w:p>` +
+		`<w:customXml w:element="run"><w:r/></w:customXml></w:p></w:customXml></w:customXml>` +
+		`<w:tbl><w:tr><w:tc><w:customXml w:element="cell"><w:p/></w:customXml></w:tc></w:tr></w:tbl></w:body>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	doc.Root().Walk(func(n *tree.Node) bool {
+		if n.Local() == "customXml" {
+			name, _ := n.Attr("w:element")
+			got[name] = IsUnit(n)
+		}
+		return true
+	})
+	for name, want := range map[string]bool{"block": true, "nested": true, "cell": true, "run": false} {
+		if got[name] != want {
+			t.Errorf("%s custom XML: unit %v, want %v", name, got[name], want)
+		}
+	}
+}
+
 func TestType(t *testing.T) {
 	w := openWS(t, nil)
 	sdts := find(t, w, docPart, "sdt")

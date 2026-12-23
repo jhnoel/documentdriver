@@ -2893,11 +2893,11 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   properties on both halves), and only the content between is the
   author's deletion and insertion, so a one-word change records that
   word alone and a change inside a word records the whole word. A
-  change that lies inside a hyperlink, a smart tag or custom XML is
-  recorded inside it, and the element stays: only the changed words
-  are revised (a simple field beside them stays as it is; a change
-  inside a field's result, or one that links its text elsewhere, is
-  recorded with the field or link whole).
+  change that lies inside a hyperlink, a smart tag, custom XML or a text
+  direction (`w:bdo`, `w:dir`) is recorded inside it, and the element
+  stays: only the changed words are revised (a simple field beside them
+  stays as it is; a change inside a field's result, or one that links
+  its text elsewhere, is recorded with the field or link whole).
   New text the html links where a link
   beside it links goes into that link, never into a second link beside
   it: directly, into the kept link it touches; tracked, into the link
@@ -2907,9 +2907,15 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   only the properties whose value the html changes are written. Content
   that stays the same at its place keeps everything the HTML does not
   show; changed or new text keeps of that only fonts, complex-script
-  bold, italic and size, language and proofing, never hidden text, a
-  character style the html does not name, or another property `read`
-  does not show.
+  bold, italic and size, right-to-left direction (`w:rtl`), language and
+  proofing, never hidden text, a character style the html does not name,
+  or another property `read` does not show.
+- Text in a direction of its own (`w:bdo`, `w:dir`), which `read` does
+  not show, keeps it when rewritten: the new text goes inside, and so
+  does text `paragraph.replace` or `text.replace` adds right after it
+  (or right before it, at the start). New text that would replace text
+  inside and outside one in a single piece is refused with
+  `operation_failed` at `html` or `select`; change each side by itself.
 - A line break rides in the run of the text before it; one that starts
   a run takes the formatting around it, so a paragraph that is one
   formatted break (read shows its formatting on the `<p>`) keeps it,

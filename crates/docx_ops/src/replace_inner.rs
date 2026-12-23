@@ -11,12 +11,13 @@ pub(crate) fn unit_node(u: &Unit) -> Option<Node> {
 
 /// keepsIdentity reports whether n is an inline wrapper that a change
 /// inside it keeps, writing the change inside it: a hyperlink, a smart
-/// tag or custom XML around runs. A simple field is not one: a change
-/// inside its result is a change of the field.
+/// tag, custom XML or a direction wrapper around runs. A simple field is
+/// not one: a change inside its result is a change of the field.
 pub(crate) fn keeps_identity(n: Node) -> bool {
     ["hyperlink", "smartTag", "customXml"]
         .iter()
         .any(|local| docx_model::is_w(n, local))
+        || sets_direction(n)
 }
 
 /// within reports whether n lies inside c (or is c).
@@ -46,7 +47,9 @@ pub(crate) struct Inner {
 /// keeps its identity (keepsIdentity, every wrapper between it and p
 /// too) and holds the whole change: the existing units between the kept
 /// start kpre and end ksuf of old, or the two units around the place of
-/// a pure insertion. The new units of the change must be text, tabs and
+/// a pure insertion; an insertion they do not share a wrapper around goes
+/// into the direction wrapper of the text before it, else after it
+/// (directionBeside). The new units of the change must be text, tabs and
 /// breaks outside any field, linked where the wrapper is (inside a
 /// hyperlink) so they can go into it as they are; the old ones of the
 /// change outside a field. False when there is no such wrapper: the
@@ -60,14 +63,51 @@ pub(crate) fn inner_container(
 ) -> Option<Inner> {
     let (a, b) = (kpre as usize, old.len() - ksuf as usize);
     let change = &old[a..b];
-    let mut refs = change;
-    if a == b {
-        if a == 0 || b == old.len() {
+    let near = old.get(a).or(old.last())?;
+    let (near, beside, refs) = if a < b {
+        (near, None, change)
+    } else {
+        let refs = &old[a.saturating_sub(1)..(b + 1).min(old.len())];
+        let near = &refs[0];
+        let linked = news[a..news.len() - ksuf as usize]
+            .iter()
+            .all(|u| u.ctx.link == near.ctx.link);
+        // The paragraph's own end is no place inside a wrapper but one
+        // that gives the text there its direction.
+        let shared = if a == 0 || b == old.len() { &[] } else { refs };
+        (near, direction_beside(p, unit_node(near), linked), shared)
+    };
+    let c = shared_wrapper(p, refs)
+        .filter(|w| !beside.is_some_and(|d| within(d, *w)))
+        .or(beside)?;
+    let mut link = docx_html::Opt::default();
+    if std::iter::successors(Some(c), |n| n.parent())
+        .take_while(|n| *n != p)
+        .any(|n| docx_model::is_w(n, "hyperlink"))
+    {
+        link = near.ctx.link.clone();
+    }
+    let fits = |u: &Unit| !u.ctx.field.ok && (!link.ok || u.ctx.link == link);
+    if !change.iter().all(fits) {
+        return None;
+    }
+    for u in &news[a..news.len() - ksuf as usize] {
+        if !matches!(
+            u.kind,
+            Some(AtomKind::AtomChar | AtomKind::AtomTab | AtomKind::AtomBr)
+        ) || !fits(u)
+        {
             return None;
         }
-        refs = &old[a - 1..b + 1];
     }
-    let first = unit_node(&refs[0])?;
+    Some(Inner { c: Some(c), link })
+}
+
+/// sharedWrapper is the innermost wrapper of paragraph p that holds all
+/// of refs and keeps its identity (keepsIdentity), as every wrapper
+/// between it and p does; None for none.
+fn shared_wrapper(p: Node, refs: &[Unit]) -> Option<Node> {
+    let first = unit_node(refs.first()?)?;
     // The wrappers from p down to the first unit, outermost first, as
     // far as they keep their identity.
     let chain: Vec<Node> = std::iter::successors(first.parent(), |n| n.parent())
@@ -84,28 +124,7 @@ pub(crate) fn inner_container(
         }
         c = Some(w);
     }
-    let c = c?;
-    let mut link = docx_html::Opt::default();
-    if std::iter::successors(Some(c), |n| n.parent())
-        .take_while(|n| *n != p)
-        .any(|n| docx_model::is_w(n, "hyperlink"))
-    {
-        link = refs[0].ctx.link.clone();
-    }
-    let fits = |u: &Unit| !u.ctx.field.ok && (!link.ok || u.ctx.link == link);
-    if !change.iter().all(fits) {
-        return None;
-    }
-    for u in &news[a..news.len() - ksuf as usize] {
-        if !matches!(
-            u.kind,
-            Some(AtomKind::AtomChar | AtomKind::AtomTab | AtomKind::AtomBr)
-        ) || !fits(u)
-        {
-            return None;
-        }
-    }
-    Some(Inner { c: Some(c), link })
+    c
 }
 
 /// keptEndsDeep is keptEnds over the children of c (the paragraph, or a

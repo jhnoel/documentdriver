@@ -132,8 +132,11 @@ impl Env {
             });
             lists.contains_key(&p)
         };
-        for ((&p, para), sent) in ps.iter().zip(paras).zip(&sent) {
+        for (i, ((&p, para), sent)) in ps.iter().zip(paras).zip(&sent).enumerate() {
             let mut ru = reuse_content(&reads, p, &para.atoms, &pieces, true, track);
+            if ru.no_direction {
+                return Err(refuse_direction("html", &format!("{} of the story", i + 1)));
+            }
             if !ru.cuts.is_empty() {
                 cut_runs(h, p, &ru.cuts)?;
                 ru = reuse_content(&reads, p, &para.atoms, &pieces, true, track);

@@ -2,6 +2,7 @@ package ops
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
@@ -117,6 +118,9 @@ func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []
 	for i, para := range paras {
 		p := ps[i]
 		ru := reuseContent(reads, p, para.Atoms, pieces, true, track)
+		if ru.noDirection {
+			return true, refuseDirection("html", strconv.Itoa(i+1)+" of the story")
+		}
 		if len(ru.cuts) > 0 {
 			if err := cutRuns(h, p, ru.cuts); err != nil {
 				return true, err

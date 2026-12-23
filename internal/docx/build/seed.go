@@ -32,10 +32,11 @@ var seedProps = []struct {
 
 // keptForNewText are the w:rPr properties read does not show that new
 // text keeps from the run at its place: fonts (their other scripts'),
-// complex-script bold, italic and size, language and proofing. Nothing
+// complex-script bold, italic and size, right-to-left direction,
+// language and proofing. Nothing
 // that hides, moves or restyles text (w:vanish, w:caps, w:position, an
 // effect) is among them.
-var keptForNewText = map[string]bool{"rFonts": true, "bCs": true, "iCs": true, "szCs": true, "lang": true, "noProof": true}
+var keptForNewText = map[string]bool{"rFonts": true, "bCs": true, "iCs": true, "szCs": true, "rtl": true, "lang": true, "noProof": true}
 
 // seedShown reports whether property local is one the HTML carries.
 func seedShown(local string) bool {
