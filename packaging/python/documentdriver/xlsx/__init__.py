@@ -59,10 +59,10 @@ class Document(_Document):
         when the workbook asks Excel to recalculate when it opens, so stored values
         may be out of date; read never calculates. `detail="styles"` adds styles:
         rectangles of stored cells that share a format, each
-        {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
-        sending one back as range.format changes nothing. Default fields are left out;
-        a format these fields cannot show (a theme colour, a pattern fill, edges that
-        differ, a row's or column's own format) is left out with a note.
+        {"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in range.format's fields,
+        so sending one back as range.format changes nothing. Default fields are left
+        out; a format these fields cannot show (a theme colour, a pattern fill, edges
+        that differ, a row's or column's own format) is left out with a note.
         `xlsx.help("values")` lists the value forms. Every result starts with base,
         the file's hash, and has notes: what could not be read or shown. Read never
         writes.

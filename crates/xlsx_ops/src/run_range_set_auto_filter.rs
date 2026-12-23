@@ -51,7 +51,7 @@ pub struct CustomFilter {
         doc = "equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal or greater_than.",
         enum_ = "equal,less_than,less_than_or_equal,not_equal,greater_than_or_equal,greater_than"
     )]
-    pub operator: String,
+    pub operator: FilterOperator,
     #[tag(
         json = "value",
         doc = "The value compared, as stored (* and ? are wildcards)."

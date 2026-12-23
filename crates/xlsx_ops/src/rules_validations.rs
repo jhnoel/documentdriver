@@ -1,16 +1,7 @@
 use crate::*;
-use xlsx_sheet::{ERROR_STYLE_ENUM, OPERATOR_ENUM, TYPE_ENUM, shown_enums};
 
-/// range.set_validation's and range.delete_validation's rules. The
-/// enumerations are the generated SpreadsheetML schema's
-/// (ST_DataValidationType, ST_DataValidationOperator,
-/// ST_DataValidationErrorStyle), in snake_case (sheet.ShownEnums).
+/// range.set_validation's and range.delete_validation's rules.
 pub(crate) fn set_validation_rules() -> Vec<Rule> {
-    let (types, operators, styles) = (
-        shown_enums(TYPE_ENUM),
-        shown_enums(OPERATOR_ENUM),
-        shown_enums(ERROR_STYLE_ENUM),
-    );
     let bad_text = |s: &Option<String>| s.as_ref().is_some_and(|s| !validation_text(s));
     vec![
         rule(
@@ -20,37 +11,10 @@ pub(crate) fn set_validation_rules() -> Vec<Rule> {
             r#"{"op":"range.set_validation","at":"Budget!A1:A10 A5","type":"whole","operator":"greater_than","formula1":"=0"}"#,
         ),
         rule(
-            &format!("type must be one of {}", types.join(", ")),
-            "type",
-            move |o: &RangeSetValidation| !types.contains(&o.type_),
-            r#"{"op":"range.set_validation","at":"Budget!A1","type":"textLength","formula1":"=5"}"#,
-        ),
-        rule(
-            &format!("operator must be one of {}", operators.join(", ")),
-            "operator",
-            move |o: &RangeSetValidation| {
-                o.operator
-                    .as_ref()
-                    .is_some_and(|op| !operators.contains(op))
-            },
-            r#"{"op":"range.set_validation","at":"Budget!A1","type":"whole","operator":"greaterThan","formula1":"=0"}"#,
-        ),
-        rule(
-            &format!("error.style must be one of {}", styles.join(", ")),
-            "error",
-            move |o: &RangeSetValidation| {
-                o.error
-                    .as_ref()
-                    .and_then(|e| e.style.as_ref())
-                    .is_some_and(|s| !styles.contains(s))
-            },
-            r#"{"op":"range.set_validation","at":"Budget!A1","type":"list","items":["Yes","No"],"error":{"style":"fatal"}}"#,
-        ),
-        rule(
             "type none takes no formula1, formula2 or items",
             "formula1",
             |o: &RangeSetValidation| {
-                o.type_ == "none"
+                &*o.type_ == "none"
                     && (o.formula1.is_some() || o.formula2.is_some() || o.items.is_some())
             },
             r#"{"op":"range.set_validation","at":"Budget!A1","type":"none","formula1":"=1"}"#,
@@ -59,7 +23,7 @@ pub(crate) fn set_validation_rules() -> Vec<Rule> {
             "items go with type list, instead of formula1",
             "items",
             |o: &RangeSetValidation| {
-                o.items.is_some() && (o.type_ != "list" || o.formula1.is_some())
+                o.items.is_some() && (&*o.type_ != "list" || o.formula1.is_some())
             },
             r#"{"op":"range.set_validation","at":"Budget!A1","type":"whole","items":["1","2"]}"#,
         ),
@@ -76,7 +40,9 @@ pub(crate) fn set_validation_rules() -> Vec<Rule> {
         rule(
             "give formula1 (or, for a list, items) for every type but none",
             "formula1",
-            |o: &RangeSetValidation| o.type_ != "none" && o.formula1.is_none() && o.items.is_none(),
+            |o: &RangeSetValidation| {
+                &*o.type_ != "none" && o.formula1.is_none() && o.items.is_none()
+            },
             r#"{"op":"range.set_validation","at":"Budget!A1","type":"decimal","operator":"less_than"}"#,
         ),
         rule(

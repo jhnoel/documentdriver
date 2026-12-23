@@ -139,16 +139,6 @@ pub(crate) fn sheet_set_rules() -> Vec<Rule> {
             r#"{"op":"sheet.set","at":"sheet:Budget"}"#,
         ),
         rule(
-            "state must be visible, hidden or very_hidden",
-            "state",
-            |o: &SheetSet| {
-                o.state
-                    .as_ref()
-                    .is_some_and(|s| !STORED_STATE.contains_key(s.as_str()))
-            },
-            r#"{"op":"sheet.set","at":"sheet:Budget","state":"veryHidden"}"#,
-        ),
-        rule(
             "freeze must be a cell such as B2, without a sheet or $",
             "freeze",
             |o: &SheetSet| {

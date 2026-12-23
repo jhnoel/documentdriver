@@ -121,6 +121,7 @@ mod unchanged;
 mod validationkernel;
 mod values;
 mod viewkernel;
+mod words;
 mod write_value;
 
 pub use addresses::*;
@@ -205,3 +206,4 @@ pub(crate) use tablestate::*;
 pub use validationkernel::*;
 pub use values::*;
 pub use viewkernel::*;
+pub use words::*;

@@ -93,7 +93,7 @@ row: a cut read has truncated.next, the range to read next. hazards has
 stale_values when the workbook asks Excel to recalculate when it opens, so
 stored values may be out of date; read never calculates. --detail styles adds
 styles: rectangles of stored cells that share a format, each
-{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's
+{"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in range.format's
 fields, so sending one back as range.format changes nothing. Default
 fields are left out; a format these fields cannot show (a theme colour,
 a pattern fill, edges that differ, a row's or column's own format) is

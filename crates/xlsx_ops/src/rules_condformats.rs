@@ -1,35 +1,8 @@
 use crate::*;
-use ooxml_schema::enum_;
 
 // range.set_conditional_format's and range.delete_conditional_format's
 // rules. The enumerations are the generated SpreadsheetML schema's
-// (ST_CfType, ST_ConditionalFormattingOperator, ST_BorderStyle); types
-// and operators in snake_case (sheet.ShownEnums).
-
-/// writableTypes are sheet.WritableRuleTypes in snake_case.
-pub(crate) fn writable_types() -> Vec<String> {
-    xlsx_sheet::WRITABLE_RULE_TYPES
-        .iter()
-        .map(|t| cli::snake(t))
-        .collect()
-}
-
-/// cellOperators are the ST_ConditionalFormattingOperator values a
-/// cell_is rule takes (snake_case): all but the text rules' own.
-pub(crate) fn cell_operators() -> Vec<String> {
-    let text = text_operators();
-    enum_(xlsx_sheet::CF_OPERATOR_ENUM)
-        .iter()
-        .filter(|op| !text.contains(op))
-        .map(|op| cli::snake(op))
-        .collect()
-}
-
-/// textOperators returns the operators the text rules store
-/// (sheet.TextRuleOperator's values).
-pub(crate) fn text_operators() -> Vec<&'static str> {
-    xlsx_sheet::TEXT_RULE_OPERATOR.values().copied().collect()
-}
+// (CondType, CondOperator, Border).
 
 /// The messages of the rules checked in part without the document and
 /// in part by Run (unkeptBounds, unkeptPriorities).
@@ -74,8 +47,7 @@ pub(crate) fn formula_count(typ: &str, op: Option<&str>) -> usize {
 
 /// setCondFormatRules are range.set_conditional_format's rules.
 pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
-    let (types, operators, max_formulas) =
-        (writable_types(), cell_operators(), max_cond_formulas());
+    let max_formulas = max_cond_formulas();
     vec![
         rule(
             "at's areas must not overlap",
@@ -90,27 +62,12 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[]}"#,
         ),
         rule(
-            &format!(
-                "a rule's type must be one of {} (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only)",
-                types.join(", ")
-            ),
-            "rules",
-            move |o: &RangeSetConditionalFormat| any_rule(o, |r| !types.contains(&r.type_)),
-            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"data_bar"}]}"#,
-        ),
-        rule(
-            &format!(
-                "a cell_is rule takes operator, one of {}; other types take none",
-                operators.join(", ")
-            ),
+            "a cell_is rule takes operator; other types take none",
             "rules",
             move |o: &RangeSetConditionalFormat| {
-                any_rule(o, |r| match (&r.operator, r.type_ == "cell_is") {
-                    (Some(op), true) => !operators.contains(op),
-                    (op, cell_is) => op.is_some() != cell_is,
-                })
+                any_rule(o, |r| r.operator.is_some() != (&*r.type_ == "cell_is"))
             },
-            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"cell_is","operator":"greaterThan","formulas":["=1"]}]}"#,
+            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"cell_is","formulas":["=1"]}]}"#,
         ),
         // The formula count and each formula's validity are checked here as
         // far as read can show a stored rule (up to the schema's three
@@ -142,7 +99,7 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             "rules",
             |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| {
-                    if !TEXT_TYPES.contains(&r.type_.as_str()) {
+                    if !TEXT_TYPES.contains(&&*r.type_) {
                         return r.text.is_some();
                     }
                     let Some(text) = &r.text else {
@@ -160,7 +117,7 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             "rules",
             |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| {
-                    if r.type_ != "top10" {
+                    if &*r.type_ != "top10" {
                         return r.rank.is_some() || r.percent.is_some() || r.bottom.is_some();
                     }
                     let limit = if deref_bool(r.percent) { 100 } else { 1000 };
@@ -174,7 +131,7 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             "rules",
             |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| {
-                    if r.type_ != "above_average" {
+                    if &*r.type_ != "above_average" {
                         return r.above_average.is_some()
                             || r.equal_average.is_some()
                             || r.std_dev.is_some();
@@ -199,22 +156,19 @@ pub(crate) fn set_cond_format_rules() -> Vec<Rule> {
             r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"unique_values","priority":0}]}"#,
         ),
         rule(
-            &format!(
-                "a dxf sets bold, italic, underline, color, fill or border; colours are six hex digits, RRGGBB; border is a line style other than none ({}), and border_color comes with it",
-                enum_("x:ST_BorderStyle")[1..].join(", ")
-            ),
+            "a dxf sets bold, italic, underline, color, fill or border; border is a line style other than none, and border_color comes with it",
             "rules",
             |o: &RangeSetConditionalFormat| {
                 any_rule(o, |r| r.dxf.as_ref().is_some_and(|d| !d.valid()))
             },
-            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"duplicate_values","dxf":{"fill":"red"}}]}"#,
+            r#"{"op":"range.set_conditional_format","at":"Budget!A1","rules":[{"type":"duplicate_values","dxf":{"border":"none"}}]}"#,
         ),
     ]
 }
 
 impl CondDxf {
     /// valid reports whether d is a differential format the tool writes:
-    /// one field set or more, colours RRGGBB, border a line style other than
+    /// one field set or more, border a line style other than
     /// none, border_color only with border.
     pub(crate) fn valid(&self) -> bool {
         let flags = [self.bold, self.italic, self.underline];
@@ -225,18 +179,7 @@ impl CondDxf {
         {
             return false;
         }
-        if [&self.color, &self.fill, &self.border_color]
-            .into_iter()
-            .flatten()
-            .any(|c| !is_rgb(c))
-        {
-            return false;
-        }
-        if self
-            .border
-            .as_ref()
-            .is_some_and(|b| b == "none" || !one_of(b, enum_("x:ST_BorderStyle")))
-        {
+        if self.border.as_deref() == Some("none") {
             return false;
         }
         self.border_color.is_none() || self.border.is_some()
@@ -300,18 +243,18 @@ mod tests {
 
     #[test]
     fn differential_formats() {
-        let s = |s: &str| Some(s.to_string());
+        let s = |s: &str| Some(cli::Rgb(s.into()));
         assert!(!CondDxf::default().valid());
         assert!(
             !CondDxf {
-                border_color: s("FF0000"),
+                border_color: s("#FF0000"),
                 ..Default::default()
             }
             .valid()
         );
         assert!(
             !CondDxf {
-                fill: s("red"),
+                border: Some("none".into()),
                 ..Default::default()
             }
             .valid()
@@ -319,7 +262,7 @@ mod tests {
         assert!(
             !CondDxf {
                 bold: Some(true),
-                border_color: s("FF0000"),
+                border_color: s("#FF0000"),
                 ..Default::default()
             }
             .valid()
@@ -327,7 +270,7 @@ mod tests {
         assert!(
             CondDxf {
                 bold: Some(false),
-                color: s("ff00Aa"),
+                color: s("#FF00AA"),
                 ..Default::default()
             }
             .valid()

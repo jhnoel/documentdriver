@@ -50,10 +50,10 @@ class RangeSetConditionalFormatRulesDxf(TypedDict, total=False):
       bold               boolean, optional. Bold on (true) or off (false).
       italic             boolean, optional. Italic on or off.
       underline          boolean, optional. Single underline on or off.
-      color              string, optional. Font colour, RRGGBB.
-      fill               string, optional. Solid fill colour, RRGGBB.
-      border             thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Line style of all four edges (thin, medium, dashed, ...).
-      border_color       string, optional. Edge colour, RRGGBB; with border.
+      color              string, optional. Font colour: #RRGGBB, RRGGBB or #RGB.
+      fill               string, optional. Solid fill colour: #RRGGBB, RRGGBB or #RGB.
+      border             thin|medium|dashed|dotted|thick|double|hair|medium_dashed|dash_dot|medium_dash_dot|dash_dot_dot|medium_dash_dot_dot|slant_dash_dot, optional. Line style of all four edges (thin, medium, dashed, ...).
+      border_color       string, optional. Edge colour, #RRGGBB, RRGGBB or #RGB; with border.
     """
 
     bold: bool
@@ -61,7 +61,7 @@ class RangeSetConditionalFormatRulesDxf(TypedDict, total=False):
     underline: bool
     color: str
     fill: str
-    border: Literal["thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot", "dashDotDot", "mediumDashDotDot", "slantDashDot"]
+    border: Literal["thin", "medium", "dashed", "dotted", "thick", "double", "hair", "medium_dashed", "dash_dot", "medium_dash_dot", "dash_dot_dot", "medium_dash_dot_dot", "slant_dash_dot"]
     border_color: str
 
 
@@ -73,7 +73,7 @@ _RangeSetConditionalFormatRulesRequired = TypedDict("_RangeSetConditionalFormatR
 class RangeSetConditionalFormatRules(_RangeSetConditionalFormatRulesRequired, total=False):
     r"""One object of rules in range.set_conditional_format
 
-    The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"FFC7CE","color":"9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
+    The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"#FFC7CE","color":"#9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
 
     fields:
       type               cell_is|expression|contains_text|not_contains_text|begins_with|ends_with|contains_blanks|not_contains_blanks|top10|above_average|duplicate_values|unique_values, required. cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).
@@ -91,10 +91,10 @@ class RangeSetConditionalFormatRules(_RangeSetConditionalFormatRulesRequired, to
         dxf.bold         boolean, optional. Bold on (true) or off (false).
         dxf.italic       boolean, optional. Italic on or off.
         dxf.underline    boolean, optional. Single underline on or off.
-        dxf.color        string, optional. Font colour, RRGGBB.
-        dxf.fill         string, optional. Solid fill colour, RRGGBB.
-        dxf.border       thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Line style of all four edges (thin, medium, dashed, ...).
-        dxf.border_color string, optional. Edge colour, RRGGBB; with border.
+        dxf.color        string, optional. Font colour: #RRGGBB, RRGGBB or #RGB.
+        dxf.fill         string, optional. Solid fill colour: #RRGGBB, RRGGBB or #RGB.
+        dxf.border       thin|medium|dashed|dotted|thick|double|hair|medium_dashed|dash_dot|medium_dash_dot|dash_dot_dot|medium_dash_dot_dot|slant_dash_dot, optional. Line style of all four edges (thin, medium, dashed, ...).
+        dxf.border_color string, optional. Edge colour, #RRGGBB, RRGGBB or #RGB; with border.
       stop_if_true       boolean, optional. true: rules after this one are not applied to a cell it matches.
     """
 
@@ -346,17 +346,17 @@ class Plan(_Plan):
                      bold: Optional[bool] = None, italic: Optional[bool] = None,
                      underline: Optional[bool] = None, color: Optional[str] = None,
                      fill: Optional[str] = None,
-                     align: Optional[Literal["general", "left", "center", "right", "fill", "justify", "centerContinuous", "distributed"]] = None,
+                     align: Optional[Literal["general", "left", "center", "right", "fill", "justify", "center_continuous", "distributed"]] = None,
                      valign: Optional[Literal["top", "center", "bottom", "justify", "distributed"]] = None,
                      wrap: Optional[bool] = None,
-                     border: Optional[Literal["none", "thin", "medium", "dashed", "dotted", "thick", "double", "hair", "mediumDashed", "dashDot", "mediumDashDot", "dashDotDot", "mediumDashDotDot", "slantDashDot"]] = None,
+                     border: Optional[Literal["none", "thin", "medium", "dashed", "dotted", "thick", "double", "hair", "medium_dashed", "dash_dot", "medium_dash_dot", "dash_dot_dot", "medium_dash_dot_dot", "slant_dash_dot"]] = None,
                      border_color: Optional[str] = None) -> "Plan":
         r"""range.format
 
         Changes the format of every cell in a range: number format, bold, italic, underline, font colour, fill, alignment, wrapping and borders. Content is unchanged.
 
         example:
-          plan.range_format(at="Budget!A1:C1", bold=True, fill="DDEBF7", number_format="#,##0.00")
+          plan.range_format(at="Budget!A1:C1", bold=True, fill="#DDEBF7", number_format="#,##0.00")
 
         fields:
           at                 address, required. The range: Budget!A1:D10 (whole rows or columns format their row or column style).
@@ -364,24 +364,19 @@ class Plan(_Plan):
           bold               boolean, optional. Bold on or off.
           italic             boolean, optional. Italic on or off.
           underline          boolean, optional. Single underline.
-          color              string, optional. Font colour, RRGGBB.
-          fill               string, optional. Solid fill colour, RRGGBB.
-          align              general|left|center|right|fill|justify|centerContinuous|distributed, optional. Where the content stands, left to right.
+          color              string, optional. Font colour: #RRGGBB, RRGGBB or #RGB.
+          fill               string, optional. Solid fill colour: #RRGGBB, RRGGBB or #RGB.
+          align              general|left|center|right|fill|justify|center_continuous|distributed, optional. Where the content stands, left to right.
           valign             top|center|bottom|justify|distributed, optional. Where the content stands, top to bottom.
           wrap               boolean, optional. Wrap text.
-          border             none|thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
-          border_color       string, optional. The border colour, RRGGBB; with border (default: automatic).
+          border             none|thin|medium|dashed|dotted|thick|double|hair|medium_dashed|dash_dot|medium_dash_dot|dash_dot_dot|medium_dash_dot_dot|slant_dash_dot, optional. Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.
+          border_color       string, optional. The border colour, #RRGGBB, RRGGBB or #RGB; with a border other than none (default: automatic).
 
         rules:
           give at least one format field
           number_format must be 1 to 255 characters
           number_format must be an Excel format code: quotes and [ ] groups closed, a character after each \, _ and *, at most four sections separated by ;
-          color must be six hex digits, RRGGBB
-          fill must be six hex digits, RRGGBB
-          align must be general, left, center, right, fill, justify, centerContinuous or distributed
-          valign must be top, center, bottom, justify or distributed
-          border must be an Excel line style: none, thin, medium, dashed, dotted, thick, double, hair, mediumDashed, dashDot, mediumDashDot, dashDotDot, mediumDashDotDot, slantDashDot
-          border_color must be six hex digits, RRGGBB, and comes with a border other than none
+          border_color comes with a border other than none
         """
         return self._op("range.format", ("at", at), ("number_format", number_format),
                         ("bold", bold), ("italic", italic), ("underline", underline),
@@ -471,9 +466,6 @@ class Plan(_Plan):
 
         rules:
           at's areas must not overlap
-          type must be one of none, whole, decimal, list, date, time, text_length, custom
-          operator must be one of between, not_between, equal, not_equal, less_than, less_than_or_equal, greater_than, greater_than_or_equal
-          error.style must be one of stop, warning, information
           type none takes no formula1, formula2 or items
           items go with type list, instead of formula1
           items must be 1 or more non-empty texts without a comma, a double quote or a control character, at most 253 characters with the commas
@@ -514,11 +506,11 @@ class Plan(_Plan):
         Sets the conditional format of one or more areas of a sheet, replacing the conditional formats inside them; rules giving the priorities of one conditional format read lists at the same areas replace that one alone. Cell values and cell formats are not changed.
 
         example:
-          plan.range_set_conditional_format(at="Budget!C2:C20", rules=[{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "FFC7CE"}}])
+          plan.range_set_conditional_format(at="Budget!C2:C20", rules=[{"type": "cell_is", "priority": 1, "operator": "greater_than", "formulas": ["=1000"], "dxf": {"fill": "#FFC7CE"}}])
 
         fields:
           at                 address, required. The cells the conditional format covers: Budget!B2:B20, or several areas with the sheet once, Budget!B2:B20 D2 (as read lists it in conditional_formats).
-          rules              list of object, required. The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"FFC7CE","color":"9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
+          rules              list of object, required. The rules, in order, as read lists them: [{"type":"cell_is","operator":"greater_than","formulas":["=100"],"dxf":{"fill":"#FFC7CE","color":"#9C0006"}}]. A rule has type (cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values), and as its type takes them operator (cell_is), formulas (= and a formula: cell_is's one or two values, expression's test, relative to the top-left cell of at), text (the text rules, matched without regard to case), rank, percent, bottom (top10), above_average (false: below), equal_average, std_dev (above_average); and priority (unique on the sheet, 1 first; left out: the replaced rule's at the same place, else after the sheet's last), dxf ({bold, italic, underline, color, fill, border, border_color} as range.format takes them; false turns a font property off), stop_if_true.
             rules[].type     cell_is|expression|contains_text|not_contains_text|begins_with|ends_with|contains_blanks|not_contains_blanks|top10|above_average|duplicate_values|unique_values, required. cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values or unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only).
             rules[].priority integer, optional. The rule's precedence on the sheet, 1 first; unique on the sheet. It names the conditional format read lists it in: a priority of a rule of one block at the same areas replaces that block alone. Left out: the replaced rule's at the same place in the same areas, else after the sheet's last.
             rules[].operator less_than|less_than_or_equal|equal|not_equal|greater_than_or_equal|greater_than|between|not_between, optional. For cell_is: less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between or not_between.
@@ -534,24 +526,23 @@ class Plan(_Plan):
               rules[].dxf.bold boolean, optional. Bold on (true) or off (false).
               rules[].dxf.italic boolean, optional. Italic on or off.
               rules[].dxf.underline boolean, optional. Single underline on or off.
-              rules[].dxf.color string, optional. Font colour, RRGGBB.
-              rules[].dxf.fill string, optional. Solid fill colour, RRGGBB.
-              rules[].dxf.border thin|medium|dashed|dotted|thick|double|hair|mediumDashed|dashDot|mediumDashDot|dashDotDot|mediumDashDotDot|slantDashDot, optional. Line style of all four edges (thin, medium, dashed, ...).
-              rules[].dxf.border_color string, optional. Edge colour, RRGGBB; with border.
+              rules[].dxf.color string, optional. Font colour: #RRGGBB, RRGGBB or #RGB.
+              rules[].dxf.fill string, optional. Solid fill colour: #RRGGBB, RRGGBB or #RGB.
+              rules[].dxf.border thin|medium|dashed|dotted|thick|double|hair|medium_dashed|dash_dot|medium_dash_dot|dash_dot_dot|medium_dash_dot_dot|slant_dash_dot, optional. Line style of all four edges (thin, medium, dashed, ...).
+              rules[].dxf.border_color string, optional. Edge colour, #RRGGBB, RRGGBB or #RGB; with border.
             rules[].stop_if_true boolean, optional. true: rules after this one are not applied to a cell it matches.
 
         rules:
           at's areas must not overlap
           give one rule or more (range.delete_conditional_format removes a conditional format)
-          a rule's type must be one of cell_is, expression, contains_text, not_contains_text, begins_with, ends_with, contains_blanks, not_contains_blanks, top10, above_average, duplicate_values, unique_values (color_scale, data_bar, icon_set, time_period, contains_errors and not_contains_errors are read-only)
-          a cell_is rule takes operator, one of less_than, less_than_or_equal, equal, not_equal, greater_than_or_equal, greater_than, between, not_between; other types take none
+          a cell_is rule takes operator; other types take none
           a cell_is rule takes one formula (two for between and not_between), an expression rule one; other types take none
           each formula must be = and a valid formula
           contains_text, not_contains_text, begins_with and ends_with take text: 1 to 255 characters without control characters; other types take none
           a top10 rule takes rank, 1 to 1000 (with percent, 1 to 100); rank, percent and bottom go with top10 only
           above_average, equal_average and std_dev (1 to 3) go with above_average only
           a priority must be 1 to 2147483647 and given to one rule only
-          a dxf sets bold, italic, underline, color, fill or border; colours are six hex digits, RRGGBB; border is a line style other than none (thin, medium, dashed, dotted, thick, double, hair, mediumDashed, dashDot, mediumDashDot, dashDotDot, mediumDashDotDot, slantDashDot), and border_color comes with it
+          a dxf sets bold, italic, underline, color, fill or border; border is a line style other than none, and border_color comes with it
         """
         return self._op("range.set_conditional_format", ("at", at), ("rules", rules))
 
@@ -597,7 +588,6 @@ class Plan(_Plan):
           a column must not be given twice
           a column has values (with blank) or custom (with and), not both, and at least one of them
           custom has one or two conditions
-          a condition's operator must be one of equal, less_than, less_than_or_equal, not_equal, greater_than_or_equal, greater_than
         """
         return self._op("range.set_auto_filter", ("at", at), ("columns", columns))
 
@@ -728,7 +718,6 @@ class Plan(_Plan):
 
         rules:
           give state or freeze
-          state must be visible, hidden or very_hidden
           freeze must be a cell such as B2, without a sheet or $
         """
         return self._op("sheet.set", ("at", at), ("state", state), ("freeze", freeze))
