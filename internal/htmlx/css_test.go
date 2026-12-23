@@ -7,7 +7,7 @@ import (
 
 // TestQuotedName checks the quoted-string forms font-family takes.
 func TestQuotedName(t *testing.T) {
-	for in, want := range map[string]string{`'Calibri'`: "Calibri", `"Arial Black"`: "Arial Black", `'O\'Neil'`: "O'Neil", `'a\\b'`: `a\b`, `'a;b'`: "a;b", `''`: ""} {
+	for in, want := range map[string]string{`'Calibri'`: "Calibri", `"Arial Black"`: "Arial Black", `'O\'Neil'`: "O'Neil", `'a\\b'`: `a\b`, `'a;b'`: "a;b", `''`: "", `'a\a b\d \c '`: "a\nb\r\f", `'\ab'`: "ab"} {
 		if got, err := QuotedName(in); err != nil || got != want {
 			t.Errorf("QuotedName(%q) = %q, %v; want %q", in, got, err, want)
 		}
@@ -15,6 +15,37 @@ func TestQuotedName(t *testing.T) {
 	for _, in := range []string{"Calibri", `'Calibri`, `'a' 'b'`, `'a'x`, `"a'`, "", `'`, ` 'a'`} {
 		if got, err := QuotedName(in); !errors.Is(err, ErrQuotedName) {
 			t.Errorf("QuotedName(%q) = %q, %v; want ErrQuotedName", in, got, err)
+		}
+	}
+}
+
+// TestQuoteName checks that a written name reads back as it was and holds
+// no line break and no quote that could end it.
+func TestQuoteName(t *testing.T) {
+	for in, want := range map[string]string{
+		"Calibri": `'Calibri'`, "O'Neil": `'O\'Neil'`, `a\b`: `'a\\b'`, `Z\'}`: `'Z\\\'}'`, `a\`: `'a\\'`,
+		"Q\n;x:y": `'Q\a ;x:y'`, "a\r\fb": `'a\d \c b'`, `\a `: `'\\a '`, "": "''",
+	} {
+		got := QuoteName(in)
+		if got != want {
+			t.Errorf("QuoteName(%q) = %s, want %s", in, got, want)
+		}
+		if back, err := QuotedName(got); err != nil || back != in {
+			t.Errorf("QuotedName(%s) = %q, %v; want %q", got, back, err, in)
+		}
+	}
+}
+
+// TestVarRef checks which names are written as a CSS variable.
+func TestVarRef(t *testing.T) {
+	for _, in := range []string{"accent1", "mj-lt"} {
+		if got, ok := VarRef(in); !ok || got != "var(--"+in+")" {
+			t.Errorf("VarRef(%q) = %q, %v", in, got, ok)
+		}
+	}
+	for _, in := range []string{"", "a b", "accent1);x:y(", "a\n", "\u00e9"} {
+		if got, ok := VarRef(in); ok {
+			t.Errorf("VarRef(%q) = %q, want none", in, got)
 		}
 	}
 }

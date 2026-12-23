@@ -87,6 +87,9 @@ func TestTableStructureRefusals(t *testing.T) {
 	merged := strings.Replace(gridBody, `<w:tc><w:p w14:paraId="00000021">`, `<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p w14:paraId="00000021">`, 1)
 	merged = strings.Replace(merged, `<w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2</w:t></w:r></w:p></w:tc>`, "", 1)
 	foreign := strings.Replace(gridBody, `<w:r><w:t>B2</w:t></w:r>`, `<w:ins w:id="9" w:author="Bob" w:date="2020-01-01T00:00:00Z"><w:r><w:t>B2</w:t></w:r></w:ins>`, 1)
+	wide := strings.Replace(merged, `<w:gridSpan w:val="2"/>`, `<w:gridSpan w:val="1001"/>`, 1)
+	tall := `<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>` +
+		strings.Repeat(`<w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>`, 100) + `</w:tbl><w:p/>`
 	for _, c := range []struct {
 		name, body, op string
 		modes          []string
@@ -102,6 +105,8 @@ func TestTableStructureRefusals(t *testing.T) {
 		{"no column", gridBody, `[{"op":"column.delete","at":"table:1/column:3","count":1}]`, []string{"direct"}, "not_found", "ops[0].at"},
 		{"merge past the table", gridBody, `[{"op":"cell.merge","at":"table:1/row:2/cell:1","row_span":2,"column_span":1}]`, []string{"direct"}, "operation_failed", "ops[0].row_span"},
 		{"split an unmerged cell", gridBody, `[{"op":"cell.split","at":"table:1/row:1/cell:1"}]`, []string{"direct"}, "operation_failed", "ops[0].at"},
+		{"split over too many columns", wide, `[{"op":"cell.split","at":"table:1/row:2/cell:1"}]`, []string{"direct"}, "operation_failed", "ops[0].at"},
+		{"split into too many cells", tall, `[{"op":"cell.split","at":"table:1/row:1/cell:1"}]`, []string{"direct"}, "operation_failed", "ops[0].at"},
 		{"no row", gridBody, `[{"op":"row.insert","at":"table:1/row:3","position":"after","count":1}]`, []string{"track", "direct"}, "not_found", "ops[0].at"},
 		{"unbound alias", gridBody, `[{"op":"row.delete","at":"$x/row:1","count":1}]`, []string{"direct"}, "not_found", "ops[0].at"},
 	} {
@@ -119,10 +124,8 @@ func TestTableStructureRefusals(t *testing.T) {
 }
 
 // TestDeleteTableInTextBox: a table that is a text box's only block is
-// inside content read shows as a placeholder, so read does not show it
-// and table.delete refuses it by name in both modes, writing nothing
-// (hunt6 #3; it used to delete it, leaving the text box a closing
-// paragraph); and a table without rows is refused as unreadable in both
+// one the markup shows without an address, and table.delete refuses it by
+// name in both modes, writing nothing; and a table without rows is refused as unreadable in both
 // modes.
 func TestDeleteTableInTextBox(t *testing.T) {
 	box := `<w:p w14:paraId="0000000A"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
@@ -135,8 +138,8 @@ func TestDeleteTableInTextBox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "placeholder") {
-			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the placeholder", mode, r.Outcome, r.Diagnostic)
+		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "text box") {
+			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the text box", mode, r.Outcome, r.Diagnostic)
 		}
 	}
 	rowless := `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid></w:tbl><w:p w14:paraId="0000000A"/>`
@@ -148,6 +151,76 @@ func TestDeleteTableInTextBox(t *testing.T) {
 		}
 		if r.Outcome != Rejected || r.Diagnostic.Code != "unreadable_target" || r.Diagnostic.Path != "ops[0].at" {
 			t.Errorf("rowless %s: %s %+v", mode, r.Outcome, r.Diagnostic)
+		}
+	}
+}
+
+// TestDeleteRowWithInsertedTextBox: a tracked deletion of a row, or of
+// its table, takes the author's own inserted text box away with its
+// paragraphs and marks the rest deleted.
+func TestDeleteRowWithInsertedTextBox(t *testing.T) {
+	box := `<w:ins w:id="5" w:author="Ann" w:date="2020-01-01T00:00:00Z"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
+		`<w:p w14:paraId="0000BBBB"><w:r><w:t>in a box</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:ins>`
+	body := strings.Replace(gridBody, `<w:r><w:t>A1</w:t></w:r>`, box+`<w:r><w:t>A1</w:t></w:r>`, 1)
+	for _, op := range []string{`{"op":"table.delete","at":"table:1"}`, `{"op":"row.delete","at":"table:1/row:1","count":1}`} {
+		path := writeDocx(t, body)
+		if _, refused, msg := contractRun(t, path, "track", op); refused != "" {
+			t.Errorf("%s: %s: %s", op, refused, msg)
+			continue
+		}
+		got := mainXML(t, path)
+		if strings.Contains(got, "in a box") || !strings.Contains(got, `<w:delText>A1</w:delText>`) {
+			t.Errorf("%s: the text box is left or the text is not deleted:\n%s", op, got)
+		}
+	}
+}
+
+// TestCopiedContainerNamespaces: a row or cell made like its neighbour
+// declares the prefixes the neighbour's w:trPr and w:tcPr declare
+// themselves.
+func TestCopiedContainerNamespaces(t *testing.T) {
+	tcPr := `<w:tcPr xmlns:q="urn:q&amp;r"><w:tcW w:w="2000" w:type="dxa"/><q:z/></w:tcPr>`
+	body := strings.Replace(gridBody, `<w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr>`, tcPr, 1)
+	body = strings.Replace(body, `<w:trPr><w:cantSplit/></w:trPr>`, `<w:trPr xmlns:q="urn:q"><w:cantSplit/><q:y/></w:trPr>`, 1)
+	for op, rows := range map[string]int{
+		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}`:       2,
+		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}`: 1,
+	} {
+		path := writeDocx(t, body)
+		if _, refused, msg := contractRun(t, path, "direct", op); refused != "" {
+			t.Errorf("%s: %s: %s", op, refused, msg)
+			continue
+		}
+		got := mainXML(t, path)
+		if strings.Count(got, `<w:tcPr xmlns:q="urn:q&amp;r">`) != 2 || strings.Count(got, `<w:trPr xmlns:q="urn:q">`) != rows {
+			t.Errorf("%s: a copy does not declare its namespaces:\n%s", op, got)
+		}
+	}
+}
+
+// TestInsertTableBeforeMarkers: a table inserted after the last paragraph
+// of a cell is followed by a new one, also with a bookmark's end behind
+// the paragraph; tracked it is refused in both cases.
+func TestInsertTableBeforeMarkers(t *testing.T) {
+	op := `{"op":"table.insert","at":"00000022","position":"after","rows":1,"columns":1}`
+	for _, end := range []string{"", `<w:bookmarkEnd w:id="1"/>`} {
+		body := strings.Replace(gridBody, `<w:p w14:paraId="00000022">`, `<w:bookmarkStart w:id="1" w:name="x"/><w:p w14:paraId="00000022">`, 1)
+		body = strings.Replace(body, `<w:t>B2</w:t></w:r></w:p>`, `<w:t>B2</w:t></w:r></w:p>`+end, 1)
+		if end == "" {
+			body = strings.Replace(body, `<w:bookmarkStart w:id="1" w:name="x"/>`, "", 1)
+		}
+		path := writeDocx(t, body)
+		if _, refused, _ := contractRun(t, path, "track", op); refused != "refused_in_mode ops[0]" {
+			t.Errorf("tracked before %q: refused %q", end, refused)
+		}
+		if _, refused, msg := contractRun(t, path, "direct", op); refused != "" {
+			t.Errorf("direct before %q: %s: %s", end, refused, msg)
+			continue
+		}
+		got := tableXML(t, path)
+		i := strings.LastIndex(got, "</w:tbl>"+end+"<w:p")
+		if i < 0 || !strings.HasSuffix(got, "</w:p></w:tc></w:tr></w:tbl>") && !strings.HasSuffix(got, "/></w:tc></w:tr></w:tbl>") {
+			t.Errorf("before %q the cell does not end in a paragraph:\n%s", end, got)
 		}
 	}
 }

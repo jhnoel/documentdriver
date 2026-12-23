@@ -115,7 +115,7 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 			}
 		}
 	}
-	sent := keptRefs
+	sent, given := keptRefs, del
 	for _, p := range paras {
 		for _, a := range p.Atoms {
 			if !isKept(a) {
@@ -164,6 +164,17 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 	if track && untracked != "" {
 		return reject("refused_in_mode", "html", "%s cannot be tracked here: the current story holds a %s, and only paragraphs are tracked in a header or footer; use a direct plan", c.word+".set", untracked)
 	}
+	// The op names this section's story: a part another reference names
+	// too is copied for it before anything in it changes.
+	if part != "" {
+		shared, err := env.sharedStory(ref, part)
+		if err != nil {
+			return err
+		}
+		if shared && (len(del) > 0 || !env.storyUnchanged(part, paras, opt, shown, tables)) {
+			return env.onOwnStory(c, sect, ref, part, func() error { return env.setStory(c, at, k, src, given) })
+		}
+	}
 
 	sh, err := env.sectionHandle(sect)
 	if err != nil {
@@ -203,7 +214,8 @@ func (env *Env) setStory(c chrome, at *SectionAddress, k *ChromeKind, src string
 // shown are the addresses read shows for the story's equations and
 // placeholders (readStory).
 // tables are the story's tables the html sent back (splitStoryTables),
-// which keepStory keeps whole or refuses.
+// which keepStory keeps whole or refuses. A story written anew that had
+// a text direction reports it lost (lostDirection).
 func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []build.Para, opt build.Options, lists *build.Lists, track bool, link func(string) (string, error), shown map[string]string, tables *storyTables) error {
 	if kept, err := env.keepStory(h, part, root, paras, lists, link, shown, tables); kept || err != nil {
 		return err
@@ -213,6 +225,9 @@ func (env *Env) fillStory(h *core.Handle, part string, root *tree.Node, paras []
 	// paragraphs, which cannot be tracked (rulings R9, B40).
 	if ref := keptPlaceholderIn(paras); track && ref != "" {
 		return reject("refused_in_mode", "html", "%s keeps placeholder %s in a story it cannot edit paragraph by paragraph: moving existing content into a new paragraph cannot be tracked; use a direct plan, or list it in delete", tables.name(), ref)
+	}
+	if lost, ok := lostDirection(tables.name(), part, root); ok {
+		env.Hazards = append(env.Hazards, lost)
 	}
 	olds := root.Elements()
 	fill := func(p *tree.Node, para build.Para) ([][]*tree.Node, error) {
@@ -286,7 +301,7 @@ func (env *Env) storyUnchanged(part string, paras []build.Para, opt build.Option
 	priv := *env
 	priv.Mode = ModeDirect
 	priv.Rev = revise.New(env.Author, env.Now, revise.Direct)
-	priv.Deleted, priv.Created = nil, nil
+	priv.Deleted, priv.Created, priv.Hazards = nil, nil, nil
 	opt.ComplexFields = false
 	opt.Link, opt.LinkAnchor = env.existingLink(part), build.LinkSplitter(env.WS, part)
 	if err := priv.fillStory(core.Private(docxedit.Format, cp.Root()), part, cp.Root(), paras, opt, lists, false, opt.Link, shown, tables); err != nil {
@@ -358,8 +373,12 @@ func (env *Env) trackStory(h *core.Handle, olds []*tree.Node, paras []build.Para
 					return err
 				}
 			}
-			if _, err := env.Rev.AdoptProperties(h, last, p); err != nil {
+			adopted, err := env.Rev.AdoptProperties(h, last, p)
+			if err != nil {
 				return err
+			}
+			if !adopted {
+				return reject("operation_failed", "html", "the last paragraph of the current story has another author's pending property change (w:pPrChange); accept or reject it first")
 			}
 			if err := h.RemoveNode(p); err != nil {
 				return err
@@ -477,12 +496,7 @@ func (env *Env) findLink(part, target string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	for _, rel := range rels.All() {
-		if ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() && rel.Target == target {
-			return rel.ID, nil
-		}
-	}
-	return "", nil
+	return rels.HyperlinkTo(target), nil
 }
 
 // existingLink returns a Link that names the external hyperlink
@@ -534,7 +548,7 @@ func (env *Env) dropEvenAndOdd() error {
 	}
 	root, err := env.storyRoot(part)
 	if err != nil {
-		return err
+		return nil //nolint:nilerr // a part that does not parse holds no element an operation made
 	}
 	e := model.ChildW(root, "evenAndOddHeaders")
 	if e == nil || !env.WS.Implied(e) {

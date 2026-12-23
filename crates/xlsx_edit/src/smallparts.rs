@@ -3,7 +3,7 @@ use gostd::{bail, errorf};
 use ooxml_ctypes as ctypes;
 use ooxml_tree::Document;
 use ooxml_tree::Node;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 impl Workspace {
     /// smallTree returns the tree of a small part of the working copy (the
@@ -145,6 +145,27 @@ pub struct TableRef {
 }
 
 impl Workspace {
+    /// TableNamed returns the stored name of the workbook's table named name
+    /// (ignoring case), and None when no worksheet has one. A worksheet
+    /// whose tables cannot be read is passed over. The names are read once
+    /// and again after a part is added or deleted.
+    pub fn table_named(&self, name: &str) -> Option<String> {
+        let mut names = self.table_names.borrow_mut();
+        let names = names.get_or_insert_with(|| {
+            let mut names = HashMap::new();
+            for s in self.sheets() {
+                if s.kind != SheetKind::KindWorksheet {
+                    continue;
+                }
+                for t in self.tables(&s.name).unwrap_or_default() {
+                    names.entry(casefold::simple(&t.name)).or_insert(t.name);
+                }
+            }
+            names
+        });
+        names.get(&casefold::simple(name)).cloned()
+    }
+
     /// Tables returns the tables of sheet (by name, ignoring case), in the
     /// order of the sheet's relationships. A table part that cannot be read
     /// is left out: an op that needs it refuses on its own target.

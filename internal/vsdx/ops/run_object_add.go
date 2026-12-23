@@ -318,14 +318,8 @@ func addNumberCell(r *inherit.Resolver, h *inherit.Shape, name string, dst *floa
 
 // addLoadPage reads one page's height in inches and its written PageContents.
 func addLoadPage(ws *edit.Workspace, r *inherit.Resolver, container uint32, dup int) (*addPage, error) {
-	pagesPart := ""
-	for _, name := range ws.Package().Names() {
-		if strings.HasSuffix(name, "/pages.xml") {
-			pagesPart = name
-			break
-		}
-	}
-	if pagesPart == "" {
+	pagesPart := ws.PagesPart()
+	if !ws.Package().Has(pagesPart) {
 		return nil, cli.Errorf(cli.CodeOperationFailed, "at", "the drawing has no pages part")
 	}
 	pagesDoc, err := ws.Core().Tree(pagesPart)
@@ -692,7 +686,11 @@ func (s *ObjectAddSpec) addShape(ws *edit.Workspace, r *inherit.Resolver, d *doc
 	if err != nil {
 		return "", nil, nil, "", err
 	}
-	newID, err := ws.NextShapeID(pageAddr)
+	need := 1
+	if s.Master != "" {
+		need = instanceShapes(d, masterID)
+	}
+	newID, err := ws.NextShapeIDs(pageAddr, need)
 	if err != nil {
 		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
@@ -740,7 +738,7 @@ func (s *ObjectAddSpec) addShape(ws *edit.Workspace, r *inherit.Resolver, d *doc
 	if err := addText(ws, addr, s.HTML); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := addPaint(ws, addr, s, true); err != nil {
+	if err := addPaint(ws, addr, s, true, scale); err != nil {
 		return "", nil, nil, "", err
 	}
 	return addr, []string{addr}, nil, "", nil
@@ -835,6 +833,31 @@ func addMasterShape(_ *edit.Workspace, d *doc.Document, _ *inherit.Resolver, new
 	return addInstanceFrag(topShape, d, newID, masterID, name, place.Transform{PinX: x, PinY: y}, false), nil
 }
 
+// instanceShapes returns how many shapes an instance of the master
+// holds, its nested ones included: the IDs addInstanceShape gives. It
+// is 1 for a master with no readable shape, which is refused later.
+func instanceShapes(d *doc.Document, masterID uint32) int {
+	top, err := addMasterTopShape(d, masterID)
+	if err != nil {
+		return 1
+	}
+	return countInstanceShapes(top)
+}
+
+// countInstanceShapes counts the shapes addInstanceShape writes for
+// masterNode. It recurses as deep as the tokenizer lets a tree nest.
+func countInstanceShapes(masterNode *tree.Node) int {
+	count := 1
+	if nested := addShapesChild(masterNode); nested != nil {
+		for n := nested.FirstChild(); n != nil; n = n.NextSibling() {
+			if n.Kind() == tree.ElementNode && n.Local() == vsd.ElemShape {
+				count += countInstanceShapes(n)
+			}
+		}
+	}
+	return count
+}
+
 // addInstanceFrag writes one master instance and its nested instances.
 func addInstanceFrag(topShape *tree.Node, _ *doc.Document, newID, masterID uint32, name string, tr place.Transform, hasSize bool) []byte {
 	var b strings.Builder
@@ -857,11 +880,11 @@ func addInstanceShape(b *strings.Builder, masterNode *tree.Node, next *uint32, m
 		escaped := xmlscan.EscapeAttr(name, '\'')
 		b.WriteString(" NameU='" + escaped + "' Name='" + escaped + "'")
 	}
-	b.WriteString(" Type='" + typ + "'")
+	b.WriteString(" Type='" + xmlscan.EscapeAttr(typ, '\'') + "'")
 	if isTop {
 		b.WriteString(" Master='" + strconv.FormatUint(uint64(masterID), 10) + "'")
 	} else {
-		b.WriteString(" MasterShape='" + masterShapeID + "'")
+		b.WriteString(" MasterShape='" + xmlscan.EscapeAttr(masterShapeID, '\'') + "'")
 	}
 	b.WriteByte('>')
 	if isTop {
@@ -902,7 +925,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	if s.To == nil && s.ToGlue == "" {
 		return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "to", "%s is a 1-D master: give from and to", vsd.MasterID(masterID))
 	}
-	newID, err := ws.NextShapeID(pageAddr)
+	newID, err := ws.NextShapeIDs(pageAddr, instanceShapes(d, masterID))
 	if err != nil {
 		return "", nil, nil, "", idSpaceError(err, pageAddr)
 	}
@@ -1089,7 +1112,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 	if err := addText(ws, addr, s.HTML); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := addPaint(ws, addr, s, false); err != nil {
+	if err := addPaint(ws, addr, s, false, scale); err != nil {
 		return "", nil, nil, "", err
 	}
 	var staleParts []string
@@ -1141,7 +1164,7 @@ func addMasterConnectorFrag(topShape *tree.Node, newID, masterID uint32, name st
 		escaped := xmlscan.EscapeAttr(name, '\'')
 		b.WriteString(" NameU='" + escaped + "' Name='" + escaped + "'")
 	}
-	b.WriteString(" Type='" + typ + "'")
+	b.WriteString(" Type='" + xmlscan.EscapeAttr(typ, '\'') + "'")
 	b.WriteString(" Master='" + strconv.FormatUint(uint64(masterID), 10) + "'")
 	b.WriteByte('>')
 	yb, ye := 0.0, 0.0
@@ -1270,7 +1293,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 	if err := addText(ws, addr, s.HTML); err != nil {
 		return "", nil, nil, "", err
 	}
-	if err := addPaint(ws, addr, s, false); err != nil {
+	if err := addPaint(ws, addr, s, false, scale); err != nil {
 		return "", nil, nil, "", err
 	}
 	var staleParts []string
@@ -1389,8 +1412,9 @@ func addText(ws *edit.Workspace, addr string, html *string) error {
 }
 
 // addPaint writes fill and line overrides not already in the fragment
-// (a pattern fill is never in it).
-func addPaint(ws *edit.Workspace, addr string, s *ObjectAddSpec, emitted bool) error {
+// (a pattern fill is never in it). scale is how many points one of the
+// plan's units is.
+func addPaint(ws *edit.Workspace, addr string, s *ObjectAddSpec, emitted bool, scale float64) error {
 	var cells []edit.Cell
 	if s.Fill != nil {
 		if s.Fill.None {
@@ -1407,7 +1431,7 @@ func addPaint(ws *edit.Workspace, addr string, s *ObjectAddSpec, emitted bool) e
 				cells = append(cells, edit.Cell{N: vsd.CellLineColor, V: s.Line.Color})
 			}
 			if s.Line.W != nil && !emitted {
-				inches := *s.Line.W / vsd.PointsPerInch
+				inches := *s.Line.W * scale / vsd.PointsPerInch
 				cells = append(cells, edit.Cell{N: vsd.CellLineWeight, V: vsd.FormatInches(inches)})
 			}
 			if s.Line.Dash != "" {

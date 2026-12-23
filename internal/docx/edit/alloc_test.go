@@ -28,6 +28,33 @@ func TestRevisionIDs(t *testing.T) {
 	}
 }
 
+// TestRevisionIDsPastTheLimit checks the ids of a document whose highest
+// revision id leaves too few above it: up to 2147483647, then the lowest
+// ids no story holds. An id above the limit is not counted.
+func TestRevisionIDsPastTheLimit(t *testing.T) {
+	hdr := func(id string) string { return strings.Replace(revHdr, `w:id="5"`, `w:id="`+id+`"`, 1) }
+	doc := strings.Replace(idDoc, "<w:body>", `<w:body><w:p><w:ins w:id="2" w:author="a"/></w:p>`, 1)
+	for id, want := range map[string]string{
+		"2147483645":           "2147483646 2147483647 1 3 4 5",
+		"2147483647":           "1 3 4 5 6 7",
+		"2147483648":           "10 11 12 13 14 15",
+		"18446744073709551614": "10 11 12 13 14 15",
+	} {
+		w, _ := openIDs(t, doc, map[string]string{"word/header1.xml": hdr(id)})
+		var got []string
+		for i := range 6 {
+			s, err := w.RevisionID([]string{hdrPart, docPart}[i%2])
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = append(got, s)
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("above %s: got %s, want %s", id, s, want)
+		}
+	}
+}
+
 func TestRenumberRevisions(t *testing.T) {
 	w, _ := openIDs(t, idDoc, map[string]string{"word/header1.xml": revHdr})
 	p := find(t, w, hdrPart, "p")[0]
@@ -95,6 +122,16 @@ func TestInsertParaIDs(t *testing.T) {
 			t.Fatalf("id %s taken or invalid (%v)", id, seen)
 		}
 		seen[id] = true
+	}
+}
+
+// TestBookmarkIDAfterLargest: with the largest 64-bit id in use, the next
+// bookmark id is the smallest unused one.
+func TestBookmarkIDAfterLargest(t *testing.T) {
+	w, _ := openIDs(t, `<w:document`+nsDecl+`><w:body><w:p><w:bookmarkStart w:id="0" w:name="a"/><w:bookmarkEnd w:id="0"/>`+
+		`<w:bookmarkStart w:id="9223372036854775807" w:name="b"/><w:bookmarkEnd w:id="9223372036854775807"/></w:p></w:body></w:document>`, nil)
+	if got, err := w.BookmarkID(); err != nil || got != "1" {
+		t.Fatalf("BookmarkID = %s, %v", got, err)
 	}
 }
 

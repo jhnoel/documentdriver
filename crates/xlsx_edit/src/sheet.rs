@@ -39,6 +39,11 @@ pub struct Sheet {
     pub(crate) added: bool,
     pub(crate) ix: RefCell<Option<Rc<xlsx_sheet::Index>>>,
     pub(crate) lay: RefCell<Option<Rc<Layout>>>,
+    /// live is the anchors as the edits leave them (Anchors).
+    pub(crate) live: RefCell<Anchors>,
+    /// arrays finds those of more than one cell by a cell they hold; None
+    /// until array_at needs it.
+    pub(crate) arrays: RefCell<Option<crate::arrays::Arrays>>,
     /// origStart and origEnd bound the original root's content. After the
     /// first SetText the original is not held (the part's cache is
     /// Forgotten): origHead and origTail keep the bytes before
@@ -182,6 +187,8 @@ pub(crate) fn open_sheet(w: &Rc<Workspace>, ref_: &SheetRef) -> gostd::Result<Rc
         elems: Default::default(),
         cache: Default::default(),
         held: Default::default(),
+        live: Default::default(),
+        arrays: Default::default(),
         split: Default::default(),
     };
     s.index_(src)?;
@@ -243,9 +250,10 @@ impl Sheet {
         let target = xlsx_model::sheet_id(&self.name());
         let skipped = RefCell::new(String::new());
         let opt = xlsx_sheet::ScanOptions {
-            problem: Some(Rc::new(|_, row, _, detail: &str| {
+            problem: Some(Rc::new(|p, row, _, detail: &str| {
                 let mut first = skipped.borrow_mut();
-                if first.is_empty() {
+                // mergeCells is read by the ops that need it.
+                if first.is_empty() && p != xlsx_sheet::PROBLEM_MERGE {
                     *first = if row > 0 {
                         format!("row {row}: {detail}")
                     } else {
@@ -276,6 +284,8 @@ impl Sheet {
         }
         let lay = locate_layout(&text, &ix).map_err(|e| unreadable(e.to_string()))?;
         self.base.replace(text);
+        self.live.replace(Rc::new(ix.anchors().into()));
+        self.arrays.take();
         self.ix.replace(Some(ix));
         self.lay.replace(Some(Rc::new(lay)));
         self.cells.take();
@@ -520,7 +530,8 @@ pub(crate) fn has_r(x: &str) -> bool {
 impl Sheet {
     /// Each calls fn for every cell in rows r1..r2 and columns c1..c2 that
     /// exists as the overlay over the base leaves it, in row-major order. It
-    /// scans the base once (sheet.Scan with that band); Cell.XML is empty.
+    /// scans the base once (sheet.Scan with that band), or only the band's
+    /// rows when they are a small part of it (band_part); Cell.XML is empty.
     /// fn's error stops the walk and is returned.
     pub fn each(
         &self,
@@ -605,7 +616,11 @@ impl Sheet {
             })),
             ..Default::default()
         };
-        xlsx_sheet::scan(&self.base_text(), &opt)?;
+        match self.band_part(r1, r2) {
+            None => drop(xlsx_sheet::scan(&self.base_text(), &opt)?),
+            Some(part) if part.is_empty() => {}
+            Some(part) => drop(xlsx_sheet::scan(&part, &opt)?),
+        }
         emit_pending(CellKey {
             row: MAX_ROWS as i32 + 1,
             col: 0,
@@ -657,7 +672,11 @@ impl Sheet {
             col: col as i32,
         };
         if xml.is_empty() {
-            if !old.exists || self.restores(k, "")? {
+            if !old.exists {
+                return Ok(());
+            }
+            if self.restores(k, "")? {
+                self.anchor_edited(k, &Default::default());
                 return Ok(());
             }
             self.edited();
@@ -669,6 +688,7 @@ impl Sheet {
                     ..Default::default()
                 },
             );
+            self.anchor_edited(k, &Default::default());
             if values {
                 self.mark(old.raw.f.present);
             }
@@ -690,6 +710,7 @@ impl Sheet {
                 },
             );
         }
+        self.anchor_edited(k, &raw);
         if values {
             self.mark(old.raw.f.present || raw.f.present);
         }
@@ -1204,6 +1225,7 @@ impl Sheet {
             }
             let (i, found) = find_row(&ix, r.num);
             if found {
+                self.hold_places(&*self.locate(r.num)?, &mut r.cells);
                 self.patch_row(p, &r)?;
                 continue;
             }

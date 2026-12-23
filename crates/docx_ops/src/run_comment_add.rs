@@ -6,13 +6,28 @@ use std::rc::Rc;
 /// CommentAdd is comment.add (docxdriver's comment_add).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CommentAdd {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "select", default_ = "null")]
+    #[tag(
+        json = "select",
+        default_ = "null",
+        doc = "The exact text, as read shows it. Left out: the whole paragraph."
+    )]
     pub select: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "text", chars = "xml")]
+    #[tag(
+        json = "text",
+        chars = "xml",
+        doc = "The comment, plain text; \\n starts a new paragraph."
+    )]
     pub text: String,
 }
 
@@ -157,7 +172,7 @@ impl CommentAdd {
         let (p, id) = env.body_paragraph(&self.at, "comment.add")?;
         let s = self.anchor(p, &id)?;
         if self.select.is_some() {
-            ruby_guard(p, &id, s, "select")?;
+            ruby_guard(&docx_span::read(p), &id, s, "select")?;
         }
         env.comment_parts()?;
         let h = ws.core().range(&main, &format!("paragraph {id}"), p, p)?;
@@ -165,7 +180,7 @@ impl CommentAdd {
         // Isolation refusals come before any change. A blocker is found on
         // the isolated span; the refusal then fails the plan, so the run
         // splits it made are never saved.
-        let iso = docx_span::isolate(&h, s, None).map_err(|err| {
+        let iso = docx_span::isolate(&h, s, Some(&*env.revision_ids(&main))).map_err(|err| {
             if err.is(&docx_span::err_range()) {
                 return err;
             }
@@ -183,7 +198,8 @@ impl CommentAdd {
                 "operation_failed",
                 "select",
                 format!(
-                    "blocked in paragraph {id}: the selection crosses a {label} that cannot be safely preserved — update, resolve, or remove it before commenting on this content"
+                    "blocked in paragraph {id}: {}",
+                    crossing(label, "commenting on this content")
                 ),
             ));
         }
@@ -221,7 +237,8 @@ impl CommentAdd {
 /// placeAnchor puts comment cid's range markers at the edges of units
 /// (an isolated span of paragraph p; none for an empty paragraph, whose
 /// markers go at its end), beside the first and last unit wherever they
-/// stand, inside hyperlinks and revision wrappers too, and its reference
+/// stand, inside hyperlinks and revision wrappers too (a span at the edges
+/// of a complex field's result: outside the field, rangeEdges), and its reference
 /// run after the range end at the paragraph's level: a reference inside a
 /// hyperlink or a revision wrapper would be linked or revised with it.
 pub(crate) fn place_anchor(
@@ -259,14 +276,19 @@ pub(crate) fn place_anchor(
             Ok(m)
         };
     let id = format!(r#"w:id="{cid}""#);
+    let edges = match units {
+        [first, .., last] => Some(range_edges(p, *first, *last)),
+        [only] => Some(range_edges(p, *only, *only)),
+        [] => None,
+    };
     place(
         &format!("<w:commentRangeStart {id}/>"),
-        units.first().copied(),
+        edges.map(|e| e.0),
         false,
     )?;
     let end = place(
         &format!("<w:commentRangeEnd {id}/>"),
-        units.last().copied(),
+        edges.map(|e| e.1),
         true,
     )?;
     // The reference run goes after the range end's paragraph child.

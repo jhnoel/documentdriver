@@ -41,7 +41,7 @@ impl Deck {
                     Vec::new(),
                     vec![Omission {
                         prop: self.pres_part.clone(),
-                        reason: unreadable(&err),
+                        reason: unreadable(&err).into(),
                     }],
                 );
             }
@@ -52,7 +52,7 @@ impl Deck {
                 Err((prop, err)) => {
                     om.push(Omission {
                         prop,
-                        reason: cli::explain(&err),
+                        reason: cli::explain(&err).into(),
                     });
                     continue;
                 }
@@ -62,7 +62,7 @@ impl Deck {
                 Err(err) => {
                     om.push(Omission {
                         prop: master,
-                        reason: unreadable(&err),
+                        reason: unreadable(&err).into(),
                     });
                     continue;
                 }
@@ -74,7 +74,7 @@ impl Deck {
                     Err((prop, err)) => {
                         om.push(Omission {
                             prop,
-                            reason: cli::explain(&err),
+                            reason: cli::explain(&err).into(),
                         });
                         continue;
                     }

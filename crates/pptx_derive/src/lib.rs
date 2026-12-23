@@ -8,6 +8,7 @@
 mod body;
 mod color;
 mod custgeom;
+mod finite;
 mod geometry;
 mod guides;
 mod inherit;
@@ -29,6 +30,7 @@ mod xfrm_read;
 pub use body::*;
 pub use color::*;
 pub use custgeom::*;
+pub use finite::*;
 pub use geometry::*;
 pub use guides::*;
 pub use inherit::*;

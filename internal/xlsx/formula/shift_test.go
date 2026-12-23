@@ -26,6 +26,8 @@ func TestShift(t *testing.T) {
 		{"SUM(A2:A4)", ins(5, 3), "SUM(A2:A4)"},
 		{"A:A+3:4", ins(1, 1), "A:A+4:5"},
 		{"A1:A1048576", ins(2, 1), "A1:A1048576"},
+		{"Jan!A1048576+A5", ins(2, 1), "Jan!A1048576+A6"},
+		{"Mar:Other!A1048576+A5", ins(2, 1), "Mar:Other!A1048576+A6"},
 		{"feb!A5+Jan!A5", ins(1, 1), "feb!A6+Jan!A5"},
 		{"'My Sheet'!A5", Edit{Sheet: "my sheet", Kind: InsertRows, At: 1, Count: 1}, "'My Sheet'!A6"},
 		{"[1]Feb!A5", ins(1, 1), "[1]Feb!A5"},

@@ -36,6 +36,8 @@ type SST struct {
 	// that lookups stay linear (TestSSTLookupLinear); never read
 	// otherwise.
 	fed int64
+	// cache holds long items already decoded.
+	cache sstCache
 }
 
 // OpenSST indexes the shared strings part src in one streaming pass. The
@@ -73,7 +75,7 @@ func (s *SST) Text(i int) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return sml.UnescapeX(d.text.String()), nil
+	return d.text, nil
 }
 
 // Rich reports whether item i (0-based) is rich text: it has <r> runs, so
@@ -87,10 +89,14 @@ func (s *SST) Rich(i int) (bool, error) {
 	return d.runs, nil
 }
 
-// decode decodes item i into a fresh decoder (Text and Rich).
-func (s *SST) decode(i int) (*siDecoder, error) {
+// decode is item i, from the cache or with a fresh decoder (Text and
+// Rich).
+func (s *SST) decode(i int) (sstItem, error) {
 	if i < 0 || i >= s.Len() {
-		return nil, fmt.Errorf("sheet: shared string %d of %d", i, s.Len())
+		return sstItem{}, fmt.Errorf("sheet: shared string %d of %d", i, s.Len())
+	}
+	if it, ok := s.cache.items[i]; ok {
+		return it, nil
 	}
 	d := &siDecoder{}
 	// The item's span: from its start tag to the next item's start (or,
@@ -119,9 +125,11 @@ func (s *SST) decode(i int) (*siDecoder, error) {
 		err = tree.ScanString(text, d)
 	}
 	if err != nil && !errors.Is(err, errItemDone) {
-		return nil, fmt.Errorf("sheet: shared string %d: %w", i, err)
+		return sstItem{}, fmt.Errorf("sheet: shared string %d: %w", i, err)
 	}
-	return d, nil
+	it := sstItem{text: sml.UnescapeX(d.text.String()), runs: d.runs}
+	s.cache.add(i, len(item), it)
+	return it, nil
 }
 
 // Each calls fn with every item in order, in one streaming pass (find's

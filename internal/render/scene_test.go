@@ -30,7 +30,7 @@ func TestFlattenQuarterCircle(t *testing.T) {
 // TestDashLengths checks a 100 pt line dashed 6 on, 3 off: 12 dashes
 // starting at 0, each 6 long except the last (100 - 11*9 = 1).
 func TestDashLengths(t *testing.T) {
-	p := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, []float64{6, 3})
+	p, _ := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, []float64{6, 3})
 	var dashes [][2]float64
 	for i := 0; i+1 < len(p); i += 2 {
 		if p[i].Op != 'M' || p[i+1].Op != 'L' {
@@ -47,8 +47,18 @@ func TestDashLengths(t *testing.T) {
 			t.Errorf("dash %d = %v, want %v", i, d, want)
 		}
 	}
-	if whole := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, nil); len(whole) != 2 {
+	if whole, _ := Dash([]Poly{{Pts: []geom.Pt{{}, {X: 100}}}}, nil); len(whole) != 2 {
 		t.Errorf("Dash with no pattern = %d segments, want the line whole (2)", len(whole))
+	}
+}
+
+// TestDashLongLine checks that a line too long to dash is drawn whole, as
+// cut, however far it goes.
+func TestDashLongLine(t *testing.T) {
+	for _, x := range []float64{1e7, 1e20, math.Inf(1)} {
+		if p, cut := Dash([]Poly{{Pts: []geom.Pt{{}, {X: x}}}}, []float64{6, 3}); !cut || len(p) != 2 {
+			t.Errorf("%v: %d segments, cut %v; want the line whole", x, len(p), cut)
+		}
 	}
 }
 
@@ -118,6 +128,17 @@ func TestDotsInside(t *testing.T) {
 		c := lerpPt(p[i].P[0], p[i+2].P[0], 0.5)
 		if !Inside(tri, c) {
 			t.Errorf("dot at %v is outside", c)
+		}
+	}
+}
+
+// TestDotsFlatArea fills areas without height or width, which hold no
+// dot but have more columns or rows than Dots counts.
+func TestDotsFlatArea(t *testing.T) {
+	for _, end := range []geom.Pt{{X: 1e12}, {Y: 1e12}} {
+		p, cut := Dots([]Poly{{Pts: []geom.Pt{{}, end, end, {}}, Closed: true}}, 3.6, 1)
+		if !cut || len(p) != 0 {
+			t.Errorf("to %v: %d segments, cut %v", end, len(p), cut)
 		}
 	}
 }
@@ -315,6 +336,50 @@ func TestSceneProperty(t *testing.T) {
 		}
 		if _, _, err := Rasterise(s, r.float(0.2, 3)); err != nil {
 			t.Fatalf("scene %d: Rasterise: %v", i, err)
+		}
+	}
+}
+
+// TestLayoutBulletWithoutText checks that a bulleted paragraph that is
+// empty, or starts with a line break, is laid out without its bullet.
+func TestLayoutBulletWithoutText(t *testing.T) {
+	for _, runs := range [][]TextRun{nil, {{Br: true}}, {{Br: true}, {Text: "a"}}, {{Text: "\na"}}} {
+		items, _ := LayoutText(TextBox{Frame: geom.Identity, W: 40, H: 40, Paras: []TextPara{{Bullet: "•", Runs: runs}}})
+		for _, it := range items {
+			if it.Text.Spans[0].Text != "a" {
+				t.Errorf("%v: drew %q", runs, it.Text.Spans[0].Text)
+			}
+		}
+	}
+}
+
+// TestFarFillsEnd checks areas so far from the origin that a counter of
+// lines or dots cannot step through them: the fill ends, as cut.
+func TestFarFillsEnd(t *testing.T) {
+	if _, cut := Hatch(rect(1e18, 1e18, 4096, 4096), 0, 1); !cut {
+		t.Error("Hatch: not cut")
+	}
+	if _, cut := Dots([]Poly{{Pts: []geom.Pt{{X: 1e18, Y: 1e18}}, Closed: true}}, 1, 0.5); !cut {
+		t.Error("Dots: not cut")
+	}
+}
+
+// TestRasteriseFarFills checks that fills with coordinates no pixel index
+// holds draw nothing on the page and fail nothing.
+func TestRasteriseFarFills(t *testing.T) {
+	inf := math.Inf(1)
+	for _, pts := range [][]geom.Pt{
+		{{X: 1e30, Y: 0}, {X: 2e30, Y: 0}, {X: 2e30, Y: 20}},
+		{{X: 0, Y: 1e30}, {X: 20, Y: 1e30}, {X: 20, Y: 2e30}},
+		{{X: -inf, Y: 0}, {X: -inf, Y: 20}, {X: -inf, Y: 5}},
+	} {
+		s := &Scene{W: 20, H: 20, Background: "#FFFFFF", Groups: []Group{{Items: []Item{{Kind: FillItem, Path: Polygon(pts...), Color: "#000000"}}}}}
+		img, _, err := Rasterise(s, 1)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.Contains(img.Pix, []byte{0, 0, 0, 255}) {
+			t.Errorf("%v: drew on the page", pts)
 		}
 	}
 }

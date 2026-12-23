@@ -1,3 +1,5 @@
+use crate::*;
+
 /// Pt is a point. Coordinates are in EMU unless stated otherwise.
 pub type Pt = geom::Pt;
 
@@ -121,10 +123,14 @@ impl Parent {
 
 /// Place resolves an object with local transform x under parent p. The
 /// slide-space flips are the parity of the object's and its groups' flips
-/// on each axis; the rotation is then unique.
+/// on each axis; the rotation is then unique. It fails with ErrNotFinite
+/// when the numbers of the groups overflow.
 pub fn place(x: geom::GeomBox, p: Parent) -> std::result::Result<Placed, gostd::Error> {
     let m = x.matrix().then(p.m);
     let (box_, skew) = geom::decompose(m, x.w, x.h, x.flip_v != p.flip_v, SKEW_TOLERANCE)?;
+    if !finite_box(&m, &box_) {
+        return Err(err_not_finite());
+    }
     Ok(Placed { box_, m, skew })
 }
 

@@ -26,6 +26,7 @@ pub(crate) fn read_document(
     let rendered = docx_view::render_agent(st, v, &view_opt).map_err(math_err)?;
     note_measure_faults(st);
     note_outside_runs(st);
+    note_box_copies(st);
     let mut value = inspection_header(st.para_ids().repairs);
     let mut set = |key: &str, v: Value| {
         value.insert(key.to_string(), v);
@@ -50,7 +51,7 @@ pub(crate) fn read_document(
     }
     set("tables", docx_view::agent_table_inventory(&st.xml).into());
     for at in docx_view::hidden_tables(&st.xml) {
-        st.pkg.note(&at, "the table is inside a text box, which read shows as a placeholder, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it");
+        st.pkg.note(&at, "the table is inside a text box, which the markup shows without table addresses, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it");
     }
     share_cell_properties(&mut value)?;
     let mut set = |key: &str, v: Value| {
@@ -131,20 +132,20 @@ pub(crate) fn selection_space() -> Object {
     object! { "view" => "final", "offset_unit" => "unicode_scalar" }
 }
 
-/// equationDescriptors lists every body paragraph's current equations by
-/// address and editability (commands/equations.rs descriptors).
+/// equationDescriptors lists the current equations of every paragraph of
+/// the body and then of its text boxes by address and editability
+/// (commands/equations.rs descriptors).
 pub(crate) fn equation_descriptors(st: &docx_model::Document) -> Vec<Value> {
     let ids = st.para_ids();
     let mut out = Vec::new();
-    for p in st.xml.paragraphs() {
-        let id = ids.ids.get(&p.node).map(|id| id.id.as_str());
-        for (i, eq) in docx_model::current_equations(p.node)
-            .into_iter()
-            .enumerate()
-        {
+    let mut paras = nodes_of(st.xml.paragraphs());
+    paras.extend(box_paragraphs(st.xml.body(), &paras, View::All));
+    for p in paras {
+        let id = ids.ids.get(&p).map(|id| id.id.as_str());
+        for (i, eq) in docx_model::current_equations(p).into_iter().enumerate() {
             let mut e = object! {
                 "display" => docx_model::is_local(eq, "oMathPara"),
-                "editable" => eq.parent() == Some(p.node),
+                "editable" => eq.parent() == Some(p),
                 "at" => opt_value(id),
             };
             if let Some(id) = id {
@@ -199,8 +200,8 @@ pub(crate) static COMPLEX_LOCALS: &[&str] = &[
 /// paragraph read shows with an address whose HTML text is ambiguous: one
 /// with revisions, generated objects or boundaries (commands/reading.rs
 /// selections). The body's come first, in document order, then those of
-/// the headers, footers, footnotes and endnotes in find's order
-/// (shownStoryParagraphs in view v); docxdriver lists the body's alone.
+/// the text boxes, headers, footers, footnotes and endnotes in find's
+/// order (shownStoryParagraphs in view v); docxdriver lists the body's alone.
 pub(crate) fn selections(st: &Rc<docx_model::Document>, v: View) -> Vec<Value> {
     let ids = st.para_ids();
     let pair = |id: &str, p: Node| -> Value {
@@ -219,10 +220,11 @@ pub(crate) fn selections(st: &Rc<docx_model::Document>, v: View) -> Vec<Value> {
     if stories.is_empty() {
         return out;
     }
-    let addr: HashMap<Node, String> = docx_view::story_paragraphs(st)
+    let mut addr: HashMap<Node, String> = docx_view::story_paragraphs(st)
         .into_iter()
         .map(|p| (p.node, p.id))
         .collect();
+    addr.extend(ids.ids.iter().map(|(&p, id)| (p, id.id.clone())));
     for p in stories {
         if let Some(id) = addr.get(&p.node)
             && ambiguous_text(p.node)

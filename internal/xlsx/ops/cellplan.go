@@ -32,7 +32,7 @@ type CellFacts struct {
 	// Date1904 is the workbook's date system.
 	Date1904 bool
 	// Anchors are the sheet's array and data-table anchors
-	// (sheet.Index.Anchors); Tables its tables.
+	// (edit.Sheet.Anchors); Tables its tables.
 	Anchors []sheet.Anchor
 	Tables  []edit.TableRef
 }
@@ -106,6 +106,9 @@ func PlanCell(f CellFacts, v CellValue) (CellWrite, error) {
 			return CellWrite{}, &Rejection{Code: cli.CodeUnreadableTarget, Msg: "cannot write a date or time without styles", Detail: "the workbook has no styles part"}
 		}
 		serial, ok := numfmt.ToSerial(v.Text, f.Date1904)
+		if !ok && f.Date1904 && v.Kind != Time {
+			return CellWrite{}, Refuse(cli.CodeInvalidOperation, "", "the date is before the workbook's date system (1904)")
+		}
 		if !ok {
 			return CellWrite{}, fmt.Errorf("invalid date or time %q", v.Text)
 		}

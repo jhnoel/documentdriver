@@ -18,7 +18,12 @@ pub struct RowInsertSpec {
         doc = "A table row, such as slide3/s17/row:2 (1-based, as read lists the table's cells)."
     )]
     pub at: String,
-    #[tag(json = "position", plan = "needed", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        plan = "needed",
+        enum_ = "before,after",
+        doc = "Before or after at."
+    )]
     pub pos: Opt<String>,
     #[tag(json = "count", doc = "How many rows, 1 to 1000; default 1.")]
     pub count: Opt<i64>,
@@ -57,7 +62,12 @@ pub struct ColumnInsertSpec {
         doc = "A table's grid column, such as slide3/s17/column:2 (1-based; cell:C of a row is column C)."
     )]
     pub at: String,
-    #[tag(json = "position", plan = "needed", enum_ = "before,after")]
+    #[tag(
+        json = "position",
+        plan = "needed",
+        enum_ = "before,after",
+        doc = "Before or after at."
+    )]
     pub pos: Opt<String>,
     #[tag(json = "count", doc = "How many columns, 1 to 1000; default 1.")]
     pub count: Opt<i64>,

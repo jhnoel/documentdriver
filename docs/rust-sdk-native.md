@@ -1,10 +1,10 @@
 # The Rust program under the Python and Node SDKs
 
 Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
-two programs per processor for Linux; both take effect when the
-Rust program is released. Until then the Go generators stay, and both must
-give the same files. The program in `crates/` is the one `tools/release` packages now; it gives the same output. The
-WebAssembly side of the JavaScript SDK is looked at elsewhere.
+two programs per processor for Linux, one for glibc and a static one for
+musl. `tools/release` packages the Rust program now. The Go generators stay
+until the Go program goes, and both must give the same files. The
+WebAssembly side of the JavaScript SDK is in `docs/rust-sdk-wasm.md`.
 
 ## Recommendation
 

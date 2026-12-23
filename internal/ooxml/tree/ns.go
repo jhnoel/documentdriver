@@ -34,23 +34,110 @@ func declOf(name string) (prefix string, ok bool) {
 // scope is a chain of namespace declarations.
 type scope struct {
 	parent *scope
-	decls  map[string]string
+	decls  map[string]*binding
+	// ids numbers the namespaces met by same, in the outermost scope.
+	ids map[string]int
 }
 
-// lookup returns the namespace URI bound to prefix, and whether it is bound.
-func (s *scope) lookup(prefix string) (string, bool) {
+// binding is what one declaration binds a prefix to. A namespace can be
+// as long as the document, so once two of them were compared id says which
+// it is (0 before that).
+type binding struct {
+	uri string
+	id  int
+}
+
+// The bindings of the reserved prefixes. No declaration binds another
+// prefix to their namespaces, so they equal no other and need no id.
+var (
+	xmlBinding   = &binding{uri: XMLNamespace}
+	xmlnsBinding = &binding{uri: xmlnsNamespace}
+)
+
+// lookup returns the binding of prefix, or nil when it is not bound.
+func (s *scope) lookup(prefix string) *binding {
 	switch prefix {
 	case "xml":
-		return XMLNamespace, true
+		return xmlBinding
 	case "xmlns":
-		return xmlnsNamespace, true
+		return xmlnsBinding
 	}
 	for ; s != nil; s = s.parent {
-		if uri, ok := s.decls[prefix]; ok {
-			return uri, true
+		if b, ok := s.decls[prefix]; ok {
+			return b
 		}
 	}
-	return "", false
+	return nil
+}
+
+// uriID returns the number of b's namespace: equal for equal namespaces
+// only. b is a binding of a scope of the chain s.
+func (s *scope) uriID(b *binding) int {
+	if b.id != 0 || b == xmlBinding || b == xmlnsBinding {
+		return b.id
+	}
+	for s.parent != nil {
+		s = s.parent
+	}
+	id, ok := s.ids[b.uri]
+	if !ok {
+		if s.ids == nil {
+			s.ids = map[string]int{}
+		}
+		id = len(s.ids) + 1
+		s.ids[b.uri] = id
+	}
+	b.id = id
+	return id
+}
+
+// attrName is the expanded name of a prefixed attribute.
+type attrName struct {
+	space *binding
+	local string
+}
+
+// attrNames holds the expanded names of an element's prefixed attributes,
+// to find duplicates: an element has few, so a list beats a map per
+// element until there are many.
+type attrNames struct {
+	few  []attrName
+	many map[attrID]bool
+}
+
+// attrID is an attrName with the number of its namespace (scope.uriID).
+type attrID struct {
+	space int
+	local string
+}
+
+// fewAttrs is how many names attrNames looks through before it keeps a map.
+const fewAttrs = 8
+
+// add adds the name of an attribute in scope sc, and reports whether it
+// was there.
+func (a *attrNames) add(sc *scope, n attrName) bool {
+	if a.many != nil {
+		id := attrID{sc.uriID(n.space), n.local}
+		if a.many[id] {
+			return true
+		}
+		a.many[id] = true
+		return false
+	}
+	for _, o := range a.few {
+		if o.local == n.local && (o.space == n.space || sc.uriID(o.space) == sc.uriID(n.space)) {
+			return true
+		}
+	}
+	a.few = append(a.few, n)
+	if len(a.few) > fewAttrs {
+		a.many = make(map[attrID]bool, 2*len(a.few))
+		for _, o := range a.few {
+			a.many[attrID{sc.uriID(o.space), o.local}] = true
+		}
+	}
+	return false
 }
 
 // checkNamespaces enforces namespace well-formedness below n. In fragment
@@ -75,7 +162,7 @@ func checkNamespaces(n *Node, parent *scope, fragment bool) error {
 // scope parent, and returns the scope of its children.
 func checkElement(c *Node, parent *scope, fragment bool) (*scope, error) {
 	sc := parent
-	var decls map[string]string
+	var decls map[string]*binding
 	var err error
 	if c.has(fDecls) {
 		c.eachAttr(func(_ int, a attr) bool {
@@ -98,9 +185,9 @@ func checkElement(c *Node, parent *scope, fragment bool) (*scope, error) {
 				return false
 			}
 			if decls == nil {
-				decls = map[string]string{}
+				decls = map[string]*binding{}
 			}
-			decls[p] = uri
+			decls[p] = &binding{uri: uri}
 			return true
 		})
 		if err != nil {
@@ -111,13 +198,11 @@ func checkElement(c *Node, parent *scope, fragment bool) (*scope, error) {
 		sc = &scope{parent: parent, decls: decls}
 	}
 	if p := c.Prefix(); p != "" {
-		if _, ok := sc.lookup(p); !ok && !fragment {
+		if sc.lookup(p) == nil && !fragment {
 			return nil, fmt.Errorf("xml: <%s>: %w %q", c.qname(), ErrUndeclaredPrefix, p)
 		}
 	}
-	// Expanded names of the prefixed attributes, to find duplicates: an
-	// element has few, so a list beats a map per element.
-	var seen []string
+	var seen attrNames
 	c.eachAttr(func(_ int, a attr) bool {
 		if _, ok := declOf(a.name); ok {
 			return true
@@ -126,20 +211,18 @@ func checkElement(c *Node, parent *scope, fragment bool) (*scope, error) {
 		if p == "" {
 			return true
 		}
-		uri, ok := sc.lookup(p)
-		if !ok {
+		space := sc.lookup(p)
+		if space == nil {
 			if fragment {
 				return true
 			}
 			err = fmt.Errorf("xml: <%s>: attribute %s: %w %q", c.qname(), a.name, ErrUndeclaredPrefix, p)
 			return false
 		}
-		key := uri + " " + local
-		if slices.Contains(seen, key) {
-			err = fmt.Errorf("xml: <%s>: duplicate attribute {%s}%s", c.qname(), uri, local)
+		if seen.add(sc, attrName{space, local}) {
+			err = fmt.Errorf("xml: <%s>: duplicate attribute {%s}%s", c.qname(), space.uri, local)
 			return false
 		}
-		seen = append(seen, key)
 		return true
 	})
 	if err != nil {
@@ -310,13 +393,13 @@ func collectUndeclared(n *Node, sc *scope, used map[string]bool) {
 	if n.kind != ElementNode {
 		return
 	}
-	var decls map[string]string
+	var decls map[string]*binding
 	n.eachAttr(func(_ int, a attr) bool {
 		if p, ok := declOf(a.name); ok {
 			if decls == nil {
-				decls = map[string]string{}
+				decls = map[string]*binding{}
 			}
-			decls[p] = xmlscan.DecodeAttr(a.raw)
+			decls[p] = &binding{uri: xmlscan.DecodeAttr(a.raw)}
 		}
 		return true
 	})
@@ -324,7 +407,7 @@ func collectUndeclared(n *Node, sc *scope, used map[string]bool) {
 		sc = &scope{parent: sc, decls: decls}
 	}
 	p := n.Prefix()
-	if _, ok := sc.lookup(p); !ok {
+	if sc.lookup(p) == nil {
 		used[p] = true
 	}
 	n.eachAttr(func(_ int, a attr) bool {
@@ -335,7 +418,7 @@ func collectUndeclared(n *Node, sc *scope, used map[string]bool) {
 		if ap == "" {
 			return true
 		}
-		if _, ok := sc.lookup(ap); !ok {
+		if sc.lookup(ap) == nil {
 			used[ap] = true
 		}
 		return true

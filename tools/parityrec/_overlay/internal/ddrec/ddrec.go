@@ -178,6 +178,10 @@ func CLI(tool string, args []string) {
 			}
 			return p, true
 		}
+		// A pipe has nothing to read before the command runs, and waits.
+		if !fi.Mode().IsRegular() {
+			return "", false
+		}
 		data, err := os.ReadFile(p)
 		if err != nil {
 			return "", false
@@ -248,7 +252,7 @@ func DocFile(path string) {
 	if !On() {
 		return
 	}
-	if fi, err := os.Stat(path); err != nil || fi.IsDir() || fi.Size() > MaxDoc {
+	if fi, err := os.Stat(path); err != nil || !fi.Mode().IsRegular() || fi.Size() > MaxDoc {
 		return
 	}
 	if b, err := os.ReadFile(path); err == nil {

@@ -42,6 +42,23 @@ func TestSectionBoundary(t *testing.T) {
 	}
 }
 
+// TestSectionBoundaryNested: the section a paragraph is in ends at the
+// next boundary, inside a content control too, and a new boundary copies
+// that one.
+func TestSectionBoundaryNested(t *testing.T) {
+	sect := func(id, width string) string {
+		return `<w:p w14:paraId="` + id + `"><w:pPr><w:sectPr><w:pgSz w:w="` + width + `" w:h="200"/></w:sectPr></w:pPr></w:p>`
+	}
+	path := writeDocx(t, `<w:p w14:paraId="0000000A"/><w:p w14:paraId="0000000B"/><w:sdt><w:sdtContent>`+sect("0000000C", "100")+`</w:sdtContent></w:sdt>`+sect("0000000D", "300"))
+	c := commit(t, path, opsText(t, path, "direct", `[{"op":"section.set_boundary","at":"0000000B"}]`))
+	if c.Outcome != Committed {
+		t.Fatalf("add: %+v", c.Diagnostic)
+	}
+	if got := mainXML(t, path); !strings.Contains(got, `<w:p w14:paraId="0000000B"><w:pPr><w:sectPr><w:pgSz w:w="100" w:h="200"/></w:sectPr></w:pPr>`) {
+		t.Errorf("add: %s", got)
+	}
+}
+
 // TestSectionBoundaryLaws: direct only, on the write fixtures and law
 // inputs, adding a boundary after the first body paragraph.
 func TestSectionBoundaryLaws(t *testing.T) {

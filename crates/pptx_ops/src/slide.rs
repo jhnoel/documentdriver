@@ -211,7 +211,7 @@ impl Op for SlideDelete {
         let prels = t.pkg.rels(&pres)?;
         let key = opc::part_key(&part);
         let (owned, in_) = t.held_by(&part, &pres)?;
-        let stale = t.unused_links(&name, &in_)?;
+        let (stale, folded) = t.unused_links(&name, &in_)?;
         let mut rids = BTreeSet::new();
         for r in prels.all() {
             if r.external() {
@@ -238,6 +238,9 @@ impl Op for SlideDelete {
             for rid in &rids {
                 prels.remove(rid);
             }
+        }
+        for (src, rids) in &folded {
+            t.unfold(src, rids)?;
         }
         for l in &stale {
             let rels = t.pkg.rels(&l.src)?;
@@ -311,18 +314,7 @@ impl Tx {
         }
         let key = opc::part_key(part);
         let (mut owned, _) = self.pkg.reach(part, None, None);
-        let mut changed = true;
-        while changed {
-            changed = false;
-            for e in &edges {
-                if !owned.contains_key(&e.src)
-                    && e.target != key
-                    && owned.remove(&e.target).is_some()
-                {
-                    changed = true;
-                }
-            }
-        }
+        keep_owned(&mut owned, &edges, &key);
         let pres_key = opc::part_key(pres);
         let in_ = edges
             .into_iter()
@@ -333,6 +325,26 @@ impl Tx {
             })
             .collect();
         Ok((owned.into_values().collect(), in_))
+    }
+}
+
+/// keepOwned removes from owned every part that a part outside it targets,
+/// until none is left; key, the slide, always stays. Each edge is looked at
+/// at most twice, however long the chain of parts.
+fn keep_owned(owned: &mut BTreeMap<String, String>, edges: &[RelEdge], key: &str) {
+    let mut from: BTreeMap<&str, Vec<&str>> = BTreeMap::new(); // the targets of each owned part
+    let mut gone: Vec<&str> = Vec::new(); // parts targeted from outside owned
+    for e in edges.iter().filter(|e| e.target != key) {
+        if owned.contains_key(&e.src) {
+            from.entry(&e.src).or_default().push(&e.target);
+        } else {
+            gone.push(&e.target);
+        }
+    }
+    while let Some(t) = gone.pop() {
+        if owned.remove(t).is_some() {
+            gone.extend(from.remove(t).unwrap_or_default());
+        }
     }
 }
 
@@ -349,20 +361,28 @@ impl Tx {
     /// whose action used it), which slide.delete removes with the slide. A
     /// relationship an attribute still uses is a link (a hyperlink or action
     /// that jumps to the slide, a zoom): it refuses the operation, as does a
-    /// part that cannot be read to tell.
-    pub(crate) fn unused_links(&self, name: &str, in_: &[InLink]) -> gostd::Result<Vec<InLink>> {
+    /// part that cannot be read to tell. One used only by the entry of a
+    /// slide folded in outline view (folded_slide) is no link: it is among
+    /// those returned, and its id is in the map under its part, so that the
+    /// entry goes with it.
+    pub(crate) fn unused_links(
+        &self,
+        name: &str,
+        in_: &[InLink],
+    ) -> gostd::Result<(Vec<InLink>, IdsByPart)> {
         let mut stale = Vec::new();
+        let mut folded = IdsByPart::new();
         let mut links = Vec::new();
-        // The relationship ids each source's attributes use; None for a
-        // source that cannot be read.
-        let mut used: BTreeMap<&str, Option<BTreeSet<String>>> = BTreeMap::new();
+        // The relationship ids each source's attributes use, and those its
+        // folded_slide entries do; None for a source that cannot be read.
+        let mut used: BTreeMap<&str, Option<[BTreeSet<String>; 2]>> = BTreeMap::new();
         for l in in_ {
             let u = used.entry(&l.src).or_insert_with(|| {
                 let doc = self.pkg.part(&l.src).and_then(|pt| pt.tree()).ok()?;
-                let mut u = BTreeSet::new();
+                let mut u = [BTreeSet::new(), BTreeSet::new()];
                 if let Some(root) = doc.root() {
                     root.walk(&mut |n| {
-                        u.extend(
+                        u[usize::from(folded_slide(n))].extend(
                             n.attrs()
                                 .into_iter()
                                 .filter(|a| is_rel_attr(n, a))
@@ -373,8 +393,16 @@ impl Tx {
                 }
                 Some(u)
             });
-            if u.as_ref().is_some_and(|u| !u.contains(&l.rid)) {
+            if let Some([links, folds]) = u
+                && !links.contains(&l.rid)
+            {
                 stale.push(l.clone());
+                if folds.contains(&l.rid) {
+                    folded
+                        .entry(l.src.clone())
+                        .or_default()
+                        .insert(l.rid.clone());
+                }
                 continue;
             }
             links.push(format!("{} (relationship {})", link_source(&l.src), l.rid));
@@ -389,8 +417,41 @@ impl Tx {
                 ),
             ));
         }
-        Ok(stale)
+        Ok((stale, folded))
     }
+
+    /// unfold removes from part src the folded_slide entries that name one
+    /// of the relationships rids; the list stays, empty or not.
+    fn unfold(&self, src: &str, rids: &BTreeSet<String>) -> gostd::Result<()> {
+        let h = self.ws.part_region(src)?;
+        let mut gone = Vec::new();
+        h.elem(0).walk(&mut |n| {
+            if n.kind() != Kind::ElementNode {
+                return false;
+            }
+            let named =
+                |a: &ooxml_tree::Attribute| rids.contains(a.value.as_ref()) && is_rel_attr(n, a);
+            if folded_slide(n) && n.attrs().iter().any(named) {
+                gone.push(n);
+            }
+            true
+        });
+        gone.into_iter().try_for_each(|n| h.remove_node(n))
+    }
+}
+
+/// IdsByPart are relationship ids under the part they are of.
+type IdsByPart = BTreeMap<String, BTreeSet<String>>;
+
+/// folded_slide reports whether n is the entry of a slide folded to its
+/// title in outline view (p:sld in the p:sldLst of p:outlineViewPr in the
+/// view properties part): how the editor last showed the slide, not a link
+/// to it.
+fn folded_slide(n: Node) -> bool {
+    let list = n.parent();
+    is(n, PML, "sld")
+        && is(list, PML, "sldLst")
+        && is(list.and_then(Node::parent), PML, "outlineViewPr")
 }
 
 /// isRelAttr reports whether attribute a of element n is in the
@@ -625,6 +686,57 @@ impl Tx {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// edge is a relationship from part src to part target.
+    fn edge(src: u64, target: u64) -> RelEdge {
+        RelEdge {
+            src: src.to_string(),
+            target: target.to_string(),
+            ..Default::default()
+        }
+    }
+
+    /// rescan is keep_owned as a scan of every edge until nothing changes.
+    fn rescan(owned: &mut BTreeMap<String, String>, edges: &[RelEdge], key: &str) {
+        let mut changed = true;
+        while changed {
+            changed = false;
+            for e in edges {
+                if !owned.contains_key(&e.src) && e.target != key {
+                    changed |= owned.remove(&e.target).is_some();
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn keeps_what_only_the_slide_holds() {
+        let mut x = 12345_u64;
+        let mut r = |n: u64| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x % n
+        };
+        for _ in 0..5000 {
+            let n = 2 + r(9);
+            let edges: Vec<_> = (0..r(16)).map(|_| edge(r(n), r(n))).collect();
+            let mut got: BTreeMap<_, _> = (0..n)
+                .filter(|&i| i == 0 || r(3) > 0)
+                .map(|i| (i.to_string(), String::new()))
+                .collect();
+            let mut want = got.clone();
+            keep_owned(&mut got, &edges, "0");
+            rescan(&mut want, &edges, "0");
+            assert_eq!(got, want, "{edges:?}");
+        }
+        // A long chain, each part held by the next, the last from outside.
+        let n = 50_000;
+        let mut owned = (0..n).map(|i| (i.to_string(), String::new())).collect();
+        let edges: Vec<_> = (1..=n).map(|i| edge(i, i - 1)).collect();
+        keep_owned(&mut owned, &edges, "0");
+        assert_eq!(owned.into_keys().collect::<Vec<_>>(), ["0"]);
+    }
 
     #[test]
     fn moved_places_the_slide_beside_the_other() {

@@ -25,6 +25,7 @@ mod changed;
 mod deleted;
 mod deleted_lines;
 mod edge;
+mod growing;
 mod hazards;
 mod rebase;
 mod recalc;
@@ -39,6 +40,28 @@ pub(crate) use hazards::*;
 pub(crate) use rebase::*;
 pub(crate) use recalc::*;
 pub(crate) use xfdangling::*;
+#[cfg(test)]
+mod bookentries_test;
+#[cfg(test)]
+mod character_references_test;
+#[cfg(test)]
+mod chart_test;
+#[cfg(test)]
+mod comments_authors_test;
+#[cfg(test)]
+mod comments_drawing_test;
+#[cfg(test)]
+mod comments_ids_test;
+#[cfg(test)]
+mod comments_shared_test;
+#[cfg(test)]
+mod damaged_books_test;
+#[cfg(test)]
+mod defects_test;
+#[cfg(test)]
+mod hyperlinks_dollar_test;
+#[cfg(test)]
+mod hyperlinks_missing_rel_test;
 #[cfg(test)]
 mod laws_autofilter_test;
 #[cfg(test)]
@@ -60,10 +83,20 @@ mod laws_test;
 #[cfg(test)]
 mod laws_validations_test;
 #[cfg(test)]
+mod othershared_test;
+#[cfg(test)]
+mod room_test;
+#[cfg(test)]
 mod scaling_shift_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
 mod scaling_units_test;
 #[cfg(test)]
+mod shared_and_rows_test;
+#[cfg(test)]
 mod testbook;
+#[cfg(test)]
+mod textreplace_long_test;
+#[cfg(test)]
+mod thresholds_test;

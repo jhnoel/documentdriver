@@ -77,7 +77,11 @@ Fields of object.add and object.set, as {} shows them:
   relative to the box, or a list of {{d, fill, stroke}}; custom (--detail
   full) sets the sites (cxn) and text rectangle (rect).
   fill and line: "none", a colour {{"scheme": "accent1"}} or {{"hex":
-  "#FF0000"}}, line {{w, color, dash, cap, head, tail}}.
+  "#FF0000"}}, line {{w, color, dash, cap, head, tail}}. mods changes a
+  scheme colour (or an rgb one), in order: {{"scheme": "accent1", "mods":
+  [{{"lumMod": 75000}}]}} is accent1 at 75% luminance. Its numbers are the
+  file's: a percentage in thousandths (75000 is 75%), a hue in 60000ths of
+  a degree; inv, gray, comp, gamma and invGamma are names without a number.
   Connectors: from, to (points), first (h or v), from_glue and to_glue
   ("s12:3": object on the same slide and site index; "$name:1"; "none").
   Pictures: image (a PNG, JPEG or GIF file, or a part as shown), svg (an
@@ -90,10 +94,11 @@ Fields of object.add and object.set, as {} shows them:
   any subset (the rest keep their shown values). Insets that leave no
   room for text (left+right >= width or top+bottom >= height) apply
   but report the inset-overflow hazard.
-html is the text body in the HTML {} shows (<p>, <ul>/<ol> with
-<li>, <b>, <i>, <u>, <s>, <a href>, <br>, <span style>, lang and data-*
-attributes). Anything outside that grammar is refused, never dropped; what
-the HTML does not show (east Asian and symbol fonts, kerning, proofing
+html is the text body in the HTML {} shows (<p>, <ul> with
+<li data-char="•">, <ol> with <li data-type="arabicPeriod">, <b>, <i>,
+<u>, <s>, <a href>, <br>, <span style>, lang and data-* attributes).
+Anything outside that grammar is refused, never dropped; what the HTML
+does not show (east Asian and symbol fonts, kerning, proofing
 state) is kept from the paragraph or run it replaces.
 "##,
         cli::spell("pptx", "read"),
@@ -103,7 +108,7 @@ state) is kept from the paragraph or run it replaces.
 }
 
 /// opDocs returns the reference of every operation `pptx help ops` lists, as
-/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// help prints it: the facts crates/sdkgen generates the Python package's
 /// plan builder from.
 pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &pptx_ops::OpDef| cli::OpDoc {
@@ -156,21 +161,32 @@ Elements:
   <p>                      a paragraph; bare text or inline elements alone
                            are one paragraph
   <ul>, <ol>, <li>         bulleted and numbered paragraphs (levels are
-                           data-level, not nested lists)
+                           data-level, not nested lists). Every <li> names
+                           its bullet, data-char in <ul> and data-type (the
+                           numbering scheme) in <ol>:
+                             <ul><li data-char="•">text</li></ul>
+                             <ol><li data-type="arabicPeriod">text</li></ol>
+                           For the bullet the layout gives a placeholder's
+                           text, write <p>
   <b> <i> <u> <s>          bold, italic, underline, strike
   <a href>                 a hyperlink
   <span style lang>        run formatting
-  <br>                     a line break
-  <opaque data-ref         an equation, a placeholder read writes (its
-   data-kind>              content is not shown): data-ref is its address,
-                           slide3/s17/equation:1; data-kind="equation" is
-                           derived. Sent back it keeps the equation, where
-                           it stands in the html; leaving one out is
-                           refused unless text.set's delete lists it
+  <br>                     a line break (a line feed in the text is a
+                           space)
+  <opaque data-ref         an equation (its content is not shown) or a
+   data-kind data-text>    field (a slide number, a date), a placeholder
+                           read writes: data-ref is its address,
+                           slide3/s17/equation:1 or slide3/s17/field:1;
+                           data-kind and a field's data-text, the text
+                           shown last, are derived. Sent back it stays an
+                           equation or field, where it stands in the html;
+                           leaving one out is refused unless text.set's
+                           delete lists it. A field takes the formatting
+                           around it
 
 Attributes: the ones {read} writes on these elements (style with the
 properties it shows, lang, dir, href and data-* such as data-level, the
-0-based level of a paragraph). Send them back as read; an attribute or
+level of a paragraph, 1 to 9). Send them back as read; an attribute or
 style property the grammar does not have is refused by name.
 
 A value the file stores that the HTML does not show (east Asian and symbol

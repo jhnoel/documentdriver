@@ -5,9 +5,13 @@
 #![forbid(unsafe_code)]
 
 mod body;
+mod number;
 mod picture;
 mod show;
+#[cfg(test)]
+mod tests;
 
 pub use body::*;
+pub(crate) use number::*;
 pub use picture::*;
 pub use show::*;

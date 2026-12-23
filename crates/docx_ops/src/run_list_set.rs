@@ -6,24 +6,48 @@ use std::rc::Rc;
 /// SetList is list.set (docxdriver's set_list).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetList {
-    #[tag(json = "levels", default_ = "null")]
+    #[tag(
+        json = "levels",
+        default_ = "null",
+        doc = "A new list with a format of its own for each level, the first item for level 0; in place of format."
+    )]
     pub levels: Option<Vec<ListLevel>>,
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The body paragraphs that become list items, in order."
+    )]
     pub at: Vec<ParagraphAddress>,
-    #[tag(json = "num_id", default_ = "null")]
+    #[tag(
+        json = "num_id",
+        default_ = "null",
+        doc = "An existing list to join: the number in read's data-list."
+    )]
     pub num_id: Option<Whole>,
     #[tag(
         json = "format",
         default_ = "null",
         enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman",
-        schema = "w:ST_NumberFormat"
+        schema = "w:ST_NumberFormat",
+        doc = "A new list: bullets, or numbers of this kind."
     )]
     pub format: Option<String>,
-    #[tag(json = "level", default_ = "0")]
+    #[tag(
+        json = "level",
+        default_ = "0",
+        doc = "The level of the items, counting from 0 (0 to 8)."
+    )]
     pub level: Whole,
-    #[tag(json = "start", default_ = "null")]
+    #[tag(
+        json = "start",
+        default_ = "null",
+        doc = "The number the list starts at."
+    )]
     pub start: Option<Whole>,
-    #[tag(json = "remove", default_ = "false")]
+    #[tag(
+        json = "remove",
+        default_ = "false",
+        doc = "Take the paragraphs out of their list; with at alone."
+    )]
     pub remove: bool,
 }
 

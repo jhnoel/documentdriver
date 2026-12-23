@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ids"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
@@ -101,6 +102,7 @@ func (o *SheetDuplicate) Run(env *Env) error {
 		name, text string
 	}
 	var copies []nameCopy
+	scoped := map[string]bool{}
 	for i, n := range names {
 		if n.LocalID != ref.Index {
 			continue
@@ -110,6 +112,12 @@ func (o *SheetDuplicate) Run(env *Env) error {
 			return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet duplicate refused",
 				Detail: "the formula of the sheet's name " + n.Name + " names the sheet and cannot be rewritten for the copy"}
 		}
+		key := casefold.Simple(n.Name)
+		if scoped[key] {
+			return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "sheet duplicate refused",
+				Detail: "the sheet has two names " + n.Name + ", ignoring case"}
+		}
+		scoped[key] = true
 		copies = append(copies, nameCopy{i, n.Name, text})
 	}
 	text, err := s.Text()

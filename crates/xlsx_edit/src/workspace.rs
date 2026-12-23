@@ -102,15 +102,27 @@ pub struct Workspace {
     /// whose edit of a row could not be written.
     pub(crate) op: Cell<i64>,
     pub(crate) at_fault: Cell<Option<i64>>,
+    /// room is the most bytes the running operation may make a sheet
+    /// (set_room), 0 for no bound.
+    pub(crate) room: Cell<i64>,
     /// newRels are the relationships parts this plan created (addRel),
     /// by part name, each with its source part: Finish drops those left
     /// empty (dropEmptyNewRels).
     pub(crate) new_rels: RefCell<std::collections::BTreeMap<String, String>>,
+    /// part_refs counts the relationships that target each part, by key
+    /// (part_shared): None until asked for, and after a sheet is deleted.
+    pub(crate) part_refs: RefCell<Option<std::collections::HashMap<String, i64>>>,
     /// dropped are the table parts the plan removed and made the table
     /// parts it added, in op order: Finish puts back a removed table the
     /// plan made again as read shows it (reviveTables).
     pub(crate) dropped: RefCell<Vec<TableDrop>>,
     pub(crate) made: RefCell<Vec<TableMade>>,
+    /// table_names are the workbook's table names by their simple case
+    /// fold, None until table_named reads them.
+    pub(crate) table_names: RefCell<Option<std::collections::HashMap<String, String>>>,
+    /// refs_in are the input's sheets in tab order, each with id -1 once
+    /// the plan deleted it (its id may be a new sheet's then).
+    pub(crate) refs_in: RefCell<Vec<SheetRef>>,
     /// namesIn and sheetsIn are the input's definedNames and sheets
     /// elements (nil for none), and sheetParts the keys of every sheet
     /// part the input or the plan has: the parts whose change is a change
@@ -157,6 +169,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         strings_err: Default::default(),
         op: Cell::new(0),
         at_fault: Cell::new(None),
+        room: Cell::new(0),
         styles: Default::default(),
         dangling_fn: Default::default(),
         dangling: Default::default(),
@@ -165,8 +178,11 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         formulas: Default::default(),
         finished: Default::default(),
         new_rels: Default::default(),
+        part_refs: Default::default(),
         dropped: Default::default(),
         made: Default::default(),
+        table_names: Default::default(),
+        refs_in: Default::default(),
         names_in: None,
         sheets_in: None,
         names_in_count: 0,
@@ -174,6 +190,7 @@ pub fn new(pkg: &Rc<opc::Package>) -> gostd::Result<Rc<Workspace>> {
         recalc: Default::default(),
     };
     w.read_book()?;
+    w.refs_in = w.sheets.clone();
     w.note_sheet_parts();
     if let Some(root) = w.workbook_tree().ok().and_then(|doc| doc.root()) {
         w.names_in = xlsx_sml::main_child(root, "definedNames");
@@ -433,6 +450,7 @@ impl Workspace {
     pub fn add_part(&self, name: &str, data: &[u8], content_type: &str) -> gostd::Result<()> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.table_names.replace(None);
         self.pkg.add_part(name, data, content_type)?;
         Ok(())
     }
@@ -441,12 +459,25 @@ impl Workspace {
     pub fn delete_part(&self, name: &str) -> gostd::Result<()> {
         self.core.declare_part(name);
         self.core.declare_part(opc::CONTENT_TYPES_NAME);
+        self.table_names.replace(None);
         self.pkg.delete_part(name)
     }
 
     /// set_op says that the plan's operation op runs from now on.
     pub fn set_op(&self, op: i64) {
         self.op.set(op);
+    }
+
+    /// SetRoom says that no worksheet the running operation writes may take
+    /// more than room bytes, for no later operation makes one smaller; 0
+    /// says that one may.
+    pub fn set_room(&self, room: i64) {
+        self.room.set(room);
+    }
+
+    /// Room is set_room's bound, 0 when there is none.
+    pub fn room(&self) -> i64 {
+        self.room.get()
     }
 
     /// at_fault is the operation whose edit of a damaged row made finish

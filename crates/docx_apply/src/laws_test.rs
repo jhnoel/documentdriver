@@ -150,7 +150,8 @@ pub(crate) fn same_hazards(r: &ApplyResult) -> Result<()> {
         .filter(|k| changed(&k.part))
         .map(hazard)
         .collect();
-    if r.hazards == want {
+    // A new one is a loss an operation reports, not a finding.
+    if r.hazards.iter().filter(|h| !h.new).eq(&want) {
         Ok(())
     } else {
         Err(gostd::errorf!(
@@ -164,6 +165,12 @@ pub(crate) fn same_hazards(r: &ApplyResult) -> Result<()> {
 /// read_file is the bytes of the file at path.
 pub(crate) fn read_file(path: &str) -> Vec<u8> {
     std::fs::read(path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+
+/// main_xml is the main document part of the file at path.
+pub(crate) fn main_xml(path: &str) -> String {
+    let d = docx_model::open_document(&read_file(path)).unwrap();
+    String::from_utf8(d.xml.root().unwrap().bytes()).unwrap()
 }
 
 /// run_plan reviews and commits ops (a JSON array) in mode on a copy of src

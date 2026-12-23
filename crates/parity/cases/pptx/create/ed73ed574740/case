@@ -1,0 +1,10 @@
+arg pptx
+arg create
+arg -
+arg -o
+arg out.pptx
+stdin 9325f62878fb85cbac5e5e740bf01a864153e3785e1259fa5b82757d13f7cff8
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr db30f3af3b882334c785561bf75399c28d543ad1122e3f66c47ac183bd8bdcf7
+ops slide.add

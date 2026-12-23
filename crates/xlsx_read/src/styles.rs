@@ -128,6 +128,7 @@ impl Book {
     /// note: "dates are shown as numbers").
     pub fn styles(&self) -> Option<Rc<Styles>> {
         if self.styles_done.replace(true) {
+            self.styles_note.tell(&self.notes);
             return self.styles.borrow().clone();
         }
         let part = self.target(ooxml_ctypes::REL_STYLES);
@@ -138,8 +139,8 @@ impl Book {
             Ok(styles) => *self.styles.borrow_mut() = Some(styles),
             Err(err) => {
                 self.record_limit(&err);
-                self.notes.add(
-                    xlsx_model::NOTE_PART,
+                self.styles_note.fail(
+                    &self.notes,
                     &part,
                     "the styles part cannot be read; dates are shown as numbers",
                 );

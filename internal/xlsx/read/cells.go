@@ -97,6 +97,11 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 		return nil, err
 	}
 	defer b.Close()
+	return b.cells(req, opt)
+}
+
+// cells is Cells of the open book.
+func (b *Book) cells(req CellsRequest, opt Options) (*CellsResult, error) {
 	t, err := b.resolve(req.Range, req.Sheet)
 	if e := b.Err(); e != nil {
 		return nil, invalidDocument("the workbook exceeds a safety limit", e)
@@ -201,13 +206,7 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 	}
 	cells := 0
 	if cut.row > 0 {
-		k, _ := slices.BinarySearchFunc(rd.marks, cut.row, func(m rowMark, row int) int { return int(m.row) - row })
-		var m rowMark
-		if k > 0 {
-			m = rd.marks[k-1]
-		}
-		res.Cells.truncate(int(m.buf), int(m.cells))
-		cells = int(m.count)
+		cells = rd.takeBack(cut.row)
 		page.R2 = min(page.R2, cut.row-1)
 	}
 	kept, total := u.keep(page)
@@ -232,24 +231,19 @@ func Cells(input []byte, req CellsRequest, opt Options) (*CellsResult, error) {
 			end = ur2
 		}
 		nc1, nc2 := c1, c2
-		if reached {
+		if reached && t.whole {
 			end = max(end, reachLast)
-			if t.whole {
-				if used {
-					nc1, nc2 = min(nc1, reachLeft), max(nc2, reachRight)
-				} else {
-					nc1, nc2 = reachLeft, reachRight
-				}
+			if used {
+				nc1, nc2 = min(nc1, reachLeft), max(nc2, reachRight)
+			} else {
+				nc1, nc2 = reachLeft, reachRight
 			}
 		}
-		if !t.whole {
-			end = min(r2, end)
-		}
 		var next string
-		if t.kind == formula.Rows && !t.whole {
-			next = model.Rows(sh.Name, cut.row, end)
-		} else {
+		if t.whole {
 			next = model.Area(sh.Name, cut.row, nc1, end, nc2)
+		} else {
+			end, next = t.rest(cut.row, end, reachLast)
 		}
 		res.Truncated = &Truncated{Next: next}
 		why := "at --limit"
@@ -328,70 +322,94 @@ func entrySize(e model.Entry) int {
 type pendingCell struct {
 	row, col int
 	e        model.Entry
-	si       int
+	master   int
 	shared   bool
+}
+
+// takeBack takes the rows from cut back out of the cells added, and
+// returns the number of entries counted in the rows left.
+func (r *reader) takeBack(cut int) int {
+	k, _ := slices.BinarySearchFunc(r.marks, cut, func(m rowMark, row int) int { return int(m.row) - row })
+	var m rowMark
+	if k > 0 {
+		m = r.marks[k-1]
+	}
+	r.out.truncate(int(m.buf), int(m.cells))
+	return int(m.count)
 }
 
 // row is the sheet.ScanOptions.Row callback: convert the row, apply the
 // limit, add it. It returns sheet.ErrStopRows when the limit cuts.
 func (r *reader) row(sr *sheet.Row) error {
 	r.conv.ix = sr.Index
-	r.pending = r.pending[:0]
-	rowBytes := 0
-	for i := range sr.Cells {
-		rc := &sr.Cells[i]
-		e, ok := r.conv.entry(rc)
-		if !ok || !e.Shown(r.view) {
-			continue
-		}
-		r.pending = append(r.pending, pendingCell{row: rc.Row, col: rc.Col, e: e, si: rc.F.SI, shared: rc.F.Present && rc.F.Type == sheet.Shared && rc.F.SIOK && e.Formula != ""})
-		rowBytes += entrySize(e)
-		if r.bytes+rowBytes > r.maxBytes {
-			// Stop holding more of this row: it cannot be added.
-			if r.count == 0 {
-				return errRowTooLarge
-			}
-			r.cutRow, r.sizeCut = sr.Num, true
-			return sheet.ErrStopRows
-		}
+	if err := r.cells(sr.Num, sr.Cells); err != nil {
+		return err
 	}
-	if r.limit > 0 && r.count > 0 && r.count+len(r.pending) > r.limit {
-		r.cutRow = sr.Num
-		return sheet.ErrStopRows
-	}
-	r.bytes += rowBytes
-	for _, c := range r.pending {
-		if r.group != nil && c.shared {
-			r.group.add(c.si, c)
-		} else {
-			r.out.Add(c.row, c.col, c.e, r.view)
-		}
-	}
-	r.count += len(r.pending)
-	r.marks = append(r.marks, rowMark{row: int32(sr.Num), count: int32(r.count), buf: int32(r.out.bufLen()), cells: int32(r.out.Len()), bytes: int32(r.bytes)}) //nolint:gosec // G115: rows are at most 1,048,576 and the totals are bounded by the output budget
 	if r.styler != nil {
 		r.styler.row(sr)
 	}
 	return nil
 }
 
+// cells is row for the cells of row num that the read covers, without
+// their styles.
+func (r *reader) cells(num int, cells []sheet.RawCell) error {
+	r.pending = r.pending[:0]
+	rowBytes := 0
+	for i := range cells {
+		rc := &cells[i]
+		e, ok := r.conv.entryIn(rc, r.view)
+		if !ok || !e.Shown(r.view) {
+			continue
+		}
+		r.pending = append(r.pending, pendingCell{row: rc.Row, col: rc.Col, e: e, master: rc.Master, shared: rc.F.Present && rc.F.Type == sheet.Shared && rc.F.SIOK && e.Formula != ""})
+		rowBytes += entrySize(e)
+		if r.bytes+rowBytes > r.maxBytes {
+			// Stop holding more of this row: it cannot be added.
+			if r.count == 0 {
+				return errRowTooLarge
+			}
+			r.cutRow, r.sizeCut = num, true
+			return sheet.ErrStopRows
+		}
+	}
+	if r.limit > 0 && r.count > 0 && r.count+len(r.pending) > r.limit {
+		r.cutRow = num
+		return sheet.ErrStopRows
+	}
+	r.bytes += rowBytes
+	for _, c := range r.pending {
+		if r.group != nil && c.shared {
+			r.group.add(r.group.of(r.conv.ix, c.master), c)
+		} else {
+			r.out.Add(c.row, c.col, c.e, r.view)
+		}
+	}
+	r.count += len(r.pending)
+	r.marks = append(r.marks, rowMark{row: int32(num), count: int32(r.count), buf: int32(r.out.bufLen()), cells: int32(r.out.Len()), bytes: int32(r.bytes)}) //nolint:gosec // G115: rows are at most 1,048,576 and the totals are bounded by the output budget
+	return nil
+}
+
 // grouper collects the shared-formula cells of a --group read (chunk 6).
 // Cells keeps writing every other cell to CellMap as it reads; a shared
 // cell (F.Type sheet.Shared, master or child, with a derivable formula)
-// goes to add instead, keyed by its si. Cell order in CellMap is then no
+// goes to add instead, keyed by its group (of). Cell order in CellMap is then no
 // longer strictly row-major (ungrouped shared cells are written after
 // the scan, in row-major order among themselves); --group's output says
 // so in help (approved).
 type grouper struct {
-	bySI map[int][]pendingCell
+	// cells holds the cells of each group; last is the master of each si
+	// read last, with its group.
+	cells map[int][]pendingCell
+	last  map[int]masterGroup
 }
 
-// add records a shared-formula cell of group si.
-func (g *grouper) add(si int, c pendingCell) {
-	if g.bySI == nil {
-		g.bySI = make(map[int][]pendingCell)
+// add records a shared-formula cell of a group.
+func (g *grouper) add(group int, c pendingCell) {
+	if g.cells == nil {
+		g.cells = make(map[int][]pendingCell)
 	}
-	g.bySI[si] = append(g.bySI[si], c)
+	g.cells[group] = append(g.cells[group], c)
 }
 
 // finish returns the groups, in the order of their top-left cells
@@ -401,16 +419,16 @@ func (g *grouper) add(si int, c pendingCell) {
 // in the range and they fill their bounding rectangle exactly; At is
 // that rectangle (model.Area) and F the top-left member's formula.
 func (g *grouper) finish(sheet string, out *CellMap, view model.View, cut int) []Group {
-	if len(g.bySI) == 0 {
+	if len(g.cells) == 0 {
 		return nil
 	}
 	if cut > 0 {
-		for si, members := range g.bySI {
+		for group, members := range g.cells {
 			members = slices.DeleteFunc(members, func(c pendingCell) bool { return c.row >= cut })
 			if len(members) == 0 {
-				delete(g.bySI, si)
+				delete(g.cells, group)
 			} else {
-				g.bySI[si] = members
+				g.cells[group] = members
 			}
 		}
 	}
@@ -421,7 +439,7 @@ func (g *grouper) finish(sheet string, out *CellMap, view model.View, cut int) [
 	}
 	var groups []group
 	var loose []pendingCell
-	for _, members := range g.bySI {
+	for _, members := range g.cells {
 		top := members[0]
 		r1, c1, r2, c2 := top.row, top.col, top.row, top.col
 		for _, m := range members[1:] {

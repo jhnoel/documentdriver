@@ -29,6 +29,11 @@ type parser struct {
 	s     []rune
 	pos   int
 	depth int
+	// operands counts the unbraced operands of large operators being
+	// read. They nest without a group, so depth does not bound them; each
+	// is two levels of OMML, so maxLaTeXDepth of them is as deep as a
+	// part can nest (tree.MaxDepth).
+	operands int
 }
 
 // errorf returns a formatted parsing error wrapping ErrInvalidLaTeX at the current position.
@@ -184,14 +189,15 @@ func (p *parser) parseList(st style, t term) (list, error) {
 	if p.depth > maxLaTeXDepth {
 		return nil, p.errorf("nested more than %d deep", maxLaTeXDepth)
 	}
-	var l list
+	var l listBuilder
 	for !p.atStop(t) {
-		var err error
-		if l, err = p.parseItem(l, st, t == termLine); err != nil {
+		item, err := p.parseItem(nil, st, t == termLine)
+		if err != nil {
 			return nil, err
 		}
+		l.add(item)
 	}
-	return l, nil
+	return l.list(), nil
 }
 
 // group reads a braced group.
@@ -486,17 +492,23 @@ func (p *parser) naryBody(st style) (list, error) {
 	if p.peek() == '{' {
 		return p.group(st)
 	}
-	var body list
+	p.operands++
+	defer func() { p.operands-- }()
+	if p.operands > maxLaTeXDepth {
+		return nil, p.errorf("nested more than %d deep", maxLaTeXDepth)
+	}
+	var body listBuilder
 	for !p.atStop(termGroup) {
-		if len(body) > 0 && p.atBoundary() {
+		if !body.empty() && p.atBoundary() {
 			break
 		}
-		var err error
-		if body, err = p.parseItem(body, st, false); err != nil {
+		item, err := p.parseItem(nil, st, false)
+		if err != nil {
 			return nil, err
 		}
+		body.add(item)
 	}
-	return body, nil
+	return body.list(), nil
 }
 
 var boundaryCommands = map[string]bool{

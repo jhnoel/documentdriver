@@ -5,7 +5,10 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
+	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
+	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
@@ -217,6 +220,13 @@ func colAttrEdits(w *float64, h *bool, s *int) []xmlscan.AttrEdit {
 		}
 	}
 	return edits
+}
+
+// colsRefusal is the refusal for SetColumns's error err on sheet s: its
+// col runs do not parse, are out of order or overlap, as the input has
+// them.
+func colsRefusal(s *edit.Sheet, err error) error {
+	return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: model.SheetID(s.Name()) + " cannot be edited safely", Detail: err.Error()}
 }
 
 // newCol returns a <col/> tag for columns a..b with the given format,

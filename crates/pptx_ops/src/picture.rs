@@ -240,7 +240,7 @@ impl Tx {
             }
             self.pkg.part(&name)?.bytes()?
         } else {
-            gostd::os::read_file(v).map_err(
+            read_image_file(v, opc::default_limits().max_part_size as u64).map_err(
                 |err| errorf!(wrap err; "not a part of the deck, and not a readable file: {err}"),
             )?
         };
@@ -268,8 +268,8 @@ impl Tx {
 
     /// storeMedia returns a media part holding data: an existing part under
     /// /ppt/media/ with the same bytes and the format's content type, else a
-    /// new part /ppt/media/imageN.ext (N one more than the largest in use),
-    /// with the content type Default for its extension added when the deck
+    /// new part /ppt/media/imageN.ext (N one more than the largest in use,
+    /// nextMedia), with the content type Default for its extension added when the deck
     /// has none.
     pub(crate) fn store_media(&self, data: &[u8], format: &str) -> Result<String> {
         let (ext, content_type) = pptx_derive::MEDIA_FORMATS
@@ -293,14 +293,9 @@ impl Tx {
         // targets although the part is missing (a dangling relationship must
         // not come to point at the new part).
         let targets = self.rel_targets()?;
-        let n = self
-            .pkg
-            .names()
-            .iter()
-            .chain(&targets)
-            .filter_map(|name| media_number(name))
-            .fold(0, i64::max);
-        let name = format!("/ppt/media/image{}.{ext}", itoa(n.wrapping_add(1)));
+        let names = self.pkg.names();
+        let n = next_media(names.iter().chain(&targets));
+        let name = format!("/ppt/media/image{}.{ext}", itoa(n));
         let ct = self.pkg.content_types()?;
         self.ws.declare_part(opc::CONTENT_TYPES_NAME);
         if ct.default(ext).is_none() {
@@ -317,6 +312,18 @@ impl Tx {
             .insert(sum, name.clone());
         Ok(name)
     }
+}
+
+/// nextMedia returns the N of the next /ppt/media/imageN.ext beside the
+/// parts names: one more than the largest in use, or the first free one
+/// when the largest is the last an int holds.
+fn next_media<'a>(names: impl Iterator<Item = &'a String>) -> i64 {
+    let used: HashSet<i64> = names.filter_map(|name| media_number(name)).collect();
+    let highest = used.iter().copied().fold(0, i64::max);
+    highest.checked_add(1).unwrap_or_else(|| {
+        let free = (1..i64::MAX).find(|n| !used.contains(n));
+        free.unwrap_or(i64::MAX) // some n is free: names are fewer than ints
+    })
 }
 
 /// media_number returns the N of a media part's name, /ppt/media/imageN.ext
@@ -536,6 +543,24 @@ mod tests {
             ("/é", None),
         ] {
             assert_eq!(media_number(name), want, "{name}");
+        }
+    }
+
+    #[test]
+    fn takes_the_next_media_number() {
+        for (used, want) in [
+            (&[][..], 1),
+            (&["1", "7", "3"], 8),
+            (&["9223372036854775806"], i64::MAX),
+            (&["9223372036854775807"], 1),
+            (&["1", "02", "9223372036854775807", "4"], 3),
+            (&["9223372036854775808"], 1),
+        ] {
+            let names: Vec<_> = used
+                .iter()
+                .map(|n| format!("/ppt/media/image{n}.png"))
+                .collect();
+            assert_eq!(next_media(names.iter()), want, "{used:?}");
         }
     }
 

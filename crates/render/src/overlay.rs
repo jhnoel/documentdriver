@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::image::{Rectangle, Rgba, color::RGBA, pt, rect};
-use gostd::math::{hypot, max, sincos, to_int};
+use gostd::math::{hypot, max, min, sincos, to_int};
 use gostd::strconv::itoa;
 
 /// Mark is one object to annotate. All coordinates are in points in the
@@ -206,7 +206,31 @@ pub(crate) fn set(img: &mut Rgba, x: i64, y: i64, c: RGBA) {
 /// line draws a straight line from x0, y0 to x1, y1 in colour c.
 pub(crate) fn line(img: &mut Rgba, x0: f64, y0: f64, x1: f64, y1: f64, c: RGBA) {
     let n = to_int(max((x1 - x0).abs(), (y1 - y0).abs())).wrapping_add(1);
-    for i in 0..=n {
+    // Only the steps on the image are taken, a few before and after it for
+    // what an f64 rounds away, so a line far longer than the page costs
+    // the page.
+    let b = img.rect;
+    let (mut t0, mut t1) = (0.0, 1.0);
+    for (from, to, least, most) in [
+        (x0, x1, b.min.x as f64, b.max.x as f64),
+        (y0, y1, b.min.y as f64, b.max.y as f64),
+    ] {
+        let slack = 2.0 + (from.abs() + to.abs()) * 1e-15;
+        let lo = (least - slack - from) / (to - from);
+        let hi = (most + slack - from) / (to - from);
+        if from == to || lo.is_nan() || hi.is_nan() {
+            continue;
+        }
+        (t0, t1) = (max(t0, min(lo, hi)), min(t1, max(lo, hi)));
+    }
+    let (mut first, mut last) = (0, n);
+    if t0 > 0.0 {
+        first = to_int(min(t0, 1.0) * n as f64);
+    }
+    if t1 < 1.0 {
+        last = n.min(to_int(max(t1, -1.0) * n as f64).wrapping_add(1));
+    }
+    for i in first..=last {
         let t = i as f64 / n as f64;
         set(
             img,
@@ -286,6 +310,23 @@ mod tests {
             IDS,
         );
         assert_eq!(img.at(300, 150), COL_BOX); // x=100+100pt, y=100pt
+    }
+
+    /// An outline far longer than the page is drawn where it crosses the
+    /// page, at the page's cost.
+    #[test]
+    fn long_outline() {
+        for far in [1e4, 1e10, 1e15, 1e18] {
+            let mut img = blank(100, 100);
+            let m = Mark {
+                path: vec![[50.0, 50.0], [far, 50.0]],
+                ..mark("a", [0.0; 4])
+            };
+            draw(&mut img, 100.0, 100.0, &[m], IDS);
+            for x in [69, 79, 89, 99] {
+                assert_eq!(img.at(x, 50), COL_BOX, "{far}: pixel {x}");
+            }
+        }
     }
 
     #[test]

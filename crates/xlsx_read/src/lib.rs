@@ -80,12 +80,17 @@ mod errors;
 mod find;
 #[cfg(test)]
 mod fixtures_test;
+mod groupmaster;
+mod hidden;
 mod hyperlinks;
 mod metadata;
 mod properties;
 mod ranges;
 #[cfg(test)]
 mod ranges_test;
+mod reader;
+#[cfg(test)]
+mod reader_test;
 mod resolve;
 mod result;
 mod styleregions;
@@ -101,9 +106,11 @@ pub use comments::*;
 pub use convert::*;
 pub(crate) use errors::*;
 pub use find::*;
+pub(crate) use groupmaster::*;
 pub use metadata::*;
 pub(crate) use properties::*;
 pub use ranges::*;
+pub use reader::*;
 pub use result::*;
 pub use styleregions::*;
 pub use styles::*;

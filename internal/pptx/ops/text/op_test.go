@@ -4,6 +4,8 @@ import (
 	"errors"
 	"strings"
 	"testing"
+
+	"github.com/jhnoel/documentdriver/internal/pptx/derive"
 )
 
 // diagramBody is the API box of the diagram fixture.
@@ -247,6 +249,61 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+// TestSetLineFeeds: a line feed in html is a space, in a text of any
+// origin but one that holds line feeds itself: that one keeps those sent
+// back, and an edit of one line does not join the others.
+func TestSetLineFeeds(t *testing.T) {
+	body := func(s string) string {
+		return sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:t>` + s + `</a:t></a:r></a:p></p:txBody>`)
+	}
+	for _, c := range []struct{ old, html, want string }{
+		{body("x"), "<p>a\nb<br/>c</p>\n<p><b>\r\nd</b></p>", "<p>a b<br/>c</p><p><b> d</b></p>"},
+		{body("a b"), "<p>a\nb</p>", "<p>a b</p>"},
+		{sp(""), "<p>a\nb</p>", "<p>a b</p>"},
+		{body("one\ntwo\nthree"), "<p>one\n2\nthree</p>", "<p>one\n2\nthree</p>"},
+	} {
+		f := newFake(t, c.old)
+		if err := Set(f, c.html); err != nil || f.html(0) != c.want {
+			t.Errorf("%q: %v, %q, want %q", c.html, err, f.html(0), c.want)
+		}
+	}
+	f := newFake(t, body("one\ntwo"))
+	if err := Set(f, f.html(0)); err != nil || f.replaces != 0 {
+		t.Errorf("identity: %v, wrote %v", err, f.replaces != 0)
+	}
+}
+
+// TestReplaceLineBreaks: a line feed in the replacement is an a:br with the
+// run's formatting; no empty run is left beside one, and a line feed the
+// text already held keeps its bytes.
+func TestReplaceLineBreaks(t *testing.T) {
+	run := func(s string) string { return `<a:r><a:rPr i="1"/><a:t>` + s + `</a:t></a:r>` }
+	const br = `<a:br><a:rPr i="1"/></a:br>`
+	para := func(inner string) string { return sp(`<p:txBody><a:bodyPr/><a:p>` + inner + `</a:p></p:txBody>`) }
+	for _, c := range []struct {
+		old, find, with, want string
+		all                   bool
+	}{
+		{run("one two three"), "two", "a\nb", run("one a") + br + run("b three"), false},
+		{run("one two three"), "two", "a\r\nb\n\nc", run("one a") + br + run("b") + br + br + run("c three"), false},
+		{run("one"), "one", "\n", br, false},
+		{run("one"), "one", "", `<a:r><a:rPr i="1"/><a:t/></a:r>`, false},
+		{run("x-x"), "x", "\ny", br + run("y-") + br + run("y"), true},
+		{run("a\nb c"), "c", "d\ne", run("a\nb d") + br + run("e"), false},
+		{run("ab") + run("cd"), "bc", "\n", run("a") + br + run("d"), false},
+		{`<a:r><a:t>x</a:t></a:r>`, "x", "1\n2", `<a:r><a:t>1</a:t></a:r><a:br/><a:r><a:t>2</a:t></a:r>`, false},
+		{`<a:r xmlns:q="u:q"><a:rPr q:v="1"/><a:t>x</a:t></a:r>`, "x", "\n", `<a:br xmlns:q="u:q"><a:rPr q:v="1"/></a:br>`, false},
+	} {
+		f := newFake(t, para(c.old))
+		if _, err := ReplaceText(f, c.find, c.with, c.all, 0); err != nil {
+			t.Errorf("%q by %q: %v", c.find, c.with, err)
+		}
+		if want := para(c.want); f.xml(0) != want {
+			t.Errorf("%q by %q:\n got %s\nwant %s", c.find, c.with, f.xml(0), want)
+		}
+	}
+}
+
 func TestReplaceField(t *testing.T) {
 	f := newFake(t, sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:t>Slide </a:t></a:r><a:fld id="{1}" type="slidenum"><a:t>3</a:t></a:fld><a:r><a:t> of 9</a:t></a:r></a:p></p:txBody>`))
 	if _, err := ReplaceText(f, "e 3", "x", false, 0); !errors.Is(err, ErrCrossing) {
@@ -265,4 +322,79 @@ func TestReplaceMultiBranchCounts(t *testing.T) {
 	if _, err := ReplaceText(f, "bullet", "b", true, 0); err == nil {
 		t.Error("branches with different match counts accepted")
 	}
+}
+
+// TestOddNames checks that a typeface and a scheme colour whose stored
+// names hold CSS syntax show as one name each, and that the typeface
+// shown writes nothing when it is set again.
+func TestOddNames(t *testing.T) {
+	run := func(pr string) string {
+		return sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:rPr>` + pr + `</a:rPr><a:t>a</a:t></a:r></a:p></p:txBody>`)
+	}
+	f := newFake(t, run(`<a:solidFill><a:schemeClr val="accent1);x:y("/></a:solidFill>`))
+	if got, want := f.html(0), `<p><span data-color="accent1);x:y( #?">a</span></p>`; got != want {
+		t.Errorf("scheme colour\n got %s\nwant %s", got, want)
+	}
+	f = newFake(t, run(`<a:latin typeface="Q\'&#10;;x:y"/>`))
+	before, h := f.xml(0), f.html(0)
+	if want := `<p><span style="font-family:'Q\\\'\a ;x:y'">a</span></p>`; h != want {
+		t.Fatalf("typeface\n got %s\nwant %s", h, want)
+	}
+	mustSet(t, f, h)
+	if f.replaces != 0 || f.xml(0) != before {
+		t.Errorf("identity set wrote %s", f.xml(0))
+	}
+}
+
+// TestSetNewParagraphTakesNearest: a new paragraph takes the a:pPr of the
+// paragraph kept or rewritten before it, else of the first after it.
+func TestSetNewParagraphTakesNearest(t *testing.T) {
+	old := func(align, s string) string {
+		return `<a:p><a:pPr fontAlgn="` + align + `"/><a:r><a:t>` + s + `</a:t></a:r></a:p>`
+	}
+	f := newFake(t, sp(`<p:txBody><a:bodyPr/>`+old("t", "first")+old("ctr", "second one")+old("b", "third")+`</p:txBody>`))
+	mustSet(t, f, `<p>x</p><p>y</p><p>first</p><p>z</p><p>second two</p><p>v</p><p>w</p><p>third</p><p>u</p>`)
+	var got []string
+	for _, p := range f.body(0).Elements()[1:] {
+		align := "-"
+		if pr := derive.Child(p, derive.DML, "pPr"); pr != nil {
+			align, _ = pr.Attr("fontAlgn")
+		}
+		got = append(got, align)
+	}
+	if want := "t t t t ctr ctr ctr b b"; strings.Join(got, " ") != want {
+		t.Errorf("alignments %v, want %s", got, want)
+	}
+}
+
+// TestReplaceAllAcrossRuns: matches that share runs, one after another.
+func TestReplaceAllAcrossRuns(t *testing.T) {
+	for _, c := range []struct{ runs, find, with, want string }{
+		{"abab", "ab", "x", "xx"},
+		{"-ab-ab-", "ab", "xyz", "-xyz-xyz-"},
+		{"a|b", "ab", "x", "x"},
+		{"1a|b2a|b3", "ab", "x", "1x2x3"},
+		{"1a|b2|3a|b4", "ab", "x", "1x2|3x4"},
+		{"ab|ab", "ab", "", "|"},
+		{"1a|bc|2abc3a||b|c4|abc", "abc", "<&>", "1<&>|2<&>3<&>4|<&>"},
+		{"aa|aa|a", "aaa", "b", "ba|a"},
+	} {
+		f := newFake(t, sp(`<p:txBody><a:bodyPr/><a:p>`+runs(c.runs)+`</a:p></p:txBody>`))
+		if _, err := ReplaceText(f, c.find, c.with, true, 0); err != nil {
+			t.Errorf("%s: %v", c.runs, err)
+			continue
+		}
+		var got []string
+		for _, r := range derive.Child(f.body(0), derive.DML, "p").Elements() {
+			got = append(got, derive.Child(r, derive.DML, "t").Text())
+		}
+		if s := strings.Join(got, "|"); s != c.want {
+			t.Errorf("%s: %s, want %s", c.runs, s, c.want)
+		}
+	}
+}
+
+// runs are the runs of texts, which | separates.
+func runs(texts string) string {
+	return "<a:r><a:t>" + strings.ReplaceAll(texts, "|", "</a:t></a:r><a:r><a:t>") + "</a:t></a:r>"
 }

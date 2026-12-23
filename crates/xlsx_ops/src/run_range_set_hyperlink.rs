@@ -241,21 +241,29 @@ pub(crate) fn drop_unused_link_rels(
             continue;
         }
         if link_target(s, rid)?.is_none() {
-            return Ok(());
+            continue;
         }
         s.remove_rel(rid).map_err(link_rels_err)?;
     }
     Ok(())
 }
 
+/// plain_range returns loc without the "$" of its range, the text after
+/// the last "!"; the sheet name keeps its own.
+fn plain_range(loc: &str) -> String {
+    let (sheet, range) = loc.split_at(loc.rfind('!').map_or(0, |i| i + 1));
+    sheet.to_string() + &range.replace('$', "")
+}
+
 /// checkLocation checks a location written without a url: a reference
-/// to a range of a sheet the workbook has (model.ParseRef of it without
-/// "$", which Excel stores), or the name of a defined name it has
-/// (ignoring case). A reference whose sheet is missing, or a name the
-/// workbook does not define, is not_found; a text with "!" that is not a
-/// reference is invalid_operation; both at location.
+/// to a range of a sheet the workbook has (model.ParseRef of it
+/// without the "$" of its range, which Excel stores), or the name of
+/// a defined name it has (ignoring case). A reference whose sheet is
+/// missing, or a name the workbook does not define, is not_found; a
+/// text with "!" that is not a reference is invalid_operation; both
+/// at location.
 pub(crate) fn check_location(env: &Env, loc: &str) -> std::result::Result<(), gostd::Error> {
-    if let Ok(r) = xlsx_model::parse_ref(&loc.replace('$', ""))
+    if let Ok(r) = xlsx_model::parse_ref(&plain_range(loc))
         && r.kind == xlsx_model::REF_RANGE
     {
         if env.ws.sheet_ref(&r.sheet).is_none() {

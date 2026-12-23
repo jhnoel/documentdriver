@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 /// Converted is what Convert did, by revision kind.
@@ -63,7 +63,15 @@ pub fn convert(
     let Some(scope) = scope.into() else {
         return Ok(done);
     };
-    let picked = |n: Node| o.select.as_ref().is_none_or(|sel| sel(n));
+    let mut s = Settler::new(
+        h,
+        scope,
+        &Options {
+            accept: true,
+            select: o.select.clone(),
+            ..Options::default()
+        },
+    );
     let in_scope = |e: &ConvEntry| {
         let Some(paragraphs) = &o.paragraphs else {
             return true;
@@ -72,25 +80,28 @@ pub fn convert(
         if e.row {
             first_descendant(e.para, &mut |n| chosen(n)).is_some()
         } else {
-            chosen(e.para)
+            // A text box's paragraph is also of the paragraphs holding the box.
+            std::iter::successors(Some(e.para), |a| a.parent()).any(chosen)
         }
     };
     let mut entries: Vec<ConvEntry> = Vec::new();
     let mut add = |e: ConvEntry| {
-        if picked(e.node) && in_scope(&e) {
+        if s.picked(e.node) && in_scope(&e) {
             entries.push(e);
         }
     };
-    for p in docx_model::paragraphs_in(scope) {
+    // Stored copies are converted too, but for the unedited.
+    let boxes = docx_model::TextBoxes::default();
+    for p in every_paragraph(scope) {
         let entry = |node| ConvEntry {
             node,
-            para: p.node,
+            para: p,
             mark: false,
             row: false,
             content: false,
             ins: false,
         };
-        for w in content_wrappers(p.node) {
+        for w in content_wrappers(p, &boxes) {
             add(ConvEntry {
                 content: true,
                 ins: docx_model::is_rev_ins(w),
@@ -98,8 +109,8 @@ pub fn convert(
             });
         }
         for m in [
-            docx_model::paragraph_mark_ins(p.node),
-            docx_model::paragraph_mark_del(p.node),
+            docx_model::paragraph_mark_ins(p),
+            docx_model::paragraph_mark_del(p),
         ]
         .into_iter()
         .flatten()
@@ -109,12 +120,15 @@ pub fn convert(
                 ..entry(m)
             });
         }
-        for r in docx_model::descendants(p.node, &mut is_record) {
+        for r in own(p, &boxes, &mut is_record) {
             add(entry(r));
+        }
+        if let Some(m) = numbering_mark(p) {
+            add(entry(m));
         }
     }
     for row in docx_model::descendants(scope, &mut |n| docx_model::is_w(n, "tr")) {
-        if let Some(m) = docx_model::row_revision(row) {
+        for m in docx_model::row_revisions(row) {
             add(ConvEntry {
                 node: m,
                 para: row,
@@ -136,13 +150,6 @@ pub fn convert(
         })
         .collect();
     let gaps = replacement_gaps(&entries, &doubly_new);
-    let mut s = Settler::new(
-        h,
-        &Options {
-            accept: true,
-            ..Options::default()
-        },
-    );
     let note =
         |n: Node, done: &mut Converted| done.ids.extend(docx_model::attr(n, "id").map(Into::into));
     let note_move = |n: Node, s: &mut Settler| {
@@ -160,7 +167,9 @@ pub fn convert(
     for e in entries.iter().filter(|e| e.content && !e.ins) {
         note(e.node, &mut done);
         note_move(e.node, &mut s);
-        if doubly_new.contains(&e.node) {
+        if root_of(e.node).is_none() {
+            // Gone with the deletion around it.
+        } else if doubly_new.contains(&e.node) {
             s.remove_content(e.node)?;
         } else {
             for c in e.node.elements() {
@@ -198,17 +207,20 @@ pub fn convert(
         // One scan: accepting a record removes it with its snapshot,
         // which never brings another into view.
         let records = docx_model::descendants(scope, &mut |n| {
-            let cell = is_any_w(n, &["cellIns", "cellDel", "cellMerge"])
-                && docx_model::is_w(n.parent(), "tcPr");
-            (is_record(n) || cell) && picked(n)
+            (settled_snapshot(n).is_some() || is_cell_mark(n)) && s.picked(n)
         });
         for r in records {
             if root_of(r).is_none() {
                 continue; // inside a record removed before it
             }
             note(r, &mut done);
-            // A cell insertion or deletion keeps its cell, like a row.
-            s.remove(r)?;
+            // A cell insertion or deletion keeps its cell, like a row; a
+            // tracked merge or split is accepted.
+            if docx_model::is_w(r, "cellMerge") {
+                s.resolve_merge(r)?;
+            } else {
+                s.remove(r)?;
+            }
             done.formatting += 1;
         }
     }
@@ -290,8 +302,7 @@ pub(crate) fn plain_space(
         }
     }
     frag.extend_from_slice(b"<w:t xml:space=\"preserve\"> </w:t></w:r>");
-    let ns = BTreeMap::from([("w".to_string(), docx_model::NSW.to_string())]);
-    let nodes = wrap(h.workspace().parse(parent, &frag, &ns))?;
+    let nodes = wrap(h.workspace().parse(parent, &frag, &word_ns()))?;
     wrap(h.place_at(parent, nodes[0], right))
 }
 
@@ -336,4 +347,26 @@ pub(crate) fn format_runs(
         wrap(h.set_node_attr(n, &w_name(n, "val"), "single"))?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reviser::tests::{body_of, parse, private};
+
+    // A deletion inside another one, both in a converted insertion, goes
+    // with the outer one and counts as converted.
+    #[test]
+    fn nested_deletion_goes_with_the_outer_one() {
+        let x = parse(
+            r#"<w:p><w:ins w:id="1"><w:r><w:t>i</w:t></w:r><w:del w:id="2"><w:r><w:delText>a</w:delText></w:r><w:del w:id="3"><w:r><w:delText>b</w:delText></w:r></w:del></w:del></w:ins></w:p>"#,
+        );
+        let done = convert(&private(&x), scope(&x), &ConvertOptions::default()).unwrap();
+        assert_eq!((done.inserted, done.deleted), (1, 2));
+        assert_eq!(done.ids, ["1", "2", "3"]);
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>i</w:t></w:r></w:p>"#
+        );
+    }
 }

@@ -170,14 +170,15 @@ impl ErrorValue for PathError {
     }
 }
 
-/// An I/O error as Go words it ("no such file or directory").
+/// An I/O error as Go words it ("no such file or directory"). Windows words
+/// one in the user's language, and Go takes that as it is.
 pub fn io_text(e: &std::io::Error) -> String {
     let s = e.to_string();
     let s = match s.find(" (os error") {
         Some(i) => &s[..i],
         None => &s,
     };
-    if e.raw_os_error().is_some() {
+    if e.raw_os_error().is_some() && !cfg!(windows) {
         s[..1].to_ascii_lowercase() + &s[1..]
     } else {
         s.to_string()
@@ -196,5 +197,23 @@ pub fn path_error(op: &str, path: &str, err: std::io::Error) -> Error {
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Error {
         new(io_text(&e))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn io_errors_are_worded_as_gos() {
+        let e = std::io::Error::from_raw_os_error(2);
+        #[cfg(unix)]
+        assert_eq!(io_text(&e), "no such file or directory");
+        #[cfg(windows)]
+        assert_eq!(
+            Some(&*io_text(&e)),
+            e.to_string().split(" (os error").next()
+        );
+        assert_eq!(io_text(&std::io::Error::other("Own words")), "Own words");
     }
 }

@@ -6,7 +6,8 @@
 // the read model, which internal/pptx/ops never sees. The transaction,
 // dry run and result envelope are internal/plan's; this package adds the
 // slide, the units and the read-model hazards (stale-connector,
-// dangling-glue, group-frame) and inset-overflow on the objects it changed.
+// dangling-glue, group-frame), and inset-overflow and stale-picture on the
+// objects it changed.
 package apply
 
 import (
@@ -16,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"sort"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/ascii"
@@ -105,10 +107,19 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 		}
 	}
 	var res *Result
+	var piped string // the hash of what a device or a pipe is to get
 	if _, err := tx.Finish(plan.Options{DryRun: opt.DryRun, IDs: opt.IDs, Out: opt.Out}, func(snap string) (*plan.Result, error) {
 		res, err = result(path, snap, p, tx, opt)
 		if err != nil {
 			return nil, err
+		}
+		if opc.WritesInto(opt.Out) {
+			// Not a file to read back: the snapshot has the same bytes.
+			b, err := os.ReadFile(snap) //nolint:gosec // G304: the transaction's own snapshot
+			if err != nil {
+				return nil, err
+			}
+			piped = cli.Hash(b)
 		}
 		return &res.Result, nil
 	}); err != nil {
@@ -127,6 +138,8 @@ func Run(path string, planText []byte, opt Options) (*Result, error) {
 	if !res.DryRun {
 		if len(res.Parts) == 0 {
 			res.Saved, res.NewBase = "", res.Base // a no-op writes nothing
+		} else if piped != "" {
+			res.NewBase = piped
 		} else {
 			out, err := os.ReadFile(res.Saved)
 			if err != nil {
@@ -343,6 +356,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 	if err != nil {
 		return nil, err
 	}
+	hzPost = append(hzPost, stalePictures(tx, present)...)
 	res.Hazards = plan.MarkNew(hzPre, hzPost, copies.created())
 	if err := nameSources(in, copies, res.Hazards); err != nil {
 		return nil, err
@@ -352,7 +366,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			res.Deleted = append(res.Deleted, s)
 		}
 	}
-	for _, e := range append(tx.DeletedEquations(), cellEqs...) {
+	for _, e := range append(tx.DeletedHeld(), cellEqs...) {
 		if !listed[e] {
 			listed[e] = true
 			res.Deleted = append(res.Deleted, e)
@@ -525,26 +539,32 @@ func reordered(pre, post *model.Slide) map[string]bool {
 	return out
 }
 
-// lis marks the indices of one longest increasing subsequence of seq.
+// lis marks the indices of one longest increasing subsequence of seq: of
+// those that end first, the one whose every entry comes earliest before
+// the next.
 func lis(seq []int) map[int]bool {
-	n := len(seq)
-	length := make([]int, n)
-	prev := make([]int, n)
-	best := -1
-	for i := range seq {
-		length[i], prev[i] = 1, -1
-		for j := range i {
-			if seq[j] < seq[i] && length[j]+1 > length[i] {
-				length[i], prev[i] = length[j]+1, j
-			}
+	// runs[k] are the indices whose longest run up to them has k+1
+	// entries. Along one of them seq never grows, and their last entries
+	// grow with k, so both searches are binary.
+	var runs [][]int
+	prev := make([]int, len(seq))
+	for i, x := range seq {
+		k := sort.Search(len(runs), func(k int) bool { r := runs[k]; return seq[r[len(r)-1]] >= x })
+		prev[i] = -1
+		if k > 0 {
+			r := runs[k-1]
+			prev[i] = r[sort.Search(len(r), func(j int) bool { return seq[r[j]] < x })]
 		}
-		if best < 0 || length[i] > length[best] {
-			best = i
+		if k == len(runs) {
+			runs = append(runs, nil)
 		}
+		runs[k] = append(runs[k], i)
 	}
 	out := map[int]bool{}
-	for i := best; i >= 0; i = prev[i] {
-		out[i] = true
+	if len(runs) > 0 {
+		for i := runs[len(runs)-1][0]; i >= 0; i = prev[i] {
+			out[i] = true
+		}
 	}
 	return out
 }
@@ -577,6 +597,22 @@ func insetHazards(slide string, o *model.Object) []Hazard {
 		return nil
 	}
 	return []Hazard{{Kind: "inset-overflow", ID: slide + "/" + o.ID, Detail: strings.Join(why, "; ") + ": no room for text (insets are [left, top, right, bottom], not CSS order)"}}
+}
+
+// stalePictures returns the stale-picture hazards of a plan: the objects,
+// among those present (ids by lower-case slide), whose text the plan
+// changed while the picture that stands for it in programs that cannot show
+// its equations stays as it was. Only the plan knows, so read never reports
+// one.
+func stalePictures(tx *ops.Tx, present map[string]map[string]bool) []Hazard {
+	var out []Hazard
+	for _, at := range tx.StalePictures() {
+		slide, id, _ := strings.Cut(at, "/")
+		if present[ascii.Lower(slide)][id] {
+			out = append(out, Hazard{Kind: "stale-picture", ID: at, Detail: "the picture that programs without equation support show instead of the text still shows the text as it was"})
+		}
+	}
+	return out
 }
 
 // hazards returns the read model's hazards on a slide.

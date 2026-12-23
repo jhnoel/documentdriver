@@ -20,9 +20,9 @@ pub struct RangeFormat {
         chars = "xml"
     )]
     pub number_format: Option<String>,
-    #[tag(json = "bold")]
+    #[tag(json = "bold", doc = "Bold on or off.")]
     pub bold: Option<bool>,
-    #[tag(json = "italic")]
+    #[tag(json = "italic", doc = "Italic on or off.")]
     pub italic: Option<bool>,
     #[tag(json = "underline", doc = "Single underline.")]
     pub underline: Option<bool>,
@@ -32,16 +32,22 @@ pub struct RangeFormat {
     pub fill: Option<String>,
     #[tag(
         json = "align",
-        enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed"
+        enum_ = "general,left,center,right,fill,justify,centerContinuous,distributed",
+        doc = "Where the content stands, left to right."
     )]
     pub align: Option<String>,
-    #[tag(json = "valign", enum_ = "top,center,bottom,justify,distributed")]
+    #[tag(
+        json = "valign",
+        enum_ = "top,center,bottom,justify,distributed",
+        doc = "Where the content stands, top to bottom."
+    )]
     pub valign: Option<String>,
     #[tag(json = "wrap", doc = "Wrap text.")]
     pub wrap: Option<bool>,
     #[tag(
         json = "border",
-        doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them."
+        doc = "Every edge of every cell (Excel's All Borders): thin, medium, thick, double, dashed, dotted, hair, the other Excel line styles, or none to remove them.",
+        enum_ = "none,thin,medium,dashed,dotted,thick,double,hair,mediumDashed,dashDot,mediumDashDot,dashDotDot,mediumDashDotDot,slantDashDot"
     )]
     pub border: Option<String>,
     #[tag(
@@ -159,6 +165,7 @@ impl Spec for RangeFormat {
                         }
                     }
                     if !custom {
+                        base = 0; // an s without customFormat is not in effect
                         // Asked before format, which would intern a style the
                         // row then does not use.
                         let held = match plain_held {
@@ -218,8 +225,8 @@ impl Spec for RangeFormat {
                 for run in bases.chunk_by(|x, y| x == y) {
                     let end = c + run.len() as i64 - 1;
                     let n = format(run[0]).map_err(at)?;
-                    cols =
-                        set_columns(&cols, &s.prefix(), c, end, None, None, Some(n)).map_err(at)?;
+                    cols = set_columns(&cols, &s.prefix(), c, end, None, None, Some(n))
+                        .map_err(|err| cols_refusal(&s, err))?;
                     c = end + 1;
                 }
                 if cols != orig {

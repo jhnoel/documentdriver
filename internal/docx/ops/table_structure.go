@@ -11,6 +11,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Shared machinery of the structural table operations (docxdriver's
@@ -127,12 +128,19 @@ func stripped(c *tree.Node, leave ...string) ([]*tree.Node, []byte) {
 }
 
 // container writes property container c (whose kept children are given)
-// with its own start tag, or nothing when it keeps none.
+// with its own name and namespace declarations, or nothing when it keeps
+// none.
 func containerMarkup(c *tree.Node, kept []*tree.Node, inner []byte) string {
 	if c == nil || len(kept) == 0 {
 		return ""
 	}
-	return "<" + c.Name() + ">" + string(inner) + "</" + c.Name() + ">"
+	start := "<" + c.Name()
+	for name, value := range c.AttrsSeq() {
+		if name == "xmlns" || strings.HasPrefix(name, "xmlns:") {
+			start += " " + name + `="` + xmlscan.EscapeAttr(value, '"') + `"`
+		}
+	}
+	return start + ">" + string(inner) + "</" + c.Name() + ">"
 }
 
 // recordCopied marks the kept children of a copied property container as
@@ -302,6 +310,10 @@ func (env *Env) deleteRowTracked(h *core.Handle, tr *tree.Node) error {
 		return err
 	}
 	for _, p := range model.Descendants(tr, func(n *tree.Node) bool { return model.IsW(n, "p") }) {
+		if !model.Within(p, tr) {
+			// Its text box went with an insertion of the author's own.
+			continue
+		}
 		if err := env.Rev.DeleteContent(h, p); err != nil {
 			return refuseAt("operation_failed", "at", "a paragraph of the row cannot be deleted as a tracked change", deletionFault(err))
 		}

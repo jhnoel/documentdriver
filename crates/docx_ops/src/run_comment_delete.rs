@@ -1,4 +1,5 @@
 use crate::*;
+use ooxml_tree::Node;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -46,7 +47,10 @@ impl CommentDelete {
         let thread = env.work().comment_thread(&root)?;
         let ids: BTreeMap<String, bool> = thread.iter().map(|c| (c.id.clone(), true)).collect();
         for a in env.anchors(&ids)? {
-            env.editor(&a.part, a.n).remove_node(a.n)?;
+            let h = env.editor(&a.part, a.n);
+            for n in anchor_nodes(a.n, &ids) {
+                h.remove_node(n)?;
+            }
         }
         env.work().remove_comments(&thread)?;
         for c in &thread {
@@ -54,4 +58,26 @@ impl CommentDelete {
         }
         Ok(())
     }
+}
+
+/// anchorNodes returns the nodes to remove for anchor n of the comments
+/// whose ids are listed: n itself, a range marker or a run that holds
+/// nothing else than its properties and their references; of a run with
+/// other content (text, another comment's reference) the references alone.
+fn anchor_nodes(n: Node, ids: &BTreeMap<String, bool>) -> Vec<Node> {
+    if !docx_model::is_w(n, "r") {
+        return vec![n];
+    }
+    let mut refs = Vec::new();
+    let mut other = false;
+    for c in n.elements_seq() {
+        if docx_model::is_w(c, "commentReference")
+            && ids.contains_key(&*docx_model::attr_or(c, "id"))
+        {
+            refs.push(c);
+        } else if !docx_model::is_w(c, "rPr") {
+            other = true;
+        }
+    }
+    if other { refs } else { vec![n] }
 }

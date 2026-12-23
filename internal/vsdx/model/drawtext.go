@@ -67,9 +67,13 @@ func textBlockOf(d *Drawing, r *inherit.Resolver, s *inherit.Shape, t place.Tran
 	}
 	body, _ := text.Parse(node)
 	frame, w, h := textFrame(r, s, t, f, pageH)
+	if !finite(w, h, frame.A, frame.B, frame.C, frame.D, frame.E, frame.F) {
+		d.Notes = append(d.Notes, "text not drawn: its box is not finite")
+		return
+	}
 	tb := &TextBlock{W: w, H: h, Frame: frame}
 	for i, name := range [4]string{vsd.CellLeftMargin, vsd.CellTopMargin, vsd.CellRightMargin, vsd.CellBottomMargin} {
-		if v, ok := shapeNumber(r, s, name); ok {
+		if v, ok := shapeNumber(r, s, name); ok && finite(v*vsd.PointsPerInch) {
 			tb.Margin[i] = v * vsd.PointsPerInch
 		} else {
 			d.Notes = append(d.Notes, name+" not derived: 0 used")
@@ -184,7 +188,7 @@ func effectiveChar(r *inherit.Resolver, s *inherit.Shape, k sheet.Key) CharStyle
 		cs.Font = strings.TrimSpace(c.V)
 	}
 	if c, ok := rowCell(r, s, k, vsd.CellCharSize); ok {
-		if v, ok := vsd.Number(c.V); ok && v > 0 {
+		if v, ok := vsd.Number(c.V); ok && v > 0 && finite(v*vsd.PointsPerInch) {
 			cs.Size = v * vsd.PointsPerInch
 		}
 	}
@@ -228,7 +232,7 @@ func effectivePara(r *inherit.Resolver, s *inherit.Shape, k sheet.Key) TextPara 
 		}
 	}
 	if c, ok := rowCell(r, s, k, vsd.CellParaSpLine); ok {
-		if v, ok := vsd.Number(c.V); ok && v < 0 {
+		if v, ok := vsd.Number(c.V); ok && v < 0 && finite(v*100) {
 			tp.LineSpacing = -v
 		}
 	}

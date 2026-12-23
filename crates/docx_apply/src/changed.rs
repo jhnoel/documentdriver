@@ -59,7 +59,7 @@ pub(crate) fn paragraphs_by_id(
         stories,
         ..Default::default()
     };
-    for p in d.xml.all_paragraphs() {
+    for p in d.xml.shown_paragraphs() {
         if let Some(id) = index.ids.get(&p) {
             out.add(&shown, &id.id, p);
         }
@@ -74,8 +74,8 @@ pub(crate) fn paragraphs_by_id(
 
 /// paragraphRead is the hash of what read shows of the paragraph p with
 /// address id (rulings R1, R3): for a paragraph the markup shows, its
-/// hash in shown (shownElements); for one it does not (in a text box),
-/// that of its bytes, since nothing else can tell a change of it. The two
+/// hash in shown (shownElements); for one it does not (in a cell another
+/// covers), that of its bytes, since nothing else can tell a change of it. The two
 /// forms never hash alike.
 pub(crate) fn paragraph_read(shown: &HashMap<String, Sum>, id: &str, p: Node) -> Sum {
     if let Some(sum) = shown.get(id) {
@@ -122,7 +122,8 @@ fn cut(html: &str, start: i64, end: i64) -> &[u8] {
 /// change in content with no address of its own is listed under the
 /// nearest address read shows it under (ruling B38), so a note paragraph
 /// with no stored id is judged with the paragraph holding its reference,
-/// and a header or footer paragraph with none with its section. The
+/// and a header or footer paragraph with none with its section; the text
+/// boxes that follow a note, header or footer count as part of it. The
 /// markup is parsed once by the shared HTML front end (htmlx, Aside for
 /// the notes), and each piece is the markup between a node's Start and
 /// its End or Off, so the tree needs no text nodes. A repeated address keeps its first element (a header
@@ -169,6 +170,13 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
                 .or_default()
                 .extend(unaddressed_read(html, &n, Some(&notes)));
         }
+        if is_tag(&n, "aside") && parent.as_ref().is_some_and(|p| is_tag(p, "section")) {
+            // A text box of the header or footer before it.
+            story
+                .entry(section)
+                .or_default()
+                .extend(unaddressed_read(html, &n, None));
+        }
         if is_paragraph_tag(&n.tag)
             && let Some(id) = n.attr("id")
         {
@@ -208,18 +216,29 @@ pub(crate) fn shown_elements(html: &str) -> (HashMap<String, Sum>, BTreeMap<i64,
 
 /// noteReads returns, by note (noteKey), what read shows of each note
 /// body of the markup html (a div with data-note-body and data-note-id
-/// in an aside) outside its addressed paragraphs (unaddressedRead,
-/// without the notes' own references). A body no end tag of its own
+/// in an aside) and of the text boxes after it (asides with data-box)
+/// outside their addressed paragraphs (unaddressedRead, without the
+/// notes' own references). A body no end tag of its own
 /// closed is read as unknown, so any change of it is one.
 pub(crate) fn note_reads(html: &str, root: &Rc<htmlx::Node>) -> HashMap<String, Vec<u8>> {
-    let mut out = HashMap::new();
+    let mut out: HashMap<String, Vec<u8>> = HashMap::new();
+    let mut last = None; // the note whose text boxes may follow
     let mut stack = vec![root.clone()];
     while let Some(n) = stack.pop() {
         if is_tag(&n, "div")
             && let (Some(kind), Some(id)) = (n.attr("data-note-body"), n.attr("data-note-id"))
         {
-            out.entry(note_key(kind, id))
+            let key = note_key(kind, id);
+            out.entry(key.clone())
                 .or_insert_with(|| unaddressed_read(html, &n, None));
+            last = Some(key);
+            continue;
+        }
+        if is_tag(&n, "aside")
+            && n.attr("data-box").is_some()
+            && let Some(note) = last.as_ref().and_then(|key| out.get_mut(key))
+        {
+            note.extend(unaddressed_read(html, &n, None));
             continue;
         }
         stack.extend(elements(&n));
@@ -389,7 +408,7 @@ pub fn paragraph_count(d: &Rc<docx_model::Document>) -> i64 {
     let index = d.para_ids();
     let mut seen: HashSet<String> = d
         .xml
-        .all_paragraphs()
+        .shown_paragraphs()
         .iter()
         .filter_map(|p| index.ids.get(p))
         .map(|id| id.id.clone())

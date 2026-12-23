@@ -533,7 +533,6 @@
     </g>
   </g>
 </svg>
-== err json: error calling MarshalJSON for type *view.obj: json: error calling MarshalJSON for type *jsontext.Value: invalid character 'x' after object key:value pair
 {
  "base": "sha256:00",
  "slides": [

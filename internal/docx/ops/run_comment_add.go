@@ -128,7 +128,7 @@ func (o *CommentAdd) Run(env *Env) error {
 		return err
 	}
 	if o.Select != nil {
-		if err := rubyGuard(p, id, s, "select"); err != nil {
+		if err := rubyGuard(span.Read(p), id, s, "select"); err != nil {
 			return err
 		}
 	}
@@ -146,7 +146,7 @@ func (o *CommentAdd) Run(env *Env) error {
 	// Isolation refusals come before any change. A blocker is found on
 	// the isolated span; the refusal then fails the plan, so the run
 	// splits it made are never saved.
-	iso, err := span.Isolate(h, s)
+	iso, err := span.Isolate(h, s, func() (string, error) { return env.WS.RevisionID(main) })
 	if err != nil {
 		if errors.Is(err, span.ErrRange) {
 			return err
@@ -192,7 +192,8 @@ func (o *CommentAdd) Run(env *Env) error {
 // placeAnchor puts comment cid's range markers at the edges of units
 // (an isolated span of paragraph p; none for an empty paragraph, whose
 // markers go at its end), beside the first and last unit wherever they
-// stand, inside hyperlinks and revision wrappers too, and its reference
+// stand, inside hyperlinks and revision wrappers too (a span at the edges
+// of a complex field's result: outside the field, rangeEdges), and its reference
 // run after the range end at the paragraph's level: a reference inside a
 // hyperlink or a revision wrapper would be linked or revised with it.
 func placeAnchor(h *core.Handle, p *tree.Node, units []*tree.Node, cid string) error {
@@ -225,7 +226,7 @@ func placeAnchor(h *core.Handle, p *tree.Node, units []*tree.Node, cid string) e
 	id := `w:id="` + cid + `"`
 	var first, last *tree.Node
 	if len(units) > 0 {
-		first, last = units[0], units[len(units)-1]
+		first, last = rangeEdges(p, units[0], units[len(units)-1])
 	}
 	if _, err := place(`<w:commentRangeStart `+id+`/>`, first, false); err != nil {
 		return err

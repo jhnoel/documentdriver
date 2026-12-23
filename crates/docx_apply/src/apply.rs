@@ -31,7 +31,7 @@ impl Known {
     /// again is Known::of of a file read again: it hashes bytes only when
     /// they are not self's.
     pub fn again(&self, bytes: Vec<u8>) -> Known {
-        if *self.bytes == bytes {
+        if gostd::strings::bytes::same(&self.bytes, &bytes) {
             self.clone()
         } else {
             Known::of(bytes)
@@ -176,7 +176,8 @@ pub struct ApplyResult {
     pub changed: Vec<String>,
     pub deleted: Vec<String>,
     /// Hazards are the integrity findings on the parts the plan changed:
-    /// pre-existing, since a plan that adds one is refused.
+    /// pre-existing, since a plan that adds one is refused. Then what its
+    /// operations lost there (ops.Env.Hazards), in operation order.
     pub hazards: Vec<Hazard>,
     /// Snapshot is the package as the plan leaves it (None when the plan
     /// changed nothing): what a commit writes.
@@ -204,15 +205,18 @@ pub struct ApplyResult {
     pub paragraphs: i64,
 }
 
-/// Hazard is an integrity finding on a part the plan changed.
+/// Hazard is an integrity finding on a part the plan changed, or a loss an
+/// operation reported.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Hazard {
     /// Kind is the finding's class ("schema", "integrity", "xml",
-    /// "package"), ID the part, Detail the finding without its kind.
+    /// "package") or the operation's kind, ID the part, Detail the finding
+    /// without its kind.
     pub kind: String,
     pub id: String,
     pub detail: String,
-    /// New is always false: a plan that adds a finding is refused.
+    /// New is false for a finding (a plan that adds one is refused), true
+    /// for a loss.
     pub new: bool,
 }
 
@@ -452,6 +456,7 @@ fn fold_operations(
     opt: &Options,
 ) -> Result<Folded> {
     let mut rep = empty_report();
+    let copies = find_box_copies(&ws);
     if !p.styles.is_empty()
         && let Err(err) = tx.run("styles", &mut || p.define_styles(&ws))
     {
@@ -480,6 +485,8 @@ fn fold_operations(
     // boundaries they removed, in operation order; inputRemoved keeps
     // those deleted lists.
     let mut removed = Vec::new();
+    // lost are the losses the operations reported, in operation order.
+    let mut lost = Vec::new();
     let mut changed_by: BTreeMap<String, i64> = BTreeMap::new();
     let oplog = docx_integrity::new_op_log();
     for (i, op) in p.ops.iter_mut().enumerate() {
@@ -498,6 +505,9 @@ fn fold_operations(
         let Some(spec) = op.spec.as_deref_mut() else {
             return Err(errorf!("ops[{i}] {name}: the operation was not decoded"));
         };
+        if !keeps_para_ids(name) {
+            ws.drop_para_ids();
+        }
         let applied = resolve_aliases(ws.registry(), spec)
             .and_then(|()| claim_alias(ws.registry(), spec))
             .and_then(|()| {
@@ -552,6 +562,7 @@ fn fold_operations(
         rep.ops.push(entry);
         rep.completed = i + 1;
         removed.append(&mut env.deleted.borrow_mut());
+        lost.append(&mut env.hazards.borrow_mut());
         // The first operation to change each part, to name the operation
         // that introduced a nonconformity in it. The parts an earlier
         // operation changed are not compared again.
@@ -561,6 +572,10 @@ fn fold_operations(
         changed_by.extend(changed.iter().map(|name| (plan::part_key(name), i)));
     }
     opt.mark("operations done");
+    let unsynced = match &copies {
+        Some(copies) => copies.sync(&ws)?,
+        None => Vec::new(),
+    };
     // Notes whose last reference the plan removed go with it, and then
     // the parts and relationships the plan made and no longer uses
     // (docs/contract.md §4: a comment, header or note made and deleted
@@ -620,6 +635,15 @@ fn fold_operations(
         }
         .inspect_err(|err| gate_err = Some(err.clone()))?;
         f.hazards = hazards_in(&found, &changed);
+        // A story a later operation deleted lost nothing.
+        let there = lost.drain(..).filter(|h| ws.package().has(&h.id));
+        f.hazards.extend(there.map(|h| Hazard {
+            kind: h.kind,
+            id: h.id,
+            detail: h.detail,
+            new: true,
+        }));
+        f.hazards.extend(unsynced.iter().cloned());
         f.snapshot = Some(Rc::new(out.to_vec()));
         Ok(plan::new_result())
     });
@@ -649,7 +673,7 @@ fn fold_operations(
     // of the transaction's, and nothing else has the workspace, or the
     // package would be shared and left alone. What goes on, f and removed,
     // is addresses, text and the saved bytes.
-    drop((p, ws, oplog));
+    drop((p, ws, oplog, copies));
     pkg.recycle();
     // One read model of the output: the report's markup, the changed
     // paragraphs and the CLI's changed units.
@@ -661,7 +685,10 @@ fn fold_operations(
     f.judge(input.known, &output, &input.facts, &after, opt)?;
     f.output = Some(output);
     drop_dead_paragraphs(&mut f.aliases, &after.has);
-    f.deleted.extend(input_removed(&removed, &input.sections));
+    f.deleted.extend(input_removed(
+        &input_content(&removed, &input.facts.has),
+        &input.sections,
+    ));
     opt.mark("output read");
     Ok(f)
 }
@@ -754,6 +781,14 @@ pub(crate) fn hazards_in(found: &docx_integrity::Findings, changed: &[String]) -
             }
         })
         .collect()
+}
+
+/// keepsParaIDs reports whether the operation name leaves every paragraph
+/// id of the package in place and adds only those of
+/// docxedit.Workspace.CommentParaID, so that many comments cost one scan of
+/// the package.
+fn keeps_para_ids(name: &str) -> bool {
+    matches!(name, "comment.add" | "comment.reply" | "comment.set_status")
 }
 
 #[cfg(test)]

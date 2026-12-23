@@ -5,27 +5,32 @@ use crate::Result;
 
 /// Fills `b` with cryptographic randomness, from `/dev/urandom` on Unix.
 ///
-/// Elsewhere (Windows, WASI) std offers no direct call, so the bytes are
-/// SHA-256 over fresh `RandomState` keys, which std seeds from the system
-/// generator once per thread and then steps by one. That gives unique,
-/// unpredictable identifiers, not key material: std promises no strength.
+/// Elsewhere (Windows, WASI, an empty root without devices) std offers no
+/// direct call, so the bytes are SHA-256 over fresh `RandomState` keys, which
+/// std seeds from the system generator once per thread and then steps by one.
+/// That gives unique, unpredictable identifiers, not key material: std
+/// promises no strength.
 pub fn fill(b: &mut [u8]) -> Result<()> {
-    #[cfg(unix)]
-    {
-        use std::io::Read;
-        std::fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(b))
-            .map_err(|e| crate::errors::path_error("read", "/dev/urandom", e))
-    }
-    #[cfg(not(unix))]
-    {
-        fill_from_hash_seeds(b);
-        Ok(())
+    fill_from("/dev/urandom", b)
+}
+
+/// fill, with the device's path. Only a missing device is made up for.
+fn fill_from(device: &str, b: &mut [u8]) -> Result<()> {
+    use std::io::Read;
+    let read = match cfg!(unix) {
+        true => std::fs::File::open(device).and_then(|mut f| f.read_exact(b)),
+        false => Err(std::io::ErrorKind::NotFound.into()),
+    };
+    match read {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            fill_from_hash_seeds(b);
+            Ok(())
+        }
+        read => read.map_err(|e| crate::errors::path_error("read", device, e)),
     }
 }
 
 /// The portable source of [`fill`].
-#[cfg(any(not(unix), test))]
 fn fill_from_hash_seeds(b: &mut [u8]) {
     use std::collections::hash_map::RandomState;
     use std::hash::{BuildHasher, Hasher};
@@ -126,10 +131,12 @@ mod tests {
         fill(&mut a).unwrap();
         fill(&mut b).unwrap();
         assert_ne!(a, b);
-        fill_from_hash_seeds(&mut a);
-        fill_from_hash_seeds(&mut b);
+        fill_from("/dev/there is none", &mut a).unwrap();
+        fill_from("/dev/there is none", &mut b).unwrap();
         assert_ne!(a, b);
         assert_ne!(a[..8], a[32..]);
+        #[cfg(unix)]
+        assert!(fill_from("/", &mut a).is_err(), "a device that fails");
     }
 
     #[test]

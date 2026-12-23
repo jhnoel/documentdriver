@@ -96,7 +96,7 @@ func (w *Workspace) MoveSheet(from, to int, after bool) ([]int, error) {
 	}
 	if names := sml.MainChild(root, "definedNames"); names != nil {
 		for e := range names.ElementsSeq() {
-			if e.Local() != "definedName" {
+			if !e.Is(names.Space(), "definedName") {
 				continue
 			}
 			if err := remap(e, "localSheetId", ""); err != nil {
@@ -113,7 +113,7 @@ func (w *Workspace) MoveSheet(from, to int, after bool) ([]int, error) {
 	}
 	if views != nil {
 		for e := range views.ElementsSeq() {
-			if e.Local() != "workbookView" {
+			if !e.Is(views.Space(), "workbookView") {
 				continue
 			}
 			if err := remap(e, "activeTab", "0"); err != nil {

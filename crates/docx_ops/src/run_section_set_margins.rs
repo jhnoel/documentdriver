@@ -11,19 +11,47 @@ pub struct SetPageMargins {
         default_ = "null"
     )]
     pub at: Option<SectionAddress>,
-    #[tag(json = "top", default_ = "null")]
+    #[tag(
+        json = "top",
+        default_ = "null",
+        doc = "From the page's edge to the text."
+    )]
     pub top: Option<Points>,
-    #[tag(json = "right", default_ = "null")]
+    #[tag(
+        json = "right",
+        default_ = "null",
+        doc = "From the page's edge to the text."
+    )]
     pub right: Option<Points>,
-    #[tag(json = "bottom", default_ = "null")]
+    #[tag(
+        json = "bottom",
+        default_ = "null",
+        doc = "From the page's edge to the text."
+    )]
     pub bottom: Option<Points>,
-    #[tag(json = "left", default_ = "null")]
+    #[tag(
+        json = "left",
+        default_ = "null",
+        doc = "From the page's edge to the text."
+    )]
     pub left: Option<Points>,
-    #[tag(json = "header", default_ = "null")]
+    #[tag(
+        json = "header",
+        default_ = "null",
+        doc = "From the page's top edge to the header."
+    )]
     pub header: Option<Points>,
-    #[tag(json = "footer", default_ = "null")]
+    #[tag(
+        json = "footer",
+        default_ = "null",
+        doc = "From the page's bottom edge to the footer."
+    )]
     pub footer: Option<Points>,
-    #[tag(json = "gutter", default_ = "null")]
+    #[tag(
+        json = "gutter",
+        default_ = "null",
+        doc = "Extra space for the binding."
+    )]
     pub gutter: Option<Points>,
 }
 

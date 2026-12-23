@@ -29,7 +29,7 @@ fn check_replace(name: String, ops: &str, input: &str) {
 }
 
 /// document_markup is the markup of the document at path.
-fn document_markup(path: &str) -> String {
+pub(crate) fn document_markup(path: &str) -> String {
     let opt = Options {
         equation: Some(Rc::new(|n: Node| docx_math::omml_to_la_te_x(n))),
         ..Default::default()
@@ -46,7 +46,7 @@ fn document_markup(path: &str) -> String {
 
 /// element is the markup's <p> or heading element of paragraph id, when it
 /// is on one line.
-fn element(markup: &str, id: &str) -> Option<String> {
+pub(crate) fn element(markup: &str, id: &str) -> Option<String> {
     let is_block = |tag: &str| {
         tag == "p"
             || tag

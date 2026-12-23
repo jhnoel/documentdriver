@@ -5,12 +5,12 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
 	"github.com/jhnoel/documentdriver/internal/xlsx/shift"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // The sheet delete kernel: pure.
@@ -34,11 +34,11 @@ type Dropped struct {
 
 // DropInSheet returns the formula rewrites a worksheet (src its whole
 // text) needs when sheet name, with tables, is deleted from a workbook
-// whose tabs are order (formula.DropSheet on every <f> text). A
+// whose tabs are tabs (formula.DropSheet on every <f> text). A
 // formula.Refusal becomes a Rejection (dropRefusal).
-func DropInSheet(src string, order []string, name string, tables []string) (Dropped, error) {
+func DropInSheet(src string, tabs formula.Tabs, name string, tables []string) (Dropped, error) {
 	var out Dropped
-	if !strings.Contains(src, "!") && !mentionsTable(src, tables) {
+	if !strings.Contains(src, "!") && !mayMention(src, append([]string{"!"}, tables...)...) {
 		return out, nil
 	}
 	_, err := sheet.Scan(src, sheet.ScanOptions{
@@ -48,7 +48,7 @@ func DropInSheet(src string, order []string, name string, tables []string) (Drop
 				if !cell.F.Present || cell.F.Text == "" {
 					continue
 				}
-				d, err := formula.DropSheet(cell.F.Text, order, name, tables)
+				d, err := formula.DropSheet(cell.F.Text, tabs, name, tables)
 				if err != nil {
 					return dropRefusal(err)
 				}
@@ -77,13 +77,13 @@ func DropInSheet(src string, order []string, name string, tables []string) (Drop
 // any other element is returned as it is. Count is the number of texts
 // changed; RefBlocks the first area of each block (a conditional format,
 // a validation) whose formula gained #REF!.
-func DropElement(local, xml string, order []string, name string, tables []string) (string, Dropped, error) {
+func DropElement(local, xml string, tabs formula.Tabs, name string, tables []string) (string, Dropped, error) {
 	var out Dropped
 	if local != "conditionalFormatting" && local != "dataValidations" {
 		return xml, out, nil
 	}
 	res, stats, err := shift.RewriteFormulas(local, xml, func(text string) (string, error) {
-		d, err := formula.DropSheet(text, order, name, tables)
+		d, err := formula.DropSheet(text, tabs, name, tables)
 		if err != nil {
 			return "", dropRefusal(err)
 		}
@@ -110,20 +110,6 @@ func dropRefusal(err error) error {
 	return err
 }
 
-// mentionsTable reports whether src holds any of tables, ignoring case.
-func mentionsTable(src string, tables []string) bool {
-	if len(tables) == 0 {
-		return false
-	}
-	folded := casefold.Simple(src)
-	for _, t := range tables {
-		if strings.Contains(folded, casefold.Simple(t)) {
-			return true
-		}
-	}
-	return false
-}
-
 // DeleteParts are the texts DeleteGuard reads (the glue fills them with
 // Workspace.PartText): the chart parts the deleted sheet does not own,
 // every pivot cache definition, the workbook part, and each other
@@ -137,7 +123,7 @@ type DeleteParts struct {
 // DeleteGuard refuses deleting sheet name, with tables, when a
 // construct on deleteRefuses reads it and the delete cannot adjust it:
 // a chart elsewhere or a pivot cache that names the sheet (RenameGuard's
-// test); a pivot cache whose worksheetSource@name is one of the tables;
+// test); a pivot cache whose worksheetSource@name or rangeSet@name is one of the tables;
 // slicer or timeline caches in a workbook whose deleted sheet has
 // tables; and another worksheet's extLst (x14 conditional formats, data
 // validations, sparklines) with a formula that may reference the sheet
@@ -176,15 +162,17 @@ func DeleteGuard(p DeleteParts, name string, tables []string) error {
 	return nil
 }
 
-// pivotTableSource finds a worksheetSource whose name is one of tables.
+// pivotTableSource finds an sml.PivotSource whose name is one of tables.
 type pivotTableSource struct {
 	tables []string
 	found  string
+	ns     tree.NSStack
 }
 
-// Start checks a worksheetSource@name against the tables.
+// Start checks an sml.PivotSource's name against the tables.
 func (v *pivotTableSource) Start(n *tree.Node) error {
-	if n.Local() != "worksheetSource" || v.found != "" {
+	v.ns.Push(n)
+	if !sml.PivotSource(&v.ns, n) || v.found != "" {
 		return nil
 	}
 	if s, ok := n.Attr("name"); ok {
@@ -197,8 +185,11 @@ func (v *pivotTableSource) Start(n *tree.Node) error {
 	return nil
 }
 
-// End does nothing.
-func (v *pivotTableSource) End(*tree.Node) error { return nil }
+// End drops the element's namespace scope.
+func (v *pivotTableSource) End(*tree.Node) error {
+	v.ns.Pop()
+	return nil
+}
 
 // Leaf does nothing.
 func (v *pivotTableSource) Leaf(*tree.Node) error { return nil }

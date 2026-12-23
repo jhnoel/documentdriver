@@ -202,7 +202,11 @@ func (w *walker) scan(src, part string) (string, map[string]string, error) {
 				inShapes = false
 			}
 		case xmlscan.Text:
-			if len(stack) == 0 && strings.TrimSpace(src[t.Start:t.End]) != "" {
+			text := src[t.Start:t.End]
+			if t.Start == 0 {
+				text = strings.TrimPrefix(text, xmlscan.BOM)
+			}
+			if len(stack) == 0 && strings.TrimSpace(text) != "" {
 				return "", nil, pageErr(part, src, xmlscan.ErrSyntax)
 			}
 		}

@@ -4,6 +4,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -11,7 +12,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
 
-func readFirst(t *testing.T, path string) (*Deck, *Slide) {
+// openDeck opens the deck at path for the length of the test.
+func openDeck(t *testing.T, path string) *Deck {
 	t.Helper()
 	p, err := opc.Open(path)
 	if err != nil {
@@ -22,6 +24,12 @@ func readFirst(t *testing.T, path string) (*Deck, *Slide) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return d
+}
+
+func readFirst(t *testing.T, path string) (*Deck, *Slide) {
+	t.Helper()
+	d := openDeck(t, path)
 	s, err := d.ReadSlide(d.Slides[0])
 	if err != nil {
 		t.Fatal(err)
@@ -217,6 +225,49 @@ func TestReadNeverWrites(t *testing.T) {
 	info2, _ := os.Stat(path)
 	if string(before) != string(after) || !info.ModTime().Equal(info2.ModTime()) {
 		t.Error("reading changed the file")
+	}
+}
+
+// TestRepeatedSlide: a slide the slide list names several times is
+// listed at each of its places as it reads alone, and one that cannot be
+// read is noted at each of them.
+func TestRepeatedSlide(t *testing.T) {
+	const entry = "<p:sldId "
+	repeated := func(slide []byte) *Deck {
+		d := openDeck(t, testdeck.Minimal(t))
+		pres := d.Pres.OriginalString()
+		at := strings.Index(pres, entry)
+		end := at + strings.Index(pres[at:], "/>") + len("/>")
+		over := map[string][]byte{"ppt/presentation.xml": []byte(pres[:at] + strings.Repeat(pres[at:end], 3) + pres[end:])}
+		if slide != nil {
+			over["ppt/slides/slide1.xml"] = slide
+		}
+		return openDeck(t, testdeck.MinimalWith(t, over))
+	}
+	d := repeated(nil)
+	one, err := d.Info(d.Slides[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []SlideInfo
+	for i := range 3 {
+		one.Index = i + 1
+		want = append(want, one)
+	}
+	list, err := d.List()
+	if err != nil || !reflect.DeepEqual(list, want) {
+		t.Errorf("List = %+v, %v, want %+v", list, err, want)
+	}
+	if list, om := d.Readable(); !reflect.DeepEqual(list, want) || len(om) != 0 {
+		t.Errorf("Readable = %+v, %v, want %+v", list, om, want)
+	}
+	d = repeated([]byte("<p:sld"))
+	if _, err := d.List(); err == nil {
+		t.Error("List read a damaged slide")
+	}
+	list, om := d.Readable()
+	if len(list) != 0 || len(om) != 3 || om[0].Prop != "slide1" || om[0].Reason == "" || om[1] != om[0] || om[2] != om[0] {
+		t.Errorf("Readable = %v, %v, want the damaged slide noted three times", list, om)
 	}
 }
 

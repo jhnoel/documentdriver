@@ -8,6 +8,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // The rename guard kernel (chunk K15): pure.
@@ -25,7 +26,7 @@ type RenameParts struct {
 // RenameGuard refuses renaming sheet old when a construct on
 // renameRefuses names it: a chart's <c:f> or a chartEx's <cx:f> whose
 // formula references old (namesSheet); a pivot cache whose
-// worksheetSource@sheet is old; an external link whose sheetNames list
+// worksheetSource@sheet or rangeSet@sheet, in this workbook, is old; an external link whose sheetNames list
 // old; a drawing shape's textlink, a form control's fmlaLink, fmlaRange, fmlaGroup or fmlaTxbx (ctrlProp
 // attributes, or the x:Fmla* elements of a legacy VML control) that
 // references old. Each refusal is a Rejection, operation_failed at at,
@@ -122,19 +123,21 @@ type renameGuardVisitor struct {
 	depth, formulaDepth, namesDepth int
 	text                            strings.Builder
 	found                           bool
+	ns                              tree.NSStack
 }
 
 // Start tracks nesting and notes references to the old sheet name.
 func (v *renameGuardVisitor) Start(n *tree.Node) error {
 	v.depth++
+	v.ns.Push(n)
 	switch v.kind {
 	case "chart":
-		if n.Local() == "f" && v.formulaDepth == 0 {
+		if (n.Local() == "f" || n.Local() == "nf" || n.Local() == "sqref") && v.formulaDepth == 0 {
 			v.formulaDepth = v.depth
 			v.text.Reset()
 		}
 	case "pivot cache":
-		if n.Local() == "worksheetSource" {
+		if sml.PivotSource(&v.ns, n) {
 			value, ok := n.Attr("sheet")
 			v.found = v.found || ok && strings.EqualFold(value, v.old)
 		}
@@ -170,6 +173,7 @@ func (v *renameGuardVisitor) End(_ *tree.Node) error {
 		v.namesDepth = 0
 	}
 	v.depth--
+	v.ns.Pop()
 	return nil
 }
 

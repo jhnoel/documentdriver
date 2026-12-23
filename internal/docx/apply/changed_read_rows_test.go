@@ -15,9 +15,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/laws"
 )
 
-// textBoxBody is a body whose first paragraph holds a VML text box (read
-// shows it as a placeholder) with a tracked insertion in a paragraph of
-// its own, then a paragraph read shows.
+// textBoxBody is a body whose first paragraph holds a VML text box with a
+// tracked insertion in a paragraph of its own, then another paragraph.
 const textBoxBody = `<w:p w14:paraId="0000000A"><w:r><w:t>Before</w:t></w:r><w:r><w:pict>` +
 	`<v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:100pt;height:50pt"><v:textbox><w:txbxContent>` +
 	`<w:p w14:paraId="0000000B"><w:ins w:id="1" w:author="X" w:date="2020-01-01T00:00:00Z"><w:r><w:t>boxed</w:t></w:r></w:ins></w:p>` +
@@ -72,17 +71,17 @@ func entryKeys(full []any) []string {
 	return out
 }
 
-// TestChangedHiddenParagraph (ruling B15, R1, R3): accepting a tracked
-// change inside a text box lists the text box's paragraph, which read
-// does not show, as {"id"} alone, and not the paragraph holding the text
+// TestChangedBoxParagraph: accepting a tracked
+// change inside a text box lists the text box's paragraph with its
+// markup, and not the paragraph holding the text
 // box, whose read (a placeholder) is the same; in both modes.
-func TestChangedHiddenParagraph(t *testing.T) {
+func TestChangedBoxParagraph(t *testing.T) {
 	for _, mode := range []string{"direct", "track"} {
 		for _, action := range []string{"revision.accept", "revision.reject"} {
 			path := writeDocx(t, textBoxBody)
 			full, deleted, bad := changedOf(t, path, mode, `[{"op":"`+action+`","all":true}]`)
-			if got := entryKeys(full); !slices.Equal(got, []string{"0000000B"}) {
-				t.Errorf("%s %s: changed %v, want [0000000B] with no html", mode, action, got)
+			if got := entryKeys(full); !slices.Equal(got, []string{"0000000B+html"}) {
+				t.Errorf("%s %s: changed %v, want [0000000B+html]", mode, action, got)
 			}
 			if len(deleted) != 0 {
 				t.Errorf("%s %s: deleted %v", mode, action, deleted)

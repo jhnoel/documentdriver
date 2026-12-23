@@ -11,7 +11,9 @@ gostd::sentinel! {
 /// Para is one paragraph of a working tree, read for selection: its
 /// segments (model.BuildSegments) and, per segment, whether each
 /// tracked-change view shows it. It is a snapshot: after a mutation, read
-/// the paragraph again.
+/// the paragraph again. Reading gives one of the part of a paragraph around
+/// an edit: its offsets, in every view, are the paragraph's, and its text is
+/// that of the part.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct Para {
     pub node: Node,
@@ -20,6 +22,8 @@ pub struct Para {
     pub segs: Vec<docx_model::Segment>,
     /// per segment, per view
     pub(crate) shown: Vec<[bool; 3]>,
+    /// per view, the characters of the paragraph before segs
+    pub(crate) base: [i64; 3],
 }
 
 /// Read reads paragraph p (a w:p of a working tree or of the read model).
@@ -30,12 +34,13 @@ pub fn read(p: Node) -> Para {
         node: p,
         segs,
         shown,
+        base: [0; 3],
     }
 }
 
 /// shown_in reports, per view, whether segment s of paragraph p is in the
 /// view's text.
-fn shown_in(p: Node, s: &docx_model::Segment) -> [bool; 3] {
+pub(crate) fn shown_in(p: Node, s: &docx_model::Segment) -> [bool; 3] {
     let mut out = [false; 3];
     if s.stray {
         return out; // in no view's text
@@ -62,7 +67,9 @@ fn shown_in(p: Node, s: &docx_model::Segment) -> [bool; 3] {
 impl Para {
     /// Len returns the length of the paragraph's all-view text in characters.
     pub fn len(&self) -> i64 {
-        self.segs.last().map_or(0, |s| s.end)
+        self.segs
+            .last()
+            .map_or(self.base[View::All as usize], |s| s.end)
     }
 
     /// Shows reports whether view v shows segment i.
@@ -86,10 +93,84 @@ impl Para {
 
     /// toAll maps each character of view v's text to its all-view offset.
     pub(crate) fn to_all(&self, v: docx_model::View) -> Vec<i64> {
-        self.shown_segs(v)
-            .flat_map(|s| (0..rune_count_in_string(&s.text)).map(|k| s.start + k))
-            .collect()
+        self.shown_segs(v).flat_map(|s| s.start..s.end).collect()
     }
+
+    /// end returns the number of characters view v's text has up to the last
+    /// segment.
+    fn end(&self, v: View) -> i64 {
+        self.base[v as usize] + self.shown_segs(v).map(|s| s.end - s.start).sum::<i64>()
+    }
+
+    /// Offset returns the all-view offset of character i of view v's text.
+    pub fn offset(&self, v: docx_model::View, i: i64) -> Option<i64> {
+        let mut left = i - self.base[v as usize];
+        if left < 0 {
+            return None;
+        }
+        for s in self.shown_segs(v) {
+            let n = s.end - s.start;
+            if left < n {
+                return Some(s.start + left);
+            }
+            left -= n;
+        }
+        None
+    }
+
+    /// Chars returns the characters [start, end) of view v's text.
+    pub fn chars(&self, v: docx_model::View, start: i64, end: i64) -> Vec<char> {
+        let mut at = self.base[v as usize];
+        let mut out = Vec::new();
+        for s in self.shown_segs(v) {
+            let n = s.end - s.start;
+            if at >= end {
+                break;
+            }
+            if at + n > start {
+                let skip = (start - at).max(0);
+                let take = end.min(at + n) - at - skip;
+                out.extend(s.text.chars().skip(skip as usize).take(take as usize));
+            }
+            at += n;
+        }
+        out
+    }
+
+    /// Beside returns the character of view v's text nearest before
+    /// character i that is satisfies, else the nearest one from i on.
+    pub fn beside(&self, v: docx_model::View, i: i64, is: &dyn Fn(char) -> bool) -> Option<i64> {
+        let mut at = self.base[v as usize];
+        let mut before = None;
+        for s in self.shown_segs(v) {
+            let n = s.end - s.start;
+            let here = (i - at).clamp(0, n);
+            let (left, right) = s.text.split_at(byte_at(&s.text, n, here));
+            if let Some((b, _)) = left.char_indices().rfind(|&(_, c)| is(c)) {
+                before = Some(at + rune_count_in_string(&left[..b]));
+            }
+            if at + n > i {
+                if before.is_some() {
+                    return before;
+                }
+                if let Some(k) = right.chars().position(is) {
+                    return Some(at + here + k as i64);
+                }
+            }
+            at += n;
+        }
+        before
+    }
+}
+
+/// byte_at returns the byte offset of character i of text, which has n.
+fn byte_at(text: &str, n: i64, i: i64) -> usize {
+    if i == n {
+        return text.len();
+    }
+    text.char_indices()
+        .nth(i as usize)
+        .map_or(text.len(), |(b, _)| b)
 }
 
 /// Span is a character range [Start, End) of a paragraph in its all-view
@@ -122,19 +203,23 @@ impl Para {
         start: i64,
         end: i64,
     ) -> std::result::Result<Span, gostd::Error> {
-        let to = self.to_all(v);
-        let n = to.len() as i64;
-        if start < 0 || end < start || end > n {
+        let n = self.end(v);
+        let range = || {
             let e = err_range();
-            return Err(errorf!(wrap e; "{e}: [{start}, {end}) of {n} characters"));
+            errorf!(wrap e; "{e}: [{start}, {end}) of {n} characters")
+        };
+        if start < 0 || end < start || end > n {
+            return Err(range());
         }
+        let at = |i| self.offset(v, i).ok_or_else(range);
         let (start, end) = if start < end {
-            (to[start as usize], to[end as usize - 1] + 1)
+            (at(start)?, at(end - 1)? + 1)
         } else if start < n {
-            (to[start as usize], to[start as usize])
+            (at(start)?, at(start)?)
+        } else if n > 0 {
+            (at(n - 1)? + 1, at(n - 1)? + 1)
         } else {
-            let last = to.last().map_or(0, |&i| i + 1);
-            (last, last)
+            (0, 0)
         };
         Ok(Span {
             para: self.node,
@@ -192,28 +277,24 @@ impl Para {
         out
     }
 
-    /// Offsets maps each character of view v's text to its all-view offset.
-    pub fn offsets(&self, v: docx_model::View) -> Vec<i64> {
-        self.to_all(v)
-    }
-
     /// Point returns the all-view insertion point just after the first n
     /// characters of view v's text: right after the n-th character (before
     /// any content the view hides after it), or before the first character
     /// when n is 0 (after any hidden content before it). With no character
     /// in the view it is the end of the paragraph.
     pub fn point(&self, v: docx_model::View, n: i64) -> std::result::Result<i64, gostd::Error> {
-        let to = self.to_all(v);
-        let len = to.len() as i64;
-        if n < 0 || n > len {
+        let len = self.end(v);
+        let range = || {
             let e = err_range();
-            return Err(errorf!(wrap e; "{e}: point {n} of {len} characters"));
+            errorf!(wrap e; "{e}: point {n} of {len} characters")
+        };
+        if n < 0 || n > len {
+            return Err(range());
         }
-        Ok(if n > 0 {
-            to[n as usize - 1] + 1
-        } else {
-            to.first().map_or(self.len(), |&i| i)
-        })
+        if n > 0 {
+            return self.offset(v, n - 1).map(|i| i + 1).ok_or_else(range);
+        }
+        Ok(self.offset(v, 0).unwrap_or_else(|| self.len()))
     }
 }
 

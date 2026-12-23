@@ -62,7 +62,7 @@ fn dash_lengths() {
         pts: vec![pt(0.0, 0.0), pt(100.0, 0.0)],
         closed: false,
     }];
-    let p = dash(&line, &[6.0, 3.0]);
+    let (p, _) = dash(&line, &[6.0, 3.0]);
     assert_eq!(p.0.len(), 24);
     for (i, d) in p.0.chunks(2).enumerate() {
         assert_eq!((d[0].op, d[1].op), (b'M', b'L'));
@@ -73,7 +73,62 @@ fn dash_lengths() {
             "{i}"
         );
     }
-    assert_eq!(dash(&line, &[]).0.len(), 2);
+    assert_eq!(dash(&line, &[]).0.0.len(), 2);
+}
+
+/// A line too long to dash is drawn whole, as cut, however far it goes.
+#[test]
+fn dash_long_line() {
+    for x in [1e7, 1e20, f64::INFINITY] {
+        let line = [Poly {
+            pts: vec![pt(0.0, 0.0), pt(x, 0.0)],
+            closed: false,
+        }];
+        let (p, cut) = dash(&line, &[6.0, 3.0]);
+        assert_eq!((p.0.len(), cut), (2, true), "{x}");
+    }
+}
+
+/// A drawing's patterns are counted together: many areas, each within its
+/// own bounds, spend the drawing's budget by their segments and by the
+/// work of placing them.
+#[test]
+fn budget() {
+    let area = rectangle(1000.0, 1000.0);
+    let path = |n: usize| Path(dash(&area, &[]).0.0.into_iter().cycle().take(n).collect());
+    let (mut small, mut drawn, mut worked) =
+        (Budget::default(), Budget::default(), Budget::default());
+    small.filled(&area, 4.0, true);
+    small.drew(&path(1000));
+    assert!(!small.spent());
+    for _ in 0..20 {
+        drawn.drew(&path(100_000));
+        worked.filled(&area, 0.2, true);
+    }
+    assert!(drawn.spent() && worked.spent());
+}
+
+/// An outline crossing every line many times is cut at a bound on the
+/// pieces, not only on the lines.
+#[test]
+fn hatch_comb() {
+    let mut pts = vec![pt(0.0, 2000.0)];
+    for i in 0..500 {
+        let x = f64::from(i) * 4.0;
+        pts.extend([
+            pt(x, 0.0),
+            pt(x + 2.0, 0.0),
+            pt(x + 2.0, 1999.0),
+            pt(x + 4.0, 1999.0),
+        ]);
+    }
+    pts.push(pt(2000.0, 2000.0));
+    let (p, cut) = hatch(&[Poly { pts, closed: true }], 0.0, 1.0);
+    assert!(
+        cut && (400_000..=402_000).contains(&p.0.len()),
+        "{}",
+        p.0.len()
+    );
 }
 
 /// Horizontal hatching of a 90 by 80 rectangle, 7.2 apart: the lines
@@ -135,6 +190,16 @@ fn dots_inside() {
     assert!(!cut && !p.0.is_empty());
     for d in p.0.chunks(5) {
         assert!(inside(&tri, lerp_pt(d[0].p[0], d[2].p[0], 0.5)));
+    }
+}
+
+/// Areas without height or width hold no dot, but have more columns or rows
+/// than dots counts.
+#[test]
+fn dots_flat_area() {
+    for (x, y) in [(1e12, 0.0), (0.0, 1e12)] {
+        let (p, cut) = dots(&closed(&[(0.0, 0.0), (x, y), (x, y), (0.0, 0.0)]), 3.6, 1.0);
+        assert!(cut && p.0.is_empty(), "{x} {y}: {}", p.0.len());
     }
 }
 
@@ -332,6 +397,27 @@ fn rasterise_far_shapes() {
             ..Default::default()
         };
         rasterise(&scene(10.0, 10.0, vec![fill, stroke]), 1.0).unwrap();
+    }
+}
+
+/// Shapes wholly beyond the picture in x or in y draw nothing.
+#[test]
+fn rasterise_shapes_beyond() {
+    for v in [1e19, -1e19, 1e300, f64::INFINITY, f64::NAN] {
+        for path in [
+            polygon(&[pt(v, 1.0), pt(1.5 * v, 1.0), pt(v, 5.0)]),
+            polygon(&[pt(1.0, v), pt(1.0, 1.5 * v), pt(5.0, v)]),
+        ] {
+            let item = |kind| Item {
+                kind,
+                path: path.clone(),
+                width: 1.0,
+                ..Default::default()
+            };
+            let items = vec![item(FILL_ITEM), item(STROKE_ITEM)];
+            let (img, _) = rasterise(&scene(10.0, 10.0, items), 1.0).unwrap();
+            assert!(img.pix.iter().all(|&p| p == 255), "{v}");
+        }
     }
 }
 
@@ -632,12 +718,12 @@ fn scenes_as_go() {
                         let mut im = Image {
                             frame: size.then(turn).then(geom::translate(at.x, at.y)),
                             type_: "image/png".into(),
-                            data: picture.clone(),
+                            data: Rc::new(picture.clone()),
                             ..Default::default()
                         };
                         match r.next() % 3 {
                             0 => im.crop = [0.1, 0.1, 0.5, 0.5],
-                            1 => im.data = b"not a png".to_vec(),
+                            1 => im.data = Rc::new(b"not a png".to_vec()),
                             _ => {}
                         }
                         grp.items.push(Item {
@@ -669,7 +755,7 @@ fn scenes_as_go() {
                     5 => {
                         let polys = flatten(&path, 0.3);
                         let pattern = [r.float(0.5, 9.0), r.float(0.5, 9.0), r.float(0.5, 9.0)];
-                        let path = dash(&polys, &pattern);
+                        let (path, _) = dash(&polys, &pattern);
                         grp.items.push(Item {
                             kind: STROKE_ITEM,
                             path,

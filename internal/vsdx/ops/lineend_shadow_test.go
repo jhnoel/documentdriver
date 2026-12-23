@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/read"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
@@ -174,3 +175,54 @@ func corpusFile(t *testing.T, rel string) string {
 }
 
 func contains(s, sub string) bool { return strings.Contains(s, sub) }
+
+// TestConnectorLineUnitsIn checks that a new connector's line weight is
+// in the plan's units, as a shape's is: w 0.1 with units "in" reads back
+// as 7.2 points, and w 7.2 in points stores the same weight.
+func TestConnectorLineUnitsIn(t *testing.T) {
+	for _, plan := range []string{
+		`{"units":"in","ops":[{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[3,3],"line":{"w":0.1}}]}`,
+		`{"units":"in","ops":[{"op":"object.add","at":"page0","geom":"rect","box":[1,1,2,2],"line":{"w":0.1}}]}`,
+		`{"ops":[{"op":"object.add","at":"page0","kind":"connector","from":[72,72],"to":[216,216],"line":{"w":7.2}}]}`,
+	} {
+		out, _ := refusalOut(t, vsdxtest.Fixture(t, "v1-minimal"), plan)
+		var line struct {
+			W json.Number `json:"w"`
+		}
+		raw := readObj(t, out, "page0/s2")["line"]
+		if err := json.Unmarshal(raw, &line); err != nil || line.W != "7.2" {
+			t.Errorf("%s: line %s (%v), want w 7.2", plan, raw, err)
+		}
+	}
+}
+
+// TestLineDashNumbers checks that line.dash is a LinePattern number, as
+// a number or the string read shows, and nothing else: each number reads
+// back as sent, and other text is refused before the drawing is opened.
+func TestLineDashNumbers(t *testing.T) {
+	plan := func(dash string) string {
+		return `{"ops":[{"op":"object.set","at":"page0/s1","line":{"dash":` + dash + `}}]}`
+	}
+	for dash, want := range map[string]string{
+		`2`: "2", `"2"`: "2", `"23"`: "23", `"254"`: "254", `"-1"`: "-1", `"2.5"`: "2.5", `"1E+2"`: "1E+2", `1e2`: "1e2",
+	} {
+		out, _ := refusalOut(t, vsdxtest.Fixture(t, "v1-minimal"), plan(dash))
+		var line struct {
+			Dash string `json:"dash"`
+		}
+		raw := readObj(t, out, "page0/s1")["line"]
+		if err := json.Unmarshal(raw, &line); err != nil || line.Dash != want {
+			t.Errorf("dash %s: line %s (%v), want dash %q", dash, raw, err, want)
+		}
+	}
+	for dash, want := range map[string]string{
+		`"zz"`: `dash "zz": want a LinePattern number`, `""`: `dash "": want a LinePattern number`,
+		`"2 "`: `dash "2 ": want a LinePattern number`, `"Themed"`: `dash "Themed": want a LinePattern number`,
+		`1e999`: `dash "1e999": want a LinePattern number`,
+	} {
+		_, errs := ops.ParsePlan([]byte(plan(dash)))
+		if len(errs) != 1 || errs[0].Code != cli.CodeInvalidOperation || errs[0].Path != "ops[0].line.dash" || errs[0].Message != want {
+			t.Errorf("dash %s: faults %v, want invalid_operation at ops[0].line.dash: %s", dash, errs, want)
+		}
+	}
+}

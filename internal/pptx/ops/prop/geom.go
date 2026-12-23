@@ -3,7 +3,6 @@ package prop
 import (
 	"errors"
 	"fmt"
-	"slices"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/pptx/derive"
@@ -126,21 +125,25 @@ func writeAdj(h *edit.Handle, adj []derive.Adjust) error {
 	}); err != nil {
 		return err
 	}
-	have := derive.ReadAdj(h.FindIn(0, pathAvLst))
-	for _, a := range adj {
-		if !slices.ContainsFunc(have, func(x derive.Adjust) bool { return x.Name == a.Name }) {
-			if err := h.AppendEach(pathAvLst, edit.A("gd"), [][2]string{{"name", a.Name}, {"fmla", a.Fmla}}); err != nil {
-				return err
-			}
-		}
+	have := map[string]bool{}
+	for _, a := range derive.ReadAdj(h.FindIn(0, pathAvLst)) {
+		have[a.Name] = true
 	}
-	// Existing guides: their formula, by name, in every branch.
-	for _, a := range adj {
-		if err := h.SetGuide(pathAvLst, a.Name, a.Fmla); err != nil {
+	var added [][][2]string
+	guides := make([][2]string, len(adj))
+	for i, a := range adj {
+		if !have[a.Name] {
+			added = append(added, [][2]string{{"name", a.Name}, {"fmla", a.Fmla}})
+		}
+		guides[i] = [2]string{a.Name, a.Fmla}
+	}
+	if len(added) > 0 {
+		if err := h.AppendAll(pathAvLst, edit.A("gd"), added); err != nil {
 			return err
 		}
 	}
-	return nil
+	// Existing guides: their formula, by name, in every branch.
+	return h.SetGuides(pathAvLst, guides)
 }
 
 // Name returns the codec of the object's name (cNvPr name), shown as the

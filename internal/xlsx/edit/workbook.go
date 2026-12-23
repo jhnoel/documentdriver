@@ -284,7 +284,8 @@ func (w *Workspace) addWorksheet(name string, data []byte) (SheetRef, error) {
 	return w.addSheetEntry(name, part)
 }
 
-// addSheetEntry adds a workbook relationship to the worksheet part
+// addSheetEntry adds a workbook relationship (worksheetRelType) to the
+// worksheet part
 // and a <sheet> entry named name for it after the last one (sheetId the
 // largest plus one), then ReloadBook. The relationship's target is
 // relative to the workbook's folder when the part is under it (as
@@ -299,7 +300,7 @@ func (w *Workspace) addSheetEntry(name, part string) (SheetRef, error) {
 		return SheetRef{}, err
 	}
 	w.core.DeclarePart(rels.Name())
-	rid, err := rels.Add(ctypes.RelWorksheet, target, false)
+	rid, err := rels.Add(w.worksheetRelType(rels), target, false)
 	if err != nil {
 		return SheetRef{}, err
 	}
@@ -342,6 +343,25 @@ func (w *Workspace) addSheetEntry(name, part string) (SheetRef, error) {
 	return ref, nil
 }
 
+// worksheetRelType returns the type of a new worksheet's relationship in
+// rels, the workbook's: ctypes.RelWorksheet, and in a Strict workbook
+// that type in the vocabulary of the first sheet's relationship
+// (ctypes.Rebase).
+func (w *Workspace) worksheetRelType(rels *opc.Rels) string {
+	doc, err := w.WorkbookTree()
+	if err != nil || doc.Root().Space() != sml.NSStrict {
+		return ctypes.RelWorksheet
+	}
+	for _, s := range w.sheets {
+		if r, ok := rels.Get(s.RID); ok && s.Kind != KindMissing {
+			if t, ok := ctypes.Rebase(r.Type, ctypes.RelWorksheet); ok {
+				return t
+			}
+		}
+	}
+	return ctypes.RelWorksheet
+}
+
 // relPrefix returns the prefix bound at n to a relationships namespace
 // (Transitional, then Strict) and that namespace; "" and the namespace
 // matching n's own (Strict's for a Strict workbook) when none is bound.
@@ -379,7 +399,7 @@ func (w *Workspace) RenameSheet(old, name string) error {
 	sheets := sml.MainChild(h.Elem(0), "sheets")
 	i := 0
 	for e := range sheets.ElementsSeq() {
-		if e.Local() != "sheet" {
+		if !e.Is(sheets.Space(), "sheet") {
 			continue
 		}
 		if i == ref.Index {
@@ -412,8 +432,7 @@ func (w *Workspace) PartText(part string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b, err := pt.Bytes()
-	return string(b), err
+	return pt.Text()
 }
 
 // SetPartText replaces a small part that no tree edit of this plan has

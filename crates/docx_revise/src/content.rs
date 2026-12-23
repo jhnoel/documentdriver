@@ -1,5 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
+use std::collections::HashSet;
 
 /// rangeMarkers keep their place, collapsed, when the content around them
 /// goes: their counterpart may sit outside the removed content.
@@ -56,9 +57,6 @@ impl Settler {
                 && in_own_story(d)
                 && !below(d, Some(n), &mut |a| docx_model::is_w(a, "r"))
         });
-        let refs = docx_model::descendants(n, &mut |d| {
-            docx_model::is_w(d, "commentReference") && in_own_story(d)
-        });
         let orphans = broken_field_parts(n);
         if n.parent().is_none() {
             return Ok(());
@@ -66,10 +64,7 @@ impl Settler {
         for m in markers {
             wrap(self.h.put_before(m, n))?;
         }
-        for r in refs {
-            wrap(self.h.put_before(r, n))?;
-            wrap(self.h.wrap(r, r, &docx_edit::w("r"), &[]))?;
-        }
+        keep_references(&self.h, n)?;
         self.remove(n)?;
         for part in orphans {
             let run = part.parent().filter(|&p| docx_model::is_w(p, "r"));
@@ -82,6 +77,22 @@ impl Settler {
     }
 }
 
+/// keepReferences moves the comment references in n, which is about to go,
+/// just before it, each in a bare run: a comment stays until it is deleted
+/// itself. References in a text box go with it.
+pub(crate) fn keep_references(
+    h: &ooxml_edit::Handle,
+    n: Node,
+) -> std::result::Result<(), gostd::Error> {
+    for r in docx_model::descendants(n, &mut |d| {
+        docx_model::is_w(d, "commentReference") && !below(d, Some(n), &mut other_story)
+    }) {
+        wrap(h.put_before(r, n))?;
+        wrap(h.wrap(r, r, &docx_edit::w("r"), &[]))?;
+    }
+    Ok(())
+}
+
 /// onlyRunProperties reports whether a run holds only run properties.
 pub(crate) fn only_run_properties(run: Node) -> bool {
     run.elements_seq().all(|c| docx_model::is_w(c, "rPr"))
@@ -91,13 +102,7 @@ pub(crate) fn only_run_properties(run: Node) -> bool {
 /// fields n cuts in two (some, but not all, of their begin, separate and end
 /// inside it).
 pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
-    // n cuts no field when it holds none of a field's characters.
-    let mut cuts = false;
-    n.walk(&mut |d| {
-        cuts = cuts || docx_model::is_w(d, "fldChar");
-        !cuts
-    });
-    if !cuts {
+    if whole_fields(n) {
         return Vec::new();
     }
     let story =
@@ -106,12 +111,15 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
         return Vec::new();
     };
     let inside = |d: Node| below(d, None, &mut |a| a == n);
-    #[derive(Default)]
+    // seq is the story's field characters and code in order. A field's code
+    // runs from the one after its begin up to (not including) its separate
+    // or, without one, its end; until it meets one, to the end.
     struct Field {
         own: Vec<Node>,
-        code: Vec<Node>,
-        separated: bool,
+        from: usize,
+        to: Option<usize>,
     }
+    let mut seq: Vec<Node> = Vec::new();
     let mut fields: Vec<Field> = Vec::new();
     // The open fields, as indexes into fields.
     let mut open: Vec<usize> = Vec::new();
@@ -121,61 +129,79 @@ pub(crate) fn broken_field_parts(n: Node) -> Vec<Node> {
         }
         let field_char = docx_model::is_w(d, "fldChar");
         let code = docx_model::is_w(d, "instrText") || docx_model::is_w(d, "delInstrText");
-        if !field_char && !code {
+        if (!field_char && !code) || below(d, Some(story), &mut other_story) {
             return true;
         }
-        if below(d, Some(story), &mut other_story) {
-            return true;
-        }
-        for &f in &open {
-            if !fields[f].separated {
-                fields[f].code.push(d);
-            }
-        }
+        let at = seq.len();
+        seq.push(d);
         if !field_char {
             return true;
         }
-        match docx_model::attr_or(d, "fldCharType").as_ref() {
-            "begin" => {
-                open.push(fields.len());
-                fields.push(Field {
-                    own: vec![d],
-                    ..Field::default()
-                });
+        let kind = docx_model::attr_or(d, "fldCharType");
+        let kind: &str = kind.as_ref();
+        if kind == "begin" {
+            open.push(fields.len());
+            fields.push(Field {
+                own: vec![d],
+                from: at + 1,
+                to: None,
+            });
+        }
+        if kind == "separate" || kind == "end" {
+            if let Some(&f) = open.last() {
+                fields[f].own.push(d);
+                fields[f].to.get_or_insert(at);
             }
-            "separate" => {
-                if let Some(&f) = open.last() {
-                    let f = &mut fields[f];
-                    f.code.pop();
-                    f.own.push(d);
-                    f.separated = true;
-                }
+            if kind == "end" {
+                open.pop();
             }
-            "end" => {
-                if let Some(f) = open.pop() {
-                    let f = &mut fields[f];
-                    if !f.separated {
-                        f.code.pop();
-                    }
-                    f.own.push(d);
-                }
-            }
-            _ => {}
         }
         true
     });
-    let mut parts = Vec::new();
+    // The code of the fields n cuts, as the changes of depth along seq: the
+    // code of nested fields overlaps.
+    let mut depth = vec![0isize; seq.len() + 1];
+    let mut broken: HashSet<Node> = HashSet::new();
     for f in fields {
         if !f.own.iter().any(|&d| inside(d)) || f.own.iter().all(|&d| inside(d)) {
             continue;
         }
-        for d in f.own.into_iter().chain(f.code) {
-            if !inside(d) && !parts.contains(&d) {
-                parts.push(d);
+        broken.extend(&f.own);
+        depth[f.from] += 1;
+        depth[f.to.unwrap_or(seq.len())] -= 1;
+    }
+    let mut cut = 0;
+    seq.into_iter()
+        .zip(depth)
+        .filter_map(|(d, change)| {
+            cut += change;
+            ((cut > 0 || broken.contains(&d)) && !inside(d)).then_some(d)
+        })
+        .collect()
+}
+
+/// wholeFields reports whether each field character in n belongs to a field
+/// that begins and ends in n, or there is none: n cuts no field then.
+fn whole_fields(n: Node) -> bool {
+    let (mut depth, mut whole) = (0, true);
+    n.walk(&mut |d| {
+        if !whole || other_story(d) {
+            return false;
+        }
+        if docx_model::is_w(d, "fldChar") {
+            match docx_model::attr_or(d, "fldCharType").as_ref() {
+                "begin" => depth += 1,
+                "separate" => whole = depth > 0,
+                "end" => {
+                    depth -= 1;
+                    whole = depth >= 0;
+                }
+                _ => {}
             }
         }
-    }
-    parts
+        whole
+    });
+    whole && depth == 0
 }
 
 /// ancestorWhere returns the nearest ancestor of n (excluding n) that is
@@ -196,7 +222,8 @@ impl Settler {
 /// markLeaves renames the run leaves under root (root excluded) for a
 /// tracked deletion (del: w:t to w:delText, w:instrText to w:delInstrText)
 /// or its rejection (the reverse). A text box is its own story with its own
-/// revisions, so leaves inside one are left alone.
+/// revisions, so leaves inside one are left alone; so are those of a
+/// deletion in the rejected one, which is pending until it is settled.
 pub(crate) fn mark_leaves(
     h: &ooxml_edit::Handle,
     root: Node,
@@ -209,6 +236,9 @@ pub(crate) fn mark_leaves(
     };
     let mut leaves = Vec::new();
     root.walk(&mut |d| {
+        if !del && docx_model::is_rev_del(d) {
+            return false;
+        }
         if d == root {
             return true;
         }
@@ -225,4 +255,69 @@ pub(crate) fn mark_leaves(
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::reviser::tests::{body_of, parse, private};
+
+    // The parts of nested fields that one deletion cuts are each listed
+    // once, at a cost linear in the number of fields.
+    #[test]
+    fn broken_parts_of_deeply_nested_fields() {
+        let n = 50_000;
+        let x = parse(&format!(
+            r#"<w:p>{}<w:del w:id="1"><w:r>{}</w:r></w:del></w:p>"#,
+            r#"<w:r><w:fldChar w:fldCharType="begin"/><w:instrText>IF</w:instrText></w:r>"#
+                .repeat(n),
+            r#"<w:fldChar w:fldCharType="end"/>"#.repeat(n)
+        ));
+        let del =
+            docx_model::descendants(x.body().unwrap(), &mut |d| docx_model::is_w(d, "del"))[0];
+        assert_eq!(broken_field_parts(del).len(), 2 * n);
+    }
+
+    // Rejecting a deletion leaves another author's deletion in it pending,
+    // its text still deleted text.
+    #[test]
+    fn reject_nested_deletion() {
+        let x = parse(
+            r#"<w:p><w:del w:id="1" w:author="Ann"><w:r><w:delText>a</w:delText></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:del></w:p>"#,
+        );
+        crate::settle(
+            &private(&x),
+            crate::scope(&x),
+            &Options {
+                select: Some(std::rc::Rc::new(|n| {
+                    docx_model::attr_or(n, "author") == "Ann"
+                })),
+                ..Options::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:r><w:t>a</w:t></w:r><w:del w:id="2" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del><w:ins w:id="3" w:author="Bob"><w:r><w:t>c</w:t></w:r><w:del w:id="4" w:author="Bob"><w:r><w:delText>b</w:delText></w:r></w:del></w:ins></w:p>"#
+        );
+    }
+
+    // Deleting the marks of paragraphs the author inserted joins each
+    // without a walk over the story around it.
+    #[test]
+    fn delete_many_own_marks() {
+        let n = 5_000;
+        let x = parse(
+            &r#"<w:p><w:pPr><w:rPr><w:ins w:id="1" w:author="Ann"/></w:rPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>"#
+                .repeat(n),
+        );
+        let (h, r) = (private(&x), crate::reviser::tests::ann(crate::Mode::Track));
+        let body = x.body().unwrap();
+        for p in docx_model::paragraphs_in(body) {
+            if docx_model::paragraph_mark_ins(p.node).is_some() {
+                r.mark_paragraph(&h, p.node, "del").unwrap();
+            }
+        }
+        assert_eq!(docx_model::paragraphs_in(body).len(), n);
+    }
 }

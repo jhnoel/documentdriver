@@ -50,3 +50,32 @@ func TestListLevelText(t *testing.T) {
 		}
 	}
 }
+
+// TestMarkerNotBuilt: an item whose label shows a Roman numeral above
+// the largest one built is shown without a marker, also when the number
+// is another level's; its neighbours keep theirs.
+func TestMarkerNotBuilt(t *testing.T) {
+	item := func(level string) string {
+		return `<w:p><w:pPr><w:numPr><w:ilvl w:val="` + level + `"/><w:numId w:val="1"/></w:numPr></w:pPr><w:r><w:t>x</w:t></w:r></w:p>`
+	}
+	d := build(t, map[string]string{
+		"word/document.xml": docHead + item("0") + item("0") + item("1") + item("2") + `</w:body></w:document>`,
+		"word/numbering.xml": `<w:numbering xmlns:w="` + model.NSW + `"><w:abstractNum w:abstractNumId="0">` +
+			`<w:lvl w:ilvl="0"><w:start w:val="32767"/><w:numFmt w:val="upperRoman"/><w:lvlText w:val="%1."/></w:lvl>` +
+			`<w:lvl w:ilvl="1"><w:lvlText w:val="%1.%2"/></w:lvl><w:lvl w:ilvl="2"><w:lvlText w:val="%3"/></w:lvl>` +
+			`</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`,
+		"word/_rels/document.xml.rels": `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"/>`,
+	})
+	r, err := Render(d, Markup, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(r.HTML, "<li>"); n != 2 {
+		t.Errorf("%d items without a marker, want 2\n%s", n, r.HTML)
+	}
+	for _, want := range []string{`<li data-marker="` + strings.Repeat("M", 32) + `DCCLXVII.">`, `<li data-marker="1">`} {
+		if !strings.Contains(r.HTML, want) {
+			t.Errorf("no %s in\n%s", want, r.HTML)
+		}
+	}
+}

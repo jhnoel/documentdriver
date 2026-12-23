@@ -41,6 +41,8 @@ use std::rc::Rc;
 //     sections' own reads): a changed block that holds one of them, or a
 //     render of candidates that shows a note reference, takes the full
 //     comparison;
+//   - text boxes (list labels counted across them): a changed block that
+//     holds one takes the full comparison;
 //   - table numbers (data-table, tablePositions): they are on table, row
 //     and cell elements, never in a paragraph's read;
 //   - complex fields (fieldInstructions) and comment ranges: read per
@@ -94,7 +96,7 @@ pub(crate) struct BlockFact {
 /// readFacts reads d's docFacts.
 pub(crate) fn read_facts(d: &Rc<docx_model::Document>) -> DocFacts {
     let index = d.para_ids();
-    let paras = d.xml.all_paragraphs();
+    let paras = d.xml.shown_paragraphs();
     let mut f = DocFacts::default();
     for id in paras.iter().filter_map(|p| index.ids.get(p)) {
         if f.has.insert(id.id.clone()) {
@@ -196,7 +198,7 @@ pub(crate) fn local_kind(local: &str) -> ElementKind {
     }
     if matches!(
         local,
-        "cellMerge" | "footnoteReference" | "endnoteReference" | "sectPr"
+        "cellMerge" | "footnoteReference" | "endnoteReference" | "sectPr" | "txbxContent"
     ) || SHARED.iter().any(|p| local.starts_with(p))
     {
         return ElementKind::Shared;

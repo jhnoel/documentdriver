@@ -150,16 +150,28 @@ func copyBudget(before, after *Findings, sources map[string]string) *Findings {
 		k.Part = opc.PartKey(k.Part)
 		byKey[k] += n
 	}
-	out := &Findings{counts: make(map[Finding]int, len(before.counts))}
-	for k, n := range before.counts {
-		out.counts[k] = n
+	out := &Findings{counts: maps.Clone(before.counts), keys: maps.Clone(before.keys), totals: maps.Clone(before.totals)}
+	if out.counts == nil {
+		out.counts, out.keys, out.totals = map[Finding]int{}, map[[2]string]int{}, map[[2]string]int{}
 	}
+	keys, totals := byPartKey(before.keys), byPartKey(before.totals)
 	for _, k := range after.Kinds() {
 		src, ok := sources[opc.PartKey(k.Part)]
 		if !ok {
 			continue
 		}
 		out.counts[identity(k)] = byKey[Finding{Kind: k.Kind, Part: src, Key: k.Key}]
+		kp, from := [2]string{string(k.Kind), k.Part}, [2]string{string(k.Kind), src}
+		out.keys[kp], out.totals[kp] = keys[from], totals[from]
+	}
+	return out
+}
+
+// byPartKey returns counts, per kind and part, with each part by its key.
+func byPartKey(counts map[[2]string]int) map[[2]string]int {
+	out := make(map[[2]string]int, len(counts))
+	for kp, n := range counts {
+		out[[2]string{kp[0], opc.PartKey(kp[1])}] += n
 	}
 	return out
 }

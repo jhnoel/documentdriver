@@ -33,7 +33,9 @@ impl Spec for CommentDelete {
     ///   - Every note shape on the cell goes from the VML drawing the
     ///     sheet's legacyDrawing names. A drawing left with no shape (other
     ///     than the shape layout and types) goes with its relationship and
-    ///     the legacyDrawing element.
+    ///     the legacyDrawing element; it stays, emptied, when the sheet's
+    ///     legacyDrawingHF uses it too.
+    ///   - A comments part or drawing another sheet uses too is refused.
     ///   - Changed: the cell, as a range unit.
     fn run(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let a = &self.at;
@@ -51,6 +53,7 @@ impl Spec for CommentDelete {
             )
             .into());
         };
+        st.refuse_shared(&[&st.part, &st.vml_part])?;
         if let (false, Some(err)) = (st.vml_part.is_empty(), &st.vml_err) {
             return Err(st.vml_unreadable(err));
         }
@@ -70,7 +73,8 @@ impl Spec for CommentDelete {
 }
 
 /// dropNoteShapes removes every note shape on cell (row, col) from the
-/// sheet's VML drawing, and the drawing when no shape is left.
+/// sheet's VML drawing, and the drawing when no shape is left
+/// (drop_drawing).
 pub(crate) fn drop_note_shapes(
     env: &Env,
     st: &CommentState,
@@ -82,8 +86,7 @@ pub(crate) fn drop_note_shapes(
         return Ok(());
     }
     if removed == st.vml.shapes.len() as i64 {
-        st.s.drop_rel_part(&st.vmlrid, &st.vml_part)?;
-        return st.s.set_element("legacyDrawing", "");
+        return st.drop_drawing(env, &xml);
     }
     env.ws.set_part_text(&st.vml_part, &xml)
 }

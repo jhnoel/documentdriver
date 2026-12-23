@@ -7,7 +7,9 @@
 
 mod app;
 mod apply;
+mod create;
 mod debug;
+mod guide;
 mod marks;
 mod read;
 mod render_;
@@ -15,6 +17,8 @@ mod render_;
 pub use app::*;
 pub use apply::op_docs;
 pub(crate) use apply::*;
+pub use create::EXAMPLE;
+pub(crate) use create::*;
 pub(crate) use debug::*;
 pub(crate) use marks::*;
 pub(crate) use read::*;

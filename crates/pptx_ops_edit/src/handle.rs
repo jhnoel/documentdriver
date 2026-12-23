@@ -286,7 +286,8 @@ impl Handle {
     /// matching layout and master placeholders, as the read model builds it.
     pub fn chain(&self, i: i64) -> std::result::Result<Vec<pptx_derive::Link>, gostd::Error> {
         let (lay, mst) = self.w.layout_trees(&self.ref_.part)?;
-        let (chain, _, _) = pptx_derive::placeholder_chain(self.elem(i), lay, mst);
+        let of = pptx_derive::Placeholders::of;
+        let (chain, _, _) = pptx_derive::placeholder_chain(self.elem(i), &of(lay), &of(mst));
         Ok(chain)
     }
 }

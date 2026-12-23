@@ -38,6 +38,10 @@ pub struct VML {
     /// of the shape ids _x0000_sN (0 for none).
     pub id_map: Vec<i64>,
     pub max_shape_id: i64,
+    /// OtherIDs are the N of the other ids of that form: those of shapes
+    /// inside a group and of o:spid attributes, which name a shape whose
+    /// id attribute is its name.
+    pub other_ids: Vec<i64>,
     /// NoteType is true when a v:shapetype has id _x0000_t202 (the
     /// text-box type Excel's notes use); NoteTypeStart and NoteTypeEnd
     /// are the first such element's span.
@@ -119,6 +123,7 @@ impl<'a> VmlVisitor<'a> {
     pub fn start(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         self.ns.push(n);
         self.depth += 1;
+        self.other_ids(n);
         let space = self.ns.space(n);
         let local = n.local();
         if self.depth == 1 {
@@ -159,7 +164,7 @@ impl<'a> VmlVisitor<'a> {
             };
             self.row.clear();
             self.col.clear();
-            if let Some(Ok(k)) = attr(n, "id").strip_prefix("_x0000_s").map(strconv::atoi) {
+            if let Some(k) = shape_number(&attr(n, "id")) {
                 self.m.max_shape_id = self.m.max_shape_id.max(k);
             }
         } else if self.depth > 2 && space == NSVML_EXCEL && local == "ClientData" {
@@ -178,6 +183,11 @@ impl<'a> VmlVisitor<'a> {
     }
 }
 
+/// shape_number returns the N of a shape id _x0000_sN.
+fn shape_number(id: &str) -> Option<i64> {
+    strconv::atoi(id.strip_prefix("_x0000_s")?).ok()
+}
+
 /// attrIn returns the attribute local of n in namespace uri, or an
 /// unprefixed one of that name.
 pub(crate) fn attr_in(ns: &ScanStack, n: ScanNode, uri: &str, local: &str) -> Option<String> {
@@ -187,6 +197,18 @@ pub(crate) fn attr_in(ns: &ScanStack, n: ScanNode, uri: &str, local: &str) -> Op
 }
 
 impl<'a> VmlVisitor<'a> {
+    /// other_ids records the shape numbers of n that start's shape case does
+    /// not: its o:spid, and its id when it is inside a shape or group.
+    fn other_ids(&mut self, n: ScanNode<'a>) {
+        let spid = self.ns.attr_ns(n, NSVML_OFFICE, "spid");
+        self.m
+            .other_ids
+            .extend(spid.and_then(|id| shape_number(&id)));
+        if self.depth > 2 {
+            self.m.other_ids.extend(shape_number(&attr(n, "id")));
+        }
+    }
+
     /// End records a shape and a note's row and column.
     pub fn end(&mut self, n: ScanNode<'a>) -> std::result::Result<(), gostd::Error> {
         if !self.field.is_empty() && self.depth == self.client + 1 {

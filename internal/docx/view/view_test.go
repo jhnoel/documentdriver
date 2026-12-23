@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -209,6 +210,26 @@ func TestStyleCascade(t *testing.T) {
 	got := AgentHTML(r.HTML, LoadStyles(d.Pkg).Catalog(), "N", true)
 	if !strings.Contains(got, `<h2 id="00000001" data-style="Heading2">h</h2>`) || !strings.Contains(got, `<p id="00000002">z</p>`) {
 		t.Errorf("agent markup %s", got)
+	}
+}
+
+// TestLongStyleChain checks that a style shows what its maxStyleChain
+// nearest styles give, with a note when its w:basedOn chain is longer.
+func TestLongStyleChain(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`<w:styles xmlns:w="` + model.NSW + `"><w:style w:type="paragraph" w:styleId="S0"><w:pPr><w:jc w:val="both"/></w:pPr></w:style>`)
+	for i := 1; i <= maxStyleChain; i++ {
+		fmt.Fprintf(&b, `<w:style w:type="paragraph" w:styleId="S%d"><w:basedOn w:val="S%d"/><w:rPr><w:b/></w:rPr></w:style>`, i, i-1)
+	}
+	d := build(t, map[string]string{"word/document.xml": docHead + `</w:body></w:document>`, "word/styles.xml": b.String() + `</w:styles>`})
+	s, before := LoadStyles(d.Pkg), len(d.Pkg.Notes())
+	for i, want := range []string{"font-weight:bold;text-align:justify;", "font-weight:bold;"} {
+		if _, css, _ := s.catalogDecls(fmt.Sprintf("S%d", maxStyleChain-1+i)); css != want {
+			t.Errorf("a chain of %d styles gives %q, want %q", maxStyleChain+i, css, want)
+		}
+		if n := len(d.Pkg.Notes()) - before; n != i {
+			t.Errorf("a chain of %d styles: %d notes, want %d", maxStyleChain+i, n, i)
+		}
 	}
 }
 

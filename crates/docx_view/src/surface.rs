@@ -26,7 +26,9 @@ pub(crate) static SECTION_META: &[(&str, &str, &str)] = &[
 impl Renderer {
     /// renderParts renders the package-wide surface (docxdriver's surface.rs
     /// render_parts): per section its marker, explicit headers and footers and
-    /// body blocks, then the footnote and endnote bodies the surface links to.
+    /// body blocks, then the text boxes of the body, then the footnote and
+    /// endnote bodies the surface links to; a header's, footer's or note's
+    /// text boxes follow it.
     /// ids are the main document's paragraph addresses. A filter, when not
     /// nil, limits what is emitted (renderFilter).
     pub(crate) fn render_parts(
@@ -62,6 +64,7 @@ impl Renderer {
         let chrome = chrome_map(&self.pkg, x);
         let (mut html, mut body_html) = (String::new(), String::new());
         let mut table_n = 1;
+        let mut shown = Vec::new(); // the body's rendered paragraphs
         for (si, blocks) in partition_sections(b).iter().enumerate() {
             let n = si as i64 + 1;
             let cs = chrome.get(si);
@@ -130,6 +133,9 @@ impl Renderer {
                 if !body_html.is_empty() {
                     body_html.push('\n');
                 }
+                if !ctx.boxes.is_empty() {
+                    shown.extend(&blk.paragraphs);
+                }
                 let start = body_html.len() as i64;
                 body_html.push_str(text);
                 out.blocks.push(Block {
@@ -140,6 +146,11 @@ impl Renderer {
             }
             html.push_str("\n</section>");
         }
+        let boxes = ctx.box_asides(&shown);
+        let at = html.len() as i64;
+        out.regions
+            .extend(box_regions(&boxes.blocks, at, &main_part, 0));
+        html.push_str(&boxes.html);
         // A filtered render emits no notes.
         if f.is_none() {
             ctx.note_asides(
@@ -257,6 +268,10 @@ impl PartCtx {
                 start,
                 end: html.len() as i64,
             });
+            let at = html.len() as i64;
+            out.regions
+                .extend(box_regions(&b.boxes.blocks, at, part, 0));
+            html.push_str(&b.boxes.html);
         }
         html.push_str("</aside>");
     }
@@ -312,12 +327,15 @@ impl Renderer {
         } else {
             ("footer", RegionKind::RegionFooter)
         };
-        let (inner, paragraphs, blank, s) = self.render_chrome_inner(&slot.part);
-        if !blank
-            && self.agent
-            && let (Some(doc), Some(s)) = (&*self.doc_sink.borrow(), &s)
-        {
-            doc.add(s);
+        let (inner, paragraphs, blank, ctx) = self.render_chrome_inner(&slot.part);
+        let mut boxes = BoxAsides::default();
+        if let Some(ctx) = ctx.filter(|_| !blank) {
+            boxes = ctx.box_asides(&paragraphs);
+            if self.agent
+                && let Some(doc) = &*self.doc_sink.borrow()
+            {
+                doc.add(&ctx.sink);
+            }
         }
         if !html.is_empty() {
             html.push('\n');
@@ -340,14 +358,18 @@ impl Renderer {
             section: n,
             paragraphs,
         });
+        let at = html.len() as i64;
+        out.regions
+            .extend(box_regions(&boxes.blocks, at, &slot.part, n));
+        html.push_str(&boxes.html);
     }
 
     /// renderChromeInner renders a header or footer part, reporting whether
-    /// it is blank and what its markup holds (sink).
+    /// it is blank and the context it rendered in.
     pub(crate) fn render_chrome_inner(
         self: &Rc<Self>,
         part: &str,
-    ) -> (String, Vec<Node>, bool, Option<Rc<Sink>>) {
+    ) -> (String, Vec<Node>, bool, Option<PartCtx>) {
         let x = self.part(part);
         let Some((x, root)) = x.as_ref().and_then(|x| Some((x, x.root()?))) else {
             return (String::new(), Vec::new(), true, None);
@@ -365,7 +387,7 @@ impl Renderer {
         let blank =
             matches!(rust_trim(&rendered.html), "" | "<p></p>" | "<p/>") && !ctx.sink.omitted.get();
         let html = if blank { String::new() } else { rendered.html };
-        (html, paras, blank, Some(ctx.sink))
+        (html, paras, blank, Some(ctx))
     }
 }
 
@@ -378,6 +400,8 @@ pub(crate) struct NoteBody {
     /// blocks are the body's blocks (a paragraph, a list, a table), their
     /// spans relative to html.
     pub(crate) blocks: Vec<Block>,
+    /// boxes are the asides of the text boxes the body holds.
+    pub(crate) boxes: BoxAsides,
     /// sink is what the body's agent markup holds (agent mode).
     pub(crate) sink: Option<Rc<Sink>>,
 }
@@ -444,6 +468,8 @@ impl Renderer {
                 ctx.sink = new_sink();
                 let rendered = ctx.render_blocks(note);
                 (b.html, b.blocks) = (rendered.html, rendered.blocks);
+                let paras: Vec<Node> = b.blocks.iter().flat_map(|b| b.paragraphs.clone()).collect();
+                b.boxes = ctx.box_asides(&paras);
                 b.sink = Some(ctx.sink.clone());
             }
             out.insert(id, b);

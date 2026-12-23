@@ -1,7 +1,9 @@
 use crate::*;
 use gostd::{Result, strings};
 use std::collections::{BTreeMap, HashMap};
-use xlsx_formula::{Edit, EditKind, FormulaCell, Group, Sheets, decide_shared, shift, translate};
+use xlsx_formula::{
+    DecisionKind, Edit, EditKind, FormulaCell, Group, Sheets, decide_shared, shift, translate,
+};
 
 /// SharedGroup is one shared-formula group of the edited sheet before the
 /// edit: its si, master cell, master text and ref, and its members
@@ -22,6 +24,8 @@ pub struct SharedGroup {
 pub struct SharedCell {
     pub shared: bool,
     pub master: bool,
+    /// Kept says that the group stays whole.
+    pub kept: bool,
     pub si: i64,
     pub ref_: String,
     pub text: String,
@@ -32,7 +36,9 @@ pub struct SharedCell {
 /// shifted master text and ref; Split gives the first part the group's si
 /// and each later part nextSI, nextSI+1, ... in group order, its own
 /// master (the part's first member in row-major order) with the part's
-/// text and ref; Unshare and Split's Children become plain formulas.
+/// text and ref, or plain formulas when no si is left for it
+/// (sml.MaxSharedIndex); Unshare and Split's Children become plain
+/// formulas.
 /// Members a delete removes are absent from the answer. Stats.Adjusted
 /// counts the texts written that differ from what the member read
 /// before (a master's text, a child written out); RefErrors the cells
@@ -87,7 +93,9 @@ pub fn plan_shared(
             }
             original.insert(moved, c);
         }
-        let mut record = |c: FormulaCell, cell: SharedCell| -> Result<()> {
+        // record keeps cell as what c becomes; gained says whether its formula
+        // gained #REF!, None when that is not known yet.
+        let mut record = |c: FormulaCell, cell: SharedCell, gained: Option<bool>| -> Result<()> {
             let before = original.get(&c).copied().unwrap_or_else(|| {
                 let mut before = c;
                 if on_sheet {
@@ -111,25 +119,43 @@ pub fn plan_shared(
                     && before.col == g.master.col
                     && cell.text == g.text);
             out.insert(c, cell);
-            let old = translate(&g.text, g.master, before)?;
             if written {
                 adjusted += 1;
             }
-            let shifted = shift(&old, sh, e)?;
-            if strings::count(&shifted, "#REF!") > strings::count(&old, "#REF!") {
+            let gained = match gained {
+                Some(gained) => gained,
+                None => {
+                    let old = translate(&g.text, g.master, before)?;
+                    let shifted = shift(&old, sh, e)?;
+                    strings::count(&shifted, "#REF!") > strings::count(&old, "#REF!")
+                }
+            };
+            if gained {
                 ref_errors.push(c.string());
             }
             Ok(())
         };
         for (i, part) in d.parts.into_iter().enumerate() {
+            let gained = part.same.then_some(part.ref_error);
             let mut si = g.si;
             if i > 0 {
+                if !(0..=xlsx_sml::MAX_SHARED_INDEX).contains(&next_si) {
+                    for &c in &part.members {
+                        let cell = SharedCell {
+                            text: translate(&part.text, part.master, c)?,
+                            ..Default::default()
+                        };
+                        record(c, cell, gained)?;
+                    }
+                    continue;
+                }
                 si = next_si;
                 next_si = next_si.wrapping_add(1);
             }
             for &c in &part.members {
                 let mut cell = SharedCell {
                     shared: true,
+                    kept: d.kind == DecisionKind::Keep,
                     si,
                     ..Default::default()
                 };
@@ -137,7 +163,7 @@ pub fn plan_shared(
                     (cell.master, cell.ref_, cell.text) =
                         (true, part.ref_.string(), part.text.clone());
                 }
-                record(c, cell)?;
+                record(c, cell, gained)?;
             }
         }
         for child in d.children {
@@ -147,6 +173,7 @@ pub fn plan_shared(
                     text: child.text,
                     ..Default::default()
                 },
+                Some(child.ref_error),
             )?;
         }
     }

@@ -5,7 +5,10 @@ use std::rc::Rc;
 /// DeleteEquation is equation.delete (docxdriver's delete_equation).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteEquation {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The equation, as read shows it (0A1B2C3D/equation:1)."
+    )]
     pub at: EquationAddress,
 }
 

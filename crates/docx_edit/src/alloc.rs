@@ -1,7 +1,7 @@
 use crate::*;
 use docx_model::{
-    ParaIDAllocator, XML, attr, attr_or, format_para_id, is_element, is_w, new_para_id_allocator,
-    para_id_value,
+    MAX_REVISION_ID, ParaIDAllocator, XML, attr, attr_or, format_para_id, is_element, is_w,
+    new_para_id_allocator, para_id_value, parse_revision_id,
 };
 use gostd::path;
 use gostd::strconv::{parse_int, parse_uint};
@@ -38,6 +38,11 @@ pub(crate) struct AllocState {
     /// reservation gave. Together they are the document-wide floor.
     pub(crate) rev_stories: Option<u64>,
     pub(crate) rev_given: u64,
+    /// revUsed are the revision ids in use, read once the ids above the
+    /// highest one have run out (None until then), and revFree is the lowest
+    /// id FreeRevisionID has not looked at.
+    pub(crate) rev_used: Option<HashSet<u64>>,
+    pub(crate) rev_free: u64,
 }
 
 /// PartRevisions is the revision numbering of one part.
@@ -101,27 +106,31 @@ impl Workspace {
     /// than the largest revision id (every revision element, revision range
     /// markers included) the part held when it was first asked, and not
     /// below NextRevisionID's floor, then counting up; every call returns a
-    /// new id, never one the part held as stored.
+    /// new id, never one the part held as stored. Past MaxRevisionID it
+    /// returns the free ids below (FreeRevisionID).
     pub fn revision_id(&self, part: &str) -> gostd::Result<String> {
         self.init_revisions(part)?;
         let floor = self.revision_floor()?;
         let k = plan::part_key(part);
-        let (id, s) = {
-            let mut alloc = self.alloc.borrow_mut();
-            let revs = alloc.parts.entry(k).or_default();
-            let mut next = revs.next.max(floor);
-            loop {
-                let id = next;
-                next = next.wrapping_add(1);
-                let s = id.to_string();
-                if revs.seen.insert(s.clone()) {
-                    revs.next = next;
-                    break (id, s);
-                }
+        let part_next = self.alloc.borrow().parts.get(&k).map_or(0, |p| p.next);
+        let mut next = part_next.max(floor);
+        loop {
+            let mut id = next;
+            if id > MAX_REVISION_ID {
+                id = self.free_revision_id()?;
+            } else {
+                next += 1;
             }
-        };
-        self.reserve_revision_ids(id);
-        Ok(s)
+            let s = id.to_string();
+            let mut alloc = self.alloc.borrow_mut();
+            let revs = alloc.parts.entry(k.clone()).or_default();
+            if revs.seen.insert(s.clone()) {
+                revs.next = next;
+                drop(alloc);
+                self.reserve_revision_ids(id);
+                return Ok(s);
+            }
+        }
     }
 
     /// NextRevisionID implements revise.Floor: one more than the highest
@@ -135,6 +144,32 @@ impl Workspace {
         Ok(id)
     }
 
+    /// FreeRevisionID implements revise.Floor: the lowest revision id, at least
+    /// 1, that no revision or revision range marker of a story part holds and
+    /// that no RevisionID or earlier call gave. It is for a document whose
+    /// highest revision id leaves none above it (MaxRevisionID).
+    pub fn free_revision_id(&self) -> gostd::Result<u64> {
+        if self.alloc.borrow().rev_used.is_none() {
+            let mut used = HashSet::new();
+            self.walk_revision_ids(&mut |id| {
+                used.insert(id);
+            })?;
+            let mut alloc = self.alloc.borrow_mut();
+            for revs in alloc.parts.values() {
+                used.extend(revs.seen.iter().filter_map(|s| parse_revision_id(s)));
+            }
+            alloc.rev_used = Some(used);
+        }
+        let mut alloc = self.alloc.borrow_mut();
+        loop {
+            alloc.rev_free += 1;
+            let id = alloc.rev_free;
+            if !alloc.rev_used.as_ref().is_some_and(|u| u.contains(&id)) {
+                return Ok(id);
+            }
+        }
+    }
+
     /// ReserveRevisionIDs implements revise.Floor: every id up to last counts
     /// as given, so no later RevisionID or NextRevisionID returns it.
     pub fn reserve_revision_ids(&self, last: u64) {
@@ -144,7 +179,8 @@ impl Workspace {
 
     /// revisionFloor returns the lowest id the document-wide counter may give:
     /// above every story part's revision ids and revision range marker ids
-    /// (ruling B56; an id that is not a decimal number is ignored), scanned
+    /// (ruling B56; an id that is not a decimal number up to MaxRevisionID is
+    /// ignored), scanned
     /// once per workspace, one walk of each story part, and above every id
     /// given; at least 1.
     pub(crate) fn revision_floor(&self) -> gostd::Result<u64> {
@@ -153,25 +189,32 @@ impl Workspace {
             Some(next) => next,
             None => {
                 let mut next = 0;
-                for part in self.story_parts()? {
-                    let Some(s) = story_scope(self.tree(&part)?) else {
-                        continue;
-                    };
-                    s.walk(&mut |n| {
-                        if is_revision(n, true)
-                            && let Some(id) =
-                                docx_model::parse_u64(&attr_or(n, "id")).filter(|&id| id < u64::MAX)
-                        {
-                            next = next.max(id + 1);
-                        }
-                        true
-                    });
-                }
+                self.walk_revision_ids(&mut |id| next = next.max(id + 1))?;
                 self.alloc.borrow_mut().rev_stories = Some(next);
                 next
             }
         };
         Ok(stories.max(self.alloc.borrow().rev_given).max(1))
+    }
+
+    /// walkRevisionIDs calls f with the id of every revision and revision range
+    /// marker of every story part, in one walk of each; an id that is not a
+    /// decimal number up to MaxRevisionID is left out.
+    fn walk_revision_ids(&self, f: &mut dyn FnMut(u64)) -> gostd::Result<()> {
+        for part in self.story_parts()? {
+            let Some(s) = story_scope(self.tree(&part)?) else {
+                continue;
+            };
+            s.walk(&mut |n| {
+                if is_revision(n, true)
+                    && let Some(id) = parse_revision_id(&attr_or(n, "id"))
+                {
+                    f(id);
+                }
+                true
+            });
+        }
+        Ok(())
     }
 
     /// initRevisions reads part's revision ids once: the next id from the
@@ -198,7 +241,9 @@ impl Workspace {
         if let Some(s) = story_scope(doc) {
             s.walk(&mut |n| {
                 if is_revision(n, true)
-                    && let Some(id) = attr(n, "id").and_then(|v| parse_uint(&v, 10, 64).ok())
+                    && let Some(id) = attr(n, "id")
+                        .and_then(|v| parse_uint(&v, 10, 64).ok())
+                        .filter(|&id| id <= MAX_REVISION_ID)
                 {
                     last = last.max(Some(id));
                 }
@@ -419,36 +464,14 @@ impl Workspace {
                 true
             });
         }
-        let next = top.wrapping_add(1);
-        if next <= i64::from(i32::MAX) {
-            return Ok(next.to_string());
+        if top < i64::from(i32::MAX) {
+            return Ok((top + 1).to_string());
         }
         let mut id = 0;
         while used.contains(&id) {
             id += 1;
         }
         Ok(id.to_string())
-    }
-
-    /// nextChildID returns one more than the largest decimal value of attribute
-    /// local on the children of part's root that keep reports true, or zero
-    /// when there is none.
-    pub(crate) fn next_child_id(
-        &self,
-        part: &str,
-        keep: &dyn Fn(Node) -> bool,
-        local: &str,
-    ) -> gostd::Result<u64> {
-        let doc = self.tree(part)?;
-        let mut next = 0;
-        if let Some(r) = doc.root() {
-            for c in r.elements_seq().filter(|&c| keep(c)) {
-                if let Ok(v) = parse_uint(&attr_or(c, local), 10, 64) {
-                    next = next.max(v.wrapping_add(1));
-                }
-            }
-        }
-        Ok(next)
     }
 
     /// NumberingPart returns the main document's numbering part, and false
@@ -459,19 +482,20 @@ impl Workspace {
 
     /// NumID returns a fresh w:numId for the numbering part: one more than the
     /// largest numId of its w:num definitions as the working tree stands
-    /// (docxdriver's max_num + 1), 1 for a part with none. The numbering part
-    /// is an ordinary working tree; nothing is cached across operations.
+    /// (docxdriver's max_num + 1), 1 for a part with none, passing over the
+    /// ids paragraphs and styles use without a definition (danglingIDs). The
+    /// numbering part is an ordinary working tree; its ids are not cached
+    /// across operations.
     pub fn num_id(&self, numbering: &str) -> gostd::Result<String> {
-        let n = self.next_child_id(numbering, &|e| is_w(e, "num"), "numId")?;
-        Ok(n.max(1).to_string())
+        Ok(self.num_ids(numbering)?.next_id().to_string())
     }
 
     /// AbstractNumID returns a fresh w:abstractNumId for the numbering part:
     /// one more than the largest of its w:abstractNum definitions, 1 for none
-    /// (docxdriver's max_abstract + 1).
+    /// (docxdriver's max_abstract + 1), passing over those a w:num names
+    /// without a definition.
     pub fn abstract_num_id(&self, numbering: &str) -> gostd::Result<String> {
-        let n = self.next_child_id(numbering, &|e| is_w(e, "abstractNum"), "abstractNumId")?;
-        Ok(n.max(1).to_string())
+        Ok(self.abstract_num_ids(numbering)?.next_id().to_string())
     }
 
     /// RelID returns the id the next relationship from source will get:
@@ -493,6 +517,86 @@ impl Workspace {
                 return name;
             }
             n += 1;
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::rc::Rc;
+
+    const DOC: &str = "/word/document.xml";
+    const HDR: &str = "/word/header1.xml";
+
+    /// open is the workspace of a document with a deletion 2 in its body and
+    /// an insertion with the given id and a move range 9 in its header.
+    fn open(id: &str) -> Rc<Workspace> {
+        let ns = docx_model::NSW;
+        let rels = "http://schemas.openxmlformats.org/package/2006/relationships";
+        let members = [
+            (
+                "[Content_Types].xml",
+                format!(
+                    r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="{}"/><Override PartName="{DOC}" ContentType="{}"/><Override PartName="{HDR}" ContentType="{}"/></Types>"#,
+                    ooxml_ctypes::CT_PACKAGE_RELATIONSHIPS,
+                    ooxml_ctypes::CT_WORDPROCESSINGML_DOCUMENT_MAIN,
+                    ooxml_ctypes::CT_WORDPROCESSINGML_HEADER
+                ),
+            ),
+            (
+                "_rels/.rels",
+                format!(
+                    r#"<Relationships xmlns="{rels}"><Relationship Id="rId1" Type="{}" Target="word/document.xml"/></Relationships>"#,
+                    ooxml_ctypes::REL_OFFICE_DOCUMENT
+                ),
+            ),
+            (
+                "word/document.xml",
+                format!(
+                    r#"<w:document xmlns:w="{ns}"><w:body><w:p><w:del w:id="2" w:author="a"/></w:p></w:body></w:document>"#
+                ),
+            ),
+            (
+                "word/_rels/document.xml.rels",
+                format!(
+                    r#"<Relationships xmlns="{rels}"><Relationship Id="rId1" Type="{REL_HEADER}" Target="header1.xml"/></Relationships>"#
+                ),
+            ),
+            (
+                "word/header1.xml",
+                format!(
+                    r#"<w:hdr xmlns:w="{ns}"><w:p><w:ins w:id="{id}" w:author="a"/><w:moveFromRangeStart w:id="9" w:name="m"/></w:p></w:hdr>"#
+                ),
+            ),
+        ]
+        .map(|(name, body)| opc::ZipMember {
+            name: name.to_string(),
+            body,
+        });
+        let zip = opc::build_zip(&members).unwrap();
+        let pkg = opc::open_bytes(&zip, opc::Limits::default()).unwrap();
+        new(&pkg, Options::default()).unwrap()
+    }
+
+    // A document whose highest revision id leaves too few above it gets the
+    // ids up to 2147483647, then the lowest ids no story holds. An id above
+    // the limit is not counted.
+    #[test]
+    fn revision_ids_past_the_limit() {
+        for (id, want) in [
+            ("5", "10 11 12 13 14 15"),
+            ("2147483645", "2147483646 2147483647 1 3 4 5"),
+            ("2147483647", "1 3 4 5 6 7"),
+            ("2147483648", "10 11 12 13 14 15"),
+            ("18446744073709551614", "10 11 12 13 14 15"),
+        ] {
+            let w = open(id);
+            let got: Vec<_> = [HDR, DOC, HDR, DOC, HDR, DOC]
+                .iter()
+                .map(|part| w.revision_id(part).unwrap())
+                .collect();
+            assert_eq!(got.join(" "), want, "above {id}");
         }
     }
 }

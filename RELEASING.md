@@ -1,6 +1,6 @@
 # Releasing documentdriver
 
-A release is built locally by `make release` (the stdlib Go tool
+A release is built locally by `make release` (the Go tool
 `tools/release`) and published by the owner: the wheels with
 `make publish`, which uploads to PyPI with a token the owner gives it.
 Nothing uploads, tags remotely or pushes on its own: there is no hosted
@@ -30,7 +30,7 @@ library only, Python 3.8 and later) is a typed SDK over the program.
 operation) and, where the format has it, `create`; `documentdriver.errors`
 has one `EngineError` subclass per error code, and `py.typed` marks the
 package as typed. These modules are generated from the program's tables
-(`tools/pysdkgen`), so a wheel's SDK has exactly the commands and
+(`crates/sdkgen`), so a wheel's SDK has exactly the commands and
 operations of its program; `docs/python-sdk-design.md` describes it.
 Below it is the low-level API:
 
@@ -86,7 +86,7 @@ spelling:
 | `0.1.0-dev`, `0.1.0-dev3` | as given | `0.1.0.dev0`, `0.1.0.dev3` |
 | `0.1.0-a1`, `-b1`, `-rc1` | as given | `0.1.0a1`, `0.1.0b1`, `0.1.0rc1` |
 
-A build without the release flags reports `0.0.0`.
+A plain `make build` reports `0.0.0`.
 
 Everything is reproducible: two releases of one commit give byte-identical files, so identical `SHA256SUMS`. The
 programs are built by the compiler `rust-toolchain.toml` pins, with this
@@ -94,7 +94,7 @@ machine's paths and compiler settings kept out; the wheels are zips with
 sorted entries, one fixed time and fixed modes.
 
 The programs are the Rust ones; the Go sources stay the reference their
-output is compared with (`tools/rust-check.sh parity`). A release needs
+output is compared with (`make parity`). A release needs
 `rustup` and a Mac: only Apple's linker makes the macOS program. Elsewhere
 `make release` stops at once. To put a release together from programs built
 on several machines, run `tools/rust-release.sh VERSION DIR TARGET...` on

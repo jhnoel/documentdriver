@@ -7,7 +7,11 @@ use std::rc::Rc;
 pub struct CommentReply {
     #[tag(json = "at", doc = "The comment replied to (comment:N).")]
     pub at: CommentAddress,
-    #[tag(json = "text", chars = "xml")]
+    #[tag(
+        json = "text",
+        chars = "xml",
+        doc = "The reply, plain text; \\n starts a new paragraph."
+    )]
     pub text: String,
 }
 

@@ -53,7 +53,7 @@ impl CellMerge {
             }
             .into())
         };
-        for anchor in s.index().map(|ix| ix.anchors()).unwrap_or_default().iter() {
+        for anchor in s.anchors().iter() {
             let (r1, c1, r2, c2) = anchor.ref_.bounds();
             if anchor.type_ == FormulaType::Array && intersects((r1, c1, r2, c2)) {
                 return refused(

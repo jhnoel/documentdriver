@@ -1,0 +1,86 @@
+//! How to work with an Excel workbook: the part of `xlsx help` below the
+//! commands.
+use cli::{Example, Guide};
+
+/// The guide of xlsx.
+pub(crate) const GUIDE: Guide = Guide {
+    when: "Read, edit and create Excel workbooks (.xlsx): values, formulas, number formats, rows and columns, sheets, tables, filters, validation, conditional formats, names and comments. Use it whenever an Excel file is to be read or changed.",
+    addresses: "Addresses are written as in Excel, always with the sheet: Budget!B2,
+Budget!A1:D9, Budget!5:7 (rows), Budget!C:C (columns), 'Q1 plan'!B2; and
+sheet:Budget (a sheet), name:Tax. read alone lists the sheets;
+read --sheet sheet:Budget shows the cells of one.",
+    tasks: &[
+        ("one value or formula", &["cell.set"]),
+        ("a block of values and formulas", &["range.set"]),
+        ("empty cells", &["range.clear"]),
+        ("words inside cells", &["text.replace"]),
+        (
+            "add or remove rows, columns",
+            &["row.insert", "row.delete", "column.insert", "column.delete"],
+        ),
+        ("bold, fill, number format, border", &["range.format"]),
+        (
+            "column width, row height, hide",
+            &["column.format", "row.format"],
+        ),
+        (
+            "add, copy, rename a sheet",
+            &["sheet.add", "sheet.duplicate", "sheet.rename"],
+        ),
+        ("freeze the header row", &["sheet.set"]),
+        (
+            "a drop-down list, allowed values",
+            &["range.set_validation"],
+        ),
+        (
+            "colour cells by their value",
+            &["range.set_conditional_format"],
+        ),
+        (
+            "filter, a table with a header",
+            &["range.set_auto_filter", "table.add"],
+        ),
+        ("a name for a range", &["name.add"]),
+        ("a link, a comment", &["range.set_hyperlink", "comment.add"]),
+        ("a new workbook", &["create"]),
+    ],
+    examples: &[
+        Example {
+            title: "a new workbook with values, formulas and formats",
+            commands: &[
+                "create plan.json -o out.xlsx",
+                "read out.xlsx --sheet sheet:Orders",
+            ],
+            plan: r##"
+{"ops": [
+  {"op": "sheet.rename", "at": "sheet:Sheet1", "name": "Orders"},
+  {"op": "range.set", "at": "Orders!A1:D3", "values": [
+    ["Item", "Price", "Quantity", "Total"],
+    ["Paper", 12, 3, "=B2*C2"],
+    ["Ink", 30, 2, "=B3*C3"]]},
+  {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "DDEBF7"},
+  {"op": "range.format", "at": "Orders!B2:B3", "number_format": "#,##0.00"}
+]}"##,
+        },
+        Example {
+            title: "add a row below row 3, and a sum under the column",
+            commands: &[
+                "read in.xlsx --sheet sheet:Orders",
+                "apply in.xlsx plan.json -o out.xlsx",
+            ],
+            plan: r#"
+{"ops": [
+  {"op": "row.insert", "at": "Orders!3:3", "position": "after"},
+  {"op": "range.set", "at": "Orders!A4:D4", "values": [["Toner", 80, 1, "=B4*C4"]]},
+  {"op": "cell.set", "at": "Orders!D5", "value": "=SUM(D2:D4)"}
+]}"#,
+        },
+    ],
+    mistakes: &[
+        "The operations run in order: after row.insert the rows below have new\nnumbers, and the next operation uses those.",
+        "Numbers are JSON numbers, not \"12\", which stays text; a date is\n{\"date\": \"2024-03-01\"}; text that starts with = is a formula.",
+        "values has a list for every row of the range, each as long as it is wide;\nnull empties a cell.",
+        "Colours are RRGGBB without #.",
+        "Formulas have no value until Excel opens the file (the hazard\nstale-values says so); --recalc computes them when LibreOffice is there.\nA name or a sheet that does not exist in a formula is not reported.",
+    ],
+};

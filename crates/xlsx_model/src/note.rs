@@ -180,6 +180,14 @@ fn find<'a>(seen: &HashMap<NoteKey<'a>, usize>, k: &NoteKey<'a>) -> Option<usize
 }
 
 impl Notes {
+    /// restore makes the collector hold what other does.
+    pub fn restore(&self, other: &Notes) {
+        self.list.replace(other.list.borrow().clone());
+        self.count.replace(other.count.borrow().clone());
+        self.seen.replace(other.seen.borrow().clone());
+        self.dropped.replace(other.dropped.borrow().clone());
+    }
+
     /// Add records a note, once: a second Add with the same at and reason is
     /// dropped. Past MaxNotes notes, Add only counts what it drops.
     pub fn add(&self, kind: &str, at: &str, reason: &str) {

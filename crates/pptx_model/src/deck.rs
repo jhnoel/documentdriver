@@ -4,6 +4,7 @@ use ooxml_tree::Document;
 use ooxml_tree::Node;
 use pptx_derive::{DML, PML, REL, attr_ns, child, is};
 use std::cell::RefCell;
+use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Deck gives read access to a presentation's slides.
@@ -85,14 +86,14 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
         };
         let x = Omission {
             prop: opc::CONTENT_TYPES_NAME[1..].to_string(),
-            reason: detail + ": no content type is read from it",
+            reason: (detail + ": no content type is read from it").into(),
         };
         d.omitted.push(x.clone());
         d.package.push(x);
     }
     let size = |reason: String| Omission {
         prop: "size".to_string(),
-        reason,
+        reason: reason.into(),
     };
     let root = root_of(d.pres);
     match child(root, PML, "sldSz") {
@@ -133,7 +134,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
             );
             d.unlisted.push(Omission {
                 prop: pres.clone(),
-                reason,
+                reason: reason.into(),
             });
             continue;
         };
@@ -146,7 +147,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
                 );
                 d.unlisted.push(Omission {
                     prop: pres.clone(),
-                    reason,
+                    reason: reason.into(),
                 });
                 continue;
             }
@@ -158,7 +159,7 @@ pub fn open_deck(p: &Rc<opc::Package>) -> gostd::Result<Rc<Deck>> {
             );
             d.unlisted.push(Omission {
                 prop: short_name(&name),
-                reason,
+                reason: reason.into(),
             });
             continue;
         }
@@ -248,8 +249,9 @@ impl Deck {
     /// that cannot be read.
     pub fn list(&self) -> gostd::Result<Vec<SlideInfo>> {
         let mut out = Vec::new();
+        let mut infos = SlideInfos::new(self);
         for (i, s) in self.slides.iter().enumerate() {
-            let mut info = self.info(s)?;
+            let mut info = infos.of(s)?;
             info.index = i as i64 + 1;
             out.push(info);
         }
@@ -266,15 +268,16 @@ impl Deck {
     pub fn readable(&self) -> (Vec<SlideInfo>, Vec<Omission>) {
         let mut out = Vec::new();
         let mut om = [self.package.as_slice(), self.unlisted.as_slice()].concat();
+        let mut infos = SlideInfos::new(self);
         for (i, s) in self.slides.iter().enumerate() {
-            match self.info(s) {
+            match infos.of(s) {
                 Ok(mut info) => {
                     info.index = i as i64 + 1;
                     out.push(info);
                 }
                 Err(err) => om.push(Omission {
                     prop: short_name(s),
-                    reason: cli::explain(&err),
+                    reason: cli::explain(&err).into(),
                 }),
             }
         }
@@ -304,6 +307,27 @@ impl Deck {
             notes,
             ..Default::default()
         })
+    }
+}
+
+/// slideInfos gives the Info of slide parts, reading each part once however
+/// often the slide list names it.
+struct SlideInfos<'a> {
+    d: &'a Deck,
+    seen: HashMap<&'a str, gostd::Result<SlideInfo>>,
+}
+
+impl<'a> SlideInfos<'a> {
+    /// new has read no part of d yet.
+    fn new(d: &'a Deck) -> Self {
+        let seen = HashMap::new();
+        SlideInfos { d, seen }
+    }
+
+    /// of returns Info's result for part.
+    fn of(&mut self, part: &'a str) -> gostd::Result<SlideInfo> {
+        let read = || self.d.info(part);
+        self.seen.entry(part).or_insert_with(read).clone()
     }
 }
 

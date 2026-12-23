@@ -40,8 +40,7 @@ impl Workspace {
         }
         let frag = hyperlink_section_fragment(rows);
         let nodes = self
-            .core
-            .parse(shape_node, &frag, &std::collections::BTreeMap::new())
+            .parse(shape_node, &frag)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: Hyperlink section: {e}"))?;
         let section = match nodes[..] {
             [n] if is_elem(n, vsdx_vsd::ELEM_SECTION) => n,

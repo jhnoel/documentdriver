@@ -214,7 +214,11 @@ impl Op for SlideAdd {
         if has_sections {
             self.section(cw, &pres, root, &secs, &id)?;
         }
-        t.ws.slides_changed();
+        if self.to.is_empty() {
+            t.ws.slide_appended(&name);
+        } else {
+            t.ws.slides_changed();
+        }
         t.created_slides.borrow_mut().push(slide_name(&name));
         t.bind_slide(&self.alias, &name);
         Ok(())
@@ -341,8 +345,8 @@ impl Tx {
     /// one), N one more than any slide part name in use, targeted or deleted
     /// by the plan (Tx.newNames).
     pub(crate) fn new_slide_name(&self) -> gostd::Result<String> {
-        let dir = match self.ws.slides() {
-            Ok(slides) if !slides.is_empty() => path::dir(&slides[0]) + "/",
+        let dir = match self.ws.first_slide() {
+            Ok(Some(slide)) => path::dir(&slide) + "/",
             _ => "/ppt/slides/".into(),
         };
         let template = dir + "slide.xml";
@@ -472,5 +476,21 @@ mod tests {
         );
         let err = layout_at(&list, "x").unwrap_err().to_string();
         assert_eq!(err, "not_found layout: the deck has no slide layout \"x\"");
+    }
+
+    /// A layout's placeholder without p:cNvPr gives an unnamed one.
+    #[test]
+    fn new_slide_unnamed_placeholder() {
+        let layout = format!(
+            r#"<p:sldLayout xmlns:p="{}"><p:cSld><p:spTree><p:sp><p:nvSpPr><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp></p:spTree></p:cSld></p:sldLayout>"#,
+            PML[0]
+        );
+        let doc = ooxml_tree::parse(layout.as_bytes()).unwrap();
+        let got = new_slide_xml(doc.root(), &mut || {
+            "{00000000-0000-4000-8000-000000000001}".into()
+        });
+        let got = String::from_utf8(got.unwrap()).unwrap();
+        assert!(got.contains(r#"<p:cNvPr id="2" name="">"#), "{got}");
+        assert!(got.contains(r#"<p:ph type="title"/>"#), "{got}");
     }
 }

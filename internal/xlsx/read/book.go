@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -132,10 +133,13 @@ type Book struct {
 	// is noted once and stays nil).
 	styles     *Styles
 	stylesDone bool
+	stylesNote partNote
 	sst        *sheet.SST
 	sstDone    bool
+	sstNote    partNote
 	meta       *Metadata
 	metaDone   bool
+	metaNote   partNote
 	tables     map[string][]Table // by sheet part
 	// fatal is the first opc.ErrLimit trip of a lazy load (Err).
 	fatal error
@@ -265,7 +269,8 @@ func isWorkbookRoot(n *tree.Node) bool {
 // readSheets reads the <sheet> entries of sheetsEl (which may be nil),
 // resolving each through sml.SheetEntries and sml.ResolveSheet and
 // recording a NoteSheet note for each entry that resolves to a missing
-// or non-worksheet part.
+// or non-worksheet part, and for each that an address cannot reach
+// because an earlier sheet has its name (as Sheet compares names).
 func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *model.Notes) []SheetInfo {
 	if sheetsEl == nil {
 		return nil
@@ -277,6 +282,7 @@ func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *mo
 	// answers.
 	byID := sml.RelsByID(rels)
 	var out []SheetInfo
+	named := map[string]bool{}
 	for _, e := range sml.SheetEntries(sheetsEl) {
 		info := SheetInfo{Pos: e.Pos, Name: e.Name, State: e.State}
 		part, kind, problem := sml.ResolveSheet(e, rels, byID, pkg)
@@ -296,9 +302,31 @@ func readSheets(sheetsEl *tree.Node, rels *opc.Rels, pkg *opc.Package, notes *mo
 		if problem != "" {
 			notes.Add(model.NoteSheet, model.SheetID(info.Name), problem)
 		}
+		if name := casefold.Simple(info.Name); named[name] {
+			notes.Add(model.NoteSheet, model.SheetID(info.Name), "an earlier sheet has the same name: addresses with it mean the first one")
+		} else {
+			named[name] = true
+		}
 		out = append(out, info)
 	}
 	return out
+}
+
+// partNote is the NotePart note of a lazy load that failed: the part,
+// why, and whether Notes has it. A Book that serves several reads
+// (BookReader) gives it in each read that asks for the part.
+type partNote struct {
+	part, why string
+	told      bool
+}
+
+// tell adds the note to b.Notes, once until told is cleared; it does
+// nothing for a load that did not fail.
+func (n *partNote) tell(b *Book) {
+	if n.why != "" && !n.told {
+		n.told = true
+		b.Notes.Add(model.NotePart, n.part, n.why)
+	}
 }
 
 // recordLimit records the first opc.ErrLimit trip of a lazy load, for
@@ -392,6 +420,7 @@ func (b *Book) Forget(sh *SheetInfo) {
 // at the part name, once). The part's text is held while the Book is.
 func (b *Book) SST() *sheet.SST {
 	if b.sstDone {
+		b.sstNote.tell(b)
 		return b.sst
 	}
 	b.sstDone = true
@@ -401,22 +430,26 @@ func (b *Book) SST() *sheet.SST {
 	}
 	pt, err := b.pkg.Part(part)
 	if err != nil {
-		b.Notes.Add(model.NotePart, part, "the shared strings part is missing")
+		b.sstNote = partNote{part: part, why: "the shared strings part is missing"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	s, ok, err := pt.OriginalString()
 	if err != nil {
 		b.recordLimit(err)
-		b.Notes.Add(model.NotePart, part, "the shared strings part cannot be read")
+		b.sstNote = partNote{part: part, why: "the shared strings part cannot be read"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	if !ok {
-		b.Notes.Add(model.NotePart, part, "the shared strings part has no stored bytes")
+		b.sstNote = partNote{part: part, why: "the shared strings part has no stored bytes"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	sst, err := sheet.OpenSST(s)
 	if err != nil {
-		b.Notes.Add(model.NotePart, part, "the shared strings part cannot be read")
+		b.sstNote = partNote{part: part, why: "the shared strings part cannot be read"}
+		b.sstNote.tell(b)
 		return nil
 	}
 	b.sst = sst

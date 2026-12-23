@@ -59,7 +59,7 @@ impl Package {
         let size = self.zr.borrow().size() as usize;
         if !changes.any {
             let mut buf = Vec::with_capacity(size);
-            self.zr.borrow().copy_to(&mut buf)?;
+            self.copy_all(&self.zr.borrow(), &mut buf)?;
             return Ok(Sealed {
                 data: Rc::new(buf),
                 changed: false,
@@ -87,16 +87,18 @@ impl Package {
             return Err(err_in_memory());
         }
         let mut dst = dst;
+        let unchanged = || self.check_unchanged_on_disk();
+        let mut before: Option<&dyn Fn() -> Result<()>> = None;
         if dst.is_empty() || same_path(&self.path, dst)? {
             if !s.changed {
                 return Ok(());
             }
             self.check_unchanged_on_disk()?;
             dst = &self.path;
+            before = Some(&unchanged);
         }
-        atomic_write(dst, &self.path, self.perm(), &mut |w: &mut dyn Write| {
-            Ok(w.write_all(&s.data)?)
-        })
+        let mut fill = |w: &mut dyn Write| Ok(w.write_all(&s.data)?);
+        atomic_write(dst, &self.path, self.perm(), &mut fill, before)
     }
 
     /// DropContents releases every part's cached content (original string,
@@ -109,6 +111,7 @@ impl Package {
     pub fn drop_contents(&self) {
         for m in self.members.borrow().iter() {
             m.orig.take();
+            m.decoded.take();
             m.doc.set(None);
             m.data.take();
             m.patch.take();

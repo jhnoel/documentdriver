@@ -1,6 +1,7 @@
 package revise
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,7 +167,7 @@ func author(t *testing.T, a authoring, mode Mode) string {
 // revisions accepted, and rejecting everything in the tracked output
 // equals rejecting everything in the input.
 func TestReviser(t *testing.T) {
-	for _, a := range authorings {
+	for _, a := range slices.Concat(authorings, extended) {
 		track := author(t, a, Track)
 		if track != a.track {
 			t.Errorf("%s track:\ngot  %s\nwant %s", a.name, track, a.track)
@@ -206,6 +207,93 @@ func TestDirectLeavesForeignRevisions(t *testing.T) {
 	want := `<w:p><w:ins w:id="7" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins></w:p>`
 	if got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// TestFinishPastTheLimit checks that revisions are numbered up to
+// 2147483647, then with the part's lowest free ids, and that an id above
+// the limit is not counted.
+func TestFinishPastTheLimit(t *testing.T) {
+	for id, want := range map[string]string{
+		"2147483646":           "2147483647 2",
+		"2147483647":           "2 4",
+		"2147483648":           "4 5",
+		"18446744073709551614": "4 5",
+	} {
+		x := parse(t, `<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p>`+
+			`<w:ins w:id="1" w:author="Bob"/><w:ins w:id="3" w:author="Bob"/><w:ins w:id="`+id+`" w:author="Bob"/></w:p>`)
+		r, h := New("Ann", clock, Track), private(x)
+		var got []string
+		for _, p := range x.Body().Elements()[:2] {
+			if err := r.Delete(h, p.Elements()); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := r.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range x.Body().Elements()[:2] {
+			got = append(got, model.AttrOr(p.Elements()[0], "id"))
+		}
+		if s := strings.Join(got, " "); s != want {
+			t.Errorf("above %s: got %s, want %s", id, s, want)
+		}
+	}
+}
+
+// TestRevisionsUnderAnyPrefix checks that new revisions and property
+// records are well-formed revisions whatever prefixes the document binds to
+// the main namespace.
+func TestRevisionsUnderAnyPrefix(t *testing.T) {
+	const w = `="` + model.NSW + `"`
+	for _, c := range [][2]string{
+		{"w:", `xmlns:w` + w},
+		{"x:", `xmlns:x` + w},
+		{"x:", `xmlns:x="` + model.NSStrictW + `"`},
+		{"x:", `xmlns:x` + w + ` xmlns:w` + w},
+		{"w:", `xmlns:x` + w + ` xmlns:w` + w},
+		{"x:", `xmlns:x` + w + ` xmlns:w="urn:o"`},
+		{"", `xmlns` + w},
+		{"", `xmlns` + w + ` xmlns:q` + w},
+		{"", `xmlns` + w + ` xmlns:w="urn:o"`},
+	} {
+		doc := strings.ReplaceAll(`<w:document DECLS><w:body><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>a</w:t></w:r></w:p></w:body></w:document>`, "w:", c[0])
+		x, err := model.ParseXML([]byte(strings.Replace(doc, "DECLS", c[1], 1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, h := New("Ann", clock, Track), private(x)
+		p := x.Body().Elements()[0]
+		ppr, run := p.Elements()[0], p.Elements()[1]
+		if err := r.Delete(h, []*tree.Node{run}); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		if _, err := r.Property(h, ppr, func() error { return h.RemoveNode(ppr.Elements()[0]) }); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		if _, err := r.MarkParagraph(h, p, "ins"); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		if _, err := r.Finish(); err != nil {
+			t.Fatal(err)
+		}
+		if x, err = model.ParseXML(x.Doc.Bytes()); err != nil {
+			t.Errorf("%s: %v", c[1], err)
+			continue
+		}
+		var got []string
+		x.Root().Walk(func(n *tree.Node) bool {
+			if isRevisionIDTag(n) {
+				got = append(got, n.Local()+" "+model.AttrOr(n, "id")+" "+model.AttrOr(n, "author"))
+			}
+			return true
+		})
+		if s := strings.Join(got, ", "); s != "ins 1 Ann, pPrChange 2 Ann, del 3 Ann" {
+			t.Errorf("%s: revisions %s", c[1], s)
+		}
 	}
 }
 
@@ -287,5 +375,38 @@ func TestFinishWalksOnce(t *testing.T) {
 	}
 	if walked < len(authorings)/2 {
 		t.Errorf("only %d of %d authorings numbered revisions: the test checks little", walked, len(authorings))
+	}
+}
+
+// TestCopiesOfPendingNumbering: a copy of paragraph properties that hold
+// the mark of a pending numbering gives the mark an id of its own, in a
+// property record's snapshot and in adopted properties; for a new
+// paragraph it goes.
+func TestCopiesOfPendingNumbering(t *testing.T) {
+	x := parse(t, `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:p>`)
+	h, r := private(x), New("Ann", clock, Track)
+	ppr := model.ChildW(paras(x)[0], "pPr")
+	if got, want := string(CopyBytes(ppr.FirstElement())), `<w:numPr><w:numId w:val="1"/></w:numPr>`; got != want {
+		t.Errorf("CopyBytes = %s, want %s", got, want)
+	}
+	if _, err := r.Property(h, ppr, func() error { return h.SetNodeAttr(model.ChildW(ppr, "jc"), "w:val", "right") }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := bodyOf(x), `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="right"/><w:pPrChange w:id="6" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="7" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr></w:p>`; got != want {
+		t.Errorf("snapshot:\ngot  %s\nwant %s", got, want)
+	}
+	x = parse(t, `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>`)
+	h, r = private(x), New("Ann", clock, Track)
+	if _, err := r.AdoptProperties(h, paras(x)[1], paras(x)[0]); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Finish(); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := bodyOf(x), `<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="6" w:author="Bob"/></w:numPr><w:pPrChange w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr></w:pPr></w:pPrChange></w:pPr></w:p>`; got != want {
+		t.Errorf("adopted:\ngot  %s\nwant %s", got, want)
 	}
 }

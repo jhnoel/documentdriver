@@ -223,9 +223,10 @@ pub fn merges(merge_cells: &str) -> std::result::Result<MergeList, gostd::Error>
 /// conditionalFormatting element (cfRule/formula), a dataValidations
 /// element (dataValidation/formula1 and formula2) or a table part's root
 /// (tableColumns/tableColumn/calculatedColumnFormula and
-/// totalsRowFormula), local naming which: rule is the index of the
-/// cfRule, dataValidation or tableColumn it belongs to (for a caller that
-/// drops a whole rule), xml[start:end] the text as written (CDATA
+/// totalsRowFormula), local naming which, and for each threshold of a
+/// conditional format that can hold a formula (threshold_text):
+/// rule is the index of the cfRule, dataValidation or tableColumn it
+/// belongs to (for a caller that drops a whole rule), xml[start:end] the text as written (CDATA
 /// sections included) and text its decoded value. Another local yields
 /// nothing. An error from yield stops the walk and is returned.
 pub fn formula_texts(
@@ -324,6 +325,17 @@ pub fn formula_texts(
                 {
                     formula = true;
                     rule = stack[rule_depth].rule;
+                } else if local == "conditionalFormatting"
+                    && stack.len() == rule_depth + 2
+                    && stack[rule_depth].local == rule_local
+                    && let Some(a) = crate::thresholds::threshold_text(xml, t)
+                {
+                    yield_(
+                        stack[rule_depth].rule,
+                        a.value_start,
+                        a.value_end,
+                        &a.value(xml),
+                    )?;
                 }
                 if t.kind == Kind::EmptyTag {
                     continue;

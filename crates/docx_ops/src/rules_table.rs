@@ -219,7 +219,7 @@ pub(crate) fn border_rules<T: 'static>(
             ),
         ));
         out.push(rule(
-            "border color must be #RRGGBB",
+            "border color must be #RRGGBB with A to F in upper case",
             &format!("{base}.color"),
             move |t: &T| color(t).and_then(|b| b.color).is_some_and(|c| !table_color(&c)),
             &format!(r#"{{"op":{},"at":{},"format":{{"borders":{{{}:{{"style":"single","color":"red"}}}}}}}}"#, op, at, key),
@@ -394,7 +394,7 @@ pub(crate) fn format_cell_rules() -> Vec<Rule> {
             r#"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"clear":["shading"]}}"#,
         ),
         rule(
-            "cell fill must be #RRGGBB",
+            "cell fill must be #RRGGBB with A to F in upper case",
             "format.fill",
             |f: &FormatCell| f.format.fill.as_ref().is_some_and(|c| !table_color(c)),
             r##"{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#fff"}}"##,

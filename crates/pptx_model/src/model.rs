@@ -1,4 +1,5 @@
 use ooxml_tree::Node;
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -47,7 +48,8 @@ pub const FROM_SPEC_DFLT: &str = "spec";
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Omission {
     pub prop: String,
-    pub reason: String,
+    /// shared by the objects it holds for
+    pub reason: Rc<str>,
 }
 
 /// Slide is the read model of one slide.
@@ -78,7 +80,8 @@ pub struct Slide {
 /// Hazard is a place where the file contradicts itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Hazard {
-    /// stale-connector, dangling-glue, group-frame (inset-overflow is apply's)
+    /// stale-connector, dangling-glue, group-frame (inset-overflow and stale-picture are
+    /// apply's)
     pub kind: String,
     /// the object it concerns
     pub id: String,
@@ -176,7 +179,9 @@ pub struct Placeholder {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Prop {
     pub key: String,
-    pub value: String,
+    /// An inherited value is the same for many objects and can be long, so an
+    /// attribute stays borrowed from its document.
+    pub value: Cow<'static, str>,
     pub origin: pptx_derive::Origin,
 }
 
@@ -220,13 +225,13 @@ pub struct Text {
     pub html: String,
     /// Insets are lIns, tIns, rIns, bIns in EMU; nil where not derived.
     pub insets: [Option<f64>; 4],
-    pub anchor: String,
-    pub wrap: String,
+    pub anchor: Cow<'static, str>,
+    pub wrap: Cow<'static, str>,
     /// Attrs are the stored values of every a:bodyPr attribute of
     /// derive.BodyAttrs (the insets, anchor and wrap included), "" where
     /// not derived, and Autofit the autofit choice; the views show them
     /// through show.BodyJSON, as the body codec does.
-    pub attrs: std::collections::BTreeMap<String, String>,
+    pub attrs: std::collections::BTreeMap<String, Cow<'static, str>>,
     pub autofit: pptx_derive::Autofit,
     /// Levels lists the paragraph levels used (1-based), for which Props
     /// carry resolved defaults.
@@ -328,5 +333,5 @@ pub struct Glue {
     /// Candidates lists the short ids of every object with the glue id when
     /// there is more than one. The glue is then ambiguous and resolved to
     /// none of them: PowerPoint's choice is not known.
-    pub candidates: RefCell<Vec<String>>,
+    pub candidates: RefCell<Rc<[String]>>,
 }

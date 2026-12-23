@@ -58,6 +58,8 @@ func TestReplaceTakesBlockCSS(t *testing.T) {
 		{"a <p> changing one property and leaving out the rest", src, mid, `<p style="text-align:right">Mid</p>`, `<p id="` + mid + `" style="text-align:right;">Mid</p>`,
 			[]string{`<w:jc w:val="right"/>`}, []string{"<w:ind"}, false},
 		{"bare inline content keeps the properties", src, c, `C2`, `<p id="` + c + `" style="text-align:center;">C2</p>`, []string{`<w:jc w:val="center"/>`}, nil, true},
+		{"a <p> with CSS on a heading", src, head, `<p style="text-align:center">Head</p>`, `<p id="` + head + `" style="text-align:center;">Head</p>`,
+			[]string{`<w:jc w:val="center"/>`}, []string{"<w:pStyle"}, false},
 		{"a property the heading only inherits is not written", src, head, `<h1>Head two</h1>`, `<h1 id="` + head + `" data-style="Heading1">Head two</h1>`, nil, []string{"<w:spacing", "<w:keepNext"}, false},
 		{"a property read does not show is kept", keep, "0000000A", `<p>k</p>`, `<p id="0000000A">k</p>`, []string{"<w:keepNext/>"}, []string{"<w:jc"}, false},
 		{"a character-unit indent goes with its property", keep, "0000000B", `<p>x</p>`, `<p id="0000000B">x</p>`, nil, []string{"<w:ind"}, false},

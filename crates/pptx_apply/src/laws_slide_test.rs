@@ -4,7 +4,7 @@
 //! value is its place in the slide list. The operations that add or remove
 //! parts, which the harness does not model, are checked by laws of their
 //! own over the whole package (Pkg).
-use crate::deck_test::{all, slides, slides_chart};
+use crate::deck_test::{all, slides, slides_chart, slides_folded};
 use crate::laws_test::*;
 use crate::*;
 use gostd::Result;
@@ -403,14 +403,25 @@ fn lost_only(a: &Pkg, b: &Pkg, source: &str, gone: &str) -> Option<String> {
         .then(|| format!("the relationships of {source}, {x:?}, became {y:?}"))
 }
 
+/// unfolded is a view properties part without the entries of folded slides
+/// that one of its relationships, id to target, leads to the slide part key.
+fn unfolded(view: &[u8], rels: Option<&BTreeMap<String, String>>, key: &str) -> Vec<u8> {
+    let mut view = String::from_utf8_lossy(view).into_owned();
+    for (id, _) in rels.into_iter().flatten().filter(|(_, to)| *to == key) {
+        view = view.replace(&format!(r#"<p:sld r:id="{id}" collapse="1"/>"#), "");
+    }
+    view.into_bytes()
+}
+
 /// delete_laws are the broken laws of the slide.delete of slide s that made
 /// b of a:
 ///
 ///   - read after write: the slide list is a's without s, in order, and
 ///     every slide left reads;
 ///   - untargeted: every part in both is byte for byte the same, except the
-///     index parts and relationships parts that lost only relationships to
-///     s;
+///     index parts, relationships parts that lost only relationships to s,
+///     and a view properties part that lost only the entries of s folded in
+///     outline view;
 ///   - no over-deletion: every part a reaches without passing through s is
 ///     still there;
 ///   - no under-deletion: no part survives that a relationship referred to
@@ -442,6 +453,7 @@ fn delete_laws(a: &Pkg, b: &Pkg, s: &str) -> Vec<String> {
         };
         match source_of(&x.0).filter(|_| x.0 == y.0) {
             Some(source) => errs.extend(lost_only(a, b, &source, &key)),
+            None if y.1 == unfolded(&x.1, a.rels.get(k), &key) => {}
             None => errs.push(format!("untargeted part {k} changed")),
         }
     }
@@ -524,12 +536,13 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
 }
 
 /// slide_fixtures are the decks the slide laws run on: the committed
-/// fixtures, the four-slide deck and its variant with a chart.
+/// fixtures, the four-slide deck and its variants with a chart and with
+/// slides folded in outline view.
 pub(crate) fn slide_fixtures() -> Vec<String> {
     all()
         .into_iter()
         .map(|(_, path)| path)
-        .chain([slides(), slides_chart()])
+        .chain([slides(), slides_chart(), slides_folded()])
         .collect()
 }
 
@@ -551,4 +564,24 @@ fn slide_laws() {
         "slide.delete atomic",
         "slide.delete sequenced",
     ]);
+}
+
+/// Slides folded in outline view are deleted, one by one until none is
+/// left in the view properties part, whose list stays.
+#[test]
+fn folded_slides_deleted() {
+    const VIEW: &str = "/ppt/viewprops.xml";
+    let path = slides_folded();
+    let before = Pkg::open(&path).unwrap();
+    let mut want = String::from_utf8(before.parts[VIEW].1.clone()).unwrap();
+    for (slide, id) in [("slide3", "rId3"), ("slide1", "rId1"), ("slide2", "rId2")] {
+        apply_fixed(&path, &path, &[delete_op(slide)]).unwrap();
+        let after = Pkg::open(&path).unwrap();
+        let entry = format!(r#"<p:sld r:id="{id}" collapse="1"/>"#);
+        assert!(want.contains(&entry));
+        want = want.replace(&entry, "");
+        assert_eq!(String::from_utf8_lossy(&after.parts[VIEW].1), want);
+        assert!(!after.rels[VIEW].contains_key(id), "{slide}");
+    }
+    assert!(want.contains("<p:sldLst></p:sldLst>"));
 }

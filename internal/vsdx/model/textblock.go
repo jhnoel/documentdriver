@@ -148,8 +148,8 @@ func textBlockInfoOf(o *Object, r *inherit.Resolver, s *inherit.Shape, f place.F
 		default:
 			tb.HasBg, tb.BgHex = true, hex
 			if t, ok := c.cell(vsd.CellTextBkgndTrans); ok {
-				if n, isNum := vsd.Number(t.V); isNum {
-					tb.BgTrans = n * 100
+				if n, isNum := vsd.Scaled(t.V, 100); isNum {
+					tb.BgTrans = n
 				} else {
 					textBlockOmit(o, "background", t.V)
 					tb.HasBg = false

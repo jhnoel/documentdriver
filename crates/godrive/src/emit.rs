@@ -137,7 +137,7 @@ fn plan_struct(it: &Item, fs: &[Field]) -> Result<String, String> {
 }
 
 /// The `PlanValue` of a derived type, which prefers the type's own
-/// `decode_plan`, `help_type` and `encode_plan`: inherent methods win over
+/// `decode_plan`, `help_type`, `help_object` and `encode_plan`: inherent methods win over
 /// those of `cli::hooks::Hooks`.
 fn plan_value(
     name: &str,
@@ -159,6 +159,10 @@ fn plan_value(
                     {ty},
                     {P}::hooks::custom(|s: &mut {name}, v: &{P}::Value, p: &str, d: &mut {P}::Decoder| (*s).decode_plan(v.into(), p, d)),
                     zero.help_type().into(),
+                    || {{
+                        let mut zero: {name} = {zero};
+                        zero.help_object().into()
+                    }},
                 )
             }}
             fn decode_value(&mut self, v: &{P}::Value, path: &str, d: &mut {P}::Decoder) {{

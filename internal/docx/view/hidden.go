@@ -25,16 +25,12 @@ import (
 // markup, the cells of rows the view removes. It walks rows the way
 // renderTable does.
 func hiddenCells(t *tree.Node, v View) map[*tree.Node]bool {
-	var rows [][]cellInfo
-	for _, r := range effectiveStoryChildren(t, "tr") {
-		rows = append(rows, cellInfos(r))
-	}
-	rowNodes := childrenW(t, "tr")
+	rowNodes, rows := shownRows(t)
 	hidden := map[*tree.Node]bool{}
 	covered := map[uint32]uint32{}
 	type run struct{ col, left uint32 }
 	for ri, row := range rows {
-		if ri < len(rowNodes) && v != Markup && model.RowGoes(rowNodes[ri], v == Final) {
+		if v != Markup && model.RowGoes(rowNodes[ri], v == Final) {
 			for _, cell := range row {
 				hidden[cell.node] = true
 			}
@@ -74,6 +70,9 @@ func hiddenCells(t *tree.Node, v View) map[*tree.Node]bool {
 type Visibility struct {
 	view   View
 	tables map[*tree.Node]map[*tree.Node]bool
+	// branches are the shown branches (model.ShownBoxBranch) of the
+	// alternate content judged so far.
+	branches map[*tree.Node]*tree.Node
 	// blocks are the block lists (keyed by their container) laid out for
 	// an unsettled render (blockStep).
 	blocks map[*tree.Node]blockLayout
@@ -116,7 +115,7 @@ type blockLayout struct {
 // markup, the block lists (blockStep). In the markup view this is what
 // read shows; ForDocument is exact in every view.
 func NewVisibility(v View) *Visibility {
-	return &Visibility{view: v, tables: map[*tree.Node]map[*tree.Node]bool{}, blocks: map[*tree.Node]blockLayout{}}
+	return &Visibility{view: v, tables: map[*tree.Node]map[*tree.Node]bool{}, branches: map[*tree.Node]*tree.Node{}, blocks: map[*tree.Node]blockLayout{}}
 }
 
 // ForDocument returns the Visibility of read's render of d in view v.
@@ -169,7 +168,7 @@ func (s *Visibility) Shown(p *tree.Node) bool {
 // in the view, and what it renders there. For a main-document paragraph
 // of a settled view, the settled copy decides (ForDocument). Otherwise p
 // is not shown when it lies, at any depth, inside a cell hiddenCells
-// leaves out of its table, or, outside markup, when its block list joins
+// leaves out of its table or in a branch read leaves out (LeftOut), or, outside markup, when its block list joins
 // it into the next paragraph or drops it (blockStep); a shown paragraph
 // renders as its group, the paragraphs joined into it and itself.
 func (s *Visibility) Rendered(p *tree.Node) (Rendering, bool) {
@@ -178,6 +177,9 @@ func (s *Visibility) Rendered(p *tree.Node) (Rendering, bool) {
 		return r, ok
 	}
 	own := Rendering{Node: p, Parts: []*tree.Node{p}}
+	if s.LeftOut(p) {
+		return Rendering{}, false
+	}
 	for n := p.Parent(); n != nil; n = n.Parent() {
 		if !model.IsW(n, "tc") {
 			continue
@@ -224,6 +226,40 @@ func (s *Visibility) Rendered(p *tree.Node) (Rendering, bool) {
 		return Rendering{Node: p, Parts: g, Joined: true}, true
 	}
 	return own, true
+}
+
+// Copy reports whether paragraph p is in a stored copy of a text box
+// (model.TextBoxes), which has no address of its own.
+func (s *Visibility) Copy(p *tree.Node) bool {
+	for c, n := p, p.Parent(); n != nil; c, n = n, n.Parent() {
+		if !model.IsLocal(n, "AlternateContent") {
+			continue
+		}
+		b, ok := s.branches[n]
+		if !ok {
+			b = model.ShownBoxBranch(n)
+			s.branches[n] = b
+		}
+		if b != nil && b != c {
+			return true
+		}
+	}
+	return false
+}
+
+// LeftOut reports whether paragraph p is in a branch of an
+// mc:AlternateContent read leaves out: a stored copy of a text box
+// (Copy), or, outside a run, a branch other than the effective one.
+func (s *Visibility) LeftOut(p *tree.Node) bool {
+	if s.Copy(p) {
+		return true
+	}
+	for c, n := p, p.Parent(); n != nil; c, n = n, n.Parent() {
+		if model.IsLocal(n, "AlternateContent") && s.branches[n] == nil && model.AlternateContentBranch(n) != c {
+			return true
+		}
+	}
+	return false
 }
 
 // inMain reports whether p lies in the main document s.kept judges.

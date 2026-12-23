@@ -1,0 +1,34 @@
+docx reads, edits and creates Word documents. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+doc = docx.open("report.docx")
+matches = doc.find("teh")["matches"]                  # [{"id": "0A1B2C3D", "text": "..."}]
+r = doc.apply({
+    "change_mode": "track", "author": "Ada",          # or "change_mode": "direct"
+    "ops": [{"op": "text.replace", "at": m["id"], "select": "teh", "with": "the", "all": True} for m in matches],
+})
+r.document.save("out.docx")                           # r["hazards"] lists what the edit left wrong
+
+A document never changes: apply returns the result, a mapping that also has .document,
+all or nothing. .document is the new one: save that, for doc is still the old one.
+document.save(path) writes it and document.to_bytes() gives its bytes. A refusal
+raises an EngineError with code, path and message.
+
+Methods:
+{methods}
+
+Common operations:
+  change words, keep formatting: text.replace, text.format
+  add, rewrite or remove a paragraph: paragraph.insert, paragraph.replace, paragraph.delete
+  tracked changes: "change_mode": "track" and "author" in the plan; revision.accept, revision.reject
+  comments: comment.add, comment.reply
+  tables: row.insert, column.insert, cell.format; a cell's text is a paragraph with an id of its own
+  page and header: section.set_layout, section.set_margins, header.set, footer.set
+
+docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
+look up the fields of an operation before you use it. docx.help("read") explains a
+method and its options.
+"html" is the HTML that read shows and plans take.
+A plan is this mapping, its JSON, or a docx.Plan() with a method per operation.

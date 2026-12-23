@@ -87,7 +87,8 @@ impl Env {
             ));
         }
         let mut part = None;
-        if let Some(ref_) = story_ref(sect, c, kind) {
+        let ref_ = story_ref(sect, c, kind);
+        if let Some(ref_) = ref_ {
             part = self.story_part(ref_)?;
             if part.is_none() {
                 return Err(reject(
@@ -144,6 +145,7 @@ impl Env {
         let mut sent = kept_refs.clone();
         sent.extend(kept_atoms(&paras).map(ref_of));
         // delete names content by the address read shows (ruling B42).
+        let given = del;
         let del = story_deletes(&op, del, &shown, &kept_refs)?;
         account_for(&have, &sent, &del, "html")?;
         // An image sent back is named by the src read gave it (ruling B41).
@@ -192,6 +194,14 @@ impl Env {
                 ));
             }
         }
+        // The op names this section's story: a part another reference names
+        // too is copied for it before anything in it changes.
+        if let (Some(ref_), Some(part)) = (ref_, &part)
+            && self.shared_story(ref_, part)?
+            && (!del.is_empty() || !self.story_unchanged(part, &paras, &opt, &shown, &tables))
+        {
+            return self.on_own_story(c, sect, ref_, part, || self.set_story(c, at, k, src, given));
+        }
 
         let sh = self.section_handle(sect)?;
         if kind == "first" {
@@ -230,7 +240,8 @@ impl Env {
     /// shown are the addresses read shows for the story's equations and
     /// placeholders (readStory).
     /// tables are the story's tables the html sent back (splitStoryTables),
-    /// which keepStory keeps whole or refuses.
+    /// which keepStory keeps whole or refuses. A story written anew that had
+    /// a text direction reports it lost (lostDirection).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn fill_story(
         self: &Rc<Self>,
@@ -260,6 +271,9 @@ impl Env {
                     tables.name()
                 ),
             ));
+        }
+        if let Some(lost) = lost_direction(tables.name(), part, root) {
+            self.hazards.borrow_mut().push(lost);
         }
         let olds = root.elements();
         let ns = BTreeMap::from([("w".to_string(), model::NSW.to_string())]);
@@ -330,6 +344,7 @@ impl Env {
                 docx_revise::Mode::Direct,
             )),
             deleted: Default::default(),
+            hazards: Default::default(),
             created: Default::default(),
             ..(**self).clone()
         });
@@ -406,7 +421,13 @@ impl Env {
                         h.append(last, ch)?;
                     }
                 }
-                self.reviser().adopt_properties(h, last, p)?;
+                if !self.reviser().adopt_properties(h, last, p)? {
+                    return Err(reject(
+                        "operation_failed",
+                        "html",
+                        "the last paragraph of the current story has another author's pending property change (w:pPrChange); accept or reject it first",
+                    ));
+                }
                 h.remove_node(p)?;
             }
         }
@@ -517,14 +538,7 @@ impl Env {
     /// findLink returns the id of part's external hyperlink relationship to
     /// target, or None when it has none.
     pub(crate) fn find_link(&self, part: &str, target: &str) -> gostd::Result<Option<String>> {
-        let rels = self.work().package().rels(part)?;
-        Ok(rels
-            .all()
-            .into_iter()
-            .find(|r| {
-                ctypes::is(&r.type_, ctypes::REL_HYPERLINK) && r.external() && r.target == target
-            })
-            .map(|r| r.id))
+        Ok(self.work().package().rels(part)?.hyperlink_to(target))
     }
 
     /// existingLink returns a Link that names the external hyperlink
@@ -567,7 +581,10 @@ impl Env {
         let Some(part) = self.settings_part() else {
             return Ok(());
         };
-        let root = self.story_root(&part)?;
+        let Ok(root) = self.story_root(&part) else {
+            // A part that does not parse holds no element an operation made.
+            return Ok(());
+        };
         let Some(e) = model::child_w(root, "evenAndOddHeaders").filter(|e| self.work().implied(*e))
         else {
             return Ok(());

@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 
@@ -23,6 +23,11 @@ pub(crate) struct PartCtx {
     /// across the part, "equation:N" and "opaque:N", built on first use.
     pub(crate) story_refs: OnceCell<HashMap<Node, String>>,
     pub(crate) scope: Option<Node>,
+    /// boxes are the text boxes read shows, by the paragraph holding them.
+    pub(crate) boxes: HashMap<Node, Vec<Node>>,
+    /// in_box is set while a text box renders: its tables show no address,
+    /// as the table operations do not take them.
+    pub(crate) in_box: Cell<bool>,
     /// sink collects what agent markup written for the part holds
     /// (agent mode only).
     pub(crate) sink: Rc<Sink>,
@@ -38,18 +43,29 @@ impl Renderer {
         let scope = x.body().or_else(|| x.root());
         let mv = self.view.model();
         let (images, image_parts) = image_sources_(&self.pkg, part);
+        let mut lists = self.numbering.list_info(scope, mv);
+        let mut markers = self.numbering.list_markers(scope, mv);
+        let boxes = docx_model::find_text_boxes(scope);
+        if !boxes.list.is_empty() {
+            // The text boxes of a part count their lists as one story.
+            let paras = boxes.paragraphs();
+            lists.extend(self.numbering.info_of(&paras, mv));
+            markers.extend(self.numbering.markers_of(&paras, mv));
+        }
         PartCtx {
             r: self.clone(),
             links: link_targets(&self.pkg, part, scope),
             images,
             image_parts,
             tables: table_positions(x),
-            lists: self.numbering.list_info(scope, mv),
-            markers: self.numbering.list_markers(scope, mv),
+            lists,
+            markers,
             notes: Rc::default(),
             para_ids: ParaIDs::default(),
             story_refs: OnceCell::new(),
             scope,
+            boxes: boxes.by_host(),
+            in_box: Cell::new(false),
             sink: new_sink(),
             run_buf: RefCell::default(),
         }
@@ -113,23 +129,31 @@ pub fn hyperlink_href(n: impl Into<Option<Node>>, rels: &BTreeMap<String, String
     anchor.map(|a| format!("#{a}")).unwrap_or_default()
 }
 
-/// tablePositions maps every body table, its direct rows and their direct
+/// TablePositions maps every body table, its direct rows and their direct
 /// cells to their handles: "table:T", "table:T/row:R",
 /// "table:T/row:R/cell:C" (tables in document order, nested ones included).
-pub(crate) fn table_positions(x: &docx_model::XML) -> HashMap<Node, String> {
+pub fn table_positions(x: &docx_model::XML) -> HashMap<Node, String> {
     let mut out = HashMap::new();
     for (ti, t) in tables(x).into_iter().enumerate() {
-        let at = format!("table:{}", ti + 1);
+        let at = handle("", "table:", ti);
         for (ri, row) in children_w(t, "tr").into_iter().enumerate() {
-            let ra = format!("{at}/row:{}", ri + 1);
+            let ra = handle(&at, "/row:", ri);
             for (ci, cell) in children_w(row, "tc").into_iter().enumerate() {
-                out.insert(cell, format!("{ra}/cell:{}", ci + 1));
+                out.insert(cell, handle(&ra, "/cell:", ci));
             }
             out.insert(row, ra);
         }
         out.insert(t, at);
     }
     out
+}
+
+/// handle is outer, kind and the 1-based number of the i-th thing in it.
+fn handle(outer: &str, kind: &str, i: usize) -> String {
+    let mut s = String::with_capacity(outer.len() + kind.len() + 6);
+    put(&mut s, &[outer, kind]);
+    gostd::strconv::push_uint(&mut s, i as u64 + 1);
+    s
 }
 
 /// Tables returns every w:tbl in the body, in document order, nested
@@ -142,9 +166,9 @@ pub fn tables(x: &docx_model::XML) -> Vec<Node> {
 /// TableShown reports whether read's markup shows body table t: whether
 /// the block render reaches it from the body (effectiveStoryChildren)
 /// through the cells of the tables that hold it. One inside a paragraph
-/// (a text box, which read shows as a placeholder), in an unchosen
-/// branch of alternate content or under an element the render does not
-/// descend into is not shown.
+/// (a text box, whose table the markup shows without addresses), in an
+/// unchosen branch of alternate content or under an element the render
+/// does not descend into is not shown.
 pub fn table_shown(t: Node) -> bool {
     let mut c = t;
     while let Some(n) = c.parent() {
@@ -180,6 +204,29 @@ pub(crate) fn children_w(n: Node, local: &str) -> Vec<Node> {
 }
 
 impl PartCtx {
+    /// placeholder_ref is the address of the placeholder of paragraph para
+    /// whose key is n (Emitter::placeholder_ref). index are para's
+    /// placeholders by key, 1-based, computed on first use.
+    pub(crate) fn placeholder_ref(
+        &self,
+        para: Node,
+        index: &mut Option<HashMap<Node, i64>>,
+        n: Node,
+    ) -> Option<String> {
+        let Some(id) = self.para_ids.get(&para) else {
+            return self.story_ref(n).map(|r| r.to_string());
+        };
+        let index = index.get_or_insert_with(|| {
+            docx_model::placeholders(para)
+                .0
+                .iter()
+                .zip(1..)
+                .filter_map(|(x, i)| Some((x.key?, i)))
+                .collect()
+        });
+        Some(format!("{}/opaque:{}", id.id, index.get(&n)?))
+    }
+
     /// storyRef returns the story-wide address of an equation element or a
     /// placeholder's key in a part without paragraph addresses.
     pub(crate) fn story_ref(&self, n: Node) -> Option<&str> {

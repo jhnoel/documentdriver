@@ -59,6 +59,26 @@ func TestPageSetFormulaDetail(t *testing.T) {
 	}
 }
 
+// TestPageSizeOfNoInches checks that a page size positive in points
+// and 0 in inches, the form a page stores, is refused by page.set and
+// page.add as a size that is not positive.
+func TestPageSizeOfNoInches(t *testing.T) {
+	for _, op := range []string{`"op":"page.set","at":"page0"`, `"op":"page.add","name":"q"`} {
+		for _, size := range []string{"[1e-323,34]", "[34,1e-323]"} {
+			plan := `{"ops":[{` + op + `,"size":` + size + `}]}`
+			out := filepath.Join(t.TempDir(), "out.vsdx")
+			_, err := apply.Run(vsdxtest.Fixture(t, "v1-minimal"), parsePlan(t, plan), apply.Options{Out: out})
+			var ce *cli.Error
+			if !errors.As(err, &ce) || ce.Code != cli.CodeInvalidOperation || ce.Path != "ops[0].size" || ce.Message != "size must be two positive numbers" {
+				t.Errorf("%s: %v, want invalid_operation at ops[0].size", plan, err)
+			}
+			if _, statErr := os.Stat(out); !errors.Is(statErr, os.ErrNotExist) {
+				t.Errorf("%s: a refused op wrote its out file", plan)
+			}
+		}
+	}
+}
+
 // corpusTest6Path returns the path of dave-howard-vsdx
 // tests/test6_shape_properties.vsdx under VSDX_CORPUS (a vsdx
 // directory holding repos/<source>/, a worktree root holding

@@ -144,6 +144,7 @@ func (w *Workspace) DeleteSheet(index int) (SheetDeletion, error) {
 	if err != nil {
 		return SheetDeletion{}, err
 	}
+	w.partRefs = nil
 	ref := w.sheets[index]
 	entry, err := w.sheetEntry(index)
 	if err != nil {
@@ -153,12 +154,17 @@ func (w *Workspace) DeleteSheet(index int) (SheetDeletion, error) {
 	if err != nil {
 		return SheetDeletion{}, err
 	}
+	for i := range w.refsIn {
+		if w.refsIn[i].ID == ref.ID {
+			w.refsIn[i].ID = -1
+		}
+	}
 	root := h.Elem(0)
 	var del SheetDeletion
 	if names := sml.MainChild(root, "definedNames"); names != nil {
 		var gone []*tree.Node
 		for e := range names.ElementsSeq() {
-			if e.Local() != "definedName" {
+			if !e.Is(names.Space(), "definedName") {
 				continue
 			}
 			v, has := e.Attr("localSheetId")
@@ -188,7 +194,7 @@ func (w *Workspace) DeleteSheet(index int) (SheetDeletion, error) {
 	}
 	if views := sml.MainChild(root, "bookViews"); views != nil {
 		for e := range views.ElementsSeq() {
-			if e.Local() != "workbookView" {
+			if !e.Is(views.Space(), "workbookView") {
 				continue
 			}
 			for _, attr := range []string{"activeTab", "firstSheet"} {

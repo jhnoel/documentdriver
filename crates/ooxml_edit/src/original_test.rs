@@ -19,6 +19,10 @@ fn original() {
         "original is not a detached w:p"
     );
     assert_ne!(xml(p), want, "the live element was not changed");
+    let again = || h.original_branch(0).unwrap().unwrap();
+    assert!(again() == o, "a second copy was made");
+    o.set_attr("x", "1").unwrap();
+    assert_eq!(again().raw_string(), want, "a changed copy was given");
     let made = h.find(&path(&["pPr", "keepNext"])).unwrap();
     assert_eq!(ws.original(DOC_PART, made).unwrap(), None);
 }

@@ -2,6 +2,7 @@ package ops
 
 import (
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/edit"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 )
@@ -129,8 +130,12 @@ func nearestVisible(sheets []edit.SheetRef, index int) int {
 }
 
 // selectTab sets (on) or clears tabSelected on a worksheet's
-// sheetViews; another kind of sheet is left alone.
+// sheetViews, and clears it on a chartsheet's; another kind of sheet is
+// left alone.
 func selectTab(env *Env, ref edit.SheetRef, on bool) error {
+	if ref.Kind == edit.KindChartsheet && !on {
+		return deselectChartsheet(env, ref)
+	}
 	if ref.Kind != edit.KindWorksheet {
 		return nil
 	}
@@ -154,6 +159,57 @@ func selectTab(env *Env, ref edit.SheetRef, on bool) error {
 	}
 	env.ChangedSheet(ref.Name, 0)
 	return nil
+}
+
+// deselectChartsheet clears tabSelected in the sheetViews of chartsheet
+// ref. A part that cannot be read is left alone: its defect does not
+// block hiding the sheet.
+func deselectChartsheet(env *Env, ref edit.SheetRef) error {
+	text, err := env.WS.PartText(ref.Part)
+	if err != nil {
+		return nil //nolint:nilerr // the sheet's defect does not block
+	}
+	start, end, ok := childSpan(text, "sheetViews")
+	if !ok {
+		return nil
+	}
+	out, err := SelectViews(text[start:end], false)
+	if err != nil || out == text[start:end] {
+		return nil //nolint:nilerr // the sheet's defect does not block
+	}
+	if err := env.WS.SetPartText(ref.Part, text[:start]+out+text[end:]); err != nil {
+		return FromEdit(err, "at")
+	}
+	env.ChangedSheet(ref.Name, 0)
+	return nil
+}
+
+// childSpan returns the span of the first child element named local of
+// the root of src, a part's text; false when there is none or src does
+// not lex that far.
+func childSpan(src, local string) (start, end int, ok bool) {
+	inRoot := false
+	for i := 0; i < len(src); {
+		t, err := xmlscan.Next(src, i)
+		if err != nil {
+			return 0, 0, false
+		}
+		i = t.End
+		switch {
+		case !t.IsElement():
+			continue
+		case !inRoot:
+			inRoot = true
+			continue
+		}
+		if _, i, err = xmlscan.ElementEnd(src, t); err != nil {
+			return 0, 0, false
+		}
+		if t.Local(src) == local {
+			return t.Start, i, true
+		}
+	}
+	return 0, 0, false
 }
 
 // setFreeze applies freeze to ref and reports whether anything changed.

@@ -167,7 +167,9 @@ var ErrNoChildren = errors.New("the group has no child objects")
 // rule, in the group's child space), and the offset and extent the image
 // of those bounds under the group's current map, so that every child
 // keeps its slide-space place (within FitTolerance). Rotation and flips
-// stay. It also reports whether any branch changes.
+// stay. An extent that rounds to 0 is ErrInexpressible: the children's
+// boxes cannot be derived through it. It also reports whether any branch
+// changes.
 func FitFrames(h *edit.Handle) ([]derive.StoredGroupXfrm, bool, error) {
 	out := make([]derive.StoredGroupXfrm, h.Branches())
 	changed := false
@@ -216,6 +218,9 @@ func FitFrames(h *edit.Handle) ([]derive.StoredGroupXfrm, bool, error) {
 			if d := math.Hypot(a.X-z.X, a.Y-z.Y); d > FitTolerance {
 				return nil, false, fmt.Errorf("%w: refitting would move children by %.2f EMU", ErrInexpressible, d)
 			}
+		}
+		if w == 0 && bw*sx != 0 || hh == 0 && bh*sy != 0 {
+			return nil, false, fmt.Errorf("%w: refitting would round the group's extent to 0 and leave its children no box", ErrInexpressible)
 		}
 		if nf != old {
 			changed = true

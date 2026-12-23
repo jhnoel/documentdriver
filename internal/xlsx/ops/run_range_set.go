@@ -41,7 +41,7 @@ func (o *RangeSet) Run(env *Env) error {
 	if err != nil || same {
 		return err
 	}
-	for _, a := range s.Index().Anchors() {
+	for _, a := range s.Anchors() {
 		ar1, ac1, ar2, ac2 := a.Ref.Bounds()
 		if r1 <= ar2 && r2 >= ar1 && c1 <= ac2 && c2 >= ac1 &&
 			!(r1 <= ar1 && c1 <= ac1 && r2 >= ar2 && c2 >= ac2) {

@@ -3,6 +3,8 @@ package apply
 import (
 	"bytes"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,8 +166,8 @@ func TestTableShapeUndo(t *testing.T) {
 }
 
 // blockSlide is a 3 by 3 table whose row 1 cell 1 spans two rows and two
-// columns, as PowerPoint writes a block merge: (1,2) hMerge, (2,1)
-// vMerge, (2,2) both.
+// columns: (1,2) hMerge, (2,1) vMerge, (2,2) both. Its merged cells do
+// not repeat the spans, as those PowerPoint writes do (repeatedSpans).
 func blockSlide() []byte {
 	tbl := pptxtest.TblPr + pptxtest.Grid(3) +
 		pptxtest.Row(pptxtest.Cell(` gridSpan="2" rowSpan="2"`, "Block"), pptxtest.EmptyCell(` hMerge="1"`), pptxtest.Cell("", "r1c3")) +
@@ -232,14 +234,15 @@ func flags(t *testing.T, path string) [][]string {
 // TestTableShapeBlockMerge: inserting a row or column strictly inside a
 // region merged both ways grows the span along that axis only and merges
 // the new cells the way PowerPoint marks a block's covered cells: the
-// region's first column (row) vMerge (hMerge), the others both.
+// region's first column (row) vMerge (hMerge) with the region's gridSpan
+// (rowSpan), the others both.
 func TestTableShapeBlockMerge(t *testing.T) {
 	for _, c := range []struct {
 		op   string
 		want string
 	}{
-		{`{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}`, "[[gs2rs3 h -] [v hv -] [v hv -] [- - -]]"},
-		{`{"op":"column.insert","at":"slide1/s3/column:2","position":"before"}`, "[[gs3rs2 h h -] [v hv hv -] [- - - -]]"},
+		{`{"op":"row.insert","at":"slide1/s3/row:1","position":"after"}`, "[[gs2rs3 h -] [gs2v hv -] [v hv -] [- - -]]"},
+		{`{"op":"column.insert","at":"slide1/s3/column:2","position":"before"}`, "[[gs3rs2 rs2h h -] [v hv hv -] [- - - -]]"},
 		{`{"op":"column.insert","at":"slide1/s3/column:3","position":"before"}`, "[[gs2rs2 h - -] [v hv - -] [- - - -]]"},
 		{`{"op":"row.delete","at":"slide1/s3/row:2"}`, "[[gs2 h -] [- - -]]"},
 		{`{"op":"column.delete","at":"slide1/s3/column:2"}`, "[[rs2 -] [v -] [- -]]"},
@@ -250,6 +253,115 @@ func TestTableShapeBlockMerge(t *testing.T) {
 		}
 		if got := fmtRows(flags(t, path)); got != c.want {
 			t.Errorf("%s:\n got %s\nwant %s", c.op, got, c.want)
+		}
+	}
+}
+
+// repeatedSpans is a 5 by 5 table with a 3 by 3 block at row 2 cell 2
+// that states its spans as PowerPoint and Google Slides do: gridSpan
+// again on each row's first merged cell, rowSpan on each column's.
+func repeatedSpans() []byte {
+	tbl := pptxtest.TblPr + pptxtest.Grid(5)
+	for r := range 5 {
+		var cells []string
+		for c := range 5 {
+			attrs := ""
+			if r >= 1 && r <= 3 && c >= 1 && c <= 3 {
+				if c == 1 {
+					attrs += ` gridSpan="3"`
+				}
+				if r == 1 {
+					attrs += ` rowSpan="3"`
+				}
+				if c > 1 {
+					attrs += ` hMerge="1"`
+				}
+				if r > 1 {
+					attrs += ` vMerge="1"`
+				}
+			}
+			cells = append(cells, pptxtest.EmptyCell(attrs))
+		}
+		tbl += pptxtest.Row(cells...)
+	}
+	return pptxtest.Slide(pptxtest.Shape(2, "Title"), pptxtest.TableFrame(3, tbl))
+}
+
+// TestTableShapeRepeatedSpans: every insert and delete of one or two rows
+// or columns of a table whose merged cells repeat the block's spans
+// leaves a table that reads back whole, its block written as before, new
+// cells included: each first cell of a row (column) repeats the anchor's
+// gridSpan (rowSpan); only a delete that cuts the anchor off is refused.
+func TestTableShapeRepeatedSpans(t *testing.T) {
+	for _, line := range []string{"row", "column"} {
+		for at := 1; at <= 5; at++ {
+			for count := 1; count <= 2; count++ {
+				for _, do := range []string{"before", "after", "delete"} {
+					op := fmt.Sprintf(`{"op":"%s.insert","at":"slide1/s3/%[1]s:%d","count":%d,"position":"%s"}`, line, at, count, do)
+					along := 3
+					switch {
+					case do == "delete":
+						if at+count > 6 {
+							continue
+						}
+						op = fmt.Sprintf(`{"op":"%s.delete","at":"slide1/s3/%[1]s:%d","count":%d}`, line, at, count)
+						for l := at; l < at+count; l++ {
+							if l >= 2 && l <= 4 {
+								along--
+							}
+						}
+					case at == 3, at == 2 && do == "after", at == 4 && do == "before":
+						along += count
+					}
+					path := pptxtest.Deck(t, repeatedSpans())
+					_, err := Run(path, []byte(`{"ops":[`+op+`]}`), Options{})
+					if cut := do == "delete" && at <= 2 && at+count > 2; cut {
+						if err == nil || !strings.Contains(err.Error(), "cuts a merged cell") {
+							t.Errorf("%s: %v, want a refusal", op, err)
+						}
+						continue
+					}
+					if err != nil {
+						t.Errorf("%s: %v", op, err)
+						continue
+					}
+					want := map[string]int{"row": 3, "column": 3}
+					want[line] = along
+					gs, rs := "", ""
+					if want["column"] > 1 {
+						gs = fmt.Sprintf("gs%d", want["column"])
+					}
+					if want["row"] > 1 {
+						rs = fmt.Sprintf("rs%d", want["row"])
+					}
+					var block [][]string // the block's cells, the rest left out
+					for _, row := range flags(t, path) {
+						if row = slices.DeleteFunc(row, func(f string) bool { return f == "-" }); len(row) > 0 {
+							block = append(block, row)
+						}
+					}
+					var wantBlock [][]string
+					for r := range want["row"] {
+						var row []string
+						for c := range want["column"] {
+							switch {
+							case r == 0 && c == 0:
+								row = append(row, gs+rs)
+							case r == 0:
+								row = append(row, rs+"h")
+							case c == 0:
+								row = append(row, gs+"v")
+							default:
+								row = append(row, "hv")
+							}
+						}
+						wantBlock = append(wantBlock, row)
+					}
+					if got, want := fmtRows(block), fmtRows(wantBlock); got != want {
+						t.Errorf("%s:\n got %s\nwant %s", op, got, want)
+					}
+				}
+			}
 		}
 	}
 }

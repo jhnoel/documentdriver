@@ -165,16 +165,21 @@ impl<'a> From<&'a Vec<u8>> for Input<'a> {
     }
 }
 
+/// open_input returns the package of input, for reading only.
+fn open_input(input: Input) -> Result<Rc<opc::Package>> {
+    match input {
+        Input::Bytes(b) => opc::open_bytes(b, opc::default_limits()),
+        // Reading edits no tree, so every read shares one of each part.
+        Input::Package(p) => Ok(p.read_again()),
+    }
+}
+
 /// openDoc opens the package in input, its document structure and the
 /// inheritance resolver over it, as Document does.
 pub(crate) fn open_doc<'a>(
     input: impl Into<Input<'a>>,
 ) -> Result<(Rc<opc::Package>, Rc<Document>, Rc<Resolver>)> {
-    let opened = match input.into() {
-        Input::Bytes(b) => opc::open_bytes(b, opc::default_limits()),
-        Input::Package(p) => Ok(p.open_again()),
-    };
-    let pkg = opened.map_err(|err| gostd::errorf!(wrap err; "vsdx: {err}"))?;
+    let pkg = open_input(input.into()).map_err(|err| gostd::errorf!(wrap err; "vsdx: {err}"))?;
     let d = vsdx_doc::open(&pkg)?; // its errors already carry one "vsdx:" prefix
     let r = vsdx_inherit::new(&d);
     Ok((pkg, d, r))
@@ -432,6 +437,29 @@ mod tests {
             f.res.notes[0].reason,
             "search stopped after 2 matches at --limit"
         );
+    }
+
+    /// The reads of one open package share the tree of a part.
+    #[test]
+    fn reads_of_a_package_share_its_trees() {
+        let part = |name: &str, body: &str| opc::ZipMember {
+            name: name.into(),
+            body: body.into(),
+        };
+        let zip = opc::build_zip(&[
+            part(
+                "[Content_Types].xml",
+                "<Types xmlns='http://schemas.openxmlformats.org/package/2006/content-types'>\
+                 <Default Extension='xml' ContentType='application/xml'/></Types>",
+            ),
+            part("a.xml", "<a/>"),
+        ]);
+        let p = opc::open_bytes(&zip.unwrap(), opc::default_limits()).unwrap();
+        let root = || {
+            let pkg = open_input(Input::Package(&p)).unwrap();
+            pkg.part("a.xml").unwrap().tree().unwrap().root().unwrap()
+        };
+        assert!(root() == root());
     }
 
     /// Values are matched as read prints them, without quotes.

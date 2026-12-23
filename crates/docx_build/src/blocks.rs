@@ -77,6 +77,7 @@ pub(crate) fn collect(
     // tables: document HTML
     let mut root = Vec::new();
     let mut stack = Vec::new();
+    let mut cells = 0; // the w:tc of the closed tables
     // Whether the container's last block is an open paragraph: the parser
     // puts no table structure between a paragraph's open and close.
     let mut open = false;
@@ -102,7 +103,7 @@ pub(crate) fn collect(
                 if !tables {
                     return Err(unsupported("table"));
                 }
-                structure(&mut stack, &mut root, it)?;
+                structure(&mut stack, &mut root, &mut cells, it)?;
                 open = false;
             }
             ItemKind::ItemAtom => {
@@ -125,10 +126,12 @@ pub(crate) fn collect(
 }
 
 /// structure applies one table token to the open tables; root takes a
-/// closed table no other holds.
+/// closed table no other holds. cells counts the cells of the closed ones
+/// (tableCells).
 pub(crate) fn structure(
     stack: &mut Vec<Frame>,
     root: &mut Vec<Block>,
+    cells: &mut i64,
     it: &Item,
 ) -> std::result::Result<(), gostd::Error> {
     let a = it.table.as_deref().cloned().unwrap_or_default();
@@ -152,6 +155,12 @@ pub(crate) fn structure(
             };
             if f.table.rows.is_empty() {
                 return Err(content_err("a table needs at least one row"));
+            }
+            *cells += table_cells(&f.table);
+            if *cells > MAX_TABLE_CELLS {
+                return Err(content_err(format!(
+                    "the tables have more than {MAX_TABLE_CELLS} cells, counting a cell in every row its rowspan covers"
+                )));
             }
             if let Some(c) = container(root, stack) {
                 c.push(Block {
@@ -200,6 +209,19 @@ pub(crate) fn structure(
         }
     }
     Ok(())
+}
+
+/// maxTableCells is the most cells the tables of one HTML may have as
+/// tableCells counts them: a short HTML with large rowspans asks for the
+/// square of its length.
+const MAX_TABLE_CELLS: i64 = 1_000_000;
+
+/// tableCells is the number of w:tc table t is written with, without its
+/// nested tables': one for each row a cell covers.
+fn table_cells(t: &Table) -> i64 {
+    let rows = t.rows.iter().rev().zip(1..);
+    rows.flat_map(|(row, left)| row.cells.iter().map(move |c| c.rowspan.min(left)))
+        .sum()
 }
 
 /// span reads a colspan or rowspan: 1 when absent, else a count from 1 to
@@ -408,6 +430,41 @@ mod tests {
                 span(name, &v(s)).err().unwrap().to_string(),
                 format!("{name} must be a whole number from 1 to {limit}")
             );
+        }
+    }
+
+    /// The tables of one HTML have at most MAX_TABLE_CELLS cells together,
+    /// where a cell counts once for each row it covers.
+    #[test]
+    fn table_cell_limit() {
+        // rows rows of one cell spanning to the end: rows*(rows+1)/2 cells.
+        let tables = |sizes: &[usize]| {
+            let mut out = Vec::new();
+            for &rows in sizes {
+                out.extend(items("table"));
+                for _ in 0..rows {
+                    let mut row = items("tr td /td /tr");
+                    row[1].table = Some(Rc::new(TableAttrs {
+                        rowspan: Opt {
+                            v: "65534".into(),
+                            ok: true,
+                        },
+                        ..Default::default()
+                    }));
+                    out.extend(row);
+                }
+                out.extend(items("/table"));
+            }
+            out
+        };
+        assert_eq!(blocks(&tables(&[1000, 900])).unwrap().len(), 2); // 905950
+        for sizes in [&[1414][..], &[1000, 1000]] {
+            let err = blocks(&tables(sizes)).err().unwrap();
+            assert_eq!(
+                err.to_string(),
+                "the tables have more than 1000000 cells, counting a cell in every row its rowspan covers"
+            );
+            assert!(err.is(&err_content()));
         }
     }
 }

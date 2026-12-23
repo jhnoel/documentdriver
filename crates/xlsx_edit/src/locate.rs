@@ -70,7 +70,9 @@ pub(crate) fn locate_layout(src: &str, ix: &xlsx_sheet::Index) -> gostd::Result<
     for a in ooxml_xmlscan::attrs(src, root) {
         let n = a.name(src);
         if n == "xmlns" || n.starts_with("xmlns:") {
-            l.decls += &format!(" {n}=\"{}\"", a.raw(src));
+            // In its own quotes: the value may hold the other kind.
+            let q = a.quote(src) as char;
+            l.decls += &format!(" {n}={q}{}{q}", a.raw(src));
         }
     }
     l.content_start = root.end;

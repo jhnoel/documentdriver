@@ -195,7 +195,27 @@ func set(img *image.RGBA, x, y int, c color.RGBA) {
 // line draws a straight line from x0, y0 to x1, y1 in colour c.
 func line(img *image.RGBA, x0, y0, x1, y1 float64, c color.RGBA) {
 	n := int(math.Max(math.Abs(x1-x0), math.Abs(y1-y0))) + 1
-	for i := 0; i <= n; i++ {
+	// Only the steps on the image are taken, a few before and after it for
+	// what a float64 rounds away, so a line far longer than the page costs
+	// the page.
+	b := img.Bounds()
+	t0, t1 := 0.0, 1.0
+	for _, s := range [2][4]float64{{x0, x1, float64(b.Min.X), float64(b.Max.X)}, {y0, y1, float64(b.Min.Y), float64(b.Max.Y)}} {
+		slack := 2 + (math.Abs(s[0])+math.Abs(s[1]))*1e-15
+		lo, hi := (s[2]-slack-s[0])/(s[1]-s[0]), (s[3]+slack-s[0])/(s[1]-s[0])
+		if s[0] == s[1] || math.IsNaN(lo) || math.IsNaN(hi) {
+			continue
+		}
+		t0, t1 = max(t0, min(lo, hi)), min(t1, max(lo, hi))
+	}
+	first, last := 0, n
+	if t0 > 0 {
+		first = int(math.Min(t0, 1) * float64(n))
+	}
+	if t1 < 1 {
+		last = min(n, int(math.Max(t1, -1)*float64(n))+1)
+	}
+	for i := first; i <= last; i++ {
 		t := float64(i) / float64(n)
 		set(img, int(math.Round(x0+(x1-x0)*t)), int(math.Round(y0+(y1-y0)*t)), c)
 	}

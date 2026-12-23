@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/casefold"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
@@ -18,43 +19,63 @@ import (
 // the outputs back.
 
 // FormulaEdit is one formula cell of another sheet to rewrite: its new
-// <f> text (stored form). Shared groups keep their type, ref and si
-// (on another sheet no cell moves, so only a master's text changes).
+// <f> text (stored form). A cell keeps its <f>'s type, ref and si, except
+// with Plain: a member of a shared group that the edit takes apart becomes
+// a plain formula, or with Shared a member of the shared group SI, its
+// master when Ref (the group's cells) is set.
 type FormulaEdit struct {
 	Row, Col int
 	Text     string
+	Plain    bool
+	Shared   bool
+	SI       int
+	Ref      string
 }
 
 // OtherSheet returns the formula rewrites another worksheet needs for e
 // (src its whole text, sh.Own its name): a byte prefilter for e.Sheet's
 // name (bare or quoted, ignoring case) returns nothing at once for a
 // sheet that cannot reference it; otherwise one sheet.Scan finds every
-// <f> with text and formula.Shift rewrites it. Stats.RefErrors are the
+// <f> with text and formula.Shift rewrites it; a shared group that reads
+// e.Sheet is rewritten as a whole, by what each member reads
+// (otherShared). Stats.RefErrors are the
 // cells (A1, no sheet) that gained #REF!. A formula that does not lex
 // cleanly (formula.Validate fails) and mentions the sheet's name is an
 // *Unlexed naming the cell (unreadable_target, ruling C2).
 func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, Stats, error) {
+	return otherSheet(src, sh, e, 0)
+}
+
+// otherSheet is OtherSheet, and errTooLarge when the shared formulas it
+// takes apart need more than room bytes (checkRoom).
+func otherSheet(src string, sh formula.Sheets, e formula.Edit, room int64) ([]FormulaEdit, Stats, error) {
 	if !mayName(src, e.Sheet) {
 		return nil, Stats{}, nil
 	}
-	name := strings.ToLower(e.Sheet)
+	name := casefold.Simple(e.Sheet)
 	quoted := strings.ReplaceAll(name, "'", "''")
 	var edits []FormulaEdit
 	var stats Stats
+	var shared otherShared
 	_, err := sheet.Scan(src, sheet.ScanOptions{From: 1, To: formula.MaxRows, Row: func(row *sheet.Row) error {
 		for _, cell := range row.Cells {
+			shared.noteSI(&cell)
 			text := cell.F.Text
 			if text == "" {
+				shared.addChild(&cell)
 				continue
 			}
 			address := (formula.Cell{Row: cell.Row, Col: cell.Col}).String()
 			if err := formula.Validate(text); err != nil {
-				lowerText := strings.ToLower(text)
+				lowerText := casefold.Simple(text)
 				if name == "" || strings.Contains(lowerText, name) || strings.Contains(lowerText, quoted) {
 					u := cellFormula(sh.Own, formula.Cell{Row: cell.Row, Col: cell.Col})
 					u.Text = text
 					return &u
 				}
+				continue
+			}
+			if shared.addMaster(&cell, e.Sheet) {
 				continue
 			}
 			out, refError, err := DefinedName(text, sh, e)
@@ -74,7 +95,7 @@ func OtherSheet(src string, sh formula.Sheets, e formula.Edit) ([]FormulaEdit, S
 	if err != nil {
 		return nil, Stats{}, err
 	}
-	return edits, stats, nil
+	return shared.rewrites(edits, stats, sh, e, room)
 }
 
 // DefinedName rewrites one definedName's stored formula for e (sh.Own
@@ -92,11 +113,11 @@ func DefinedName(text string, sh formula.Sheets, e formula.Edit) (out string, re
 // reference to sheet (its name, bare or quoted, ignoring case, or an
 // entity or character reference that could spell it).
 func mayName(src, sheet string) bool {
-	name := strings.ToLower(sheet)
+	name := casefold.Simple(sheet)
 	if name == "" || strings.Contains(src, "&") {
 		return true
 	}
-	lower := strings.ToLower(src)
+	lower := casefold.Simple(src)
 	return strings.Contains(lower, name) || strings.Contains(lower, strings.ReplaceAll(name, "'", "''"))
 }
 

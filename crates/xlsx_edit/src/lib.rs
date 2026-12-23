@@ -58,8 +58,12 @@
 //! the detail). Anything else is a bug or an I/O failure.
 #![forbid(unsafe_code)]
 
+mod anchors;
+mod arrays;
+mod bandpart;
 mod borderkernel;
 mod cell;
+mod cellplaces;
 mod cellxml;
 mod comments;
 mod defaultstyles;
@@ -71,10 +75,12 @@ mod held;
 mod heldformat;
 mod hyperlinks;
 mod locate;
+mod numfmtid;
 mod recalc;
 mod restorenames;
 mod restoretables;
 mod samemarkup;
+mod sharedparts;
 mod sheet;
 mod sheetcopy;
 mod sheetdelete;
@@ -90,6 +96,7 @@ mod workbook;
 mod workspace;
 mod xfrefs;
 
+pub use anchors::*;
 pub(crate) use borderkernel::*;
 pub use cell::*;
 pub use cellxml::*;
@@ -102,6 +109,7 @@ pub use filterdb::*;
 pub use held::*;
 pub(crate) use heldformat::*;
 pub(crate) use locate::*;
+pub(crate) use numfmtid::*;
 pub(crate) use restorenames::*;
 pub(crate) use restoretables::*;
 pub(crate) use samemarkup::*;

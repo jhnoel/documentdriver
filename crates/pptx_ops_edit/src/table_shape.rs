@@ -268,10 +268,21 @@ pub(crate) struct AnchorInner {
 /// anchors returns the cells of g that span more than one line along l
 /// (and are not themselves merged away).
 pub(crate) fn anchors(g: &pptx_derive::Table, l: Line) -> Vec<AnchorInner> {
+    let mut out = spanning(g, l);
+    out.retain(|a| !a.cell.merged());
+    out
+}
+
+/// spanning returns every cell of g whose span along l is above 1, the
+/// merged-away ones included: PowerPoint and Google Slides repeat a
+/// block's gridSpan on the first cell of each row it covers (beside
+/// vMerge) and its rowSpan on the first cell of each column (beside
+/// hMerge), and an edit along l changes those as it changes the anchor's.
+pub(crate) fn spanning(g: &pptx_derive::Table, l: Line) -> Vec<AnchorInner> {
     let mut out = Vec::new();
     for (r, row) in g.cells.iter().enumerate() {
         for (c, &cell) in row.iter().enumerate() {
-            if cell.merged() || span(cell, l) < 2 {
+            if span(cell, l) < 2 {
                 continue;
             }
             let (r, c) = (r as i64, c as i64);
@@ -316,8 +327,8 @@ impl Workspace {
     /// a:endParaRPr and loses all text (a cell without one gets an empty
     /// a:txBody). New cells lose their spans and merge flags, except where
     /// the insertion falls strictly inside a merged region: the anchor's span
-    /// grows by count and the new cells it covers are merged into it (vMerge,
-    /// hMerge). The frame's a:ext grows by the new lines' size. A copied
+    /// grows by count, with the copies of it the block's merged cells repeat,
+    /// and the new cells it covers are merged into it (vMerge, hMerge). The frame's a:ext grows by the new lines' size. A copied
     /// a16:rowId or a16:colId gets a new value from ids, unique in the table
     /// (unusedID).
     pub fn insert_lines(
@@ -403,20 +414,23 @@ impl Workspace {
         let p = if after { at + 1 } else { at };
         // Regions the insertion falls strictly inside grow; the new cells in
         // their columns (rows) are merged into them.
-        let mut crossed: HashMap<i64, &str> = HashMap::new(); // index across the axis -> merge flags of a new cell
-        for a in anchors(&b.grid, l) {
+        let mut crossed: HashMap<i64, Covered> = HashMap::new(); // index across the axis -> what a new cell states
+        for a in spanning(&b.grid, l) {
             if a.along < p && p < a.along + a.span {
                 h.set_node_attr(
                     a.cell.elem,
                     span_attr(l),
                     &a.span.wrapping_add(count).to_string(),
                 )?;
+                if a.cell.merged() {
+                    continue; // the block's anchor marks the new cells
+                }
                 for o in a.over..a.over + a.cross {
-                    crossed.insert(o, merge_flags(l, o == a.over));
+                    crossed.insert(o, covered_cell(l, o == a.over, a.cross));
                 }
             }
         }
-        let flags = |i: usize| crossed.get(&(i as i64)).copied().unwrap_or("");
+        let within = |i: usize| crossed.get(&(i as i64)).copied().unwrap_or_default();
         let start = |tmpl: Node| {
             if after {
                 ooxml_edit::just_after(tmpl)
@@ -439,7 +453,7 @@ impl Workspace {
                         .filter(|&tc| pptx_derive::is(tc, pptx_derive::DML, "tc"))
                         .collect();
                     for (c, tc) in cells.into_iter().enumerate() {
-                        self.empty_cell(h, part, tc, flags(c))?;
+                        self.empty_cell(h, part, tc, within(c))?;
                     }
                 }
                 b.grid.rows[ix]
@@ -460,7 +474,7 @@ impl Workspace {
                         let cp = self.core.copy(tmpl)?;
                         self.core.insert(part, pos, cp, &[])?;
                         pos = ooxml_edit::just_after(cp);
-                        self.empty_cell(h, part, cp, flags(r))?;
+                        self.empty_cell(h, part, cp, within(r))?;
                     }
                 }
                 b.grid.cols[ix]
@@ -470,14 +484,30 @@ impl Workspace {
     }
 }
 
-/// mergeFlags returns the merge flags of a new cell inside a region along
-/// l: "v" (vMerge) or "h" (hMerge) for the region's first line across
-/// the axis, "hv" for the others.
-pub(crate) fn merge_flags(l: Line, first: bool) -> &'static str {
-    match l {
-        Line::Rows if first => "v",
-        Line::Columns if first => "h",
-        _ => "hv",
+/// Covered is what a new cell inside a merged region states: its merge
+/// flags, and the attribute and value of the region's span across the axis
+/// edited, for a cell that repeats it. The default is a cell outside every
+/// region.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Covered {
+    h_merge: bool,
+    v_merge: bool,
+    span: Option<(&'static str, i64)>,
+}
+
+/// covered_cell returns what a new cell inside a region along l states, as
+/// PowerPoint writes a block's covered cells: the first across the axis is
+/// merged along l only and repeats cross, the region's span across the
+/// axis, when it is above 1; the others are merged both ways.
+pub(crate) fn covered_cell(l: Line, first: bool, cross: i64) -> Covered {
+    let across = match l {
+        Line::Rows => Line::Columns,
+        Line::Columns => Line::Rows,
+    };
+    Covered {
+        h_merge: l == Line::Columns || !first,
+        v_merge: l == Line::Rows || !first,
+        span: (first && cross > 1).then(|| (span_attr(across), cross)),
     }
 }
 
@@ -557,8 +587,7 @@ pub(crate) fn fresh_id(
 
 impl Workspace {
     /// emptyCell makes the new cell tc empty: no spans or merge flags but
-    /// flags ("v", "h" or "hv", the merge it falls inside), its a:extLst
-    /// removed, its text body reduced to the first paragraph's a:pPr and
+    /// those of within, the merge it falls inside, its a:extLst removed, its text body reduced to the first paragraph's a:pPr and
     /// a:endParaRPr after a:bodyPr and a:lstStyle; a cell without a text body
     /// gets an empty one, first in the cell as CT_TableCell orders it.
     pub(crate) fn empty_cell(
@@ -566,15 +595,18 @@ impl Workspace {
         h: &ooxml_edit::Handle,
         part: &str,
         tc: Node,
-        flags: &str,
+        within: Covered,
     ) -> std::result::Result<(), gostd::Error> {
         for a in ["gridSpan", "rowSpan", "hMerge", "vMerge"] {
             h.remove_node_attr(tc, a)?;
         }
-        if flags.contains('h') {
+        if let Some((attr, span)) = within.span {
+            h.set_node_attr(tc, attr, &span.to_string())?;
+        }
+        if within.h_merge {
             h.set_node_attr(tc, "hMerge", "1")?;
         }
-        if flags.contains('v') {
+        if within.v_merge {
             h.set_node_attr(tc, "vMerge", "1")?;
         }
         if let Some(lst) = pptx_derive::child(tc, pptx_derive::DML, "extLst") {
@@ -657,7 +689,7 @@ impl Workspace {
     /// DeleteLines deletes count rows (or columns) of the table frame at ref
     /// from line at (1-based), in every branch, and declares the frame as the
     /// plan's target. A region merged across the deleted lines and others
-    /// loses the deleted ones from its span; a region whose anchor cell is
+    /// loses the deleted ones from its span, on every cell that states it; a region whose anchor cell is
     /// deleted while it reaches past the deleted lines is refused
     /// (ErrMergeCut), and so is deleting every row or column (ErrLastLine).
     /// The frame's a:ext shrinks by the deleted lines' size, or becomes the
@@ -729,7 +761,7 @@ pub(crate) fn delete_branch(
     count: i64,
 ) -> std::result::Result<(), gostd::Error> {
     let hi = lo + count;
-    for a in anchors(&b.grid, l) {
+    for a in spanning(&b.grid, l) {
         if a.along >= lo {
             continue; // after the deleted lines, or deleted with them
         }

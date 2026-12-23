@@ -141,15 +141,21 @@ impl Workspace {
             bail!("edit: a workbook keeps one sheet");
         }
         let owned = self.owned_parts(index)?;
+        self.part_refs.take();
         let ref_ = self.sheets.borrow()[index as usize].clone();
         let entry = self.sheet_entry(index)?;
         let h = self.workbook_handle()?;
+        for r in self.refs_in.borrow_mut().iter_mut() {
+            if r.id == ref_.id {
+                r.id = -1;
+            }
+        }
         let root = h.elem(0);
         let mut del = SheetDeletion::default();
         if let Some(names) = main_child(root, "definedNames") {
             let mut gone = Vec::new();
             for e in names.elements_seq() {
-                if e.local() != "definedName" {
+                if !e.is(names.space(), "definedName") {
                     continue;
                 }
                 let Some(i) = e
@@ -175,7 +181,7 @@ impl Workspace {
         }
         if let Some(views) = main_child(root, "bookViews") {
             for e in views.elements_seq() {
-                if e.local() != "workbookView" {
+                if !e.is(views.space(), "workbookView") {
                     continue;
                 }
                 for attr in ["activeTab", "firstSheet"] {

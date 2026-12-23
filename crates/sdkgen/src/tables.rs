@@ -121,14 +121,19 @@ fn list<T>(items: impl IntoIterator<Item = T>, one: impl Fn(T) -> String) -> Str
 /// A field and the fields of what it holds.
 fn field(f: &cli::FieldDoc) -> String {
     format!(
-        r#"{{"name":{},"type":{},"doc":{},"required":{},"default":{},"enum":{},"fields":{}}}"#,
+        r#"{{"name":{},"type":{},"doc":{},"required":{},"default":{},"enum":{},"fields":{},"object":{},"forms":{}}}"#,
         string(&f.name),
         string(&f.type_),
         string(&f.doc),
         f.required,
         string(&f.default),
         list(&f.enum_, |e| string(e)),
-        list(&f.fields, field)
+        list(&f.fields, field),
+        string(f.object),
+        list(f.forms, |(needs, may)| {
+            let names = |n: &[&str]| list(n, |n| string(n));
+            format!(r#"{{"needs":{},"may":{}}}"#, names(needs), names(may))
+        })
     )
 }
 

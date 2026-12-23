@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/geom"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
@@ -59,6 +60,16 @@ func Patched(t testing.TB, name string, edits map[string][2]string) string {
 		members[member] = strings.Replace(body, e[0], e[1], 1)
 	}
 	return writePackage(t, name+"-patched.vsdx", members)
+}
+
+// Rewritten builds the fixture testdata/vsdx/<name> after change has
+// edited its members (by zip name) and returns its path: for the forms
+// Patched cannot express, such as a part under another name.
+func Rewritten(t testing.TB, name string, change func(members map[string]string)) string {
+	t.Helper()
+	members := fixtureMembers(t, name)
+	change(members)
+	return writePackage(t, name+"-rewritten.vsdx", members)
 }
 
 // Blank builds the blank drawing from its golden members,
@@ -108,6 +119,78 @@ func Generated(t testing.TB, n int) string {
 	members := fixtureMembers(t, "v2-master")
 	members["visio/pages/page1.xml"] = generatedPage(n)
 	return writePackage(t, fmt.Sprintf("generated-%d.vsdx", n), members)
+}
+
+// GeneratedPages builds a drawing of pages pages, each a copy of the page
+// of Generated(shapes), and returns its path.
+func GeneratedPages(t testing.TB, pages, shapes int) string {
+	t.Helper()
+	members := fixtureMembers(t, "v2-master")
+	page, list := generatedPage(shapes), members["visio/pages/pages.xml"]
+	start, end := strings.Index(list, "<PageSheet"), strings.Index(list, "</PageSheet>")
+	if pages < 1 || start < 0 || end < 0 {
+		t.Fatalf("vsdxtest.GeneratedPages(%d): at least one page, and a page sheet to copy", pages)
+	}
+	sheet := list[start : end+len("</PageSheet>")]
+	var pagesXML, rels, overrides strings.Builder
+	fmt.Fprintf(&pagesXML, "<Pages xmlns='%s' xmlns:r='%s' xml:space='preserve'>", vsd.NSMain2012, vsd.NSRel)
+	rels.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for i := range pages {
+		fmt.Fprintf(&pagesXML, "<Page ID='%d' NameU='Page-%d' Name='Page-%d'>%s<Rel r:id='rId%d'/></Page>", i, i+1, i+1, sheet, i+1)
+		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="%s" Target="page%d.xml"/>`, i+1, ctypes.RelPage, i+1)
+		if i > 0 {
+			fmt.Fprintf(&overrides, `<Override PartName="/visio/pages/page%d.xml" ContentType="%s"/>`, i+1, ctypes.CTMsVisioPage)
+		}
+		members[fmt.Sprintf("visio/pages/page%d.xml", i+1)] = page
+	}
+	members["visio/pages/pages.xml"] = pagesXML.String() + "</Pages>"
+	members["visio/pages/_rels/pages.xml.rels"] = rels.String() + "</Relationships>"
+	const types = "[Content_Types].xml"
+	members[types] = strings.Replace(members[types], "</Types>", overrides.String()+"</Types>", 1)
+	return writePackage(t, fmt.Sprintf("pages-%d.vsdx", pages), members)
+}
+
+// GeneratedShared is Generated(n) without the connectors and with every
+// shape stored under the same ID, 1.
+func GeneratedShared(t testing.TB, n int) string {
+	t.Helper()
+	members := fixtureMembers(t, "v2-master")
+	var b strings.Builder
+	b.WriteString("<PageContents xmlns='" + vsd.NSMain2012 + "' xml:space='preserve'><Shapes>")
+	for i := range n {
+		fmt.Fprintf(&b, "<Shape ID='1' Type='Shape'>%s</Shape>", placeCells(float64(1+i%50), float64(1+i/50)))
+	}
+	b.WriteString("</Shapes></PageContents>")
+	members["visio/pages/page1.xml"] = b.String()
+	return writePackage(t, fmt.Sprintf("shared-%d.vsdx", n), members)
+}
+
+// GeneratedNested builds a drawing of one page with n groups on one
+// layer, Notes, in chains of one group in another, and returns its path:
+// the more groups, the deeper they nest. n is a multiple of chains.
+func GeneratedNested(t testing.TB, n, chains int) string {
+	t.Helper()
+	members := fixtureMembers(t, "v2-master")
+	var b strings.Builder
+	b.WriteString("<PageContents xmlns='" + vsd.NSMain2012 + "' xml:space='preserve'><Shapes>")
+	for id := 1; id <= n; id++ {
+		fmt.Fprintf(&b, "<Shape ID='%d' Type='Group'>%s<Cell N='LayerMember' V='0'/><Shapes>", id, placeCells(1, 1))
+		if id%(n/chains) == 0 {
+			b.WriteString(strings.Repeat("</Shapes></Shape>", n/chains))
+		}
+	}
+	b.WriteString("</Shapes></PageContents>")
+	members["visio/pages/page1.xml"] = b.String()
+	const pages = "visio/pages/pages.xml"
+	members[pages] = strings.Replace(members[pages], "</PageSheet>", "<Section N='Layer'><Row IX='0'><Cell N='Name' V='Notes'/></Row></Section></PageSheet>", 1)
+	return writePackage(t, fmt.Sprintf("nested-%d.vsdx", n), members)
+}
+
+// placeCells are the place cells of a 1 inch square shape pinned at its
+// centre at (x, y) inches.
+func placeCells(x, y float64) string {
+	return fmt.Sprintf("<Cell N='PinX' V='%v'/><Cell N='PinY' V='%v'/><Cell N='Width' V='1'/><Cell N='Height' V='1'/>"+
+		"<Cell N='LocPinX' V='0.5'/><Cell N='LocPinY' V='0.5'/><Cell N='Angle' V='0'/><Cell N='FlipX' V='0'/><Cell N='FlipY' V='0'/>", x, y)
 }
 
 // fixtureMembers returns the zip members of fixture name: testdata/vsdx/

@@ -1,6 +1,7 @@
 //! The scaling gate of docx: read, find and each operation cost at most
 //! linearly more on a document of four times the paragraphs, in memory and,
 //! with LAWS_TIME_VERDICT=1, in time.
+use crate::boxcopies_test::{para, two_copies};
 use crate::laws_test::view_opt;
 use crate::*;
 use gostd::Result;
@@ -297,6 +298,89 @@ fn operations() {
     }
 }
 
+/// A revision of every paragraph costs in proportion to their number:
+/// neither finding nor settling one paragraph's edits goes through them all.
+#[test]
+fn revisions() {
+    check(
+        "revisions",
+        "docx apply text.revise, every paragraph",
+        &|n| {
+            applying(
+                large(n),
+                TRACK,
+                r#"{"op":"text.revise","all":true,"edits":[{"select":"ordinary","with":"plain","all":true}]}"#,
+                "",
+            )
+        },
+    );
+}
+
+/// Read, and an edit of every text box, cost in proportion to the number
+/// of boxes.
+#[test]
+fn text_boxes() {
+    let boxes = |n: usize| {
+        let mut b = String::new();
+        for i in 0..n {
+            let p = para(&format!("{:08X}", 2 * i + 2), "at it", "");
+            b += &para(
+                &format!("{:08X}", 2 * i + 1),
+                "host",
+                &two_copies(i + 1, &p, &p),
+            );
+        }
+        docx(&format!("{W}{W14}{IGNORABLE}"), &b)
+    };
+    check("text_boxes", "docx read, text boxes", &|n| {
+        let b = std::fs::read(boxes(n).1).unwrap();
+        let opt = docx_read::Options {
+            equation: view_opt().equation,
+            ..Default::default()
+        };
+        Ok(Box::new(move || {
+            docx_read::read(&b, "document", "", &opt).map(drop)
+        }))
+    });
+    check("text_boxes", "docx apply text.revise, text boxes", &|n| {
+        applying(
+            boxes(n),
+            DIRECT,
+            r#"{"op":"text.revise","all":true,"edits":[{"select":"t","with":"T","all":true}]}"#,
+            "",
+        )
+    });
+}
+
+/// Edits of one paragraph cost in proportion to their number: neither making
+/// one nor settling it reads the paragraph again, be its text one run or
+/// many, in a hyperlink or not.
+#[test]
+fn revisions_of_one_paragraph() {
+    let run = "<w:r><w:t>old</w:t></w:r><w:r><w:t xml:space=\"preserve\"> </w:t></w:r>";
+    for (name, mode, open, one, close) in [
+        ("one run", TRACK, "<w:r><w:t>", "old ", "end</w:t></w:r>"),
+        ("many runs", DIRECT, "", run, ""),
+        (
+            "a hyperlink",
+            TRACK,
+            "<w:hyperlink w:anchor=\"a\">",
+            run,
+            "</w:hyperlink>",
+        ),
+    ] {
+        let name = format!("docx apply text.revise, one paragraph, {name}");
+        check("revisions_of_one_paragraph", &name, &|n| {
+            applying(
+                docx(W, &format!("<w:p>{open}{}{close}</w:p>", one.repeat(n))),
+                mode,
+                r#"{"op":"text.revise","all":true,"edits":[{"select":"old","with":"new","all":true}]}"#,
+                "",
+            )
+        });
+    }
+}
+
 /// A plan costs what its operations do, not the document once for each.
 #[test]
 fn bulk() {
@@ -580,4 +664,112 @@ fn story_links() {
             )
         },
     );
+}
+
+/// insert_items checks paragraph.insert of a quarter as many paragraphs as
+/// the document has, each the one item returns.
+fn insert_items(test: &str, name: &str, item: fn(usize) -> String) {
+    check(test, name, &|n| {
+        let items = (0..n / 4).map(|i| item(i).into()).collect();
+        let html = docx_read::encode(&gostd::json::Value::Array(items), false)?;
+        let op = format!(
+            r#"{{"op":"paragraph.insert","at":"00000001","position":"after","html":{html}}}"#
+        );
+        applying(large(n), TRACK, &op, "")
+    });
+}
+
+/// paragraph.insert of many paragraphs into a large document reads the
+/// paragraph ids in use once, not once for each new paragraph.
+#[test]
+fn inserted_paragraphs() {
+    let name = "docx apply paragraph.insert of n/4 paragraphs";
+    insert_items("inserted_paragraphs", name, |i| format!("Item {i}"));
+}
+
+/// Many links to different targets.
+#[test]
+fn link_targets() {
+    insert_items(
+        "link_targets",
+        "docx apply paragraph.insert of n/4 links",
+        |i| format!(r#"<a href="https://example.com/{i}">link</a>"#),
+    );
+}
+
+/// The edges of n fields that end together are found in one walk of the
+/// paragraph, not one for each field or each pair of edges.
+#[test]
+fn nested_fields() {
+    let mark = |kind: &str| format!(r#"<w:r><w:fldChar w:fldCharType="{kind}"/></w:r>"#);
+    for (name, op) in [
+        (
+            "docx apply text.insert after n nested fields",
+            r#"{"op":"text.insert","at":"00000001","select":"res","position":"after","with":"Z"}"#,
+        ),
+        (
+            "docx apply comment.add on n nested fields",
+            r#"{"op":"comment.add","at":"00000001","select":"res","text":"c"}"#,
+        ),
+    ] {
+        check("nested_fields", name, &|n| {
+            let body = format!(
+                r#"<w:p w14:paraId="00000001">{}<w:r><w:t>res</w:t></w:r>{}<w:r><w:t>tail</w:t></w:r></w:p>"#,
+                (mark("begin") + &mark("separate")).repeat(n),
+                mark("end").repeat(n)
+            );
+            applying(docx(&[W, W14, IGNORABLE].concat(), &body), TRACK, op, "")
+        });
+    }
+}
+
+/// The comments anchored in a note that goes with its last reference are
+/// looked up in one reading of the comment parts, not one for each.
+#[test]
+fn note_comments() {
+    let name = "docx apply paragraph.delete with a note of n comments";
+    check("note_comments", name, &|n| {
+        let ns = [W, W14, IGNORABLE].concat();
+        let (mut refs, mut comments) = (String::new(), String::new());
+        for i in 0..n {
+            write!(refs, r#"<w:r><w:commentReference w:id="{i}"/></w:r>"#).unwrap();
+            write!(comments, r#"<w:comment w:id="{i}" w:author="Bob"><w:p w14:paraId="{:08X}"><w:r><w:t>c</w:t></w:r></w:p></w:comment>"#, i + 16).unwrap();
+        }
+        let main = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", "");
+        let notes = rel("rId1", ctypes::REL_FOOTNOTES, "footnotes.xml", "")
+            + &rel("rId2", ctypes::REL_COMMENTS, "comments.xml", "");
+        let doc = package(&[
+            (
+                "[Content_Types].xml",
+                types(&[
+                    ("footnotes", ctypes::CT_WORDPROCESSINGML_FOOTNOTES),
+                    ("comments", ctypes::CT_WORDPROCESSINGML_COMMENTS),
+                ]),
+            ),
+            ("_rels/.rels", rels(&main)),
+            ("word/_rels/document.xml.rels", rels(&notes)),
+            (
+                "word/document.xml",
+                format!(
+                    r#"<w:document{ns}><w:body><w:p w14:paraId="00000001"><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:p w14:paraId="00000002"><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#
+                ),
+            ),
+            (
+                "word/footnotes.xml",
+                format!(
+                    r#"<w:footnotes{ns}><w:footnote w:id="1"><w:p w14:paraId="00000003">{refs}</w:p></w:footnote></w:footnotes>"#
+                ),
+            ),
+            (
+                "word/comments.xml",
+                format!("<w:comments{ns}>{comments}</w:comments>"),
+            ),
+        ]);
+        applying(
+            doc,
+            DIRECT,
+            r#"{"op":"paragraph.delete","at":["00000001"]}"#,
+            "/word/comments.xml",
+        )
+    });
 }

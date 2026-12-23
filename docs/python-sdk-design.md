@@ -313,23 +313,20 @@ operations and fields in table order, no map iteration.
 | JSON or text result | `Command.JSON` |
 | Needs a document | `Command.NoDocument` |
 | Help topics | keys of `App.Topics` |
-| Docstring of a command method | `Command.HelpText(format)`: the text of `help <command>` |
+| Docstring of a command method | `Command.Help` and the flags' `Help`, in the SDK's words (`crates/sdkgen/src/speech.rs`, `packaging/sdk-phrases.txt`) |
+| `help()` without a topic | `packaging/python/overview/<format>.txt`, with the methods generated |
 | Operations, their order | `OpDocs()` of `internal/<format>/cli` (exported for this; it is what `help ops` lists, so pptx and vsdx operations not implemented yet are absent) |
 | Field: name, required, default, allowed values, doc, nested fields | `cli.FieldDoc` `Name`, `Required`, `Default`, `Enum`, `Doc`, `Fields` |
 | Field type | `cli.FieldDoc.Type`, the type word `help <op>` prints, through the table below |
-| Docstring of an operation method | `cli.OpHelp(doc)`: the text of `help <op>` (xlsx `adjusts` and `refuses`, which its cli appends after it, are not in `OpDoc` and are left to `help`) |
+| Docstring of an operation method | `cli.OpHelp(doc)`: the text of `help <op>`, its command lines in the SDK's words (xlsx `adjusts` and `refuses`, which its cli appends after it, are not in `OpDoc` and are left to `help`) |
 | Error codes | the `Code…` string constants of `internal/cli/errors.go`, read with `go/parser`, in source order |
 | Contract version | `cli.Contract` |
 | Plan settings (`change_mode`, `author`, `styles`, `units`) | **not in any table**: each `ParsePlan` names them in code. `tables` lists them (`FieldDoc`s; docx `styles` fields from `cli.FieldDocs` of `StyleDefinition`), and `TestSettings` checks names (the decoder's own "plan fields: …" hint), required-ness and allowed values against all four decoders |
 
 **Facts no table states**, and the honest type used:
 
-- The form of a field whose type word is `object` with no fields listed
-  (pptx `fill`, `line`, `path`, `custom`, `text`, `adj`, `locks`; docx
-  `line_spacing`, `format.width`), of `value` (xlsx `cell.set`, vsdx
-  `prop.add`, `prop.set`) and of the objects in vsdx `paths`,
-  `hyperlinks`, `layers`: typed `Json`. pptx `fill` also takes `"none"`,
-  which only prose says, so a narrower type would be a guess.
+- The form of a `value` (xlsx `cell.set`, vsdx `prop.add`, `prop.set`,
+  pptx `custom`): typed `Json`.
 - Whether a flag value `n` is an integer or a number; the generator lists
   `--limit` as an integer and `--scale` as a number, and fails on another.
 - The members of `--overlay` (`ids,sites,glue` is the flag's value name,
@@ -341,7 +338,8 @@ operations and fields in table order, no map iteration.
 ### Type words
 
 The table is closed: a word outside it fails generation, so a new plan
-type forces a decision here. Words present today (620 fields):
+type forces a decision here. `crates/sdkgen/src/words.rs` reads them for
+both SDKs; words may be joined by ` or ` and put in parentheses:
 
 | `FieldDoc.Type` | Python type |
 | --- | --- |
@@ -352,13 +350,15 @@ type forces a decision here. Words present today (620 fields):
 | any word with `Enum` set | `Literal[...]` of `Enum` in place of `str` (inside `list of` too: `Sequence[Literal[...]]`) |
 | words that are bare names joined by `\|` (`before\|after`, `default\|first\|even`, `open\|resolved`) | `Literal[...]` of the names |
 | `workbook\|sheet:Name` | `str` |
-| `address or list of addresses`, `html, or a list of html` | `Union[str, Sequence[str]]` |
+| `T or U` | `Union[T, U]`; `address or list of addresses` and `html, or a list of html` are `Union[str, Sequence[str]]` |
+| `arrowhead` (pptx `line.head`, `line.tail`) | `str` (TypeScript: a template literal type of its forms) |
 | `value` | `Json` |
 | `rows of values` | `Sequence[Sequence[Json]]` |
 | `object` with `Fields` | the generated `TypedDict` |
 | `object` without `Fields` | `Json` |
-| `object\|"none"` | `Union[Literal["none"], Mapping[str, Json]]` |
-| `list of T`, `list of N Ts` | `Sequence[T]` (the length N is in the docstring) |
+| `object\|"none"` | `Union[Literal["none"], T]`, T the type of its `object` |
+| `object of Ts` | `Mapping[str, T]` |
+| `list of T`, `list of N Ts` | `Sequence[T]` (the length N is in the docstring); `list of string` and `list of address` are `Union[List[str], Tuple[str, ...]]`, since a `str` is a `Sequence[str]` too |
 
 ### plan.py (PLANGEN)
 
@@ -369,7 +369,11 @@ Per format, in this order: header, imports, `__all__`, the TypedDicts,
   named `pytext.Class(op name, field path)`, for example
   `TextReviseEdits`, `TableFormatFormatBordersTop`,
   `RangeSetConditionalFormatRulesDxf`; for a setting, `Class("plan",
-  path)`: `PlanStyles`. Identical field sets are not merged. Required
+  path)`: `PlanStyles`. An object whose type names its kind
+  (`FieldDoc.object`: pptx `Color`, `Line`, vsdx `Fill`) has that name and
+  is defined once for all the fields that hold it; one that takes only
+  some sets of its keys (`FieldDoc.forms`) is a `Union` of a `TypedDict`
+  for each (`ColorHex`, `ColorScheme`). Required
   keys go in a functional-syntax base (`_TextReviseEditsRequired =
   TypedDict("_TextReviseEditsRequired", {"select": str, "with": str})`,
   which takes reserved words as keys); optional keys in a class-syntax
@@ -395,7 +399,7 @@ Per format, in this order: header, imports, `__all__`, the TypedDicts,
     def text_replace(self, *, at: str, select: str, with_: str,
                      occurrence: Optional[int] = None, all: Optional[bool] = None) -> "Plan":
         r"""text.replace
-        ...the text of documentdriver docx help text.replace...
+        ...the text of docx.help("text.replace")...
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("occurrence", occurrence), ("all", all))
@@ -424,7 +428,7 @@ itself). The names are a closed table; another name fails generation:
 | --- | --- |
 | `query`, `address` | `query: str`, `address: str` |
 | `part\|address` (optional) | `part_or_address: Optional[str] = None` |
-| `plan.json\|-` | `plan: PlanInput`; when optional (xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
+| `plan.json\|-` | `plan: PlanInput`; when optional (pptx, xlsx, vsdx create) `plan: Optional[PlanInput] = None`, and `None` sends no plan. Passed as `plan_bytes(plan, format)` |
 | `doc.html\|-` | `html: Text`, passed as `text_bytes(html)` |
 | `other.<format>` | `other: Union[Document, Source]`, passed as `Other(other)` |
 
@@ -439,20 +443,19 @@ order, by this closed table:
 | no `Value` | `name: bool = False` |
 | `Enum` | `name: Optional[Literal[...]] = None` |
 | value `n` | by the flag's name, `limit` `Optional[int] = None`, `scale` `Optional[float] = None`; another fails generation |
-| value `ids`, `ids,sites,glue` | `Optional[Union[str, Sequence[str]]] = None`, a sequence joined with `,` |
+| value `ids`, `ids,sites,glue`, `colours`, `names` | `Optional[Union[str, Sequence[str]]] = None`, a sequence joined with `,` |
 | value `x,y,w,h` | `Optional[Sequence[float]] = None`, joined with `,` |
 | value `slideN`, `pageN`, `masterN`, `sheet:Name`, `address` | `Optional[str] = None` |
 | value `<name>.<format>` (`original.docx`) | `Optional[Union[Document, Source]] = None`, passed as `Other(...)` |
 
-A flag the table marks `Required` keeps `Optional[...] = None`: the
-handler, not the parser, refuses its absence (`usage` at the flag), and
-the SDK lets it. `--pretty` and `--help` are not parameters: `--pretty`
+A flag the table marks `Required` (`render`'s `--slide` and `--page`) has
+no default: leaving it out is a `TypeError`. `--pretty` and `--help` are not parameters: `--pretty`
 changes whitespace only, and help is `help()`.
 
 ```python
     def find(self, query: str, *, ignore_case: bool = False,
              view: Optional[Literal["markup", "final", "original"]] = None) -> Result:
-        r"""...the text of documentdriver docx help find..."""
+        r"""...what docx.help("find") says..."""
         return self._json("find", (("--ignore-case", ignore_case), ("--view", view)), (query,))
 
     def validate(self, *, against: Optional[Union["Document", Source]] = None) -> Result:
@@ -470,7 +473,9 @@ changes whitespace only, and help is `help()`.
 
 A command method's docstring opens with the command's summary from the
 table, then a paragraph for its shape saying what the SDK returns, then
-the program's help text, which names flags. Dry runs and the module-level
+what the command does and its keyword arguments, in the SDK's words: no
+docstring names a flag or a command line (`test_help_speaks_python`).
+`Engine.help` is the program's own text. Dry runs and the module-level
 functions refer to the method instead of repeating the help. Reserved method names:
 those of `_document.Document`.
 
@@ -603,6 +608,7 @@ format's `Document`.
 | pptx | `read [--slide] [--format json] [--detail] [--ids] [--region] [--units]` | `D.read(slide=, detail=, ids=, region=, units=)` |
 | pptx | `read --format svg` | `D.read_svg(slide=, detail=, ids=, region=, units=)` |
 | pptx | `apply <plan> [--dry-run] [-o] [--changed]` | `D.apply(plan, changed=, files=)`, `D.apply_dry_run(...)` |
+| pptx | `create [<plan>] [--dry-run] [--size] [--accents] [--fonts] -o` | `pptx.create(plan=None, size=, accents=, fonts=, files=, engine=)`, `pptx.create_dry_run(...)` |
 | pptx | `xml <address>` | `D.xml(address)`, `D.xml_bytes(address)` |
 | pptx | `render --slide -o [--overlay] [--ids] [--scale]` | `D.render(slide=, overlay=, ids=, scale=)` |
 | pptx | topics `html`, `ops`, `<op>` | `pptx.help(topic)` |
@@ -631,7 +637,7 @@ Behaviours an SDK user should know, all checked on the binary:
 
 - `help <command>` prints `[-o <file>]` for docx `create` and pptx
   `render`, but both refuse without it; the SDK always gives one.
-- xlsx and vsdx `create` have no `--changed`.
+- pptx, xlsx and vsdx `create` have no `--changed`.
 - A no-op `apply` writes no file for all four formats (`saved` absent,
   `parts` `[]`, `new_base` equal to `base`).
 - A plan's faults that need no document come together: one `EngineError`
@@ -784,10 +790,11 @@ Owns `tools/pysdkgen/docgen/**` and the generated
   - `go test ./tools/pysdkgen/...`, `-check` clean after generating.
   - The methods of section 6, exactly: docx `read find apply
     apply_dry_run diff validate xml xml_bytes create create_dry_run`;
-    pptx `read read_svg apply apply_dry_run xml xml_bytes render`; xlsx
+    pptx `read read_svg apply apply_dry_run xml xml_bytes create
+    create_dry_run render`; xlsx
     `read find apply apply_dry_run create create_dry_run`; vsdx `read
     read_svg find xml xml_bytes media apply apply_dry_run create
-    create_dry_run render`. pptx has no `create` in class or module.
+    create_dry_run render`.
   - Signature checks on the generated text: docx `find`, `validate`,
     `apply`, `create` as in section 4; xlsx `read(self, *, sheet:
     Optional[str] = None, range: Optional[str] = None, view:
@@ -956,10 +963,9 @@ Open questions (the default is what the chunks build):
 2. **`make pysdk` in `make ci`?** Default: yes. It needs `uv`, and
    network once (Python 3.8, mypy). Without it the SDK's hand-written
    half is gated only by `make ship`.
-3. **pptx `fill`, `line`, `path`, `text`, `custom` are plain `object` in
-   help**, so they are `Json` in Python. Giving them `HelpType` (as vsdx
-   `fill` has `object|"none"`) or listed fields would tighten both help
-   and the SDK. Default: leave as is.
+3. **pptx `fill`, `line`, `path`, `text`, `custom`**: settled. A plan type
+   with a wire form of its own lists its fields with `help_object`, which
+   help prints and both SDKs type.
 4. **Recognising a format costs a deliberate usage error.** A command
    that prints `{"format": ...}` for a file would be a contract
    addition. Default: the probe of section 5.

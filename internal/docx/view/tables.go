@@ -291,7 +291,7 @@ func AttrMap(n *tree.Node) map[string]any {
 // give (commands/tables.rs agent_inventory): no row or cell handles or
 // physical indexes, grid_span 1 and logical true omitted, and empty values
 // pruned; and only the tables read's markup shows (TableShown): one in a
-// text box, which read shows as a placeholder, is left out
+// text box, which the markup shows without addresses, is left out
 // (HiddenTables).
 func AgentTableInventory(x *model.XML) []any {
 	all := TableInventory(x)

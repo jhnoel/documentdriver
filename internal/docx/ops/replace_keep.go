@@ -65,9 +65,12 @@ type reuse struct {
 	// there (span.Isolate) lets the next comparison keep the ends whole.
 	cuts []int
 	// in, when in.c is set, is the wrapper that holds the content to
-	// write (a change inside a link, smart tag or custom XML, in either
-	// mode): it goes into in.c before before, or at its end.
+	// write (a change inside a link, smart tag, custom XML or direction
+	// wrapper, in either mode): it goes into in.c before before, or at its end.
 	in inner
+	// noDirection: the content to write would lose the direction
+	// (w:bdo, w:dir) of text it replaces; the replacement is refused.
+	noDirection bool
 }
 
 // reuseContent compares the new content atoms of paragraph p with what
@@ -85,15 +88,12 @@ type reuse struct {
 // (complex-script fonts and sizes, language, proofing) and inherited
 // ones stay as they were. Content the comparison cannot follow (a
 // revision, an element read does not show as one of these) keeps none
-// and seeds none: the paragraph is rewritten from the HTML alone. rd
+// and seeds none but where the run at its place sets a direction
+// (seedDirection): the paragraph is rewritten from the HTML alone. rd
 // holds the reads of p's part (styles, link targets) the operation
 // shares across its paragraphs.
 func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[string]kept, trim, words bool) reuse {
 	old, ok := oldUnits(rd, p, pieces)
-	if !ok {
-		return reuse{atoms: atoms}
-	}
-	news := newUnits(atoms)
 	// read shows a break inside the formatting of the content around
 	// it, never its own run's: only a paragraph of breaks alone shows
 	// their formatting, the part read puts on the paragraph
@@ -136,6 +136,12 @@ func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[str
 		changedSeeds[k] = &c
 		return &c
 	}
+	if !ok {
+		old = currentUnits(p)
+		in := inner{c: sharedDirection(p, old, atoms)}
+		return reuse{atoms: seedDirection(old, atoms, changedSeedOf), in: in, noDirection: len(atoms) > 0 && losesDirection(old, in.c)}
+	}
+	news := newUnits(atoms)
 	same := func(n, o unit) bool {
 		nc, oc := n.ctx, o.ctx
 		if n.kind != o.kind || n.r != o.r || n.br != o.br || nc.ref != oc.ref || nc.link != oc.link ||
@@ -175,7 +181,9 @@ func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[str
 	}
 	out := reuse{}
 	keepPre, keepSuf := 0, 0
-	if trim {
+	if !trim {
+		out.noDirection = nN > 0 && losesDirection(old, nil)
+	} else {
 		kpre, ksuf := pre, suf
 		wpre, wsuf := wordEnds(old, news, pre, suf)
 		if words {
@@ -196,13 +204,20 @@ func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[str
 				out.before = old[nO-keepSuf].ctx.top
 			}
 		}
+		out.noDirection = wpre < nN-wsuf && losesDirection(old[wpre:nO-wsuf], out.in.c)
 	}
 	// seedAt is the seed of new unit j: the run at its place, the same
 	// unit's in the common start and end, else (changed content, seeded
 	// as changed) the old content between at the same offset (the last
-	// of it beyond), else the run before or after; nil for none.
+	// of it beyond), else the run before or after; nil for none. Beside
+	// a run that sets a direction, text the same but for its formatting
+	// keeps its place too, so the direction stays with its text.
+	seedPre, seedSuf := pre, suf
+	if anyDirected(old) {
+		seedPre, seedSuf = textEnds(old, news, pre, suf)
+	}
 	seedAt := func(j int) *html.RunSeed {
-		i := alignedUnit(j, pre, suf, nO, nN)
+		i := alignedUnit(j, seedPre, seedSuf, nO, nN)
 		switch {
 		case i < 0:
 			return nil
@@ -213,27 +228,7 @@ func reuseContent(rd *partReads, p *tree.Node, atoms []html.Atom, pieces map[str
 		// run does: unchanged and changed text beside it stay one run.
 		return changedSeedOf(old[i].ctx.run)
 	}
-	for j := keepPre; j < nN-keepSuf; j++ {
-		u := news[j]
-		a := *u.ctx.atom
-		if a.Kind == html.AtomChar || a.Kind == html.AtomTab || a.Kind == html.AtomBr {
-			a.Seed = seedAt(j)
-		}
-		if a.Kind == html.AtomChar {
-			// The characters of one atom with one seed stay one atom.
-			end := j + 1
-			for end < nN-keepSuf && news[end].ctx == u.ctx && seedAt(end) == a.Seed {
-				end++
-			}
-			stop := len(a.Text)
-			if end < len(news) && news[end].ctx == u.ctx {
-				stop = int(news[end].off)
-			}
-			a.Text = a.Text[u.off:stop]
-			j = end - 1
-		}
-		out.atoms = append(out.atoms, a)
-	}
+	out.atoms = seededAtoms(news, keepPre, nN-keepSuf, seedAt)
 	return out
 }
 
@@ -406,8 +401,8 @@ func newUnits(atoms []html.Atom) []unit {
 // w:t too), line breaks and
 // non-breaking hyphens of runs, its placeholders and equations by
 // address (pieces), inside hyperlinks (with their href as read shows
-// it), simple fields (with their instruction), smart tags and custom
-// XML. Run content read does not show (a last rendered page break) is
+// it), simple fields (with their instruction), smart tags, custom
+// XML and direction wrappers. Run content read does not show (a last rendered page break) is
 // no unit; a soft hyphen is the character U+00AD. False when p holds
 // content the comparison does not follow: a revision, deleted text, or
 // an element read shows some other way. rd gives the hyperlink
@@ -461,7 +456,7 @@ func oldUnits(rd *partReads, p *tree.Node, pieces map[string]kept) ([]unit, bool
 				walk(n, t, html.Some(view.HyperlinkHref(n, hrefs)), field, depth+1)
 			case model.IsW(n, "fldSimple"):
 				walk(n, t, link, html.Some(model.AttrOr(n, "instr")), depth+1)
-			case model.IsW(n, "smartTag"), model.IsW(n, "customXml"):
+			case model.IsW(n, "smartTag"), model.IsW(n, "customXml"), setsDirection(n):
 				walk(n, t, link, field, depth+1)
 			default:
 				ok = false

@@ -2,9 +2,12 @@
 // build must behave the same, so every test here runs on both.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { Readable } from "node:stream";
 import { describe, it } from "node:test";
+import { inspect } from "node:util";
 import { Engine, EngineError, EngineFailure, docx, help, open, pptx, recognise, version, vsdx, xlsx } from "../documentdriver/index.js";
 
 const deckPath = new URL("../../../testdata/soffice/diagram.pptx", import.meta.url);
@@ -103,6 +106,16 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.equal((await xlsx.createDryRun(undefined, { engine })).dry_run, true);
     });
 
+    it("creates a deck", async () => {
+      const plan = { ops: [{ op: "slide.add", layout: "slideLayout2", as: "s" }, { op: "text.set", at: "$s/s2", html: "Agenda" }] };
+      const { document: deck, aliases } = await pptx.create(/** @type {any} */ (plan), { size: "4:3", accents: "#C0392B", fonts: ["Georgia", "Arial"], engine });
+      assert.deepEqual(aliases, { s: "slide1" });
+      const slide = await deck.read({ slide: "slide1" });
+      assert.deepEqual([slide.size, slide.fonts], [[720, 540], { "+mj-lt": "Georgia", "+mn-lt": "Arial" }]);
+      assert.equal((await pptx.createDryRun(undefined, { engine })).dry_run, true);
+      await assert.rejects(pptx.create(undefined, { accents: "red", engine }), { path: "--accents" });
+    });
+
     it("draws, and renders to bytes", async () => {
       const { document: drawing } = await vsdx.create({ ops: [
         { op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>", as: "a" },
@@ -179,6 +192,66 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
       assert.match(await help({ engine }), /usage: documentdriver/);
+      assert.equal(await help("docx", { engine }), await docx.help());
+      assert.equal(await help("docx", "find", { engine }), await docx.help("find", { engine }));
+      await assert.rejects(help("odt", { engine }), refusal("usage"));
+      await assert.rejects(docx.help("nope", { engine }), refusal("usage"));
+    });
+
+    it("says nothing in help() that only a command line takes", async () => {
+      for (const [format, sdk] of /** @type {[string, any][]} */ (Object.entries({ docx, pptx, vsdx, xlsx }))) {
+        const methods = (await sdk.help()).match(/^ {2}(?:doc|\w+)\.\w+(?=\()/gm).map((/** @type {string} */ m) => m.split(".")[1]);
+        const ops = (await sdk.help("ops", { engine })).match(/^\w+\.\w+/gm);
+        assert(methods.length > 4 && ops.length > 4, format);
+        for (const topic of [undefined, "ops", ...methods, ...ops]) {
+          const text = await sdk.help(topic, { engine });
+          assert.doesNotMatch(text, /(?<![\w-])(?<!var\()--[a-z]|\s-o\b|\bdocumentdriver \w|\bstdin\b/, `${format} ${topic}`);
+        }
+      }
+    });
+
+    it("says in help() how to work, with an example that runs and operations that exist", async () => {
+      const rename = /** @type {xlsx.Op} */ ({ op: "sheet.rename", at: "sheet:Sheet1", name: "Budget" });
+      const box = /** @type {vsdx.Op} */ ({ op: "object.add", at: "page0", geom: "rect", box: [60, 60, 100, 50], name: "Web" });
+      const deck = await pptx.open(deckPath, { engine }), { objects } = await deck.read({ slide: "slide1" });
+      const shape = objects.find((/** @type {any} */ o) => o.kind === "shape" && o.html).id;
+      const inputs = {
+        docx: (await docx.create("<p>Mend teh roof.</p>", { engine })).document,
+        pptx: (await deck.apply({ ops: [{ op: "object.set", at: shape, name: "API" }] })).document,
+        vsdx: (await vsdx.create({ ops: [box] }, { engine })).document,
+        xlsx: (await xlsx.create({ ops: [rename] }, { engine })).document,
+      };
+      const plans = /** @type {Record<string, any>} */ ({
+        pptx: { ops: [{ op: "slide.add", layout: "slideLayout7", as: "s" }, { op: "object.add", at: "$s", kind: "shape", name: "API", geom: "rect", box: [90, 120, 120, 48], html: "<p>API</p>" }] },
+        vsdx: { ops: [box] },
+        xlsx: { ops: [rename] },
+      });
+      const dir = await mkdtemp(join(tmpdir(), "documentdriver-help-"));
+      try {
+        for (const [format, sdk] of /** @type {[keyof typeof inputs, any][]} */ (Object.entries({ docx, pptx, vsdx, xlsx }))) {
+          const text = await sdk.help();
+          const example = text.match(/^const doc = [^]*?\n\n/m)[0];
+          const file = example.match(/open\("(.*?)"\)/)[1];
+          await inputs[format].save(join(dir, file));
+          const code = example.replace(/"(\w+\.\w+)"(?=\))/g, (/** @type {string} */ _, /** @type {string} */ f) => JSON.stringify(join(dir, f)));
+          // What the comment on the first line gives as the other way to a document runs too.
+          const made = example.match(/\/\/ or (\(.*)/)?.[1];
+          assert.equal(made !== undefined, format in plans, format);
+          for (const start of made ? [code, code.replace(/await \w+\.open\(.*?\);/, () => `${made};`)] : [code]) {
+            const run = new (/** @type {any} */ (async () => {}).constructor)(format, "plan", `${start}\nreturn r;`);
+            const own = { open: (/** @type {string} */ path) => sdk.open(path, { engine }), create: (/** @type {any} */ plan) => sdk.create(plan, { engine }) };
+            const r = await run({ ...sdk, ...own }, plans[format]);
+            assert.equal(r.written, true, format);
+            assert.equal((await sdk.open(join(dir, `out.${format}`), { engine })).base, r.new_base);
+          }
+          const listed = await sdk.help("ops", { engine });
+          const named = text.split("Common operations:")[1].match(/\b[a-z]+\.[a-z_]+\b/g).filter((/** @type {string} */ n) => !n.startsWith(format));
+          assert(named.length > 5);
+          for (const op of named) assert(new RegExp(`^${op.replace(".", "\\.")}\\b`, "m").test(listed), `${format}: ${op}`);
+        }
+      } finally {
+        await rm(dir, { recursive: true });
+      }
     });
 
     it("limits what a call may print", async () => {
@@ -238,6 +311,13 @@ describe("a malformed call", () => {
     }
     assert.throws(() => new /** @type {any} */ (docx.Document)(), TypeError);
     // A mistake in a plan is the program's to report, not the SDK's.
-    assert.equal(JSON.stringify(doc), JSON.stringify({ format: "docx", base: doc.base }));
+    assert.equal(JSON.stringify(doc), JSON.stringify({ format: "docx", base: doc.base, methods: "await document.save(path), document.toBytes()" }));
   });
+});
+
+it("a printed document names the methods that give its bytes", async () => {
+  const made = await docx.create("<p>a</p>");
+  assert.equal(Object.keys(made)[0], "document");
+  assert.match(inspect(made), /docx document sha256:\w+, with the methods save\(\), toBytes\(\), read\(\)/);
+  assert(Object.getOwnPropertyNames(Object.getPrototypeOf(made.document)).includes("save"));
 });

@@ -826,8 +826,9 @@ impl RecomputeWriter {
         frag: &str,
     ) -> Result<Node> {
         let core = &self.w.core;
-        let nodes = core
-            .parse(container, frag.as_bytes(), &BTreeMap::new())
+        let nodes = self
+            .w
+            .parse(container, frag.as_bytes())
             .map_err(|err| errorf!(wrap err; "vsdx edit: {local}: {err}"))?;
         let Some(n) = single_elem(&nodes, local) else {
             return Err(errorf!(

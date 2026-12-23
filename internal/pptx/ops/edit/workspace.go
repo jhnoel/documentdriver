@@ -27,7 +27,9 @@ type Workspace struct {
 	slides  []string // slide parts in presentation order, once listed
 	listed  bool
 	aliases map[Alias]Ref
-	nextID  map[string]int64 // by part key: the next id to allocate
+	nextID  map[string]int64          // by part key: the next id to allocate
+	usedID  map[string]map[int64]bool // by part key: the ids to skip, when nextID starts below them
+	held    *objects                  // the objects of a slide while HoldObjects holds them
 }
 
 // pptx is what the edit core needs from PresentationML: its namespaces,
@@ -43,7 +45,7 @@ var pptx = core.Format{
 
 // New returns a workspace over pkg.
 func New(pkg *opc.Package) *Workspace {
-	return &Workspace{pkg: pkg, core: core.New(pkg, pptx), aliases: map[Alias]Ref{}, nextID: map[string]int64{}}
+	return &Workspace{pkg: pkg, core: core.New(pkg, pptx), aliases: map[Alias]Ref{}, nextID: map[string]int64{}, usedID: map[string]map[int64]bool{}}
 }
 
 // partKey returns the canonical key for a part name.
@@ -172,6 +174,11 @@ func (w *Workspace) Kind(ref Ref) (string, error) {
 // find returns the projected element of the ord-th object with cNvPr id
 // raw on the slide.
 func (w *Workspace) find(part, raw string, ord int) (*tree.Node, error) {
+	if w.held != nil && w.held.part == part {
+		if e := w.held.nodes[Ref{part: part, id: raw, ord: ord}]; e != nil {
+			return e, nil
+		}
+	}
 	_, st, err := w.spTree(part)
 	if err != nil {
 		return nil, err
@@ -258,9 +265,12 @@ func (w *Workspace) Lookup(a Alias) (Ref, error) {
 // NextID allocates a new object id on the slide: one more than the
 // largest id of any cNvPr in the part (every mc:AlternateContent branch,
 // every group, any namespace), of any connector glue reference (so a
-// dangling stCxn or endCxn never becomes glued to a new object), or
-// allocated earlier in the plan. Existing ids are never reused or
-// renumbered.
+// dangling stCxn or endCxn never becomes glued to a new object), of any
+// animation target (spid, so that an animation left without its object
+// never plays on a new one; a value above the largest object id is no
+// object's and does not count), or allocated earlier in the plan. When only
+// an animation target leaves no id above it, the new ids are the lowest
+// ones none of these holds. Existing ids are never reused or renumbered.
 func (w *Workspace) NextID(part string) (string, error) {
 	k := partKey(part)
 	next, ok := w.nextID[k]
@@ -269,24 +279,60 @@ func (w *Workspace) NextID(part string) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		var maxID int64
-		doc.Root().Walk(func(n *tree.Node) bool {
-			if n.Kind() == tree.ElementNode && (n.Local() == "cNvPr" || n.Local() == "stCxn" || n.Local() == "endCxn") {
-				if s, ok := n.Attr("id"); ok {
-					if v, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil && v > maxID {
-						maxID = v
-					}
-				}
+		var objects, targets int64 // the largest of each
+		walkIDs(doc, func(id int64, target bool) {
+			switch {
+			case !target:
+				objects = max(objects, id)
+			case id <= math.MaxUint32:
+				targets = max(targets, id)
 			}
-			return true
 		})
-		next = maxID + 1
+		next = min(max(objects, targets), math.MaxUint32) + 1
+		if objects < math.MaxUint32 && targets == math.MaxUint32 {
+			used := map[int64]bool{}
+			walkIDs(doc, func(id int64, _ bool) { used[id] = true })
+			next, w.usedID[k] = 1, used
+		}
+	}
+	for w.usedID[k][next] {
+		next++
 	}
 	if next > math.MaxUint32 { // ST_DrawingElementId is xsd:unsignedInt
 		return "", fmt.Errorf("%s: no free object id", part)
 	}
 	w.nextID[k] = next + 1
 	return strconv.FormatInt(next, 10), nil
+}
+
+// walkIDs calls visit with each object id doc states in a number
+// (objectIDAttr), and whether it is an animation target's (spid).
+func walkIDs(doc *tree.Document, visit func(id int64, target bool)) {
+	doc.Root().Walk(func(n *tree.Node) bool {
+		if n.Kind() == tree.ElementNode {
+			name := objectIDAttr(n.Local())
+			if s, ok := n.Attr(name); ok {
+				if id, err := strconv.ParseInt(strings.TrimSpace(s), 10, 64); err == nil {
+					visit(id, name == "spid")
+				}
+			}
+		}
+		return true
+	})
+}
+
+// objectIDAttr returns the attribute in which an element with this local
+// name states an object's id: id on an object and on connector glue, spid
+// elsewhere (the timing tree's p:spTgt, p:bldP, ...), and "" for a control
+// or an embedded object, whose spid names a shape of the VML drawing.
+func objectIDAttr(local string) string {
+	switch local {
+	case "cNvPr", "stCxn", "endCxn":
+		return "id"
+	case "control", "oleObj":
+		return ""
+	}
+	return "spid"
 }
 
 // objectKinds are the local names of slide objects; all but contentPart
@@ -372,34 +418,26 @@ func (w *Workspace) Children(ref Ref) ([]Ref, error) {
 	if !isGroup(g) {
 		return nil, fmt.Errorf("%s is not a group", ref)
 	}
-	direct := map[*tree.Node]bool{}
+	l := w.held
+	if l == nil || l.part != ref.part {
+		if l, err = w.listObjects(ref.part); err != nil {
+			return nil, err
+		}
+	}
+	var out []Ref
 	for _, e := range g.Elements() {
 		switch {
 		case isAC(e):
 			if b := derive.SelectBranch(e); b.Node != nil {
 				for _, c := range b.Node.Elements() {
 					if isObject(c) {
-						direct[c] = true
+						out = append(out, l.refs[c])
 					}
 				}
 			}
 		case isObject(e):
-			direct[e] = true
+			out = append(out, l.refs[e])
 		}
 	}
-	_, st, err := w.spTree(ref.part)
-	if err != nil {
-		return nil, err
-	}
-	var out []Ref
-	ords := map[string]int{}
-	walkProjected(st, func(e *tree.Node) bool {
-		id := objectID(e)
-		ords[id]++
-		if direct[e] {
-			out = append(out, Ref{part: ref.part, id: id, ord: ords[id]})
-		}
-		return true
-	})
 	return out, nil
 }

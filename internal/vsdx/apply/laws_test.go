@@ -27,12 +27,13 @@ import (
 )
 
 // lawFixtureNames are the designer-committed V1 to V17 fixtures, and
-// V19 (theme values, task vsdx-theme), the write laws run on, in
+// V19 (theme values, task vsdx-theme) and V20 (references), the write laws run on, in
 // fixture order.
 var lawFixtureNames = []string{
 	"v1-minimal", "v2-master", "v3-styles", "v4-groups", "v5-glue", "v6-data",
 	"v7-text", "v8-pages", "v9-rotation", "v10-defects", "v11-ns2011",
 	"v12-stencil", "v12-vsdm", "v13-scale", "v15-foreign", "v17-orientation", "v19-theme",
+	"v20-refs",
 }
 
 // lawPage is one readable page of a law document: its read model,
@@ -1282,6 +1283,27 @@ func pageOrientationSuite() *laws.Suite[string] {
 	}
 }
 
+// withoutPageRefs returns a copy of the drawing at src whose formulas
+// and hyperlinks name no page it has: page.rename rewrites the ones that
+// do, in other parts than the page's own, so the untargeted law holds
+// only without them. TestRenamedPageIsFollowed compares every part of a
+// drawing with them.
+func withoutPageRefs(t *testing.T, src string) string {
+	t.Helper()
+	gone := strings.NewReplacer("Pages[Page", "Pages[Gone", `GOTOPAGE("Page`, `GOTOPAGE("Gone`, "V='Page", "V='Gone")
+	over := map[string]string{}
+	parts, err := laws.Parts(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range parts {
+		if s := gone.Replace(string(body)); s != string(body) {
+			over[strings.TrimPrefix(name, "/")] = s
+		}
+	}
+	return laws.WithParts(t, src, over)
+}
+
 // lawSuiteRun is one law suite's check, as a test subtest.
 type lawSuiteRun struct {
 	name string
@@ -1304,7 +1326,9 @@ func lawSuiteRuns() []lawSuiteRun {
 		mk("glue", func(t *testing.T, src string, rep *laws.Report) { glueSuite().Check(t, src, 18, rep) }),
 		mk("text", func(t *testing.T, src string, rep *laws.Report) { textSuite().Check(t, src, 19, rep) }),
 		mk("prop", func(t *testing.T, src string, rep *laws.Report) { propSuite().Check(t, src, 20, rep) }),
-		mk("page-name", func(t *testing.T, src string, rep *laws.Report) { pageNameSuite().Check(t, src, 21, rep) }),
+		mk("page-name", func(t *testing.T, src string, rep *laws.Report) {
+			pageNameSuite().Check(t, withoutPageRefs(t, src), 21, rep)
+		}),
 		mk("page-size", func(t *testing.T, src string, rep *laws.Report) { pageSizeSuite().Check(t, src, 22, rep) }),
 		mk("page-size-in", func(t *testing.T, src string, rep *laws.Report) { pageSizeUnitsSuite("in").Check(t, src, 34, rep) }),
 		mk("page-orientation", func(t *testing.T, src string, rep *laws.Report) { pageOrientationSuite().Check(t, src, 23, rep) }),

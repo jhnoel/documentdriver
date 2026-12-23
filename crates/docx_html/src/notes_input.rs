@@ -52,13 +52,19 @@ pub(crate) fn new_note_mark(inline: bool) -> gostd::Result<Vec<Ev>> {
 impl Lower<'_> {
     /// notes lowers read's <aside data-notes>: each of its <div
     /// data-note-body data-note-id> children is a note event around the
-    /// note's blocks.
+    /// note's blocks. The <aside data-box> read writes after a note holding
+    /// a text box is passed over.
     pub(crate) fn notes(&mut self, n: &htmlx::Node, inline: bool) -> gostd::Result<Vec<Ev>> {
         if inline {
             gostd::bail!("<aside> is block content, not inline content");
         }
         if self.in_notes {
             gostd::bail!("<aside data-notes> inside a note");
+        }
+        if n.attr("data-box").is_some() {
+            gostd::bail!(
+                "<aside data-box> shows the text of a text box, which html cannot write; edit an existing box's paragraphs by their ids"
+            );
         }
         let kind = n.attr("data-notes").unwrap_or_default(); // checked below
         if kind != "footnote" && kind != "endnote" {
@@ -86,6 +92,9 @@ impl Lower<'_> {
                     );
                 }
                 continue;
+            }
+            if tag == "aside" && c.attr("data-box").is_some() {
+                continue; // a text box of the note, whose placeholder keeps it
             }
             let body = c.attr("data-note-body").unwrap_or_default(); // checked below
             let id = c.attr("data-note-id").unwrap_or_default();

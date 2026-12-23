@@ -57,9 +57,15 @@ func shownSize(size []float64, units string, oldW, oldH float64) (float64, float
 	return w, h
 }
 
-// sizeOkay reports whether size is two finite positive numbers.
-func sizeOkay(size []float64) bool {
-	return len(size) == 2 && size[0] > 0 && size[1] > 0 &&
+// sizeOkay reports whether size, in units, is two finite positive
+// numbers whose inches, the form a page stores, are positive too: the
+// smallest positive number of points is 0 inches.
+func sizeOkay(size []float64, units string) bool {
+	if len(size) != 2 {
+		return false
+	}
+	w, h := sizeInches(size, units)
+	return w > 0 && h > 0 &&
 		!math.IsNaN(size[0]) && !math.IsInf(size[0], 0) &&
 		!math.IsNaN(size[1]) && !math.IsInf(size[1], 0)
 }
@@ -395,7 +401,7 @@ func (s *PageSetSpec) runSize(ws *edit.Workspace, aliases map[string]string, uni
 	if err != nil {
 		return "", nil, nil, "", err
 	}
-	if s.Size != nil && !sizeOkay(s.Size) {
+	if s.Size != nil && !sizeOkay(s.Size, units) {
 		return "", nil, nil, "", cli.Errorf(cli.CodeInvalidOperation, "size", "size must be two positive numbers")
 	}
 	if s.Orientation != "" && s.Orientation != "portrait" && s.Orientation != "landscape" {

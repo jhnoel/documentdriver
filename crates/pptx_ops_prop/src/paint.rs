@@ -92,7 +92,7 @@ pub(crate) fn read_fill(h: &Handle, i: i64) -> Val<Fill> {
             gfill = cc.read_fill(
                 &own_props(group, "grpSpPr"),
                 None::<Node>,
-                gfill.as_deref(),
+                gfill.as_ref(),
                 true,
                 None,
             );
@@ -101,7 +101,7 @@ pub(crate) fn read_fill(h: &Handle, i: i64) -> Val<Fill> {
             cc.read_fill(
                 &own_props(elem, "grpSpPr"),
                 None::<Node>,
-                gfill.as_deref(),
+                gfill.as_ref(),
                 true,
                 Some(&mut n),
             )
@@ -113,7 +113,7 @@ pub(crate) fn read_fill(h: &Handle, i: i64) -> Val<Fill> {
             cc.read_fill(
                 &pptx_derive::sp_pr_chain(&chain),
                 pptx_derive::object_style(&chain),
-                gfill.as_deref(),
+                gfill.as_ref(),
                 false,
                 Some(&mut n),
             )

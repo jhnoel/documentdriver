@@ -34,6 +34,18 @@ pub fn load(root: &Path, target: &str, seed: u64) -> io::Result<Seeds> {
             );
             mutate::XML
         }
+        "utf16" => {
+            let mut plain = Vec::new();
+            fixtures(root, &["testdata"], &["xml", "rels"], &mut plain)?;
+            plain.push("<?xml version='1.0' encoding='utf-16'?><a>é\u{1F600}</a>".into());
+            for (i, b) in plain.iter().enumerate() {
+                let text = String::from_utf8_lossy(b);
+                let units = std::iter::once(0xFEFF).chain(text.encode_utf16());
+                let bytes = [u16::to_le_bytes, u16::to_be_bytes][i % 2];
+                seeds.push(units.flat_map(bytes).collect());
+            }
+            mutate::UTF16
+        }
         "html" | "strict" | "htmldoc" => {
             fixtures(
                 root,

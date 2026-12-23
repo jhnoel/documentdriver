@@ -37,8 +37,20 @@ func Display(stored string) string {
 // rewrite fired, for the corpus test.
 func displayWithCounts(stored string) (string, map[string]int) {
 	toks := Lex(stored)
+	// Validate refuses parentheses nested deeper than MaxDepth or closed
+	// before they open, so such a formula is shown as stored: rendering
+	// it first would recurse into its nested SINGLE calls.
+	depth := 0
 	for _, t := range toks {
-		if t.Kind == Invalid {
+		switch t.Kind {
+		case Invalid:
+			return stored, nil
+		case LParen:
+			depth++
+		case RParen:
+			depth--
+		}
+		if depth < 0 || depth > MaxDepth {
 			return stored, nil
 		}
 	}

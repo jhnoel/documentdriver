@@ -139,7 +139,8 @@ fn builtin(name: &str, w: f64, h: f64) -> Option<f64> {
 }
 
 impl<'a> Guides<'a> {
-    /// define evaluates a guide formula and stores its value.
+    /// define evaluates a guide formula and stores its value, which must be
+    /// finite.
     pub(crate) fn define(
         &mut self,
         name: &'a str,
@@ -148,12 +149,15 @@ impl<'a> Guides<'a> {
         let v = self
             .eval(fmla)
             .map_err(|err| errorf!(wrap err; "guide {name}: {err}"))?;
+        if !finite(&[v]) {
+            return Err(errorf!("guide {name}: {}: result is not finite", q(fmla)));
+        }
         self.vals.insert(name, v);
         Ok(())
     }
 
-    /// Value returns a guide reference's value: a guide or builtin name, or an
-    /// integer literal.
+    /// Value returns a guide reference's value: a guide or builtin name, or a
+    /// finite literal.
     pub fn value(&self, ref_: &str) -> std::result::Result<f64, gostd::Error> {
         if let Some(v) = self
             .vals
@@ -163,7 +167,10 @@ impl<'a> Guides<'a> {
         {
             return Ok(v);
         }
-        gostd::strconv::parse_float(ref_, 64).map_err(|_| errorf!("unknown guide {}", q(ref_)))
+        match gostd::strconv::parse_float(ref_, 64) {
+            Ok(f) if finite(&[f]) => Ok(f),
+            _ => Err(errorf!("unknown guide {}", q(ref_))),
+        }
     }
 
     /// Eval evaluates one formula of the DrawingML shape-guide language

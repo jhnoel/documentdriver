@@ -68,7 +68,12 @@ type canvas struct {
 	img    *image.RGBA
 	scale  float64
 	acc    []float32
-	glyphs map[glyphKey]Path
+	glyphs map[glyphKey]glyphShape
+	// pic is the last picture read, picSrc its pixels and picNote why it
+	// has none.
+	pic     *Image
+	picSrc  image.Image
+	picNote string
 }
 
 // parseHex parses "#RRGGBB", black when it does not parse.
@@ -213,7 +218,8 @@ func (c *canvas) fill(polys []Poly, col color.RGBA, op float64) {
 	by0 := int(math.Max(math.Floor(y0), 0))
 	bx1 := int(math.Min(math.Ceil(x1), float64(b.Dx())))
 	by1 := int(math.Min(math.Ceil(y1), float64(b.Dy())))
-	if bx1 <= bx0 || by1 <= by0 {
+	// A coordinate an int cannot hold converts to a negative one.
+	if bx1 <= bx0 || by1 <= by0 || bx0 < 0 || by0 < 0 {
 		return
 	}
 	w, h := bx1-bx0+2, by1-by0
@@ -264,7 +270,7 @@ func blend(p []uint8, col color.RGBA, a float64) {
 // (x1, y1) adds to each cell of a w by h grid (the font-rs method: a
 // prefix sum along each row gives the winding coverage). x is clamped
 // to the grid, which keeps the winding of the rows it crosses; rows
-// outside the grid are skipped.
+// outside the grid are skipped. An edge at no place in x adds nothing.
 func accLine(acc []float32, w, h int, x0, y0, x1, y1 float64) {
 	if y0 == y1 {
 		return
@@ -292,6 +298,9 @@ func accLine(acc []float32, w, h int, x0, y0, x1, y1 float64) {
 		xn := x + dxdy*dy
 		d := float32(dy * dir)
 		xa, xb := clampX(x), clampX(xn)
+		if math.IsNaN(xa) || math.IsNaN(xb) {
+			return
+		}
 		if xa > xb {
 			xa, xb = xb, xa
 		}
@@ -331,6 +340,51 @@ func accLine(acc []float32, w, h int, x0, y0, x1, y1 float64) {
 type glyphKey struct {
 	font  *ttf.Font
 	glyph int
+}
+
+// glyphShape is a glyph's outline in design units and the box of its
+// points, control points included.
+type glyphShape struct {
+	path   Path
+	lo, hi geom.Pt
+}
+
+// newGlyphShape returns p with the box of its points.
+func newGlyphShape(p Path) glyphShape {
+	g := glyphShape{path: p, lo: geom.Pt{X: math.Inf(1), Y: math.Inf(1)}, hi: geom.Pt{X: math.Inf(-1), Y: math.Inf(-1)}}
+	for _, s := range p {
+		n := 1
+		switch s.Op {
+		case 'C':
+			n = 3
+		case 'Z':
+			n = 0
+		}
+		for _, q := range s.P[:n] {
+			g.lo = geom.Pt{X: math.Min(g.lo.X, q.X), Y: math.Min(g.lo.Y, q.Y)}
+			g.hi = geom.Pt{X: math.Max(g.hi.X, q.X), Y: math.Max(g.hi.Y, q.Y)}
+		}
+	}
+	return g
+}
+
+// farOff reports whether the glyph placed by m (design units to pixels)
+// lies wholly beyond the picture by more than the picture's own width
+// or height, where nothing of it can show. A glyph nearer than that is
+// kept, so that text crossing an edge is summed exactly as a whole; so
+// is one at a place that is not finite.
+func (c *canvas) farOff(g glyphShape, m geom.Affine) bool {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, q := range [4]geom.Pt{g.lo, {X: g.hi.X, Y: g.lo.Y}, g.hi, {X: g.lo.X, Y: g.hi.Y}} {
+		p := m.Apply(q)
+		x0, y0 = math.Min(x0, p.X), math.Min(y0, p.Y)
+		x1, y1 = math.Max(x1, p.X), math.Max(y1, p.Y)
+	}
+	if !(x1-x0 < math.Inf(1)) || !(y1-y0 < math.Inf(1)) {
+		return false
+	}
+	w, h := float64(c.img.Bounds().Dx()), float64(c.img.Bounds().Dy())
+	return x1 < -w || x0 > 2*w || y1 < -h || y0 > 2*h
 }
 
 // text fills a text line's glyph outlines (glyphFor: each run's face,
@@ -381,21 +435,25 @@ func (c *canvas) text(t *TextLine) string {
 }
 
 // glyph returns the outline of glyph k placed by m (design units to
-// pixels) as flattened polygons, decoding each glyph once per canvas.
+// pixels) as flattened polygons, decoding each glyph once per canvas;
+// none for a glyph farOff the picture.
 func (c *canvas) glyph(k glyphKey, m geom.Affine) []Poly {
 	if c.glyphs == nil {
-		c.glyphs = map[glyphKey]Path{}
+		c.glyphs = map[glyphKey]glyphShape{}
 	}
-	p, ok := c.glyphs[k]
+	g, ok := c.glyphs[k]
 	if !ok {
 		contours, err := k.font.Outline(k.glyph)
 		if err == nil {
-			p = contourPath(contours)
+			g = newGlyphShape(contourPath(contours))
 		}
-		c.glyphs[k] = p
+		c.glyphs[k] = g
 	}
-	placed := make(Path, len(p))
-	for i, s := range p {
+	if len(g.path) == 0 || c.farOff(g, m) {
+		return nil
+	}
+	placed := make(Path, len(g.path))
+	for i, s := range g.path {
 		placed[i] = Seg{Op: s.Op, P: [3]geom.Pt{m.Apply(s.P[0]), m.Apply(s.P[1]), m.Apply(s.P[2])}}
 	}
 	return Flatten(placed, 0.1)
@@ -470,6 +528,37 @@ func quadTo(p Path, a, q, b ttf.Point) Path {
 	return append(p, Seg{Op: 'C', P: [3]geom.Pt{c1, c2, {X: b.X, Y: b.Y}}})
 }
 
+// picture returns im's decoded pixels, or a note saying why it has none.
+// It keeps the last picture, so one that many shapes show is decoded
+// once.
+func (c *canvas) picture(im *Image) (image.Image, string) {
+	if c.pic == nil || c.pic.Type != im.Type || !bytes.Equal(c.pic.Data, im.Data) {
+		c.picSrc = nil // free the last one before decoding
+		c.pic = im
+		c.picSrc, c.picNote = decodePicture(im)
+	}
+	return c.picSrc, c.picNote
+}
+
+// decodePicture decodes im, or returns a note saying why it cannot.
+func decodePicture(im *Image) (image.Image, string) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(im.Data))
+	if err != nil {
+		return nil, "picture of type " + im.Type + " not drawn (not PNG, JPEG or GIF)"
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxImagePixels {
+		return nil, "picture too large to draw"
+	}
+	if tooManyScans(im.Data) {
+		return nil, "picture not drawn: too many JPEG scans"
+	}
+	src, _, err := image.Decode(bytes.NewReader(im.Data))
+	if err != nil {
+		return nil, "picture not drawn: " + err.Error()
+	}
+	return src, ""
+}
+
 // image draws an image item by sampling the decoded pixels at each
 // covered pixel's centre (nearest neighbour), returning a note when
 // it cannot decode it.
@@ -477,16 +566,9 @@ func (c *canvas) image(im *Image) string {
 	if im == nil {
 		return ""
 	}
-	cfg, _, err := image.DecodeConfig(bytes.NewReader(im.Data))
-	if err != nil {
-		return "picture of type " + im.Type + " not drawn (not PNG, JPEG or GIF)"
-	}
-	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxImagePixels {
-		return "picture too large to draw"
-	}
-	src, _, err := image.Decode(bytes.NewReader(im.Data))
-	if err != nil {
-		return "picture not drawn: " + err.Error()
+	src, note := c.picture(im)
+	if note != "" {
+		return note
 	}
 	toPx := im.Frame.Then(geom.Scale(c.scale, c.scale))
 	inv, ok := toPx.Invert()

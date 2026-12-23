@@ -3,6 +3,7 @@ use gostd::errors::path_error;
 use gostd::{Error, Result, strings, zip};
 use ooxml_splice::{Patch, Text};
 use ooxml_tree::Document;
+use ooxml_xmlscan::{declare_utf8, decode_utf16, is_utf16, utf16_size};
 use std::any::Any;
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
@@ -49,6 +50,9 @@ pub struct Package {
     /// hash_saves was called.
     pub(crate) saved: Cell<Option<[u8; 32]>>,
     pub(crate) hash_saves: Cell<bool>,
+    /// names_gone counts what may have taken a part name out of use (see
+    /// names_gone).
+    pub(crate) names_gone: Cell<u64>,
 }
 
 thread_local! {
@@ -171,6 +175,9 @@ pub(crate) struct Member {
     pub(crate) budget: Rc<Budget>,
     /// decompressed original bytes, once read; a parsed tree shares them
     pub(crate) orig: RefCell<Option<Content>>,
+    /// decoded is the original's text when orig is UTF-16
+    /// (original_shared)
+    pub(crate) decoded: RefCell<Option<Content>>,
     /// the original as OriginalString gives it when it is not UTF-8
     masked: Cell<Option<&'static str>>,
     /// held is what the arena holds of the original, for the life of the
@@ -179,8 +186,9 @@ pub(crate) struct Member {
     pub(crate) held: Rc<Held>,
     /// counted is set once a read counted the original against the budget
     /// without keeping it (Part::facts, Part::digest): reading it again is
-    /// free, as if it had been kept.
-    counted: Cell<bool>,
+    /// free, as if it had been kept, in the same turn of the budget and,
+    /// for a read of the first turn, in every later one (reset_reads).
+    counted: Cell<Option<u64>>,
     /// shared_tree makes the member's tree the one held keeps (read_again).
     shared_tree: bool,
     /// parsed on demand
@@ -424,6 +432,7 @@ impl Package {
             limits,
             notes: RefCell::new(c.notes),
             saved: Cell::new(None),
+            names_gone: Cell::new(0),
             hash_saves: Cell::new(false),
         })
     }
@@ -499,6 +508,27 @@ impl Package {
             .map(|m| m.name.clone())
             .collect()
     }
+
+    /// names_from is names from the member at index from on, with the index
+    /// to go on from: while names_gone stays the same, the names of the
+    /// earlier calls and these are together what names returns.
+    pub fn names_from(&self, from: usize) -> (Vec<String>, usize) {
+        let members = self.members.borrow();
+        let new = members.iter().skip(from).filter(|m| !m.deleted.get());
+        (new.map(|m| m.name.clone()).collect(), members.len())
+    }
+
+    /// names_gone changes whenever a part is deleted or takes the place of a
+    /// deleted one, and whenever a relationship is removed or gets another
+    /// target: an index of the names in use is right while it stays.
+    pub fn names_gone(&self) -> u64 {
+        self.names_gone.get()
+    }
+
+    /// name_gone changes names_gone.
+    pub(crate) fn name_gone(&self) {
+        self.names_gone.set(self.names_gone.get() + 1);
+    }
 }
 
 /// rooted is name with a leading slash.
@@ -520,6 +550,13 @@ impl Package {
     /// Has reports whether the part exists.
     pub fn has(&self, name: &str) -> bool {
         self.member(name).is_some_and(|m| !m.deleted.get())
+    }
+
+    /// in_input reports whether the package had the part when it was opened,
+    /// deleted since or not. A part added under such a name takes the place
+    /// of the input's part.
+    pub fn in_input(&self, name: &str) -> bool {
+        self.member(name).is_some_and(|m| m.zf.is_some())
     }
 
     /// Part returns the part with the given name ("/ppt/slides/slide1.xml"; the
@@ -549,10 +586,11 @@ impl Package {
                 ct.set_override(name, content_type)?;
             }
         }
-        let data = Content::Bytes(Rc::new(data.to_vec()));
+        let data = self.utf8_xml(name, data);
         if let Some(old) = old {
             // Re-adding a deleted part: write it in the old member's place.
             old.deleted.set(false);
+            self.name_gone();
             old.replace(data);
             return Ok(self.part_of(old));
         }
@@ -567,6 +605,17 @@ impl Package {
         Ok(self.part_of(m))
     }
 
+    /// utf8XML returns a copy of data, the content of a new or replaced part
+    /// called name: in UTF-8 when it is XML in well-formed UTF-16 (a copy of
+    /// a part stored so), else as it is.
+    fn utf8_xml(&self, name: &str, data: &[u8]) -> Content {
+        let text = (is_utf16(data) && self.is_xml(name)).then(|| decode_utf16(data));
+        Content::Bytes(Rc::new(match text.flatten() {
+            Some(text) => declare_utf8(&text).into_owned().into_bytes(),
+            None => data.to_vec(),
+        }))
+    }
+
     /// DeletePart removes a part and its content-type Override, if any. It does
     /// not touch relationships that point at the part.
     pub fn delete_part(&self, name: &str) -> Result<()> {
@@ -576,6 +625,7 @@ impl Package {
         }
         self.content_types()?.remove_override(&m.name);
         m.deleted.set(true);
+        self.name_gone();
         m.doc.set(None);
         m.patch.take();
         self.rels.borrow_mut().remove(&part_key(&m.name));
@@ -672,10 +722,24 @@ impl Member {
         self.zf.is_some() && !edited && !self.dropped.get() && !self.deleted.get()
     }
 
+    /// counted_now reports whether the budget has counted the original in
+    /// this turn or the first.
+    fn counted_now(&self) -> bool {
+        let turn = self.budget.turn.get();
+        self.counted.get().is_some_and(|t| t == 0 || t == turn)
+    }
+
+    /// note_counted records that the budget has counted the original.
+    fn note_counted(&self) {
+        if !self.counted_now() {
+            self.counted.set(Some(self.budget.turn.get()));
+        }
+    }
+
     /// uncounted reads the member with read, against a fresh total when the
     /// budget has counted it before.
     fn uncounted<T>(&self, read: impl FnOnce(&Budget) -> Result<T>) -> Result<T> {
-        if !self.counted.get() {
+        if !self.counted_now() {
             return read(&self.budget);
         }
         let used = self.budget.used.replace(0);
@@ -687,7 +751,7 @@ impl Member {
     /// count counts the n bytes of the original as read, unless they have
     /// been.
     fn count(&self, n: usize) -> Result<()> {
-        if self.counted.get() {
+        if self.counted_now() {
             Ok(())
         } else {
             self.budget.reread(n)
@@ -698,18 +762,42 @@ impl Member {
     fn count_once(&self, n: usize) -> Result<()> {
         if self.orig.borrow().is_none() {
             self.count(n).map_err(|err| self.unreadable(err))?;
-            self.counted.set(true);
+            self.note_counted();
         }
         Ok(())
     }
 
-    /// original_shared is original with a buffer that is UTF-8 turned into
-    /// text, without a copy.
+    /// decode returns the text of the original b, which is UTF-16, in UTF-8,
+    /// its declaration then naming UTF-8. The text counts against the limits
+    /// like the bytes. Malformed UTF-16 gives None: it is left as it is
+    /// stored, which the tree refuses.
+    fn decode(&self, b: &[u8]) -> Result<Option<Content>> {
+        if let Some(text) = &*self.decoded.borrow() {
+            return Ok(Some(text.clone()));
+        }
+        let Some(n) = utf16_size(b) else {
+            return Ok(None);
+        };
+        self.budget
+            .count_text(n)
+            .map_err(|err| self.unreadable(err))?;
+        let text = decode_utf16(b).unwrap_or_default();
+        let text = Content::Shared(Rc::new(declare_utf8(&text).into_owned()));
+        self.decoded.replace(Some(text.clone()));
+        Ok(Some(text))
+    }
+
+    /// original_shared is the text XML is read from: original with a buffer
+    /// that is UTF-8 turned into text, without a copy, or what one with a
+    /// UTF-16 byte order mark says in UTF-8. Other bytes stay a buffer.
     fn original_shared(&self) -> Result<Content> {
         let b = match self.original()? {
             Content::Bytes(b) => b,
             text => return Ok(text),
         };
+        if is_utf16(&b) {
+            return Ok(self.decode(&b)?.unwrap_or(Content::Bytes(b)));
+        }
         if std::str::from_utf8(&b).is_err() {
             return Ok(Content::Bytes(b));
         }
@@ -721,22 +809,29 @@ impl Member {
         Ok(text)
     }
 
-    /// original_text is original as text the arena holds, None when it is not
-    /// UTF-8.
+    /// original_text is original_shared as text the arena holds, None when it
+    /// is not text.
     pub(crate) fn original_text(&self) -> Result<Option<&'static str>> {
         let s = match self.original_shared()? {
             Content::Text(s) => return Ok(Some(s)),
             Content::Shared(s) => s,
             Content::Bytes(_) => return Ok(None),
         };
-        self.orig.take(); // as above
+        let decoded = self.decoded.take().is_some();
+        if !decoded {
+            self.orig.take(); // as above
+        }
         let text = Rc::unwrap_or_clone(s);
         let text = match &self.zf {
             Some(zf) => keep_text(text, zf.crc32),
             None => ooxml_tree::keep(text),
         };
-        self.held.text.set(Some(text));
-        self.orig.replace(Some(Content::Text(text)));
+        if decoded {
+            self.decoded.replace(Some(Content::Text(text)));
+        } else {
+            self.held.text.set(Some(text));
+            self.orig.replace(Some(Content::Text(text)));
+        }
         Ok(Some(text))
     }
 
@@ -790,22 +885,29 @@ impl Member {
         Ok(doc)
     }
 
+    /// text is Part::text.
+    pub(crate) fn text(&self) -> Result<Content> {
+        let patched = self.patch.borrow().as_ref().is_some_and(|p| !p.empty());
+        let edited = self.doc.get().is_some_and(|d| d.modified()) || self.replaced.get() || patched;
+        if self.zf.is_some() && !edited {
+            self.original_shared()
+        } else {
+            self.current()
+        }
+    }
+
     /// current returns the member's bytes as they would be saved.
     pub(crate) fn current(&self) -> Result<Content> {
-        if let Some(doc) = self.doc.get() {
-            return Ok(if doc.modified() {
-                Content::Bytes(Rc::new(doc.bytes()))
-            } else {
-                Content::Text(doc.original_string())
-            });
+        if let Some(doc) = self.doc.get().filter(|doc| doc.modified()) {
+            return Ok(Content::Bytes(Rc::new(doc.bytes())));
         }
         if self.replaced.get() {
             return Ok(self.data.borrow().clone());
         }
         let patch = self.patch.borrow().clone();
         match patch {
-            Some(p) => Ok(Content::Bytes(Rc::new(p.string().into_bytes()))),
-            None => self.original(),
+            Some(p) if !p.empty() => Ok(Content::Bytes(Rc::new(p.string().into_bytes()))),
+            _ => self.original(),
         }
     }
 }
@@ -816,6 +918,16 @@ impl Member {
 pub(crate) enum Payload {
     Data(Content),
     Patch(Rc<Patch>),
+}
+
+impl Payload {
+    /// size returns the length of what the payload writes.
+    pub(crate) fn size(&self) -> u64 {
+        match self {
+            Payload::Data(b) => b.len() as u64,
+            Payload::Patch(p) => p.len() as u64,
+        }
+    }
 }
 
 impl Member {
@@ -833,7 +945,7 @@ impl Member {
             return Ok(None);
         }
         let cur = self.current()?;
-        let same = *cur == *self.original()?;
+        let same = *cur == *self.original()? || *cur == *self.original_shared()?;
         Ok((!same).then_some(Payload::Data(cur)))
     }
 }
@@ -895,6 +1007,13 @@ impl Part {
         Ok(self.m.current()?.to_vec())
     }
 
+    /// Text returns the current text of an XML part as bytes: Bytes, or
+    /// OriginalString when the part has not changed. Whatever parses a part's
+    /// bytes itself takes them from here, since Bytes may be UTF-16.
+    pub fn text(&self) -> Result<Vec<u8>> {
+        Ok(self.m.text()?.to_vec())
+    }
+
     /// The SHA-256 and the length of the part's current bytes. Those of an
     /// original member are taken once: an image read under several names, or
     /// listed again, is not hashed again. A member that has not been read is
@@ -911,7 +1030,7 @@ impl Part {
         }
         let mut h = HashWriter(gostd::hash::Sha256::new());
         let n = self.write_to(&mut h)?;
-        m.counted.set(true);
+        m.note_counted();
         let d = (h.0.sum(), n);
         m.held.digest.set(Some(d));
         Ok(d)
@@ -940,7 +1059,7 @@ impl Part {
         m.held.facts.replace(Some((b.len(), facts.clone())));
         if !keep {
             m.orig.take();
-            m.counted.set(true);
+            m.note_counted();
         }
         Ok(facts)
     }
@@ -1001,8 +1120,10 @@ impl Part {
         Ok(self.m.original()?.to_vec())
     }
 
-    /// OriginalString is Original as text, without a copy and held for the
-    /// life of the process; None for an added part. A byte that is not
+    /// OriginalString is the text of Original, an XML part's, without a copy
+    /// and held for the life of the process: a part stored in UTF-16 is in
+    /// UTF-8 here, and its declaration says so. Tree, SetPatch and every
+    /// offset are over this text. None for an added part. A byte that is not
     /// UTF-8 is U+0001 in it: XML allows neither, so reading the text gives
     /// the error, at the offset, that the bytes give.
     pub fn original_string(&self) -> Result<Option<&'static str>> {
@@ -1036,7 +1157,8 @@ impl Part {
         }
     }
 
-    /// original_shared is Original without a copy; None for an added part.
+    /// original_shared is OriginalString's text, or the bytes when they are
+    /// not text; None for an added part.
     /// Unlike OriginalString, whose text is held for the life of the
     /// process, the bytes go once Forget is called and every PartText of
     /// them is dropped.
@@ -1075,9 +1197,10 @@ impl Part {
 
     /// SetBytes replaces the part's content, discarding any parsed tree or
     /// patch (and the package's cached view of it, for content types and
-    /// relationships).
+    /// relationships). XML in UTF-16 is stored in UTF-8, as a part that is
+    /// edited is.
     pub fn set_bytes(&self, b: &[u8]) {
-        self.m.replace(Content::Bytes(Rc::new(b.to_vec())));
+        self.m.replace(self.pkg.utf8_xml(&self.m.name, b));
         self.drop_cached();
     }
 }
@@ -1110,7 +1233,7 @@ impl Part {
                 m.name
             );
         }
-        if p.original().as_bytes() != &*m.original()? {
+        if p.original().as_bytes() != &*m.original_shared()? {
             gostd::bail!("opc: {}: the patch is not over the part's original", m.name);
         }
         m.doc.set(None);
@@ -1139,7 +1262,8 @@ impl Part {
             return false;
         }
         m.orig.take();
-        m.counted.set(false);
+        m.decoded.take();
+        m.counted.set(None);
         true
     }
 
@@ -1167,7 +1291,36 @@ impl Part {
     }
 }
 
+/// The count of decompressed bytes at one time (Package::mark_reads).
+#[derive(Clone, Copy)]
+pub struct Reads(i64);
+
 impl Package {
+    /// MarkReads returns the count of decompressed bytes (the total limit)
+    /// as it is now, for reset_reads.
+    pub fn mark_reads(&self) -> Reads {
+        Reads(self.budget().map_or(0, |b| b.used.get()))
+    }
+
+    /// Sets the count back to what it was at mark_reads: a caller that reads
+    /// many units of one open package does it before each, so that a unit
+    /// costs what it would in a package opened for it alone. Returns the
+    /// bytes counted since. What was read stays in memory, so the caller
+    /// opens the package again once they add up.
+    pub fn reset_reads(&self, to: Reads) -> i64 {
+        let Some(b) = self.budget() else { return 0 };
+        b.turn.set(b.turn.get() + 1);
+        b.used.replace(to.0) - to.0
+    }
+
+    /// budget returns what the parts of the zip count against, None when it
+    /// has none.
+    fn budget(&self) -> Option<Rc<Budget>> {
+        let members = self.members.borrow();
+        let m = members.iter().find(|m| m.zf.is_some())?;
+        Some(m.budget.clone())
+    }
+
     /// Modified reports whether saving would change the file.
     pub fn modified(&self) -> Result<bool> {
         for m in self.members.borrow().iter() {

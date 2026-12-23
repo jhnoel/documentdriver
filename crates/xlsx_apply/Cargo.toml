@@ -20,6 +20,7 @@ xlsx_ops = { path = "../xlsx_ops" }
 xlsx_read = { path = "../xlsx_read" }
 xlsx_recalc = { path = "../xlsx_recalc" }
 xlsx_sheet = { path = "../xlsx_sheet" }
+xlsx_shift = { path = "../xlsx_shift" }
 xlsx_sml = { path = "../xlsx_sml" }
 
 [dev-dependencies]

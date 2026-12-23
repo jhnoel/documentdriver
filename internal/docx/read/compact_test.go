@@ -2,6 +2,7 @@ package read
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -60,6 +61,40 @@ func TestBoundaryAnchors(t *testing.T) {
 		}
 		if text != want || len(got[id]) != 2 {
 			t.Fatalf("%s: %v", id, got)
+		}
+	}
+}
+
+// TestAnchorLimits checks that overlapping ranges are listed up to a
+// number and an amount of text, with one note.
+func TestAnchorLimits(t *testing.T) {
+	for _, c := range []struct {
+		comments, paragraphs int
+		text                 string
+		want                 int
+	}{
+		{400, 250, "x", maxAnchorRanges},
+		{400, 260, "x", maxAnchorRanges},
+		{16, 3, strings.Repeat("y", 1<<20), 16},
+	} {
+		var marks strings.Builder
+		for i := range c.comments {
+			fmt.Fprintf(&marks, `<w:commentRangeStart w:id="%d"/>`, i)
+		}
+		d, err := model.OpenDocument(docOnly(t, marks.String()+strings.Repeat(`<w:p><w:r><w:t>`+c.text+`</w:t></w:r></w:p>`, c.paragraphs)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		before, got := len(d.Pkg.Notes()), 0
+		for _, r := range documentCommentAnchors(d) {
+			got += len(r)
+		}
+		more := 0
+		if c.comments*c.paragraphs > c.want {
+			more = 1
+		}
+		if n := len(d.Pkg.Notes()) - before; got != c.want || n != more {
+			t.Errorf("%d comments over %d paragraphs: %d ranges and %d notes, want %d and %d", c.comments, c.paragraphs, got, n, c.want, more)
 		}
 	}
 }

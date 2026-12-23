@@ -164,11 +164,48 @@ fn addresses_that_name_nothing_are_refused() {
     }
 }
 
-/// The shape PowerPoint writes, an a14 choice with the equation and a
-/// fallback whose picture shows it: the fallback can follow text edits
-/// that keep the equations where they are, not a move or a delete.
+/// A version PowerPoint filled with a picture of the text is never written:
+/// not by text.set or text.replace, and an edit it cannot follow is
+/// refused. One with a picture fill and visible text is no picture of it.
 #[test]
-fn a_picture_fallback_follows_text_edits_only() {
+fn a_picture_fallback_is_left_alone() {
+    let choice = sp(&format!(
+        "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Area is </a:t></a:r>{EQ_DISPLAY}</a:p></p:txBody>"
+    ));
+    let fill = |text: &str| {
+        sp(&format!(
+            r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:noFill/></a:rPr><a:t>{text}</a:t></a:r></a:p></p:txBody>"#
+        ))
+        .replacen("<p:spPr/>", "<p:spPr><a:blipFill><a:blip/></a:blipFill></p:spPr>", 1)
+    };
+    let picture = fill("\u{a0}");
+    let f = Fake::new(&[&choice, &picture]);
+    assert!(picture_fallback(&f));
+    assert!(!picture_fallback(&Fake::new(&[
+        &choice,
+        &fill("Area is x")
+    ])));
+    let plain = sp("<p:txBody><a:bodyPr/><a:p><a:r><a:t>a</a:t></a:r></a:p></p:txBody>");
+    assert!(!picture_fallback(&Fake::new(&[&plain, &picture])));
+    let edited = format!("<p>Volume is {} now</p>", eq_ph(1));
+    set_eq(&f, &edited, &[]).unwrap();
+    assert_eq!((shown(&f, 0), f.xml(1)), (edited, picture.clone()));
+    assert_eq!(replace_text(&f, "Volume", "Mass", false, 0).unwrap(), 1);
+    let edited = format!("<p>Mass is {} now</p>", eq_ph(1));
+    assert_eq!((shown(&f, 0), f.xml(1)), (edited, picture));
+    // A version that shows other text still has to hold the match.
+    let other = Fake::new(&[&choice, &fill("x")]);
+    let err = replace_text(&other, "Area", "Mass", false, 0).unwrap_err();
+    assert!(err.is(&err_no_match()), "{err}");
+    let err = set_eq(&f, "<p>none</p>", &["slide1/s3/equation:1"]).unwrap_err();
+    assert!(err.is(&err_unsupported()), "{err}");
+}
+
+/// An a14 choice with the equation and a fallback without it, which holds
+/// text and no picture: the fallback can follow text edits that keep the
+/// equations where they are, not a move or a delete.
+#[test]
+fn a_text_fallback_follows_text_edits_only() {
     let choice = sp(&format!(
         r#"<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr/>{EQ_DISPLAY}<a:endParaRPr lang="en-US"/></a:p></p:txBody>"#
     ));
@@ -221,18 +258,30 @@ fn replace_does_not_cross_an_equation() {
 }
 
 #[test]
-fn eq_number_reads_only_the_given_address() {
-    assert_eq!(eq_number("s1/equation:2", "s1", 2), Some(2));
-    assert_eq!(eq_number("equation:2", "", 2), Some(2));
-    for r in [
-        "s1/equation:3",
-        "s1/equation:0",
-        "s1/equation:01",
-        "s1/equation:",
-        "s2/equation:1",
-        "equation:1",
-        "s1equation:1",
+fn mark_in_reads_only_the_given_address() {
+    let two = held_by_counts();
+    let eq = |n| Some(Mark { field: false, n });
+    let fld = |n| Some(Mark { field: true, n });
+    for (r, at, want) in [
+        ("s1/equation:2", "s1", eq(2)),
+        ("equation:2", "", eq(2)),
+        ("s1/field:1", "s1", fld(1)),
+        ("s1/field:2", "s1", None),
+        ("s1/equation:3", "s1", None),
+        ("s1/equation:0", "s1", None),
+        ("s1/equation:01", "s1", None),
+        ("s1/equation:", "s1", None),
+        ("s2/equation:1", "s1", None),
+        ("equation:1", "s1", None),
+        ("s1equation:1", "s1", None),
     ] {
-        assert_eq!(eq_number(r, "s1", 2), None, "{r}");
+        assert_eq!(mark_in(r, at, two), want, "{r}");
     }
+}
+
+/// held_by_counts are the counts of a text with two equations and a field.
+fn held_by_counts() -> Counts {
+    let p = format!("<p:txBody><a:p>{EQ_INLINE}{EQ_DISPLAY}<a:fld/></a:p></p:txBody>");
+    let f = Fake::new(&[&sp(&p)]);
+    held_in(f.body(0)).counts()
 }

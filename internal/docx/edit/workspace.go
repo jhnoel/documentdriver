@@ -21,8 +21,13 @@ type Workspace struct {
 	ids      map[*tree.Node]model.ParaID
 	repaired map[*tree.Node]bool
 	alloc    allocState
-	reg      *Registry
-	joins    []Join
+	// dangling are the ids used without a definition, once read
+	// (danglingIDs).
+	dangling *idSets
+	// commentParaIDs is CommentParaID's allocator, until DropParaIDs.
+	commentParaIDs func() (string, error)
+	reg            *Registry
+	joins          []Join
 	// made are the keys of the parts this plan added (DropUnused).
 	made map[string]bool
 	// implied are the elements operations made as side effects
@@ -31,6 +36,9 @@ type Workspace struct {
 	// splits are the paragraphs comment.add split runs in, by comment
 	// id (comment_splits.go).
 	splits map[string]CommentSplit
+	// copied is the cost of the story parts CopyStory has copied
+	// (storyCost).
+	copied int
 }
 
 // Options are the inputs of a workspace's deterministic ids.

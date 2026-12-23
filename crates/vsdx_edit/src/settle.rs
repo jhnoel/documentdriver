@@ -79,12 +79,16 @@ impl Workspace {
     /// made them and they are now empty. A ruling that does not fit the
     /// cell (Restore of a made cell, Drop of an input cell) is ignored. A
     /// sheet that is no longer in its part's tree, or that the plan made,
-    /// is skipped. Each sheet is walked once, into changed or made elements
-    /// only, not into its nested shapes. Call it after the plan's last
-    /// operation, before anything decides which parts the plan wrote.
+    /// is skipped, and so is one whose part went with its page. Each sheet is
+    /// walked once, into changed or made elements only, not into its nested
+    /// shapes. Call it after the plan's last operation, before anything
+    /// decides which parts the plan wrote.
     pub fn settle_cells(&self, judge: &mut dyn FnMut(&WrittenCell) -> Settlement) -> Result<()> {
         let sheets = self.sheets.borrow().clone();
         for s in &sheets {
+            if !self.pkg.has(&s.part) {
+                continue;
+            }
             let d = self.core.tree(&s.part).map_err(wrap_edit)?;
             let Some(root) = d.root() else { continue };
             if !in_tree(s.el, root) || self.core.created(s.el) || !s.el.modified() {

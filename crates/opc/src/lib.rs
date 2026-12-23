@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod contenttypes;
+mod dangling;
 mod explain;
 mod fault;
 mod limits;
@@ -31,6 +32,8 @@ pub use zip::*;
 #[cfg(test)]
 mod contenttypes_test;
 #[cfg(test)]
+mod dangling_test;
+#[cfg(test)]
 mod explain_test;
 #[cfg(test)]
 mod fault_test;
@@ -49,9 +52,13 @@ mod recognise_test;
 #[cfg(test)]
 mod rels_test;
 #[cfg(test)]
+mod save_limits_test;
+#[cfg(test)]
 mod stored_test;
 #[cfg(test)]
 mod testdeck_test;
+#[cfg(test)]
+mod utf16_test;
 #[cfg(test)]
 mod util_test;
 #[cfg(test)]

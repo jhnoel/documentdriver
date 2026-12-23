@@ -22,6 +22,9 @@ func TestSetLayoutWritesWhatWasAsked(t *testing.T) {
 	checkStored(t, []storedCase{
 		{name: "size alone, no orientation stored", body: body(letter), op: op(`"page_size":"a4"`), has: a4},
 		{name: "width and height alone", body: body(letter), op: op(`"width":400,"height":600`), has: `<w:pgSz w:w="8000" w:h="12000"/>`},
+		{name: "width over height", body: body(letter), op: op(`"width":792,"height":612`), has: `<w:pgSz w:w="15840" w:h="12240"/>`},
+		{name: "width under height, landscape stored", body: body(wide), op: op(`"width":400,"height":600`), has: `<w:pgSz w:w="8000" w:h="12000" w:orient="landscape"/>`},
+		{name: "width, height and orientation", body: body(letter), op: op(`"width":400,"height":600,"orientation":"landscape"`), has: `<w:pgSz w:w="12000" w:h="8000" w:orient="landscape"/>`},
 		{name: "size and orientation", body: body(letter), op: op(`"page_size":"a4","orientation":"portrait"`), has: `<w:pgSz w:w="11906" w:h="16838" w:orient="portrait"/>`},
 		{name: "orientation", body: body(letter), op: op(`"orientation":"landscape"`), has: wide},
 		{name: "size alone keeps a stored orientation", body: body(wide), op: op(`"page_size":"a4"`), has: ` w:orient="landscape"/>`},

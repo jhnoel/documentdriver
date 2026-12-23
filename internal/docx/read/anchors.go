@@ -1,6 +1,7 @@
 package read
 
 import (
+	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -14,12 +15,21 @@ type commentSpan struct {
 	start, end int
 }
 
+// maxAnchorRanges and maxAnchorText bound what read lists of comment
+// ranges in one document: their number, and the characters they mark
+// together. Ranges that overlap over many paragraphs repeat the text.
+const (
+	maxAnchorRanges = 100_000
+	maxAnchorText   = 16 << 20
+)
+
 // documentCommentAnchors maps each comment id to its ranges, paragraph by
 // paragraph, in the final-view selection space (commands/reading.rs
 // comment_anchors): the paragraph address, start and end, the selected
 // text and its occurrence, the all-view locator, and the marked text when
 // it differs from the selection. A range open at a paragraph's end
-// continues at the start of the next.
+// continues at the start of the next. Past maxAnchorRanges or
+// maxAnchorText it lists no more, with a note.
 func documentCommentAnchors(st *model.Document) map[string][]Object {
 	ids := st.ParaIDs()
 	out := map[string][]Object{}
@@ -28,7 +38,24 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 	if body == nil {
 		return out
 	}
-	paragraph := func(node *tree.Node) {
+	ranges, text := maxAnchorRanges, maxAnchorText // what may still be listed
+	full := false
+	held := model.FindTextBoxes(body).ByHost()
+	var paragraph func(node *tree.Node)
+	var visit func(node *tree.Node)
+	visit = func(node *tree.Node) {
+		paragraph(node)
+		for _, box := range held[node] { // a story of its own
+			outside := active
+			active = nil
+			walkAnchors(box, false, nil, &active, nil, visit)
+			active = outside
+		}
+	}
+	paragraph = func(node *tree.Node) {
+		if full {
+			return
+		}
 		for i := range active {
 			active[i].start = 0
 		}
@@ -55,6 +82,12 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 			return n
 		}
 		for _, sp := range spans {
+			ranges, text = ranges-1, text-(sp.end-sp.start)
+			if ranges < 0 || text < 0 {
+				full = true
+				st.Pkg.Note(st.Pkg.DocumentPartName(), fmt.Sprintf("the comments mark more than %d ranges or %d characters: the anchors of the comments list the first ones only", maxAnchorRanges, maxAnchorText))
+				return
+			}
 			start, end := toCurrent(sp.start), toCurrent(sp.end)
 			sel := model.CharSlice(current, start, end)
 			var occurrence any
@@ -68,7 +101,7 @@ func documentCommentAnchors(st *model.Document) map[string][]Object {
 			out[sp.id] = append(out[sp.id], r)
 		}
 	}
-	walkAnchors(body, false, nil, &active, nil, paragraph)
+	walkAnchors(body, false, nil, &active, nil, visit)
 	return out
 }
 

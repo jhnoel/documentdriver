@@ -12,7 +12,10 @@ pub(crate) fn render_command() -> cli::Command {
         json: true,
         summary: "rasterise a slide to a PNG, with optional overlays".into(),
         flags: vec![
-            flag("slide", "slideN", &[], "the slide (required)"),
+            cli::Flag {
+                required: true,
+                ..flag("slide", "slideN", &[], "the slide (required)")
+            },
             cli::out_flag(),
             flag("overlay", "ids,sites,glue", &[], "marks to draw"),
             flag(
@@ -76,8 +79,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> gostd::Resu
     let (res, key) = done?;
     let mut buf = Vec::new();
     pptx_render::encode_png(&mut buf, &res.image)?;
-    write_file(out, &buf)
-        .map_err(|err| cli::err!(cli::CODE_IO, "--out", "write the picture: {err}"))?;
+    opc::write_file(out, &buf, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
     let b = res.image.bounds();
     let result = render::RenderResult {
         saved: out.into(),
@@ -122,17 +124,4 @@ fn draw_slide(
         key = pptx_render::draw(&mut res.image, w, h, &marks, ov);
     }
     Ok((res, key))
-}
-
-/// write_file is os.WriteFile with mode 0644, with its error.
-fn write_file(path: &str, data: &[u8]) -> gostd::Result<()> {
-    let mut open = std::fs::OpenOptions::new();
-    open.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut open, 0o644);
-    let mut f = open
-        .open(gostd::os::path(path))
-        .map_err(|err| gostd::errors::path_error("open", path, err))?;
-    f.write_all(data)
-        .map_err(|err| gostd::errors::path_error("write", path, err))
 }

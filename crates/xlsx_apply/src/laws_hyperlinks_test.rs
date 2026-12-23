@@ -11,7 +11,7 @@ use xlsx_read::HyperlinkEntry;
 /// (rIdL1), an internal link on B2:B3 with a tooltip, a mailto link on A5
 /// (rIdL2), and two links on C7 and D7 sharing rIdL3; Other is a second
 /// sheet; Rate a defined name.
-fn hl_book() -> Book {
+pub(crate) fn hl_book() -> Book {
     let link = |id: &str, target: &str| {
         format!(
             r#"<Relationship Id="{id}" Type="{REL_HYPERLINK}" Target="{target}" TargetMode="External"/>"#

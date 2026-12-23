@@ -110,12 +110,16 @@ func (p Parent) Child(g GroupXfrm) (Parent, error) {
 
 // Place resolves an object with local transform x under parent p. The
 // slide-space flips are the parity of the object's and its groups' flips
-// on each axis; the rotation is then unique.
+// on each axis; the rotation is then unique. It fails with ErrNotFinite
+// when the numbers of the groups overflow.
 func Place(x Xfrm, p Parent) (Placed, error) {
 	m := x.Matrix().Then(p.M)
 	box, skew, err := geom.Decompose(m, x.W, x.H, x.FlipV != p.FlipV, SkewTolerance)
 	if err != nil {
 		return Placed{M: m}, err
+	}
+	if !finiteBox(m, box) {
+		return Placed{M: m}, ErrNotFinite
 	}
 	return Placed{Box: box, M: m, Skew: skew}, nil
 }

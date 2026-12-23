@@ -77,6 +77,12 @@ pub(crate) fn text_block_of(
     };
     let (body, _) = vsdx_text::parse(node);
     let (frame, w, h) = text_frame(r, s, t, f, page_h);
+    if !finite(&[w, h, frame.a, frame.b, frame.c, frame.d, frame.e, frame.f]) {
+        d.notes
+            .borrow_mut()
+            .push("text not drawn: its box is not finite".into());
+        return;
+    }
     let mut tb = TextBlock {
         w,
         h,
@@ -85,7 +91,7 @@ pub(crate) fn text_block_of(
         ..TextBlock::default()
     };
     for (margin, name) in tb.margin.iter_mut().zip(TEXT_BLOCK_MARGINS) {
-        match shape_number(r, s, name) {
+        match shape_number(r, s, name).filter(|v| finite(&[v * PPI])) {
             Some(v) => *margin = v * PPI,
             None => d
                 .notes
@@ -205,6 +211,7 @@ pub(crate) fn effective_char(r: &Resolver, s: &Shape, k: Option<&Key>) -> CharSt
     }
     if let Some(v) = number(vsdx_vsd::CELL_CHAR_SIZE)
         && v > 0.0
+        && finite(&[v * PPI])
     {
         cs.size = v * PPI;
     }
@@ -245,6 +252,7 @@ pub(crate) fn effective_para(r: &Resolver, s: &Shape, k: Option<&Key>) -> TextPa
     }
     if let Some(v) = number(vsdx_vsd::CELL_PARA_SP_LINE)
         && v < 0.0
+        && finite(&[v * 100.0])
     {
         tp.line_spacing = -v;
     }

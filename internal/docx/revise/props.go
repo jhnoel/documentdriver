@@ -26,7 +26,17 @@ func isRecord(n *tree.Node) bool {
 	return ok
 }
 
-// nextRecord returns the first record at or after from in document order,
+// settledSnapshot returns the snapshot property-change record n keeps ("" for
+// none) and whether n is a record Settle resolves: every isRecord, and a
+// w:tblPrExChange, which the listing gives among the table changes (structureRevisions).
+func settledSnapshot(n *tree.Node) (string, bool) {
+	if model.IsW(n, "tblPrExChange") {
+		return "tblPrEx", true
+	}
+	return propChanges[n.Local()], isRecord(n)
+}
+
+// nextRecord returns the first record (settledSnapshot) at or after from in document order,
 // within scope, that ok accepts.
 func nextRecord(from, scope *tree.Node, ok func(*tree.Node) bool) *tree.Node {
 	var found *tree.Node
@@ -34,7 +44,7 @@ func nextRecord(from, scope *tree.Node, ok func(*tree.Node) bool) *tree.Node {
 		if found != nil {
 			return false
 		}
-		if n != scope && isRecord(n) && ok(n) {
+		if _, record := settledSnapshot(n); n != scope && record && ok(n) {
 			found = n
 			return false
 		}
@@ -76,10 +86,19 @@ func (s *settler) properties(scope *tree.Node) error {
 	}
 }
 
+// markersOf are the revisions a property container holds beside its
+// properties, by the container's name: those of a paragraph mark, a table
+// row and a cell.
+var markersOf = map[string][]string{
+	"rPr":  {"ins", "del", "moveFrom", "moveTo"},
+	"trPr": {"ins", "del"},
+	"tcPr": {"cellIns", "cellDel", "cellMerge"},
+}
+
 // resolveProperty settles one property-change record (revisions.rs
 // resolve_property_change).
 func (s *settler) resolveProperty(r *tree.Node) error {
-	inner := propChanges[r.Local()]
+	inner, _ := settledSnapshot(r)
 	parent := r.Parent()
 	if s.dropRecordProps && inner == "rPr" && isMarkRPr(parent) {
 		// Settling the record can leave the mark's properties empty: a
@@ -118,20 +137,20 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 	// docxdriver restores it (n830205.docx keeps a w:del); it is dropped.
 	// The mark's current revision, when this settle leaves it pending
 	// (another author's, under a narrowed selection), stays in place: it
-	// is CT_ParaRPr's first child, before the restored properties.
-	markRevision := func(c *tree.Node) bool {
-		return model.IsW(c, "ins") || model.IsW(c, "del") || model.IsW(c, "moveFrom") || model.IsW(c, "moveTo")
+	// is CT_ParaRPr's first child, before the restored properties. A row's
+	// and a cell's marker this settle leaves pending stays the same way, after the restored properties,
+	// and so does a cell's w:cellMerge until merges settles it.
+	marker := func(c *tree.Node) bool {
+		return slices.ContainsFunc(markersOf[inner], func(l string) bool { return model.IsW(c, l) })
 	}
-	if inner == "rPr" {
-		old = slices.DeleteFunc(old, markRevision)
-	}
+	old = slices.DeleteFunc(old, marker)
 	current := slices.Clone(parent.Children())
 	if inner == "rPr" {
-		current = slices.DeleteFunc(current, markRevision)
+		current = slices.DeleteFunc(current, marker)
 	}
 	var retained []*tree.Node
 	for _, c := range current {
-		if inner == "pPr" && (model.IsW(c, "rPr") || model.IsW(c, "sectPr")) ||
+		if marker(c) && (!s.picked(c) || model.IsW(c, "cellMerge")) || inner == "pPr" && (model.IsW(c, "rPr") || model.IsW(c, "sectPr")) ||
 			inner == "sectPr" && (model.IsW(c, "headerReference") || model.IsW(c, "footerReference")) {
 			retained = append(retained, c)
 		}
@@ -141,6 +160,13 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 	slices.SortStableFunc(retained, func(a, b *tree.Node) int {
 		return boolInt(model.IsW(a, "sectPr")) - boolInt(model.IsW(b, "sectPr"))
 	})
+	if inner == "pPr" {
+		// A snapshot that holds the mark's properties or a section break,
+		// which are no part of it, gives way to the paragraph's own.
+		old = slices.DeleteFunc(old, func(c *tree.Node) bool {
+			return slices.ContainsFunc(retained, func(k *tree.Node) bool { return model.IsW(c, k.Local()) })
+		})
+	}
 	appendAll := func(nodes []*tree.Node) error {
 		for _, c := range nodes {
 			if c.Kind() != tree.ElementNode {
@@ -172,15 +198,39 @@ func (s *settler) resolveProperty(r *tree.Node) error {
 			return err
 		}
 	}
-	// A row, cell or paragraph that had no properties before the change
+	// A row (its table property exceptions included), cell or paragraph that had no properties before the change
 	// gets none back, rather than an empty optional container (a tracked
 	// change creates the container to hold its record; R2). The container
 	// held the record, so it is never one the input stored empty (R4).
 	paragraph := inner == "pPr" && parent.Parent() != nil && model.IsW(parent.Parent(), "p")
-	if (inner == "trPr" || inner == "tcPr" || paragraph) && len(parent.Children()) == 0 && len(parent.Attrs()) == 0 {
+	if (inner == "trPr" || inner == "tblPrEx" || inner == "tcPr" || paragraph) && len(parent.Children()) == 0 && len(parent.Attrs()) == 0 {
 		return s.remove(parent)
 	}
 	return nil
+}
+
+// numbering settles the selected w:ins marks of w:numPr elements, which
+// record that the paragraph was numbered: accept drops the mark, reject the
+// w:numPr, and the w:pPr with it when it held nothing else.
+func (s *settler) numbering(scope *tree.Node) error {
+	marked := func(n *tree.Node) bool {
+		return model.IsW(n, "ins") && n.Parent() != nil && model.IsW(n.Parent(), "numPr") && s.picked(n)
+	}
+	return each(scope, marked, func(m *tree.Node) error {
+		s.count++
+		if s.accept {
+			return s.remove(m)
+		}
+		num := m.Parent()
+		ppr := num.Parent()
+		if err := s.remove(num); err != nil {
+			return err
+		}
+		if model.IsW(ppr, "pPr") && ppr.Parent() != nil && model.IsW(ppr.Parent(), "p") && len(ppr.Children()) == 0 && len(ppr.Attrs()) == 0 {
+			return s.remove(ppr)
+		}
+		return nil
+	})
 }
 
 // isMarkRPr reports whether n is a paragraph mark's w:rPr: the w:rPr of

@@ -127,10 +127,13 @@ pub struct Book {
     /// is noted once and stays nil).
     pub(crate) styles: RefCell<Option<Rc<Styles>>>,
     pub(crate) styles_done: Cell<bool>,
+    pub(crate) styles_note: PartNote,
     pub(crate) sst: RefCell<Option<Rc<xlsx_sheet::SST>>>,
     pub(crate) sst_done: Cell<bool>,
+    pub(crate) sst_note: PartNote,
     pub(crate) meta: RefCell<Option<Rc<Metadata>>>,
     pub(crate) meta_done: Cell<bool>,
+    pub(crate) meta_note: PartNote,
     /// by sheet part
     pub(crate) tables: RefCell<BTreeMap<String, Vec<Table>>>,
     /// last is the sheet part read last: the next one's read forgets it.
@@ -279,11 +282,14 @@ fn read_book(input: &[u8], pkg: &Rc<opc::Package>, opt: &Options) -> Result<Book
         rels,
         styles: RefCell::default(),
         styles_done: Cell::default(),
+        styles_note: PartNote::default(),
         sst: RefCell::default(),
         sst_done: Cell::default(),
+        sst_note: PartNote::default(),
         last: RefCell::default(),
         meta: RefCell::default(),
         meta_done: Cell::default(),
+        meta_note: PartNote::default(),
         tables: RefCell::default(),
         fatal: RefCell::default(),
     })
@@ -298,7 +304,8 @@ pub(crate) fn is_workbook_root(n: Node) -> bool {
 /// readSheets reads the <sheet> entries of sheetsEl (which may be nil),
 /// resolving each through sml.SheetEntries and sml.ResolveSheet and
 /// recording a NoteSheet note for each entry that resolves to a missing
-/// or non-worksheet part.
+/// or non-worksheet part, and for each that an address cannot reach
+/// because an earlier sheet has its name (as Sheet compares names).
 pub(crate) fn read_sheets(
     sheets_el: Option<Node>,
     rels: &Rc<opc::Rels>,
@@ -315,6 +322,7 @@ pub(crate) fn read_sheets(
     // answers.
     let by_id = xlsx_sml::rels_by_id(Some(rels));
     let mut out = Vec::new();
+    let mut named = std::collections::HashSet::new();
     for e in xlsx_sml::sheet_entries(sheets_el) {
         let (part, kind, problem) = xlsx_sml::resolve_sheet(&e, Some(rels), &by_id, pkg);
         let kind = match kind {
@@ -331,6 +339,13 @@ pub(crate) fn read_sheets(
                 &problem,
             );
         }
+        if !named.insert(casefold::simple(&e.name)) {
+            notes.add(
+                xlsx_model::NOTE_SHEET,
+                &xlsx_model::sheet_id(&e.name),
+                "an earlier sheet has the same name: addresses with it mean the first one",
+            );
+        }
         out.push(SheetInfo {
             name: e.name,
             state: e.state,
@@ -340,6 +355,34 @@ pub(crate) fn read_sheets(
         });
     }
     out
+}
+
+/// partNote is the NotePart note of a lazy load that failed: the part,
+/// why, and whether Notes has it. A Book that serves several reads
+/// (BookReader) gives it in each read that asks for the part.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct PartNote {
+    note: RefCell<Option<(String, &'static str)>>,
+    pub(crate) told: Cell<bool>,
+}
+
+impl PartNote {
+    /// fail records that part could not be read and why, and adds the note
+    /// to notes.
+    pub(crate) fn fail(&self, notes: &xlsx_model::Notes, part: &str, why: &'static str) {
+        self.note.replace(Some((part.to_string(), why)));
+        self.tell(notes);
+    }
+
+    /// tell adds the note to notes, once until told is cleared; it does
+    /// nothing for a load that did not fail.
+    pub(crate) fn tell(&self, notes: &xlsx_model::Notes) {
+        if let Some((part, why)) = &*self.note.borrow()
+            && !self.told.replace(true)
+        {
+            notes.add(xlsx_model::NOTE_PART, part, why);
+        }
+    }
 }
 
 impl Book {
@@ -436,6 +479,7 @@ impl Book {
     /// at the part name, once). The part's text is held while the Book is.
     pub fn sst(&self) -> Option<Rc<xlsx_sheet::SST>> {
         if self.sst_done.replace(true) {
+            self.sst_note.tell(&self.notes);
             return self.sst.borrow().clone();
         }
         let part = self.target(ooxml_ctypes::REL_SHARED_STRINGS);
@@ -444,7 +488,7 @@ impl Book {
         }
         let sst = self.open_sst(&part);
         if let Err(reason) = &sst {
-            self.notes.add(xlsx_model::NOTE_PART, &part, reason);
+            self.sst_note.fail(&self.notes, &part, reason);
         }
         *self.sst.borrow_mut() = sst.ok();
         self.sst.borrow().clone()

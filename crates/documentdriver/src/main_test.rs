@@ -608,7 +608,7 @@ fn test_create_needs_a_format() {
     assert_eq!((code, &*format), (cli::EXIT_USAGE, ""));
     assert_eq!(
         message,
-        "create needs a format: `documentdriver docx|xlsx|vsdx create`"
+        "create needs a format: `documentdriver docx|pptx|xlsx|vsdx create`"
     );
 }
 

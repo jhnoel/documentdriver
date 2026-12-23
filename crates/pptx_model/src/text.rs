@@ -2,6 +2,7 @@ use crate::*;
 use gostd::strconv;
 use ooxml_tree::Node;
 use pptx_derive::{A14, DML, Link, MC, PML, child};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
@@ -84,8 +85,8 @@ pub(crate) struct TextSrc {
 
 /// def_attr returns an attribute of a paragraph properties element's
 /// a:defRPr.
-fn def_attr(ppr: Node, name: &str) -> Option<String> {
-    child(ppr, DML, "defRPr")?.attr(name).map(Into::into)
+fn def_attr(ppr: Node, name: &str) -> Option<Cow<'static, str>> {
+    child(ppr, DML, "defRPr")?.attr(name)
 }
 
 impl Reader<'_> {
@@ -132,7 +133,7 @@ impl Reader<'_> {
     /// levelProps resolves the default paragraph and run properties of level
     /// lvl (1-based) through srcs, recording them as Props.
     pub(crate) fn level_props(&self, o: &Object, lvl: i64, srcs: &[TextSrc]) {
-        type Getter<'a> = &'a dyn Fn(Node) -> Option<String>;
+        type Getter<'a> = &'a dyn Fn(Node) -> Option<Cow<'static, str>>;
         let pfx = format!("text.lvl{lvl}.");
         let lvl_ppr = format!("lvl{lvl}pPr");
         let resolve = |key: &str, from_ppr: Getter, from_font_ref: Option<Getter>| {
@@ -153,14 +154,15 @@ impl Reader<'_> {
         let color_prop = format!("{pfx}color");
         let color = |ce: Option<Node>| {
             self.color(o, &color_prop, ce)
-                .map(|c| color_string(Some(&c)))
+                .map(|c| Cow::from(color_string(Some(&c))))
         };
-        resolve("align", &|ppr| ppr.attr("algn").map(Into::into), None);
+        resolve("align", &|ppr| ppr.attr("algn"), None);
         resolve(
             "size",
             &|ppr| {
                 let f = strconv::parse_float(&def_attr(ppr, "sz")?, 64).ok()?;
-                Some(pptx_derive::format_num(f / 100.0))
+                f.is_finite()
+                    .then(|| pptx_derive::format_num(f / 100.0).into())
             },
             None,
         );
@@ -181,18 +183,14 @@ impl Reader<'_> {
         );
         resolve(
             "font",
-            &|ppr| {
-                child(child(ppr, DML, "defRPr"), DML, "latin")?
-                    .attr("typeface")
-                    .map(Into::into)
-            },
+            &|ppr| child(child(ppr, DML, "defRPr"), DML, "latin")?.attr("typeface"),
             Some(&|fr| match fr.attr("idx").as_deref() {
-                Some("major") => Some("+mj-lt".to_string()),
-                Some("minor") => Some("+mn-lt".to_string()),
+                Some("major") => Some("+mj-lt".into()),
+                Some("minor") => Some("+mn-lt".into()),
                 _ => None,
             }),
         );
-        resolve("bullet", &bullet_of, None);
+        resolve("bullet", &|ppr| bullet_of(ppr).map(Into::into), None);
     }
 }
 

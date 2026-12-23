@@ -57,7 +57,7 @@ impl Workspace {
         };
         Ok(views
             .elements_seq()
-            .filter(|e| e.local() == "workbookView")
+            .filter(|e| e.is(views.space(), "workbookView"))
             .map(|e| {
                 e.attr("activeTab")
                     .and_then(|v| xlsx_sml::parse_index(&v))
@@ -83,7 +83,7 @@ impl Workspace {
             let i = usize::try_from(view).ok()?;
             views
                 .elements_seq()
-                .filter(|e| e.local() == "workbookView")
+                .filter(|e| e.is(views.space(), "workbookView"))
                 .nth(i)
         });
         let Some(e) = e else {

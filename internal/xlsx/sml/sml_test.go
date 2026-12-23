@@ -31,6 +31,11 @@ func TestSmallGrammars(t *testing.T) {
 			t.Errorf("ParseIndex(%q) = %d, %v", tc.s, n, ok)
 		}
 	}
+	for s, want := range map[string]int{"0": 0, "007": 7, "1000000000": 1000000000, "4294967295": MaxSharedIndex, "4294967296": -1, "": -1, "-1": -1, "+1": -1, " 1": -1, "1_0": -1} {
+		if n, ok := ParseSharedIndex(s); ok != (want >= 0) || ok && n != want {
+			t.Errorf("ParseSharedIndex(%q) = %d, %v", s, n, ok)
+		}
+	}
 	for s, want := range map[string]bool{"1": true, "true": true, "0": false, "false": false, "TRUE": false, "": false} {
 		if IsTrue(s) != want {
 			t.Errorf("IsTrue(%q) = %v", s, !want)

@@ -18,7 +18,7 @@ const THREADED_NS: &str = "http://schemas.microsoft.com/office/spreadsheetml/201
 const XML_DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 /// cm_note is a note shape on (row0, col0), 0-based, with id n.
-fn cm_note(n: i64, row0: i64, col0: i64) -> String {
+pub(crate) fn cm_note(n: i64, row0: i64, col0: i64) -> String {
     format!(
         r##"<v:shape id="_x0000_s{n}" type="#_x0000_t202" style='position:absolute;
   margin-left:59.25pt;margin-top:1.5pt;width:96pt;height:55.5pt;z-index:1;
@@ -52,7 +52,7 @@ const CM_BUTTON: &str = r##"<v:shape id="_x0000_s1027" type="#_x0000_t201" style
  </v:shape>"##;
 
 /// cm_vml is a VML drawing with id block block holding shapes.
-fn cm_vml(block: i64, shapes: &str) -> String {
+pub(crate) fn cm_vml(block: i64, shapes: &str) -> String {
     format!(
         r#"<xml xmlns:v="urn:schemas-microsoft-com:vml"
  xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -76,7 +76,7 @@ fn cm_vml(block: i64, shapes: &str) -> String {
 /// CommentAndButton.xlsx (a note beside a form button in one drawing), and
 /// the threaded comment on apache-poi 64759.xlsx (a threaded comment's
 /// legacy placeholder, authored "tc={id}", beside a plain note).
-fn cm_book() -> Book {
+pub(crate) fn cm_book() -> Book {
     let rel = |id: &str, rel_type: &str, target: &str| {
         format!(r#"<Relationship Id="{id}" Type="{rel_type}" Target="{target}"/>"#)
     };

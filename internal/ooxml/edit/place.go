@@ -171,6 +171,19 @@ func (w *Workspace) rank(slots []schema.Slot, e *tree.Node) (slot, alt int, ok b
 	return -1, -1, false
 }
 
+// aheadOfExtensions reports whether a child of slot k of complex type
+// typ stands before the extension properties the table does not know
+// (w14:glow in a w:rPr): typ holds a property choice (propertyChoice) at
+// slot k or a later one.
+func (w *Workspace) aheadOfExtensions(typ string, slots []schema.Slot, k int) bool {
+	for i := k; i < len(slots); i++ {
+		if w.propertyChoice(typ, slots, i) {
+			return true
+		}
+	}
+	return false
+}
+
 // spot is where a new child goes: replacing same, or before ref, or
 // after ref, or (both nil) before the parent's first element, or at the
 // end of a parent without elements.
@@ -187,15 +200,23 @@ type spot struct {
 // (extensions, mc:AlternateContent) never stop a placement and are never
 // moved: with no known child to place against, the new child goes first,
 // ahead of them (wildcards and extension lists come last in every
-// content model). Existing children are never reordered, whatever their
-// order.
+// content model), and so does a child the schema puts before every other
+// (w:pPr in a paragraph that starts with mc:AlternateContent). Among
+// properties (propertyChoice) an extension stands after every property and
+// before what follows them, a change record: a new property, or a mark
+// before the properties, goes ahead of the first extension. Existing
+// children are never reordered, whatever their order.
 func (w *Workspace) spotFor(pe *tree.Node, typ string, slots []schema.Slot, k, alt int) spot {
 	var same, before, after *tree.Node
 	rc := w.propertyChoice(typ, slots, k)
+	ahead := w.aheadOfExtensions(typ, slots, k)
 	for e := range pe.ElementsSeq() {
 		sk, sa, ok := w.rank(slots, e)
 		switch {
 		case !ok:
+			if ahead && after == nil && w.f.Vocab.table(e) == "" && !MC.Has(e) {
+				after = e
+			}
 		case sk == k && !slots[k].Multi:
 			same = e
 		case sk < k || (sk == k && rc && sa < alt):
@@ -207,6 +228,8 @@ func (w *Workspace) spotFor(pe *tree.Node, typ string, slots []schema.Slot, k, a
 	switch {
 	case same != nil:
 		return spot{same: same}
+	case after != nil && k == 0 && !slots[k].Multi:
+		return spot{} // no element may stand before it, known or not
 	case after != nil:
 		return spot{ref: after, before: true}
 	case before != nil:
@@ -302,9 +325,16 @@ func (w *Workspace) place(part string, pe *tree.Node, typ string, slots []schema
 // parent, the schema tabulates the parent's type with c in a repeated
 // slot, and every existing child is in the table.
 func (h *Handle) AppendEach(parent Path, c Name, attrs [][2]string) error {
+	return h.AppendAll(parent, c, [][][2]string{attrs})
+}
+
+// AppendAll is AppendEach of one element after another, one for each
+// entry of all, its attributes.
+func (h *Handle) AppendAll(parent Path, c Name, all [][][2]string) error {
 	type ins struct {
 		pe, ref *tree.Node
 		before  bool
+		end     *tree.Node // goes the rest after, when not after the first
 	}
 	plan := make([]ins, len(h.br))
 	for i, b := range h.br {
@@ -329,11 +359,12 @@ func (h *Handle) AppendEach(parent Path, c Name, attrs [][2]string) error {
 		}
 		// Unknown elements (extensions) stay attached to the element
 		// before them: the new one goes after such a run, never inside it.
-		var last, after, first *tree.Node
+		var last, after, first, end *tree.Node
 		for e := range pe.ElementsSeq() {
 			if first == nil {
 				first = e
 			}
+			end = e
 			switch sk := h.w.slotOf(slots, e); {
 			case sk < 0:
 				if last != nil && after == nil {
@@ -349,36 +380,45 @@ func (h *Handle) AppendEach(parent Path, c Name, attrs [][2]string) error {
 		}
 		switch {
 		case after != nil:
-			plan[i] = ins{pe, after, true}
+			plan[i] = ins{pe, after, true, nil}
 		case last != nil:
-			plan[i] = ins{pe, last, false}
+			plan[i] = ins{pe, last, false, nil}
 		case first != nil:
-			plan[i] = ins{pe, first, true}
+			plan[i] = ins{pe, first, true, end} // only unknown elements
 		default:
-			plan[i] = ins{pe, nil, false}
+			plan[i] = ins{pe, nil, false, nil}
 		}
 	}
-	for _, p := range plan {
-		n, err := c.newIn(p.pe)
-		if err != nil {
-			return err
-		}
-		h.w.record(h.part, n)
-		for _, a := range attrs {
-			if err := n.SetAttr(a[0], a[1]); err != nil {
+	for _, attrs := range all {
+		for i := range plan {
+			p := &plan[i]
+			n, err := c.newIn(p.pe)
+			if err != nil {
 				return err
 			}
-		}
-		switch {
-		case p.ref == nil:
-			err = p.pe.AppendChild(n)
-		case p.before:
-			err = p.pe.InsertBefore(n, p.ref)
-		default:
-			err = p.pe.InsertAfter(n, p.ref)
-		}
-		if err != nil {
-			return err
+			h.w.record(h.part, n)
+			for _, a := range attrs {
+				if err := n.SetAttr(a[0], a[1]); err != nil {
+					return err
+				}
+			}
+			switch {
+			case p.ref == nil:
+				err = p.pe.AppendChild(n)
+			case p.before:
+				err = p.pe.InsertBefore(n, p.ref)
+			default:
+				err = p.pe.InsertAfter(n, p.ref)
+			}
+			if err != nil {
+				return err
+			}
+			switch {
+			case p.end != nil:
+				*p = ins{p.pe, p.end, false, nil}
+			case !p.before:
+				p.ref = n
+			}
 		}
 	}
 	return nil

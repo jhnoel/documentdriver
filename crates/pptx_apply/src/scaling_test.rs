@@ -302,3 +302,128 @@ fn notes_and_properties() {
         r#""title":"Scaled","creator":"Law""#,
     );
 }
+
+/// check_both is check with the law of the time taken.
+fn check_both(test: &str, name: &str, setup: laws::Setup) {
+    check(test, name, setup);
+    laws::time_scales(
+        &format!("scaling_test::{test}"),
+        &format!("pptx {name} time"),
+        setup,
+    );
+}
+
+/// A slide of n placeholders, each of which inherits from one of the n of
+/// its layout.
+#[test]
+fn placeholders() {
+    check_both("placeholders", "read placeholders", &|n| {
+        let shape = |i: usize| {
+            format!(
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="{}" name="p"/><p:cNvSpPr/><p:nvPr><p:ph type="body" idx="{}"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>"#,
+                i + 2,
+                i + 10
+            )
+        };
+        let slide = decks::slide(&(0..n).map(shape).collect::<Vec<_>>());
+        let layout = slide
+            .replace("</p:sld>", "</p:sldLayout>")
+            .replace("<p:sld ", "<p:sldLayout ");
+        reading(decks::minimal_with(&[
+            ("ppt/slides/slide1.xml", slide.as_bytes()),
+            ("ppt/slideLayouts/slideLayout1.xml", layout.as_bytes()),
+        ]))
+    });
+}
+
+/// A group made of the n objects of a slide, and a group of n dissolved and
+/// copied.
+#[test]
+fn group_members() {
+    let boxes = |n: usize| -> Vec<String> { (3..n + 3).map(|id| decks::shape(id, "")).collect() };
+    let group = move |n: usize| {
+        format!(
+            r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name="g"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="5486400" cy="1828800"/><a:chOff x="0" y="0"/><a:chExt cx="2743200" cy="914400"/></a:xfrm></p:grpSpPr>{}</p:grpSp>"#,
+            boxes(n).concat()
+        )
+    };
+    let on = |objects: &[String], op: String| applying(decks::deck(&decks::slide(objects)), op);
+    check_both("group_members", "apply group.create", &move |n| {
+        let at: Vec<String> = (3..n + 3).map(|id| format!(r#""slide1/s{id}""#)).collect();
+        on(
+            &boxes(n),
+            format!(
+                r#"{{"op":"group.create","at":[{}],"name":"g"}}"#,
+                at.join(",")
+            ),
+        )
+    });
+    for (name, fields) in [
+        ("group.ungroup", ""),
+        ("object.duplicate", r#","as":"copy""#),
+    ] {
+        check_both(
+            "group_members",
+            &format!("apply {name} of a group"),
+            &move |n| {
+                on(
+                    &[group(n)],
+                    format!(r#"{{"op":"{name}","at":"slide1/s2"{fields}}}"#),
+                )
+            },
+        );
+    }
+}
+
+/// n adjust values set, new ones and then those.
+#[test]
+fn adjustments() {
+    check_both("adjustments", "apply object.set adj", &|n| {
+        let set = |add: usize| {
+            let adj: Vec<String> = (0..n).map(|i| format!(r#""g{i}":{}"#, i + add)).collect();
+            format!(
+                r#"{{"op":"object.set","at":"slide1/s3","adj":{{{}}}}}"#,
+                adj.join(",")
+            )
+        };
+        applying(
+            decks::deck(&decks::slide(&[decks::shape(3, "")])),
+            [set(0), set(1)].join(","),
+        )
+    });
+}
+
+/// A text of n paragraphs or links, html with its number for N, given to a
+/// shape.
+fn new_text(test: &str, name: &str, html: &str) {
+    check_both(test, &format!("apply text.set {name}"), &|n| {
+        let html: String = (0..n).map(|i| html.replace('N', &i.to_string())).collect();
+        applying(
+            decks::deck(&decks::slide(&[decks::shape(3, "Old")])),
+            format!(r#"{{"op":"text.set","at":"slide1/s3","html":"{html}"}}"#),
+        )
+    });
+}
+
+#[test]
+fn new_paragraphs() {
+    new_text("new_paragraphs", "paragraphs", "<p>a N</p>");
+}
+
+#[test]
+fn new_links() {
+    let link = r#"<p><a href='https://example.com/N'>a N</a></p>"#;
+    new_text("new_links", "links", link);
+}
+
+/// The n matches in one run replaced.
+#[test]
+fn replace_all() {
+    check_both("replace_all", "apply text.replace all", &|n| {
+        applying(
+            decks::deck(&decks::slide(&[decks::shape(3, &"one two ".repeat(n))])),
+            r#"{"op":"text.replace","at":"slide1/s3","select":"two","with":"three","all":true}"#
+                .into(),
+        )
+    });
+}

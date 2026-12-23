@@ -14,12 +14,12 @@ func (w *Workspace) NotesPart(rel string) (string, bool, error) {
 	return parts[0], true, nil
 }
 
-// MissingNotesPart returns an *UnreadablePartError when the main
-// document has a relationship of type rel whose part the package does
-// not hold, and nil otherwise: adding a notes part beside it would add
-// a second relationship of the type, a new defect, so the notes part is
-// the operation's unreadable target.
-func (w *Workspace) MissingNotesPart(rel string) error {
+// MissingPart returns an *UnreadablePartError when the main document
+// has a relationship of type rel (a notes, comment or numbering part's)
+// whose part the package does not hold, and nil otherwise: adding a part
+// beside it would add a second relationship of the type, a new defect,
+// so the part is the operation's unreadable target.
+func (w *Workspace) MissingPart(rel string) error {
 	rels, err := w.pkg.Rels(w.doc)
 	if err != nil {
 		return err

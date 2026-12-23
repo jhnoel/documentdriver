@@ -117,9 +117,10 @@ impl Sheets {
 ///     column edit.
 ///   - An area whose far end is the last row (column) keeps it there: it
 ///     reads "to the end of the sheet".
-///   - A coordinate that would pass row 1,048,576 or column XFD refuses.
+///   - A coordinate on e.Sheet that would pass row 1,048,576 or column
+///     XFD refuses.
 ///   - References into another workbook ("[1]Sheet1!A1") are never
-///     changed.
+///     changed, nor is one whose sheet is gone ("#REF!A1").
 ///   - A shift whose output would lex into other tokens than the ones
 ///     written refuses: in the malformed "#N/D1" ("#", N, "/", D1; no
 ///     error constant of ECMA-376 Part 1 §18.17.2), D1 moved to AL1
@@ -133,8 +134,8 @@ pub fn shift(src: &str, sh: &Sheets, e: &Edit) -> Result<String> {
     e.check()?;
     let toks = lex(src);
     let mut err = None;
-    let (text, changed, same) = rewrite(&toks, &mut |_, t| {
-        if err.is_some() || t.kind != Kind::Ref {
+    let (text, changed, same) = rewrite(&toks, &mut |i, t| {
+        if err.is_some() || t.kind != Kind::Ref || after_ref_error(&toks, i) {
             return Cow::Borrowed(t.text);
         }
         shift_token(t, sh, e).unwrap_or_else(|e| {
@@ -157,6 +158,16 @@ pub fn shift(src: &str, sh: &Sheets, e: &Edit) -> Result<String> {
     Ok(text)
 }
 
+/// afterRefError reports whether token i stands right after #REF!, which
+/// took the place of its sheet ("#REF!$A$1:$B$2", as Excel writes a name
+/// of a deleted sheet): it names no cell of any sheet.
+pub(crate) fn after_ref_error(toks: &[Token], i: i64) -> bool {
+    i > 0 && {
+        let before = &toks[i as usize - 1];
+        before.kind == Kind::Error && strings::equal_fold(before.text, "#REF!")
+    }
+}
+
 /// shiftToken returns the text of a Ref token after the edit.
 pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Cow<'a, str>> {
     let unchanged = Ok(Cow::Borrowed(t.text));
@@ -167,11 +178,8 @@ pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Co
         Some((r, false)) if !pre.has_book => r,
         _ => return unchanged,
     };
-    let (nr, gone, err) = shift_range(r, e);
-    if let Some(err) = err {
-        return Err(Error::of(Refusal { pos: t.pos, ..err }));
-    }
-    if !gone && nr == r {
+    let (nr, gone, past) = shift_range(r, e);
+    if past.is_none() && !gone && nr == r {
         return unchanged;
     }
     // The reference would change: is it on the edited sheet?
@@ -208,6 +216,9 @@ pub(crate) fn shift_token<'a>(t: &Token<'a>, sh: &Sheets, e: &Edit) -> Result<Co
         if !strings::equal_fold(&sh.own, &e.sheet) {
             return unchanged;
         }
+    }
+    if let Some(past) = past {
+        return Err(Error::of(Refusal { pos: t.pos, ..past }));
     }
     let mut out = pre.text;
     if gone {
@@ -490,6 +501,8 @@ mod tests {
             ("SUM(A2:A4)", ins(5, 3), "SUM(A2:A4)"),
             ("A:A+3:4", ins(1, 1), "A:A+4:5"),
             ("A1:A1048576", ins(2, 1), "A1:A1048576"),
+            ("Jan!A1048576+A5", ins(2, 1), "Jan!A1048576+A6"),
+            ("Mar:Other!A1048576+A5", ins(2, 1), "Mar:Other!A1048576+A6"),
             ("feb!A5+Jan!A5", ins(1, 1), "feb!A6+Jan!A5"),
             (
                 "'My Sheet'!A5",
@@ -728,6 +741,21 @@ mod tests {
             let there = rename(src, a, b);
             assert_ne!(there, src);
             assert_eq!(rename(&there, b, a), src, "{there:?}");
+        }
+    }
+
+    // A reference whose sheet is #REF! stays while the others of its
+    // formula move.
+    #[test]
+    fn after_a_ref_error() {
+        let e = edit("S", EditKind::InsertRows, 5, 1);
+        for (src, own, want) in [
+            ("#REF!$A$10:$B$20", "", "#REF!$A$10:$B$20"),
+            ("#REF!A10+A10", "S", "#REF!A10+A11"),
+            ("S!$A$10,#REF!$A$10", "", "S!$A$11,#REF!$A$10"),
+            ("#N/A+A10", "S", "#N/A+A11"),
+        ] {
+            assert_eq!(shift(src, &sheets(own, &["S"]), &e).unwrap(), want, "{src}");
         }
     }
 }

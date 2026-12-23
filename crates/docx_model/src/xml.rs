@@ -1,3 +1,4 @@
+use gostd::strings::same;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
 use std::borrow::Cow;
@@ -43,13 +44,10 @@ pub struct XML {
 /// at <line>:<column>: <what>", docxdriver's wording, positioned in the
 /// line-end-normalised text as docxdriver's parser sees it.
 ///
-/// UTF-16 rule: a part with a UTF-16 byte order mark is transcoded to UTF-8
-/// first (its declared encoding then says UTF-8), as docxdriver's parser
-/// reads UTF-16. Such a tree is the read model's own; the edit side's
-/// working tree reads UTF-8 only and refuses the part (no corpus/lo part is
-/// UTF-16).
+/// A part with a UTF-16 byte order mark is parsed from its text in UTF-8,
+/// which is what the opc package's tree of it holds too.
 pub fn parse_xml(b: &[u8]) -> std::result::Result<Rc<XML>, gostd::Error> {
-    let b = utf16_to_utf8(b);
+    let b = utf8_text(b);
     match ooxml_tree::parse(&b) {
         Ok(doc) => Ok(Rc::new(XML { doc })),
         Err(_) => Err(parse_failure(&b)),
@@ -60,7 +58,7 @@ pub fn parse_xml(b: &[u8]) -> std::result::Result<Rc<XML>, gostd::Error> {
 /// as docxdriver does: it parses the line-end-normalised bytes, so the
 /// position is counted there.
 pub(crate) fn parse_failure(b: &[u8]) -> gostd::Error {
-    let b = utf16_to_utf8(b);
+    let b = utf8_text(b);
     let n = normalize_line_ends(&b);
     match ooxml_tree::parse(&n) {
         // Unreachable: line ends do not change well-formedness.
@@ -72,82 +70,20 @@ pub(crate) fn parse_failure(b: &[u8]) -> gostd::Error {
     }
 }
 
-/// isUTF16 reports whether b starts with a UTF-16 byte order mark.
-pub(crate) fn is_utf16(b: &[u8]) -> bool {
-    b.starts_with(&[0xFF, 0xFE]) || b.starts_with(&[0xFE, 0xFF])
-}
-
-/// utf16ToUTF8 transcodes a part with a UTF-16 byte order mark to UTF-8
-/// and rewrites its XML declaration's encoding; other input is returned
-/// unchanged. An odd trailing byte is dropped.
-pub(crate) fn utf16_to_utf8(b: &[u8]) -> Cow<'_, [u8]> {
-    let unit: fn([u8; 2]) -> u16 = if b.starts_with(&[0xFF, 0xFE]) {
-        u16::from_le_bytes
-    } else if b.starts_with(&[0xFE, 0xFF]) {
-        u16::from_be_bytes
-    } else {
-        return Cow::Borrowed(b);
-    };
-    let units: Vec<u16> = b[2..].chunks_exact(2).map(|c| unit([c[0], c[1]])).collect();
-    let out = gostd::unicode::utf16::decode(&units).into_bytes();
-    if out.starts_with(b"<?xml")
-        && let Some(end) = gostd::strings::bytes::index(&out, b"?>")
-    {
-        let mut fixed = declare_utf8(&out[..end]);
-        fixed.extend_from_slice(&out[end..]);
-        return Cow::Owned(fixed);
+/// utf8Text returns b with UTF-16 text, by its byte order mark, in UTF-8,
+/// its declaration then naming UTF-8; other bytes, malformed UTF-16
+/// included, are returned unchanged.
+fn utf8_text(b: &[u8]) -> Cow<'_, [u8]> {
+    match ooxml_xmlscan::decode_utf16(b) {
+        Some(text) => Cow::Owned(ooxml_xmlscan::declare_utf8(&text).into_owned().into_bytes()),
+        None => Cow::Borrowed(b),
     }
-    Cow::Owned(out)
-}
-
-/// declareUTF8 returns the XML declaration decl with the value of every
-/// encoding pseudo-attribute (the word, white space around "=", and a value
-/// between two quotes of either kind) replaced by UTF-8.
-fn declare_utf8(decl: &[u8]) -> Vec<u8> {
-    const WORD: &[u8] = b"encoding";
-    let space = |mut i: usize| {
-        while matches!(decl.get(i), Some(b'\t' | b'\n' | 0x0C | b'\r' | b' ')) {
-            i += 1;
-        }
-        i
-    };
-    let quote = |c: &u8| matches!(c, b'"' | b'\'');
-    // The span of the value starting after the word at i, quotes excluded.
-    let value = |i: usize| {
-        let eq = space(i + WORD.len());
-        if decl.get(eq) != Some(&b'=') {
-            return None;
-        }
-        let open = space(eq + 1);
-        if !decl.get(open).is_some_and(quote) {
-            return None;
-        }
-        let len = decl[open + 1..].iter().position(&quote)?;
-        Some((open + 1, open + 1 + len))
-    };
-    let mut out = Vec::with_capacity(decl.len());
-    let mut i = 0;
-    while i < decl.len() {
-        if decl[i..].starts_with(WORD)
-            && let Some((start, end)) = value(i)
-        {
-            out.extend_from_slice(&decl[i..start]);
-            out.extend_from_slice(b"UTF-8");
-            out.push(decl[end]);
-            i = end + 1;
-            continue;
-        }
-        out.push(decl[i]);
-        i += 1;
-    }
-    out
 }
 
 /// normalizeLineEnds applies XML end-of-line handling to raw bytes (for
-/// error positions and CDATA text), except for UTF-16 input (by its byte
-/// order mark).
+/// error positions and CDATA text).
 pub(crate) fn normalize_line_ends(b: &[u8]) -> Cow<'_, [u8]> {
-    if is_utf16(b) || !b.contains(&b'\r') {
+    if !b.contains(&b'\r') {
         return Cow::Borrowed(b);
     }
     let mut out = Vec::with_capacity(b.len());
@@ -179,6 +115,7 @@ impl XML {
 }
 
 /// IsElement reports whether n is an element.
+#[inline]
 pub fn is_element(n: impl Into<Option<Node>>) -> bool {
     n.into().is_some_and(|n| n.kind() == Kind::ElementNode)
 }
@@ -186,18 +123,22 @@ pub fn is_element(n: impl Into<Option<Node>>) -> bool {
 /// IsW reports whether n is the WordprocessingML element local: its local
 /// name is local and it is in the WordML family (transitional or Strict)
 /// or in no namespace.
+#[inline]
 pub fn is_w(n: impl Into<Option<Node>>, local: &str) -> bool {
-    let Some(n) = n.into() else { return false };
-    if !is_element(n) || !n.local_is(local) {
-        return false;
-    }
-    // The family of word_ml, spelled out: this runs per node.
+    n.into()
+        .is_some_and(|n| is_element(n) && n.local_is(local) && in_word_space(n))
+}
+
+/// in_word_space reports whether element n is in the WordML family of
+/// word_ml, spelled out since this runs per node, or in no namespace.
+pub(crate) fn in_word_space(n: Node) -> bool {
     let space = n.space();
-    space.is_empty() || space == NSW || space == NS_STRICT_W
+    space.is_empty() || same(space, NSW) || same(space, NS_STRICT_W)
 }
 
 /// IsLocal reports whether n is an element with local name local, in any
 /// namespace.
+#[inline]
 pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
     n.into().is_some_and(|n| is_element(n) && n.local_is(local))
 }
@@ -208,7 +149,7 @@ pub fn is_local(n: impl Into<Option<Node>>, local: &str) -> bool {
 pub fn attr(n: impl Into<Option<Node>>, local: &str) -> Option<Cow<'static, str>> {
     let n = n.into().filter(|&n| is_element(n))?;
     n.attrs_seq()
-        .find(|(name, _)| attr_local(name) == local)
+        .find(|(name, _)| same(attr_local(name), local))
         .map(|(_, value)| value)
 }
 
@@ -219,7 +160,9 @@ pub fn attr_or(n: impl Into<Option<Node>>, local: &str) -> Cow<'static, str> {
 
 /// attrLocal returns the local part of qualified name q after its last colon.
 pub(crate) fn attr_local(q: &str) -> &str {
-    q.rsplit_once(':').map_or(q, |(_, local)| local)
+    // A name is a few bytes: looking at each beats a search.
+    let colon = q.bytes().rposition(|c| c == b':');
+    colon.and_then(|i| q.get(i + 1..)).unwrap_or(q)
 }
 
 /// ChildW returns the first element child of n that IsW local, or nil.
@@ -373,32 +316,6 @@ impl gostd::ErrorValue for ParseError {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn utf16_declaration() {
-        let src = "<?xml version=\"1.0\" encoding = 'UTF-16' standalone=\"yes\"?>\r\n<a>h\u{e9} \u{1F600}</a>";
-        let want = src.replace("UTF-16", "UTF-8");
-        for le in [true, false] {
-            let mut b = if le {
-                vec![0xFF, 0xFE]
-            } else {
-                vec![0xFE, 0xFF]
-            };
-            for u in src.encode_utf16() {
-                b.extend(if le { u.to_le_bytes() } else { u.to_be_bytes() });
-            }
-            b.push(b'x'); // an odd trailing byte is dropped
-            assert_eq!(utf16_to_utf8(&b), want.as_bytes());
-        }
-        assert_eq!(
-            declare_utf8(b"<?xml encoding encoding=\"a"),
-            b"<?xml encoding encoding=\"a"
-        );
-        assert_eq!(
-            declare_utf8(b"encoding='a\"encoding=\"\""),
-            b"encoding='UTF-8\"encoding=\"UTF-8\""
-        );
-    }
 
     #[test]
     fn line_ends() {

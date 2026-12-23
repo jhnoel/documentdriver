@@ -5,9 +5,15 @@ use std::sync::LazyLock;
 /// FormatRow is row.format (docxdriver's format_row).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct FormatRow {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The row, table:1/row:2 (counting from 1), or $name/row:2."
+    )]
     pub at: String,
-    #[tag(json = "format")]
+    #[tag(
+        json = "format",
+        doc = "The properties to set; those left out keep their value."
+    )]
     pub format: RowFormat,
 }
 

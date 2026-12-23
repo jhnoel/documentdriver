@@ -41,25 +41,39 @@ pub fn read_body(body: Node) -> Body {
 /// The read model shows text bodies through it, so the views and the text
 /// operations read text the same way.
 pub fn read_body_with(body: Node, ctx: Option<&dyn Ctx>) -> Body {
-    let eqs = equations(body);
+    let eqs = placeholders(body);
     let paras = body.elements_seq().filter(|&p| is(p, DML, "p"));
     Body {
         paras: paras.map(|p| read_para(p, ctx, &eqs)).collect(),
     }
 }
 
-/// equations numbers the equations of a text body (or any element
-/// holding a:p children) in document order, from 1: each a14:m that is a
-/// child of one of its a:p. It is nil when there are none.
-pub(crate) fn equations(body: Node) -> HashMap<Node, i64> {
-    let mut eqs = HashMap::new();
+/// placeholders numbers the equations of a text body (or any element
+/// holding a:p children) in document order, from 1, and its fields, from 1
+/// too: each a14:m and a:fld that is a child of one of its a:p. It is nil
+/// when there are none.
+pub(crate) fn placeholders(body: Node) -> HashMap<Node, i64> {
+    let mut out = HashMap::new();
+    let (mut eqs, mut flds) = (0, 0);
     for p in body.elements_seq().filter(|&p| is(p, DML, "p")) {
-        for c in p.elements_seq().filter(|&c| is_equation(c)) {
-            let k = eqs.len() as i64 + 1;
-            eqs.insert(c, k);
+        for c in p.elements_seq() {
+            let n = if is_equation(c) {
+                &mut eqs
+            } else if is_field(c) {
+                &mut flds
+            } else {
+                continue;
+            };
+            *n += 1;
+            out.insert(c, *n);
         }
     }
-    eqs
+    out
+}
+
+/// isField reports whether n is a field, a:fld.
+pub(crate) fn is_field(n: Node) -> bool {
+    is(n, DML, "fld")
 }
 
 /// isEquation reports whether n is an equation, a14:m.
@@ -68,7 +82,7 @@ pub(crate) fn is_equation(n: Node) -> bool {
 }
 
 /// readPara projects one a:p element as a paragraph, numbering its
-/// equations by eqs (equations of its body).
+/// equations and fields by eqs (placeholders of its body).
 pub(crate) fn read_para(p: Node, ctx: Option<&dyn Ctx>, eqs: &HashMap<Node, i64>) -> Para {
     let mut out = Para {
         lvl: 1,
@@ -256,8 +270,8 @@ pub(crate) fn bullet_of(ppr: Node) -> String {
     String::new()
 }
 
-/// item is one child of an a:p that the HTML shows: a run (a:r, a:fld),
-/// a line break (a:br) or an equation (a14:m, a child of the a:p), with
+/// item is one child of an a:p that the HTML shows: a run (a:r), a field
+/// (a:fld), a line break (a:br) or an equation (a14:m, a child of the a:p), with
 /// the element and, for runs inside mc:AlternateContent, the enclosing
 /// mc:AlternateContent child of the paragraph.
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -271,8 +285,9 @@ pub(crate) struct Item {
 }
 
 /// items lists what the read model shows of paragraph p, in order,
-/// numbering equations by eqs (-1 for one eqs does not hold). An a14:m
-/// inside a paragraph's mc:AlternateContent is not shown.
+/// numbering equations and fields by eqs (-1 for one eqs does not hold).
+/// Inside a paragraph's mc:AlternateContent an a14:m is not shown, and an
+/// a:fld shows as plain text: the paragraph is only ever kept whole.
 pub(crate) fn items(p: Node, ctx: Option<&dyn Ctx>, eqs: &HashMap<Node, i64>) -> Vec<Item> {
     let mut out = Vec::new();
     walk_items(p, None, ctx, eqs, &mut out);
@@ -288,12 +303,13 @@ fn walk_items(
     eqs: &HashMap<Node, i64>,
     out: &mut Vec<Item>,
 ) {
+    let number = |c| eqs.get(&c).copied().unwrap_or(-1);
     for c in n.elements_seq() {
         if is(c, MC, "AlternateContent") {
             if let Some(b) = select_branch(c).node {
                 walk_items(b, mc.or(Some(c)), ctx, eqs, out);
             }
-        } else if is(c, DML, "r") || is(c, DML, "fld") {
+        } else if is(c, DML, "r") || is_field(c) {
             let t = child(c, DML, "t");
             let text = t.map(|t| shown_text(&t.text())).unwrap_or_default();
             let fmt = rpr_shown(child(c, DML, "rPr"), ctx);
@@ -301,6 +317,11 @@ fn walk_items(
                 run: Run {
                     text,
                     fmt,
+                    fld: if mc.is_none() && is_field(c) {
+                        number(c)
+                    } else {
+                        0
+                    },
                     ..Run::default()
                 },
                 el: c,
@@ -318,10 +339,9 @@ fn walk_items(
                 text: None,
             });
         } else if mc.is_none() && is_equation(c) {
-            let eq = eqs.get(&c).copied().unwrap_or(-1);
             out.push(Item {
                 run: Run {
-                    eq,
+                    eq: number(c),
                     ..Run::default()
                 },
                 el: c,
@@ -351,6 +371,7 @@ pub(crate) fn rpr_shown(rpr: Option<Node>, ctx: Option<&dyn Ctx>) -> Fmt {
     if let Some(x) = rpr
         .attr("sz")
         .and_then(|v| strconv::parse_float(&v, 64).ok())
+        .filter(|x| x.is_finite())
     {
         f.size = format_num(x / 100.0);
     }

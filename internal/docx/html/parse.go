@@ -701,6 +701,9 @@ func (s *dialectState) equation(c *cursor, t *tag) error {
 		return errors.New("<equation> must be immediately closed by </equation> — equations are atomic and cannot contain markup")
 	}
 	a := Atom{Kind: AtomEquation, Text: latex, AtomObject: &AtomObject{OMML: t.omml, Ref: t.ref, Display: display}, Ins: s.ins, Del: s.del}
+	if t.ref != "" {
+		a.InLink = s.link
+	}
 	if own {
 		// A block equation of a document's body standing alone is a
 		// paragraph of its own, as Word holds a display equation.

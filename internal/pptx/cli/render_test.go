@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/pptx/render"
 	"github.com/jhnoel/documentdriver/internal/testdeck"
 )
@@ -69,5 +70,38 @@ func TestRenderUsage(t *testing.T) {
 	}
 	if code := run([]string{"render", "x.pptx", "--slide", "slide1", "--overlay", "bogus", "-o", "x.png"}, &out, &errb); code != 2 {
 		t.Errorf("exit %d for a bad overlay, want 2", code)
+	}
+}
+
+// TestRenderWriteFails checks that a render whose picture cannot be
+// written is an io error at --out and leaves the file that was there,
+// alone in its folder.
+func TestRenderWriteFails(t *testing.T) {
+	if _, err := render.New(); errors.Is(err, render.ErrNoSoffice) || errors.Is(err, render.ErrNoRasteriser) {
+		t.Skip(err)
+	}
+	dir := t.TempDir()
+	out := filepath.Join(dir, "x.png")
+	if err := os.WriteFile(out, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defer opc.SetFaultHookFor(out, func(stage, _ string) error {
+		if stage == opc.StageWrite {
+			return errors.New("no space left")
+		}
+		return nil
+	})()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"render", testdeck.Minimal(t), "--slide", "slide1", "-o", out}, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit %d, want 1: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), `"code":"io"`) || !strings.Contains(stderr.String(), `"path":"--out"`) {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if b, err := os.ReadFile(out); err != nil || string(b) != "before" { //nolint:gosec // G304: the test's own file
+		t.Errorf("the target holds %d bytes, %v; want it untouched", len(b), err)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Errorf("the folder holds %v, %v; want the target only", left, err)
 	}
 }

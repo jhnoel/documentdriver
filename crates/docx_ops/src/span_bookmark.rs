@@ -2,6 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings;
 use ooxml_tree::{Kind, Node};
+use ooxml_xmlscan::escape_attr;
 use std::rc::Rc;
 
 /// knownBookmark is one w:bookmarkStart of some story.
@@ -125,18 +126,43 @@ impl Env {
     }
 }
 
-/// unusedName refuses name when another bookmark than except (nil: any)
-/// uses it, ignoring case (bookmarks.rs ensure_unused).
+impl KnownBookmark {
+    /// starts returns the bookmark's start and its copies: a text box is
+    /// stored twice, in the mc:Choice and the mc:Fallback of an
+    /// mc:AlternateContent, with its bookmarks, so the starts with this id
+    /// and name in the other branches of each mc:AlternateContent around the
+    /// start are the same bookmark.
+    pub(crate) fn starts(&self) -> Vec<Node> {
+        let mut out = vec![self.start];
+        let mut branch = self.start;
+        while let Some(a) = branch.parent() {
+            if docx_model::is_local(a, "AlternateContent") {
+                for other in a.elements_seq().filter(|n| *n != branch) {
+                    out.extend(docx_model::descendants(other, &mut |n| {
+                        docx_model::is_w(n, "bookmarkStart")
+                            && docx_model::attr_or(n, "id") == *self.id
+                            && docx_model::attr_or(n, "name") == *self.name
+                    }));
+                }
+            }
+            branch = a;
+        }
+        out
+    }
+}
+
+/// unusedName refuses name when another bookmark than the one whose starts
+/// except lists (none: any) uses it, ignoring case (bookmarks.rs
+/// ensure_unused).
 pub(crate) fn unused_name(
     known: &[KnownBookmark],
     name: &str,
     field: &str,
-    except: impl Into<Option<Node>>,
+    except: &[Node],
 ) -> std::result::Result<(), gostd::Error> {
-    let except = except.into();
     let lower = strings::to_lower(name);
     for k in known {
-        if strings::to_lower(&k.name) != lower || Some(k.start) == except {
+        if strings::to_lower(&k.name) != lower || except.contains(&k.start) {
             continue;
         }
         let part = k.part.strip_prefix('/').unwrap_or(&k.part);
@@ -175,8 +201,8 @@ impl Env {
     }
 }
 
-/// removeBookmark removes the bookmark's start and every end with its id
-/// in its part.
+/// removeBookmark removes the bookmark's start with its copies (starts) and
+/// every end with its id in its part.
 pub(crate) fn remove_bookmark(
     h: &ooxml_edit::Handle,
     b: &KnownBookmark,
@@ -188,7 +214,7 @@ pub(crate) fn remove_bookmark(
     let mut marks = docx_model::descendants(root, &mut |n| {
         docx_model::is_w(n, "bookmarkEnd") && docx_model::attr_or(n, "id").into_owned() == b.id
     });
-    marks.push(b.start);
+    marks.extend(b.starts());
     for n in marks {
         h.remove_node(n)?;
     }
@@ -284,18 +310,14 @@ impl Env {
             .core()
             .range(part, &format!("paragraph {pid}"), p, p)?;
         let marker = |at: Node, start: bool| {
-            let mut s = if start {
-                b"<w:bookmarkStart w:id=\"".to_vec()
+            let id = escape_attr(id, b'"');
+            let s = if start {
+                let name = escape_attr(name, b'"');
+                format!(r#"<w:bookmarkStart w:id="{id}" w:name="{name}"/>"#)
             } else {
-                b"<w:bookmarkEnd w:id=\"".to_vec()
+                format!(r#"<w:bookmarkEnd w:id="{id}"/>"#)
             };
-            s.extend(ooxml_tree::escape_text(id));
-            if start {
-                s.extend(b"\" w:name=\"");
-                s.extend(ooxml_tree::escape_text(name));
-            }
-            s.extend(b"\"/>");
-            parse_element(&h, at, &s, "bookmark: a marker does not parse")
+            parse_element(&h, at, s.as_bytes(), "bookmark: a marker does not parse")
         };
         let Some(sel) = sel else {
             let first = p.elements_seq().find(|c| !docx_model::is_w(*c, "pPr"));
@@ -303,10 +325,11 @@ impl Env {
             return h.place_at(p, marker(p, false)?, None);
         };
         let (cs, ce, _) = select_one(p, pid, sel, occurrence)?;
-        let s = docx_span::read(p).select(docx_model::View::Current, cs, ce)?;
-        ruby_guard(p, pid, s, "select")?;
-        let iso = match docx_span::isolate(&h, s, Some(&*self.revision_ids(part))) {
-            Ok(iso) => iso,
+        let para = docx_span::read(p);
+        let s = para.select(docx_model::View::Current, cs, ce)?;
+        ruby_guard(&para, pid, s, "select")?;
+        let iso = match docx_span::isolate_from(&h, para, s, Some(&*self.revision_ids(part))) {
+            Ok((iso, _)) => iso,
             Err(err) if err.is(&docx_span::err_range()) => return Err(err),
             Err(err) => {
                 let msg = format!("blocked in paragraph {pid}: the selection cannot be isolated");

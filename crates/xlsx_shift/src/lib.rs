@@ -28,11 +28,15 @@
 
 mod apply;
 mod autofilter;
+mod chartranges;
 mod cols;
+mod deletedarray;
 mod elements;
 mod extlst;
 mod guard;
 mod held;
+mod othershared;
+mod room;
 mod shared;
 mod sheetdata;
 mod sqref;
@@ -42,14 +46,20 @@ mod workbook;
 
 pub use apply::*;
 pub use autofilter::*;
+pub use chartranges::*;
 pub use cols::*;
 pub use elements::*;
 pub use extlst::*;
 pub use guard::*;
 pub(crate) use held::*;
+pub(crate) use othershared::*;
+pub use room::*;
 pub use shared::*;
 pub use sheetdata::*;
 pub use sqref::*;
 pub use table::*;
 pub use unlexed::*;
 pub use workbook::*;
+
+#[cfg(test)]
+mod sharedindex_test;

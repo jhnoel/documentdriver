@@ -198,8 +198,8 @@ impl BookmarkWalk<'_> {
             // here, but a story nested in it (a text box) has paragraphs
             // and bookmarks of its own.
             if alternate {
-                // Of alternate content, only the effective branch.
-                if let Some(b) = docx_model::alternate_content_branch(c) {
+                // Of alternate content, only the branch read shows.
+                if let Some(b) = docx_model::nested_branch(c) {
                     self.node(b, para, true, false, false);
                 }
                 continue;
@@ -343,7 +343,7 @@ mod tests {
             r#"<w:p w14:paraId="00000001"><w:r><mc:AlternateContent><mc:Choice Requires="wps"><w:drawing>{boxed}</w:drawing></mc:Choice><mc:Fallback><w:pict>{boxed}</w:pict></mc:Fallback></mc:AlternateContent></w:r></w:p>"#
         ));
         let r = read(&b, "bookmarks", "", &Options::default()).unwrap();
-        let got = encode_result(&r, false).unwrap();
+        let got = encode_result(r.clone(), false).unwrap();
         assert_eq!(
             (
                 got.matches(r#""name":"bm""#).count(),

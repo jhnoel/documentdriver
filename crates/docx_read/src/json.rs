@@ -1,4 +1,7 @@
 use gostd::json::Value;
+use gostd::strconv::push_uint;
+use gostd::strings::bytes::each_special;
+use gostd::strings::push;
 use std::collections::BTreeMap;
 
 /// Object is a JSON object. Its keys are written in sorted (byte) order.
@@ -28,7 +31,12 @@ pub(crate) fn encode_(b: &mut String, v: &Value, pretty: bool, depth: usize) -> 
     match v {
         Value::Null => b.push_str("null"),
         Value::Bool(x) => b.push_str(if *x { "true" } else { "false" }),
-        Value::Int(x) => b.push_str(&x.to_string()),
+        Value::Int(x) => {
+            if *x < 0 {
+                b.push('-');
+            }
+            push_uint(b, x.unsigned_abs());
+        }
         // A section's length in points (points).
         Value::Number(x) => b.push_str(x),
         Value::String(x) => write_string(b, x),
@@ -88,6 +96,22 @@ pub(crate) fn encode_object(
         return Ok(());
     }
     b.push('{');
+    encode_members(b, o, pretty, depth)?;
+    if pretty {
+        newline(b, depth);
+    }
+    b.push('}');
+    Ok(())
+}
+
+/// encode_members writes the members of o, an object at depth, sorted by
+/// key and separated, without what surrounds them.
+pub(crate) fn encode_members(
+    b: &mut String,
+    o: &Object,
+    pretty: bool,
+    depth: usize,
+) -> gostd::Result<()> {
     for (i, (k, v)) in o.iter().enumerate() {
         if i > 0 {
             b.push(',');
@@ -102,10 +126,6 @@ pub(crate) fn encode_object(
         }
         encode_(b, v, pretty, depth + 1)?;
     }
-    if pretty {
-        newline(b, depth);
-    }
-    b.push('}');
     Ok(())
 }
 
@@ -113,9 +133,11 @@ const HEX_DIGITS: &[u8; 16] = b"0123456789abcdef";
 
 /// writeString writes s as a quoted JSON string to builder b.
 pub(crate) fn write_string(b: &mut String, s: &str) {
+    b.reserve(s.len() + 2);
     b.push('"');
     let mut start = 0;
-    for (i, c) in s.bytes().enumerate() {
+    let special = |c| c < 0x20 || c == b'"' || c == b'\\';
+    each_special(s.as_bytes(), special, |i, c| {
         let short = match c {
             b'"' => "\\\"",
             b'\\' => "\\\\",
@@ -124,25 +146,42 @@ pub(crate) fn write_string(b: &mut String, s: &str) {
             b'\n' => "\\n",
             b'\r' => "\\r",
             b'\t' => "\\t",
-            0..0x20 => "\\u00",
-            _ => continue,
+            _ => "\\u00",
         };
         // c is ASCII, so both ends are character boundaries.
-        b.push_str(&s[start..i]);
-        b.push_str(short);
+        push(b, &s[start..i]);
+        push(b, short);
         if short.len() > 2 {
             b.push(HEX_DIGITS[usize::from(c >> 4)] as char);
             b.push(HEX_DIGITS[usize::from(c & 0xf)] as char);
         }
         start = i + 1;
-    }
-    b.push_str(&s[start..]);
+    });
+    push(b, &s[start..]);
     b.push('"');
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An escape is found wherever it stands, beside others or alone.
+    #[test]
+    fn strings_escape_at_every_place() {
+        for n in 0..50 {
+            for (c, want) in [
+                ("\"", "\\\""),
+                ("\n", "\\n"),
+                ("\x1f", "\\u001f"),
+                ("\\\\", "\\\\\\\\"),
+            ] {
+                let (before, after) = ("é".repeat(n / 3), "x".repeat(50 - n));
+                let mut got = String::new();
+                write_string(&mut got, &[&before, c, &after].concat());
+                assert_eq!(got, format!("\"{before}{want}{after}\""));
+            }
+        }
+    }
 
     #[test]
     fn encode_matches_serde() {

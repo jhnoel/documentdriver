@@ -105,9 +105,10 @@ func (s Sheets) index(name string) int {
 //     column edit.
 //   - An area whose far end is the last row (column) keeps it there: it
 //     reads "to the end of the sheet".
-//   - A coordinate that would pass row 1,048,576 or column XFD refuses.
+//   - A coordinate on e.Sheet that would pass row 1,048,576 or column
+//     XFD refuses.
 //   - References into another workbook ("[1]Sheet1!A1") are never
-//     changed.
+//     changed, nor is one whose sheet is gone ("#REF!A1").
 //   - A shift whose output would lex into other tokens than the ones
 //     written refuses: in the malformed "#N/D1" ("#", N, "/", D1; no
 //     error constant of ECMA-376 Part 1 §18.17.2), D1 moved to AL1
@@ -123,8 +124,8 @@ func Shift(src string, sh Sheets, e Edit) (string, error) {
 	}
 	toks := Lex(src)
 	var err error
-	text, changed, same := rewrite(toks, func(_ int, t Token) string {
-		if err != nil || t.Kind != Ref {
+	text, changed, same := rewrite(toks, func(i int, t Token) string {
+		if err != nil || t.Kind != Ref || afterRefError(toks, i) {
 			return t.Text
 		}
 		var s string
@@ -145,6 +146,13 @@ func Shift(src string, sh Sheets, e Edit) (string, error) {
 	return text, nil
 }
 
+// afterRefError reports whether token i stands right after #REF!, which
+// took the place of its sheet ("#REF!$A$1:$B$2", as Excel writes a name
+// of a deleted sheet): it names no cell of any sheet.
+func afterRefError(toks []Token, i int) bool {
+	return i > 0 && toks[i-1].Kind == Error && strings.EqualFold(toks[i-1].Text, "#REF!")
+}
+
 // shiftToken returns the text of a Ref token after the edit.
 func shiftToken(t Token, sh Sheets, e Edit) (string, error) {
 	pre, body, ok := SplitQualified(t.Text)
@@ -155,12 +163,8 @@ func shiftToken(t Token, sh Sheets, e Edit) (string, error) {
 	if !ok || isErr || pre.HasBook {
 		return t.Text, nil
 	}
-	nr, gone, err := shiftRange(r, e)
-	if err != nil {
-		err.Pos = t.Pos
-		return "", err
-	}
-	if !gone && nr == r {
+	nr, gone, past := shiftRange(r, e)
+	if past == nil && !gone && nr == r {
 		return t.Text, nil
 	}
 	// The reference would change: is it on the edited sheet?
@@ -189,6 +193,10 @@ func shiftToken(t Token, sh Sheets, e Edit) (string, error) {
 		if !strings.EqualFold(sh.Own, e.Sheet) {
 			return t.Text, nil
 		}
+	}
+	if past != nil {
+		past.Pos = t.Pos
+		return "", past
 	}
 	if gone {
 		return pre.Text + "#REF!", nil
@@ -380,7 +388,7 @@ func splitApart(pre Prefix) (first, last string, ok bool) {
 		return "", "", false
 	}
 	body := strings.TrimSuffix(pre.Text, "!")
-	e := sheetPart(body, 0)
+	e := sheetPart(body, 0, new(nameEnds))
 	if e <= 0 || e >= len(body) || body[e] != ':' {
 		return "", "", false
 	}

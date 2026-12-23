@@ -11,31 +11,53 @@ pub struct FormatParagraph {
         doc = "One address or a nonempty list. Group aliases expand in a list."
     )]
     pub at: ParagraphTargets,
-    #[tag(json = "style", default_ = "null")]
+    #[tag(
+        json = "style",
+        default_ = "null",
+        doc = "The id of a paragraph style of the document."
+    )]
     pub style: Option<String>,
     #[tag(
         json = "alignment",
         default_ = "null",
         enum_ = "left,center,right,justify=both",
-        schema = "w:ST_Jc"
+        schema = "w:ST_Jc",
+        doc = "Where the lines stand."
     )]
     pub alignment: Option<String>,
-    #[tag(json = "indent_left", default_ = "null")]
+    #[tag(
+        json = "indent_left",
+        default_ = "null",
+        doc = "From the left margin, -1584 to 1584."
+    )]
     pub indent_left: Option<SignedPoints>,
-    #[tag(json = "indent_right", default_ = "null")]
+    #[tag(
+        json = "indent_right",
+        default_ = "null",
+        doc = "From the right margin, -1584 to 1584."
+    )]
     pub indent_right: Option<SignedPoints>,
     #[tag(
         json = "first_line_indent",
         doc = "Signed first-line offset: negative means hanging; zero explicitly disables it."
     )]
     pub first_line_indent: Option<SignedPoints>,
-    #[tag(json = "space_before", default_ = "null")]
+    #[tag(json = "space_before", default_ = "null", doc = "0 to 1584.")]
     pub space_before: Option<Points>,
-    #[tag(json = "space_after", default_ = "null")]
+    #[tag(json = "space_after", default_ = "null", doc = "0 to 1584.")]
     pub space_after: Option<Points>,
-    #[tag(json = "line_spacing", default_ = "null")]
+    #[tag(
+        json = "line_spacing",
+        default_ = "null",
+        doc = "{\"mode\": \"multiple\", \"value\": 1.5} is one and a half lines; {\"mode\": \"exact\", \"value\": 14} is 14 points."
+    )]
     pub line_spacing: Option<LineSpacing>,
-    #[tag(json = "clear", default_ = "[]")]
+    #[tag(
+        json = "clear",
+        default_ = "[]",
+        doc = "Properties to remove from the paragraph, so that it has its style's.",
+        enum_ = "style,alignment,indent_left,indent_right,first_line_indent,space_before,space_after,line_spacing"
+    )]
     pub clear: Vec<String>,
 }
 

@@ -117,6 +117,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_edit",
  "ooxml_tree",
+ "ooxml_xmlscan",
  "opc",
 ]
 
@@ -229,6 +230,7 @@ dependencies = [
  "ooxml_edit",
  "ooxml_schema",
  "ooxml_tree",
+ "ooxml_xmlscan",
  "opc",
 ]
 
@@ -264,6 +266,7 @@ dependencies = [
  "casefold",
  "cli",
  "docx_model",
+ "docx_revise",
  "docx_view",
  "godrive",
  "gostd",
@@ -283,6 +286,7 @@ dependencies = [
  "ooxml_edit",
  "ooxml_schema",
  "ooxml_tree",
+ "ooxml_xmlscan",
 ]
 
 [[package]]
@@ -461,6 +465,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_splice",
  "ooxml_tree",
+ "ooxml_xmlscan",
 ]
 
 [[package]]
@@ -513,8 +518,10 @@ dependencies = [
  "geom",
  "godrive",
  "gostd",
+ "laws",
  "opc",
  "pptx_apply",
+ "pptx_create",
  "pptx_derive",
  "pptx_model",
  "pptx_ops",
@@ -533,6 +540,24 @@ dependencies = [
  "ooxml_tree",
  "pptx_derive",
  "pptx_ops_edit",
+]
+
+[[package]]
+name = "pptx_create"
+version = "0.0.0"
+dependencies = [
+ "cli",
+ "gostd",
+ "ids",
+ "laws",
+ "ooxml_ctypes",
+ "ooxml_tree",
+ "ooxml_xmlscan",
+ "opc",
+ "pptx_apply",
+ "pptx_derive",
+ "pptx_model",
+ "pptx_ops",
 ]
 
 [[package]]
@@ -661,6 +686,7 @@ dependencies = [
  "geom",
  "godrive",
  "gostd",
+ "htmlx",
  "pptx_derive",
  "pptx_model",
  "pptx_show",
@@ -1047,6 +1073,7 @@ dependencies = [
  "xlsx_read",
  "xlsx_recalc",
  "xlsx_sheet",
+ "xlsx_shift",
  "xlsx_sml",
 ]
 
@@ -1240,6 +1267,7 @@ dependencies = [
 name = "xlsx_shift"
 version = "0.0.0"
 dependencies = [
+ "casefold",
  "godrive",
  "gostd",
  "ooxml_ctypes",
@@ -1250,6 +1278,7 @@ dependencies = [
  "xlsx_formula",
  "xlsx_model",
  "xlsx_sheet",
+ "xlsx_sml",
 ]
 
 [[package]]

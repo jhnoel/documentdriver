@@ -1,5 +1,6 @@
 use crate::*;
-use ooxml_xmlscan::{Kind, Token};
+use ooxml_xmlscan::{BOM, Kind, Token};
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 use vsdx_doc::{Document, PageEntry};
@@ -165,7 +166,10 @@ impl Walker<'_> {
                     }
                 }
                 Kind::Text => {
-                    let text = &src[t.start as usize..t.end as usize];
+                    let mut text = &src[t.start as usize..t.end as usize];
+                    if t.start == 0 {
+                        text = text.strip_prefix(BOM).unwrap_or(text);
+                    }
                     if stack.is_empty() && !gostd::strings::trim_space(text).is_empty() {
                         return Err(syntax());
                     }
@@ -255,9 +259,28 @@ pub(crate) fn parse_span(
     if needed.is_empty() {
         return ooxml_tree::parse_string(span);
     }
-    let (head, tail) = span.split_at(t.name_end as usize);
-    let extra: String = needed.into_values().collect();
-    ooxml_tree::parse_string(Box::leak(format!("{head}{extra}{tail}").into_boxed_str()))
+    // The declarations are not written into the span: a namespace can be as
+    // long as the page, a page has many spans, and what is parsed is kept.
+    let mut ns = Vec::with_capacity(needed.len());
+    for (name, raw) in &needed {
+        let value = raw.split_once('=').map_or("", |(_, value)| value.trim());
+        let (Some(prefix), Some(uri), Ok(())) = (
+            name.strip_prefix("xmlns:"),
+            value.get(1..value.len().saturating_sub(1)),
+            ooxml_tree::check(format!("<a{raw}/>").as_bytes()),
+        ) else {
+            // Not a declaration: parsing it gives the error, which ends
+            // the walk.
+            let (head, tail) = span.split_at(t.name_end as usize);
+            let extra: String = needed.into_values().collect();
+            return ooxml_tree::parse_string(ooxml_tree::keep(format!("{head}{extra}{tail}")));
+        };
+        ns.push(match ooxml_xmlscan::decode_attr(uri) {
+            Cow::Borrowed(uri) => (prefix, uri),
+            Cow::Owned(uri) => (prefix, ooxml_tree::intern(&uri)),
+        });
+    }
+    ooxml_tree::parse_string_within(span, &ns)
 }
 
 impl Walker<'_> {

@@ -78,6 +78,11 @@ func (o *SetSectionBoundary) Run(env *Env) error {
 		if model.IsW(owner, "pPr") {
 			owner = owner.Parent()
 		}
+		// A boundary inside a content control or table counts where the
+		// body block that holds it stands.
+		for owner != nil && owner != body && owner.Parent() != body {
+			owner = owner.Parent()
+		}
 		if owner == body || order[owner] >= order[p] {
 			following = s
 			next = i

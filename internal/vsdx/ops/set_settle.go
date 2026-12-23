@@ -78,10 +78,11 @@ func SettleCells(ws *edit.Workspace, inches bool) error {
 	r := inherit.New(ws.Doc())
 	shapes := map[*tree.Node]*styleShape{}
 	places := map[*tree.Node]placeVerdict{}
+	groups := groupPlaces{}
 	verdict := func(c edit.WrittenCell) placeVerdict {
 		v, done := places[c.Sheet]
 		if !done {
-			v = placeBack(ws, r, c.Part, c.Sheet, inches)
+			v = placeBack(ws, r, groups, c.Part, c.Sheet, inches)
 			places[c.Sheet] = v
 		}
 		return v
@@ -118,7 +119,14 @@ func SettleCells(ws *edit.Workspace, inches bool) error {
 		v := verdict(c)
 		return textCells[c.Key.Cell] && v.shape && v.text
 	}
+	var judged *tree.Node
 	return ws.SettleCells(func(c edit.WrittenCell) edit.Settlement {
+		if judged != c.Sheet {
+			// The sheet judged before this one is settled by now: its
+			// cells may have changed.
+			delete(groups, judged)
+			judged = c.Sheet
+		}
 		if c.PageSheet {
 			if !c.Made && c.HadV && settleFormulaKept(c.F, c.OrigF) && shownSame(r, c.Key, c.OrigV, c.V, inches) {
 				return edit.Restore

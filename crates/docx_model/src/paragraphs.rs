@@ -235,10 +235,20 @@ pub fn row_revision(row: Node) -> Option<Node> {
     child_w(trpr, "ins").or_else(|| child_w(trpr, "del"))
 }
 
+/// RowRevisions returns a table row's w:trPr/w:ins and w:del markers,
+/// the insertion first: a row one author inserted and another deleted has
+/// both.
+pub fn row_revisions(row: Node) -> impl Iterator<Item = Node> {
+    let trpr = child_w(row, "trPr");
+    ["ins", "del"]
+        .into_iter()
+        .filter_map(move |local| child_w(trpr?, local))
+}
+
 /// RowGoes reports whether settling removes row: a deleted row on accept,
 /// an inserted row on reject.
 pub fn row_goes(row: Node, accept: bool) -> bool {
-    row_revision(row).is_some_and(|m| is_w(m, "del") == accept)
+    row_revisions(row).any(|m| is_w(m, "del") == accept)
 }
 
 /// ParagraphText returns the paragraph's text in view v: the text read

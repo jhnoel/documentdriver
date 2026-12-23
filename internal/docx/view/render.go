@@ -112,6 +112,14 @@ func effectiveStoryChildren(container *tree.Node, names ...string) []*tree.Node 
 	return out
 }
 
+// TableRows returns the rows of table t read shows, those inside content
+// controls and custom XML included.
+func TableRows(t *tree.Node) []*tree.Node { return effectiveStoryChildren(t, "tr") }
+
+// RowCells returns the cells of row tr read shows, those inside content
+// controls and custom XML included.
+func RowCells(tr *tree.Node) []*tree.Node { return effectiveStoryChildren(tr, "tc") }
+
 // isAnyW reports whether n is a W element named one of names.
 func isAnyW(n *tree.Node, names []string) bool {
 	for _, name := range names {
@@ -401,12 +409,13 @@ func (c *partCtx) renderList(in body, cursor *int, end int, level uint32, out *s
 		if info.Level != level || info.ID != identity {
 			break
 		}
-		if info.MarkerUnknown() {
-			// A level text no source says how Word numbers (ruling B26):
+		if m, ok := c.markers[lead(b)]; info.MarkerUnknown() || ok && m == "" {
+			// A level text no source says how Word numbers (ruling B26),
+			// or a label that is not built (model.Numbering.ListMarkers):
 			// the marker is left out, not guessed.
 			out.WriteString(`<li>`)
 		} else {
-			out.WriteString(`<li data-marker="` + escapeAttr(c.markers[lead(b)]) + `">`)
+			out.WriteString(`<li data-marker="` + escapeAttr(m) + `">`)
 		}
 		if in.nums != nil && in.nums[*cursor][0] >= 0 {
 			// The number repeats the item's marker: agent markup drops it.
@@ -644,7 +653,7 @@ type cellInfo struct {
 func cellInfos(row *tree.Node) []cellInfo {
 	var cells []cellInfo
 	var grid uint32
-	for _, cell := range effectiveStoryChildren(row, "tc") {
+	for _, cell := range RowCells(row) {
 		ci := cellInfo{node: cell, gridStart: grid, colspan: 1}
 		if tcpr := model.ChildW(cell, "tcPr"); tcpr != nil {
 			for prop := range tcpr.ChildrenSeq() {
@@ -688,10 +697,22 @@ func rowspanOf(rows [][]cellInfo, ri int, gridStart uint32) uint32 {
 	return span
 }
 
+// shownRows returns the rows of table t read shows, those inside content
+// controls and custom XML included, and each one's cells. A row's
+// properties, revision and address are read from its own node: only the
+// table's child rows have an address (TablePositions).
+func shownRows(t *tree.Node) (nodes []*tree.Node, cells [][]cellInfo) {
+	nodes = TableRows(t)
+	for _, r := range nodes {
+		cells = append(cells, cellInfos(r))
+	}
+	return nodes, cells
+}
+
 // tableSettledAway reports whether settling v's revisions removes every
 // row of the table.
 func tableSettledAway(t *tree.Node, v View) bool {
-	rows := childrenW(t, "tr")
+	rows := TableRows(t)
 	if len(rows) == 0 {
 		return false
 	}
@@ -710,11 +731,7 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 	base := out.Len()
 	v := c.r.view
 	original := v == Original
-	var rows [][]cellInfo
-	for _, r := range effectiveStoryChildren(t, "tr") {
-		rows = append(rows, cellInfos(r))
-	}
-	rowNodes := childrenW(t, "tr")
+	rowNodes, rows := shownRows(t)
 	if tableN != nil {
 		out.WriteString(`<table data-table="` + itoa(*tableN) + `"` + c.tableAttrs(t, "tblPr", original) + ">")
 		*tableN++
@@ -724,18 +741,11 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 	hidden := hiddenCells(t, v)
 	out.WriteString("<tbody>")
 	for ri, row := range rows {
-		var rowNode *tree.Node
-		if ri < len(rowNodes) {
-			rowNode = rowNodes[ri]
-		}
-		if v != Markup && rowNode != nil && model.RowGoes(rowNode, v == Final) {
+		rowNode := rowNodes[ri]
+		if v != Markup && model.RowGoes(rowNode, v == Final) {
 			continue
 		}
-		out.WriteString("\n<tr")
-		if rowNode != nil {
-			out.WriteString(c.tableAttrs(rowNode, "trPr", original))
-		}
-		out.WriteByte('>')
+		out.WriteString("\n<tr" + c.tableAttrs(rowNode, "trPr", original) + ">")
 		for _, cell := range row {
 			if hidden[cell.node] {
 				continue
@@ -767,10 +777,10 @@ func (c *partCtx) renderTable(t *tree.Node, out *strings.Builder, paras *[]*tree
 }
 
 // tableAttrs is a table, row or cell's address (its id, as the contract
-// has an element's address) and supported CSS.
+// has an element's address; none in a text box) and supported CSS.
 func (c *partCtx) tableAttrs(n *tree.Node, tag string, original bool) string {
 	var b strings.Builder
-	if h, ok := c.tables[n]; ok {
+	if h, ok := c.tables[n]; ok && !c.inBox {
 		b.WriteString(` id="` + h + `"`)
 	}
 	if css := tableCSS(n, tag, original); css != "" {

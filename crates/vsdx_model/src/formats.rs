@@ -176,7 +176,7 @@ pub(crate) fn formats_inches(own: &SheetCell, inh: Option<&SheetCell>) -> Option
 }
 
 /// formatsShown returns own's value as show spells it, or "" when own
-/// is not a number or show spells the inherited value the same way (so
+/// is not a number, show has no finite value for it or show spells the inherited value the same way (so
 /// Visio's two spellings of 12 pt, 0.16666666666666666 and
 /// 0.1666666666666667, count as the same stored value).
 pub(crate) fn formats_shown(
@@ -194,16 +194,25 @@ pub(crate) fn formats_shown(
     }
 }
 
+/// formatsUnit returns v with its unit, or "" when v is not finite (a
+/// stored length that is finite in inches can overflow in points).
+fn formats_unit(v: f64, unit: &str) -> String {
+    if !v.is_finite() {
+        return String::new();
+    }
+    geom::format_num(v) + unit
+}
+
 /// formatsPoints returns n inches in points as the character Size
 /// shows it ("10").
 pub(crate) fn formats_points(n: f64) -> String {
-    geom::format_num(n * PPI)
+    formats_unit(n * PPI, "")
 }
 
 /// formatsLength returns n inches in points with the unit ("18pt"),
 /// as the paragraph indents and spacings show it.
 pub(crate) fn formats_length(n: f64) -> String {
-    geom::format_num(n * PPI) + "pt"
+    formats_unit(n * PPI, "pt")
 }
 
 /// formatsLineHeight returns n, a SpLine value, as the HTML shows it:
@@ -211,9 +220,9 @@ pub(crate) fn formats_length(n: f64) -> String {
 /// ("14.4pt").
 pub(crate) fn formats_line_height(n: f64) -> String {
     if n < 0.0 {
-        return geom::format_num(-n * 100.0) + "%";
+        return formats_unit(-n * 100.0, "%");
     }
-    geom::format_num(n * PPI) + "pt"
+    formats_unit(n * PPI, "pt")
 }
 
 /// formatsColor returns own's colour resolved through the document,

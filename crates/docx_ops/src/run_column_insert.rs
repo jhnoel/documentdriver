@@ -5,13 +5,20 @@ use std::rc::Rc;
 /// InsertColumns is column.insert (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertColumns {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The column, table:1/column:2 (counting from 1), or $name/column:2."
+    )]
     pub at: String,
-    #[tag(json = "position")]
+    #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "count")]
+    #[tag(json = "count", doc = "1 to 100.")]
     pub count: Whole,
-    #[tag(json = "as", default_ = "null")]
+    #[tag(
+        json = "as",
+        default_ = "null",
+        doc = "A name for what is new; later operations write $name for it."
+    )]
     pub alias: Option<String>,
 }
 

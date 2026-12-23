@@ -128,10 +128,10 @@ pub fn layer_color(d: &vsdx_doc::Document, l: &Layer) -> LayerPaint {
         };
     };
     // An empty color_trans is not a number either.
-    let trans = vsdx_vsd::number(&l.color_trans);
+    let trans = vsdx_vsd::scaled(&l.color_trans, 100.0);
     LayerPaint {
         hex,
-        trans: trans.map_or(0.0, |v| v * 100.0),
+        trans: trans.unwrap_or(0.0),
         has_trans: trans.is_some(),
         ..Default::default()
     }

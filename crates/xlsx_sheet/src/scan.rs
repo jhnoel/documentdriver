@@ -29,9 +29,10 @@ pub struct Problem(pub u8);
 pub const PROBLEM_ORDER: Problem = Problem(1);
 
 /// ProblemGrid: a row or cell whose r does not parse, is outside the
-/// grid, or (for a cell) names another row; a merge whose ref does
-/// not parse as an area. Skipped.
+/// grid, or (for a cell) names another row. Skipped.
 pub const PROBLEM_GRID: Problem = Problem(2);
+/// ProblemMerge: a merge whose ref does not parse as an area. Skipped.
+pub const PROBLEM_MERGE: Problem = Problem(3);
 
 /// ScanOptions say which rows Scan hands over and where problems go.
 #[derive(Clone, Default)]
@@ -573,7 +574,7 @@ impl<'a> Scanner<'_, 'a> {
                 }
                 "ref" => f.ref_ = value.into_owned(),
                 "si" => {
-                    let si = xlsx_sml::parse_index(&value);
+                    let si = xlsx_sml::parse_shared_index(&value);
                     (f.si, f.siok) = (si.unwrap_or(0), si.is_some());
                 }
                 "dt2D" => f.dt2_d = on(&value),
@@ -669,7 +670,12 @@ impl<'a> Scanner<'_, 'a> {
     pub(crate) fn merge(&self, n: ScanNode<'a>) {
         match xlsx_formula::parse_area(&attr(n, "ref")) {
             Some(r) => self.ix.merges.borrow_mut().push(r),
-            None => self.problem(PROBLEM_GRID, 0, 0, "merged range does not parse as an area"),
+            None => self.problem(
+                PROBLEM_MERGE,
+                0,
+                0,
+                "merged range does not parse as an area",
+            ),
         }
     }
 }

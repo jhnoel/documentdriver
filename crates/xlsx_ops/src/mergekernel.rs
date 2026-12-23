@@ -17,7 +17,7 @@ pub fn add_merge(
             "<{prefix}mergeCells count=\"1\">{child}</{prefix}mergeCells>"
         ));
     }
-    let list = xlsx_sheet::merges(merge_cells)?;
+    let list = xlsx_sheet::merges(merge_cells).map_err(unreadable_merges)?;
     let (a, b, c, d) = r.bounds();
     for cell in &list.cells {
         let (x, y, z, w) = cell.area.bounds();
@@ -58,7 +58,7 @@ pub fn remove_merge(merge_cells: &str, area: &str) -> std::result::Result<String
     if merge_cells.is_empty() {
         return not_found();
     }
-    let list = xlsx_sheet::merges(merge_cells)?;
+    let list = xlsx_sheet::merges(merge_cells).map_err(unreadable_merges)?;
     let Some(cell) = list.cells.iter().find(|c| c.area.bounds() == r.bounds()) else {
         return not_found();
     };
@@ -97,6 +97,17 @@ pub(crate) fn set_merge_count(s: &str, n: i64) -> std::result::Result<String, go
         &s[..root.start as usize],
         &s[root.end as usize..]
     ))
+}
+
+/// unreadable_merges is the refusal of an edit to a mergeCells that
+/// xlsx_sheet::merges cannot read.
+fn unreadable_merges(err: gostd::Error) -> gostd::Error {
+    let msg = "the sheet's merged ranges cannot be edited safely";
+    Rejection {
+        detail: err.to_string(),
+        ..refuse(cli::CODE_UNREADABLE_TARGET, "at", msg)
+    }
+    .into()
 }
 
 #[cfg(test)]

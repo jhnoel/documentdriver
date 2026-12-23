@@ -18,6 +18,9 @@ impl Env {
         match self.ws.styles() {
             Ok(st) => {
                 f.has_styles = true;
+                if !f.exists && f.style >= st.count() {
+                    f.style = 0;
+                }
                 if let Some((_, code)) = st.num_fmt(f.style) {
                     f.num_fmt = xlsx_numfmt::classify(&code);
                 }
@@ -29,7 +32,9 @@ impl Env {
         Ok((f, styles_err))
     }
 
-    /// cellFacts reads the facts of (row, col) of s that need no styles.
+    /// cellFacts reads the facts of (row, col) of s that need no styles. A new
+    /// cell takes style 0 where its row or column names a negative style, and
+    /// in facts where it names one cellXfs does not have.
     pub(crate) fn cell_facts(
         &self,
         s: &xlsx_edit::Sheet,
@@ -48,9 +53,9 @@ impl Env {
             col,
             exists: c.exists,
             raw: c.raw,
-            style,
+            style: style.max(0),
             date1904: self.ws.date1904(),
-            anchors: s.index().map(|ix| ix.anchors()).unwrap_or_default(),
+            array: s.array_at(row, col),
             tables,
             ..CellFacts::default()
         })
@@ -124,11 +129,14 @@ impl Env {
     }
 
     /// unshare turns the shared group whose master is (row, col) into plain
-    /// formulas: every other member gets formula.Translate of the master's
-    /// text through Sheet.SetFormula, so that the master can be overwritten
+    /// formulas: every other member gets formula.Translate of the text the
+    /// master has now (an earlier op may have rewritten it) through Sheet.SetFormula, so that the master can be overwritten
     /// without orphaning a child (E5). Members are the cells inside the
     /// master's ref carrying its si without text. A master whose ref does not
-    /// parse is refused (operation_failed): its children cannot be found.
+    /// parse is refused (operation_failed): its children cannot be found. A
+    /// cell that earlier ops left without a shared master formula has no
+    /// group. It is a TooLarge, before any member is written, when they take
+    /// more than the operation has room for (Workspace::room).
     pub(crate) fn unshare(
         &self,
         s: &xlsx_edit::Sheet,
@@ -141,6 +149,10 @@ impl Env {
         let Some(m) = master else {
             return Ok(());
         };
+        let mf = s.cell(row, col)?.raw.f;
+        if !mf.present || mf.type_ != FormulaType::Shared || !mf.siok || mf.text.is_empty() {
+            return Ok(());
+        }
         if !m.ref_ok {
             // Its children cannot be found without a ref: writing over it
             // would orphan them (E5).
@@ -155,7 +167,6 @@ impl Env {
             }
             .into());
         }
-        let si = s.cell(row, col)?.raw.f.si;
         let (r1, c1, r2, c2) = m.ref_.bounds();
         let mut members = Vec::new();
         s.each(r1, c1, r2, c2, &mut |c| {
@@ -163,7 +174,7 @@ impl Env {
             if f.present
                 && f.type_ == FormulaType::Shared
                 && f.siok
-                && f.si == si
+                && f.si == mf.si
                 && f.text.is_empty()
             {
                 members.push((c.row, c.col));
@@ -175,8 +186,16 @@ impl Env {
             col,
             ..Default::default()
         };
+        let room = self.ws.room();
+        if room > 0 && (members.len() * mf.text.len()) as i64 > room / 4 {
+            let cells: Vec<_> = members.iter().map(|&(r, c)| at(r, c)).collect();
+            if xlsx_formula::translated_size(&mf.text, at(row, col), &cells, room) > room {
+                let part = s.part_name();
+                return Err(gostd::Error::of(xlsx_shift::TooLarge { part, room }));
+            }
+        }
         for (r, c) in members {
-            let text = xlsx_formula::translate(&m.text, at(row, col), at(r, c)).map_err(|e| {
+            let text = xlsx_formula::translate(&mf.text, at(row, col), at(r, c)).map_err(|e| {
                 let cell = xlsx_model::cell(&s.name(), r, c);
                 refuse(
                     cli::CODE_OPERATION_FAILED,

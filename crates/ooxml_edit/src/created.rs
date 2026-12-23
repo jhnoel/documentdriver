@@ -22,16 +22,17 @@ impl Workspace {
             if n.kind() != Kind::ElementNode {
                 continue;
             }
-            created
-                .entry(n)
-                .or_insert_with(|| {
-                    order.push(n);
-                    CreatedRec {
-                        part: k.clone(),
-                        seq: order.len() - 1,
-                    }
-                })
-                .part = k.clone();
+            let was = created.get(&n);
+            if was.is_some_and(|c| c.part == k) {
+                continue;
+            }
+            if was.is_some() {
+                self.moved.set(true);
+            }
+            let seq = was.map_or(created.len(), |c| c.seq);
+            let part = k.clone();
+            created.insert(n, CreatedRec { part, seq });
+            order.entry(k.clone()).or_default().push(n);
         }
     }
 
@@ -89,28 +90,76 @@ impl Workspace {
     pub fn created_in(&self, part: &str) -> Result<Vec<Node>> {
         let doc = self.tree(part)?;
         let k = plan::part_key(part);
+        let mut order = self
+            .order
+            .borrow()
+            .get(k.as_str())
+            .cloned()
+            .unwrap_or_default();
+        if self.moved.get() {
+            let created = self.created.borrow();
+            order.sort_by_key(|n| created[n].seq);
+            order.dedup();
+        }
+        order.retain(|&n| self.created_now(doc, &k, n));
+        Ok(order)
+    }
+
+    /// createdNow reports whether CreatedIn lists n for the part with key k,
+    /// whose tree is doc: it is recorded there, in the tree, and in no
+    /// element also created.
+    fn created_now(&self, doc: Document, k: &str, n: Node) -> bool {
         let created = self.created.borrow();
-        let mut out = Vec::new();
-        for &n in self.order.borrow().iter() {
-            if created.get(&n).is_none_or(|c| *c.part != *k) || !attached(doc, n) {
-                continue;
+        if created.get(&n).is_none_or(|c| *c.part != *k) {
+            return false;
+        }
+        let mut top = n;
+        for p in ancestors(n).skip(1) {
+            if created.contains_key(&p) {
+                return false;
             }
-            if !ancestors(n).skip(1).any(|p| created.contains_key(&p)) {
+            top = p;
+        }
+        top == doc.node()
+    }
+
+    /// CreatedNew is CreatedIn for a caller that asks after each operation
+    /// and keeps what it was given: it returns the elements of CreatedIn that
+    /// no earlier call with the same cursor returned, in no order; one that was
+    /// recorded in another part in between is new again. Its cost is that of
+    /// the elements recorded since and of those it could not return yet, which
+    /// a later operation may put in the tree.
+    pub fn created_new(&self, part: &str, c: &mut Cursor) -> Result<Vec<Node>> {
+        let doc = self.tree(part)?;
+        let k = plan::part_key(part);
+        if let Some(order) = self.order.borrow().get(k.as_str()) {
+            c.open.extend(&order[c.read..]);
+            c.read = order.len();
+        }
+        let mut out = Vec::new();
+        c.open.retain(|&n| {
+            let now = self.created_now(doc, &k, n);
+            if now {
                 out.push(n);
             }
-        }
+            !now
+        });
         Ok(out)
     }
+}
+
+/// Cursor is how far a caller of CreatedNew has read one part's created
+/// elements: how many of those recorded, and which of them were not in the
+/// part's tree or lay inside another. The default has read none.
+#[derive(Clone, Debug, Default)]
+pub struct Cursor {
+    read: usize,
+    open: Vec<Node>,
 }
 
 /// ancestors yields n, its parent, and so on up to the top of its tree.
 pub(crate) fn ancestors(n: Node) -> impl Iterator<Item = Node> {
     std::iter::successors(Some(n), |p| p.parent())
-}
-
-/// attached reports whether n is in doc's tree.
-pub(crate) fn attached(doc: Document, n: Node) -> bool {
-    ancestors(n).last() == Some(doc.node())
 }
 
 impl Handle {

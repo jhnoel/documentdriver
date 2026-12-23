@@ -13,6 +13,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/ops"
 	"github.com/jhnoel/documentdriver/internal/docx/read"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
+	"github.com/jhnoel/documentdriver/internal/opc"
 )
 
 // applyCommand is the grammar and help of docx apply.
@@ -33,7 +34,8 @@ the edit result: base and new_base (the file's hash before and after), the
 addresses given to aliases, every changed unit as ` + cli.Spell("docx", "read") + ` shows it (a
 paragraph as its id and html, a table, a section, a comment thread),
 deleted addresses, hazards (the findings of the integrity check on the
-parts the plan touched) and the parts changed. Without -o the document is
+parts the plan touched, and text direction a header or footer written
+anew lost) and the parts changed. Without -o the document is
 replaced in place, atomically; --dry-run prints the result and writes
 nothing. A plan that fails changes no file.
 
@@ -313,9 +315,11 @@ func runApply(p *cli.Parsed, stdout io.Writer, ropt read.Options) error {
 			if opt.Out != "" {
 				out.Saved = opt.Out
 			}
-			written, err := readFile(out.Saved)
-			if err != nil {
-				return err
+			written := res.Snapshot
+			if !opc.WritesInto(out.Saved) { // a file, which can be read back
+				if written, err = readFile(out.Saved); err != nil {
+					return err
+				}
 			}
 			out.NewBase = cli.Hash(written)
 		}

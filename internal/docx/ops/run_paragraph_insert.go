@@ -165,13 +165,15 @@ func (o *InsertParagraph) Run(env *Env) error {
 	if notes != nil {
 		opt.Note = notes.Add
 	}
-	var ids []string
+	// All the ids at once: nothing the loop writes besides them is a
+	// paragraph of the stories they must differ from (a note's paragraph
+	// is in the notes part, and only the body takes new notes).
+	ids, err := env.WS.ParaIDs(part, env.Index, 0, len(ps))
+	if err != nil {
+		return err
+	}
 	for i, p := range ps {
-		got, err := env.WS.ParaIDs(part, env.Index, uint64(i), 1)
-		if err != nil {
-			return err
-		}
-		id := got[0]
+		id := ids[i]
 		if err := region.SetNodeAttr(p, docxedit.W14.Prefix+":paraId", id); err != nil {
 			return err
 		}
@@ -218,7 +220,6 @@ func (o *InsertParagraph) Run(env *Env) error {
 			// A header or footer paragraph is found by its stored id.
 			reg.BindParagraph(id, p)
 		}
-		ids = append(ids, id)
 	}
 	env.Created = append(env.Created, ids...)
 	return nil
@@ -426,7 +427,7 @@ func inheritProperties(h *core.Handle, styles *model.XML, anchor, p *tree.Node, 
 		if model.IsW(c, "rPr") || model.IsW(c, "sectPr") || model.IsW(c, "pPrChange") {
 			continue
 		}
-		base.Write(c.Bytes())
+		base.Write(revise.CopyBytes(c))
 		kept = append(kept, c)
 	}
 	if base.Len() == 0 {

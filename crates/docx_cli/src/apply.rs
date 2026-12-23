@@ -45,7 +45,8 @@ addresses given to aliases, every changed unit as ",
             r#" shows it (a
 paragraph as its id and html, a table, a section, a comment thread),
 deleted addresses, hazards (the findings of the integrity check on the
-parts the plan touched) and the parts changed. Without -o the document is
+parts the plan touched, and text direction a header or footer written
+anew lost) and the parts changed. Without -o the document is
 replaced in place, atomically; --dry-run prints the result and writes
 nothing. A plan that fails changes no file.
 
@@ -96,7 +97,7 @@ is plain text. Lengths are points.",
 }
 
 /// opDocs returns the reference of every operation `docx help ops` lists, as
-/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// help prints it: the facts crates/sdkgen generates the Python package's
 /// plan builder from.
 pub fn op_docs() -> Vec<cli::OpDoc> {
     let doc = |d: &docx_ops::OpDef| {
@@ -386,7 +387,6 @@ pub(crate) fn run_apply(
             };
             // The hash of the file as it is now, which is the output's
             // unless something else wrote it.
-            let saved = read_file(&out.saved)?;
             let output = res
                 .snapshot
                 .clone()
@@ -396,8 +396,10 @@ pub(crate) fn run_apply(
                     sum: d.source,
                 });
             out.new_base = match output {
-                Some(output) => output.again(saved).hash(),
-                None => cli::hash(&saved),
+                // Not a file to read back.
+                Some(output) if opc::writes_into(&out.saved) => output.hash(),
+                Some(output) => output.again(read_file(&out.saved)?).hash(),
+                None => cli::hash(&read_file(&out.saved)?),
             };
         }
     }
@@ -487,5 +489,7 @@ mod tests {
             ["address", "before|after", "html, or a list of html"]
         );
         assert!(op_help("paragraph.insert").is_some() && op_help("paragraph.nope").is_none());
+        let format = op_help("paragraph.format").unwrap();
+        assert!(format.contains(" list of style|alignment|"), "{format}");
     }
 }

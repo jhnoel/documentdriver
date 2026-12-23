@@ -97,7 +97,11 @@ impl PageAddSpec {
             )
             .into());
         }
-        if self.size.as_ref().is_some_and(|size| !size_okay(size)) {
+        if self
+            .size
+            .as_ref()
+            .is_some_and(|size| !size_okay(size, units))
+        {
             return Err(cli::err!(
                 cli::CODE_INVALID_OPERATION,
                 "size",

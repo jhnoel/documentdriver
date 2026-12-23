@@ -343,10 +343,15 @@ impl Numbering {
     /// A paragraph whose label is empty has none; one whose label is not
     /// built (MAX_ROMAN) has "".
     pub fn list_markers(&self, scope: impl Into<Option<Node>>, v: View) -> HashMap<Node, String> {
+        match scope.into() {
+            Some(scope) if !self.nums.is_empty() => self.markers_of(&paragraphs_in(scope), v),
+            _ => HashMap::new(),
+        }
+    }
+
+    /// MarkersOf is ListMarkers of one story's paragraphs, given in order.
+    pub fn markers_of(&self, paras: &[Paragraph], v: View) -> HashMap<Node, String> {
         let mut markers = HashMap::new();
-        let Some(scope) = scope.into() else {
-            return markers;
-        };
         if self.nums.is_empty() {
             return markers;
         }
@@ -354,7 +359,7 @@ impl Numbering {
         // docxdriver's None.
         let mut counters: HashMap<&str, BTreeMap<u32, i64>> = HashMap::new();
         let mut applied: HashSet<ListKey> = HashSet::new();
-        for para in paragraphs_in(scope) {
+        for para in paras {
             let p = para.node;
             if settled_away(p, v) {
                 continue;
@@ -665,12 +670,17 @@ impl Numbering {
     /// under scope as view v counts them. Unlike the markers, counters here run
     /// per (numId, level).
     pub fn list_info(&self, scope: impl Into<Option<Node>>, v: View) -> HashMap<Node, ListInfo> {
+        scope
+            .into()
+            .map(|scope| self.info_of(&paragraphs_in(scope), v))
+            .unwrap_or_default()
+    }
+
+    /// InfoOf is ListInfo of one story's paragraphs, given in order.
+    pub fn info_of(&self, paras: &[Paragraph], v: View) -> HashMap<Node, ListInfo> {
         let mut out = HashMap::new();
-        let Some(scope) = scope.into() else {
-            return out;
-        };
         let mut counters: HashMap<ListKey, i64> = HashMap::new();
-        for para in paragraphs_in(scope) {
+        for para in paras {
             let p = para.node;
             if settled_away(p, v) {
                 continue;

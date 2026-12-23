@@ -68,6 +68,9 @@ impl Env {
                     ),
                 ));
             }
+            if self.shared_story(ref_, &part)? && !self.story_deleted(root) {
+                return self.on_own_story(c, sect, ref_, &part, || self.delete_story(c, at, k));
+            }
             let h = self.story(&part, root);
             return self.track_story(&h, &root.elements(), &[], None);
         }

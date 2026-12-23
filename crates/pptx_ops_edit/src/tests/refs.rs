@@ -99,3 +99,53 @@ fn next_id_scans_every_branch() {
     assert_eq!(w.next_id(SLIDE1).unwrap(), "1000");
     assert_eq!(w.next_id(SLIDE1).unwrap(), "1001");
 }
+
+/// A slide holding the largest object id, or a number above it, has no free
+/// one; no id is made up for a new object.
+#[test]
+fn next_id_exhausted() {
+    for id in ["4294967295", "4294967296", "9223372036854775807"] {
+        let slide = format!(
+            r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="{id}" name=""/></p:nvGrpSpPr></p:spTree></p:cSld></p:sld>"#
+        );
+        let w = deck("diagram", &[(SLIDE1, slide)]);
+        assert!(w.next_id(SLIDE1).is_err(), "largest id {id}");
+    }
+}
+
+/// An id only the timing tree still names (spid) is not given to a new
+/// object; the spid of a control and of an embedded object names a VML shape
+/// and does not count.
+#[test]
+fn next_id_passes_animation_targets() {
+    let legacy = r#"<p:oleObj spid="77"/><p:control spid="1026"/>"#;
+    let timing = r#"<p:timing><p:tnLst><p:spTgt spid="9"/></p:tnLst><p:bldLst><p:bldP spid=" 12 " grpId="0"/></p:bldLst></p:timing>"#;
+    for (markup, want) in [
+        (legacy.to_string(), "4"),
+        (format!("{legacy}{timing}"), "13"),
+    ] {
+        let slide = format!(
+            r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="3"/></p:spTree></p:cSld>{markup}</p:sld>"#
+        );
+        let w = deck("minimal", &[(SLIDE1, slide)]);
+        assert_eq!(w.next_id(SLIDE1).unwrap(), want, "{markup}");
+    }
+}
+
+/// An animation target that holds the largest object id does not use up the
+/// ids; the new ones are the lowest no object, connector or animation names.
+/// A larger spid does not count.
+#[test]
+fn next_id_below_an_animation_target() {
+    for (spid, want) in [
+        ("4294967295", ["2", "4", "7"]),
+        ("4294967296", ["7", "8", "9"]),
+        ("9223372036854775807", ["7", "8", "9"]),
+    ] {
+        let slide = format!(
+            r#"<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="1"/><p:cNvPr id="3"/><p:stCxn id="5"/></p:spTree></p:cSld><p:timing><p:spTgt spid="6"/><p:spTgt spid="{spid}"/></p:timing></p:sld>"#
+        );
+        let w = deck("minimal", &[(SLIDE1, slide)]);
+        assert_eq!([(); 3].map(|()| w.next_id(SLIDE1).unwrap()), want, "{spid}");
+    }
+}

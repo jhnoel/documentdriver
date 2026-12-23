@@ -31,6 +31,17 @@ func ParseU64(s string) (uint64, bool) {
 	return v, err == nil
 }
 
+// MaxRevisionID is the highest revision id a new revision gets: Word reads
+// w:id as a signed 32-bit number.
+const MaxRevisionID = 1<<31 - 1
+
+// ParseRevisionID parses a revision id a new one is numbered above: a
+// decimal number up to MaxRevisionID.
+func ParseRevisionID(s string) (uint64, bool) {
+	v, ok := ParseU64(s)
+	return v, ok && v <= MaxRevisionID
+}
+
 // ParseI64 parses an i64.
 func ParseI64(s string) (int64, bool) {
 	neg := false

@@ -1,0 +1,32 @@
+vsdx reads, edits and creates Visio drawings. What an edit does not target stays as it was.
+
+Work in this order: open, read or find to get addresses, apply one plan with every
+edit, look at hazards, save.
+
+doc = vsdx.open("drawing.vsdx")                       # or vsdx.create(plan).document
+objects = doc.read(page="page0")["objects"]
+box = next(o for o in objects if o.get("name") == "Web")  # {"id": "page0/s1", "box": [x, y, w, h], "html", "props"}
+r = doc.apply({"ops": [{"op": "text.set", "at": box["id"], "html": "<p>Web server</p>"}]})
+r.document.save("out.vsdx")                           # r["hazards"] lists what the edit left wrong
+
+A document never changes: apply returns the result, a mapping that also has .document,
+all or nothing. .document is the new one: save that, for doc is still the old one.
+document.save(path) writes it and document.to_bytes() gives its bytes. A refusal
+raises an EngineError with code, path and message.
+
+Methods:
+{methods}
+
+Common operations:
+  change text: text.set (html), text.replace
+  fill, line, place: object.set, object.move
+  new shape or connector: object.add with geom "rect", or kind "connector"
+  attach a connector: from_glue, to_glue: "s1:2" is shape s1, connection point 2 (read with detail="sites" lists them)
+  shape data: prop.add, prop.set
+  pages: page.add, page.rename, page.set
+
+vsdx.help("ops") lists every operation of a plan and vsdx.help("object.add") explains one:
+look up the fields of an operation before you use it. vsdx.help("read") explains a
+method and its options.
+"html" is the HTML that read shows and plans take.
+A plan is this mapping, its JSON, or a vsdx.Plan() with a method per operation.

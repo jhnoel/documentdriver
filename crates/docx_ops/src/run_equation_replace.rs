@@ -5,11 +5,18 @@ use std::rc::Rc;
 /// ReplaceEquation is equation.replace (docxdriver's replace_equation).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceEquation {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The equation, as read shows it (0A1B2C3D/equation:1)."
+    )]
     pub at: EquationAddress,
     #[tag(json = "latex", doc = "The new equation, in LaTeX.")]
     pub la_te_x: String,
-    #[tag(json = "display", default_ = "null")]
+    #[tag(
+        json = "display",
+        default_ = "null",
+        doc = "true: on a line of its own; false: in the line of text. Left out: as it was."
+    )]
     pub display: Option<bool>,
 }
 

@@ -23,10 +23,8 @@ import (
 // res.ChangedIDs beside res.Changed as each unit's id.
 // A unit read cannot show (a range on a sheet the plan later
 // deleted, a name a later op deleted) is left out. The workbook is read
-// once for names and tables and once per range (each read.Cells opens it from the
-// bytes and tokenizes the range's sheet up to the range's last row and
-// the units stored after the rows, which --limit counts, lexing the rows
-// between: CellsOnly, since the gate has scanned the output in full).
+// once for names and tables and once for the ranges (rangeUnits: one
+// scan of each sheet for all its ranges).
 func finishUnits(res *Result, data []byte) error {
 	res.Changed = make([]json.RawMessage, 0, len(res.Units))
 	res.ChangedIDs = make([]string, 0, len(res.Units))
@@ -40,16 +38,20 @@ func finishUnits(res *Result, data []byte) error {
 		}
 		return wb, nil
 	}
+	ranges, err := rangeUnits(res.Units, data)
+	if err != nil {
+		return err
+	}
 	var names map[nameKey]read.NameEntry
-	for _, u := range res.Units {
+	for i, u := range res.Units {
 		var v any
 		switch u.Kind {
 		case ops.UnitRange:
-			c, err := read.Cells(data, read.CellsRequest{Range: u.ID, Limit: read.DefaultLimit, CellsOnly: true}, read.Options{})
-			if err != nil {
-				continue
+			if ranges[i] != nil {
+				res.Changed = append(res.Changed, ranges[i])
+				res.ChangedIDs = append(res.ChangedIDs, u.ID)
 			}
-			v = rangeUnit{ID: u.ID, Cells: c.Cells, Truncated: c.Truncated}
+			continue
 		case ops.UnitSheet:
 			v = sheetUnit{ID: u.ID, FormulasAdjusted: u.FormulasAdjusted}
 		case ops.UnitName:
@@ -84,6 +86,31 @@ func finishUnits(res *Result, data []byte) error {
 		res.ChangedIDs = append(res.ChangedIDs, u.ID)
 	}
 	return nil
+}
+
+// rangeUnits returns the rangeUnit JSON of each range in units, read back
+// from data, by its index; nil for the other units and for a range read
+// cannot show. read.Ranges tokenizes each sheet up to its ranges' last
+// row and the units stored after the rows, which --limit counts, and
+// lexes the rows between, since the gate has scanned the output in full.
+func rangeUnits(units []ops.Unit, data []byte) ([]json.RawMessage, error) {
+	var ids []string
+	var places []int
+	for i, u := range units {
+		if u.Kind == ops.UnitRange {
+			ids, places = append(ids, u.ID), append(places, i)
+		}
+	}
+	out := make([]json.RawMessage, len(units))
+	err := read.Ranges(data, ids, read.RangesRequest{Limit: read.DefaultLimit}, read.Options{}, func(i int, r read.RangeRead, err error) error {
+		if err != nil {
+			return nil // a range read cannot show is left out
+		}
+		b, err := cli.Marshal(rangeUnit{ID: ids[i], Cells: r.Cells, Truncated: r.Truncated})
+		out[places[i]] = b
+		return err
+	})
+	return out, err
 }
 
 type rangeUnit struct {
@@ -236,19 +263,27 @@ func dropSameReads(res *Result, input, output []byte) error {
 	if len(kinds) == 0 {
 		return nil
 	}
-	was, now := &shownReader{data: input}, &shownReader{data: output}
+	var links, sheets []string
+	for _, id := range res.ChangedIDs {
+		switch kind, ok := kinds[id]; {
+		case ok && kind == ops.UnitRange:
+			links = append(links, id)
+		case ok:
+			sheets = append(sheets, id)
+		}
+	}
+	was, err := shownUnits(input, links, sheets)
+	if err != nil {
+		return err
+	}
+	now, err := shownUnits(output, links, sheets)
+	if err != nil {
+		return err
+	}
 	keep := 0
 	for i, id := range res.ChangedIDs {
-		if kind, ok := kinds[id]; ok {
-			a, okIn, err := was.shown(kind, id)
-			if err != nil {
-				return err
-			}
-			b, okOut, err := now.shown(kind, id)
-			if err != nil {
-				return err
-			}
-			if okIn && okOut && bytes.Equal(a, b) {
+		if _, ok := kinds[id]; ok {
+			if h := was[id]; h != "" && h == now[id] {
 				continue
 			}
 		}
@@ -259,60 +294,97 @@ func dropSameReads(res *Result, input, output []byte) error {
 	return nil
 }
 
-// shownReader reads what dropSameReads compares of a unit in one
-// package, its workbook summary read once, on the first sheet asked.
-type shownReader struct {
-	data []byte
-	wb   *read.WorkbookResult
+// shownUnits returns, by id, the hash of what read shows in data of the
+// ranges links (shownLinks) and of the sheets (shownReader.shown), and
+// nothing for one it cannot show. It holds one sheet of data at a time.
+func shownUnits(data []byte, links, sheets []string) (map[string]string, error) {
+	out, err := shownLinks(data, links)
+	if err != nil || len(sheets) == 0 {
+		return out, err
+	}
+	r := &shownReader{data: data, book: read.NewBookReader(data, read.Options{})}
+	defer r.book.Close()
+	for _, id := range sheets {
+		b, ok, err := r.shown(id)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out[id] = cli.Hash(b)
+		}
+	}
+	return out, nil
 }
 
-// shown returns what read shows of unit id of kind in r's package, as
-// JSON, and false when the package cannot show it (a range on a sheet
-// it lacks, a sheet it lacks).
-func (r *shownReader) shown(kind ops.UnitKind, id string) ([]byte, bool, error) {
-	var v any
-	if kind == ops.UnitRange {
-		c, err := read.Cells(r.data, read.CellsRequest{Range: id, Limit: read.DefaultLimit}, read.Options{})
+// shownLinks returns, by id, the hash of what read shows in data of the
+// cells and hyperlinks of each range of ids (linkRange), and nothing for
+// one it cannot show (a range on a sheet data lacks).
+func shownLinks(data []byte, ids []string) (map[string]string, error) {
+	out := make(map[string]string, len(ids))
+	err := read.Ranges(data, ids, read.RangesRequest{Limit: read.DefaultLimit, Hyperlinks: true}, read.Options{}, func(i int, r read.RangeRead, err error) error {
 		if err != nil {
-			return nil, false, nil
+			return nil // a range read cannot show reads differently
 		}
-		v = linkRange{Cells: c.Cells, Truncated: c.Truncated, Hyperlinks: c.Hyperlinks}
-	} else {
-		s, ok, err := r.sheet(id)
-		if err != nil || !ok {
-			return nil, false, err
+		b, err := cli.Marshal(linkRange{Cells: r.Cells, Truncated: r.Truncated, Hyperlinks: r.Hyperlinks})
+		if err != nil {
+			return err
 		}
-		v = s
+		out[ids[i]] = cli.Hash(b)
+		return nil
+	})
+	return out, err
+}
+
+// shownReader reads what dropSameReads compares of a sheet in one
+// package, which book opens once; its workbook summary is read once, on
+// the first sheet asked.
+type shownReader struct {
+	data []byte
+	book *read.BookReader
+	// entries are the summary's sheets by id, nil until it is read.
+	entries map[string]read.SheetEntry
+}
+
+// shown returns what read shows of sheet id in r's package, as JSON, and
+// false when the package cannot show it (a sheet it lacks).
+func (r *shownReader) shown(id string) ([]byte, bool, error) {
+	s, ok := r.sheet(id)
+	if !ok {
+		return nil, false, nil
 	}
-	b, err := cli.Marshal(v)
+	b, err := cli.Marshal(s)
 	return b, err == nil, err
 }
 
 // sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
 // and false when the package has no such sheet or cannot read it.
-func (r *shownReader) sheet(id string) (sheetRead, bool, error) {
-	if r.wb == nil {
+func (r *shownReader) sheet(id string) (sheetRead, bool) {
+	if r.entries == nil {
 		wb, err := read.Workbook(r.data, read.Options{})
 		if err != nil {
-			return sheetRead{}, false, nil // an unreadable package reads differently
+			return sheetRead{}, false // an unreadable package reads differently
 		}
-		r.wb = wb
+		r.entries = make(map[string]read.SheetEntry, len(wb.Sheets))
+		for _, e := range wb.Sheets {
+			if _, dup := r.entries[e.ID]; !dup {
+				r.entries[e.ID] = e
+			}
+		}
 	}
-	i := slices.IndexFunc(r.wb.Sheets, func(s read.SheetEntry) bool { return s.ID == id })
-	if i < 0 {
-		return sheetRead{}, false, nil
+	e, ok := r.entries[id]
+	if !ok {
+		return sheetRead{}, false
 	}
-	e := r.wb.Sheets[i]
-	c, err := read.Cells(r.data, read.CellsRequest{Sheet: e.ID, Styles: true}, read.Options{})
+	c, err := r.book.Cells(read.CellsRequest{Sheet: e.ID, Styles: true})
 	if err != nil {
-		return sheetRead{}, false, nil
+		return sheetRead{}, false
 	}
 	c.Base, c.ValuesStale = "", false // the package's, not the sheet's
-	cm, err := read.Comments(r.data, e.Name, read.Options{})
+	cm, err := r.book.Comments(e.Name)
 	if err != nil {
-		return sheetRead{}, false, nil
+		return sheetRead{}, false
 	}
-	return sheetRead{Entry: e, Cells: c, Comments: cm.Comments, CommentNotes: cm.Notes}, true, nil
+	return sheetRead{Entry: e, Cells: c, Comments: cm.Comments, CommentNotes: cm.Notes}, true
 }
 
 // linkRange is what dropSameReads compares of a range listed for a

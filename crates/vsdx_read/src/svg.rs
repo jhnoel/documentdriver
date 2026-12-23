@@ -1,7 +1,8 @@
 use crate::*;
 use gostd::Result;
 use gostd::fmt::q;
-use std::collections::HashSet;
+use std::cell::{Cell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 use std::rc::Rc;
 
@@ -12,6 +13,10 @@ pub(crate) const MAX_BACKGROUND_DEPTH: i64 = 8;
 /// maxPictureBytes bounds the bytes of one picture the drawing view
 /// embeds; a larger picture is left out with a note.
 pub(crate) const MAX_PICTURE_BYTES: usize = 64 << 20;
+
+/// maxDrawingPictureBytes is the most bytes the pictures of one drawing
+/// may hold together, a picture counted as often as it is drawn.
+pub(crate) const MAX_DRAWING_PICTURE_BYTES: usize = 256 << 20;
 
 /// PageScene builds the drawing view of one page (or master) of input:
 /// its objects, kept by o.IDs and o.Region as read keeps them, drawn
@@ -59,7 +64,7 @@ pub fn page_scene(
     let kept = select_objects(&p, o);
     p.objects.replace(kept);
     let vo = vsdx_view::Options {
-        media: Some(media_reader(&pkg)),
+        media: Some(media_reader(&pkg, MAX_DRAWING_PICTURE_BYTES)),
     };
     let backs = backgrounds(&d, &r, &p);
     let (mut scene, notes) = vsdx_view::build(&p, &vo);
@@ -154,22 +159,35 @@ pub(crate) fn backgrounds(
 }
 
 /// mediaReader returns a view.Media reading parts of pkg, at most
-/// maxPictureBytes each.
-pub(crate) fn media_reader(pkg: &Rc<opc::Package>) -> vsdx_view::Media {
+/// maxPictureBytes each and left together, a part counted for every use
+/// and read once.
+pub(crate) fn media_reader(pkg: &Rc<opc::Package>, left: usize) -> vsdx_view::Media {
     let pkg = pkg.clone();
+    let left = Cell::new(left);
+    let known = RefCell::new(HashMap::new());
     Rc::new(move |part| {
-        if !pkg.has(part) {
-            return None;
-        }
-        let pt = pkg.part(part).ok()?;
-        let typ = pt.content_type().unwrap_or_default();
-        let mut lw = LimitWriter {
-            b: Vec::new(),
-            max: MAX_PICTURE_BYTES,
-        };
-        pt.write_to(&mut lw).ok()?;
-        Some((lw.b, typ))
+        let picture = known
+            .borrow_mut()
+            .entry(part.to_string())
+            .or_insert_with(|| read_picture(&pkg, part, MAX_PICTURE_BYTES.min(left.get())))
+            .clone();
+        let (data, typ) = picture?;
+        left.set(left.get().checked_sub(data.len())?);
+        Some((data, typ))
     })
+}
+
+/// read_picture is the bytes and content type of a part of pkg, None for one
+/// that cannot be read or holds more than max bytes.
+fn read_picture(pkg: &Rc<opc::Package>, part: &str, max: usize) -> Option<(Rc<Vec<u8>>, String)> {
+    if !pkg.has(part) {
+        return None;
+    }
+    let pt = pkg.part(part).ok()?;
+    let typ = pt.content_type().unwrap_or_default();
+    let mut lw = LimitWriter { b: Vec::new(), max };
+    pt.write_to(&mut lw).ok()?;
+    Some((Rc::new(lw.b), typ))
 }
 
 /// limitWriter keeps the bytes written to it in b, at most max.
@@ -221,5 +239,23 @@ mod tests {
         assert!(lw.write_all(b"de").is_err());
         assert!(lw.write_all(b"d").is_ok());
         assert_eq!(lw.b, b"abcd");
+    }
+
+    /// The pictures of one drawing share one allowance, each use counted;
+    /// one that no longer fits is left out whole.
+    #[test]
+    fn media_total() {
+        const TYPES: &str = r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="png" ContentType="image/png"/></Types>"#;
+        let zip = [
+            ("[Content_Types].xml", TYPES.as_bytes()),
+            ("m/a.png", &b"abcd"[..]),
+        ];
+        let pkg = opc::open_bytes(&opc::build_zip_of(zip).unwrap(), opc::default_limits()).unwrap();
+        let media = media_reader(&pkg, 9);
+        let picture = Some((Rc::new(b"abcd".to_vec()), "image/png".to_string()));
+        assert_eq!(
+            [(); 3].map(|()| media("/m/a.png")),
+            [picture.clone(), picture, None]
+        );
     }
 }

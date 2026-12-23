@@ -49,6 +49,7 @@ type outLen struct{ i, n int }
 // lengths add up to len(text), as rewrite wrote them.
 func lexesAs(text string, toks []Token, outs []outLen) bool {
 	i := 0
+	var names nameEnds
 	for k, t := range toks {
 		n := len(t.Text)
 		if len(outs) > 0 && outs[0].i == k {
@@ -57,7 +58,7 @@ func lexesAs(text string, toks []Token, outs []outLen) bool {
 		if n == 0 { // a token written as "": Lex makes no empty token
 			return false
 		}
-		if _, end := next(text, i); end != i+n {
+		if _, end := next(text, i, &names); end != i+n {
 			return false
 		}
 		i += n

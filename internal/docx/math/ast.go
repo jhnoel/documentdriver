@@ -315,6 +315,54 @@ func appendRun(l list, r run) list {
 	return append(l, r)
 }
 
+// listBuilder builds a list as appendAll does, from any number of
+// pieces: the text of the run being merged is copied once, not again
+// for every piece added to it.
+type listBuilder struct {
+	l    list
+	last run             // the run being merged, without its text
+	text strings.Builder // its text, empty for no such run
+}
+
+// add appends nodes, merging runs of one effective style.
+func (b *listBuilder) add(nodes list) {
+	for _, n := range nodes {
+		r, ok := n.(run)
+		if !ok {
+			b.flush()
+			b.l = append(b.l, n)
+			continue
+		}
+		if r.text == "" {
+			continue
+		}
+		text := r.text
+		r.text = ""
+		if r != b.last {
+			b.flush()
+			b.last = r
+		}
+		b.text.WriteString(text)
+	}
+}
+
+// flush appends the run being merged to the list.
+func (b *listBuilder) flush() {
+	b.last.text = b.text.String()
+	b.l = appendRun(b.l, b.last)
+	b.last.text = ""
+	b.text.Reset()
+}
+
+// empty reports whether nothing was added.
+func (b *listBuilder) empty() bool { return len(b.l) == 0 && b.text.Len() == 0 }
+
+// list returns what was added.
+func (b *listBuilder) list() list {
+	b.flush()
+	return b.l
+}
+
 // alignRow normalizes an equation-array row: an & among its runs is an
 // alignment mark (Microsoft's omml2mathml.xsl reads it so), kept as an
 // upright & of its own whatever the run's style. It reports whether a
@@ -359,14 +407,21 @@ func appendStyled(l list, text, sty, scr string, plain, lit bool) list {
 	if plain {
 		return appendRun(l, run{text: text, sty: "p", plain: true, lit: lit})
 	}
+	var b strings.Builder
+	cur := ""
 	for _, r := range text {
 		s := sty
 		if s == "" {
 			s = defaultSty(r)
 		}
-		l = appendRun(l, run{text: string(r), sty: s, scr: scr, lit: lit})
+		if s != cur {
+			l = appendRun(l, run{text: b.String(), sty: cur, scr: scr, lit: lit})
+			b.Reset()
+			cur = s
+		}
+		b.WriteRune(r)
 	}
-	return l
+	return appendRun(l, run{text: b.String(), sty: cur, scr: scr, lit: lit})
 }
 
 // lineBreak is a manual line break inside one m:oMath (m:brk on the next

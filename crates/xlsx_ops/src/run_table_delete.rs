@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::strings::equal_fold;
 use ooxml_ctypes as ctypes;
+use ooxml_tree::ScanStack;
 use ooxml_xmlscan::{self as xmlscan, Kind};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -196,7 +197,6 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
         ));
     }
     let own = box_of(t.ref_);
-    let folded = casefold::simple(name);
     for sr in env.ws.sheets() {
         if sr.kind != SheetKind::KindWorksheet || sr.part.is_empty() {
             continue;
@@ -210,16 +210,16 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
             // target.
             Err(err)
                 if home
-                    || !env.ws.leaves_alone(&sr.name, &err, &|text| {
-                        casefold::simple(text).contains(&folded)
-                    }) =>
+                    || !env
+                        .ws
+                        .leaves_alone(&sr.name, &err, &|text| may_mention(text, &[name])) =>
             {
                 return Err(at(err));
             }
             Err(_) => continue,
         };
         let text = s.text()?;
-        if (home || casefold::simple(&text).contains(&folded))
+        if (home || may_mention(&text, &[name]))
             && let Some(hit) = formula_reading(&text, &sr.name, name, home.then_some(own))
                 .map_err(|err| unreadable(&id, err))?
         {
@@ -284,6 +284,7 @@ pub(crate) fn table_readers(env: &Env, t: &TableRef, book: &BookTables) -> gostd
     for part in caches.values() {
         let src = env.ws.part_text(part)?;
         let mut v = PivotTableSource {
+            ns: ScanStack::default(),
             tables: std::slice::from_ref(name),
             found: "",
         };
@@ -347,7 +348,7 @@ fn formula_reading(
 /// as an x14 conditional format's xm:f) in the extension list ext refers
 /// to table name.
 pub(crate) fn ext_formulas_read(ext: &str, name: &str) -> bool {
-    if !casefold::simple(ext).contains(&casefold::simple(name)) {
+    if !may_mention(ext, &[name]) {
         return false;
     }
     let mut i = 0;

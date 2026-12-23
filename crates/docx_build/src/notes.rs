@@ -1,8 +1,9 @@
 use crate::*;
 use docx_html::{Atom, AtomKind, AtomObject};
 use docx_model::{attr_or, child_w, is_w, next_element, prev_element};
-use gostd::{path, strconv};
+use gostd::path;
 use ooxml_tree::Node;
+use ooxml_xmlscan::escape_attr;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -201,7 +202,7 @@ pub(crate) struct NoteStory {
     pub(crate) kind: NoteKind,
     pub(crate) h: Rc<ooxml_edit::Handle>,
     pub(crate) root: Node,
-    pub(crate) next: Cell<i64>,
+    pub(crate) ids: RefCell<docx_edit::IDs>,
     pub(crate) text_style: String,
     pub(crate) ref_r_pr: String,
     /// link is the part's link allocator; it declares the relationships
@@ -381,8 +382,7 @@ impl Notes {
             }
         };
         let name = kind.name();
-        let id = s.next.get().to_string();
-        s.next.set(s.next.get().wrapping_add(1));
+        let id = s.ids.borrow_mut().next_id().to_string();
         let (mut ppr, mut space) = (
             String::new(),
             r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#,
@@ -390,7 +390,7 @@ impl Notes {
         if !s.text_style.is_empty() && !shown {
             ppr = format!(
                 r#"<w:pPr><w:pStyle w:val="{}"/></w:pPr>"#,
-                escape(&s.text_style)
+                escape_attr(&s.text_style, b'"')
             );
         }
         if shown
@@ -491,11 +491,6 @@ pub(crate) fn cut_space(body: &mut Vec<Atom>) -> bool {
     true
 }
 
-/// escape is s as character data, for a fragment.
-fn escape(s: &str) -> String {
-    String::from_utf8_lossy(&ooxml_tree::escape_text(s)).into_owned()
-}
-
 impl Notes {
     /// setParaID gives p, a new paragraph of the note story s, the next
     /// paragraph id.
@@ -568,7 +563,7 @@ impl Notes {
             }
             Some(_) => {}
             None => {
-                ws.missing_notes_part(kind.rel())?;
+                ws.missing_part(kind.rel())?;
                 if self.beside_document(path::base(&want)) != want {
                     let doc = ws.document_part();
                     let msg = format!(
@@ -596,14 +591,7 @@ impl Notes {
                 why: format!("has no w:{name}s root"),
             }));
         };
-        let mut next = 1i64;
-        for c in root.elements_seq() {
-            if let Ok(v) = strconv::parse_int(&attr_or(c, "id"), 10, 64)
-                && is_w(c, name)
-            {
-                next = next.max(v.wrapping_add(1));
-            }
-        }
+        let ids = ws.note_ids(kind.rel(), &want)?;
         if let Some(styles) = &self.opt.styles {
             styles(kind)?;
         }
@@ -612,7 +600,7 @@ impl Notes {
         if !reference.is_empty() {
             ref_r_pr = format!(
                 r#"<w:rPr><w:rStyle w:val="{}"/></w:rPr>"#,
-                escape(&reference)
+                escape_attr(&reference, b'"')
             );
         }
         let link = linker(ws, &want);
@@ -635,7 +623,7 @@ impl Notes {
             kind,
             h,
             root,
-            next: Cell::new(next),
+            ids: RefCell::new(ids),
             text_style,
             ref_r_pr,
             link,

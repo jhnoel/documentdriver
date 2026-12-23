@@ -8,6 +8,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // Parts are the texts Guard checks, read by Apply: the edited sheet's
@@ -26,8 +27,8 @@ type Parts struct {
 // Guard refuses e when it would cut or move a construct on the refused
 // list that lives outside the sheet's own XML (each a *Refused naming
 // it): a pivot table on the sheet (a pivotTable relationship type in
-// SheetRelTypes) or a pivot cache whose worksheetSource names the sheet
-// at or after the point; drawing anchors (xdr:from/xdr:to rows or
+// SheetRelTypes) or a pivot cache whose worksheetSource, or a rangeSet
+// of whose consolidation, in this workbook, names the sheet at or after the point; drawing anchors (xdr:from/xdr:to rows or
 // columns) at or after the point; VML anchors (x:Anchor, x:Row,
 // x:Column) and comments (comment@ref, threaded comment@ref) at or
 // after the point; an external link part whose sheetNames list the
@@ -66,6 +67,7 @@ func Guard(p Parts, sheet string, e formula.Edit) error {
 type guardVisitor struct {
 	kind, sheet string
 	edit        formula.Edit
+	ns          tree.NSStack
 	stack       []string
 	text        strings.Builder
 	hit         bool
@@ -98,10 +100,11 @@ func (v *guardVisitor) rangeHit(s string) (bool, error) {
 func (v *guardVisitor) Start(n *tree.Node) error {
 	name := n.Local()
 	v.stack = append(v.stack, name)
+	v.ns.Push(n)
 	v.text.Reset()
 	switch v.kind {
 	case "pivot cache":
-		if name == "worksheetSource" {
+		if sml.PivotSource(&v.ns, n) {
 			s, _ := n.Attr("sheet")
 			if strings.EqualFold(s, v.sheet) {
 				ref, ok := n.Attr("ref")
@@ -168,6 +171,7 @@ func (v *guardVisitor) End(n *tree.Node) error {
 		}
 	}
 	v.stack = v.stack[:len(v.stack)-1]
+	v.ns.Pop()
 	v.text.Reset()
 	return nil
 }

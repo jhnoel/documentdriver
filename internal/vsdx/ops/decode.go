@@ -217,7 +217,7 @@ func decodeFillPattern(v *cli.Value, path string, d *cli.Decoder) string {
 // DecodePlan implements cli.PlanDecoder: "none" or an object with w, a
 // colour (a string #RRGGBB or {"hex": "#RRGGBB"}) and dash (a string or
 // a number, as stored), with an invalid_operation fault for a colour
-// that is not #RRGGBB.
+// that is not #RRGGBB and a dash that is not a number.
 func (l *LineSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	if v.Kind == cli.String {
 		if v.Str != "none" {
@@ -254,16 +254,7 @@ func (l *LineSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 		case "color":
 			decodeLineColor(l, m.Value, cli.Join(path, "color"), d)
 		case "dash":
-			switch m.Value.Kind {
-			case cli.String:
-				// A dash is stored as written: refuse what XML cannot store.
-				d.XMLText(m.Value, cli.Join(path, "dash"), "dash")
-				l.Dash = m.Value.Str
-			case cli.Number:
-				l.Dash = m.Value.Num
-			default:
-				d.Fail(cli.CodeInvalidPlan, cli.Join(path, "dash"), m.Value, "expected a string or a number, found %s", m.Value.Kind)
-			}
+			l.Dash = decodeDash(m.Value, cli.Join(path, "dash"), d)
 		case "begin":
 			l.Begin = decodeLineEnd(m.Value, cli.Join(path, "begin"), d)
 		case "end":
@@ -274,6 +265,30 @@ func (l *LineSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			d.Add(e, m.Value)
 		}
 	}
+}
+
+// decodeDash decodes the LinePattern number at path, a number or the
+// string read shows, to the text stored for it. Read shows every number
+// a drawing stores (vsd.Number), so each of them is accepted, whether or
+// not Visio has a pattern of that number.
+func decodeDash(v *cli.Value, path string, d *cli.Decoder) string {
+	dash := v.Num
+	switch v.Kind {
+	case cli.String:
+		if !d.XMLText(v, path, "dash") {
+			return ""
+		}
+		dash = v.Str
+	case cli.Number:
+	default:
+		d.Fail(cli.CodeInvalidPlan, path, v, "expected a string or a number, found %s", v.Kind)
+		return ""
+	}
+	if _, ok := vsd.Number(dash); !ok {
+		d.Add(cli.Errorf(cli.CodeInvalidOperation, path, "dash %q: want a LinePattern number", dash), v)
+		return ""
+	}
+	return dash
 }
 
 // decodeLineEnd decodes one arrowhead: a string (a name, "none", or

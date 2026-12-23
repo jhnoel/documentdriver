@@ -113,14 +113,14 @@ func (rd *reader) props(bag *tree.Node, known map[string]bool) {
 
 // readList reads the element children of n as a math list.
 func (rd *reader) readList(n *tree.Node, depth int, top bool) list {
-	var l list
 	if n == nil || depth > tree.MaxDepth {
-		return l
+		return nil
 	}
+	var l listBuilder
 	for _, c := range elements(n) {
-		l = rd.readElement(l, c, depth+1, top)
+		l.add(rd.readElement(nil, c, depth+1, top))
 	}
-	return l
+	return l.list()
 }
 
 // arg reads the first child named local of n as a list.

@@ -19,8 +19,9 @@ type Join struct {
 
 // HasContent reports whether paragraph p has live content: an element
 // other than its properties, a pending deletion, a body-level range
-// marker, an emptied insertion or a hyperlink that holds no live
-// content itself. A hyperlink left with only deleted content or range
+// marker, or an insertion, hyperlink, simple field or other inline
+// wrapper that holds no live content itself. A simple field with nothing
+// in it counts: Word computes its result. A hyperlink left with only deleted content or range
 // markers goes when its deletion is accepted (revision.accept's
 // DropEmptiedLinks, and direct mode after it), so it is not the content
 // an identity follows: direct mode, which joins before it drops the
@@ -31,15 +32,25 @@ func HasContent(p *tree.Node) bool {
 			slices.ContainsFunc(model.BodyMilestones, func(l string) bool { return model.IsW(c, l) }) {
 			continue
 		}
-		if model.IsRevIns(c) && len(c.Elements()) == 0 {
+		if isWrapper(c) && !HasContent(c) && !(model.IsW(c, "fldSimple") && c.FirstElement() == nil) {
 			continue
 		}
-		if model.IsW(c, "hyperlink") && !HasContent(c) {
-			continue
+		if model.IsW(c, "smartTagPr") || model.IsW(c, "customXmlPr") || model.IsW(c, "fldData") {
+			continue // properties of the wrapper p is
 		}
 		return true
 	}
 	return false
+}
+
+// inlineWrappers are the elements around paragraph content that show
+// nothing of their own, besides the insertion wrappers.
+var inlineWrappers = []string{"hyperlink", "fldSimple", "smartTag", "customXml", "dir", "bdo"}
+
+// isWrapper reports whether n is an insertion or one of the
+// inlineWrappers: it has live content when something in it has.
+func isWrapper(n *tree.Node) bool {
+	return model.IsRevIns(n) || slices.ContainsFunc(inlineWrappers, func(l string) bool { return model.IsW(n, l) })
 }
 
 // IdentityMoves reports whether joining paragraph absorbed into survivor

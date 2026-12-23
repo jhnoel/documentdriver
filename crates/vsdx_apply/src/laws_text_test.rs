@@ -1,7 +1,7 @@
 //! The law suites of an object's text, text block, shape data and
 //! hyperlinks.
 use crate::laws_test::*;
-use crate::testdrawing::patched;
+use crate::testdrawing::{fixture, patched};
 use geom::{GeomBox, format_num, norm_deg};
 use gostd::json::Value;
 use laws::Target;
@@ -322,4 +322,14 @@ fn hyperlinks_that_are_stored() {
     );
     let r = hyperlinks_suite().check(&inherited.path, 28);
     assert!(r.inverse_refused > 0, "{r:?}");
+}
+
+/// A shape's input is parsed once, however often it is asked for.
+#[test]
+fn an_input_shape_is_parsed_once() {
+    let d = fixture("v1-minimal");
+    let (tx, ws) = crate::begin(&d.path, &crate::Options::default()).unwrap();
+    let input = || ws.input_shape("page0/s1").unwrap().unwrap();
+    assert!(input() == input());
+    tx.rollback();
 }

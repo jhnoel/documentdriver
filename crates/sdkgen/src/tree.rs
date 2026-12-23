@@ -4,9 +4,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 /// Where the packages are, how their generated files end and start.
-const TREES: [(&str, &[&str], &str); 2] = [
+const TREES: [(&str, &[&str], &str); 3] = [
     (py_module::DIR, &[".py"], py_module::MARKER),
     (js::DIR, &[".js", ".d.ts"], js::MARKER),
+    (skills::DIR, &[".md"], skills::MARKER),
 ];
 
 /// The repository's root.
@@ -21,6 +22,7 @@ fn outputs() -> Result<BTreeMap<String, String>> {
     for (name, text) in py_module::outputs(&formats)?
         .into_iter()
         .chain(js::outputs(&formats)?)
+        .chain(skills::outputs(&formats)?)
     {
         if files.insert(name.clone(), text).is_some() {
             return Err(format!("{name} is generated twice"));
@@ -32,7 +34,10 @@ fn outputs() -> Result<BTreeMap<String, String>> {
 /// Writes the generated files.
 pub fn write() -> Result<()> {
     for (name, text) in outputs()? {
-        std::fs::write(root().join(&name), text).map_err(|e| format!("{name}: {e}"))?;
+        let path = root().join(&name);
+        std::fs::create_dir_all(path.parent().unwrap_or(&path))
+            .map_err(|e| format!("{name}: {e}"))?;
+        std::fs::write(path, text).map_err(|e| format!("{name}: {e}"))?;
     }
     Ok(())
 }

@@ -34,7 +34,8 @@ import (
 // any copied part but the slide) to the source slide that no attribute
 // uses (the notes slide's own back-reference) points at the copy; links
 // and actions that jump to a slide, the source included, keep their
-// target. Copied comments are renumbered after their author's lastIdx,
+// target. Copied comments are renumbered after their author's lastIdx (or
+// the highest index the author uses in the deck, when that is larger),
 // which is raised. Custom shows do not list the copy.
 type SlideDuplicate struct {
 	Slide string
@@ -48,8 +49,15 @@ type SlideDuplicate struct {
 // Name implements Op.
 func (*SlideDuplicate) Name() string { return "slide.duplicate" }
 
-// maxSlideID bounds p:sldId@id: ST_SlideId is 256 to 2147483647.
-const maxSlideID = 2147483647
+// minSlideID and maxSlideID bound p:sldId@id: ST_SlideId.
+const (
+	minSlideID = 256
+	maxSlideID = 2147483647
+)
+
+// maxCommentIdx bounds p:cm@idx and p:cmAuthor@lastIdx: ST_Index is an
+// xsd:unsignedInt.
+const maxCommentIdx = 4294967295
 
 // sharedRels are the relationship types whose targets a copy shares
 // even when only the slide holds them: media (as object.duplicate shares
@@ -162,6 +170,7 @@ func (o *SlideDuplicate) apply(t *Tx) error {
 	}
 	t.ws.SlidesChanged()
 	t.createdSlides = append(t.createdSlides, edit.SlideName(copied))
+	t.copyStalePictures(map[string]string{edit.SlideName(part): edit.SlideName(copied)})
 	t.bindSlide(o.Alias, copied)
 	return nil
 }
@@ -192,25 +201,49 @@ func relAttr(e *tree.Node) string {
 }
 
 // nextSlideID returns one more than the largest p:sldId@id of the slide
-// list (256 for an empty list), refusing at field when that is past
-// ST_SlideId.
+// list and of the ids the sections list (256 for none). When only the
+// sections leave no id above theirs, it is the lowest one neither lists.
+// It refuses at field when the slide list holds the largest ST_SlideId.
 func nextSlideID(root *tree.Node, field string) (string, error) {
-	highest := int64(255)
+	highest, used := int64(minSlideID-1), map[int64]bool{}
 	if lst := derive.Child(root, derive.PML, "sldIdLst"); lst != nil {
 		for e := range lst.ElementsSeq() {
 			if !derive.Is(e, derive.PML, "sldId") {
 				continue
 			}
 			v, _ := e.Attr("id")
-			if n, err := strconv.ParseInt(v, 10, 64); err == nil && n > highest {
-				highest = n
+			if n, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil {
+				highest, used[n] = max(highest, n), true
 			}
 		}
 	}
 	if highest >= maxSlideID {
 		return "", refuse(field, "", "the slide list uses id %d; no slide id above it is left (the largest is %d)", highest, maxSlideID)
 	}
-	return strconv.FormatInt(highest+1, 10), nil
+	walkSectionIDs(root, func(id int64) { highest, used[id] = max(highest, id), true })
+	next := highest + 1
+	if next > maxSlideID {
+		for next = minSlideID; used[next]; {
+			next++
+		}
+	}
+	return strconv.FormatInt(next, 10), nil
+}
+
+// walkSectionIDs calls visit with each slide id the presentation's
+// sections list. An id a section lists for a slide that is
+// gone is not free: a new slide with it would be in that section too. A
+// value past ST_SlideId is no slide's id and does not count.
+func walkSectionIDs(root *tree.Node, visit func(id int64)) {
+	root.Walk(func(n *tree.Node) bool {
+		if derive.Is(n, derive.P14, "sldId") && derive.Is(n.Parent(), derive.P14, "sldIdLst") {
+			v, _ := n.Attr("id")
+			if id, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64); err == nil && id <= maxSlideID {
+				visit(id)
+			}
+		}
+		return n.Kind() == tree.ElementNode
+	})
 }
 
 // copySet returns the parts the copy gets its own copy of, the slide
@@ -269,7 +302,8 @@ func (t *Tx) legacyComments(part string) bool {
 // becomes slideN.xml, Microsoft_Excel_Worksheet.xlsx
 // Microsoft_Excel_Worksheet1.xlsx), N one more than the largest in use
 // by a part, by a relationship target (a dangling one must not come to
-// point at a new part) or by a part the plan deleted.
+// point at a new part) or by a part the plan deleted, and no slide's file
+// name in any folder (slideFiles).
 func (t *Tx) newNames(parts []string) (map[string]string, error) {
 	targets, err := t.relTargets()
 	if err != nil {
@@ -291,6 +325,7 @@ func (t *Tx) newNames(parts []string) (map[string]string, error) {
 	for _, n := range t.retired {
 		note(n)
 	}
+	slides := t.slideFiles()
 	out := map[string]string{}
 	for _, p := range parts {
 		dir, stem, ext := splitNumbered(p)
@@ -298,7 +333,7 @@ func (t *Tx) newNames(parts []string) (map[string]string, error) {
 		for {
 			highest[k]++
 			name := dir + stem + strconv.Itoa(highest[k]) + ext
-			if !taken[opc.PartKey(name)] {
+			if !taken[opc.PartKey(name)] && !slides[ascii.Lower(path.Base(name))] {
 				note(name)
 				out[opc.PartKey(p)] = name
 				break
@@ -306,6 +341,22 @@ func (t *Tx) newNames(parts []string) (map[string]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// slideFiles returns the file names, lower case, of the presentation's
+// slides and of the parts the plan deleted, whatever their folder: a
+// slide's address is its file name alone, so no new slide takes one.
+func (t *Tx) slideFiles() map[string]bool {
+	out := map[string]bool{}
+	if slides, err := t.ws.Slides(); err == nil {
+		for _, s := range slides {
+			out[ascii.Lower(path.Base(s))] = true
+		}
+	}
+	for _, n := range t.retired {
+		out[ascii.Lower(path.Base(n))] = true
+	}
+	return out
 }
 
 // splitNumbered splits a part name into its folder (with the slash),
@@ -350,7 +401,8 @@ type slideCopy struct {
 }
 
 // authors opens the comment authors part when the copy includes
-// comments, reading each author's lastIdx. It refuses when the
+// comments, reading each author's lastIdx, raised in memory to the highest
+// index the author's comments use (commentIndexes). It refuses when the
 // presentation has none, or an author has no readable lastIdx.
 func (c *slideCopy) authors(copies []string, prels *opc.Rels) error {
 	if !slices.ContainsFunc(copies, c.t.legacyComments) {
@@ -383,15 +435,60 @@ func (c *slideCopy) authors(copies []string, prels *opc.Rels) error {
 		if !ok || err != nil || n < 0 {
 			return refuse("at", "", "comment author %s has no readable lastIdx (%q) to number copied comments after", id, last)
 		}
-		c.authorEl[id], c.lastIdx[id] = e, n
+		c.authorEl[id], c.lastIdx[id] = e, min(max(n, c.t.commentIndexes()[id]), maxCommentIdx)
 	}
 	return nil
 }
 
+// commentIndexes returns the highest index (p:cm@idx) each author uses in
+// the legacy comments of the deck, by authorId, read once per plan: a copy
+// raises its authors' lastIdx past the indexes it gives. A comments part
+// that cannot be read and an index that is no ST_Index are passed over.
+func (t *Tx) commentIndexes() map[string]int {
+	if t.commentIdx != nil {
+		return t.commentIdx
+	}
+	t.commentIdx = map[string]int{}
+	for _, name := range t.pkg.Names() {
+		if !t.legacyComments(name) {
+			continue
+		}
+		pt, err := t.pkg.Part(name)
+		if err != nil {
+			continue
+		}
+		data, err := pt.Text()
+		if err != nil {
+			continue
+		}
+		used := map[string]int{}
+		_, err = rewriteAttrs(data, nil, func(space string, n *tree.Node) []attrValue {
+			if n.Local() == "cm" && slices.Contains(derive.PML, space) {
+				a, _ := n.Attr("authorId")
+				v, _ := n.Attr("idx")
+				if i, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && i <= maxCommentIdx {
+					used[a] = max(used[a], i)
+				}
+			}
+			return nil
+		})
+		if err != nil {
+			continue
+		}
+		for a, i := range used {
+			t.commentIdx[a] = max(t.commentIdx[a], i)
+		}
+	}
+	return t.commentIdx
+}
+
 // raiseLastIdx writes the lastIdx of every author whose comments were
-// copied.
+// copied, refusing one past ST_Index.
 func (c *slideCopy) raiseLastIdx() error {
 	for _, id := range slices.Sorted(maps.Keys(c.raised)) {
+		if c.lastIdx[id] > maxCommentIdx {
+			return refuse("at", "", "comment author %s has no index left for the copied comments (the largest is %d)", id, maxCommentIdx)
+		}
 		if err := c.cmAuthors.SetNodeAttr(c.authorEl[id], "lastIdx", strconv.Itoa(c.lastIdx[id])); err != nil {
 			return err
 		}
@@ -418,7 +515,11 @@ func (c *slideCopy) copyPart(src string) error {
 	}
 	used := map[string]bool{}
 	if t.pkg.IsXML(src) {
-		out, err := c.rewrite(src, string(data), used)
+		text, err := pt.Text()
+		if err != nil {
+			return err
+		}
+		out, err := c.rewrite(src, text, used)
 		switch {
 		case err == nil:
 			data = []byte(out)
@@ -488,7 +589,7 @@ func (c *slideCopy) copyRels(src, name string, used map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	data, err := rpt.Bytes()
+	data, err := rpt.Text()
 	if err != nil {
 		return err
 	}
@@ -496,7 +597,7 @@ func (c *slideCopy) copyRels(src, name string, used map[string]bool) error {
 	if err != nil {
 		return err
 	}
-	out, err := rewriteAttrs(string(data), nil, func(_ string, n *tree.Node) []attrValue {
+	out, err := rewriteAttrs(data, nil, func(_ string, n *tree.Node) []attrValue {
 		if n.Local() != "Relationship" {
 			return nil
 		}
@@ -576,8 +677,8 @@ func (c *slideCopy) rewrite(src, data string, used map[string]bool) (string, err
 }
 
 // renumber assigns each comment of a comments part, by author in
-// document order, the next index after its author's lastIdx, raising
-// it. It refuses a comment whose author the comment authors do not
+// document order, the next index after its author's last (lastIdx),
+// raising it. It refuses a comment whose author the comment authors do not
 // list.
 func (c *slideCopy) renumber(src, data string) (map[string][]int, error) {
 	out := map[string][]int{}

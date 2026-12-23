@@ -107,7 +107,7 @@ func (s *PageAddSpec) Run(ws *edit.Workspace, aliases map[string]string, units s
 	if s.Name == "" {
 		return "", nil, nil, "", cli.Errorf(cli.CodeInvalidOperation, "name", "name must not be empty")
 	}
-	if s.Size != nil && !sizeOkay(s.Size) {
+	if s.Size != nil && !sizeOkay(s.Size, units) {
 		return "", nil, nil, "", cli.Errorf(cli.CodeInvalidOperation, "size", "size must be two positive numbers")
 	}
 	if s.Orientation != "" && s.Orientation != "portrait" && s.Orientation != "landscape" {

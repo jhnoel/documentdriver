@@ -400,13 +400,24 @@ impl Reader {
         self.archive.len()
     }
 
-    /// Writes the bytes of the archive, as they are, to `w`.
-    pub fn copy_to(&self, w: &mut dyn Write) -> Result<()> {
+    /// Whether the archive's file is shorter now than when it was opened.
+    pub fn is_shortened(&self) -> bool {
+        match &*self.archive {
+            Archive::Memory(_) => false,
+            Archive::File { file, .. } => file
+                .metadata()
+                .is_ok_and(|info| info.len() < self.archive.len()),
+        }
+    }
+
+    /// Writes the bytes of the archive, as they are, to `w`, and returns
+    /// their number: less than size when its file was shortened.
+    pub fn copy_to(&self, w: &mut dyn Write) -> Result<u64> {
         let mut at = 0;
         loop {
             let b = self.archive.section(at, COPY_CHUNK as i64)?;
             if b.is_empty() {
-                return Ok(());
+                return Ok(at as u64);
             }
             w.write_all(&b)?;
             at += b.len() as i64;
@@ -555,12 +566,12 @@ impl RawData<'_> {
     }
 
     /// Writes all of it to `w`.
-    pub fn copy_to(&self, w: &mut dyn Write) -> Result<()> {
+    pub fn copy_to(&self, w: &mut dyn Write) -> Result<u64> {
         let mut pos = 0;
         loop {
             let b = self.at(pos, COPY_CHUNK)?;
             if b.is_empty() {
-                return Ok(());
+                return Ok(pos);
             }
             w.write_all(&b)?;
             pos += b.len() as u64;

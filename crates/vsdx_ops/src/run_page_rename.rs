@@ -7,7 +7,8 @@ use vsdx_vsd as vsd;
 
 impl PageRenameSpec {
     /// Run applies page.rename: the name read shows for the page is a
-    /// no-op (NameU is kept); any other name sets Name and NameU.
+    /// no-op (NameU is kept); any other name sets Name and NameU, and what
+    /// names the page by its name follows.
     pub fn run(
         &self,
         ws: &Rc<vsdx_edit::Workspace>,
@@ -27,9 +28,12 @@ impl PageRenameSpec {
         if shown_page_name(ws, &addr).is_some_and(|shown| shown == self.name) {
             return Ok(Default::default());
         }
-        ws.rename_page(&addr, &self.name)
+        let mut changed = vec![addr.clone()];
+        let rewritten = ws
+            .rename_page(&addr, &self.name)
             .map_err(|err| rename_refusal(err, &self.name))?;
-        Ok((String::new(), vec![addr], Vec::new(), String::new()))
+        changed.extend(rewritten);
+        Ok((String::new(), changed, Vec::new(), String::new()))
     }
 }
 

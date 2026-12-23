@@ -1,7 +1,7 @@
 use crate::*;
 use ooxml_tree::{Document, Kind, Node};
 use std::cell::{Cell, RefCell};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::rc::Rc;
 
 /// Workspace is a plan's editing view of a deck: the edit core's
@@ -19,6 +19,10 @@ pub struct Workspace {
     pub(crate) aliases: RefCell<std::collections::BTreeMap<Alias, Ref>>,
     /// by part key: the next id to allocate
     pub(crate) next_id: RefCell<std::collections::BTreeMap<String, i64>>,
+    /// by part key: the ids to skip, when next_id starts below them
+    pub(crate) used_id: RefCell<std::collections::BTreeMap<String, HashSet<i64>>>,
+    /// the objects of a slide while hold_objects holds them
+    pub(crate) held: RefCell<Option<Rc<Objects>>>,
 }
 
 impl plan::Workspace for Workspace {
@@ -50,6 +54,8 @@ pub fn new(pkg: &Rc<opc::Package>) -> Rc<Workspace> {
         listed: Cell::new(false),
         aliases: RefCell::default(),
         next_id: RefCell::default(),
+        used_id: RefCell::default(),
+        held: RefCell::default(),
     })
 }
 
@@ -64,10 +70,38 @@ impl Workspace {
         if self.listed.get() {
             return Ok(self.slides.borrow().clone());
         }
+        let mut slides = Vec::new();
+        self.each_slide(&mut |name| {
+            slides.push(name);
+            true
+        })?;
+        self.slides.replace(slides.clone());
+        self.listed.set(true);
+        Ok(slides)
+    }
+
+    /// first_slide is the first of slides, read without the others.
+    pub fn first_slide(&self) -> std::result::Result<Option<String>, gostd::Error> {
+        if self.listed.get() {
+            return Ok(self.slides.borrow().first().cloned());
+        }
+        let mut first = None;
+        self.each_slide(&mut |name| {
+            first = Some(name);
+            false
+        })?;
+        Ok(first)
+    }
+
+    /// each_slide calls visit with each slide part name the presentation
+    /// lists, in order, until it returns false.
+    fn each_slide(
+        &self,
+        visit: &mut dyn FnMut(String) -> bool,
+    ) -> std::result::Result<(), gostd::Error> {
         let pres = self.presentation()?;
         let doc = self.tree(&pres)?;
         let prels = self.pkg.rels(&pres)?;
-        let mut slides = Vec::new();
         if let Some(lst) = pptx_derive::child(doc.root(), pptx_derive::PML, "sldIdLst") {
             for id in lst.elements_seq() {
                 let Some(rid) = pptx_derive::attr_ns(id, pptx_derive::REL, "id") else {
@@ -76,15 +110,15 @@ impl Workspace {
                 let Some(r) = prels.get(&rid) else {
                     continue;
                 };
-                match prels.target_part(&r) {
-                    Ok(name) if self.pkg.has(&name) => slides.push(name),
-                    _ => {}
+                if let Ok(name) = prels.target_part(&r)
+                    && self.pkg.has(&name)
+                    && !visit(name)
+                {
+                    break;
                 }
             }
         }
-        self.slides.replace(slides.clone());
-        self.listed.set(true);
-        Ok(slides)
+        Ok(())
     }
 
     /// Presentation returns the presentation part's name: the target of the
@@ -98,14 +132,22 @@ impl Workspace {
     /// with or without its leading slash) to a slide part in the slide list.
     pub fn slide_part(&self, arg: &str) -> std::result::Result<String, gostd::Error> {
         use gostd::strings::equal_fold;
+        if !self.listed.get() {
+            self.slides()?;
+        }
+        let slides = self.slides.borrow();
+        // A part name as slides gives it can match no other slide.
+        if arg.starts_with('/') && slides.iter().any(|s| s == arg) {
+            return Ok(arg.to_string());
+        }
         let key = part_key(arg);
-        for s in self.slides()? {
-            let short = slide_name(&s);
+        for s in slides.iter() {
+            let short = slide_name(s);
             if equal_fold(arg, &short)
                 || equal_fold(arg, &format!("{short}.xml"))
-                || key == part_key(&s)
+                || key == part_key(s)
             {
-                return Ok(s);
+                return Ok(s.clone());
             }
         }
         gostd::bail!(wrap err_bad_address(); "{}: no slide {} in the presentation's slide list", err_bad_address(), gostd::fmt::q(arg))
@@ -169,6 +211,16 @@ impl Workspace {
         raw: &str,
         ord: i64,
     ) -> std::result::Result<Node, gostd::Error> {
+        let ref_ = Ref {
+            part: part.to_string(),
+            id: raw.to_string(),
+            ord,
+        };
+        if let Some(l) = self.held_objects(part)
+            && let Some(e) = l.nodes.get(&ref_)
+        {
+            return Ok(*e);
+        }
         let (_, st) = self.sp_tree(part)?;
         let mut n = 0;
         let mut found = None;
@@ -183,7 +235,6 @@ impl Workspace {
             true
         });
         found.ok_or_else(|| {
-            let ref_ = Ref { part: part.to_string(), id: raw.to_string(), ord };
             gostd::errorf!(wrap err_no_object(); "{}: {} has no object {}", err_no_object(), slide_name(part), ref_.short())
         })
     }
@@ -258,40 +309,80 @@ impl Workspace {
     /// NextID allocates a new object id on the slide: one more than the
     /// largest id of any cNvPr in the part (every mc:AlternateContent branch,
     /// every group, any namespace), of any connector glue reference (so a
-    /// dangling stCxn or endCxn never becomes glued to a new object), or
-    /// allocated earlier in the plan. Existing ids are never reused or
-    /// renumbered.
+    /// dangling stCxn or endCxn never becomes glued to a new object), of any
+    /// animation target (spid, so that an animation left without its object
+    /// never plays on a new one; a value above the largest object id is no
+    /// object's and does not count), or allocated earlier in the plan. When only
+    /// an animation target leaves no id above it, the new ids are the lowest
+    /// ones none of these holds. Existing ids are never reused or renumbered.
     pub fn next_id(&self, part: &str) -> std::result::Result<String, gostd::Error> {
         let k = part_key(part);
         let known = self.next_id.borrow().get(&k).copied();
-        let next = match known {
+        let mut next = match known {
             Some(next) => next,
             None => {
                 let doc = self.tree(part)?;
-                let mut max_id = 0i64;
-                let mut visit = |n: Node| {
-                    if n.kind() == Kind::ElementNode
-                        && matches!(n.local(), "cNvPr" | "stCxn" | "endCxn")
-                        && let Some(s) = n.attr("id")
-                        && let Ok(v) =
-                            gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64)
-                    {
-                        max_id = max_id.max(v);
-                    }
-                    true
-                };
-                if let Some(root) = doc.root() {
-                    root.walk(&mut visit);
+                const LAST: i64 = u32::MAX as i64;
+                let (mut objects, mut targets) = (0, 0); // the largest of each
+                walk_ids(&doc, |id, target| match target {
+                    false => objects = objects.max(id),
+                    true if id <= LAST => targets = targets.max(id),
+                    true => {}
+                });
+                if objects < LAST && targets == LAST {
+                    let mut used = HashSet::new();
+                    walk_ids(&doc, |id, _| {
+                        used.insert(id);
+                    });
+                    self.used_id.borrow_mut().insert(k.clone(), used);
+                    1
+                } else {
+                    objects.max(targets).min(LAST) + 1
                 }
-                max_id.wrapping_add(1)
             }
         };
+        if let Some(used) = self.used_id.borrow().get(&k) {
+            while used.contains(&next) {
+                next += 1;
+            }
+        }
         if next > u32::MAX as i64 {
             // ST_DrawingElementId is xsd:unsignedInt
             gostd::bail!("{part}: no free object id");
         }
         self.next_id.borrow_mut().insert(k, next + 1);
         Ok(next.to_string())
+    }
+}
+
+/// walkIDs calls visit with each object id doc states in a number
+/// (objectIDAttr), and whether it is an animation target's (spid).
+fn walk_ids(doc: &Document, mut visit: impl FnMut(i64, bool)) {
+    let Some(root) = doc.root() else {
+        return;
+    };
+    root.walk(&mut |n: Node| {
+        if n.kind() == Kind::ElementNode {
+            let name = object_id_attr(n.local());
+            if let Some(s) = n.attr(name)
+                && let Ok(id) = gostd::strconv::parse_int(gostd::strings::trim_space(&s), 10, 64)
+            {
+                visit(id, name == "spid");
+            }
+        }
+        true
+    });
+}
+
+/// objectIDAttr returns the attribute in which an element with this local
+/// name states an object's id: id on an object and on connector glue, spid
+/// elsewhere (the timing tree's p:spTgt, p:bldP, ...), and "" for a control
+/// or an embedded object, whose spid names a shape of the VML drawing.
+pub(crate) fn object_id_attr(local: &str) -> &'static str {
+    match local {
+        "cNvPr" | "stCxn" | "endCxn" => "id",
+        "control" | "oleObj" => "",
+        _ => "spid",
     }
 }
 
@@ -387,32 +478,20 @@ impl Workspace {
         if !is_group(g) {
             gostd::bail!("{ref_} is not a group");
         }
-        let mut direct: HashSet<Node> = HashSet::new();
+        let l = self.objects(&ref_.part)?;
+        let mut direct = Vec::new();
         for e in g.elements_seq() {
             if is_ac(e) {
                 if let Some(b) = pptx_derive::select_branch(e).node {
                     direct.extend(b.elements_seq().filter(|&c| is_object(c)));
                 }
             } else if is_object(e) {
-                direct.insert(e);
+                direct.push(e);
             }
         }
-        let (_, st) = self.sp_tree(&ref_.part)?;
-        let mut out = Vec::new();
-        let mut ords: HashMap<String, i64> = HashMap::new();
-        walk_projected(st, &mut |e| {
-            let id = object_id(e);
-            let ord = ords.entry(id.clone()).or_insert(0);
-            *ord += 1;
-            if direct.contains(&e) {
-                out.push(Ref {
-                    part: ref_.part.clone(),
-                    id,
-                    ord: *ord,
-                });
-            }
-            true
-        });
-        Ok(out)
+        Ok(direct
+            .into_iter()
+            .map(|e| l.refs.get(&e).cloned().unwrap_or_default())
+            .collect())
     }
 }

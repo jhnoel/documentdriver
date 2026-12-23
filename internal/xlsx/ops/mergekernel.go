@@ -26,7 +26,7 @@ func AddMerge(mergeCells, prefix, area string) (string, error) {
 	}
 	list, err := sheet.Merges(mergeCells)
 	if err != nil {
-		return "", err
+		return "", unreadableMerges(err)
 	}
 	a, b, c, d := r.Bounds()
 	for _, cell := range list.Cells {
@@ -59,7 +59,7 @@ func RemoveMerge(mergeCells, area string) (string, error) {
 	}
 	list, err := sheet.Merges(mergeCells)
 	if err != nil {
-		return "", err
+		return "", unreadableMerges(err)
 	}
 	a, b, c, d := r.Bounds()
 	for _, cell := range list.Cells {
@@ -99,4 +99,10 @@ func setMergeCount(s string, n int) (string, error) {
 		return "", err
 	}
 	return s[:root.Start] + tag + s[root.End:], nil
+}
+
+// unreadableMerges is the refusal of an edit to a mergeCells that
+// sheet.Merges cannot read.
+func unreadableMerges(err error) error {
+	return &Rejection{Code: cli.CodeUnreadableTarget, Field: "at", Msg: "the sheet's merged ranges cannot be edited safely", Detail: err.Error()}
 }

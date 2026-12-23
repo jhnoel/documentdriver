@@ -32,9 +32,10 @@ const (
 	// its row. The row (with its cells) or the cell is skipped.
 	ProblemOrder Problem = iota + 1
 	// ProblemGrid: a row or cell whose r does not parse, is outside the
-	// grid, or (for a cell) names another row; a merge whose ref does
-	// not parse as an area. Skipped.
+	// grid, or (for a cell) names another row. Skipped.
 	ProblemGrid
+	// ProblemMerge: a merge whose ref does not parse as an area. Skipped.
+	ProblemMerge
 )
 
 // ScanOptions say which rows Scan hands over and where problems go.
@@ -455,7 +456,7 @@ func (s *scanner) startFormula(n *tree.Node) {
 		case "ref":
 			f.Ref = value
 		case "si":
-			f.SI, f.SIOK = sml.ParseIndex(value)
+			f.SI, f.SIOK = sml.ParseSharedIndex(value)
 		case "dt2D":
 			f.DT2D = value == "1" || value == "true"
 		case "dtr":
@@ -536,7 +537,7 @@ func (s *scanner) col(n *tree.Node) {
 func (s *scanner) merge(n *tree.Node) {
 	r, ok := formula.ParseArea(attr(n, "ref"))
 	if !ok {
-		s.problem(ProblemGrid, 0, 0, "merged range does not parse as an area")
+		s.problem(ProblemMerge, 0, 0, "merged range does not parse as an area")
 		return
 	}
 	s.ix.merges = append(s.ix.merges, r)

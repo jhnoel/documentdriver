@@ -50,7 +50,7 @@ func (o *ConvertRevisionsToFormatting) Run(env *Env) error {
 	var opt revise.ConvertOptions
 	if o.Author != nil {
 		author := string(*o.Author)
-		opt.Select = func(n *tree.Node) bool { return model.AttrOr(n, "author") == author }
+		opt.Select = revise.Selection(nil, &author)
 	}
 	if o.At != nil && o.At.Paragraphs != nil {
 		opt.Paragraphs = map[*tree.Node]bool{}
@@ -98,6 +98,6 @@ func hasRevision(scope *tree.Node, sel func(*tree.Node) bool) bool {
 
 var revisionLocal = map[string]bool{
 	"ins": true, "del": true, "moveFrom": true, "moveTo": true, "rPrChange": true, "pPrChange": true,
-	"sectPrChange": true, "tblPrChange": true, "trPrChange": true, "tcPrChange": true, "tblGridChange": true,
+	"sectPrChange": true, "tblPrChange": true, "trPrChange": true, "tcPrChange": true, "tblGridChange": true, "tblPrExChange": true,
 	"numberingChange": true, "cellIns": true, "cellDel": true, "cellMerge": true,
 }

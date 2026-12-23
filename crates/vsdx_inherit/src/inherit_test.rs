@@ -223,6 +223,39 @@ fn merged_rows() {
     assert!(r.rows(None, "Character").is_empty() && r.rows(Some(&s), "").is_empty());
 }
 
+/// A row its own sheet holds stays when a sheet below deletes it, in a
+/// section of 3 rows as in one of 20,000, which a scan per row takes too
+/// long for.
+#[test]
+fn own_rows_outlive_a_deletion_below() {
+    for n in [3, 20_000] {
+        let rows = |attr: &str| -> Vec<String> {
+            (0..n).map(|i| format!("<Row N='R{i}'{attr}/>")).collect()
+        };
+        let sheet = |attr| {
+            let body = rows(attr).concat();
+            sheet_of(&format!(
+                "<Shape><Section N='Property'>{body}</Section></Shape>"
+            ))
+        };
+        let (own, below) = (sheet(""), sheet(" Del='1'"));
+        let mut m = RowMerger {
+            own_rows: own.rows("Property"),
+            master_rows: below.rows("Property"),
+            ..Default::default()
+        };
+        m.add(
+            &m.master_rows.clone(),
+            MASTER,
+            &below,
+            std::slice::from_ref(&own),
+        );
+        assert!(m.rows.is_empty() && m.blocked.is_empty());
+        m.add(&m.own_rows.clone(), LOCAL, &own, &[]);
+        assert_eq!(m.rows.len(), n);
+    }
+}
+
 /// Merging past the map threshold gives what the short lists give.
 #[test]
 fn long_merges() {

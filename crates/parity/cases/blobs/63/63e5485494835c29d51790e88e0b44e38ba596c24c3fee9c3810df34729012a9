@@ -1,0 +1,1 @@
+{"base":"sha256:569fd27908e4532925fc1f383e94206d002b8332617f8e3bf7758548b9ffcd98","author":"Ann","change_mode":"direct","ops":[{"op":"text.replace","at":"0000000A","select":"a one","with":"new"}]}

@@ -319,7 +319,9 @@ func checkAtomic(t *testing.T, path string, op []ops.Op) int {
 //     and every slide left reads;
 //   - untargeted: every part in both is byte for byte the same, except
 //     the presentation part, its relationships, the content types and
-//     relationships parts that lost only relationships to s's part;
+//     relationships parts that lost only relationships to s's part; a
+//     view properties part loses the entries of s folded in outline
+//     view, and nothing else;
 //   - no over-deletion: every part src reaches without passing through
 //     s's part is still there;
 //   - no under-deletion: no part survives that a relationship referred
@@ -393,6 +395,7 @@ func deleteLaws(src, dst, pres, s string, slides []string) error {
 			if len(rb[srcKey]) >= len(ra[srcKey]) {
 				errs = append(errs, fmt.Errorf("%s changed without losing a relationship", n))
 			}
+		case string(b) == unfolded(string(a), ra[k], key):
 		default:
 			errs = append(errs, fmt.Errorf("untargeted part %s changed", n))
 		}
@@ -434,6 +437,21 @@ func deleteLaws(src, dst, pres, s string, slides []string) error {
 	return errors.Join(errs...)
 }
 
+// foldedEntry matches the entry of a slide folded in outline view.
+var foldedEntry = regexp.MustCompile(`<p:sld r:id="([^"]*)" collapse="1"/>`)
+
+// unfolded is a view properties part without the entries of folded slides
+// that one of its relationships rels, id to target, leads to the slide
+// part key.
+func unfolded(view string, rels map[string]string, key string) string {
+	return foldedEntry.ReplaceAllStringFunc(view, func(e string) string {
+		if rels[foldedEntry.FindStringSubmatch(e)[1]] == key {
+			return ""
+		}
+		return e
+	})
+}
+
 // keySet returns the part keys of parts.
 func keySet(parts map[string][]byte) map[string]bool {
 	out := make(map[string]bool, len(parts))
@@ -463,11 +481,13 @@ func readAll(path string) error {
 }
 
 // slideFixtures are the fixture decks the slide laws run on: the
-// committed fixtures, the four-slide deck and its variant with a chart.
+// committed fixtures, the four-slide deck and its variants with a chart
+// and with slides folded in outline view.
 func slideFixtures(t *testing.T) map[string]string {
 	all := testdeck.All(t)
 	all["slides"] = testdeck.Slides(t)
 	all["slides-chart"] = testdeck.SlidesChart(t)
+	all["slides-folded"] = testdeck.SlidesFolded(t)
 	return all
 }
 

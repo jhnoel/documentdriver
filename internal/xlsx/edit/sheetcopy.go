@@ -50,7 +50,8 @@ func (w *Workspace) SheetRels(from SheetRef) ([]opc.Relationship, error) {
 // from, and gives it a copy of from's relationships part with the same
 // ids: an external hyperlink is kept as it is, and a printer settings
 // part is copied to a new part beside it (printerSettingsN with the
-// first free N and its extension) that the copied relationship targets;
+// first free N and its extension) that the copied relationship targets,
+// one copy however many relationships target the part;
 // a printer settings relationship whose part is missing is kept as it
 // is. A relationship CopyableRel refuses is an error, before anything
 // is written. Then ReloadBook; it returns the new entry.
@@ -79,12 +80,12 @@ func (w *Workspace) CopySheet(from SheetRef, name, text string) (SheetRef, error
 	if err != nil {
 		return SheetRef{}, err
 	}
-	b, err := pt.Bytes()
+	src, err := pt.Text()
 	if err != nil {
 		return SheetRef{}, err
 	}
-	src := string(b)
 	var edits []xmlscan.Edit
+	copied := map[string]string{} // the target of each part's copy, by part key
 	for i := 0; i < len(src); {
 		t, err := xmlscan.Next(src, i)
 		if err != nil {
@@ -99,9 +100,16 @@ func (w *Workspace) CopySheet(from SheetRef, name, text string) (SheetRef, error
 		if !ok || !ctypes.Is(r.Type, ctypes.RelPrinterSettings) {
 			continue
 		}
-		target, err := w.copyPrinterSettings(rels, r, from.Part, ref.Part)
+		part, err := rels.TargetPart(r)
 		if err != nil {
-			return SheetRef{}, err
+			continue // kept as it is (the defect the input had)
+		}
+		target, done := copied[opc.PartKey(part)]
+		if !done {
+			if target, err = w.copyPrinterSettings(rels, r, from.Part, ref.Part); err != nil {
+				return SheetRef{}, err
+			}
+			copied[opc.PartKey(part)] = target
 		}
 		if target == "" {
 			continue

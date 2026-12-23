@@ -17,13 +17,18 @@ const emptyNumbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>`
 
 // Numbering returns the main document's numbering part, adding an empty
 // one (word/numbering.xml beside the main part) when it has none, a
-// region over its root, and its root.
+// region over its root, and its root. A part that is not a numbering
+// part, or a relationship to one the package lacks, is a
+// *docxedit.UnreadablePartError.
 func Numbering(ws *docxedit.Workspace) (string, *core.Handle, *tree.Node, error) {
 	part, ok, err := ws.NumberingPart()
 	if err != nil {
 		return "", nil, nil, err
 	}
 	if !ok {
+		if err := ws.MissingPart(ctypes.RelNumbering); err != nil {
+			return "", nil, nil, err
+		}
 		part = "/" + path.Join(strings.TrimPrefix(path.Dir(ws.DocumentPart()), "/"), "numbering.xml")
 		if _, err := ws.AddPart(ctypes.RelNumbering, ctypes.CTWordprocessingmlNumbering, part, emptyNumbering); err != nil {
 			return "", nil, nil, err
@@ -37,7 +42,11 @@ func Numbering(ws *docxedit.Workspace) (string, *core.Handle, *tree.Node, error)
 	if err != nil {
 		return "", nil, nil, err
 	}
-	return part, h, doc.Root(), nil
+	root := doc.Root()
+	if root != nil && !model.IsW(root, "numbering") {
+		return "", nil, nil, &docxedit.UnreadablePartError{Part: part, Why: "has no w:numbering root"}
+	}
+	return part, h, root, nil
 }
 
 // NewListIn is Lists.New over the workspace's numbering part: a fresh
@@ -49,41 +58,27 @@ func Numbering(ws *docxedit.Workspace) (string, *core.Handle, *tree.Node, error)
 func NewListIn(ws *docxedit.Workspace) func(numID string, levels []ListLevel) (string, error) {
 	var h *core.Handle
 	var root, firstNum, cleanup *tree.Node
-	var num, abs, floor uint64
-	taken := map[uint64]bool{}
+	var nums, abstracts *docxedit.IDs
 	return func(want string, levels []ListLevel) (string, error) {
 		if h == nil {
 			part, ph, r, err := Numbering(ws)
 			if err != nil {
 				return "", err
 			}
-			n, err := ws.NumID(part)
-			if err != nil {
+			if nums, err = ws.NumIDs(part); err != nil {
 				return "", err
 			}
-			a, err := ws.AbstractNumID(part)
-			if err != nil {
+			if abstracts, err = ws.AbstractNumIDs(part); err != nil {
 				return "", err
 			}
-			if num, err = strconv.ParseUint(n, 10, 64); err != nil {
-				return "", err
-			}
-			if abs, err = strconv.ParseUint(a, 10, 64); err != nil {
-				return "", err
-			}
-			h, root, floor = ph, r, num
+			h, root = ph, r
 			firstNum, cleanup = numberingSlots(root)
 		}
 		id, ok := numIDValue(want)
-		if !ok || id < floor || taken[id] {
-			for taken[num] {
-				num++
-			}
-			id = num
-			num++
+		if !ok || !nums.Claim(id) {
+			id = nums.Next()
 		}
-		taken[id] = true
-		numID, absID := strconv.FormatUint(id, 10), strconv.FormatUint(abs, 10)
+		numID, absID := strconv.FormatUint(id, 10), strconv.FormatUint(abstracts.Next(), 10)
 		an, nn, err := listNodes(h, root, numID, absID, levels)
 		if err != nil {
 			return "", err
@@ -91,7 +86,6 @@ func NewListIn(ws *docxedit.Workspace) func(numID string, levels []ListLevel) (s
 		if firstNum, err = placeList(h, root, an, nn, firstNum, cleanup); err != nil {
 			return "", err
 		}
-		abs++
 		return numID, nil
 	}
 }

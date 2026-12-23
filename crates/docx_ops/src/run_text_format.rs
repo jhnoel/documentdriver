@@ -5,11 +5,18 @@ use std::rc::Rc;
 /// FormatText is text.format (docxdriver's format_text).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct FormatText {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "select")]
+    #[tag(json = "select", doc = "The exact text, as read shows it.")]
     pub select: String,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
     #[tag(
         json = "style",
@@ -17,28 +24,66 @@ pub struct FormatText {
         default_ = "null"
     )]
     pub style: Option<String>,
-    #[tag(json = "bold", default_ = "null")]
+    #[tag(
+        json = "bold",
+        default_ = "null",
+        doc = "true sets it, false turns it off, also where the style has it."
+    )]
     pub bold: Option<bool>,
-    #[tag(json = "italic", default_ = "null")]
+    #[tag(
+        json = "italic",
+        default_ = "null",
+        doc = "true sets it, false turns it off, also where the style has it."
+    )]
     pub italic: Option<bool>,
-    #[tag(json = "underline", default_ = "null")]
+    #[tag(
+        json = "underline",
+        default_ = "null",
+        doc = "true sets it, false turns it off, also where the style has it."
+    )]
     pub underline: Option<bool>,
-    #[tag(json = "strike", default_ = "null")]
+    #[tag(
+        json = "strike",
+        default_ = "null",
+        doc = "true sets it, false turns it off, also where the style has it."
+    )]
     pub strike: Option<bool>,
-    #[tag(json = "superscript", default_ = "null")]
+    #[tag(
+        json = "superscript",
+        default_ = "null",
+        doc = "true sets it, false turns it off, also where the style has it."
+    )]
     pub superscript: Option<bool>,
-    #[tag(json = "subscript", default_ = "null")]
+    #[tag(
+        json = "subscript",
+        default_ = "null",
+        doc = "true sets it, false turns it off, also where the style has it."
+    )]
     pub subscript: Option<bool>,
-    #[tag(json = "color", default_ = "null")]
+    #[tag(
+        json = "color",
+        default_ = "null",
+        doc = "#RRGGBB, with A to F in upper case."
+    )]
     pub color: Option<String>,
-    #[tag(json = "highlight", default_ = "null")]
+    #[tag(
+        json = "highlight",
+        default_ = "null",
+        doc = "Word's highlight colours; none turns it off, also where the style has one.",
+        enum_ = "black,blue,cyan,green,magenta,red,yellow,white,darkBlue,darkCyan,darkGreen,darkMagenta,darkRed,darkYellow,darkGray,lightGray,none"
+    )]
     pub highlight: Option<HighlightColor>,
-    #[tag(json = "font_size", default_ = "null")]
+    #[tag(
+        json = "font_size",
+        default_ = "null",
+        doc = "1 to 1638, in steps of 0.5."
+    )]
     pub font_size: Option<Points>,
     #[tag(
         json = "clear",
         default_ = "[]",
-        enum_ = "bold,italic,underline,strike,superscript,subscript,highlight,color,font_size,style"
+        enum_ = "bold,italic,underline,strike,superscript,subscript,highlight,color,font_size,style",
+        doc = "Properties to remove from the text, so that it has its style's."
     )]
     pub clear: Vec<String>,
 }
@@ -200,8 +245,9 @@ impl FormatText {
         }
         let t = env.text_target_of(&self.at)?;
         let (cs, ce, _) = select_one(t.p, &t.id, &self.select, self.occurrence.as_ref())?;
-        let s = docx_span::read(t.p).select(docx_model::View::Current, cs, ce)?;
-        ruby_guard(t.p, &t.id, s, "select")?;
+        let para = docx_span::read(t.p);
+        let s = para.select(docx_model::View::Current, cs, ce)?;
+        ruby_guard(&para, &t.id, s, "select")?;
         let want = self.requested();
         let selected = |g: &docx_model::Segment| {
             if g.start < s.end && g.end > s.start {
@@ -211,7 +257,7 @@ impl FormatText {
             }
         };
         // The runs whose properties change, found before anything is split.
-        let touched = docx_span::read(t.p)
+        let touched = para
             .segs
             .iter()
             .filter_map(selected)
@@ -219,9 +265,9 @@ impl FormatText {
         if !touched {
             return Ok(());
         }
-        t.isolate(s, "select")?;
+        let (_, para) = t.isolate_from(para, s, "select")?;
         let mut runs: Vec<Node> = Vec::new();
-        for run in docx_span::read(t.p).segs.iter().filter_map(selected) {
+        for run in para.segs.iter().filter_map(selected) {
             if !runs.contains(&run) {
                 runs.push(run);
             }

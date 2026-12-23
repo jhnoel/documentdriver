@@ -42,7 +42,7 @@ func TestDropSheet(t *testing.T) {
 		{"A:Gone:Jan!A1", "Gone", "A:'Mar':'Jan'!A1", false, true},
 		{"x1:Gone:Jan!A1", "Gone", "x1:Mar:Jan!A1", false, true},
 	} {
-		d, err := DropSheet(c.src, order, c.name, tables)
+		d, err := DropSheet(c.src, Tabs{Order: order}, c.name, tables)
 		if err != nil {
 			t.Errorf("DropSheet(%q, %s): %v", c.src, c.name, err)
 			continue
@@ -66,10 +66,38 @@ func TestDropSheet(t *testing.T) {
 func TestDropSheetRefuses(t *testing.T) {
 	order := []string{"Jan", "Feb", "Gone"}
 	for _, src := range []string{"Gone!MyMacro(1)", "SUM(Gone:Nowhere!A1)", "A1 Gone!B1:C2", "Jan:Gone:Feb!A1", "SUM(Jan:'Gone':Feb!A)"} {
-		_, err := DropSheet(src, order, "Gone", nil)
+		_, err := DropSheet(src, Tabs{Order: order}, "Gone", nil)
 		var r *Refusal
 		if !errors.As(err, &r) {
 			t.Errorf("DropSheet(%q) error = %v, want a *Refusal", src, err)
 		}
+	}
+}
+
+// TestDropSheetNoCells: a span narrows past sheets without cells, and is
+// #REF! when only those are left in it.
+func TestDropSheetNoCells(t *testing.T) {
+	tabs := Tabs{Order: []string{"Jan", "Plot", "Feb", "Chart"}, NoCells: []bool{false, true, false, true}}
+	for _, c := range []struct {
+		src, name, want string
+		ref             bool
+	}{
+		{"SUM(Jan:Feb!A1)", "Jan", "SUM(Feb!A1)", false},
+		{"SUM(Feb:Jan!A1)", "Jan", "SUM(Feb!A1)", false},
+		{"SUM(Jan:Feb!A1)", "Feb", "SUM(Jan!A1)", false},
+		{"SUM(Jan:Plot!A1)", "Jan", "SUM(#REF!)", true},
+		{"SUM(Jan:Chart!A1)", "Jan", "SUM(Feb:Chart!A1)", false},
+		{"SUM(Plot:Chart!A1)", "Feb", "SUM(#REF!)", true},
+		{"SUM(Chart:Plot!A1)", "Feb", "SUM(#REF!)", true},
+		{"SUM(Jan:Chart!A1)", "Feb", "SUM(Jan:Chart!A1)", false},
+		{"SUM(Jan:Chart!A1)", "Chart", "SUM(Jan:Feb!A1)", false},
+	} {
+		d, err := DropSheet(c.src, tabs, c.name, nil)
+		if err != nil || d.Text != c.want || d.RefError != c.ref || !d.Depends {
+			t.Errorf("DropSheet(%q, %s) = %+v, %v, want %q", c.src, c.name, d, err, c.want)
+		}
+	}
+	if _, err := DropSheet("Jan:Plot!f(1)", tabs, "Jan", nil); err == nil {
+		t.Error("a function with no sheet left is not refused")
 	}
 }

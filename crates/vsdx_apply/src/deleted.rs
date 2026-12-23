@@ -26,6 +26,7 @@ pub(crate) fn input_deleted(
     let pages: BTreeSet<&str> = summary.pages.iter().map(|e| e.id.as_str()).collect();
     // A page that cannot be read is None: what was deleted from it is kept.
     let mut page_read = BTreeMap::new();
+    let mut drawing = None;
     let mut listed = BTreeSet::new();
     for a in deleted {
         if listed.contains(a) {
@@ -38,9 +39,13 @@ pub(crate) fn input_deleted(
                 continue;
             }
             if addr.kind != vsdx_vsd::KIND_PAGE {
+                let drawing = match &mut drawing {
+                    Some(d) => d,
+                    none => none.insert(vsdx_read::open_pages(input)?),
+                };
                 let in_ = page_read
                     .entry(page)
-                    .or_insert_with_key(|page| read_page_parts(input, base, page, units).ok());
+                    .or_insert_with_key(|page| read_page_parts(drawing, base, page, units).ok());
                 if in_.as_ref().is_some_and(|in_| !input_has(in_, &addr, a)) {
                     continue;
                 }
@@ -73,7 +78,8 @@ pub(crate) fn input_has(in_: &PageParts, addr: &Address, a: &str) -> bool {
 /// same name is not deleted (docs/contract.md §4: addresses that no
 /// longer exist). Other addresses are kept as they are; an output page
 /// that cannot be read keeps its layer addresses. Only the pages of
-/// layer addresses are read, once each.
+/// layer addresses are read, once each; a drawing that cannot be opened
+/// keeps them all.
 pub(crate) fn output_lacks(
     sealed: Input,
     base: &str,
@@ -83,13 +89,18 @@ pub(crate) fn output_lacks(
     let mut out = Vec::new();
     // A page that cannot be read is None: the deletion is kept.
     let mut page_read = BTreeMap::new();
+    let mut drawing = None;
     for a in deleted {
         if let Ok(addr) = vsdx_vsd::parse(a)
             && addr.kind == vsdx_vsd::KIND_LAYER
         {
+            // None: the drawing cannot be opened.
+            let drawing = drawing.get_or_insert_with(|| vsdx_read::open_pages(sealed).ok());
             let in_ = page_read
                 .entry(container_of(&addr))
-                .or_insert_with_key(|page| read_page_parts(sealed, base, page, units).ok());
+                .or_insert_with_key(|page| {
+                    read_page_parts(drawing.as_mut()?, base, page, units).ok()
+                });
             if in_.as_ref().is_some_and(|in_| in_.layers.contains(a)) {
                 continue;
             }

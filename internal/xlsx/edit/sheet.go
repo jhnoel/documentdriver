@@ -46,6 +46,10 @@ type Sheet struct {
 	added bool
 	ix    *sheet.Index
 	lay   *layout
+	// live is the anchors as the edits leave them (Anchors); liveOwn is
+	// set once it is no longer the index's own list.
+	live    []sheet.Anchor
+	liveOwn bool
 	// origStart and origEnd bound the original root's content. After the
 	// first SetText the original is not held (orig is ""; the part's
 	// cache is Forgotten): origHead and origTail keep the bytes before
@@ -60,6 +64,9 @@ type Sheet struct {
 	elems map[string]string
 	// cache is the last row located in the base.
 	cache rowCache
+	// split holds, by number, the damaged rows of the base with edits
+	// and the operation that first edited each (noteSplit).
+	split map[int]int
 	// held is what the plan's inserts pushed past the grid (Held).
 	held *Held
 }
@@ -88,6 +95,12 @@ type rowCache struct {
 	span  rowSpan
 	cells []cellSpan
 	other int
+}
+
+// split reports whether the row is damaged: a cell follows a child that
+// is not a cell, which is where a new last cell goes.
+func (c *rowCache) split() bool {
+	return len(c.cells) > 0 && c.cells[len(c.cells)-1].start > c.other
 }
 
 // AttrEdit sets attribute Name to Value, or removes it when Remove.
@@ -147,8 +160,8 @@ func openSheet(w *Workspace, ref SheetRef) (*Sheet, error) {
 func (s *Sheet) index(text string) error {
 	target := model.SheetID(s.ref.Name)
 	skipped := ""
-	ix, err := sheet.Scan(text, sheet.ScanOptions{Problem: func(_ sheet.Problem, row, _ int, detail string) {
-		if skipped == "" {
+	ix, err := sheet.Scan(text, sheet.ScanOptions{Problem: func(p sheet.Problem, row, _ int, detail string) {
+		if skipped == "" && p != sheet.ProblemMerge { // mergeCells is read by the ops that need it
 			skipped = detail
 			if row > 0 {
 				skipped = "row " + strconv.Itoa(row) + ": " + detail
@@ -169,7 +182,8 @@ func (s *Sheet) index(text string) error {
 	}
 	s.base, s.ix, s.lay = text, ix, lay
 	s.cells, s.rows, s.elems = map[cellKey]pendingCell{}, map[int][]AttrEdit{}, map[string]string{}
-	s.cache = rowCache{}
+	s.cache, s.split = rowCache{}, nil
+	s.resetAnchors()
 	return nil
 }
 
@@ -184,7 +198,8 @@ func (s *Sheet) PartName() string { return s.ref.Part }
 
 // Index returns the index of the base. It does not see the overlay:
 // shared-formula masters, array anchors, merges and the used range are
-// those of the base text (the original, or the last SetText).
+// those of the base text (the original, or the last SetText). Anchors
+// gives the array anchors with the overlay's edits.
 func (s *Sheet) Index() *sheet.Index { return s.ix }
 
 // Prefix returns the prefix new elements of this sheet take, with its
@@ -230,6 +245,27 @@ func (s *Sheet) locate(num int) (rowCache, error) {
 	}
 	s.cache = c
 	return c, nil
+}
+
+// noteSplit remembers the operation that first edits row num when the
+// row, which its caller has just read, is damaged.
+func (s *Sheet) noteSplit(num int) {
+	if s.cache.num != num || !s.cache.split() {
+		return
+	}
+	if _, ok := s.split[num]; !ok {
+		if s.split == nil {
+			s.split = map[int]int{}
+		}
+		s.split[num] = s.w.op
+	}
+}
+
+// splitRow is the refusal of edits that a damaged row num has no place
+// for: writing them would drop or repeat some of its content.
+func (s *Sheet) splitRow(num int) error {
+	s.w.atFault, s.w.hasFault = s.split[num]
+	return s.unreadable(fmt.Errorf("row %d: a cell follows content that is not a cell", num))
 }
 
 // unreadable wraps err as an Unreadable for this sheet and returns it.
@@ -329,13 +365,26 @@ func hasR(x string) bool {
 
 // Each calls fn for every cell in rows r1..r2 and columns c1..c2 that
 // exists as the overlay over the base leaves it, in row-major order. It
-// scans the base once (sheet.Scan with that band); Cell.XML is empty.
+// scans the base once (sheet.Scan with that band), or only the band's
+// rows when they are a small part of it (bandPart); Cell.XML is empty.
 // fn's error stops the walk and is returned.
 func (s *Sheet) Each(r1, c1, r2, c2 int, fn func(Cell) error) error {
 	var pend []cellKey
-	for k := range s.cells {
-		if int(k.row) >= r1 && int(k.row) <= r2 && int(k.col) >= c1 && int(k.col) <= c2 {
-			pend = append(pend, k)
+	if n := len(s.cells); r2-r1 < n && c2-c1 < n && (r2-r1+1)*(c2-c1+1) <= n {
+		// A band smaller than the overlay: its cells are looked up.
+		for r := r1; r <= r2; r++ {
+			for c := c1; c <= c2; c++ {
+				k := cellKey{int32(r), int32(c)} //nolint:gosec // G115: a cell outside the grid is in no overlay
+				if _, ok := s.cells[k]; ok {
+					pend = append(pend, k)
+				}
+			}
+		}
+	} else {
+		for k := range s.cells {
+			if int(k.row) >= r1 && int(k.row) <= r2 && int(k.col) >= c1 && int(k.col) <= c2 {
+				pend = append(pend, k)
+			}
 		}
 	}
 	slices.SortFunc(pend, func(a, b cellKey) int {
@@ -363,7 +412,13 @@ func (s *Sheet) Each(r1, c1, r2, c2 int, fn func(Cell) error) error {
 		}
 		return nil
 	}
-	_, err := sheet.Scan(s.base, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2,
+	src, ok := s.bandPart(r1, r2)
+	if !ok {
+		src = s.base
+	} else if src == "" {
+		return emitPending(cellKey{int32(formula.MaxRows + 1), 0})
+	}
+	_, err := sheet.Scan(src, sheet.ScanOptions{From: r1, To: r2, ColFrom: c1, ColTo: c2,
 		Row: func(r *sheet.Row) error {
 			for _, rc := range r.Cells {
 				k := cellKey{int32(rc.Row), int32(rc.Col)} //nolint:gosec // G115: Scan keeps cells inside the grid
@@ -423,10 +478,15 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 		if !old.Exists {
 			return nil
 		}
-		if restored, err := s.restores(k, ""); err != nil || restored {
+		if restored, err := s.restores(k, ""); err != nil {
 			return err
+		} else if restored {
+			s.anchorEdited(k, sheet.RawCell{})
+			return nil
 		}
+		s.noteSplit(row)
 		s.cells[k] = pendingCell{del: true}
+		s.anchorEdited(k, sheet.RawCell{})
 		if values {
 			s.mark(old.Raw.F.Present)
 		}
@@ -442,8 +502,10 @@ func (s *Sheet) setCellOver(old Cell, xml string, values bool) error {
 	if restored, err := s.restores(k, xml); err != nil {
 		return err
 	} else if !restored {
+		s.noteSplit(row)
 		s.cells[k] = pendingCell{xml: xml, fills: !raw.Empty()}
 	}
+	s.anchorEdited(k, raw)
 	if values {
 		s.mark(old.Raw.F.Present || raw.F.Present)
 	}
@@ -534,6 +596,7 @@ func (s *Sheet) SetRowAttrs(num int, edits ...AttrEdit) error {
 			return errors.New("edit: a row's r is not edited")
 		}
 	}
+	s.noteSplit(num)
 	s.rows[num] = append(s.rows[num], edits...)
 	return nil
 }
@@ -1029,13 +1092,15 @@ func (s *Sheet) rowElement(attrs []AttrEdit, content string) (string, error) {
 // patchRow writes the edits of the i-th indexed row: per-cell splices
 // when its start tag stays, else the whole row rebuilt around its
 // original cells (and the text and other children between them, kept as
-// they are).
+// they are). A row whose cells are not all before its first other child
+// has no place for every edit: splitRow's error when one lacks it.
 func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 	rc, err := s.locate(r.num)
 	if err != nil {
 		return err
 	}
 	rs, cells, other := rc.span, rc.cells, rc.other
+	s.holdPlaces(r.num, cells, r.cells)
 	adds := false
 	for _, c := range r.cells {
 		if !c.p.del {
@@ -1043,7 +1108,10 @@ func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 		}
 	}
 	if len(r.attrs) == 0 && !(rs.empty && adds) {
-		return s.spliceCells(p, cells, other, r.cells)
+		return s.spliceCells(p, &rc, r.cells)
+	}
+	if rc.split() {
+		return s.splitRow(r.num)
 	}
 	attrs, _, err := s.RowAttrs(r.num)
 	if err != nil {
@@ -1092,7 +1160,8 @@ func (s *Sheet) patchRow(p *splice.Patch, r *rowEdit) error {
 // is the same, and the patch (and the integrity check of it) holds one
 // span a row rather than one a cell (range.format over whole columns
 // edits every cell of every row).
-func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits []colEdit) error {
+func (s *Sheet) spliceCells(p *splice.Patch, rc *rowCache, edits []colEdit) error {
+	cells, other := rc.cells, rc.other
 	// each calls fn for every edit's span and replacement, in order.
 	each := func(fn func(start, end int, repl string)) {
 		j := 0
@@ -1119,10 +1188,12 @@ func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits 
 		}
 	}
 	n, lo, hi, size := 0, 0, 0, 0
-	one := ""
+	one, ordered := "", true
 	each(func(start, end int, repl string) {
 		if n == 0 {
 			lo = start
+		} else if start < hi {
+			ordered = false
 		}
 		n, hi, one = n+1, end, repl
 		size += len(repl) - (end - start)
@@ -1132,6 +1203,9 @@ func (s *Sheet) spliceCells(p *splice.Patch, cells []cellSpan, other int, edits 
 		return nil
 	case 1:
 		return p.Replace(lo, hi, one)
+	}
+	if !ordered {
+		return s.splitRow(rc.num)
 	}
 	var b strings.Builder
 	b.Grow(hi - lo + size)

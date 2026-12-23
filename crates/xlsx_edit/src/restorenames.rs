@@ -8,17 +8,23 @@ use xlsx_sml::main_child;
 
 /// nameKey is what read shows of a definedName: its name, its scope as
 /// stored (localSheetId), whether it is hidden, and its formula as read
-/// shows it (formula.Display of the stored text).
-pub(crate) fn name_key(e: Node) -> String {
+/// shows it (formula.Display of the stored text). A scope whose place is
+/// true in other (otherSheets; empty for the input's names) holds another
+/// sheet than the input's there, so its names are not the input's.
+pub(crate) fn name_key(e: Node, other: &[bool]) -> String {
     let attr = |q| e.attr(q).unwrap_or_default();
     let hidden = if xlsx_sml::is_true(&attr("hidden")) {
         "1"
     } else {
         "0"
     };
+    let mut scope = attr("localSheetId").into_owned();
+    if xlsx_sml::parse_index(&scope).is_some_and(|i| other.get(i as usize) == Some(&true)) {
+        scope.push('\0');
+    }
     [
         &*attr("name"),
-        &*attr("localSheetId"),
+        &scope,
         hidden,
         &*xlsx_formula::display(&e.text()),
     ]
@@ -36,6 +42,19 @@ pub(crate) fn defined_name_els(c: impl Into<Option<Node>>) -> Vec<Node> {
 }
 
 impl Workspace {
+    /// otherSheets says of each sheet, in tab order, whether it is another
+    /// than the input's sheet at its place: neither that sheet, renamed or
+    /// not, nor one with its name (ignoring case).
+    pub(crate) fn other_sheets(&self) -> Vec<bool> {
+        let refs = self.refs_in.borrow();
+        let is_in = |s: &SheetRef, r: &SheetRef| {
+            s.id == r.id || gostd::strings::equal_fold(&s.name, &r.name)
+        };
+        let sheets = self.sheets.borrow();
+        let other = |(i, s)| !refs.get(i).is_some_and(|r| is_in(s, r));
+        sheets.iter().enumerate().map(other).collect()
+    }
+
     /// restoreNames puts the input's bytes back for the defined names the
     /// plan leaves as the input had them (Finish, before the flush). Nothing
     /// is read when the plan did not change the workbook.
@@ -68,8 +87,9 @@ impl Workspace {
             in_ = Some(n);
         }
         let (was, now) = (defined_name_els(in_), defined_name_els(cur));
-        let was_keys: Vec<String> = was.iter().map(|e| name_key(*e)).collect();
-        let now_keys: Vec<String> = now.iter().map(|e| name_key(*e)).collect();
+        let was_keys: Vec<String> = was.iter().map(|e| name_key(*e, &[])).collect();
+        let other = self.other_sheets();
+        let now_keys: Vec<String> = now.iter().map(|e| name_key(*e, &other)).collect();
         if let (Some(c), Some(i)) = (cur, in_)
             && same_names(&was_keys, &now_keys)
         {
@@ -79,7 +99,7 @@ impl Workspace {
             }
             return h.replace_with(c, i);
         }
-        self.restore_each_name(&h, cur, &was, &was_keys, &now)
+        self.restore_each_name(&h, cur, &was, &was_keys, &now, &now_keys)
     }
 }
 
@@ -101,8 +121,8 @@ impl Workspace {
     /// that reads as an input name it deleted (replaced by a copy of the
     /// input's). The names that stand for input names then follow the
     /// input's order, and the plan's new names follow them in the order the
-    /// plan left them. was are the input's names as parsed, with their
-    /// keys.
+    /// plan left them. was are the input's names as parsed, now the plan's,
+    /// each with their keys.
     pub(crate) fn restore_each_name(
         &self,
         h: &Handle,
@@ -110,6 +130,7 @@ impl Workspace {
         was: &[Node],
         was_keys: &[String],
         now: &[Node],
+        now_keys: &[String],
     ) -> std::result::Result<(), gostd::Error> {
         let Some(cur) = cur.into() else {
             return Ok(()); // no names are left
@@ -133,17 +154,17 @@ impl Workspace {
         };
         // stands[i] is the output name that is input name i.
         let mut stands: Vec<Option<Node>> = vec![None; was.len()];
-        let mut made = Vec::new();
-        for &e in now {
+        let mut made = Vec::new(); // places in now
+        for (j, &e) in now.iter().enumerate() {
             let Some(orig) = h.original(e) else {
-                made.push(e);
+                made.push(j);
                 continue;
             };
             let mut e = e;
-            let mut k = name_key(e);
+            let mut k = name_key(e, &[]);
             if e.modified() {
-                let was_key = name_key(parse_one(orig.as_bytes())?);
-                if was_key == k {
+                let was_key = name_key(parse_one(orig.as_bytes())?, &[]);
+                if was_key == now_keys[j] {
                     e = h.restore(e)?;
                 }
                 k = was_key;
@@ -153,8 +174,9 @@ impl Workspace {
             }
         }
         let mut rest = Vec::new();
-        for &e in &made {
-            let Some(i) = take(&name_key(e)) else {
+        for &j in &made {
+            let e = now[j];
+            let Some(i) = take(&now_keys[j]) else {
                 rest.push(e);
                 continue;
             };

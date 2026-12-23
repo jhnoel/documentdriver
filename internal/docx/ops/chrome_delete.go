@@ -50,6 +50,13 @@ func (env *Env) deleteStory(c chrome, at *SectionAddress, k *ChromeKind) error {
 				return reject("refused_in_mode", "at", "%s cannot be tracked here: the story holds a %s, and only paragraphs are tracked in a header or footer; use a direct plan", c.word+".delete", ch.Local())
 			}
 		}
+		shared, err := env.sharedStory(ref, part)
+		if err != nil {
+			return err
+		}
+		if shared && !env.storyDeleted(root) {
+			return env.onOwnStory(c, sect, ref, part, func() error { return env.deleteStory(c, at, k) })
+		}
 		h := env.Story(part, root)
 		if err := env.trackStory(h, root.Elements(), nil, nil, nil); err != nil {
 			return err

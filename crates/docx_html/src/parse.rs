@@ -803,9 +803,14 @@ impl DialectState {
                 "<equation> must be immediately closed by </equation> — equations are atomic and cannot contain markup"
             );
         }
+        let mut in_link = Opt::default();
+        if !t.ev.ref_.is_empty() {
+            in_link = self.link.clone();
+        }
         let object = AtomObject {
             omml: t.ev.omml.clone(),
             ref_: t.ev.ref_.clone(),
+            in_link,
             display,
             ..AtomObject::default()
         };

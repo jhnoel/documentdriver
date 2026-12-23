@@ -66,6 +66,11 @@ func Comments(input []byte, sheetName string, opt Options) (*CommentsResult, err
 		return nil, err
 	}
 	defer b.Close()
+	return b.comments(sheetName)
+}
+
+// comments is Comments of the open book.
+func (b *Book) comments(sheetName string) (*CommentsResult, error) {
 	if sheetName != "" {
 		if _, ok := b.Sheet(sheetName); !ok {
 			return nil, notFound("--sheet", "sheet "+sheetName)
@@ -158,13 +163,13 @@ func (b *Book) smallText(rels *opc.Rels, r opc.Relationship) (smallPart, bool) {
 	if err != nil {
 		return smallPart{}, false
 	}
-	data, err := pt.Bytes()
+	data, err := pt.Text()
 	if err != nil {
 		b.recordLimit(err)
 		b.Notes.Add(model.NotePart, name, "the part cannot be read")
 		return smallPart{}, false
 	}
-	return smallPart{name, string(data)}, true
+	return smallPart{name, data}, true
 }
 
 // threadMap is a sheet's threads by cell (each the thread's comments,

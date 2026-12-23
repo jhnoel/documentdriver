@@ -193,6 +193,28 @@ pub struct TableWidth {
 }
 
 impl TableWidth {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        let mut unit = cli::field_doc(
+            "unit",
+            "!string",
+            "What value counts; auto lets Word choose the width.",
+        );
+        unit.enum_ = ["auto", "points", "percent"].map(String::from).into();
+        cli::ObjectHelp {
+            name: "Width",
+            fields: vec![
+                unit,
+                cli::field_doc(
+                    "value",
+                    "number",
+                    "Points, 0 to 1584, or a percentage above 0, at most 100; not with auto.",
+                ),
+            ],
+            forms: &[],
+        }
+    }
+
     /// encodeJSON returns the table width with its unit and value.
     pub fn encode_plan(&self) -> Encoded {
         let mut out = vec![("unit".to_string(), Encoded::String(self.unit.clone()))];
@@ -219,6 +241,24 @@ pub struct LineSpacing {
 }
 
 impl LineSpacing {
+    /// Its fields in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        let mut mode = cli::field_doc("mode", "!string", "What value counts.");
+        mode.enum_ = ["multiple", "exact", "at_least"].map(String::from).into();
+        cli::ObjectHelp {
+            name: "LineSpacing",
+            fields: vec![
+                mode,
+                cli::field_doc(
+                    "value",
+                    "!number",
+                    "Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.",
+                ),
+            ],
+            forms: &[],
+        }
+    }
+
     /// encodeJSON returns the line spacing with its mode and value.
     pub fn encode_plan(&self) -> Encoded {
         let val = if self.mode == "multiple" {
@@ -239,78 +279,122 @@ pub struct TableBorder {
     #[tag(
         json = "style",
         enum_ = "nil,none,single,double,dotted,dashed,dotDash,dotDotDash,triple,wave,doubleWave",
-        schema = "w:ST_Border"
+        schema = "w:ST_Border",
+        doc = "nil and none draw no line."
     )]
     pub style: String,
-    #[tag(json = "color", default_ = "null")]
+    #[tag(
+        json = "color",
+        default_ = "null",
+        doc = "#RRGGBB, with A to F in upper case."
+    )]
     pub color: Option<String>,
-    #[tag(json = "width", default_ = "null")]
+    #[tag(
+        json = "width",
+        default_ = "null",
+        doc = "0.25 to 12, in steps of 0.25."
+    )]
     pub width: Option<Points>,
 }
 
 /// TableBorders are the borders of a table or cell.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct TableBorders {
-    #[tag(json = "top", default_ = "null")]
+    #[tag(json = "top", default_ = "null", doc = "The top edge.")]
     pub top: Option<TableBorder>,
-    #[tag(json = "left", default_ = "null")]
+    #[tag(json = "left", default_ = "null", doc = "The left edge.")]
     pub left: Option<TableBorder>,
-    #[tag(json = "bottom", default_ = "null")]
+    #[tag(json = "bottom", default_ = "null", doc = "The bottom edge.")]
     pub bottom: Option<TableBorder>,
-    #[tag(json = "right", default_ = "null")]
+    #[tag(json = "right", default_ = "null", doc = "The right edge.")]
     pub right: Option<TableBorder>,
-    #[tag(json = "inside_horizontal", default_ = "null")]
+    #[tag(
+        json = "inside_horizontal",
+        default_ = "null",
+        doc = "The lines between rows."
+    )]
     pub inside_horizontal: Option<TableBorder>,
-    #[tag(json = "inside_vertical", default_ = "null")]
+    #[tag(
+        json = "inside_vertical",
+        default_ = "null",
+        doc = "The lines between columns."
+    )]
     pub inside_vertical: Option<TableBorder>,
 }
 
 /// CellPadding is the space between a cell's border and its content.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct CellPadding {
-    #[tag(json = "top", default_ = "null")]
+    #[tag(json = "top", default_ = "null", doc = "0 to 1584.")]
     pub top: Option<Points>,
-    #[tag(json = "right", default_ = "null")]
+    #[tag(json = "right", default_ = "null", doc = "0 to 1584.")]
     pub right: Option<Points>,
-    #[tag(json = "bottom", default_ = "null")]
+    #[tag(json = "bottom", default_ = "null", doc = "0 to 1584.")]
     pub bottom: Option<Points>,
-    #[tag(json = "left", default_ = "null")]
+    #[tag(json = "left", default_ = "null", doc = "0 to 1584.")]
     pub left: Option<Points>,
 }
 
 /// TableFormat is format_table's properties.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct TableFormat {
-    #[tag(json = "width", default_ = "null")]
+    #[tag(
+        json = "width",
+        default_ = "null",
+        doc = "{\"unit\": \"points\", \"value\": 200}, {\"unit\": \"percent\", \"value\": 50} or {\"unit\": \"auto\"}."
+    )]
     pub width: Option<TableWidth>,
-    #[tag(json = "column_widths", default_ = "null")]
+    #[tag(
+        json = "column_widths",
+        default_ = "null",
+        doc = "One width for each column of the grid."
+    )]
     pub column_widths: Option<Vec<Points>>,
     #[tag(
         json = "layout",
         default_ = "null",
         enum_ = "autofit,fixed",
-        schema = "w:ST_TblLayoutType"
+        schema = "w:ST_TblLayoutType",
+        doc = "fixed keeps the column widths; autofit lets Word fit them to the content."
     )]
     pub layout: Option<String>,
     #[tag(
         json = "alignment",
         default_ = "null",
         enum_ = "left,center,right",
-        schema = "w:ST_JcTable"
+        schema = "w:ST_JcTable",
+        doc = "Where the table stands between the margins."
     )]
     pub alignment: Option<String>,
-    #[tag(json = "borders", default_ = "null")]
+    #[tag(
+        json = "borders",
+        default_ = "null",
+        doc = "The sides given are set, the others stay."
+    )]
     pub borders: Option<TableBorders>,
-    #[tag(json = "cell_spacing", default_ = "null")]
+    #[tag(
+        json = "cell_spacing",
+        default_ = "null",
+        doc = "The space between cells."
+    )]
     pub cell_spacing: Option<Points>,
-    #[tag(json = "padding", default_ = "null")]
+    #[tag(
+        json = "padding",
+        default_ = "null",
+        doc = "The space inside every cell; the sides given are set."
+    )]
     pub padding: Option<CellPadding>,
-    #[tag(json = "style", default_ = "null")]
+    #[tag(
+        json = "style",
+        default_ = "null",
+        doc = "The id of a table style of the document."
+    )]
     pub style: Option<String>,
     #[tag(
         json = "clear",
         default_ = "[]",
-        enum_ = "width,column_widths,layout,alignment,borders,cell_spacing,padding,style"
+        enum_ = "width,column_widths,layout,alignment,borders,cell_spacing,padding,style",
+        doc = "Properties to remove, so that the table has its style's."
     )]
     pub clear: Vec<String>,
 }
@@ -318,25 +402,43 @@ pub struct TableFormat {
 /// CellFormat is format_cell's properties.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct CellFormat {
-    #[tag(json = "width", default_ = "null")]
+    #[tag(
+        json = "width",
+        default_ = "null",
+        doc = "{\"unit\": \"points\", \"value\": 200}, {\"unit\": \"percent\", \"value\": 50} or {\"unit\": \"auto\"}."
+    )]
     pub width: Option<TableWidth>,
-    #[tag(json = "borders", default_ = "null")]
+    #[tag(
+        json = "borders",
+        default_ = "null",
+        doc = "The sides given are set, the others stay."
+    )]
     pub borders: Option<TableBorders>,
-    #[tag(json = "fill", default_ = "null")]
+    #[tag(
+        json = "fill",
+        default_ = "null",
+        doc = "#RRGGBB, with A to F in upper case."
+    )]
     pub fill: Option<String>,
-    #[tag(json = "padding", default_ = "null")]
+    #[tag(
+        json = "padding",
+        default_ = "null",
+        doc = "The space inside the cell; the sides given are set."
+    )]
     pub padding: Option<CellPadding>,
     #[tag(
         json = "vertical_alignment",
         default_ = "null",
         enum_ = "top,center,bottom",
-        schema = "w:ST_VerticalJc"
+        schema = "w:ST_VerticalJc",
+        doc = "Where the content stands in the cell."
     )]
     pub vertical_alignment: Option<String>,
     #[tag(
         json = "clear",
         default_ = "[]",
-        enum_ = "width,borders,fill,padding,vertical_alignment"
+        enum_ = "width,borders,fill,padding,vertical_alignment",
+        doc = "Properties to remove, so that the cell has its table's."
     )]
     pub clear: Vec<String>,
 }
@@ -344,23 +446,37 @@ pub struct CellFormat {
 /// RowFormat is format_row's properties.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct RowFormat {
-    #[tag(json = "height", default_ = "null")]
+    #[tag(
+        json = "height",
+        default_ = "null",
+        doc = "The height height_rule speaks of."
+    )]
     pub height: Option<Points>,
     #[tag(
         json = "height_rule",
         default_ = "null",
         enum_ = "auto,at_least=atLeast,exact",
-        schema = "w:ST_HeightRule"
+        schema = "w:ST_HeightRule",
+        doc = "auto: as high as the content; at_least: height or more; exact: height, whatever the content."
     )]
     pub height_rule: Option<String>,
-    #[tag(json = "repeating_header", default_ = "null")]
+    #[tag(
+        json = "repeating_header",
+        default_ = "null",
+        doc = "The row is repeated at the top of each page (with the rows above it)."
+    )]
     pub repeating_header: Option<bool>,
-    #[tag(json = "allow_split", default_ = "null")]
+    #[tag(
+        json = "allow_split",
+        default_ = "null",
+        doc = "The row may break across pages."
+    )]
     pub allow_split: Option<bool>,
     #[tag(
         json = "clear",
         default_ = "[]",
-        enum_ = "height,height_rule,repeating_header,allow_split"
+        enum_ = "height,height_rule,repeating_header,allow_split",
+        doc = "Properties to remove from the row."
     )]
     pub clear: Vec<String>,
 }
@@ -372,12 +488,16 @@ pub struct ListLevel {
     #[tag(
         json = "format",
         enum_ = "bullet,decimal,lowerLetter,upperLetter,lowerRoman,upperRoman",
-        schema = "w:ST_NumberFormat"
+        schema = "w:ST_NumberFormat",
+        doc = "Bullets, or numbers of this kind."
     )]
     pub format: String,
-    #[tag(json = "label")]
+    #[tag(
+        json = "label",
+        doc = "The marker's text: \"%1.\" is the level's own number at level 0, \"%1.%2\" with the one above at level 1; for a bullet the character."
+    )]
     pub label: String,
-    #[tag(json = "start", default_ = "null")]
+    #[tag(json = "start", default_ = "null", doc = "The level's first number.")]
     pub start: Option<Whole>,
     #[tag(
         json = "restart_after",
@@ -385,28 +505,47 @@ pub struct ListLevel {
         default_ = "null"
     )]
     pub restart_after: Option<Whole>,
-    #[tag(json = "indent_left", default_ = "null")]
+    #[tag(
+        json = "indent_left",
+        default_ = "null",
+        doc = "From the left margin, -1584 to 1584."
+    )]
     pub indent_left: Option<SignedPoints>,
-    #[tag(json = "indent_right", default_ = "null")]
+    #[tag(
+        json = "indent_right",
+        default_ = "null",
+        doc = "From the right margin, -1584 to 1584."
+    )]
     pub indent_right: Option<SignedPoints>,
-    #[tag(json = "first_line_indent", default_ = "null")]
+    #[tag(
+        json = "first_line_indent",
+        default_ = "null",
+        doc = "The first line's, from indent_left; negative is hanging. -1584 to 1584."
+    )]
     pub first_line_indent: Option<SignedPoints>,
-    #[tag(json = "marker_bold", default_ = "null")]
+    #[tag(json = "marker_bold", default_ = "null", doc = "The marker is bold.")]
     pub marker_bold: Option<bool>,
-    #[tag(json = "marker_italic", default_ = "null")]
+    #[tag(
+        json = "marker_italic",
+        default_ = "null",
+        doc = "The marker is italic."
+    )]
     pub marker_italic: Option<bool>,
-    #[tag(json = "marker_font", default_ = "null")]
+    #[tag(json = "marker_font", default_ = "null", doc = "The marker's font.")]
     pub marker_font: Option<String>,
-    #[tag(json = "marker_color", default_ = "null")]
+    #[tag(json = "marker_color", default_ = "null", doc = "RRGGBB, without #.")]
     pub marker_color: Option<String>,
 }
 
 /// TextEdit is one replacement inside a revise_text scope.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct TextEdit {
-    #[tag(json = "select")]
+    #[tag(json = "select", doc = "The exact text, as read shows it.")]
     pub select: String,
-    #[tag(json = "with")]
+    #[tag(
+        json = "with",
+        doc = "The new text; \"\" deletes. Plain text: a tab is \\t, a line break \\n."
+    )]
     pub with: String,
     #[tag(
         json = "occurrence",

@@ -3,6 +3,7 @@ package opc
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/splice"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // ContentTypesName is the part name of the content types stream.
@@ -27,6 +29,7 @@ type Package struct {
 	file    *os.File
 	info    os.FileInfo
 	zr      *zip.Reader
+	size    int64     // of the archive
 	members []*member // zip order, then added members
 	byName  map[string]*member
 
@@ -57,6 +60,8 @@ type member struct {
 
 	orig   string // decompressed original bytes, once read; a parsed tree shares them
 	loaded bool
+	// decoded is the original's text when orig is UTF-16 (text)
+	decoded string
 
 	doc      *tree.Document // parsed on demand
 	data     []byte         // replacement bytes (SetBytes, AddPart)
@@ -119,7 +124,7 @@ func openReader(r io.ReaderAt, size int64, path, name string, l Limits) (*Packag
 	if err := checkEntries(zr, l); err != nil {
 		return nil, fmt.Errorf("opc: %s: %w", name, err)
 	}
-	p := &Package{path: path, zr: zr, byName: map[string]*member{}, rels: map[string]*Rels{}, budget: &budget{limits: l}}
+	p := &Package{path: path, zr: zr, size: size, byName: map[string]*member{}, rels: map[string]*Rels{}, budget: &budget{limits: l}}
 	for _, zf := range zr.File {
 		if strings.HasSuffix(zf.Name, "/") {
 			continue // directory entry: kept on save, not a part
@@ -178,6 +183,14 @@ func (p *Package) Has(name string) bool {
 	return ok && !m.deleted
 }
 
+// InInput reports whether the package had the part when it was opened,
+// deleted since or not. A part added under such a name takes the place of
+// the input's part.
+func (p *Package) InInput(name string) bool {
+	m, ok := p.byName[PartKey(name)]
+	return ok && m.zf != nil
+}
+
 // Part returns the part with the given name ("/ppt/slides/slide1.xml"; the
 // leading slash is optional).
 func (p *Package) Part(name string) (*Part, error) {
@@ -220,7 +233,7 @@ func (p *Package) AddPart(name string, data []byte, contentType string) (*Part, 
 			}
 		}
 	}
-	m := &member{name: name, data: bytes.Clone(data), replaced: true, loaded: true}
+	m := &member{name: name, data: p.utf8XML(name, data), replaced: true, loaded: true}
 	if old, ok := p.byName[key]; ok {
 		// Re-adding a deleted part: write it in the old member's place.
 		old.deleted = false
@@ -231,6 +244,18 @@ func (p *Package) AddPart(name string, data []byte, contentType string) (*Part, 
 	p.byName[key] = m
 	p.members = append(p.members, m)
 	return &Part{pkg: p, m: m}, nil
+}
+
+// utf8XML returns a copy of data, the content of a new or replaced part
+// called name: in UTF-8 when it is XML in well-formed UTF-16 (a copy of a
+// part stored so), else as it is.
+func (p *Package) utf8XML(name string, data []byte) []byte {
+	if len(data) >= 2 && xmlscan.IsUTF16(string(data[:2])) && p.IsXML(name) {
+		if text, ok := xmlscan.DecodeUTF16(string(data)); ok {
+			return []byte(xmlscan.DeclareUTF8(text))
+		}
+	}
+	return bytes.Clone(data)
 }
 
 // DeletePart removes a part and its content-type Override, if any. It does
@@ -308,18 +333,37 @@ func (m *member) original() (string, error) {
 	return b, nil
 }
 
+// text returns the member's original as the text XML is read from: orig,
+// or what it says in UTF-8 when it starts with a UTF-16 byte order mark,
+// its declaration then naming UTF-8. The decoded text counts against the
+// limits like the bytes. Malformed UTF-16 is given as it is stored, which
+// the tree refuses.
+func (m *member) text() (string, error) {
+	s, err := m.original()
+	if err != nil || !xmlscan.IsUTF16(s) || m.decoded != "" {
+		return cmp.Or(m.decoded, s), err
+	}
+	n, ok := xmlscan.UTF16Size(s)
+	if !ok {
+		return s, nil
+	}
+	if err := m.budget.countText(int64(n)); err != nil {
+		return "", &PartError{Name: m.name, Err: err}
+	}
+	m.decoded, _ = xmlscan.DecodeUTF16(s)
+	m.decoded = xmlscan.DeclareUTF8(m.decoded)
+	return m.decoded, nil
+}
+
 // current returns the member's bytes as they would be saved. fresh
 // reports whether the slice is a new copy, the caller's to keep.
 func (m *member) current() (b []byte, fresh bool, err error) {
 	switch {
-	case m.doc != nil:
-		if !m.doc.Modified() {
-			return []byte(m.doc.OriginalString()), true, nil
-		}
+	case m.doc != nil && m.doc.Modified():
 		return m.doc.Bytes(), true, nil
 	case m.replaced:
 		return m.data, false, nil
-	case m.patch != nil:
+	case m.patch != nil && !m.patch.Empty():
 		return []byte(m.patch.String()), true, nil
 	}
 	s, err := m.original()
@@ -331,6 +375,14 @@ func (m *member) current() (b []byte, fresh bool, err error) {
 type payload struct {
 	data  []byte
 	patch *splice.Patch
+}
+
+// size returns the length of what the payload writes.
+func (pl payload) size() uint64 {
+	if pl.patch != nil {
+		return uint64(pl.patch.Len()) //nolint:gosec // G115: a length is never negative
+	}
+	return uint64(len(pl.data))
 }
 
 // changed reports whether the member's bytes differ from the original, and
@@ -352,6 +404,12 @@ func (m *member) changed() (bool, payload, error) {
 	}
 	orig, err := m.original()
 	if err != nil {
+		return false, payload{}, err
+	}
+	if string(cur) == orig {
+		return false, payload{}, nil
+	}
+	if orig, err = m.text(); err != nil {
 		return false, payload{}, err
 	}
 	if string(cur) == orig {
@@ -450,14 +508,28 @@ func (pt *Part) Original() ([]byte, error) {
 	return []byte(s), nil
 }
 
-// OriginalString is Original without the copy; ok is false for an added
-// part.
+// OriginalString is the text of Original, an XML part's, without a copy:
+// a part stored in UTF-16 is in UTF-8 here, and its declaration says so.
+// Tree, SetPatch and every offset are over this text. ok is false for an
+// added part.
 func (pt *Part) OriginalString() (s string, ok bool, err error) {
 	if pt.m.zf == nil {
 		return "", false, nil
 	}
-	s, err = pt.m.original()
+	s, err = pt.m.text()
 	return s, err == nil, err
+}
+
+// Text returns the current text of an XML part: Bytes, or OriginalString
+// when the part has not changed. Whatever parses a part's bytes itself
+// takes them from here, since Bytes may be UTF-16.
+func (pt *Part) Text() (string, error) {
+	m := pt.m
+	if m.zf != nil && !m.replaced && (m.doc == nil || !m.doc.Modified()) && (m.patch == nil || m.patch.Empty()) {
+		return m.text()
+	}
+	b, _, err := m.current()
+	return string(b), err
 }
 
 // Tree parses the part on first use and returns its tree. Edits to the tree
@@ -477,7 +549,7 @@ func (pt *Part) Tree() (*tree.Document, error) {
 		doc, err = tree.Parse(m.data)
 	default:
 		var s string
-		if s, err = m.original(); err != nil {
+		if s, err = m.text(); err != nil {
 			return nil, err
 		}
 		doc, err = tree.ParseString(s) // shares the original's bytes
@@ -491,10 +563,11 @@ func (pt *Part) Tree() (*tree.Document, error) {
 
 // SetBytes replaces the part's content, discarding any parsed tree or
 // patch (and the package's cached view of it, for content types and
-// relationships).
+// relationships). XML in UTF-16 is stored in UTF-8, as a part that is
+// edited is.
 func (pt *Part) SetBytes(b []byte) {
 	pt.m.doc, pt.m.patch = nil, nil
-	pt.m.data = bytes.Clone(b)
+	pt.m.data = pt.pkg.utf8XML(pt.m.name, b)
 	pt.m.replaced = true
 	pt.dropCached()
 }
@@ -521,7 +594,7 @@ func (pt *Part) SetPatch(p *splice.Patch) error {
 	case m.replaced || (m.doc != nil && m.doc.Modified()):
 		return fmt.Errorf("opc: %s: already changed; a patch would discard the change", m.name)
 	}
-	orig, err := m.original()
+	orig, err := m.text()
 	if err != nil {
 		return err
 	}
@@ -546,7 +619,7 @@ func (pt *Part) Forget() bool {
 	if m.zf == nil || m.replaced || m.patch != nil || m.deleted || m.doc != nil {
 		return false
 	}
-	m.orig, m.loaded = "", false
+	m.orig, m.loaded, m.decoded = "", false, ""
 	return true
 }
 
@@ -571,6 +644,21 @@ func (pt *Part) dropCached() {
 func (pt *Part) Modified() (bool, error) {
 	ch, _, err := pt.m.changed()
 	return ch, err
+}
+
+// MarkReads returns a function that sets the count of decompressed bytes
+// (Limits.MaxTotalSize) back to what it is now: a caller that reads many
+// units of one open package calls it before each, so that a unit costs
+// what it would in a package opened for it alone. The function returns the
+// bytes counted since. What was read stays in memory, so the caller opens
+// the package again once they add up.
+func (p *Package) MarkReads() (reset func() int64) {
+	mark := p.budget.used
+	return func() int64 {
+		read := p.budget.used - mark
+		p.budget.used = mark
+		return read
+	}
 }
 
 // Modified reports whether saving would change the file.

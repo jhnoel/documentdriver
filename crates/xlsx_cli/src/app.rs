@@ -101,6 +101,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         summary:
             "xlsx reads and edits Excel workbooks: cells, formulas, sheets, names and formats."
                 .into(),
+        guide: crate::guide::GUIDE,
         commands: vec![
             read_command(),
             find_command(),

@@ -6,6 +6,7 @@ use ooxml_tree::Node;
 
 mod color;
 mod connector;
+mod finite;
 mod geometry;
 mod path;
 mod read;

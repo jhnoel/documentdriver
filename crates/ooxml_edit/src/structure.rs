@@ -32,7 +32,7 @@ pub(crate) fn parent_of(e: Node) -> Result<Node> {
 }
 
 /// given returns the element a caller passed, failing for none.
-fn given(n: impl Into<Option<Node>>) -> Result<Node> {
+pub(crate) fn given(n: impl Into<Option<Node>>) -> Result<Node> {
     n.into()
         .ok_or_else(|| wrapf!(err_outside(), "not an element"))
 }
@@ -170,7 +170,7 @@ impl Handle {
             ));
         };
         let right = self.w.shell(e)?;
-        right.set_text(rest)?;
+        right.set_text_from(rest, e)?;
         e.set_text(left)?;
         parent_of(e)?.insert_after(right, e)?;
         self.w.record(&self.part, &[right]);

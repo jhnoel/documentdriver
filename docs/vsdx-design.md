@@ -922,6 +922,7 @@ writes them that way (that is the corpus's and VE's job).
 | V16 | group nesting 600 deep (generated in the test) | the tokenizer cap: `--page` of it is unreadable_target, the summary still lists the page with a note (as pptx TestDeepGroups); no stack growth |
 | V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
 | V19 | **committed** (`v19-theme`, hand-written, PROVENANCE.md): a theme part cut down from blue-box's Office theme; page sheet theme cells 33; s1 and s2 with every index 65534, quick style 100 (s2 line matrix 1) and Themed fill, line and text cells | read: s1 fill #5B9BD5, line 0.25 pt #C8C8C8 dash 1, origins theme; s2 line colour omitted (`colour modifier tint not derived`), w 0.75; view text #FEFFFF Calibri (section 25) |
+| V20 | **committed** (`v20-refs`, hand-written, PROVENANCE.md): every way a drawing names a shape or a page: formulas, hyperlinks, comments, data links, validation issues, a window, published pages, a RefBy; a picture and an embedded object on page1 | `apply/refs_test.go` |
 
 ### Schema cross-check (designer, 2026-11-17)
 
@@ -1065,6 +1066,12 @@ ci`; the maintainer approves every run.
    duplicated instance keeps its markers byte for byte; new IDs count
    from the largest live ID and step past a marker's; integrity does not
    count markers as duplicate IDs (hunt3 finding 1).
+   Another part may still name a shape or page that is gone, so new
+   shape IDs are also above every ID a comment, a data link, a
+   validation issue, a window, a page sheet or another page's formula or
+   hyperlink names on that page, and new page IDs above every page ID so
+   named (`edit/idrefs.go`, `edit/refscan.go`). The drawing is read as a
+   stream for it, once a plan, when a shape is first made.
 6. **y-down view** shifts shown y with page height; agents might expect
    Visio's y-up. Mitigation: `cells` shows stored values; help says so.
 7. **Grammar drift from pptx**: X1 catches it.
@@ -1246,6 +1253,34 @@ each write stores, and its grounding:
   (fixture V18, derived from `overzichtfoto's.vsdx`, CC BY 4.0:
   `CompressionType='JPEG'`, `imageN.jpeg`, `image/jpeg`); PNG takes the
   same form with `CompressionType='PNG'`, `imageN.png`, `image/png`.
+- **Released parts**: a deleted shape's or page's relationships go, and
+  `opc.OnlyFrom` finds what only they reached: the parts reached from
+  their targets, less every part that the package's relationships or any
+  part outside that set reaches. One walk of the relationships, whatever
+  the number of parts; with a relationships part it cannot read, nothing
+  is released.
+- **What names a page or a shape** (`v20-refs`; attributes and elements
+  from visio.xsd):
+
+  | Reference | `page.rename` | the page or shape deleted |
+  |---|---|---|
+  | `Sheet.N!` and a stored shape name before `!` | n/a | kept, `dead-reference`; the glue of connectors is removed |
+  | `Pages[Name]!` in a formula | rewritten | kept, `dead-reference` |
+  | `GOTOPAGE("Name")`, `HYPERLINK("","Name/Shape")` | rewritten | kept, `dead-reference` |
+  | hyperlink `SubAddress` with an empty `Address` | rewritten | kept, `dead-reference` |
+  | `CommentEntry`, `RowMap`, `RefreshConflict`, `IssueTarget`, `RefBy`, `PublishedPage` (by ID) | n/a | removed |
+  | `Window` `Page`, `Sheet` | n/a | shows the first page; `Sheet` removed |
+  | `BackPage`, `AssociatedPage` | n/a | the delete is refused |
+  | layer membership | n/a | goes with the shape |
+  | containers, lists, callouts and their members | n/a | the delete is refused |
+
+  A name in a function argument counts only as one string literal, and a
+  name put together by a formula is not found. `Pages[...]` gets single
+  quotes, a quote in the name doubled, when the name has a bracket, a
+  quote or `!`; that Visio reads that form there, and that it leaves the
+  formulas of a deleted shape's dependents as they are, is **Visio
+  unconfirmed**. `TopPage` and the titles in docProps/app.xml are left
+  as they are.
 - **No fill, no line, no style reference**: an added picture stores
   `LinePattern` 0 and `FillPattern` 0 (visio.xsd `LinePattern_Type`
   line 621, `FillPattern_Type` line 698, cells of `ShapeSheet_Type`
@@ -1434,8 +1469,9 @@ Grounding and choices:
   `image/jpeg` and `image/gif`.
 - **Bounds on untrusted input**: 4096 drawn geometry rows per object,
   256 pieces per curve, 20,000 hatch lines or dots and 10^8 hatch
-  tests per area, 64 MiB per embedded picture, 40 million raster
-  pixels, 4096 text lines per block; each cut is a note.
+  tests per area, 64 MiB per embedded picture and 256 MiB for all
+  pictures a drawing shows (one drawn twice counts twice), 40 million
+  raster pixels, 4096 text lines per block; each cut is a note.
 
 Evidence (2026-11-25): `TestRenderPatternsAndPaths` runs its checks
 (pattern ink, hatch slant, clear and white backgrounds, curve sample

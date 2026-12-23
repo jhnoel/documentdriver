@@ -2,5 +2,5 @@ arg pptx
 arg help
 arg slide.delete
 exit 0
-stdout 39914dbc4403b997eb6893448e2a62e7edb3474135d98be9784ab9c0994362cf
+stdout aca8e9abdce555df9d919ad470aedf5a04f10514d13d54a8ebc7b3b88711a82c
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

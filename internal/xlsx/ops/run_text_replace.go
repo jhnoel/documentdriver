@@ -2,6 +2,7 @@ package ops
 
 import (
 	"fmt"
+	"math"
 	"strconv"
 	"strings"
 
@@ -47,6 +48,9 @@ var opTextReplace = OpDef{
 //     11).
 //   - A cell in a table's header row that would change is
 //     operation_failed (decision 13).
+//   - A cell whose text would be longer than model.MaxText is
+//     operation_failed (path with), known from the lengths before the
+//     text is built.
 //   - Changed: each changed cell, as a one-cell range.
 func (o *TextReplace) Run(env *Env) error {
 	s, err := env.Sheet(o.At.Sheet, "at")
@@ -56,6 +60,9 @@ func (o *TextReplace) Run(env *Env) error {
 	if o.Select == "" || (o.Occurrence != nil && (*o.Occurrence == 0 || o.All)) {
 		return Refuse(cli.CodeInvalidOperation, "select", "invalid text selection")
 	}
+	// A candidate holds an inline string's text; a shared string is named
+	// by its index and decoded again when the cell changes, as one long
+	// string can stand in many cells.
 	type candidate struct {
 		cell         edit.Cell
 		text         string
@@ -65,6 +72,7 @@ func (o *TextReplace) Run(env *Env) error {
 	var candidates []candidate
 	var sst *sheet.SST
 	matches := 0
+	counts := map[int]int{} // the matches of a shared string, by index
 	err = s.Each(o.At.R1, o.At.C1, o.At.R2, o.At.C2, func(c edit.Cell) error {
 		if c.Raw.F.Present {
 			return nil
@@ -94,14 +102,20 @@ func (o *TextReplace) Run(env *Env) error {
 			if sst == nil {
 				return &edit.Unreadable{Target: model.Cell(s.Name(), c.Row, c.Col), Detail: "shared strings are missing"}
 			}
-			text, err = sst.Text(index)
-			if err != nil {
-				return &edit.Unreadable{Target: model.Cell(s.Name(), c.Row, c.Col), Detail: err.Error()}
+			if _, ok := counts[index]; !ok {
+				shared, err := sst.Text(index)
+				if err != nil {
+					return &edit.Unreadable{Target: model.Cell(s.Name(), c.Row, c.Col), Detail: err.Error()}
+				}
+				counts[index] = strings.Count(shared, o.Select)
 			}
 		default:
 			return nil
 		}
-		n := strings.Count(text, o.Select)
+		n := counts[index]
+		if index < 0 {
+			n = strings.Count(text, o.Select)
+		}
 		if n > 0 {
 			candidates = append(candidates, candidate{c, text, matches, n, index})
 			matches += n
@@ -124,34 +138,43 @@ func (o *TextReplace) Run(env *Env) error {
 	if err != nil {
 		return FromEdit(err, "at")
 	}
-	type change struct {
-		row, col int
-		xml      string
-	}
-	var changes []change
+	selected, with := utf16Len(o.Select), utf16Len(o.With)
 	for _, c := range candidates {
-		text := c.text
+		was := c.text
+		first := 1
+		if o.Occurrence != nil {
+			first = int(*o.Occurrence)
+		}
+		if !o.All && (first <= c.first || first > c.first+c.count) {
+			continue
+		}
+		if c.index >= 0 {
+			if was, err = sst.Text(c.index); err != nil {
+				return FromEdit(err, "at")
+			}
+		}
+		n := 1
+		if o.All {
+			n = c.count
+		}
+		if o.With != o.Select && utf16Len(was)+n*(with-selected) > model.MaxText {
+			return &Rejection{Code: cli.CodeOperationFailed, Field: "with", Msg: "the text would be longer than a cell holds", Detail: fmt.Sprintf("over %d UTF-16 units at %s", model.MaxText, model.Cell(s.Name(), c.cell.Row, c.cell.Col))}
+		}
+		text := was
 		if o.All {
 			text = strings.ReplaceAll(text, o.Select, o.With)
 		} else {
-			n := 1
-			if o.Occurrence != nil {
-				n = int(*o.Occurrence)
-			}
-			if n <= c.first || n > c.first+c.count {
-				continue
-			}
 			start := 0
-			for range n - c.first - 1 {
+			for range first - c.first - 1 {
 				start += strings.Index(text[start:], o.Select) + len(o.Select)
 			}
 			pos := start + strings.Index(text[start:], o.Select)
 			text = text[:pos] + o.With + text[pos+len(o.Select):]
 		}
-		if text == c.text {
+		if text == was {
 			continue
 		}
-		for _, a := range s.Index().Anchors() {
+		for _, a := range s.Anchors() {
 			r1, c1, r2, c2 := a.Ref.Bounds()
 			if (r1 != r2 || c1 != c2) && a.Ref.Contains(c.cell.Row, c.cell.Col) {
 				return &Rejection{Code: cli.CodeOperationFailed, Field: "at", Msg: "cannot replace inside an array or data table", Detail: "an array or data table at " + a.Ref.String()}
@@ -191,16 +214,17 @@ func (o *TextReplace) Run(env *Env) error {
 		if err != nil {
 			return fmt.Errorf("render replacement: %w", err)
 		}
-		changes = append(changes, change{c.cell.Row, c.cell.Col, x})
-	}
-	for _, c := range changes {
-		if err := s.SetCell(c.row, c.col, c.xml); err != nil {
+		if err := s.SetCell(c.cell.Row, c.cell.Col, x); err != nil {
 			return FromEdit(err, "at")
 		}
-		env.ChangedRange(s.Name(), c.row, c.col, c.row, c.col)
+		env.ChangedRange(s.Name(), c.cell.Row, c.cell.Col, c.cell.Row, c.cell.Col)
 	}
 	return nil
 }
+
+// utf16Len is the length of s in UTF-16 code units, Excel's character
+// count.
+func utf16Len(s string) int { return model.TextLen(s, math.MaxInt-1) }
 
 // inlineRuns detects direct run children of the inline string without
 // building a tree. It scans a cell inside a wrapper element (depth 1), so

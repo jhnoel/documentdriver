@@ -140,7 +140,7 @@ func (p *Package) saveInPlace() (bool, error) {
 	if err := p.checkUnchangedOnDisk(); err != nil {
 		return false, err
 	}
-	if err := p.write(p.path, changes); err != nil {
+	if err := p.write(p.path, changes, p.checkUnchangedOnDisk); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -163,11 +163,14 @@ func (p *Package) SaveAs(dst string) error {
 	}
 	if !changed {
 		return atomicWrite(dst, p.path, p.info.Mode().Perm(), func(w io.Writer) error {
-			_, err := io.Copy(w, io.NewSectionReader(p.file, 0, p.info.Size()))
+			n, err := io.Copy(w, io.NewSectionReader(p.file, 0, p.info.Size()))
+			if err == nil && n < p.info.Size() {
+				err = ErrChangedOnDisk
+			}
 			return err
-		})
+		}, nil)
 	}
-	return p.write(dst, changes)
+	return p.write(dst, changes, nil)
 }
 
 // samePath reports whether paths a and b name the same file, or false when b is absent.
@@ -210,9 +213,9 @@ func (p *Package) reopen() error {
 	return nil
 }
 
-// write builds the new zip into dst atomically.
-func (p *Package) write(dst string, changes map[*member]payload) error {
-	return atomicWrite(dst, p.path, p.info.Mode().Perm(), func(w io.Writer) error { return p.writeZip(w, changes) })
+// write builds the new zip into dst atomically; before is atomicWrite's.
+func (p *Package) write(dst string, changes map[*member]payload, before func() error) error {
+	return atomicWrite(dst, p.path, p.info.Mode().Perm(), func(w io.Writer) error { return p.writeZip(w, changes) }, before)
 }
 
 // WriteZip writes the package as it stands (its pending changes included)
@@ -229,8 +232,13 @@ func (p *Package) WriteZip(w io.Writer) error {
 	return p.writeZip(w, changes)
 }
 
-// writeZip writes the zip of the members with changes applied.
+// writeZip writes the zip of the members with changes applied. Every save
+// goes through it, so it is where one the package's own limits would not
+// let be read back is refused (checkSave, Limits.checkRatio).
 func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
+	if err := p.checkSave(changes); err != nil {
+		return err
+	}
 	zw := zip.NewWriter(w)
 	byZip := make(map[*zip.File]*member, len(p.members))
 	for _, m := range p.members {
@@ -242,12 +250,17 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 		var err error
 		if pl, ok := changes[m]; ok {
 			if pl.patch != nil {
-				err = writePatch(zw, p.headerFor(m), pl.patch)
+				err = writePatch(zw, p.headerFor(m), pl.patch, p.budget.limits)
 			} else {
-				err = writeMember(zw, p.headerFor(m), pl.data)
+				err = writeMember(zw, p.headerFor(m), pl.data, p.budget.limits)
 			}
-		} else if err = copyMember(zw, m.zf); err != nil {
+		} else if err = p.copyMember(zw, m.zf); errors.Is(err, ErrChangedOnDisk) {
+			return err
+		} else if err != nil {
 			// The input's own member is damaged: say which part.
+			return &PartError{Name: m.name, Err: err}
+		}
+		if errors.Is(err, ErrLimit) {
 			return &PartError{Name: m.name, Err: err}
 		}
 		if err != nil {
@@ -261,7 +274,14 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 		m, ok := byZip[zf]
 		switch {
 		case !ok:
-			if err := copyMember(zw, zf); err != nil {
+			err := p.copyMember(zw, zf)
+			if errors.Is(err, ErrChangedOnDisk) {
+				return err
+			}
+			if errors.Is(err, errCut) {
+				return &PartError{Name: "/" + zf.Name, Err: err}
+			}
+			if err != nil {
 				return fmt.Errorf("opc: copying %s: %w", zf.Name, err)
 			}
 		case !m.deleted:
@@ -285,13 +305,42 @@ func (p *Package) writeZip(w io.Writer, changes map[*member]payload) error {
 
 // WriteFile writes data to dst atomically, as a save does: through a
 // temporary file beside dst, synced and renamed over it with mode perm,
-// so dst is either the whole of data or untouched. A failure is a
+// so dst is either the whole of data or untouched; a dst WritesInto names
+// takes the bytes itself. A file already at dst takes away the permissions
+// it does not have, so a private file stays private. A failure is a
 // *WriteError for dst.
 func WriteFile(dst string, data []byte, perm os.FileMode) error {
+	if st, err := os.Stat(dst); err == nil && st.Mode().IsRegular() {
+		perm &= st.Mode().Perm()
+	}
 	return atomicWrite(dst, "", perm, func(w io.Writer) error {
 		_, err := w.Write(data)
 		return err
-	})
+	}, nil)
+}
+
+// WritesInto reports whether a save to path writes into what is there
+// instead of replacing it: a device, a named pipe or a socket, which path
+// names itself or through links. What was written cannot be read back.
+func WritesInto(path string) bool {
+	st, err := os.Stat(path)
+	return err == nil && st.Mode()&(os.ModeDevice|os.ModeNamedPipe|os.ModeSocket) != 0
+}
+
+// writeInto writes data into the device or pipe at.dst names.
+func writeInto(at faultScope, data []byte) error {
+	if err := fault(at, StageCreate, ""); err != nil {
+		return err
+	}
+	f, err := os.OpenFile(at.dst, os.O_WRONLY, 0)
+	if err != nil {
+		return err
+	}
+	if _, err := (faultWriter{f, at}).Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // atomicWrite writes a temporary file next to dst, syncs it and renames it
@@ -301,14 +350,26 @@ func WriteFile(dst string, data []byte, perm os.FileMode) error {
 // other files (snapshots) too. Any failure is a *WriteError for dst,
 // except one of fill's own that no write to the file caused (a damaged
 // member, a part that does not serialise), which is returned as it is.
-func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) (err error) {
-	var ownErr error // fill's failure that is not the file's
+// before, when not nil, is called directly before the rename, and its
+// failure, which stops the save, is returned as it is too.
+// A device or a pipe (WritesInto) is never replaced: it gets the bytes
+// once fill has given all of them.
+func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error, before func() error) (err error) {
+	var ownErr error // fill's or before's failure that is not the file's
 	defer func() {
 		if err != nil && err != ownErr {
 			err = &WriteError{Path: dst, Err: err}
 		}
 	}()
 	at := faultScope{dst, src}
+	if WritesInto(dst) {
+		var buf bytes.Buffer
+		if err = fill(&buf); err != nil {
+			ownErr = err
+			return err
+		}
+		return writeInto(at, buf.Bytes())
+	}
 	dir, base := filepath.Split(dst)
 	if dir == "" {
 		dir = "."
@@ -354,6 +415,12 @@ func atomicWrite(dst, src string, perm os.FileMode, fill func(io.Writer) error) 
 	if err = fault(at, StageRename, tmp.Name()); err != nil {
 		return err
 	}
+	if before != nil {
+		if err = before(); err != nil {
+			ownErr = err
+			return err
+		}
+	}
 	if err = os.Rename(tmp.Name(), dst); err != nil {
 		return err
 	}
@@ -393,8 +460,9 @@ func (p *Package) headerFor(m *member) zip.FileHeader {
 }
 
 // writeMember compresses data with the header's method and writes it with
-// sizes and CRC in the local header (no data descriptor).
-func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte) error {
+// sizes and CRC in the local header (no data descriptor). A ratio past l
+// is refused.
+func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte, l Limits) error {
 	var body []byte
 	switch fh.Method {
 	case zip.Store:
@@ -419,6 +487,9 @@ func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte) error {
 	fh.CRC32 = crc32.ChecksumIEEE(data)
 	fh.CompressedSize64 = uint64(len(body))
 	fh.UncompressedSize64 = uint64(len(data))
+	if err := l.checkRatio(fh.UncompressedSize64, fh.CompressedSize64); err != nil {
+		return err
+	}
 	w, err := zw.CreateRaw(&fh)
 	if err != nil {
 		return err
@@ -435,7 +506,7 @@ func writeMember(zw *zip.Writer, fh zip.FileHeader, data []byte) error {
 // byte for byte the one writeMember writes for the same content. Memory
 // over time: the second pass costs a compression, not a copy of the
 // member.
-func writePatch(zw *zip.Writer, fh zip.FileHeader, p *splice.Patch) error {
+func writePatch(zw *zip.Writer, fh zip.FileHeader, p *splice.Patch, l Limits) error {
 	crc := crc32.NewIEEE()
 	n := uint64(p.Len()) //nolint:gosec // G115: a length is never negative
 	fh.Flags &^= 0x8
@@ -456,6 +527,9 @@ func writePatch(zw *zip.Writer, fh zip.FileHeader, p *splice.Patch) error {
 		return fmt.Errorf("unsupported compression method %d", fh.Method)
 	}
 	fh.CRC32 = crc.Sum32()
+	if err := l.checkRatio(fh.UncompressedSize64, fh.CompressedSize64); err != nil {
+		return err
+	}
 	w, err := zw.CreateRaw(&fh)
 	if err != nil {
 		return err
@@ -514,26 +588,51 @@ func (c crcWriter) Write(b []byte) (int, error) {
 	return c.w.Write(b)
 }
 
-// copyMember copies an untouched member's compressed bytes. It uses
-// zip.Writer.Copy, except when the central header carries a zip64 extra
-// field, which the writer would duplicate; then the same raw copy is done
-// with that field removed.
-func copyMember(zw *zip.Writer, zf *zip.File) error {
-	stripped := stripZip64(zf.Extra)
-	if len(stripped) == len(zf.Extra) {
-		return zw.Copy(zf)
+// errCut is a member whose data runs past the end of the archive.
+var errCut = errors.New("the member's data runs past the end of the archive")
+
+// copyMember copies an untouched member's compressed bytes, as
+// zip.Writer.Copy does, but without a zip64 extra field of the central
+// header, which the writer would duplicate. A member whose data the
+// archive did not hold whole when it was opened is errCut: its copy would
+// declare bytes that are not there, and the package could not be opened
+// again. A copy that comes out shorter than the header declares fails with
+// ErrChangedOnDisk when the file is no longer as long as it was, else with
+// zip.ErrFormat.
+func (p *Package) copyMember(zw *zip.Writer, zf *zip.File) error {
+	off, err := zf.DataOffset()
+	if err != nil {
+		return p.shortened(err)
+	}
+	if n := zf.CompressedSize64; n > 0 && (off > p.size || n > uint64(p.size-off)) { //nolint:gosec // G115: off is at most the size
+		return errCut
 	}
 	r, err := zf.OpenRaw()
 	if err != nil {
-		return err
+		return p.shortened(err)
 	}
 	fh := zf.FileHeader
-	fh.Extra = stripped
+	fh.Extra = stripZip64(zf.Extra)
 	w, err := zw.CreateRaw(&fh)
 	if err != nil {
 		return err
 	}
-	_, err = io.Copy(w, r)
+	n, err := io.Copy(w, r)
+	if err == nil && uint64(n) < zf.CompressedSize64 { //nolint:gosec // G115: a count of bytes is never negative
+		err = p.shortened(zip.ErrFormat)
+	}
+	return err
+}
+
+// shortened returns ErrChangedOnDisk when the file the package reads is
+// shorter than it was when opened, else err.
+func (p *Package) shortened(err error) error {
+	if p.file == nil {
+		return err
+	}
+	if info, serr := p.file.Stat(); serr == nil && info.Size() < p.info.Size() {
+		return ErrChangedOnDisk
+	}
 	return err
 }
 

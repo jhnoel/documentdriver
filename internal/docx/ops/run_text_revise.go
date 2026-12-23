@@ -73,7 +73,7 @@ func charMatches(text []rune, needle string) [][2]int {
 
 // candidates are the paragraphs the operation may edit: at's, or (all)
 // every paragraph of the main document part with its address (typed.rs
-// addressable_paragraphs).
+// addressable_paragraphs), the stored copies of text boxes apart.
 func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 	if o.At != nil {
 		part, p, id, err := env.textParagraph(*o.At)
@@ -87,7 +87,7 @@ func (o *ReviseText) candidates(env *Env) ([]reviseRegion, error) {
 		return nil, err
 	}
 	var out []reviseRegion
-	for _, p := range x.AllParagraphs() {
+	for _, p := range x.ShownParagraphs() {
 		if id, ok := env.WS.ParaID(p); ok {
 			out = append(out, reviseRegion{part: main, p: p, id: id.ID})
 		} else if v, ok := model.Attr(p, "paraId"); ok && model.IsStoredParaID(v) {
@@ -186,10 +186,10 @@ func (o *ReviseText) Run(env *Env) error {
 	var story *core.Handle
 	for r, reg := range regions {
 		var edits []textEdit
-		for _, s := range spans {
-			if s.region == r {
-				edits = append(edits, textEdit{s.start, s.end, o.Edits[s.edit].With, fmt.Sprintf("edits[%d].select", s.edit), fmt.Sprintf("edits[%d].with", s.edit)})
-			}
+		for len(spans) > 0 && spans[0].region == r { // sorted by region
+			s := spans[0]
+			spans = spans[1:]
+			edits = append(edits, textEdit{s.start, s.end, o.Edits[s.edit].With, fmt.Sprintf("edits[%d].select", s.edit), fmt.Sprintf("edits[%d].with", s.edit)})
 		}
 		if len(edits) == 0 {
 			continue

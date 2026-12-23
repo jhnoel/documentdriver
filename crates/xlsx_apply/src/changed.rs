@@ -9,8 +9,8 @@ use std::rc::Rc;
 use xlsx_model::{REF_NAME, REF_TABLE, Ref, parse_ref};
 use xlsx_ops::{Unit, UnitKind};
 use xlsx_read::{
-    CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions, RangesRequest,
-    TableEntry, WorkbookResult,
+    BookReader, CellsReader, CellsRequest, DEFAULT_LIMIT, NameEntry, Options as ReadOptions,
+    RangesRequest, SheetEntry, TableEntry, WorkbookResult,
 };
 
 /// read_options are the options of apply's read-backs, which show no base.
@@ -311,22 +311,23 @@ pub(crate) fn drop_same_reads(
         .iter()
         .zip(&now_links)
         .map(|(a, b)| a.is_some() && a == b);
-    let mut was = SheetReader {
-        data: input,
-        wb: None,
-    };
-    let mut now = SheetReader {
-        data: output,
-        wb: None,
-    };
-    keep_changed(res, |id, _| match kinds.get(id) {
-        None => Ok(true),
-        Some(UnitKind::UnitRange) => Ok(!same_links.next().unwrap_or_default()),
-        Some(_) => {
-            let a = was.shown(id)?;
-            let b = now.shown(id)?;
-            Ok(a.is_none() || a != b)
-        }
+    let sheets: Vec<&str> = res
+        .changed_ids
+        .iter()
+        .map(String::as_str)
+        .filter(|id| kinds.get(*id) == Some(&UnitKind::UnitSheet))
+        .collect();
+    let (was, now) = (
+        shown_sheets(input, &sheets)?,
+        shown_sheets(output, &sheets)?,
+    );
+    let mut same_sheets = was.iter().zip(&now).map(|(a, b)| a.is_some() && a == b);
+    keep_changed(res, |id, _| {
+        Ok(match kinds.get(id) {
+            None => true,
+            Some(UnitKind::UnitRange) => !same_links.next().unwrap_or_default(),
+            Some(_) => !same_sheets.next().unwrap_or_default(),
+        })
     })
 }
 
@@ -354,47 +355,49 @@ fn shown_links(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> 
     Ok(shown)
 }
 
-/// SheetReader reads what dropSameReads compares of a sheet in one
-/// package, its workbook summary read once, on the first sheet asked.
-pub(crate) struct SheetReader<'a> {
-    pub(crate) data: &'a Rc<Vec<u8>>,
-    pub(crate) wb: Option<WorkbookResult>,
+/// shown_sheets returns, for each sheet of ids, the hash of what read shows
+/// of it in data (sheetRead), and None when it cannot show it (a sheet data
+/// lacks or cannot read). It opens the package once, beside its summary,
+/// and holds one sheet of it at a time.
+fn shown_sheets(data: &Rc<Vec<u8>>, ids: &[&str]) -> Result<Vec<Option<String>>> {
+    let mut shown = vec![None; ids.len()];
+    if ids.is_empty() {
+        return Ok(shown);
+    }
+    let opt = read_options();
+    let Ok(wb) = xlsx_read::workbook(data, &opt) else {
+        return Ok(shown); // an unreadable package reads differently
+    };
+    let mut entries = HashMap::new();
+    for e in &wb.sheets {
+        entries.entry(e.id.as_str()).or_insert(e);
+    }
+    let mut book = BookReader::new(data, &opt);
+    for (id, shown) in ids.iter().zip(&mut shown) {
+        if let Some(sheet) = entries.get(id).and_then(|e| read_sheet(&mut book, e)) {
+            *shown = Some(cli::hash(&cli::marshal(&sheet)?));
+        }
+    }
+    Ok(shown)
 }
 
-impl SheetReader<'_> {
-    /// shown returns the hash of what read shows of sheet id, as JSON (which
-    /// is several times the sheet, too much to hold two of), and None when
-    /// the package cannot show it (a sheet it lacks).
-    pub(crate) fn shown(&mut self, id: &str) -> Result<Option<String>> {
-        let shown = self.sheet(id).map(|s| cli::marshal(&s)).transpose()?;
-        Ok(shown.map(|b| cli::hash(&b)))
-    }
-
-    /// sheet returns sheetRead of sheet id ("sheet:Budget") in r's package,
-    /// and None when the package has no such sheet or cannot read it.
-    pub(crate) fn sheet(&mut self, id: &str) -> Option<SheetRead> {
-        let opt = read_options();
-        let wb = match &mut self.wb {
-            Some(wb) => wb,
-            // An unreadable package reads differently.
-            none => none.insert(xlsx_read::workbook(self.data, &opt).ok()?),
-        };
-        let entry = wb.sheets.iter().find(|s| s.id == id)?.clone();
-        let req = CellsRequest {
-            sheet: entry.id.clone(),
-            styles: true,
-            ..Default::default()
-        };
-        let mut cells = xlsx_read::cells(self.data, &req, &opt).ok()?;
-        cells.values_stale = false; // the package's, not the sheet's; so is base, which is not read
-        let cm = xlsx_read::comments(self.data, &entry.name, &opt).ok()?;
-        Some(SheetRead {
-            entry,
-            cells: Some(cells),
-            comments: cm.comments,
-            comment_notes: cm.notes,
-        })
-    }
+/// read_sheet returns sheetRead of the sheet of summary entry e in book's
+/// package, and None when it cannot be read.
+fn read_sheet(book: &mut BookReader, e: &SheetEntry) -> Option<SheetRead> {
+    let req = CellsRequest {
+        sheet: e.id.clone(),
+        styles: true,
+        ..Default::default()
+    };
+    let mut cells = book.cells(&req).ok()?;
+    cells.values_stale = false; // the package's, not the sheet's; so is base, which is not read
+    let cm = book.comments(&e.name).ok()?;
+    Some(SheetRead {
+        entry: e.clone(),
+        cells: Some(cells),
+        comments: cm.comments,
+        comment_notes: cm.notes,
+    })
 }
 
 /// linkRange is what dropSameReads compares of a range listed for a

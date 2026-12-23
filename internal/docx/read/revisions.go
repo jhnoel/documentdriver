@@ -7,14 +7,17 @@ import (
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
+	"github.com/jhnoel/documentdriver/internal/docx/revise"
 	"github.com/jhnoel/documentdriver/internal/docx/view"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
-// propChanges are the property-change record elements.
+// propChanges are the property-change record elements and the marks of
+// inserted, deleted and merged cells.
 var propChanges = []string{
 	"rPrChange", "pPrChange", "sectPrChange", "tblPrChange", "trPrChange",
-	"tcPrChange", "tblGridChange", "numberingChange",
+	"tcPrChange", "tblGridChange", "numberingChange", "tblPrExChange",
+	"cellIns", "cellDel", "cellMerge",
 }
 
 // revisionKind is the kind name of a revision element by its local name,
@@ -32,7 +35,7 @@ func revisionKind(n *tree.Node) (string, bool) {
 
 // revisionEntry is one listed revision: its attributes, its paragraph's
 // part-local index, locator and text, and (not printed) the revision
-// element and its paragraph (nil for a table row's).
+// element and its paragraph (nil for one that belongs to no paragraph).
 type revisionEntry struct {
 	id, kind, author, date string
 	paragraph              int
@@ -41,7 +44,7 @@ type revisionEntry struct {
 }
 
 // entryFor returns a revision entry from node n's revision attributes;
-// para is the paragraph holding n, nil for a row revision.
+// para is the paragraph holding n, nil for a change of a table or section.
 func entryFor(n, para *tree.Node, kind string, paragraph int, locator, text string) revisionEntry {
 	return revisionEntry{
 		id: model.AttrOr(n, "id"), kind: kind, author: model.AttrOr(n, "author"),
@@ -53,15 +56,18 @@ func entryFor(n, para *tree.Node, kind string, paragraph int, locator, text stri
 // collectRevisions lists the tracked changes of the story paragraphs
 // under container: content wrappers (with their all-view span and text),
 // paragraph-mark insertions and deletions, property changes, then table
-// row insertions and deletions.
+// row insertions and deletions, then the other changes of tables and
+// sections (revise.StructureRevisions): the elements and the order of
+// revise.Revisions.
 func collectRevisions(container *tree.Node) []revisionEntry {
 	var out []revisionEntry
-	for _, p := range model.ParagraphsIn(container) {
+	boxes := model.FindTextBoxes(container)
+	for _, p := range revise.Paragraphs(container, boxes) {
 		segs := model.BuildSegments(p.Node)
 		loc := func(a, b int) string {
 			return "p" + strconv.Itoa(p.Index) + ":" + strconv.Itoa(a) + "-" + strconv.Itoa(b)
 		}
-		wrappers := model.Descendants(p.Node, func(n *tree.Node) bool {
+		wrappers := revise.Own(p.Node, boxes, func(n *tree.Node) bool {
 			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p.Node)
 		})
 		for _, w := range wrappers {
@@ -99,28 +105,68 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 			n := utf8.RuneCountInString(model.AllText(segs))
 			out = append(out, entryFor(m, p.Node, kind, p.Index, loc(n, n), ""))
 		}
-		props := model.Descendants(p.Node, func(n *tree.Node) bool {
+		props := revise.Own(p.Node, boxes, func(n *tree.Node) bool {
 			k, ok := revisionKind(n)
-			return ok && k != "ins" && k != "del" && k != "moveFrom" && k != "moveTo"
+			return ok && strings.HasSuffix(k, "Change") && k != "tblPrExChange"
 		})
 		for _, n := range props {
 			kind, _ := revisionKind(n)
 			out = append(out, entryFor(n, p.Node, kind, p.Index, loc(0, 0), ""))
 		}
+		if m := revise.NumberingMark(p.Node); m != nil {
+			out = append(out, entryFor(m, p.Node, m.Local(), p.Index, "numbering", ""))
+		}
 	}
-	rows := model.Descendants(container, func(n *tree.Node) bool { return model.IsW(n, "tr") })
+	rows := revise.Shown(container, boxes, func(n *tree.Node) bool { return model.IsW(n, "tr") })
 	for _, row := range rows {
-		m := model.RowRevision(row)
-		if m == nil {
-			continue
+		for _, m := range model.RowRevisions(row) {
+			out = append(out, entryFor(m, nil, m.Local(), 0, "row", ""))
 		}
-		kind, ok := revisionKind(m)
-		if !ok {
-			kind = "ins"
-		}
-		out = append(out, entryFor(m, nil, kind, 0, "row", ""))
+	}
+	for _, n := range revise.StructureRevisions(container, boxes) {
+		out = append(out, entryFor(n, nil, n.Local(), 0, structureLocators[n.Local()], ""))
 	}
 	return out
+}
+
+// structureLocators are the locators of the changes that belong to no
+// paragraph: what each changes.
+var structureLocators = map[string]string{
+	"tblPrChange": "table", "tblGridChange": "table", "tblPrExChange": "row", "trPrChange": "row",
+	"tcPrChange": "cell", "cellIns": "cell", "cellDel": "cell", "cellMerge": "cell", "sectPrChange": "section",
+}
+
+// structureAddress returns the address of what a change of a body table,
+// row, cell or section applies to (tables: view.TablePositions, made when
+// first asked for), and "" for another change, or for a table outside the
+// body or a row or cell in a content control, which have none.
+func structureAddress(st *model.Document) func(*tree.Node) string {
+	var tables map[*tree.Node]string
+	return func(rev *tree.Node) string {
+		if model.IsW(rev, "sectPrChange") {
+			sect := rev.Parent()
+			if p := boundaryParagraph(sect); p != nil {
+				if a, ok := st.ParaIDs().IDs[p]; ok {
+					return "section:" + a.ID
+				}
+			}
+			if sect != nil && model.IsW(sect.Parent(), "body") {
+				return "section:final"
+			}
+			return ""
+		}
+		if _, ok := structureLocators[rev.Local()]; !ok && (rev.Parent() == nil || !model.IsW(rev.Parent(), "trPr")) {
+			return ""
+		}
+		if tables == nil {
+			tables = view.TablePositions(st.XML)
+		}
+		// The change is in the properties of what it applies to.
+		if p := rev.Parent(); p != nil {
+			return tables[p.Parent()]
+		}
+		return ""
+	}
 }
 
 // listRevisions is the revisions read kind: the body's tracked changes,
@@ -132,10 +178,14 @@ func collectRevisions(container *tree.Node) []revisionEntry {
 // markup shows (ruling B46): its stored id, with "~k" for the kth entry
 // with that id. The notes are rendered only when a notes part holds a
 // revision element, so a document without note revisions lists exactly
-// what it listed before.
+// what it listed before. A change of a body table, row, cell or section
+// has the address of what it changed (at, structureAddress), one in a text
+// box the address of its paragraph there (paragraph, boxAddress).
 func listRevisions(st *model.Document, opt Options) (Object, error) {
 	pkg, x := st.Pkg, st.XML
 	revisions := []any{}
+	address := structureAddress(st)
+	boxed := boxAddress(st)
 	var number func(*tree.Node) string
 	add := func(entries []revisionEntry, part string, where func(revisionEntry) string) {
 		for _, e := range entries {
@@ -145,11 +195,15 @@ func listRevisions(st *model.Document, opt Options) (Object, error) {
 			}
 			if part != "" {
 				o["part"] = part
+			} else if at := address(e.node); at != "" {
+				o["at"] = at
 			}
 			if where != nil {
 				if p := where(e); p != "" {
 					o["paragraph"] = p
 				}
+			} else if p := boxed(e.para); p != "" {
+				o["paragraph"] = p
 			}
 			revisions = append(revisions, o)
 		}
@@ -196,6 +250,32 @@ func listRevisions(st *model.Document, opt Options) (Object, error) {
 		add(kept, name, func(e revisionEntry) string { return noteRevisionLocation(ids, refs, e.node, e.para) })
 	}
 	return Object{"revisions": revisions}, nil
+}
+
+// boxAddress returns the address of a paragraph in a text box of the
+// body, a header or a footer, and "" for another: paragraph_index names
+// the paragraph holding the box.
+func boxAddress(st *model.Document) func(*tree.Node) string {
+	var story map[*tree.Node]string
+	return func(p *tree.Node) string {
+		a := p
+		for a != nil && !model.IsW(a, "txbxContent") {
+			a = a.Parent()
+		}
+		if a == nil {
+			return ""
+		}
+		if id, ok := st.ParaIDs().IDs[p]; ok {
+			return id.ID
+		}
+		if story == nil {
+			story = map[*tree.Node]string{}
+			for _, s := range view.StoryParagraphs(st) {
+				story[s.Node] = s.ID
+			}
+		}
+		return story[p]
+	}
 }
 
 // noteRevisionLocation returns the address read shows a note paragraph

@@ -1,0 +1,9 @@
+arg xlsx
+arg apply
+arg in.xlsx
+arg plan.json
+in af09691677f41a8c3112f54d39bbdac7ff05c2cd0dd694444d9054925ea5d62d in.xlsx
+in 5a4e52fc7d08b546d9d7523596e3f22d60139ba365df58b28f0fee8312d8eda5 plan.json
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 73d9134cb76c8533a25b8b658fe273ca4408f3d56fa077a6673a35cde4afb491

@@ -49,7 +49,8 @@ impl ColumnFormat {
             self.width,
             self.hidden,
             None,
-        )?;
+        )
+        .map_err(|err| cols_refusal(&s, err))?;
         if cols == orig {
             return Ok(()); // unchanged: the columns already have the values
         }

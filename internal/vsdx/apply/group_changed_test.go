@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
@@ -67,5 +68,28 @@ func TestGroupResizeListsDescendants(t *testing.T) {
 	}
 	if b := boxes["page0/s7"]; len(b) != 4 || b[2] != 300 || b[3] != 300 {
 		t.Errorf("s7 box = %v, want 300 x 300", b)
+	}
+}
+
+// TestTakeBelow checks the descendants of each group of a page: in read's
+// paint order, and each given once, whichever group comes first.
+func TestTakeBelow(t *testing.T) {
+	page := &pageParts{
+		order:  []string{"d", "b", "a", "c", "e"},
+		parent: map[string]string{"a": "", "b": "a", "c": "b", "d": "b", "e": ""},
+	}
+	for group, want := range map[string][]string{"a": {"d", "b", "c"}, "b": {"d", "c"}, "c": {}, "": {}, "x": {}} {
+		if got := membersOf(page).takeBelow(group); !slices.Equal(got, want) {
+			t.Errorf("below %q: %v, want %v", group, got, want)
+		}
+	}
+	m := membersOf(page)
+	for _, c := range []struct {
+		group string
+		want  []string
+	}{{"b", []string{"d", "c"}}, {"a", []string{"b"}}, {"a", nil}} {
+		if got := m.takeBelow(c.group); !slices.Equal(got, c.want) {
+			t.Errorf("then below %q: %v, want %v", c.group, got, c.want)
+		}
 	}
 }

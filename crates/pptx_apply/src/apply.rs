@@ -57,6 +57,8 @@ impl Drop for Opened {
 pub(crate) struct DeckFile<'a> {
     path: &'a str,
     open: OnceCell<Opened>,
+    /// read is the deck read_slide reads slides of.
+    read: OnceCell<(Rc<Deck>, Opened)>,
 }
 
 impl DeckFile<'_> {
@@ -65,6 +67,7 @@ impl DeckFile<'_> {
         DeckFile {
             path,
             open: OnceCell::new(),
+            read: OnceCell::new(),
         }
     }
 
@@ -82,10 +85,19 @@ impl DeckFile<'_> {
         Ok((p, d))
     }
 
-    /// read_slide reads one slide through the read model.
+    /// read_slide reads one slide through the read model. The slides share one
+    /// reading of the deck; one that fails there, as when the slides before it
+    /// used up a limit, is read again from a reading of its own.
     pub(crate) fn read_slide(&self, slide: &str) -> Result<Rc<Slide>> {
-        let (_open, d) = self.open_read()?;
-        d.read_slide(&d.resolve_slide(slide)?)
+        let shared = match self.read.get() {
+            Some((d, _)) => d,
+            None => {
+                let (p, d) = self.open_read()?;
+                &self.read.get_or_init(|| (d, p)).0
+            }
+        };
+        let read = |d: &Deck| d.read_slide(&d.resolve_slide(slide)?);
+        read(shared).or_else(|_| read(&self.open_read()?.1))
     }
 }
 
@@ -386,6 +398,7 @@ pub(crate) fn result(
             .filter(|s| !made.contains(&lower(s)) && !gone.contains(&lower(s))),
     );
     let copies = copies_of(in_, tx, &kept)?;
+    hz_post.extend(stale_pictures(tx, &present));
     res.hazards = plan::mark_new(&hz_pre, &hz_post, &copies.created());
     name_sources(in_, &copies, &mut res.hazards)?;
     res.deleted.extend(
@@ -397,7 +410,7 @@ pub(crate) fn result(
     // Each equation address is listed once.
     let mut listed = BTreeSet::new();
     res.deleted.extend(
-        tx.deleted_equations()
+        tx.deleted_held()
             .into_iter()
             .chain(cell_eqs)
             .filter(|e| listed.insert(e.clone())),
@@ -553,23 +566,27 @@ pub(crate) fn reordered(pre: &Slide, post: &Slide) -> BTreeSet<String> {
         .collect()
 }
 
-/// lis marks the indices of one longest increasing subsequence of seq.
+/// lis marks the indices of one longest increasing subsequence of seq: of
+/// those that end first, the one whose every entry comes earliest before
+/// the next.
 pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
-    let mut length = vec![1; seq.len()];
+    // runs[k] are the indices whose longest run up to them has k+1 entries.
+    // Along one of them seq never grows, and their last entries grow with
+    // k, so both searches are binary.
+    let mut runs: Vec<Vec<usize>> = Vec::new();
     let mut prev = vec![None; seq.len()];
-    let mut best = None;
-    for i in 0..seq.len() {
-        for j in 0..i {
-            if seq[j] < seq[i] && length[j] + 1 > length[i] {
-                length[i] = length[j] + 1;
-                prev[i] = Some(j);
-            }
+    for (i, &x) in seq.iter().enumerate() {
+        let k = runs.partition_point(|r| r.last().is_some_and(|&j| seq[j] < x));
+        if let Some(r) = k.checked_sub(1).and_then(|k| runs.get(k)) {
+            prev[i] = r.get(r.partition_point(|&j| seq[j] >= x)).copied();
         }
-        if best.is_none_or(|b: usize| length[i] > length[b]) {
-            best = Some(i);
+        match runs.get_mut(k) {
+            Some(r) => r.push(i),
+            None => runs.push(vec![i]),
         }
     }
     let mut out = vec![false; seq.len()];
+    let mut best = runs.last().and_then(|r| r.first()).copied();
     while let Some(i) = best {
         out[i] = true;
         best = prev[i];
@@ -620,6 +637,30 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
     })
 }
 
+/// stalePictures returns the stale-picture hazards of a plan: the objects,
+/// among those present (ids by lower-case slide), whose text the plan
+/// changed while the picture that stands for it in programs that cannot show
+/// its equations stays as it was. Only the plan knows, so read never reports
+/// one.
+fn stale_pictures(tx: &pptx_ops::Tx, present: &BTreeMap<String, BTreeSet<String>>) -> Vec<Hazard> {
+    let mut out = Vec::new();
+    for at in tx.stale_pictures() {
+        let (slide, id) = at.split_once('/').unwrap_or((&at, ""));
+        if present
+            .get(&lower(slide))
+            .is_some_and(|ids| ids.contains(id))
+        {
+            out.push(Hazard {
+                kind: "stale-picture".into(),
+                detail: "the picture that programs without equation support show instead of the text still shows the text as it was".into(),
+                id: at,
+                new: false,
+            });
+        }
+    }
+    out
+}
+
 /// hazards returns the read model's hazards on a slide.
 pub(crate) fn hazards(s: &Slide) -> Vec<Hazard> {
     let hazard = |h: &pptx_model::Hazard| Hazard {
@@ -657,6 +698,41 @@ mod tests {
             (vec![3, 1, 2, 0, 4], vec![false, true, true, false, true]),
         ] {
             assert_eq!(lis(&seq), want, "{seq:?}");
+        }
+    }
+
+    /// lis by comparing every pair of entries.
+    fn lis_by_pairs(seq: &[i64]) -> Vec<bool> {
+        let (mut length, mut prev) = (vec![1; seq.len()], vec![None; seq.len()]);
+        let mut best = None;
+        for i in 0..seq.len() {
+            for j in 0..i {
+                if seq[j] < seq[i] && length[j] + 1 > length[i] {
+                    (length[i], prev[i]) = (length[j] + 1, Some(j));
+                }
+            }
+            if best.is_none_or(|b: usize| length[i] > length[b]) {
+                best = Some(i);
+            }
+        }
+        let mut out = vec![false; seq.len()];
+        while let Some(i) = best {
+            out[i] = true;
+            best = prev[i];
+        }
+        out
+    }
+
+    /// The same entries as lis_by_pairs, for every sequence of up to six
+    /// numbers below six, repeated ones too.
+    #[test]
+    fn lis_marks_as_by_pairs() {
+        let mut seqs = vec![Vec::new()];
+        while let Some(seq) = seqs.pop() {
+            assert_eq!(lis(&seq), lis_by_pairs(&seq), "{seq:?}");
+            if seq.len() < 6 {
+                seqs.extend((0..6).map(|x| [seq.as_slice(), &[x]].concat()));
+            }
         }
     }
 

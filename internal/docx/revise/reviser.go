@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Mode is a plan's change mode.
@@ -96,6 +98,9 @@ type Floor interface {
 	// NextRevisionID returns the lowest revision id no story of the
 	// document holds and no earlier call or reservation gave.
 	NextRevisionID() (uint64, error)
+	// FreeRevisionID returns the lowest revision id no story of the
+	// document holds and no earlier call gave.
+	FreeRevisionID() (uint64, error)
 	// ReserveRevisionIDs marks every id up to last as given.
 	ReserveRevisionIDs(last uint64)
 }
@@ -107,6 +112,31 @@ func (r *Reviser) SetFloor(f Floor) { r.floor = f }
 
 // Mode returns the reviser's change mode.
 func (r *Reviser) Mode() Mode { return r.mode }
+
+// idName is the qualified name of the w:id attribute of revision element
+// n: the one it has, or else the name for a new one.
+func idName(n *tree.Node) string {
+	for _, a := range n.Attrs() {
+		if strings.HasSuffix(a.Name, ":id") && !strings.HasPrefix(a.Name, "xmlns:") {
+			return a.Name
+		}
+	}
+	return wName(n, "id")
+}
+
+// usedRevisionIDs returns the decimal revision ids under root.
+func usedRevisionIDs(root *tree.Node) map[uint64]bool {
+	used := map[uint64]bool{}
+	root.Walk(func(n *tree.Node) bool {
+		if isRevisionIDTag(n) {
+			if v, ok := model.ParseRevisionID(model.AttrOr(n, "id")); ok {
+				used[v] = true
+			}
+		}
+		return true
+	})
+	return used
+}
 
 // Ledger returns the revision elements authored so far, in order.
 func (r *Reviser) Ledger() []*tree.Node {
@@ -120,11 +150,17 @@ func (r *Reviser) Ledger() []*tree.Node {
 // ErrRevise wraps a failed authoring step.
 var ErrRevise = errors.New("revise")
 
-// attrs are the revision attributes of a new revision element at n (w:id
-// first, as Word writes them; Finish gives the id).
-func (r *Reviser) attrs(n *tree.Node) [][2]string {
-	return [][2]string{{wName(n, "id"), "0"}, {wName(n, "author"), r.author}, {wName(n, "date"), r.date}}
+// attrs are the revision attributes of a new revision element (w:id
+// first, as Word writes them; Finish gives the id), their names as q gives
+// them for a local name.
+func (r *Reviser) attrs(q func(local string) string) [][2]string {
+	return [][2]string{{q("id"), "0"}, {q("author"), r.author}, {q("date"), r.date}}
 }
+
+// detachedName is the qualified name of WordprocessingML attribute local
+// on a new element that has no place yet: with the prefix w, which a new
+// element's name has until it is placed.
+func detachedName(local string) string { return "w:" + local }
 
 // note records an authored revision element in the ledger.
 func (r *Reviser) note(h *edit.Handle, n *tree.Node) { r.ledger = append(r.ledger, authored{h, n}) }
@@ -139,7 +175,7 @@ func (r *Reviser) mark(h *edit.Handle, c *tree.Node, kind string) (*tree.Node, e
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
-	for _, a := range r.attrs(c) {
+	for _, a := range r.attrs(func(local string) string { return wName(c, local) }) {
 		if err := h.SetNodeAttr(m, a[0], a[1]); err != nil {
 			return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 		}
@@ -173,7 +209,7 @@ func (r *Reviser) Insert(h *edit.Handle, nodes []*tree.Node) (*tree.Node, error)
 
 // wrap wraps nodes in a new revision element w:kind and records it.
 func (r *Reviser) wrap(h *edit.Handle, kind string, nodes []*tree.Node) (*tree.Node, error) {
-	w, err := h.Wrap(nodes[0], nodes[len(nodes)-1], docxedit.W(kind), r.attrs(nodes[0]))
+	w, err := h.Wrap(nodes[0], nodes[len(nodes)-1], docxedit.W(kind), r.attrs(detachedName))
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
@@ -212,7 +248,8 @@ func contiguous(nodes []*tree.Node) error {
 // paragraph: they go into one w:del (several when the author's own
 // insertions split them), and their text and field code become deleted
 // text. Content inside the author's own pending insertion is removed
-// instead, and an insertion it empties goes too. A hyperlink the deleted
+// instead, and an insertion it empties goes too; a comment's reference in
+// it stays. A hyperlink the deleted
 // nodes lie in is noted: Finish removes it if the operation leaves it
 // without content.
 func (r *Reviser) Delete(h *edit.Handle, nodes []*tree.Node) error {
@@ -239,6 +276,9 @@ func (r *Reviser) Delete(h *edit.Handle, nodes []*tree.Node) error {
 			continue
 		}
 		if err := flush(); err != nil {
+			return err
+		}
+		if err := keepReferences(h, n); err != nil {
 			return err
 		}
 		if err := h.RemoveNode(n); err != nil {
@@ -292,6 +332,10 @@ func (r *Reviser) MarkParagraph(h *edit.Handle, p *tree.Node, kind string) (*tre
 		return nil, fmt.Errorf("%w: paragraph mark kind %q", ErrRevise, kind)
 	}
 	if own := model.ParagraphMarkIns(p); kind == "del" && own != nil && model.AttrOr(own, "author") == r.author {
+		if model.IsLocal(own, "ins") {
+			// The one mark alone: no walk over the story around it.
+			return nil, (&settler{h: h, join: r.join}).resolveMark(p, own)
+		}
 		_, err := Settle(h, p.Parent(), Options{Select: func(n *tree.Node) bool { return n == own }, Join: r.join})
 		return nil, err
 	}
@@ -314,8 +358,7 @@ func (r *Reviser) MarkRow(h *edit.Handle, tr *tree.Node, kind string) (*tree.Nod
 		return nil, fmt.Errorf("%w: row mark kind %q", ErrRevise, kind)
 	}
 	if m := model.RowRevision(tr); kind == "del" && m != nil && model.IsW(m, "ins") && model.AttrOr(m, "author") == r.author {
-		_, err := Settle(h, tr.Parent(), Options{Select: func(n *tree.Node) bool { return n == m }})
-		return nil, err
+		return nil, (&settler{h: h}).resolveRow(tr, m)
 	}
 	trpr, err := r.container(h, tr, "trPr")
 	if err != nil {
@@ -350,6 +393,53 @@ func base(bag *tree.Node, keep []string) []*tree.Node {
 		}
 	}
 	return out
+}
+
+// numberingMarks returns the revision marks (w:ins, w:numberingChange) in
+// property c when it is a w:numPr: they record that the paragraph around it
+// was numbered, and are no property.
+func numberingMarks(c *tree.Node) []*tree.Node {
+	var marks []*tree.Node
+	if model.IsW(c, "numPr") {
+		for _, m := range c.Elements() {
+			if isRevisionIDTag(m) {
+				marks = append(marks, m)
+			}
+		}
+	}
+	return marks
+}
+
+// noteCopies records the numberingMarks of the properties in bag, copies of
+// pending ones, in track mode: Finish gives them ids of their own.
+func (r *Reviser) noteCopies(h *edit.Handle, bag *tree.Node) {
+	if r.mode != Track {
+		return
+	}
+	for _, c := range bag.Elements() {
+		for _, m := range numberingMarks(c) {
+			r.note(h, m)
+		}
+	}
+}
+
+// CopyBytes returns the bytes of a copy of property c for a new
+// paragraph: c's without its numberingMarks.
+func CopyBytes(c *tree.Node) []byte {
+	b := c.Bytes()
+	for _, m := range numberingMarks(c) {
+		b = bytes.Replace(b, m.Bytes(), nil, 1)
+	}
+	return b
+}
+
+// unmarked returns the concatenated CopyBytes of nodes.
+func unmarked(nodes []*tree.Node) []byte {
+	var b bytes.Buffer
+	for _, n := range nodes {
+		b.Write(CopyBytes(n))
+	}
+	return b.Bytes()
 }
 
 // baseBytes returns the base property nodes' bytes excluding keep.
@@ -389,16 +479,17 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 		return true, dropReverted(h, bag, rec, spec.keep)
 	}
 	// The record is parsed whole, its snapshot the base properties'
-	// bytes before the change, and placed where the schema puts it.
+	// bytes before the change, and placed last: every container's record
+	// ends it, after the extensions the schema does not name too.
 	var frag bytes.Buffer
 	frag.WriteString("<w:" + spec.record)
 	for _, a := range recordAttrs(bag, spec.record, r.author, r.date) {
-		frag.WriteString(" " + a[0] + `="` + string(tree.EscapeText(a[1])) + `"`)
+		frag.WriteString(" " + a[0] + `="` + xmlscan.EscapeAttr(a[1], '"') + `"`)
 	}
 	frag.WriteString("><w:" + bag.Local() + ">")
 	frag.Write(before)
 	frag.WriteString("</w:" + bag.Local() + "></w:" + spec.record + ">")
-	nodes, err := h.Workspace().Parse(bag, frag.Bytes(), nil)
+	nodes, err := h.Workspace().Parse(bag, frag.Bytes(), wordNS)
 	if err != nil || len(nodes) != 1 {
 		return true, fmt.Errorf("%w: the property snapshot does not parse: %w", ErrRevise, err)
 	}
@@ -408,11 +499,28 @@ func (r *Reviser) Property(h *edit.Handle, bag *tree.Node, mutate func() error) 
 	snap := model.ChildW(nodes[0], bag.Local())
 	h.Workspace().RecordCopy(snap, bag)
 	h.Workspace().RecordCopies(snap, originals)
-	if err := h.PlaceNew(bag, nodes[0]); err != nil {
+	if err := h.PlaceAt(bag, nodes[0], afterElements(bag)); err != nil {
 		return true, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
 	r.note(h, nodes[0])
+	// The snapshot keeps the marks of a pending numbering, whose ids the
+	// properties still have.
+	r.noteCopies(h, snap)
 	return true, nil
+}
+
+// afterElements returns the node right after e's last element child, the
+// place to put a child that ends e's elements before: nil, the end of e,
+// when no text or comment follows that child or e has no element.
+func afterElements(e *tree.Node) *tree.Node {
+	var last *tree.Node
+	for c := range e.ElementsSeq() {
+		last = c
+	}
+	if last == nil {
+		return nil
+	}
+	return last.NextSibling()
 }
 
 // dropReverted removes property-change record rec of container bag when
@@ -424,11 +532,7 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 	if snap == nil {
 		return nil
 	}
-	var was bytes.Buffer
-	for _, c := range snap.Elements() {
-		was.Write(c.Bytes())
-	}
-	if !bytes.Equal(was.Bytes(), baseBytes(bag, keep)) {
+	if !bytes.Equal(unmarked(snap.Elements()), unmarked(base(bag, keep))) {
 		return nil
 	}
 	// Asked of the workspace, not of the part's tree: a private copy has
@@ -442,7 +546,8 @@ func dropReverted(h *edit.Handle, bag, rec *tree.Node, keep []string) error {
 // Finish ends the operation. In Track mode it gives the authored
 // revisions still in the document their ids: each part's highest revision
 // id plus one, and not below the floor's next id when SetFloor gave one,
-// then upwards, in document order. In Direct mode it accepts
+// then upwards, in document order, and past model.MaxRevisionID the lowest
+// free ids. In Direct mode it accepts
 // exactly the authored revisions. In either mode it then removes the
 // hyperlinks whose content the operation deleted and that it leaves
 // without content (dropLinks: rulings B8, R9, as revision.accept does).
@@ -509,11 +614,35 @@ func (r *Reviser) Finish() (int, error) {
 			}
 			next = max(next, f)
 		}
+		var used map[uint64]bool // the part's ids, read once next has run out
+		var free uint64
 		for _, n := range ordered {
-			if err := handle[n].SetNodeAttr(n, wName(n, "id"), strconv.FormatUint(next, 10)); err != nil {
+			id := next
+			if id <= model.MaxRevisionID {
+				next++
+			} else {
+				if used == nil {
+					used = usedRevisionIDs(root)
+					r.visited += seen
+				}
+				for {
+					free++
+					id = free
+					if r.floor != nil {
+						f, err := r.floor.FreeRevisionID()
+						if err != nil {
+							return total, fmt.Errorf("%w: %w", ErrRevise, err)
+						}
+						id = f
+					}
+					if !used[id] {
+						break
+					}
+				}
+			}
+			if err := handle[n].SetNodeAttr(n, idName(n), strconv.FormatUint(id, 10)); err != nil {
 				return total, fmt.Errorf("%w: %w", ErrRevise, err)
 			}
-			next++
 			total++
 		}
 		if r.floor != nil && len(ordered) > 0 {
@@ -559,7 +688,8 @@ func isRevisionIDTag(n *tree.Node) bool {
 }
 
 // revisionIDs walks root once: it returns the highest decimal revision id
-// under root, leaving out the elements in mine (0 when there is none),
+// up to model.MaxRevisionID under root, leaving out the elements in mine
+// (0 when there is none),
 // the elements in mine in document order, and the nodes it visited.
 func revisionIDs(root *tree.Node, mine map[*tree.Node]bool) (uint64, []*tree.Node, int) {
 	var top uint64
@@ -574,7 +704,7 @@ func revisionIDs(root *tree.Node, mine map[*tree.Node]bool) (uint64, []*tree.Nod
 		if !isRevisionIDTag(n) {
 			return true
 		}
-		if v, ok := model.ParseU64(model.AttrOr(n, "id")); ok && v > top {
+		if v, ok := model.ParseRevisionID(model.AttrOr(n, "id")); ok && v > top {
 			top = v
 		}
 		return true

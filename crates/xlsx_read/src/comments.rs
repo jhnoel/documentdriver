@@ -88,7 +88,7 @@ pub(crate) struct SmallPart {
 
 impl Book {
     /// comments is Comments of the open book.
-    fn comments(&self, sheet_name: &str) -> Result<CommentsResult> {
+    pub(crate) fn comments(&self, sheet_name: &str) -> Result<CommentsResult> {
         if !sheet_name.is_empty() && self.sheet(sheet_name).is_none() {
             return Err(not_found("--sheet", &format!("sheet {sheet_name}")));
         }
@@ -199,7 +199,7 @@ impl Book {
             return None;
         }
         let pt = self.pkg.part(&name).ok()?;
-        match pt.bytes() {
+        match pt.text() {
             Ok(data) => Some(SmallPart {
                 name,
                 text: String::from_utf8(data).ok(),

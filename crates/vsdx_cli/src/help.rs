@@ -31,7 +31,7 @@ plan sets units.",
 }
 
 /// opDocs returns the reference of every operation `vsdx help ops` lists, as
-/// help prints it: the facts tools/pysdkgen generates the Python package's
+/// help prints it: the facts crates/sdkgen generates the Python package's
 /// plan builder from.
 pub fn op_docs() -> Vec<cli::OpDoc> {
     let examples = doc_examples();

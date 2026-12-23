@@ -13,44 +13,84 @@ pub struct SetSectionLayout {
         default_ = "null"
     )]
     pub at: Option<SectionAddress>,
-    #[tag(json = "page_size", default_ = "null", enum_ = "letter,legal,a4,a3,a5")]
+    #[tag(
+        json = "page_size",
+        default_ = "null",
+        enum_ = "letter,legal,a4,a3,a5",
+        doc = "In place of width and height."
+    )]
     pub page_size: Option<String>,
-    #[tag(json = "width", default_ = "null")]
+    #[tag(
+        json = "width",
+        default_ = "null",
+        doc = "The page's width; with height."
+    )]
     pub width: Option<Points>,
-    #[tag(json = "height", default_ = "null")]
+    #[tag(
+        json = "height",
+        default_ = "null",
+        doc = "The page's height; with width."
+    )]
     pub height: Option<Points>,
     #[tag(
         json = "orientation",
         default_ = "null",
         enum_ = "portrait,landscape",
-        schema = "w:ST_PageOrientation"
+        schema = "w:ST_PageOrientation",
+        doc = "landscape is wider than high: the page's sides change places when they must."
     )]
     pub orientation: Option<String>,
-    #[tag(json = "columns", default_ = "null")]
+    #[tag(
+        json = "columns",
+        default_ = "null",
+        doc = "The number of text columns, 1 to 45."
+    )]
     pub columns: Option<Whole>,
-    #[tag(json = "column_spacing", default_ = "null")]
+    #[tag(
+        json = "column_spacing",
+        default_ = "null",
+        doc = "The space between columns."
+    )]
     pub column_spacing: Option<Points>,
-    #[tag(json = "column_widths", default_ = "null")]
+    #[tag(
+        json = "column_widths",
+        default_ = "null",
+        doc = "A width for each column, when they differ."
+    )]
     pub column_widths: Option<Vec<Points>>,
-    #[tag(json = "column_separator", default_ = "null")]
+    #[tag(
+        json = "column_separator",
+        default_ = "null",
+        doc = "A line between the columns."
+    )]
     pub column_separator: Option<bool>,
     #[tag(
         json = "break_type",
         default_ = "null",
         enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
-        schema = "w:ST_SectionMark"
+        schema = "w:ST_SectionMark",
+        doc = "Where the section starts."
     )]
     pub break_type: Option<String>,
     #[tag(
         json = "page_number_format",
         default_ = "null",
         enum_ = "decimal,upperRoman,lowerRoman,upperLetter,lowerLetter",
-        schema = "w:ST_NumberFormat"
+        schema = "w:ST_NumberFormat",
+        doc = "How page numbers are written."
     )]
     pub page_number_format: Option<String>,
-    #[tag(json = "page_number_start", default_ = "null")]
+    #[tag(
+        json = "page_number_start",
+        default_ = "null",
+        doc = "The section's first page number."
+    )]
     pub page_number_start: Option<Whole>,
-    #[tag(json = "page_number_continue", default_ = "null")]
+    #[tag(
+        json = "page_number_continue",
+        default_ = "null",
+        doc = "Only true: numbering goes on from the section before."
+    )]
     pub page_number_continue: Option<bool>,
 }
 
@@ -155,9 +195,10 @@ impl SetSectionLayout {
         }
         p.change_size =
             self.page_size.is_some() || self.width.is_some() || self.orientation.is_some();
-        if p.change_size
-            && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h)
-        {
+        // A width and height are stored as given; a page size or an
+        // orientation turns the page.
+        let turned = self.page_size.is_some() || self.orientation.is_some();
+        if turned && (p.orient == "landscape" && p.w < p.h || p.orient == "portrait" && p.w > p.h) {
             (p.w, p.h) = (p.h, p.w);
         }
         let area =

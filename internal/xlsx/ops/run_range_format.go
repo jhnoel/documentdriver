@@ -147,6 +147,7 @@ func (o *RangeFormat) Run(env *Env) error {
 				}
 			}
 			if !custom {
+				base = 0 // an s without customFormat is not in effect
 				// Asked before format, which would intern a style the
 				// row then does not use.
 				if !plainKnown {
@@ -219,7 +220,7 @@ func (o *RangeFormat) Run(env *Env) error {
 			}
 			cols, e = SetColumns(cols, s.Prefix(), c, end, nil, nil, &n)
 			if e != nil {
-				return FromEdit(e, "at")
+				return colsRefusal(s, e)
 			}
 			c = end + 1
 		}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/geom"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/render"
 	"github.com/jhnoel/documentdriver/internal/vsdx/read"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
@@ -114,8 +115,8 @@ func runRender(p *cli.Parsed, stdout io.Writer) error {
 	if err := render.EncodePNG(&buf, img); err != nil {
 		return err
 	}
-	if err := os.WriteFile(out, buf.Bytes(), 0o644); err != nil { //nolint:gosec // G306: a picture for the caller, not a secret
-		return cli.Errorf(cli.CodeIO, "--out", "write the picture: %v", err)
+	if err := opc.WriteFile(out, buf.Bytes(), 0o644); err != nil {
+		return cli.Wrap(cli.CodeIO, "--out", err)
 	}
 	result.Px = [2]int{img.Bounds().Dx(), img.Bounds().Dy()}
 	j, err := cli.Marshal(renderResult{Result: result, Renderer: used, Notes: notes})

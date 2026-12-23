@@ -823,3 +823,16 @@ fn encoder_and_size() {
         [true, false, false, false, false]
     );
 }
+
+/// A span that ends inside a character counts each byte of the cut one, as
+/// Go does; whole characters count once.
+#[test]
+fn span_columns_count_characters_and_the_bytes_of_a_cut_one() {
+    let text = "{\n\"\\u0041€€\":1}".as_bytes();
+    let whole = cli::span_of(text, 2, text.len() as i64);
+    assert_eq!((whole.line, whole.column), (2, 1));
+    assert_eq!((whole.end_line, whole.end_column), (2, 14));
+    // Two bytes into the first euro sign.
+    let cut = cli::span_of(text, 2, 11);
+    assert_eq!((cut.end_line, cut.end_column), (2, 10));
+}

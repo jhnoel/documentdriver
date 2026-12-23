@@ -52,23 +52,32 @@ pub struct Tx {
     /// notedSlides are the addresses of the slides slide.set_speaker_notes
     /// wrote, in order.
     pub(crate) noted_slides: RefCell<Vec<String>>,
-    /// deletedEquations are the addresses of the equations text.set's
+    /// deletedHeld are the addresses of the equations and fields text.set's
     /// delete lists removed (slide3/s17/equation:2), in order.
-    pub(crate) deleted_equations: RefCell<Vec<String>>,
-    /// eqOrigin maps a text the plan renumbered the equations of (its
-    /// address, slide3/s17 or slide3/s17/row:2/cell:1) to the input's
-    /// number of each equation it now holds, in order; a text it lacks
-    /// still numbers its equations as the input did.
-    pub(crate) eq_origin: RefCell<BTreeMap<String, Vec<i64>>>,
+    pub(crate) deleted_held: RefCell<Vec<String>>,
+    /// heldOrigin maps a text the plan renumbered the equations or fields of
+    /// (its address, slide3/s17 or slide3/s17/row:2/cell:1) to the input's
+    /// number of each equation (0) and field (1) it now holds, in order; a
+    /// text it lacks still numbers them as the input did.
+    pub(crate) held_origin: RefCell<BTreeMap<String, [Vec<i64>; 2]>>,
+    /// stalePictures are the texts (textAddr) whose picture fallback shows
+    /// them as they were before the plan, in the order first written.
+    pub(crate) stale_pictures: RefCell<Vec<String>>,
     /// made are the objects the plan created (object.add, the copy of
     /// object.duplicate with its descendants, group.create), by
-    /// edit.Ref.Key: their equations are not the input's, so deleting
+    /// edit.Ref.Key: their equations and fields are not the
+    /// input's, so deleting
     /// them lists nothing in deleted.
     pub(crate) made: RefCell<BTreeMap<String, bool>>,
     /// retired are the names of the parts this plan deleted, by PartKey:
     /// a new part never takes one, so a later operation that names a
     /// deleted slide stays not_found.
     pub(crate) retired: RefCell<BTreeMap<String, String>>,
+    /// commentIdx is the highest index each comment author uses in the
+    /// deck's comments, by p:cm@authorId, once read (commentIndexes).
+    pub(crate) comment_idx: RefCell<Option<BTreeMap<String, i64>>>,
+    /// names_in_use is new_names' index of the part names in use.
+    pub(crate) names_in_use: RefCell<Option<NamesInUse>>,
     /// lineSalt is the GUID new table row and column ids derive from
     /// (lineID), drawn at the first one.
     pub(crate) line_salt: RefCell<String>,
@@ -114,10 +123,13 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> Result<Rc<Tx>> {
         created_slides: RefCell::default(),
         slide_aliases: RefCell::default(),
         noted_slides: RefCell::default(),
-        deleted_equations: RefCell::default(),
-        eq_origin: RefCell::default(),
+        deleted_held: RefCell::default(),
+        held_origin: RefCell::default(),
+        stale_pictures: RefCell::default(),
         made: RefCell::default(),
         retired: RefCell::default(),
+        comment_idx: RefCell::default(),
+        names_in_use: RefCell::default(),
         line_salt: RefCell::default(),
         lines: RefCell::default(),
     }))

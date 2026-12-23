@@ -29,6 +29,8 @@ mod count_test;
 mod findings;
 #[cfg(test)]
 mod integrity_test;
+#[cfg(test)]
+mod keys_test;
 mod kinds;
 mod ref_;
 mod scan;

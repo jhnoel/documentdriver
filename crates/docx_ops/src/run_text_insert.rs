@@ -4,7 +4,10 @@ use std::rc::Rc;
 /// InsertText is text.insert (the contract's own; docxdriver has no counterpart).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertText {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
     #[tag(
         json = "select",
@@ -12,9 +15,16 @@ pub struct InsertText {
         default_ = "null"
     )]
     pub select: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of select, counting from 1; needed when select is there more than once."
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "position")]
+    #[tag(
+        json = "position",
+        doc = "Before or after select, or the paragraph's start or end."
+    )]
     pub position: InsertPosition,
     #[tag(
         json = "with",
@@ -54,11 +64,14 @@ impl InsertText {
     /// it; breaks passed over, typingRPr), recorded as a tracked insertion; inside or beside the author's own
     /// pending insertion it joins that insertion. It is text.replace of an
     /// empty range: the text around the point is never rewritten, so the
-    /// direct-mode guard of a replacement does not apply. With html, the text
+    /// direct-mode guard of a replacement does not apply. Beside text in a
+    /// direction wrapper the new text goes into it (anchorDirection). With html, the text
     /// and the references of new footnotes and endnotes (insertPieces) go in
     /// at the point as one insertion, the notes into their notes parts.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let t = env.text_target_of(&self.at)?;
+        let mut t = env.text_target_of(&self.at)?;
+        t.beside = true;
+        t.anchor_after = self.position.0 == "after";
         if let Some(with) = &self.with {
             check_with("with", with)?;
         }

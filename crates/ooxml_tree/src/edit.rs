@@ -220,12 +220,25 @@ pub fn new_element(uri: &str, prefix: &str, local: &str) -> Result<Node> {
 /// NewText builds a detached text node holding s, escaped. An empty s
 /// gives an empty text node (its raw bytes are empty, not missing).
 pub fn new_text(s: &str) -> Node {
+    new_text_of(s, "")
+}
+
+/// new_text_of is new_text for a text that may be the start or the end of
+/// raw, a text's raw bytes: it then shares them. What is kept is never freed,
+/// so an operation that cuts a long text must not keep the rest again.
+fn new_text_of(s: &str, raw: &'static str) -> Node {
     let n = new_node();
     n.0.kind.set(Kind::TextNode);
     n.set(F_DIRTY, true);
-    n.ext()
-        .raw
-        .set(Some(keep(ooxml_xmlscan::escape_text(s).into_owned())));
+    let s = ooxml_xmlscan::escape_text(s);
+    let kept = if raw.starts_with(&*s) {
+        &raw[..s.len()]
+    } else if raw.ends_with(&*s) {
+        &raw[raw.len() - s.len()..]
+    } else {
+        keep(s.into_owned())
+    };
+    n.ext().raw.set(Some(kept));
     n
 }
 
@@ -296,6 +309,12 @@ impl Node {
     /// SetText replaces all children of element n with a single text node
     /// holding s. If n already holds exactly that text, nothing changes.
     pub fn set_text(self, s: &str) -> Result<()> {
+        self.set_text_from(s, self)
+    }
+
+    /// set_text_from is set_text for a text that may be a part of from's,
+    /// whose bytes it then shares.
+    pub fn set_text_from(self, s: &str, from: Node) -> Result<()> {
         if self.0.kind.get() != Kind::ElementNode {
             return Err(err_not_element());
         }
@@ -306,6 +325,10 @@ impl Node {
         if self.text() == s && !self.has_elements() {
             return Ok(());
         }
+        let raw = match from.0.first.get() {
+            Some(c) if c.0.kind.get() == Kind::TextNode => c.raw_str(),
+            _ => "",
+        };
         let mut at = self.0.first.take();
         while let Some(c) = at {
             at = c.0.next.take();
@@ -313,7 +336,7 @@ impl Node {
             c.0.prev.set(None);
         }
         if !s.is_empty() {
-            self.link(new_text(s), None);
+            self.link(new_text_of(s, raw), None);
         }
         self.mark_dirty();
         Ok(())

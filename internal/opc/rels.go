@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
@@ -43,6 +44,20 @@ type Rels struct {
 	// after a check (see lookup), so tree edits that bypass Add and
 	// Remove cannot make it answer wrongly.
 	byID map[string]*tree.Node
+	// avoid are the ids NextID passes over, once read (free), and removed
+	// the ids Remove took out, which it does not pass over.
+	avoid     map[string]bool
+	avoidRead bool
+	removed   map[string]bool
+	// links indexes the external hyperlinks by target, for HyperlinkTo.
+	links linkIndex
+}
+
+// linkIndex holds the id of the first external hyperlink relationship to
+// each target among the relationships up to element last.
+type linkIndex struct {
+	ids  map[string]string
+	last *tree.Node
 }
 
 // nextID is a cached NextID and the element it holds for.
@@ -141,8 +156,10 @@ func (r *Rels) Get(id string) (Relationship, bool) {
 
 // lookup returns the first Relationship element with the given id, or
 // nil. It answers from the id index when the indexed element is still a
-// child of the root with that id, and otherwise rebuilds the index, so
-// n lookups on an unchanged part cost one scan instead of n.
+// child of the root with that id, or when the part is as parsed, which it
+// was when the index was built then, and otherwise rebuilds the index, so
+// n lookups on an unchanged part cost one scan instead of n, whether they
+// find their id or not.
 func (r *Rels) lookup(id string) *tree.Node {
 	if r.doc == nil {
 		return nil
@@ -152,6 +169,9 @@ func (r *Rels) lookup(id string) *tree.Node {
 			return e
 		}
 	}
+	if r.byID != nil && !r.doc.Modified() {
+		return nil // no edit since the index was built: the id is not there
+	}
 	r.byID = map[string]*tree.Node{}
 	for _, e := range r.elements() {
 		if v, _ := e.Attr("Id"); r.byID[v] == nil {
@@ -159,6 +179,34 @@ func (r *Rels) lookup(id string) *tree.Node {
 		}
 	}
 	return r.byID[id]
+}
+
+// HyperlinkTo returns the id of the first external hyperlink
+// relationship to target, or "" when there is none. Its index grows by
+// the relationships added since the last call; Remove and SetTarget drop
+// it.
+func (r *Rels) HyperlinkTo(target string) string {
+	if r.doc == nil {
+		return ""
+	}
+	root := r.doc.Root()
+	next := root.FirstElement()
+	if l := r.links.last; l != nil && l.Parent() == root {
+		next = l.NextSibling()
+	} else {
+		r.links = linkIndex{ids: map[string]string{}}
+	}
+	for e := next; e != nil; e = e.NextSibling() {
+		if !e.Is(root.Space(), "Relationship") {
+			continue
+		}
+		r.links.last = e
+		rel := relOf(e)
+		if _, ok := r.links.ids[rel.Target]; !ok && ctypes.Is(rel.Type, ctypes.RelHyperlink) && rel.External() {
+			r.links.ids[rel.Target] = rel.ID
+		}
+	}
+	return r.links.ids[target]
 }
 
 // ByType returns the relationships of the given type.
@@ -191,12 +239,30 @@ func (r *Rels) TargetPart(rel Relationship) (string, error) {
 	return path.Join(base, t), nil
 }
 
+// free returns the id rIdN of the first N from n on that the source does
+// not name without having it (dangling).
+func (r *Rels) free(n int) string {
+	if !r.avoidRead {
+		r.avoidRead = true
+		r.avoid = r.dangling()
+	}
+	for {
+		id := "rId" + strconv.Itoa(n)
+		if !r.avoid[id] {
+			return id
+		}
+		n++
+	}
+}
+
 // NextID returns the next free id of the form rIdN: one more than the
-// largest N in use, so an id is never reused within a part.
+// largest N in use, so an id is never reused within a part, passing over
+// the ids the source names without having them: its content would then
+// use the new relationship.
 func (r *Rels) NextID() string {
 	if r.doc != nil {
 		if c := r.next; c.id > 0 && c.last != nil && c.last.Parent() == r.doc.Root() && lastElement(c.last) {
-			return "rId" + strconv.Itoa(c.id)
+			return r.free(c.id)
 		}
 	}
 	highest := 0
@@ -206,7 +272,7 @@ func (r *Rels) NextID() string {
 			highest = n
 		}
 	}
-	return "rId" + strconv.Itoa(highest+1)
+	return r.free(highest + 1)
 }
 
 // Add appends a relationship with the next free id and returns the id. An
@@ -246,10 +312,16 @@ func (r *Rels) Add(relType, target string, external bool) (string, error) {
 // Remove deletes the relationship with the given id. It reports whether it
 // existed.
 func (r *Rels) Remove(id string) bool {
-	if e := r.lookup(id); e != nil {
-		return e.Remove() == nil
+	r.links = linkIndex{}
+	e := r.lookup(id)
+	if e == nil || e.Remove() != nil {
+		return false
 	}
-	return false
+	if r.removed == nil {
+		r.removed = map[string]bool{}
+	}
+	r.removed[id] = true
+	return true
 }
 
 // ErrNoRelationship is SetTarget's error for an id the relationships
@@ -266,6 +338,7 @@ func (r *Rels) SetTarget(id, target string) error {
 	if e == nil {
 		return fmt.Errorf("%w: %s in %s", ErrNoRelationship, id, r.name)
 	}
+	r.links = linkIndex{}
 	return e.SetAttr("Target", target)
 }
 

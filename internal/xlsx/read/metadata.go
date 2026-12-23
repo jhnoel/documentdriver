@@ -97,6 +97,7 @@ func (m *Metadata) ArrayKind(cm int) model.ArrayKind {
 // none, or when it is unreadable (a NotePart note).
 func (b *Book) Metadata() *Metadata {
 	if b.metaDone {
+		b.metaNote.tell(b)
 		return b.meta
 	}
 	b.metaDone = true
@@ -114,7 +115,8 @@ func (b *Book) Metadata() *Metadata {
 	}
 	if err != nil {
 		b.recordLimit(err)
-		b.Notes.Add(model.NotePart, part, "the metadata part cannot be read; array kinds may be unknown")
+		b.metaNote = partNote{part: part, why: "the metadata part cannot be read; array kinds may be unknown"}
+		b.metaNote.tell(b)
 	}
 	return b.meta
 }

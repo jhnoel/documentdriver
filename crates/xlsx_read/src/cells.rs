@@ -145,7 +145,7 @@ impl Drop for CellsReader<'_> {
 }
 
 /// read_cells is cells on the open Book.
-fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
+pub(crate) fn read_cells(b: &Rc<Book>, req: &CellsRequest, opt: &Options) -> Result<CellsResult> {
     let limits = || b.err().map_err(over_limit);
     let t = b.resolve(&req.range, &req.sheet);
     limits()?;
@@ -529,7 +529,7 @@ pub(crate) struct PendingCell {
     pub(crate) row: i64,
     pub(crate) col: i64,
     pub(crate) e: Entry,
-    pub(crate) si: i64,
+    pub(crate) master: i64,
     pub(crate) shared: bool,
 }
 
@@ -565,7 +565,11 @@ impl Reader {
     ) -> Result<()> {
         let mut row_bytes = 0;
         for rc in cells {
-            let Some(e) = self.conv.entry(rc).filter(|e| e.shown(self.view)) else {
+            let Some(e) = self
+                .conv
+                .entry_in(rc, self.view)
+                .filter(|e| e.shown(self.view))
+            else {
                 continue;
             };
             row_bytes += entry_size(&e);
@@ -577,7 +581,7 @@ impl Reader {
                 row: rc.row,
                 col: rc.col,
                 e,
-                si: rc.f.si,
+                master: rc.master,
                 shared,
             });
             if self.bytes.get() + row_bytes > self.max_bytes {
@@ -598,7 +602,11 @@ impl Reader {
         self.bytes.set(self.bytes.get() + row_bytes);
         for c in pending.drain(..) {
             match &self.group {
-                Some(group) if c.shared => group.add(c.si, c),
+                Some(group) if c.shared => {
+                    let ix = self.conv.ix.borrow();
+                    let of = ix.as_ref().map_or(0, |ix| group.of(ix, c.master));
+                    group.add(of, c);
+                }
                 _ => self.out.add(c.row, c.col, &c.e, self.view),
             }
         }
@@ -620,19 +628,22 @@ impl Reader {
 /// grouper collects the shared-formula cells of a --group read (chunk 6).
 /// Cells keeps writing every other cell to CellMap as it reads; a shared
 /// cell (F.Type sheet.Shared, master or child, with a derivable formula)
-/// goes to add instead, keyed by its si. Cell order in CellMap is then no
+/// goes to add instead, keyed by its group (of). Cell order in CellMap is then no
 /// longer strictly row-major (ungrouped shared cells are written after
 /// the scan, in row-major order among themselves); --group's output says
 /// so in help (approved).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Grouper {
-    pub(crate) by_si: RefCell<BTreeMap<i64, Vec<PendingCell>>>,
+    /// cells holds the cells of each group; last is the master of each si
+    /// read last, with its group.
+    pub(crate) cells: RefCell<BTreeMap<i64, Vec<PendingCell>>>,
+    pub(crate) last: RefCell<std::collections::HashMap<i64, MasterGroup>>,
 }
 
 impl Grouper {
-    /// add records a shared-formula cell of group si.
-    pub(crate) fn add(&self, si: i64, c: PendingCell) {
-        self.by_si.borrow_mut().entry(si).or_default().push(c);
+    /// add records a shared-formula cell of a group.
+    pub(crate) fn add(&self, group: i64, c: PendingCell) {
+        self.cells.borrow_mut().entry(group).or_default().push(c);
     }
 
     /// finish returns the groups, in the order of their top-left cells
@@ -644,7 +655,7 @@ impl Grouper {
     pub(crate) fn finish(&self, sheet: &str, out: &CellMap, view: View, cut: i64) -> Vec<Group> {
         let mut groups: Vec<((i64, i64), Group)> = Vec::new();
         let mut loose: Vec<PendingCell> = Vec::new();
-        for mut members in self.by_si.take().into_values() {
+        for mut members in self.cells.take().into_values() {
             if cut > 0 {
                 members.retain(|c| c.row < cut);
             }
@@ -701,7 +712,7 @@ mod tests {
             row,
             col,
             e,
-            si: 0,
+            master: 0,
             shared: true,
         }
     }
@@ -729,5 +740,40 @@ mod tests {
             out.marshal_json().unwrap(),
             br#"{"C2":"=R2C3","C4":"=R4C3"}"#
         );
+    }
+
+    /// --group lists the cells of two masters with one si as two groups, each
+    /// with its own formula, and as one where the second holds the formula of
+    /// the first.
+    #[test]
+    fn group_by_master() {
+        use crate::fixtures_test::{Fx, FxSheet};
+        let rows = concat!(
+            r#"<row r="1"><c r="A1"><f t="shared" ref="A1:A2" si="0">C1*2</f></c></row>"#,
+            r#"<row r="2"><c r="A2"><f t="shared" si="0"/></c></row>"#,
+            r#"<row r="3"><c r="A3"><f t="shared" ref="A3:A4" si="0">D9+5</f></c></row>"#,
+            r#"<row r="4"><c r="A4"><f t="shared" si="0"/></c></row>"#,
+            r#"<row r="5"><c r="A5"><f t="shared" si="0">D11+5</f></c></row>"#
+        );
+        let f = Fx {
+            sheets: vec![FxSheet {
+                name: "G",
+                rows: rows.into(),
+                ..FxSheet::default()
+            }],
+            ..Fx::default()
+        };
+        let req = CellsRequest {
+            sheet: "sheet:G".into(),
+            view: xlsx_model::VIEW_FORMULAS,
+            group: true,
+            ..CellsRequest::default()
+        };
+        let res = cells(&f.zip(), &req, &Options::default()).unwrap();
+        let want = [("G!A1:A2", "=C1*2"), ("G!A3:A5", "=D9+5")].map(|(at, f)| Group {
+            at: at.into(),
+            f: f.into(),
+        });
+        assert_eq!(res.groups, want);
     }
 }

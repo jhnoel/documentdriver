@@ -1,6 +1,9 @@
 package formula
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Prefix is the qualifier in front of a Ref, Name or Func token, split
 // into its parts.
@@ -61,7 +64,7 @@ func parsePrefix(t string) (Prefix, bool) {
 			return p, true
 		}
 	}
-	e := sheetPart(body, 0)
+	e := sheetPart(body, 0, new(nameEnds))
 	first := body[:e]
 	var last string
 	if e < len(body) {
@@ -101,20 +104,33 @@ func unquote(q string) string {
 }
 
 // NeedsQuote reports whether a sheet name must be quoted in a reference:
-// it is empty, does not start with a letter, "_" or "\", holds a
-// character a name may not, or reads as a cell reference in A1 or R1C1
-// form (LooksLikeCellRef). It errs towards quoting, which is always
-// valid.
+// ReadsBare is false for it, it holds a character other than letters and
+// digits of any script, "_" and ".", or it is the word TRUE or FALSE. It
+// errs towards quoting, which is always valid.
 func NeedsQuote(sheet string) bool {
-	if sheet == "" || LooksLikeCellRef(sheet) {
+	if !ReadsBare(sheet) || strings.EqualFold(sheet, "TRUE") || strings.EqualFold(sheet, "FALSE") {
 		return true
+	}
+	return strings.ContainsFunc(sheet, func(r rune) bool {
+		return r != '_' && r != '.' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+}
+
+// ReadsBare reports whether a sheet name written without quotes is read
+// as one: it starts with a letter, "_" or "\", holds only characters a
+// name may, and does not read as a cell reference in A1 or R1C1 form
+// (LooksLikeCellRef). It takes more names than are written bare
+// (NeedsQuote).
+func ReadsBare(sheet string) bool {
+	if sheet == "" || LooksLikeCellRef(sheet) {
+		return false
 	}
 	for i, r := range sheet {
 		if i == 0 && !isNameStart(r) || !isNameChar(r) {
-			return true
+			return false
 		}
 	}
-	return false
+	return true
 }
 
 // SheetPrefix writes the prefix for a sheet or a 3-D span (last may be

@@ -2,9 +2,9 @@
 //! ([`ToJson`], derived with `#[derive(ToJson)]`), [`compact`], [`indent`],
 //! and unmarshalling into a [`Value`] or into raw parts.
 use crate::errors::{self, Error, Result};
+use crate::strings::bytes::each_special;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap};
-use std::fmt::Write as _;
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -75,23 +75,22 @@ impl Encoder {
     /// only what an already quoted string still gets.
     fn escaped(&mut self, b: &[u8], all: bool) {
         const HEX: &[u8; 16] = b"0123456789abcdef";
+        let html = self.escape_html;
+        let special = |c: u8| {
+            c == 0xE2
+                || html && matches!(c, b'<' | b'>' | b'&')
+                || all && (c < 0x20 || matches!(c, b'"' | b'\\'))
+        };
+        self.buf.reserve(b.len() + 2);
         let mut start = 0;
-        let mut i = 0;
-        while i < b.len() {
-            let c = b[i];
+        each_special(b, special, |i, c| {
             let mut n = 1;
             let short: &[u8] = match c {
-                b'<' | b'>' | b'&' if self.escape_html => b"",
-                0xE2 if b[i..].starts_with(&[0xE2, 0x80, 0xA8])
-                    || b[i..].starts_with(&[0xE2, 0x80, 0xA9]) =>
-                {
+                0xE2 if matches!(b.get(i + 1..i + 3), Some([0x80, 0xA8 | 0xA9])) => {
                     n = 3;
                     b""
                 }
-                _ if !all => {
-                    i += 1;
-                    continue;
-                }
+                0xE2 => return,
                 b'"' => b"\\\"",
                 b'\\' => b"\\\\",
                 0x08 => b"\\b",
@@ -99,11 +98,7 @@ impl Encoder {
                 b'\n' => b"\\n",
                 b'\r' => b"\\r",
                 b'\t' => b"\\t",
-                0..0x20 => b"",
-                _ => {
-                    i += 1;
-                    continue;
-                }
+                _ => b"",
             };
             self.buf.extend_from_slice(&b[start..i]);
             if !short.is_empty() {
@@ -116,9 +111,8 @@ impl Encoder {
                 self.buf.push(HEX[(c >> 4) as usize]);
                 self.buf.push(HEX[(c & 0xf) as usize]);
             }
-            i += n;
-            start = i;
-        }
+            start = i + n;
+        });
         self.buf.extend_from_slice(&b[start..]);
     }
     /// Writes JSON text, checked and compacted as Go does with the result
@@ -228,7 +222,7 @@ macro_rules! ints {
 ints!(i8 i16 i32 i64 isize u8 u16 u32 u64 usize);
 
 macro_rules! floats {
-    ($($t:ty)*) => {$(
+    ($($t:ty, $bits:literal;)*) => {$(
         impl ToJson for $t {
             fn to_json(&self, e: &mut Encoder) {
                 let x = *self;
@@ -239,13 +233,14 @@ macro_rules! floats {
                 }
                 let abs = x.abs();
                 let mut s = String::new();
+                // strconv's digits, not std's: of two shortest texts that are
+                // equally near, Go writes the even one.
                 if abs != 0.0 && !(1e-6..1e21).contains(&abs) {
-                    let _ = write!(s, "{x:e}");
-                    if abs >= 1e21 {
-                        s = s.replace('e', "e+");
-                    }
+                    crate::strconv::float_text(&mut s, x.into(), 'e', -1, $bits);
+                    // e-09 is written e-9.
+                    s = s.replace("e-0", "e-");
                 } else {
-                    let _ = write!(s, "{x}");
+                    crate::strconv::float_text(&mut s, x.into(), 'f', -1, $bits);
                 }
                 e.literal(&s);
             }
@@ -258,7 +253,7 @@ macro_rules! floats {
         }
     )*};
 }
-floats!(f32 f64);
+floats!(f32, 32; f64, 64;);
 
 impl ToJson for bool {
     fn to_json(&self, e: &mut Encoder) {
@@ -1239,6 +1234,13 @@ mod tests {
         }
         assert_eq!(enc(&0.1f32, false), "0.1");
         assert_eq!(enc(&3.4e38f32, false), "3.4e+38");
+        // Halfway between two shortest forms: the even digit, as in Go.
+        assert_eq!(enc(&2f64.powi(-25), false), "2.9802322387695312e-8");
+        assert_eq!(
+            enc(&f64::from_bits(0x3fc7_6e20_0000_0000), false),
+            "0.18304824829101562"
+        );
+        assert_eq!(enc(&f32::from_bits(0x435e_3400), false), "222.20312");
     }
 
     #[test]

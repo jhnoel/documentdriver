@@ -106,10 +106,22 @@ type Workspace struct {
 	values, formulas bool
 	finished         bool
 
+	// op is the plan's operation that runs (SetOp); atFault, when
+	// hasFault, the one whose edit of a damaged row could not be written
+	// (AtFault).
+	op, atFault int
+	hasFault    bool
+	// room is the most bytes the running operation may make a sheet
+	// (SetRoom), 0 for no bound.
+	room int64
+
 	// newRels are the relationships parts this plan created (addRel),
 	// by part name, each with its source part: Finish drops those left
 	// empty (dropEmptyNewRels).
 	newRels map[string]string
+	// partRefs counts the relationships that target each part, by key
+	// (PartShared): nil until asked for, and after a sheet is deleted.
+	partRefs map[string]int
 
 	// dropped are the table parts the plan removed and made the table
 	// parts it added, in op order: Finish puts back a removed table the
@@ -117,6 +129,13 @@ type Workspace struct {
 	dropped []tableDrop
 	made    []tableMade
 
+	// tableNames are the workbook's table names by their simple case
+	// fold, nil until TableNamed reads them.
+	tableNames map[string]string
+
+	// refsIn are the input's sheets in tab order, each with ID -1 once
+	// the plan deleted it (its id may be a new sheet's then).
+	refsIn []SheetRef
 	// namesIn and sheetsIn are the input's definedNames and sheets
 	// elements (nil for none), and sheetParts the keys of every sheet
 	// part the input or the plan has: the parts whose change is a change
@@ -146,6 +165,7 @@ func New(pkg *opc.Package) (*Workspace, error) {
 	if err := w.readBook(); err != nil {
 		return nil, err
 	}
+	w.refsIn = slices.Clone(w.sheets)
 	w.sheetParts = map[string]bool{}
 	for _, s := range w.sheets {
 		if s.Part != "" {
@@ -359,6 +379,7 @@ func (w *Workspace) RecalcRequested() bool {
 func (w *Workspace) AddPart(name string, data []byte, contentType string) error {
 	w.core.DeclarePart(name)
 	w.core.DeclarePart(opc.ContentTypesName)
+	w.tableNames = nil
 	_, err := w.pkg.AddPart(name, data, contentType)
 	return err
 }
@@ -367,6 +388,7 @@ func (w *Workspace) AddPart(name string, data []byte, contentType string) error 
 func (w *Workspace) DeletePart(name string) error {
 	w.core.DeclarePart(name)
 	w.core.DeclarePart(opc.ContentTypesName)
+	w.tableNames = nil
 	return w.pkg.DeletePart(name)
 }
 
@@ -407,6 +429,21 @@ func (w *Workspace) flush(final bool) error {
 	}
 	return nil
 }
+
+// SetOp says that the plan's operation op runs from now on.
+func (w *Workspace) SetOp(op int) { w.op = op }
+
+// SetRoom says that no worksheet the running operation writes may take
+// more than room bytes, for no later operation makes one smaller; 0 says
+// that one may.
+func (w *Workspace) SetRoom(room int64) { w.room = room }
+
+// Room is SetRoom's bound, 0 when there is none.
+func (w *Workspace) Room() int64 { return w.room }
+
+// AtFault is the operation whose edit of a damaged row made Finish
+// refuse, and whether there is one.
+func (w *Workspace) AtFault() (int, bool) { return w.atFault, w.hasFault }
 
 // Finish ends the operations. What the plan made and then made
 // unneeded goes, and what it left as the input had it gets the input's

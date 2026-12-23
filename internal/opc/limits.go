@@ -124,6 +124,74 @@ func checkEntries(zr *zip.Reader, l Limits) error {
 	return nil
 }
 
+// PartTooLarge is the refusal of a part named name that would hold more
+// than limit bytes: what reading it back would give.
+func PartTooLarge(name string, limit int64) *PartError {
+	return &PartError{Name: name, Err: limitf("part decompresses to more than %d bytes", limit)}
+}
+
+// checkSave refuses a save whose package the limits p was opened under
+// would not let be read back, with the error reading it would give, from
+// the sizes of the changed parts and the directory's of the others: a part
+// over MaxPartSize, more than MaxEntries entries, or XML parts (by
+// extension: what a reader reads; media it may never open) over
+// MaxTotalSize together. An input already over the total is not refused.
+func (p *Package) checkSave(changes map[*member]payload) error {
+	lim := p.budget.limits
+	entries := len(p.zr.File)
+	var before, after uint64
+	total := "" // the part that takes the XML parts past MaxTotalSize
+	for _, m := range p.members {
+		var was, now uint64
+		if m.zf != nil {
+			was = min(m.zf.UncompressedSize64, math.MaxInt64)
+		}
+		switch pl, ok := changes[m]; {
+		case m.deleted:
+			if m.zf != nil {
+				entries--
+			}
+		case ok:
+			now = pl.size()
+			if now > uint64(lim.MaxPartSize) { //nolint:gosec // G115: a limit is positive
+				return PartTooLarge(m.name, lim.MaxPartSize)
+			}
+			if m.zf == nil {
+				entries++
+			}
+		default:
+			now = was
+		}
+		if ext := strings.ToLower(extension(m.name)); ext != "xml" && ext != "rels" {
+			continue
+		}
+		// Both terms are at most MaxInt64, so neither sum wraps.
+		before, after = min(before+was, math.MaxInt64), min(after+now, math.MaxInt64)
+		if total == "" && after > uint64(lim.MaxTotalSize) { //nolint:gosec // G115: a limit is positive
+			total = m.name
+		}
+	}
+	if entries > lim.MaxEntries {
+		// Only an added part takes the count past what open allowed.
+		last := p.members[len(p.members)-1]
+		return &PartError{Name: last.name, Err: limitf("%d zip entries (limit %d)", entries, lim.MaxEntries)}
+	}
+	if total != "" && before <= uint64(lim.MaxTotalSize) { //nolint:gosec // G115: a limit is positive
+		return &PartError{Name: total, Err: limitf("parts read decompress to more than %d bytes in total", lim.MaxTotalSize)}
+	}
+	return nil
+}
+
+// checkRatio refuses a member of n bytes compressed to c whose ratio
+// reading it whole would refuse.
+func (l Limits) checkRatio(n, c uint64) error {
+	size, comp := int64(n), int64(c) //nolint:gosec // G115: lengths of data held or counted here
+	if size >= l.RatioMinSize && size/l.MaxRatio >= max(comp, 1) && size > l.MaxRatio*max(comp, 1) {
+		return limitf("part decompresses at more than %d:1 (%d bytes from %d)", l.MaxRatio, size, comp)
+	}
+	return nil
+}
+
 // budget is the decompressed byte allowance left for one open package. It
 // also keeps one buffered reader and one decompressor, reset for each
 // member, so reading many small parts does not allocate a window each.
@@ -203,6 +271,21 @@ func (b *budget) growLimit(f *zip.File) int64 {
 		n = min(n, max(lim.RatioMinSize, int64(c)*lim.MaxRatio)) //nolint:gosec // G115: c is bounded just above
 	}
 	return n
+}
+
+// countText counts the n bytes of a part's text decoded from UTF-16, which
+// is held beside the stored bytes, within the limits of a part and of all
+// parts read.
+func (b *budget) countText(n int64) error {
+	lim := b.limits
+	if n > lim.MaxPartSize {
+		return limitf("part decompresses to more than %d bytes", lim.MaxPartSize)
+	}
+	if n > lim.MaxTotalSize-b.used {
+		return limitf("parts read decompress to more than %d bytes in total", lim.MaxTotalSize)
+	}
+	b.used += n
+	return nil
 }
 
 // countReader counts bytes consumed through it. It is an io.ByteReader so

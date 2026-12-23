@@ -9,8 +9,11 @@ mod deck_test;
 mod files;
 mod members;
 mod open;
+#[cfg(unix)]
+mod pipe;
 mod pptx;
 #[allow(dead_code)]
 #[path = "../../../opc/src/testdeck_test.rs"]
 mod testdeck_test;
 mod vsdx;
+mod xlsx;

@@ -101,6 +101,11 @@ pub struct Part {
     pub master: FormulaCell,
     pub text: String,
     pub members: Vec<FormulaCell>,
+    /// Same says that the edit changes what every member reads alike (it
+    /// was not compared member by member), and RefError, with Same, that
+    /// each member's formula gains #REF!.
+    pub same: bool,
+    pub ref_error: bool,
 }
 
 /// Child is one member written out as a plain formula, at its post-edit
@@ -109,6 +114,8 @@ pub struct Part {
 pub struct Child {
     pub cell: FormulaCell,
     pub text: String,
+    /// RefError says that the edit put #REF! into the formula.
+    pub ref_error: bool,
 }
 
 /// Decision is DecideShared's answer.
@@ -128,8 +135,9 @@ pub(crate) const MAX_ENUMERATE: i64 = MAX_ROWS;
 /// edit, still read their own shifted formulas when translated from the
 /// shifted master is kept, with the master's text and ref shifted; else it
 /// is split where the edit cuts it (the members before and after the edit
-/// point, each part keeping a shared formula if it reads true); else it is
-/// unshared. Members a delete removes are dropped. The law, checked by
+/// point, each part keeping a shared formula if it reads true; on
+/// another sheet the runs of members whose references the edit reaches
+/// alike); else it is unshared. Members a delete removes are dropped. The law, checked by
 /// construction: every surviving member reads Shift(Translate(master,
 /// member)) after the edit, whatever the decision. sh is the group's
 /// sheet (Own) and the workbook's order. Errors are *Refusal: a member
@@ -160,12 +168,52 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
             _ => None,
         }
     };
-    let want = |c: FormulaCell| shift(&translate(&g.text, g_master, c)?, sh, e);
+    let reach = Reach {
+        alike: new_alike(g, sh, e, on_sheet),
+        master: g_master,
+        edit: e,
+        on_sheet,
+    };
+    let alike = &reach.alike;
+    // wanted is what member c reads after the edit, and whether it gained
+    // #REF!.
+    let wanted = |c: FormulaCell| -> Result<(String, bool)> {
+        if let Some(done) = reach.write(&g.text, c) {
+            return Ok(done);
+        }
+        let old = translate(&g.text, g_master, c)?;
+        let t = shift(&old, sh, e)?;
+        let gained = strings::count(&t, "#REF!") > strings::count(&old, "#REF!");
+        Ok((t, gained))
+    };
+    let child = |c: FormulaCell, cell: FormulaCell| -> Result<Child> {
+        let (text, ref_error) = wanted(c)?;
+        Ok(Child {
+            cell,
+            text,
+            ref_error,
+        })
+    };
+    // read is consistent, by position alone where that decides.
+    let read = |cells: &[FormulaCell], from, m2, t2: &str| -> Result<Option<Part>> {
+        match alike.members(cells, &moved) {
+            Likeness::Differ => Ok(None),
+            Likeness::Same => Ok(Some(Part {
+                master: m2,
+                text: t2.to_string(),
+                members: cells.iter().filter_map(|&c| moved(c)).collect(),
+                same: true,
+                ref_error: wanted(from)?.1,
+                ..Default::default()
+            })),
+            Likeness::Unsure => consistent(cells, m2, t2, &moved, &|c| Ok(wanted(c)?.0)),
+        }
+    };
 
     // Keep: the master survives and every member reads true from it.
     if let Some(m2) = moved(g_master) {
         let t2 = shift(&g.text, sh, e)?;
-        if let Some(mut part) = consistent(&members, m2, &t2, &moved, &want)? {
+        if let Some(mut part) = read(&members, g_master, m2, &t2)? {
             part.ref_ = g.ref_;
             if on_sheet {
                 part.ref_ = match shift_range(g.ref_, e) {
@@ -200,14 +248,14 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
             let Some(&master) = side.first() else {
                 continue;
             };
-            let t = want(master)?;
             let m2 = moved(master).unwrap_or(master);
-            let Some(mut part) = consistent(&side, m2, &t, &moved, &want)? else {
+            let first = child(master, m2)?;
+            let Some(mut part) = read(&side, master, m2, &first.text)? else {
                 split = false;
                 break;
             };
             if side.len() == 1 {
-                d.children.push(Child { cell: m2, text: t });
+                d.children.push(first);
                 continue;
             }
             part.ref_ = bounds(&part.members);
@@ -218,17 +266,39 @@ pub fn decide_shared(g: &Group, sh: &Sheets, e: &Edit) -> Result<Decision> {
         }
     }
 
-    // Unshare.
     let mut d = Decision {
         kind: DecisionKind::Unshare,
         ..Default::default()
     };
+
+    // On another sheet: a part for each run of members that read alike.
+    if !on_sheet && alike.ok {
+        for run in alike.runs(&members) {
+            let Some(&master) = run.first() else {
+                continue;
+            };
+            let first = child(master, master)?;
+            if run.len() == 1 {
+                d.children.push(first);
+                continue;
+            }
+            if let Some(mut part) = read(&run, master, master, &first.text)? {
+                part.ref_ = bounds(&part.members);
+                d.kind = DecisionKind::Split;
+                d.parts.push(part);
+                continue;
+            }
+            for &c in &run {
+                d.children.push(child(c, c)?);
+            }
+        }
+        return Ok(d);
+    }
+
+    // Unshare.
     for &c in &members {
         if let Some(cell) = moved(c) {
-            d.children.push(Child {
-                cell,
-                text: want(c)?,
-            });
+            d.children.push(child(c, cell)?);
         }
     }
     Ok(d)
@@ -485,7 +555,7 @@ mod tests {
             edit("S", EditKind::InsertRows, 3, 1),
         );
         let d = decide_shared(&g, &sh, &e).unwrap();
-        assert_eq!(d.kind, DecisionKind::Unshare);
+        assert_eq!(d.kind, DecisionKind::Split);
         check_law(&g, &sh, &e, &d);
     }
 
@@ -516,5 +586,83 @@ mod tests {
                 }
             }
         }
+    }
+
+    // Whatever the references and the edit: every member left reads what it
+    // read before, and the decision says which gained #REF!.
+    #[test]
+    fn decides_by_position() {
+        const REFS: [&str; 24] = [
+            "A6", "$A$6", "A$7", "$B9", "A5:B8", "$A$5:A6", "A$8:B9", "A6:$A$12", "6:9", "$7:9",
+            "A:C", "$B:D", "S!A6", "S!$A$6", "S!A5:A9", "T!A6", "T!$A6", "[1]S!A6", "A:A",
+            "S:T!A2", "#REF!A6", "Tbl[x]", "S!A$6:A8", "a6",
+        ];
+        let mut state = 1u64;
+        let mut below = |n: i64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state >> 8) as i64 % n
+        };
+        let mut same = 0;
+        for _ in 0..20000 {
+            let text: Vec<&str> = (0..1 + below(3))
+                .map(|_| REFS[below(24) as usize])
+                .collect();
+            let kinds = [
+                EditKind::InsertRows,
+                EditKind::DeleteRows,
+                EditKind::InsertCols,
+                EditKind::DeleteCols,
+            ];
+            let e = edit("S", kinds[below(4) as usize], 1 + below(14), 1 + below(3));
+            let sh = sheets(["S", "T"][below(2) as usize]);
+            let master = FormulaCell {
+                row: 1 + below(9),
+                col: 1 + below(5),
+                ..Default::default()
+            };
+            let (h, w) = (below(8), below(3));
+            let members = (0..=h).flat_map(|r| {
+                (0..=w).map(move |c| FormulaCell {
+                    row: master.row + r,
+                    col: master.col + c,
+                    ..Default::default()
+                })
+            });
+            let g = Group {
+                master,
+                text: text.join("+"),
+                members: Some(members.collect()),
+                ..Default::default()
+            };
+            let refused = group_members(&g).unwrap().into_iter().any(|m| {
+                let one = Range {
+                    kind: RangeKind::Cells,
+                    from: m,
+                    to: m,
+                    single: true,
+                };
+                !(sh.own == e.sheet && shift_range(one, &e).1)
+                    && translate(&g.text, g.master, m)
+                        .and_then(|t| shift(&t, &sh, &e))
+                        .is_err()
+            });
+            let d = decide_shared(&g, &sh, &e);
+            assert_eq!(d.is_err(), refused, "{g:?} {e:?}");
+            let Ok(mut d) = d else {
+                continue;
+            };
+            same += d.parts.iter().filter(|p| p.same).count();
+            if d.kind == DecisionKind::Keep {
+                d.parts[0].ref_ = bounds(&d.parts[0].members);
+            }
+            for p in d.parts.iter().filter(|p| p.same) {
+                let old = strings::count(&g.text, "#REF!");
+                assert_eq!(p.ref_error, strings::count(&p.text, "#REF!") > old);
+            }
+            check_law(&g, &sh, &e, &d);
+        }
+        assert!(same > 1000, "{same}");
     }
 }

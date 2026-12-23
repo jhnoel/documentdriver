@@ -7,7 +7,7 @@ use gostd::strconv;
 /// autofit choice.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Body {
-    pub attrs: std::collections::BTreeMap<String, String>,
+    pub attrs: std::collections::BTreeMap<String, std::borrow::Cow<'static, str>>,
     pub autofit: pptx_derive::Autofit,
 }
 
@@ -41,7 +41,7 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
         _ if BODY_LEN.contains(&key) => Some(num(int(v)? as f64).into()),
         "numCol" => {
             int(v)?;
-            Some(v.into())
+            is_number(v).then(|| v.into())
         }
         "rot" => Some(pptx_derive::format_num(int(v)? as f64 / 60000.0).into()),
         "fontScale" | "lnSpcReduction" => {
@@ -49,7 +49,8 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
             // percentage-string form ("62.5%") as its number.
             if let Some(s) = v.strip_suffix('%') {
                 strconv::parse_float(s, 64).ok()?;
-                return Some(s.strip_prefix('+').unwrap_or(s).into());
+                let x = s.strip_prefix('+').unwrap_or(s);
+                return is_number(x).then(|| x.into());
             }
             Some(pptx_derive::format_num(int(v)? as f64 / 1000.0).into())
         }
@@ -63,7 +64,7 @@ pub fn body_value(key: &str, v: &str, num: &mut dyn FnMut(f64) -> String) -> Opt
 /// lnSpcReduction when a:normAutofit stores them) after the insets.
 pub fn body_json(b: &Body, num: &mut dyn FnMut(f64) -> String) -> RawMessage {
     let mut j = Obj::default();
-    let attr = |k: &str| b.attrs.get(k).map_or("", String::as_str);
+    let attr = |k: &str| b.attrs.get(k).map_or("", |v| v);
     for k in ["anchor", "wrap"] {
         let v = attr(k);
         if !v.is_empty() {

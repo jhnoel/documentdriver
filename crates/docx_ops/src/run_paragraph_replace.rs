@@ -9,9 +9,16 @@ use std::rc::Rc;
 /// ReplaceParagraph is paragraph.replace (docxdriver's replace_paragraph).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReplaceParagraph {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "html", chars = "xml")]
+    #[tag(
+        json = "html",
+        chars = "xml",
+        doc = "The paragraph as read shows it, or its content alone."
+    )]
     pub html: String,
     #[tag(
         json = "delete",
@@ -69,8 +76,7 @@ pub(crate) fn refuse_comment() -> Refusal {
         code: "operation_failed".into(),
         path: "at".into(),
         gist: "a comment that cannot be safely preserved".into(),
-        note: "a comment's range or reference in its content; resolve or remove the comment first"
-            .into(),
+        note: "a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)".into(),
     }
 }
 
@@ -174,6 +180,7 @@ impl ReplaceParagraph {
             mode: ChangeMode(MODE_DIRECT.into()),
             rev: Some(rev.clone()),
             deleted: Default::default(),
+            hazards: Default::default(),
             created: Default::default(),
             ..env.clone()
         });
@@ -437,6 +444,9 @@ impl ReplaceParagraph {
         // Tracked, the unchanged words of a run that changes are split off
         // it and kept, so the revision records only the words that change.
         let mut ru = reuse_content(&reads, p, &atoms, &pieces, ordered, track);
+        if ru.no_direction {
+            return Err(refuse_direction("html", &id));
+        }
 
         let h = match &t.h {
             Some(h) => h.clone(),
@@ -603,6 +613,17 @@ impl ReplaceParagraph {
             return place(p, tail, &segs[sent.len()]);
         }
         let hrefs = reads.hrefs()?;
+        let (mut tail, mut ru_before, mut ru_in) = (tail, ru.before, ru.in_.c);
+        // Splitting a hyperlink can leave ru.before in, or make it, the
+        // first half: after is content the place comes before, by which the
+        // half that holds it is found once every link is split.
+        let last_end = keep_list.last().and_then(|k| k.nodes.last()).copied();
+        let after = match (last_end, ru_before) {
+            (Some(end), Some(b)) if b != end && within(end, b) => {
+                next_kept(b, end, &keep_nodes).zip(b.parent())
+            }
+            _ => None,
+        };
         // A kept piece is in a link only where the html has it in one.
         for (i, k) in keep_list.iter().enumerate() {
             relink_kept(
@@ -620,13 +641,23 @@ impl ReplaceParagraph {
         // Each new segment goes just before the kept piece after it, the
         // last after the paragraph's old content; the part of a segment
         // next to a piece kept in a hyperlink that links where it does
-        // goes into that hyperlink.
+        // goes into that hyperlink. Where the wrapper that holds the
+        // piece holds kept content on the segment's other side too, the
+        // segment goes into the wrapper, right beside the piece.
+        // firsts holds the first kept node of each wrapper asked about.
+        let mut firsts: HashMap<Node, Option<Node>> = HashMap::new();
+        let mut kept_before = |w: Node, n: Node| {
+            *firsts
+                .entry(w)
+                .or_insert_with(|| first_kept(w, &keep_nodes))
+                != Some(n)
+        };
         for (i, k) in keep_list.iter().enumerate() {
             let first = k.nodes[0];
             let (mut container, mut before) = (p, top_child(p, first));
-            if i > 0
-                && top_child(p, keep_list[i - 1].nodes[0]) == before
-                && before != Some(first)
+            if let Some(top) = before.filter(|&top| top != first)
+                && (i > 0 && top_child(p, keep_list[i - 1].nodes[0]) == before
+                    || kept_before(top, first))
                 && let Some(parent) = first.parent()
             {
                 (container, before) = (parent, Some(first));
@@ -639,12 +670,36 @@ impl ReplaceParagraph {
                     split_linked(&segs[i], &docx_view::hyperlink_href(hl, &hrefs), true);
                 place(p, before, &out)?;
                 place(hl, Some(first), &in_)?;
-            } else if is_w(container, "hyperlink") {
-                place(
-                    container,
-                    before,
-                    &unlinked(&segs[i], &docx_view::hyperlink_href(container, &hrefs)),
-                )?;
+            } else if let Some(hl) = enclosing_link(p, first).filter(|_| container != p) {
+                // Inside a link, however deep, the segment is in it as
+                // it is: a hyperlink never goes into another. Before the
+                // first kept content of the link, only the part that
+                // links there goes in; between two, the link is cut
+                // around the part that does not.
+                let href = docx_view::hyperlink_href(hl, &hrefs);
+                let at = top_child(hl, first).unwrap_or(first);
+                let seg = if !kept_before(hl, first) {
+                    let (out, seg) = split_linked(&segs[i], &href, true);
+                    if let Some(parent) = hl.parent() {
+                        place_beside_links(&mut place, parent, hl, &out, &hrefs)?;
+                    }
+                    seg
+                } else if links_only(&segs[i], &href) {
+                    unlinked(&segs[i], &href)
+                } else if at != first && kept_before(at, first) {
+                    return Err(err_in_link());
+                } else {
+                    let (linked, rest) = split_linked(&segs[i], &href, false);
+                    let (out, seg) = split_linked(&rest, &href, true);
+                    place(hl, Some(at), &linked)?;
+                    let right = cut_link(env, h, &mut place, hl, at, &out, &hrefs)?;
+                    container = first.parent().unwrap_or(container);
+                    if ru_in == Some(hl) {
+                        ru_in = Some(right);
+                    }
+                    seg
+                };
+                place(container, before, &seg)?;
             } else if container == p {
                 // Text linked where a hyperlink right before links (the
                 // piece taken out of it, say) goes into it.
@@ -653,8 +708,50 @@ impl ReplaceParagraph {
                 place(container, before, &segs[i])?;
             }
         }
+        if let Some((after, outer)) = after {
+            ru_before = top_child(outer, after);
+            tail = ru_before;
+        }
+        if let (Some(_), Some(b)) = (ru_in, ru_before) {
+            ru_in = b.parent();
+        }
         let mut last = segs[keep_list.len()].clone();
-        if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
+        if let Some(end) = last_end
+            && ru_before.is_some_and(|b| b != end && within(end, b))
+            && let Some(parent) = end.parent()
+        {
+            if let Some(hl) = enclosing_link(p, end) {
+                let next = ru_before.and_then(|b| next_kept(b, end, &keep_nodes));
+                if !next.is_some_and(|next| within(next, hl))
+                    && let Some(outer) = hl.parent()
+                {
+                    // The link ends before the content after.
+                    let tail = next
+                        .filter(|&next| within(next, outer))
+                        .and_then(|next| top_child(outer, next));
+                    let href = docx_view::hyperlink_href(hl, &hrefs);
+                    let (linked, rest) = split_linked(&last, &href, false);
+                    place(parent, docx_model::next_element(end), &linked)?;
+                    return place_beside_links(&mut place, outer, tail, &rest, &hrefs);
+                }
+                let href = docx_view::hyperlink_href(hl, &hrefs);
+                if !links_only(&last, &href)
+                    && let Some(at) = next.and_then(|next| top_child(hl, next))
+                {
+                    if within(end, at) {
+                        return Err(err_in_link());
+                    }
+                    let (linked, rest) = split_linked(&last, &href, false);
+                    place(parent, docx_model::next_element(end), &linked)?;
+                    let (out, seg) = split_linked(&rest, &href, true);
+                    let right = cut_link(env, h, &mut place, hl, at, &out, &hrefs)?;
+                    return place(right, Some(at), &seg);
+                }
+                last = unlinked(&last, &href);
+            }
+            return place(parent, docx_model::next_element(end), &last);
+        }
+        if let Some(end) = last_end
             && let Some(hl) = end
                 .parent()
                 .filter(|&hl| is_w(hl, "hyperlink") && hl.parent() == Some(p))
@@ -663,10 +760,10 @@ impl ReplaceParagraph {
             place(hl, docx_model::next_element(end), &in_)?;
             last = out;
         }
-        match ru.in_.c {
+        match ru_in {
             // A change inside a link goes into it as it is, unlinked.
-            Some(c) if ru.in_.link.ok => place(c, ru.before, &unlinked(&last, &ru.in_.link.v)),
-            Some(c) => place_beside_links(&mut place, c, ru.before, &last, &hrefs),
+            Some(c) if ru.in_.link.ok => place(c, ru_before, &unlinked(&last, &ru.in_.link.v)),
+            Some(c) => place_beside_links(&mut place, c, ru_before, &last, &hrefs),
             // Text linked where a hyperlink beside the place links goes
             // into it, never into a second hyperlink beside it.
             None => place_beside_links(&mut place, p, tail, &last, &hrefs),
@@ -825,6 +922,36 @@ pub(crate) fn top_child(p: Node, n: impl Into<Option<Node>>) -> Option<Node> {
     n
 }
 
+/// firstKept returns the first kept node (keep) in wrapper w, w itself
+/// left out, if any.
+fn first_kept(w: Node, keep: &HashMap<Node, bool>) -> Option<Node> {
+    let mut first = None;
+    w.walk(&mut |c| {
+        if first.is_none() && c != w && keep.get(&c) == Some(&true) {
+            first = Some(c);
+        }
+        first.is_none()
+    });
+    first
+}
+
+/// nextKept returns the first kept node (keep) of w after its kept node
+/// n, if any.
+fn next_kept(w: Node, n: Node, keep: &HashMap<Node, bool>) -> Option<Node> {
+    let (mut next, mut past) = (None, false);
+    w.walk(&mut |c| {
+        if c == n {
+            past = true;
+            return false;
+        }
+        if past && next.is_none() && keep.get(&c) == Some(&true) {
+            next = Some(c);
+        }
+        next.is_none()
+    });
+    next
+}
+
 /// contentEnd is where content added after a paragraph's old content goes:
 /// the element after its last content child (a run, a wrapper, an
 /// equation: not properties or a marker), nil for its end; for a
@@ -909,31 +1036,16 @@ pub(crate) fn delete_live(
                     continue;
                 }
                 env.reviser().delete(h, &[n])?;
-            } else if [
-                "hyperlink",
-                "fldSimple",
-                "smartTag",
-                "customXml",
-                "dir",
-                "bdo",
-                "ins",
-            ]
-            .iter()
-            .any(|local| is_w(n, local))
-            {
+            } else if descended(n) {
                 if env.mode.0 == MODE_DIRECT
                     && !holds_any(n, keep)
                     && !into.is_some_and(|into| within(into, n))
                 {
                     // Directly, the wrapper goes with its content; its markers
-                    // (a bookmark inside a link) and content outside a run
-                    // (B89) stay, in its place.
-                    for m in n.elements() {
-                        if classify(m) == LeafKind::KindMarker
-                            || docx_model::shown_as(m, false) == docx_model::Shown::ShownStray
-                        {
-                            h.put_before(m, n)?;
-                        }
+                    // (a bookmark inside a link, or inside a wrapper in it)
+                    // and content outside a run (B89) stay, in its place.
+                    for m in stray_in(n) {
+                        h.put_before(m, n)?;
                     }
                     h.remove_node(n)?;
                     continue;
@@ -955,6 +1067,42 @@ pub(crate) fn delete_live(
         }
         return Ok(());
     }
+}
+
+/// descended reports whether n is a wrapper deleteLive goes into: a
+/// hyperlink, a simple field, a smart tag, custom XML, a bidi wrapper or
+/// an insertion.
+fn descended(n: Node) -> bool {
+    [
+        "hyperlink",
+        "fldSimple",
+        "smartTag",
+        "customXml",
+        "dir",
+        "bdo",
+        "ins",
+    ]
+    .iter()
+    .any(|local| is_w(n, local))
+}
+
+/// strayIn returns the markers and the content outside a run in wrapper n
+/// and in the wrappers in it (descended), in document order.
+fn stray_in(n: Node) -> Vec<Node> {
+    let mut out = Vec::new();
+    n.walk(&mut |m| {
+        if m == n {
+            return true;
+        }
+        if classify(m) == LeafKind::KindMarker
+            || docx_model::shown_as(m, false) == docx_model::Shown::ShownStray
+        {
+            out.push(m);
+            return false;
+        }
+        descended(m)
+    });
+    out
 }
 
 /// holdsAny reports whether n holds one of the kept nodes.
@@ -1040,7 +1188,7 @@ pub(crate) fn replace_paragraph_properties(
         if style != current {
             if style.is_empty() {
                 if let Some(ps) = child_w(ppr, "pStyle") {
-                    return h.remove_node(ps);
+                    h.remove_node(ps)?;
                 }
             } else {
                 set_style(h, p, &style)?;

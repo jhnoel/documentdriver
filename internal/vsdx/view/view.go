@@ -49,6 +49,7 @@ type view struct {
 	notes []doc.Note
 	cur   *render.Group
 	at    string
+	spent render.Budget // what the patterns drawn so far cost
 }
 
 // Build returns the scene of page p (built with model.Options.Draw)
@@ -246,13 +247,19 @@ func (v *view) pattern(name string, area render.Path, fg string) {
 		spec = hatchSpec{dots: true, spacing: fine * (1 + float64(n-9)/4)}
 		v.note("fill pattern " + name + " drawn as dots (approximate)")
 	}
+	if v.spent.Spent() {
+		v.note("fill pattern " + name + " not drawn: the drawing's patterns need too many marks")
+		return
+	}
 	polys := render.Flatten(area, 0.1)
 	for i := range polys {
 		polys[i].Closed = true
 	}
 	attrs := [][2]string{{"data-role", "pattern"}, {"data-pattern", name}}
 	if spec.dots {
+		v.spent.Filled(polys, spec.spacing, true)
 		p, cut := render.Dots(polys, spec.spacing, dotSize)
+		v.spent.Drew(p)
 		if cut {
 			v.note("pattern dots cut at the bound")
 		}
@@ -261,7 +268,9 @@ func (v *view) pattern(name string, area render.Path, fg string) {
 	}
 	var all render.Path
 	for _, a := range spec.angles {
+		v.spent.Filled(polys, spec.spacing, false)
 		p, cut := render.Hatch(polys, a, spec.spacing)
+		v.spent.Drew(p)
 		if cut {
 			v.note("pattern lines cut at the bound")
 		}

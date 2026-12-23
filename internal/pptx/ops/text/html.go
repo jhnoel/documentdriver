@@ -416,7 +416,7 @@ func (ps parser) inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 				continue
 			}
 			if k.tag == "opaque" {
-				r, err := placeholder(k, top)
+				r, err := placeholder(k, ctx, top)
 				if err != nil {
 					return err
 				}
@@ -443,31 +443,36 @@ func (ps parser) inline(kids []*hnode, ctx Fmt) ([]Run, error) {
 	return canonical(out), nil
 }
 
-// reEqRef is an equation's data-ref: an address ending in equation:n
-// (n from 1, no leading zero).
-var reEqRef = regexp.MustCompile(`^(?:.+/)?equation:[1-9][0-9]{0,8}$`)
+// rePlaceholder is a placeholder's data-ref: an address ending in
+// equation:n or field:n (n from 1, no leading zero).
+var rePlaceholder = regexp.MustCompile(`^(?:.+/)?(?:equation|field):[1-9][0-9]{0,8}$`)
 
 // placeholder reads an <opaque> element, the placeholder read shows for
-// an equation, as an equation run carrying its data-ref. data-kind is
-// derived and ignored. The placeholder is empty and stands directly in
-// its paragraph (top): formatting around it would say nothing about
-// the equation, and is refused rather than dropped.
-func placeholder(n *hnode, top bool) (Run, error) {
+// an equation or a field, as a run carrying its data-ref. data-kind and a
+// field's data-text are derived and ignored. The placeholder is empty. An
+// equation stands directly in its paragraph (top): formatting around it
+// would say nothing about the equation, and is refused rather than
+// dropped. A field has formatting of its own, ctx.
+func placeholder(n *hnode, ctx Fmt, top bool) (Run, error) {
+	ref, ok := n.attr("data-ref")
+	field := isFieldRef(ref)
 	for _, a := range n.attrs {
-		if a.name != "data-ref" && a.name != "data-kind" {
+		if a.name != "data-ref" && a.name != "data-kind" && (a.name != "data-text" || !field) {
 			return Run{}, gerr(n.off, "attribute %s on <opaque> not allowed", a.name)
 		}
 	}
-	ref, ok := n.attr("data-ref")
 	switch {
 	case !ok:
 		return Run{}, gerr(n.off, "<opaque> needs data-ref, the address read shows")
-	case !reEqRef.MatchString(ref):
-		return Run{}, gerr(n.off, "data-ref=%q on <opaque>: want an equation address as read shows it (slide3/s17/equation:1)", short(ref))
+	case !rePlaceholder.MatchString(ref):
+		return Run{}, gerr(n.off, "data-ref=%q on <opaque>: want an equation or field address as read shows it (slide3/s17/equation:1, slide3/s17/field:1)", short(ref))
 	case len(n.kids) > 0:
 		return Run{}, gerr(n.off, "<opaque> is an empty placeholder; it holds nothing")
+	case field:
+		shown, _ := n.attr("data-text")
+		return Run{Text: shown, Fmt: ctx, Ref: ref}, nil
 	case !top:
-		return Run{}, gerr(n.off, "<opaque> inside formatting; it stands directly in its paragraph")
+		return Run{}, gerr(n.off, "<opaque> of an equation inside formatting; it stands directly in its paragraph")
 	}
 	return Run{Ref: ref}, nil
 }

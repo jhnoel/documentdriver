@@ -76,7 +76,8 @@ func wrap(err error) error {
 
 // settler is one Settle run over one part.
 type settler struct {
-	h      *edit.Handle
+	h *edit.Handle
+	unedited
 	accept bool
 	sel    func(*tree.Node) bool
 	moved  func(from, to *tree.Node)
@@ -88,7 +89,7 @@ type settler struct {
 	// short are rows that lost a cell, padded at the end.
 	short []*tree.Node
 	// dropLinks is Options.DropEmptiedLinks; links are the hyperlinks
-	// that held a settled content wrapper.
+	// and simple fields that held a settled content wrapper (noteEmptied).
 	dropLinks bool
 	links     []*tree.Node
 	// markProps are the paragraph mark w:rPr elements that held a
@@ -106,8 +107,31 @@ type settler struct {
 	maths []*tree.Node
 }
 
+// unedited are the branches of mc:AlternateContent under scope that no
+// operation changes (model.TextBoxes.Unedited), found when first asked for.
+type unedited struct {
+	scope    *tree.Node
+	branches map[*tree.Node]bool
+}
+
+// left reports whether n lies in one of them.
+func (u *unedited) left(n *tree.Node) bool {
+	if u.branches == nil {
+		u.branches = model.FindTextBoxes(u.scope).Unedited()
+	}
+	if len(u.branches) == 0 {
+		return false
+	}
+	for a := n; a != nil && a != u.scope; a = a.Parent() {
+		if u.branches[a] {
+			return true
+		}
+	}
+	return false
+}
+
 // picked reports whether this settler selects node n.
-func (s *settler) picked(n *tree.Node) bool { return s.sel == nil || s.sel(n) }
+func (s *settler) picked(n *tree.Node) bool { return (s.sel == nil || s.sel(n)) && !s.left(n) }
 
 // remove removes element n; whitespace text is left where it is.
 func (s *settler) remove(n *tree.Node) error {
@@ -128,17 +152,18 @@ func (s *settler) remove(n *tree.Node) error {
 // The order is docxdriver's: table rows (a row that goes takes its
 // revisions with it), content wrappers first first (then the equations
 // they left empty and, when asked, the hyperlinks they left empty), paragraph marks last
-// first (a join consumes the next paragraph), cells, property records;
+// first (a join consumes the next paragraph), cells, property records, the
+// marks of inserted numbering;
 // then rows that lost a cell are padded with w:gridAfter and the range
 // markers of settled moves go. Every change goes through h, a region (a
 // story, a range, or a private copy) whose write set covers the scope.
 func Settle(h *edit.Handle, scope *tree.Node, o Options) (int, error) {
-	s := &settler{h: h, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks,
+	s := &settler{h: h, unedited: unedited{scope: scope}, accept: o.Accept, sel: o.Select, moved: o.Moved, join: o.Join, moves: map[string]bool{}, dropLinks: o.DropEmptiedLinks,
 		dropRecordProps: o.DropEmptiedLinks || o.DropEmptiedRecordProps}
 	if scope == nil {
 		return 0, nil
 	}
-	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedMath, s.emptiedLinks, s.marks, s.cells, s.properties, s.emptiedMarkProps, s.pad, s.moveMarkers} {
+	for _, step := range []func(*tree.Node) error{s.rows, s.content, s.emptiedMath, s.emptiedLinks, s.marks, s.cells, s.properties, s.merges, s.numbering, s.emptiedMarkProps, s.pad, s.moveMarkers} {
 		if err := step(scope); err != nil {
 			return s.count, err
 		}
@@ -182,34 +207,54 @@ func firstDescendant(scope *tree.Node, keep func(*tree.Node) bool) *tree.Node {
 	return found
 }
 
-// rows settles table row insertions and deletions: the row goes on a
-// rejected insertion or an accepted deletion (and its table with its last
-// row), otherwise only the marker does.
-func (s *settler) rows(scope *tree.Node) error {
-	for {
-		row := firstDescendant(scope, func(n *tree.Node) bool {
-			m := model.RowRevision(n)
-			return model.IsW(n, "tr") && m != nil && s.picked(m)
-		})
-		if row == nil {
-			return nil
+// each calls settle for the descendants of scope that keep picks, in
+// document order: for those still under scope when their turn comes, as
+// settling one can take others with it. Settling never adds one, so one
+// walk finds them all.
+func each(scope *tree.Node, keep func(*tree.Node) bool, settle func(*tree.Node) error) error {
+	for _, n := range model.Descendants(scope, keep) {
+		if !model.Within(n, scope) {
+			continue
 		}
-		s.count++
-		if err := s.resolveRow(row); err != nil {
+		if err := settle(n); err != nil {
 			return err
 		}
 	}
+	return nil
 }
 
-// resolveRow settles one row revision, removing the row or its marker.
-func (s *settler) resolveRow(row *tree.Node) error {
-	marker := model.RowRevision(row)
-	if model.RowGoes(row, s.accept) {
+// rows settles table row insertions and deletions: the row goes on a
+// rejected insertion or an accepted deletion (and its table with its last
+// row), otherwise only the marker does; a row can hold both markers.
+func (s *settler) rows(scope *tree.Node) error {
+	marked := func(n *tree.Node) bool {
+		return model.IsW(n, "tr") && slices.ContainsFunc(model.RowRevisions(n), s.picked)
+	}
+	return each(scope, marked, func(row *tree.Node) error {
+		for _, m := range model.RowRevisions(row) {
+			if !s.picked(m) {
+				continue
+			}
+			s.count++
+			if err := s.resolveRow(row, m); err != nil {
+				return err
+			}
+			if row.Parent() == nil {
+				return nil
+			}
+		}
+		return nil
+	})
+}
+
+// resolveRow settles marker, a revision of row, removing the row or the marker.
+func (s *settler) resolveRow(row, marker *tree.Node) error {
+	if model.IsW(marker, "del") == s.accept {
 		table := ancestor(row, "tbl")
 		if err := s.remove(row); err != nil {
 			return err
 		}
-		if table != nil && model.ChildW(table, "tr") == nil {
+		if table != nil && !hasRow(table) {
 			return s.remove(table)
 		}
 		return nil
@@ -224,29 +269,19 @@ func (s *settler) resolveRow(row *tree.Node) error {
 	return nil
 }
 
-// firstWrapper returns the first selected content wrapper (not a
-// paragraph-mark marker) inside story paragraph p, or nil.
-func (s *settler) firstWrapper(p *tree.Node) *tree.Node {
-	return firstDescendant(p, func(n *tree.Node) bool {
-		return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p) && s.picked(n)
-	})
-}
-
-// content settles the content wrappers, first first, re-scanning after
-// each: an accepted insertion or rejected deletion is unwrapped, the
-// others go with their content. Resolving a wrapper never adds one before
-// it, so the scan resumes at the paragraph that held it.
+// content settles the content wrappers (not the paragraph-mark markers) of
+// the story paragraphs, first first: an accepted insertion or rejected
+// deletion is unwrapped, the others go with their content.
 func (s *settler) content(scope *tree.Node) error {
-	paras := model.ParagraphsIn(scope)
-	for i := 0; i < len(paras); {
-		w := s.firstWrapper(paras[i].Node)
-		if w == nil {
-			i++
-			continue
-		}
-		s.count++
-		s.noteMove(w)
-		if err := s.resolveContent(w); err != nil {
+	for _, para := range model.ParagraphsIn(scope) {
+		p := para.Node
+		if err := each(p, func(n *tree.Node) bool {
+			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p) && s.picked(n)
+		}, func(w *tree.Node) error {
+			s.count++
+			s.noteMove(w)
+			return s.resolveContent(w)
+		}); err != nil {
 			return err
 		}
 	}
@@ -255,9 +290,7 @@ func (s *settler) content(scope *tree.Node) error {
 
 // resolveContent settles one content wrapper under accept or reject.
 func (s *settler) resolveContent(w *tree.Node) error {
-	if hl := w.Parent(); s.dropLinks && hl != nil && model.IsW(hl, "hyperlink") {
-		s.links = append(s.links, hl)
-	}
+	s.noteEmptied(w)
 	if model.IsRevIns(w) != s.accept {
 		s.noteMath(w)
 		if st := mathControl(w); st != nil {
@@ -277,7 +310,8 @@ func (s *settler) resolveContent(w *tree.Node) error {
 	return wrap(s.h.Unwrap(w))
 }
 
-// marks settles the selected paragraph-mark revisions, the last
+// marks settles the selected paragraph-mark revisions, a text box's
+// included, the last
 // paragraph's first: a joined mark moves the paragraph's content to the
 // front of the next paragraph, whose mark and identity win; a rejected
 // inserted paragraph with nothing to join goes.
@@ -291,9 +325,7 @@ func (s *settler) marks(scope *tree.Node) error {
 		}
 		return nil
 	}
-	paras := model.ParagraphsIn(scope)
-	for _, para := range slices.Backward(paras) {
-		p := para.Node
+	for _, p := range slices.Backward(everyParagraph(scope)) {
 		for p.Parent() != nil {
 			m := mark(p)
 			if m == nil {
@@ -307,6 +339,18 @@ func (s *settler) marks(scope *tree.Node) error {
 		}
 	}
 	return nil
+}
+
+// everyParagraph returns the story paragraphs under scope, then those of
+// every text box there, stored copies included.
+func everyParagraph(scope *tree.Node) []*tree.Node {
+	var out []*tree.Node
+	for _, root := range append([]*tree.Node{scope}, model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "txbxContent") })...) {
+		for _, p := range model.ParagraphsIn(root) {
+			out = append(out, p.Node)
+		}
+	}
+	return out
 }
 
 // onlyProperties reports whether paragraph p holds only paragraph properties.
@@ -409,38 +453,74 @@ func (s *settler) emptiedMarkProps(*tree.Node) error {
 // marker sits in the cell's w:tcPr, and the cell goes on a rejected
 // insertion or an accepted deletion.
 func (s *settler) cells(scope *tree.Node) error {
-	for {
-		m := firstDescendant(scope, func(n *tree.Node) bool {
-			return (model.IsW(n, "cellIns") || model.IsW(n, "cellDel")) && n.Parent() != nil &&
-				model.IsW(n.Parent(), "tcPr") && s.picked(n)
-		})
-		if m == nil {
-			return nil
-		}
+	return each(scope, func(n *tree.Node) bool {
+		return isCellMark(n) && !model.IsW(n, "cellMerge") && s.picked(n)
+	}, func(m *tree.Node) error {
 		s.count++
-		if s.accept != model.IsW(m, "cellDel") {
-			if err := s.remove(m); err != nil {
-				return err
-			}
-			continue
-		}
 		cell := m.Parent().Parent()
-		if cell == nil {
-			if err := s.remove(m); err != nil {
-				return err
-			}
-			continue
+		if s.accept != model.IsW(m, "cellDel") || cell == nil {
+			return s.remove(m)
 		}
-		if err := s.removeCell(cell); err != nil {
+		return s.removeCell(cell)
+	})
+}
+
+// mergeStates are the w:vMerge values of a w:cellMerge's states.
+var mergeStates = map[string]string{"rest": "restart", "cont": "continue"}
+
+// merges settles the selected tracked vertical merges and splits: a
+// w:cellMerge in a cell's w:tcPr gives the cell's state after the change
+// (w:vMerge) and before it (w:vMergeOrig), none when the attribute is
+// absent; accept writes the first as the cell's own w:vMerge, reject the
+// second. A record that gives neither only goes. It runs after the
+// property records, whose snapshots replace the cell's properties.
+func (s *settler) merges(scope *tree.Node) error {
+	return each(scope, func(n *tree.Node) bool { return isCellMark(n) && model.IsW(n, "cellMerge") && s.picked(n) }, func(m *tree.Node) error {
+		s.count++
+		return s.resolveMerge(m)
+	})
+}
+
+// resolveMerge settles one w:cellMerge, dropping cell properties it
+// leaves empty.
+func (s *settler) resolveMerge(m *tree.Node) error {
+	tcpr := m.Parent()
+	state, other := model.AttrOr(m, "vMerge"), model.AttrOr(m, "vMergeOrig")
+	if !s.accept {
+		state, other = other, state
+	}
+	if err := s.remove(m); err != nil {
+		return err
+	}
+	if value, known := mergeStates[state]; known {
+		own, err := s.h.EnsureIn(tcpr, docxedit.W("vMerge"))
+		if err != nil {
+			return wrap(err)
+		}
+		return wrap(s.h.SetNodeAttr(own, wName(own, "val"), value))
+	}
+	if own := model.ChildW(tcpr, "vMerge"); own != nil && state == "" && other != "" {
+		if err := s.remove(own); err != nil {
 			return err
 		}
 	}
+	if len(tcpr.Elements()) == 0 && len(tcpr.Attrs()) == 0 {
+		return s.remove(tcpr)
+	}
+	return nil
 }
 
 // rowCells returns row's cells, through content controls, but not those
 // of tables nested in them.
 func rowCells(row *tree.Node) []*tree.Node {
 	return model.Descendants(row, func(n *tree.Node) bool { return model.IsW(n, "tc") && ancestor(n, "tr") == row })
+}
+
+// hasRow reports whether table has a row of its own, directly or in a
+// content control; the rows of tables nested in it do not count.
+func hasRow(table *tree.Node) bool {
+	return model.ChildW(table, "tr") != nil ||
+		firstDescendant(table, func(n *tree.Node) bool { return model.IsW(n, "tr") && ancestor(n, "tbl") == table }) != nil
 }
 
 // removeCell removes a cell (and a content control holding only it); a row
@@ -474,7 +554,7 @@ func (s *settler) removeCell(cell *tree.Node) error {
 	if table == nil || table.Parent() == nil {
 		return nil
 	}
-	if model.Descendants(table, func(n *tree.Node) bool { return model.IsW(n, "tr") && ancestor(n, "tbl") == table }) != nil {
+	if hasRow(table) {
 		return nil
 	}
 	// The table becomes an empty paragraph in its place.
@@ -574,7 +654,7 @@ func (s *settler) setGridAfter(row, trpr *tree.Node, v int64) error {
 		}
 	}
 	frag.WriteString(`</w:trPr>`)
-	nodes, err := s.h.Workspace().Parse(row, []byte(frag.String()), nil)
+	nodes, err := s.h.Workspace().Parse(row, []byte(frag.String()), wordNS)
 	if err != nil {
 		return err
 	}
@@ -603,11 +683,12 @@ func (s *settler) moveMarkers(scope *tree.Node) error {
 		if !slices.ContainsFunc(moveRangeMarkers, func(l string) bool { return model.IsW(n, l) }) {
 			return false
 		}
-		if s.sel == nil {
-			return true
+		if s.sel != nil {
+			if id, ok := model.Attr(n, "id"); !ok || !s.moves[id] {
+				return false
+			}
 		}
-		id, ok := model.Attr(n, "id")
-		return ok && s.moves[id]
+		return !s.left(n)
 	})
 	for _, m := range markers {
 		if err := s.remove(m); err != nil {
@@ -621,8 +702,14 @@ func (s *settler) moveMarkers(scope *tree.Node) error {
 // element at n: with the prefix bound to the main namespace there, or
 // unqualified when that namespace is the default one.
 func wName(n *tree.Node, local string) string {
-	if p, ok := n.LookupNamespace(model.NSW); ok && p != "" {
-		return p + ":" + local
+	for _, uri := range model.WordML.URIs {
+		if p, ok := n.LookupNamespace(uri); ok && p != "" {
+			return p + ":" + local
+		}
 	}
 	return "w:" + local
 }
+
+// wordNS binds the prefix w of a fragment to parse to the main namespace,
+// whatever prefix the document has for it.
+var wordNS = map[string]string{"w": model.NSW}

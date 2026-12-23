@@ -30,7 +30,7 @@ func (o *RangeClear) Run(env *Env) error {
 		return err
 	}
 	a := o.At
-	for _, anchor := range s.Index().Anchors() {
+	for _, anchor := range s.Anchors() {
 		r1, c1, r2, c2 := anchor.Ref.Bounds()
 		if a.R1 <= r2 && a.R2 >= r1 && a.C1 <= c2 && a.C2 >= c1 &&
 			(a.R1 > r1 || a.R2 < r2 || a.C1 > c1 || a.C2 < c2) {

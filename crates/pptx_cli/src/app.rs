@@ -4,9 +4,10 @@ use std::rc::Rc;
 
 /// App returns the pptx application, released as version.
 pub fn app(version: &str) -> Rc<cli::App> {
-    let handlers: [(&str, cli::Handler); 4] = [
+    let handlers: [(&str, cli::Handler); 5] = [
         ("read", Rc::new(run_read)),
         ("apply", Rc::new(run_apply)),
+        ("create", Rc::new(run_create)),
         ("xml", Rc::new(run_xml)),
         ("render", Rc::new(run_render)),
     ];
@@ -16,8 +17,9 @@ pub fn app(version: &str) -> Rc<cli::App> {
     Rc::new(cli::App {
         tool: "pptx".into(),
         version: version.into(),
-        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text. It leaves everything it did not target untouched.".into(),
-        commands: vec![read_command(), apply_command(), xml_command(), render_command()],
+        summary: "pptx reads and edits the objects on PowerPoint slides: shapes, connectors,\ngroups, pictures and their text, and creates new decks. It leaves everything it\ndid not target untouched.".into(),
+        guide: crate::guide::GUIDE,
+        commands: vec![read_command(), apply_command(), create_command(), xml_command(), render_command()],
         handlers: BTreeMap::from(handlers.map(|(name, h)| (name.to_string(), h))),
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
         topic: Some(Rc::new(op_help)),
@@ -83,6 +85,64 @@ mod tests {
             assert_eq!(out.is_empty(), want != 0, "{args:?}");
             assert_eq!(err.is_empty(), want == 0, "{args:?}");
         }
+    }
+
+    /// apply checks a plan of the operations against a fixture deck and
+    /// returns what run does.
+    fn apply(ops: &str) -> (i64, String, String) {
+        let dir = laws::TempDir::new();
+        let plan = dir.file("plan.json");
+        std::fs::write(&plan, format!(r#"{{"ops":[{ops}]}}"#)).unwrap();
+        let deck = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../testdata/soffice/diagram.pptx"
+        );
+        run(&["apply", deck, &plan, "--dry-run"])
+    }
+
+    /// The lists `help html` shows are text a plan takes, and a list item
+    /// without its bullet is not.
+    #[test]
+    fn help_html_lists() {
+        let help = run(&["help", "html"]).1;
+        let lists: Vec<&str> = help
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("<ul><li") || l.starts_with("<ol><li"))
+            .collect();
+        assert_eq!(lists.len(), 2, "{help}");
+        for list in lists {
+            let set = |html: &str| {
+                let html = html.replace('"', "\\\"");
+                apply(&format!(
+                    r#"{{"op":"text.set","at":"slide1/s4","html":"{html}"}}"#
+                ))
+            };
+            let (code, _, err) = set(list);
+            assert_eq!(code, 0, "{list}: {err}");
+            let (open, close) = (list.find(" data-").unwrap(), list.find("\">").unwrap());
+            let (code, _, err) = set(&format!("{}{}", &list[..open], &list[close + 1..]));
+            assert_eq!(code, 1, "{list} without its bullet: {err}");
+        }
+    }
+
+    /// The colour with a modifier `help ops` shows is one a plan takes, and
+    /// its number is the percentage the text says.
+    #[test]
+    fn help_color_modifier() {
+        let help = run(&["help", "ops"]).1;
+        let words = help.split_whitespace().collect::<Vec<_>>().join(" ");
+        let color = r#"{"scheme": "accent1", "mods": [{"lumMod": 75000}]}"#;
+        assert!(
+            words.contains(&format!("{color} is accent1 at 75% luminance")),
+            "{help}"
+        );
+        let (code, out, err) = apply(&format!(
+            r#"{{"op":"object.set","at":"slide1/s4","fill":{color}}}"#
+        ));
+        assert_eq!(code, 0, "{err}");
+        // accent1 is #18A303, whose luminance (HSL) is 0.325: 0.244 is left.
+        assert!(out.contains(r##""hex":"#127A02""##), "{out}");
     }
 
     #[test]

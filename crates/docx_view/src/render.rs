@@ -1,4 +1,6 @@
 use crate::*;
+use gostd::strings::bytes::each_special;
+use gostd::strings::push;
 use ooxml_tree::Node;
 use std::borrow::Cow;
 
@@ -15,21 +17,27 @@ pub(crate) fn itoa(i: i64) -> String {
 /// put appends parts to out, in order.
 pub(crate) fn put(out: &mut String, parts: &[&str]) {
     for p in parts {
-        out.push_str(p);
+        push(out, p);
     }
 }
 
 /// escape escapes the characters of s that reference gives a character
 /// reference for, all of them ASCII.
-fn escape(s: &str, reference: fn(u8) -> Option<&'static str>) -> Cow<'_, str> {
+#[inline]
+fn escape(s: &str, reference: impl Fn(u8) -> Option<&'static str>) -> Cow<'_, str> {
     let mut out = String::new();
     let mut from = 0;
-    for (i, c) in s.bytes().enumerate() {
-        if let Some(r) = reference(c) {
-            put(&mut out, &[&s[from..i], r]);
+    each_special(
+        s.as_bytes(),
+        |c| reference(c).is_some(),
+        |i, c| {
+            if out.is_empty() {
+                out.reserve(s.len() + 16);
+            }
+            put(&mut out, &[&s[from..i], reference(c).unwrap_or_default()]);
             from = i + 1;
-        }
-    }
+        },
+    );
     if from == 0 {
         return Cow::Borrowed(s);
     }
@@ -112,6 +120,18 @@ pub(crate) fn effective_story_children(container: Node, names: &[&str]) -> Vec<N
 pub(crate) fn is_any_w(n: impl Into<Option<Node>>, names: &[&str]) -> bool {
     let n = n.into();
     names.iter().any(|name| docx_model::is_w(n, name))
+}
+
+/// TableRows returns the rows of table t read shows, those inside content
+/// controls and custom XML included.
+pub fn table_rows(t: Node) -> Vec<Node> {
+    effective_story_children(t, &["tr"])
+}
+
+/// RowCells returns the cells of row tr read shows, those inside content
+/// controls and custom XML included.
+pub fn row_cells(tr: Node) -> Vec<Node> {
+    effective_story_children(tr, &["tc"])
 }
 
 /// effectiveBlockChildren returns container's paragraph and table block children.
@@ -197,7 +217,7 @@ impl PartCtx {
         if keep.is_some() {
             self.widen_to_lists(&mut items);
         }
-        let mut html = String::new();
+        let mut html = String::with_capacity(128 * items.len().min(64));
         let mut blocks = Vec::with_capacity(items.len());
         let mut skipped = Vec::new();
         let mut nums = Vec::new();
@@ -745,7 +765,7 @@ pub(crate) struct CellInfo {
 pub(crate) fn cell_infos(row: Node) -> Vec<CellInfo> {
     let mut cells = Vec::new();
     let mut grid = 0u32;
-    for cell in effective_story_children(row, &["tc"]) {
+    for cell in row_cells(row) {
         let mut ci = CellInfo {
             node: cell,
             grid_start: grid,
@@ -783,10 +803,20 @@ pub(crate) fn rowspan_of(rows: &[Vec<CellInfo>], ri: usize, grid_start: u32) -> 
     1 + covered.count() as u32
 }
 
+/// shownRows returns the rows of table t read shows, those inside content
+/// controls and custom XML included, and each one's cells. A row's
+/// properties, revision and address are read from its own node: only the
+/// table's child rows have an address (table_positions).
+pub(crate) fn shown_rows(t: Node) -> (Vec<Node>, Vec<Vec<CellInfo>>) {
+    let nodes = table_rows(t);
+    let cells = nodes.iter().copied().map(cell_infos).collect();
+    (nodes, cells)
+}
+
 /// tableSettledAway reports whether settling v's revisions removes every
 /// row of the table.
 pub(crate) fn table_settled_away(t: Node, v: View) -> bool {
-    let rows = children_w(t, "tr");
+    let rows = table_rows(t);
     !rows.is_empty()
         && rows
             .iter()
@@ -808,39 +838,33 @@ impl PartCtx {
         let base = out.len();
         let v = self.r.view;
         let original = v == View::Original;
-        let rows: Vec<Vec<CellInfo>> = effective_story_children(t, &["tr"])
-            .into_iter()
-            .map(cell_infos)
-            .collect();
-        let row_nodes = children_w(t, "tr");
+        let (row_nodes, rows) = shown_rows(t);
         out.push_str("<table");
         if let Some(n) = table_n {
             put(out, &[" data-table=\"", &n.to_string(), "\""]);
             *n += 1;
         }
-        put(out, &[&self.table_attrs(t, "tblPr", original), ">"]);
+        self.put_table_attrs(out, t, "tblPr", original);
+        out.push('>');
         let hidden = hidden_cells(t, v);
         out.push_str("<tbody>");
         for (ri, row) in rows.iter().enumerate() {
-            let row_node = row_nodes.get(ri).copied();
-            if v != View::Markup
-                && row_node.is_some_and(|r| docx_model::row_goes(r, v == View::Final))
-            {
+            let row_node = row_nodes[ri];
+            if v != View::Markup && docx_model::row_goes(row_node, v == View::Final) {
                 continue;
             }
-            out.push_str("\n<tr");
-            if let Some(r) = row_node {
-                out.push_str(&self.table_attrs(r, "trPr", original));
-            }
+            out.push_str(
+                "
+<tr",
+            );
+            self.put_table_attrs(out, row_node, "trPr", original);
             out.push('>');
             for cell in row {
                 if hidden.contains(&cell.node) {
                     continue;
                 }
-                put(
-                    out,
-                    &["\n<td", &self.table_attrs(cell.node, "tcPr", original)],
-                );
+                put(out, &["\n<td"]);
+                self.put_table_attrs(out, cell.node, "tcPr", original);
                 if cell.colspan > 1 {
                     put(out, &[" colspan=\"", &cell.colspan.to_string(), "\""]);
                 }
@@ -875,17 +899,15 @@ impl PartCtx {
         out.push_str("\n</tbody></table>");
     }
 
-    /// tableAttrs is a table, row or cell's address (its id, as the contract
-    /// has an element's address) and supported CSS.
-    pub(crate) fn table_attrs(&self, n: Node, tag: &str, original: bool) -> String {
-        let mut b = String::new();
-        if let Some(h) = self.tables.get(&n) {
-            put(&mut b, &[" id=\"", h, "\""]);
+    /// put_table_attrs writes a table, row or cell's address (its id, as the
+    /// contract has an element's address) and supported CSS to out.
+    fn put_table_attrs(&self, out: &mut String, n: Node, tag: &str, original: bool) {
+        if let Some(h) = self.tables.get(&n).filter(|_| !self.in_box.get()) {
+            put(out, &[" id=\"", h, "\""]);
         }
         let css = table_css(n, tag, original);
         if !css.is_empty() {
-            put(&mut b, &[" style=\"", &escape_attr(&css), "\""]);
+            put(out, &[" style=\"", &escape_attr(&css), "\""]);
         }
-        b
     }
 }

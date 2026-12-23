@@ -7,6 +7,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // The rename element kernel (chunk K16): pure.
@@ -16,7 +17,7 @@ import (
 // conditionalFormatting the <formula> texts, in dataValidations the
 // formula1/formula2 texts (RenameChecked; an *InvalidFormula for one it
 // refuses), in hyperlinks each
-// hyperlink@location (RenameText). Any other element is returned as it
+// hyperlink@location of a link without a relationship (RenameText). Any other element is returned as it
 // is. It returns the number of texts changed.
 func RenameElement(local, xml, old, name string) (string, int, error) {
 	if local != "conditionalFormatting" && local != "dataValidations" && local != "hyperlinks" {
@@ -140,7 +141,7 @@ func formulaEdits(local, child string, base int, fn func(string) (string, error)
 		if changed == text {
 			return nil
 		}
-		edits = append(edits, xmlscan.Edit{Start: base + start, End: base + end, Text: xmlscan.EscapeText(changed)})
+		edits = append(edits, xmlscan.Edit{Start: base + start, End: base + end, Text: sheet.EscapeFormula(child, start, changed)})
 		return nil
 	})
 	if err != nil {
@@ -154,6 +155,7 @@ func formulaEdits(local, child string, base int, fn func(string) (string, error)
 // xmlscan.Apply.
 type renameElementVisitor struct {
 	src string
+	ns  tree.NSStack
 	// fn is a location in, its rewrite out (formula.Rename).
 	fn    func(string) string
 	edits []xmlscan.Edit
@@ -161,10 +163,12 @@ type renameElementVisitor struct {
 
 // Start records the edit for a hyperlink node's location attribute
 // whose decoded value fn changes, keeping the attribute's
-// quote: the replacement is xmlscan.EscapeAttr of the changed decoded
+// quote (a hyperlink with a relationship keeps its location, a place in
+// the relationship's target): the replacement is xmlscan.EscapeAttr of the changed decoded
 // value, at the raw span tree.Node.AttrSpan returns.
 func (v *renameElementVisitor) Start(n *tree.Node) error {
-	if n.Local() != "hyperlink" {
+	v.ns.Push(n)
+	if n.Local() != "hyperlink" || sml.LinkRID(&v.ns, n) != "" {
 		return nil
 	}
 	value, ok := n.Attr("location")
@@ -183,8 +187,9 @@ func (v *renameElementVisitor) Start(n *tree.Node) error {
 	return nil
 }
 
-// End does nothing: the hyperlink visitor keeps no element stack.
+// End drops the element's namespace scope.
 func (v *renameElementVisitor) End(_ *tree.Node) error {
+	v.ns.Pop()
 	return nil
 }
 
@@ -217,7 +222,7 @@ func renamedLinks(xml, decls, old, name string) linkRenames {
 	}
 	var out linkRenames
 	for _, h := range list.Links {
-		if h.Location == "" || formula.Rename(h.Location, old, name) == h.Location {
+		if h.RID != "" || h.Location == "" || formula.Rename(h.Location, old, name) == h.Location {
 			continue
 		}
 		if !h.AreaOK {

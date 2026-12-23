@@ -32,7 +32,7 @@ impl Reader<'_> {
         o: &Object,
         chain: &[Link],
         style: Option<Node>,
-        gfill: Option<&Fill>,
+        gfill: Option<&Rc<Fill>>,
         group: bool,
     ) -> Option<Rc<Fill>> {
         let mut n = pptx_derive::Notes::default();

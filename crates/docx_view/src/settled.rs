@@ -60,7 +60,10 @@ pub(crate) fn render_settled(
     };
     out.regions
         .iter_mut()
-        .filter(|g| g.kind == RegionKind::RegionBody)
+        .filter(|g| {
+            g.kind == RegionKind::RegionBody
+                || g.kind == RegionKind::RegionBox && g.part == d.pkg.document_part_name()
+        })
         .for_each(|g| remap(&mut g.paragraphs));
     out.blocks.iter_mut().for_each(|b| remap(&mut b.paragraphs));
     Ok(Some(out))

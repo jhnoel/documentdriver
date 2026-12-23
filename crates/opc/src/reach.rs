@@ -57,4 +57,39 @@ impl Package {
         }
         (parts, complete)
     }
+
+    /// OnlyFrom returns the parts that starts reach through internal
+    /// relationships, starts included, and that nothing else refers to: not
+    /// the package's relationships, nor any part outside the result, reached
+    /// from the package or not. The names are sorted. It returns none when a
+    /// relationships part outside them cannot be read, since what that names
+    /// is unknown.
+    pub fn only_from(&self, starts: &[String]) -> Vec<String> {
+        let mut owned: BTreeMap<String, String> = BTreeMap::new();
+        for s in starts {
+            if !owned.contains_key(&part_key(s)) {
+                let mut skip = |n: &str| owned.contains_key(&part_key(n));
+                let (parts, _) = self.reach(s, Some(&mut skip), None);
+                owned.extend(parts);
+            }
+        }
+        let outside = self
+            .names()
+            .into_iter()
+            .filter(|n| !owned.contains_key(&part_key(n)) && self.has(&rels_name(n)));
+        let mut kept: BTreeMap<String, String> = BTreeMap::new();
+        for source in std::iter::once("/".to_string()).chain(outside) {
+            if kept.contains_key(&part_key(&source)) {
+                continue;
+            }
+            let mut skip = |n: &str| kept.contains_key(&part_key(n));
+            let (parts, complete) = self.reach(&source, Some(&mut skip), None);
+            if !complete {
+                return Vec::new();
+            }
+            kept.extend(parts);
+        }
+        owned.retain(|k, _| !kept.contains_key(k));
+        owned.into_values().collect()
+    }
 }

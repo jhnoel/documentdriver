@@ -13,7 +13,7 @@ impl Deck {
             .into_iter()
             .map(|n| Omission {
                 prop: format!("/{}", n.at),
-                reason: n.reason,
+                reason: n.reason.into(),
             })
             .collect();
         (

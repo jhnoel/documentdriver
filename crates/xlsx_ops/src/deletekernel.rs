@@ -2,7 +2,7 @@ use crate::*;
 use gostd::fmt::q;
 use gostd::strings::equal_fold;
 use gostd::{Error, Result};
-use ooxml_tree::ScanNode;
+use ooxml_tree::{ScanNode, ScanStack};
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -27,15 +27,15 @@ pub struct Dropped {
 
 /// DropInSheet returns the formula rewrites a worksheet (src its whole
 /// text) needs when sheet name, with tables, is deleted from a workbook
-/// whose tabs are order (formula.DropSheet on every <f> text). A
+/// whose tabs are tabs (formula.DropSheet on every <f> text). A
 /// formula.Refusal becomes a Rejection (dropRefusal).
 pub fn drop_in_sheet(
     src: &str,
-    order: &[String],
+    tabs: &xlsx_formula::Tabs,
     name: &str,
     tables: &[String],
 ) -> Result<Dropped> {
-    if !src.contains('!') && !mentions_table(src, tables) {
+    if !src.contains('!') && !may_mention(src, &[tables, &["!".to_string()]].concat()) {
         return Ok(Dropped::default());
     }
     let out = RefCell::new(Dropped::default());
@@ -44,8 +44,8 @@ pub fn drop_in_sheet(
             if !cell.f.present || cell.f.text.is_empty() {
                 continue;
             }
-            let d = xlsx_formula::drop_sheet(&cell.f.text, order, name, tables)
-                .map_err(drop_refusal)?;
+            let d =
+                xlsx_formula::drop_sheet(&cell.f.text, tabs, name, tables).map_err(drop_refusal)?;
             let mut found = out.borrow_mut();
             found.depends |= d.depends;
             if d.ref_error {
@@ -84,7 +84,7 @@ pub fn drop_in_sheet(
 pub fn drop_element(
     local: &str,
     xml: &str,
-    order: &[String],
+    tabs: &xlsx_formula::Tabs,
     name: &str,
     tables: &[String],
 ) -> Result<(String, Dropped)> {
@@ -93,7 +93,7 @@ pub fn drop_element(
         return Ok((xml.to_string(), out));
     }
     let (res, stats) = xlsx_shift::rewrite_formulas(local, xml, &mut |text| {
-        let d = xlsx_formula::drop_sheet(text, order, name, tables).map_err(drop_refusal)?;
+        let d = xlsx_formula::drop_sheet(text, tabs, name, tables).map_err(drop_refusal)?;
         out.depends |= d.depends;
         out.ref_error |= d.ref_error;
         Ok(d.text)
@@ -116,15 +116,6 @@ pub(crate) fn drop_refusal(err: Error) -> Error {
 /// construct that refuses it.
 pub(crate) fn delete_refused(detail: impl Into<String>) -> Error {
     refusal_at(cli::CODE_OPERATION_FAILED, "sheet delete refused", detail)
-}
-
-/// mentionsTable reports whether src holds any of tables, ignoring case.
-pub(crate) fn mentions_table(src: &str, tables: &[String]) -> bool {
-    if tables.is_empty() {
-        return false;
-    }
-    let folded = casefold::simple(src);
-    tables.iter().any(|t| folded.contains(&casefold::simple(t)))
 }
 
 /// DeleteParts are the texts DeleteGuard reads (the glue fills them with
@@ -157,7 +148,11 @@ pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()
         })?;
     if !tables.is_empty() {
         for (i, src) in p.pivot_caches.iter().enumerate() {
-            let mut v = PivotTableSource { tables, found: "" };
+            let mut v = PivotTableSource {
+                ns: ScanStack::default(),
+                tables,
+                found: "",
+            };
             ooxml_tree::scan_borrowed(src, &mut v).map_err(
                 |err| gostd::errorf!(wrap err; "scan pivot cache part {}: {err}", i + 1),
             )?;
@@ -186,16 +181,18 @@ pub fn delete_guard(p: &DeleteParts, name: &str, tables: &[String]) -> Result<()
     Ok(())
 }
 
-/// pivotTableSource finds a worksheetSource whose name is one of tables.
+/// pivotTableSource finds an xlsx_sml::pivot_source whose name is one of tables.
 pub(crate) struct PivotTableSource<'a> {
+    pub(crate) ns: ScanStack<'a>,
     pub(crate) tables: &'a [String],
     pub(crate) found: &'a str,
 }
 
-impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
-    /// Start checks a worksheetSource@name against the tables.
+impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'n> {
+    /// Start checks an xlsx_sml::pivot_source's name against the tables.
     fn start(&mut self, n: ScanNode<'n>) -> Result<()> {
-        if n.local() != "worksheetSource" || !self.found.is_empty() {
+        self.ns.push(n);
+        if !xlsx_sml::pivot_source(&self.ns, n) || !self.found.is_empty() {
             return Ok(());
         }
         if let Some(s) = n.attr("name")
@@ -206,8 +203,9 @@ impl<'n> ooxml_tree::ScanVisitor<'n> for PivotTableSource<'_> {
         Ok(())
     }
 
-    /// End does nothing.
+    /// End drops the element's namespace scope.
     fn end(&mut self, _: ScanNode<'n>) -> Result<()> {
+        self.ns.pop();
         Ok(())
     }
 

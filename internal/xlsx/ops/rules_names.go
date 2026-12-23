@@ -41,7 +41,7 @@ func validDefinedName(s string) bool {
 		return false
 	}
 	u := strings.ToUpper(s)
-	if u == "R" || u == "C" {
+	if u == "R" || u == "C" || u == "TRUE" || u == "FALSE" {
 		return false
 	}
 	return true

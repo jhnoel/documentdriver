@@ -13,6 +13,7 @@
 mod dxfattr;
 mod entries;
 mod escape;
+mod link;
 mod mainpart;
 mod sml;
 mod table;
@@ -21,6 +22,7 @@ mod workbook;
 pub use dxfattr::*;
 pub use entries::*;
 pub use escape::*;
+pub use link::*;
 pub use mainpart::*;
 pub use sml::*;
 pub use table::*;

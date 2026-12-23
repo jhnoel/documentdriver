@@ -49,7 +49,7 @@ type Report struct {
 // Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
 // 10). It is the imperative shell over the pure rewrites: it reads the
 // inputs through the edit layer, computes every rewrite first (Guard
-// over Parts; SheetData and Element over the edited sheet's
+// over Parts; ChartRange over every chart; SheetData and Element over the edited sheet's
 // Sheet.Pieces, and ExtLst over its extLst; OtherSheet over each other
 // worksheet's text, OtherElements over its conditionalFormatting and
 // dataValidations and OtherExtLst over its extLst (their formulas may
@@ -57,7 +57,7 @@ type Report struct {
 // over each definedName; Table over
 // each table part of the sheet), and only when none refused writes them:
 // Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay
-// shared) and Sheet.SetElement per rewritten element, the definedNames'
+// shared; Sheet.SetFormula for a Plain one) and Sheet.SetElement per rewritten element, the definedNames'
 // text (SetDefinedNameTexts, one call for all of them) and the table parts (SetPartText). It
 // marks values and formulas (Sheet.SetText does). The glue in
 // ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
@@ -82,6 +82,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 	e.Sheet = s.Name()
 	order := ws.Order()
 	if err := guardParts(ws, s, e); err != nil {
+		return Report{}, shiftError(err, e.Sheet)
+	}
+	if err := guardCharts(ws, e); err != nil {
 		return Report{}, shiftError(err, e.Sheet)
 	}
 	pieces, err := s.Pieces()
@@ -117,7 +120,7 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		switch p.Local {
 		case "sheetData":
 			sdPiece = i
-			out, stats, pushed, err = sheetDataHeld(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
+			out, stats, pushed, err = sheetDataHeld(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e, ws.Room())
 		case "cols":
 			colsPiece = i
 			out, pushed, err = shiftCols(p.XML, e, true)
@@ -127,6 +130,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		addHeld(held, pushed)
 		if err == nil && p.Local == "extLst" {
 			err = ExtLst(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
+		}
+		if errors.Is(err, errTooLarge) {
+			return Report{}, &TooLarge{Part: s.PartName(), Room: ws.Room()}
 		}
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
@@ -167,7 +173,10 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			return Report{}, err
 		}
 		sh := formula.Sheets{Own: ref.Name, Order: order}
-		edits, stats, err := OtherSheet(text, sh, e)
+		edits, stats, err := otherSheet(text, sh, e, ws.Room())
+		if errors.Is(err, errTooLarge) {
+			return Report{}, &TooLarge{Part: other.PartName(), Room: ws.Room()}
+		}
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
 		}
@@ -233,7 +242,17 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			return Report{}, err
 		}
 		for _, f := range other.edits {
-			if err := sheet.SetFormulaText(f.Row, f.Col, f.Text); err != nil {
+			set := sheet.SetFormulaText
+			if f.Plain || f.Shared {
+				set = func(row, col int, text string) error {
+					n := &edit.Formula{Text: text}
+					if f.Shared {
+						n.Type, n.SI, n.HasSI, n.Ref = "shared", f.SI, true, f.Ref
+					}
+					return sheet.SetFormula(row, col, n)
+				}
+			}
+			if err := set(f.Row, f.Col, f.Text); err != nil {
 				return Report{}, err
 			}
 		}

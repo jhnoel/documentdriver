@@ -12,15 +12,15 @@ use std::rc::Rc;
 /// (SourceOf: the element a created one was copied or split from). The
 /// edit core's *edit.Workspace satisfies it.
 pub trait Workspace {
-    fn created_in(&self, part: &str) -> Result<Vec<Node>>;
+    fn created_new(&self, part: &str, c: &mut ooxml_edit::Cursor) -> Result<Vec<Node>>;
     fn declared(&self) -> ooxml_edit::Declared;
     fn source_of(&self, n: Node) -> Option<Node>;
     fn tree(&self, part: &str) -> Result<ooxml_tree::Document>;
 }
 
 impl Workspace for ooxml_edit::Workspace {
-    fn created_in(&self, part: &str) -> Result<Vec<Node>> {
-        ooxml_edit::Workspace::created_in(self, part)
+    fn created_new(&self, part: &str, c: &mut ooxml_edit::Cursor) -> Result<Vec<Node>> {
+        ooxml_edit::Workspace::created_new(self, part, c)
     }
     fn declared(&self) -> ooxml_edit::Declared {
         ooxml_edit::Workspace::declared(self)
@@ -35,13 +35,22 @@ impl Workspace for ooxml_edit::Workspace {
 
 /// OpLog records which operation first declared or created each element,
 /// so that a refusal names the operation that introduced the fault. Call
-/// Record after each operation that succeeded. An empty log names no
-/// operation.
+/// Record after each operation that succeeded, always with the same
+/// workspace. An empty log names no operation.
 #[derive(Clone, Default)]
 pub struct OpLog {
     pub(crate) nodes: RefCell<HashMap<Node, i64>>,
     /// by plan.PartKey
     pub(crate) parts: RefCell<BTreeMap<String, i64>>,
+    read: RefCell<HashMap<String, PartRead>>,
+}
+
+/// partRead is how much of a part's declared units and created elements
+/// the log has read: Record reads what is new.
+#[derive(Clone, Default)]
+struct PartRead {
+    units: usize,
+    created: ooxml_edit::Cursor,
 }
 
 /// NewOpLog returns an empty log.
@@ -57,16 +66,16 @@ impl OpLog {
         let d = ws.declared();
         for part in d.parts() {
             self.parts.borrow_mut().entry(part.clone()).or_insert(op);
-            let mut nodes = self.nodes.borrow_mut();
-            let mut units = false;
-            d.each_unit(&part, &mut |n| {
-                units = true;
-                nodes.entry(n).or_insert(op);
-            });
-            if !units {
+            let mut read = self.read.borrow_mut();
+            let read = read.entry(part.clone()).or_default();
+            let units = d.units_from(&part, read.units);
+            read.units += units.len();
+            if read.units == 0 {
                 continue; // declared as a whole: attributed by part
             }
-            for n in ws.created_in(&part)? {
+            let created = ws.created_new(&part, &mut read.created)?;
+            let mut nodes = self.nodes.borrow_mut();
+            for n in units.into_iter().chain(created) {
                 nodes.entry(n).or_insert(op);
             }
         }

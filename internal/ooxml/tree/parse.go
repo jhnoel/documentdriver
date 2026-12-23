@@ -21,7 +21,7 @@ func (e *SyntaxError) Error() string {
 	return fmt.Sprintf("xml: line %d (offset %d): %s", e.Line, e.Offset, e.Msg)
 }
 
-const bom = "\xEF\xBB\xBF"
+const bom = xmlscan.BOM
 
 // MaxDepth is the deepest element nesting Parse and ParseFragment accept;
 // the document element is at depth 1. Deeper input is a SyntaxError. The
@@ -166,6 +166,8 @@ type parser struct {
 	// tagAttrs are the attribute names of the start tag being read, to
 	// find duplicates, and tagNS its namespace declarations.
 	tagAttrs []string
+	// tagNames is the set of tagAttrs once there are many.
+	tagNames map[string]bool
 	tagNS    []nsDecl
 	// check builds no tree (Check): elements are checked for namespace
 	// well-formedness as they are read, in scopes, the stack's
@@ -492,6 +494,27 @@ func (p *parser) skipSpace() {
 	}
 }
 
+// addAttr adds the name of an attribute to those of the start tag being
+// read, and reports whether it is new there.
+func (p *parser) addAttr(name string) bool {
+	if p.tagNames != nil {
+		if p.tagNames[name] {
+			return false
+		}
+		p.tagNames[name] = true
+	} else if slices.Contains(p.tagAttrs, name) {
+		return false
+	}
+	p.tagAttrs = append(p.tagAttrs, name)
+	if p.tagNames == nil && len(p.tagAttrs) > 4*fewAttrs {
+		p.tagNames = make(map[string]bool, 2*len(p.tagAttrs))
+		for _, a := range p.tagAttrs {
+			p.tagNames[a] = true
+		}
+	}
+	return true
+}
+
 // startTag parses the start tag at the parser position and returns any error.
 func (p *parser) startTag(parent *Node) error {
 	start := p.pos
@@ -511,7 +534,7 @@ func (p *parser) startTag(parent *Node) error {
 	} else {
 		n.setName(name)
 	}
-	p.tagAttrs, p.tagNS = p.tagAttrs[:0], p.tagNS[:0]
+	p.tagAttrs, p.tagNS, p.tagNames = p.tagAttrs[:0], p.tagNS[:0], nil
 	for {
 		wsStart := p.pos
 		p.skipSpace()
@@ -560,10 +583,9 @@ func (p *parser) startTag(parent *Node) error {
 		if err := p.checkRefs(p.pos, val); err != nil {
 			return err
 		}
-		if slices.Contains(p.tagAttrs, aname) {
+		if !p.addAttr(aname) {
 			return p.errorf(nameStart, "duplicate attribute %s", aname)
 		}
-		p.tagAttrs = append(p.tagAttrs, aname)
 		if prefix, ok := declOf(aname); ok {
 			p.tagNS = append(p.tagNS, nsDecl{prefix, xmlscan.DecodeAttr(val)})
 		}

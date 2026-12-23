@@ -67,6 +67,24 @@ pub(crate) fn slides() -> String {
     write("slides.pptx", &slides_members(), false, "")
 }
 
+/// slides_with is slides with, in the member named by each edit, the text
+/// from replaced by to; a member the deck lacks is added, holding to.
+pub(crate) fn slides_with(edits: &[(&str, &str, &str)]) -> String {
+    let mut ms = slides_members();
+    for (name, from, to) in edits {
+        let data = match ms.iter().find(|m| m.name == *name) {
+            Some(m) => {
+                let text = String::from_utf8(m.data.clone()).unwrap();
+                assert!(text.contains(from), "{name} has no {from}");
+                text.replace(from, to)
+            }
+            None => to.to_string(),
+        };
+        put(&mut ms, name, data.into_bytes(), gostd::zip::STORE);
+    }
+    write("slides-with.pptx", &ms, false, "")
+}
+
 /// slides_chart is slides with a column chart on slide4, whose data is an
 /// embedded workbook, and creation ids on its objects.
 pub(crate) fn slides_chart() -> String {
@@ -79,6 +97,17 @@ pub(crate) fn slides_chart() -> String {
         gostd::zip::STORE,
     );
     write("slides-chart.pptx", &ms, false, "")
+}
+
+/// slides_folded is slides with slide1, slide2 and slide3 folded to their
+/// titles in outline view, as the view properties part lists them.
+pub(crate) fn slides_folded() -> String {
+    write(
+        "slides-folded.pptx",
+        &overlaid(slides_members(), &["slides-folded"]),
+        false,
+        "",
+    )
 }
 
 /// slides_layouts is slides with two more layouts, "Title and Content" and

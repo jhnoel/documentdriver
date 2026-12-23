@@ -164,6 +164,8 @@ pub(crate) fn copy_budget(
             })
             .or_insert(0) += n;
     }
+    let (mut keys, mut totals) = (before.keys.borrow().clone(), before.totals.borrow().clone());
+    let (src_keys, src_totals) = (by_part_key(&keys), by_part_key(&totals));
     for k in after.kinds() {
         let Some(src) = sources.get(&opc::part_key(&k.part)) else {
             continue;
@@ -176,9 +178,25 @@ pub(crate) fn copy_budget(
             })
             .copied()
             .unwrap_or(0);
+        let from = [k.kind.to_string(), src.clone()];
+        let kp = [k.kind.to_string(), k.part.clone()];
+        let of = |m: &BTreeMap<[String; 2], i64>| m.get(&from).copied().unwrap_or(0);
+        keys.insert(kp.clone(), of(&src_keys));
+        totals.insert(kp, of(&src_totals));
         counts.insert(k, n);
     }
     let out = Findings::default();
     out.counts.replace(counts);
+    out.keys.replace(keys);
+    out.totals.replace(totals);
     Rc::new(out)
+}
+
+/// by_part_key returns counts, per kind and part, with each part by its key.
+fn by_part_key(counts: &BTreeMap<[String; 2], i64>) -> BTreeMap<[String; 2], i64> {
+    let mut out = BTreeMap::new();
+    for ([kind, part], n) in counts {
+        *out.entry([kind.clone(), opc::part_key(part)]).or_insert(0) += n;
+    }
+    out
 }

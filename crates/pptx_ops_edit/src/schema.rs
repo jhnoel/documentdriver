@@ -590,8 +590,10 @@ impl Workspace {
             g,
             &[id_attr(cnv, &id)],
         )?;
+        // The end of the group stays its end as the objects move in: it is
+        // before what follows the objects, or the end of the element.
+        let at = self.container_end(g, true, None)?;
         for u in units {
-            let at = self.container_end(g, true, None)?;
             self.core.move_(part, u, at)?;
         }
         Ok(Ref {

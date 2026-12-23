@@ -395,21 +395,108 @@ impl JsonParser<'_> {
 
 /// The span of the byte range [start, end) of text.
 pub fn span_of(text: &[u8], start: i64, end: i64) -> Span {
-    let lc = |at: i64| {
-        let at = at.clamp(0, text.len() as i64) as usize;
-        let head = &text[..at];
-        let line = head.iter().filter(|c| **c == b'\n').count() as i64 + 1;
-        let last = head.iter().rposition(|c| *c == b'\n').map_or(0, |i| i + 1);
-        // Runes: every byte that does not continue one.
-        let runes = head[last..].iter().filter(|c| **c & 0xC0 != 0x80).count() as i64;
-        (line, runes + 1)
+    Places::default().span(text, start, end)
+}
+
+/// The distance in bytes between two marks of a Places.
+const MARK_EVERY: usize = 4096;
+
+/// Finds the line and column of positions in one text. It counts the text
+/// once and keeps a mark every MARK_EVERY bytes, so that a plan with many
+/// faults does not count its text again for each of them.
+#[derive(Default)]
+pub(crate) struct Places {
+    marks: Vec<Place>,
+}
+
+/// A position in a text: its byte offset, its line from 1, and the
+/// characters before it in that line.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Place {
+    off: usize,
+    line: i64,
+    runes: i64,
+}
+
+impl Place {
+    /// The start of a text.
+    const START: Place = Place {
+        off: 0,
+        line: 1,
+        runes: 0,
     };
-    let (line, column) = lc(start);
-    let (end_line, end_column) = lc(end);
-    Span {
-        line,
-        column,
-        end_line,
-        end_column,
+
+    /// The place of offset off, which is at self or after it.
+    fn to(mut self, text: &[u8], off: usize) -> Place {
+        let mut seg = &text[self.off..off];
+        if let Some(last) = seg.iter().rposition(|c| *c == b'\n') {
+            self.line += seg.iter().filter(|c| **c == b'\n').count() as i64;
+            self.runes = 0;
+            seg = &seg[last + 1..];
+        }
+        // A cut character counts one for each byte, as in Go.
+        self.runes += gostd::unicode::utf8::rune_count(seg) as i64;
+        self.off = off;
+        self
+    }
+}
+
+impl Places {
+    /// The place of offset at in text, limited to the text.
+    fn find(&mut self, text: &[u8], at: i64) -> Place {
+        let at = at.clamp(0, text.len() as i64) as usize;
+        if self.marks.is_empty() {
+            self.marks.push(Place::START);
+        }
+        while self.marks.len() * MARK_EVERY <= at {
+            let last = self.marks[self.marks.len() - 1];
+            let mut off = self.marks.len() * MARK_EVERY;
+            // A mark stands before a whole character.
+            while off > last.off && !gostd::unicode::utf8::rune_start(text[off.min(text.len() - 1)])
+            {
+                off -= 1;
+            }
+            self.marks.push(last.to(text, off));
+        }
+        self.marks[at / MARK_EVERY].to(text, at)
+    }
+
+    /// The span of the byte range [start, end) of text.
+    pub(crate) fn span(&mut self, text: &[u8], start: i64, end: i64) -> Span {
+        let (a, b) = (self.find(text, start), self.find(text, end));
+        Span {
+            line: a.line,
+            column: a.runes + 1,
+            end_line: b.line,
+            end_column: b.runes + 1,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The places kept for a text equal a plain count from its start, at
+    /// offsets on and around the marks and in both orders.
+    #[test]
+    fn places_equal_a_plain_count() {
+        let mut texts: Vec<Vec<u8>> = ["", "a", "\n", "a\nb€\n"].map(|s| s.into()).into();
+        texts.push("x".repeat(3 * MARK_EVERY + 5).into());
+        texts.push("€".repeat(2 * MARK_EVERY).into());
+        texts.push(format!("y{}", "€\n".repeat(MARK_EVERY)).into());
+        texts.push([vec![0x80; MARK_EVERY + 7], "\nz€".into()].concat());
+        for (i, text) in texts.iter().enumerate() {
+            let mut kept = Places::default();
+            let len = text.len() as i64;
+            for at in (-1..=len + 1).chain((0..=len).rev()) {
+                let near = at % MARK_EVERY as i64;
+                if at % 97 > 2 && near > 3 && near < MARK_EVERY as i64 - 3 {
+                    continue;
+                }
+                let want = Place::START.to(text, at.clamp(0, len) as usize);
+                assert_eq!(kept.find(text, at), want, "text {i}, offset {at}");
+            }
+        }
     }
 }

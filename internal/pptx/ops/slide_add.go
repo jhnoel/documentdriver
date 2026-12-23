@@ -351,8 +351,10 @@ func newSlideXML(layout *tree.Node, guid func() string) ([]byte, error) {
 	b.WriteString(`<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/><a:chOff x="0" y="0"/><a:chExt cx="0" cy="0"/></a:xfrm></p:grpSpPr>`)
 	for k, sp := range derive.NewSlidePlaceholders(layout) {
 		id := k + 2
-		cnv := derive.Path(sp, derive.PML, "nvSpPr", "cNvPr")
-		lname, _ := cnv.Attr("name")
+		lname := ""
+		if cnv := derive.Path(sp, derive.PML, "nvSpPr", "cNvPr"); cnv != nil {
+			lname, _ = cnv.Attr("name")
+		}
 		ph := derive.Path(sp, derive.PML, "nvSpPr", "nvPr", "ph")
 		b.WriteString(`<p:sp><p:nvSpPr><p:cNvPr id="` + strconv.Itoa(id) + `" name="` + xmlscan.EscapeAttr(placeholderName(lname, id), '"') + `">`)
 		b.WriteString(`<a:extLst><a:ext uri="` + extObjectCreationID + `"><a16:creationId xmlns:a16="` + derive.A16[0] + `" id="` + guid() + `"/></a:ext></a:extLst></p:cNvPr>`)

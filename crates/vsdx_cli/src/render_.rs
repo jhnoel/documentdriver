@@ -1,5 +1,4 @@
 use crate::*;
-use gostd::errors::path_error;
 use gostd::image::RGBA;
 use gostd::{Error, Result, errorf};
 use std::io::Write;
@@ -21,7 +20,7 @@ draw it, and the result's renderer says which one did:
                honours text_block box, angle, valign and margins, but
                draws a background only behind the letters (no margins)
                and opaque (no transparency).
-  svg          the drawing read --format svg writes, rasterised in Go with
+  svg          the drawing read --format svg writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
                and pictures, and text drawn with embedded open fonts
                (Carlito, Liberation Sans and Serif: the metrics of Calibri,
@@ -53,7 +52,7 @@ Overlays come from the read model, in the page's coordinates.",
             cli::Flag { name: "overlay".into(), value: "ids,sites,glue".into(), help: "marks to draw".into(), ..Default::default() },
             cli::Flag { name: "ids".into(), value: "ids".into(), help: "limit the marks to these objects and their descendants".into(), ..Default::default() },
             cli::Flag { name: "scale".into(), value: "n".into(), help: "pixels per point (default 1.5)".into(), ..Default::default() },
-            cli::Flag { name: "renderer".into(), value: "auto|libreoffice|svg".into(), enum_: vec!["auto".into(), "libreoffice".into(), "svg".into()], help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go)".into(), ..Default::default() },
+            cli::Flag { name: "renderer".into(), value: "auto|libreoffice|svg".into(), enum_: vec!["auto".into(), "libreoffice".into(), "svg".into()], help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)".into(), ..Default::default() },
         ],
         json: true,
         summary: "rasterise a page to a PNG, with optional overlays".into(),
@@ -98,8 +97,7 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
     }
     let mut png = Vec::new();
     render::encode_png(&mut png, &img)?;
-    write_file(out, &png)
-        .map_err(|err| cli::err!(cli::CODE_IO, "--out", "write the picture: {err}"))?;
+    opc::write_file(out, &png, 0o644).map_err(|err| cli::wrap(cli::CODE_IO, "--out", err))?;
     let result = render::RenderResult {
         saved: out.to_string(),
         px: [img.bounds().dx(), img.bounds().dy()],
@@ -124,18 +122,6 @@ pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> 
 /// The error of a page that cannot be drawn.
 fn operation_failed(err: Error) -> Error {
     cli::wrap(cli::CODE_OPERATION_FAILED, "", err)
-}
-
-/// Go's `os.WriteFile` with mode 0644.
-fn write_file(path: &str, b: &[u8]) -> Result<()> {
-    let mut opts = std::fs::OpenOptions::new();
-    opts.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o644);
-    let mut f = opts
-        .open(gostd::os::path(path))
-        .map_err(|e| path_error("open", path, e))?;
-    f.write_all(b).map_err(|e| path_error("write", path, e))
 }
 
 /// renderResult is vsdx render's result: pptx render's fields, then
@@ -321,5 +307,56 @@ mod tests {
     fn ids() {
         assert_eq!(id_list("a, b,,c "), ["a", "b", "c"]);
         assert!(id_list("").is_empty());
+    }
+
+    /// A render whose picture cannot be written is an io error at --out and
+    /// leaves the file that was there, alone in its folder.
+    #[test]
+    fn a_failed_write_keeps_the_target() {
+        let run = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = app("").run(&args, &mut out, &mut err);
+            (code, String::from_utf8(err).unwrap())
+        };
+        let dir = gostd::os::mkdir_temp("render").unwrap();
+        let (drawing, folder) = (
+            format!("{}/d.vsdx", dir.path()),
+            format!("{}/o", dir.path()),
+        );
+        std::fs::create_dir(&folder).unwrap();
+        let out = format!("{folder}/x.png");
+        assert_eq!(run(&["create", "-o", &drawing]).0, 0);
+        std::fs::write(&out, "before").unwrap();
+        let restore = opc::set_fault_hook_for(
+            &out,
+            std::rc::Rc::new(|stage, _| {
+                if stage == opc::STAGE_WRITE {
+                    return Err(errorf!("no space left"));
+                }
+                Ok(())
+            }),
+        );
+        let render = [
+            "render",
+            &drawing,
+            "--page",
+            "page0",
+            "--renderer",
+            "svg",
+            "-o",
+            &out,
+        ];
+        let (code, err) = run(&render);
+        restore();
+        assert_eq!(code, 1, "{err}");
+        assert!(
+            err.contains(r#""code":"io""#) && err.contains(r#""path":"--out""#),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(&out).unwrap(), b"before");
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        assert_eq!(run(&render).0, 0);
+        assert!(std::fs::read(&out).unwrap().starts_with(b"\x89PNG"));
     }
 }

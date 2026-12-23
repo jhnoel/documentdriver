@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","path":"--slides","message":"pptx read: unknown flag --slides","hint":"run `documentdriver pptx help read`"}]}

@@ -42,14 +42,23 @@ func writeLine(l list) string {
 // and a following letter.
 func join(parts []string) string {
 	var b strings.Builder
+	// control is whether b ends with a control word, kept up piece by
+	// piece so that a long run of letters is not scanned again for each.
+	control := false
 	for _, p := range parts {
 		if p == "" {
 			continue
 		}
-		if endsWithControlWord(b.String()) && ascii.IsAlpha(rune(p[0])) {
+		// Letters alone make a control word only right after a backslash.
+		letters := !strings.HasSuffix(b.String(), `\`)
+		for i := 0; letters && i < len(p); i++ {
+			letters = ascii.IsAlpha(rune(p[i]))
+		}
+		if control && ascii.IsAlpha(rune(p[0])) {
 			b.WriteByte(' ')
 		}
 		b.WriteString(p)
+		control = !letters && endsWithControlWord(b.String())
 	}
 	return b.String()
 }
@@ -470,16 +479,22 @@ type segment struct {
 // default.
 func segments(r run) []segment {
 	var out []segment
+	var b strings.Builder
+	cur := ""
 	for _, c := range r.text {
 		sty := ""
 		if r.sty != defaultSty(c) {
 			sty = r.sty
 		}
-		if n := len(out); n > 0 && out[n-1].sty == sty && out[n-1].scr == r.scr {
-			out[n-1].text += string(c)
-			continue
+		if sty != cur && b.Len() > 0 {
+			out = append(out, segment{b.String(), cur, r.scr})
+			b.Reset()
 		}
-		out = append(out, segment{string(c), sty, r.scr})
+		cur = sty
+		b.WriteRune(c)
+	}
+	if b.Len() > 0 {
+		out = append(out, segment{b.String(), cur, r.scr})
 	}
 	return out
 }

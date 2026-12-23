@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::Result;
 use gostd::fmt::q;
+use std::collections::HashSet;
 use std::rc::Rc;
 use xlsx_edit::SheetKind;
 
@@ -152,6 +153,7 @@ impl Spec for SheetDuplicate {
             )));
         }
         let mut copies = Vec::new();
+        let mut scoped = HashSet::new();
         for (i, n) in ws.defined_names()?.into_iter().enumerate() {
             if n.local_id != ref_.index {
                 continue;
@@ -162,6 +164,12 @@ impl Spec for SheetDuplicate {
                     n.name
                 )));
             };
+            if !scoped.insert(casefold::simple(&n.name)) {
+                return Err(refused(format!(
+                    "the sheet has two names {}, ignoring case",
+                    n.name
+                )));
+            }
             copies.push(ScopedName {
                 index: i as i64,
                 name: n.name,

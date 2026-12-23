@@ -1,5 +1,5 @@
 use crate::*;
-use docx_model::{attr_or, is_local};
+use docx_model::{attr_or, is_local, is_w};
 use gostd::path;
 use gostd::strconv::parse_uint;
 use gostd::strings::{to_lower, to_upper};
@@ -123,6 +123,9 @@ impl CommentParts {
     }
 }
 
+/// ParaIDs gives a fresh paragraph id at each call (PackageParaIDs).
+pub type ParaIDs = Rc<dyn Fn() -> gostd::Result<String>>;
+
 impl Workspace {
     /// CommentParts returns the comment parts the main document's
     /// relationships name.
@@ -139,7 +142,9 @@ impl Workspace {
     /// EnsureCommentParts makes sure all four comment parts exist, are related
     /// from the main document and carry the content type Word writes (an
     /// existing Override with another type is corrected), and returns them.
-    /// It declares what it changes.
+    /// A comments part that is not one, or a relationship to a comment part
+    /// the package lacks, is an *UnreadablePartError, before any change. It
+    /// declares what it changes.
     pub fn ensure_comment_parts(&self) -> gostd::Result<CommentParts> {
         let mut cp = self.comment_parts()?;
         if cp.comments.is_empty()
@@ -150,6 +155,20 @@ impl Workspace {
             // Parts must be added: refuse up front, before any change, when
             // the content types stream cannot register them.
             self.pkg.registers_types()?;
+        }
+        if !cp.comments.is_empty() {
+            let root = self.tree(&cp.comments)?.root();
+            if !root.is_some_and(|r| is_w(r, "comments")) {
+                return Err(gostd::Error::of(UnreadablePartError {
+                    part: cp.comments,
+                    why: "has no w:comments root".into(),
+                }));
+            }
+        }
+        for (i, k) in COMMENT_KINDS.iter().enumerate() {
+            if cp.slot(i).is_empty() {
+                self.missing_part(k.rel)?;
+            }
         }
         let dir = path::dir(&self.doc);
         for (i, k) in COMMENT_KINDS.iter().enumerate() {
@@ -210,16 +229,10 @@ pub(crate) fn record_para_id(c: Node) -> String {
 impl Workspace {
     /// CommentID returns a fresh comment id: one more than the largest decimal
     /// w:id of the comments part's comments, or 0 (docxdriver's
-    /// next_comment_id).
+    /// next_comment_id), passing over the ids a story names without a comment.
     pub fn comment_id(&self) -> gostd::Result<String> {
         let cp = self.comment_parts()?;
-        let mut next = 0u64;
-        for c in self.comment_records(&cp.comments, "comment")? {
-            if let Ok(v) = parse_uint(&attr_or(c, "id"), 10, 64) {
-                next = next.max(v.wrapping_add(1));
-            }
-        }
-        Ok(next.to_string())
+        Ok(self.comment_ids(&cp.comments)?.next_id().to_string())
     }
 
     /// CommentParaID returns a fresh paragraph id for a comment's paragraph,
@@ -227,9 +240,19 @@ impl Workspace {
     /// every paraId and paraIdParent attribute of every XML part, every main
     /// document paragraph's id (repairs not yet written included) and every
     /// comment record's: one more than the largest, wrapping to 1 at
-    /// 80000000, probing forward.
+    /// 80000000, probing forward. The package is scanned at the first call
+    /// and again after DropParaIDs.
     pub fn comment_para_id(&self) -> gostd::Result<String> {
-        self.package_para_ids()()
+        let mut ids = self.comment_para_ids.borrow_mut();
+        ids.get_or_insert_with(|| self.package_para_ids())()
+    }
+
+    /// DropParaIDs makes the next CommentParaID scan the package again. It is
+    /// called before an operation that may add or remove paragraphs with ids
+    /// CommentParaID did not give: all but comment.add, comment.reply and
+    /// comment.set_status.
+    pub fn drop_para_ids(&self) {
+        self.comment_para_ids.take();
     }
 
     /// PackageParaIDs returns an allocator of fresh paragraph ids unique
@@ -238,7 +261,7 @@ impl Workspace {
     /// taken, so the next call gives the next free one. A lowering that adds
     /// many paragraphs to a story other than the main document (a note per
     /// footnote) pays for one scan.
-    pub fn package_para_ids(&self) -> Rc<dyn Fn() -> gostd::Result<String>> {
+    pub fn package_para_ids(&self) -> ParaIDs {
         let mut occupied: HashSet<u64> = self
             .ids
             .borrow()

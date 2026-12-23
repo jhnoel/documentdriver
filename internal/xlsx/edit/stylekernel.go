@@ -61,7 +61,9 @@ func NumFmtOf(t StyleTable, xf int) (id int, code string, ok bool) {
 // PlanNumFmt plans xf with numFmtId id (a built-in id: 14, 21, 22) and
 // applyNumberFormat="1", everything else of the xf kept as it is. An
 // existing xf that is the same element (attributes compared as a set,
-// children byte for byte) is reused. xf out of range is an error.
+// children byte for byte) is reused. An id the file's numFmts give
+// a code of another kind (keepsKind) is not used: the built-in's code is
+// planned as a custom format (numFmtID). xf out of range is an error.
 func PlanNumFmt(t StyleTable, xf, id int) (StylePlan, error) {
 	e, err := baseStyle(t, xf)
 	if err != nil {
@@ -70,13 +72,20 @@ func PlanNumFmt(t StyleTable, xf, id int) (StylePlan, error) {
 	if id < 0 {
 		return StylePlan{}, fmt.Errorf("invalid number format id %d", id)
 	}
+	p := StylePlan{}
+	if code, ok := numfmt.BuiltIn(id); ok && !keepsKind(t, id) {
+		if id, p.NewNumFmt, err = numFmtID(t, code); err != nil {
+			return StylePlan{}, err
+		}
+	}
 	e.set("numFmtId", strconv.Itoa(id))
 	e.set("applyNumberFormat", "1")
-	return finishStyle(t, e, StylePlan{})
+	return finishStyle(t, e, p)
 }
 
 // PlanFormat plans xf with f applied:
-//   - NumberFormat: a code numfmt.BuiltIn has keeps its built-in id;
+//   - NumberFormat: a code numfmt.BuiltIn has keeps its built-in id,
+//     unless the file gives that id another code (numFmtID);
 //     another reuses an existing custom numFmt with the same code or
 //     appends one with id max(163, largest custom id)+1.
 //   - Bold, Italic, Underline, Color: the xf's font (fontId) is copied
@@ -304,32 +313,11 @@ func planFormat(t StyleTable, xf int, f CellFormat) (StylePlan, error) {
 	}
 	p := StylePlan{}
 	if f.NumberFormat != nil {
-		id := -1
-		for i := 0; i < 164; i++ {
-			s, ok := numfmt.BuiltIn(i)
-			if ok && s == *f.NumberFormat {
-				id = i
-				break
-			}
+		id, newFmt, err := numFmtID(t, *f.NumberFormat)
+		if err != nil {
+			return StylePlan{}, err
 		}
-		if id < 0 {
-			maxID := 163
-			for n, s := range t.NumFmts {
-				if n > maxID {
-					maxID = n
-				}
-				if s == *f.NumberFormat && (id < 0 || n < id) {
-					id = n
-				}
-			}
-			if id < 0 {
-				if maxID == int(^uint(0)>>1) {
-					return StylePlan{}, fmt.Errorf("number format id overflow")
-				}
-				id = maxID + 1
-				p.NewNumFmt = fmt.Sprintf(`<numFmt numFmtId="%d" formatCode="%s"/>`, id, xmlscan.EscapeAttrMinimal(*f.NumberFormat, '"'))
-			}
-		}
+		p.NewNumFmt = newFmt
 		e.set("numFmtId", strconv.Itoa(id))
 		e.set("applyNumberFormat", "1")
 	}

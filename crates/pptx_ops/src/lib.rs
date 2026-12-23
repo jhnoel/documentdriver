@@ -1,6 +1,7 @@
 //! Package ops applies plans: ordered operations run against an in-memory
 //! working copy, all or nothing. Each plan returns the changed objects, the
-//! hazards (stale-connector, dangling-glue, group-frame, inset-overflow) and the parts touched.
+//! hazards (stale-connector, dangling-glue, group-frame, inset-overflow,
+//! stale-picture) and the parts touched.
 //! Hazards are reported, never fixed.
 #![forbid(unsafe_code)]
 
@@ -8,6 +9,7 @@ mod copies;
 mod debug;
 mod document_properties;
 mod group;
+mod image_file;
 mod object;
 mod pathspec;
 mod picture;
@@ -22,6 +24,7 @@ mod table;
 mod table_lines;
 mod table_shape;
 mod text;
+mod text_timing;
 mod tx;
 mod validate;
 
@@ -29,6 +32,7 @@ pub use copies::*;
 pub use debug::*;
 pub use document_properties::*;
 pub use group::*;
+pub(crate) use image_file::*;
 pub use object::*;
 pub use pathspec::*;
 pub(crate) use picture::*;

@@ -1,5 +1,5 @@
 //! Decks whose slides, notes and relationships have defects.
-use crate::deck_test::{minimal_with, notes as notes_deck, slides};
+use crate::deck_test::{minimal_with, notes as notes_deck, slide, slides};
 use crate::files::*;
 use crate::testdeck_test::temp_file;
 use gostd::json::{self, Value};
@@ -249,4 +249,26 @@ fn unreadable_master_and_layout() {
             );
         }
     }
+}
+
+/// A new path on a shape of no width, whose old path has one, stores 0 for
+/// the coordinates across the shape.
+#[test]
+fn path_on_a_shape_of_no_width() {
+    let line = concat!(
+        r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="line"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="1270000"/></a:xfrm>"#,
+        r#"<a:custGeom><a:avLst/><a:gdLst/><a:ahLst/><a:cxnLst/><a:rect l="0" t="0" r="r" b="b"/><a:pathLst><a:path w="100" h="100">"#,
+        r#"<a:moveTo><a:pt x="0" y="0"/></a:moveTo><a:lnTo><a:pt x="0" y="100"/></a:lnTo></a:path></a:pathLst></a:custGeom></p:spPr></p:sp>"#,
+    );
+    const PART: &str = "ppt/slides/slide1.xml";
+    let deck = minimal_with(&[(PART, slide(&[line.into()]).as_bytes())]);
+    let out = temp_file("out.pptx", b"");
+    let set = plan(r#"{"op":"object.set","at":"slide1/s2","path":"M0 0 L0 50"}"#);
+    ok("path", &["pptx", "apply", &deck, &set, "-o", &out]);
+    let got = String::from_utf8(parts(&out).remove(PART).unwrap()).unwrap();
+    let want = concat!(
+        r#"<a:moveTo><a:pt x="0" y="0"/></a:moveTo>"#,
+        r#"<a:lnTo><a:pt x="0" y="50"/></a:lnTo>"#
+    );
+    assert!(got.contains(want), "{got}");
 }

@@ -51,6 +51,8 @@ func (o *GroupCreate) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
+	release := t.ws.HoldObjects(part)
+	defer release()
 	var refs []edit.Ref
 	var hs []*edit.Handle
 	for k, id := range o.Spec.Targets {
@@ -77,6 +79,7 @@ func (o *GroupCreate) apply(t *Tx) error {
 		return refuseAt("at", "", err)
 	}
 	g, err := t.ws.GroupObjects(part, refs, grpSpTemplate, templateNS)
+	release()
 	var me *edit.MemberError
 	if errors.As(err, &me) {
 		return refuseAt(cli.Index("at", me.Index), "", me.Err)
@@ -144,6 +147,8 @@ func (o *GroupUngroup) ungroup(t *Tx) error {
 		// enclosing group): the children cannot be stated in it.
 		return fmt.Errorf("%s: %w: %v", ref, ErrInexpressible, err)
 	}
+	release := t.ws.HoldObjects(ref.Part())
+	defer release()
 	kids, err := t.ws.Children(ref)
 	if err != nil {
 		return err
@@ -180,6 +185,7 @@ func (o *GroupUngroup) ungroup(t *Tx) error {
 			return fmt.Errorf("%s: %w", b.h.Ref(), err)
 		}
 	}
+	release()
 	return t.ws.Ungroup(ref)
 }
 

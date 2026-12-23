@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/xlsx/formula"
+	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
 
 // SharedGroup is one shared-formula group of the edited sheet before the
@@ -22,9 +23,11 @@ type SharedGroup struct {
 // plain formula (Shared false) with Text.
 type SharedCell struct {
 	Shared, Master bool
-	SI             int
-	Ref            string
-	Text           string
+	// Kept says that the group stays whole.
+	Kept bool
+	SI   int
+	Ref  string
+	Text string
 }
 
 // PlanShared decides every group's fate under e (chunk K7b), pure:
@@ -32,7 +35,9 @@ type SharedCell struct {
 // shifted master text and ref; Split gives the first part the group's si
 // and each later part nextSI, nextSI+1, ... in group order, its own
 // master (the part's first member in row-major order) with the part's
-// text and ref; Unshare and Split's Children become plain formulas.
+// text and ref, or plain formulas when no si is left for it
+// (sml.MaxSharedIndex); Unshare and Split's Children become plain
+// formulas.
 // Members a delete removes are absent from the answer. Stats.Adjusted
 // counts the texts written that differ from what the member read
 // before (a master's text, a child written out); RefErrors the cells
@@ -68,7 +73,9 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 			}
 			original[moved] = c
 		}
-		record := func(c formula.Cell, cell SharedCell) error {
+		// record keeps cell as what c becomes; gained says whether its
+		// formula gained #REF!, nil when that is not known yet.
+		record := func(c formula.Cell, cell SharedCell, gained *bool) error {
 			out[c] = cell
 			before, ok := original[c]
 			if !ok {
@@ -87,10 +94,6 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 					}
 				}
 			}
-			old, err := formula.Translate(g.Text, g.Master, before)
-			if err != nil {
-				return err
-			}
 			writtenBefore := ""
 			if before.Row == g.Master.Row && before.Col == g.Master.Col {
 				writtenBefore = g.Text
@@ -98,33 +101,57 @@ func PlanShared(groups []SharedGroup, nextSI int, sh formula.Sheets, e formula.E
 			if cell.Text != "" && cell.Text != writtenBefore {
 				stats.Adjusted++
 			}
-			shifted, err := formula.Shift(old, sh, e)
-			if err != nil {
-				return err
+			if gained == nil {
+				old, err := formula.Translate(g.Text, g.Master, before)
+				if err != nil {
+					return err
+				}
+				shifted, err := formula.Shift(old, sh, e)
+				if err != nil {
+					return err
+				}
+				more := strings.Count(shifted, "#REF!") > strings.Count(old, "#REF!")
+				gained = &more
 			}
-			if strings.Count(shifted, "#REF!") > strings.Count(old, "#REF!") {
+			if *gained {
 				stats.RefErrors = append(stats.RefErrors, c.String())
 			}
 			return nil
 		}
 		for i, part := range d.Parts {
+			var gained *bool
+			if part.Same {
+				gained = &part.RefError
+			}
 			si := g.SI
 			if i > 0 {
+				if nextSI < 0 || int64(nextSI) > sml.MaxSharedIndex {
+					for _, c := range part.Members {
+						text, err := formula.Translate(part.Text, part.Master, c)
+						if err != nil {
+							return nil, Stats{}, err
+						}
+						if err := record(c, SharedCell{Text: text}, gained); err != nil {
+							return nil, Stats{}, err
+						}
+					}
+					continue
+				}
 				si = nextSI
 				nextSI++
 			}
 			for _, c := range part.Members {
-				cell := SharedCell{Shared: true, SI: si}
+				cell := SharedCell{Shared: true, SI: si, Kept: d.Kind == formula.Keep}
 				if c == part.Master {
 					cell.Master, cell.Ref, cell.Text = true, part.Ref.String(), part.Text
 				}
-				if err := record(c, cell); err != nil {
+				if err := record(c, cell, gained); err != nil {
 					return nil, Stats{}, err
 				}
 			}
 		}
 		for _, child := range d.Children {
-			if err := record(child.Cell, SharedCell{Text: child.Text}); err != nil {
+			if err := record(child.Cell, SharedCell{Text: child.Text}, &child.RefError); err != nil {
 				return nil, Stats{}, err
 			}
 		}

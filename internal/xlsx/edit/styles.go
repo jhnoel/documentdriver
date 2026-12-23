@@ -211,8 +211,8 @@ func (st *Styles) Count() int { return len(st.table.XFs) }
 func (st *Styles) NumFmt(xf int) (id int, code string, ok bool) { return NumFmtOf(st.table, xf) }
 
 // checkBase is *Unreadable when cellXfs entry xf cannot be the base of a
-// new entry: it does not exist, or names a font, fill or cell style the
-// part does not have. A new entry would copy the broken reference, a
+// new entry: it does not exist, or names a font, fill, border or cell
+// style the part does not have. A new entry would copy the broken reference, a
 // fault the input had once made twice (the gate counts it introduced);
 // the target is too broken to edit safely (contract §10).
 func (st *Styles) checkBase(xf int) error {
@@ -230,10 +230,14 @@ func (st *Styles) checkBase(xf int) error {
 	if terr != nil {
 		return bad("cellXfs entry " + strconv.Itoa(xf) + " cannot be read")
 	}
+	borders := len(st.table.Borders)
+	if borders == 0 {
+		borders = -1 // a part without borders gets its first with the edit
+	}
 	for _, c := range []struct {
 		attr string
 		n    int
-	}{{"fontId", len(st.table.Fonts)}, {"fillId", len(st.table.Fills)}, {"xfId", st.cellStyleXfs}} {
+	}{{"fontId", len(st.table.Fonts)}, {"fillId", len(st.table.Fills)}, {"borderId", borders}, {"xfId", st.cellStyleXfs}} {
 		v, ok := "", false
 		if a, found := xmlscan.FindAttr(tag, tok, c.attr); found {
 			v, ok = a.Value(tag), true

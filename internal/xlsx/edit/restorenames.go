@@ -3,6 +3,7 @@ package edit
 import (
 	"errors"
 	"slices"
+	"strings"
 
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -22,8 +23,10 @@ import (
 
 // nameKey is what read shows of a definedName: its name, its scope as
 // stored (localSheetId), whether it is hidden, and its formula as read
-// shows it (formula.Display of the stored text).
-func nameKey(e *tree.Node) string {
+// shows it (formula.Display of the stored text). A scope whose place is
+// true in other (otherSheets; nil for the input's names) holds another
+// sheet than the input's there, so its names are not the input's.
+func nameKey(e *tree.Node, other []bool) string {
 	name, _ := e.Attr("name")
 	local, _ := e.Attr("localSheetId")
 	hidden, _ := e.Attr("hidden")
@@ -31,7 +34,21 @@ func nameKey(e *tree.Node) string {
 	if sml.IsTrue(hidden) {
 		h = "1"
 	}
+	if i, ok := sml.ParseIndex(local); ok && i < len(other) && other[i] {
+		local += "\x00"
+	}
 	return name + "\x00" + local + "\x00" + h + "\x00" + formula.Display(e.Text())
+}
+
+// otherSheets says of each sheet, in tab order, whether it is another
+// than the input's sheet at its place: neither that sheet, renamed or
+// not, nor one with its name (ignoring case).
+func (w *Workspace) otherSheets() []bool {
+	other := make([]bool, len(w.sheets))
+	for i, s := range w.sheets {
+		other[i] = i >= len(w.refsIn) || s.ID != w.refsIn[i].ID && !strings.EqualFold(s.Name, w.refsIn[i].Name)
+	}
+	return other
 }
 
 // definedNameEls returns the definedName children of c (none for nil).
@@ -86,11 +103,12 @@ func (w *Workspace) restoreNames() error {
 	was, now := definedNameEls(in), definedNameEls(cur)
 	wasKeys := make([]string, len(was))
 	for i, e := range was {
-		wasKeys[i] = nameKey(e)
+		wasKeys[i] = nameKey(e, nil)
 	}
+	other := w.otherSheets()
 	nowKeys := make([]string, len(now))
 	for i, e := range now {
-		nowKeys[i] = nameKey(e)
+		nowKeys[i] = nameKey(e, other)
 	}
 	if cur != nil && in != nil && sameNames(wasKeys, nowKeys) {
 		if cur == w.namesIn {
@@ -99,7 +117,7 @@ func (w *Workspace) restoreNames() error {
 		}
 		return h.ReplaceWith(cur, in)
 	}
-	return w.restoreEachName(h, cur, was, wasKeys, now)
+	return w.restoreEachName(h, cur, was, wasKeys, now, nowKeys)
 }
 
 // sameNames reports whether a and b hold the same keys, in any order.
@@ -119,9 +137,9 @@ func sameNames(a, b []string) bool {
 // that reads as an input name it deleted (replaced by a copy of the
 // input's). The names that stand for input names then follow the
 // input's order, and the plan's new names follow them in the order the
-// plan left them. was are the input's names as parsed, with their
-// keys.
-func (w *Workspace) restoreEachName(h *core.Handle, cur *tree.Node, was []*tree.Node, wasKeys []string, now []*tree.Node) error {
+// plan left them. was are the input's names as parsed, now the plan's,
+// each with their keys.
+func (w *Workspace) restoreEachName(h *core.Handle, cur *tree.Node, was []*tree.Node, wasKeys []string, now []*tree.Node, nowKeys []string) error {
 	free := map[string][]int{}
 	for i, k := range wasKeys {
 		free[k] = append(free[k], i)
@@ -136,20 +154,20 @@ func (w *Workspace) restoreEachName(h *core.Handle, cur *tree.Node, was []*tree.
 	}
 	// stands[i] is the output name that is input name i.
 	stands := make([]*tree.Node, len(was))
-	var made []*tree.Node
-	for _, e := range now {
+	var made []int // places in now
+	for j, e := range now {
 		orig, ok := h.Original(e)
 		if !ok {
-			made = append(made, e)
+			made = append(made, j)
 			continue
 		}
-		k := nameKey(e)
+		k := nameKey(e, nil)
 		if e.Modified() {
 			nodes, err := w.core.Parse(e.Parent(), []byte(orig), nil)
 			if err != nil || len(nodes) != 1 {
 				return errors.Join(err, errNotOneName)
 			}
-			if k = nameKey(nodes[0]); k == nameKey(e) {
+			if k = nameKey(nodes[0], nil); k == nowKeys[j] {
 				if e, err = h.Restore(e); err != nil {
 					return err
 				}
@@ -160,8 +178,9 @@ func (w *Workspace) restoreEachName(h *core.Handle, cur *tree.Node, was []*tree.
 		}
 	}
 	var rest []*tree.Node
-	for _, e := range made {
-		i, ok := take(nameKey(e))
+	for _, j := range made {
+		e := now[j]
+		i, ok := take(nowKeys[j])
 		if !ok {
 			rest = append(rest, e)
 			continue

@@ -57,9 +57,19 @@ pub(crate) fn parse_insert_html(s: &str) -> std::result::Result<ParagraphHTML, g
 /// parseReplacementHTML reads the html of paragraph.replace: a whole
 /// paragraph's content as read shows it, so linked and unlinked text and
 /// several links may mix (docxdriver's one-link rule is for inserted
-/// text), and placeholders and equations carry their addresses.
+/// text), and placeholders and equations carry their addresses. An
+/// equation sent back is in the link the html has around it, as a
+/// placeholder is.
 pub(crate) fn parse_replacement_html(s: &str) -> std::result::Result<ParagraphHTML, gostd::Error> {
-    parse_notes_form(s, &mut docx_build::paragraph_atoms)
+    let mut c = parse_notes_form(s, &mut docx_build::paragraph_atoms)?;
+    for a in &mut c.atoms {
+        if a.kind == docx_html::AtomKind::AtomEquation
+            && let Some(object) = &a.atom_object
+        {
+            a.link = object.in_link.clone();
+        }
+    }
+    Ok(c)
 }
 
 /// InlineFn turns a fragment's items into a paragraph's atoms.

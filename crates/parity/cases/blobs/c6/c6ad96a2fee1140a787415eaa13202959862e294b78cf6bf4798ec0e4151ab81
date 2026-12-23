@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"operation_failed","path":"ops[0].html","message":"the html leaves out slide1/s12/field:1; send each placeholder back as read shows it, or list it in delete to remove the field","detail":"slide1/s12/field:1"}]}

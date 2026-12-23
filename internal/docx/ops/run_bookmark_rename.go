@@ -14,14 +14,15 @@ var opBookmarkRename = OpDef{
 
 // Run renames a bookmark of any story (bookmarks.rs rename): the new name
 // may be the old one in another case, but no other bookmark's. Renaming
-// to the name it has writes nothing.
+// to the name it has writes nothing. The bookmark's copy in the other
+// branch of an mc:AlternateContent is renamed with it.
 func (o *BookmarkRename) Run(env *Env) error {
 	name, _ := o.At.Name()
 	b, known, err := env.findBookmark(name)
 	if err != nil {
 		return err
 	}
-	if err := unusedName(known, o.Name, "name", b.start); err != nil {
+	if err := unusedName(known, o.Name, "name", b.starts()); err != nil {
 		return err
 	}
 	if b.name == o.Name {
@@ -31,5 +32,10 @@ func (o *BookmarkRename) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	return h.SetNodeAttr(b.start, qualified(b.start, "name"), o.Name)
+	for _, n := range b.starts() {
+		if err := h.SetNodeAttr(n, qualified(n, "name"), o.Name); err != nil {
+			return err
+		}
+	}
+	return nil
 }

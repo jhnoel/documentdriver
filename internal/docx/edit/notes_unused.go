@@ -111,7 +111,8 @@ type noteCandidate struct {
 // document that no reference names any more and that a reference of
 // the input's main document named, or that this plan made. Run after
 // the last operation, before DropUnused (which then removes a notes
-// part this plan made and left with its separators only). It does
+// part this plan made and left with its separators only). The comments
+// anchored in a removed note go with it (dropNoteComments). It does
 // nothing when the main document was not changed. It declares what it
 // changes.
 func (w *Workspace) DropUnreferencedNotes() error {
@@ -152,6 +153,7 @@ func (w *Workspace) DropUnreferencedNotes() error {
 		return err
 	}
 	var before *noteRefs
+	var comments []string
 	for _, c := range cands {
 		id := model.AttrOr(c.n, "id")
 		if now[c.kind][id] {
@@ -171,11 +173,71 @@ func (w *Workspace) DropUnreferencedNotes() error {
 		if err != nil {
 			return err
 		}
+		comments = append(comments, commentRefs(c.n)...)
 		if err := h.RemoveNode(c.n); err != nil {
 			return err
 		}
 	}
-	return nil
+	return w.dropNoteComments(comments)
+}
+
+// commentRefs returns the ids the w:commentReference elements in n name,
+// in document order.
+func commentRefs(n *tree.Node) []string {
+	var ids []string
+	n.Walk(func(e *tree.Node) bool {
+		if model.IsW(e, "commentReference") {
+			ids = append(ids, model.AttrOr(e, "id"))
+		}
+		return true
+	})
+	return ids
+}
+
+// dropNoteComments removes the comments ids name, which stood in removed
+// notes, each with its replies: a comment without a reference is not
+// valid. One a story still references stays.
+func (w *Workspace) dropNoteComments(ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	parts, err := w.StoryParts()
+	if err != nil {
+		return err
+	}
+	kept := map[string]bool{}
+	for _, part := range parts {
+		doc, err := w.Tree(part)
+		if err != nil {
+			return err
+		}
+		for _, id := range commentRefs(doc.Node()) {
+			kept[id] = true
+		}
+	}
+	byID, err := w.commentsByID()
+	if err != nil {
+		return err
+	}
+	var roots []Comment
+	for _, id := range ids {
+		// An id without a record is a reference without a comment.
+		if c, ok := byID[id]; ok && !kept[id] {
+			roots = append(roots, c)
+		}
+	}
+	if len(roots) == 0 {
+		return nil
+	}
+	threads, err := w.commentThreads(roots)
+	if err != nil {
+		return err
+	}
+	drop := slices.DeleteFunc(threads, func(c Comment) bool { return kept[c.ID] })
+	if len(drop) == 0 {
+		return nil
+	}
+	return w.RemoveComments(drop)
 }
 
 // unreferencedNotes returns the notes of the notes parts (parts, by

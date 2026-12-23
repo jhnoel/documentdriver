@@ -19,9 +19,9 @@ type reader struct {
 	s     *Slide
 	sld   *tree.Document
 	rels  *opc.Rels
-	lay   *tree.Node // layout spTree
-	mst   *tree.Node // master spTree
-	mroot *tree.Node // master root (p:sldMaster)
+	lay   *derive.Placeholders // of the layout
+	mst   *derive.Placeholders // of the master
+	mroot *tree.Node           // master root (p:sldMaster)
 
 	cc    derive.ColorCtx // colour map, scheme and format scheme
 	fonts map[string]string
@@ -48,7 +48,7 @@ func (d *Deck) ReadSlide(part string) (*Slide, error) {
 	if err != nil {
 		return nil, err
 	}
-	r := &reader{d: d, sld: doc, seen: map[string]int{}, byRaw: map[string][]*Object{}}
+	r := &reader{d: d, sld: doc, lay: derive.PlaceholdersIn(nil), mst: derive.PlaceholdersIn(nil), seen: map[string]int{}, byRaw: map[string][]*Object{}}
 	r.s = &Slide{Part: part, Name: ShortName(part), W: d.W, H: d.H}
 	r.s.Omitted = append(r.s.Omitted, d.Omitted...)
 	if r.rels, err = d.pkg.Rels(part); err != nil {
@@ -86,7 +86,7 @@ func (r *reader) loadContext(part string) error {
 	var mst *tree.Document
 	mstNoted := false
 	if lay != nil {
-		r.lay = derive.Path(lay.Root(), derive.PML, "cSld", "spTree")
+		r.lay = derive.PlaceholdersIn(derive.Path(lay.Root(), derive.PML, "cSld", "spTree"))
 		if _, mst, err = r.d.related(layName, ctypes.RelSlideMaster); err != nil {
 			unreadable("master", err)
 			mst, mstNoted = nil, true
@@ -97,7 +97,7 @@ func (r *reader) loadContext(part string) error {
 	var theme *tree.Document
 	if mst != nil {
 		r.mroot = mst.Root()
-		r.mst = derive.Path(r.mroot, derive.PML, "cSld", "spTree")
+		r.mst = derive.PlaceholdersIn(derive.Path(r.mroot, derive.PML, "cSld", "spTree"))
 		mName := ""
 		if _, mName = r.masterName(layName); mName != "" {
 			if _, theme, err = r.d.related(mName, ctypes.RelTheme); err != nil {
@@ -626,6 +626,7 @@ func (r *reader) connector(o *Object, nv *tree.Node) {
 // resolveGlue maps glue ids to object ids. An id shared by several
 // objects is ambiguous and resolves to none of them.
 func (r *reader) resolveGlue() {
+	shared := map[string]*sharedGlue{}
 	for _, o := range r.s.Objects {
 		if o.Conn == nil {
 			continue
@@ -639,14 +640,34 @@ func (r *reader) resolveGlue() {
 			case 1:
 				g.ID = objs[0].ID
 			default:
-				for _, t := range objs {
-					g.Candidates = append(g.Candidates, t.ID)
+				a := shared[g.RawID]
+				if a == nil {
+					a = newSharedGlue(g.RawID, objs)
+					shared[g.RawID] = a
 				}
+				g.Candidates = a.ids
 				which := []string{"start", "end"}[i]
-				o.omit(which, fmt.Sprintf("glue id %s is shared by %d objects (%s); the target is ambiguous", g.RawID, len(objs), strings.Join(g.Candidates, ", ")))
+				o.omit(which, a.reason)
 			}
 		}
 	}
+}
+
+// sharedGlue is what every glue to one ambiguous id shows: the ids of the
+// objects sharing it, and why the glue resolves to none of them.
+type sharedGlue struct {
+	ids    []string
+	reason string
+}
+
+// newSharedGlue returns the sharedGlue of raw, an id that objs share.
+func newSharedGlue(raw string, objs []*Object) *sharedGlue {
+	a := &sharedGlue{}
+	for _, t := range objs {
+		a.ids = append(a.ids, t.ID)
+	}
+	a.reason = fmt.Sprintf("glue id %s is shared by %d objects (%s); the target is ambiguous", raw, len(objs), strings.Join(a.ids, ", "))
+	return a
 }
 
 // hazards detects stale, dangling, and group-frame hazards.

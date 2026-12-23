@@ -120,8 +120,8 @@ impl ShownPath {
 /// ShownPath per a:path. Coordinates are the shape's local coordinates
 /// (each path's own space w, h scaled onto the shape's extent w x h),
 /// multiplied by kx and ky (the ratio of the slide-space box to the stored
-/// extent). It fails with ErrArc for arcTo, for unknown commands and for
-/// unreadable stroke values.
+/// extent). It fails with ErrArc for arcTo, for unknown commands, for
+/// points that are not finite and for unreadable stroke values.
 pub fn custom_paths(
     c: &CustomGeom,
     w: f64,
@@ -151,7 +151,11 @@ pub fn custom_paths(
             b.push_str(op);
             for ref_ in &cmd.pts {
                 let pt = g.point(ref_)?;
-                for v in [pt.x * sx * kx, pt.y * sy * ky] {
+                let xy = [pt.x * sx * kx, pt.y * sy * ky];
+                if !finite(&xy) {
+                    return Err(errorf!("path {pi}: point is not finite"));
+                }
+                for v in xy {
                     b.push(' ');
                     b.push_str(&num(v));
                 }
@@ -272,6 +276,9 @@ pub fn show_custom(
             return Err(errorf!("empty coordinate"));
         }
         if let Ok(n) = strconv::parse_int(v, 10, 64) {
+            if !finite(&[n as f64 * k]) {
+                return Err(errorf!("coordinate {} is not finite", q(v)));
+            }
             return Ok(ShownRef {
                 name: String::new(),
                 v: n as f64 * k,

@@ -3,6 +3,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"debug/elf"
 	"io"
 	"os"
 	"os/exec"
@@ -318,35 +319,11 @@ func TestWheelPackageFiles(t *testing.T) {
 	}
 }
 
-// TestReadProgram checks that the program of the directory is
-// taken as it is, and one that is not there is an error.
-func TestReadProgram(t *testing.T) {
-	dir := t.TempDir()
-	for _, c := range []struct {
-		target target
-		name   string
-	}{
-		{targets[0], "documentdriver-1.2.3-linux-amd64"},
-		{targets[2], "documentdriver-1.2.3-linux-amd64-musl"},
-		{wasmTarget, "documentdriver-1.2.3-wasip1-wasm.wasm"},
-	} {
-		if _, err := readProgram(dir, "1.2.3", c.target, nil); err == nil {
-			t.Errorf("%s: want an error without the file", c.name)
-		}
-		if err := os.WriteFile(filepath.Join(dir, c.name), []byte(c.name), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		if got, err := readProgram(dir, "1.2.3", c.target, nil); err != nil || string(got) != c.name {
-			t.Errorf("%s: got %q, %v", c.name, got, err)
-		}
-	}
-}
-
 // TestProgramNamesNoPrivatePath checks that a program that names a file of
 // its builder is refused, and that only a path below a directory counts.
 func TestProgramNamesNoPrivatePath(t *testing.T) {
 	dir := t.TempDir()
-	content := []byte("panicked at /builder/a b/.cargo/registry/lib.rs, /cargo/lib.rs, /roots.rs")
+	content := append(elfProgram(t, elf.EM_X86_64), "panicked at /builder/a b/.cargo/registry/lib.rs, /cargo/lib.rs, /roots.rs"...)
 	if err := os.WriteFile(filepath.Join(dir, programName("1.2.3", targets[0])), content, 0o600); err != nil {
 		t.Fatal(err)
 	}

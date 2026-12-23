@@ -76,6 +76,75 @@ func TestSettle(t *testing.T) {
 		{"rejected empty table grid change only drops the record",
 			`<w:tbl><w:tblGrid><w:gridCol w:w="5"/><w:tblGridChange w:id="1"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`, false,
 			`<w:tbl><w:tblGrid><w:gridCol w:w="5"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>`},
+		{"rejected inserted row leaves the table its rows in a content control",
+			`<w:tbl><w:tr><w:trPr><w:ins w:id="1"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>`, false,
+			`<w:tbl><w:sdt><w:sdtContent><w:tr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl><w:p/>`},
+		{"accepted deletion of a simple field's result takes the field",
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:del w:id="1"><w:r><w:delText>x</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>`, true,
+			`<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/><w:fldSimple w:instr="PAGE"/></w:p>`},
+		{"accepted deletions in two fields inside a simple field take all three",
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr="DATE"><w:fldSimple w:instr="A"><w:del w:id="1"><w:r><w:delText>x</w:delText></w:r></w:del></w:fldSimple><w:fldSimple w:instr="B"><w:bookmarkStart w:id="0" w:name="b"/><w:del w:id="2"><w:r><w:delText>y</w:delText></w:r></w:del><w:bookmarkEnd w:id="0"/></w:fldSimple></w:fldSimple></w:p>`, true,
+			`<w:p><w:r><w:t>a</w:t></w:r><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:p>`},
+		{"rejected insertion of a simple field's result keeps the field",
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:ins w:id="1"><w:r><w:t>x</w:t></w:r></w:ins><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>`, false,
+			`<w:p><w:r><w:t>a</w:t></w:r><w:fldSimple w:instr=" DATE "><w:fldData>AA==</w:fldData><w:bookmarkStart w:id="0" w:name="b"/><w:bookmarkEnd w:id="0"/></w:fldSimple><w:fldSimple w:instr="PAGE"/></w:p>`},
+		{"accepted deletion cutting the outer of two nested fields takes the inner one's code and characters",
+			`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>IF</w:instrText></w:r><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText>PAGE</w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r><w:r><w:instrText>x</w:instrText></w:r><w:del w:id="1"><w:r><w:fldChar w:fldCharType="separate"/></w:r></w:del><w:r><w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`, true,
+			`<w:p><w:r><w:t>1</w:t></w:r><w:r><w:t>2</w:t></w:r></w:p>`},
+		{"rejected paragraph change with the mark's properties in its snapshot keeps the paragraph's own",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:rPr><w:b/></w:rPr><w:pPrChange w:id="1"><w:pPr><w:jc w:val="right"/><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:jc w:val="right"/><w:rPr><w:b/></w:rPr></w:pPr></w:p>`},
+		{"rejected paragraph change restores the mark's properties when there are none",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="1"><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:pPrChange></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:rPr><w:i/></w:rPr></w:pPr></w:p>`},
+		{"accepted change of a row's table property exceptions",
+			`<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/><w:tblPrExChange w:id="1"><w:tblPrEx><w:jc w:val="right"/></w:tblPrEx></w:tblPrExChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, true,
+			`<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"rejected change of a row's table property exceptions",
+			`<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/><w:tblPrExChange w:id="1"><w:tblPrEx><w:jc w:val="right"/></w:tblPrEx></w:tblPrExChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, false,
+			`<w:tbl><w:tr><w:tblPrEx><w:jc w:val="right"/></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"rejected change that gave a row table property exceptions",
+			`<w:tbl><w:tr><w:tblPrEx><w:jc w:val="left"/><w:tblPrExChange w:id="1"><w:tblPrEx/></w:tblPrExChange></w:tblPrEx><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, false,
+			`<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"accepted numbering of a paragraph",
+			`<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:p>`, true,
+			`<w:p><w:pPr><w:numPr><w:numId w:val="1"/></w:numPr></w:pPr></w:p>`},
+		{"rejected numbering of a paragraph",
+			`<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:p>`, false,
+			`<w:p></w:p>`},
+		{"rejected numbering keeps the other properties",
+			`<w:p><w:pPr><w:keepNext/><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:p>`, false,
+			`<w:p><w:pPr><w:keepNext/></w:pPr></w:p>`},
+		{"rejected change brings back numbering that is rejected too",
+			`<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="2"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:pPrChange></w:pPr></w:p>`, false,
+			`<w:p></w:p>`},
+		{"accepted cell merge",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="1" w:vMerge="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="2" w:vMerge="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, true,
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:vMerge w:val="continue"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"rejected cell merge",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="1" w:vMerge="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="2" w:vMerge="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, false,
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"accepted cell split",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:cellMerge w:id="1" w:vMergeOrig="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:cellMerge w:id="2" w:vMergeOrig="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, true,
+			`<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"rejected cell split",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:cellMerge w:id="1" w:vMergeOrig="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:cellMerge w:id="2" w:vMergeOrig="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, false,
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:vMerge w:val="continue"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"accepted cell merge with a property change",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:cellMerge w:id="1" w:vMerge="rest"/><w:tcPrChange w:id="3"><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="4" w:vMerge="cont"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, true,
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"rejected cell merge with a property change",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:cellMerge w:id="1" w:vMerge="rest"/><w:tcPrChange w:id="3"><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="4" w:vMerge="cont"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, false,
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"cell merge giving no state",
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:cellMerge w:id="1"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`, true,
+			`<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"accepted row both inserted and deleted",
+			`<w:tbl><w:tr><w:trPr><w:ins w:id="1"/><w:del w:id="2"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, true,
+			`<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
+		{"rejected row both inserted and deleted",
+			`<w:tbl><w:tr><w:trPr><w:ins w:id="1"/><w:del w:id="2"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`, false,
+			`<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`},
 	} {
 		if got := settled(t, c.body, c.accept); got != c.want {
 			t.Errorf("%s:\ngot  %s\nwant %s", c.name, got, c.want)
@@ -199,5 +268,28 @@ func TestSettleSnapshotMarkProperties(t *testing.T) {
 	}
 	if got := strings.TrimSuffix(strings.TrimPrefix(string(x.Doc.Bytes()), head), `</w:body></w:document>`); got != want {
 		t.Errorf("got  %s\nwant %s", got, want)
+	}
+}
+
+// TestSettleAsksOnce: settling one author's rows, cells or wrappers among
+// many of another's asks about each revision a few times, not again for
+// each one settled: the cost is linear in their number.
+func TestSettleAsksOnce(t *testing.T) {
+	const pairs = 200
+	for _, c := range []struct{ name, before, unit, after string }{
+		{"rows", `<w:tbl>`, `<w:tr><w:trPr><w:ins w:id="1" w:author="A"/></w:trPr><w:tc><w:p/></w:tc></w:tr>`, `</w:tbl><w:p/>`},
+		{"cells", `<w:tbl>`, `<w:tr><w:tc><w:tcPr><w:cellIns w:id="1" w:author="A"/></w:tcPr><w:p/></w:tc></w:tr>`, `</w:tbl><w:p/>`},
+		{"wrappers", `<w:p>`, `<w:ins w:id="1" w:author="A"><w:r><w:t>a</w:t></w:r></w:ins>`, `</w:p>`},
+	} {
+		x := parse(t, c.before+strings.Repeat(c.unit+strings.Replace(c.unit, `"A"`, `"B"`, 1), pairs)+c.after)
+		asked := 0
+		sel := func(n *tree.Node) bool { asked++; return model.AttrOr(n, "author") == "B" }
+		done, err := Settle(private(x), Scope(x), Options{Accept: true, Select: sel})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if done != pairs || asked > 20*pairs {
+			t.Errorf("%s: %d settled, asked %d times for %d revisions", c.name, done, asked, 2*pairs)
+		}
 	}
 }

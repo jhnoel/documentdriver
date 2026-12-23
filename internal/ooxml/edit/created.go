@@ -1,6 +1,9 @@
 package edit
 
 import (
+	"cmp"
+	"slices"
+
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/plan"
 )
@@ -29,12 +32,16 @@ func (w *Workspace) record(part string, nodes ...*tree.Node) {
 		if n == nil || n.Kind() != tree.ElementNode {
 			continue
 		}
-		if _, ok := w.created[n]; !ok {
+		in, ok := w.created[n]
+		if !ok {
 			if w.seq == nil {
 				w.seq = map[*tree.Node]int{}
 			}
-			w.seq[n] = len(w.order)
-			w.order = append(w.order, n)
+			w.seq[n] = len(w.created)
+		}
+		if !ok || in != k {
+			w.order[k] = append(w.order[k], n)
+			w.moved = w.moved || ok
 		}
 		w.created[n] = k
 	}
@@ -100,33 +107,70 @@ func (w *Workspace) CreatedIn(part string) ([]*tree.Node, error) {
 	if err != nil {
 		return nil, err
 	}
-	k := plan.PartKey(part)
+	order := w.order[plan.PartKey(part)]
+	if w.moved {
+		order = slices.Clone(order)
+		slices.SortFunc(order, func(a, b *tree.Node) int { return cmp.Compare(w.seq[a], w.seq[b]) })
+		order = slices.Compact(order)
+	}
 	var out []*tree.Node
-	for _, n := range w.order {
-		if w.created[n] != k || !attached(doc, n) {
-			continue
-		}
-		outer := true
-		for p := n.Parent(); p != nil; p = p.Parent() {
-			if _, ok := w.created[p]; ok {
-				outer = false
-				break
-			}
-		}
-		if outer {
+	for _, n := range order {
+		if w.createdNow(doc, part, n) {
 			out = append(out, n)
 		}
 	}
 	return out, nil
 }
 
-// attached reports whether n is in doc's tree.
-func attached(doc *tree.Document, n *tree.Node) bool {
-	p := n
-	for p.Parent() != nil {
-		p = p.Parent()
+// createdNow reports whether CreatedIn lists n for part, whose tree is
+// doc: it is recorded there, in the tree, and in no element also created.
+func (w *Workspace) createdNow(doc *tree.Document, part string, n *tree.Node) bool {
+	if w.created[n] != plan.PartKey(part) {
+		return false
 	}
-	return p == doc.Node()
+	top := n
+	for p := n.Parent(); p != nil; p = p.Parent() {
+		if _, ok := w.created[p]; ok {
+			return false
+		}
+		top = p
+	}
+	return top == doc.Node()
+}
+
+// CreatedNew is CreatedIn for a caller that asks after each operation
+// and keeps what it was given: it returns the elements of CreatedIn that
+// no earlier call with the same cursor returned, in no order; one that was
+// recorded in another part in between is new again. Its cost is that of
+// the elements recorded since and of those it could not return yet, which
+// a later operation may put in the tree.
+func (w *Workspace) CreatedNew(part string, c *Cursor) ([]*tree.Node, error) {
+	doc, err := w.Tree(part)
+	if err != nil {
+		return nil, err
+	}
+	order := w.order[plan.PartKey(part)]
+	c.open = append(c.open, order[c.read:]...)
+	c.read = len(order)
+	var out []*tree.Node
+	open := c.open[:0]
+	for _, n := range c.open {
+		if w.createdNow(doc, part, n) {
+			out = append(out, n)
+		} else {
+			open = append(open, n)
+		}
+	}
+	c.open = open
+	return out, nil
+}
+
+// Cursor is how far a caller of CreatedNew has read one part's created
+// elements: how many of those recorded, and which of them were not in the
+// part's tree or lay inside another. The zero value has read none.
+type Cursor struct {
+	read int
+	open []*tree.Node
 }
 
 // Created reports whether element n was created by this plan (see

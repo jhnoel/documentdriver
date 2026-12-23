@@ -1,0 +1,10 @@
+arg pptx
+arg create
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg out.pptx
+exit 0
+stdout ac2d67573464203b2aa72d48757ab73c6884ca54b1b5013b8d4481ecf58fef69
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 8b8cd2ad3117d7ad49962855053a54f24d3465acfae4e53fc25511909488312e out.pptx

@@ -15,6 +15,10 @@ import (
 // would leave that glue pointing at a removed shape.
 var ErrGlued = errors.New("vsdx edit: the group is glued to or glued from")
 
+// ErrCommented reports a group that has a comment, which removing the
+// group would delete.
+var ErrCommented = errors.New("vsdx edit: the group has a comment")
+
 // GroupShapes wraps the shapes at addrs, all children of one Shapes
 // element (the page's or one group's), in a new group: frag is the
 // group's Shape element (its cells, no ID and an empty Shapes child),
@@ -75,11 +79,11 @@ func (w *Workspace) GroupShapes(addrs []string, frag []byte) (string, error) {
 		k++
 	}
 	slices.SortFunc(nodes, func(a, b *tree.Node) int { return pos[a] - pos[b] })
-	id, err := idx.next(vsd.PageID(page.Container, page.PageDup), 1)
+	id, err := w.nextShapeID(idx, page, 1)
 	if err != nil {
 		return "", err
 	}
-	parsed, err := w.core.Parse(container, frag, nil)
+	parsed, err := w.Parse(container, frag)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: group fragment: %w", err)
 	}
@@ -114,9 +118,10 @@ func (w *Workspace) GroupShapes(addrs []string, frag []byte) (string, error) {
 // and in paint order, into the group's container where the group was
 // (where each stood before, whitespace around it included, when this
 // plan made the group from exactly these shapes), and removes the
-// group. Their cells are the caller's to rewrite into
+// group and what names it by ID (dropIDRefs). Their cells are the caller's to rewrite into
 // the container's space. It returns the children's addresses in paint
-// order. A group that a Connect row names (ErrGlued), a shape that is
+// order. A group that a Connect row names (ErrGlued) or that has a
+// comment (ErrCommented), a shape that is
 // not a group and a missing shape are errors.
 func (w *Workspace) Ungroup(shape string) ([]string, error) {
 	a, err := vsd.Parse(shape)
@@ -152,6 +157,10 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 			}
 		}
 	}
+	first := a.PageDup == 1 && a.Dup == 1
+	if first && w.namedByID().comments[idRef{a.Container, a.Shape}] {
+		return nil, fmt.Errorf("%w: %s", ErrCommented, shape)
+	}
 	pageAddr := vsd.PageID(a.Container, a.PageDup)
 	var kids []*tree.Node
 	var addrs []string
@@ -164,14 +173,7 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 			}
 			kids = append(kids, c)
 			cid, _ := shapeID(c)
-			dup := 1
-			for i, x := range idx.byID[cid] {
-				if x == c {
-					dup = i + 1
-					break
-				}
-			}
-			addrs = append(addrs, vsd.ShapeID(pageAddr, cid, dup))
+			addrs = append(addrs, vsd.ShapeID(pageAddr, cid, idx.dupOf(cid, c)))
 		}
 	}
 	// Last child first, each where it stood before a group this plan
@@ -182,9 +184,20 @@ func (w *Workspace) Ungroup(shape string) ([]string, error) {
 			return nil, err
 		}
 	}
+	w.noteGone(a.Container, g, shape)
 	if err := w.core.Delete(part, g); err != nil {
 		return nil, err
 	}
 	delete(w.shapes, part)
+	if gone := map[uint32]bool{a.Shape: true}; a.Dup == 1 {
+		if first {
+			if err := w.dropIDRefs(a.Container, gone); err != nil {
+				return nil, err
+			}
+		}
+		if err := w.dropRefBys(part, root, gone); err != nil {
+			return nil, err
+		}
+	}
 	return addrs, nil
 }

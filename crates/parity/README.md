@@ -82,3 +82,14 @@ To refresh the committed set, record everything, then in the scratch copy
 `-only <file>` adds just the cases the file names by id. To find those that
 show a change of the Go program, replay the new record against a binary from
 before it: `parity --bin <old> --cases <outdir> --failed <file>`.
+
+## Cases the Go program does not have
+
+`pptx create` exists only here, so the cases below `pptx/create`, that of
+`pptx help create`, the help texts that name the command (`--help`,
+`pptx --help`) and `pptx help html`, which says more here, are recorded
+from this program, after reading what it wrote.
+A refresh from Go must not replace them. To add one, write a `case` file by
+hand in the format above, with `--clock` so that the deck's bytes repeat
+(`--seed` is 0 without the flag), and put its contents in `blobs`; the id
+is any 12 hex digits not in use.

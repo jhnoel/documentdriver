@@ -14,6 +14,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	core "github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // New notes. A <footnote> or <endnote> in a body paragraph's HTML is a
@@ -170,7 +171,7 @@ type noteStory struct {
 	kind               NoteKind
 	h                  *core.Handle
 	root               *tree.Node
-	next               int64
+	ids                *docxedit.IDs
 	textStyle, refRPr  string
 	link               func(string) (string, error)
 	declaredRelPrefix  bool
@@ -281,11 +282,10 @@ func (n *Notes) add(kind NoteKind, attrs *html.ParaAttrs, paras []NoteBlock) (No
 		n.kinds[kind] = s
 	}
 	name := kind.Name()
-	id := strconv.FormatInt(s.next, 10)
-	s.next++
+	id := strconv.FormatUint(s.ids.Next(), 10)
 	ppr, space := "", `<w:r><w:t xml:space="preserve"> </w:t></w:r>`
 	if s.textStyle != "" && attrs == nil {
-		ppr = `<w:pPr><w:pStyle w:val="` + string(tree.EscapeText(s.textStyle)) + `"/></w:pPr>`
+		ppr = `<w:pPr><w:pStyle w:val="` + xmlscan.EscapeAttr(s.textStyle, '"') + `"/></w:pPr>`
 	}
 	if attrs != nil {
 		var ok bool
@@ -438,7 +438,7 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 		return nil, &ElementError{Element: name, Msg: fmt.Sprintf("the document's %ss part is %s; %ss are written only to %s, the part read shows them from", name, part, name, want)}
 	}
 	if !ok {
-		if err := n.ws.MissingNotesPart(kind.rel()); err != nil {
+		if err := n.ws.MissingPart(kind.rel()); err != nil {
 			return nil, err
 		}
 		if at := "/" + path.Join(strings.TrimPrefix(path.Dir(n.ws.DocumentPart()), "/"), path.Base(want)); at != want {
@@ -462,11 +462,8 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 	if s.root = doc.Root(); s.root == nil || !model.IsW(s.root, name+"s") {
 		return nil, &docxedit.UnreadablePartError{Part: want, Why: "has no w:" + name + "s root"}
 	}
-	s.next = 1
-	for _, c := range s.root.Elements() {
-		if v, err := strconv.ParseInt(model.AttrOr(c, "id"), 10, 64); err == nil && model.IsW(c, name) && v+1 > s.next {
-			s.next = v + 1
-		}
+	if s.ids, err = n.ws.NoteIDs(kind.rel(), want); err != nil {
+		return nil, err
 	}
 	if n.opt.Styles != nil {
 		if err := n.opt.Styles(kind); err != nil {
@@ -479,7 +476,7 @@ func (n *Notes) setup(kind NoteKind) (*noteStory, error) {
 	}
 	s.textStyle, s.refRPr = text, `<w:rPr><w:vertAlign w:val="superscript"/></w:rPr>`
 	if ref != "" {
-		s.refRPr = `<w:rPr><w:rStyle w:val="` + string(tree.EscapeText(ref)) + `"/></w:rPr>`
+		s.refRPr = `<w:rPr><w:rStyle w:val="` + xmlscan.EscapeAttr(ref, '"') + `"/></w:rPr>`
 	}
 	if n.paraID == nil {
 		n.paraID = n.ws.PackageParaIDs()

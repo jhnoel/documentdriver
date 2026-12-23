@@ -13,6 +13,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/render"
 	"github.com/jhnoel/documentdriver/internal/vsdx/read"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
@@ -440,5 +441,35 @@ func TestRenderErrNoSofficeIsOperationFailed(t *testing.T) {
 		if ce.Code != cli.CodeOperationFailed || ce.Path != "-o" || !strings.Contains(ce.Hint, "DD_SOFFICE") {
 			t.Errorf("rendererError(%v) = %s %q, want operation_failed with a DD_SOFFICE hint", err, ce.Code, ce.Hint)
 		}
+	}
+}
+
+// TestRenderWriteFails checks that a render whose picture cannot be
+// written is an io error at --out and leaves the file that was there,
+// alone in its folder.
+func TestRenderWriteFails(t *testing.T) {
+	dir := t.TempDir()
+	out := filepath.Join(dir, "x.png")
+	if err := os.WriteFile(out, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	defer opc.SetFaultHookFor(out, func(stage, _ string) error {
+		if stage == opc.StageWrite {
+			return errors.New("no space left")
+		}
+		return nil
+	})()
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"render", vsdxtest.Fixture(t, "v1-minimal"), "--page", "page0", "--renderer", "svg", "-o", out}, &stdout, &stderr); code != 1 {
+		t.Fatalf("exit %d, want 1: %s", code, stderr.String())
+	}
+	if !strings.Contains(stderr.String(), `"code":"io"`) || !strings.Contains(stderr.String(), `"path":"--out"`) {
+		t.Errorf("stderr = %q", stderr.String())
+	}
+	if b, err := os.ReadFile(out); err != nil || string(b) != "before" { //nolint:gosec // G304: the test's own file
+		t.Errorf("the target holds %d bytes, %v; want it untouched", len(b), err)
+	}
+	if left, err := os.ReadDir(dir); err != nil || len(left) != 1 {
+		t.Errorf("the folder holds %v, %v; want the target only", left, err)
 	}
 }

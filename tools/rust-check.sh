@@ -87,7 +87,7 @@ step_repro() (
     (cd "$src" && CARGO_HOME="$home" CARGO_TARGET_DIR="$src/target" tools/rust-release.sh 0.0.0 "$work/$i" "$native" wasip1-wasm) || exit 1
     rm -rf "$src" "$home"
   done
-  sha256sum "$work"/one/* "$work"/two/*
+  shasum -a 256 "$work"/one/* "$work"/two/*
   diff -r "$work/one" "$work/two" || exit 1
   if grep -rqaF "$work" "$work/one"; then echo "a program names the directory it was built in"; exit 1; fi
 )

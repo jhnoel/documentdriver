@@ -148,7 +148,7 @@ pub enum AtomKind {
 ///   - AtomTab: Fmt, Ins, Del, Link, Field.
 ///   - AtomMilestone: Start, ID (a comment range start or end).
 ///   - AtomNote: Endnote, NoteID, Inner, Body, Ins, Del.
-///   - AtomEquation: Text (the LaTeX), OMML, Ref, Display (block), Ins, Del.
+///   - AtomEquation: Text (the LaTeX), OMML, Ref, InLink, Display (block), Ins, Del.
 ///   - AtomImage: Src, RID, Width, Height, Alt, Ins, Del, Link, Field.
 ///   - AtomOpaque: Ref (its address, the paragraph part upper-cased),
 ///     PlaceholderKind (data-kind, derived), Text (the element's text
@@ -216,6 +216,10 @@ pub struct AtomObject {
     /// Ref is an equation's or a placeholder's data-ref: the address of
     /// the existing content it stands for ("" for a new equation).
     pub ref_: String,
+    /// InLink is the link read's markup has around an equation sent back
+    /// (Ref), unset for none. The Link of an equation stays unset: new
+    /// content builds it outside a link.
+    pub in_link: Opt<String>,
     /// PlaceholderKind is a placeholder's data-kind as sent (derived:
     /// never checked against the content).
     pub placeholder_kind: String,

@@ -458,7 +458,8 @@ func (h *Handle) ReplaceParagraphs(frags [][]byte) error {
 // The container is declared; the new group is new, so its content is the
 // plan's. It returns the group's address. Objects inside
 // mc:AlternateContent with other objects, and containers inside
-// mc:AlternateContent, are refused (ErrBranch).
+// mc:AlternateContent, are refused (ErrBranch). No object is looked up
+// once the first has moved, so HoldObjects may hold during the call.
 func (w *Workspace) GroupObjects(part string, refs []Ref, frag []byte, ns map[string]string) (Ref, error) {
 	if len(refs) == 0 {
 		return Ref{}, errors.New("no objects to group")
@@ -518,11 +519,13 @@ func (w *Workspace) GroupObjects(part string, refs []Ref, frag []byte, ns map[st
 	if err := w.core.Insert(part, core.JustAfter(units[len(units)-1]), g, []core.NodeAttr{{Node: cnv, Name: "id", Value: id}}); err != nil {
 		return Ref{}, err
 	}
+	// The end of the group stays its end as the objects move in: it is
+	// before what follows the objects, or the end of the element.
+	at, err := w.containerEnd(g, true, nil)
+	if err != nil {
+		return Ref{}, err
+	}
 	for _, u := range units {
-		at, err := w.containerEnd(g, true, nil)
-		if err != nil {
-			return Ref{}, err
-		}
 		if err := w.core.Move(part, u, at); err != nil {
 			return Ref{}, err
 		}

@@ -95,6 +95,9 @@ pub trait Floor {
     /// NextRevisionID returns the lowest revision id no story of the
     /// document holds and no earlier call or reservation gave.
     fn next_revision_id(&self) -> std::result::Result<u64, gostd::Error>;
+    /// FreeRevisionID returns the lowest revision id no story of the
+    /// document holds and no earlier call gave.
+    fn free_revision_id(&self) -> std::result::Result<u64, gostd::Error>;
     /// ReserveRevisionIDs marks every id up to last as given.
     fn reserve_revision_ids(&self, last: u64);
 }
@@ -102,6 +105,9 @@ pub trait Floor {
 impl Floor for docx_edit::Workspace {
     fn next_revision_id(&self) -> std::result::Result<u64, gostd::Error> {
         docx_edit::Workspace::next_revision_id(self)
+    }
+    fn free_revision_id(&self) -> std::result::Result<u64, gostd::Error> {
+        docx_edit::Workspace::free_revision_id(self)
     }
     fn reserve_revision_ids(&self, last: u64) {
         docx_edit::Workspace::reserve_revision_ids(self, last)
@@ -142,7 +148,7 @@ pub(crate) fn revise_failed(err: gostd::Error) -> gostd::Error {
 pub(crate) fn push_attrs(frag: &mut Vec<u8>, attrs: &[[String; 2]]) {
     for [name, value] in attrs {
         frag.extend_from_slice(format!(" {name}=\"").as_bytes());
-        frag.extend_from_slice(&ooxml_tree::escape_text(value));
+        frag.extend_from_slice(ooxml_xmlscan::escape_attr(value, b'"').as_bytes());
         frag.push(b'"');
     }
 }
@@ -156,7 +162,7 @@ pub(crate) fn parse_one(
     failed: &str,
 ) -> std::result::Result<Node, gostd::Error> {
     let e = err_revise();
-    match h.workspace().parse(at, frag, &Default::default()) {
+    match h.workspace().parse(at, frag, &word_ns()) {
         Ok(nodes) if nodes.len() == 1 => Ok(nodes[0]),
         Ok(_) => Err(errorf!(wrap e; "{e}: {failed}: %!w(<nil>)")),
         Err(err) => Err(errorf!(wrap e, err; "{e}: {failed}: {err}")),
@@ -180,12 +186,20 @@ pub(crate) fn by_handle(
     out
 }
 
+/// detachedName is the qualified name of WordprocessingML attribute local on
+/// a new element that has no place yet: with the prefix w, which a new
+/// element's name has until it is placed.
+fn detached_name(local: &str) -> String {
+    format!("w:{local}")
+}
+
 impl Reviser {
-    /// attrs are the revision attributes of a new revision element at n (w:id
-    /// first, as Word writes them; Finish gives the id).
-    pub(crate) fn attrs(&self, n: Node) -> Vec<[String; 2]> {
+    /// attrs are the revision attributes of a new revision element (w:id
+    /// first, as Word writes them; Finish gives the id), their names as q
+    /// gives them for a local name.
+    pub(crate) fn attrs(&self, q: impl Fn(&str) -> String) -> Vec<[String; 2]> {
         [("id", "0"), ("author", &self.author), ("date", &self.date)]
-            .map(|(local, v)| [w_name(n, local), v.to_string()])
+            .map(|(local, v)| [q(local), v.to_string()])
             .to_vec()
     }
 
@@ -209,7 +223,7 @@ impl Reviser {
         let m = h
             .ensure_in(c, &docx_edit::w(kind.to_string()))
             .map_err(revise_failed)?;
-        for [name, value] in self.attrs(c) {
+        for [name, value] in self.attrs(|local| w_name(c, local)) {
             h.set_node_attr(m, &name, &value).map_err(revise_failed)?;
         }
         self.note(h, m);
@@ -259,7 +273,7 @@ impl Reviser {
                 nodes[0],
                 nodes[nodes.len() - 1],
                 &docx_edit::w(kind.to_string()),
-                &self.attrs(nodes[0]),
+                &self.attrs(detached_name),
             )
             .map_err(revise_failed)?;
         self.note(h, w);
@@ -307,7 +321,8 @@ impl Reviser {
     /// paragraph: they go into one w:del (several when the author's own
     /// insertions split them), and their text and field code become deleted
     /// text. Content inside the author's own pending insertion is removed
-    /// instead, and an insertion it empties goes too. A hyperlink the deleted
+    /// instead, and an insertion it empties goes too; a comment's reference in
+    /// it stays. A hyperlink the deleted
     /// nodes lie in is noted: Finish removes it if the operation leaves it
     /// without content.
     pub fn delete(
@@ -332,6 +347,7 @@ impl Reviser {
                 continue;
             };
             flush(&mut group)?;
+            keep_references(h, n)?;
             h.remove_node(n).map_err(revise_failed)?;
             if own != n && own.parent().is_some() && !own.has_elements() {
                 h.remove_node(own).map_err(revise_failed)?;
@@ -398,7 +414,12 @@ impl Reviser {
                 join: self.join.borrow().clone(),
                 ..Options::default()
             };
-            settle(h, p.parent(), &o)?;
+            if docx_model::is_local(own, "ins") {
+                // The one mark alone: no walk over the story around it.
+                Settler::new(h, p, &o).resolve_mark(p, own)?;
+            } else {
+                settle(h, p.parent(), &o)?;
+            }
             return Ok(None);
         }
         let ppr = self.container(h, p, "pPr")?;
@@ -424,14 +445,7 @@ impl Reviser {
             && docx_model::is_w(m, "ins")
             && docx_model::attr_or(m, "author") == self.author
         {
-            settle(
-                h,
-                tr.parent(),
-                &Options {
-                    select: Some(Rc::new(move |n| n == m)),
-                    ..Options::default()
-                },
-            )?;
+            Settler::new(h, tr, &Options::default()).resolve_row(tr, m)?;
             return Ok(None);
         }
         let trpr = self.container(h, tr, "trPr")?;
@@ -524,7 +538,8 @@ impl Reviser {
             return Ok(true);
         }
         // The record is parsed whole, its snapshot the base properties'
-        // bytes before the change, and placed where the schema puts it.
+        // bytes before the change, and placed last: every container's record
+        // ends it, after the extensions the schema does not name too.
         let mut frag = format!("<w:{record}").into_bytes();
         push_attrs(
             &mut frag,
@@ -541,10 +556,61 @@ impl Reviser {
             h.workspace().record_copy(snap, bag);
             h.workspace().record_copies(snap, &originals);
         }
-        h.place_new(bag, made).map_err(revise_failed)?;
+        // Right after the last element: a text or comment that ends the
+        // container stays behind the record.
+        let end = bag.elements_seq().last().and_then(|e| e.next_sibling());
+        h.place_at(bag, made, end).map_err(revise_failed)?;
         self.note(h, made);
+        // The snapshot keeps the marks of a pending numbering, whose ids the
+        // properties still have.
+        if let Some(snap) = docx_model::child_w(made, local) {
+            self.note_copies(h, snap);
+        }
         Ok(true)
     }
+}
+
+/// numberingMarks returns the revision marks (w:ins, w:numberingChange) in
+/// property c when it is a w:numPr: they record that the paragraph around it
+/// was numbered, and are no property.
+pub(crate) fn numbering_marks(c: Node) -> Vec<Node> {
+    if !docx_model::is_w(c, "numPr") {
+        return Vec::new();
+    }
+    let mut marks = c.elements();
+    marks.retain(|&m| is_revision_id_tag(m));
+    marks
+}
+
+impl Reviser {
+    /// noteCopies records the numberingMarks of the properties in bag, copies
+    /// of pending ones, in track mode: Finish gives them ids of their own.
+    pub(crate) fn note_copies(&self, h: &Rc<ooxml_edit::Handle>, bag: Node) {
+        if self.mode != Mode::Track {
+            return;
+        }
+        for m in bag.elements().into_iter().flat_map(numbering_marks) {
+            self.note(h, m);
+        }
+    }
+}
+
+/// CopyBytes returns the bytes of a copy of property c for a new
+/// paragraph: c's without its numberingMarks.
+pub fn copy_bytes(c: Node) -> Vec<u8> {
+    let mut b = c.bytes().to_vec();
+    for m in numbering_marks(c) {
+        let mark = m.bytes().to_vec();
+        if let Some(at) = b.windows(mark.len()).position(|w| w == mark) {
+            b.drain(at..at + mark.len());
+        }
+    }
+    b
+}
+
+/// unmarked returns the concatenated CopyBytes of nodes.
+pub(crate) fn unmarked(nodes: &[Node]) -> Vec<u8> {
+    nodes.iter().flat_map(|&n| copy_bytes(n)).collect()
 }
 
 /// dropReverted removes property-change record rec of container bag when
@@ -560,7 +626,7 @@ pub(crate) fn drop_reverted(
     let Some(snap) = docx_model::child_w(rec, bag.local()) else {
         return Ok(());
     };
-    if concat(&snap.elements()) != base_bytes(bag, keep) {
+    if unmarked(&snap.elements()) != unmarked(&base(bag, keep)) {
         return Ok(());
     }
     // Asked of the workspace, not of the part's tree: a private copy has no
@@ -575,7 +641,8 @@ impl Reviser {
     /// Finish ends the operation. In Track mode it gives the authored
     /// revisions still in the document their ids: each part's highest revision
     /// id plus one, and not below the floor's next id when SetFloor gave one,
-    /// then upwards, in document order. In Direct mode it accepts
+    /// then upwards, in document order, and past MaxRevisionID the lowest
+    /// free ids. In Direct mode it accepts
     /// exactly the authored revisions. In either mode it then removes the
     /// hyperlinks whose content the operation deleted and that it leaves
     /// without content (dropLinks: rulings B8, R9, as revision.accept does).
@@ -625,19 +692,39 @@ impl Reviser {
             let (top, ordered, seen) = revision_ids(root, &|n| handle.contains_key(&n));
             self.visited.set(self.visited.get() + seen);
             let floor = self.floor.borrow().clone().filter(|_| !ordered.is_empty());
-            let mut next = top.wrapping_add(1);
+            let mut next = top + 1;
             if let Some(floor) = &floor {
                 next = next.max(floor.next_revision_id().map_err(revise_failed)?);
             }
+            let mut used = None; // the part's ids, read once next has run out
+            let mut free = 0;
             for n in ordered {
+                let mut id = next;
+                if id <= docx_model::MAX_REVISION_ID {
+                    next += 1;
+                } else {
+                    let used = used.get_or_insert_with(|| {
+                        self.visited.set(self.visited.get() + seen);
+                        used_revision_ids(root)
+                    });
+                    loop {
+                        free += 1;
+                        id = match &floor {
+                            Some(floor) => floor.free_revision_id().map_err(revise_failed)?,
+                            None => free,
+                        };
+                        if !used.contains(&id) {
+                            break;
+                        }
+                    }
+                }
                 handle[&n]
-                    .set_node_attr(n, &w_name(n, "id"), &next.to_string())
+                    .set_node_attr(n, &id_name(n), &id.to_string())
                     .map_err(revise_failed)?;
-                next = next.wrapping_add(1);
                 total += 1;
             }
             if let Some(floor) = &floor {
-                floor.reserve_revision_ids(next.wrapping_sub(1));
+                floor.reserve_revision_ids(next - 1);
             }
         }
         self.drop_links()?;
@@ -695,7 +782,8 @@ pub(crate) fn is_revision_id_tag(n: Node) -> bool {
 }
 
 /// revisionIDs walks root once: it returns the highest decimal revision id
-/// under root, leaving out the elements in mine (0 when there is none),
+/// up to MaxRevisionID under root, leaving out the elements in mine (0 when
+/// there is none),
 /// the elements in mine in document order, and the nodes it visited.
 pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec<Node>, i64) {
     let mut top = 0;
@@ -709,13 +797,33 @@ pub(crate) fn revision_ids(root: Node, mine: &dyn Fn(Node) -> bool) -> (u64, Vec
         } else if mine(n) {
             ordered.push(n);
         } else if is_revision_id_tag(n)
-            && let Some(v) = docx_model::parse_u64(&docx_model::attr_or(n, "id"))
+            && let Some(v) = docx_model::parse_revision_id(&docx_model::attr_or(n, "id"))
         {
             top = top.max(v);
         }
         true
     });
     (top, ordered, seen)
+}
+
+/// idName is the qualified name of the w:id attribute of revision element
+/// n: the one it has, or else the name for a new one.
+fn id_name(n: Node) -> String {
+    n.attr_names_seq()
+        .find(|name| name.ends_with(":id") && !name.starts_with("xmlns:"))
+        .map_or_else(|| w_name(n, "id"), |name| name.to_string())
+}
+
+/// usedRevisionIDs returns the decimal revision ids under root.
+fn used_revision_ids(root: Node) -> HashSet<u64> {
+    let mut used = HashSet::new();
+    root.walk(&mut |n| {
+        if is_revision_id_tag(n) {
+            used.extend(docx_model::parse_revision_id(&docx_model::attr_or(n, "id")));
+        }
+        true
+    });
+    used
 }
 
 #[cfg(test)]
@@ -941,6 +1049,119 @@ pub(crate) mod tests {
         authorings().iter().for_each(check);
     }
 
+    /// add_to adds the children, each in a change of its own, to the first
+    /// property container bag of the body.
+    fn add_to(
+        r: &Reviser,
+        h: &Rc<ooxml_edit::Handle>,
+        x: &XML,
+        bag: &str,
+        children: &[&'static str],
+    ) -> std::result::Result<(), gostd::Error> {
+        let e = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, bag))[0];
+        for c in children {
+            r.property(h, e, &mut || h.ensure_in(e, &docx_edit::w(*c)).map(drop))?;
+        }
+        Ok(())
+    }
+
+    /// drop_from removes child from the first property container bag of the
+    /// body, as one change.
+    fn drop_from(
+        r: &Reviser,
+        h: &Rc<ooxml_edit::Handle>,
+        x: &XML,
+        bag: &str,
+        child: &str,
+    ) -> std::result::Result<(), gostd::Error> {
+        let e = docx_model::descendants(x.body().unwrap(), &mut |n| docx_model::is_w(n, bag))[0];
+        let old = docx_model::child_w(e, child).unwrap();
+        r.property(h, e, &mut || h.remove_node(old)).map(drop)
+    }
+
+    /// extended are changes of properties beside an extension the schema
+    /// does not name (w14:ligatures in run properties): the new properties go
+    /// ahead of it, the change record ends the container.
+    fn extended() -> Vec<Authoring> {
+        vec![
+            Authoring {
+                name: "the record of run properties ends them, after an extension",
+                body: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:b/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["b"]),
+            },
+            Authoring {
+                name: "a second change of run properties goes ahead of the extension",
+                body: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:b/><w:i/><w:strike/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["b", "strike"]),
+            },
+            Authoring {
+                name: "a change of run properties with an extension and a foreign record",
+                body: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w:i/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:i/><w:strike/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["strike"]),
+            },
+            Authoring {
+                name: "a change of run properties with only an extension and a foreign record",
+                body: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                rejected: r#"<w:p><w:r><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                track: r#"<w:p><w:r><w:rPr><w:b/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr><w:t>a</w:t></w:r></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "rPr", &["b"]),
+            },
+            Authoring {
+                name: "the record of paragraph properties ends them",
+                body: r#"<w:p><w:pPr><w:keepNext/><x:e xmlns:x="urn:x"/></w:pPr></w:p>"#,
+                rejected: r#"<w:p><w:pPr><w:keepNext/><x:e xmlns:x="urn:x"/></w:pPr></w:p>"#,
+                track: r#"<w:p><w:pPr><w:keepNext/><w:keepLines/><x:e xmlns:x="urn:x"/><w:pPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:keepNext/><x:e xmlns:x="urn:x"/></w:pPr></w:pPrChange></w:pPr></w:p>"#,
+                run: |r, h, x| add_to(r, h, x, "pPr", &["keepLines"]),
+            },
+            Authoring {
+                name: "the record of table properties ends them",
+                body: r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/><x:e xmlns:x="urn:x"/></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                rejected: r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/><x:e xmlns:x="urn:x"/></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                track: r#"<w:tbl><w:tblPr><w:tblStyle w:val="T"/><w:bidiVisual/><x:e xmlns:x="urn:x"/><w:tblPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:tblPr><w:tblStyle w:val="T"/><x:e xmlns:x="urn:x"/></w:tblPr></w:tblPrChange></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                run: |r, h, x| add_to(r, h, x, "tblPr", &["bidiVisual"]),
+            },
+            Authoring {
+                name: "the record of row properties ends them",
+                body: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr><w:hidden/><x:e xmlns:x="urn:x"/></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                rejected: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr><w:hidden/><x:e xmlns:x="urn:x"/></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                track: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr><x:e xmlns:x="urn:x"/><w:trPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:trPr><w:hidden/><x:e xmlns:x="urn:x"/></w:trPr></w:trPrChange></w:trPr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                run: |r, h, x| drop_from(r, h, x, "trPr", "hidden"),
+            },
+            Authoring {
+                name: "the record of cell properties ends them",
+                body: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr><w:hMerge/><x:e xmlns:x="urn:x"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                rejected: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr><w:hMerge/><x:e xmlns:x="urn:x"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                track: r#"<w:tbl><w:tblPr></w:tblPr><w:tr><w:trPr></w:trPr><w:tc><w:tcPr><w:hMerge/><w:noWrap/><x:e xmlns:x="urn:x"/><w:tcPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:tcPr><w:hMerge/><x:e xmlns:x="urn:x"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                run: |r, h, x| add_to(r, h, x, "tcPr", &["noWrap"]),
+            },
+            Authoring {
+                name: "the record of section properties ends them",
+                body: r#"<w:p/><w:sectPr><w:titlePg/><x:e xmlns:x="urn:x"/></w:sectPr>"#,
+                rejected: r#"<w:p/><w:sectPr><w:titlePg/><x:e xmlns:x="urn:x"/></w:sectPr>"#,
+                track: r#"<w:p/><w:sectPr><w:titlePg/><w:bidi/><x:e xmlns:x="urn:x"/><w:sectPrChange w:id="1" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:sectPr><w:titlePg/><x:e xmlns:x="urn:x"/></w:sectPr></w:sectPrChange></w:sectPr>"#,
+                run: |r, h, x| add_to(r, h, x, "sectPr", &["bidi"]),
+            },
+            Authoring {
+                name: "a deleted paragraph mark with an extension and a foreign record",
+                body: r#"<w:p><w:pPr><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p><w:p/>"#,
+                rejected: r#"<w:p><w:pPr><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p><w:p/>"#,
+                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"/><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/><w:rPrChange w:id="7" w:author="Bob" w:date="2025-01-01T00:00:00Z"><w:rPr><w14:ligatures xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" w14:val="all"/></w:rPr></w:rPrChange></w:rPr></w:pPr></w:p><w:p/>"#,
+                run: |r, h, x| r.mark_paragraph(h, paras(x)[0], "del").map(drop),
+            },
+        ]
+    }
+
+    #[test]
+    fn changes_beside_an_extension_keep_the_change_mode_laws() {
+        extended().iter().for_each(check);
+    }
+
     #[test]
     fn inserted_marks_keep_the_change_mode_laws() {
         check(&Authoring {
@@ -991,6 +1212,20 @@ pub(crate) mod tests {
                 run: |r, h, x| r.delete_paragraphs(h, &[paras(x)[0]]).map(drop),
             },
             Authoring {
+                name: "a comment on the author's own insertion stays",
+                body: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                rejected: r#"<w:p><w:r><w:t>a</w:t></w:r><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:r><w:t>b</w:t></w:r><w:commentRangeEnd w:id="0"/><w:r><w:rPr><w:b/></w:rPr><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                track: r#"<w:p><w:pPr><w:rPr><w:del w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"/></w:rPr></w:pPr><w:del w:id="8" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:r><w:delText>a</w:delText></w:r></w:del><w:ins w:id="6" w:author="Ann"><w:commentRangeStart w:id="0"/><w:commentRangeEnd w:id="0"/><w:r><w:commentReference w:id="0"/></w:r></w:ins></w:p><w:p/>"#,
+                run: |r, h, x| r.delete_paragraphs(h, &paras(x)[..1]).map(|_| ()),
+            },
+            Authoring {
+                name: "the author's own last paragraph after a table stays, emptied",
+                body: r#"<w:p/><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr><w:ins w:id="4" w:author="Ann"><w:r><w:t>a</w:t></w:r></w:ins></w:p>"#,
+                rejected: r#"<w:p/><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr><w:ins w:id="4" w:author="Ann"><w:r><w:t>a</w:t></w:r></w:ins></w:p>"#,
+                track: r#"<w:p/><w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p><w:pPr><w:rPr><w:ins w:id="3" w:author="Ann"/></w:rPr></w:pPr></w:p>"#,
+                run: |r, h, x| r.delete_paragraphs(h, &paras(x)[2..]).map(drop),
+            },
+            Authoring {
                 name: "two consecutive paragraphs",
                 body: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>c</w:t></w:r></w:p>",
                 rejected: "<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:r><w:t>c</w:t></w:r></w:p>",
@@ -1008,6 +1243,108 @@ pub(crate) mod tests {
         assert_eq!(
             author(&authorings()[1], Mode::Direct),
             r#"<w:p><w:ins w:id="7" w:author="Bob"><w:r><w:t>x</w:t></w:r></w:ins></w:p>"#
+        );
+    }
+
+    // Revisions are numbered up to 2147483647, then with the part's lowest
+    // free ids, and an id above the limit is not counted.
+    #[test]
+    fn finish_past_the_limit() {
+        for (id, want) in [
+            ("2147483646", ["2147483647", "2"]),
+            ("2147483647", ["2", "4"]),
+            ("2147483648", ["4", "5"]),
+            ("18446744073709551614", ["4", "5"]),
+        ] {
+            let x = parse(&format!(
+                r#"<w:p><w:r><w:t>a</w:t></w:r></w:p><w:p><w:r><w:t>b</w:t></w:r></w:p><w:p><w:ins w:id="1" w:author="Bob"/><w:ins w:id="3" w:author="Bob"/><w:ins w:id="{id}" w:author="Bob"/></w:p>"#
+            ));
+            let (h, r) = (private(&x), ann(Mode::Track));
+            let ps = &paras(&x)[..2];
+            for p in ps {
+                r.delete(&h, &p.elements()).unwrap();
+            }
+            r.finish().unwrap();
+            let got: Vec<_> = ps
+                .iter()
+                .map(|p| docx_model::attr_or(p.elements()[0], "id").into_owned())
+                .collect();
+            assert_eq!(got, want, "above {id}");
+        }
+    }
+
+    // New revisions and property records are well-formed revisions
+    // whatever prefixes the document binds to the main namespace.
+    #[test]
+    fn revisions_under_any_prefix() {
+        let w = docx_model::NSW;
+        let strict = docx_model::NS_STRICT_W;
+        for (p, decls) in [
+            ("w:", format!(r#"xmlns:w="{w}""#)),
+            ("x:", format!(r#"xmlns:x="{w}""#)),
+            ("x:", format!(r#"xmlns:x="{strict}""#)),
+            ("x:", format!(r#"xmlns:x="{w}" xmlns:w="{w}""#)),
+            ("w:", format!(r#"xmlns:x="{w}" xmlns:w="{w}""#)),
+            ("x:", format!(r#"xmlns:x="{w}" xmlns:w="urn:o""#)),
+            ("", format!(r#"xmlns="{w}""#)),
+            ("", format!(r#"xmlns="{w}" xmlns:q="{w}""#)),
+            ("", format!(r#"xmlns="{w}" xmlns:w="urn:o""#)),
+        ] {
+            let doc = r#"<w:document DECLS><w:body><w:p><w:pPr><w:keepNext/></w:pPr><w:r><w:t>a</w:t></w:r></w:p></w:body></w:document>"#
+                .replace("w:", p)
+                .replace("DECLS", &decls);
+            let x = docx_model::parse_xml(doc.as_bytes()).unwrap();
+            let (h, r) = (private(&x), ann(Mode::Track));
+            let [ppr, run] = paras(&x)[0].elements()[..] else {
+                panic!("{decls}: not two children");
+            };
+            r.delete(&h, &[run]).unwrap();
+            r.property(&h, ppr, &mut || h.remove_node(ppr.elements()[0]))
+                .unwrap();
+            r.mark_paragraph(&h, paras(&x)[0], "ins").unwrap();
+            r.finish().unwrap();
+            let x = docx_model::parse_xml(&x.doc.bytes()).unwrap();
+            let mut got = Vec::new();
+            x.root().unwrap().walk(&mut |n| {
+                if is_revision_id_tag(n) {
+                    assert_eq!(docx_model::attr_or(n, "author"), "Ann", "{decls}");
+                    got.push(format!("{} {}", n.local(), docx_model::attr_or(n, "id")));
+                }
+                true
+            });
+            assert_eq!(got, ["ins 1", "pPrChange 2", "del 3"], "{decls}");
+        }
+    }
+
+    // A copy of paragraph properties that hold the mark of a pending
+    // numbering gives the mark an id of its own, in a property record's
+    // snapshot and in adopted properties; for a new paragraph it goes.
+    #[test]
+    fn copies_of_pending_numbering() {
+        let x = parse(
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:p>"#,
+        );
+        let (h, r) = (private(&x), ann(Mode::Track));
+        let num_pr = docx_model::child_w(paras(&x)[0], "pPr").unwrap().elements()[0];
+        assert_eq!(
+            copy_bytes(num_pr),
+            br#"<w:numPr><w:numId w:val="1"/></w:numPr>"#
+        );
+        justify(&r, &h, &x, "right").unwrap();
+        r.finish().unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr><w:jc w:val="right"/><w:pPrChange w:id="6" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="7" w:author="Bob"/></w:numPr><w:jc w:val="left"/></w:pPr></w:pPrChange></w:pPr></w:p>"#
+        );
+        let x = parse(
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p/>"#,
+        );
+        let (h, r) = (private(&x), ann(Mode::Track));
+        r.adopt_properties(&h, paras(&x)[1], paras(&x)[0]).unwrap();
+        r.finish().unwrap();
+        assert_eq!(
+            body_of(&x),
+            r#"<w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="5" w:author="Bob"/></w:numPr></w:pPr><w:r><w:t>a</w:t></w:r></w:p><w:p><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="6" w:author="Bob"/></w:numPr><w:pPrChange w:id="7" w:author="Ann" w:date="2026-01-02T03:04:05Z"><w:pPr></w:pPr></w:pPrChange></w:pPr></w:p>"#
         );
     }
 

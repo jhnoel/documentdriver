@@ -1,0 +1,121 @@
+//! The structural table operations on rows and cells that hold text
+//! boxes, namespace declarations and markers.
+use crate::laws_test::{LAW_AUTHOR, read_file, refusal, run_plan, write_docx};
+use laws::{DIRECT, TRACK};
+
+/// GRID_BODY is a plain 2x2 table between two paragraphs.
+const GRID_BODY: &str = concat!(
+    r#"<w:p w14:paraId="0000000A"/><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr>"#,
+    r#"<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="3000"/></w:tblGrid>"#,
+    r#"<w:tr><w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p w14:paraId="00000011"><w:r><w:t>A1</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000012"><w:r><w:t>B1</w:t></w:r></w:p></w:tc></w:tr>"#,
+    r#"<w:tr><w:tc><w:p w14:paraId="00000021"><w:r><w:t>A2</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2</w:t></w:r></w:p></w:tc></w:tr>"#,
+    r#"</w:tbl><w:p w14:paraId="0000000B"/>"#,
+);
+
+/// after is the main part after the operation op runs in mode on body, or
+/// its refusal ("code path").
+fn after(body: &str, mode: &str, op: &str) -> Result<String, String> {
+    let (_dir, path) = write_docx(body);
+    if let Err(e) = run_plan(&path, &path, mode, &format!("[{op}]")) {
+        let d = refusal(&e).unwrap_or_else(|| panic!("{op}: {e}"));
+        return Err(format!("{} {}", d.code, d.path));
+    }
+    let d = docx_model::open_document(&read_file(&path)).unwrap();
+    Ok(String::from_utf8(d.xml.root().unwrap().bytes().to_vec()).unwrap())
+}
+
+/// A tracked deletion of a row, or of its table, takes the author's own
+/// inserted text box away with its paragraphs and marks the rest deleted.
+#[test]
+fn delete_row_with_inserted_text_box() {
+    let run = "<w:r><w:t>A1</w:t></w:r>";
+    let boxed = format!(
+        r#"<w:ins w:id="5" w:author="{LAW_AUTHOR}" w:date="2020-01-01T00:00:00Z"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent><w:p w14:paraId="0000BBBB"><w:r><w:t>in a box</w:t></w:r></w:p></w:txbxContent></v:textbox></v:shape></w:pict></w:r></w:ins>{run}"#
+    );
+    let body = GRID_BODY.replacen(run, &boxed, 1);
+    for op in [
+        r#"{"op":"table.delete","at":"table:1"}"#,
+        r#"{"op":"row.delete","at":"table:1/row:1","count":1}"#,
+    ] {
+        let got = after(&body, TRACK, op).unwrap_or_else(|e| panic!("{op}: {e}"));
+        assert!(
+            !got.contains("in a box") && got.contains("<w:delText>A1</w:delText>"),
+            "{op}: the text box is left or the text is not deleted:\n{got}"
+        );
+    }
+}
+
+/// A row or cell made like its neighbour declares the prefixes the
+/// neighbour's w:trPr and w:tcPr declare themselves.
+#[test]
+fn copied_container_namespaces() {
+    let body = GRID_BODY
+        .replacen(
+            r#"<w:tcPr><w:tcW w:w="2000" w:type="dxa"/>"#,
+            r#"<w:tcPr xmlns:q="urn:q&amp;r"><w:tcW w:w="2000" w:type="dxa"/><q:z/>"#,
+            1,
+        )
+        .replacen(
+            "<w:trPr><w:cantSplit/>",
+            r#"<w:trPr xmlns:q="urn:q"><w:cantSplit/><q:y/>"#,
+            1,
+        );
+    for (op, rows) in [
+        (
+            r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}"#,
+            2,
+        ),
+        (
+            r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}"#,
+            1,
+        ),
+    ] {
+        let got = after(&body, DIRECT, op).unwrap_or_else(|e| panic!("{op}: {e}"));
+        let count = |s: &str| got.matches(s).count();
+        assert_eq!(
+            (
+                count(r#"<w:tcPr xmlns:q="urn:q&amp;r">"#),
+                count(r#"<w:trPr xmlns:q="urn:q">"#)
+            ),
+            (2, rows),
+            "{op}:\n{got}"
+        );
+    }
+}
+
+/// A table inserted after the last paragraph of a cell is followed by a
+/// new one, also with a bookmark's end behind the paragraph; tracked it is
+/// refused in both cases.
+#[test]
+fn insert_table_before_markers() {
+    let op = r#"{"op":"table.insert","at":"00000022","position":"after","rows":1,"columns":1}"#;
+    let end = r#"<w:bookmarkEnd w:id="1"/>"#;
+    let marked = GRID_BODY
+        .replacen(
+            r#"<w:p w14:paraId="00000022">"#,
+            r#"<w:bookmarkStart w:id="1" w:name="x"/><w:p w14:paraId="00000022">"#,
+            1,
+        )
+        .replacen(
+            "<w:t>B2</w:t></w:r></w:p>",
+            &format!("<w:t>B2</w:t></w:r></w:p>{end}"),
+            1,
+        );
+    for (body, end) in [(GRID_BODY, ""), (&marked, end)] {
+        assert_eq!(
+            after(body, TRACK, op),
+            Err("refused_in_mode ops[0]".to_string()),
+            "tracked before {end:?}"
+        );
+        let got = after(body, DIRECT, op).unwrap_or_else(|e| panic!("before {end:?}: {e}"));
+        let (_, close) = got
+            .rsplit_once("</w:tbl>")
+            .and_then(|(table, _)| table.rsplit_once(&format!("</w:tbl>{end}<w:p ")))
+            .unwrap_or_else(|| panic!("no paragraph after the table and {end:?}:\n{got}"));
+        let (paragraph, _) = close.split_once("</w:tc>").unwrap();
+        assert!(
+            paragraph.ends_with("/>") || paragraph.ends_with("</w:p>"),
+            "before {end:?} the cell does not end in a paragraph:\n{got}"
+        );
+    }
+}

@@ -96,7 +96,6 @@ pub(crate) fn scale_group(
     let (Some(gw), Some(gh)) = (gw, gh) else {
         return Ok(Vec::new());
     };
-    let page_addr = vsdx_vsd::page_id(a.container, a.page_dup);
     let mut changed = Vec::new();
     for shapes in node.elements_seq() {
         if shapes.local() != vsdx_vsd::ELEM_SHAPES {
@@ -106,11 +105,12 @@ pub(crate) fn scale_group(
             if c.local() != vsdx_vsd::ELEM_SHAPE || vsdx_vsd::deleted(c) {
                 continue;
             }
-            let Ok(id) = gostd::strconv::parse_uint(c.attr("ID").as_deref().unwrap_or(""), 10, 32)
-            else {
+            if gostd::strconv::parse_uint(c.attr("ID").as_deref().unwrap_or(""), 10, 32).is_err() {
                 continue;
-            };
-            let child = vsdx_vsd::shape_id(&page_addr, id as u32, 1);
+            }
+            let child = ws
+                .shape_addr(&a, c)
+                .or_else(|e| move_edit_error(&e).and(Err(e)))?;
             let cshape = text_shape_of(c);
             let mut cells = Vec::new();
             // names are the cells written; settled adds the bound

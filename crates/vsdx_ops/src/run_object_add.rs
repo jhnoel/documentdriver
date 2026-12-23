@@ -426,24 +426,20 @@ pub(crate) fn add_load_page(
     container: u32,
     dup: i64,
 ) -> Result<AddPage> {
-    let Some(pages_part) = ws
-        .package()
-        .names()
-        .into_iter()
-        .find(|n| n.ends_with("/pages.xml"))
-    else {
+    let pages_part = ws.pages_part();
+    if !ws.package().has(pages_part) {
         return Err(cli::err!(
             cli::CODE_OPERATION_FAILED,
             "at",
             "the drawing has no pages part"
         )
         .into());
-    };
+    }
     let page = vsdx_vsd::page_id(container, dup);
     let unreadable = |detail: String| not_editable("at", &page, detail);
     let pages_doc = ws
         .core()
-        .tree(&pages_part)
+        .tree(pages_part)
         .map_err(|e| unreadable(e.to_string()))?;
     let mut page_node = None;
     let mut seen = 0;
@@ -493,7 +489,7 @@ pub(crate) fn add_load_page(
     }
     let rels = ws
         .package()
-        .rels(&pages_part)
+        .rels(pages_part)
         .map_err(|e| unreadable(e.to_string()))?;
     let Some(rel) = rels.get(&rel_id) else {
         return Err(unreadable("it has no part".to_string()));
@@ -943,10 +939,10 @@ pub(crate) fn add_parent_frame(parent: &str, located: &Located) -> Result<vsdx_p
     Ok(loc.f.child(&loc.t))
 }
 
-/// next_id is a new shape ID on the page, or the refusal of a page that
-/// has none left.
-fn next_id(ws: &vsdx_edit::Workspace, page_addr: &str) -> Result<u32> {
-    ws.next_shape_id(page_addr)
+/// next_id is the first of need new shape IDs on the page, or the refusal
+/// of a page that has too few left.
+fn next_id(ws: &vsdx_edit::Workspace, page_addr: &str, need: i64) -> Result<u32> {
+    ws.next_shape_ids(page_addr, need)
         .or_else(|e| id_space_error(&e, page_addr).map(|()| 0))
 }
 
@@ -972,7 +968,11 @@ impl ObjectAddSpec {
             wanted.insert(parent.to_string(), true);
         }
         let frame = add_parent_frame(parent, &add_locate(ws, pg, page_addr, &wanted, r))?;
-        let new_id = next_id(ws, page_addr)?;
+        let need = match self.master.is_empty() {
+            true => 1,
+            false => instance_shapes(d, master_id),
+        };
+        let new_id = next_id(ws, page_addr, need)?;
         let frag = if !self.master.is_empty() {
             add_master_shape(
                 ws,
@@ -1043,7 +1043,7 @@ impl ObjectAddSpec {
         };
         let addr = ws.insert_shape(page_addr, parent, &frag)?;
         add_text(ws, &addr, self.html.as_ref())?;
-        add_paint(ws, &addr, self, true)?;
+        add_paint(ws, &addr, self, true, scale)?;
         Ok((addr.clone(), vec![addr], Vec::new(), String::new()))
     }
 }
@@ -1239,6 +1239,23 @@ pub(crate) fn add_master_shape(
     ))
 }
 
+/// instanceShapes returns how many shapes an instance of the master
+/// holds, its nested ones included: the IDs addInstanceShape gives. It
+/// is 1 for a master with no readable shape, which is refused later.
+fn instance_shapes(d: &vsdx_doc::Document, master_id: u32) -> i64 {
+    add_master_top_shape(d, master_id).map_or(1, count_instance_shapes)
+}
+
+/// countInstanceShapes counts the shapes addInstanceShape writes for
+/// master_node. It recurses as deep as the tokenizer lets a tree nest.
+fn count_instance_shapes(master_node: Node) -> i64 {
+    let nested = add_shapes_child(master_node).into_iter();
+    1 + nested
+        .flat_map(shape_elements)
+        .map(count_instance_shapes)
+        .sum::<i64>()
+}
+
 /// addInstanceFrag writes one master instance and its nested instances.
 pub(crate) fn add_instance_frag(
     top_shape: Node,
@@ -1266,10 +1283,10 @@ fn write_names(b: &mut String, name: &str) {
 }
 
 /// stored_type is the Type attribute of a master shape, "Shape" when it
-/// stores none.
+/// stores none, escaped for a single-quoted attribute.
 fn stored_type(n: Node) -> String {
     match n.attr("Type") {
-        Some(t) if !t.is_empty() => t.into_owned(),
+        Some(t) if !t.is_empty() => ooxml_xmlscan::escape_attr(&t, b'\'').into_owned(),
         _ => "Shape".to_string(),
     }
 }
@@ -1311,7 +1328,7 @@ pub(crate) fn add_instance_shape(
     } else {
         b.push_str(&format!(
             " MasterShape='{}'>",
-            master_node.attr("ID").unwrap_or_default()
+            ooxml_xmlscan::escape_attr(&master_node.attr("ID").unwrap_or_default(), b'\'')
         ));
     }
     write_nested(b, master_node, next, master_id);
@@ -1410,7 +1427,7 @@ impl ObjectAddSpec {
         if to.is_none() && !to_glued {
             return Err(needs_ends("to"));
         }
-        let new_id = next_id(ws, page_addr)?;
+        let new_id = next_id(ws, page_addr, instance_shapes(d, master_id))?;
         let new_addr = vsdx_vsd::shape_id(page_addr, new_id, 1);
         let instance = instance_of(master_id);
         let master_h = Some(&instance);
@@ -1559,7 +1576,7 @@ impl ObjectAddSpec {
             write_geometry1(ws, &part, &addr, node, line, tr, begin_y, end_y)?;
         }
         add_text(ws, &addr, self.html.as_ref())?;
-        add_paint(ws, &addr, self, false)?;
+        add_paint(ws, &addr, self, false, scale)?;
         let stale = stale_ends(
             &addr,
             is_dynamic_connector(r, master_h),
@@ -1718,7 +1735,7 @@ impl ObjectAddSpec {
         let begin_stale = off_site(from, from_glued, &from_glue, "from_glue", begin_view);
         let end_stale = off_site(to, to_glued, &to_glue, "to_glue", end_view);
         let (begin_x, begin_y, end_x, end_y) = place_ends(frame, begin_view, end_view, pg.height)?;
-        let new_id = next_id(ws, page_addr)?;
+        let new_id = next_id(ws, page_addr, 1)?;
         let begin = vsdx_emit::End {
             x: begin_x,
             y: begin_y,
@@ -1743,7 +1760,7 @@ impl ObjectAddSpec {
             ws.insert_connects(page_addr, &connects)?;
         }
         add_text(ws, &addr, self.html.as_ref())?;
-        add_paint(ws, &addr, self, false)?;
+        add_paint(ws, &addr, self, false, scale)?;
         let stale = stale_ends(&addr, false, begin_stale, end_stale);
         Ok((addr.clone(), vec![addr], Vec::new(), stale))
     }
@@ -1860,12 +1877,14 @@ pub(crate) fn add_text(ws: &vsdx_edit::Workspace, addr: &str, html: Option<&Stri
 }
 
 /// addPaint writes fill and line overrides not already in the fragment
-/// (a pattern fill is never in it).
+/// (a pattern fill is never in it). scale is how many points one of the
+/// plan's units is.
 pub(crate) fn add_paint(
     ws: &vsdx_edit::Workspace,
     addr: &str,
     s: &ObjectAddSpec,
     emitted: bool,
+    scale: f64,
 ) -> Result<()> {
     let cell = |n: &str, v: &str| EditCell {
         n: n.to_string(),
@@ -1892,7 +1911,7 @@ pub(crate) fn add_paint(
             {
                 cells.push(cell(
                     vsdx_vsd::CELL_LINE_WEIGHT,
-                    &vsdx_vsd::format_inches(w / vsdx_vsd::POINTS_PER_INCH as f64),
+                    &vsdx_vsd::format_inches(w * scale / vsdx_vsd::POINTS_PER_INCH as f64),
                 ));
             }
             if !line.dash.is_empty() {

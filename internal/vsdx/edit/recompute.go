@@ -817,7 +817,7 @@ func (rw *recomputeWriter) rowFor(sec *tree.Node, k sheet.Key, typ string) (*tre
 // end of its slot in container (chaining after the previous insert
 // into the same container), returning the inserted element.
 func (rw *recomputeWriter) insert(container *tree.Node, typ, local, frag string) (*tree.Node, error) {
-	nodes, err := rw.w.core.Parse(container, []byte(frag), nil)
+	nodes, err := rw.w.Parse(container, []byte(frag))
 	if err != nil {
 		return nil, fmt.Errorf("vsdx edit: %s: %w", local, err)
 	}

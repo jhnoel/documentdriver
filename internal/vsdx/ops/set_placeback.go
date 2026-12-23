@@ -31,7 +31,7 @@ type placeVerdict struct {
 // inches is whether the plan's units are inches: lengths then compare
 // as read shows them in inches (every digit), as shownLength does.
 // never back.
-func placeBack(ws *edit.Workspace, r *inherit.Resolver, part string, el *tree.Node, inches bool) placeVerdict {
+func placeBack(ws *edit.Workspace, r *inherit.Resolver, groups groupPlaces, part string, el *tree.Node, inches bool) placeVerdict {
 	orig, ok, err := ws.InputSheet(part, el)
 	if err != nil || !ok {
 		return placeVerdict{}
@@ -40,7 +40,7 @@ func placeBack(ws *edit.Workspace, r *inherit.Resolver, part string, el *tree.No
 	if !ok {
 		return placeVerdict{}
 	}
-	f, m, has, ok := placeFrame(r, el)
+	f, m, has, ok := placeFrame(r, groups, el)
 	if !ok {
 		return placeVerdict{}
 	}
@@ -122,12 +122,45 @@ func pageHeightOf(r *inherit.Resolver, part string) (float64, bool) {
 	return 0, false
 }
 
+// groupPlaces holds the place of each group, for the shapes in it: the
+// groups of a page can nest deep, and every shape needs all those above
+// it. A place is read from the group's own cells, so it holds until those
+// change.
+type groupPlaces map[*tree.Node]groupPlace
+
+// masterRef is the master a shape inherits, none when has is false.
+type masterRef struct {
+	id  uint32
+	has bool
+}
+
+// groupPlace is what a group places its members with.
+type groupPlace struct {
+	// under is the master the group inherits, which its cells were read
+	// with.
+	under masterRef
+	// t is the group's transform; ok is false when it is not derived.
+	t  place.Transform
+	ok bool
+	// master is the master its members inherit.
+	master masterRef
+}
+
+// groupPlaceOf returns the place of group g, in a group whose members
+// inherit master under.
+func groupPlaceOf(r *inherit.Resolver, g *tree.Node, under masterRef) groupPlace {
+	h := addHead(g, under.id, under.has)
+	p := groupPlace{under: under, master: masterRef{h.Master, h.HasMaster}}
+	p.t, p.ok = addTransform(r, h)
+	return p
+}
+
 // placeFrame returns the frame the shape el is placed in (its groups'
 // frames on the page's, as addLocate builds them) and the master its
 // sub-shapes resolve against, walking el's group ancestors, at most
 // tree.MaxDepth of them. False when a group's transform is not
-// derived.
-func placeFrame(r *inherit.Resolver, el *tree.Node) (place.Frame, uint32, bool, bool) {
+// derived. places holds the groups read so far.
+func placeFrame(r *inherit.Resolver, places groupPlaces, el *tree.Node) (place.Frame, uint32, bool, bool) {
 	var groups []*tree.Node
 	for p := el.Parent(); p != nil && len(groups) <= tree.MaxDepth; {
 		if p.Local() != vsd.ElemShapes {
@@ -140,17 +173,17 @@ func placeFrame(r *inherit.Resolver, el *tree.Node) (place.Frame, uint32, bool, 
 		groups = append(groups, g)
 		p = g.Parent()
 	}
-	f, m, has := place.Page, uint32(0), false
+	f, master := place.Page, masterRef{}
 	for i := len(groups) - 1; i >= 0; i-- {
-		h := addHead(groups[i], m, has)
-		t, ok := addTransform(r, h)
-		if !ok {
+		p, read := places[groups[i]]
+		if !read || p.under != master {
+			p = groupPlaceOf(r, groups[i], master)
+			places[groups[i]] = p
+		}
+		if !p.ok {
 			return place.Frame{}, 0, false, false
 		}
-		f = f.Child(t)
-		if h.HasMaster {
-			m, has = h.Master, true
-		}
+		f, master = f.Child(p.t), p.master
 	}
-	return f, m, has, true
+	return f, master.id, master.has, true
 }

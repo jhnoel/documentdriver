@@ -48,7 +48,7 @@ func (p *Package) seal(check bool) (*Sealed, error) {
 	if !changed {
 		b := make([]byte, p.info.Size())
 		if _, err := io.ReadFull(io.NewSectionReader(p.file, 0, p.info.Size()), b); err != nil {
-			return nil, fmt.Errorf("opc: reading %s: %w", p.path, err)
+			return nil, p.shortened(fmt.Errorf("opc: reading %s: %w", p.path, err))
 		}
 		return &Sealed{data: b}, nil
 	}
@@ -82,6 +82,7 @@ func (p *Package) CommitSealed(s *Sealed, dst string) error {
 		}
 		inPlace = same
 	}
+	var before func() error
 	if inPlace {
 		if !s.changed {
 			return nil
@@ -89,12 +90,12 @@ func (p *Package) CommitSealed(s *Sealed, dst string) error {
 		if err := p.checkUnchangedOnDisk(); err != nil {
 			return err
 		}
-		dst = p.path
+		dst, before = p.path, p.checkUnchangedOnDisk
 	}
 	return atomicWrite(dst, p.path, p.info.Mode().Perm(), func(w io.Writer) error {
 		_, err := w.Write(s.data)
 		return err
-	})
+	}, before)
 }
 
 // DropContents releases every part's cached content (original string,
@@ -106,7 +107,7 @@ func (p *Package) CommitSealed(s *Sealed, dst string) error {
 // closed; reading or editing a part again is an error.
 func (p *Package) DropContents() {
 	for _, m := range p.members {
-		m.orig, m.loaded, m.doc, m.data, m.patch = "", false, nil, nil, nil
+		m.orig, m.loaded, m.decoded, m.doc, m.data, m.patch = "", false, "", nil, nil, nil
 		m.dropped = true
 	}
 	p.ct, p.rels = nil, nil

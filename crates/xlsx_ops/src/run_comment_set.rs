@@ -52,6 +52,7 @@ impl Spec for CommentSet {
         if st.list.comments[i as usize].text == self.text {
             return Ok(());
         }
+        st.refuse_shared(&[&st.part])?;
         let out = comments_set_text(&st.xml, &st.list, i, &self.text)
             .map_err(|err| unreadable_comments(&s, err.to_string()))?;
         env.ws.set_part_text(&st.part, &out)?;

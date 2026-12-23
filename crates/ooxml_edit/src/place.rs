@@ -189,6 +189,14 @@ impl Workspace {
             && self.f.property_choices.get(typ).copied().unwrap_or(false)
     }
 
+    /// ahead_of_extensions reports whether a child of slot k of complex type
+    /// typ stands before the extension properties the table does not know
+    /// (w14:glow in a w:rPr): typ holds a property choice (property_choice)
+    /// at slot k or a later one.
+    fn ahead_of_extensions(&self, typ: &str, slots: &[Slot], k: usize) -> bool {
+        (k..slots.len()).any(|i| self.property_choice(typ, slots, i))
+    }
+
     /// rank orders e among the children of a parent for placing a child of
     /// slot k named c: its slot, and within a repeated choice its
     /// alternative's declaration index; ok is false for an element the table
@@ -233,8 +241,12 @@ impl Workspace {
     /// (extensions, mc:AlternateContent) never stop a placement and are never
     /// moved: with no known child to place against, the new child goes first,
     /// ahead of them (wildcards and extension lists come last in every
-    /// content model). Existing children are never reordered, whatever their
-    /// order.
+    /// content model), and so does a child the schema puts before every other
+    /// (w:pPr in a paragraph that starts with mc:AlternateContent). Among
+    /// properties (property_choice) an extension stands after every property and
+    /// before what follows them, a change record: a new property, or a mark
+    /// before the properties, goes ahead of the first extension. Existing
+    /// children are never reordered, whatever their order.
     pub(crate) fn spot_for(
         &self,
         pe: Node,
@@ -245,8 +257,12 @@ impl Workspace {
     ) -> Spot {
         let (mut same, mut before, mut after) = (None, None, None);
         let rc = self.property_choice(typ, slots, k);
+        let ahead = self.ahead_of_extensions(typ, slots, k);
         for e in pe.elements_seq() {
             let Some((sk, sa)) = self.rank(slots, e) else {
+                if ahead && after.is_none() && self.f.vocab.table(e).is_empty() && !MC.has(e) {
+                    after = Some(e);
+                }
                 continue;
             };
             if sk == k && !slots[k].multi {
@@ -259,6 +275,8 @@ impl Workspace {
         }
         match (same, after, before) {
             (Some(e), _, _) => Spot::Same(e),
+            // no element may stand before it, known or not
+            (_, Some(_), _) if k == 0 && !slots[k].multi => Spot::First,
             (_, Some(e), _) => Spot::Before(e),
             (_, _, Some(e)) => Spot::After(e),
             _ => Spot::First,
@@ -334,6 +352,12 @@ impl Handle {
     /// parent, the schema tabulates the parent's type with c in a repeated
     /// slot, and every existing child is in the table.
     pub fn append_each(&self, parent: &Path, c: &Name, attrs: &[[String; 2]]) -> Result<()> {
+        self.append_all(parent, c, &[attrs.to_vec()])
+    }
+
+    /// AppendAll is AppendEach of one element after another, one for each
+    /// entry of all, its attributes.
+    pub fn append_all(&self, parent: &Path, c: &Name, all: &[Vec<[String; 2]>]) -> Result<()> {
         let mut plan = Vec::with_capacity(self.br.len());
         for (i, &b) in self.br.iter().enumerate() {
             let pe = self.need(i, parent)?;
@@ -364,12 +388,22 @@ impl Handle {
                 (None, None) => (pe, Spot::First),
             });
         }
-        for (pe, sp) in plan {
-            let n = c.new_in(pe)?;
-            for [name, value] in attrs {
-                n.set_attr(name, value)?;
+        for attrs in all {
+            for (pe, sp) in &mut plan {
+                let n = c.new_in(*pe)?;
+                for [name, value] in attrs {
+                    n.set_attr(name, value)?;
+                }
+                // Where the next one goes; after unknown elements alone.
+                let next = match *sp {
+                    Spot::First => pe.elements_seq().last().unwrap_or(n),
+                    _ => n,
+                };
+                self.w.put_at(&self.part, *pe, *sp, n)?;
+                if !matches!(sp, Spot::Before(_)) {
+                    *sp = Spot::After(next);
+                }
             }
-            self.w.put_at(&self.part, pe, sp, n)?;
         }
         Ok(())
     }

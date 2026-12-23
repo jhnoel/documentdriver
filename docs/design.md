@@ -364,6 +364,20 @@ serialised back.
 - Save to a temporary file, then rename it over the original atomically.
 - A no-op save writes nothing.
 
+### UTF-16
+
+- `opc` decodes, for all formats: a part whose bytes start with a UTF-16
+  byte order mark has a text in UTF-8 beside its stored bytes
+  (`Part.Text`, `OriginalString`, `Tree`, `SetPatch`), and its XML
+  declaration then names UTF-8. `Bytes`, `Original`, hashes and copies of
+  an unchanged part are the stored bytes. Only an edited part is written in
+  UTF-8 (`docs/contract.md`, section 9).
+- XML asks for the mark on UTF-16, so UTF-16 without one is not
+  recognised. Malformed UTF-16 (an odd length, a surrogate without its
+  pair) is not decoded, and the part cannot be read.
+- The decoded length is checked before anything is decoded, and counts
+  against `MaxPartSize` and `MaxTotalSize` beside the stored bytes.
+
 ### Lossless XML tree
 
 - Parsing: a custom tokenizer keeps each node's original byte span,
@@ -479,7 +493,7 @@ improvise.
 | Rotated or flipped groups | Derive fully. Fail any write whose result DrawingML cannot express. |
 | Placeholder without a transform | Show the inherited box with its origin. A move inserts a transform. |
 | Duplicating an object | New shape ids. Generate a new `a16:creationId`. Copy other extensions as they are. Pictures share media. |
-| `slide.delete` | Remove the slide from the slide list, presentation relationships, sections and custom shows. Delete the slide part, its relationships and its notes slide. Delete media only when nothing else references it. Refuse a slide another slide links to (see "Slide operations"). |
+| `slide.delete` | Remove the slide from the slide list, presentation relationships, sections, custom shows and the outline view's folded slides (`p:outlineViewPr` in `viewProps.xml`: view state, not a link; before this a folded slide was refused as linked). Delete the slide part, its relationships and its notes slide. Delete media only when nothing else references it. Refuse a slide another slide links to (see "Slide operations"). |
 | SmartArt, charts, OLE | Read-only. For identification, SmartArt's stored drawing appears as read-only children. |
 | Gradients, effects, 3D | Preserved, shown as raw XML, editable only through `xml.set`. |
 
@@ -1539,7 +1553,10 @@ PowerPoint; each says what it rests on.
   (M2)), parsed strictly; anything else is an error naming the element,
   attribute or value, never dropped. Blocks are `<p>`, or `<ul>`/`<ol>`
   holding `<li>`; bare inline content is one paragraph (so `"Cache"`
-  works), and whitespace between blocks is ignored. Paragraphs take
+  works), and whitespace between blocks is ignored. A line feed in the
+  text is written as a space, as docx does, unless the body it replaces
+  holds line feeds itself (`spaced`): pandoc's code blocks do, and an
+  edit there must not join their lines. Paragraphs take
   `style="text-align:left|center|right|justify"`, `data-algn` (other
   `algn` values), `data-lvl` (1 to 9; levels are never nested lists),
   `data-bullet="none|picture"` on `<p>`, `data-char` on `<li>` in `<ul>`
@@ -1629,8 +1646,14 @@ PowerPoint; each says what it rests on.
   unformatted runs and the boundary between adjacent unformatted runs
   (the merged run takes the first run's `a:rPr`), whitespace and comments
   between runs, and whitespace between paragraphs of a changed body. A
-  new line break is a bare `a:br`. Editing a field's text makes it a
-  plain run, as typing over a field does.
+  new line break is a bare `a:br`.
+- A field (`a:fld`) is a placeholder, `field:n`, as in vsdx: its text is
+  PowerPoint's to write, and text that looks the same (`Page 3`) would
+  make it plain without a word. `Run.Fld` numbers it beside `Run.Eq`;
+  unlike an equation it has formatting, so it stands inside `<b>` or a
+  span and only its `a:rPr` is written when that changes. `data-text` is
+  left out of every comparison. In another branch with as many fields
+  each keeps its own; one with none shows the text.
 - New elements reuse the DrawingML prefix (transitional or strict) in
   scope at the `p:txBody`; with none, each new `a:p` declares `a`.
   Children go in schema order (the CT_TextParagraphProperties and
@@ -1659,10 +1682,13 @@ PowerPoint; each says what it rests on.
   equation as the body's own `a14:m` bytes, so a move (within or across
   paragraphs) keeps it exactly, and leaves out the ones deleted. A
   paragraph holding one is no longer "hidden content". Another branch
-  with byte-identical equations follows every edit; one without them
-  (PowerPoint's picture fallback) is written with the html's text
-  alone when the equations stay, in order, and a delete or reorder is
-  `ErrUnsupported`. The read-back check renumbers the wanted body's
+  with byte-identical equations follows every edit. PowerPoint's
+  fallback is a picture of the whole text (a picture fill, and one
+  transparent space as text; all five in the corpus): it is left alone
+  (`PictureFallback`), since text written there showed on top of the
+  picture, and the plan reports `stale-picture`. A branch without the
+  equations and no picture is written with the html's text alone. A
+  delete or reorder is `ErrUnsupported` with either. The read-back check renumbers the wanted body's
   equations where they stand. The content is not shown: LaTeX needs
   `internal/docx/math`, which pptx may not import (a move to a shared
   package is proposed).
@@ -1677,10 +1703,14 @@ PowerPoint; each says what it rests on.
   PowerPoint) or content in `mc:AlternateContent` are `ErrCrossing`.
 - The replacement goes in the run where the match starts, keeping its
   `a:rPr`; runs the match spans into are merged into it (removed, with
-  what follows the match in the last kept). Every other run, paragraph
+  what follows the match in the last kept). A line feed in the
+  replacement (`\r\n` counts as one) splits that run around an `a:br`
+  that carries the same `a:rPr`, so the line keeps its height; a line
+  feed the run already held stays as it is. Every other run, paragraph
   and byte keeps its bytes. Replacing a text with itself checks the
   matches and touches nothing. Every branch must hold the same number of
-  matches.
+  matches, but a picture fallback, which holds no text to match, is left
+  alone and reported (`stale-picture`), as `text.set` does.
 
 ### Wiring
 
@@ -2188,7 +2218,8 @@ is the part and Verify checks nothing else changed.
   slide of every deck). Refusals and results are in
   `internal/pptx/apply/slides_test.go` on the four-slide fixture
   `testdeck.Slides` (sections, a custom show, notes, comments, tags, a
-  slide-jump hyperlink, shared and unshared media).
+  slide-jump hyperlink, shared and unshared media) and
+  `testdeck.SlidesFolded` (slides folded in outline view).
 
 ### slide.duplicate (2026-12-14)
 
@@ -3096,12 +3127,12 @@ byte-for-byte unchanged (below).
   namespace instead of writing into it), `Repair`, and `SetCreatedAttr`
   (ids on created elements only).
 - **docx units** (`internal/docx/edit`): the body; every `w:p`, `w:tbl`,
-  `w:tr`, `w:tc`; `w:sectPr` outside `w:sectPrChange`; a `w:sdt` not
-  inside a paragraph, with its `w:sdtContent`; in the main document,
-  header and footer parts (other parts are declared whole). `Type` gives
-  the schema type by walking up to a paragraph, row, cell, body or part
-  root (`w:CT_Tbl` is untabulated; its own children are fixed by name);
-  `Bound` is any unit.
+  `w:tr`, `w:tc`; `w:sectPr` outside `w:sectPrChange`; a `w:sdt` (with
+  its `w:sdtContent`) or `w:customXml` not inside a paragraph; in the
+  main document, header and footer parts (other parts are declared
+  whole). `Type` gives the schema type by walking up to a paragraph,
+  row, cell, body or part root (`w:CT_Tbl` is untabulated; its own
+  children are fixed by name); `Bound` is any unit.
 - **Paragraph identity** is resolved once when the docx workspace opens
   (`edit.New(pkg, Options{Source})`), as the read model resolves it, and
   bound to the nodes; `Finish` (below) persists missing ids and gives a
@@ -3187,7 +3218,9 @@ Settled 2026-11-13 with the port of docxdriver 0.5.2's read and find.
   name rules (elements by local name, a `w` check also accepting no
   namespace, attributes by local name whatever the prefix), paragraphs and
   their views, revision markers, `w14:paraId` resolution, segments,
-  numbering (list labels and membership). `Document`
+  numbering (list labels and membership; a label that shows a Roman
+  numeral above 32,767 is not built: read shows the item without
+  `data-marker`, find without `number`). `Document`
   bundles the package, the main document and the input hash and computes
   the shared derived facts once (paragraph ids, list markers and lists per
   view) for every view over it: read, find, and next the HTML
@@ -3289,7 +3322,24 @@ Reading:
   main part's relationships, the target resolved like every other, with no
   fallback to a conventional name
   (`TestCommentPartsByRelationship`).
-- A part with a UTF-16 byte order mark is transcoded before it is parsed.
+- A text box's paragraphs are shown, found and listed as a story of
+  their own (`view/boxes.go`), in an aside, because an edit reaches them:
+  `text.revise` with `all` changed words read never showed. A box stored
+  twice (`mc:AlternateContent`) is shown once, the first branch holding
+  one (`model.FindTextBoxes`); the other branches are stored copies:
+  counted for `~n`, never addressed. A box list is numbered with the other
+  boxes of its part, apart from the body's lists. The tables of a box have
+  no address, as before.
+- An `mc:AlternateContent` outside a run holds content of the story: its
+  effective branch (`mc:Fallback`) is shown, and the others
+  (`model.TextBoxes.Left`) are kept from every operation, the settling of
+  all revisions included, with a note, rather than shown: no document of
+  the corpus has one with text, and showing two forms of one paragraph
+  would show words no program displays together. The same holds for a
+  stored copy of a text box that reads differently (`Unedited`).
+- A comment's text box is noted, not addressed: a comment is a `text` in
+  `comments`, not markup, so there is no place to show a paragraph's id.
+- A part in UTF-16 is read as its text in UTF-8 (UTF-16, under Engine).
 - A stored `w14:paraId` is the paragraph's address even when it repeats
   (`id~2`) or is 80000000 or above: rewriting it would change addresses
   between saves and break the `w15` references to it. Only a value that is
@@ -3326,6 +3376,14 @@ Writing:
   cannot register one refuses up front (`unreadable_target`); one whose
   own target part is malformed refuses with the same code. A defect an
   operation does not need never blocks it.
+- After the operations of a plan, `apply` writes what changed in a shown
+  text box into its stored copies (`apply/boxcopies.go`), whatever the
+  operation: paragraph by paragraph where the box kept its paragraphs,
+  the whole content otherwise, so a copy keeps its own bytes elsewhere. A
+  copy that read differently before the plan is left, with the hazard
+  `text-box-copy`. Of 446 boxes stored twice in the corpus, 444 read the
+  same. A part whose bytes name no `txbxContent` and `AlternateContent`
+  is not parsed for this.
 - A copied or merged cell paragraph gets a new id, never the original's.
 - Direct replacement of text keeps the replaced run's properties, as the
   tracked form does.
@@ -3404,10 +3462,8 @@ only marks the span leaves it.
   find output on the fixtures, authored files and corpus/lo is
   byte-identical to the eager, pre-normalising model (14,405 corpus XML
   parts contain CR).
-- UTF-16 rule: the read model transcodes a part with a UTF-16 byte order
-  mark into a private tree; the working tree reads UTF-8 only, so such a
-  part fails to open for editing and no span is computed over text read
-  differently (no corpus/lo part is UTF-16).
+- UTF-16 rule: read and edit work on the opc package's text of the part in
+  UTF-8 (UTF-16, under Engine).
 - Strict: `model.WordML` is the transitional and Strict family; Strict
   documents read like transitional ones (docxdriver refuses them). An
   operation that cannot write Strict refuses with `model.ErrStrict`
@@ -3439,7 +3495,10 @@ Settled 2026-11-13.
   stay in its place; docxdriver leaves `<w:hyperlink/>`, which read
   showed as an empty `<a>`. A hyperlink empty before settling stays. The
   Reviser's own settling (direct mode) does not ask for it, so direct
-  writes keep docxdriver's shape (wt/docx-link-split).
+  writes keep docxdriver's shape (wt/docx-link-split). A `w:fldSimple`
+  whose whole result an accepted deletion takes goes the same way, in
+  direct mode too: left empty, Word would compute it again. One that was
+  empty before stays.
 - The `Reviser` authors content wrappers (`Insert`, `Delete`), marks
   (`MarkParagraph`, `MarkRow`) and property records (`Property`:
   snapshot, mutate, record only if the base properties changed; an
@@ -3495,6 +3554,18 @@ Settled 2026-11-13.
   only the body is settled; with `all`, the headers and footers the
   sections use too, each opened as a region only when it has a revision
   the selection picks.
+- Both the listing and `revision:n` go by one list (`revise.Revisions`):
+  the revisions of the story's paragraphs, the row marks, then, in
+  document order, the changes of tables, rows, cells and sections
+  (`revise.StructureRevisions`), which docxdriver leaves out. So it leaves
+  out the `w:ins` of a `w:numPr`, which follows its paragraph's records. `at` gives
+  what one changed, from `view.TablePositions`, as the markup shows it.
+- A row with both `w:ins` and `w:del` is two revisions, each settled by
+  its own author and id; the row goes with either's removing side.
+- `w:cellMerge` (ECMA-376 17.13.5.3) is settled after the property
+  records: accept writes its `w:vMerge` state as the cell's own, reject
+  its `w:vMergeOrig` state, an absent one meaning no merge; a record that
+  gives neither only goes, for what the cell was cannot be told.
 - `w:tblGridChange` has no author (CT_Markup). By author it goes with
   that author's table, row or cell changes in its table: rejecting
   restored cell spans against the new grid otherwise breaks the grid
@@ -3939,16 +4010,25 @@ The steps:
   That whole copy is for units that stay the same at their place (the
   common start and end). Changed content gets a changed seed
   (`RunSeed.Changed`): the copy keeps, beyond the properties the HTML
-  carries, only `build.keptForNewText` (rFonts, bCs, iCs, szCs, lang,
-  noProof) and a character style only where the html names it, so
+  carries, only `build.keptForNewText` (rFonts, bCs, iCs, szCs, rtl,
+  lang, noProof) and a character style only where the html names it, so
   w:vanish, w:webHidden, caps, spacing and an unshown w:rStyle never
   spread from an old run to text that lines up with it (review batch 2,
   findings 1 and 2). Changed seeds are shared by what they write, so new
   text over several old runs that seed it alike is one run.
   Content the comparison does not follow (a pending insertion, deleted
   text, a complex field that is no placeholder, an object read does not
-  show as a placeholder) keeps and seeds nothing: the paragraph is
-  rewritten from the html as before.
+  show as a placeholder) keeps nothing and seeds only `w:rtl`'s runs
+  (`seedDirection`): the paragraph is rewritten from the html as before.
+- **Text direction**, which read does not show, stays with its text
+  (`internal/docx/ops/replace_direction.go`): `w:rtl` goes to the run
+  that takes a run's place, `w:bdo` and `w:dir` are wrappers a change
+  goes into, as a hyperlink is, and a rewrite that would lose one
+  (`losesDirection`, `crossesDirection`) is refused.
+  `text.insert` writes into the wrapper of the text it is placed beside
+  (`anchorDirection`).
+  `header.set` and `footer.set` report the direction of a story they
+  write anew as a `lost-direction` hazard (`lostDirection`).
 
 ### Equations
 
@@ -4038,6 +4118,15 @@ The steps:
   (marked implied, `edit.Workspace.MarkImplied`; an explicit
   section.set_first_page or document.set_even_odd_headers clears the
   mark) once no story of that kind needs it.
+  A part several references name (section.set_boundary copies the
+  references with the section) is not inherited: before header.set,
+  footer.set or a tracked delete changes it, the named section gets a
+  copy (`edit.Workspace.CopyStory`, with its relationships; the parts
+  those name stay shared), so the other sections keep what they show. A
+  no-op copies nothing. The copy's paragraph and revision ids are fresh
+  and it holds none of the original's bookmarks (`Renew`). An operation
+  addressed to a paragraph id changes the part that holds it, in every
+  section that names it.
 - Made and deleted (docs/contract.md §4, a net-nothing plan is a
   no-op): after the last operation `edit.Workspace.DropUnused` removes
   the relationships the plan added that are unused (header, footer,
@@ -5818,3 +5907,35 @@ errors object. There is no startup gate.
   hold; its largest `--detail full` peak was 266.2 MB in one run, under
   the ceiling of 275.9 MB by 3.5%, where the old binary's was 233.5 MB.
   Startup wall time is not recorded: it needs an idle machine.
+
+## pptx create (2026-12-22; Rust only, the contract section is proposed)
+
+The owner asked for new decks. `crates/pptx_create` builds a template in
+code and applies the plan to it through `pptx_apply`, as vsdx create does;
+the Go program does not have the command.
+
+- **No slides in the template.** A plan's `slide.add` operations make
+  exactly the slides wanted, with addresses from `slide1`. A first slide
+  made for the agent would have to be found, filled or deleted. Without a
+  plan there is one title slide, because a deck is opened to be seen.
+- **The template is our own**: about twenty small parts, boxes computed
+  from the slide's width, reviewed as files in
+  `testdata/pptx/create/blank` (PROVENANCE.md there). Text boxes of the
+  master have no insets, so text, the bar at the top and shapes placed at
+  the margin line up. Titles sit at the bottom of a box for two lines, so
+  the distance to the content is the same for one line and for two.
+- **Options, not plan fields.** The size and the theme can be chosen only
+  when the deck is made, and a plan is the same thing for create and
+  apply; so `--size`, `--accents` and `--fonts` are flags, which the SDKs
+  get as typed options. The dark and light colours of text and background
+  are not options: contrast stays ours to keep. No text of a layout has an
+  accent colour or stands on one, so any accent is safe.
+- **`help create` is the guide**: the layouts with their placeholders, the
+  boxes to place shapes in, and a whole plan. Tests hold all three to what
+  `read` shows of a created deck.
+- **Checked** by `tools/conformance/ooxml-conformance.py --pptx-create`
+  (schemas, package rules, Open XML SDK: no error allowed) and by looking
+  at LibreOffice's pictures. PowerPoint has not opened a created deck yet.
+- **Known gaps**, each an operation and not part of create: no operation
+  makes a table or a chart, none fills a picture placeholder, and
+  `slide.add` makes no slide number.

@@ -101,11 +101,15 @@ type WrittenCell struct {
 // made them and they are now empty. A ruling that does not fit the
 // cell (Restore of a made cell, Drop of an input cell) is ignored. A
 // sheet that is no longer in its part's tree, or that the plan made,
-// is skipped. Each sheet is walked once, into changed or made elements
-// only, not into its nested shapes. Call it after the plan's last
-// operation, before anything decides which parts the plan wrote.
+// is skipped, and so is one whose part went with its page. Each sheet is
+// walked once, into changed or made elements only, not into its nested
+// shapes. Call it after the plan's last operation, before anything
+// decides which parts the plan wrote.
 func (w *Workspace) SettleCells(judge func(WrittenCell) Settlement) error {
 	for _, s := range w.sheets {
+		if !w.pkg.Has(s.part) {
+			continue
+		}
 		d, err := w.core.Tree(s.part)
 		if err != nil {
 			return fmt.Errorf("vsdx edit: %w", err)

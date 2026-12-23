@@ -4,9 +4,12 @@ use std::rc::Rc;
 /// DeleteColumns is column.delete (docxdriver's edit_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct DeleteColumns {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The column, table:1/column:2 (counting from 1), or $name/column:2."
+    )]
     pub at: String,
-    #[tag(json = "count")]
+    #[tag(json = "count", doc = "1 to 100, at included.")]
     pub count: Whole,
 }
 

@@ -23,8 +23,8 @@ import (
 // BeginY, EndX and EndY from its end points; a formula on the group
 // (Sheet.<group>!...) is dropped, a constant one replaced, and any
 // other kept (an inherited one as F="Inh"). A shape that is not a
-// group, a master instance, a group with text or shape data (which
-// would be deleted) and a group a Connect row names are refused with
+// group, a master instance, a group with text, shape data or a comment
+// (which would be deleted) and a group a Connect row names are refused with
 // operation_failed at at. Changed: the children; deleted: the group.
 func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ string, _ ids.Source) (string, []string, []string, string, error) {
 	addr, err := ResolveAlias(s.At, aliases, "at")
@@ -81,8 +81,12 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 				continue
 			}
 			if id, ok := c.Attr("ID"); ok {
-				if n, err := strconv.ParseUint(id, 10, 32); err == nil {
-					wanted[vsd.ShapeID(pageAddr, uint32(n), 1)] = true
+				if _, err := strconv.ParseUint(id, 10, 32); err == nil {
+					child, err := ws.ShapeAddr(a, c)
+					if err != nil {
+						return "", nil, nil, "", moveEditError(err)
+					}
+					wanted[child] = true
 				}
 			}
 		}
@@ -109,16 +113,24 @@ func (s *GroupUngroupSpec) Run(ws *edit.Workspace, aliases map[string]string, _ 
 		switch {
 		case errors.Is(err, edit.ErrGlued):
 			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s is named by a Connect row (glued to or from); ungrouping would leave that glue pointing at nothing", addr)
+		case errors.Is(err, edit.ErrCommented):
+			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s has a comment, which ungrouping would delete", addr)
 		case errors.Is(err, edit.ErrNotFound):
 			return "", nil, nil, "", cli.Errorf(cli.CodeNotFound, "at", "%s", err)
 		}
 		return "", nil, nil, "", moveEditError(err)
 	}
-	for _, ch := range children {
+	for i, ch := range children {
 		loc, ok := located[ch]
 		if !ok || !loc.ok {
 			return "", nil, nil, "", cli.Errorf(cli.CodeOperationFailed, "at", "%s: the transform of its child %s is not derived", addr, ch)
 		}
+		// A repeated ID can have another duplicate number without the
+		// group.
+		if ch, err = ws.ShapeAddr(a, loc.node); err != nil {
+			return "", nil, nil, "", moveEditError(err)
+		}
+		children[i] = ch
 		ca, err := vsd.Parse(ch)
 		if err != nil {
 			return "", nil, nil, "", cli.Errorf(cli.CodeInternal, "", "%v", err)

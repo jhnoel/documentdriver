@@ -3,7 +3,7 @@ use docx_model::{attr_or, is_local};
 use gostd::path;
 use gostd::strings::{equal_fold, to_upper};
 use ooxml_tree::Node;
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 // Comment threads: reading a comment's records, its replies, resolution,
 // and removing a thread (comment.reply, comment.set_status,
@@ -35,41 +35,55 @@ impl Workspace {
     /// CommentThread returns the comments of the thread rooted at root: root
     /// and every reply whose commentsExtended paraIdParent chains to it
     /// (comments.rs delete_comment_typed), in comments-part order, each once.
+    /// Another comment that shares root's paragraph id (a defect of the
+    /// input) is no reply to it.
     /// A comment without a paragraph id is a thread of its own (docxdriver
     /// threads every comment without one together, W14).
     pub fn comment_thread(&self, root: &Comment) -> gostd::Result<Vec<Comment>> {
+        self.comment_threads(std::slice::from_ref(root))
+    }
+
+    /// commentThreads returns the comments of the threads rooted at roots, as
+    /// CommentThread does for one, in comments-part order, each once. The
+    /// comment parts are read once.
+    pub(crate) fn comment_threads(&self, roots: &[Comment]) -> gostd::Result<Vec<Comment>> {
         let cp = self.comment_parts()?;
-        let links: Vec<(String, String)> = self
-            .comment_records(&cp.extended, "commentEx")?
-            .into_iter()
-            .map(|e| {
-                (
-                    to_upper(&attr_or(e, "paraId")),
-                    to_upper(&attr_or(e, "paraIdParent")),
-                )
-            })
-            .collect();
-        let mut thread = HashSet::new();
-        if !root.para_id.is_empty() {
-            thread.insert(to_upper(&root.para_id));
+        // The replies' paragraph ids by the paragraph id they answer.
+        let mut answers: HashMap<String, Vec<String>> = HashMap::new();
+        for e in self.comment_records(&cp.extended, "commentEx")? {
+            let parent = to_upper(&attr_or(e, "paraIdParent"));
+            if !parent.is_empty() {
+                let reply = to_upper(&attr_or(e, "paraId"));
+                answers.entry(parent).or_default().push(reply);
+            }
         }
-        let mut grew = !thread.is_empty();
-        while grew {
-            grew = false;
-            for (p, parent) in &links {
-                if !parent.is_empty() && thread.contains(parent) && thread.insert(p.clone()) {
-                    grew = true;
+        let root_ids: HashSet<&str> = roots.iter().map(|r| r.id.as_str()).collect();
+        // The paragraph ids of replies to a root.
+        let mut replies = HashSet::new();
+        let mut thread = HashSet::new();
+        for root in roots.iter().filter(|r| !r.para_id.is_empty()) {
+            let own = to_upper(&root.para_id);
+            let mut next = vec![own.clone()];
+            while let Some(p) = next.pop() {
+                if p != own {
+                    replies.insert(p.clone());
+                }
+                if !thread.contains(&p) {
+                    next.extend(answers.get(&p).into_iter().flatten().cloned());
+                    thread.insert(p);
                 }
             }
         }
         let mut out = Vec::new();
         let mut seen = HashSet::new();
         for c in self.comment_records(&cp.comments, "comment")? {
-            let (id, para_id) = (attr_or(c, "id").into_owned(), last_para_id(c));
+            let id = attr_or(c, "id").into_owned();
             if seen.contains(&id) {
                 continue;
             }
-            if id == root.id || !para_id.is_empty() && thread.contains(&to_upper(&para_id)) {
+            let para_id = last_para_id(c);
+            let up = to_upper(&para_id);
+            if root_ids.contains(id.as_str()) || !up.is_empty() && replies.contains(&up) {
                 seen.insert(id.clone());
                 out.push(Comment { id, para_id });
             }
@@ -77,18 +91,38 @@ impl Workspace {
         Ok(out)
     }
 
+    /// commentsByID returns the first comment record of each w:id.
+    pub(crate) fn comments_by_id(&self) -> gostd::Result<HashMap<String, Comment>> {
+        let cp = self.comment_parts()?;
+        let mut out: HashMap<String, Comment> = HashMap::new();
+        for c in self.comment_records(&cp.comments, "comment")? {
+            let id = attr_or(c, "id").into_owned();
+            out.entry(id).or_insert_with_key(|id| Comment {
+                id: id.clone(),
+                para_id: last_para_id(c),
+            });
+        }
+        Ok(out)
+    }
+
     /// RemoveComments removes the records of comments from each comment part
     /// that exists: every w:comment with one of their ids, the commentEx and
     /// commentId of their paragraph ids, and the commentExtensible of those
-    /// commentIds' durable ids. It declares what it changes.
+    /// commentIds' durable ids. The records of a paragraph id a comment that
+    /// stays has too are kept. It declares what it changes.
     pub fn remove_comments(&self, comments: &[Comment]) -> gostd::Result<()> {
         let cp = self.comment_parts()?;
         let ids: HashSet<&str> = comments.iter().map(|c| c.id.as_str()).collect();
-        let paras: HashSet<String> = comments
+        let mut paras: HashSet<String> = comments
             .iter()
             .filter(|c| !c.para_id.is_empty())
             .map(|c| to_upper(&c.para_id))
             .collect();
+        for c in self.comment_records(&cp.comments, "comment")? {
+            if !ids.contains(&*attr_or(c, "id")) {
+                paras.remove(&to_upper(&last_para_id(c)));
+            }
+        }
         let mut durable = HashSet::new();
         self.drop_records(&cp.comments, &mut |c| {
             is_local(c, "comment") && ids.contains(&*attr_or(c, "id"))
@@ -169,10 +203,12 @@ impl Workspace {
     /// addCommentPart adds the empty comment part of kind k (an index of
     /// commentKinds) beside the main document, related and registered, and
     /// returns its name. It refuses up front, adding nothing, when the content
-    /// types stream cannot register it.
+    /// types stream cannot register it or the document relates to one the
+    /// package lacks.
     pub(crate) fn add_comment_part(&self, k: usize) -> gostd::Result<String> {
         self.pkg.registers_types()?;
         let kind = &COMMENT_KINDS[k];
+        self.missing_part(kind.rel)?;
         let name = path::join(&[&path::dir(&self.doc), kind.file]);
         if self.pkg.has(&name) {
             gostd::bail!("edit: {name} exists but the document does not relate to it");

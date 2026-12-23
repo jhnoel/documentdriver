@@ -107,6 +107,20 @@ pub fn parse_index(s: &str) -> Option<i64> {
     })
 }
 
+/// MaxSharedIndex is the largest si of a shared formula, an unsigned
+/// 32-bit number (CT_CellFormula, ECMA-376 Part 1 §18.3.1.40).
+pub const MAX_SHARED_INDEX: i64 = u32::MAX as i64;
+
+/// ParseSharedIndex parses the si of a shared formula: an unsigned decimal
+/// up to MaxSharedIndex, no sign, no spaces. It names a group and counts
+/// nothing, so its size costs nothing. It reports None for anything else.
+pub fn parse_shared_index(s: &str) -> Option<i64> {
+    if !s.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    s.parse::<u32>().ok().map(i64::from)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -125,6 +139,20 @@ mod tests {
             ("1a", None),
         ] {
             assert_eq!(parse_index(s), want, "parse_index({s:?})");
+        }
+        for (s, want) in [
+            ("0", Some(0)),
+            ("007", Some(7)),
+            ("1000000000", Some(1000000000)),
+            ("4294967295", Some(MAX_SHARED_INDEX)),
+            ("4294967296", None),
+            ("", None),
+            ("-1", None),
+            ("+1", None),
+            (" 1", None),
+            ("1_0", None),
+        ] {
+            assert_eq!(parse_shared_index(s), want, "parse_shared_index({s:?})");
         }
         for (s, want) in [
             ("1", true),

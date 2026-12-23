@@ -5,6 +5,7 @@ use gostd::math::{hypot, max, min, sincos, to_int};
 use gostd::{Result, errorf};
 use render_ttf::{Font, Point};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 /// MaxRasterPixels bounds the pixels Rasterise allocates (about 160 MB
 /// of RGBA, and at most as much again for one fill's coverage); a
@@ -51,6 +52,8 @@ pub fn rasterise(s: &Scene, scale: f64) -> Result<(Rgba, Vec<String>)> {
         scale,
         acc: Vec::new(),
         glyphs: HashMap::new(),
+        pic: None,
+        pic_src: Err(String::new()),
     };
     let mut notes = Vec::new();
     for g in &s.groups {
@@ -69,7 +72,11 @@ struct Canvas {
     img: Rgba,
     scale: f64,
     acc: Vec<f32>,
-    glyphs: HashMap<GlyphKey, Path>,
+    glyphs: HashMap<GlyphKey, GlyphShape>,
+    /// The last picture read, and its pixels or the note saying why it has
+    /// none.
+    pic: Option<Rc<Image>>,
+    pic_src: std::result::Result<gostd::image::Image, String>,
 }
 
 /// parseHex parses "#RRGGBB", black when it does not parse.
@@ -115,7 +122,7 @@ impl Canvas {
                 }
             }
             TEXT_ITEM => return self.text(it.text.as_deref()),
-            IMAGE_ITEM => return self.image(it.image.as_deref()),
+            IMAGE_ITEM => return self.image(it.image.as_ref()),
             _ => {}
         }
         String::new()
@@ -369,6 +376,64 @@ struct GlyphKey {
     glyph: i64,
 }
 
+/// glyphShape is a glyph's outline in design units and the box of its
+/// points, control points included.
+struct GlyphShape {
+    path: Path,
+    lo: Pt,
+    hi: Pt,
+}
+
+/// newGlyphShape returns p with the box of its points.
+fn new_glyph_shape(path: Path) -> GlyphShape {
+    let mut lo = Pt {
+        x: f64::INFINITY,
+        y: f64::INFINITY,
+    };
+    let mut hi = Pt {
+        x: f64::NEG_INFINITY,
+        y: f64::NEG_INFINITY,
+    };
+    for s in &path.0 {
+        let n = match s.op {
+            b'C' => 3,
+            b'Z' => 0,
+            _ => 1,
+        };
+        for q in &s.p[..n] {
+            (lo.x, lo.y) = (min(lo.x, q.x), min(lo.y, q.y));
+            (hi.x, hi.y) = (max(hi.x, q.x), max(hi.y, q.y));
+        }
+    }
+    GlyphShape { path, lo, hi }
+}
+
+impl GlyphShape {
+    /// farOff reports whether the glyph placed by m (design units to pixels)
+    /// lies wholly beyond a picture of w by h pixels by more than the
+    /// picture's own width or height, where nothing of it can show. A glyph
+    /// nearer than that is kept, so that text crossing an edge is summed
+    /// exactly as a whole; so is one at a place that is not finite.
+    fn far_off(&self, m: geom::Affine, w: f64, h: f64) -> bool {
+        let (mut x0, mut y0, mut x1, mut y1) = (
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        );
+        let (lo, hi) = (self.lo, self.hi);
+        for (x, y) in [(lo.x, lo.y), (hi.x, lo.y), (hi.x, hi.y), (lo.x, hi.y)] {
+            let p = m.apply(Pt { x, y });
+            (x0, y0) = (min(x0, p.x), min(y0, p.y));
+            (x1, y1) = (max(x1, p.x), max(y1, p.y));
+        }
+        if !(x1 - x0 < f64::INFINITY) || !(y1 - y0 < f64::INFINITY) {
+            return false;
+        }
+        x1 < -w || x0 > 2.0 * w || y1 < -h || y0 > 2.0 * h
+    }
+}
+
 impl Canvas {
     /// text fills a text line's glyph outlines (glyphFor: each run's face,
     /// weight and slant, falling back by coverage), each at its advance,
@@ -420,14 +485,24 @@ impl Canvas {
     }
 
     /// glyph returns the outline of glyph g of f placed by m (design units to
-    /// pixels) as flattened polygons, decoding each glyph once per canvas.
+    /// pixels) as flattened polygons, decoding each glyph once per canvas;
+    /// none for a glyph farOff the picture.
     fn glyph(&mut self, f: &'static Font<'static>, g: i64, m: geom::Affine) -> Vec<Poly> {
-        let p = self
+        let b = self.img.bounds();
+        let shape = self
             .glyphs
             .entry(GlyphKey { font: f, glyph: g })
-            .or_insert_with(|| f.outline(g).map(|cs| contour_path(&cs)).unwrap_or_default());
+            .or_insert_with(|| {
+                new_glyph_shape(f.outline(g).map(|cs| contour_path(&cs)).unwrap_or_default())
+            });
+        if shape.path.0.is_empty() || shape.far_off(m, b.dx() as f64, b.dy() as f64) {
+            return Vec::new();
+        }
         let placed = Path(
-            p.0.iter()
+            shape
+                .path
+                .0
+                .iter()
                 .map(|s| Seg {
                     op: s.op,
                     p: s.p.map(|p| m.apply(p)),
@@ -435,6 +510,27 @@ impl Canvas {
                 .collect(),
         );
         flatten(&placed, 0.1)
+    }
+}
+
+/// decodePicture decodes im, or returns a note saying why it cannot.
+fn decode_picture(im: &Image) -> std::result::Result<gostd::image::Image, String> {
+    let Ok((cfg, _)) = gostd::image::decode_config(&im.data) else {
+        return Err(format!(
+            "picture of type {} not drawn (not PNG, JPEG or GIF)",
+            im.type_
+        ));
+    };
+    if cfg.width <= 0 || cfg.height <= 0 || cfg.width.saturating_mul(cfg.height) > MAX_IMAGE_PIXELS
+    {
+        return Err("picture too large to draw".to_string());
+    }
+    if crate::jpegscans::too_many_scans(&im.data) {
+        return Err("picture not drawn: too many JPEG scans".to_string());
+    }
+    match gostd::image::decode(&im.data) {
+        Ok((src, _)) => Ok(src),
+        Err(err) => Err(format!("picture not drawn: {err}")),
     }
 }
 
@@ -505,26 +601,27 @@ fn quad_to(p: Path, a: Point, q: Point, b: Point) -> Path {
 }
 
 impl Canvas {
+    /// picture reads im's pixels into pic_src, or a note saying why it has
+    /// none. It keeps the last picture, so one that many shapes show is
+    /// decoded once.
+    fn picture(&mut self, im: &Rc<Image>) {
+        let same = |p: &Rc<Image>| p.type_ == im.type_ && p.data == im.data;
+        if !self.pic.as_ref().is_some_and(same) {
+            self.pic_src = Err(String::new()); // free the last one before decoding
+            self.pic = Some(im.clone());
+            self.pic_src = decode_picture(im);
+        }
+    }
+
     /// image draws an image item by sampling the decoded pixels at each
     /// covered pixel's centre (nearest neighbour), returning a note when
     /// it cannot decode it.
-    fn image(&mut self, im: Option<&Image>) -> String {
+    fn image(&mut self, im: Option<&Rc<Image>>) -> String {
         let Some(im) = im else { return String::new() };
-        let Ok((cfg, _)) = gostd::image::decode_config(&im.data) else {
-            return format!(
-                "picture of type {} not drawn (not PNG, JPEG or GIF)",
-                im.type_
-            );
-        };
-        if cfg.width <= 0
-            || cfg.height <= 0
-            || cfg.width.saturating_mul(cfg.height) > MAX_IMAGE_PIXELS
-        {
-            return "picture too large to draw".to_string();
-        }
-        let src = match gostd::image::decode(&im.data) {
-            Ok((src, _)) => src,
-            Err(err) => return format!("picture not drawn: {err}"),
+        self.picture(im);
+        let src = match &self.pic_src {
+            Ok(src) => src,
+            Err(note) => return note.clone(),
         };
         let to_px = im.frame.then(geom::scale(self.scale, self.scale));
         let Some(inv) = to_px.invert() else {
@@ -579,5 +676,126 @@ impl Canvas {
             }
         }
         String::new()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The canvas a test draws on, w by h pixels at scale 1.
+    fn canvas(w: i64, h: i64) -> Canvas {
+        Canvas {
+            img: Rgba::new(rect(0, 0, w, h)),
+            scale: 1.0,
+            acc: Vec::new(),
+            glyphs: HashMap::new(),
+            pic: None,
+            pic_src: Err(String::new()),
+        }
+    }
+
+    /// Text far off the page on any side changes no pixel and its glyphs
+    /// give no outline, while a glyph just past an edge still does.
+    #[test]
+    fn far_text() {
+        let line = |x, y| Item {
+            kind: TEXT_ITEM,
+            text: Some(Rc::new(TextLine {
+                frame: geom::identity(),
+                x,
+                y,
+                anchor: "start".into(),
+                spans: vec![Span {
+                    text: "Vag".into(),
+                    family: "Arial".into(),
+                    size: 20.0,
+                    color: "#000000".into(),
+                    ..Default::default()
+                }],
+            })),
+            ..Default::default()
+        };
+        let draw = |items: &[Item]| {
+            let mut c = canvas(40, 30);
+            for it in items {
+                assert_eq!(c.item(it), "");
+            }
+            c.img.pix
+        };
+        let want = draw(&[line(-5.0, 20.0)]);
+        assert!(want != draw(&[]));
+        let got = draw(&[
+            line(1e6, 20.0),
+            line(-1e6, 20.0),
+            line(-5.0, 20.0),
+            line(4.0, 1e6),
+            line(4.0, -1e6),
+        ]);
+        assert!(got == want);
+        let mut c = canvas(40, 30);
+        let (f, g) = glyph_for(face_class("Arial"), false, false, 'V').unwrap();
+        for (x, y, kept) in [
+            (4.0, 20.0, true),
+            (45.0, 20.0, true),
+            (-25.0, 20.0, true),
+            (90.0, 20.0, false),
+            (-70.0, 20.0, false),
+            (4.0, 90.0, false),
+            (4.0, -40.0, false),
+        ] {
+            let m = geom::Affine {
+                a: 0.01,
+                d: -0.01,
+                e: x,
+                f: y,
+                ..Default::default()
+            };
+            assert_eq!(!c.glyph(f, g, m).is_empty(), kept, "{x} {y}");
+        }
+    }
+
+    /// Pictures drawn in turn each show their own pixels, and the last one,
+    /// or the note it gave, is reused for the same bytes and dropped for
+    /// others.
+    #[test]
+    fn picture_kept() {
+        let dot = |v: u8| {
+            let mut m = Rgba::new(rect(0, 0, 1, 1));
+            m.pix.copy_from_slice(&[v, v, v, 255]);
+            gostd::image::png::encode(&m).unwrap()
+        };
+        let mut c = canvas(4, 1);
+        for (i, (data, note, want, kept)) in [
+            (dot(50), "", 50, false),
+            (dot(50), "", 50, true),
+            (dot(90), "", 90, false),
+            (
+                Vec::new(),
+                "picture of type image/png not drawn (not PNG, JPEG or GIF)",
+                0,
+                false,
+            ),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let last = c.pic.clone();
+            let im = Rc::new(Image {
+                frame: geom::Affine {
+                    a: 1.0,
+                    d: 1.0,
+                    e: i as f64,
+                    ..Default::default()
+                },
+                type_: "image/png".into(),
+                data: data.into(),
+                ..Default::default()
+            });
+            assert_eq!(c.image(Some(&im)), note);
+            assert_eq!(c.img.at(i as i64, 0).r, want, "{i}");
+            let same = last.is_some_and(|l| Rc::ptr_eq(&l, c.pic.as_ref().unwrap()));
+            assert_eq!(same, kept, "{i}");
+        }
     }
 }

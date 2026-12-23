@@ -220,7 +220,9 @@ type word struct {
 	space  float64 // width of the trailing spaces
 }
 
-// wrapPara breaks a paragraph into lines no wider than avail.
+// wrapPara breaks a paragraph into lines no wider than avail. The bullet
+// takes the first run's style: a paragraph that is empty or starts with a
+// line break has none to take, and is laid out without its bullet.
 func wrapPara(p *TextPara, avail float64) []textLine {
 	var lines []textLine
 	cur := textLine{para: p}
@@ -254,7 +256,7 @@ func wrapPara(p *TextPara, avail float64) []textLine {
 		cur.width += w.width + w.space
 	}
 	words, breaks := splitWords(p)
-	if p.Bullet != "" && len(words) > 0 {
+	if p.Bullet != "" && len(words) > 0 && len(words[0].pieces) > 0 {
 		r := words[0].pieces[0].run
 		bw := TextWidth(r.Font, r.Bold, r.Italic, runSize(r), p.Bullet+" ")
 		words[0].pieces = append([]piece{{run: r, text: p.Bullet + " ", width: bw}}, words[0].pieces...)

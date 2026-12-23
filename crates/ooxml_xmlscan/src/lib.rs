@@ -23,9 +23,11 @@ mod codec;
 mod edit;
 mod lex;
 mod names;
+mod utf16;
 
 pub use attr::*;
 pub use codec::*;
 pub use edit::*;
 pub use lex::*;
 pub use names::*;
+pub use utf16::*;

@@ -68,7 +68,7 @@ var Ops = []OpDef{
 	{Name: "object.reorder", New: func() PlanOp { return &ReorderSpec{} },
 		Summary: "Change the paint order: to is front or back, or the address of another object with position before or after."},
 	{Name: "text.set", New: func() PlanOp { return &TextSetSpec{} },
-		Summary: "Make the object's text body show html (\"\" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref=\"slide3/s17/equation:1\" data-kind=\"equation\"></opaque>: sent back it keeps the equation, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names no equation of the text, or one twice, is not_found. A shape whose picture fallback shows its equations (as PowerPoint writes them) follows text edits but refuses (operation_failed) an equation's deletion or reordering, which its picture could not show."},
+		Summary: "Make the object's text body show html (\"\" is one empty paragraph). Paragraphs and runs the html leaves unchanged keep their bytes. at may be a table cell, slide3/s17/row:2/cell:1 (1-based, as read lists the table's cells): only that cell's text changes; a merged-away cell or one without a text body is refused (operation_failed). An equation shows as <opaque data-ref=\"slide3/s17/equation:1\" data-kind=\"equation\"></opaque> and a field (a slide number, a date) as <opaque data-ref=\"slide3/s17/field:1\" data-kind=\"field\" data-text=\"3\"></opaque>: sent back it stays what it is, wherever in the html it stands; one left out must be listed in delete, which deletes it (operation_failed at html otherwise, detail listing those left out); a data-ref or delete entry that names none of the text, or one twice, is not_found. A shape PowerPoint keeps a picture of, for programs that cannot show its equations, takes text edits and keeps the picture as it was (hazard stale-picture), but refuses (operation_failed) an equation's deletion or reordering."},
 	{Name: "text.replace", New: func() PlanOp { return &TextReplaceSpec{} },
 		Summary: "Replace select (not empty) by with (\"\" deletes) in the object's text, keeping the formatting of the run where each match starts. One match needs nothing more; several need occurrence (1-based) or all. at may be a table cell, slide3/s17/row:2/cell:1."},
 	{Name: "group.create", New: func() PlanOp { return &GroupCreateSpec{} },
@@ -86,7 +86,7 @@ var Ops = []OpDef{
 	{Name: "slide.add", New: func() PlanOp { return &SlideAddSpec{} },
 		Summary: "Add a new slide made from the slide layout `layout` (slideLayout2, as read lists the deck's layouts), slideN with the next free N, at the end of the deck and in its last section, or immediately before or after the slide to (with position) in to's section. The slide holds the layout's placeholders, empty, in the layout's order with ids s2, s3, ... (read lists them as the layout's placeholders), and no date, footer or slide number placeholder; they take their position and formatting from the layout. changed lists the slide as read lists it; with as, a later operation reaches it as $name ($name/s2 for its first placeholder) and aliases gives its address, slideN. not_found at layout: a layout read does not list. Refused (operation_failed): no slide id left below 2147483648; at to: a to the sections do not list exactly once. unreadable_target at layout: the layout cannot be read."},
 	{Name: "slide.delete", New: func() PlanOp { return &SlideDeleteSpec{} },
-		Summary: "Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows and its section (a section left empty stays); its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read."},
+		Summary: "Delete the slide `at` (slide3) with what only it holds: its notes slide, comments, tags, charts and media no other part refers to; layouts, masters, the notes master, comment authors and shared media stay. The slide leaves the slide list, the custom shows, its section (a section left empty stays) and the list of slides folded in outline view; its address is in deleted, and a later operation that names it, or an alias on it, is not_found. Refused (operation_failed at at): the only slide; a slide another part links to (a hyperlink, action or zoom that jumps to it; a relationship to it that nothing uses any more, left by object.delete, is removed instead); a slide the presentation names from anything but its slide list and custom shows; a deck with a relationships part that cannot be read. unreadable_target when the slide's own relationships cannot be read."},
 	{Name: "slide.reorder", New: func() PlanOp { return &SlideReorderSpec{} },
 		Summary: "Move the slide `at` immediately before or after the slide to. With sections it joins to's section, beside it; a section left empty stays. Slide addresses are part names, so no address changes; only the index read lists does. A move that leaves the order as it is writes nothing. Refused (operation_failed): to equal to at (at to); a slide the sections do not list exactly once, or the slide list names more than once."},
 	{Name: "slide.duplicate", New: func() PlanOp { return &SlideDuplicateSpec{} },
@@ -522,11 +522,11 @@ type GroupFitSpec struct {
 // TextSetSpec is text.set: the object's text body becomes html, in the
 // grammar the read view emits (internal/pptx/ops/text). "" is a body with one
 // empty paragraph; the field itself is required. Delete lists the
-// equations html leaves out.
+// equations and fields html leaves out.
 type TextSetSpec struct {
 	Target string        `json:"at"`
 	HTML   Opt[string]   `json:"html" plan:"needed"`
-	Delete Opt[[]string] `json:"delete" doc:"Addresses of equations (slide3/s17/equation:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. An equation html leaves out and delete does not list is refused."`
+	Delete Opt[[]string] `json:"delete" doc:"Addresses of equations and fields (slide3/s17/equation:1, slide3/s17/field:1, as read shows them in data-ref; $name/equation:1 for an object an earlier op made with as) that html leaves out: they are deleted. One html leaves out and delete does not list is refused."`
 }
 
 // TextReplaceSpec is text.replace: select (non-empty) replaced by with
@@ -535,7 +535,7 @@ type TextSetSpec struct {
 type TextReplaceSpec struct {
 	Target string      `json:"at"`
 	Find   Opt[string] `json:"select" plan:"needed" doc:"Exact text, not empty."`
-	With   Opt[string] `json:"with" plan:"needed" doc:"Plain text; \"\" deletes."`
+	With   Opt[string] `json:"with" plan:"needed" doc:"Plain text; \"\" deletes, \\n is a line break."`
 	All    Opt[bool]   `json:"all" doc:"Replace every match. Not with occurrence."`
 	Occ    Opt[int]    `json:"occurrence" doc:"Which match, counting from 1."`
 }

@@ -1,5 +1,6 @@
 use crate::*;
 use gostd::fmt::q;
+use gostd::strings::same;
 use gostd::{Result, bail};
 use ooxml_xmlscan::{decode_attr, escape_attr};
 use std::borrow::Cow;
@@ -42,15 +43,24 @@ pub(crate) struct Scopes<'a> {
     /// The innermost declaration of each prefix, in binds: read when there
     /// are too many to look through.
     heads: HashMap<&'a str, Option<usize>>,
+    /// The number of each namespace that uri_id was asked for.
+    ids: HashMap<Cow<'a, str>, usize>,
 }
 
 /// The number of declarations in scope up to which lookup looks through them.
 const FEW_BINDS: usize = 48;
 
+/// What lookup_bind gives for the reserved prefixes instead of a place in
+/// binds. No declaration binds another prefix to their namespaces.
+const XML_BIND: usize = usize::MAX;
+const XMLNS_BIND: usize = usize::MAX - 1;
+
 /// A namespace declaration in scope.
 struct Bind<'a> {
     prefix: &'a str,
     uri: Cow<'a, str>,
+    /// The number of uri in ids, 0 before it was asked for.
+    id: usize,
     /// The declaration of the same prefix it shadows, in binds.
     outer: Option<usize>,
 }
@@ -58,29 +68,60 @@ struct Bind<'a> {
 impl<'a> Scopes<'a> {
     /// lookup returns the namespace URI bound to prefix, and whether it is bound.
     pub(crate) fn lookup(&self, prefix: &str) -> Option<&str> {
+        self.lookup_bind(prefix).map(|bind| self.uri(bind))
+    }
+
+    /// lookup_bind returns the place in binds of the declaration of prefix.
+    fn lookup_bind(&self, prefix: &str) -> Option<usize> {
         match prefix {
-            "xml" => return Some(XML_NAMESPACE),
-            "xmlns" => return Some(XMLNS_NAMESPACE),
+            "xml" => return Some(XML_BIND),
+            "xmlns" => return Some(XMLNS_BIND),
             _ => {}
         }
         if self.binds.len() <= FEW_BINDS {
-            return self
-                .binds
-                .iter()
-                .rev()
-                .find(|b| b.prefix == prefix)
-                .map(|b| &*b.uri);
+            return self.binds.iter().rposition(|b| same(b.prefix, prefix));
         }
-        self.heads
-            .get(prefix)
-            .and_then(|&i| i)
-            .map(|i| &*self.binds[i].uri)
+        self.heads.get(prefix).and_then(|&i| i)
+    }
+
+    /// uri returns the namespace of what lookup_bind gave.
+    fn uri(&self, bind: usize) -> &str {
+        match bind {
+            XML_BIND => XML_NAMESPACE,
+            XMLNS_BIND => XMLNS_NAMESPACE,
+            _ => &self.binds[bind].uri,
+        }
+    }
+
+    /// uri_id returns a number for the namespace of what lookup_bind gave,
+    /// the same for equal namespaces only. A namespace can be as long as the
+    /// document: it is read once for each declaration, not each comparison.
+    fn uri_id(&mut self, bind: usize) -> usize {
+        let Some(b) = self.binds.get_mut(bind) else {
+            return bind; // a reserved prefix
+        };
+        if b.id == 0 {
+            b.id = match self.ids.get(&b.uri) {
+                Some(&id) => id,
+                None => {
+                    let id = self.ids.len() + 1;
+                    self.ids.insert(b.uri.clone(), id);
+                    id
+                }
+            };
+        }
+        b.id
     }
 
     /// bind adds a declaration to the innermost scope.
-    fn bind(&mut self, prefix: &'a str, uri: Cow<'a, str>) {
+    pub(crate) fn bind(&mut self, prefix: &'a str, uri: Cow<'a, str>) {
         let outer = self.heads.insert(prefix, Some(self.binds.len())).flatten();
-        self.binds.push(Bind { prefix, uri, outer });
+        self.binds.push(Bind {
+            prefix,
+            uri,
+            id: 0,
+            outer,
+        });
     }
 
     /// len returns the number of declarations in scope.
@@ -131,7 +172,7 @@ impl<'a> Scopes<'a> {
         }
         // Expanded names of the prefixed attributes, to find duplicates: an
         // element has few, so a list beats a set per element.
-        let mut few: [(&str, &str); 8] = [("", ""); 8];
+        let mut few: [(usize, &str); 8] = [(0, ""); 8];
         let mut n = 0;
         let mut many = HashSet::new();
         for a in attrs {
@@ -142,7 +183,7 @@ impl<'a> Scopes<'a> {
             if p.is_empty() {
                 continue;
             }
-            let Some(uri) = self.lookup(p) else {
+            let Some(bind) = self.lookup_bind(p) else {
                 if fragment {
                     continue;
                 }
@@ -150,14 +191,17 @@ impl<'a> Scopes<'a> {
                 bail!(wrap e; "xml: <{qname}>: attribute {}: {e} {}", a.name, q(p));
             };
             let dup = if prefixed <= few.len() {
-                let dup = few[..n].contains(&(uri, local));
-                few[n] = (uri, local);
+                let dup = few[..n].iter().any(|&(other, name)| {
+                    same(name, local) && (other == bind || self.uri_id(other) == self.uri_id(bind))
+                });
+                few[n] = (bind, local);
                 n += 1;
                 dup
             } else {
-                !many.insert((uri, local))
+                !many.insert((self.uri_id(bind), local))
             };
             if dup {
+                let uri = self.uri(bind);
                 bail!("xml: <{qname}>: duplicate attribute {{{uri}}}{local}");
             }
         }
@@ -213,7 +257,7 @@ impl Node {
             .ns
             .borrow()
             .iter()
-            .find(|d| d.prefix == prefix)
+            .find(|d| same(d.prefix, prefix))
             .map(|d| d.uri)
     }
 

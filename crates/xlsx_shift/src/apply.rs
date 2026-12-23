@@ -53,7 +53,7 @@ pub struct Report {
 /// Apply performs e (formula.Edit: Sheet, Kind, At, Count) on ws (chunk
 /// 10). It is the imperative shell over the pure rewrites: it reads the
 /// inputs through the edit layer, computes every rewrite first (Guard
-/// over Parts; SheetData and Element over the edited sheet's
+/// over Parts; ChartRange over every chart; SheetData and Element over the edited sheet's
 /// Sheet.Pieces, and ExtLst over its extLst; OtherSheet over each other
 /// worksheet's text, OtherElements over its conditionalFormatting and
 /// dataValidations and OtherExtLst over its extLst (their formulas may
@@ -61,7 +61,7 @@ pub struct Report {
 /// over each definedName; Table over
 /// each table part of the sheet), and only when none refused writes them:
 /// Sheet.SetPieces, Sheet.SetFormulaText per FormulaEdit (masters stay
-/// shared) and Sheet.SetElement per rewritten element, the definedNames'
+/// shared; Sheet.SetFormula for a Plain one) and Sheet.SetElement per rewritten element, the definedNames'
 /// text (SetDefinedNameTexts, one call for all of them) and the table parts (SetPartText). It
 /// marks values and formulas (Sheet.SetText does). The glue in
 /// ops/structural.go records the edit in Env.Shifted. Errors are *Refused, *edit.Unreadable,
@@ -89,6 +89,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         order: ws.order(),
     });
     guard_parts(ws, &s, e).map_err(|err| shift_error(&err, &e.sheet))?;
+    guard_charts(ws, e).map_err(|err| shift_error(&err, &e.sheet))?;
     let mut pieces = s.pieces()?;
     let mut report = Report {
         adjusted: BTreeMap::from([(e.sheet.clone(), 0)]),
@@ -117,7 +118,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
         let (out, stats) = match p.local.as_str() {
             "sheetData" => {
                 sd_piece = i as i64;
-                sheet_data_held(&p.xml, &sh, e).map(|(out, stats, pushed)| {
+                sheet_data_held(&p.xml, &sh, e, ws.room()).map(|(out, stats, pushed)| {
                     add_held(&held, Some(&pushed));
                     (out, stats)
                 })
@@ -137,6 +138,7 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             }
             Ok(done)
         })
+        .map_err(|err| room_error(err, &s, ws.room()))
         .map_err(|err| shift_error(&err, &e.sheet))?;
         p.xml = out.into();
         add_stats(&e.sheet, &stats);
@@ -172,8 +174,9 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
             }
         };
         let text = other.text()?;
-        let (edits, stats) =
-            other_sheet(&text, &sh, e).map_err(|err| shift_error(&err, &e.sheet))?;
+        let (edits, stats) = other_sheet_(&text, &sh, e, ws.room())
+            .map_err(|err| room_error(err, &other, ws.room()))
+            .map_err(|err| shift_error(&err, &e.sheet))?;
         add_stats(&ref_.name, &stats);
         let elems = other_elements_(&other, &sh, e, &mut add_stats)?;
         if !edits.is_empty() || !elems.is_empty() {
@@ -230,7 +233,18 @@ pub fn apply(ws: &Rc<xlsx_edit::Workspace>, e: &xlsx_formula::Edit) -> Result<Re
     for other in &others {
         let sheet = ws.sheet(&other.name)?;
         for f in &other.edits {
-            sheet.set_formula_text(f.row, f.col, &f.text)?;
+            if f.plain || f.shared {
+                let formula = xlsx_edit::Formula {
+                    text: f.text.clone(),
+                    type_: if f.shared { "shared" } else { "" }.into(),
+                    ref_: f.ref_.clone(),
+                    si: f.si,
+                    has_si: f.shared,
+                };
+                sheet.set_formula(f.row, f.col, Some(&formula))?;
+            } else {
+                sheet.set_formula_text(f.row, f.col, &f.text)?;
+            }
         }
         for (local, xml) in &other.elems {
             sheet.set_element(local, xml)?;
@@ -311,7 +325,10 @@ pub(crate) fn shift_error(err: &Error, sheet: &str) -> Error {
     }) {
         return r.into();
     }
-    if err.find::<Refused>().is_some() || err.find::<xlsx_edit::Unreadable>().is_some() {
+    if err.find::<Refused>().is_some()
+        || err.find::<xlsx_edit::Unreadable>().is_some()
+        || err.find::<TooLarge>().is_some()
+    {
         return err.clone();
     }
     Error::of(xlsx_edit::Unreadable {

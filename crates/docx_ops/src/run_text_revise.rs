@@ -5,7 +5,11 @@ use std::rc::Rc;
 /// ReviseText is text.revise (docxdriver's revise_text).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ReviseText {
-    #[tag(json = "at", default_ = "null")]
+    #[tag(
+        json = "at",
+        default_ = "null",
+        doc = "The paragraph, by the id read shows (0A1B2C3D), or $name."
+    )]
     pub at: Option<ParagraphAddress>,
     #[tag(
         json = "all,omitzero",
@@ -13,11 +17,22 @@ pub struct ReviseText {
         default_ = "false"
     )]
     pub all: bool,
-    #[tag(json = "within", default_ = "null")]
+    #[tag(
+        json = "within",
+        default_ = "null",
+        doc = "The text to look in: only matches inside it count. Left out: all of at."
+    )]
     pub within: Option<String>,
-    #[tag(json = "occurrence", default_ = "null")]
+    #[tag(
+        json = "occurrence",
+        default_ = "null",
+        doc = "Which match of within, counting from 1."
+    )]
     pub occurrence: Option<Whole>,
-    #[tag(json = "edits")]
+    #[tag(
+        json = "edits",
+        doc = "The replacements, all found in the text as it was before the operation."
+    )]
     pub edits: Vec<TextEdit>,
 }
 
@@ -89,7 +104,7 @@ pub(crate) fn char_matches(text: &[char], needle: &str) -> Vec<[i64; 2]> {
 impl ReviseText {
     /// candidates are the paragraphs the operation may edit: at's, or (all)
     /// every paragraph of the main document part with its address (typed.rs
-    /// addressable_paragraphs).
+    /// addressable_paragraphs), the stored copies of text boxes apart.
     pub(crate) fn candidates(
         &self,
         env: &Env,
@@ -108,7 +123,7 @@ impl ReviseText {
         }
         let (main, x) = env.main()?;
         let mut out = Vec::new();
-        for p in x.all_paragraphs() {
+        for p in x.shown_paragraphs() {
             if let Some(id) = env.work().para_id(p) {
                 out.push(region(main.clone(), p, id.id));
             } else if let Some(v) =
@@ -230,10 +245,10 @@ impl ReviseText {
             }
         }
         let mut story: Option<Rc<ooxml_edit::Handle>> = None;
-        for (r, reg) in regions.iter().enumerate() {
-            let edits: Vec<TextEditInner> = spans
+        for of in spans.chunk_by(|a, b| a.region == b.region) {
+            let reg = &regions[of[0].region as usize];
+            let edits: Vec<TextEditInner> = of
                 .iter()
-                .filter(|s| s.region == r as i64)
                 .map(|s| TextEditInner {
                     cs: s.start,
                     ce: s.end,
@@ -242,9 +257,6 @@ impl ReviseText {
                     field: format!("edits[{}].with", s.edit),
                 })
                 .collect();
-            if edits.is_empty() {
-                continue;
-            }
             // One handle for the operation: the Reviser finishes every
             // revision it authored through the handle of the first.
             let h = match &story {
@@ -265,6 +277,8 @@ impl ReviseText {
                 id: reg.id.clone(),
                 h,
                 ids: Rc::new(move || ws.revision_id(&part)),
+                beside: false,
+                anchor_after: false,
             };
             env.edit_text(&t, &edits)?;
         }

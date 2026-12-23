@@ -10,6 +10,10 @@ import (
 // position is not a token boundary.
 var ErrSyntax = errors.New("xmlscan: not a token boundary")
 
+// BOM is the UTF-8 byte order mark. A part may start with one, which is no
+// part of its content: Next gives it in the Text token at offset 0.
+const BOM = "\uFEFF"
+
 // Kind is the kind of a Token.
 type Kind uint8
 

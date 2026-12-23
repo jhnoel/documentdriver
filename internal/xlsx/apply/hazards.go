@@ -1,6 +1,7 @@
 package apply
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strings"
@@ -141,70 +142,6 @@ func danglingHazards(ws *edit.Workspace, gone []string) []plan.Hazard {
 // ref-error hazard holds only while its subject still holds it.
 const refErrorText = "#REF!"
 
-// dropOverwritten returns the ref-error ids earlier ops reported without
-// those the op spec just wrote over (ruling C15): a cell or range that
-// cell.set or range.set wrote whole (a unit it reported holds it), and a
-// name name.set set. What the op wrote is the agent's, a #REF! typed
-// into it included, so the shift's hazard goes; it stays when the
-// sheet's conditional formats, validations or extension list hold a
-// #REF! (a hazard there has the same id as its cells and cannot be told
-// apart). Formatting ops and every other op leave the ids alone; what
-// they emptied is found at the end (keepHeld).
-func dropOverwritten(ids []string, spec ops.Spec, env *ops.Env) []string {
-	switch spec.(type) {
-	case *ops.CellSet, *ops.RangeSet, *ops.NameSet:
-	default:
-		return ids
-	}
-	if len(ids) == 0 || len(env.Changed) == 0 {
-		return ids
-	}
-	out := ids[:0]
-	for _, id := range ids {
-		if !overwritten(id, env) {
-			out = append(out, id)
-		}
-	}
-	return out
-}
-
-// overwritten reports whether the op of env wrote over all of id: a
-// name it reported, or a cell or range inside a range unit it reported
-// on the same sheet whose other formulas hold no #REF! (otherFormulasHold).
-func overwritten(id string, env *ops.Env) bool {
-	ref, err := model.ParseRef(id)
-	if err != nil {
-		return false
-	}
-	switch ref.Kind {
-	case model.RefName:
-		key := unitKey(model.RefName, ref.Sheet, ref.Name)
-		for _, u := range env.Changed {
-			if u.Kind != ops.UnitName {
-				continue
-			}
-			if n, err := model.ParseRef(u.ID); err == nil && unitKey(model.RefName, n.Sheet, n.Name) == key {
-				return true
-			}
-		}
-		return false
-	case model.RefRange:
-	default:
-		return false
-	}
-	if ref.Range.Kind != formula.Cells {
-		return false
-	}
-	r1, c1, r2, c2 := ref.Range.Bounds()
-	for _, u := range env.Changed {
-		if u.Kind == ops.UnitRange && strings.EqualFold(u.Sheet, ref.Sheet) &&
-			u.R1 <= r1 && u.C1 <= c1 && r2 <= u.R2 && c2 <= u.C2 {
-			return !otherFormulasHold(env.WS, ref.Sheet)
-		}
-	}
-	return false
-}
-
 // otherFormulasHold reports whether a formula of sheet name outside its
 // cells (conditional formats, data validations, the extension list's
 // x14 formats and validations) holds a #REF!, or cannot be read: true
@@ -295,6 +232,7 @@ func keepHeld(ws *edit.Workspace, ids []string) []string {
 			return nil
 		})
 		ws.Release(ref.Sheet)
+		slices.SortFunc(held, compareCells) // a sheet may store its rows out of order
 		if err != nil {
 			for _, i := range idx {
 				keep[i] = true
@@ -303,9 +241,7 @@ func keepHeld(ws *edit.Workspace, ids []string) []string {
 		}
 		for _, i := range idx {
 			a := areas[i]
-			keep[i] = slices.ContainsFunc(held, func(p [2]int) bool {
-				return p[0] >= a.r1 && p[0] <= a.r2 && p[1] >= a.c1 && p[1] <= a.c2
-			})
+			keep[i] = holdsCell(held, sheet.Box{R1: a.r1, C1: a.c1, R2: a.r2, C2: a.c2})
 		}
 	}
 	out := ids[:0]
@@ -316,3 +252,21 @@ func keepHeld(ws *edit.Workspace, ids []string) []string {
 	}
 	return out
 }
+
+// holdsCell reports whether one of cells (row, column), sorted, lies in
+// box.
+func holdsCell(cells [][2]int, box sheet.Box) bool {
+	from, _ := slices.BinarySearchFunc(cells, [2]int{box.R1, box.C1}, compareCells)
+	for _, p := range cells[from:] {
+		if p[0] > box.R2 {
+			break
+		}
+		if p[1] >= box.C1 && p[1] <= box.C2 {
+			return true
+		}
+	}
+	return false
+}
+
+// compareCells orders cells by row, then column.
+func compareCells(a, b [2]int) int { return cmp.Or(a[0]-b[0], a[1]-b[1]) }

@@ -163,17 +163,18 @@ func (o *FormatText) Run(env *Env) error {
 	if err != nil {
 		return err
 	}
-	s, err := span.Read(t.p).Select(model.Current, cs, ce)
+	para := span.Read(t.p)
+	s, err := para.Select(model.Current, cs, ce)
 	if err != nil {
 		return err
 	}
-	if err := rubyGuard(t.p, t.id, s, "select"); err != nil {
+	if err := rubyGuard(para, t.id, s, "select"); err != nil {
 		return err
 	}
 	want := o.requested()
 	// The runs whose properties change, found before anything is split.
 	var touched bool
-	for _, g := range span.Read(t.p).Segs {
+	for _, g := range para.Segs {
 		if g.Start < s.End && g.End > s.Start && g.Run != nil && len(changes(g.Run, want)) > 0 {
 			touched = true
 			break
@@ -182,11 +183,11 @@ func (o *FormatText) Run(env *Env) error {
 	if !touched {
 		return nil
 	}
-	if _, err := t.isolate(s, "select"); err != nil {
+	if _, para, err = t.isolate(para, s, "select"); err != nil {
 		return err
 	}
 	var runs []*tree.Node
-	for _, g := range span.Read(t.p).Segs {
+	for _, g := range para.Segs {
 		if g.Start < s.End && g.End > s.Start && g.Run != nil && !slices.Contains(runs, g.Run) {
 			runs = append(runs, g.Run)
 		}

@@ -213,7 +213,7 @@ impl<W: io::Write> Writer<W> {
     pub fn copy(&mut self, f: &File) -> Result<()> {
         let raw = f.raw()?;
         self.create_raw(f.header.clone())?;
-        raw.copy_to(self)
+        raw.copy_to(self).map(drop)
     }
 
     /// Writes the local header and opens the entry.

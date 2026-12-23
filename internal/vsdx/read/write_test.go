@@ -5,9 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
+	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
 
@@ -82,4 +85,67 @@ func TestScalingWritePage(t *testing.T) {
 	}
 	laws.Scales(t, "vsdx WritePage shapes", setup)
 	laws.TimeScales(t, "vsdx WritePage shapes", setup)
+}
+
+// TestPagesReadAsPage checks that a page read from a drawing opened once,
+// after its other pages, is what Page gives; only notes on masters and
+// styles that other pages use may be added. It holds as well for a drawing
+// opened again before each page.
+func TestPagesReadAsPage(t *testing.T) {
+	root, err := repo.Root()
+	if err != nil {
+		t.Fatal(err)
+	}
+	fixtures, err := os.ReadDir(filepath.Join(root, "testdata", "vsdx"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := 0
+	for _, f := range fixtures {
+		if !strings.HasPrefix(f.Name(), "v") {
+			continue
+		}
+		input, err := os.ReadFile(vsdxtest.Fixture(t, f.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum, err := Document(input, "")
+		if err != nil {
+			continue
+		}
+		pages, err := OpenPages(input)
+		if err != nil {
+			t.Fatalf("%s: %v", f.Name(), err)
+		}
+		defer pages.Close()
+		addrs := []string{"page999", "x"}
+		for _, p := range sum.Pages {
+			addrs = append(addrs, p.ID)
+		}
+		for _, m := range sum.Masters {
+			addrs = append(addrs, m.ID)
+		}
+		for _, keep := range []int64{keepRead, 0} {
+			pages.keep = keep
+			for _, a := range addrs {
+				want, wantErr := Page(input, "", a, Options{Detail: "full"})
+				got, gotErr := pages.Page("", a, Options{Detail: "full"})
+				if fmt.Sprint(wantErr) != fmt.Sprint(gotErr) {
+					t.Errorf("%s %s: %v, want %v", f.Name(), a, gotErr, wantErr)
+				}
+				w, _, _ := strings.Cut(string(want), `"notes":`)
+				g, _, _ := strings.Cut(string(got), `"notes":`)
+				if w != g {
+					t.Errorf("%s %s:\n%s\nwant\n%s", f.Name(), a, g, w)
+				}
+				if keep == 0 && gotErr == nil && pages.read != 0 {
+					t.Errorf("%s %s: not opened again", f.Name(), a)
+				}
+				read++
+			}
+		}
+	}
+	if read < 100 {
+		t.Errorf("only %d pages read", read)
+	}
 }

@@ -6,15 +6,23 @@ use std::rc::Rc;
 /// SetSectionBoundary is section.set_boundary (docxdriver's set_section_boundary).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct SetSectionBoundary {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "A body paragraph, by the id read shows, or $name: the section ends with it."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "remove", default_ = "false")]
+    #[tag(
+        json = "remove",
+        default_ = "false",
+        doc = "The paragraph stops ending a section, which joins the one after it."
+    )]
     pub remove: bool,
     #[tag(
         json = "break_type",
         default_ = "null",
         enum_ = "nextPage,continuous,oddPage,evenPage,nextColumn",
-        schema = "w:ST_SectionMark"
+        schema = "w:ST_SectionMark",
+        doc = "Where the next page or column of text starts."
     )]
     pub break_type: Option<String>,
 }
@@ -98,6 +106,11 @@ impl SetSectionBoundary {
             let mut owner = s.parent();
             if docx_model::is_w(owner, "pPr") {
                 owner = owner.and_then(|n| n.parent());
+            }
+            // A boundary inside a content control or table counts where the
+            // body block that holds it stands.
+            while let Some(n) = owner.filter(|&n| n != body && n.parent() != Some(body)) {
+                owner = n.parent();
             }
             owner == Some(body) || position(owner) >= position(Some(p))
         });

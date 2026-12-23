@@ -28,6 +28,10 @@ pub(crate) struct Converter {
     /// per cell, never decoded or translated again.
     pub(crate) long_sst: RefCell<HashSet<i64>>,
     pub(crate) long_master: RefCell<HashSet<i64>>,
+    /// fits and hidden bound the work on what a view does not show
+    /// (entry_in).
+    pub(crate) fits: RefCell<Bitset>,
+    pub(crate) hidden: Cell<i64>,
 }
 
 /// newConverter makes a converter for the named sheet of b (b not nil):
@@ -118,9 +122,21 @@ impl Converter {
     ///   - rc.VM != 0: a NoteRichValue note; the stored value is shown.
     pub(crate) fn entry(&self, rc: &RawCell) -> Option<xlsx_model::Entry> {
         let value = self.value(rc).unwrap_or_default();
+        self.complete(rc, value, self.formula_text(rc))
+    }
+
+    /// complete is the entry of rc with its value and formula, the array
+    /// membership and the notes on what is not modelled; it is none when
+    /// entry is.
+    pub(crate) fn complete(
+        &self,
+        rc: &RawCell,
+        value: Value,
+        formula: String,
+    ) -> Option<xlsx_model::Entry> {
         let mut e = xlsx_model::Entry {
             value,
-            formula: self.formula_text(rc),
+            formula,
             ..Default::default()
         };
         if rc.f.present {

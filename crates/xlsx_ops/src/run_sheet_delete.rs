@@ -184,7 +184,13 @@ impl Spec for SheetDelete {
                 ));
             }
         }
-        let order = ws.order();
+        let tabs = xlsx_formula::Tabs {
+            order: ws.order(),
+            no_cells: sheets
+                .iter()
+                .map(|s| s.kind == xlsx_edit::SheetKind::KindChartsheet)
+                .collect(),
+        };
 
         // Rewrite every other worksheet; nothing is written before the
         // guards and every scan have passed (a later refusal rolls back the
@@ -202,21 +208,21 @@ impl Spec for SheetDelete {
                     // delete reaches is left alone (§10); its tables are
                     // still checked.
                     let affects = |text: &str| {
-                        xlsx_formula::drop_sheet(text, &order, &ref_.name, &tables)
+                        xlsx_formula::drop_sheet(text, &tabs, &ref_.name, &tables)
                             .map_or(true, |d| d.text != text)
                     };
                     if !ws.leaves_alone(&sr.name, &err, &affects) {
                         return Err(from_edit(err, "at"));
                     }
-                    table_formulas_guard(env, &sr.name, &order, &ref_.name, &tables)?;
+                    table_formulas_guard(env, &sr.name, &tabs, &ref_.name, &tables)?;
                     continue;
                 }
             };
             if let Some(ext) = s.element("extLst")? {
                 guard.ext_lsts.push([sr.name.clone(), ext]);
             }
-            table_formulas_guard(env, &sr.name, &order, &ref_.name, &tables)?;
-            let cells = drop_in_sheet(&s.text()?, &order, &ref_.name, &tables)?;
+            table_formulas_guard(env, &sr.name, &tabs, &ref_.name, &tables)?;
+            let cells = drop_in_sheet(&s.text()?, &tabs, &ref_.name, &tables)?;
             depends |= cells.depends;
             let mut sd = SheetDrop {
                 name: sr.name.clone(),
@@ -228,7 +234,7 @@ impl Spec for SheetDelete {
                 let Some(xml) = s.element(local)? else {
                     continue;
                 };
-                let (out, ed) = drop_element(local, &xml, &order, &ref_.name, &tables)?;
+                let (out, ed) = drop_element(local, &xml, &tabs, &ref_.name, &tables)?;
                 depends |= ed.depends;
                 for area in &ed.ref_blocks {
                     env.ref_errors
@@ -246,7 +252,7 @@ impl Spec for SheetDelete {
         delete_guard(&guard, &ref_.name, &tables)?;
         drop(guard);
         for n in ws.defined_names()? {
-            xlsx_formula::drop_sheet(&n.text, &order, &ref_.name, &tables).map_err(drop_refusal)?;
+            xlsx_formula::drop_sheet(&n.text, &tabs, &ref_.name, &tables).map_err(drop_refusal)?;
         }
         let had_formulas = sheet_has_formulas(env, &ref_)?;
         for sd in drops.iter().filter(|sd| sd.changed != 0) {
@@ -280,7 +286,7 @@ impl Spec for SheetDelete {
         }
         let mut edits = Vec::new();
         for (i, n) in ws.defined_names()?.iter().enumerate() {
-            let d = xlsx_formula::drop_sheet(&n.text, &order, &ref_.name, &tables)
+            let d = xlsx_formula::drop_sheet(&n.text, &tabs, &ref_.name, &tables)
                 .map_err(drop_refusal)?;
             depends |= d.depends;
             if d.text == n.text {
@@ -324,14 +330,14 @@ pub(crate) fn unreadable_rels() -> Error {
 pub(crate) fn table_formulas_guard(
     env: &Env,
     other: &str,
-    order: &[String],
+    tabs: &xlsx_formula::Tabs,
     name: &str,
     tables: &[String],
 ) -> Result<()> {
     for t in env.ws.tables(other).map_err(|e| from_edit(e, "at"))? {
         let text = env.ws.part_text(&t.part)?;
         let read = xlsx_sheet::formula_texts("table", &text, &mut |_, _, _, f| {
-            match xlsx_formula::drop_sheet(f, order, name, tables) {
+            match xlsx_formula::drop_sheet(f, tabs, name, tables) {
                 Ok(d) if d.text == f && !d.depends => Ok(()),
                 _ => Err(delete_refused(format!(
                     "a column formula of table {} reads the sheet",
@@ -460,7 +466,7 @@ pub fn dangling_links(ws: &Rc<Workspace>, gone: &[String]) -> Vec<DanglingLink> 
 /// mayHoldLinks reports whether worksheet sr may hold cell hyperlinks,
 /// so that cellLinks opens it: true when the plan touched its part
 /// (touched is ws.Touched) or its part cannot be read here, and
-/// otherwise when its text has "hyperlink" in it. The test is a
+/// otherwise when its text has "hyperlink" in it or is UTF-16. The test is a
 /// prefilter on the text, not a parse: it spares a full scan of every
 /// large untouched sheet with no hyperlinks (a sheet.delete of a small
 /// sheet beside a 200,000-row one took twice the time and 30 MB more
@@ -475,6 +481,7 @@ pub(crate) fn may_hold_links(ws: &Workspace, sr: &SheetRef, touched: &[String]) 
     let mut w = ContainsWriter {
         needle: b"hyperlink",
         tail: Vec::new(),
+        begun: false,
     };
     ws.package()
         .part(&sr.part)
@@ -659,11 +666,14 @@ pub(crate) fn vml_formulas(src: &str) -> Vec<String> {
 
 /// containsWriter is an io::Write that looks for needle in the bytes
 /// streamed through it, across write boundaries, and fails with
-/// "found" once it has seen it.
+/// "found" once it has seen it, or at once when the stream starts as
+/// UTF-16, in which it cannot see it.
 pub(crate) struct ContainsWriter {
     pub(crate) needle: &'static [u8],
     /// the last needle.len()-1 bytes written
     pub(crate) tail: Vec<u8>,
+    /// something was written
+    pub(crate) begun: bool,
 }
 
 /// contains_bytes reports whether needle, not empty, is in b.
@@ -681,6 +691,11 @@ impl std::io::Write for ContainsWriter {
     /// Write looks for the needle in p and where it straddles the previous
     /// write; it fails on a match.
     fn write(&mut self, p: &[u8]) -> std::io::Result<usize> {
+        let utf16 = !self.begun && matches!(p, [0xFF | 0xFE, ..]);
+        self.begun = true;
+        if utf16 {
+            return Err(std::io::Error::other("found"));
+        }
         let k = self.needle.len() - 1;
         self.tail.extend_from_slice(&p[..k.min(p.len())]);
         if contains_bytes(&self.tail, self.needle) || contains_bytes(p, self.needle) {
@@ -719,6 +734,7 @@ mod tests {
         let new = || ContainsWriter {
             needle: b"hyperlink",
             tail: Vec::new(),
+            begun: false,
         };
         for text in ["<hyperlinks>", "xx<x:hyperlink ref=\"A1\"/>", "hyperlink"] {
             for split in 0..=text.len() {

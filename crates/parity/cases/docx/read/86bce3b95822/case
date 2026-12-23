@@ -1,0 +1,9 @@
+arg docx
+arg read
+arg in.docx
+arg --kind
+arg revisions
+in 2d1355589d7485e769a373d3e1df9164837dde9f9afb616786f54fd7c64e29b6 in.docx
+exit 0
+stdout 8704382058b70a5e58e986299ebdaf83916bfe990ce65eb204f15ba4bbb26ecb
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

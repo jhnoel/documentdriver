@@ -292,6 +292,9 @@ func (o *ReplaceParagraph) replace(env *Env, t replaceTarget) error {
 	// it and kept, so the revision records only the words that change.
 	track := env.Mode == ModeTrack
 	ru := reuseContent(t.reads, p, atoms, pieces, ordered, track)
+	if ru.noDirection {
+		return refuseDirection("html", id)
+	}
 
 	h := t.h
 	if h == nil {
@@ -418,6 +421,25 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		if err != nil {
 			return err
 		}
+		// Splitting a hyperlink can leave ru.before in, or make it, the
+		// first half: after is content the place comes before, and
+		// follow finds the half that holds it.
+		var after, outer *tree.Node
+		if n := len(keepList); n > 0 && ru.before != nil {
+			nodes := keepList[n-1].nodes
+			if end := nodes[len(nodes)-1]; ru.before != end && within(end, ru.before) {
+				after, outer = nextKept(ru.before, end, keepNodes), ru.before.Parent()
+			}
+		}
+		follow := func() {
+			if after != nil {
+				ru.before = topChild(outer, after)
+				tail = ru.before
+			}
+			if ru.in.c != nil && ru.before != nil {
+				ru.in.c = ru.before.Parent()
+			}
+		}
 		// A kept piece is in a link only where the html has it in one.
 		for i, k := range keepList {
 			if err := relinkKept(h, env.Rev, p, k, want[k.ref], segs[i], segs[i+1], hrefs, opt); err != nil {
@@ -427,10 +449,22 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 		// Each new segment goes just before the kept piece after it, the
 		// last after the paragraph's old content; the part of a segment
 		// next to a piece kept in a hyperlink that links where it does
-		// goes into that hyperlink.
+		// goes into that hyperlink. Where the wrapper that holds the
+		// piece holds kept content on the segment's other side too, the
+		// segment goes into the wrapper, right beside the piece.
+		// firsts holds the first kept node of each wrapper asked about.
+		firsts := map[*tree.Node]*tree.Node{}
+		keptBefore := func(w, n *tree.Node) bool {
+			first, ok := firsts[w]
+			if !ok {
+				first = firstKept(w, keepNodes)
+				firsts[w] = first
+			}
+			return first != n
+		}
 		for i, k := range keepList {
 			container, before := p, topChild(p, k.nodes[0])
-			if i > 0 && topChild(p, keepList[i-1].nodes[0]) == before && before != k.nodes[0] {
+			if before != k.nodes[0] && (i > 0 && topChild(p, keepList[i-1].nodes[0]) == before || keptBefore(before, k.nodes[0])) {
 				container, before = k.nodes[0].Parent(), k.nodes[0]
 			}
 			seg := segs[i]
@@ -440,8 +474,39 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 					return err
 				}
 				container, before, seg = hl, k.nodes[0], in
-			} else if model.IsW(container, "hyperlink") {
-				seg = unlinked(seg, view.HyperlinkHref(container, hrefs))
+			} else if hl := enclosingLink(p, k.nodes[0]); container != p && hl != nil {
+				// Inside a link, however deep, the segment is in it as
+				// it is: a hyperlink never goes into another. Before the
+				// first kept content of the link, only the part that
+				// links there goes in; between two, the link is cut
+				// around the part that does not.
+				href := view.HyperlinkHref(hl, hrefs)
+				if !keptBefore(hl, k.nodes[0]) {
+					out, in := splitLinked(seg, href, true)
+					if err := placeBesideLinks(place, hl.Parent(), hl, out, hrefs); err != nil {
+						return err
+					}
+					seg = in
+				} else if at := topChild(hl, k.nodes[0]); linksOnly(seg, href) {
+					seg = unlinked(seg, href)
+				} else if at != k.nodes[0] && keptBefore(at, k.nodes[0]) {
+					return errInLink()
+				} else {
+					var in, out []html.Atom
+					in, out = splitLinked(seg, href, false)
+					out, seg = splitLinked(out, href, true)
+					if err := place(hl, at, in); err != nil {
+						return err
+					}
+					right, err := cutLink(env, h, place, hl, at, out, hrefs)
+					if err != nil {
+						return err
+					}
+					container = before.Parent()
+					if ru.in.c == hl {
+						ru.in.c = right
+					}
+				}
 			} else if container == p {
 				// Text linked where a hyperlink right before links (the
 				// piece taken out of it, say) goes into it.
@@ -454,10 +519,47 @@ func (o *ReplaceParagraph) replaceContent(env *Env, h *core.Handle, t replaceTar
 				return err
 			}
 		}
+		follow()
 		last := segs[len(keepList)]
 		if n := len(keepList); n > 0 {
 			k := keepList[n-1]
 			end := k.nodes[len(k.nodes)-1]
+			if ru.before != nil && ru.before != end && within(end, ru.before) {
+				if hl := enclosingLink(p, end); hl != nil {
+					next := nextKept(ru.before, end, keepNodes)
+					if next == nil || !within(next, hl) {
+						// The link ends before the content after.
+						var tail *tree.Node
+						if next != nil && within(next, hl.Parent()) {
+							tail = topChild(hl.Parent(), next)
+						}
+						in, out := splitLinked(last, view.HyperlinkHref(hl, hrefs), false)
+						if err := place(end.Parent(), model.NextElement(end), in); err != nil {
+							return err
+						}
+						return placeBesideLinks(place, hl.Parent(), tail, out, hrefs)
+					}
+					href := view.HyperlinkHref(hl, hrefs)
+					if !linksOnly(last, href) {
+						at := topChild(hl, next)
+						if within(end, at) {
+							return errInLink()
+						}
+						in, out := splitLinked(last, href, false)
+						if err := place(end.Parent(), model.NextElement(end), in); err != nil {
+							return err
+						}
+						out, in = splitLinked(out, href, true)
+						right, err := cutLink(env, h, place, hl, at, out, hrefs)
+						if err != nil {
+							return err
+						}
+						return place(right, at, in)
+					}
+					last = unlinked(last, href)
+				}
+				return place(end.Parent(), model.NextElement(end), last)
+			}
 			if hl := end.Parent(); model.IsW(hl, "hyperlink") && hl.Parent() == p {
 				in, out := splitLinked(last, view.HyperlinkHref(hl, hrefs), false)
 				if err := place(hl, model.NextElement(end), in); err != nil {
@@ -639,6 +741,37 @@ func topChild(p, n *tree.Node) *tree.Node {
 	return n
 }
 
+// firstKept returns the first kept node (keep) in wrapper w, w itself
+// left out, or nil.
+func firstKept(w *tree.Node, keep map[*tree.Node]bool) *tree.Node {
+	var first *tree.Node
+	w.Walk(func(c *tree.Node) bool {
+		if first == nil && c != w && keep[c] {
+			first = c
+		}
+		return first == nil
+	})
+	return first
+}
+
+// nextKept returns the first kept node (keep) of w after its kept node
+// n, or nil.
+func nextKept(w, n *tree.Node, keep map[*tree.Node]bool) *tree.Node {
+	var next *tree.Node
+	past := false
+	w.Walk(func(c *tree.Node) bool {
+		if c == n {
+			past = true
+			return false
+		}
+		if past && next == nil && keep[c] {
+			next = c
+		}
+		return next == nil
+	})
+	return next
+}
+
 // contentEnd is where content added after a paragraph's old content goes:
 // the element after its last content child (a run, a wrapper, an
 // equation: not properties or a marker), nil for its end; for a
@@ -740,17 +873,14 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 			if err := env.Rev.Delete(h, []*tree.Node{n}); err != nil {
 				return err
 			}
-		case model.IsW(n, "hyperlink"), model.IsW(n, "fldSimple"), model.IsW(n, "smartTag"), model.IsW(n, "customXml"),
-			model.IsW(n, "dir"), model.IsW(n, "bdo"), model.IsW(n, "ins"):
+		case descended(n):
 			if env.Mode == ModeDirect && !holdsAny(n, keep) && (into == nil || !within(into, n)) {
 				// Directly, the wrapper goes with its content; its markers
-				// (a bookmark inside a link) and content outside a run
-				// (B89) stay, in its place.
-				for _, m := range n.Elements() {
-					if model.Classify(m) == model.KindMarker || model.ShownAs(m, false) == model.ShownStray {
-						if err := h.PutBefore(m, n); err != nil {
-							return err
-						}
+				// (a bookmark inside a link, or inside a wrapper in it)
+				// and content outside a run (B89) stay, in its place.
+				for _, m := range strayIn(n) {
+					if err := h.PutBefore(m, n); err != nil {
+						return err
 					}
 				}
 				if err := h.RemoveNode(n); err != nil {
@@ -776,6 +906,31 @@ func deleteLive(env *Env, h *core.Handle, c *tree.Node, keep map[*tree.Node]bool
 		}
 	}
 	return nil
+}
+
+// descended reports whether n is a wrapper deleteLive goes into: a
+// hyperlink, a simple field, a smart tag, custom XML, a bidi wrapper or
+// an insertion.
+func descended(n *tree.Node) bool {
+	return model.IsW(n, "hyperlink") || model.IsW(n, "fldSimple") || model.IsW(n, "smartTag") || model.IsW(n, "customXml") ||
+		model.IsW(n, "dir") || model.IsW(n, "bdo") || model.IsW(n, "ins")
+}
+
+// strayIn returns the markers and the content outside a run in wrapper n
+// and in the wrappers in it (descended), in document order.
+func strayIn(n *tree.Node) []*tree.Node {
+	var out []*tree.Node
+	n.Walk(func(m *tree.Node) bool {
+		if m == n {
+			return true
+		}
+		if model.Classify(m) == model.KindMarker || model.ShownAs(m, false) == model.ShownStray {
+			out = append(out, m)
+			return false
+		}
+		return descended(m)
+	})
+	return out
 }
 
 // holdsAny reports whether n holds one of the kept nodes.
@@ -851,7 +1006,9 @@ func replaceParagraphProperties(env *Env, h *core.Handle, p *tree.Node, a html.P
 		if style != current {
 			if style == "" {
 				if ps := model.ChildW(ppr, "pStyle"); ps != nil {
-					return h.RemoveNode(ps)
+					if err := h.RemoveNode(ps); err != nil {
+						return err
+					}
 				}
 			} else if err := setStyle(h, p, style); err != nil {
 				return err

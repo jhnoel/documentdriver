@@ -5,17 +5,29 @@ use std::rc::Rc;
 /// InsertTable is table.insert (docxdriver's insert_table).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertTable {
-    #[tag(json = "at")]
+    #[tag(
+        json = "at",
+        doc = "The paragraph to insert beside, by the id read shows, or $name."
+    )]
     pub at: ParagraphAddress,
-    #[tag(json = "position")]
+    #[tag(json = "position", doc = "Before or after at.")]
     pub position: InsertPosition,
-    #[tag(json = "rows")]
+    #[tag(json = "rows", doc = "1 to 100.")]
     pub rows: Whole,
-    #[tag(json = "columns")]
+    #[tag(json = "columns", doc = "1 to 100.")]
     pub columns: Whole,
-    #[tag(json = "cells", default_ = "null", chars = "xml")]
+    #[tag(
+        json = "cells",
+        default_ = "null",
+        chars = "xml",
+        doc = "The cells' content, a list for each row: inline HTML. Cells left out are empty."
+    )]
     pub cells: Option<Vec<Vec<String>>>,
-    #[tag(json = "as", default_ = "null")]
+    #[tag(
+        json = "as",
+        default_ = "null",
+        doc = "A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ..."
+    )]
     pub alias: Option<String>,
 }
 
@@ -34,6 +46,16 @@ pub(crate) fn op_table_insert() -> OpDef {
         track_guards: vec!["inserting after the last block of a table cell".into()],
         ..Default::default()
     }
+}
+
+/// onlyMarkers reports whether no block follows in the cell from ref, its
+/// next element, on: only markers (bookmark ends, range ends) or nothing.
+fn only_markers(ref_: Option<Node>) -> bool {
+    std::iter::successors(ref_, |&n| docx_model::next_element(n)).all(|n| {
+        docx_model::BODY_MILESTONES
+            .iter()
+            .any(|l| docx_model::is_w(n, l))
+    })
 }
 
 impl InsertTable {
@@ -112,7 +134,7 @@ impl InsertTable {
         } else {
             docx_model::next_element(reg.insert_after(p))
         };
-        let ends_cell = docx_model::is_w(c, "tc") && ref_.is_none();
+        let ends_cell = docx_model::is_w(c, "tc") && only_markers(ref_);
         if ends_cell && env.mode.0 == MODE_TRACK {
             return Err(reject(
                 "refused_in_mode",

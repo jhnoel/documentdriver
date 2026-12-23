@@ -337,3 +337,16 @@ func TestCodecSet(t *testing.T) {
 		t.Fatalf("a value that does not read back: %v", err)
 	}
 }
+
+// TestEnsureFirstChildBeforeUnknown checks that a child the schema puts
+// before every other goes before an element the table does not know too.
+func TestEnsureFirstChildBeforeUnknown(t *testing.T) {
+	w, p := openRootBody(t, "", `<w:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"/><w:r/></w:p>`)
+	h := w.Target(docPart, "p1", []*tree.Node{p})
+	if err := h.Ensure(nil, W("pPr")); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(p); got != "w:pPr mc:AlternateContent w:r" {
+		t.Fatalf("p children %q", got)
+	}
+}

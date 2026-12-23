@@ -159,7 +159,9 @@ func sameHazards(r *Result) error {
 			want = append(want, Hazard{Kind: kind, ID: k.Part, Detail: detail})
 		}
 	}
-	if !slices.Equal(r.Hazards, want) {
+	// A new one is a loss an operation reports, not a finding.
+	found := slices.DeleteFunc(slices.Clone(r.Hazards), func(h Hazard) bool { return h.New })
+	if !slices.Equal(found, want) {
 		return fmt.Errorf("hazards %v, a full check gives %v", r.Hazards, want)
 	}
 	return nil

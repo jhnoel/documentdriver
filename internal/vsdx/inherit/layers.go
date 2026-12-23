@@ -141,8 +141,8 @@ func LayerColor(d *doc.Document, l Layer) LayerPaint {
 	}
 	p := LayerPaint{Hex: hex}
 	if l.ColorTrans != "" {
-		if v, ok := vsd.Number(l.ColorTrans); ok {
-			p.Trans, p.HasTrans = v*100, true
+		if v, ok := vsd.Scaled(l.ColorTrans, 100); ok {
+			p.Trans, p.HasTrans = v, true
 		}
 	}
 	return p

@@ -45,8 +45,9 @@ type Stats struct {
 //     plus one.
 //   - Array formulas and data tables (t="array", t="dataTable"): moved
 //     whole (ref shifted) when the edit is entirely before or after
-//     them; refused (*Refused) when it cuts them; a delete that removes
-//     one whole removes it.
+//     them; refused (*Refused) when it cuts them, their first cell
+//     included, or deletes a data table's input cell; a delete that
+//     removes one whole removes it.
 //   - A cell holding a value or a formula left past the grid by an
 //     insert is refused (*Refused); formatting alone pushed past it (a
 //     row with only attributes or style-only cells, a cell with only a
@@ -58,25 +59,29 @@ type Stats struct {
 // gained #REF!. The output is well formed (each piece is built with
 // splice.Writer or copied); the caller re-indexes it (SetPieces).
 func SheetData(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, error) {
-	out, stats, _, err := sheetData(xml, sh, e, false)
+	out, stats, _, err := sheetData(xml, sh, e, false, 0)
 	return out, stats, err
 }
 
 // sheetDataHeld is SheetData that returns the formatting an insert
 // pushes past the grid (whole rows and cells, each with the text before
 // it, at their positions after e) instead of dropping it, to be held
-// for the rest of the plan (ruling B52).
-func sheetDataHeld(xml string, sh formula.Sheets, e formula.Edit) (string, Stats, *edit.Held, error) {
-	return sheetData(xml, sh, e, true)
+// for the rest of the plan (ruling B52). It is errTooLarge when the
+// shared formulas it takes apart need more than room bytes (checkRoom).
+func sheetDataHeld(xml string, sh formula.Sheets, e formula.Edit, room int64) (string, Stats, *edit.Held, error) {
+	return sheetData(xml, sh, e, true, room)
 }
 
 // sheetData is SheetData, and with hold sheetDataHeld.
-func sheetData(xml string, sh formula.Sheets, e formula.Edit, hold bool) (string, Stats, *edit.Held, error) {
+func sheetData(xml string, sh formula.Sheets, e formula.Edit, hold bool, room int64) (string, Stats, *edit.Held, error) {
 	if _, err := formula.Shift("", sh, e); err != nil {
 		return "", Stats{}, nil, err
 	}
 	groups, nextSI, err := sdSharedGroups(xml)
 	if err != nil {
+		return "", Stats{}, nil, err
+	}
+	if err := checkRoom(groups, sh, e, room); err != nil {
 		return "", Stats{}, nil, err
 	}
 	stats := Stats{}
@@ -388,6 +393,11 @@ func (w *sdW) run() error {
 		}
 		empty := t.Kind == xmlscan.EmptyTag
 		if len(w.stack) > 0 && w.stack[len(w.stack)-1].skip {
+			if w.stack[len(w.stack)-1].kind == sdKRow && name == "c" {
+				if err := w.deletedCell(t); err != nil {
+					return err
+				}
+			}
 			if !empty {
 				w.stack = append(w.stack, sdFr{name, sdKOther, true})
 			}
@@ -588,13 +598,13 @@ func (w *sdW) cellTag(t xmlscan.Token) (int, error) {
 			return 0, err
 		}
 		if cut {
-			kind := "a multi-cell array formula"
-			if ftype == "dataTable" {
-				kind = "a data table"
-			}
-			return 0, &Refused{Construct: kind + " at " + w.e.Sheet + "!" + ref}
+			return 0, w.cutArray(ftype, ref)
 		}
 		del = whole
+	} else if del {
+		if err := w.deletedCell(t); err != nil {
+			return 0, err
+		}
 	}
 	w.cellR, w.cellC = newR, newC
 	w.inR, w.inC = r, c
@@ -724,6 +734,9 @@ func (w *sdW) arrayF(f sdF, post formula.Cell) error {
 				return err
 			}
 			if shifted != orig {
+				if _, gone, _ := formula.ParseRefBody(shifted); gone {
+					return &Refused{Construct: "a data table's input cell at " + w.e.Sheet + "!" + orig}
+				}
 				edits = append(edits, sdEdit{a.vs, a.ve, shifted})
 			}
 		}
@@ -1065,7 +1078,7 @@ func sdFText(xml string, t xmlscan.Token) (string, int, int, int, error) {
 					return xmlscan.DecodeText(seg), start, contentEnd, end, nil
 				}
 				b = &strings.Builder{}
-				b.Grow(len(xml) - start)
+				b.Grow(contentEnd - start)
 				b.WriteString(xmlscan.DecodeText(seg))
 			} else {
 				b.WriteString(xmlscan.DecodeText(seg))
@@ -1073,7 +1086,7 @@ func sdFText(xml string, t xmlscan.Token) (string, int, int, int, error) {
 		case xmlscan.CData:
 			if b == nil {
 				b = &strings.Builder{}
-				b.Grow(len(xml) - start)
+				b.Grow(contentEnd - start)
 			}
 			b.WriteString(xml[ct.Start+9 : ct.End-3])
 		default:

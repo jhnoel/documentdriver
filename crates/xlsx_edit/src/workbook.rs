@@ -264,7 +264,29 @@ impl Workspace {
         self.add_sheet_entry(name, &part)
     }
 
-    /// addSheetEntry adds a workbook relationship to the worksheet part
+    /// worksheetRelType returns the type of a new worksheet's relationship in
+    /// rels, the workbook's: ctypes.RelWorksheet, and in a Strict workbook
+    /// that type in the vocabulary of the first sheet's relationship
+    /// (ctypes.Rebase).
+    fn worksheet_rel_type(&self, rels: &opc::Rels) -> gostd::Result<String> {
+        let root = self.workbook_tree()?.root();
+        let strict = root.is_some_and(|r| r.space() == xlsx_sml::NS_STRICT);
+        let rebased = |s: &SheetRef| {
+            let r = rels
+                .get(&s.rid)
+                .filter(|_| s.kind != SheetKind::KindMissing)?;
+            ctypes::rebase(&r.type_, ctypes::REL_WORKSHEET)
+        };
+        let of_sheet = if strict {
+            self.sheets.borrow().iter().find_map(rebased)
+        } else {
+            None
+        };
+        Ok(of_sheet.unwrap_or_else(|| ctypes::REL_WORKSHEET.into()))
+    }
+
+    /// addSheetEntry adds a workbook relationship (worksheetRelType) to the
+    /// worksheet part
     /// and a <sheet> entry named name for it after the last one (sheetId the
     /// largest plus one), then ReloadBook. The relationship's target is
     /// relative to the workbook's folder when the part is under it (as
@@ -278,7 +300,7 @@ impl Workspace {
         let target = part.strip_prefix(dir.as_str()).unwrap_or(part);
         let rels = self.pkg.rels(&self.wb)?;
         self.core.declare_part(&rels.name());
-        let rid = rels.add(ctypes::REL_WORKSHEET, target, false)?;
+        let rid = rels.add(&self.worksheet_rel_type(&rels)?, target, false)?;
         let id = self.sheets.borrow().iter().map(|s| s.id).fold(0, i64::max);
         let h = self.workbook_handle()?;
         let Some(sheets) = main_child(h.elem(0), "sheets") else {
@@ -345,7 +367,7 @@ impl Workspace {
         let entry = main_child(h.elem(0), "sheets").and_then(|sheets| {
             sheets
                 .elements_seq()
-                .filter(|e| e.local() == "sheet")
+                .filter(|e| e.is(sheets.space(), "sheet"))
                 .nth(r.index as usize)
         });
         let Some(e) = entry else {
@@ -370,7 +392,7 @@ impl Workspace {
         if self.is_big(part) {
             bail!("edit: {part} is read through Sheet");
         }
-        Ok(text_of(self.pkg.part(part)?.bytes()?))
+        Ok(text_of(self.pkg.part(part)?.text()?))
     }
 
     /// SetPartText replaces a small part that no tree edit of this plan has

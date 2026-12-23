@@ -97,11 +97,24 @@ impl Env {
         if pieces.is_empty() {
             return Ok(());
         }
+        if pieces
+            .iter()
+            .any(|p| p.text.contains(docx_model::OBJECT_CHAR))
+        {
+            return Err(reject(
+                "operation_failed",
+                "html",
+                format!(
+                    "blocked in paragraph {}: html holds U+FFFC, which stands for an equation or other object — text.insert cannot create one",
+                    t.id
+                ),
+            ));
+        }
         let para = docx_span::read(t.p);
         let like = typing_r_pr(&para, point, false);
         let off = para.point(docx_model::View::Current, point)?;
         ruby_guard(
-            t.p,
+            &para,
             &t.id,
             docx_span::Span {
                 para: t.p,
@@ -110,6 +123,7 @@ impl Env {
             },
             field,
         )?;
+        let stay = self.anchor_direction(t, &para, point);
         let write = self.note_writer(&t.part, t.p, &t.id);
         let mut runs = Vec::with_capacity(pieces.len());
         for p in pieces {
@@ -126,6 +140,7 @@ impl Env {
                 note: Some(note),
             });
         }
-        self.insert_runs(t, off, None, &runs, like, true, field)
+        let mut reading = docx_span::Reading::new(docx_span::read(t.p));
+        self.insert_runs(t, &mut reading, off, stay, &runs, like, true, field)
     }
 }

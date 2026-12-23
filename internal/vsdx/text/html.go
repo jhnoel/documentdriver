@@ -3,6 +3,7 @@ package text
 import (
 	"strings"
 
+	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
@@ -243,7 +244,7 @@ func writeCharStyles(sb *strings.Builder, cf CharFormat) int {
 		add("color", cf.Color)
 	}
 	if cf.Font != "" {
-		add("font-family", "'"+cssStr(cf.Font)+"'")
+		add("font-family", htmlx.QuoteName(cf.Font))
 	}
 	return n
 }
@@ -274,13 +275,4 @@ func writeParaStyles(sb *strings.Builder, pf ParaFormat) int {
 	add("margin-right", pf.MarginRight)
 	add("text-indent", pf.Indent)
 	return n
-}
-
-// cssStr escapes s for use inside a quoted CSS string, as pptx's
-// cssStr does: backslash and single quote, in that order.
-func cssStr(s string) string {
-	if !strings.ContainsAny(s, `\'`) {
-		return s
-	}
-	return strings.ReplaceAll(strings.ReplaceAll(s, `\`, `\\`), `'`, `\'`)
 }

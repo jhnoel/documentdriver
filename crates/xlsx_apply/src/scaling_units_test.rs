@@ -546,3 +546,51 @@ fn scaling_validations() {
         )
     });
 }
+
+/// Writing a column of cells after an array formula was overwritten, and
+/// overwriting a column of array formulas, are linear in the memory and the
+/// time on a sheet of many array formulas, of one cell or of two (the live
+/// list of anchors is kept, never copied, rebuilt or walked per cell).
+#[test]
+fn scaling_many_anchors() {
+    let test = "scaling_units_test::scaling_many_anchors";
+    let over = |first: &'static str, to: &'static str, last: &'static str| {
+        move |n: usize| -> Run {
+            let n = n * UNIT_ROWS;
+            let rows = move || {
+                each(n, |s, r| {
+                    write!(
+                        s,
+                        r#"<row r="{r}"><c r="A{r}"><f t="array" ref="A{r}:{last}{r}">1+1</f><v>2</v></c></row>"#
+                    )
+                })
+            };
+            let values = (0..n).map(|i| vec![xlsx_ops::num(i as f64)]).collect();
+            dry_run(
+                move || Book {
+                    sheets: vec![sheet("S", rows())],
+                    ..Default::default()
+                },
+                vec![
+                    Box::new(xlsx_ops::CellSet {
+                        at: at_cell(first),
+                        value: xlsx_ops::num(-7.0),
+                    }),
+                    Box::new(xlsx_ops::RangeSet {
+                        at: at_range(to),
+                        values: xlsx_ops::Grid(values),
+                    }),
+                ],
+            )
+        }
+    };
+    let beside = "range.set beside many array formulas";
+    scales(test, beside, &over("S!A1", "S!B1", "A"));
+    time_scales(test, beside, &over("S!A1", "S!B1", "A"));
+    let wide = "range.set beside many array formulas of two cells";
+    scales(test, wide, &over("S!D1", "S!C1", "B"));
+    time_scales(test, wide, &over("S!D1", "S!C1", "B"));
+    let on = "range.set over many array formulas";
+    scales(test, on, &over("S!A1", "S!A1", "A"));
+    time_scales(test, on, &over("S!A1", "S!A1", "A"));
+}

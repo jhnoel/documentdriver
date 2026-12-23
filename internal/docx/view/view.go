@@ -108,12 +108,16 @@ const (
 	// RegionNote is one block of a footnote's or endnote's content, or
 	// one of a table's cells there (Block.Inner).
 	RegionNote
+	// RegionBox is one block of a text box's content, or one of a
+	// table's cells there.
+	RegionBox
 )
 
 // Region is a span of the rendered HTML (byte offsets) and the paragraphs
 // it renders: main-document paragraphs of the source for a body block,
 // paragraphs of the header or footer part for chrome, paragraphs of the
-// notes part for a block of a note.
+// notes part for a block of a note, paragraphs of the part holding it for
+// a block of a text box.
 type Region struct {
 	Kind       RegionKind
 	Start, End int

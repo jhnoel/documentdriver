@@ -21,15 +21,32 @@ pub struct PathSpec {
 /// PathItemSpec is one path of a PathSpec.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct PathItemSpec {
-    #[tag(json = "d")]
+    #[tag(json = "d", doc = "The path as SVG path text.")]
     pub d: String,
-    #[tag(json = "fill")]
+    #[tag(
+        json = "fill",
+        doc = "How the shape's fill shows in this path: not at all, as it is (norm, the default), or lighter or darker.",
+        enum_ = "none,norm,lighten,lightenLess,darken,darkenLess",
+        schema = "a:ST_PathFillMode"
+    )]
     pub fill: Opt<String>,
-    #[tag(json = "stroke")]
+    #[tag(
+        json = "stroke",
+        doc = "Whether the outline is drawn; true when left out."
+    )]
     pub stroke: Opt<bool>,
 }
 
 impl PathSpec {
+    /// The fields of one path of a list, in help.
+    pub fn help_object(&self) -> cli::ObjectHelp {
+        cli::ObjectHelp {
+            name: "Path",
+            fields: cli::field_docs(&PathItemSpec::default(), None),
+            forms: &[],
+        }
+    }
+
     /// DecodePlan implements cli.PlanDecoder: a path string, or a list of
     /// {d, fill, stroke}, with the path of any fault inside it.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -103,15 +120,33 @@ impl PathSpec {
 /// empty array empties a list.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct CustomSpec {
-    #[tag(json = "av")]
+    #[tag(
+        json = "av",
+        doc = "Adjust values, [name, formula]. Taken only as read shows it."
+    )]
     pub av: Opt<Vec<[String; 2]>>,
-    #[tag(json = "gd")]
+    #[tag(
+        json = "gd",
+        doc = "Guides, [name, formula]. Taken only as read shows it."
+    )]
     pub gd: Opt<Vec<[String; 2]>>,
-    #[tag(json = "ah")]
+    #[tag(
+        json = "ah",
+        type_ = "list of value",
+        doc = "Adjust handles. Taken only as read shows it."
+    )]
     pub ah: Opt<RawMessage>,
-    #[tag(json = "cxn")]
+    #[tag(
+        json = "cxn",
+        type_ = "list of list of 3 values",
+        doc = "Connection sites, [angle, x, y]: degrees and places from the top left of box, or guides' names."
+    )]
     pub cxn: Opt<Vec<[RawMessage; 3]>>,
-    #[tag(json = "rect")]
+    #[tag(
+        json = "rect",
+        type_ = "list of 4 values",
+        doc = "The text rectangle, [left, top, right, bottom], from the top left of box: places or guides' names."
+    )]
     pub rect: Opt<[RawMessage; 4]>,
 }
 

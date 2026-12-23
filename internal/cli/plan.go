@@ -90,7 +90,7 @@ members:
 		}
 		e := Errorf(CodeInvalidPlan, m.Key, "unknown field %q", m.Key)
 		e.Hint = "plan fields: ops, base, contract" + prefixed(settings)
-		e.Span = SpanOf(text, m.KeyOff, m.KeyOff+len(m.Key)+2)
+		e.Span = d.places.span(text, m.KeyOff, m.KeyOff+len(m.Key)+2)
 		d.errs = append(d.errs, e)
 	}
 	switch {

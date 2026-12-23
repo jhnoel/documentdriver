@@ -117,11 +117,14 @@ func cellOf(tc *tree.Node, col int) gridCell {
 }
 
 // layRow places row tr on the grid.
-func layRow(tr *tree.Node) gridRow {
+func layRow(tr *tree.Node) gridRow { return layCells(tr, rowCells(tr)) }
+
+// layCells places row tr on the grid with the given cells.
+func layCells(tr *tree.Node, cells []*tree.Node) gridRow {
 	trpr := model.ChildW(tr, "trPr")
 	r := gridRow{tr: tr, before: gridValue(trpr, "gridBefore", 0), after: gridValue(trpr, "gridAfter", 0)}
 	col := r.before
-	for _, tc := range rowCells(tr) {
+	for _, tc := range cells {
 		c := cellOf(tc, col)
 		r.cells = append(r.cells, c)
 		col += c.span

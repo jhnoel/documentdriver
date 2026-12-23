@@ -18,9 +18,8 @@ pub struct Story {
     /// document order (storyRef, the paragraphs of text boxes included).
     /// A paragraph read addresses (a stored w14:paraId, storyParaIDs)
     /// gives "<id>/equation:N" or "<id>/opaque:N"; the others keep the
-    /// story-wide address. One read does not show (in a text box's
-    /// paragraph, inside a drawing read shows as one placeholder) has no
-    /// entry.
+    /// story-wide address. One in a text box, which is not part of the
+    /// story's markup, has no entry.
     pub refs: BTreeMap<String, String>,
 }
 
@@ -39,11 +38,11 @@ pub fn read_story(
     let story = r.story_para_ids(&d.para_ids().ids);
     r.story.replace(Some(Rc::new(story)));
     r.shown.replace(Some(BTreeMap::new()));
-    let (mut html, _, blank, sink) = r.render_chrome_inner(part);
+    let (mut html, _, blank, ctx) = r.render_chrome_inner(part);
     if let Some(err) = r.err.take() {
         return Err(err);
     }
-    if sink.is_some_and(|s| !s.sources.borrow().is_empty()) {
+    if ctx.is_some_and(|c| !c.sink.sources.borrow().is_empty()) {
         html = alias_sources(&html, &docx_model::asset_aliases(&d.pkg));
     }
     Ok(Story {

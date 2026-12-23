@@ -449,8 +449,7 @@ pub(crate) fn place_points(
     for c in cmds {
         let (mut xs, mut pts) = (Vec::new(), Vec::new());
         for p in &c.pts {
-            let x = to_int((p.x / kx / sx).round());
-            let y = to_int((p.y / ky / sy).round());
+            let (x, y) = (stored(p.x / kx / sx), stored(p.y / ky / sy));
             xs.extend([x, y]);
             pts.push(Pt {
                 x: x as f64 * sx * kx,
@@ -462,6 +461,13 @@ pub(crate) fn place_points(
     }
     // derive formats each number once, in EMU.
     (out, reformat(&back))
+}
+
+/// stored returns the whole number written for a coordinate v. On a shape
+/// of no width (or height) every coordinate that way is 0/0 on a path that
+/// has one, shown as 0 whatever is stored: it is written as 0.
+fn stored(v: f64) -> i64 {
+    if v.is_nan() { 0 } else { to_int(v.round()) }
 }
 
 /// reformat formats commands as derive.CustomPaths does, then reads them

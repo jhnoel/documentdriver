@@ -121,3 +121,54 @@ func TestNextIDScansEveryBranch(t *testing.T) {
 		}
 	}
 }
+
+// TestNextIDExhausted: a slide holding the largest object id, or a number
+// above it, has no free one; no id is made up for a new object.
+func TestNextIDExhausted(t *testing.T) {
+	for _, id := range []string{"4294967295", "4294967296", "9223372036854775807"} {
+		w := workspace(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(
+			`<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id="` + id + `" name=""/></p:nvGrpSpPr></p:spTree></p:cSld></p:sld>`)}))
+		if got, err := w.NextID(slide1); err == nil {
+			t.Errorf("largest id %s: NextID = %s, want an error", id, got)
+		}
+	}
+}
+
+// TestNextIDPassesAnimationTargets: an id only the timing tree still
+// names (spid) is not given to a new object; the spid of a control and of
+// an embedded object names a VML shape and does not count.
+func TestNextIDPassesAnimationTargets(t *testing.T) {
+	const (
+		legacy = `<p:oleObj spid="77"/><p:control spid="1026"/>`
+		timing = `<p:timing><p:tnLst><p:spTgt spid="9"/></p:tnLst><p:bldLst><p:bldP spid=" 12 " grpId="0"/></p:bldLst></p:timing>`
+	)
+	for _, c := range []struct{ markup, want string }{{legacy, "4"}, {legacy + timing, "13"}} {
+		slide := `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="3"/></p:spTree></p:cSld>` + c.markup + `</p:sld>`
+		w := workspace(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(slide)}))
+		if got, err := w.NextID(slide1); err != nil || got != c.want {
+			t.Errorf("%s: NextID = %s, %v; want %s", c.markup, got, err, c.want)
+		}
+	}
+}
+
+// TestNextIDBelowAnAnimationTarget: an animation target that holds the
+// largest object id does not use up the ids; the new ones are the lowest no
+// object, connector or animation names. A larger spid does not count.
+func TestNextIDBelowAnAnimationTarget(t *testing.T) {
+	for _, c := range []struct {
+		spid string
+		want []string
+	}{
+		{"4294967295", []string{"2", "4", "7"}},
+		{"4294967296", []string{"7", "8", "9"}},
+		{"9223372036854775807", []string{"7", "8", "9"}},
+	} {
+		slide := `<p:sld xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:cSld><p:spTree><p:cNvPr id="1"/><p:cNvPr id="3"/><p:stCxn id="5"/></p:spTree></p:cSld><p:timing><p:spTgt spid="6"/><p:spTgt spid="` + c.spid + `"/></p:timing></p:sld>`
+		w := workspace(t, testdeck.MinimalWith(t, map[string][]byte{"ppt/slides/slide1.xml": []byte(slide)}))
+		for _, want := range c.want {
+			if got, err := w.NextID(slide1); err != nil || got != want {
+				t.Errorf("spid %s: NextID = %s, %v; want %s", c.spid, got, err, want)
+			}
+		}
+	}
+}

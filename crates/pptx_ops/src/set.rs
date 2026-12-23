@@ -42,12 +42,14 @@ impl Op for Set {
         f.write(t, &h, &self.slide, &self.units, &who)?;
         if s.html.set {
             holds_text(&h).map_err(|e| refuse_at("html", "", e))?;
-            text::set_with(&*h, &s.html.v, Some(Rc::new(h.rels())))
+            let write = || text::set_with(&*h, &s.html.v, Some(Rc::new(h.rels())));
+            let follow = || text_timing::follow_animations(&h, write);
+            t.note_stale_picture(&h, &who, follow)
                 .map_err(|e| refuse_at("html", &who, e))?;
             if !t.is_made(&h.ref_()) {
-                // html may send the equations back in another order
-                // (data-ref equation:n): later deletions follow them.
-                t.follow_equations(&who, &s.html.v, &[String::new()], &[])
+                // html may send the equations and fields back in another
+                // order (data-ref equation:n): later deletions follow them.
+                t.follow_held(&who, &s.html.v, &[String::new()], &[])
                     .map_err(|e| refuse_at("html", &who, e))?;
             }
         }
@@ -120,7 +122,7 @@ pub(crate) fn write_body(h: &Handle, u: &Units, b: &BodySpec) -> Result<()> {
     let mut want = shown.clone();
     for a in pptx_derive::BODY_ATTRS {
         if let Some(v) = vals.get(*a) {
-            want.attrs.insert(a.to_string(), v.clone());
+            want.attrs.insert(a.to_string(), v.clone().into());
         }
     }
     if b.autofit.set && b.autofit.v != shown.autofit.mode {

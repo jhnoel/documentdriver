@@ -63,7 +63,7 @@ SIL Open Font License 1.1, DejaVu Sans under the Bitstream Vera and
 Arev licences) with their notices and licence texts, so they travel
 with the binary; the wheel carries the same files under
 `.dist-info/licenses` (`License-Expression: Apache-2.0 AND OFL-1.1 AND
-Bitstream-Vera AND LicenseRef-Arev`).
+Bitstream-Vera AND LicenseRef-Arev AND BSD-3-Clause`).
 
 ```
 documentdriver xlsx read  <file> [<sheet|range>] [--range A] [--sheet Name] [--view cells|values|formulas] [--group] [--detail styles] [--kind workbook|names|tables|styles|comments] [--limit n]
@@ -120,7 +120,7 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   listed in `help read`.
 - `render` rasterises one page with one of two renderers:
   `libreoffice`, headless LibreOffice, with pptx render's flags, and
-  `svg`, the `read --format svg` drawing rasterised in Go with no
+  `svg`, the `read --format svg` drawing rasterised by the program with no
   other program (text drawn with embedded open fonts metric-compatible
   with Calibri, Arial and Times New Roman, DejaVu Sans for characters
   they lack). `--renderer auto`, the default, is `libreoffice` when it
@@ -340,7 +340,7 @@ tables, below),
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `as`; `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.set_speaker_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
-| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation addresses, §7) |
+| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation and field addresses, §7) |
 | `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
 | `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
 | `row.delete`, `column.delete` | `at` (the first row or column deleted), `count` (1 to 1000, default 1) |
@@ -360,7 +360,12 @@ object may already hold it, §10):
   an `as` an earlier op of the plan defined is refused at `ops[n].as`.
 - `with` (text.replace), `name`, `descr` and `title` hold only
   characters XML can store (no U+0000 and no control character other
-  than tab, line feed and carriage return).
+  than tab, line feed and carriage return). A line feed in `with` is a
+  line break with the formatting of the text it stands in, which `read`
+  shows as `<br/>`.
+- A line feed in the text of `html` is white space, as in HTML, and is
+  stored as a space (write `<br>` for a line break). A text body that
+  holds line feeds already shows them and keeps those sent back.
 - `data-bu-size` takes a percentage from 25% to 400% to 1000ths of a
   percent (`46.985%`), the form `read` shows.
 
@@ -373,8 +378,9 @@ pptx slide operations:
   same plan that names the deleted slide, an object on it, or an alias
   made on it is `not_found`, and the plan applies nothing.
 - **`slide.delete {at}`** removes the slide from the slide list, the
-  custom shows that list it (a show left empty stays) and its section
-  (a section left empty stays), and deletes the slide part and every
+  custom shows that list it (a show left empty stays), its section
+  (a section left empty stays) and the list of slides folded in outline
+  view (how the editor last showed it), and deletes the slide part and every
   part only it holds: its notes slide, comments, tags, charts, embedded
   objects and media that no other part refers to. Layouts, masters,
   the notes master, the comment authors and media another slide uses
@@ -541,10 +547,11 @@ columns.
   inserted strictly inside a merged cell's span (between two of the
   rows, or columns, it covers) join it: its `row_span`
   (`column_span`) grows by `count` and the new cells it covers are
-  `merged`. Inserting at a merge's edge leaves it as it is. The other
-  rows (columns) keep their heights (widths), and the frame grows by
-  the new lines' size. A copied `a16:rowId` or `a16:colId` gets a new
-  value, unique in the table.
+  `merged` (in the file the first of each new row, or column, repeats
+  the merge's other span, as PowerPoint writes it). Inserting at a
+  merge's edge leaves it as it is. The other rows (columns) keep their
+  heights (widths), and the frame grows by the new lines' size. A copied
+  `a16:rowId` or `a16:colId` gets a new value, unique in the table.
 - `row.delete` and `column.delete` remove `count` rows (columns) from
   `at`, with their cells and text; a merged cell that spans deleted and
   kept lines loses the deleted ones from its span, one whose lines are
@@ -1150,7 +1157,7 @@ Layers.
 | `object.add` (vsdx) | `at` (a page or group), `as`, `name`, `fill`, `line`, `html`, `hyperlinks` (below, Hyperlinks; also on a picture), `layers` (below, Layers; any kind), and one of: `master` (an address, `master2`, or the master's name as `read` shows it) with `box` or `pin` (`[x, y]`, the centre) for a 2-D master, or `from`/`to`/`from_glue`/`to_glue` for a 1-D master such as Dynamic connector; `geom` (`rect`, `ellipse`) with `box` or `pin`: a master-less shape with four connection points, 1 top, 2 right, 3 bottom, 4 left; `geom` (`polyline`, `curve`) with `points` and optionally `closed` (below, Paths): a master-less path with no connection points, placed by its points, not `box` or `pin`; `kind: "connector"` with `from`, `to`, `from_glue`, `to_glue`: a master-less straight connector, point glue only (whole-shape glue needs the Dynamic connector master); `kind: "picture"` with `image` (a file path, below) and `box` or `pin`, and optionally `crop` and `name`: a picture, with no `fill`, `line`, `html`, `shadow`, `text_block` or connector fields (`invalid_operation` at the field). `shadow` and `text_block` (below, Text blocks) are accepted with `master` and `geom`, and `text_block` also with `kind: "connector"`. No `rot`, `flip_h`, `flip_v` (set them with object.set). `pin` is input only (`read` shows `box`): with `pin` and no `box`, a `geom` shape is 72 x 72 pt, and a master instance takes the master's size: it stores only its pin and inherits the rest, which Visio accepting is **Visio unconfirmed (VE1)**. `master` by name matches `name` or `name_u` as `read` shows them; an address (`master2`) is taken as an address first, and when several masters share a name the first in stored order is used |
 | `object.set` (vsdx) | `at`, and at least one of `box`, `rot`, `flip_h`, `flip_v`, `name`, `fill` (`"none"`, `{"hex":"#RRGGBB"}` or a pattern fill, below), `line` (`"none"` or `{w, color, dash}`; `color` is `{"hex":"#RRGGBB"}` as `read` shows it, or the bare string `"#RRGGBB"`; `dash` the LinePattern number, as a number or the string `read` shows; and on a connector `begin` and `end`, below), `shadow` (`"none"` or `{color, transparency, offset}`, below), `text_block` (`{valign, margins, background}`, below), and for a connector `from`, `to`, `from_glue`, `to_glue`; for a picture `image` and `crop`. `hyperlinks` (below, Hyperlinks) on any object but a guide. `layers` (below, Layers). No `html` (use text.set) |
 | `object.move` (vsdx) | `at`, `dx`, `dy` (each defaults to 0) |
-| `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed` |
+| `object.delete` (vsdx) | `at`. Connectors glued to the deleted shape lose that glue (their Connect rows and glue formulas are removed) and keep their end where it was; they appear in `changed`. The comments, data links and validation issues of the deleted shapes are removed with them. A new shape never takes an ID that something in the drawing still names. A formula or hyperlink elsewhere that names a deleted shape or page is kept as written and reported (`dead-reference`, §4) |
 | `object.duplicate` (vsdx) | `at` (a shape, group, connector or picture), `as` (names the copy), `dx`, `dy` (each defaults to 0: the copy is moved by them as object.move moves it). Rules below, Duplicating objects |
 | `object.reorder` (vsdx) | `at`, `to` (`front`, `back`, or an object of the same parent with `position`) |
 | `text.set` (vsdx) | `at` (a shape), `html`, `delete` (field addresses, §7) |
@@ -1159,8 +1166,8 @@ Layers.
 | `prop.set` | `at` (`page0/s5/prop:Cost`), `value` |
 | `prop.delete` | `at` (a row) |
 | `page.add` | `name`, `as`, `size`, `orientation`, `background` (`true`: the new page is a background page), `background_page` (a background page's address: the new page uses it), and `at` (another page) with `position` (`before`, `after`): the two go together; with neither, a foreground page is added after the last foreground page and a background page at the end. A new page is 8.5 x 11 in portrait unless `size` or `orientation` says otherwise |
-| `page.rename` | `at`, `name` |
-| `page.delete` | `at` |
+| `page.rename` | `at`, `name`. What names the page by its name follows it: `Pages[Name]!` and the pages of `GOTOPAGE` and `HYPERLINK` in formulas, and the `sub_address` of hyperlinks into the drawing, on pages, in masters and in the document. The shapes and pages rewritten are in `changed` |
+| `page.delete` | `at`. Refused for a page another page names as its background or associated page. The comments, data links and validation issues on the page go with it, and so do the pictures and embedded documents nothing else uses (below, Pictures) |
 | `page.reorder` | `at`, `to` (another page), `position` |
 | `page.set` | `at`, and at least one of `orientation` (`portrait`, `landscape`), `size` (`[w, h]`), `background` (`true`, `false`), `background_page` (a background page's address, or `"none"`), `layers` (the page's layers, below, Layers) |
 
@@ -1301,10 +1308,10 @@ Layers.
     where the group stood and removes it; each child keeps the box (or
     ends) `read` showed, its cells rewritten in the container's space
     and its formulas on the group dropped. It refuses a shape that is
-    not a group, a master instance, a group with text or shape data
-    (which would be deleted) and a group a Connect row names.
+    not a group, a master instance, a group with text, shape data or a
+    comment (which would be deleted) and a group a Connect row names.
     `changed`: the children; `deleted`: the group.
-  - LibreOffice draws created, resized and ungrouped groups as the Go
+  - LibreOffice draws created, resized and ungrouped groups as our
     renderer does (the group page of the render comparison matches to
     0.00%). That Visio reads the written groups as its own, and that
     double-clicking a member edits its text (the default
@@ -1531,7 +1538,7 @@ Layers.
     `read` shows `paths` (each `{"points"}`, with `closed: true` when
     closed) on a shape of two or more sections in this form, and no
     `points` or `closed`; a single path is shown as `points`, as
-    before. LibreOffice and the Go renderer draw every path (the
+    before. LibreOffice and our renderer draw every path (the
     hatch page of the render comparison: 0.13% unmatched).
   - `read` shows, on a master-less shape whose own geometry is exactly
     this form, `geom` (`polyline` or `curve`), `closed: true` for a
@@ -1682,7 +1689,10 @@ Layers.
   - A replaced or deleted picture (the object, or any picture in a
     deleted group) releases its media: the page's relationship is
     removed when no shape of the page uses it, and the part when no
-    relationship in the package targets it. `parts` lists them.
+    relationship in the package targets it. A deleted embedded document
+    and a deleted page release their parts in the same way, with the
+    parts only those refer to. When a relationships part cannot be read,
+    the parts stay. `parts` lists what is removed.
   - A picture that a master instance inherits (a picture with
     `MasterShape` inside an instance) is refused for `image` and
     `crop`. EMF, SVG, GIF
@@ -2082,7 +2092,21 @@ from the same table.
   `revision:n` names the one revision with that id among those `read
   --kind revisions` lists: the body's, then the headers' and footers',
   then the footnotes' and endnotes' (each listed with its `part`), so
-  the `data-revision` a note's markup shows is its address too. The tool
+  the `data-revision` a note's markup shows is its address too. The list
+  holds every tracked change of text, paragraphs, rows, cells, tables and
+  sections, each with its `author` and its `kind`, the name of its
+  element (`ins`, `del`, `rPrChange`, `tblPrChange`, `tcPrChange`,
+  `cellIns`, `cellDel`, `cellMerge`, `sectPrChange`, …). A change of a
+  body table, row, cell or section has the address of what it changes in
+  `at` (`table:1/row:2/cell:1`, `section:final`). A row one author
+  inserted and another deleted is two revisions, each settled as its own
+  author's. A change of a table's grid (`tblGridChange`) stores no author
+  and shows `""`; an `author` selection takes it with that author's
+  changes in the table. A change inside a text box (§7) has the address
+  of its paragraph there in `paragraph`. Accepting a `cellMerge` gives the cell the merge
+  it records, rejecting it the one before. Numbering a paragraph was given
+  is an `ins` with the `locator` `numbering`: accepting it, or converting
+  it, keeps the numbering, rejecting it removes it. The tool
   writes revision ids unique across the package, as Word does; when an
   input gives one id to several revisions, `revision:n` names none of
   them and is refused with `unreadable_target` naming the parts. `revision.convert_to_formatting`
@@ -2137,7 +2161,7 @@ part name. An empty list means the output is complete.
 | `aliases` | each `as` name → the address it got, when that still exists at the end of the plan: an alias to something a later operation deleted is left out. docx: a list `paragraph.insert` gives its members (`p_1`, `p_2`), `table.insert` its table (`t`) and cell paragraphs (`t_r1c1`), `row.insert` each inserted row (`r/row:1` → `table:1/row:3`) and `column.insert` each inserted cell (`c/row:1/cell:1`), the alias forms a plan uses for them |
 | `changed` | every new or changed unit, read back from the document as the plan leaves it, one entry per unit under `read`'s key for its address, `id`. pptx: objects, each slide whose place `slide.reorder` changed, each slide whose notes `slide.set_speaker_notes` changed and each slide `slide.duplicate` or `slide.add` made, as `read` lists it. docx: a paragraph as `{id, html}`, `html` the smallest block `read` shows that holds it: the paragraph, or the list it is an item of, for a paragraph in a table cell too (never the whole table); a paragraph `read` does not show (one in a text box, inside a placeholder) is no entry of its own, in either `--changed` form: the paragraph that holds the placeholder changed with it and is listed; storing a paragraph's id (§6) is not a change, so a paragraph whose id was only stored is not listed; a table (`table:n`) whose structure or format changed (cell properties expanded inline), a section whose properties changed and a comment thread, each as `read` lists it. xlsx: each targeted range read back as `{id, cells}` (`id` the range, `Budget!A1:D3`; `cells` as `read --range` shows them); each sheet whose structure changed or whose references were adjusted, and each sheet `sheet.add` or `sheet.duplicate` made, as `{id, formulas_adjusted}` (`id` the sheet, `formulas_adjusted` the number of formulas rewritten); each defined name as `read --kind names` lists it; each table `table.add` made as `{id}` (`table:Sales`) and `read`'s `tables` entry. With `--changed full` (default) each is exactly as `read` shows it; with `--changed ids` each is its address only. vsdx: a changed unit `read` leaves out with a note (§10: a shape a coordinate of which is not a finite number in points) is still listed, as `{"id"}` alone |
 | `deleted` | addresses the input had that no longer exist, each once, as the input addressed them: something an earlier operation of the plan made and a later one deleted is not listed. pptx: deleted objects, then deleted slides (`slide3`). xlsx: deleted rows and columns (`Budget!5:7`, `Budget!C:E`), numbered as in the input (rows the plan inserted are left out, and a delete across rows an earlier delete took is listed as the runs it removed; a row or column that held nothing, no cell and no row or column formatting, is not listed), sheets (`sheet:Draft`) and names, under the sheet's input name |
-| `hazards` | places where the document now contradicts itself; `new` marks those this plan introduced. The tool reports them and never fixes them |
+| `hazards` | places where the document now contradicts itself, or lost what `read` does not show (docx `lost-direction`); `new` marks those this plan introduced. The tool reports them and never fixes them |
 | `parts` | package parts whose bytes differ from the input's. A plan whose operations leave every part as it was (an object made and deleted again) is a no-op: `parts` is `[]`, there is no `saved`, `new_base` equals `base` and nothing is written. docx: parts, relationships and settings an operation added only for what a later one deleted (a comment's parts, a header's part and reference, its first-page or even-and-odd setting, a note's notes part and the settings' note properties) go with it |
 | `unchanged` | docx: what the plan left as it was, counted: `{"paragraphs", "tables", "sections", "comments", "parts"}`. A paragraph counts when its XML is the same apart from its address (`w14:paraId`, `w14:textId`), which the tool writes on every paragraph that has none the first time it saves a document, so a paragraph that only gained its address is not in `changed`; a table, section or comment thread counts when `read` shows it the same; a part when its bytes are the same. Every unit and part of the output that is not in `changed` or `parts` is counted here, on a dry run too: before printing, the tool compares every part of the output with the input and refuses with `internal` a plan whose output differs in a part `parts` does not list |
 
@@ -2261,14 +2285,24 @@ Hazard kinds:
   shapes the plan changes, so `read` never reports it, and a shape whose
   box or any inset is not derived is not checked. The plan is applied:
   insets that fill the box are valid DrawingML, and the tool reports,
-  it does not refuse.
+  it does not refuse. `stale-picture` (the plan changed the text of an
+  object that holds a picture of it for programs that cannot show its
+  equations, §7; the picture still shows the old text; only an apply
+  reports it, never `read`).
 - **docx**: the findings of the integrity check, which is the same
-  check that guards a save (§10); there is no second detector. `kind` is
+  check that guards a save (§10). `kind` is
   the finding's class (`schema`, `xml`, `integrity` or `package`), `id` the part or the
   nearest address, `detail` the finding. Because a plan that would add a
   finding is refused (`invalid_output`), docx hazards are pre-existing
-  ones on the parts the plan touched, and `new` is false. More kinds may
-  be added later (§11).
+  ones on the parts the plan touched, and `new` is false. And
+  `lost-direction`: `header.set` or `footer.set` wrote the story anew,
+  because its html does not pair with its paragraphs one by one (it has
+  another number of them, say), and text direction `read` does not show
+  (`w:bidi`, `w:rtl`, `w:bdo`, `w:dir`) is not in the new text; `id` is
+  the part, `detail` names the paragraphs, and `new` is true. Also
+  `text-box-copy` (§7): the plan changed a text box whose second copy
+  read differently before it; `id` is the paragraph holding the box.
+  More kinds may be added later (§11).
 - **xlsx**: `stale-values` (cached values may be out of date: the save
   asked Excel to recalculate, §9; `new` is true on the plan that first
   set the request), `ref-error` (a delete turned a reference into
@@ -2285,7 +2319,11 @@ Hazard kinds:
   compute differently and asked Visio to recalculate on open, §9;
   `detail` names the cells of the first op that left them, at most
   ten, then "left stale"; `new` is true on the plan that first set the
-  request).
+  request); `dead-reference` (only on `apply`: a formula or a hyperlink
+  into the drawing names a shape or page the plan deleted; `id` is the
+  shape, page or master that has it, or `"document"`, and `detail` names
+  the cells, at most ten, and what they name; the cells are kept as
+  written).
 
 Conventions for all output:
 
@@ -2360,9 +2398,9 @@ are the precise rules.
   and the lower pane never starts inside the frozen rows or columns),
   and table ranges on row shifts;
   they refuse with `operation_failed`, `detail` naming the construct, a
-  cut multi-cell array, spill or data table, a pivot table or pivot cache
-  source on the sheet, a table crossed by a column shift or losing its
-  header or last data row, x14 extension references, protected ranges,
+  cut multi-cell array, spill or data table, a data table losing an input
+  cell, a pivot table or pivot cache source on the sheet, a table crossed
+  by a column shift or losing its header, totals or last data row, x14 extension references, protected ranges,
   drawing anchors, chart ranges and comments at or after the point, an
   external link naming the sheet, a formula naming the sheet that does
   not lex, and a shift of a cell or a reference past the grid
@@ -2405,6 +2443,59 @@ are the precise rules.
 - **The gate** is scoped per sheet: the parts a plan changed (a changed
   table brings its sheet) plus the package, workbook, styles and shared
   strings count.
+
+### pptx create (proposed, to be accepted by the owner)
+
+```
+documentdriver pptx create [<plan.json|->] [--dry-run] -o <out> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>]
+```
+
+- **What it makes.** A new deck with one slide master, nine layouts and a
+  notes master, and no slides. Given a plan, it applies the plan to that
+  deck, so its `slide.add` operations make exactly the deck's slides, in
+  order: the first is `slide1`. A plan that adds none leaves a deck with
+  no slides. Without a plan the deck has one empty slide of
+  `slideLayout1`. Every pptx operation works in a created deck as in any
+  other; `slide.set_speaker_notes` has the notes master it needs.
+- **Result.** `{"new_base", "dry_run", "saved"}`; with a plan also its
+  `units`, `aliases`, `changed`, `deleted`, `hazards` and `parts`, as
+  `apply` prints them. There is no `base`, and the plan must not have one
+  (`invalid_plan`, path `base`). With `--dry-run` the plan is checked and
+  applied and nothing is written. An existing `<out>` is replaced (§5).
+- **Layouts.** Their addresses are fixed, so a plan can name them before
+  the deck exists. The placeholders of a new slide are `s2`, `s3`, ...:
+
+| `layout` | Name | Placeholders |
+| --- | --- | --- |
+| `slideLayout1` | Title Slide | title, subtitle |
+| `slideLayout2` | Title and Content | title, content |
+| `slideLayout3` | Section Header | title, text |
+| `slideLayout4` | Two Content | title, left content, right content |
+| `slideLayout5` | Comparison | title, left heading, left content, right heading, right content |
+| `slideLayout6` | Title Only | title |
+| `slideLayout7` | Blank | none |
+| `slideLayout8` | Content with Caption | title, content, caption |
+| `slideLayout9` | Picture with Caption | title, picture, caption |
+
+  In content, each `<p>` is a bullet of the layout; `data-level="2"` to
+  `"5"` are the levels below it. Every layout also has date, footer and
+  slide number placeholders, which `slide.add` does not copy (§3).
+- **`--size`** is the slide size, 960 x 540 pt (`16:9`, the default) or
+  720 x 540 pt (`4:3`).
+- **`--accents`** is one to six colours `#RRGGBB`, separated by commas:
+  the theme's `accent1` and those after it, in order; the others keep
+  their defaults. `accent1` is also the colour of bullets and of the bars
+  the layouts draw. No text of the layouts has an accent colour or stands
+  on one.
+- **`--fonts`** is the theme's font for all text, or the font of titles
+  and that of the other text, separated by a comma. The default is
+  Calibri. The tool does not check that a font exists, and does not embed
+  it.
+- A value of these flags in another form is `usage` at the flag, exit 2,
+  and nothing is written.
+- The layouts' boxes, colours, spacing and text sizes are for `read` and
+  `help create` to say: they may change with a release (§11). The
+  addresses, names and placeholders in the table do not.
 
 ## 5. Dry run, staleness, files
 
@@ -2449,10 +2540,11 @@ An address is a string that names one thing in one document.
 | table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
 | table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias | pptx | positional |
 | equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete`. `$name/equation:1` (`$name/row:2/cell:1/equation:1`) with an alias, in `delete` and in a placeholder's `data-ref` | pptx | positional |
+| field | `slide3/s17/field:1`, in the same places and forms as an equation, numbered apart from them: a placeholder (§7) | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
-| table, row, column, cell | `table:1`, `table:1/row:2`, `table:1/column:3`, `table:1/row:2/cell:1` (1-based). `cell:c` counts the row's cells (the `<td>` position `read` shows); `column:n` counts grid columns. Tables are counted in document order, nested ones and those `read` does not show included; a table the markup does not show (inside a text box, which `read` shows as a placeholder, or inside other content `read` leaves out, such as a run) is left out of `tables` with a note at its address, and the table operations refuse it with `operation_failed` | docx | positional |
+| table, row, column, cell | `table:1`, `table:1/row:2`, `table:1/column:3`, `table:1/row:2/cell:1` (1-based). `cell:c` counts the row's cells (the `<td>` position `read` shows); `column:n` counts grid columns. Tables are counted in document order, nested ones and those `read` does not show included; a table in a text box, which the markup shows without addresses, or inside content `read` leaves out, such as a run, is left out of `tables` with a note at its address, and the table operations refuse it with `operation_failed` | docx | positional |
 | section | `section:0A1B2C3D` (the id of the paragraph that ends it, as `read` shows it), `section:final` (the last section, which no paragraph ends); `section:2` (1-based) as a shorthand | docx | yes (`section:N` is positional) |
 | comment, revision | `comment:3`, `revision:7` (the file's id) | docx | yes |
 | bookmark | `bookmark:Name` | docx | yes |
@@ -2632,6 +2724,22 @@ Input policy, both tools: **HTML5 syntax, strict meaning.**
   in `html` (`&shy;`) or in a text op's `with` is written as
   `w:softHyphen`, and U+2011 as `w:noBreakHyphen`, never as a character
   inside `w:t`.
+- **Text boxes** (docx). The placeholder of a drawing holding text boxes
+  is followed, after the section (a header's, footer's or note's after
+  that story), by one `<aside data-box="0A1B2C3D/opaque:2">` per box with
+  its paragraphs, each with its `id`: the text ops, `paragraph.replace`,
+  `comment.add` and the revision ops take them as in a table cell.
+  Word stores most boxes twice, the second copy for older programs.
+  `read` shows the first; an edit is written to both, and the second has
+  no address (`not_found`). When the two read differently, `read` notes it
+  and an edit changes only the one shown and gives the hazard
+  `text-box-copy`. The words of a text box in a comment are in the
+  comment's `text`, with a note; no operation changes them.
+- **Other stored forms** (docx). Paragraphs, or part of one, can be stored
+  in several forms for different programs (`mc:AlternateContent`).
+  `read` shows the one for older programs and notes each other form that
+  holds text; no operation changes that one, and its paragraphs have no
+  address (`not_found`).
 - **Leaving something out is refused, not a deletion.** The `html` of a
   `replace` or `set` op must account for every placeholder, equation and
   paragraph of the content it replaces: each is either sent back or
@@ -2664,15 +2772,30 @@ that names no equation of the text being replaced (another object's,
 a number past the last), or names one twice, is `not_found` at
 `ops[n].html` or `ops[n].delete[i]`. An object PowerPoint writes in
 `mc:AlternateContent`, an a14 choice with the equation and a fallback
-whose picture shows it, is written in both: the fallback takes the
-html's text without the equations, so an edit that keeps every
-equation, in its order, is written; deleting or reordering an
-equation, which the picture could not follow, is refused
+whose picture shows the whole text, takes a `text.set` that keeps every
+equation, in its order, and a `text.replace`: the choice is written and the fallback, picture
+and all, stays as it was, reported as the hazard `stale-picture`, on copies the plan makes of it
+afterwards too (a
+fallback that holds text and no picture is written too, without the
+equations). Deleting or reordering an equation is refused
 (`operation_failed` at `ops[n].delete`, or `ops[n].html` for a
 reorder). An `a14:m` inside a paragraph's own
 `mc:AlternateContent` is not shown; such a paragraph is rewritten
 only when the `html` leaves it unchanged. Writing a new equation is
 not supported.
+
+**pptx** fields (`a:fld`: a slide number, a date) are placeholders too,
+`<opaque data-ref="slide3/s17/field:1" data-kind="field"
+data-text="3"></opaque>` (`data-text`, the text the file last stored, is
+derived), and follow the same rules as equations, with two differences:
+a field has formatting, which stands around it (`<b><opaque …></b>`) and
+may be changed, and one in an `mc:AlternateContent` object may be moved or
+deleted. `text.replace` matches the text a field shows, and refuses
+(`operation_failed`) a match that touches one. A field inside a
+paragraph's own `mc:AlternateContent` shows as plain text, and is as safe:
+an `html` that changes, moves or leaves out such a paragraph is refused, as
+is a `text.replace` that touches the field. Writing a new field is not
+supported.
 
 **vsdx** text uses the pptx text grammar's subset that Visio stores
 (`help html`): `<p>`, `<ul><li>` (`data-char`), `<b> <i> <u> <s>`,
@@ -2714,8 +2837,9 @@ Attribute conventions, both tools:
 - Everything else is `data-<name>`: lower case, words joined by `-`, no
   tool or format prefix (`data-revision`, not `data-docx-revision`). The
   JSON key `foo_bar` and the attribute `data-foo-bar` name the same fact.
-- The same name means the same thing in both tools: `data-level` (0-based
-  list or outline level), `data-color`, `data-highlight`, `data-kind`.
+- The same name means the same thing in both tools: `data-level` (list or
+  outline level; docx counts from 0, 0 to 8, and pptx from 1, 1 to 9),
+  `data-color`, `data-highlight`, `data-kind`.
 - Equations are `<equation display="inline|block">LaTeX</equation>`.
 
 docx dialect: the elements,
@@ -2744,7 +2868,7 @@ operation take those their own rules allow (`create` refuses `<ins>`,
   `data-comment-end`; and those `read` writes to describe the document:
   `data-ref`, `data-ord`, `data-revision`, `data-author`, `data-number`,
   `data-marker`, `data-tab`, `data-loss`, `data-table`, `data-section`,
-  `data-paragraph`, `data-notes`, `data-note`, `data-note-id`,
+  `data-paragraph`, `data-box`, `data-notes`, `data-note`, `data-note-id`,
   `data-note-body`, `data-break-ins`, `data-break-del`, `data-href`,
   `data-image-part`, `data-image-rid`, `data-image-width`,
   `data-image-height`, `data-image-alt`, `data-image-unavailable`, and on
@@ -2837,11 +2961,11 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   properties on both halves), and only the content between is the
   author's deletion and insertion, so a one-word change records that
   word alone and a change inside a word records the whole word. A
-  change that lies inside a hyperlink, a smart tag or custom XML is
-  recorded inside it, and the element stays: only the changed words
-  are revised (a simple field beside them stays as it is; a change
-  inside a field's result, or one that links its text elsewhere, is
-  recorded with the field or link whole).
+  change that lies inside a hyperlink, a smart tag, custom XML or a text
+  direction (`w:bdo`, `w:dir`) is recorded inside it, and the element
+  stays: only the changed words are revised (a simple field beside them
+  stays as it is; a change inside a field's result, or one that links
+  its text elsewhere, is recorded with the field or link whole).
   New text the html links where a link
   beside it links goes into that link, never into a second link beside
   it: directly, into the kept link it touches; tracked, into the link
@@ -2851,9 +2975,18 @@ docx, where HTML is a whole paragraph (`paragraph.insert`, and
   only the properties whose value the html changes are written. Content
   that stays the same at its place keeps everything the HTML does not
   show; changed or new text keeps of that only fonts, complex-script
-  bold, italic and size, language and proofing, never hidden text, a
-  character style the html does not name, or another property `read`
-  does not show.
+  bold, italic and size, right-to-left direction (`w:rtl`), language and
+  proofing, never hidden text, a character style the html does not name,
+  or another property `read` does not show.
+- Text in a direction of its own (`w:bdo`, `w:dir`), which `read` does
+  not show, keeps it when rewritten: the new text goes inside, and so
+  does text `paragraph.replace` or `text.replace` adds right after it
+  (or right before it, at the start), and text `text.insert` places
+  beside it. New text that would replace text
+  inside and outside one in a single piece is refused with
+  `operation_failed` at `html` or `select`; change each side by itself.
+  A header or footer written anew reports direction it lost
+  (`lost-direction`, §4).
 - A line break rides in the run of the text before it; one that starts
   a run takes the formatting around it, so a paragraph that is one
   formatted break (read shows its formatting on the `<p>`) keeps it,
@@ -3063,12 +3196,13 @@ form in `read` output and in plans (`help values`).
   gives `{"base","matches":[…]}`. For each match use `selectable_text`
   when present and `text` otherwise (§6). find searches every paragraph
   read shows: the body's matches come first (each with its `index`),
-  then those of the headers and footers (the parts the sections name, in
+  then those of its text boxes, then those of the headers and footers (the parts the sections name, in
   section order, headers before footers, each part once), then those of
   the footnotes and then the endnotes whose references the view shows
-  (in the order first referenced; a note table's paragraphs included).
-  A match outside the body has `story` (`header`, `footer`, `footnote`
-  or `endnote`) and no `index`; its `id` is the address read shows and
+  (in the order first referenced; a note table's paragraphs included),
+  the text boxes of a header, footer or note after it.
+  A match outside the body has `story` (`header`, `footer`, `footnote`,
+  `endnote` or `text_box`) and no `index`; its `id` is the address read shows and
   the text operations take, absent when read shows the paragraph
   without one. Comments are not searched (`read --kind comments`).
   Document reads (projection version 6) keep section layout in `sections`.
@@ -3427,8 +3561,12 @@ are the precise rules.
   read-back, and LibreOffice import. A vsdx save that adds or releases a picture changes
   `[Content_Types].xml`, the page's relationships and the media parts
   as §3 says; these are the op's own targets, not exceptions.
-- Content no op targeted is unchanged, byte for byte. There are three
+- Content no op targeted is unchanged, byte for byte. There are four
   exceptions:
+  - a part stored in UTF-16 (with its byte order mark) reads like any
+    other, and a save that changes it writes that part in UTF-8, with
+    the same characters and an XML declaration that says so. A UTF-16
+    part the save does not change stays as it is;
   - a docx save writes the `w14:paraId` of every paragraph that lacked
     one (§6), so that addresses stay stable;
   - an xlsx save that changes a value, a formula or the structure of a

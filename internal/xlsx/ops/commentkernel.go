@@ -373,7 +373,8 @@ func NewVML(idmap, row, col int) (string, error) {
 // VMLAddNote returns the VML drawing xml (read as m) with a note shape
 // for cell (row, col) appended (and the note shape type before it when
 // the drawing has none). The shape id is one past the largest the
-// drawing uses, or the first of its first id block (1025 without one);
+// drawing uses, or the first of its first id block (1025 without one),
+// moved past the ids its grouped and named shapes have (VML.OtherIDs);
 // an id outside the drawing's id blocks is an error (the caller
 // refuses). A drawing whose root does not declare the VML, Office and
 // Excel namespaces (ClosedXML declares them on each shape: corpus
@@ -390,6 +391,13 @@ func VMLAddNote(xml string, m sheet.VML, row, col, fresh int) (string, error) {
 		id = max(id, fresh)
 	case m.MaxShapeID == 0:
 		id = m.IDMap[0]*1024 + 1
+	}
+	taken := map[int]bool{}
+	for _, k := range m.OtherIDs {
+		taken[k] = true
+	}
+	for taken[id] {
+		id++
 	}
 	in := len(m.IDMap) == 0
 	for _, b := range m.IDMap {

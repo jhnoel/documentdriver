@@ -45,13 +45,13 @@ func (h *Handle) SetExtRelAttr(p Path, uri, space, child, local, value string) e
 // changing nothing, when only some do.
 func (h *Handle) RemoveExt(p Path, uri string) error { return h.Handle.RemoveExt(p, extLst, uri) }
 
-// SetGuide sets the fmla attribute of the child of the element at p whose
-// name attribute is name, in every branch. Setting the formula a guide
-// already has changes nothing. It fails, changing nothing, unless every
-// branch has the guide.
-func (h *Handle) SetGuide(p Path, name, fmla string) error {
-	named := func(c *tree.Node) bool { v, _ := c.Attr("name"); return v == name }
-	return h.SetChildAttr(p, named, fmt.Sprintf("guide %q", name), "fmla", fmla)
+// SetGuides sets, for each guide, a name and a formula, the fmla attribute
+// of the child of the element at p with that name, in every branch.
+// Setting the formula a guide already has changes nothing. It fails
+// unless every branch has every guide.
+func (h *Handle) SetGuides(p Path, guides [][2]string) error {
+	what := func(name string) string { return fmt.Sprintf("guide %q", name) }
+	return h.SetChildrenAttr(p, "name", what, "fmla", guides)
 }
 
 // CNvPr returns branch i's cNvPr for reading, nil if it has none.

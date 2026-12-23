@@ -68,12 +68,21 @@ pub(crate) fn root_children(x: Option<&docx_model::XML>, local: &str) -> Vec<Nod
 
 /// commentRecords returns one record per stored comment in x.
 pub(crate) fn comment_records(x: Option<&docx_model::XML>) -> Vec<CommentRecord> {
+    let comments = root_children(x, "comment");
+    if comments.is_empty() {
+        return Vec::new();
+    }
+    // A text box stored twice counts once.
+    let boxes = docx_model::find_text_boxes(x.and_then(|x| x.root()));
     let record = |n: Node| {
         let mut text = String::new();
         let mut para = None;
         n.walk(&mut |d| {
             if d == n {
                 return true;
+            }
+            if boxes.is_copy(d) {
+                return false;
             }
             if para.is_none() && docx_model::is_local(d, "p") {
                 para = Some(d);
@@ -93,10 +102,7 @@ pub(crate) fn comment_records(x: Option<&docx_model::XML>) -> Vec<CommentRecord>
                 .unwrap_or_default(),
         }
     };
-    root_children(x, "comment")
-        .into_iter()
-        .map(record)
-        .collect()
+    comments.into_iter().map(record).collect()
 }
 
 /// extendedRecords returns one record per stored commentEx element in x.
@@ -236,7 +242,7 @@ mod tests {
             )
         };
         let get = |b: &[u8]| {
-            read(b, "comments", "", &Options::default()).and_then(|r| encode_result(&r, false))
+            read(b, "comments", "", &Options::default()).and_then(|r| encode_result(r, false))
         };
 
         let renamed = testdoc::doc(

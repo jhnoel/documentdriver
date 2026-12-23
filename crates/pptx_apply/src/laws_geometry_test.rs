@@ -452,6 +452,41 @@ pub(crate) fn deck(path: &str, budget: usize) -> Counts {
     c
 }
 
+/// A group whose extent would round to 0 while its children have one is not
+/// refitted; an extent that was 0, or that the children do not have, stays 0.
+#[test]
+fn fit_keeps_extents() {
+    use crate::deck_test::{deck, slide};
+    for (h, child, refused) in [
+        (3000000, 1000000, true),
+        (3000000, 0, false),
+        (0, 1000000, false),
+        (9000000, 1000000, false),
+    ] {
+        let group = format!(
+            concat!(
+                r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="2" name=""/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"#,
+                r#"<p:grpSpPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4000000" cy="{h}"/><a:chOff x="0" y="0"/><a:chExt cx="4000000" cy="9000000000000"/></a:xfrm></p:grpSpPr>"#,
+                r#"<p:sp><p:nvSpPr><p:cNvPr id="3" name=""/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="1000000" cy="{child}"/></a:xfrm></p:spPr></p:sp></p:grpSp>"#,
+            ),
+            h = h,
+            child = child,
+        );
+        let src = deck(&slide(&[group]));
+        let dir = TempDir::new();
+        let got = apply_plan(
+            &src,
+            &dir.file("fit.pptx"),
+            &[op("group.fit", "slide1/s2", &[])],
+        );
+        assert_eq!(
+            got.is_err_and(|e| e.is(&prop::err_inexpressible())),
+            refused,
+            "{h} {child}"
+        );
+    }
+}
+
 /// The path and group laws on every committed fixture deck.
 #[test]
 fn geometry_laws() {

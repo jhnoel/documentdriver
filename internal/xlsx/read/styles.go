@@ -8,7 +8,6 @@ import (
 	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 	"github.com/jhnoel/documentdriver/internal/xlsx/cellfmt"
-	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/numfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sml"
 )
@@ -125,6 +124,7 @@ func (s *Styles) Kind(xf int) (k numfmt.Kind, code string, ok bool) {
 // note: "dates are shown as numbers").
 func (b *Book) Styles() *Styles {
 	if b.stylesDone {
+		b.stylesNote.tell(b)
 		return b.styles
 	}
 	b.stylesDone = true
@@ -142,7 +142,8 @@ func (b *Book) Styles() *Styles {
 	}
 	if err != nil {
 		b.recordLimit(err)
-		b.Notes.Add(model.NotePart, part, "the styles part cannot be read; dates are shown as numbers")
+		b.stylesNote = partNote{part: part, why: "the styles part cannot be read; dates are shown as numbers"}
+		b.stylesNote.tell(b)
 	}
 	return b.styles
 }

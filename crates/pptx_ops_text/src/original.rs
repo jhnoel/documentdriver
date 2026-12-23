@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::Node;
-use pptx_derive::{DML, is};
+use pptx_derive::DML;
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -11,20 +11,21 @@ use std::rc::Rc;
 /// written as the input stored it, so the pair writes nothing (R2(b) for
 /// a text body), not as a rewrite that merges runs and drops proofing
 /// state and a:endParaRPr. body is the branch's text body now; its
-/// equations must be the input's, since want numbers them. It returns
-/// nil when the input had no such text body or it shows something else.
+/// equations and fields must be the input's, since want numbers them. It
+/// returns nil when the input had no such text body or it shows something else.
 pub(crate) fn original_paras(
     o: &dyn Object,
     i: i64,
     body: impl Into<Option<Node>>,
     want: &Body,
     rels: Option<Rc<dyn Rels>>,
-    gone: &BTreeMap<i64, bool>,
+    gone: &BTreeMap<Mark, bool>,
 ) -> std::result::Result<Option<Vec<u8>>, gostd::Error> {
     let Some(ob) = o.original_text_body(i)? else {
         return Ok(None);
     };
-    if !same_equations(&eq_list(body), &eq_list(ob)) {
+    let (is, was) = (held_in(body), held_in(ob));
+    if !same_equations(&is.eqs, &was.eqs) || !same_equations(&is.flds, &was.flds) {
         return Ok(None);
     }
     // A body the input held that build refuses does not show want: the
@@ -34,7 +35,7 @@ pub(crate) fn original_paras(
     }
     let mut ends: Option<(Node, Node)> = None;
     for c in ob.elements_seq() {
-        if is(c, DML, "p") {
+        if pptx_derive::is(c, DML, "p") {
             ends = Some((ends.map_or(c, |e| e.0), c));
         }
     }

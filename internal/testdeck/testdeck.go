@@ -205,6 +205,15 @@ func SlidesChart(t testing.TB) string {
 	return write(t, "slides-chart.pptx", ms, false, "")
 }
 
+// SlidesFolded is Slides with the hand-written overlay under
+// testdata/decks/slides-folded: slide1, slide2 and slide3 are folded to
+// their titles in outline view, listed in the view properties part as
+// PowerPoint lists them.
+func SlidesFolded(t testing.TB) string {
+	t.Helper()
+	return write(t, "slides-folded.pptx", overlaid(t, Slides(t), "slides-folded"), false, "")
+}
+
 // SlidesLayouts is Slides with the hand-written overlay under
 // testdata/decks/slides-layouts for slide.add: the master gains title,
 // body, date, footer and slide number placeholders and lists two more

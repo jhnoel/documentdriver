@@ -53,6 +53,9 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 		if refused, ok := errors.AsType[*create.Error](err); ok {
 			return &cli.Error{Code: refused.Code, Path: refused.Path, Message: refused.Msg, Cause: err}
 		}
+		if errors.Is(err, opc.ErrLimit) {
+			return cli.Wrap(cli.CodeInvalidDocument, "", err)
+		}
 		return err
 	}
 	result := struct {

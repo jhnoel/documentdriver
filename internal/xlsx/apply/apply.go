@@ -37,6 +37,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/integrity"
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
+	"github.com/jhnoel/documentdriver/internal/xlsx/shift"
 )
 
 // Options control a run.
@@ -151,10 +152,11 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// firstOp names, by part key, the op that first changed the part, for
 	// invalid_output's path.
 	firstOp := map[string]int{}
-	// refErrs are the ref-error ids so far, each an address after the
-	// latest op (followIDs); gone the input sheets deleted so far, by
-	// the name each had when deleted (dangling links, danglingHazards).
-	var refErrs, gone []string
+	// refErrs are the ref-error ids so far; gone the input sheets deleted
+	// so far, by the name each had when deleted (dangling links,
+	// danglingHazards).
+	var refErrs refErrors
+	var gone []string
 	org := newOrigins()
 	// copies maps each part sheet.duplicate added to the part it copied,
 	// for the gate (integrity.Scope.Copies).
@@ -166,8 +168,17 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// edges are the formatting inserts pushed past the grid, in plan
 	// order (edgeCut lists what is still past it at the end).
 	var edges []*edgeRecord
+	// units is where res.Units holds each id: built anew only after an op
+	// that moved or dropped units, for a plan may have thousands of ops.
+	var units map[string]int
+	growing := onlyGrows(p.Ops)
 	for i, op := range p.Ops {
 		env := &ops.Env{WS: ws, Index: i, IDs: tx.IDs()}
+		ws.SetOp(i)
+		ws.SetRoom(0)
+		if i >= growing && writesOnce(op.Spec) {
+			ws.SetRoom(opc.DefaultLimits().MaxPartSize)
+		}
 		if err := ops.ResolveAliases(op.Spec, res.Aliases); err != nil {
 			return nil, opRefusal(i, err)
 		}
@@ -200,8 +211,8 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 		rebase(res, env.Shifted, env.Renamed)
 		moved = moved || len(env.Shifted) > 0 || len(env.Renamed) > 0
 		dropRemoved(res, env.Removed)
-		refErrs = followIDs(dropRemovedIDs(refErrs, env.Removed), env)
-		refErrs = dropOverwritten(refErrs, op.Spec, env)
+		refErrs.follow(env)
+		refErrs.dropOverwritten(op.Spec, env)
 		gone = append(gone, org.goneSheets(env.Removed)...)
 		if alias != "" && env.Created != "" {
 			res.Aliases[alias] = env.Created
@@ -211,9 +222,11 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 				firstOp[k] = i
 			}
 		}
-		units := map[string]int{}
-		for j, u := range res.Units {
-			units[u.ID] = j
+		if units == nil || len(env.Shifted) > 0 || len(env.Renamed) > 0 || len(env.Removed) > 0 {
+			units = make(map[string]int, len(res.Units))
+			for j, u := range res.Units {
+				units[u.ID] = j
+			}
 		}
 		for _, u := range env.Changed {
 			if j, ok := units[u.ID]; ok {
@@ -230,7 +243,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 			return nil, err
 		}
 		res.Deleted = append(res.Deleted, goneNow...)
-		refErrs = append(refErrs, env.RefErrors...)
+		refErrs.extend(env.RefErrors)
 		if env.Copied[0] != "" {
 			copies[env.Copied[0]] = env.Copied[1]
 		}
@@ -238,7 +251,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	res.Deleted = append(res.Deleted, org.edgeCut(ws, edges)...)
 	// A ref-error is reported only where the output still holds the
 	// #REF! (ruling C15).
-	refErrs = keepHeld(ws, refErrs)
+	heldErrs := keepHeld(ws, refErrs.left())
 	var remade map[string]bool
 	if res.Deleted, remade, err = outputLacks(ws, res.Deleted); err != nil {
 		return nil, err
@@ -249,7 +262,11 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	dangling := danglingHazards(ws, gone)
 	opt.mark("operations done")
 	if err := ws.Finish(); err != nil {
-		return nil, finishRefusal(err)
+		at := "ops"
+		if op, ok := ws.AtFault(); ok {
+			at = cli.Index("ops", op)
+		}
+		return nil, finishRefusal(err, at)
 	}
 	changed, err := ws.Package().ChangedParts()
 	if err != nil {
@@ -327,7 +344,7 @@ func Run(path string, p *ops.Plan, opt Options) (*Result, error) {
 	// at the same address, or two ops turning the same cell, are one
 	// entry, not the same entry twice.
 	reported := map[string]bool{}
-	for _, r := range refErrs {
+	for _, r := range heldErrs {
 		if reported[r] {
 			continue
 		}
@@ -411,8 +428,12 @@ func unwrapRun(err error) error {
 // opRefusal maps op i's error: a Rejection (or an edit error FromEdit
 // maps) is the contract error at ops[i] or ops[i].<field>; a safety
 // limit tripping on a part read lazily is invalid_document; anything else
-// is a bug.
+// is a bug. A sheet the op would make too large is refused as the save
+// refuses it (commitError).
 func opRefusal(i int, err error) error {
+	if large, ok := errors.AsType[*shift.TooLarge](err); ok {
+		return commitError(opc.PartTooLarge(large.Part, large.Room))
+	}
 	if errors.Is(err, opc.ErrLimit) {
 		return cli.Because(cli.CodeInvalidDocument, "", "the workbook exceeds a safety limit", err)
 	}
@@ -432,11 +453,11 @@ func opRefusal(i int, err error) error {
 }
 
 // finishRefusal maps a failure of Workspace.Finish (the flush, the
-// recalculation policy).
-func finishRefusal(err error) error {
+// recalculation policy), at path (ops, or the operation at fault).
+func finishRefusal(err error, path string) error {
 	var u *edit.Unreadable
 	if errors.As(err, &u) {
-		e := cli.Errorf(cli.CodeUnreadableTarget, "ops", "%s cannot be edited safely", u.Target)
+		e := cli.Errorf(cli.CodeUnreadableTarget, path, "%s cannot be edited safely", u.Target)
 		e.Detail = u.Detail
 		return e
 	}

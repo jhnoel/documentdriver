@@ -1,6 +1,6 @@
 use crate::*;
 use gostd::{errorf, fmt::q, path, strconv, strings};
-use ooxml_tree::Node;
+use ooxml_tree::{Kind, Node};
 use pptx_derive::{A16, P14, P15, PML, REL, is};
 use pptx_ops_edit::slide_name;
 use std::collections::{BTreeMap, BTreeSet};
@@ -21,7 +21,8 @@ use std::rc::Rc;
 /// any copied part but the slide) to the source slide that no attribute
 /// uses (the notes slide's own back-reference) points at the copy; links
 /// and actions that jump to a slide, the source included, keep their
-/// target. Copied comments are renumbered after their author's lastIdx,
+/// target. Copied comments are renumbered after their author's lastIdx (or
+/// the highest index the author uses in the deck, when that is larger),
 /// which is raised. Custom shows do not list the copy.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct SlideDuplicate {
@@ -34,8 +35,13 @@ pub struct SlideDuplicate {
     pub alias: String,
 }
 
-/// maxSlideID bounds p:sldId@id: ST_SlideId is 256 to 2147483647.
+/// minSlideID and maxSlideID bound p:sldId@id: ST_SlideId.
+const MIN_SLIDE_ID: i64 = 256;
 pub(crate) const MAX_SLIDE_ID: i64 = 2147483647;
+
+/// maxCommentIdx bounds p:cm@idx and p:cmAuthor@lastIdx: ST_Index is an
+/// xsd:unsignedInt.
+pub(crate) const MAX_COMMENT_IDX: i64 = 4294967295;
 
 /// sharedRels are the relationship types whose targets a copy shares
 /// even when only the slide holds them: media (as object.duplicate shares
@@ -144,6 +150,7 @@ impl Op for SlideDuplicate {
         }
         t.ws.slides_changed();
         t.created_slides.borrow_mut().push(slide_name(&copied));
+        t.copy_stale_pictures(&[(slide_name(&part), slide_name(&copied))].into());
         t.bind_slide(&self.alias, &copied);
         Ok(())
     }
@@ -186,14 +193,17 @@ pub(crate) fn rel_attr(e: Node) -> String {
 }
 
 /// nextSlideID returns one more than the largest p:sldId@id of the slide
-/// list (256 for an empty list), refusing at field when that is past
-/// ST_SlideId.
+/// list and of the ids the sections list (256 for none). When only the
+/// sections leave no id above theirs, it is the lowest one neither lists.
+/// It refuses at field when the slide list holds the largest ST_SlideId.
 pub(crate) fn next_slide_id(root: impl Into<Option<Node>>, field: &str) -> gostd::Result<String> {
-    let mut highest = 255;
+    let root = root.into();
+    let (mut highest, mut used) = (MIN_SLIDE_ID - 1, BTreeSet::new());
     if let Some(lst) = pptx_derive::child(root, PML, "sldIdLst") {
         for e in lst.elements_seq().filter(|e| is(*e, PML, "sldId")) {
-            if let Ok(n) = strconv::parse_int(&e.attr("id").unwrap_or_default(), 10, 64) {
+            if let Ok(n) = slide_id_of(e) {
                 highest = highest.max(n);
+                used.insert(n);
             }
         }
     }
@@ -206,7 +216,46 @@ pub(crate) fn next_slide_id(root: impl Into<Option<Node>>, field: &str) -> gostd
             ),
         ));
     }
-    Ok((highest + 1).to_string())
+    if let Some(root) = root {
+        walk_section_ids(root, |id| {
+            highest = highest.max(id);
+            used.insert(id);
+        });
+    }
+    let mut next = highest + 1;
+    if next > MAX_SLIDE_ID {
+        next = MIN_SLIDE_ID;
+        while used.contains(&next) {
+            next += 1;
+        }
+    }
+    Ok(next.to_string())
+}
+
+/// slide_id_of reads the id of a slide list or section entry.
+fn slide_id_of(e: Node) -> gostd::Result<i64> {
+    strconv::parse_int(
+        strings::trim_space(&e.attr("id").unwrap_or_default()),
+        10,
+        64,
+    )
+}
+
+/// walkSectionIDs calls visit with each slide id the presentation's
+/// sections list. An id a section lists for a slide that is
+/// gone is not free: a new slide with it would be in that section too. A
+/// value past ST_SlideId is no slide's id and does not count.
+fn walk_section_ids(root: Node, mut visit: impl FnMut(i64)) {
+    root.walk(&mut |n| {
+        if is(n, P14, "sldId")
+            && is(n.parent(), P14, "sldIdLst")
+            && let Ok(id) = slide_id_of(n)
+            && id <= MAX_SLIDE_ID
+        {
+            visit(id);
+        }
+        n.kind() == Kind::ElementNode
+    });
 }
 
 impl Tx {
@@ -266,41 +315,133 @@ impl Tx {
             .is_ok_and(|ct| ct == ooxml_ctypes::CT_PRESENTATIONML_COMMENTS)
     }
 
+    /// commentIndexes returns the highest index (p:cm@idx) each author uses
+    /// in the legacy comments of the deck, by authorId, read once per plan: a
+    /// copy raises its authors' lastIdx past the indexes it gives. A comments
+    /// part that cannot be read and an index that is no ST_Index are passed
+    /// over.
+    pub(crate) fn comment_indexes(&self) -> BTreeMap<String, i64> {
+        if let Some(known) = &*self.comment_idx.borrow() {
+            return known.clone();
+        }
+        let mut out: BTreeMap<String, i64> = BTreeMap::new();
+        for name in self.pkg.names() {
+            if !self.legacy_comments(&name) {
+                continue;
+            }
+            let Ok(data) = self.pkg.part(&name).and_then(|pt| pt.text()) else {
+                continue;
+            };
+            let mut used = Vec::new();
+            let read = rewrite_attrs(&data, None, &mut |space, n| {
+                if n.local() == "cm" && PML.contains(&space) {
+                    let idx = n.attr("idx").unwrap_or_default();
+                    if let Ok(i) = strconv::atoi(strings::trim_space(&idx))
+                        && i <= MAX_COMMENT_IDX
+                    {
+                        used.push((n.attr("authorId").unwrap_or_default().into_owned(), i));
+                    }
+                }
+                None
+            });
+            if read.is_err() {
+                continue;
+            }
+            for (author, i) in used {
+                let top = out.entry(author).or_default();
+                *top = i.max(*top);
+            }
+        }
+        self.comment_idx.replace(Some(out.clone()));
+        out
+    }
+
     /// newNames returns a new part name for each part to copy, by PartKey:
     /// the same folder and stem with the next free number (slide3.xml
     /// becomes slideN.xml, Microsoft_Excel_Worksheet.xlsx
     /// Microsoft_Excel_Worksheet1.xlsx), N one more than the largest in use
     /// by a part, by a relationship target (a dangling one must not come to
-    /// point at a new part) or by a part the plan deleted.
+    /// point at a new part) or by a part the plan deleted, and no slide's
+    /// file name in any folder (slideFiles).
     pub(crate) fn new_names(&self, parts: &[String]) -> gostd::Result<BTreeMap<String, String>> {
-        let targets = self.rel_targets()?;
-        let mut taken = BTreeSet::new();
-        let mut highest: BTreeMap<String, i64> = BTreeMap::new();
-        let mut note = |name: &str| {
-            taken.insert(opc::part_key(name));
-            let (k, n) = numbered(name);
-            let top = highest.entry(k).or_default();
-            *top = n.max(*top);
+        let mut index = self.names_in_use.borrow_mut();
+        let gone = self.pkg.names_gone();
+        // While no name went out of use, the index lacks only the parts
+        // added since: every new relationship targets a part of the package.
+        let used = match &mut *index {
+            Some(used) if used.gone == gone => used,
+            index => {
+                let mut used = NamesInUse {
+                    gone,
+                    ..Default::default()
+                };
+                self.rel_targets()?.iter().for_each(|n| used.note(n));
+                self.retired.borrow().values().for_each(|n| used.note(n));
+                index.insert(used)
+            }
         };
-        self.pkg.names().iter().for_each(|n| note(n));
-        targets.iter().for_each(|n| note(n));
-        self.retired.borrow().values().for_each(|n| note(n));
+        let (added, members) = self.pkg.names_from(used.members);
+        added.iter().for_each(|n| used.note(n));
+        used.members = members;
+        let slides = self.slide_files();
         let mut out = BTreeMap::new();
         for p in parts {
-            let (dir, stem, ext) = split_numbered(p);
-            // A name made here is itself noted: its key is taken, and its
-            // number is the highest already.
-            let n = highest.entry(numbered(p).0).or_default();
-            loop {
-                *n += 1;
-                let name = format!("{dir}{stem}{n}{ext}");
-                if taken.insert(opc::part_key(&name)) {
-                    out.insert(opc::part_key(p), name);
-                    break;
-                }
-            }
+            out.insert(opc::part_key(p), used.next(p, &slides));
         }
         Ok(out)
+    }
+
+    /// slideFiles returns the file names, lower case, of the presentation's
+    /// slides and of the parts the plan deleted, whatever their folder: a
+    /// slide's address is its file name alone, so no new slide takes one.
+    pub(crate) fn slide_files(&self) -> BTreeSet<String> {
+        let slides = self.ws.slides().unwrap_or_default();
+        let retired = self.retired.borrow();
+        (slides.iter().chain(retired.values()))
+            .map(|n| ascii::lower(path::base(n)))
+            .collect()
+    }
+}
+
+/// NamesInUse indexes the part names a new part may not take, so that a plan
+/// that adds many slides does not read every name again for each.
+#[derive(Debug, Default)]
+pub(crate) struct NamesInUse {
+    /// gone is the package's names_gone the index was made at.
+    gone: u64,
+    /// members is how many of the package's members it has noted.
+    members: usize,
+    /// taken are the names, by PartKey.
+    taken: BTreeSet<String>,
+    /// highest is the largest number in use by folder, stem and extension
+    /// (the key numbered gives).
+    highest: BTreeMap<String, i64>,
+}
+
+impl NamesInUse {
+    /// note takes name.
+    fn note(&mut self, name: &str) {
+        self.taken.insert(opc::part_key(name));
+        let (k, n) = numbered(name);
+        let top = self.highest.entry(k).or_default();
+        *top = n.max(*top);
+    }
+
+    /// next takes and returns the name with the next free number for a part
+    /// named like name. It is itself noted: its key is taken, and its number
+    /// is the highest already. It is no file name of slides (slide_files).
+    fn next(&mut self, name: &str, slides: &BTreeSet<String>) -> String {
+        let (dir, stem, ext) = split_numbered(name);
+        let n = self.highest.entry(numbered(name).0).or_default();
+        loop {
+            *n += 1;
+            let name = format!("{dir}{stem}{n}{ext}");
+            if !slides.contains(&ascii::lower(path::base(&name)))
+                && self.taken.insert(opc::part_key(&name))
+            {
+                return name;
+            }
+        }
     }
 }
 
@@ -360,7 +501,8 @@ pub(crate) struct SlideCopyInner {
 
 impl SlideCopyInner {
     /// authors opens the comment authors part when the copy includes
-    /// comments, reading each author's lastIdx. It refuses when the
+    /// comments, reading each author's lastIdx, raised in memory to the highest
+    /// index the author's comments use (commentIndexes). It refuses when the
     /// presentation has none, or an author has no readable lastIdx.
     pub(crate) fn authors(&mut self, copies: &[String], prels: &opc::Rels) -> gostd::Result<()> {
         if !copies.iter().any(|p| self.t.legacy_comments(p)) {
@@ -390,6 +532,7 @@ impl SlideCopyInner {
                 format!("the comment authors part {name} cannot be read: {err}"),
             )
         })?;
+        let used = self.t.comment_indexes();
         for e in h.elem(0).elements_seq().filter(|e| is(*e, PML, "cmAuthor")) {
             let id = e.attr("id").unwrap_or_default();
             let last = e.attr("lastIdx").unwrap_or_default();
@@ -404,19 +547,30 @@ impl SlideCopyInner {
                 ));
             };
             self.author_el.insert(id.to_string(), e);
-            self.last_idx.insert(id.into_owned(), n);
+            let n = n.max(used.get(&*id).copied().unwrap_or(0));
+            self.last_idx
+                .insert(id.into_owned(), n.min(MAX_COMMENT_IDX));
         }
         self.cm_authors = Some(h);
         Ok(())
     }
 
     /// raiseLastIdx writes the lastIdx of every author whose comments were
-    /// copied.
+    /// copied, refusing one past ST_Index.
     pub(crate) fn raise_last_idx(&self) -> gostd::Result<()> {
         let Some(authors) = &self.cm_authors else {
             return Ok(());
         };
         for id in &self.raised {
+            if self.last_idx[id] > MAX_COMMENT_IDX {
+                return Err(refuse(
+                    "at",
+                    "",
+                    format!(
+                        "comment author {id} has no index left for the copied comments (the largest is {MAX_COMMENT_IDX})"
+                    ),
+                ));
+            }
             authors.set_node_attr(
                 self.author_el.get(id).copied(),
                 "lastIdx",
@@ -432,10 +586,11 @@ impl SlideCopyInner {
     pub(crate) fn copy_part(&mut self, src: &str) -> gostd::Result<()> {
         let t = self.t.clone();
         let pt = t.pkg.part(src)?;
-        let mut data = pt.bytes()?;
+        let xml = t.pkg.is_xml(src);
+        let mut data = if xml { pt.text()? } else { pt.bytes()? };
         let ct = pt.content_type()?;
         let mut used = BTreeSet::new();
-        if t.pkg.is_xml(src) {
+        if xml {
             match self.rewrite(src, &data, &mut used) {
                 Ok(out) => data = out.into_bytes(),
                 Err(err)
@@ -511,7 +666,7 @@ impl SlideCopyInner {
             retarget.insert(r.id, v);
         }
         let rpt = t.pkg.part(&rels.name())?;
-        let data = rpt.bytes()?;
+        let data = rpt.text()?;
         let ct = rpt.content_type()?;
         let out = rewrite_attrs(&data, None, &mut |_, n| {
             if n.local() != "Relationship" {
@@ -590,8 +745,8 @@ impl SlideCopyInner {
     }
 
     /// renumber assigns each comment of a comments part, by author in
-    /// document order, the next index after its author's lastIdx, raising
-    /// it. It refuses a comment whose author the comment authors do not
+    /// document order, the next index after its author's last (lastIdx),
+    /// raising it. It refuses a comment whose author the comment authors do not
     /// list.
     pub(crate) fn renumber(
         &mut self,

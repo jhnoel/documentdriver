@@ -49,8 +49,9 @@ pub struct Stats {
 ///     plus one.
 ///   - Array formulas and data tables (t="array", t="dataTable"): moved
 ///     whole (ref shifted) when the edit is entirely before or after
-///     them; refused (*Refused) when it cuts them; a delete that removes
-///     one whole removes it.
+///     them; refused (*Refused) when it cuts them, their first cell
+///     included, or deletes a data table's input cell; a delete that
+///     removes one whole removes it.
 ///   - A cell holding a value or a formula left past the grid by an
 ///     insert is refused (*Refused); formatting alone pushed past it (a
 ///     row with only attributes or style-only cells, a cell with only a
@@ -62,20 +63,22 @@ pub struct Stats {
 /// gained #REF!. The output is well formed (each piece is built with
 /// splice.Writer or copied); the caller re-indexes it (SetPieces).
 pub fn sheet_data(xml: &str, sh: &Sheets, e: &Edit) -> Result<(String, Stats)> {
-    let (out, stats, _) = sheet_data_(xml, sh, e, false)?;
+    let (out, stats, _) = sheet_data_(xml, sh, e, false, 0)?;
     Ok((out, stats))
 }
 
 /// sheetDataHeld is SheetData that returns the formatting an insert
 /// pushes past the grid (whole rows and cells, each with the text before
 /// it, at their positions after e) instead of dropping it, to be held
-/// for the rest of the plan (ruling B52).
+/// for the rest of the plan (ruling B52). It is NoRoom when the shared
+/// formulas it takes apart need more than room bytes (check_room).
 pub(crate) fn sheet_data_held(
     xml: &str,
     sh: &Sheets,
     e: &Edit,
+    room: i64,
 ) -> Result<(String, Stats, Rc<Held>)> {
-    let (out, stats, held) = sheet_data_(xml, sh, e, true)?;
+    let (out, stats, held) = sheet_data_(xml, sh, e, true, room)?;
     Ok((out, stats, Rc::new(held.unwrap_or_default())))
 }
 
@@ -85,9 +88,11 @@ pub(crate) fn sheet_data_(
     sh: &Sheets,
     e: &Edit,
     hold: bool,
+    room: i64,
 ) -> Result<(String, Stats, Option<Held>)> {
     shift("", sh, e)?;
     let (groups, next_si) = sd_shared_groups(xml)?;
+    check_room(&groups, sh, e, room)?;
     let (plan, stats) = if groups.is_empty() {
         Default::default()
     } else {
@@ -423,6 +428,9 @@ impl<'a> SdW<'a> {
                 continue;
             };
             if parent.skip {
+                if parent.kind == SdKind::Row && name == "c" {
+                    self.deleted_cell(t)?;
+                }
                 if !empty {
                     self.stack.push(SdFr {
                         name,
@@ -603,16 +611,11 @@ impl<'a> SdW<'a> {
                 SdArray::Kept => {}
                 SdArray::Whole => del = true,
                 SdArray::Cut { ref_, data_table } => {
-                    let kind = if data_table {
-                        "a data table"
-                    } else {
-                        "a multi-cell array formula"
-                    };
-                    return Err(Error::of(Refused {
-                        construct: format!("{kind} at {}!{ref_}", self.e.sheet),
-                    }));
+                    return Err(self.cut_array(&ref_, data_table));
                 }
             }
+        } else if del {
+            self.deleted_cell(t)?;
         }
         (self.cell_r, self.cell_c) = (new_r, new_c);
         (self.in_r, self.in_c) = (r, c);
@@ -741,10 +744,30 @@ impl<'a> SdW<'a> {
             edits.extend(self.shift_text(f, post)?);
         }
         if f.typ == "dataTable" {
-            self.shift_ref(f.r1.as_ref(), &mut edits)?;
-            self.shift_ref(f.r2.as_ref(), &mut edits)?;
+            for a in [&f.r1, &f.r2] {
+                self.check_input(a.as_ref())?;
+                self.shift_ref(a.as_ref(), &mut edits)?;
+            }
         }
         self.emit_edits(&mut edits, f.end);
+        Ok(())
+    }
+
+    /// check_input refuses the edit when it deletes the data table input
+    /// cell that attribute a names.
+    fn check_input(&self, a: Option<&SdAttr<Cow<str>>>) -> Result<()> {
+        let Some(a) = a else {
+            return Ok(());
+        };
+        let orig = trim_space(&a.v);
+        let shifted = shift(orig, self.sh, self.e)?;
+        if shifted != orig
+            && let Some((_, true)) = xlsx_formula::parse_ref_body(&shifted)
+        {
+            return Err(Error::of(Refused {
+                construct: format!("a data table's input cell at {}!{orig}", self.e.sheet),
+            }));
+        }
         Ok(())
     }
 
@@ -1348,7 +1371,7 @@ mod tests {
     #[test]
     fn holds_what_goes_past_the_grid() {
         let src = r#"<sheetData><row r="1"/> <row r="1048576" ht="9"><c r="A1048576" s="1"/></row></sheetData>"#;
-        let (out, _, held) = sheet_data_held(src, &own(), &edit(InsertRows, 2, 1)).unwrap();
+        let (out, _, held) = sheet_data_held(src, &own(), &edit(InsertRows, 2, 1), 0).unwrap();
         assert_eq!(out, r#"<sheetData><row r="1"/></sheetData>"#);
         let xml = r#" <row r="1048576" ht="9"><c r="A1048576" s="1"/></row>"#.to_string();
         assert_eq!(*held.rows.borrow(), [HeldRow { num: 1048577, xml }]);

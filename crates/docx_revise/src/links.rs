@@ -5,29 +5,59 @@ use std::rc::Rc;
 
 impl Settler {
     /// emptiedLinks removes the hyperlinks that held a settled content wrapper
-    /// and now hold nothing but range markers (Options.DropEmptiedLinks): the
-    /// markers move just before the hyperlink, which goes. A hyperlink that
-    /// was empty before settling, or that holds anything else, stays.
+    /// and now hold nothing but range markers (Options.DropEmptiedLinks), and
+    /// the simple fields an accepted deletion left the same way, which would
+    /// compute their result again: the markers move just before the element,
+    /// which goes. One that was empty before settling, or that holds anything
+    /// else, stays.
     pub(crate) fn emptied_links(&self) -> std::result::Result<(), gostd::Error> {
         drop_emptied_links(&self.h, &self.links)
     }
+
+    /// noteEmptied records the hyperlinks and simple fields that settled
+    /// content wrapper w lies directly in, innermost first, for emptiedLinks:
+    /// hyperlinks when Options.DropEmptiedLinks asks for it, simple fields when
+    /// an accepted deletion takes their content.
+    pub(crate) fn note_emptied(&mut self, w: Node) {
+        let field = self.accept && docx_model::is_rev_del(w);
+        let mut at = w.parent();
+        while let Some(a) = at.filter(|&a| {
+            (self.drop_links && docx_model::is_w(a, "hyperlink"))
+                || (field && docx_model::is_w(a, "fldSimple"))
+        }) {
+            self.links.push(a);
+            at = a.parent();
+        }
+    }
 }
 
-/// dropEmptiedLinks removes each hyperlink of links (which held content
-/// that was deleted, settled or removed) that is still in its document and
-/// holds nothing but range markers: the markers move just before it, in
-/// order, and it goes, through h. A link listed twice is handled once.
+/// dropEmptiedLinks removes each hyperlink or simple field of links (which
+/// held content that was deleted, settled or removed) that is still in its
+/// document and holds nothing but range markers (and a field's own data):
+/// the markers move just before it, in order, and it goes, through h. A
+/// link listed twice is handled once, and one inside another before it,
+/// which may hold nothing else.
 pub(crate) fn drop_emptied_links(
     h: &ooxml_edit::Handle,
     links: &[Node],
 ) -> std::result::Result<(), gostd::Error> {
     let mut seen = HashSet::new();
+    let mut inner: Vec<(usize, Node)> = Vec::new();
     for &hl in links {
-        if seen.contains(&hl) || !attached(hl) {
+        if seen.insert(hl) {
+            let depth = std::iter::successors(hl.parent(), |a| a.parent()).count();
+            inner.push((depth, hl));
+        }
+    }
+    inner.sort_by_key(|&(depth, _)| std::cmp::Reverse(depth));
+    for (_, hl) in inner {
+        if !attached(hl) {
             continue;
         }
-        seen.insert(hl);
-        let markers = hl.elements();
+        let mut markers = hl.elements();
+        if docx_model::is_w(hl, "fldSimple") {
+            markers.retain(|&c| !docx_model::is_w(c, "fldData"));
+        }
         if !markers.iter().all(|&c| is_range_marker(c)) {
             continue;
         }
@@ -40,20 +70,20 @@ pub(crate) fn drop_emptied_links(
 }
 
 impl Reviser {
-    /// noteLinks records the hyperlinks n lies in, inside its paragraph, as
-    /// links whose content the reviser deleted or removed (Finish drops those
+    /// noteLinks records the hyperlinks and simple fields n lies in, inside
+    /// its paragraph, as links whose content the reviser deleted or removed (Finish drops those
     /// it leaves empty: rulings B8).
     pub(crate) fn note_links(&self, h: &Rc<ooxml_edit::Handle>, n: Node) {
         let mut at = n.parent();
         while let Some(a) = at.filter(|&a| !docx_model::is_w(a, "p")) {
-            if docx_model::is_w(a, "hyperlink") {
+            if docx_model::is_w(a, "hyperlink") || docx_model::is_w(a, "fldSimple") {
                 self.note_link(h, a);
             }
             at = a.parent();
         }
     }
 
-    /// dropLinks removes the hyperlinks noteLinks recorded that the operation
+    /// dropLinks removes the hyperlinks and simple fields noteLinks recorded that the operation
     /// left without content (only range markers, which stay in their place):
     /// in track mode those whose content was the author's own pending
     /// insertion, removed outright; in direct mode also those whose content

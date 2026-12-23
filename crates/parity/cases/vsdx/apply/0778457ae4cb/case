@@ -1,0 +1,17 @@
+arg vsdx
+arg apply
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --seed
+arg 42
+arg -o
+arg out.vsdx
+arg in.vsdx
+arg plan.json
+in a348aefbc6fcbf51b40aa15f2de2b28f2664e4854ff9d56855f2d6ef94b8823c in.vsdx
+in 2b5c3753004fa369700b71d8452369b99295b71853fd7da5c5ced961bb016938 plan.json
+ops page.delete
+exit 0
+stdout 76605f447bdc8fc911822a850815d17350cb1ec4a688c89bfe73d3f47250729f
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out 3bc14de4b67c46e14cc6315143d38810b280cc7052245fdfc751fbbec5538feb out.vsdx

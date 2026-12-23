@@ -74,10 +74,16 @@ func insertPieces(s string) ([]htmlPiece, error) {
 // paragraph: the text wearing the run properties of the text before the
 // point (else after it), as insertText gives them, and each new note's
 // reference, as one insertion. No pieces write nothing. A point that
-// cannot be isolated is refused at field, the field that placed it.
+// cannot be isolated is refused at field, the field that placed it; text
+// with U+FFFC, an object's character, at html.
 func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece, field string) error {
 	if len(pieces) == 0 {
 		return nil
+	}
+	for _, p := range pieces {
+		if strings.Contains(p.text, model.ObjectChar) {
+			return reject("operation_failed", "html", "blocked in paragraph %s: html holds U+FFFC, which stands for an equation or other object — text.insert cannot create one", t.id)
+		}
 	}
 	para := span.Read(t.p)
 	like := typingRPr(para, point, false)
@@ -85,7 +91,7 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece, field
 	if err != nil {
 		return err
 	}
-	if err := rubyGuard(t.p, t.id, span.Span{Para: t.p, Start: off, End: off}, field); err != nil {
+	if err := rubyGuard(para, t.id, span.Span{Para: t.p, Start: off, End: off}, field); err != nil {
 		return err
 	}
 	write := env.noteWriter(t.part, t.p, t.id)
@@ -101,5 +107,5 @@ func (env *Env) insertPieces(t *textTarget, point int, pieces []htmlPiece, field
 		}
 		runs = append(runs, runPiece{note: &n})
 	}
-	return env.insertRuns(t, off, nil, runs, like, true, field)
+	return env.insertRuns(t, off, env.anchorDirection(t, para, point), runs, like, true, field)
 }

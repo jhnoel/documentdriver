@@ -39,6 +39,9 @@ type Env struct {
 	// operation deleted because its delete field listed them
 	// (docs/contract.md, section 7), for the result's deleted.
 	Deleted []string
+	// Hazards are what the operation lost of the document that read does
+	// not show and its plan did not ask for, for the edit result.
+	Hazards []Hazard
 	// Created are the addresses of what the operation created, in order:
 	// the plan's `as` names them (one, or a group of several).
 	Created []string
@@ -79,6 +82,10 @@ func withMatches(err error, n int) error {
 	}
 	return err
 }
+
+// Hazard is a loss an operation reports: its kind, the part it is in and
+// what was lost.
+type Hazard struct{ Kind, ID, Detail string }
 
 // IsRejection reports whether err is an operation's refusal rather than
 // a failure of the engine.

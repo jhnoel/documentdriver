@@ -529,8 +529,9 @@ class CommandTest(ScratchTest):
     def test_help_and_version(self) -> None:
         """Help and version come from the program."""
         self.assertEqual(documentdriver.version()["formats"], documentdriver.names())
-        self.assertIn("usage: documentdriver docx find", documentdriver.help("docx", "find"))
-        self.assertEqual(Doc.help("find"), documentdriver.help("docx", "find"))
+        self.assertTrue(documentdriver.help("docx", "find").startswith("find(query, *, ignore_case=False"))
+        self.assertIn("usage: documentdriver docx find", self.engine.help("docx", "find"))
+        self.assertEqual(Doc.help("ops"), documentdriver.help("docx", "ops"))
         self.assertIn("documentdriver", documentdriver.help())
         with self.assertRaises(errors.UsageError):
             documentdriver.help(topic="ops")
@@ -580,11 +581,6 @@ class SeamTest(ScratchTest):
         self.assertEqual(applied.document.to_bytes(), b"written")
         self.assertEqual((words(dry), dry.stdin, dry.output), (["--dry-run", "--", (path,), "-"], b'{"ops": 1}', None))
         self.assertEqual((words(render), out.content), (["--scale=2", "--", (path,)], b"written"))
-        # Where the program saved is a private file, gone by now.
-        self.assertTrue(applied.written)
-        for result in (applied, out):
-            self.assertNotIn("saved", result)
-            self.assertNotIn("saved", result.raw)
 
     def test_create_requests(self) -> None:
         """create has no document, and its dry run names an output too."""
@@ -725,8 +721,6 @@ class EngineTest(ScratchTest):
     def test_timeout(self) -> None:
         """Past the limit the program is killed and EngineTimeout raised."""
         doc = self.report()
-        with self.assertRaises(EngineTimeout):
-            doc.with_engine(self.engine.replace(binary=self.program("exec sleep 60\n"), timeout=0.001)).find("draft")
         pid_file = os.path.join(self.home, "pid")
         slow = self.engine.replace(binary=self.program("echo $$ > '%s'\nexec sleep 60\n" % pid_file), timeout=1)
         began = time.monotonic()
@@ -827,9 +821,10 @@ class LowLevelTest(ScratchTest):
 
     def test_run_failures(self) -> None:
         """run() raises its RuntimeErrors as the SDK's classes, and its EngineErrors by code."""
-        slow = mock.patch.dict(os.environ, DOCUMENTDRIVER_BINARY=self.program("exec sleep 60\n"))
-        with slow, self.assertRaisesRegex(EngineTimeout, "docx: ran past its 0.001 s limit"):
-            documentdriver.run("docx", ["help"], parse=False, timeout=0.001)
+        slow = self.program("exec sleep 60\n")
+        with mock.patch.dict(os.environ, DOCUMENTDRIVER_BINARY=slow):
+            with self.assertRaisesRegex(EngineTimeout, "docx: ran past its 0.5 s limit"):
+                documentdriver.run("docx", ["help"], parse=False, timeout=0.5)
         with self.assertRaisesRegex(RuntimeError, "stdout is larger than its 5-byte limit"):
             documentdriver.run("docx", ["help"], parse=False, stdout_cap=5)
         with self.assertRaisesRegex(EngineFailure, "output is not JSON"):

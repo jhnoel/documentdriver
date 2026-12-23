@@ -36,6 +36,7 @@ import { EngineError, EngineFailure } from "./errors.js";
  * @property {Array<[name: string, kind: string, optional?: boolean]>} args
  * @property {Array<[name: string, flag: string, kind: string]>} flags
  * @property {string[]} [fixed]
+ * @property {string} help what help() says of the method
  */
 
 /** What a backend printed, as text. @param {string | Uint8Array} printed */
@@ -181,17 +182,31 @@ export class BaseDocument {
     await host.writeFile(path, this.#bytes);
   }
 
-  toJSON() { return { format: this.format, base: this.base }; }
+  // What a document prints as says that it holds the bytes and how to get
+  // them: agents print a result and take what they see for all there is.
+  toJSON() { return { format: this.format, base: this.base, methods: "await document.save(path), document.toBytes()" }; }
+
+  [Symbol.for("nodejs.util.inspect.custom")]() {
+    const methods = Object.getOwnPropertyNames(this.constructor.prototype).filter((name) => name !== "constructor");
+    return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
+  }
 }
 
 /**
  * Makes the module of a format from its table.
  * @param {string} format
  * @param {MethodSpec[]} methods
+ * @param {string} overview what help() says without a topic
+ * @param {Array<[said: string, words: string]>} words what stands for the command lines in the program's help
  */
-export function defineFormat(format, methods) {
+export function defineFormat(format, methods, overview, words) {
   class Document extends BaseDocument {
     static format = format;
+    // Here too, so that a listing of the prototype's names shows them.
+    /** @override @param {string | URL} path */
+    save(path) { return super.save(path); }
+    /** @override */
+    toBytes() { return super.toBytes(); }
   }
   /** @type {Record<string, Function>} */ const made = {};
   for (const spec of methods) {
@@ -219,9 +234,20 @@ export function defineFormat(format, methods) {
     /** @param {string} [topic] @param {{engine?: Engine, signal?: AbortSignal}} [options] */
     async help(topic, options = {}) {
       const { engine = defaultEngine(), ...rest } = options;
-      return engine.help(format, topic, rest);
+      if (topic === undefined) return overview;
+      const method = methods.find(({ name, command }) => topic === name || topic === command);
+      if (method) return method.help;
+      const text = await engine.help(format, topic, rest);
+      // A schema is JSON, and its texts stay the program's.
+      return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
     },
   };
+}
+
+/** The package's help: a format's, or without one the program's own. @param {Record<string, any>} formats */
+export function helpOf(formats) {
+  const ofProgram = shortcut("help");
+  return async (/** @type {any[]} */ ...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...(isOptions(given[1]) ? [undefined, given[1]] : given.slice(1))) : ofProgram(...given));
 }
 
 /**
@@ -317,7 +343,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
   if (written ? !out : !doc) throw new EngineFailure("the program made no document");
   // A plan that changes nothing makes no file: the result shows this document's bytes.
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes(/** @type {BaseDocument} */ (doc)), doc?.base);
-  return { ...result, written, document: next };
+  return { document: next, ...result, written };
 }
 
 /** Refuses a file name that is more than a name. @param {unknown} name */

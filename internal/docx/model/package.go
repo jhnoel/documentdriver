@@ -24,9 +24,6 @@ import (
 // DocumentPart is the conventional main document part name.
 const DocumentPart = "word/document.xml"
 
-// packageRelsPart is the package relationships part.
-const packageRelsPart = "_rels/.rels"
-
 // Package is a docx package: its part names in zip order over an
 // internal/opc package, each part read (and parsed) lazily on first use,
 // so a read touches only the parts it needs. Part names have no leading
@@ -212,10 +209,7 @@ func (p *Package) Part(name string) (*XML, bool) {
 }
 
 // XML returns the parsed part called name: the opc package's tree of it,
-// parsed once from its original bytes. A part with a UTF-16 byte order
-// mark is transcoded into a private tree instead (the working tree reads
-// UTF-8 only, so the edit side cannot open such a part). Errors are
-// ParseXML's.
+// parsed once from its original bytes. Errors are ParseXML's.
 func (p *Package) XML(name string) (*XML, error) {
 	if x, ok := p.xml[name]; ok {
 		return x, nil
@@ -227,23 +221,18 @@ func (p *Package) XML(name string) (*XML, error) {
 	if err != nil {
 		return nil, zipError(err)
 	}
-	var x *XML
-	if isUTF16(b) {
-		var err error
-		if x, err = ParseXML(b); err != nil {
-			return nil, err
-		}
-	} else {
-		part, err := p.opc.Part(name)
-		if err != nil {
-			return nil, err
-		}
-		d, err := part.Tree()
-		if err != nil {
-			return nil, parseFailure(b)
-		}
-		x = &XML{Doc: d}
+	part, err := p.opc.Part(name)
+	if err != nil {
+		return nil, err
 	}
+	d, err := part.Tree()
+	if errors.Is(err, opc.ErrLimit) {
+		return nil, zipError(err)
+	}
+	if err != nil {
+		return nil, parseFailure(b)
+	}
+	x := &XML{Doc: d}
 	p.xml[name] = x
 	return x, nil
 }
@@ -282,40 +271,13 @@ func (p *Package) DocumentPartName() string {
 }
 
 // mainPart is opc's MainPart, the resolver the four tools share, for the
-// officeDocument relationship. Package relationships in UTF-16, which
-// the engine does not read, are read here through the model's private
-// transcoded tree (XML) and resolved by the same rule.
+// officeDocument relationship.
 func (p *Package) mainPart() (string, error) {
-	name, err := p.opc.MainPart(mainKind, ctypes.RelOfficeDocument)
-	if _, unread := errors.AsType[*opc.PartError](err); unread {
-		if b, rerr := p.read(packageRelsPart); rerr == nil && isUTF16(b) {
-			if x, ok := p.Part(packageRelsPart); ok {
-				return p.opc.MainPartOf(mainKind, packageRels(x), ctypes.RelOfficeDocument)
-			}
-		}
-	}
-	return name, err
+	return p.opc.MainPart(mainKind, ctypes.RelOfficeDocument)
 }
 
 // mainKind names the main document part in opc's open failure wording.
 const mainKind = "document"
-
-// packageRels returns the relationships x, a relationships part, holds.
-func packageRels(x *XML) []opc.Relationship {
-	var out []opc.Relationship
-	x.Doc.Node().Walk(func(n *tree.Node) bool {
-		if IsLocal(n, "Relationship") {
-			var r opc.Relationship
-			r.ID, _ = Attr(n, "Id")
-			r.Type, _ = Attr(n, "Type")
-			r.Target, _ = Attr(n, "Target")
-			r.TargetMode, _ = Attr(n, "TargetMode")
-			out = append(out, r)
-		}
-		return true
-	})
-	return out
-}
 
 // MainDocumentPart returns the main document part's name
 // (DocumentPartName), which the package must hold: the main part is

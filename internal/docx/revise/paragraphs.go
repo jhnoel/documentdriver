@@ -10,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
+	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 )
 
 // Paragraph deletion (docxdriver 0.5.2's delete_paragraphs, typed.rs
@@ -137,10 +138,28 @@ func hasParagraphSibling(p *tree.Node) bool {
 	return false
 }
 
+// endsStoryAfterTable reports whether p is the last block of its story or
+// cell and a table comes right before it: the paragraph such a table needs
+// after it, which stays, emptied, when its content goes.
+func endsStoryAfterTable(p *tree.Node) bool {
+	marker := func(n *tree.Node) bool {
+		return slices.ContainsFunc(model.BodyMilestones, func(l string) bool { return model.IsW(n, l) })
+	}
+	next := model.NextElement(p)
+	for next != nil && marker(next) {
+		next = model.NextElement(next)
+	}
+	prev := model.PrevElement(p)
+	for prev != nil && marker(prev) {
+		prev = model.PrevElement(prev)
+	}
+	return (next == nil || model.IsW(next, "sectPr")) && prev != nil && model.IsW(prev, "tbl")
+}
+
 // OwnParagraph reports whether paragraph p is wholly the author's pending
 // insertion, with nothing else to keep (is_own_inserted_paragraph): its
 // mark is the author's w:ins, it ends no section, another paragraph is
-// beside it, and its content is the author's insertions of plain runs
+// beside it, it is not the last one after a table, and its content is the author's insertions of plain runs
 // (properties, text, tabs and breaks) and note references (a note the
 // author wrote with it, which goes with its reference after the plan:
 // docxedit.Workspace.DropUnreferencedNotes). Deleting it removes it
@@ -150,7 +169,7 @@ func (r *Reviser) OwnParagraph(p *tree.Node) bool {
 	if m := model.ParagraphMarkIns(p); m == nil || !own(m) || EndsSection(p) {
 		return false
 	}
-	if !hasParagraphSibling(p) {
+	if !hasParagraphSibling(p) || endsStoryAfterTable(p) {
 		return false
 	}
 	for _, c := range p.Elements() {
@@ -263,13 +282,13 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 		}
 	}
 	frag.WriteString("<" + q("pPrChange"))
-	for _, a := range r.attrs(ppr) {
-		frag.WriteString(" " + a[0] + `="` + string(tree.EscapeText(a[1])) + `"`)
+	for _, a := range r.attrs(q) {
+		frag.WriteString(" " + a[0] + `="` + xmlscan.EscapeAttr(a[1], '"') + `"`)
 	}
 	frag.WriteString("><" + q("pPr") + ">")
 	frag.Write(old)
 	frag.WriteString("</" + q("pPr") + "></" + q("pPrChange") + "></" + q("pPr") + ">")
-	nodes, err := h.Workspace().Parse(ppr, frag.Bytes(), nil)
+	nodes, err := h.Workspace().Parse(ppr, frag.Bytes(), wordNS)
 	if err != nil || len(nodes) != 1 {
 		return false, fmt.Errorf("%w: the adopted properties do not parse: %w", ErrRevise, err)
 	}
@@ -289,6 +308,7 @@ func (r *Reviser) AdoptProperties(h *edit.Handle, target, source *tree.Node) (bo
 		return false, fmt.Errorf("%w: %w", ErrRevise, err)
 	}
 	r.note(h, change)
+	r.noteCopies(h, nodes[0])
 	return true, nil
 }
 
@@ -312,6 +332,9 @@ func (r *Reviser) readopt(h *edit.Handle, ppr *tree.Node, old, next []*tree.Node
 		}
 		return nil
 	})
+	if err == nil {
+		r.noteCopies(h, ppr)
+	}
 	return err
 }
 

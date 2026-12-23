@@ -45,9 +45,18 @@ func (w *Workspace) Comment(id string) (Comment, bool, error) {
 // CommentThread returns the comments of the thread rooted at root: root
 // and every reply whose commentsExtended paraIdParent chains to it
 // (comments.rs delete_comment_typed), in comments-part order, each once.
+// Another comment that shares root's paragraph id (a defect of the
+// input) is no reply to it.
 // A comment without a paragraph id is a thread of its own (docxdriver
 // threads every comment without one together, W14).
 func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
+	return w.commentThreads([]Comment{root})
+}
+
+// commentThreads returns the comments of the threads rooted at roots, as
+// CommentThread does for one, in comments-part order, each once. The
+// comment parts are read once.
+func (w *Workspace) commentThreads(roots []Comment) ([]Comment, error) {
 	cp, err := w.CommentParts()
 	if err != nil {
 		return nil, err
@@ -56,17 +65,31 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 	if err != nil {
 		return nil, err
 	}
-	in := map[string]bool{}
-	if root.ParaID != "" {
-		in[strings.ToUpper(root.ParaID)] = true
+	answers := map[string][]string{} // paragraph id -> its replies'
+	for _, e := range exs {
+		if parent := strings.ToUpper(model.AttrOr(e, "paraIdParent")); parent != "" {
+			answers[parent] = append(answers[parent], strings.ToUpper(model.AttrOr(e, "paraId")))
+		}
 	}
-	for grew := len(in) > 0; grew; {
-		grew = false
-		for _, e := range exs {
-			p, parent := strings.ToUpper(model.AttrOr(e, "paraId")), strings.ToUpper(model.AttrOr(e, "paraIdParent"))
-			if parent != "" && in[parent] && !in[p] {
+	rootID := map[string]bool{}
+	reply := map[string]bool{} // the paragraph ids of replies to a root
+	in := map[string]bool{}
+	for _, root := range roots {
+		rootID[root.ID] = true
+		if root.ParaID == "" {
+			continue
+		}
+		own := strings.ToUpper(root.ParaID)
+		next := []string{own}
+		for len(next) > 0 {
+			p := next[len(next)-1]
+			next = next[:len(next)-1]
+			if p != own {
+				reply[p] = true
+			}
+			if !in[p] {
 				in[p] = true
-				grew = true
+				next = append(next, answers[p]...)
 			}
 		}
 	}
@@ -77,13 +100,34 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 	out := []Comment{}
 	seen := map[string]bool{}
 	for _, c := range recs {
-		id, p := model.AttrOr(c, "id"), lastParaID(c)
+		id := model.AttrOr(c, "id")
 		if seen[id] {
 			continue
 		}
-		if id == root.ID || p != "" && in[strings.ToUpper(p)] {
+		p := lastParaID(c)
+		if up := strings.ToUpper(p); rootID[id] || up != "" && reply[up] {
 			seen[id] = true
 			out = append(out, Comment{ID: id, ParaID: p})
+		}
+	}
+	return out, nil
+}
+
+// commentsByID returns the first comment record of each w:id.
+func (w *Workspace) commentsByID() (map[string]Comment, error) {
+	cp, err := w.CommentParts()
+	if err != nil {
+		return nil, err
+	}
+	recs, err := w.commentRecords(cp.Comments, "comment")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]Comment{}
+	for _, c := range recs {
+		id := model.AttrOr(c, "id")
+		if _, ok := out[id]; !ok {
+			out[id] = Comment{ID: id, ParaID: lastParaID(c)}
 		}
 	}
 	return out, nil
@@ -92,7 +136,8 @@ func (w *Workspace) CommentThread(root Comment) ([]Comment, error) {
 // RemoveComments removes the records of comments from each comment part
 // that exists: every w:comment with one of their ids, the commentEx and
 // commentId of their paragraph ids, and the commentExtensible of those
-// commentIds' durable ids. It declares what it changes.
+// commentIds' durable ids. The records of a paragraph id a comment that
+// stays has too are kept. It declares what it changes.
 func (w *Workspace) RemoveComments(comments []Comment) error {
 	cp, err := w.CommentParts()
 	if err != nil {
@@ -103,6 +148,15 @@ func (w *Workspace) RemoveComments(comments []Comment) error {
 		ids[c.ID] = true
 		if c.ParaID != "" {
 			paras[strings.ToUpper(c.ParaID)] = true
+		}
+	}
+	recs, err := w.commentRecords(cp.Comments, "comment")
+	if err != nil {
+		return err
+	}
+	for _, c := range recs {
+		if !ids[model.AttrOr(c, "id")] {
+			delete(paras, strings.ToUpper(lastParaID(c)))
 		}
 	}
 	durable := map[string]bool{}
@@ -234,12 +288,16 @@ func (w *Workspace) SetCommentDone(c Comment, done bool) error {
 // addCommentPart adds the empty comment part of kind k (an index of
 // commentKinds) beside the main document, related and registered, and
 // returns its name. It refuses up front, adding nothing, when the content
-// types stream cannot register it.
+// types stream cannot register it or the document relates to one the
+// package lacks.
 func (w *Workspace) addCommentPart(k int) (string, error) {
 	if err := w.pkg.RegistersTypes(); err != nil {
 		return "", err
 	}
 	kind := commentKinds[k]
+	if err := w.MissingPart(kind.rel); err != nil {
+		return "", err
+	}
 	name := path.Join(path.Dir(w.doc), kind.file)
 	if w.pkg.Has(name) {
 		return "", fmt.Errorf("edit: %s exists but the document does not relate to it", name)

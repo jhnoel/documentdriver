@@ -1,33 +1,67 @@
 package revise
 
 import (
+	"slices"
+
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/edit"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
 
 // emptiedLinks removes the hyperlinks that held a settled content wrapper
-// and now hold nothing but range markers (Options.DropEmptiedLinks): the
-// markers move just before the hyperlink, which goes. A hyperlink that
-// was empty before settling, or that holds anything else, stays.
+// and now hold nothing but range markers (Options.DropEmptiedLinks), and
+// the simple fields an accepted deletion left the same way, which would
+// compute their result again: the markers move just before the element,
+// which goes. One that was empty before settling, or that holds anything
+// else, stays.
 func (s *settler) emptiedLinks(*tree.Node) error {
 	return dropEmptiedLinks(s.h, s.links)
 }
 
-// dropEmptiedLinks removes each hyperlink of links (which held content
-// that was deleted, settled or removed) that is still in its document and
-// holds nothing but range markers: the markers move just before it, in
-// order, and it goes, through h. A link listed twice is handled once.
+// noteEmptied records the hyperlinks and simple fields that settled
+// content wrapper w lies directly in, innermost first, for emptiedLinks:
+// hyperlinks when Options.DropEmptiedLinks asks for it, simple fields when
+// an accepted deletion takes their content.
+func (s *settler) noteEmptied(w *tree.Node) {
+	field := s.accept && model.IsRevDel(w)
+	for a := w.Parent(); a != nil; a = a.Parent() {
+		if !(s.dropLinks && model.IsW(a, "hyperlink") || field && model.IsW(a, "fldSimple")) {
+			return
+		}
+		s.links = append(s.links, a)
+	}
+}
+
+// dropEmptiedLinks removes each hyperlink or simple field of links (which
+// held content that was deleted, settled or removed) that is still in its
+// document and holds nothing but range markers (and a field's own data):
+// the markers move just before it, in order, and it goes, through h. A
+// link listed twice is handled once, and one inside another before it,
+// which may hold nothing else.
 func dropEmptiedLinks(h *edit.Handle, links []*tree.Node) error {
-	seen := map[*tree.Node]bool{}
+	depth := map[*tree.Node]int{}
+	var inner []*tree.Node
 	for _, hl := range links {
-		if seen[hl] || !attached(hl) {
+		if _, ok := depth[hl]; ok {
 			continue
 		}
-		seen[hl] = true
+		depth[hl] = 0
+		for a := hl.Parent(); a != nil; a = a.Parent() {
+			depth[hl]++
+		}
+		inner = append(inner, hl)
+	}
+	slices.SortStableFunc(inner, func(a, b *tree.Node) int { return depth[b] - depth[a] })
+	for _, hl := range inner {
+		if !attached(hl) {
+			continue
+		}
 		var markers []*tree.Node
 		empty := true
 		for c := hl.FirstElement(); c != nil; c = model.NextElement(c) {
+			if model.IsW(hl, "fldSimple") && model.IsW(c, "fldData") {
+				continue
+			}
 			if !isRangeMarker(c) {
 				empty = false
 				break
@@ -49,18 +83,18 @@ func dropEmptiedLinks(h *edit.Handle, links []*tree.Node) error {
 	return nil
 }
 
-// noteLinks records the hyperlinks n lies in, inside its paragraph, as
-// links whose content the reviser deleted or removed (Finish drops those
+// noteLinks records the hyperlinks and simple fields n lies in, inside
+// its paragraph, as links whose content the reviser deleted or removed (Finish drops those
 // it leaves empty: rulings B8).
 func (r *Reviser) noteLinks(h *edit.Handle, n *tree.Node) {
 	for a := n.Parent(); a != nil && !model.IsW(a, "p"); a = a.Parent() {
-		if model.IsW(a, "hyperlink") {
+		if model.IsW(a, "hyperlink") || model.IsW(a, "fldSimple") {
 			r.links = append(r.links, shell{h, a})
 		}
 	}
 }
 
-// dropLinks removes the hyperlinks noteLinks recorded that the operation
+// dropLinks removes the hyperlinks and simple fields noteLinks recorded that the operation
 // left without content (only range markers, which stay in their place):
 // in track mode those whose content was the author's own pending
 // insertion, removed outright; in direct mode also those whose content

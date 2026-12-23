@@ -1,5 +1,4 @@
 use crate::*;
-use gostd::strings::to_lower;
 use gostd::{Error, Result};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -15,12 +14,12 @@ pub struct FormulaRename {
 /// RenameInSheet returns the formula rewrites a worksheet (src its whole
 /// text) needs when sheet old becomes name: formula.Rename of every <f>
 /// text that changes; an *InvalidFormula (At the cell) for a formula
-/// RenameChecked refuses. A byte prefilter for old (ignoring case) returns
+/// RenameChecked refuses. A byte prefilter for old (nameInBytes) returns
 /// nothing at once when the sheet cannot mention it. Only cell formulas;
 /// the glue does defined names, CF and DV formulas, and hyperlink
 /// locations with RenameText.
 pub fn rename_in_sheet(src: &str, old: &str, name: &str) -> Result<Vec<FormulaRename>> {
-    if !src.contains('&') && !to_lower(src).contains(&to_lower(old)) {
+    if !src.contains('&') && !name_in_bytes(src, old) {
         return Ok(Vec::new());
     }
     let edits = RefCell::new(Vec::new());
@@ -99,12 +98,13 @@ pub fn rename_checked(text: &str, old: &str, name: &str) -> Option<String> {
 
 /// nameInBytes reports whether sheet name old is anywhere in text, bare
 /// or with apostrophes doubled (as a quoted sheet prefix spells it),
-/// ignoring case: the conservative test for a formula that does not lex
-/// cleanly, where a reference inside an invalid stretch cannot be told
-/// from other text.
+/// ignoring case as formula.Rename does (strings.EqualFold): the byte
+/// prefilter of RenameInSheet, and the conservative test for a formula
+/// that does not lex cleanly, where a reference inside an invalid stretch
+/// cannot be told from other text.
 pub(crate) fn name_in_bytes(text: &str, old: &str) -> bool {
-    let (lower, key) = (to_lower(text), to_lower(old));
-    lower.contains(&key) || lower.contains(&key.replace('\'', "''"))
+    let (folded, key) = (casefold::simple(text), casefold::simple(old));
+    folded.contains(&key) || folded.contains(&key.replace('\'', "''"))
 }
 
 /// mayNameSheet reports whether formula text may reference sheet old:
@@ -141,6 +141,25 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn renames_cells_whatever_the_old_name() {
+        // Apostrophes, which a reference spells doubled, and letters whose
+        // cases are more than two (the final sigma).
+        for (old, ref_) in [
+            ("Bob's", "'Bob''s'"),
+            ("a''b", "'a''''b'"),
+            ("BOB'S", "'bob''s'"),
+            ("ΟΔΟΣ", "οδος"),
+        ] {
+            let src = format!(
+                r#"<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1"><f>{ref_}!B2+1</f></c></row></sheetData></worksheet>"#
+            );
+            let got = rename_in_sheet(&src, old, "New").unwrap();
+            let texts: Vec<&str> = got.iter().map(|e| e.text.as_str()).collect();
+            assert_eq!(texts, ["New!B2+1"], "{old} in {ref_}");
+        }
     }
 
     #[test]

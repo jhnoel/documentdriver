@@ -53,8 +53,11 @@ mod repair;
 mod roots;
 mod structure;
 mod unit;
+mod unlisted;
 mod workspace;
 
+#[cfg(test)]
+mod created_test;
 #[cfg(test)]
 mod edit_test;
 #[cfg(test)]
@@ -74,9 +77,12 @@ mod roots_test;
 #[cfg(test)]
 mod structure_test;
 #[cfg(test)]
+mod unlisted_test;
+#[cfg(test)]
 mod verbs_test;
 
 pub use codec::*;
+pub use created::Cursor;
 pub(crate) use created::*;
 pub use handle::*;
 pub use name::*;

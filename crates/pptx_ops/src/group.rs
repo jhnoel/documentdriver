@@ -45,6 +45,7 @@ impl Op for GroupCreate {
     /// apply groups the named objects into a new group with the enclosing frame.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let part = t.slide_at(&cli::index("at", 0), &self.slide)?;
+        let held = t.ws.hold_objects(&part);
         let mut refs = Vec::new();
         let mut hs = Vec::new();
         for (k, id) in self.spec.targets.iter().enumerate() {
@@ -70,6 +71,7 @@ impl Op for GroupCreate {
                         None => refuse_at("at", "", e),
                     }
                 })?;
+        drop(held);
         t.mark_made(&g, false); // the group only: its children are the input's
         t.bind(&self.spec.alias, &g)?;
         let h = t.ws.target(&g)?;
@@ -135,6 +137,7 @@ impl GroupUngroup {
             let e = err_inexpressible();
             gostd::errorf!(wrap e; "{r}: {e}: {err}")
         })?;
+        let held = t.ws.hold_objects(&r.part());
         let mut bakes = Vec::new();
         for k in t.ws.children(&r)? {
             let kind = t.ws.kind(&k).unwrap_or_default();
@@ -157,6 +160,7 @@ impl GroupUngroup {
             prop::write_stored(h, stored)
                 .map_err(|e| gostd::errorf!(wrap e; "{}: {e}", h.ref_()))?;
         }
+        drop(held);
         t.ws.ungroup(&r)
     }
 }

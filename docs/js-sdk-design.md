@@ -35,7 +35,31 @@ differs, and why.
    contract's codes: JavaScript has no `catch` by class.
 7. **ES modules, no dependencies, no build step.** The published files
    are the sources: JavaScript checked by `tsc`, and `.d.ts` files.
-8. **Generated surface**: `tools/jssdkgen` writes `<format>.js`,
+8. **`help()` speaks JavaScript.** Without a topic a format's `help`
+   gives an overview for the SDK: the order of work, an example that a
+   test runs, the methods (generated) and the common operations. Its text
+   is in `packaging/js/overview`, and the generators put it into
+   `<format>.js` and `embed.js`. With a method it is what the method does
+   and its options, and with another topic or an operation the program's
+   help with the calls and options in place of its command lines. Nothing
+   of this is written by hand per command: the generators derive it from
+   the command and operation tables, and
+   `packaging/sdk-phrases.txt` says what stands for the sentences about
+   files, standard input and `-o`. Generation fails on a command line it
+   has no words for, and on a phrase no help has any more. The JSON Schema
+   (`docx.help("schema")`) and `engine.help` are the program's text. The
+   comments of the `.d.ts` files, and the docstrings and `help()` of the
+   Python SDK, are made the same way. Agents were measured with both (18 tasks, two models, no
+   files or types at hand): with only the program's overview, which says
+   `-o` and not `document.save`, the smaller model solved 34 of 42 and
+   needed about four times the calls; with this one it solved 42 of 42. The
+   other topics in JavaScript words made no difference that could be
+   measured there; they are translated because they named flags the methods
+   refuse (`--pretty`, `--dry-run`, `-o`).
+   A document also prints as something that has `save()` and `toBytes()`:
+   without the overview, agents listed its properties, did not find a way
+   to save, and gave up.
+9. **Generated surface**: `crates/sdkgen` writes `<format>.js`,
    `<format>.d.ts` and `lib/codes.d.ts` from the program's tables;
    `TestCommittedOutputs` fails on drift. Hand-written JavaScript names
    no command's options, operation or plan field.
@@ -45,7 +69,7 @@ differs, and why.
 | File | Holds |
 | --- | --- |
 | `index.js` | The formats, `open`, `recognise`, `help`, `version`, `Engine`, the errors |
-| `<format>.js` | Generated: the format's methods as a table |
+| `<format>.js` | Generated: the format's methods as a table, and its overview |
 | `lib/core.js` | `Engine`, documents, and the one function that makes a call from a table row |
 | `lib/host-node.js`, `lib/host-web.js` | What the platform has; `package.json` `imports` chooses one as `#host` |
 | `lib/native.js` | A call as a process |
@@ -101,8 +125,11 @@ As in the Python generator, each is closed: a fact outside it fails
 generation. Shapes: `apply` and `create` (with `applyDryRun`,
 `createDryRun`), `file` (a command with `-o`: `render`, `media`), `text`
 (with a `…Bytes` method) and `json` (with a method per other `--format`:
-`readSvg`). Arguments and flag values are in `tools/jssdkgen/methods.go`,
-the type words of plan fields in `tools/jssdkgen/types.go`.
+`readSvg`). Arguments and flag values are in `crates/sdkgen/src/js.rs`,
+the type words of plan fields in `words.rs`, read once for both SDKs; the table is in `docs/python-sdk-design.md`, section 4. An
+object with several forms is a union in which the keys of the other forms
+are `never`, so `{ scheme, rgb }` is refused. A flag the command needs
+(`render`'s `slide`, `page`) is a key the options must have.
 
 ## 5. Tests and release
 
@@ -134,7 +161,7 @@ engine cannot run inside it: the host runs it.
 - **Optional host functions** are files (`readFile`, `writeFile`), which
   make paths work, and `sha256`: `base` is needed only when a document is
   opened, since a result carries the base of the document it made.
-- **One script.** `tools/jssdkgen` joins the modules and the tables
+- **One script.** `crates/sdkgen` joins the modules and the tables
   without comments; its value is a function, so it needs neither a module
   loader nor a global. It uses nothing outside ECMAScript
   except, for `xmlBytes` from a host that ignores `binary`, `TextEncoder`.

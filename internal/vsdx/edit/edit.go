@@ -145,6 +145,19 @@ type Workspace struct {
 	// highest named over the transaction (pageIDs), across the writes
 	// that drop a page's shape index.
 	pageIDs map[string]*pageIDs
+	// outside is, by page ID, the highest shape ID something outside the
+	// page's part names (namedOutside), nil until it is needed.
+	outside map[uint32]uint32
+	// pageRefs are the cells that name a page, by the parts the plan has
+	// not changed (scanPageNames).
+	pageRefs map[string][]cellRef
+	// renames is kept while renaming is set (OnlyRenames).
+	renames  *renameIndex
+	renaming bool
+	// gone is what the plan deleted, by name (DeadReferences).
+	gone goneRefs
+	// byID is what is named by ID outside the page parts (namedByID).
+	byID *idRefs
 	// sheets are the shape and page sheet elements whose cells the
 	// plan wrote, in first-write order, with their parts: what
 	// SettleCells walks (settle.go).
@@ -235,12 +248,25 @@ func (w *Workspace) Tx() *plan.Tx { return w.tx }
 // lacks such a page. Callers must not modify it.
 func (w *Workspace) Doc() *doc.Document { return w.doc }
 
+// PagesPart returns the name of the pages part: the target of the
+// document part's pages relationship, whatever it is called, or ""
+// when there is none.
+func (w *Workspace) PagesPart() string { return w.pagesPart }
+
 // Package returns the transaction's working copy.
 func (w *Workspace) Package() *opc.Package { return w.pkg }
 
 // Core returns the edit core's workspace: unit placement and the
 // declared write set behind the shape writes.
 func (w *Workspace) Core() *core.Workspace { return w.core }
+
+// Parse parses frag, new elements in the Visio vocabulary written with
+// no prefix, to insert at or under element at. They are in at's Visio
+// namespace whatever the default namespace is there, and Insert gives
+// them the prefix the part uses for it.
+func (w *Workspace) Parse(at *tree.Node, frag []byte) ([]*tree.Node, error) {
+	return w.core.Parse(at, frag, map[string]string{"": vsd.NSMain2012})
+}
 
 // Verify checks the working copy against the declared write set (the
 // plan.Workspace interface). Chunk E1.
@@ -415,6 +441,33 @@ func (idx *shapeIndex) find(id uint32, dup int) *tree.Node {
 	return nil
 }
 
+// dupOf returns the duplicate number of shape n among the shapes with
+// stored ID id (1 when it is not one of them).
+func (idx *shapeIndex) dupOf(id uint32, n *tree.Node) int {
+	for i, x := range idx.byID[id] {
+		if x == n {
+			return i + 1
+		}
+	}
+	return 1
+}
+
+// ShapeAddr returns the address of shape n of the page that holds the
+// address at: its stored ID and its duplicate number, so a shape whose
+// ID the page repeats is named as read names it.
+func (w *Workspace) ShapeAddr(at vsd.Address, n *tree.Node) (string, error) {
+	_, part, d, err := w.pageTree(vsd.Address{Kind: vsd.KindPage, Container: at.Container, PageDup: at.PageDup})
+	if err != nil {
+		return "", err
+	}
+	page := vsd.PageID(at.Container, at.PageDup)
+	id, ok := shapeID(n)
+	if !ok {
+		return "", fmt.Errorf("vsdx edit: a shape of %s has no readable ID", page)
+	}
+	return vsd.ShapeID(page, id, w.shapeIndexFor(part, d.Root()).dupOf(id, n)), nil
+}
+
 // ErrIDSpace is returned when a page has no shape ID left for a new
 // shape: a live shape already holds the largest ID (4294967295) or
 // the run of new IDs would pass it.
@@ -485,6 +538,13 @@ func (w *Workspace) ensureChild(part, label string, container *tree.Node, local 
 // names or held earlier in the transaction (ruling D11; shapeIndex.next).
 // Chunk E1.
 func (w *Workspace) NextShapeID(page string) (uint32, error) {
+	return w.NextShapeIDs(page, 1)
+}
+
+// NextShapeIDs returns the first of need consecutive free shape IDs of
+// a page, as NextShapeID gives one: the IDs of a shape and the shapes
+// nested in it, which InsertShape then inserts.
+func (w *Workspace) NextShapeIDs(page string, need int) (uint32, error) {
 	a, err := vsd.Parse(page)
 	if err != nil {
 		return 0, fmt.Errorf("vsdx edit: %w", err)
@@ -496,7 +556,7 @@ func (w *Workspace) NextShapeID(page string) (uint32, error) {
 	if err != nil {
 		return 0, err
 	}
-	return w.shapeIndexFor(part, d.Root()).next(vsd.PageID(a.Container, a.PageDup), 1)
+	return w.nextShapeID(w.shapeIndexFor(part, d.Root()), a, need)
 }
 
 // InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -540,16 +600,16 @@ func (w *Workspace) InsertShape(page, parent string, frag []byte) (string, error
 		}
 		container, label = g, parent
 	}
-	id, err := idx.next(vsd.PageID(a.Container, a.PageDup), 1)
-	if err != nil {
-		return "", err
-	}
-	nodes, err := w.core.Parse(container, frag, nil)
+	nodes, err := w.Parse(container, frag)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: fragment: %w", err)
 	}
 	if len(nodes) != 1 || nodes[0].Kind() != tree.ElementNode || !isElem(nodes[0], vsd.ElemShape) {
 		return "", errors.New("vsdx edit: fragment is not a single Shape element")
+	}
+	id, err := w.nextShapeID(idx, a, len(shapesOf(nodes[0])))
+	if err != nil {
+		return "", err
 	}
 	shapes, err := w.ensureChild(part, label, container, vsd.ElemShapes)
 	if err != nil {
@@ -611,7 +671,7 @@ func (w *Workspace) InsertConnects(page string, frags [][]byte) error {
 	root := d.Root()
 	nodes := make([]*tree.Node, 0, len(frags))
 	for i, f := range frags {
-		parsed, err := w.core.Parse(root, f, nil)
+		parsed, err := w.Parse(root, f)
 		if err != nil {
 			return fmt.Errorf("vsdx edit: fragment %d: %w", i, err)
 		}
@@ -659,7 +719,7 @@ func (w *Workspace) SetText(shape string, sections, text []byte) error {
 	}
 	var sectionNodes []*tree.Node
 	if len(bytes.TrimSpace(sections)) > 0 {
-		parsed, err := w.core.Parse(shapeNode, sections, nil)
+		parsed, err := w.Parse(shapeNode, sections)
 		if err != nil {
 			return fmt.Errorf("vsdx edit: sections: %w", err)
 		}

@@ -25,22 +25,33 @@ writes only -o (docs/contract.md, sections 1 and 5)."#
 
 /// runMedia is the media handler: the part is streamed into a
 /// temporary file next to -o, renamed into place once complete, so a
-/// failed extraction leaves no partial file.
+/// failed extraction leaves no partial file. A device or a pipe is not
+/// replaced: it gets the bytes once all of them are there.
 pub(crate) fn run_media(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let out = p.get("out");
     if out.is_empty() {
         return Err(cli::err!(cli::CODE_USAGE, "-o", "media needs -o, the file to write").into());
     }
     let input = read_input(&p.args[0])?;
-    let dir = gostd::path::clean(gostd::path::split_file(out).0);
-    let (mut tmp, name) = gostd::os::create_temp(&dir, ".vsdx-media-", "")
-        .map_err(|err| cli::err!(cli::CODE_IO, "-o", "write the image: {err}"))?;
-    let res = vsdx_read::media(&input, &cli::hash(&input), &p.args[1], &mut tmp)
-        .map_err(invalid_document);
-    drop(tmp);
-    let res = res.and_then(|res| rename(&name, out).map(|()| res));
-    // Gone when it was renamed into place.
-    drop(std::fs::remove_file(gostd::os::path(&name)));
+    let extract = |w: &mut dyn Write| {
+        vsdx_read::media(&input, &cli::hash(&input), &p.args[1], w).map_err(invalid_document)
+    };
+    let res = if opc::writes_into(out) {
+        let mut data = Vec::new();
+        extract(&mut data).and_then(|res| {
+            opc::write_file(out, &data, 0o600).map_err(|err| cli::wrap(cli::CODE_IO, "-o", err))?;
+            Ok(res)
+        })
+    } else {
+        let (mut tmp, name) = gostd::os::create_temp(&gostd::path::dir(out), ".vsdx-media-", "")
+            .map_err(|err| cli::err!(cli::CODE_IO, "-o", "write the image: {err}"))?;
+        let res = extract(&mut tmp);
+        drop(tmp);
+        let res = res.and_then(|res| rename(&name, out).map(|()| res));
+        // Gone when it was renamed into place.
+        drop(std::fs::remove_file(gostd::os::path(&name)));
+        res
+    };
     let mut res = res?;
     res.saved = out.to_string();
     p.write_result(stdout, &cli::marshal(&res)?)

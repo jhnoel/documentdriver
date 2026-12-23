@@ -1,6 +1,6 @@
 use crate::*;
 use ooxml_tree::{Document, Node};
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
@@ -19,6 +19,11 @@ pub struct Workspace {
     pub(crate) ids: RefCell<HashMap<Node, docx_model::ParaID>>,
     pub(crate) repaired: RefCell<HashMap<Node, bool>>,
     pub(crate) alloc: RefCell<AllocState>,
+    /// dangling are the ids used without a definition, once read
+    /// (danglingIDs).
+    pub(crate) dangling: OnceCell<IdSets>,
+    /// commentParaIDs is CommentParaID's allocator, until DropParaIDs.
+    pub(crate) comment_para_ids: RefCell<Option<ParaIDs>>,
     /// reg is set by new, once: the registry holds the workspace too.
     pub(crate) reg: OnceCell<Rc<Registry>>,
     pub(crate) joins: RefCell<Vec<Join>>,
@@ -30,6 +35,9 @@ pub struct Workspace {
     /// splits are the paragraphs comment.add split runs in, by comment
     /// id (comment_splits.go).
     pub(crate) splits: RefCell<HashMap<String, CommentSplit>>,
+    /// copied is the cost of the story parts CopyStory has copied
+    /// (storyCost).
+    pub(crate) copied: Cell<usize>,
 }
 
 impl plan::Workspace for Workspace {
@@ -62,11 +70,14 @@ pub fn new(pkg: &Rc<opc::Package>, opt: Options) -> gostd::Result<Rc<Workspace>>
         ids: Default::default(),
         repaired: Default::default(),
         alloc: Default::default(),
+        dangling: Default::default(),
+        comment_para_ids: Default::default(),
         reg: OnceCell::new(),
         joins: Default::default(),
         made: Default::default(),
         implied: Default::default(),
         splits: Default::default(),
+        copied: Default::default(),
     });
     w.resolve_para_ids()?;
     let reg = new_registry(&w)?;

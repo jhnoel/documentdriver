@@ -3,9 +3,10 @@ use gostd::fmt::q;
 use gostd::strings::bytes::index_byte;
 use gostd::{Error, Result};
 use ooxml_xmlscan::{
-    any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name,
+    BOM, any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name,
     valid_q_name,
 };
+use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashSet};
 use std::rc::Rc;
@@ -28,8 +29,6 @@ impl gostd::ErrorValue for SyntaxError {
         )
     }
 }
-
-pub(crate) const BOM: &str = "\u{feff}";
 
 /// MaxDepth is the deepest element nesting Parse and ParseFragment accept;
 /// the document element is at depth 1. Deeper input is a SyntaxError. The
@@ -124,6 +123,35 @@ pub fn scan_string(src: &'static str, v: &mut dyn Visitor) -> Result<()> {
 pub fn scan_borrowed<'a>(src: &'a str, v: &mut dyn ScanVisitor<'a>) -> Result<()> {
     too_large(src.len(), "document")?;
     Parser::new(src, Mode::Borrowed(v)).run(false)
+}
+
+/// parse_string_within is [`parse_string`] of an element cut from a document
+/// where ns, prefixes with their namespaces, are declared around it: its root
+/// has those it does not declare itself. Nothing of them is copied, however
+/// often it is called.
+pub fn parse_string_within(
+    src: &'static str,
+    ns: &[(&'static str, &'static str)],
+) -> Result<Document> {
+    too_large(src.len(), "document")?;
+    let source = new_source(src);
+    let doc = document_node(new_node(), source);
+    let mut p = Parser::new(src, Mode::Tree { source, doc });
+    for &(prefix, uri) in ns {
+        p.scopes.bind(prefix, Cow::Borrowed(uri));
+    }
+    p.run(false)?;
+    let doc = Document(doc);
+    if let Some(root) = doc.root().filter(|_| !ns.is_empty()) {
+        root.set(F_DECLS, true);
+        let mut decls = root.ext().ns.borrow_mut();
+        for &(prefix, uri) in ns {
+            if !decls.iter().any(|d| d.prefix == prefix) {
+                decls.push(NsDecl { prefix, uri });
+            }
+        }
+    }
+    Ok(doc)
 }
 
 /// ParseFragment parses a sequence of elements and character data, such as

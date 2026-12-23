@@ -83,7 +83,9 @@ func (w *Workspace) CommentParts() (CommentParts, error) {
 // EnsureCommentParts makes sure all four comment parts exist, are related
 // from the main document and carry the content type Word writes (an
 // existing Override with another type is corrected), and returns them.
-// It declares what it changes.
+// A comments part that is not one, or a relationship to a comment part
+// the package lacks, is an *UnreadablePartError, before any change. It
+// declares what it changes.
 func (w *Workspace) EnsureCommentParts() (CommentParts, error) {
 	cp, err := w.CommentParts()
 	if err != nil {
@@ -93,6 +95,23 @@ func (w *Workspace) EnsureCommentParts() (CommentParts, error) {
 		// Parts must be added: refuse up front, before any change, when
 		// the content types stream cannot register them.
 		if err := w.pkg.RegistersTypes(); err != nil {
+			return cp, err
+		}
+	}
+	if cp.Comments != "" {
+		doc, err := w.Tree(cp.Comments)
+		if err != nil {
+			return cp, err
+		}
+		if r := doc.Root(); r == nil || !model.IsW(r, "comments") {
+			return cp, &UnreadablePartError{Part: cp.Comments, Why: "has no w:comments root"}
+		}
+	}
+	for i, k := range commentKinds {
+		if *cp.slot(i) != "" {
+			continue
+		}
+		if err := w.MissingPart(k.rel); err != nil {
 			return cp, err
 		}
 	}
@@ -166,23 +185,24 @@ func recordParaID(c *tree.Node) string {
 
 // CommentID returns a fresh comment id: one more than the largest decimal
 // w:id of the comments part's comments, or 0 (docxdriver's
-// next_comment_id).
+// next_comment_id), passing over the ids a story names without a comment.
 func (w *Workspace) CommentID() (string, error) {
 	cp, err := w.CommentParts()
 	if err != nil {
 		return "", err
 	}
-	recs, err := w.commentRecords(cp.Comments, "comment")
+	if cp.Comments == "" {
+		taken, err := w.danglingIDs(commentKindID)
+		if err != nil {
+			return "", err
+		}
+		return strconv.FormatUint((&IDs{dangling: taken, given: map[uint64]bool{}}).Next(), 10), nil
+	}
+	ids, err := w.newIDs(commentKindID, cp.Comments, func(e *tree.Node) bool { return model.IsLocal(e, "comment") }, "id", 0)
 	if err != nil {
 		return "", err
 	}
-	next := uint64(0)
-	for _, c := range recs {
-		if v, err := strconv.ParseUint(model.AttrOr(c, "id"), 10, 64); err == nil && v+1 > next {
-			next = v + 1
-		}
-	}
-	return strconv.FormatUint(next, 10), nil
+	return strconv.FormatUint(ids.Next(), 10), nil
 }
 
 // CommentParaID returns a fresh paragraph id for a comment's paragraph,
@@ -190,8 +210,20 @@ func (w *Workspace) CommentID() (string, error) {
 // every paraId and paraIdParent attribute of every XML part, every main
 // document paragraph's id (repairs not yet written included) and every
 // comment record's: one more than the largest, wrapping to 1 at
-// 80000000, probing forward.
-func (w *Workspace) CommentParaID() (string, error) { return w.PackageParaIDs()() }
+// 80000000, probing forward. The package is scanned at the first call and
+// again after DropParaIDs.
+func (w *Workspace) CommentParaID() (string, error) {
+	if w.commentParaIDs == nil {
+		w.commentParaIDs = w.PackageParaIDs()
+	}
+	return w.commentParaIDs()
+}
+
+// DropParaIDs makes the next CommentParaID scan the package again. It is
+// called before an operation that may add or remove paragraphs with ids
+// CommentParaID did not give: all but comment.add, comment.reply and
+// comment.set_status.
+func (w *Workspace) DropParaIDs() { w.commentParaIDs = nil }
 
 // PackageParaIDs returns an allocator of fresh paragraph ids unique
 // across the whole package, as CommentParaID gives them: the package is

@@ -110,13 +110,30 @@ impl View {
                 self.note(format!("line pattern {} drawn solid", l.dash));
             }
         }
+        if !pattern.is_empty() && self.spent.spent() {
+            pattern.clear();
+            self.note(format!(
+                "line pattern {} drawn solid: the drawing's patterns need too many marks",
+                l.dash
+            ));
+        }
         let mut attrs = vec![attr("data-role", "line")];
         if !l.dash.is_empty() {
             attrs.push(attr("data-dash", &l.dash));
         }
+        let (path, cut) = render::dash(&polys, &pattern);
+        if cut {
+            self.note(format!(
+                "line pattern {} drawn solid: the line is too long to dash",
+                l.dash
+            ));
+        }
+        if !pattern.is_empty() {
+            self.spent.drew(&path);
+        }
         self.add(render::Item {
             kind: render::STROKE_ITEM,
-            path: render::dash(&polys, &pattern),
+            path,
             color,
             width: w,
             attrs,
@@ -388,6 +405,10 @@ impl View {
         for n in notes {
             self.note(n);
         }
+        if !finite_items(&items) {
+            self.note("text not drawn: its lines are not at a finite place");
+            return;
+        }
         for mut it in items {
             if it.attrs.is_empty() {
                 it.attrs = vec![attr("data-role", "text")];
@@ -395,6 +416,22 @@ impl View {
             self.add(it);
         }
     }
+}
+
+/// finiteItems reports whether every place of a text block's items is
+/// finite: sizes and spacings that are finite can add up to one that is
+/// not.
+fn finite_items(items: &[render::Item]) -> bool {
+    let finite = |x: f64, y: f64| x.is_finite() && y.is_finite();
+    items.iter().all(|it| {
+        let path = it
+            .path
+            .0
+            .iter()
+            .flat_map(|s| &s.p)
+            .all(|p| finite(p.x, p.y));
+        path && it.text.as_ref().is_none_or(|t| finite(t.x, t.y))
+    })
 }
 
 #[cfg(test)]

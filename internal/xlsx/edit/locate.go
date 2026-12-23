@@ -79,7 +79,9 @@ func locateLayout(src string, ix *sheet.Index) (*layout, error) {
 	var decls strings.Builder
 	for a := range xmlscan.Attrs(src, root) {
 		if n := a.Name(src); n == "xmlns" || strings.HasPrefix(n, "xmlns:") {
-			decls.WriteString(" " + n + `="` + a.Raw(src) + `"`)
+			// In its own quotes: the value may hold the other kind.
+			q := string(a.Quote(src))
+			decls.WriteString(" " + n + "=" + q + a.Raw(src) + q)
 		}
 	}
 	l.decls = decls.String()

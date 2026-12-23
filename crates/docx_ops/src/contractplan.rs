@@ -749,6 +749,42 @@ mod tests {
         }
     }
 
+    /// A colour in lower case is refused with a message that says so.
+    #[test]
+    fn colors_are_upper_case() {
+        let op = |op: &str, color: &str| {
+            let plan = format!(r#"{{"change_mode":"direct","ops":[{{{op}{color}}}]}}"#);
+            parse_plan(plan.as_bytes()).1
+        };
+        for (what, member, end) in [
+            (
+                "color",
+                r#""op":"text.format","at":"0000000A","select":"x","color":"#,
+                "",
+            ),
+            (
+                "border color",
+                r#""op":"table.format","at":"table:1","format":{"borders":{"top":{"style":"single","color":"#,
+                "}}}",
+            ),
+            (
+                "cell fill",
+                r#""op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#,
+                "}",
+            ),
+        ] {
+            let errs = op(member, &format!(r##""#ff0000"{end}"##));
+            assert_eq!(
+                errs.iter().map(|e| &e.message[..]).collect::<Vec<_>>(),
+                [format!("{what} must be #RRGGBB with A to F in upper case")]
+            );
+            assert!(
+                op(member, &format!(r##""#FF0000"{end}"##)).is_empty(),
+                "{what}"
+            );
+        }
+    }
+
     /// Equivalent LaTeX spellings are one plan, held in canonical form.
     #[test]
     fn equation_replace_la_te_x() {

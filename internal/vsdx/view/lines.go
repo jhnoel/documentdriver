@@ -94,11 +94,22 @@ func (v *view) strokes(ob *model.Object, d *model.Drawing) {
 			v.note("line pattern " + dash + " drawn solid")
 		}
 	}
+	if len(pattern) > 0 && v.spent.Spent() {
+		pattern = nil
+		v.note("line pattern " + l.Dash + " drawn solid: the drawing's patterns need too many marks")
+	}
 	attrs := [][2]string{{"data-role", "line"}}
 	if l.Dash != "" {
 		attrs = append(attrs, [2]string{"data-dash", l.Dash})
 	}
-	v.add(render.Item{Kind: render.StrokeItem, Path: render.Dash(polys, pattern), Color: color, Width: w, Attrs: attrs})
+	path, cut := render.Dash(polys, pattern)
+	if cut {
+		v.note("line pattern " + l.Dash + " drawn solid: the line is too long to dash")
+	}
+	if len(pattern) > 0 {
+		v.spent.Drew(path)
+	}
+	v.add(render.Item{Kind: render.StrokeItem, Path: path, Color: color, Width: w, Attrs: attrs})
 	for _, it := range heads {
 		v.add(it)
 	}
@@ -289,10 +300,32 @@ func (v *view) text(tb *model.TextBlock, info *model.TextBlockInfo) {
 	for _, n := range notes {
 		v.note(n)
 	}
+	if !finiteItems(items) {
+		v.note("text not drawn: its lines are not at a finite place")
+		return
+	}
 	for _, it := range items {
 		if len(it.Attrs) == 0 {
 			it.Attrs = [][2]string{{"data-role", "text"}}
 		}
 		v.add(it)
 	}
+}
+
+// finiteItems reports whether every place of a text block's items is
+// finite: sizes and spacings that are finite can add up to one that is
+// not. 0*x is 0 for a finite x and NaN for any other.
+func finiteItems(items []render.Item) bool {
+	sum := 0.0
+	for _, it := range items {
+		for _, s := range it.Path {
+			for _, p := range s.P {
+				sum += 0*p.X + 0*p.Y
+			}
+		}
+		if t := it.Text; t != nil {
+			sum += 0*t.X + 0*t.Y
+		}
+	}
+	return sum == 0
 }

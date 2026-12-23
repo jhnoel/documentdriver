@@ -258,7 +258,7 @@ impl SvgWriter<'_> {
             self.str(">");
         }
         self.str(r#"<image x="0" y="0" width="1" height="1" preserveAspectRatio="none""#);
-        let data = gostd::base64::STD_ENCODING.encode_to_string(&im.data);
+        let data = gostd::base64::STD_ENCODING.encode_to_string(&im.data[..]);
         self.attr("xlink:href", &format!("data:{};base64,{data}", im.type_));
         self.str("/>");
         if cropped {

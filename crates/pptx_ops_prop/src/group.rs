@@ -202,7 +202,8 @@ gostd::sentinel! {
 /// rule, in the group's child space), and the offset and extent the image
 /// of those bounds under the group's current map, so that every child
 /// keeps its slide-space place (within FitTolerance). Rotation and flips
-/// stay. It also reports whether any branch changes.
+/// stay. An extent that rounds to 0 is ErrInexpressible: the children's
+/// boxes cannot be derived through it. It also reports whether any branch changes.
 pub fn fit_frames(h: &Handle) -> Result<(Vec<StoredGroupXfrm>, bool)> {
     let inexpressible = |err: gostd::Error| {
         let e = err_inexpressible();
@@ -259,6 +260,10 @@ pub fn fit_frames(h: &Handle) -> Result<(Vec<StoredGroupXfrm>, bool)> {
                 let e = err_inexpressible();
                 gostd::bail!(wrap e; "{e}: refitting would move children by {} EMU", format_float(d, 'f', 2, 64));
             }
+        }
+        if w.0 == 0 && bw * sx != 0.0 || hh.0 == 0 && bh * sy != 0.0 {
+            let e = err_inexpressible();
+            gostd::bail!(wrap e; "{e}: refitting would round the group's extent to 0 and leave its children no box");
         }
         if nf != old {
             changed = true;

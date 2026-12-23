@@ -20,6 +20,13 @@ pub fn number(v: &str) -> Option<f64> {
     v.parse().ok().filter(|f: &f64| f.is_finite())
 }
 
+/// Scaled parses a stored V as Number does and returns it times by (a
+/// fraction in percent, inches in points): none also where the product is
+/// not finite, a value no view can show.
+pub fn scaled(v: &str, by: f64) -> Option<f64> {
+    number(v).map(|f| f * by).filter(|f| f.is_finite())
+}
+
 /// Bool parses a stored boolean V ("0", "1", "FALSE", "TRUE" as Visio
 /// writes them; format notes section 2): ok is false for anything else.
 /// Chunk V1.

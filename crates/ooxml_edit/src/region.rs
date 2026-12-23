@@ -31,7 +31,7 @@ pub(crate) struct Region {
     pub(crate) members: NodeSet,
     pub(crate) root: Option<Node>,
     /// For a range: its container, and the workspace's created elements
-    /// when it opened (w.order[:since]). An element created since and
+    /// when it opened (those with a seq below since). An element created since and
     /// placed in the container belongs to the range with its content: a
     /// unit the region placed among its members is the region's.
     pub(crate) container: Option<Node>,
@@ -153,7 +153,7 @@ impl Workspace {
                 self.declare_all(part, e);
             }
         }
-        let since = self.order.borrow().len();
+        let since = self.created.borrow().len();
         let reg = Region {
             members: members.into_iter().collect(),
             root: None,

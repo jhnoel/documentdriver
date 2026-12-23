@@ -107,7 +107,11 @@ func sites(g *Guides, defs []cxnDef, m Affine) ([]Site, error) {
 		}
 		s, c := geom.SinCosDeg(ang / angleUnit)
 		v := m.Vec(Pt{X: c, Y: s})
-		out = append(out, Site{Index: i, Pt: m.Apply(p), Ang: geom.NormDeg(math.Atan2(v.Y, v.X) * 180 / math.Pi)})
+		st := Site{Index: i, Pt: m.Apply(p), Ang: geom.NormDeg(math.Atan2(v.Y, v.X) * 180 / math.Pi)}
+		if !finite(st.X, st.Y, st.Ang) {
+			return nil, fmt.Errorf("site %d: point is not finite", i)
+		}
+		out = append(out, st)
 	}
 	return out, nil
 }
@@ -174,6 +178,9 @@ func ConnectorGeom(prst string, adj []Adjust, w, h float64, m Affine) (Connector
 					return Connector{}, err
 				}
 				sp := m.Apply(pt)
+				if !finite(sp.X, sp.Y) {
+					return Connector{}, fmt.Errorf("%s: point is not finite", prst)
+				}
 				curve = append(curve, sp)
 				if i == len(c.pts)-1 {
 					pts = append(pts, sp) // on-path point

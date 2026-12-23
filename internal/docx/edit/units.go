@@ -47,15 +47,17 @@ func (units) Describe(e *tree.Node) string {
 		return "content control"
 	case is(e, "sdtContent"):
 		return "content control content"
+	case is(e, "customXml"):
+		return "custom XML"
 	}
 	return e.Name()
 }
 
 // IsUnit reports whether element e is a unit the verifier compares on its
 // own: w:body; every w:p, w:tbl, w:tr and w:tc; a w:sectPr outside
-// w:sectPrChange; and a w:sdt that is not inside a paragraph (block, row
-// or cell level), with its w:sdtContent. Part roots are units by
-// plan.Verify itself.
+// w:sectPrChange; and a w:sdt, with its w:sdtContent, or a w:customXml
+// that is not inside a paragraph (block, row or cell level). Part roots
+// are units by plan.Verify itself.
 func IsUnit(e *tree.Node) bool {
 	if e == nil || e.Kind() != tree.ElementNode || !WML.Has(e) {
 		return false
@@ -65,7 +67,7 @@ func IsUnit(e *tree.Node) bool {
 		return true
 	case "sectPr":
 		return !is(e.Parent(), "sectPrChange")
-	case "sdt":
+	case "sdt", "customXml":
 		p := e.Parent()
 		return isRoot(p) || IsUnit(p) && !is(p, "p")
 	case "sdtContent":
@@ -113,6 +115,10 @@ func typeOf(e *tree.Node) string {
 		// A run is w:CT_R wherever it stands, also under parents whose
 		// type is not tabulated.
 		return "w:CT_R"
+	case "hyperlink":
+		// Likewise: it can stand in an insertion, whose type is not
+		// tabulated.
+		return "w:CT_Hyperlink"
 	case "body":
 		return "w:CT_Body"
 	}

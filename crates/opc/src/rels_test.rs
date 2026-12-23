@@ -41,7 +41,7 @@ fn add_without_package_rels() {
 /// The package reaches a, a reaches b and c (and itself, and an external
 /// target), b reaches c and a missing part, and nothing reaches d. A
 /// malformed relationships part hangs off c when broken is set.
-fn graph(broken: bool) -> Rc<Package> {
+pub(crate) fn graph(broken: bool) -> Rc<Package> {
     let rel = |id: &str, target: &str, mode: &str| {
         format!(r#"<Relationship Id="{id}" Type="urn:t" Target="{target}"{mode}/>"#)
     };
@@ -121,6 +121,25 @@ fn reach() {
     );
 }
 
+/// A part goes with the parts it refers to that nothing else refers to, a
+/// cycle with it; a part another part refers to stays, one the package does
+/// not reach included; and an unreadable relationships part keeps
+/// everything.
+#[test]
+fn only_from() {
+    let only = |p: &Package, start: &str| p.only_from(&[start.to_string()]).join(" ");
+    let p = graph(false);
+    assert_eq!(only(&p, "/x/b.xml"), "");
+    assert_eq!(only(&p, "/x/d.xml"), "/x/d.xml");
+    assert_eq!(only(&p, "/x/none.xml"), "");
+    p.rels("/").unwrap().remove("r1");
+    assert_eq!(only(&p, "/x/a.xml"), "/x/a.xml /x/b.xml /x/c.xml");
+    let d = p.rels("/x/d.xml").unwrap();
+    d.add("urn:t", "c.xml", false).unwrap();
+    assert_eq!(only(&p, "/x/a.xml"), "/x/a.xml /x/b.xml");
+    assert_eq!(only(&graph(true), "/x/d.xml"), "");
+}
+
 /// Get answers from its id index only while the index is true.
 #[test]
 fn get_index() {
@@ -143,6 +162,59 @@ fn get_index() {
     assert_eq!([target("r2"), target("r7")], ["-", "/x/c.xml"]);
     element("r3").remove().unwrap();
     assert_eq!(target("r3"), "-");
+}
+
+/// A lookup of an id the part does not have leaves the index as it is while
+/// the part is as parsed, and after the first change of each kind, made
+/// through Rels or on the tree, a lookup finds what a scan finds.
+#[test]
+fn get_missing() {
+    let second = |r: &Rels| r.elements().nth(1).unwrap();
+    type Change<'a> = &'a dyn Fn(&Rels);
+    let cases: [(&str, Change, &str, bool); 5] = [
+        (
+            "add",
+            &|r| drop(r.add("urn:t", "new.xml", false).unwrap()),
+            "rId1",
+            true,
+        ),
+        (
+            "rename",
+            &|r| second(r).set_attr("Id", "r9").unwrap(),
+            "r9",
+            true,
+        ),
+        (
+            "rename, old id",
+            &|r| second(r).set_attr("Id", "r9").unwrap(),
+            "r2",
+            false,
+        ),
+        ("remove", &|r| assert!(r.remove("r2")), "r2", false),
+        (
+            "remove on tree",
+            &|r| second(r).remove().unwrap(),
+            "r2",
+            false,
+        ),
+    ];
+    for (name, change, id, want) in cases {
+        let p = graph(false);
+        let rels = p.rels("/x/a.xml").unwrap();
+        assert!(rels.get("r9").is_none());
+        let mark = second(&rels);
+        if let Some(by_id) = rels.by_id.borrow_mut().as_mut() {
+            by_id.insert("mark".into(), mark);
+        }
+        assert!(rels.get("rId1").is_none());
+        let kept = |r: &Rels| r.by_id.borrow().as_ref().unwrap().contains_key("mark");
+        assert!(kept(&rels), "{name}: a second missing id rebuilt the index");
+        change(&rels);
+        for _ in 0..2 {
+            // from a new index, then from the one built
+            assert_eq!(rels.get(id).is_some(), want, "{name}: {id}");
+        }
+    }
 }
 
 /// SetTarget changes only the Target of the relationship it names.
@@ -185,4 +257,28 @@ fn set_target() {
         !p.has(&none.name()),
         "SetTarget created a relationships part"
     );
+}
+
+/// hyperlink_to finds the first external hyperlink to a target, also one
+/// added, removed or changed after an earlier call.
+#[test]
+fn hyperlink_to() {
+    const A: &str = "https://example.com/a";
+    const B: &str = "https://example.com/b";
+    const LINK: &str = ooxml_ctypes::REL_HYPERLINK;
+    let r = graph(false).rels("/x/a.xml").unwrap();
+    let add = |rel_type, target, external| r.add(rel_type, target, external).unwrap();
+    assert_eq!(r.hyperlink_to(A), None);
+    add(ooxml_ctypes::REL_IMAGE, A, true);
+    add(LINK, A, false);
+    let first = add(LINK, A, true);
+    let second = add(LINK, A, true);
+    assert_eq!(r.hyperlink_to(A), Some(first.clone()));
+    let other = add(LINK, B, true);
+    assert_eq!(r.hyperlink_to(B), Some(other));
+    r.remove(&first);
+    assert_eq!(r.hyperlink_to(A), Some(second.clone()));
+    r.set_target(&second, B).unwrap();
+    assert_eq!(r.hyperlink_to(A), None);
+    assert_eq!(r.hyperlink_to(B), Some(second));
 }

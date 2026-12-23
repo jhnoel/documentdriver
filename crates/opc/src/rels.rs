@@ -3,8 +3,8 @@ use gostd::strconv::atoi;
 use gostd::{Error, ErrorValue, Result, path};
 use ooxml_tree::{Document, Kind, Node};
 use std::borrow::Cow;
-use std::cell::{Cell, RefCell};
-use std::collections::HashMap;
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::{HashMap, HashSet};
 use std::ops::Deref;
 use std::rc::Rc;
 
@@ -63,7 +63,21 @@ pub struct RelsState {
     /// in document order, for Get. It is built on demand and only trusted
     /// after a check (see lookup), so tree edits that bypass Add and
     /// Remove cannot make it answer wrongly.
-    pub(crate) by_id: RefCell<HashMap<Cow<'static, str>, Node>>,
+    pub(crate) by_id: RefCell<Option<HashMap<Cow<'static, str>, Node>>>,
+    /// avoid are the ids NextID passes over, once read (free), and removed
+    /// the ids Remove took out, which it does not pass over.
+    pub(crate) avoid: OnceCell<HashSet<String>>,
+    pub(crate) removed: RefCell<HashSet<String>>,
+    /// links indexes the external hyperlinks by target, for HyperlinkTo.
+    links: RefCell<LinkIndex>,
+}
+
+/// linkIndex holds the id of the first external hyperlink relationship to
+/// each target among the relationships up to element last.
+#[derive(Default)]
+struct LinkIndex {
+    ids: HashMap<String, String>,
+    last: Option<Node>,
 }
 
 /// nextID is a cached NextID and the element it holds for.
@@ -118,6 +132,9 @@ impl Package {
             doc: Cell::new(doc),
             next: Cell::default(),
             by_id: RefCell::default(),
+            avoid: OnceCell::new(),
+            removed: RefCell::default(),
+            links: RefCell::default(),
         });
         self.rels.borrow_mut().insert(key, state.clone());
         Ok(Rc::new(Rels {
@@ -169,23 +186,60 @@ impl Rels {
 
     /// lookup returns the first Relationship element with the given id, or
     /// nil. It answers from the id index when the indexed element is still a
-    /// child of the root with that id, and otherwise rebuilds the index, so
-    /// n lookups on an unchanged part cost one scan instead of n.
+    /// child of the root with that id, or when the part is as parsed, which it
+    /// was when the index was built then, and otherwise rebuilds the index, so
+    /// n lookups on an unchanged part cost one scan instead of n, whether they
+    /// find their id or not.
     pub(crate) fn lookup(&self, id: &str) -> Option<Node> {
-        let root = self.doc.get()?.root();
-        let known = self.by_id.borrow().get(id).copied();
+        let doc = self.doc.get()?;
+        let root = doc.root();
+        let (built, known) = match &*self.by_id.borrow() {
+            Some(by_id) => (true, by_id.get(id).copied()),
+            None => (false, None),
+        };
         if let Some(e) =
             known.filter(|e| e.parent() == root && e.attr("Id").unwrap_or_default() == id)
         {
             return Some(e);
+        }
+        if built && !doc.modified() {
+            return None; // no edit since the index was built: the id is not there
         }
         let mut by_id = HashMap::new();
         for e in self.elements() {
             by_id.entry(e.attr("Id").unwrap_or_default()).or_insert(e);
         }
         let found = by_id.get(id).copied();
-        *self.by_id.borrow_mut() = by_id;
+        *self.by_id.borrow_mut() = Some(by_id);
         found
+    }
+
+    /// HyperlinkTo returns the id of the first external hyperlink
+    /// relationship to target, or None when there is none. Its index grows by
+    /// the relationships added since the last call; Remove and SetTarget drop
+    /// it.
+    pub fn hyperlink_to(&self, target: &str) -> Option<String> {
+        let root = self.doc.get()?.root()?;
+        let mut links = self.links.borrow_mut();
+        let known = links.last.filter(|l| l.parent() == Some(root));
+        let next = match known {
+            Some(last) => last.next_sibling(),
+            None => {
+                *links = LinkIndex::default();
+                root.first_element()
+            }
+        };
+        for e in std::iter::successors(next, |e| e.next_sibling()) {
+            if !e.is(root.space(), "Relationship") {
+                continue;
+            }
+            links.last = Some(e);
+            let rel = rel_of(e);
+            if ooxml_ctypes::is(&rel.type_, ooxml_ctypes::REL_HYPERLINK) && rel.external() {
+                links.ids.entry(rel.target).or_insert(rel.id);
+            }
+        }
+        links.ids.get(target).cloned()
     }
 
     /// ByType returns the relationships of the given type.
@@ -201,8 +255,23 @@ impl Rels {
         resolve_target(&self.source, rel)
     }
 
+    /// free returns the id rIdN of the first N from n on that the source does
+    /// not name without having it (dangling).
+    fn free(&self, mut n: i64) -> String {
+        let avoid = self.avoid.get_or_init(|| self.dangling());
+        loop {
+            let id = format!("rId{n}");
+            if !avoid.contains(&id) {
+                return id;
+            }
+            n = n.wrapping_add(1);
+        }
+    }
+
     /// NextID returns the next free id of the form rIdN: one more than the
-    /// largest N in use, so an id is never reused within a part.
+    /// largest N in use, so an id is never reused within a part, passing over
+    /// the ids the source names without having them: its content would then
+    /// use the new relationship.
     pub fn next_id(&self) -> String {
         if let (
             Some(doc),
@@ -215,11 +284,11 @@ impl Rels {
             && last.parent() == doc.root()
             && last_element(last)
         {
-            return format!("rId{id}");
+            return self.free(id);
         }
         let number = |e: Node| atoi(e.attr("Id")?.strip_prefix("rId")?).ok();
         let highest = self.elements().filter_map(number).fold(0, i64::max);
-        format!("rId{}", highest.wrapping_add(1))
+        self.free(highest.wrapping_add(1))
     }
 
     /// Add appends a relationship with the next free id and returns the id. An
@@ -256,7 +325,13 @@ impl Rels {
     /// Remove deletes the relationship with the given id. It reports whether it
     /// existed.
     pub fn remove(&self, id: &str) -> bool {
-        self.lookup(id).is_some_and(|e| e.remove().is_ok())
+        *self.links.borrow_mut() = LinkIndex::default();
+        self.pkg.name_gone();
+        let gone = self.lookup(id).is_some_and(|e| e.remove().is_ok());
+        if gone {
+            self.removed.borrow_mut().insert(id.to_string());
+        }
+        gone
     }
 }
 
@@ -273,6 +348,8 @@ impl Rels {
     /// not have is ErrNoRelationship. The caller declares the relationships
     /// part in its write set.
     pub fn set_target(&self, id: &str, target: &str) -> Result<()> {
+        *self.links.borrow_mut() = LinkIndex::default();
+        self.pkg.name_gone();
         match self.lookup(id) {
             Some(e) => e.set_attr("Target", target),
             None => Err(

@@ -41,7 +41,10 @@ pub(crate) fn valid_defined_name(s: &str) -> bool {
         .all(|(i, r)| first(r) || (i > 0 && (unicode::is_digit(r) || r == '.')));
     named
         && !xlsx_formula::looks_like_cell_ref(s)
-        && !matches!(gostd::strings::to_upper(s).as_str(), "R" | "C")
+        && !matches!(
+            gostd::strings::to_upper(s).as_str(),
+            "R" | "C" | "TRUE" | "FALSE"
+        )
 }
 
 /// validRefersTo reports whether s is "=" and a formula whose stored form
