@@ -150,7 +150,8 @@ pub(crate) fn same_hazards(r: &ApplyResult) -> Result<()> {
         .filter(|k| changed(&k.part))
         .map(hazard)
         .collect();
-    if r.hazards == want {
+    // A new one is a loss an operation reports, not a finding.
+    if r.hazards.iter().filter(|h| !h.new).eq(&want) {
         Ok(())
     } else {
         Err(gostd::errorf!(

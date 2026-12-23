@@ -45,7 +45,8 @@ addresses given to aliases, every changed unit as ",
             r#" shows it (a
 paragraph as its id and html, a table, a section, a comment thread),
 deleted addresses, hazards (the findings of the integrity check on the
-parts the plan touched) and the parts changed. Without -o the document is
+parts the plan touched, and text direction a header or footer written
+anew lost) and the parts changed. Without -o the document is
 replaced in place, atomically; --dry-run prints the result and writes
 nothing. A plan that fails changes no file.
 

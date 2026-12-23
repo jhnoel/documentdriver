@@ -144,7 +144,8 @@ type Result struct {
 	// read side.
 	Changed, Deleted []string
 	// Hazards are the integrity findings on the parts the plan changed:
-	// pre-existing, since a plan that adds one is refused.
+	// pre-existing, since a plan that adds one is refused. Then what its
+	// operations lost there (ops.Env.Hazards), in operation order.
 	Hazards []Hazard
 	// Snapshot is the package as the plan leaves it (nil when the plan
 	// changed nothing): what a commit writes.
@@ -171,12 +172,15 @@ type Result struct {
 	Paragraphs int
 }
 
-// Hazard is an integrity finding on a part the plan changed.
+// Hazard is an integrity finding on a part the plan changed, or a loss an
+// operation reported.
 type Hazard struct {
 	// Kind is the finding's class ("schema", "integrity", "xml",
-	// "package"), ID the part, Detail the finding without its kind.
+	// "package") or the operation's kind, ID the part, Detail the finding
+	// without its kind.
 	Kind, ID, Detail string
-	// New is always false: a plan that adds a finding is refused.
+	// New is false for a finding (a plan that adds one is refused), true
+	// for a loss.
 	New bool
 }
 
@@ -334,6 +338,8 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 	// boundaries they removed, in operation order; inputRemoved keeps
 	// those deleted lists.
 	var removed []string
+	// lost are the losses the operations reported, in operation order.
+	var lost []Hazard
 	changedBy := map[string]int{}
 	oplog := integrity.NewOpLog()
 	for i, op := range p.Ops {
@@ -395,6 +401,9 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 		rep.Ops = append(rep.Ops, entry)
 		rep.Completed = i + 1
 		removed = append(removed, env.Deleted...)
+		for _, h := range env.Hazards {
+			lost = append(lost, Hazard{Kind: h.Kind, ID: h.ID, Detail: h.Detail, New: true})
+		}
 		// The first operation to change each part, to name the operation
 		// that introduced a nonconformity in it. The parts an earlier
 		// operation changed are not compared again.
@@ -465,6 +474,12 @@ func fold(path string, input []byte, source [32]byte, p *ops.Plan, now time.Time
 			return nil, err
 		}
 		f.hazards = hazardsIn(found, changed)
+		for _, h := range lost {
+			// A story a later operation deleted lost nothing.
+			if ws.Package().Has(h.ID) {
+				f.hazards = append(f.hazards, h)
+			}
+		}
 		f.snapshot = out
 		r := plan.NewResult()
 		return &r, nil

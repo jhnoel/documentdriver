@@ -120,3 +120,38 @@ func TestDirectionIsKept(t *testing.T) {
 		}
 	}
 }
+
+// TestHeaderReportsLostDirection: header.set with another number of
+// paragraphs than the header has writes it anew, and reports the text
+// direction the new text lacks as a new hazard, in both modes; a header
+// that pairs with the html keeps its direction, and one without any
+// reports nothing.
+func TestHeaderReportsLostDirection(t *testing.T) {
+	const bidi = `<w:p><w:pPr><w:bidi/></w:pPr>`
+	directed := bidi + directionRun("<w:rtl/>", "one") + `</w:p><w:p>` + directionRun("", "two") + `</w:p><w:p><w:bdo w:val="rtl">` + directionRun("", "three") + `</w:bdo></w:p>`
+	for _, c := range []struct{ name, header, html, want string }{
+		{"another number", directed, "<p>one</p><p>two</p>", "paragraph 1 (w:bidi, w:rtl), paragraph 3 (w:bdo)"},
+		{"the same number", directed, "<p>one</p><p>two</p><p>new</p>", ""},
+		{"no direction", `<w:p>` + directionRun("", "one") + `</w:p>`, "<p>one</p><p>two</p>", ""},
+		{"deleted text", `<w:p>` + directionRun("", "one") + `<w:del w:id="9" w:author="Z" w:date="2020-01-01T00:00:00Z"><w:r><w:rPr><w:rtl/></w:rPr><w:delText>x</w:delText></w:r></w:del></w:p>`, "<p>one</p><p>two</p>", ""},
+	} {
+		src := headerDoc(t, "default", c.header, "")
+		for _, mode := range []string{laws.Direct, laws.Track} {
+			r, err := runText(src, opsText(t, src, mode, `[{"op":"header.set","at":"section:1","html":"`+c.html+`"}]`), Options{View: viewOpt})
+			if err != nil || r.Outcome != Previewed {
+				t.Errorf("%s %s: %+v, %v", c.name, mode, r, err)
+				continue
+			}
+			var got []string
+			for _, h := range r.Hazards {
+				if h.Kind != "lost-direction" || !h.New || h.ID != "/word/header1.xml" {
+					t.Errorf("%s %s: hazard %+v", c.name, mode, h)
+				}
+				got = append(got, h.Detail)
+			}
+			if c.want == "" && len(got) != 0 || c.want != "" && (len(got) != 1 || !strings.HasSuffix(got[0], ": "+c.want)) {
+				t.Errorf("%s %s: hazards %q, want %q", c.name, mode, got, c.want)
+			}
+		}
+	}
+}

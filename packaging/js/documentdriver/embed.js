@@ -577,9 +577,9 @@ Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
 changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
 section, a comment thread), deleted addresses, hazards (the findings of the
-integrity check on the parts the plan touched) and the parts changed.
-\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
-nothing.
+integrity check on the parts the plan touched, and text direction a header or
+footer written anew lost) and the parts changed. \`applyDryRun()\` checks a plan
+and makes no document. A plan that fails changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}

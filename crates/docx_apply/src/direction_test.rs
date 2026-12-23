@@ -1,6 +1,14 @@
 //! A rewrite keeps the text direction read does not show.
+use crate::Options;
 use crate::laws_test::{main_xml, read_file, refusal, run_plan, run_text, settle_file, write_docx};
+use crate::section_header_test::header_doc;
 use laws::{DIRECT, TRACK};
+
+/// plan is a plan of ops on the document at src.
+fn plan(src: &str, mode: &str, ops: &str) -> String {
+    let base = docx_read::source_hash(&read_file(src));
+    format!(r#"{{"base":"{base}","author":"Ann","change_mode":"{mode}","ops":{ops}}}"#)
+}
 
 /// run is a run of text s with properties r_pr.
 fn run(r_pr: &str, s: &str) -> String {
@@ -211,6 +219,56 @@ fn direction_is_kept() {
                 got.contains(&joined(&paragraph(&want))),
                 "{name} {mode}: {got}"
             );
+        }
+    }
+}
+
+/// header.set with another number of paragraphs than the header has
+/// writes it anew, and reports the text direction the new text lacks as a
+/// new hazard, in both modes; a header that pairs with the html keeps its
+/// direction, and one without any reports nothing.
+#[test]
+fn header_reports_lost_direction() {
+    let directed = format!(
+        r#"<w:p><w:pPr><w:bidi/></w:pPr>{}</w:p><w:p>{}</w:p><w:p><w:bdo w:val="rtl">{}</w:bdo></w:p>"#,
+        run("<w:rtl/>", "one"),
+        run("", "two"),
+        run("", "three")
+    );
+    let plain = format!("<w:p>{}</w:p>", run("", "one"));
+    let two = "<p>one</p><p>two</p>";
+    for (name, header, html, want) in [
+        (
+            "another number",
+            &directed,
+            two,
+            Some(": paragraph 1 (w:bidi, w:rtl), paragraph 3 (w:bdo)"),
+        ),
+        (
+            "the same number",
+            &directed,
+            "<p>one</p><p>two</p><p>new</p>",
+            None,
+        ),
+        ("no direction", &plain, two, None),
+    ] {
+        let (_files, src) = header_doc("default", header, "");
+        for mode in [DIRECT, TRACK] {
+            let ops = format!(r#"[{{"op":"header.set","at":"section:1","html":"{html}"}}]"#);
+            let r = run_text(&src, &plan(&src, mode, &ops), Options::default()).unwrap();
+            let got: Vec<_> = r
+                .hazards
+                .iter()
+                .map(|h| (h.kind.as_str(), h.id.as_str(), h.new))
+                .collect();
+            let hazard = ("lost-direction", "/word/header1.xml", true);
+            assert_eq!(got, vec![hazard; want.iter().len()], "{name} {mode}");
+            if let Some(want) = want {
+                assert!(
+                    r.hazards[0].detail.ends_with(want),
+                    "{name} {mode}: {got:?}"
+                );
+            }
         }
     }
 }

@@ -3961,6 +3961,8 @@ The steps:
   (`losesDirection`, `crossesDirection`) is refused.
   `text.insert` writes into the wrapper of the text it is placed beside
   (`anchorDirection`).
+  `header.set` and `footer.set` report the direction of a story they
+  write anew as a `lost-direction` hazard (`lostDirection`).
 
 ### Equations
 

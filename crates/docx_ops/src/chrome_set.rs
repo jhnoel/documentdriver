@@ -240,7 +240,8 @@ impl Env {
     /// shown are the addresses read shows for the story's equations and
     /// placeholders (readStory).
     /// tables are the story's tables the html sent back (splitStoryTables),
-    /// which keepStory keeps whole or refuses.
+    /// which keepStory keeps whole or refuses. A story written anew that had
+    /// a text direction reports it lost (lostDirection).
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn fill_story(
         self: &Rc<Self>,
@@ -270,6 +271,9 @@ impl Env {
                     tables.name()
                 ),
             ));
+        }
+        if let Some(lost) = lost_direction(tables.name(), part, root) {
+            self.hazards.borrow_mut().push(lost);
         }
         let olds = root.elements();
         let ns = BTreeMap::from([("w".to_string(), model::NSW.to_string())]);
@@ -340,6 +344,7 @@ impl Env {
                 docx_revise::Mode::Direct,
             )),
             deleted: Default::default(),
+            hazards: Default::default(),
             created: Default::default(),
             ..(**self).clone()
         });
