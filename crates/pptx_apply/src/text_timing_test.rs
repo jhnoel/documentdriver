@@ -113,6 +113,23 @@ fn text_follows_animations() {
             assert!(got.contains(&timing(want)), "{name}, {op}: {got}");
         }
     }
+    // Equations are numbered anew after a write: which paragraph with one is
+    // which is not certain, so an animation of it stays; one of another
+    // paragraph follows.
+    let sum = |x: &str| {
+        format!(
+            r#"<a:p><a14:m xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main"><m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>{x}</m:t></m:r></m:oMath></a14:m></a:p>"#
+        )
+    };
+    let plan = r#"{"op":"text.set","at":"slide1/s2","delete":["slide1/s2/equation:1"],"html":"<p lang=\"en-US\">m</p><p lang=\"en-US\">n</p><p><opaque data-ref=\"slide1/s2/equation:2\" data-kind=\"equation\"></opaque></p><p lang=\"en-US\">c</p>"}"#;
+    for (was, want) in [((0, 0), (0, 0)), ((1, 1), (1, 1)), ((2, 2), (3, 3))] {
+        let equations = format!("{}{}<a:p>", sum("X"), sum("Y"));
+        let path = deck(&timed("c", &[was], &[]).replacen("<a:p>", &equations, 1));
+        apply_fixed(&path, &path, &[plan.to_string()]).unwrap();
+        let p = Pkg::open(&path).unwrap();
+        let got = String::from_utf8(p.bytes("/ppt/slides/slide1.xml").to_vec()).unwrap();
+        assert!(got.contains(&timing(&[want])), "equations, {was:?}: {got}");
+    }
     // A text sent back to what it was, and one sent as it is, write nothing.
     let back = set("text.set", "abc");
     for plan in [
