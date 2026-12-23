@@ -54,12 +54,44 @@ pub(crate) fn trigger_formula(target: u32) -> String {
     format!("_XFTRIGGER(Sheet.{target}!EventXFMod)")
 }
 
-/// wholeGlueRefusal refuses whole-shape glue on a connector whose
-/// master lacks Visio's dynamic glue cells. The message and hint
-/// are CC2's; the hint names the two ways out.
-pub(crate) fn whole_glue_refusal(shape_addr: &str, field: &str) -> Error {
-    cli::err!(cli::CODE_OPERATION_FAILED, field, "{shape_addr} is not from a master with Visio's dynamic glue cells: whole-shape glue needs one")
-        .with_hint("add the connector with object.add master \"Dynamic connector\", or glue to a connection point")
+/// dynamicMasterName is the name of Visio's master with dynamic glue.
+const DYNAMIC_MASTER_NAME: &str = "Dynamic connector";
+
+/// wholeGlueRefusal refuses whole-shape glue, raw in the plan, on a
+/// connector whose master lacks Visio's dynamic glue cells. The hint names
+/// the ways out the drawing d has: a side of the same shape, and the
+/// Dynamic connector master when d holds it.
+pub(crate) fn whole_glue_refusal(
+    d: &vsdx_doc::Document,
+    r: &vsdx_inherit::Resolver,
+    connector: &str,
+    field: &str,
+    raw: &str,
+) -> Error {
+    let q = gostd::fmt::q;
+    let named: Vec<u32> = d
+        .masters
+        .borrow()
+        .iter()
+        .filter(|m| m.name == DYNAMIC_MASTER_NAME || m.name_u == DYNAMIC_MASTER_NAME)
+        .filter(|m| !m.part.is_empty())
+        .map(|m| m.id)
+        .collect();
+    let mut hint = format!(
+        "glue to a connection point or side, as {}",
+        q(&format!("{raw}:right"))
+    );
+    if named
+        .iter()
+        .any(|&id| has_dynamic_master(r, Some(&instance_of(id))))
+    {
+        hint += &format!(
+            ", or add the connector with object.add master {}",
+            q(DYNAMIC_MASTER_NAME)
+        );
+    }
+    cli::err!(cli::CODE_OPERATION_FAILED, field, "{connector} is not from a master with Visio's dynamic glue cells: whole-shape glue needs one")
+        .with_hint(hint)
         .into()
 }
 

@@ -5942,3 +5942,22 @@ the Go program does not have the command.
 - **Known gaps**, each an operation and not part of create: no operation
   makes a table or a chart, none fills a picture placeholder, and
   `slide.add` makes no slide number.
+
+## pptx find (2026-12-23)
+
+Agents kept calling `pptx find`; the contract section is in section 8.
+
+- **What replace searches.** `text.Find` searches the same text as
+  `text.replace` (`searched` builds it for both), and `not_replaceable`
+  comes from the test that refuses a match there (`seg.refused`), so the
+  two cannot disagree. The law in `internal/pptx/laws/find_test.go` holds
+  it: a match without `not_replaceable` can be replaced at its address and
+  is then found with the new text; one with it is refused.
+- **One entry a text**, as vsdx has one a shape, not one an occurrence: an
+  entry shows the whole text, so entries for each occurrence would make the
+  output quadratic. `text.replace` refuses a `select` when any of its
+  matches touches a field, so one mark for the text says exactly that.
+- **Speaker notes** are found at the slide's address and marked
+  `speaker_notes`: only `slide.set_speaker_notes` writes them.
+- **Not searched**: names, alternative text, charts, SmartArt, layouts and
+  masters. `read` shows none of them as text a plan can change in place.

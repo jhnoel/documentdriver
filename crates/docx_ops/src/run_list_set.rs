@@ -63,6 +63,7 @@ pub(crate) fn op_list_set() -> OpDef {
         name: "list.set".into(),
         new: Some(Rc::new(|| Box::new(SetList::default()))),
         rules: set_list_rules(),
+        normalize: Some(Rc::new(normalize_set_list)),
         ..Default::default()
     }
 }

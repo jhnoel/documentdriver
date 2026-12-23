@@ -365,6 +365,22 @@ mod tests {
                 "invalid_operation ops[0].count",
             ),
             (
+                r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a",""]}"#,
+                "",
+            ),
+            (
+                r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}"#,
+                "invalid_operation ops[0].count",
+            ),
+            (
+                r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["a",""]}"#,
+                "",
+            ),
+            (
+                r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":2,"cells":["a"]}"#,
+                "invalid_operation ops[0].count",
+            ),
+            (
                 r#"{"op":"paragraph.format","at":"0000000A","alignment":"JUSTIFY"}"#,
                 "invalid_operation ops[0].alignment",
             ),
@@ -749,9 +765,10 @@ mod tests {
         }
     }
 
-    /// A colour in lower case is refused with a message that says so.
+    /// A colour in lower case or without its # is taken; anything else is
+    /// refused with the form.
     #[test]
-    fn colors_are_upper_case() {
+    fn colors() {
         let op = |op: &str, color: &str| {
             let plan = format!(r#"{{"change_mode":"direct","ops":[{{{op}{color}}}]}}"#);
             parse_plan(plan.as_bytes()).1
@@ -773,15 +790,18 @@ mod tests {
                 "}",
             ),
         ] {
-            let errs = op(member, &format!(r##""#ff0000"{end}"##));
-            assert_eq!(
-                errs.iter().map(|e| &e.message[..]).collect::<Vec<_>>(),
-                [format!("{what} must be #RRGGBB with A to F in upper case")]
-            );
-            assert!(
-                op(member, &format!(r##""#FF0000"{end}"##)).is_empty(),
-                "{what}"
-            );
+            for c in ["red", "#F00", "##FF0000", "FF00000"] {
+                let errs = op(member, &format!(r#""{c}"{end}"#));
+
+                assert_eq!(
+                    errs.iter().map(|e| &e.message[..]).collect::<Vec<_>>(),
+                    [format!("{what} must be #RRGGBB")]
+                );
+            }
+            for c in ["#FF0000", "#ff0000", "ff0000"] {
+                let errs = op(member, &format!(r#""{c}"{end}"#));
+                assert!(errs.is_empty(), "{what} {c}");
+            }
         }
     }
 

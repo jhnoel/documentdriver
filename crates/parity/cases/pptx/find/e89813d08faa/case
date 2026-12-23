@@ -1,0 +1,10 @@
+arg pptx
+arg find
+arg in.pptx
+arg e
+arg --slide
+arg slide99
+in e87d4958a3d979b1889e99cb897c1fd05eacd6ebe8bfc936115e6c77e04376c2 in.pptx
+exit 1
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 0cffd5ba3b0bb465e5cde0db580e0f508aba598d77a6c19e57d44a309fb43dc6

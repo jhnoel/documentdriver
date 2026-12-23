@@ -1,0 +1,6 @@
+arg help
+arg object.add
+arg cell.merge
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr c0151b7957ddfb836300d848705b894590f78ebd288bfad847d846fdb2d0beb1

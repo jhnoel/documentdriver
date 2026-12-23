@@ -51,7 +51,7 @@ func decodeFields(v *cli.Value, path string, d *cli.Decoder, fields []planField)
 				names[i] = f.Name
 			}
 			e := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-			e.Hint = "fields: " + strings.Join(names, ", ")
+			e.Hint = d.FieldsHint(m.Key, names...)
 			d.Add(e, m.Value)
 			continue
 		}
@@ -68,8 +68,8 @@ func decodeFields(v *cli.Value, path string, d *cli.Decoder, fields []planField)
 	}
 }
 
-// DecodePlan implements cli.PlanDecoder: "none", {"hex": "#RRGGBB"}
-// (solid), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
+// DecodePlan implements cli.PlanDecoder: "none", a colour (#RRGGBB or
+// {"hex": "#RRGGBB"}, a solid fill), or a pattern fill {"pattern", "hex", "bg"} (docs/contract.md
 // §3, Pattern fills): pattern a name of vsd.FillPatternIndex or a
 // FillPattern number from 2 to 24 (a number or its string), hex the
 // pattern's colour (default #000000), bg the background, a colour
@@ -80,16 +80,20 @@ func decodeFields(v *cli.Value, path string, d *cli.Decoder, fields []planField)
 func (p *PaintSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 	*p = PaintSpec{}
 	if v.Kind == cli.String {
-		if v.Str != "none" {
-			e := cli.Errorf(cli.CodeInvalidOperation, path, "fill %q: want \"none\" or a colour object", v.Str)
-			d.Add(e, v)
+		if v.Str == "none" {
+			p.None = true
 			return
 		}
-		p.None = true
+		hex, ok := vsd.Color(v.Str)
+		if !ok {
+			d.Add(cli.Errorf(cli.CodeInvalidOperation, path, "fill %q: want \"none\", a colour as \"#RRGGBB\" or an object", v.Str), v)
+			return
+		}
+		p.Hex = hex
 		return
 	}
 	if v.Kind != cli.Object {
-		d.Fail(cli.CodeInvalidPlan, path, v, "expected \"none\" or an object, found %s", v.Kind)
+		d.Fail(cli.CodeInvalidPlan, path, v, "expected \"none\", a colour as \"#RRGGBB\" or an object, found %s", v.Kind)
 		return
 	}
 	seenHex, seenPattern, seenBg := false, false, false
@@ -113,7 +117,7 @@ func (p *PaintSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			}
 		default:
 			e := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-			e.Hint = "fields: hex, pattern, bg"
+			e.Hint = d.FieldsHint(m.Key, "hex", "pattern", "bg")
 			d.Add(e, m.Value)
 		}
 	}
@@ -146,7 +150,7 @@ func decodeFillColor(v *cli.Value, path string, d *cli.Decoder, object bool) (st
 		for _, m := range v.Members {
 			if m.Key != "hex" {
 				e := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-				e.Hint = "fields: hex"
+				e.Hint = d.FieldsHint(m.Key, "hex")
 				d.Add(e, m.Value)
 				return "", false
 			}
@@ -261,7 +265,7 @@ func (l *LineSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			l.End = decodeLineEnd(m.Value, cli.Join(path, "end"), d)
 		default:
 			e := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-			e.Hint = "fields: w, color, dash, begin, end"
+			e.Hint = d.FieldsHint(m.Key, "w", "color", "dash", "begin", "end")
 			d.Add(e, m.Value)
 		}
 	}
@@ -325,7 +329,7 @@ func decodeLineEnd(v *cli.Value, path string, d *cli.Decoder) *LineEndSpec {
 			e.Size = &sz
 		default:
 			er := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-			er.Hint = "fields: arrow, size"
+			er.Hint = d.FieldsHint(m.Key, "arrow", "size")
 			d.Add(er, m.Value)
 		}
 	}
@@ -383,7 +387,7 @@ func (sh *ShadowSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			sh.Offset = off
 		default:
 			er := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-			er.Hint = "fields: color, transparency, offset"
+			er.Hint = d.FieldsHint(m.Key, "color", "transparency", "offset")
 			d.Add(er, m.Value)
 		}
 	}
@@ -406,7 +410,7 @@ func decodeLineColor(l *LineSpec, v *cli.Value, path string, d *cli.Decoder) {
 		for _, m := range v.Members {
 			if m.Key != "hex" {
 				e := cli.Errorf(cli.CodeInvalidPlan, cli.Join(path, m.Key), "unknown field %q", m.Key)
-				e.Hint = "fields: hex"
+				e.Hint = d.FieldsHint(m.Key, "hex")
 				d.Add(e, m.Value)
 				continue
 			}
@@ -691,7 +695,7 @@ func (tb *TextBlockSpec) DecodePlan(v *cli.Value, path string, d *cli.Decoder) {
 			tb.Background = decodeTextBg(m.Value, mp, d)
 		default:
 			er := cli.Errorf(cli.CodeInvalidPlan, mp, "unknown field %q", m.Key)
-			er.Hint = "fields: box, angle, valign, margins, background"
+			er.Hint = d.FieldsHint(m.Key, "box", "angle", "valign", "margins", "background")
 			d.Add(er, m.Value)
 		}
 	}
@@ -771,7 +775,7 @@ func decodeTextBg(v *cli.Value, path string, d *cli.Decoder) *TextBgSpec {
 				bg.Transparency = &t
 			default:
 				er := cli.Errorf(cli.CodeInvalidPlan, mp, "unknown field %q", m.Key)
-				er.Hint = "fields: hex, transparency"
+				er.Hint = d.FieldsHint(m.Key, "hex", "transparency")
 				d.Add(er, m.Value)
 				ok = false
 			}

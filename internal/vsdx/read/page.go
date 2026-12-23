@@ -3,10 +3,12 @@ package read
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/geom"
 	"github.com/jhnoel/documentdriver/internal/vsdx/model"
+	"github.com/jhnoel/documentdriver/internal/vsdx/place"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
 )
 
@@ -207,6 +209,8 @@ type objectJSON struct {
 	To         []json.Number     `json:"to,omitempty"`
 	FromGlue   string            `json:"from_glue,omitempty"`
 	ToGlue     string            `json:"to_glue,omitempty"`
+	FromSide   place.OnSide      `json:"from_side,omitempty"`
+	ToSide     place.OnSide      `json:"to_side,omitempty"`
 	Glued      []gluedJSON       `json:"glued,omitempty"`
 	Fill       any               `json:"fill,omitempty"`
 	Line       any               `json:"line,omitempty"`
@@ -221,6 +225,7 @@ type objectJSON struct {
 	Hyperlinks []hyperlinkJSON   `json:"hyperlinks,omitempty"`
 	Layers     []string          `json:"layers,omitempty"`
 	Sites      [][]json.Number   `json:"sites,omitempty"`
+	SiteNames  []string          `json:"site_names,omitempty"`
 	Z          *int              `json:"z,omitempty"`
 	Origins    map[string]string `json:"origins,omitempty"`
 	Cells      []cellJSON        `json:"cells,omitempty"`
@@ -436,7 +441,7 @@ func propValue(v any) any {
 // objectJSONOf converts one model object into its read form.
 func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 	j := objectJSON{ID: obj.ID, Kind: string(obj.Kind), Name: obj.Name, Parent: obj.Parent,
-		FromGlue: obj.FromGlue, ToGlue: obj.ToGlue}
+		FromGlue: obj.FromGlue, ToGlue: obj.ToGlue, FromSide: obj.FromSide, ToSide: obj.ToSide}
 	if obj.Kind == model.Other {
 		j.Type = obj.Type
 	}
@@ -502,6 +507,7 @@ func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 	j.Layers = obj.Layers
 	for _, s := range obj.Sites {
 		j.Sites = append(j.Sites, []json.Number{lengthNum(s.Pt.X, in), lengthNum(s.Pt.Y, in)})
+		j.SiteNames = append(j.SiteNames, siteName(obj, s))
 	}
 	if full {
 		z := obj.Z
@@ -512,6 +518,9 @@ func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 				j.Origins[k] = string(v)
 			}
 		}
+		if n := len(obj.Cells); n > 0 {
+			j.Cells = make([]cellJSON, 0, n)
+		}
 		for _, c := range obj.Cells {
 			j.Cells = append(j.Cells, cellJSON{N: c.Key, V: c.V, U: c.U, F: c.F})
 		}
@@ -520,6 +529,16 @@ func objectJSONOf(obj *model.Object, in, full bool) objectJSON {
 		}
 	}
 	return j
+}
+
+// siteName returns connection site s of obj as a plan names it: its
+// number and, where it lies on a side of the box, the side ("1 top").
+func siteName(obj *model.Object, s model.Site) string {
+	name := strconv.Itoa(s.N)
+	if side := model.SideOf(obj, s.Pt); side != place.NoSide {
+		name += " " + side.String()
+	}
+	return name
 }
 
 // selectObjects returns the objects of p kept by o.IDs and o.Region, in paint order.

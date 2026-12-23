@@ -39,7 +39,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "column.insert",
-                "Insert `count` columns before or after the column `at` (`table:1/column:2`). Refused in track mode: Word does not track it. Direct only.",
+                "Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.",
             ),
             (
                 "comment.add",
@@ -125,7 +125,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "row.insert",
-                "Insert `count` rows before or after the row `at`. With `as`, the rows are the group `$<as>`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.",
+                "Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, the rows are the group `$<as>`, and cell M of new row N is the paragraph alias `$<as>_rNcM`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.",
             ),
             (
                 "section.set_boundary",

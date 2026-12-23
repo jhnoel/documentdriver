@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--plain","message":"docx find: --plain does not go with --pretty: its output is not JSON"}]}

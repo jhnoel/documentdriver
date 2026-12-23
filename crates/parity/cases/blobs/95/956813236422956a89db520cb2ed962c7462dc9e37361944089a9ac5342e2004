@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_operation","path":"html@style","message":"style: border must be <width>pt <style> <color> (for example 0.5pt solid #000000), the style none, solid, double, dotted or dashed and the color #RRGGBB or currentColor: it has no style"}]}

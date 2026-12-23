@@ -1,0 +1,19 @@
+{"op": "object.add", "at": "page0", "geom": "rect", "box": [72, 72, 144, 72], "html": "<p>Start</p>", "fill": {"hex": "#DDEBF7"}, "as": "start"}
+{"op": "object.set", "at": "page0/s5", "box": [72, 72, 144, 72], "fill": {"hex": "#DDEBF7"}}
+{"op": "text.set", "at": "page0/s5", "html": "<p><b>Start</b></p>"}
+{"op": "prop.add", "at": "page0/s5", "name": "Owner", "type": "string", "value": "Ada"}
+{"op": "prop.set", "at": "page0/s5/prop:Owner", "value": "Ada"}
+{"op": "page.add", "name": "Details", "as": "details"}
+{"op": "page.rename", "at": "page0", "name": "Overview"}
+{"op": "page.set", "at": "page0", "size": [842, 595], "orientation": "landscape"}
+{"op": "object.move", "at": "page0/s5", "dx": 36, "dy": 0}
+{"op": "object.delete", "at": "page0/s5"}
+{"op": "object.duplicate", "at": "page0/s5", "dx": 0, "dy": 108, "as": "copy"}
+{"op": "object.reorder", "at": "page0/s5", "to": "front"}
+{"op": "text.replace", "at": "page0/s5", "select": "Start", "with": "Begin"}
+{"op": "prop.delete", "at": "page0/s5/prop:Owner"}
+{"op": "page.delete", "at": "page1"}
+{"op": "page.reorder", "at": "page1", "to": "page0", "position": "before"}
+{"op": "group.create", "at": ["page0/s5", "page0/s6"], "as": "group"}
+{"op": "group.ungroup", "at": "page0/s7"}
+{"op": "document.set_properties", "title": "Order process", "creator": "Operations"}

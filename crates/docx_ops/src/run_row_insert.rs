@@ -14,9 +14,16 @@ pub struct InsertRows {
     #[tag(json = "count", doc = "1 to 100.")]
     pub count: Whole,
     #[tag(
+        json = "cells",
+        default_ = "null",
+        chars = "xml",
+        doc = "The new row's content, inline HTML for each cell from the left; with count 1."
+    )]
+    pub cells: Option<Vec<String>>,
+    #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name for it."
+        doc = "A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs."
     )]
     pub alias: Option<String>,
 }
@@ -41,8 +48,9 @@ impl InsertRows {
     /// Run inserts count rows before or after a row of a plain grid
     /// (table_structure.rs edit, insert_rows): each new row has the row's
     /// properties and an empty cell like each of its cells. Tracked, each is a
-    /// tracked row insertion (w:trPr/w:ins). With `as`, "$as/row:N" and
-    /// "$as/row:N/cell:M" name the new rows and cells.
+    /// tracked row insertion (w:trPr/w:ins), and so is the content that cells
+    /// gives the one new row. With `as`, "$as/row:N" and "$as/row:N/cell:M"
+    /// name the new rows and cells, and "$as_rNcM" the cell's paragraph.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let t = env.resolve_table(&self.at)?;
         let row = match t.row {
@@ -59,6 +67,9 @@ impl InsertRows {
         env.guard_table(table, &self.at)?;
         let (g, width) = regular_table(table, &self.at)?;
         let count = self.count.int();
+        if !g.cols.is_empty() {
+            grid_fits(&self.at, &g, width)?;
+        }
         if (g.rows.len() as i64).wrapping_add(count) > STRUCTURAL_LIMIT {
             return Err(reject(
                 "operation_failed",
@@ -66,9 +77,14 @@ impl InsertRows {
                 format!("the table would have more than {STRUCTURAL_LIMIT} rows"),
             ));
         }
+        let contents = line_html(self.cells.as_deref(), "row", width)?;
+        if let Some(alias) = &self.alias {
+            env.cell_aliases_free("row", alias, count, width)?;
+        }
         let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();
         let mut bound = std::collections::BTreeMap::new();
+        let mut paras = Vec::new();
         let mut cursor = row;
         for i in 1..=count {
             let (r, cells) = blank_row(env, row, width)?;
@@ -85,9 +101,24 @@ impl InsertRows {
             bound.insert(format!("row:{i}"), r);
             for (ci, c) in cells.into_iter().enumerate() {
                 bound.insert(format!("row:{i}/cell:{}", ci + 1), c);
+                paras.extend(docx_model::child_w(c, "p"));
+            }
+        }
+        let ids = match self.alias {
+            Some(_) => env.cell_ids(&h, &main, &paras)?,
+            None => Vec::new(),
+        };
+        let groups = env.fill_line(&h, &paras, &contents)?;
+        if env.mode.0 == MODE_TRACK {
+            for g in &groups {
+                env.reviser().insert(&h, g)?;
             }
         }
         env.refresh_tables()?;
-        env.bind_inserted(self.alias.as_ref(), &bound)
+        env.bind_inserted(self.alias.as_ref(), &bound)?;
+        match &self.alias {
+            Some(alias) => env.name_cells(alias, &ids, width),
+            None => Ok(()),
+        }
     }
 }

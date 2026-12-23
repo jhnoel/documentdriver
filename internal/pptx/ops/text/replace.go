@@ -75,38 +75,12 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 			paras = append(paras, c)
 		}
 	}
-	var sb strings.Builder
-	var segs []seg
 	its := make([][]item, len(paras))
 	eqs := placeholders(body)
 	for pi, p := range paras {
-		if pi > 0 {
-			segs = append(segs, seg{kind: segPara, start: sb.Len(), para: pi, n: 1})
-			sb.WriteByte('\n')
-		}
 		its[pi] = items(p, nil, eqs)
-		for k, it := range its[pi] {
-			if it.run.Br {
-				segs = append(segs, seg{kind: segBreak, start: sb.Len(), para: pi, item: k, n: 1})
-				sb.WriteByte('\v')
-				continue
-			}
-			if it.run.eq() {
-				// U+FFFC, as in docx's selectable text: text either side
-				// of an equation is not adjacent.
-				segs = append(segs, seg{kind: segEq, start: sb.Len(), para: pi, item: k, n: len(string(objChar))})
-				sb.WriteRune(objChar)
-				continue
-			}
-			t := ""
-			if it.text != nil {
-				t = it.text.Text()
-			}
-			segs = append(segs, seg{kind: segRun, start: sb.Len(), para: pi, item: k, n: len(t)})
-			sb.WriteString(t)
-		}
 	}
-	s := sb.String()
+	s, segs := searched(its, func(t string) string { return t })
 	var ms []match
 	for from := 0; from <= len(s); {
 		i := strings.Index(s[from:], find)
@@ -163,6 +137,41 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 	return out.Bytes(), found, nil
 }
 
+// searched returns the text text.replace searches in paragraphs its, each
+// run's text through fold, and the source of its bytes: a line feed
+// between paragraphs, a vertical tab for a line break.
+func searched(its [][]item, fold func(string) string) (string, []seg) {
+	var sb strings.Builder
+	var segs []seg
+	for pi := range its {
+		if pi > 0 {
+			segs = append(segs, seg{kind: segPara, start: sb.Len(), para: pi, n: 1})
+			sb.WriteByte('\n')
+		}
+		for k, it := range its[pi] {
+			if it.run.Br {
+				segs = append(segs, seg{kind: segBreak, start: sb.Len(), para: pi, item: k, n: 1})
+				sb.WriteByte('\v')
+				continue
+			}
+			if it.run.eq() {
+				// U+FFFC, as in docx's selectable text: text either side
+				// of an equation is not adjacent.
+				segs = append(segs, seg{kind: segEq, start: sb.Len(), para: pi, item: k, n: len(string(objChar))})
+				sb.WriteRune(objChar)
+				continue
+			}
+			t := ""
+			if it.text != nil {
+				t = fold(it.text.Text())
+			}
+			segs = append(segs, seg{kind: segRun, start: sb.Len(), para: pi, item: k, n: len(t)})
+			sb.WriteString(t)
+		}
+	}
+	return sb.String(), segs
+}
+
 // ManyError is ErrManyMatches with the number of matches.
 type ManyError struct {
 	Find    string
@@ -205,20 +214,17 @@ func locate(segs []seg, its [][]item, a, z int) (match, error) {
 		if sg.n == 0 {
 			continue // an empty run inside the match: merged away
 		}
-		switch sg.kind {
-		case segPara:
+		switch sg.refused(its) {
+		case RefusedParagraphBreak:
 			return m, fmt.Errorf("%w: it crosses a paragraph break", ErrCrossing)
-		case segBreak:
+		case RefusedLineBreak:
 			return m, fmt.Errorf("%w: it crosses a line break", ErrCrossing)
-		case segEq:
+		case RefusedEquation:
 			return m, fmt.Errorf("%w: it crosses an equation", ErrCrossing)
-		}
-		it := its[sg.para][sg.item]
-		if it.mc != nil {
+		case RefusedAlternateContent:
 			return m, fmt.Errorf("%w: it touches content in mc:AlternateContent", ErrCrossing)
-		}
-		if derive.Is(it.el, derive.DML, "fld") {
-			typ, _ := it.el.Attr("type")
+		case RefusedField:
+			typ, _ := its[sg.para][sg.item].el.Attr("type")
 			return m, fmt.Errorf("%w: it touches a field (a:fld type %q), whose text PowerPoint regenerates; select only text beside it", ErrCrossing, typ)
 		}
 		if m.para < 0 {

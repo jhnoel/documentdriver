@@ -5,7 +5,7 @@ edit, look at hazards, save.
 
 doc = xlsx.open("book.xlsx")                          # or xlsx.create(plan).document
 sheets = doc.read()["sheets"]                         # [{"id": "sheet:Budget", "name": "Budget", ...}]
-cells = doc.read(sheet="sheet:Budget")["cells"]       # {"A1": "Item", "B2": 1200, "C2": {"f": "=B2*2", "v": 2400}}
+cells = doc.read("Budget")["cells"]       # {"A1": "Item", "B2": 1200, "C2": {"f": "=B2*2", "v": 2400}}
 r = doc.apply({"ops": [{"op": "cell.set", "at": "Budget!B3", "value": "=SUM(B1:B2)"}]})
 r.document.save("out.xlsx")                           # r["hazards"] lists what the edit left wrong
 

@@ -5,8 +5,14 @@ use crate::pytext::{doc, quote};
 use crate::tables::Format;
 use crate::*;
 
-/// A format, its overview, and the words for what the program's help says.
-pub type Help = (&'static str, String, Vec<(String, String)>);
+/// A format, its overview, the words for what the program's help says, and
+/// what to use for the methods that other formats have.
+pub type Help = (
+    &'static str,
+    String,
+    Vec<(String, String)>,
+    Vec<(&'static str, String)>,
+);
 
 /// Returns the overview of a format: the text of packaging/python/overview,
 /// with the methods in place of its {methods} line.
@@ -49,8 +55,8 @@ fn call(format: &str, m: &Method) -> String {
 
 /// Returns _help.py.
 pub fn module(formats: &[Help]) -> String {
-    let (mut overviews, mut words) = (String::new(), String::new());
-    for (name, overview, pairs) in formats {
+    let (mut overviews, mut words, mut instead) = (String::new(), String::new(), String::new());
+    for (name, overview, pairs, others) in formats {
         let lines: String = overview
             .split_inclusive('\n')
             .map(|l| format!("        {}\n", quote(l)))
@@ -61,6 +67,11 @@ pub fn module(formats: &[Help]) -> String {
             .map(|(from, to)| format!("        ({}, {}),\n", quote(from), quote(to)))
             .collect();
         words += &format!("    {}: (\n{lines}    ),\n", quote(name));
+        let lines: String = others
+            .iter()
+            .map(|(name, text)| format!("        {}: {},\n", quote(name), quote(text)))
+            .collect();
+        instead += &format!("    {}: {{\n{lines}    }},\n", quote(name));
     }
     MARKER.to_string()
         + &doc(
@@ -72,13 +83,17 @@ command lines and flags in the program's help on a topic or an operation.",
             "
 from typing import Dict, Tuple
 
-__all__ = [\"OVERVIEWS\", \"WORDS\"]
+__all__ = [\"INSTEAD\", \"OVERVIEWS\", \"WORDS\"]
 
 OVERVIEWS: Dict[str, str] = {{
 {overviews}}}
 
 WORDS: Dict[str, Tuple[Tuple[str, str], ...]] = {{
 {words}}}
+
+# What to use for the methods that other formats have and this one has not.
+INSTEAD: Dict[str, Dict[str, str]] = {{
+{instead}}}
 "
         )
 }

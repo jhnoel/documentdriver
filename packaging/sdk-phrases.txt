@@ -12,6 +12,8 @@
 + get the source XML
 - or print the XML of
 + or get the XML of
+- ; --pretty sets each element that holds no text on a line of its own.
++ .
 - Applies a plan (a JSON file, or - for stdin)
 + Applies a plan
 - Without -o the document is replaced in place, atomically; --dry-run prints the result and writes nothing. A plan that fails changes no file.
@@ -40,8 +42,8 @@
 + yet is shown without w14:paraId
 - Makes a new Word document whose body is the HTML (a file, or - for stdin) and writes it to the file named by -o, which is required unless --dry-run.
 + Makes a new Word document whose body is the HTML.
-- The result names the file and its hash: {"dry_run", "saved", "new_base"}; use new_base
-+ The result holds the document and its hash, new_base; use it
+- The result names the file and its hash, the base of a plan on the new document, and counts its body: {"dry_run", "saved", "new_base", "contents": {
++ The result holds the document and its hash, new_base, the base of a plan on the new document, and counts its body: {"contents": {
 - Refused, with nothing written
 + Refused, with no document made
 - Rasterises one slide through headless LibreOffice to the PNG named by -o (required).

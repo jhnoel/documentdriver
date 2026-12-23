@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","message":"docx has no command media","hint":"`documentdriver docx read <file> --kind assets` lists the images and their parts in the file, which is a zip"}]}

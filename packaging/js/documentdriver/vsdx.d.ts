@@ -46,10 +46,10 @@ export class Document extends Base {
    *   - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
    *   - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
    */
-  read(options?: ReadOptions): Promise<Result>;
+  read(...given: [options?: ReadOptions] | [pageOrMaster: string, options?: ReadOptions]): Promise<Result>;
 
   /** The same as read, as SVG text. See {@link read}. */
-  readSvg(options?: ReadOptions): Promise<string>;
+  readSvg(...given: [options?: ReadOptions] | [pageOrMaster: string, options?: ReadOptions]): Promise<string>;
 
   /**
    * List the shapes and shape data whose text contains the query.
@@ -142,7 +142,7 @@ export class Document extends Base {
    * what Visio draws. Overlays come from the read model, in the page's
    * coordinates.
    */
-  render(options: RenderOptions): Promise<Output>;
+  render(...given: [options: RenderOptions] | [page: string, options?: Omit<RenderOptions, "page">]): Promise<Output>;
 }
 
 /** Opens a document: reads the whole source, once. */
@@ -150,6 +150,9 @@ export function open(source: Source, options?: CallOptions & { engine?: Engine }
 
 /** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
+/** Several topics in one call. One there is no help on is then a line that names the nearest. */
+export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
+export function help(...topics: string[]): Promise<string>;
 
 /**
  * Make a new drawing, optionally with a plan applied.
@@ -258,6 +261,9 @@ export type Op =
  *
  * add a shape (from a master, or a rect, ellipse, polyline or curve), a straight connector or a picture
  *
+ * example:
+ *   {"op": "object.add", "at": "page0", "geom": "rect", "box": [72, 72, 144, 72], "html": "<p>Start</p>", "fill": {"hex": "#DDEBF7"}, "as": "start"}
+ *
  * fields:
  *   at                 string, required. A page or group address as read shows it (page0 or page0/s1), or $name.
  *   as                 string, optional. A name for the new shape; later operations write $name for it.
@@ -286,13 +292,11 @@ export type Op =
  *     line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
  *       line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
  *       line.begin.size integer, optional. 0 to 6.
- *     line.end         string or object, optional. The same at to.
- *       line.end.arrow string, required. triangle, stealth, dot, none, or the number.
- *       line.end.size  integer, optional. 0 to 6.
+ *     line.end         string or object, optional. The same at to. Its fields are those of line.begin.
  *   from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector or 1-D master.
  *   to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector or 1-D master.
- *   from_glue          string, optional. s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue.
- *   to_glue            string, optional. s12:3, s12 for the whole shape, or $name with an optional point, as read shows to_glue.
+ *   from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
+ *   to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place.
  *   shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
  *     shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
  *       shadow.color.hex string, required. #RRGGBB.
@@ -357,8 +361,8 @@ export type Op =
  *   to must be two numbers
  *   connector needs from or from_glue
  *   connector needs to or to_glue
- *   from_glue must name a shape or $name, with an optional point
- *   to_glue must name a shape or $name, with an optional point
+ *   from_glue must be s12:3, s12:top, s12 or $name:3
+ *   to_glue must be s12:3, s12:top, s12 or $name:3
  *   html must be in the text grammar (help html)
  */
 export interface ObjectAdd {
@@ -395,9 +399,9 @@ export interface ObjectAdd {
   from?: readonly number[];
   /** [x, y] end end in view points, as read shows to; for a connector or 1-D master. */
   to?: readonly number[];
-  /** s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue. */
+  /** s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place. */
   from_glue?: string;
-  /** s12:3, s12 for the whole shape, or $name with an optional point, as read shows to_glue. */
+  /** s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place. */
   to_glue?: string;
   /** "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed. */
   shadow?: "none" | Shadow;
@@ -533,6 +537,9 @@ export interface Hyperlink {
  *
  * set an object's box, rotation, flips, name, fill, line, ends or glue
  *
+ * example:
+ *   {"op": "object.set", "at": "page0/s5", "box": [72, 72, 144, 72], "fill": {"hex": "#DDEBF7"}}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   box                list of 4 numbers, optional. [x, y, width, height] in view points, y down, as read shows box.
@@ -553,13 +560,11 @@ export interface Hyperlink {
  *     line.begin       string or object, optional. The arrowhead at from: "none", triangle, stealth, dot, or an arrow's number as a string, "1" to "45".
  *       line.begin.arrow string, required. triangle, stealth, dot, none, or the number.
  *       line.begin.size integer, optional. 0 to 6.
- *     line.end         string or object, optional. The same at to.
- *       line.end.arrow string, required. triangle, stealth, dot, none, or the number.
- *       line.end.size  integer, optional. 0 to 6.
+ *     line.end         string or object, optional. The same at to. Its fields are those of line.begin.
  *   from               list of 2 numbers, optional. [x, y] begin end in view points, as read shows from; for a connector.
  *   to                 list of 2 numbers, optional. [x, y] end end in view points, as read shows to; for a connector.
- *   from_glue          string, optional. s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue.
- *   to_glue            string, optional. s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows to_glue.
+ *   from_glue          string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
+ *   to_glue            string, optional. s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none.
  *   shadow             object|"none", optional. "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed.
  *     shadow.color     string or object, optional. #RRGGBB, or {"hex": "#RRGGBB"} as read shows it.
  *       shadow.color.hex string, required. #RRGGBB.
@@ -593,8 +598,8 @@ export interface Hyperlink {
  *   box must be four numbers
  *   from must be two numbers
  *   to must be two numbers
- *   from_glue must name a shape or $name, with an optional point, or none
- *   to_glue must name a shape or $name, with an optional point, or none
+ *   from_glue must be s12:3, s12:top, s12, $name:3 or none
+ *   to_glue must be s12:3, s12:top, s12, $name:3 or none
  *   object.set needs a field to set
  */
 export interface ObjectSet {
@@ -619,9 +624,9 @@ export interface ObjectSet {
   from?: readonly number[];
   /** [x, y] end end in view points, as read shows to; for a connector. */
   to?: readonly number[];
-  /** s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue. */
+  /** s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none. */
   from_glue?: string;
-  /** s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows to_glue. */
+  /** s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none. */
   to_glue?: string;
   /** "none" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed. */
   shadow?: "none" | Shadow;
@@ -641,6 +646,9 @@ export interface ObjectSet {
  * text.set
  *
  * replace a shape's text with HTML
+ *
+ * example:
+ *   {"op": "text.set", "at": "page0/s5", "html": "<p><b>Start</b></p>"}
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
@@ -666,6 +674,9 @@ export interface TextSet {
  * prop.add
  *
  * add a shape data row
+ *
+ * example:
+ *   {"op": "prop.add", "at": "page0/s5", "name": "Owner", "type": "string", "value": "Ada"}
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
@@ -702,6 +713,9 @@ export interface PropAdd {
  *
  * set a shape data row's value
  *
+ * example:
+ *   {"op": "prop.set", "at": "page0/s5/prop:Owner", "value": "Ada"}
+ *
  * fields:
  *   at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
  *   value              value, required. In the form read shows for the row's type: string, number, boolean, date {date: YYYY-MM-DDThh:mm:ss}, duration text, or a list item's text.
@@ -722,6 +736,9 @@ export interface PropSet {
  * page.add
  *
  * add a page
+ *
+ * example:
+ *   {"op": "page.add", "name": "Details", "as": "details"}
  *
  * fields:
  *   name               string, required. The new page's name, as read shows it.
@@ -766,6 +783,9 @@ export interface PageAdd {
  *
  * rename a page
  *
+ * example:
+ *   {"op": "page.rename", "at": "page0", "name": "Overview"}
+ *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
  *   name               string, required. The page's new name, as read shows it.
@@ -786,6 +806,9 @@ export interface PageRename {
  * page.set
  *
  * set a page's size, orientation, background or layers
+ *
+ * example:
+ *   {"op": "page.set", "at": "page0", "size": [842, 595], "orientation": "landscape"}
  *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
@@ -849,6 +872,9 @@ export interface Layer {
  *
  * translate an object by dx, dy
  *
+ * example:
+ *   {"op": "object.move", "at": "page0/s5", "dx": 36, "dy": 0}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   dx                 number, default 0. Translation in points, or the plan's units, as read's box moves.
@@ -878,6 +904,9 @@ export interface ObjectMove {
  *
  * delete an object and the Connect rows that name it
  *
+ * example:
+ *   {"op": "object.delete", "at": "page0/s5"}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *
@@ -894,6 +923,9 @@ export interface ObjectDelete {
  * object.duplicate
  *
  * copy an object (a group with its children) in front of it on the same page, with new IDs, offset by dx, dy
+ *
+ * example:
+ *   {"op": "object.duplicate", "at": "page0/s5", "dx": 0, "dy": 108, "as": "copy"}
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture.
@@ -928,6 +960,9 @@ export interface ObjectDuplicate {
  *
  * move an object in paint order within its parent
  *
+ * example:
+ *   {"op": "object.reorder", "at": "page0/s5", "to": "front"}
+ *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
  *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
@@ -953,6 +988,9 @@ export interface ObjectReorder {
  * text.replace
  *
  * replace exact text in a shape or in every shape of a page
+ *
+ * example:
+ *   {"op": "text.replace", "at": "page0/s5", "select": "Start", "with": "Begin"}
  *
  * fields:
  *   at                 string, required. A shape or page address as read shows it (page0/s1 or page0), or $name.
@@ -986,6 +1024,9 @@ export interface TextReplace {
  *
  * delete a shape data row (hide a master's with Del)
  *
+ * example:
+ *   {"op": "prop.delete", "at": "page0/s5/prop:Owner"}
+ *
  * fields:
  *   at                 string, required. A shape data row address (page0/s5/prop:Cost) or $name.
  *
@@ -1003,6 +1044,9 @@ export interface PropDelete {
  *
  * delete a page
  *
+ * example:
+ *   {"op": "page.delete", "at": "page1"}
+ *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
  *
@@ -1019,6 +1063,9 @@ export interface PageDelete {
  * page.reorder
  *
  * move a page before or after another
+ *
+ * example:
+ *   {"op": "page.reorder", "at": "page1", "to": "page0", "position": "before"}
  *
  * fields:
  *   at                 string, required. A page address as read shows it (page0), or $name.
@@ -1043,6 +1090,9 @@ export interface PageReorder {
  * group.create
  *
  * group shapes of one container into a new group
+ *
+ * example:
+ *   {"op": "group.create", "at": ["page0/s5", "page0/s6"], "as": "group"}
  *
  * fields:
  *   at                 list of string, required. The shapes to group: shape addresses as read shows them (page0/s1) or $name, two or more, all in one container (the page or one group).
@@ -1069,6 +1119,9 @@ export interface GroupCreate {
  *
  * move a group's children into its container and remove the group
  *
+ * example:
+ *   {"op": "group.ungroup", "at": "page0/s7"}
+ *
  * fields:
  *   at                 string, required. A group address as read shows it (page0/s3), or $name.
  *
@@ -1085,6 +1138,9 @@ export interface GroupUngroup {
  * document.set_properties
  *
  * set the drawing's core properties (title, subject, creator, keywords, description, category, content_status), as read's properties show them; "" writes an empty value
+ *
+ * example:
+ *   {"op": "document.set_properties", "title": "Order process", "creator": "Operations"}
  *
  * fields:
  *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.

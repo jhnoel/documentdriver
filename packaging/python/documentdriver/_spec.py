@@ -45,6 +45,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "flags": {
                 "kind": {"value": "kind", "enum": ("document", "comments", "revisions", "bookmarks", "styles", "assets"), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
+                "plain": {"value": "", "enum": (), "hidden": False, "required": False},
             },
         },
         "find": {
@@ -55,6 +56,7 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
             "flags": {
                 "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
                 "view": {"value": "view", "enum": ("markup", "final", "original"), "hidden": False, "required": False},
+                "plain": {"value": "", "enum": (), "hidden": False, "required": False},
             },
         },
         "apply": {
@@ -118,6 +120,17 @@ COMMANDS: Dict[str, Dict[str, Dict[str, Any]]] = {
                 "ids": {"value": "ids", "enum": (), "hidden": False, "required": False},
                 "region": {"value": "x,y,w,h", "enum": (), "hidden": False, "required": False},
                 "units": {"value": "pt|emu", "enum": ("pt", "emu"), "hidden": False, "required": False},
+            },
+        },
+        "find": {
+            "args": ("deck.pptx", "query"),
+            "optional": (),
+            "json": True,
+            "no_document": False,
+            "flags": {
+                "ignore-case": {"value": "", "enum": (), "hidden": False, "required": False},
+                "slide": {"value": "slideN", "enum": (), "hidden": False, "required": False},
+                "limit": {"value": "n", "enum": (), "hidden": False, "required": False},
             },
         },
         "apply": {

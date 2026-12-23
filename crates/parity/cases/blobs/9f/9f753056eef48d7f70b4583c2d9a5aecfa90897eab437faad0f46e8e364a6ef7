@@ -1,0 +1,27 @@
+<section data-section="1">
+<p id="0A000001">one</p>
+<table data-table="1" id="table:1" style="width:auto;margin-left:auto;margin-right:auto;"><tbody>
+<tr id="table:1/row:1">
+<td id="table:1/row:1/cell:1" style="width:100pt;background-color:#FF0000;">
+<p id="2685B476">a1</p>
+</td>
+<td id="table:1/row:1/cell:2" style="width:100pt;">
+<p id="232767BC">b1</p>
+</td>
+</tr>
+<tr id="table:1/row:2">
+<td id="table:1/row:2/cell:1" style="width:100pt;" rowspan="2">
+<p id="57AB5AC3">a3</p>
+</td>
+</tr>
+<tr id="table:1/row:3">
+<td id="table:1/row:3/cell:2" style="width:100pt;">
+<p id="4C4E8902">b4</p>
+</td>
+</tr>
+</tbody></table>
+<p id="0A000002">two</p>
+</section>
+<section data-section="2">
+<p id="0A000003">three</p>
+</section>

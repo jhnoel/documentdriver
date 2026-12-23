@@ -53,4 +53,6 @@ mod repeated_ids_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]
+mod short_forms_test;
+#[cfg(test)]
 mod testdrawing;

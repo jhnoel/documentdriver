@@ -160,7 +160,7 @@ func ApplyInlineCSS(fmt Fmt, css string) (Fmt, error) {
 			}
 		case "color":
 			hex, ok := strings.CutPrefix(value, "#")
-			if !ok {
+			if !ok && (len(value) != 6 || strings.Trim(value, "0123456789abcdefABCDEF") != "") {
 				return fmt, errorf("colors require #RGB or #RRGGBB")
 			}
 			if len(hex) == 3 {

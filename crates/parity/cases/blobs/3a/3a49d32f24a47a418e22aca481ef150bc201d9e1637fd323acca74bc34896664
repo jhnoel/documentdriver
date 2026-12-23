@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"usage","path":"--page","message":"vsdx read: \"Page-1\" is not a page address","hint":"want page<id>, as read lists them"}]}

@@ -115,11 +115,13 @@ export class Engine {
     return parse((await this._run({ args: ["--version"], signal: options.signal })).stdout);
   }
 
-  /** @param {string} [format] @param {string} [topic] @param {{signal?: AbortSignal}} [options] */
-  async help(format, topic, options = {}) {
+  /** @param {any[]} given  A format, topics and options, none of them needed. */
+  async help(...given) {
+    const options = isOptions(given.at(-1)) ? given.pop() : {};
     checkOptions(options, ["signal"], "help");
-    if (topic !== undefined && format === undefined) throw new TypeError("a help topic needs a format");
-    const args = ["help", format, topic].filter((a) => a !== undefined);
+    const [format, ...topics] = given;
+    if (format === undefined && topics.some((t) => t !== undefined)) throw new TypeError("a help topic needs a format");
+    const args = ["help", ...given.filter((a) => a !== undefined)];
     return text((await this._run({ args: /** @type {string[]} */ (args), signal: options.signal })).stdout);
   }
 
@@ -198,8 +200,9 @@ export class BaseDocument {
  * @param {MethodSpec[]} methods
  * @param {string} overview what help() says without a topic
  * @param {Array<[said: string, words: string]>} words what stands for the command lines in the program's help
+ * @param {Record<string, string>} [instead] what to use for the methods that other formats have
  */
-export function defineFormat(format, methods, overview, words) {
+export function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
     // Here too, so that a listing of the prototype's names shows them.
@@ -219,6 +222,12 @@ export function defineFormat(format, methods, overview, words) {
     if (onDocument) Object.defineProperty(Document.prototype, spec.name, { value: method, configurable: true, writable: true });
     else made[spec.name] = method;
   }
+  // No method: a call says what to use, and the types do not have it.
+  for (const [name, use] of Object.entries(instead)) {
+    if (name in Document.prototype) continue;
+    const missing = async () => { throw new TypeError(`a ${format} document has no ${name}(): ${use}`); };
+    Object.defineProperty(Document.prototype, name, { value: missing, configurable: true, writable: true });
+  }
   return {
     Document,
     ...made,
@@ -231,23 +240,53 @@ export function defineFormat(format, methods, overview, words) {
         return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
       });
     },
-    /** @param {string} [topic] @param {{engine?: Engine, signal?: AbortSignal}} [options] */
-    async help(topic, options = {}) {
-      const { engine = defaultEngine(), ...rest } = options;
-      if (topic === undefined) return overview;
-      const method = methods.find(({ name, command }) => topic === name || topic === command);
-      if (method) return method.help;
-      const text = await engine.help(format, topic, rest);
-      // A schema is JSON, and its texts stay the program's.
-      return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
-    },
+    help,
   };
+  /** @param {any[]} given  Topics and options, none of them needed. @returns {Promise<string>} */
+  async function help(...given) {
+    const options = isOptions(given.at(-1)) ? given.pop() : {};
+    const { engine = defaultEngine(), ...rest } = options;
+    const topics = given.filter((t) => t !== undefined);
+    if (topics.length > 1) return pages(topics, (topic) => help(topic, options));
+    const [topic] = topics;
+    if (topic === undefined) return overview;
+    const method = methods.find(({ name, command }) => topic === name || topic === command);
+    if (method) return method.help;
+    const text = await engine.help(format, topic, rest);
+    // A schema is JSON, and its texts stay the program's.
+    return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
+  }
+}
+
+/**
+ * The texts of several help topics, in order. One there is no help on is a
+ * line that says so; the refusal is thrown when there is none on any.
+ * @param {string[]} topics @param {(topic: string) => Promise<string>} help
+ */
+async function pages(topics, help) {
+  const refused = /** @type {any[]} */ ([]);
+  const texts = [];
+  for (const topic of topics) {
+    try {
+      texts.push(await help(topic));
+    } catch (e) {
+      if (!(e instanceof EngineError)) throw e;
+      refused.push(e);
+      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
+    }
+  }
+  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  return texts.join("\n");
 }
 
 /** The package's help: a format's, or without one the program's own. @param {Record<string, any>} formats */
 export function helpOf(formats) {
   const ofProgram = shortcut("help");
-  return async (/** @type {any[]} */ ...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...(isOptions(given[1]) ? [undefined, given[1]] : given.slice(1))) : ofProgram(...given));
+  return async (/** @type {any[]} */ ...given) => {
+    // A format is also called by the program its documents are made with.
+    const format = /** @type {Record<string, string>} */ ({ excel: "xlsx", powerpoint: "pptx", visio: "vsdx", word: "docx" })[given[0]] ?? given[0];
+    return Object.hasOwn(formats, format) ? formats[format].help(...given.slice(1)) : ofProgram(...given);
+  };
 }
 
 /**
@@ -274,7 +313,7 @@ export function shortcut(name) {
     // A source may be a plain object too: it is never the options.
     const options = given.length > (name === "recognise" ? 1 : 0) && isOptions(given.at(-1)) ? given.pop() : {};
     const { engine = defaultEngine(), ...rest } = options;
-    while (given.length < { version: 0, help: 2, recognise: 1 }[name]) given.push(undefined);
+    while (given.length < { version: 0, help: 0, recognise: 1 }[name]) given.push(undefined);
     return /** @type {any} */ (engine)[name](...given, rest);
   };
 }
@@ -291,6 +330,9 @@ async function baseOf(bytes) {
  */
 async function call(Document, spec, doc, given, { read, keep }) {
   /** @type {string} */ const format = Document.format;
+  // A place is short for an option, so the options may come in its stead.
+  const last = spec.args.length - 1;
+  if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
   checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
@@ -315,7 +357,7 @@ async function call(Document, spec, doc, given, { read, keep }) {
     const value = given[i];
     if ((value === undefined || value === null) && optional) continue;
     if (kind === "document") operands.push(await other(value));
-    else if (kind === "string") operands.push(string(name, value));
+    else if (kind === "string" || kind === "place") operands.push(string(name, value));
     else {
       stdin = kind === "plan" ? planText(value, format) : textOrBytes(name, value);
       operands.push("-");

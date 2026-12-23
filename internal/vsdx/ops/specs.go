@@ -58,8 +58,8 @@ type ObjectAddSpec struct {
 	Line       *LineSpec        `json:"line,omitempty" plan:"optional" doc:"\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."`
 	From       []float64        `json:"from,omitempty" plan:"optional" doc:"[x, y] begin end in view points, as read shows from; for a connector or 1-D master."`
 	To         []float64        `json:"to,omitempty" plan:"optional" doc:"[x, y] end end in view points, as read shows to; for a connector or 1-D master."`
-	FromGlue   string           `json:"from_glue,omitempty" plan:"optional" doc:"s12:3, s12 for the whole shape, or $name with an optional point, as read shows from_glue."`
-	ToGlue     string           `json:"to_glue,omitempty" plan:"optional" doc:"s12:3, s12 for the whole shape, or $name with an optional point, as read shows to_glue."`
+	FromGlue   string           `json:"from_glue,omitempty" plan:"optional" doc:"s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place."`
+	ToGlue     string           `json:"to_glue,omitempty" plan:"optional" doc:"s12:3 (points count from 1) or s12:top, s12 for the whole shape, or $name in its place."`
 	Shadow     *ShadowSpec      `json:"shadow,omitempty" plan:"optional" doc:"\"none\" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."`
 	Image      string           `json:"image,omitempty" plan:"optional" doc:"A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png)."`
 	Crop       []float64        `json:"crop,omitempty" plan:"optional" doc:"A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100."`
@@ -81,8 +81,8 @@ type ObjectSetSpec struct {
 	Line       *LineSpec        `json:"line,omitempty" plan:"optional" doc:"\"none\" or {w, color, dash, begin, end}, as read shows line; color is {hex: #RRGGBB} as read shows it, or the bare string #RRGGBB; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."`
 	From       []float64        `json:"from,omitempty" plan:"optional" doc:"[x, y] begin end in view points, as read shows from; for a connector."`
 	To         []float64        `json:"to,omitempty" plan:"optional" doc:"[x, y] end end in view points, as read shows to; for a connector."`
-	FromGlue   *string          `json:"from_glue,omitempty" plan:"optional" doc:"s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows from_glue."`
-	ToGlue     *string          `json:"to_glue,omitempty" plan:"optional" doc:"s12:3, s12 for the whole shape, $name with an optional point, or none, as read shows to_glue."`
+	FromGlue   *string          `json:"from_glue,omitempty" plan:"optional" doc:"s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none."`
+	ToGlue     *string          `json:"to_glue,omitempty" plan:"optional" doc:"s12:3 (points count from 1) or s12:top, s12 for the whole shape, $name in its place, or none."`
 	Shadow     *ShadowSpec      `json:"shadow,omitempty" plan:"optional" doc:"\"none\" or {color, transparency, offset} (shapes and groups): color #RRGGBB or {hex}, transparency 0 to 100 percent, offset [dx, dy] in points (or the plan's units), y down. On an object with no shadow all three are needed."`
 	Image      *string          `json:"image,omitempty" plan:"optional" doc:"A picture's image: a local PNG or JPEG file path (absolute, or relative to the working directory), or a media part as read shows image (/visio/media/image1.png)."`
 	Crop       []float64        `json:"crop,omitempty" plan:"optional" doc:"A picture's crop [l, t, r, b] in percent of the image, as read shows crop; each 0 to under 100, l + r and t + b under 100."`
@@ -264,8 +264,8 @@ var objectAddRules = []string{
 	"to must be two numbers",
 	"connector needs from or from_glue",
 	"connector needs to or to_glue",
-	"from_glue must name a shape or $name, with an optional point",
-	"to_glue must name a shape or $name, with an optional point",
+	"from_glue must be s12:3, s12:top, s12 or $name:3",
+	"to_glue must be s12:3, s12:top, s12 or $name:3",
 	htmlRule,
 }
 
@@ -292,8 +292,8 @@ var objectSetRules = []string{
 	boxSetRule,
 	"from must be two numbers",
 	"to must be two numbers",
-	"from_glue must name a shape or $name, with an optional point, or none",
-	"to_glue must name a shape or $name, with an optional point, or none",
+	"from_glue must be s12:3, s12:top, s12, $name:3 or none",
+	"to_glue must be s12:3, s12:top, s12, $name:3 or none",
 	"object.set needs a field to set",
 }
 

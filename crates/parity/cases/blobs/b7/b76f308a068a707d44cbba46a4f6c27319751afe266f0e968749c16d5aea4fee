@@ -1,0 +1,1 @@
+{"ops":[{"op":"object.set","at":"page0/s1","flip_h":true},{"op":"object.set","at":"page0/s5","from_glue":"s1:left"}]}

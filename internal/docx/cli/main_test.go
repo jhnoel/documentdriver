@@ -143,7 +143,7 @@ func TestCreate(t *testing.T) {
 	}
 	// A dry run checks and writes nothing.
 	code, stdout, errs := runCLI(t, "create", src, "--dry-run")
-	if code != 0 || stdout != `{"format":"docx","dry_run":true}`+"\n" {
+	if code != 0 || stdout != `{"format":"docx","dry_run":true,"contents":{"paragraphs":2,"tables":[],"figures":0}}`+"\n" {
 		t.Fatalf("dry run: %d %s %+v", code, stdout, errs)
 	}
 	if _, err := os.Stat(out); err == nil {
@@ -151,7 +151,7 @@ func TestCreate(t *testing.T) {
 	}
 	code, stdout, errs = runCLI(t, "create", src, "-o", out)
 	written, err := os.ReadFile(out)
-	if code != 0 || err != nil || stdout != `{"format":"docx","dry_run":false,"saved":"`+out+`","new_base":"`+cli.Hash(written)+`"}`+"\n" {
+	if code != 0 || err != nil || stdout != `{"format":"docx","dry_run":false,"saved":"`+out+`","new_base":"`+cli.Hash(written)+`","contents":{"paragraphs":2,"tables":[],"figures":0}}`+"\n" {
 		t.Fatalf("create: %d %s %+v %v", code, stdout, errs, err)
 	}
 	// The new document reads back, and its hash is the base to use.

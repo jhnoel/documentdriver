@@ -72,6 +72,56 @@ fn field_pairs(fields: &[FieldDoc]) -> Result<Vec<String>> {
         .collect()
 }
 
+/// Returns an example, an operation's JSON object, as the call of a plan
+/// that appends it: plan.text_replace(at="0A1B2C3D", select="a", with_="b").
+fn python_call(example: &str) -> Result<String> {
+    let bad = || format!("the example is no object that starts with its op: {example}");
+    let object = example.strip_prefix('{').and_then(|e| e.strip_suffix('}'));
+    // The members, and what stands outside strings in Python's words.
+    let (mut members, mut depth) = (vec![String::new()], 0);
+    for (i, piece) in object.ok_or_else(bad)?.split('"').enumerate() {
+        let last = members.last_mut().ok_or_else(bad)?;
+        if i % 2 == 1 {
+            // An escaped quote would end the piece early.
+            if piece.ends_with('\\') {
+                return Err(bad());
+            }
+            *last += &format!("\"{piece}\"");
+            continue;
+        }
+        let words = [("true", "True"), ("false", "False"), ("null", "None")];
+        let piece = words
+            .iter()
+            .fold(piece.to_string(), |p, (a, b)| p.replace(a, b));
+        for c in piece.chars() {
+            match c {
+                '[' | '{' => depth += 1,
+                ']' | '}' => depth -= 1,
+                ',' if depth == 0 => {
+                    members.push(String::new());
+                    continue;
+                }
+                _ => {}
+            }
+            members.last_mut().ok_or_else(bad)?.push(c);
+        }
+    }
+    let mut pairs = Vec::new();
+    for m in &members {
+        let (key, value) = m.trim().split_once("\": ").ok_or_else(bad)?;
+        pairs.push((key.trim_start_matches('"'), value));
+    }
+    let (first, rest) = pairs.split_first().ok_or_else(bad)?;
+    if first.0 != "op" {
+        return Err(bad());
+    }
+    let args: Vec<String> = (rest.iter())
+        .map(|(k, v)| Ok(format!("{}={v}", ident(k)?)))
+        .collect::<Result<_>>()?;
+    let name = ident(first.1.trim_matches('"'))?;
+    Ok(format!("plan.{name}({})", args.join(", ")))
+}
+
 /// Says where an object goes: "One object of edits in text.revise".
 fn object_place(owner: &str, f: &FieldDoc) -> String {
     if f.name.is_empty() {
@@ -135,7 +185,7 @@ impl Generator {
             name: format!("{} plan: operations applied in order, all or none.", f.name),
             summary: "Each method appends one operation and returns the plan.".into(),
             fields: settings,
-            rules: Vec::new(),
+            ..Default::default()
         };
         let mut b = String::from("class Plan(_Plan):\n") + &doc("    ", &cli::op_help(&about));
         b += &format!("\n    format = {}\n\n", quote(f.name));
@@ -175,7 +225,11 @@ impl Generator {
                 &self.params(&op.name, &op.fields)?,
                 ") -> \"Plan\":",
             );
-            b += &doc("        ", &cli::op_help(op));
+            let op = cli::OpDoc {
+                example: python_call(&op.example)?,
+                ..op.clone()
+            };
+            b += &doc("        ", &cli::op_help(&op));
             b += &pytext::wrap(LINE, "        return self._op(", &pairs, ")");
         }
         Ok(b)
@@ -372,7 +426,7 @@ impl Generator {
             name: object_place(owner, f),
             summary: f.doc.clone(),
             fields,
-            rules: Vec::new(),
+            ..Default::default()
         };
         let mut b = format!(
             "class {name}({}, total=False):\n{}",

@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"invalid_operation","path":"ops[0].from_glue","message":"page0/s1 has no connection point 0, they count from 1: it has 1 right, 2 left"}]}

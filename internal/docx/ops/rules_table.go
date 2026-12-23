@@ -82,11 +82,6 @@ func addressRuleAs[T any](kinds []string, at func(*T) string, example string) Ru
 // Stored: read shows a longer length a table holds.
 const dimensionMsg = "table, row and cell lengths must be between 0 and 1584 points"
 
-// tableColor is the table validators' color check.
-func tableColor(c string) bool {
-	return len(c) == 7 && c[0] == '#' && hexDigits(c[1:], 6) && c == strings.ToUpper(c)
-}
-
 // borderStyles are the border styles format_table and format_cell write.
 var borderStyles = []string{"nil", "none", "single", "double", "dotted", "dashed", "dotDash", "dotDotDash", "triple", "wave", "doubleWave"}
 
@@ -158,7 +153,7 @@ func borderRules[T any](borders func(*T) *TableBorders, op, at string) []Rule {
 				func(t *T) bool { b := get(t); return b != nil && !slices.Contains(borderStyles, b.Style) },
 				fmt.Sprintf(`{"op":%q,"at":%q,"format":{"borders":{%q:{"style":"groove"}}}}`, op, at, s.name)),
 			rule("border color must be #RRGGBB", base+".color",
-				func(t *T) bool { b := get(t); return b != nil && b.Color != nil && !tableColor(*b.Color) },
+				func(t *T) bool { b := get(t); return b != nil && b.Color != nil && !isColor(*b.Color) },
 				fmt.Sprintf(`{"op":%q,"at":%q,"format":{"borders":{%q:{"style":"single","color":"red"}}}}`, op, at, s.name)),
 			rule("border width must be 0.25..12 points in quarter-point increments", base+".width",
 				func(t *T) bool {
@@ -252,7 +247,7 @@ var formatCellRules = slices.Concat(
 		clearRule(func(f *FormatCell) []string { return f.Format.Clear }, []string{"width", "borders", "fill", "padding", "vertical_alignment"},
 			`{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"clear":["shading"]}}`),
 		rule("cell fill must be #RRGGBB", "format.fill",
-			func(f *FormatCell) bool { return f.Format.Fill != nil && !tableColor(*f.Format.Fill) },
+			func(f *FormatCell) bool { return f.Format.Fill != nil && !isColor(*f.Format.Fill) },
 			`{"op":"cell.format","at":"table:1/row:1/cell:1","format":{"fill":"#fff"}}`),
 		rule("vertical_alignment must be top, center or bottom", "format.vertical_alignment",
 			func(f *FormatCell) bool {
@@ -306,6 +301,9 @@ var deleteTableRules = []Rule{
 		`{"op":"table.delete","at":"1"}`),
 }
 
+// oneLineMsg is the rule of cells: the html of one new row or column.
+const oneLineMsg = "cells needs count 1"
+
 var insertRowsRules = []Rule{
 	addressRule(2, func(r *InsertRows) string { return r.At },
 		`{"op":"row.insert","at":"table:1/row:0","position":"after","count":1}`),
@@ -315,6 +313,9 @@ var insertRowsRules = []Rule{
 	rule(countMsg, "count",
 		func(r *InsertRows) bool { return badCount(r.Count) },
 		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":0}`),
+	rule(oneLineMsg, "count",
+		func(r *InsertRows) bool { return r.Cells != nil && r.Count != 1 },
+		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}`),
 }
 
 var deleteRowsRules = []Rule{
@@ -334,6 +335,9 @@ var insertColumnsRules = []Rule{
 	rule(countMsg, "count",
 		func(c *InsertColumns) bool { return badCount(c.Count) },
 		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":101}`),
+	rule(oneLineMsg, "count",
+		func(c *InsertColumns) bool { return c.Cells != nil && c.Count != 1 },
+		`{"op":"column.insert","at":"table:1/column:1","position":"after","count":2,"cells":["a"]}`),
 }
 
 var deleteColumnsRules = []Rule{

@@ -1,0 +1,1 @@
+{"errors":[{"code":"usage","message":"help text.replace cell.merge needs a format; formats that have them: docx, xlsx","hint":"run `documentdriver docx help text.replace cell.merge`"}]}

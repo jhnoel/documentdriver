@@ -15,9 +15,16 @@ pub struct InsertColumns {
     #[tag(json = "count", doc = "1 to 100.")]
     pub count: Whole,
     #[tag(
+        json = "cells",
+        default_ = "null",
+        chars = "xml",
+        doc = "The new column's content, inline HTML for each cell from the top; with count 1."
+    )]
+    pub cells: Option<Vec<String>>,
+    #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name for it."
+        doc = "A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs."
     )]
     pub alias: Option<String>,
 }
@@ -87,26 +94,34 @@ pub(crate) fn grid_column(
             format!("{}: the table has no grid (w:tblGrid)", t.at),
         ));
     }
-    if g.cols.len() as i64 != width {
-        return Err(reject(
-            "operation_failed",
-            "at",
-            format!(
-                "{}: the table grid has {} columns and its rows {width}",
-                t.at,
-                g.cols.len()
-            ),
-        ));
-    }
+    grid_fits(&t.at, g, width)?;
     Ok(t.column - 1)
+}
+
+/// gridFits refuses an edit at at of a table whose rows have another width
+/// than its grid: a new row or column like its neighbour would not span
+/// the grid.
+pub(crate) fn grid_fits(at: &str, g: &TableGrid, width: i64) -> gostd::Result<()> {
+    if g.cols.len() as i64 == width {
+        return Ok(());
+    }
+    Err(reject(
+        "operation_failed",
+        "at",
+        format!(
+            "{at}: the table grid has {} columns and its rows {width}",
+            g.cols.len()
+        ),
+    ))
 }
 
 impl InsertColumns {
     /// Run inserts count columns before or after a grid column of a plain
     /// grid (table_structure.rs edit, insert_columns): each row gets empty
     /// cells like its cell in that column, and the grid copies of its
-    /// w:gridCol. Direct only. With `as`, "$as/row:N/cell:M" names the new
-    /// cells (M counting the new cells of row N).
+    /// w:gridCol. cells fills the one new column. Direct only. With `as`,
+    /// "$as/row:N/cell:M" names the new cells (M counting the new cells of row
+    /// N) and "$as_rNcM" the cell's paragraph.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         env.refuse_tracked("column.insert")?;
         let t = env.resolve_table(&self.at)?;
@@ -122,7 +137,12 @@ impl InsertColumns {
                 format!("the table would have more than {STRUCTURAL_LIMIT} columns"),
             ));
         }
-        let (_, main) = env.table_region(table, &self.at)?;
+        let rows = g.rows.len() as i64;
+        let contents = line_html(self.cells.as_deref(), "column", rows)?;
+        if let Some(alias) = &self.alias {
+            env.cell_aliases_free("column", alias, rows, count)?;
+        }
+        let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();
         let place = |anchor: Node,
                      build: &dyn Fn() -> std::result::Result<Node, gostd::Error>|
@@ -142,6 +162,7 @@ impl InsertColumns {
             }
             Ok(made)
         };
+        let mut paras = Vec::new();
         let mut bound = std::collections::BTreeMap::new();
         for (ri, r) in g.rows.iter().enumerate() {
             let anchor = r.cells[col].tc;
@@ -150,11 +171,21 @@ impl InsertColumns {
                 .enumerate()
             {
                 bound.insert(format!("row:{}/cell:{}", ri + 1, ci + 1), c);
+                paras.extend(docx_model::child_w(c, "p"));
             }
         }
+        let ids = match self.alias {
+            Some(_) => env.cell_ids(&h, &main, &paras)?,
+            None => Vec::new(),
+        };
+        env.fill_line(&h, &paras, &contents)?;
         let gc = g.cols[col];
         place(gc, &|| core.copy(gc))?;
         env.refresh_tables()?;
-        env.bind_inserted(self.alias.as_ref(), &bound)
+        env.bind_inserted(self.alias.as_ref(), &bound)?;
+        match &self.alias {
+            Some(alias) => env.name_cells(alias, &ids, count),
+            None => Ok(()),
+        }
     }
 }

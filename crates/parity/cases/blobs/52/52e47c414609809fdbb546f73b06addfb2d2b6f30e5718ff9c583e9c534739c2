@@ -1,5 +1,0 @@
-usage: documentdriver vsdx xml <drawing.vsdx> <address>
-
-Prints the exact source bytes of one shape, addressed as documentdriver vsdx read shows
-it (page0/s17, master2/s5), its nested shapes included. The output is
-XML, not JSON.

@@ -132,7 +132,7 @@ func (r *Pages) write(w io.Writer, a vsd.Address, base, address string, o Option
 	if a.Kind == vsd.KindMaster {
 		m, ok := d.Master(a.Container)
 		if !ok {
-			return cli.Errorf(cli.CodeNotFound, "--master", "no master %s: not found", address)
+			return cli.Errorf(cli.CodeNotFound, "--master", "no master %s: not found", address).WithHint(exist(d, a.Kind))
 		}
 		p, err = model.BuildMaster(d, r.r, m, mo)
 		if err != nil {
@@ -141,7 +141,7 @@ func (r *Pages) write(w io.Writer, a vsd.Address, base, address string, o Option
 	} else {
 		e, ok := pageEntry(d, a.Container, a.PageDup)
 		if !ok {
-			return cli.Errorf(cli.CodeNotFound, "--page", "no page %q in the drawing's page list", address)
+			return cli.Errorf(cli.CodeNotFound, "--page", "no page %q in the drawing's page list", address).WithHint(exist(d, a.Kind))
 		}
 		p, err = model.BuildPage(d, r.r, e, mo)
 		if err != nil {

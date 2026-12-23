@@ -10,12 +10,16 @@
 #![forbid(unsafe_code)]
 
 mod place;
+mod side;
 mod text;
 mod unplace;
 
 pub use place::*;
+pub use side::*;
 pub use text::*;
 pub use unplace::*;
 
 #[cfg(test)]
 mod place_test;
+#[cfg(test)]
+mod side_test;

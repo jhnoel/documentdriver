@@ -1,0 +1,9 @@
+arg vsdx
+arg create
+arg -
+arg -
+arg -o
+arg out.vsdx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr e49f807f13f1b713bd32cb0d8af3b03dd5494795b557b843f5bce0a0cbf7552c

@@ -552,7 +552,7 @@ func TestParseHTMLFieldRefs(t *testing.T) {
 }
 
 // TestParseHTMLCSSRows checks the chunk K5F row 4: font-family is one
-// quoted name, lengths are decimal points or percentages without an
+// name, lengths are decimal points or percentages without an
 // exponent or a sign where they are not allowed, and a negative
 // text-indent keeps its sign.
 func TestParseHTMLCSSRows(t *testing.T) {
@@ -609,7 +609,7 @@ func TestParseHTMLCSSRows(t *testing.T) {
 		html string
 		want string
 	}{
-		{"unquoted font", `<p><span style="font-family:Arial">x</span></p>`, "font-family"},
+		{"font list", `<p><span style="font-family:Arial,Calibri">x</span></p>`, "font-family"},
 		{"negative font size", `<p><span style="font-size:-1pt">x</span></p>`, "font-size"},
 		{"exponent margin", `<p style="margin-left:1e3pt">x</p>`, "margin-left"},
 	}
