@@ -1,7 +1,7 @@
 arg xlsx
 arg find
 arg in.xlsx
-arg
+arg 
 arg --ignore-case
 arg --limit
 arg 2
