@@ -93,8 +93,7 @@ class Document(_Document):
 
         Returns {"base", "matches", "notes"}: one entry per text that contains the
         query, as {"at", "text"}. text.replace at that address takes the query,
-        spelled as text shows it, as select:
-          `find()` deck.pptx "Q3 plan"
+        spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
           {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
         A match with not_replaceable is one text.replace refuses, and why: it touches
         a field, an equation, a line_break, a paragraph_break or alternate_content, or

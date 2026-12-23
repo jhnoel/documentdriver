@@ -2,5 +2,5 @@ arg pptx
 arg find
 arg --help
 exit 0
-stdout cbab3496fa06b542d635cbaffdf8e1a1eb6c693ded6901f063aaf5c012c69860
+stdout 89af180b4dfc7731009f67ddbf4032e777c7629820920d00b55ecbaa3d205aae
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

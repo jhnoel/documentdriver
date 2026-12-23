@@ -4,7 +4,6 @@ use std::io::Write;
 
 /// findCommand is the grammar and help of pptx find.
 pub(crate) fn find_command() -> cli::Command {
-    let example = cli::spell("pptx", r#"find deck.pptx "Q3 plan""#);
     cli::Command {
         name: "find".into(),
         args: vec!["deck.pptx".into(), "query".into()],
@@ -31,17 +30,15 @@ pub(crate) fn find_command() -> cli::Command {
                 "at most n matches (default 10000; 0 is no limit)",
             ),
         ],
-        help: format!(
-            r#"Prints {{"base", "matches", "notes"}}: one entry per text that contains the
-query, as {{"at", "text"}}. text.replace at that address takes the query, spelled
-as text shows it, as select:
-  {example}
-  {{"ops": [{{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}}]}}
+        help: r#"Prints {"base", "matches", "notes"}: one entry per text that contains the
+query, as {"at", "text"}. text.replace at that address takes the query, spelled
+as text shows it, as select. After "Q3 plan" is found at slide3/s17:
+  {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
 A match with not_replaceable is one text.replace refuses, and why: it touches a
 field, an equation, a line_break, a paragraph_break or alternate_content, or is
 in speaker_notes, at the slide (slide.set_speaker_notes writes those). A cut
 search has truncated.after, the last match returned."#
-        ),
+            .into(),
         ..Default::default()
     }
 }
