@@ -531,9 +531,12 @@ effect of its plan from the result alone:
   or that is new, is one entry of `changed`: once, however many
   operations touched it, under its final `id`, in its final state, as
   `read` shows it. That covers units and what else has an address: a
-  comment, a bookmark, a name, a table, a layer, a sheet's own settings.
+  docx comment, a bookmark, a name, a table, a layer, a sheet's own
+  settings. Ranges of one result that partly overlap may each show the
+  cells they share.
 - An effect on something without an address of its own (a hyperlink, a
-  validation, a merge, a column width, a conditional format) is shown by
+  validation, a merge, a column width, a conditional format, an xlsx
+  comment, which has only its cell's address) is shown by
   the entry of the smallest addressed thing that holds it (the range,
   the sheet), with the keys of `read` that show the effect, also when
   the effect is a removal.
@@ -563,7 +566,8 @@ list.
 `create [<plan.json|->] [--dry-run] -o <out>` makes the format's blank
 document and applies the plan to it. The result is the edit result
 without `base` and `unchanged`, with a plan or without. The plan must not have `base`
-(`invalid_plan`). An existing `<out>` is replaced. What the blank
+(`invalid_plan`). An existing `<out>` is replaced. With
+`--dry-run`, `-o` may be left out. What the blank
 document holds is in the format's chapter and `help create`.
 
 ### 5.6 Hazards
@@ -1006,7 +1010,8 @@ documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 
 - `create` makes a workbook with one sheet, `Sheet1`.
 - `--recalc` asks headless LibreOffice for the formula values after the
-  integrity check and writes only those values; without LibreOffice it
+  integrity check and writes only those values, and when every formula got one the workbook
+  no longer asks Excel to recalculate; without LibreOffice it
   is `operation_failed` at `--recalc` and nothing is written.
 - `--sheet` takes `sheet:Name` or the bare name; sheet, name, table and
   column names match ignoring case.
@@ -1021,7 +1026,6 @@ documentdriver xlsx create [<plan.json|->] [--dry-run] [--recalc] -o <out>
 | several areas | `Budget!A2:A10 C2` (the sheet once), where an operation takes them | positional |
 | name | `name:Tax_Rate`, `name:Budget!Local` (sheet scope) | yes |
 | table | `table:Sales`, `table:Sales/column:Amount` | yes |
-| content the tool does not edit | `sheet:Budget/opaque:2` | positional |
 
 Only `sheet.add` and `sheet.duplicate` take `as`; `$name` is a sheet
 address and follows its sheet through renames. A row or column insert
@@ -1035,8 +1039,9 @@ renumbers what follows it for later operations.
   "cells":{"A1":"Item","D2":{"f":"=B2+C2","v":2400}},"merges",
   "hyperlinks","validations","conditional_formats","auto_filter",
   "hidden","hazards","notes"}`. `--detail styles` adds `styles`, regions
-  of one format in `range.format`'s fields; `--kind comments` lists
-  comments. What the tool does not model is listed as `opaque`.
+  of one format in `range.format`'s fields; with `columns` and `rows`
+  (widths and heights); `--kind comments` lists comments. What the tool
+  does not model is left out with a note.
 - `read` returns at most `--limit` cells (default 10,000), cut at a row
   boundary, and at most 64 MiB; `truncated.next` is the range to read
   next.
@@ -1063,7 +1068,7 @@ renumbers what follows it for later operations.
 | --- | --- |
 | `cell` | `cell.set`, `cell.merge`, `cell.split` (`at` the range) |
 | `range` | `range.set`, `range.clear`, `range.format`, `range.set_hyperlink`, `range.delete_hyperlink`, `range.set_validation`, `range.delete_validation`, `range.set_conditional_format`, `range.delete_conditional_format`, `range.set_auto_filter`, `range.delete_auto_filter` |
-| `text` | `text.replace` (`at` a range or a sheet; text values only) |
+| `text` | `text.replace` (`at` a range, a sheet or `"document"`; text values only) |
 | `row`, `column` | `row.insert`, `row.delete`, `row.format`, `column.insert`, `column.delete`, `column.format` (`at` one row or column for an insert, a run for a delete) |
 | `sheet` | `sheet.add` (`to` + `position`; without them, last), `sheet.duplicate`, `sheet.rename`, `sheet.set` (`state`, `freeze`), `sheet.reorder`, `sheet.delete` |
 | `name` | `name.add`, `name.set`, `name.delete` |
@@ -1072,7 +1077,8 @@ renumbers what follows it for later operations.
 | `document` | `document.set_properties` |
 
 - Each entry of `read`'s `hyperlinks`, `validations`,
-  `conditional_formats`, `auto_filter`, `styles` and `tables`, with its
+  `conditional_formats`, `auto_filter`, `styles` and `tables` (a table's
+  entry has `id`, `at`, `name`, `header`, `style`, `columns`), with its
   `op` added, is a valid operation that writes nothing (P5).
 - **Structural operations** (row and column inserts and deletes,
   `sheet.rename`, `sheet.delete`) adjust the references that point at
