@@ -54,6 +54,8 @@ mod laws_slide_duplicate_test;
 #[cfg(test)]
 mod laws_slide_test;
 #[cfg(test)]
+mod laws_table_add_test;
+#[cfg(test)]
 mod laws_table_shape_test;
 #[cfg(test)]
 mod laws_table_test;

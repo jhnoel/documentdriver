@@ -68,7 +68,7 @@ fn names_of_copies() {
 }
 
 /// The kind is checked before the fields that depend on it, and a plan that
-/// asks for a table is told there is no way to make one.
+/// asks for a table is told which operation makes one.
 #[test]
 fn kinds() {
     let path = slides();
@@ -86,13 +86,13 @@ fn kinds() {
     let list = "is not one of shape, connector, picture";
     let e = add("chart");
     assert!(e.contains(list) && e.contains("ops[0].kind"), "{e}");
-    assert!(!e.contains("geom") && !e.contains("tables"), "{e}");
-    let table = "tables cannot be created";
+    assert!(!e.contains("geom") && !e.contains("table"), "{e}");
+    let table = "a table is made with table.add";
     let e = add("table");
     assert!(
         e.contains(list) && e.contains(table) && !e.contains("geom"),
         "{e}"
     );
-    let e = fault(r#"{"op":"table.add","at":"slide1"}"#);
-    assert!(e.contains(table) && !e.contains("did you mean"), "{e}");
+    let e = fault(r#"{"op":"table.insert","at":"slide1"}"#);
+    assert!(e.contains("table.add"), "{e}");
 }

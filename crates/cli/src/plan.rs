@@ -176,18 +176,6 @@ impl Decoder {
     /// Records the error for an operation name the format does not have;
     /// names are those it has.
     pub fn unknown_op(&mut self, i: i64, op: &Value, tool: &str, names: &[&str]) {
-        let near = self.near(op.get("op").map_or("", |v| &v.str), names);
-        self.not_an_op(i, op, tool, near);
-    }
-
-    /// Records the error for an operation the format does not have on
-    /// purpose, with why in place of the names near it.
-    pub fn no_op(&mut self, i: i64, op: &Value, tool: &str, why: &str) {
-        self.not_an_op(i, op, tool, format!("{why}; "));
-    }
-
-    /// Records an unknown operation, its hint starting with hint.
-    fn not_an_op(&mut self, i: i64, op: &Value, tool: &str, hint: String) {
         let v = op.get("op");
         let name = v.map_or("", |v| v.str.as_str());
         let e = err!(
@@ -196,7 +184,7 @@ impl Decoder {
             "unknown operation {}",
             q(name)
         )
-        .with_hint(hint + &list_hint(tool));
+        .with_hint(self.near(name, names) + &list_hint(tool));
         self.add(e, v.map(|v| &**v));
     }
 }

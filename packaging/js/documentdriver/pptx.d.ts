@@ -225,11 +225,10 @@ export function help(...topics: string[]): Promise<string>;
  *
  * {"op": "slide.add", "layout": "slideLayout6", "as": "regions"},
  * {"op": "text.set", "at": "$regions/s2", "html": "North and West carry the growth"},
- * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p data-tabs=\"250pt:r 370pt:r\"><b><span style=\"color:var(--bg1)\">Region\tRevenue\tGrowth</span></b></p>"},
- * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">North\t4.1 M\t18%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">West\t3.6 M\t14%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">South\t2.9 M\t9%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">East\t1.7 M\t3%</p>"},
- * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 174, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
- * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 208, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
- * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 242, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
+ * {"op": "table.add", "at": "$regions", "name": "Regions", "box": [48, 126, 380, 180], "column_widths": [140, 120, 120], "cells": [["Region", "<p style=\"text-align:right\">Revenue</p>", "<p style=\"text-align:right\">Growth</p>"], ["North", "<p style=\"text-align:right\">4.1 M</p>", "<p style=\"text-align:right\">18%</p>"], ["West", "<p style=\"text-align:right\">3.6 M</p>", "<p style=\"text-align:right\">14%</p>"], ["South", "<p style=\"text-align:right\">2.9 M</p>", "<p style=\"text-align:right\">9%</p>"], ["East", "<p style=\"text-align:right\">1.7 M</p>", "<p style=\"text-align:right\">3%</p>"]]},
+ * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 168, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
+ * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 204, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
+ * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 240, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
  * {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar East", "geom": "rect", "box": [460, 276, 72, 24], "fill": {"scheme": "accent2"}, "descr": "East: 3%"},
  *
  * {"op": "slide.add", "layout": "slideLayout5", "as": "plan"},
@@ -325,6 +324,7 @@ export type Op =
   | ObjectGroup
   | ObjectUngroup
   | ObjectFit
+  | TableAdd
   | RowInsert
   | RowDelete
   | ColumnInsert
@@ -1169,6 +1169,53 @@ export interface ObjectFit {
   op: "object.fit";
   /** The group (slide3/s40), or $name. */
   at: string;
+}
+
+/**
+ * table.add
+ *
+ * Add a table to the slide `at`, in front, with the text of cells, or empty with rows and columns. It has PowerPoint's default table style: the first row as a header, unless header is false, and banded rows. read lists it as kind other with cols, rows and cells; text.set and text.replace take its cells, row and column operations its lines, object.move, object.set (box) and object.delete the table.
+ *
+ * example:
+ *   {"op": "table.add", "at": "slide3", "as": "growth", "box": [48, 120, 420, 90], "column_widths": [220, 200], "cells": [["Region", "Growth"], ["North", "<b>18%</b>"], ["West", "14%"]]}
+ *
+ * fields:
+ *   at                 string, required. The slide (slide3, or $name).
+ *   as                 string, optional. A name for the new table; later operations write $name for it, and $name/row:2/cell:1 for a cell.
+ *   name               string, optional. The object's name; left out, the one PowerPoint gives: "Table " and its id less one.
+ *   box                list of 4 numbers, required. [x, y, width, height] on the slide, in the plan's units. The rows share the height; PowerPoint draws a row higher when its text needs it.
+ *   cells              list of list of string, optional. The rows, each a list of its cells' html, which takes what text.set takes. The table has as many rows, and as many columns as the longest row; cells left out of a row are empty.
+ *   rows               integer, optional. The number of rows of an empty table, 1 to 100; beside cells it must be theirs.
+ *   columns            integer, optional. The number of columns of an empty table, 1 to 100; beside cells it must be theirs.
+ *   column_widths      list of number, optional. The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide.
+ *   header             boolean, optional. The first row is drawn as a header; default true.
+ *
+ * rules:
+ *   cells, or rows and columns for an empty table; rows and columns beside cells are those of cells
+ *   a table has 1 to 100 rows and columns
+ *   column_widths has a width for each column, and they add up to the width of box within half a point
+ *   a value in html outside its range is refused: all the text is new
+ */
+export interface TableAdd {
+  op: "table.add";
+  /** The slide (slide3, or $name). */
+  at: string;
+  /** [x, y, width, height] on the slide, in the plan's units. The rows share the height; PowerPoint draws a row higher when its text needs it. */
+  box: readonly number[];
+  /** A name for the new table; later operations write $name for it, and $name/row:2/cell:1 for a cell. */
+  as?: string;
+  /** The object's name; left out, the one PowerPoint gives: "Table " and its id less one. */
+  name?: string;
+  /** The rows, each a list of its cells' html, which takes what text.set takes. The table has as many rows, and as many columns as the longest row; cells left out of a row are empty. */
+  cells?: readonly (readonly string[])[];
+  /** The number of rows of an empty table, 1 to 100; beside cells it must be theirs. */
+  rows?: number;
+  /** The number of columns of an empty table, 1 to 100; beside cells it must be theirs. */
+  columns?: number;
+  /** The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide. */
+  column_widths?: readonly number[];
+  /** The first row is drawn as a header; default true. */
+  header?: boolean;
 }
 
 /**

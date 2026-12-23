@@ -85,6 +85,7 @@ OVERVIEWS: Dict[str, str] = {
         "  change text: text.replace, text.set (html)\n"
         "  colour, size, place, name: object.set (fill, line, box), object.move\n"
         "  new box, arrow or picture: object.add with kind shape, connector or picture\n"
+        "  new table: table.add (cells); its text: text.set at slide1/s7/row:2/cell:1; row.insert, column.insert and the like\n"
         "  attach an arrow: from_glue, to_glue: \"s12:3\" is shape s12, site 3; give from and to as well\n"
         "  move a box that has arrows: object.move, then object.set from or to of each arrow; hazards names the stale ones\n"
         "  slides: slide.add, slide.duplicate, slide.reorder, slide.delete\n"

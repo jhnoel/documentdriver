@@ -151,7 +151,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `object.add` path | implemented (a freeform: box plus path; open paths with fill none and arrows on the line) | refused-by-design (a connector is drawn by its preset) | | | | | | 
 | `object.add` at (a group) | implemented (into a group (its front); the box is in slide space; the frame is not refitted (group_frame hazard)) | implemented | | implemented | | | | 
 | `object.set` name | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
-| `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.set` box, rot, flip_h, flip_v | implemented | implemented | implemented | implemented | implemented (a table's box, its columns and rows in proportion; not its rot or flips, and no other graphic frame) | | | 
 | `object.set` geom, adj | implemented | implemented | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
 | `object.set` path | implemented (a preset becomes a custom geometry; geom with a preset switches back) | refused-by-design (a connector is drawn by its preset; an open path is a shape) | refused-by-design (a group has no geometry) | implemented (the picture is clipped to the path) | non-goal | | | 
 | `object.set` custom (cxn, rect) | implemented (sites and the text rectangle; adjust values, guides and handles are formulas, writable back as shown) | refused-by-design (a connector is drawn by its preset) | refused-by-design (a group has no geometry) | implemented | non-goal | | | 
@@ -168,8 +168,8 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `object.set` image, svg | refused-by-design (picture fills of shapes are shown by type and replaced only by none or solid) | refused-by-design | refused-by-design | implemented (a new or shared media part; the old one is removed only when nothing refers to it) | non-goal | | | 
 | `object.set` crop, fit, fill_rect | refused-by-design (only pictures have a blip fill of their own) | refused-by-design | refused-by-design | implemented (fit becomes stretch; a tile is writable back unchanged only) | non-goal | | | 
 | `object.set` locks | refused-by-design (a:picLocks belongs to pictures) | refused-by-design | refused-by-design | implemented | non-goal | | | 
-| `object.move` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
-| `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
+| `object.move` | implemented | implemented | implemented | implemented | implemented (a table; not another graphic frame) | | | 
+| `object.delete` | implemented | implemented | implemented | implemented (its media is removed when nothing else refers to it (a group's pictures too)) | implemented (a table; not another graphic frame) | | | 
 | `object.duplicate` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.reorder` | implemented | implemented | implemented | implemented | refused-by-design (graphic frames and ink are read-only (id, kind, bounds, raw XML); refused when the operation resolves its target) | | | 
 | `object.group` | implemented (objects of one container; the frame encloses them with chOff/chExt equal to off/ext, so no child changes) | implemented | implemented | implemented | implemented (a read-only object moves into the group; its own XML is not written) | | | 
@@ -177,6 +177,7 @@ A settable attribute is validated when a plan giving a value outside the enumera
 | `object.fit` | | | implemented (the frame recomputed from the children, which do not move (within 2 EMU)) | | | | | 
 | `text.set` | implemented | refused-by-design (only shapes hold text) | refused-by-design | refused-by-design | non-goal | | | 
 | `text.replace` | implemented | refused-by-design | refused-by-design | refused-by-design | non-goal | | | 
+| `table.add` | | | | | implemented (a graphic frame with an a:tbl in PowerPoint's default table style; the text of the cells through text.Set) | | | 
 | `row.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new rows copy the row's height and cell properties, empty; a row span the insertion falls inside grows) | | | 
 | `row.delete` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); a row span loses the deleted rows; refused for every row and for a merge's anchor row when the merge reaches past) | | | 
 | `column.insert` | | | | | implemented (tables only (graphic frames holding an a:tbl), run on the merged table fixture (pptxtest.MergedTableSlide); the new columns copy the column's width and cells, empty; the frame grows) | | | 

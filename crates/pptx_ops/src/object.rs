@@ -119,6 +119,25 @@ impl Compiler {
     }
 }
 
+impl Compiler {
+    /// fail_html records the fault err of the html in the field at path,
+    /// whose path goes on to the attribute or element at fault.
+    pub(crate) fn fail_html(&mut self, path: &str, err: gostd::Error) {
+        let msg = err.to_string();
+        let path = if let Some(name) = html_attr(&msg) {
+            format!("{path}@{name}")
+        } else if let Some(name) = html_element(&msg) {
+            format!("{path}<{name}>")
+        } else {
+            path.into()
+        };
+        self.fail(&path, msg);
+        if let Some(e) = self.errs.last_mut() {
+            e.cause = Some(err);
+        }
+    }
+}
+
 /// htmlAttr finds the attribute an html error is about in its message, as
 /// the text grammar words it: attribute ([a-z][a-z0-9-]*).
 pub(crate) fn html_attr(msg: &str) -> Option<&str> {
@@ -563,6 +582,9 @@ impl Compiler {
                 alias,
             }));
         }
+        if let Some(s) = any.downcast_ref::<TableAddSpec>() {
+            return Some(self.compile_table_add(s, units));
+        }
         if let Some(s) = any.downcast_ref::<RowInsertSpec>() {
             return Some(self.compile_insert(&s.at, Line::Rows, s.count, &s.pos, units));
         }
@@ -724,7 +746,7 @@ pub(crate) fn check_add(s: &AddSpec) -> Result<()> {
     const KINDS: [&str; 3] = ["shape", "connector", "picture"];
     if !KINDS.contains(&s.kind.as_str()) {
         let more = if s.kind == "table" {
-            format!("; {}", crate::NO_NEW_TABLE)
+            "; a table is made with table.add".into()
         } else {
             String::new()
         };
@@ -1148,7 +1170,10 @@ impl Op for Move {
 
     /// apply moves the target object by the operation's dx and dy in its units.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let h = t.target(&self.slide, &self.target)?;
+        let r = t.placed(&self.slide, &self.target)?;
+        let h =
+            t.ws.target(&r)
+                .map_err(|e| refuse_at("at", &r.string(), e))?;
         let u = &self.units;
         prop::move_(
             &h,
@@ -1177,7 +1202,7 @@ impl Op for Delete {
 
     /// apply removes the target object and releases its pictures' unused media.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.target)?;
+        let r = t.placed(&self.slide, &self.target)?;
         // The media the object's pictures embed (a group's included) is
         // released as an image replace releases it: the relationship when no
         // attribute in the slide uses its id any more, the part when no

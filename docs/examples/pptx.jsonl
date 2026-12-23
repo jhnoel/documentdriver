@@ -9,6 +9,7 @@
 {"op": "object.group", "at": ["slide3/s17", "slide3/s18"], "name": "Legend"}
 {"op": "object.ungroup", "at": "slide3/s20"}
 {"op": "object.fit", "at": "slide3/s20"}
+{"op": "table.add", "at": "slide3", "as": "growth", "box": [48, 120, 420, 90], "column_widths": [220, 200], "cells": [["Region", "Growth"], ["North", "<b>18%</b>"], ["West", "14%"]]}
 {"op": "row.insert", "at": "slide3/s9/row:2", "position": "after"}
 {"op": "row.delete", "at": "slide3/s9/row:2"}
 {"op": "column.insert", "at": "slide3/s9/column:2", "position": "after"}

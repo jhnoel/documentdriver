@@ -813,6 +813,40 @@ class Plan(_Plan):
         """
         return self._op("object.fit", ("at", at))
 
+    def table_add(self, *, at: str, box: Sequence[float], as_: Optional[str] = None,
+                  name: Optional[str] = None,
+                  cells: Optional[Sequence[Union[List[str], Tuple[str, ...]]]] = None,
+                  rows: Optional[int] = None, columns: Optional[int] = None,
+                  column_widths: Optional[Sequence[float]] = None,
+                  header: Optional[bool] = None) -> "Plan":
+        r"""table.add
+
+        Add a table to the slide `at`, in front, with the text of cells, or empty with rows and columns. It has PowerPoint's default table style: the first row as a header, unless header is false, and banded rows. read lists it as kind other with cols, rows and cells; text.set and text.replace take its cells, row and column operations its lines, object.move, object.set (box) and object.delete the table.
+
+        example:
+          plan.table_add(at="slide3", as_="growth", box=[48, 120, 420, 90], column_widths=[220, 200], cells=[["Region", "Growth"], ["North", "<b>18%</b>"], ["West", "14%"]])
+
+        fields:
+          at                 string, required. The slide (slide3, or $name).
+          as                 string, optional. A name for the new table; later operations write $name for it, and $name/row:2/cell:1 for a cell.
+          name               string, optional. The object's name; left out, the one PowerPoint gives: "Table " and its id less one.
+          box                list of 4 numbers, required. [x, y, width, height] on the slide, in the plan's units. The rows share the height; PowerPoint draws a row higher when its text needs it.
+          cells              list of list of string, optional. The rows, each a list of its cells' html, which takes what text.set takes. The table has as many rows, and as many columns as the longest row; cells left out of a row are empty.
+          rows               integer, optional. The number of rows of an empty table, 1 to 100; beside cells it must be theirs.
+          columns            integer, optional. The number of columns of an empty table, 1 to 100; beside cells it must be theirs.
+          column_widths      list of number, optional. The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide.
+          header             boolean, optional. The first row is drawn as a header; default true.
+
+        rules:
+          cells, or rows and columns for an empty table; rows and columns beside cells are those of cells
+          a table has 1 to 100 rows and columns
+          column_widths has a width for each column, and they add up to the width of box within half a point
+          a value in html outside its range is refused: all the text is new
+        """
+        return self._op("table.add", ("at", at), ("as", as_), ("name", name), ("box", box),
+                        ("cells", cells), ("rows", rows), ("columns", columns),
+                        ("column_widths", column_widths), ("header", header))
+
     def row_insert(self, *, at: str, position: Literal["before", "after"],
                    count: Optional[int] = None) -> "Plan":
         r"""row.insert

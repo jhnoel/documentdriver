@@ -33,8 +33,12 @@ impl Op for Set {
 
     /// apply writes every field the plan set through its property codec.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let h = t.target(&self.slide, &self.spec.target)?;
         let s = &self.spec;
+        let r = t.placed(&self.slide, &s.target)?;
+        if t.is_table(&r) {
+            return t.set_table(&r, &self.units, s);
+        }
+        let h = t.target(&self.slide, &s.target)?;
         let mut f = s.fields();
         f.kept = self.kept.clone();
         let who = h.ref_().string();
@@ -170,6 +174,38 @@ pub(crate) struct Fields {
     /// kept is object.set's record of fields whose value only an object
     /// that already holds it may take (Set.Kept).
     pub(crate) kept: BTreeMap<String, gostd::Error>,
+}
+
+impl Fields {
+    /// first_set returns the name of the first field given, None when none
+    /// is.
+    pub(crate) fn first_set(&self) -> Option<&'static str> {
+        let more = &self.non_visual;
+        [
+            (self.name.set, "name"),
+            (self.transform.any(), self.transform.field()),
+            (self.geom.set, "geom"),
+            (self.adj.set, "adj"),
+            (self.path.set, "path"),
+            (self.custom.set, "custom"),
+            (self.fill.set, "fill"),
+            (self.line.set, "line"),
+            (self.start.set, "from_glue"),
+            (self.end.set, "to_glue"),
+            (self.from.set, "from"),
+            (self.to.set, "to"),
+            (self.first.set, "first"),
+            (self.elbows.set, "elbows"),
+            (self.pic.any(), self.pic.field()),
+            (self.body.set, "text_block"),
+            (more.descr.set, "descr"),
+            (more.title.set, "title"),
+            (more.hidden.set, "hidden"),
+            (more.tx_box.set, "tx_box"),
+        ]
+        .into_iter()
+        .find_map(|(set, name)| set.then_some(name))
+    }
 }
 
 impl SetSpec {

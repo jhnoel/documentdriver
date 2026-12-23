@@ -40,11 +40,19 @@ pub fn op_notes(op: &str) -> Notes {
                 "invalid_operation (the field): a value outside what the file format allows there, unless the object holds it already; sent back unchanged it is taken and writes nothing",
                 "operation_failed (box): a connector's box beside from or to, unless it is the one read shows",
                 "not_found (from_glue, to_glue): an object the slide lacks, or a site the object lacks; the hint lists its sites",
-                "operation_failed (at): a table, chart, SmartArt or other object of kind other, which is read only; a table's cells take text.set, its rows and columns row and column operations",
+                "operation_failed (at): a chart, SmartArt or other object of kind other but a table, which is read only",
+                "operation_failed (the field): any field but box on a table; its cells take text.set. Its columns and rows are sized in proportion with the box",
+                "unreadable_target (at): a table whose cols, rows, cells or frame size read leaves out",
                 "invalid_operation (image): a path that names both a part of the deck and a file",
             ],
         ),
-        "object.move" | "object.duplicate" | "object.reorder" => (
+        "object.move" => (
+            &[],
+            &[
+                "operation_failed (at): an object of kind other but a table (a chart, SmartArt), which is read only",
+            ],
+        ),
+        "object.duplicate" | "object.reorder" => (
             &[],
             &[
                 "operation_failed (at): an object of kind other (a table, a chart, SmartArt), which is read only",
@@ -53,7 +61,7 @@ pub fn op_notes(op: &str) -> Notes {
         "object.delete" => (
             &[],
             &[
-                "operation_failed (at): an object of kind other (a table, a chart, SmartArt), which is read only",
+                "operation_failed (at): an object of kind other but a table (a chart, SmartArt), which is read only",
                 "a hazard, not refused: dangling_glue, a connector glued to the deleted object",
             ],
         ),
@@ -95,6 +103,17 @@ pub fn op_notes(op: &str) -> Notes {
                 "ambiguous (select): several matches with neither occurrence nor all",
                 "operation_failed (select): a match that touches an equation (U+FFFC in the text), a field, or a paragraph or line break; find marks it not_replaceable",
                 "a match in an object PowerPoint keeps a picture of is replaced, and the picture stays as it was (hazard stale_picture)",
+            ],
+        ),
+        "table.add" => (
+            &[
+                "cells, or rows and columns for an empty table; rows and columns beside cells are those of cells",
+                "a table has 1 to 100 rows and columns",
+                "column_widths has a width for each column, and they add up to the width of box within half a point",
+                "a value in html outside its range is refused: all the text is new",
+            ],
+            &[
+                "the style is PowerPoint's default, Medium Style 2 - Accent 1, in the deck's theme colours; another style, borders and fills of cells are not supported",
             ],
         ),
         "row.insert" | "column.insert" => (

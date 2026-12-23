@@ -146,6 +146,30 @@ fn table_rows() {
     table_op("table_rows", "row.delete", "row:MID", r#","count":2"#);
 }
 
+/// table.add writes the text of n cells, in rows of five.
+#[test]
+fn table_add() {
+    check("table_add", "apply table.add", &|n| {
+        let row = r#"["<p>one</p>","<b>two</b>","","four","five"]"#;
+        let table = |at: usize| {
+            let rows = vec![row; at].join(",");
+            format!(r#"{{"op":"table.add","at":"slide1","box":[0,0,400,200],"cells":[{rows}]}}"#)
+        };
+        let mut ops = vec![table(100); n / 500];
+        ops.extend((n % 500 >= 5).then(|| table(n % 500 / 5)));
+        applying(shapes(1), ops.join(","))
+    });
+}
+
+/// object.set of a table's box writes the height of each of n rows.
+#[test]
+fn table_box() {
+    check("table_box", "apply object.set table", &|n| {
+        let set = r#"{"op":"object.set","at":"slide1/s3","box":[0,0,500,9000]}"#;
+        applying(table(n), set.into())
+    });
+}
+
 /// A column operation changes a cell in each of n rows.
 #[test]
 fn table_columns() {

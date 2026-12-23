@@ -90,8 +90,8 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "object.set",
             field: "box, rot, flip_h, flip_v",
-            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
-            notes: notes!["other": OTHER_READ_ONLY],
+            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
+            notes: notes!["other": "a table's box, its columns and rows in proportion; not its rot or flips, and no other graphic frame"],
         },
         OpRow {
             op: "object.set",
@@ -191,14 +191,14 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         },
         OpRow {
             op: "object.move",
-            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
-            notes: notes!["other": OTHER_READ_ONLY],
+            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
+            notes: notes!["other": "a table; not another graphic frame"],
             ..OpRow::default()
         },
         OpRow {
             op: "object.delete",
-            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": REFUSED_BY_DESIGN],
-            notes: notes!["other": OTHER_READ_ONLY, "picture": "its media is removed when nothing else refers to it (a group's pictures too)"],
+            cells: cells!["shape": IMPLEMENTED, "connector": IMPLEMENTED, "group": IMPLEMENTED, "picture": IMPLEMENTED, "other": IMPLEMENTED],
+            notes: notes!["other": "a table; not another graphic frame", "picture": "its media is removed when nothing else refers to it (a group's pictures too)"],
             ..OpRow::default()
         },
         OpRow {
@@ -240,6 +240,12 @@ pub static OPERATIONS: LazyLock<Vec<OpRow>> = LazyLock::new(|| {
         OpRow {
             op: "text.replace",
             cells: cells!["shape": IMPLEMENTED, "connector": REFUSED_BY_DESIGN, "group": REFUSED_BY_DESIGN, "picture": REFUSED_BY_DESIGN, "other": OP_NON_GOAL],
+            ..OpRow::default()
+        },
+        OpRow {
+            op: "table.add",
+            cells: cells!["other": IMPLEMENTED],
+            notes: notes!["other": "a graphic frame with an a:tbl in PowerPoint's default table style; the text of the cells through text.Set"],
             ..OpRow::default()
         },
         OpRow {

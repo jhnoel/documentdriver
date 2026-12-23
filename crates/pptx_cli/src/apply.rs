@@ -86,10 +86,11 @@ field that holds it, before the deck is read; one that names nothing is
 not_found there. Rows, columns, cells, equations and fields are counted as
 the deck stands when the operation runs: after a row is inserted before row
 2, the old row 2 is row:3. What an earlier operation deleted is not_found.
-An object of kind other (a table, a chart, SmartArt) is read only; a table's
-cells take text.set and text.replace, its rows and columns the row and
-column operations. Resizing a table, merging or splitting cells and
-formatting them are not supported."#,
+A table takes object.move, object.set of box, which sizes its rows and columns
+in proportion, and object.delete; its cells text.set and text.replace, its
+rows and columns the row and column operations. Merging, splitting and
+formatting cells are not supported. The other objects of kind other (a chart,
+SmartArt) are read only."#,
         read = cli::spell("pptx", "read")
     )
 }

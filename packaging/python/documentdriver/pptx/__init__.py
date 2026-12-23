@@ -301,11 +301,10 @@ class Document(_Document):
 
         {"op": "slide.add", "layout": "slideLayout6", "as": "regions"},
         {"op": "text.set", "at": "$regions/s2", "html": "North and West carry the growth"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table head", "geom": "rect", "box": [48, 126, 864, 40], "fill": {"scheme": "tx2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p data-tabs=\"250pt:r 370pt:r\"><b><span style=\"color:var(--bg1)\">Region\tRevenue\tGrowth</span></b></p>"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Table rows", "geom": "rect", "box": [48, 166, 864, 144], "fill": {"scheme": "bg2"}, "text_block": {"valign": "middle", "insets": {"left": 12, "top": 0, "right": 12, "bottom": 0}}, "html": "<p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">North\t4.1 M\t18%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">West\t3.6 M\t14%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">South\t2.9 M\t9%</p><p style=\"margin-top:12pt\" data-tabs=\"250pt:r 370pt:r\">East\t1.7 M\t3%</p>"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 174, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 208, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
-        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 242, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
+        {"op": "table.add", "at": "$regions", "name": "Regions", "box": [48, 126, 380, 180], "column_widths": [140, 120, 120], "cells": [["Region", "<p style=\"text-align:right\">Revenue</p>", "<p style=\"text-align:right\">Growth</p>"], ["North", "<p style=\"text-align:right\">4.1 M</p>", "<p style=\"text-align:right\">18%</p>"], ["West", "<p style=\"text-align:right\">3.6 M</p>", "<p style=\"text-align:right\">14%</p>"], ["South", "<p style=\"text-align:right\">2.9 M</p>", "<p style=\"text-align:right\">9%</p>"], ["East", "<p style=\"text-align:right\">1.7 M</p>", "<p style=\"text-align:right\">3%</p>"]]},
+        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar North", "geom": "rect", "box": [460, 168, 432, 24], "fill": {"scheme": "accent1"}, "descr": "North: 18%"},
+        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar West", "geom": "rect", "box": [460, 204, 336, 24], "fill": {"scheme": "accent1"}, "descr": "West: 14%"},
+        {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar South", "geom": "rect", "box": [460, 240, 216, 24], "fill": {"scheme": "accent1"}, "descr": "South: 9%"},
         {"op": "object.add", "at": "$regions", "kind": "shape", "name": "Bar East", "geom": "rect", "box": [460, 276, 72, 24], "fill": {"scheme": "accent2"}, "descr": "East: 3%"},
 
         {"op": "slide.add", "layout": "slideLayout5", "as": "plan"},

@@ -19,6 +19,7 @@ its place: it stays when slides are moved.",
         ("copy, remove", &["object.duplicate", "object.delete"]),
         ("bring to front, send to back", &["object.reorder"]),
         ("group, ungroup", &["object.group", "object.ungroup"]),
+        ("a new table", &["table.add"]),
         (
             "a table's rows and columns",
             &["row.insert", "row.delete", "column.insert", "column.delete"],

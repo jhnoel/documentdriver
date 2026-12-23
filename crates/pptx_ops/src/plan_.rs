@@ -75,6 +75,7 @@ pub static OPS: LazyLock<Vec<OpDef>> = LazyLock::new(|| {
         def::<GroupCreateSpec>("object.group", "Group the objects `at` (a list, all in one container).".into(), false),
         def::<GroupUngroupSpec>("object.ungroup", "Dissolve the group, keeping its children where they are.".into(), false),
         def::<GroupFitSpec>("object.fit", "Fit the group's frame to its children.".into(), false),
+        def::<TableAddSpec>("table.add", "Add a table to the slide `at`, in front, with the text of cells, or empty with rows and columns. It has PowerPoint's default table style: the first row as a header, unless header is false, and banded rows. read lists it as kind other with cols, rows and cells; text.set and text.replace take its cells, row and column operations its lines, object.move, object.set (box) and object.delete the table.".into(), false),
         def::<RowInsertSpec>("row.insert", "Insert count (default 1) empty rows before or after the row at of a table, slide3/s17/row:2 (1-based, as read lists the table's cells). Each new row copies that row's height and every cell's properties (a:tcPr) and paragraph and end-of-paragraph formatting, with no text; spans and merges are not copied, except that rows inserted strictly inside a cell merged down across rows join it (its row_span grows by count). The frame grows by the new rows' height. changed lists the table as read lists it. not_found: a row outside the table, or an object that is not a table. unreadable_target: a table whose cols, rows, cells or frame size read leaves out.".into(), false),
         def::<RowDeleteSpec>("row.delete", "Delete count (default 1) rows of a table from the row at, slide3/s17/row:2, with their cells and text. A cell merged down across deleted and kept rows loses the deleted ones from its row_span. The frame shrinks by the deleted rows' height. Refused (operation_failed): deleting every row (delete the table instead); deleting the row of a cell merged down past the rows deleted (its text would have no cell; delete those rows too, or the others first). not_found: rows outside the table. unreadable_target as row.insert.".into(), false),
         def::<ColumnInsertSpec>("column.insert", "Insert count (default 1) empty grid columns before or after the column at of a table, slide3/s17/column:2 (1-based; cell:C of a row is column C). Each new column copies that column's width and, in every row, its cell's properties and paragraph formatting, with no text; columns inserted strictly inside a cell merged across columns join it (its column_span grows by count). The other columns keep their widths and the frame grows by the new columns' width. changed lists the table. not_found and unreadable_target as row.insert.".into(), false),
@@ -144,12 +145,7 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
             continue;
         }
         let Some(def) = lookup_op(&env.names[i]) else {
-            match env.names[i].as_str() {
-                "table.add" | "table.create" | "table.insert" => {
-                    d.no_op(i as i64, op, "pptx", NO_NEW_TABLE);
-                }
-                _ => d.unknown_op(i as i64, op, "pptx", &op_names()),
-            }
+            d.unknown_op(i as i64, op, "pptx", &op_names());
             continue;
         };
         let mut spec = (def.new)();
@@ -159,9 +155,6 @@ pub fn parse_plan(text: &[u8]) -> Result<Plan> {
     d.err()?;
     Ok(p)
 }
-
-/// NO_NEW_TABLE is what a plan that asks for a new table is told.
-pub(crate) const NO_NEW_TABLE: &str = "tables cannot be created, only the rows, columns and cells of a table the deck has changed; draw a grid with shapes, or set columns in one text with data-tabs";
 
 /// Transform holds the transform fields of object.add and object.set, in
 /// slide space and the plan's units: box [x, y, w, h], rotation in
@@ -851,8 +844,8 @@ mod tests {
                 r#"unknown operation "object.zap""#,
             ),
             (
-                r#"{"ops": [{"op": "table.add", "at": "slide1"}]}"#,
-                r#"unknown operation "table.add""#,
+                r#"{"ops": [{"op": "table.insert", "at": "slide1"}]}"#,
+                r#"unknown operation "table.insert""#,
             ),
             (
                 r#"{"ops": [{"op": "object.set", "at": "slide1/s1", "rot": null}]}"#,

@@ -386,6 +386,7 @@ OPS: Dict[str, Tuple[str, ...]] = {
         "object.group",
         "object.ungroup",
         "object.fit",
+        "table.add",
         "row.insert",
         "row.delete",
         "column.insert",
