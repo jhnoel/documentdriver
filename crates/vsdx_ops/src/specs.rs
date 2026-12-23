@@ -30,8 +30,12 @@ static HELP_BY_OP: LazyLock<BTreeMap<&'static str, HelpInfo>> = LazyLock::new(||
         ("page.add", PAGE_ADD_RULES, PAGE_ADD_REFUSES),
         ("page.rename", PAGE_RENAME_RULES, PAGE_RENAME_REFUSES),
         ("page.set", PAGE_SET_RULES, PAGE_SET_REFUSES),
-        ("group.create", GROUP_CREATE_RULES, GROUP_CREATE_REFUSES),
-        ("group.ungroup", GROUP_UNGROUP_RULES, GROUP_UNGROUP_REFUSES),
+        ("object.group", OBJECT_GROUP_RULES, OBJECT_GROUP_REFUSES),
+        (
+            "object.ungroup",
+            OBJECT_UNGROUP_RULES,
+            OBJECT_UNGROUP_REFUSES,
+        ),
         ("object.delete", OBJECT_DELETE_RULES, OBJECT_DELETE_REFUSES),
         (
             "object.duplicate",
@@ -115,7 +119,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "master,omitempty",
         plan = "optional",
-        doc = "A master address (master2) or the master's name as read shows it."
+        doc = "A master address (master2), or the master's name or name_u as read shows it when no other master has it."
     )]
     pub master: String,
     #[tag(
@@ -236,7 +240,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "hyperlinks,omitempty",
         plan = "optional",
-        doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."
+        doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."
     )]
     pub hyperlinks: Option<Vec<HyperlinkSpec>>,
     #[tag(
@@ -366,7 +370,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "hyperlinks,omitempty",
         plan = "optional",
-        doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path, relative, rooted, UNC or a drive letter path, and every other scheme are refused as a new address; an address the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."
+        doc = "The shape's hyperlinks as read shows hyperlinks, replacing the shape's own: [{name, address, sub_address, description, extra_info, frame, sort_key, new_window, default, invisible}, ...], every member optional; name the row name (ASCII letters, digits and _, not starting with a digit; default Row_1, Row_2, ... by place); address a URL with scheme http, https, mailto or tel (a file path and every other scheme are refused as a new address; what the shape already stores is kept as read shows it); sub_address a place in the target document (a page, or page/shape); no control characters; [] removes them. On a shape whose master has hyperlinks only the list read shows (a no-op) is taken."
     )]
     pub hyperlinks: Option<Vec<HyperlinkSpec>>,
     #[tag(
@@ -757,7 +761,7 @@ impl Runner for PropSetSpec {
     }
 }
 
-/// PageAddSpec is page.add: appended, or before/after At.
+/// PageAddSpec is page.add: appended, or before/after To.
 #[derive(Clone, Debug, Default, PartialEq, godrive::Plan)]
 pub struct PageAddSpec {
     #[tag(json = "name", doc = "The new page's name, as read shows it.")]
@@ -769,15 +773,15 @@ pub struct PageAddSpec {
     )]
     pub as_: String,
     #[tag(
-        json = "at,omitempty",
+        json = "to,omitempty",
         plan = "optional",
-        doc = "A page address to add next to, as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end."
+        doc = "The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end."
     )]
-    pub at: String,
+    pub to: String,
     #[tag(
         json = "position,omitempty",
         plan = "optional",
-        doc = "Before or after at.",
+        doc = "Before or after to.",
         enum_ = "before,after"
     )]
     pub position: String,
@@ -951,6 +955,7 @@ pub(crate) static OBJECT_ADD_REFUSES: &[&str] = &[
     "masters and stencils: at names a master shape; masters are read only, and stencils cannot be edited",
     "containers/lists/callouts: at is a container, list or callout (User.msvStructureType)",
     "scaled-page geometry: geometry is not edited on a page with a drawing scale",
+    "a master name several masters have (ambiguous; the hint gives their addresses)",
     "a 1-D master given box or pin, or a 2-D master given from, to, from_glue or to_glue",
     "a connector whose ends coincide",
     "whole-shape glue on a connector without the dynamic glue cells",
@@ -1046,10 +1051,10 @@ pub(crate) static PROP_SET_REFUSES: &[&str] = &[
 pub(crate) static PAGE_ADD_RULES: &[&str] = &[
     "name must not be empty",
     cli::ALIAS_RULE,
-    "at must be a page address or $name",
+    "to must be a page address or $name",
     "orientation must be portrait or landscape",
     "size must be two positive numbers",
-    "at and position go together: the page to add next to, and before or after",
+    "to and position go together: the page the new one goes next to, and before or after",
 ];
 
 /// pageAddRefuses are page.add's document-dependent refusals, one per

@@ -7,8 +7,8 @@ arg out.vsdx
 arg in.vsdx
 arg plan.json
 in 1c499d2d081edec6510ec792fc4ee53f64512347b40080a2f77e48a730b60ee5 in.vsdx
-in a29c99832fea6eee88e25446e525716e99319e1f8ff57f078bc6efc22ee782ba plan.json
-ops group.create
+in f38c14c0b57b824745161bca772ab3d38b1af668f244885aa07a609b2dda9337 plan.json
+ops object.group
 exit 0
 stdout e0d44552af63e606cb9f5238b9b5184b319c403e64cd175054d8780b59fdc260
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

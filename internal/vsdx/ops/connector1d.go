@@ -58,13 +58,17 @@ func triggerFormula(target uint32) string {
 // dynamicMasterName is the name of Visio's master with dynamic glue.
 const dynamicMasterName = "Dynamic connector"
 
-// wholeGlueRefusal refuses whole-shape glue, raw in the plan, on a
+// wholeGlueRefusal refuses whole-shape glue g, raw in the plan, on a
 // connector whose master lacks Visio's dynamic glue cells. The hint names
-// the ways out the drawing d has: a side of the same shape, and the
-// Dynamic connector master when d holds it.
-func wholeGlueRefusal(d *doc.Document, r *inherit.Resolver, connector, field, raw string) error {
+// the ways out the drawing d has: a connection point of the same shape
+// (pointHint), and the Dynamic connector master when d holds it. A target
+// located lacks is refused as such.
+func wholeGlueRefusal(d *doc.Document, r *inherit.Resolver, connector, field, raw string, g addGlue, located map[string]addLocated, height float64) error {
+	if err := validateGlueTarget(g, located, field); err != nil {
+		return err
+	}
 	e := cli.Errorf(cli.CodeOperationFailed, field, "%s is not from a master with Visio's dynamic glue cells: whole-shape glue needs one", connector)
-	e.Hint = fmt.Sprintf("glue to a connection point or side, as %q", raw+":right")
+	e.Hint = pointHint(located[g.target], g.target, field, raw, height)
 	for _, m := range d.Masters {
 		if (m.Name == dynamicMasterName || m.NameU == dynamicMasterName) && m.Part != "" && hasDynamicMaster(r, &inherit.Shape{Master: m.ID, HasMaster: true}) {
 			e.Hint += fmt.Sprintf(", or add the connector with object.add master %q", dynamicMasterName)

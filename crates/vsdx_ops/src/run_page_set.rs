@@ -24,16 +24,20 @@ fn is_elem(n: Node, local: &str) -> bool {
     n.local() == local && vsd::is_main(n.space())
 }
 
-/// resolvePage returns the page address at names, resolving $alias
+/// resolvePage returns the page address raw names, resolving $alias
 /// (with what may follow it) through ResolveAlias: a resolved
 /// address that is no page (a shape, layer, prop or field suffix
-/// that names one) is operation_failed at at.
-pub(crate) fn resolve_page(at: &str, aliases: &BTreeMap<String, String>) -> Result<String> {
-    let resolved = resolve_alias(at, aliases, "at")?;
+/// that names one) is operation_failed at field.
+pub(crate) fn resolve_page(
+    raw: &str,
+    aliases: &BTreeMap<String, String>,
+    field: &str,
+) -> Result<String> {
+    let resolved = resolve_alias(raw, aliases, field)?;
     if !vsd::parse(&resolved).is_ok_and(|a| a.kind == vsd::KIND_PAGE && !a.in_master) {
         return Err(cli::err!(
             cli::CODE_OPERATION_FAILED,
-            "at",
+            field,
             "{resolved} is not a page address"
         )
         .into());
@@ -329,7 +333,7 @@ impl PageSetSpec {
         units: &str,
         src: Rc<dyn ids::Source>,
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
-        let addr = resolve_page(&self.at, aliases)?;
+        let addr = resolve_page(&self.at, aliases, "at")?;
         let (mut changed, mut stale) = (Vec::new(), String::new());
         if self.size.is_some() || !self.orientation.is_empty() {
             (_, changed, _, stale) = self.run_size(ws, aliases, units, &*src)?;
@@ -371,7 +375,7 @@ impl PageSetSpec {
         units: &str,
         _src: &dyn ids::Source,
     ) -> Result<(String, Vec<String>, Vec<String>, String)> {
-        let addr = resolve_page(&self.at, aliases)?;
+        let addr = resolve_page(&self.at, aliases, "at")?;
         if self
             .size
             .as_ref()

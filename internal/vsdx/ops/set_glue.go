@@ -202,7 +202,7 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 	}
 	if beginReq.isWhole() {
 		if !hasDynamicMaster(r, h) {
-			return nil, "", wholeGlueRefusal(d, r, shapeAddr, "from_glue", *s.FromGlue)
+			return nil, "", wholeGlueRefusal(d, r, shapeAddr, "from_glue", *s.FromGlue, beginReq.glue, located, pg.height)
 		}
 		if beginReq.pointGiven {
 			if err := validateGlueTarget(beginReq.glue, located, "from_glue"); err != nil {
@@ -217,7 +217,7 @@ func setEnds(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string, un
 	}
 	if endReq.isWhole() {
 		if !hasDynamicMaster(r, h) {
-			return nil, "", wholeGlueRefusal(d, r, shapeAddr, "to_glue", *s.ToGlue)
+			return nil, "", wholeGlueRefusal(d, r, shapeAddr, "to_glue", *s.ToGlue, endReq.glue, located, pg.height)
 		}
 		if endReq.pointGiven {
 			if err := validateGlueTarget(endReq.glue, located, "to_glue"); err != nil {
