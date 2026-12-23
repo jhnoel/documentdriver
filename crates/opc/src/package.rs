@@ -609,7 +609,9 @@ impl Package {
     /// and walks the content types stream once for all of them. Nothing is
     /// added when one cannot be.
     pub fn add_parts(&self, parts: &[(String, &[u8])], content_type: &str) -> Result<()> {
-        self.registers_types()?;
+        if !content_type.is_empty() {
+            self.registers_types()?;
+        }
         let mut seen = HashSet::new();
         for (name, _) in parts {
             check_part_name(&rooted(name))?;
@@ -617,8 +619,10 @@ impl Package {
                 gostd::bail!("opc: part {name} already exists");
             }
         }
-        self.content_types()?
-            .set_overrides(parts.iter().map(|(name, _)| name.as_str()), content_type)?;
+        if !content_type.is_empty() {
+            self.content_types()?
+                .set_overrides(parts.iter().map(|(name, _)| name.as_str()), content_type)?;
+        }
         for (name, data) in parts {
             let name = &*rooted(name);
             self.put_part(name, data, self.member(name));

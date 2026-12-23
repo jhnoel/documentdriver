@@ -277,12 +277,14 @@ impl ContentTypes {
         if let Some(e) = self.override_el(name) {
             return e.set_attr("ContentType", content_type);
         }
-        self.insert("Override", "PartName", &rooted(name), content_type)
+        self.insert("Override", "PartName", &rooted(name), content_type)?;
+        Ok(())
     }
 
     /// set_overrides gives each of the parts names the type content_type, as
     /// set_override does unless the Default of its extension gives it, with
-    /// one walk over the stream for all of them.
+    /// one walk over the stream for all of them, to find the Overrides there
+    /// are and the place of a new one.
     pub(crate) fn set_overrides<'a>(
         &self,
         names: impl Iterator<Item = &'a str>,
@@ -290,10 +292,12 @@ impl ContentTypes {
     ) -> Result<()> {
         let root = self.types_root()?;
         let mut there = HashMap::new();
+        let mut last = None;
         for e in root.elements_seq().filter(|e| e.is(self.ns, "Override")) {
             there
                 .entry(part_key(&e.attr("PartName").unwrap_or_default()))
                 .or_insert(e);
+            last = Some(e);
         }
         let mut defaults = HashMap::new();
         for name in names {
@@ -305,7 +309,17 @@ impl ContentTypes {
             }
             match there.get(&part_key(name)) {
                 Some(e) => e.set_attr("ContentType", content_type)?,
-                None => self.insert("Override", "PartName", &rooted(name), content_type)?,
+                None => {
+                    let name = rooted(name);
+                    last = Some(match last {
+                        Some(e) => {
+                            let el = self.new_el("Override", "PartName", &name, content_type)?;
+                            root.insert_after(el, e)?;
+                            el
+                        }
+                        None => self.insert("Override", "PartName", &name, content_type)?,
+                    });
+                }
             }
         }
         Ok(())
@@ -318,17 +332,26 @@ impl ContentTypes {
         if let Some(e) = self.default_el(ext) {
             return e.set_attr("ContentType", content_type);
         }
-        self.insert("Default", "Extension", ext, content_type)
+        self.insert("Default", "Extension", ext, content_type)?;
+        Ok(())
     }
 
     /// insert adds <local key="val" ContentType="ct"/> after the last sibling of
     /// the same kind, else after the last element child.
-    pub(crate) fn insert(&self, local: &str, key: &str, val: &str, ct: &str) -> Result<()> {
+    pub(crate) fn insert(&self, local: &str, key: &str, val: &str, ct: &str) -> Result<Node> {
+        let el = self.new_el(local, key, val, ct)?;
+        insert_after_last(self.types_root()?, el, &mut |e| e.is(self.ns, local))?;
+        Ok(el)
+    }
+
+    /// new_el makes the element local that gives val, the value of its
+    /// attribute key, the type ct. It is not in the stream yet.
+    fn new_el(&self, local: &str, key: &str, val: &str, ct: &str) -> Result<Node> {
         let root = self.types_root()?;
         let el = ooxml_tree::new_element(self.ns, root.prefix(), local)?;
         el.set_attr(key, val)?;
         el.set_attr("ContentType", ct)?;
-        insert_after_last(root, el, &mut |e| e.is(self.ns, local))
+        Ok(el)
     }
 
     /// RemoveDefault removes the Default for an extension (compared
