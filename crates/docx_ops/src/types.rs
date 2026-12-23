@@ -91,6 +91,21 @@ impl ParagraphAddress {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertAnchor(pub String);
 
+/// WHOLE_DOCUMENT is the address of the whole document.
+pub(crate) const WHOLE_DOCUMENT: &str = "document";
+
+/// TextPlace is where text.replace looks for its text: a paragraph address,
+/// or WHOLE_DOCUMENT.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
+pub struct TextPlace(pub String);
+
+impl TextPlace {
+    /// is_document reports whether the place is the whole document.
+    pub fn is_document(&self) -> bool {
+        self.0 == WHOLE_DOCUMENT
+    }
+}
+
 /// ParagraphContent is paragraph.insert's html: one paragraph's inline
 /// content, or a list of them (List set).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]

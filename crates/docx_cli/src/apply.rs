@@ -138,6 +138,7 @@ pub(crate) fn type_name(t: &cli::Type) -> String {
         "Points" | "SignedPoints" => "points".into(),
         "ParagraphAddress" | "InsertAnchor" | "SectionAddress" | "CommentAddress"
         | "BookmarkAddress" | "EquationAddress" => "address".into(),
+        "TextPlace" => "address or \"document\"".into(),
         "RevisionScope" | "ParagraphTargets" => "address or list of addresses".into(),
         "ParagraphContent" => "html, or a list of html".into(),
         "InsertPosition" => "before|after".into(),

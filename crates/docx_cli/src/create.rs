@@ -174,7 +174,7 @@ pub(crate) fn run_create(
     ropt: &docx_read::Options,
 ) -> gostd::Result<()> {
     let (out, html, dry_run) = (p.get("out"), p.get("html"), p.has("dry-run"));
-    if out.is_empty() {
+    if out.is_empty() && !dry_run {
         let msg = "create needs -o, the document to write";
         return Err(cli::Error::new(cli::CODE_USAGE, "-o", msg).into());
     }

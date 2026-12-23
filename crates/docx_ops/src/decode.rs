@@ -222,6 +222,23 @@ impl InsertAnchor {
     }
 }
 
+impl TextPlace {
+    /// Reads a paragraph address or "document".
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        let Some(s) = plan_string(d, v, path) else {
+            return;
+        };
+        if s == WHOLE_DOCUMENT {
+            *self = TextPlace(s);
+            return;
+        }
+        match parse_paragraph_address(&s) {
+            Ok(p) => *self = TextPlace(p.0),
+            Err(msg) => bad_paragraph(d, v, path, &s, msg),
+        }
+    }
+}
+
 impl ParagraphContent {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
@@ -342,9 +359,45 @@ impl TableWidth {
             },
             _ => {
                 let msg = format!("expected a width, found {}: {WIDTH_FORMS}", v.kind);
-                return bad(d, v, path, msg);
+                let mut err = cli::Error::new(cli::CODE_INVALID_PLAN, path, msg);
+                if let Some(form) = width_of_object(v) {
+                    let field = path.rsplit('.').next().unwrap_or(path);
+                    err = err.with_hint(format!("write \"{field}\": {form}"));
+                }
+                return d.add(err, v);
             }
         };
+    }
+}
+
+/// width_of_object is how a width written as an object of a number and its
+/// unit is written, None when v does not say one.
+fn width_of_object(v: &cli::Value) -> Option<String> {
+    let number = |v: &cli::Value| {
+        let (count, one) = v.members.iter().fold((0, None), |(n, one), m| {
+            match m.value.kind == cli::Kind::Number {
+                true => (n + 1, Some(m.value.num.clone())),
+                false => (n, one),
+            }
+        });
+        one.filter(|_| count == 1)
+    };
+    let unit = |v: &cli::Value| {
+        let unit = v
+            .members
+            .iter()
+            .find(|m| m.key == "unit" || m.key == "type")?;
+        Some(unit.value.str.to_ascii_lowercase())
+    };
+    if v.kind != cli::Kind::Object {
+        return None;
+    }
+    let (number, unit) = (number(v), unit(v)?);
+    match unit.as_str() {
+        "auto" => Some("\"auto\"".into()),
+        "%" | "percent" | "percentage" | "pct" => Some(format!("\"{}%\"", number?)),
+        "pt" | "point" | "points" => number,
+        _ => None,
     }
 }
 

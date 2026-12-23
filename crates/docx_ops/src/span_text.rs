@@ -53,6 +53,16 @@ impl Env {
         at: &ParagraphAddress,
     ) -> std::result::Result<TextTarget, gostd::Error> {
         let (part, p, id) = self.text_paragraph(at)?;
+        self.text_target(part, p, id)
+    }
+
+    /// text_target opens a region over paragraph p of part, id its address.
+    pub(crate) fn text_target(
+        &self,
+        part: String,
+        p: Node,
+        id: String,
+    ) -> std::result::Result<TextTarget, gostd::Error> {
         let h = self
             .work()
             .core()

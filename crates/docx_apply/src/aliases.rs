@@ -1,7 +1,7 @@
 use docx_edit::Registry;
 use docx_ops::{
     Env, EquationAddress, InsertAnchor, InsertPosition, MEMBER_INFIX, ParagraphAddress,
-    ParagraphContent, ParagraphTargets, Rejection, RevisionScope, Spec,
+    ParagraphContent, ParagraphTargets, Rejection, RevisionScope, Spec, TextPlace,
 };
 use gostd::strconv::quote;
 use std::any::Any;
@@ -52,6 +52,10 @@ fn resolve_field(env: &Env, name: &str, x: &mut dyn Any, before: bool) -> gostd:
         a.paragraph.0 = env.paragraph_id(&a.paragraph.0, name)?;
     } else if let Some(a) = x.downcast_mut::<InsertAnchor>() {
         a.0 = anchor(env, &a.0, name, before)?;
+    } else if let Some(a) = x.downcast_mut::<TextPlace>() {
+        if !a.is_document() {
+            a.0 = env.paragraph_id(&a.0, name)?;
+        }
     } else if let Some(a) = x.downcast_mut::<ParagraphTargets>() {
         *a = resolve_paragraphs(env, name, a)?;
     } else if let Some(Some(scope)) = x.downcast_mut::<Option<RevisionScope>>() {

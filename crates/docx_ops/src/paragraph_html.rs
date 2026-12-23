@@ -24,6 +24,15 @@ pub(crate) const ERR_SEVERAL_PARAGRAPHS: &str =
 
 pub(crate) const ERR_MIXED_PARAGRAPH: &str = "html is one paragraph element (<p> or <h1>..<h6>) or inline content, not inline content with a paragraph element in it; one paragraph per html value; use the list form for several";
 
+/// The refusal of a table in a paragraph's html.
+const ERR_TABLE_IN_PARAGRAPH: &str =
+    "html is one paragraph and holds no table: table.insert adds a table, its text in cells";
+
+/// has_table reports whether html s has a table element.
+fn has_table(s: &str) -> bool {
+    s.to_ascii_lowercase().contains("<table")
+}
+
 /// blockStart reports whether s opens with a paragraph element: Go's
 /// `(?i)^\s*<(p|h[1-6])[\s/>]`.
 pub(crate) fn block_start(s: &str) -> bool {
@@ -89,7 +98,9 @@ pub(crate) fn parse_paragraph(
 ) -> std::result::Result<ParagraphHTML, gostd::Error> {
     let parse = |s: &str| {
         fragment(s, Some(&docx_math::la_te_x_to_omml)).map_err(|err| {
-            if is_stray_paragraph_end(&err) {
+            if has_table(s) {
+                gostd::errors::new(ERR_TABLE_IN_PARAGRAPH)
+            } else if is_stray_paragraph_end(&err) {
                 gostd::errors::new(ERR_MIXED_PARAGRAPH)
             } else {
                 err
@@ -122,7 +133,11 @@ pub(crate) fn parse_paragraph(
         });
     }
     let Some(mut attrs) = attrs else {
-        return Err(gostd::errors::new(ERR_MIXED_PARAGRAPH));
+        return Err(gostd::errors::new(if has_table(s) {
+            ERR_TABLE_IN_PARAGRAPH
+        } else {
+            ERR_MIXED_PARAGRAPH
+        }));
     };
     if attrs.tag != "p" && attrs.class.ok {
         // read shows a heading's style as data-style; it is the tag's.

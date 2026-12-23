@@ -53,6 +53,8 @@ mod delete_last_effects_test;
 #[cfg(test)]
 mod direction_test;
 #[cfg(test)]
+mod document_replace_test;
+#[cfg(test)]
 mod edits_test;
 #[cfg(test)]
 mod field_edge_test;

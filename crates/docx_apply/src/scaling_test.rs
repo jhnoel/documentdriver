@@ -285,6 +285,11 @@ fn operations() {
             r#""at":"MID","select":"ordinary text","with":"plain words""#,
         ),
         (
+            "text.replace",
+            "",
+            r#""at":"document","select":"ordinary","with":"plain","all":true"#,
+        ),
+        (
             "text.revise",
             "",
             r#""all":true,"within":"Paragraph NUM opens","edits":[{"select":"opens","with":"starts"}]"#,

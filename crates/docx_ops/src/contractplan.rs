@@ -122,15 +122,16 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
         });
     }
     if author.is_none() && (p.change_mode.0 == MODE_TRACK || comments) {
-        d.fail(
-            cli::CODE_INVALID_PLAN,
-            "author",
-            &*env.root,
-            "missing field \"author\": a plan that tracks changes or comments names who made them",
-        );
+        let msg =
+            "missing field \"author\": a plan that tracks changes or comments names who made them";
+        let e = cli::Error::new(cli::CODE_INVALID_PLAN, "author", msg)
+            .with_hint("add this line to the plan, before \"ops\", with the name the reader is to see: \"author\": \"Your Name\",");
+        d.add(e, &*env.root);
     }
     if !d.errs().is_empty() {
-        return (None, d.errs().clone());
+        let mut errs = d.errs().clone();
+        field_hints::hint_text_fields(&mut errs, &env.names);
+        return (None, errs);
     }
     (Some(p), cli::Errors::default())
 }
