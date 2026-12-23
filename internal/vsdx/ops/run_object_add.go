@@ -454,7 +454,7 @@ func addParseGlue(raw string, aliases map[string]string, pageAddr string, contai
 		}
 		point = n
 	}
-	if strings.HasPrefix(head, "$") {
+	if strings.HasPrefix(head, "$") || strings.HasPrefix(head, "page") {
 		target, err := ResolveAlias(head, aliases, field)
 		if err != nil {
 			return addGlue{}, err
@@ -464,7 +464,7 @@ func addParseGlue(raw string, aliases map[string]string, pageAddr string, contai
 			return addGlue{}, cli.Errorf(cli.CodeOperationFailed, field, "%s: want a shape address", target)
 		}
 		if a.Container != container || a.PageDup != dup {
-			return addGlue{}, cli.Errorf(cli.CodeNotFound, field, "%s is not on %s: not found", target, pageAddr)
+			return addGlue{}, cli.Errorf(cli.CodeNotFound, field, "%s is not on %s, the connector's page: glue stays on one page", target, pageAddr)
 		}
 		return addGlue{target: target, id: a.Shape, point: point, side: side, hasPoint: hasPoint}, nil
 	}

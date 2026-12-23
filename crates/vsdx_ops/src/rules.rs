@@ -31,8 +31,9 @@ pub(crate) fn master_ok(s: &str) -> bool {
     !(s.contains('/') || s.starts_with("page") || s.starts_with("master"))
 }
 
-/// glueOK reports whether s is a glue reference: a shape or an alias
-/// (with what may follow a shape, such as a page alias's /s5),
+/// glueOK reports whether s is a glue reference: a shape (s5, or its
+/// address, page0/s5) or an alias (with what may follow a shape, such as
+/// a page alias's /s5),
 /// with an optional colon and a point number or side, and "none" only
 /// on the ops that disconnect.
 pub(crate) fn glue_ok(s: &str, allow_none: bool) -> bool {
@@ -47,6 +48,11 @@ pub(crate) fn glue_ok(s: &str, allow_none: bool) -> bool {
         let (head, point) = cut(s);
         return point.is_none_or(point_ok)
             && split_alias(head).is_some_and(|(_, suffix)| suffix_shape_valid(suffix));
+    }
+    if s.starts_with("page") {
+        let (head, point) = cut(s);
+        return point.is_none_or(point_ok)
+            && vsdx_vsd::parse(head).is_ok_and(|a| a.kind == vsdx_vsd::KIND_SHAPE && a.dup == 1);
     }
     if let Some(rest) = s.strip_prefix('s') {
         let (head, point) = cut(rest);

@@ -604,7 +604,7 @@ pub(crate) fn add_parse_glue(
             .filter(|n| *n >= 0)
             .ok_or_else(bad)?;
     }
-    if head.starts_with('$') {
+    if head.starts_with('$') || head.starts_with("page") {
         let target = resolve_alias(head, aliases, field)?;
         let a = match vsdx_vsd::parse(&target) {
             Ok(a) if a.kind == vsdx_vsd::KIND_SHAPE && !a.in_master => a,
@@ -621,7 +621,7 @@ pub(crate) fn add_parse_glue(
             return Err(cli::err!(
                 cli::CODE_NOT_FOUND,
                 field,
-                "{target} is not on {page_addr}: not found"
+                "{target} is not on {page_addr}, the connector's page: glue stays on one page"
             )
             .into());
         }

@@ -52,8 +52,9 @@ func masterOK(s string) bool {
 	return true
 }
 
-// glueOK reports whether s is a glue reference: a shape or an alias
-// (with what may follow a shape, such as a page alias's /s5),
+// glueOK reports whether s is a glue reference: a shape (s5, or its
+// address, page0/s5) or an alias (with what may follow a shape, such as
+// a page alias's /s5),
 // with an optional colon and a point number or side, and "none" only
 // on the ops that disconnect.
 func glueOK(s string, allowNone bool) bool {
@@ -73,6 +74,11 @@ func glueOK(s string, allowNone bool) bool {
 			return false
 		}
 		return suffixShapeValid(suffix)
+	}
+	if strings.HasPrefix(s, "page") {
+		head, point, hasPoint := strings.Cut(s, ":")
+		a, err := vsd.Parse(head)
+		return err == nil && a.Kind == vsd.KindShape && a.Dup == 1 && (!hasPoint || pointOK(point))
 	}
 	if strings.HasPrefix(s, "s") {
 		head, point, hasPoint := strings.Cut(s[1:], ":")

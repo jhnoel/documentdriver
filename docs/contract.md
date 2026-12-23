@@ -1179,7 +1179,9 @@ Layers.
   it stands, rotated and flipped; stored and shown as its number),
   `"s12"` (the whole shape: Visio's dynamic glue, which
   needs only the target's pin, so any shape can be glued to), an
-  alias with or without a point or side (`"$box:2"`), or `"none"`. A
+  alias with or without a point or side (`"$box:2"`), or `"none"`. The
+  shape's address on the connector's page (`"page0/s12:3"`) is taken as
+  well; glue stays on one page, so one on another page is `not_found`. A
   point nearer the shape's centre than a side, or on a corner, is on no
   side; a side no point is on and a number the shape lacks are
   `not_found`, and `:0` is `invalid_operation`; the error lists the

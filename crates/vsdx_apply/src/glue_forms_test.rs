@@ -15,6 +15,14 @@ const FORMS: &[[&str; 2]] = &[
         r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
     ],
     [
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"page0/s1:2","to_glue":"page0/s2:right"}"#,
+        r#"{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s2:2"}"#,
+    ],
+    [
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"page0/s1:1","to_glue":"page0/s2:1"}"#,
+        r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:1","to_glue":"s2:1"}"#,
+    ],
+    [
         r#"{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:top","to_glue":"s1:bottom"}"#,
         r#"{"op":"object.set","at":"page0/s1","rot":90},{"op":"object.set","at":"page0/s5","from_glue":"s1:2","to_glue":"s1:1"}"#,
     ],
@@ -69,6 +77,26 @@ const REFUSALS: &[[&str; 3]] = &[
         "v2-master",
         r#"{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1:right","to":[300,300]}"#,
         "page0/s1 has no connection point on its right: it has 1",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"page1/s1:2"}"#,
+        "page1/s1 is not on page0, the connector's page: glue stays on one page",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"page.add","name":"N","as":"p"},{"op":"object.add","at":"$p","kind":"connector","from_glue":"page0/s1:2","to":[300,300]}"#,
+        "page0/s1 is not on page1, the connector's page: glue stays on one page",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"page0/s1~2:1"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","to_glue":"page0:1"}"#,
+        "must be s12:3, s12:top, s12, $name:3 or none",
     ],
     [
         "v5-glue",
