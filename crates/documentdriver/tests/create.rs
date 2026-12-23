@@ -126,7 +126,7 @@ fn the_result_is_the_edit_result() {
 }
 
 /// The document is new, so a plan that names a base is refused, and -o is
-/// needed, on a dry run too.
+/// needed; a dry run of docx create, which writes nothing, needs none.
 #[test]
 fn what_create_refuses() {
     let dir = dir("refused");
@@ -141,6 +141,16 @@ fn what_create_refuses() {
             "{format}: {v:?}"
         );
         let (code, v) = run(&dir, &[format, "create", "--dry-run"], "");
+        if format == "docx" {
+            assert_eq!(code, 0, "{v:?}");
+        } else {
+            assert_eq!(
+                (code, refusal(&v)),
+                (2, ("usage".into(), "-o".into())),
+                "{format}: {v:?}"
+            );
+        }
+        let (code, v) = run(&dir, &[format, "create"], "");
         assert_eq!(
             (code, refusal(&v)),
             (2, ("usage".into(), "-o".into())),
