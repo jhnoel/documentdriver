@@ -176,6 +176,95 @@ fn wrapper_in_link() {
     );
 }
 
+/// Text the html has out of a link, between two pieces kept in it, cuts the
+/// link there, so neither the text nor a link of its own ends up inside it.
+/// A cut has no tracked form, and a wrapper inside the link that holds both
+/// pieces is not cut: both are refused.
+#[test]
+fn cuts_link() {
+    const OPEN: &str = r#"<w:hyperlink w:anchor="B">"#;
+    const END: &str = "</w:hyperlink>";
+    let eq = |s: &str| {
+        format!(
+            r#"<m:oMath xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:r><m:t>{s}</m:t></m:r></m:oMath>"#
+        )
+    };
+    let eq_ref = |n: i64, s: &str| {
+        format!(r#"<equation display="inline" data-ref="00000002/equation:{n}">{s}</equation>"#)
+    };
+    let tag = |s: String| format!(r#"<w:smartTag w:element="e">{s}</w:smartTag>"#);
+    let (ex, ey) = (eq("x"), eq("y"));
+    let (x, y, one, two) = (eq_ref(1, "x"), eq_ref(2, "y"), symbol(1), symbol(2));
+    let (aa, bb) = (text_run("aa "), text_run("bb "));
+    reads_as_sent(
+        "before kept text",
+        &format!(
+            "{OPEN}{ex}{}<w:r><w:rPr><w:b/></w:rPr><w:t>keep</w:t></w:r>{END}{}",
+            text_run("old "),
+            text_run(" tail")
+        ),
+        &format!(r##"<a href="#B">{x}</a>n1 <a href="#B">l1 <b>keep</b></a> tail"##),
+    );
+    let equations = format!("{OPEN}{aa}{ex}{bb}{ey}{aa}{END}");
+    let plain = format!(r##"<a href="#B">{x}</a>n1 <a href="#B">{y}</a>"##);
+    for (content, html, direct) in [
+        (
+            equations.clone(),
+            format!(r##"<a href="#B">{x}</a><a href="#C">lc </a><a href="#B">{y}</a>"##),
+            "",
+        ),
+        (equations.clone(), plain.clone(), ""),
+        (
+            equations,
+            format!(r##"<a href="#B">{x}l1 </a>n1 <a href="#B">l2 {y}</a>"##),
+            "",
+        ),
+        (
+            format!("{OPEN}{SYMBOL_RUN}{bb}{SYMBOL_RUN}{END}"),
+            format!(r##"<a href="#B">{one}</a>n1 <a href="#B">{two}</a>"##),
+            "",
+        ),
+        (
+            format!("{OPEN}{ex}{ey}{SYMBOL_RUN}{END}"),
+            format!(
+                r##"<a href="#B">{x}</a>n1 <a href="#B">{y}</a><a href="#C">lc</a><a href="#B">{one}</a>"##
+            ),
+            "",
+        ),
+        (
+            format!("{OPEN}{ex}{}{END}", tag(ey.clone())),
+            plain.clone(),
+            "",
+        ),
+        (
+            format!("{OPEN}{}{END}", tag(format!("{ex}{bb}{ey}"))),
+            plain,
+            "operation_failed",
+        ),
+    ] {
+        let (dir, src) = document(&content);
+        let out = dir.file("out.docx");
+        let op = replace_op("00000002", &html, &[]);
+        let done = run_plan(&src, &out, DIRECT, &op);
+        if direct.is_empty() {
+            done.unwrap();
+            assert_eq!(
+                element(&document_markup(&out), "00000002"),
+                Some(format!(r#"<p id="00000002">{html}</p>"#))
+            );
+        } else {
+            assert_eq!(refusal(&done.unwrap_err()).unwrap().code, direct);
+        }
+        let refused = run_plan(&src, &out, TRACK, &op).unwrap_err();
+        let want = if direct.is_empty() {
+            "refused_in_mode"
+        } else {
+            direct
+        };
+        assert_eq!(refusal(&refused).unwrap().code, want, "{html}");
+    }
+}
+
 /// Directly replacing a paragraph keeps the bookmark in a wrapper inside a
 /// link that goes, start and end in order, also when it ends outside the
 /// link.

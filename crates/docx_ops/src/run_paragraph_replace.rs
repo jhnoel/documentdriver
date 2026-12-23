@@ -603,6 +603,17 @@ impl ReplaceParagraph {
             return place(p, tail, &segs[sent.len()]);
         }
         let hrefs = reads.hrefs()?;
+        let (mut tail, mut ru_before, mut ru_in) = (tail, ru.before, ru.in_.c);
+        // Splitting a hyperlink can leave ru.before in, or make it, the
+        // first half: after is content the place comes before, by which the
+        // half that holds it is found once every link is split.
+        let last_end = keep_list.last().and_then(|k| k.nodes.last()).copied();
+        let after = match (last_end, ru_before) {
+            (Some(end), Some(b)) if b != end && within(end, b) => {
+                next_kept(b, end, &keep_nodes).zip(b.parent())
+            }
+            _ => None,
+        };
         // A kept piece is in a link only where the html has it in one.
         for (i, k) in keep_list.iter().enumerate() {
             relink_kept(
@@ -653,14 +664,28 @@ impl ReplaceParagraph {
                 // Inside a link, however deep, the segment is in it as
                 // it is: a hyperlink never goes into another. Before the
                 // first kept content of the link, only the part that
-                // links there goes in.
+                // links there goes in; between two, the link is cut
+                // around the part that does not.
                 let href = docx_view::hyperlink_href(hl, &hrefs);
-                let seg = if kept_before(hl, first) {
-                    unlinked(&segs[i], &href)
-                } else {
+                let at = top_child(hl, first).unwrap_or(first);
+                let seg = if !kept_before(hl, first) {
                     let (out, seg) = split_linked(&segs[i], &href, true);
                     if let Some(parent) = hl.parent() {
                         place_beside_links(&mut place, parent, hl, &out, &hrefs)?;
+                    }
+                    seg
+                } else if links_only(&segs[i], &href) {
+                    unlinked(&segs[i], &href)
+                } else if at != first && kept_before(at, first) {
+                    return Err(err_in_link());
+                } else {
+                    let (linked, rest) = split_linked(&segs[i], &href, false);
+                    let (out, seg) = split_linked(&rest, &href, true);
+                    place(hl, Some(at), &linked)?;
+                    let right = cut_link(env, h, &mut place, hl, at, &out, &hrefs)?;
+                    container = first.parent().unwrap_or(container);
+                    if ru_in == Some(hl) {
+                        ru_in = Some(right);
                     }
                     seg
                 };
@@ -673,13 +698,20 @@ impl ReplaceParagraph {
                 place(container, before, &segs[i])?;
             }
         }
+        if let Some((after, outer)) = after {
+            ru_before = top_child(outer, after);
+            tail = ru_before;
+        }
+        if let (Some(_), Some(b)) = (ru_in, ru_before) {
+            ru_in = b.parent();
+        }
         let mut last = segs[keep_list.len()].clone();
-        if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
-            && ru.before.is_some_and(|b| b != end && within(end, b))
+        if let Some(end) = last_end
+            && ru_before.is_some_and(|b| b != end && within(end, b))
             && let Some(parent) = end.parent()
         {
             if let Some(hl) = enclosing_link(p, end) {
-                let next = ru.before.and_then(|b| next_kept(b, end, &keep_nodes));
+                let next = ru_before.and_then(|b| next_kept(b, end, &keep_nodes));
                 if !next.is_some_and(|next| within(next, hl))
                     && let Some(outer) = hl.parent()
                 {
@@ -692,11 +724,24 @@ impl ReplaceParagraph {
                     place(parent, docx_model::next_element(end), &linked)?;
                     return place_beside_links(&mut place, outer, tail, &rest, &hrefs);
                 }
-                last = unlinked(&last, &docx_view::hyperlink_href(hl, &hrefs));
+                let href = docx_view::hyperlink_href(hl, &hrefs);
+                if !links_only(&last, &href)
+                    && let Some(at) = next.and_then(|next| top_child(hl, next))
+                {
+                    if within(end, at) {
+                        return Err(err_in_link());
+                    }
+                    let (linked, rest) = split_linked(&last, &href, false);
+                    place(parent, docx_model::next_element(end), &linked)?;
+                    let (out, seg) = split_linked(&rest, &href, true);
+                    let right = cut_link(env, h, &mut place, hl, at, &out, &hrefs)?;
+                    return place(right, Some(at), &seg);
+                }
+                last = unlinked(&last, &href);
             }
             return place(parent, docx_model::next_element(end), &last);
         }
-        if let Some(&end) = keep_list.last().and_then(|k| k.nodes.last())
+        if let Some(end) = last_end
             && let Some(hl) = end
                 .parent()
                 .filter(|&hl| is_w(hl, "hyperlink") && hl.parent() == Some(p))
@@ -705,10 +750,10 @@ impl ReplaceParagraph {
             place(hl, docx_model::next_element(end), &in_)?;
             last = out;
         }
-        match ru.in_.c {
+        match ru_in {
             // A change inside a link goes into it as it is, unlinked.
-            Some(c) if ru.in_.link.ok => place(c, ru.before, &unlinked(&last, &ru.in_.link.v)),
-            Some(c) => place_beside_links(&mut place, c, ru.before, &last, &hrefs),
+            Some(c) if ru.in_.link.ok => place(c, ru_before, &unlinked(&last, &ru.in_.link.v)),
+            Some(c) => place_beside_links(&mut place, c, ru_before, &last, &hrefs),
             // Text linked where a hyperlink beside the place links goes
             // into it, never into a second hyperlink beside it.
             None => place_beside_links(&mut place, p, tail, &last, &hrefs),

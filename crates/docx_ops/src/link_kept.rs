@@ -153,6 +153,49 @@ pub(crate) fn unlink_kept(
     h.unwrap(w)
 }
 
+/// errInLink refuses new content the html does not have in a link, between
+/// two kept pieces one wrapper inside that link holds.
+pub(crate) fn err_in_link() -> gostd::Error {
+    reject(
+        "operation_failed",
+        "html",
+        "the html takes the text between two kept pieces out of the hyperlink they are in, and a wrapper inside the hyperlink holds both: keep the text in the link",
+    )
+}
+
+/// linksOnly reports whether every atom of seg links to href.
+pub(crate) fn links_only(seg: &[docx_html::Atom], href: &str) -> bool {
+    seg.iter().all(|a| links_to(a, href))
+}
+
+/// cutLink splits hyperlink hl (through h) before its child at and puts
+/// seg, new content that is not in the link, between the halves. A
+/// hyperlink's extent has no revision form, so a tracked cut is refused.
+/// It returns the second half, which holds at and what follows it.
+pub(crate) fn cut_link(
+    env: &Env,
+    h: &Rc<ooxml_edit::Handle>,
+    place: &mut PlaceFunc<'_>,
+    hl: Node,
+    at: Node,
+    seg: &[docx_html::Atom],
+    hrefs: &std::collections::BTreeMap<String, String>,
+) -> std::result::Result<Node, gostd::Error> {
+    if env.mode.0 == MODE_TRACK {
+        return Err(reject(
+            "refused_in_mode",
+            "html",
+            "text cannot be put between two parts of a link as a tracked change unless it is in the link; use change_mode direct",
+        ));
+    }
+    let before = hl.children().iter().take_while(|&&c| c != at).count();
+    let right = h.split_at(hl, before as i64, None)?;
+    if let Some(parent) = hl.parent() {
+        place_beside_links(place, parent, right, seg, hrefs)?;
+    }
+    Ok(right)
+}
+
 /// linkKept puts nodes, children of paragraph p in order, into a
 /// hyperlink to href: at the end of the hyperlink to href right before
 /// them when the new content between (before) all links to href, or at
