@@ -2,9 +2,8 @@
 
 Status: exploration, 2026-12-22. The owner has accepted `crates/sdkgen` and
 two programs per processor for Linux, one for glibc and a static one for
-musl. `tools/release` packages the Rust program now. The Go generators stay
-until the Go program goes, and both must give the same files. The
-WebAssembly side of the JavaScript SDK is in `docs/rust-sdk-wasm.md`.
+musl. `tools/release` packages the Rust program now. The Go generators
+are no longer used. The WebAssembly side of the JavaScript SDK is in `docs/rust-sdk-wasm.md`.
 
 ## Recommendation
 
@@ -320,9 +319,8 @@ Time against the Go program, x86-64, median of 15 runs (below 1 is faster):
 - Done: no program names a directory of its builder. The builds replace such
   paths, also ones with a space, `tools/release` refuses a program that has one,
   and `rust-check.sh repro` builds with two cargo homes.
-- It still reads the format and command names, and the generated files it
-  requires, from the Go packages. They must come from the Rust tables, for
-  example from `sdkgen -- --json`, before the Go program goes.
+- Done: it has the format and command names itself, and a test compares them
+  and the generated files it requires with what `sdkgen` wrote.
 - **Licences.** The packages carry the repository's licence and the fonts'. The
   notices of what the Rust programs hold are packed too
   (`packaging/licenses`, `crates/gostd/LICENSE-GO`), but not MinGW's: that

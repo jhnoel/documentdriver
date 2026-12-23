@@ -9,12 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-
-	"github.com/jhnoel/documentdriver/internal/cli"
-	docxcli "github.com/jhnoel/documentdriver/internal/docx/cli"
-	pptxcli "github.com/jhnoel/documentdriver/internal/pptx/cli"
-	vsdxcli "github.com/jhnoel/documentdriver/internal/vsdx/cli"
-	xlsxcli "github.com/jhnoel/documentdriver/internal/xlsx/cli"
 )
 
 // target is one platform a release builds for, with the wheel platform
@@ -51,37 +45,10 @@ func (t target) platform() string {
 	return name
 }
 
-// apps are the program's formats, whose names and commands the Python
-// package checks a caller's strings against.
-var apps = []*cli.App{docxcli.App(""), pptxcli.App(""), vsdxcli.App(""), xlsxcli.App("")}
-
-// formatNames returns the program's formats, sorted.
-func formatNames() []string {
-	var out []string
-	for _, a := range apps {
-		out = append(out, a.Tool)
-	}
-	slices.Sort(out)
-	return out
-}
-
-// commandNames returns every command some format has, and help, sorted:
-// what may follow the program's name when the format is left out.
-func commandNames() []string {
-	out := []string{"help"}
-	for _, a := range apps {
-		for _, c := range a.Commands {
-			out = append(out, c.Name)
-		}
-	}
-	slices.Sort(out)
-	return slices.Compact(out)
-}
-
 // binaryName is the release file name of the program for a target:
 // documentdriver-0.1.0-linux-amd64.
 func binaryName(version string, t target) string {
-	return cli.ProgramName + "-" + version + "-" + t.platform()
+	return toolName + "-" + version + "-" + t.platform()
 }
 
 // wasmTarget is the WebAssembly build. It has no wheel and no release

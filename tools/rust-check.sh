@@ -7,10 +7,13 @@
 #
 #   fmt      rustfmt changes nothing
 #   clippy   no warning in any target
+#   frozen   the Go trees cmd/ and internal/ are as they were deprecated
 #   test     every unit and integration test
 #   recycle  tests and committed cases, with every use of a recycled tree
 #            node refused (documentdriver's feature recycle-check)
 #   parity   the release program replays every committed case
+#   fuzz     a short run of crates/fuzz: no panic, abort, hang or runaway
+#            memory in the parsers and the program (make fuzz runs longer)
 #   sdkgen   the generated files of the SDKs are what the tables give
 #   deps     no dependency outside the allowed ones (tools/deps.sh)
 #   hygiene  nothing private in what a push would publish (tools/hygiene.sh)
@@ -25,7 +28,7 @@
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)" || exit 1
 
-steps=(fmt clippy test recycle parity sdkgen deps hygiene repro wasip1 wasm)
+steps=(fmt clippy frozen test recycle parity fuzz sdkgen deps hygiene repro wasip1 wasm)
 target="${CARGO_TARGET_DIR:-target}"
 mkdir -p "$target" || exit 1
 target="$(cd "$target" && pwd)"
@@ -59,6 +62,27 @@ step_recycle() (
 step_parity() {
   cargo build --release --locked -p documentdriver -p parity &&
     "$target/release/parity" --bin "$target/release/documentdriver" --cases crates/parity/cases
+}
+
+# FUZZ_COUNT cases from FUZZ_SEED on for each parser, and half as many for
+# each target that runs the program.
+step_fuzz() {
+  local count="${FUZZ_COUNT:-1000}" seed="${FUZZ_SEED:-1}"
+  cargo build --release --locked -p documentdriver -p fuzz &&
+    "$target/release/fuzz" --seed "$seed" --count "$count" &&
+    "$target/release/fuzz" --seed "$seed" --count "$((count / 2))" --program "$target/release/documentdriver"
+}
+
+# The Go program is deprecated: the git trees of cmd/ and internal/ in the
+# index are those tools/frozen-go.txt holds (make freeze writes it), or are
+# gone.
+step_frozen() {
+  local dir want now
+  while read -r dir want; do
+    [ -n "$(git ls-files -- "$dir" | head -n 1)" ] || continue
+    now="$(git write-tree --prefix="$dir/")" || return 1
+    [ "$now" = "$want" ] || { echo "$dir/ changed: its tree is $now, not $want (tools/frozen-go.txt). The Go program is deprecated and stays as it is (docs/switch.md); change crates/."; return 1; }
+  done < tools/frozen-go.txt
 }
 
 step_sdkgen() { cargo run --locked -p sdkgen -- --check; }
