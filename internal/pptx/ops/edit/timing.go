@@ -76,17 +76,13 @@ func (h *Handle) MoveParagraphTargets(targets []*tree.Node, moves []int) error {
 		was, is int
 	}
 	var edges []edge
+	ends := runEnds(moves)
 	for _, t := range targets {
 		first, last, ok := paragraphRange(t)
-		if !ok || last >= len(moves) || moves[first] < 0 {
+		if !ok || last >= len(moves) || moves[first] < 0 || last > ends[first] {
 			return nil
 		}
 		by := moves[first] - first
-		for i := first; i <= last; i++ {
-			if moves[i] != i+by {
-				return nil
-			}
-		}
 		edges = append(edges, edge{t, "st", first, first + by}, edge{t, "end", last, last + by})
 	}
 	edges = slices.DeleteFunc(edges, func(e edge) bool { return e.was == e.is })
@@ -104,6 +100,19 @@ func (h *Handle) MoveParagraphTargets(targets []*tree.Node, moves []int) error {
 		}
 	}
 	return nil
+}
+
+// runEnds returns, for each paragraph i of moves with a known place, the
+// last one of the run from i on that is still side by side in its order.
+func runEnds(moves []int) []int {
+	out := make([]int, len(moves))
+	for i := len(moves) - 1; i >= 0; i-- {
+		out[i] = i
+		if i+1 < len(moves) && moves[i+1] == moves[i]+1 {
+			out[i] = out[i+1]
+		}
+	}
+	return out
 }
 
 // paragraphRange returns the first and the last paragraph a p:pRg names,
