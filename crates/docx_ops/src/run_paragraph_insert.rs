@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub struct InsertParagraph {
     #[tag(
         json = "at",
-        doc = "A paragraph or a body table (table:1) to insert beside, as read shows it, or $name."
+        doc = "A paragraph (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1) or a table that is not inside another (table:1) to insert beside, as read shows it, or $name."
     )]
     pub at: InsertAnchor,
     #[tag(json = "position", doc = "Before or after at.")]
@@ -29,7 +29,7 @@ pub struct InsertParagraph {
     #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name for it."
+        doc = "A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second."
     )]
     pub alias: Option<String>,
 }
@@ -295,8 +295,7 @@ impl Env {
         x: &docx_model::XML,
         at: &InsertAnchor,
     ) -> std::result::Result<(String, Node, String, bool), gostd::Error> {
-        let (rest, ok) = gostd::strings::cut_prefix(&at.0, "table:");
-        if !ok {
+        if !at.0.starts_with("table:") {
             let (part, p, id) = self.story_paragraph(
                 &ParagraphAddress(at.0.clone()),
                 STORY_CHROME,
@@ -304,19 +303,23 @@ impl Env {
             )?;
             return Ok((part, p, id, false));
         }
-        let (n, _) = gostd::strconv::atoi_value(rest); // decoding wrote N >= 1
-        let mut tables = x.body().map(effective_blocks).unwrap_or_default();
-        tables.retain(|b| docx_model::is_w(*b, "tbl"));
-        if n < 1 || n > tables.len() as i64 {
+        let table = self.resolve_table(&at.0)?.table.expect("a table");
+        if !x
+            .body()
+            .is_some_and(|b| effective_blocks(b).contains(&table))
+        {
             return Err(reject(
-                "not_found",
+                "operation_failed",
                 "at",
-                format!("no body-level table {n} (document has {})", tables.len()),
+                format!(
+                    "{} is inside another table; insert beside a paragraph of the cell it is in",
+                    at.0
+                ),
             ));
         }
         Ok((
             self.work().document_part().to_string(),
-            tables[n as usize - 1],
+            table,
             at.0.clone(),
             true,
         ))

@@ -509,7 +509,7 @@ fn fold_operations(
         if !keeps_para_ids(name) {
             ws.drop_para_ids();
         }
-        let applied = resolve_aliases(ws.registry(), spec)
+        let applied = resolve_aliases(&env, spec)
             .and_then(|()| claim_alias(ws.registry(), spec))
             .and_then(|()| {
                 tx.run(name, &mut || {

@@ -371,7 +371,7 @@ export interface PlanStyles {
  *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
  *
  * fields:
- *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, required. The exact text, as read shows it.
  *   with               string, required. Plain text: a tab is \t, a line break \n. An equation or other object in the selection (U+FFFC in select) must stay U+FFFC in `with`; one cannot be made or removed here.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
@@ -385,7 +385,7 @@ export interface PlanStyles {
  */
 export interface TextReplace {
   op: "text.replace";
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** The exact text, as read shows it. */
   select: string;
@@ -411,7 +411,7 @@ export interface TextReplace {
  *   {"op": "text.revise", "at": "0A1B2C3D", "edits": [{"select": "shall", "with": "must"}, {"select": "30 days", "with": "45 days"}]}
  *
  * fields:
- *   at                 address, optional. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, optional. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   all                boolean, default false. The whole body, in place of at.
  *   within             string, optional. The text to look in: only matches inside it count. Left out: all of at.
  *   occurrence         integer, optional. Which match of within, counting from 1.
@@ -435,7 +435,7 @@ export interface TextRevise {
   op: "text.revise";
   /** The replacements, all found in the text as it was before the operation. */
   edits: readonly TextReviseEdits[];
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at?: string;
   /**
    * The whole body, in place of at.
@@ -474,7 +474,7 @@ export interface TextReviseEdits {
  *   {"op": "text.insert", "at": "0A1B2C3D", "select": "the Supplier", "position": "after", "with": " and its agents"}
  *
  * fields:
- *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, optional. Insert just before or after this text; omitted, at the start (`before`) or end (`after`) of the paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   position           before|after, required. Before or after select, or the paragraph's start or end.
@@ -490,7 +490,7 @@ export interface TextReviseEdits {
  */
 export interface TextInsert {
   op: "text.insert";
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** Before or after select, or the paragraph's start or end. */
   position: "before" | "after";
@@ -513,7 +513,7 @@ export interface TextInsert {
  *   {"op": "text.format", "at": "0A1B2C3D", "select": "30 days", "bold": true, "color": "#C00000"}
  *
  * fields:
- *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, required. The exact text, as read shows it.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   style              string, optional. Declared character style id.
@@ -539,7 +539,7 @@ export interface TextInsert {
  */
 export interface TextFormat {
   op: "text.format";
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** The exact text, as read shows it. */
   select: string;
@@ -575,25 +575,25 @@ export interface TextFormat {
 /**
  * paragraph.insert
  *
- * One paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>_N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
+ * One paragraph, or with a list `html`, one per item in list order. Each `html` value is one paragraph: either one block element, `<p>` or `<h1>`..`<h6>` as read shows it, whose style (the heading's tag, `data-style` or `class`) and paragraph CSS become the new paragraph's properties (its `id`, list marker and revision attributes, and an equation's `data-ref`, are ignored), or bare inline content, which is the content alone. Two block elements in one value, or a block element inside inline content, are refused: one paragraph per html value; use the list form for several. With `as`, a single paragraph is `$<as>`; for a list, `$<as>` is the group (expanded in paragraph lists, its first or last paragraph as an insert anchor) and item N is `$<as>/paragraph:N`. Without `style`, a new paragraph takes the paragraph properties of a paragraph anchor (style, numbering, indents, spacing; not its mark's run properties, section properties or pending changes), as Word's Enter does: inserted into a list it is a list item. After a paragraph whose style names a different next style (a heading), it takes that style instead. Tracked: inserted content and paragraph mark; reject-all removes the paragraph. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "paragraph.insert", "at": "0A1B2C3D", "position": "after", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
  *
  * fields:
- *   at                 address, required. A paragraph or a body table (table:1) to insert beside, as read shows it, or $name.
+ *   at                 address, required. A paragraph (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1) or a table that is not inside another (table:1) to insert beside, as read shows it, or $name.
  *   position           before|after, required. Before or after at.
  *   html               html, or a list of html, default "". The paragraph as read shows one, or its content alone; a list gives one paragraph per item.
  *   style              string, optional. The id of a paragraph style of the document. Left out: that of the paragraph beside it.
- *   as                 string, optional. A name for what is new; later operations write $name for it.
+ *   as                 string, optional. A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second.
  *
  * rules:
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as must be a name of ASCII letters, digits, _ and -
  *   an html list must not be empty
  */
 export interface ParagraphInsert {
   op: "paragraph.insert";
-  /** A paragraph or a body table (table:1) to insert beside, as read shows it, or $name. */
+  /** A paragraph (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1) or a table that is not inside another (table:1) to insert beside, as read shows it, or $name. */
   at: string;
   /** Before or after at. */
   position: "before" | "after";
@@ -604,7 +604,7 @@ export interface ParagraphInsert {
   html?: string | readonly string[];
   /** The id of a paragraph style of the document. Left out: that of the paragraph beside it. */
   style?: string;
-  /** A name for what is new; later operations write $name for it. */
+  /** A name for what is new; later operations write $name for the paragraph, and with a list html $name for them all and $name/paragraph:2 for the second. */
   as?: string;
 }
 
@@ -617,7 +617,7 @@ export interface ParagraphInsert {
  *   {"op": "paragraph.replace", "at": "0A1B2C3D", "html": "<p>Payment is due <b>within 45 days</b>.</p>"}
  *
  * fields:
- *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   html               string, required. The paragraph as read shows it, or its content alone.
  *   delete             list of string, default []. Addresses of the equations and placeholders of the paragraph that `html` leaves out on purpose.
  *   redline            auto|exact, optional. How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one.
@@ -630,7 +630,7 @@ export interface ParagraphInsert {
  */
 export interface ParagraphReplace {
   op: "paragraph.replace";
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** The paragraph as read shows it, or its content alone. */
   html: string;
@@ -652,14 +652,14 @@ export interface ParagraphReplace {
  *   {"op": "paragraph.delete", "at": ["0A1B2C3D"]}
  *
  * fields:
- *   at                 list of address, required. The paragraphs, always a list: ["0A1B2C3D"].
+ *   at                 list of address, required. The paragraphs, always a list: ["0A1B2C3D"]. $name of a list html stands for all its paragraphs.
  *
  * rules:
  *   at must not be empty
  */
 export interface ParagraphDelete {
   op: "paragraph.delete";
-  /** The paragraphs, always a list: ["0A1B2C3D"]. */
+  /** The paragraphs, always a list: ["0A1B2C3D"]. $name of a list html stands for all its paragraphs. */
   at: readonly string[];
 }
 
@@ -672,7 +672,7 @@ export interface ParagraphDelete {
  *   {"op": "paragraph.format", "at": "0A1B2C3D", "alignment": "center", "space_after": 12}
  *
  * fields:
- *   at                 address or list of addresses, required. One address or a nonempty list. Group aliases expand in a list.
+ *   at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
  *   style              string, optional. The id of a paragraph style of the document.
  *   alignment          left|center|right|justify, optional. Where the lines stand.
  *   indent_left        points, optional. From the left margin, -1584 to 1584.
@@ -697,7 +697,7 @@ export interface ParagraphDelete {
  */
 export interface ParagraphFormat {
   op: "paragraph.format";
-  /** One address or a nonempty list. Group aliases expand in a list. */
+  /** One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs. */
   at: string | readonly string[];
   /** The id of a paragraph style of the document. */
   style?: string;
@@ -866,28 +866,28 @@ export interface EquationDelete {
 /**
  * table.insert
  *
- * A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, cell row N column M is the paragraph alias `$<as>_rNcM` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
+ * A `rows` × `columns` grid of new cells. `cells` fills them row by row with the inline content `paragraph.insert`'s `html` accepts; missing trailing rows and cells stay empty. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision.
  *
  * example:
  *   {"op": "table.insert", "at": "0A1B2C3D", "position": "after", "rows": 2, "columns": 2, "cells": [["Item", "Cost"], ["Rent", "1200"]]}
  *
  * fields:
- *   at                 address, required. The paragraph to insert beside, by the id read shows, or $name.
+ *   at                 address, required. The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   position           before|after, required. Before or after at.
  *   rows               integer, required. 1 to 100.
  *   columns            integer, required. 1 to 100.
  *   cells              list of list of string, optional. The cells' content, a list for each row: inline HTML. Cells left out are empty.
- *   as                 string, optional. A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ...
+ *   as                 string, optional. A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph.
  *
  * rules:
  *   table.insert dimensions must be 1..100
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as must be a name of ASCII letters, digits, _ and -
  *   cells has at most rows rows
  *   each row of cells has at most columns cells
  */
 export interface TableInsert {
   op: "table.insert";
-  /** The paragraph to insert beside, by the id read shows, or $name. */
+  /** The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** Before or after at. */
   position: "before" | "after";
@@ -897,7 +897,7 @@ export interface TableInsert {
   columns: number;
   /** The cells' content, a list for each row: inline HTML. Cells left out are empty. */
   cells?: readonly (readonly string[])[];
-  /** A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ... */
+  /** A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph. */
   as?: string;
 }
 
@@ -1103,7 +1103,7 @@ export interface TableFormatFormatPadding {
 /**
  * row.insert
  *
- * Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, the rows are the group `$<as>`, and cell M of new row N is the paragraph alias `$<as>_rNcM`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
+ * Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
  *
  * example:
  *   {"op": "row.insert", "at": "table:1/row:2", "position": "after", "count": 1}
@@ -1113,11 +1113,11 @@ export interface TableFormatFormatPadding {
  *   position           before|after, required. Before or after at.
  *   count              integer, default 1. 1 to 100.
  *   cells              list of string, optional. The new row's content, inline HTML for each cell from the left; with count 1.
- *   as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs.
+ *   as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name/row:1/cell:1 for a cell or its paragraph.
  *
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as must be a name of ASCII letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
  */
@@ -1134,7 +1134,7 @@ export interface RowInsert {
   count?: number;
   /** The new row's content, inline HTML for each cell from the left; with count 1. */
   cells?: readonly string[];
-  /** A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs. */
+  /** A name for what is new; later operations write $name/row:1 for the row and $name/row:1/cell:1 for a cell or its paragraph. */
   as?: string;
 }
 
@@ -1217,7 +1217,7 @@ export interface RowFormatFormat {
 /**
  * column.insert
  *
- * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is the paragraph alias `$<as>_rNcM`. Refused in track mode: Word does not track it. Direct only.
+ * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Refused in track mode: Word does not track it. Direct only.
  *
  * example:
  *   {"op": "column.insert", "at": "table:1/column:2", "position": "after", "count": 1}
@@ -1227,11 +1227,11 @@ export interface RowFormatFormat {
  *   position           before|after, required. Before or after at.
  *   count              integer, default 1. 1 to 100.
  *   cells              list of string, optional. The new column's content, inline HTML for each cell from the top; with count 1.
- *   as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs.
+ *   as                 string, optional. A name for what is new; later operations write $name/row:1/cell:1 for its first cell or that cell's paragraph.
  *
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
- *   as must match [A-Za-z_][A-Za-z0-9_]*
+ *   as must be a name of ASCII letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
  */
@@ -1248,7 +1248,7 @@ export interface ColumnInsert {
   count?: number;
   /** The new column's content, inline HTML for each cell from the top; with count 1. */
   cells?: readonly string[];
-  /** A name for what is new; later operations write $name/row:1/cell:1 for its first cell and $name_r1c1, $name_r2c1, ... for its cells' paragraphs. */
+  /** A name for what is new; later operations write $name/row:1/cell:1 for its first cell or that cell's paragraph. */
   as?: string;
 }
 
@@ -1835,7 +1835,7 @@ export interface FooterDelete {
  *   {"op": "comment.add", "at": "0A1B2C3D", "select": "30 days", "text": "Check with finance."}
  *
  * fields:
- *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
  *   text               string, required. The comment, plain text; \n starts a new paragraph.
@@ -1847,7 +1847,7 @@ export interface FooterDelete {
  */
 export interface CommentAdd {
   op: "comment.add";
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** The comment, plain text; \n starts a new paragraph. */
   text: string;
@@ -1933,7 +1933,7 @@ export interface CommentDelete {
  *   {"op": "bookmark.add", "at": "0A1B2C3D", "name": "Payment", "select": "30 days"}
  *
  * fields:
- *   at                 address, required. The paragraph, by the id read shows (0A1B2C3D), or $name.
+ *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   name               string, required. A letter, then letters, digits or _, 40 characters at most; not one the document has.
  *   select             string, optional. The exact text, as read shows it. Left out: the whole paragraph.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
@@ -1946,7 +1946,7 @@ export interface CommentDelete {
  */
 export interface BookmarkAdd {
   op: "bookmark.add";
-  /** The paragraph, by the id read shows (0A1B2C3D), or $name. */
+  /** The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name. */
   at: string;
   /** A letter, then letters, digits or _, 40 characters at most; not one the document has. */
   name: string;

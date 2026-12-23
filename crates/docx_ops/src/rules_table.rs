@@ -17,10 +17,7 @@ pub(crate) fn table_address_as(at: &str, kinds: &[&str]) -> Option<String> {
         ));
     }
     for (i, (p, kind)) in parts.iter().zip(kinds).enumerate() {
-        if i == 0
-            && p.strip_prefix('$')
-                .is_some_and(|name| !name.is_empty() && ascii_word(name))
-        {
+        if i == 0 && p.strip_prefix('$').is_some_and(cli::valid_alias) {
             continue;
         }
         if !p
@@ -32,11 +29,6 @@ pub(crate) fn table_address_as(at: &str, kinds: &[&str]) -> Option<String> {
         }
     }
     None
-}
-
-/// asciiWord reports whether s is ASCII letters, digits and underscores.
-pub(crate) fn ascii_word(s: &str) -> bool {
-    s.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
 }
 
 /// tableAddressRule states the table address rule for the given kinds,
@@ -465,9 +457,6 @@ pub(crate) fn bad_count(n: Whole) -> bool {
     n.0 == 0 || n.0 > 100
 }
 
-/// aliasMsg is the rule of an op's `as`: the alias grammar.
-pub(crate) const ALIAS_MSG: &str = "as must match [A-Za-z_][A-Za-z0-9_]*";
-
 pub(crate) fn delete_table_rules() -> Vec<Rule> {
     vec![address_rule(
         1,
@@ -487,7 +476,7 @@ pub(crate) fn insert_rows_rules() -> Vec<Rule> {
             r#"{"op":"row.insert","at":"table:1/row:0","position":"after","count":1}"#,
         ),
         rule(
-            ALIAS_MSG,
+            cli::ALIAS_RULE,
             "as",
             |r: &InsertRows| r.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
             r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"as":"new rows"}"#,
@@ -531,7 +520,7 @@ pub(crate) fn insert_columns_rules() -> Vec<Rule> {
             r#"{"op":"column.insert","at":"table:1/row:1","position":"after","count":1}"#,
         ),
         rule(
-            ALIAS_MSG,
+            cli::ALIAS_RULE,
             "as",
             |c: &InsertColumns| c.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
             r#"{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"as":"new columns"}"#,
@@ -611,10 +600,10 @@ pub(crate) fn insert_table_rules() -> Vec<Rule> {
             r#"{"op":"table.insert","at":"0000000A","position":"after","rows":0,"columns":2}"#,
         ),
         rule(
-            ALIAS_MSG,
+            cli::ALIAS_RULE,
             "as",
             |t: &InsertTable| t.alias.as_ref().is_some_and(|a| !cli::valid_alias(a)),
-            r#"{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"as":"t-1"}"#,
+            r#"{"op":"table.insert","at":"0000000A","position":"after","rows":1,"columns":1,"as":"t/1"}"#,
         ),
         rule_x(
             "cells has at most rows rows",

@@ -46,9 +46,24 @@ impl<'a, D> OpIndex<'a, D> {
     }
 }
 
-/// Reports whether name is an alias name a plan's `as` may bind:
-/// [A-Za-z_][A-Za-z0-9_]*.
+/// ALIAS_RULE is the rule of `as` in every format (valid_alias).
+pub const ALIAS_RULE: &str = "as must be a name of ASCII letters, digits, _ and -";
+
+/// Reports whether name is an alias name a plan's `as` may bind: ASCII
+/// letters, digits, _ and -, at least one. An address's / and : are none of
+/// them, so what follows $name in one never reads as part of the name.
 pub fn valid_alias(name: &str) -> bool {
+    !name.is_empty() && name.bytes().all(alias_char)
+}
+
+/// Reports whether c may stand in an alias name (valid_alias).
+pub fn alias_char(c: u8) -> bool {
+    c.is_ascii_alphanumeric() || c == b'_' || c == b'-'
+}
+
+/// Reports whether name is an identifier a document stores for a style or a
+/// row: [A-Za-z_][A-Za-z0-9_]*.
+pub fn valid_identifier(name: &str) -> bool {
     let b = name.as_bytes();
     !b.is_empty()
         && !b[0].is_ascii_digit()

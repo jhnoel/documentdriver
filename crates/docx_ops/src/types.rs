@@ -72,8 +72,9 @@ impl SignedPoints {
 /// ParagraphAddress is a paragraph id (eight uppercase hexadecimal digits,
 /// any value: a stored w14:paraId outside ECMA-376's 00000001 to 7FFFFFFF
 /// is still the paragraph's address, as read shows it; with "~N" for the
-/// Nth paragraph sharing a duplicated stored id) or an alias ("$name") an
-/// earlier operation defined.
+/// Nth paragraph sharing a duplicated stored id), a table cell that holds
+/// one paragraph ("table:1/row:2/cell:1"), or what an earlier operation
+/// named ("$name", "$name/paragraph:2", "$name/row:2/cell:1").
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct ParagraphAddress(pub String);
 
@@ -85,7 +86,7 @@ impl ParagraphAddress {
 }
 
 /// InsertAnchor is where insert_paragraph inserts: a paragraph address or
-/// "table:N" (N >= 1, written back without sign or leading zeros).
+/// "table:N" (N >= 1).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertAnchor(pub String);
 

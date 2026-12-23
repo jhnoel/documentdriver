@@ -23,7 +23,7 @@ pub struct InsertRows {
     #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs."
+        doc = "A name for what is new; later operations write $name/row:1 for the row and $name/row:1/cell:1 for a cell or its paragraph."
     )]
     pub alias: Option<String>,
 }
@@ -55,7 +55,7 @@ impl InsertRows {
     /// properties and an empty cell like each of its cells. Tracked, each is a
     /// tracked row insertion (w:trPr/w:ins), and so is the content that cells
     /// gives the one new row. With `as`, "$as/row:N" and "$as/row:N/cell:M"
-    /// name the new rows and cells, and "$as_rNcM" the cell's paragraph.
+    /// name the new rows and cells.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let t = env.resolve_table(&self.at)?;
         let row = match t.row {
@@ -83,9 +83,6 @@ impl InsertRows {
             ));
         }
         let contents = line_html(self.cells.as_deref(), "row", width)?;
-        if let Some(alias) = &self.alias {
-            env.cell_aliases_free("row", alias, count, width)?;
-        }
         let (h, main) = env.table_region(table, &self.at)?;
         let core = env.work().core();
         let mut bound = std::collections::BTreeMap::new();
@@ -109,10 +106,7 @@ impl InsertRows {
                 paras.extend(docx_model::child_w(c, "p"));
             }
         }
-        let ids = match self.alias {
-            Some(_) => env.cell_ids(&h, &main, &paras)?,
-            None => Vec::new(),
-        };
+        env.cell_ids(&h, &main, &paras)?;
         let groups = env.fill_line(&h, &paras, &contents)?;
         if env.mode.0 == MODE_TRACK {
             for g in &groups {
@@ -120,10 +114,6 @@ impl InsertRows {
             }
         }
         env.refresh_tables()?;
-        env.bind_inserted(self.alias.as_ref(), &bound)?;
-        match &self.alias {
-            Some(alias) => env.name_cells(alias, &ids, width),
-            None => Ok(()),
-        }
+        env.bind_inserted(self.alias.as_ref(), &bound)
     }
 }

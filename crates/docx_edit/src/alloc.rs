@@ -393,16 +393,42 @@ impl Workspace {
             let seed = [&self.opt.source[..], b"|created|", &k.to_le_bytes()].concat();
             k += 1;
             let v = a.allocate(&seed)?;
-            let mut q = para_id_attr(p).to_string();
-            if q.is_empty() {
-                let w14 = w14();
-                self.core
-                    .ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
-                q = format!("{}:paraId", w14.prefix);
-            }
-            self.core.set_created_attr(p, &q, &format_para_id(v))?;
+            self.store_created_para_id(p, &format_para_id(v))?;
         }
         Ok(())
+    }
+
+    /// paragraph_id returns the id a plan addresses paragraph p of the main
+    /// document part by. A paragraph the plan made that has none of its own
+    /// (a cell a split left, a copy) gets a fresh one here.
+    pub fn paragraph_id(&self, p: Node) -> gostd::Result<String> {
+        if let Some(id) = self.para_id(p) {
+            return Ok(id.id);
+        }
+        let reg = self.registry();
+        if let Some(id) = attr(p, "paraId").map(|v| gostd::strings::to_upper(&v))
+            && reg.paragraph(&id) == Some(p)
+        {
+            return Ok(id);
+        }
+        let seed = [&self.opt.source[..], b"|addressed|"].concat();
+        let id = format_para_id(self.para_id_allocator(&self.doc)?.allocate(&seed)?);
+        self.store_created_para_id(p, &id)?;
+        reg.bind_paragraph(&id, p);
+        Ok(id)
+    }
+
+    /// store_created_para_id writes id on p, a paragraph the plan made in the
+    /// main document part, under the name its attribute has or w14:paraId.
+    fn store_created_para_id(&self, p: Node, id: &str) -> gostd::Result<()> {
+        let mut q = para_id_attr(p).to_string();
+        if q.is_empty() {
+            let w14 = w14();
+            self.core
+                .ensure_root_namespace(&self.doc, w14.prefix, w14.uris[0], true)?;
+            q = format!("{}:paraId", w14.prefix);
+        }
+        self.core.set_created_attr(p, &q, id)
     }
 
     /// relatedParts returns the parts the main document part relates to by

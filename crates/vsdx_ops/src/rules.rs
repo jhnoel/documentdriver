@@ -125,7 +125,7 @@ pub(crate) fn check_object_add(s: &ObjectAddSpec) -> Option<(String, String)> {
         return broken("at must be a page or shape address or $name", "at");
     }
     if !s.as_.is_empty() && !cli::valid_alias(&s.as_) {
-        return broken("as must match [A-Za-z_][A-Za-z0-9_]*", "as");
+        return broken(cli::ALIAS_RULE, "as");
     }
     if !s.kind.is_empty() && s.kind != "connector" && s.kind != "picture" {
         return broken("kind must be connector or picture", "kind");
@@ -316,7 +316,7 @@ pub(crate) fn check_page_add(s: &PageAddSpec) -> Option<(String, String)> {
         return broken("name must not be empty", "name");
     }
     if !s.as_.is_empty() && !cli::valid_alias(&s.as_) {
-        return broken("as must match [A-Za-z_][A-Za-z0-9_]*", "as");
+        return broken(cli::ALIAS_RULE, "as");
     }
     if !s.at.is_empty() && !address_ok(&s.at, &[vsdx_vsd::KIND_PAGE]) {
         return broken("at must be a page address or $name", "at");

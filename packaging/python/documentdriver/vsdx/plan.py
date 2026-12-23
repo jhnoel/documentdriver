@@ -305,7 +305,7 @@ class Plan(_Plan):
 
         rules:
           at must be a page or shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as must be a name of ASCII letters, digits, _ and -
           kind must be connector or picture
           image and crop go with kind picture
           picture takes no master, geom, fill, line, html, shadow, from, to, from_glue, to_glue or text_block
@@ -529,7 +529,7 @@ class Plan(_Plan):
 
         rules:
           name must not be empty
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as must be a name of ASCII letters, digits, _ and -
           at must be a page address or $name
           orientation must be portrait or landscape
           size must be two positive numbers
@@ -647,7 +647,7 @@ class Plan(_Plan):
 
         rules:
           at must be a shape address or $name
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as must be a name of ASCII letters, digits, _ and -
         """
         return self._op("object.duplicate", ("at", at), ("as", as_), ("dx", dx), ("dy", dy))
 
@@ -766,7 +766,7 @@ class Plan(_Plan):
         rules:
           at must list two or more shapes
           at must not name a shape twice
-          as must match [A-Za-z_][A-Za-z0-9_]*
+          as must be a name of ASCII letters, digits, _ and -
         """
         return self._op("group.create", ("at", at), ("as", as_), ("name", name))
 

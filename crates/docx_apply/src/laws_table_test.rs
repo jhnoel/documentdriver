@@ -468,7 +468,8 @@ fn table_structure_mode_laws() {
                     format!(
                         r#"{{"op":"row.insert","at":"{tb}/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"}}"#
                     ),
-                    r#"{"op":"text.replace","at":"$r_r1c1","select":"text","with":"word"}"#.into(),
+                    r#"{"op":"text.replace","at":"$r/row:1/cell:1","select":"text","with":"word"}"#
+                        .into(),
                 ],
             ),
             (
@@ -507,7 +508,8 @@ fn table_structure_mode_laws() {
                     format!(
                         r#"{{"op":"column.insert","at":"{tb}/column:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"c"}}"#
                     ),
-                    r#"{"op":"text.replace","at":"$c_r1c1","select":"text","with":"word"}"#.into(),
+                    r#"{"op":"text.replace","at":"$c/row:1/cell:1","select":"text","with":"word"}"#
+                        .into(),
                 ],
             ),
             (
@@ -591,7 +593,7 @@ fn insert_table_mode_laws() {
             format!(
                 r#"{{"op":"table.insert","at":"{first}","position":"after","rows":2,"columns":3,"cells":[["one","<b>two</b>"],["","","<i>six</i>"]],"as":"t"}}"#
             ),
-            r#"{"op":"paragraph.format","at":"$t_r1c2","alignment":"center"}"#.to_string(),
+            r#"{"op":"paragraph.format","at":"$t/row:1/cell:2","alignment":"center"}"#.to_string(),
         ];
         table_suite("table.insert", ModeClass::AcceptAuthored, &after).check(input);
         let before = [format!(

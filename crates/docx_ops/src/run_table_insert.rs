@@ -7,7 +7,7 @@ use std::rc::Rc;
 pub struct InsertTable {
     #[tag(
         json = "at",
-        doc = "The paragraph to insert beside, by the id read shows, or $name."
+        doc = "The paragraph to insert beside: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name."
     )]
     pub at: ParagraphAddress,
     #[tag(json = "position", doc = "Before or after at.")]
@@ -26,7 +26,7 @@ pub struct InsertTable {
     #[tag(
         json = "as",
         default_ = "null",
-        doc = "A name for what is new; later operations write $name for it. Its cells' paragraphs are $name_r1c1, $name_r1c2, ..."
+        doc = "A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph."
     )]
     pub alias: Option<String>,
 }
@@ -64,8 +64,7 @@ impl InsertTable {
     /// row by row with the inline content of cells (the build lowering,
     /// build.NewTable and build.Inline). Every cell paragraph gets its id at
     /// once, so later operations address it; with `as`, "$as" names the table
-    /// (and "$as/row:N/cell:M" its cells) and "$as_rNcM" the paragraph of row N
-    /// column M. Tracked, every row is a row insertion and every cell's
+    /// and "$as/row:N/cell:M" its cells. Tracked, every row is a row insertion and every cell's
     /// content an insertion, as Word writes an inserted table. A table that
     /// would end a cell needs a paragraph after it: direct mode adds one;
     /// track mode refuses, since rejecting could not take it away. A
@@ -117,9 +116,6 @@ impl InsertTable {
                 "table.insert cannot be tracked as the last block of a table cell: the cell needs a new paragraph after it, which rejecting cannot take away; insert before the paragraph or use a change_mode direct plan",
             ));
         }
-        if let Some(alias) = &self.alias {
-            env.cell_aliases_free("table", alias, rows, cols)?;
-        }
         let core = ws.core();
         let label = format!("table.insert at {id}");
         let anchor = core.range(&part, &label, p, p)?;
@@ -132,7 +128,7 @@ impl InsertTable {
         if ends_cell {
             append_paragraph(env, &anchor, c)?;
         }
-        let ids = env.cell_ids(&h, &part, &paras)?;
+        env.cell_ids(&h, &part, &paras)?;
         let opt = env.cell_options();
         let mut groups: Vec<Vec<Node>> = Vec::new();
         for (i, (&cp, ct)) in (0..).zip(paras.iter().zip(&contents)) {
@@ -153,11 +149,10 @@ impl InsertTable {
             }
         }
         env.refresh_tables()?;
-        if let Some(alias) = &self.alias {
-            if let Err(err) = reg.bind_table(alias, tbl) {
-                return Err(reject("invalid_operation", "as", err.to_string()));
-            }
-            env.name_cells(alias, &ids, cols)?;
+        if let Some(alias) = &self.alias
+            && let Err(err) = reg.bind_table(alias, tbl)
+        {
+            return Err(reject("invalid_operation", "as", err.to_string()));
         }
         Ok(())
     }

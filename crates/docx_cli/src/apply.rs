@@ -88,8 +88,11 @@ at is an address as ",
         &cli::spell("docx", "read"),
         " shows it: a paragraph (0A1B2C3D), table:1,
 table:1/row:2, table:1/column:3, table:1/row:2/cell:1, section:2,
-comment:3, revision:7, bookmark:Name, 0A1B2C3D/equation:2, or $name for
-what an earlier operation's as created. select is exact text of the
+comment:3, revision:7, bookmark:Name, 0A1B2C3D/equation:2. A cell that
+holds one paragraph is taken where a paragraph is; with several it is
+ambiguous. as names what an operation makes (ASCII letters, digits, _
+and -), and later operations address it: $name, $name/paragraph:2 for the
+second paragraph of a list html, $name/row:1/cell:2 in a table. select is exact text of the
 paragraph's final view; html is content in the HTML ",
         &cli::spell("docx", "read"),
         " shows; with

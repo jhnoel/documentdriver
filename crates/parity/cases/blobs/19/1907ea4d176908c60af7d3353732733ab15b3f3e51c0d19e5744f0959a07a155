@@ -3,18 +3,18 @@
   "base": "sha256:db3041e5e6d2c35a7652610e66471acb03547ecb1690c6fc29588e22c9cbea00",
   "author": "Ann",
   "change_mode": "direct",
-  "new_base": "sha256:dac75c4a7abfa3b2ebc4de9637b47f8d0fd44c0a3f624862eb7d99907f94642b",
+  "new_base": "sha256:42c7e3e47b75eb212cf3ee5c5e95f1b81385b0223c5b17055712af7f7546e00f",
   "dry_run": false,
   "saved": "out.docx",
   "aliases": {},
   "changed": [
     {
-      "html": "<p id=\"39194D18\"></p>",
-      "id": "39194D18"
+      "html": "<p id=\"28D93D41\"></p>",
+      "id": "28D93D41"
     },
     {
-      "html": "<p id=\"2B1B7331\"></p>",
-      "id": "2B1B7331"
+      "html": "<p id=\"0BF51D23\"></p>",
+      "id": "0BF51D23"
     },
     {
       "grid_twips": [

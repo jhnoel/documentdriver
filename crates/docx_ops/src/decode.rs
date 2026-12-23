@@ -126,21 +126,15 @@ impl SignedPoints {
     }
 }
 
-/// paragraphForm is what a paragraph address is, for the message that
+/// PARAGRAPH_FORM is what a paragraph address is, for the message that
 /// refuses one.
-pub(crate) const PARAGRAPH_FORM: &str = "a paragraph address is the paragraph's id as read shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it), or an alias $name an earlier operation's as defined";
+pub(crate) const PARAGRAPH_FORM: &str = "a paragraph address is the paragraph's id as read shows it, eight upper-case hexadecimal digits such as 0A1B2C3D (0A1B2C3D~2 for the second paragraph sharing it); a table cell that holds one paragraph, table:1/row:2/cell:1; or $name, $name/paragraph:2 or $name/row:2/cell:1 with the as of an earlier operation";
 
 /// parseParagraphAddress checks a paragraph address; the error says what
 /// is wrong.
 pub(crate) fn parse_paragraph_address(s: &str) -> std::result::Result<ParagraphAddress, String> {
-    if let Some(name) = s.strip_prefix('$') {
-        if cli::valid_alias(name) {
-            return Ok(ParagraphAddress(s.into()));
-        }
-        return Err(format!(
-            "{} is not a paragraph address: an alias is $ and a name of letters, digits and _ (not starting with a digit), and names the paragraph alone; {PARAGRAPH_FORM}",
-            quote(s)
-        ));
+    if s.strip_prefix('$').is_some_and(valid_paragraph_alias) || is_cell_address(s) {
+        return Ok(ParagraphAddress(s.into()));
     }
     let (id, dup) = s
         .split_once('~')
@@ -188,7 +182,9 @@ impl InsertAnchor {
         let Some(s) = plan_string(d, v, path) else {
             return;
         };
-        if let Some(rest) = s.strip_prefix("table:") {
+        if let Some(rest) = s.strip_prefix("table:")
+            && !rest.contains('/')
+        {
             match address_number(rest) {
                 Some(n) if n > 0 => *self = InsertAnchor(format!("table:{n}")),
                 _ => bad_address(

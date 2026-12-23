@@ -8,7 +8,7 @@ use std::rc::Rc;
 pub struct FormatParagraph {
     #[tag(
         json = "at",
-        doc = "One address or a nonempty list. Group aliases expand in a list."
+        doc = "One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs."
     )]
     pub at: ParagraphTargets,
     #[tag(

@@ -3,7 +3,7 @@ use gostd::strings::equal_fold;
 
 const NAME_RULE: &str = "a sheet name is 1 to 31 characters, none of : \\ / ? * [ ], does not start or end with an apostrophe, and is not History";
 
-const ALIAS_RULE: &str = "as must match [A-Za-z_][A-Za-z0-9_]*";
+const ALIAS_RULE: &str = cli::ALIAS_RULE;
 
 /// bad_alias reports whether an `as` is given and not a valid alias.
 fn bad_alias(as_: &Option<String>) -> bool {
@@ -23,7 +23,7 @@ pub(crate) fn sheet_add_rules() -> Vec<Rule> {
             ALIAS_RULE,
             "as",
             |o: &SheetAdd| bad_alias(&o.as_),
-            r#"{"op":"sheet.add","name":"New","as":"1x"}"#,
+            r#"{"op":"sheet.add","name":"New","as":"1 x"}"#,
         ),
     ]
 }
@@ -73,7 +73,7 @@ pub(crate) fn sheet_duplicate_rules() -> Vec<Rule> {
             ALIAS_RULE,
             "as",
             |o: &SheetDuplicate| bad_alias(&o.as_),
-            r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1x"}"#,
+            r#"{"op":"sheet.duplicate","at":"sheet:Budget","name":"Copy","as":"1 x"}"#,
         ),
         rule(
             "to and position go together",

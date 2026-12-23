@@ -123,7 +123,7 @@ impl Checker for GroupUngroupSpec {
 pub(crate) static GROUP_CREATE_RULES: &[&str] = &[
     "at must list two or more shapes",
     "at must not name a shape twice",
-    "as must match [A-Za-z_][A-Za-z0-9_]*",
+    cli::ALIAS_RULE,
 ];
 
 /// groupCreateRefuses are group.create's document-dependent refusals.

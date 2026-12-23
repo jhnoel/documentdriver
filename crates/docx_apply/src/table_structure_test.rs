@@ -144,7 +144,7 @@ fn insert_row_in_a_loose_grid() {
 #[test]
 fn insert_row_cells() {
     let (dir, path) = write_docx(GRID_BODY);
-    let ops = r#"[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"},{"op":"text.insert","at":"$r_r1c2","position":"after","with":"filled"}]"#;
+    let ops = r#"[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"},{"op":"text.insert","at":"$r/row:1/cell:2","position":"after","with":"filled"}]"#;
     for mode in [DIRECT, TRACK] {
         let mut out = dir.file("out.docx");
         run_plan(&path, &out, mode, ops).unwrap_or_else(|e| panic!("{mode}: {e}"));
@@ -193,7 +193,7 @@ fn insert_row_cells() {
 fn insert_column_cells() {
     let (dir, path) = write_docx(GRID_BODY);
     let out = dir.file("out.docx");
-    let ops = r#"[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["<b>new</b>"],"as":"c"},{"op":"text.insert","at":"$c_r2c1","position":"after","with":"filled"}]"#;
+    let ops = r#"[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["<b>new</b>"],"as":"c"},{"op":"text.insert","at":"$c/row:2/cell:1","position":"after","with":"filled"}]"#;
     run_plan(&path, &out, DIRECT, ops).unwrap();
     let xml = main_xml(&out);
     for want in [

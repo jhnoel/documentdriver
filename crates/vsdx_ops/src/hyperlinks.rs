@@ -124,7 +124,7 @@ pub(crate) fn decode_hyperlinks(
             match m.key.as_str() {
                 "name" => {
                     d.value(&m.value, &fp, &mut h.name);
-                    if !cli::valid_alias(&h.name) {
+                    if !cli::valid_identifier(&h.name) {
                         let e = cli::err!(
                             cli::CODE_INVALID_OPERATION,
                             &fp,

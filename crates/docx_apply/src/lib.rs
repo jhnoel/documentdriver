@@ -33,6 +33,8 @@ pub use units::*;
 #[cfg(test)]
 mod affected_law_test;
 #[cfg(test)]
+mod aliases_test;
+#[cfg(test)]
 mod bookmark_copies_test;
 #[cfg(test)]
 mod boxcopies_test;
