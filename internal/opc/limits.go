@@ -124,6 +124,12 @@ func checkEntries(zr *zip.Reader, l Limits) error {
 	return nil
 }
 
+// PartTooLarge is the refusal of a part named name that would hold more
+// than limit bytes: what reading it back would give.
+func PartTooLarge(name string, limit int64) *PartError {
+	return &PartError{Name: name, Err: limitf("part decompresses to more than %d bytes", limit)}
+}
+
 // checkSave refuses a save whose package the limits p was opened under
 // would not let be read back, with the error reading it would give, from
 // the sizes of the changed parts and the directory's of the others: a part
@@ -148,7 +154,7 @@ func (p *Package) checkSave(changes map[*member]payload) error {
 		case ok:
 			now = pl.size()
 			if now > uint64(lim.MaxPartSize) { //nolint:gosec // G115: a limit is positive
-				return &PartError{Name: m.name, Err: limitf("part decompresses to more than %d bytes", lim.MaxPartSize)}
+				return PartTooLarge(m.name, lim.MaxPartSize)
 			}
 			if m.zf == nil {
 				entries++

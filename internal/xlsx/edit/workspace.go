@@ -111,6 +111,9 @@ type Workspace struct {
 	// (AtFault).
 	op, atFault int
 	hasFault    bool
+	// room is the most bytes the running operation may make a sheet
+	// (SetRoom), 0 for no bound.
+	room int64
 
 	// newRels are the relationships parts this plan created (addRel),
 	// by part name, each with its source part: Finish drops those left
@@ -429,6 +432,14 @@ func (w *Workspace) flush(final bool) error {
 
 // SetOp says that the plan's operation op runs from now on.
 func (w *Workspace) SetOp(op int) { w.op = op }
+
+// SetRoom says that no worksheet the running operation writes may take
+// more than room bytes, for no later operation makes one smaller; 0 says
+// that one may.
+func (w *Workspace) SetRoom(room int64) { w.room = room }
+
+// Room is SetRoom's bound, 0 when there is none.
+func (w *Workspace) Room() int64 { return w.room }
 
 // AtFault is the operation whose edit of a damaged row made Finish
 // refuse, and whether there is one.

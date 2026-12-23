@@ -10,6 +10,7 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/model"
 	"github.com/jhnoel/documentdriver/internal/xlsx/numfmt"
 	"github.com/jhnoel/documentdriver/internal/xlsx/sheet"
+	"github.com/jhnoel/documentdriver/internal/xlsx/shift"
 )
 
 // The value writer shared by cell.set, range.set and range.clear: the
@@ -140,6 +141,8 @@ func (e *Env) qualify(err error, sheetName, field string) error {
 // master's ref carrying its si without text. A master whose ref does not
 // parse is refused (operation_failed): its children cannot be found. A
 // cell that earlier ops left without a shared master formula has no group.
+// It is a *shift.TooLarge, before any member is written, when they take
+// more than the operation has room for (Workspace.Room).
 func (e *Env) unshare(s *edit.Sheet, row, col int) error {
 	var m sheet.Master
 	found := false
@@ -176,6 +179,15 @@ func (e *Env) unshare(s *edit.Sheet, row, col int) error {
 		return nil
 	}); err != nil {
 		return err
+	}
+	if room := e.WS.Room(); room > 0 && int64(len(members))*int64(len(mf.Text)) > room/4 {
+		cells := make([]formula.Cell, len(members))
+		for i, mb := range members {
+			cells[i] = formula.Cell{Row: mb.row, Col: mb.col}
+		}
+		if formula.TranslatedSize(mf.Text, formula.Cell{Row: row, Col: col}, cells, room) > room {
+			return &shift.TooLarge{Part: s.PartName(), Room: room}
+		}
 	}
 	for _, mb := range members {
 		text, err := formula.Translate(mf.Text, formula.Cell{Row: row, Col: col}, formula.Cell{Row: mb.row, Col: mb.col})

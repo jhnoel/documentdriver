@@ -120,7 +120,7 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		switch p.Local {
 		case "sheetData":
 			sdPiece = i
-			out, stats, pushed, err = sheetDataHeld(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
+			out, stats, pushed, err = sheetDataHeld(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e, ws.Room())
 		case "cols":
 			colsPiece = i
 			out, pushed, err = shiftCols(p.XML, e, true)
@@ -130,6 +130,9 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 		addHeld(held, pushed)
 		if err == nil && p.Local == "extLst" {
 			err = ExtLst(p.XML, formula.Sheets{Own: e.Sheet, Order: order}, e)
+		}
+		if errors.Is(err, errTooLarge) {
+			return Report{}, &TooLarge{Part: s.PartName(), Room: ws.Room()}
 		}
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
@@ -170,7 +173,10 @@ func Apply(ws *edit.Workspace, e formula.Edit) (Report, error) {
 			return Report{}, err
 		}
 		sh := formula.Sheets{Own: ref.Name, Order: order}
-		edits, stats, err := OtherSheet(text, sh, e)
+		edits, stats, err := otherSheet(text, sh, e, ws.Room())
+		if errors.Is(err, errTooLarge) {
+			return Report{}, &TooLarge{Part: other.PartName(), Room: ws.Room()}
+		}
 		if err != nil {
 			return Report{}, shiftError(err, e.Sheet)
 		}
