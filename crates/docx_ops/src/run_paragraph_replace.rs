@@ -26,6 +26,12 @@ pub struct ReplaceParagraph {
         default_ = "[]"
     )]
     pub delete: Vec<String>,
+    #[tag(
+        json = "redline",
+        default_ = "null",
+        doc = "How a tracked replacement is marked: auto marks the words that differ, exact strikes the whole old text and inserts the whole new text. Default: the plan's redline, auto without one."
+    )]
+    pub redline: Option<Redline>,
 }
 
 impl Spec for ReplaceParagraph {
@@ -117,6 +123,7 @@ impl ReplaceParagraph {
     /// sent back) writes nothing, as in direct mode: unchanged makes it
     /// directly on a private copy first.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
+        env.use_redline(self.redline.as_ref());
         let (part, p, id) = env.story_paragraph(&self.at, STORY_CHROME, "paragraph.replace")?;
         if env.mode.0 == MODE_TRACK && self.unchanged(env, &part, p, &id) {
             return Ok(());
@@ -460,7 +467,7 @@ impl ReplaceParagraph {
             ru = reuse_content(&reads, p, &atoms, &pieces, ordered, track);
         }
         if !ru.same {
-            self.replace_content(
+            self.replace_whole(
                 env,
                 &h,
                 t,
@@ -485,6 +492,34 @@ impl ReplaceParagraph {
             env.deleted.borrow_mut().push(ref_);
         }
         Ok(())
+    }
+
+    /// replaceWhole is replaceContent, marked as the operation's redline says
+    /// (exactRedline) in track mode.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn replace_whole(
+        &self,
+        env: &Rc<Env>,
+        h: &Rc<ooxml_edit::Handle>,
+        t: &ReplaceTarget,
+        atoms: &[Atom],
+        sent: &[String],
+        pieces: &mut BTreeMap<String, Kept>,
+        ordered: bool,
+        eq_template: &str,
+        ru: &Reuse,
+    ) -> std::result::Result<(), gostd::Error> {
+        self.replace_content(env, h, t, atoms, sent, pieces, ordered, eq_template, ru)?;
+        let Some(p) = t.p.filter(|_| env.exact()) else {
+            return Ok(());
+        };
+        let skip = docx_model::placeholders(p)
+            .0
+            .into_iter()
+            .filter(|ph| !ph.in_run)
+            .flat_map(|ph| ph.nodes)
+            .collect();
+        env.exact_redline(h, &t.part, p, &[[0, docx_span::read(p).len()]], &skip)
     }
 
     /// replaceContent replaces the content of the target paragraph (through

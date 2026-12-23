@@ -14,6 +14,10 @@ pub struct Plan {
     /// ChangeMode is track or direct.
     #[tag(json = "change_mode")]
     pub change_mode: ChangeMode,
+    /// Redline is how a replacement is marked in track mode; an
+    /// operation's own overrides it.
+    #[tag(json = "redline,omitzero", plan = "optional")]
+    pub redline: Redline,
     /// Styles declares new styles before the operations.
     #[tag(json = "styles,omitzero", plan = "optional")]
     pub styles: Vec<StyleDefinition>,

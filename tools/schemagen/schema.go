@@ -61,6 +61,7 @@ func fixedDefs() map[string]obj {
 		"ChangeMode":     enum("ChangeMode"),
 		"InsertPosition": enum("InsertPosition"),
 		"CommentStatus":  enum("CommentStatus"),
+		"Redline":        enum("Redline"),
 		"ChromeKind":     enum("ChromeKind"),
 		"HighlightColor": enum("HighlightColor"),
 		"TableWidth": {"description": typeDocs["TableWidth"], "oneOf": []any{
@@ -124,6 +125,7 @@ func planSchema() obj {
 			"author":      obj{"type": "string"},
 			"base":        g.typeSchema(reflect.TypeFor[ops.SourceHash]()),
 			"change_mode": g.typeSchema(reflect.TypeFor[ops.ChangeMode]()),
+			"redline":     g.typeSchema(reflect.TypeFor[ops.Redline]()),
 			"styles":      g.typeSchema(reflect.TypeFor[[]ops.StyleDefinition]()),
 			"ops":         obj{"items": ref("editOp"), "type": "array"},
 		},

@@ -168,9 +168,11 @@ func (h *Handle) Wrap(first, last *tree.Node, name Name, attrs [][2]string) (*tr
 	if last == nil || last.Parent() != parent {
 		return nil, errors.New("edit: wrap: first and last are not siblings")
 	}
-	kids := parent.Children()
-	i, j := slices.Index(kids, first), slices.Index(kids, last)
-	if i > j {
+	var rng []*tree.Node
+	for c := first; c != nil && (len(rng) == 0 || rng[len(rng)-1] != last); c = c.NextSibling() {
+		rng = append(rng, c)
+	}
+	if rng[len(rng)-1] != last {
 		return nil, errors.New("edit: wrap: last comes before first")
 	}
 	n, err := name.newIn(parent)
@@ -182,7 +184,6 @@ func (h *Handle) Wrap(first, last *tree.Node, name Name, attrs [][2]string) (*tr
 			return nil, err
 		}
 	}
-	rng := slices.Clone(kids[i : j+1])
 	h.w.notePlaced(rng...)
 	if err := parent.InsertBefore(n, first); err != nil {
 		return nil, err

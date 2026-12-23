@@ -216,7 +216,7 @@ func splitAround(h *core.Handle, ids func() (string, error), p *tree.Node, s mod
 	if err != nil {
 		return false, err
 	}
-	return true, renumberCopy(h, ids, right)
+	return true, RenumberCopy(h, ids, right)
 }
 
 // splitInside splits text leaf s at all-view offset off, then its run
@@ -246,7 +246,7 @@ func splitInside(h *core.Handle, ids func() (string, error), p *tree.Node, s mod
 		return false, err
 	}
 	for _, half := range []*tree.Node{s.Leaf, right} {
-		if err := preserveSpace(h, half); err != nil {
+		if err := PreserveSpace(h, half); err != nil {
 			return false, err
 		}
 	}
@@ -255,12 +255,12 @@ func splitInside(h *core.Handle, ids func() (string, error), p *tree.Node, s mod
 	if err != nil {
 		return false, err
 	}
-	return true, renumberCopy(h, ids, half)
+	return true, RenumberCopy(h, ids, half)
 }
 
-// preserveSpace marks a text half whose text starts or ends with white
+// PreserveSpace marks a text half whose text starts or ends with white
 // space xml:space="preserve", as Word needs to keep it.
-func preserveSpace(h *core.Handle, t *tree.Node) error {
+func PreserveSpace(h *core.Handle, t *tree.Node) error {
 	s := t.Text()
 	if s == "" || strings.TrimSpace(s) == s {
 		return nil
@@ -432,9 +432,9 @@ func unitsOf(p *Para, s Span) ([]*tree.Node, error) {
 	return out, nil
 }
 
-// renumberCopy gives the pending format change in run's properties (a
+// RenumberCopy gives the pending format change in run's properties (a
 // copy a split made) a fresh revision id from ids, when ids is set.
-func renumberCopy(h *core.Handle, ids func() (string, error), run *tree.Node) error {
+func RenumberCopy(h *core.Handle, ids func() (string, error), run *tree.Node) error {
 	if ids == nil {
 		return nil
 	}
