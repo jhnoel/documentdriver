@@ -232,12 +232,14 @@ Make a new drawing, optionally with a plan applied.
 
 The result's document is the new one.
 
-Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
+Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
 masters, and applies the plan to it when one is given. Returns dry_run and
 new_base, and with a plan its aliases, changed, deleted, hazards and parts,
 and units when the plan sets it. The plan must not have base. The page is
 page0; object.add with a master is not_found until there is one, which only a
-drawing that has masters can give.
+drawing that has masters can give. A box is [x, y, width, height] in points
+(72 to an inch) from the page's top left corner, y down, unless the plan sets
+units.
 
 options:
   files: { [name]: source } - The files the input names, by plain file

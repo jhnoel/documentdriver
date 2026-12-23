@@ -151,7 +151,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "box,omitempty",
         plan = "optional",
-        doc = "[x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.",
+        doc = "[x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.",
         type_ = "list of 4 numbers"
     )]
     pub box_: Option<Vec<f64>>,
@@ -830,7 +830,7 @@ pub struct PageAddSpec {
     #[tag(
         json = "size,omitempty",
         plan = "optional",
-        doc = "[width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.",
+        doc = "[width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.",
         type_ = "list of 2 numbers"
     )]
     pub size: Option<Vec<f64>>,

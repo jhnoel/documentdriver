@@ -14,13 +14,13 @@ pub struct ObjectReorderSpec {
     pub at: String,
     #[tag(
         json = "to",
-        doc = "front, back, or a shape address of the same parent, as read shows paint order."
+        doc = "front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top."
     )]
     pub to: String,
     #[tag(
         json = "position",
         plan = "optional",
-        doc = "Before or after the shape in to; with front or back it is refused.",
+        doc = "after: next in front of the shape in to; before: next behind it. With front or back it is refused.",
         enum_ = "before,after"
     )]
     pub position: String,

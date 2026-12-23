@@ -259,12 +259,14 @@ export * as vsdx from "./vsdx.js";
  *
  * The result's document is the new one.
  *
- * Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
+ * Makes a new drawing with one empty page, Page-1 (portrait, 612 x 792 pt), no
  * masters, and applies the plan to it when one is given. Returns dry_run and
  * new_base, and with a plan its aliases, changed, deleted, hazards and parts,
  * and units when the plan sets it. The plan must not have base. The page is
  * page0; object.add with a master is not_found until there is one, which only a
- * drawing that has masters can give.
+ * drawing that has masters can give. A box is [x, y, width, height] in points
+ * (72 to an inch) from the page's top left corner, y down, unless the plan sets
+ * units.
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -377,7 +379,7 @@ export type Op =
  *   paths              list of object, optional. Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads.
  *     paths[].points   list of list of 2 numbers, required. [[x, y], ...], y down.
  *     paths[].closed   boolean, optional. The path returns to its first point.
- *   box                list of 4 numbers, optional. [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
+ *   box                list of 4 numbers, optional. [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it.
  *   pin                list of 2 numbers, optional. [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box.
  *   name               string, optional. The shape's name, as read shows name.
  *   html               string, optional. The shape's text as HTML (help html), as read shows html.
@@ -489,7 +491,7 @@ export interface ObjectAdd {
   closed?: boolean;
   /** Several paths of one polyline or curve, in place of points and closed, as read shows paths. The shape's box is the bounds of them all; it may be filled when one of them is closed, and has no arrowheads. */
   paths?: readonly Path[];
-  /** [x, y, width, height], in points or the plan's units, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it. */
+  /** [x, y, width, height], in points (72 to an inch) or the plan's units, x and y from the page's top left corner, y down, as read shows box; for a shape or a picture, not a connector or a 1-D master. An image is stretched to it. */
   box?: readonly number[];
   /** [x, y], the centre, in points or the plan's units, y down, in place of box: a shape of a geom is then 72 x 72 pt, one of a master the master's size, and a picture 0.75 pt for each pixel. read shows the box. */
   pin?: readonly number[];
@@ -867,7 +869,7 @@ export interface PropSet {
  *   as                 string, optional. A name for the new page; later operations write $name for it.
  *   to                 string, optional. The page the new one goes before or after, its address as read shows it, with position; with neither, a foreground page goes after the last foreground page and a background page at the end.
  *   position           before|after, optional. Before or after to.
- *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given.
+ *   size               list of 2 numbers, optional. [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given.
  *   orientation        portrait|landscape, optional. portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither.
  *   background         boolean, optional. true: a background page; false or left out: a foreground page.
  *   background_page    string, optional. A background page's address for this page to use, as read shows background_page.
@@ -890,7 +892,7 @@ export interface PageAdd {
   to?: string;
   /** Before or after to. */
   position?: "before" | "after";
-  /** [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt (8.5 x 11 in) when neither size nor orientation is given. */
+  /** [width, height] in points, or the plan's units, as read shows size; 612 x 792 pt when neither size nor orientation is given. */
   size?: readonly number[];
   /** portrait or landscape, as read shows orientation; one that contradicts size is refused, and a square size takes neither. */
   orientation?: "portrait" | "landscape";
@@ -1050,8 +1052,9 @@ export interface ObjectDelete {
  *   {"op": "object.duplicate", "at": "page0/s5", "dx": 0, "dy": 108, "as": "copy"}
  *
  * fields:
- *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
+ *   at                 string, required. A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is.
  *   as                 string, optional. A name for the copy; later operations write $name for it.
+ *   name               string, optional. The copy's name, as read shows name; left out, the original's.
  *   dx                 number, default 0. Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
  *   dy                 number, default 0. Moves the copy by this much, in points or the plan's units, y down, as object.move's dy.
  *
@@ -1061,10 +1064,12 @@ export interface ObjectDelete {
  */
 export interface ObjectDuplicate {
   op: "object.duplicate";
-  /** A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the name, and the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is. */
+  /** A shape address as read shows it (page0/s1), or $name: a shape, group, connector or picture. The copy keeps the glue between shapes that are copied together; glue of a copied connector to any other shape is dropped, its end left where it is. */
   at: string;
   /** A name for the copy; later operations write $name for it. */
   as?: string;
+  /** The copy's name, as read shows name; left out, the original's. */
+  name?: string;
   /**
    * Moves the copy by this much, in points or the plan's units, as object.move's dx (0: the copy lies on the original).
    * Default: 0.
@@ -1087,8 +1092,8 @@ export interface ObjectDuplicate {
  *
  * fields:
  *   at                 string, required. A shape address as read shows it (page0/s1), or $name.
- *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order.
- *   position           before|after, optional. Before or after the shape in to; with front or back it is refused.
+ *   to                 string, required. front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top.
+ *   position           before|after, optional. after: next in front of the shape in to; before: next behind it. With front or back it is refused.
  *
  * rules:
  *   at must be a shape address or $name
@@ -1100,9 +1105,9 @@ export interface ObjectReorder {
   op: "object.reorder";
   /** A shape address as read shows it (page0/s1), or $name. */
   at: string;
-  /** front, back, or a shape address of the same parent, as read shows paint order. */
+  /** front, back, or a shape address of the same parent, as read shows paint order: the first object of a parent is at the bottom, and front puts it last, on top. */
   to: string;
-  /** Before or after the shape in to; with front or back it is refused. */
+  /** after: next in front of the shape in to; before: next behind it. With front or back it is refused. */
   position?: "before" | "after";
 }
 

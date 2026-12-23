@@ -665,3 +665,48 @@ fn links_without_a_name_are_kept() {
     let got = set(&d, "[]").unwrap_err();
     assert!(got.contains("Hyperlink.Row_2.Address"), "{got}");
 }
+
+/// object.duplicate names the copy, whatever it is; without name it has the
+/// original's. A connector and a group show no fill, and a group no line,
+/// that only a style gives them, and the ones they are given.
+#[test]
+fn named_copies_and_unpainted_objects() {
+    let page = |more: &str| {
+        let ops = format!(
+            r#"{{"op":"object.add","at":"page0","geom":"rect","box":[9,9,50,50],"name":"Box","as":"r"}},
+            {{"op":"object.duplicate","at":"$r","as":"d"}},
+            {{"op":"object.duplicate","at":"$r","name":"Copy","dx":9}},
+            {{"op":"object.add","at":"page0","kind":"connector","from":[80,80],"to":[90,90],"name":"Wire","as":"c"}},
+            {{"op":"object.group","at":["$r","$d"],"name":"Pair","as":"g"}}{more}"#
+        );
+        crate::numbers_test::read_page(&form_run("v5-glue", &ops).unwrap())
+    };
+    let object = |page: &str, name: &str| {
+        let from = page.find(&format!(r#""name":"{name}""#)).expect(name);
+        let end = page[from..]
+            .find(r#"},{"id""#)
+            .map_or(page.len(), |n| from + n);
+        page[from..end].to_string()
+    };
+    let plain = page("");
+    assert_eq!(plain.matches(r#""name":"Box""#).count(), 2, "{plain}");
+    assert!(object(&plain, "Copy").contains(r#""box":[18,9,50,50],"fill""#));
+    assert!(!object(&plain, "Wire").contains("fill"), "{plain}");
+    let pair = object(&plain, "Pair");
+    assert!(!pair.contains("fill") && !pair.contains("line"), "{pair}");
+    let set = page(
+        r##",{"op":"object.set","at":"$g","fill":"#010203","line":{"width":3}},{"op":"object.set","at":"$c","fill":"#040506"}"##,
+    );
+    assert!(object(&set, "Pair").contains(r##""fill":"#010203","line":{"width":3"##));
+    assert!(object(&set, "Wire").contains(r##""fill":"#040506""##));
+    for (name, want) in [("Photo", 1), ("", 0)] {
+        let ops = format!(r#"{{"op":"object.duplicate","at":"page1/s1","name":"{name}"}}"#);
+        let bytes = form_run("v20-refs", &ops).unwrap();
+        let mut page = Vec::new();
+        let o = vsdx_read::Options::default();
+        vsdx_read::write_page(&mut page, &bytes, "", "page1", &o).unwrap();
+        let page = String::from_utf8(page).unwrap();
+        let shown = page.matches(r#""name":"Photo""#).count();
+        assert_eq!(shown, want, "{page}");
+    }
+}

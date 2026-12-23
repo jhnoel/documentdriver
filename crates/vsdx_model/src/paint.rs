@@ -1,7 +1,7 @@
 use crate::*;
 use std::rc::Rc;
 use vsdx_inherit::{Origin, Resolver, Shape};
-use vsdx_sheet::SheetCell;
+use vsdx_sheet::{Key, SheetCell};
 
 /// paint derives fill and line: FillPattern 0 is fill "none", otherwise
 /// FillForegnd through doc.Document.Color; LinePattern 0 is line "none",
@@ -12,8 +12,16 @@ use vsdx_sheet::SheetCell;
 /// unresolvable colours, omit with the reason. Chunk M2b, MF3; theme
 /// values, task vsdx-theme.
 pub(crate) fn paint(o: &Object, r: &Resolver, s: &Shape) {
-    paint_fill(o, r, s);
-    paint_line(o, r, s);
+    use vsdx_vsd::{CELL_FILL_FOREGND, CELL_FILL_PATTERN};
+    use vsdx_vsd::{CELL_LINE_COLOR, CELL_LINE_PATTERN, CELL_LINE_WEIGHT};
+    let fill = [CELL_FILL_PATTERN, CELL_FILL_FOREGND];
+    if !unpainted(o, r, s, &fill, vsdx_vsd::CELL_GEOM_NO_FILL) {
+        paint_fill(o, r, s);
+    }
+    let line = [CELL_LINE_PATTERN, CELL_LINE_WEIGHT, CELL_LINE_COLOR];
+    if !unpainted(o, r, s, &line, vsdx_vsd::CELL_GEOM_NO_LINE) {
+        paint_line(o, r, s);
+    }
     let open_path = {
         let geom = o.geom.borrow();
         (*geom == vsdx_path::POLYLINE || *geom == vsdx_path::CURVE)
@@ -26,6 +34,41 @@ pub(crate) fn paint(o: &Object, r: &Resolver, s: &Shape) {
     if o.kind == SHAPE || o.kind == GROUP {
         paint_shadow(o, r, s);
     }
+}
+
+/// unpainted reports whether s, a connector or a group, has a fill (or a
+/// line) in name only: its style or theme holds the cells, neither it nor
+/// its master does, and no Geometry section of it is drawn with one, as off,
+/// NoFill or NoLine, says. Read then shows none.
+fn unpainted(o: &Object, r: &Resolver, s: &Shape, cells: &[&'static str], off: &str) -> bool {
+    use vsdx_inherit::{STYLE, THEME};
+    if o.kind != CONNECTOR && o.kind != GROUP {
+        return false;
+    }
+    let own = |name: &&'static str| {
+        effective(r, s, name).is_some_and(|(_, origin, _)| origin != STYLE && origin != THEME)
+    };
+    if cells.iter().any(own) {
+        return false;
+    }
+    let on = |section_ix: i64, cell: &str| {
+        let key = Key {
+            section: vsdx_vsd::SECTION_GEOMETRY.into(),
+            section_ix,
+            row_ix: -1,
+            cell: cell.to_string().into(),
+            ..Key::default()
+        };
+        r.cell(Some(s), &key)
+            .is_some_and(|(c, _)| formats_is_on(&c.v))
+    };
+    let mut seen = None;
+    !r.rows(Some(s), vsdx_vsd::SECTION_GEOMETRY)
+        .iter()
+        .map(|row| row.key.section_ix)
+        .any(|ix| {
+            seen.replace(ix) != Some(ix) && !on(ix, off) && !on(ix, vsdx_vsd::CELL_GEOM_NO_SHOW)
+        })
 }
 
 /// effective returns the effective shape-level cell name of s with its
