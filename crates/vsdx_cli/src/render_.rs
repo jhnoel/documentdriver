@@ -303,4 +303,55 @@ mod tests {
         assert_eq!(id_list("a, b,,c "), ["a", "b", "c"]);
         assert!(id_list("").is_empty());
     }
+
+    /// A render whose picture cannot be written is an io error at --out and
+    /// leaves the file that was there, alone in its folder.
+    #[test]
+    fn a_failed_write_keeps_the_target() {
+        let run = |args: &[&str]| {
+            let args: Vec<String> = args.iter().map(|a| (*a).to_string()).collect();
+            let (mut out, mut err) = (Vec::new(), Vec::new());
+            let code = app("").run(&args, &mut out, &mut err);
+            (code, String::from_utf8(err).unwrap())
+        };
+        let dir = gostd::os::mkdir_temp("render").unwrap();
+        let (drawing, folder) = (
+            format!("{}/d.vsdx", dir.path()),
+            format!("{}/o", dir.path()),
+        );
+        std::fs::create_dir(&folder).unwrap();
+        let out = format!("{folder}/x.png");
+        assert_eq!(run(&["create", "-o", &drawing]).0, 0);
+        std::fs::write(&out, "before").unwrap();
+        let restore = opc::set_fault_hook_for(
+            &out,
+            std::rc::Rc::new(|stage, _| {
+                if stage == opc::STAGE_WRITE {
+                    return Err(errorf!("no space left"));
+                }
+                Ok(())
+            }),
+        );
+        let render = [
+            "render",
+            &drawing,
+            "--page",
+            "page0",
+            "--renderer",
+            "svg",
+            "-o",
+            &out,
+        ];
+        let (code, err) = run(&render);
+        restore();
+        assert_eq!(code, 1, "{err}");
+        assert!(
+            err.contains(r#""code":"io""#) && err.contains(r#""path":"--out""#),
+            "{err}"
+        );
+        assert_eq!(std::fs::read(&out).unwrap(), b"before");
+        assert_eq!(std::fs::read_dir(&folder).unwrap().count(), 1);
+        assert_eq!(run(&render).0, 0);
+        assert!(std::fs::read(&out).unwrap().starts_with(b"\x89PNG"));
+    }
 }
