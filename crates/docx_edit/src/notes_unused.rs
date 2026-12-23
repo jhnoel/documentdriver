@@ -200,20 +200,18 @@ impl Workspace {
         for part in self.story_parts()? {
             kept.extend(comment_refs(self.tree(&part)?.node()));
         }
-        let mut drop = Vec::new();
-        for id in ids {
-            if kept.contains(id) {
-                continue;
-            }
-            // None is a reference without a comment.
-            let Some(c) = self.comment(id)? else { continue };
-            for r in self.comment_thread(&c)? {
-                // Each is taken once.
-                if kept.insert(r.id.clone()) {
-                    drop.push(r);
-                }
-            }
+        let by_id = self.comments_by_id()?;
+        // An id without a record is a reference without a comment.
+        let roots: Vec<Comment> = ids
+            .iter()
+            .filter(|&id| !kept.contains(id))
+            .filter_map(|id| by_id.get(id).cloned())
+            .collect();
+        if roots.is_empty() {
+            return Ok(());
         }
+        let mut drop = self.comment_threads(&roots)?;
+        drop.retain(|c| !kept.contains(&c.id));
         if drop.is_empty() {
             return Ok(());
         }

@@ -40,41 +40,67 @@ impl Workspace {
     /// A comment without a paragraph id is a thread of its own (docxdriver
     /// threads every comment without one together, W14).
     pub fn comment_thread(&self, root: &Comment) -> gostd::Result<Vec<Comment>> {
+        self.comment_threads(std::slice::from_ref(root))
+    }
+
+    /// commentThreads returns the comments of the threads rooted at roots, as
+    /// CommentThread does for one, in comments-part order, each once. The
+    /// comment parts are read once.
+    pub(crate) fn comment_threads(&self, roots: &[Comment]) -> gostd::Result<Vec<Comment>> {
         let cp = self.comment_parts()?;
         // The replies' paragraph ids by the paragraph id they answer.
-        let mut replies: HashMap<String, Vec<String>> = HashMap::new();
+        let mut answers: HashMap<String, Vec<String>> = HashMap::new();
         for e in self.comment_records(&cp.extended, "commentEx")? {
             let parent = to_upper(&attr_or(e, "paraIdParent"));
             if !parent.is_empty() {
                 let reply = to_upper(&attr_or(e, "paraId"));
-                replies.entry(parent).or_default().push(reply);
+                answers.entry(parent).or_default().push(reply);
             }
         }
+        let root_ids: HashSet<&str> = roots.iter().map(|r| r.id.as_str()).collect();
+        // The paragraph ids of replies to a root.
+        let mut replies = HashSet::new();
         let mut thread = HashSet::new();
-        let mut next = Vec::new();
-        if !root.para_id.is_empty() {
-            next.push(to_upper(&root.para_id));
-        }
-        while let Some(p) = next.pop() {
-            if !thread.contains(&p) {
-                next.extend(replies.get(&p).into_iter().flatten().cloned());
-                thread.insert(p);
+        for root in roots.iter().filter(|r| !r.para_id.is_empty()) {
+            let own = to_upper(&root.para_id);
+            let mut next = vec![own.clone()];
+            while let Some(p) = next.pop() {
+                if p != own {
+                    replies.insert(p.clone());
+                }
+                if !thread.contains(&p) {
+                    next.extend(answers.get(&p).into_iter().flatten().cloned());
+                    thread.insert(p);
+                }
             }
         }
         let mut out = Vec::new();
         let mut seen = HashSet::new();
         for c in self.comment_records(&cp.comments, "comment")? {
-            let (id, para_id) = (attr_or(c, "id").into_owned(), last_para_id(c));
+            let id = attr_or(c, "id").into_owned();
             if seen.contains(&id) {
                 continue;
             }
+            let para_id = last_para_id(c);
             let up = to_upper(&para_id);
-            if id == root.id
-                || !up.is_empty() && up != to_upper(&root.para_id) && thread.contains(&up)
-            {
+            if root_ids.contains(id.as_str()) || !up.is_empty() && replies.contains(&up) {
                 seen.insert(id.clone());
                 out.push(Comment { id, para_id });
             }
+        }
+        Ok(out)
+    }
+
+    /// commentsByID returns the first comment record of each w:id.
+    pub(crate) fn comments_by_id(&self) -> gostd::Result<HashMap<String, Comment>> {
+        let cp = self.comment_parts()?;
+        let mut out: HashMap<String, Comment> = HashMap::new();
+        for c in self.comment_records(&cp.comments, "comment")? {
+            let id = attr_or(c, "id").into_owned();
+            out.entry(id).or_insert_with_key(|id| Comment {
+                id: id.clone(),
+                para_id: last_para_id(c),
+            });
         }
         Ok(out)
     }

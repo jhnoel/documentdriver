@@ -685,3 +685,54 @@ fn nested_fields() {
         });
     }
 }
+
+/// The comments anchored in a note that goes with its last reference are
+/// looked up in one reading of the comment parts, not one for each.
+#[test]
+fn note_comments() {
+    let name = "docx apply paragraph.delete with a note of n comments";
+    check("note_comments", name, &|n| {
+        let ns = [W, W14, IGNORABLE].concat();
+        let (mut refs, mut comments) = (String::new(), String::new());
+        for i in 0..n {
+            write!(refs, r#"<w:r><w:commentReference w:id="{i}"/></w:r>"#).unwrap();
+            write!(comments, r#"<w:comment w:id="{i}" w:author="Bob"><w:p w14:paraId="{:08X}"><w:r><w:t>c</w:t></w:r></w:p></w:comment>"#, i + 16).unwrap();
+        }
+        let main = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", "");
+        let notes = rel("rId1", ctypes::REL_FOOTNOTES, "footnotes.xml", "")
+            + &rel("rId2", ctypes::REL_COMMENTS, "comments.xml", "");
+        let doc = package(&[
+            (
+                "[Content_Types].xml",
+                types(&[
+                    ("footnotes", ctypes::CT_WORDPROCESSINGML_FOOTNOTES),
+                    ("comments", ctypes::CT_WORDPROCESSINGML_COMMENTS),
+                ]),
+            ),
+            ("_rels/.rels", rels(&main)),
+            ("word/_rels/document.xml.rels", rels(&notes)),
+            (
+                "word/document.xml",
+                format!(
+                    r#"<w:document{ns}><w:body><w:p w14:paraId="00000001"><w:r><w:footnoteReference w:id="1"/></w:r></w:p><w:p w14:paraId="00000002"><w:r><w:t>x</w:t></w:r></w:p></w:body></w:document>"#
+                ),
+            ),
+            (
+                "word/footnotes.xml",
+                format!(
+                    r#"<w:footnotes{ns}><w:footnote w:id="1"><w:p w14:paraId="00000003">{refs}</w:p></w:footnote></w:footnotes>"#
+                ),
+            ),
+            (
+                "word/comments.xml",
+                format!("<w:comments{ns}>{comments}</w:comments>"),
+            ),
+        ]);
+        applying(
+            doc,
+            DIRECT,
+            r#"{"op":"paragraph.delete","at":["00000001"]}"#,
+            "/word/comments.xml",
+        )
+    });
+}
