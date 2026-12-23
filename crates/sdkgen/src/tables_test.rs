@@ -45,14 +45,18 @@ fn errors(format: &str, members: &[String], path: Option<&str>) -> Vec<cli::Erro
 fn test_settings() {
     for f in formats() {
         let member = |name: &str, value: &str| format!("{name:?}:{value:?}");
-        // The required settings but one, with the last value of each: docx
-        // change_mode direct needs no author.
-        let required = |but: &str| -> Vec<String> {
+        // The required settings but one, with the value of each that pick
+        // takes.
+        type Pick = fn(&[String]) -> Option<&String>;
+        let settings = |but: &str, pick: Pick| -> Vec<String> {
             let needed = f.settings.iter().filter(|s| s.required && s.name != but);
             needed
-                .map(|s| member(&s.name, s.enum_.last().unwrap()))
+                .map(|s| member(&s.name, pick(&s.enum_).unwrap()))
                 .collect()
         };
+        // docx change_mode direct needs no author; a setting of tracked
+        // changes, looked at alone, needs change_mode track.
+        let required = |but: &str| settings(but, <[String]>::last);
         let with = |mut members: Vec<String>, m: String| {
             members.push(m);
             members
@@ -79,8 +83,8 @@ fn test_settings() {
         );
         for s in &f.settings {
             let at = |members: &[String]| errors(f.name, members, Some(&s.name));
-            let others = required(&s.name);
-            let without = at(&others);
+            let others = settings(&s.name, <[String]>::first);
+            let without = at(&required(&s.name));
             assert_eq!(
                 !without.is_empty(),
                 s.required,

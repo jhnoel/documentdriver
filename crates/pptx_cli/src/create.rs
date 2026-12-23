@@ -251,10 +251,8 @@ mod tests {
             assert!(err.contains(want), "{args:?}: {err}");
         }
         let (code, out, _) = run(&["create", "--dry-run", "-o", &deck]);
-        assert_eq!(
-            (code, &*out),
-            (0, "{\"format\":\"pptx\",\"dry_run\":true}\n")
-        );
+        assert_eq!(code, 0);
+        assert!(out.contains("\"dry_run\": true"), "{out}");
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     }
 }

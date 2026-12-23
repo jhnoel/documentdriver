@@ -101,7 +101,7 @@ fn keys(v: &Value) -> Vec<&str> {
 fn unchanged_counts_the_parts() {
     let dir = Dir::new("unchanged");
     std::fs::write(dir.0.join("in.html"), "<p>One.</p>").unwrap();
-    dir.run(&["docx", "create", "in.html", "-o", "in.docx"]);
+    dir.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
     for format in ["pptx", "vsdx", "xlsx"] {
         let made = dir.run(&[format, "create", "-o", &format!("in.{format}")]);
         assert!(made.get("unchanged").is_none(), "{format}: {made:?}");
@@ -194,7 +194,7 @@ fn hazards_have_one_form() {
 fn part_names_have_their_slash() {
     let dir = Dir::new("parts");
     std::fs::write(dir.0.join("in.html"), "<p>One.</p>").unwrap();
-    dir.run(&["docx", "create", "in.html", "-o", "in.docx"]);
+    dir.run(&["docx", "create", "--html", "in.html", "-o", "in.docx"]);
     let refused = dir.run(&["docx", "xml", "in.docx", "word/document.xml"]);
     let error = &list(&refused, "errors")[0];
     assert_eq!(text(error, "code"), "not_found", "{refused:?}");
