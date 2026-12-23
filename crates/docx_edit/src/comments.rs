@@ -70,6 +70,8 @@ pub(crate) struct CommentKind {
     pub(crate) rel: &'static str,
     pub(crate) ct: &'static str,
     pub(crate) file: &'static str,
+    /// root is the name of the part's root, without its prefix.
+    pub(crate) root: &'static str,
     pub(crate) empty: &'static str,
 }
 
@@ -79,24 +81,28 @@ pub(crate) static COMMENT_KINDS: [CommentKind; 4] = [
         rel: REL_COMMENTS,
         ct: CT_WORDPROCESSINGML_COMMENTS,
         file: "comments.xml",
+        root: "comments",
         empty: r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"></w:comments>"#,
     },
     CommentKind {
         rel: REL_COMMENTS_EXTENDED,
         ct: CT_WORDPROCESSINGML_COMMENTS_EXTENDED,
         file: "commentsExtended.xml",
+        root: "commentsEx",
         empty: r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w15:commentsEx xmlns:w15="http://schemas.microsoft.com/office/word/2012/wordml"></w15:commentsEx>"#,
     },
     CommentKind {
         rel: REL_COMMENTS_IDS,
         ct: CT_WORDPROCESSINGML_COMMENTS_IDS,
         file: "commentsIds.xml",
+        root: "commentsIds",
         empty: r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w16cid:commentsIds xmlns:w16cid="http://schemas.microsoft.com/office/word/2016/wordml/cid"></w16cid:commentsIds>"#,
     },
     CommentKind {
         rel: REL_COMMENTS_EXTENSIBLE,
         ct: CT_WORDPROCESSINGML_COMMENTS_EXTENSIBLE,
         file: "commentsExtensible.xml",
+        root: "commentsExtensible",
         empty: r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w16cex:commentsExtensible xmlns:w16cex="http://schemas.microsoft.com/office/word/2018/wordml/cex"></w16cex:commentsExtensible>"#,
     },
 ];
@@ -156,18 +162,11 @@ impl Workspace {
             // the content types stream cannot register them.
             self.pkg.registers_types()?;
         }
-        if !cp.comments.is_empty() {
-            let root = self.tree(&cp.comments)?.root();
-            if !root.is_some_and(|r| is_w(r, "comments")) {
-                return Err(gostd::Error::of(UnreadablePartError {
-                    part: cp.comments,
-                    why: "has no w:comments root".into(),
-                }));
-            }
-        }
         for (i, k) in COMMENT_KINDS.iter().enumerate() {
             if cp.slot(i).is_empty() {
                 self.missing_part(k.rel)?;
+            } else {
+                self.comment_root(cp.slot(i), k)?;
             }
         }
         let dir = path::dir(&self.doc);
@@ -191,6 +190,21 @@ impl Workspace {
             }
         }
         Ok(cp)
+    }
+
+    /// comment_root refuses part when its root is not the one parts of kind k
+    /// have: no record of that kind can be written in it.
+    pub(crate) fn comment_root(&self, part: &str, k: &CommentKind) -> gostd::Result<()> {
+        let root = self.tree(part)?.root();
+        let word = k.root == "comments";
+        if root.is_some_and(|r| is_local(r, k.root) && (!word || is_w(r, k.root))) {
+            return Ok(());
+        }
+        let prefix = if word { "w:" } else { "" };
+        Err(gostd::Error::of(UnreadablePartError {
+            part: part.into(),
+            why: format!("has no {prefix}{} root", k.root),
+        }))
     }
 
     /// commentRecords returns the elements of part named local, in order: the

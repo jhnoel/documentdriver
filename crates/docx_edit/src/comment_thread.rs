@@ -187,6 +187,7 @@ impl Workspace {
             };
             return self.core.part(part)?.set_node_attr(e, &name, v);
         }
+        self.comment_root(part, &COMMENT_KINDS[1])?;
         self.core
             .ensure_root_namespace(part, w15.prefix, w15.uris[0], true)?;
         let frag = format!(

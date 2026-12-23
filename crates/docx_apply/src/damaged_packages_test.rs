@@ -175,3 +175,21 @@ fn misplaced_blocks() {
     assert_eq!((&*code, &*path), ("unreadable_target", "ops[0]"), "{why}");
     assert!(why.contains("w:p in w:tcPr"), "{why}");
 }
+
+/// A header whose part has another root cannot be read or written, and can be
+/// deleted.
+#[test]
+fn header_root() {
+    let (_dir, src) = write_docx(BODY);
+    let dir = TempDir::new();
+    let made = dir.file("made.docx");
+    run_plan(&src, &made, DIRECT, HEADER).unwrap();
+    let (_dir, src) = with(&made, "word/header1.xml", b"<Relationships/>");
+    for mode in [DIRECT, TRACK] {
+        let [code, path, why] = outcome(&src, mode, HEADER);
+        assert_eq!((&*code, &*path), ("unreadable_target", "ops[0].at"));
+        assert!(why.contains("no w:hdr or w:ftr root"), "{why}");
+    }
+    let delete = r#"[{"op":"header.delete","at":"section:1"}]"#;
+    assert_eq!(outcome(&src, DIRECT, delete), [""; 3]);
+}
