@@ -310,7 +310,7 @@ fn glue_sides() {
 /// read --detail sites gives each connection site its number, and its
 /// side where it lies on one.
 #[test]
-fn site_names() {
+fn site_objects() {
     let opt = vsdx_read::Options {
         detail: "sites".into(),
         ..Default::default()
@@ -318,9 +318,12 @@ fn site_names() {
     for (name, want) in [
         (
             "v5-glue",
-            r#""sites":[[180,144],[108,144]],"site_names":["1 right","2 left"]"#,
+            r#""sites":[{"n":1,"at":[180,144],"side":"right"},{"n":2,"at":[108,144],"side":"left"}]"#,
         ),
-        ("v2-master", r#""sites":[[144,117]],"site_names":["1 top"]"#),
+        (
+            "v2-master",
+            r#""sites":[{"n":1,"at":[144,117],"side":"top"}]"#,
+        ),
     ] {
         let input = std::fs::read(&fixture(name).path).unwrap();
         let page = vsdx_read::page(&input[..], "", "page0", &opt).unwrap();

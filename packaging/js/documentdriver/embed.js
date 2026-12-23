@@ -1169,8 +1169,8 @@ The drawing's limits:
 options:
   page: string - show this page's objects (page0: the page's stored ID)
   master: string - show this master's objects (read only)
-  detail: "sites" | "full" - add connection sites, or origins and stored
-      cells
+  detail: "sites" | "full" - add connection sites ({n, at, side}; glue is
+      s12:n), or origins and stored cells
   ids: string | readonly string[] - only these objects and their
       descendants (page0/s12,page0/s13)
   region: readonly [x: number, y: number, w: number, h: number] - only

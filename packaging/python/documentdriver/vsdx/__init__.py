@@ -69,8 +69,8 @@ class Document(_Document):
           page_or_master: str - short for page or master
           page: str - show this page's objects (page0: the page's stored ID)
           master: str - show this master's objects (read only)
-          detail: "sites" | "full" - add connection sites, or origins and stored
-              cells
+          detail: "sites" | "full" - add connection sites ({n, at, side}; glue is
+              s12:n), or origins and stored cells
           ids: Union[str, Sequence[str]] - only these objects and their
               descendants (page0/s12,page0/s13)
           region: Sequence[float] - only objects whose box intersects this one
@@ -127,8 +127,8 @@ class Document(_Document):
           page_or_master: str - short for page or master
           page: str - show this page's objects (page0: the page's stored ID)
           master: str - show this master's objects (read only)
-          detail: "sites" | "full" - add connection sites, or origins and stored
-              cells
+          detail: "sites" | "full" - add connection sites ({n, at, side}; glue is
+              s12:n), or origins and stored cells
           ids: Union[str, Sequence[str]] - only these objects and their
               descendants (page0/s12,page0/s13)
           region: Sequence[float] - only objects whose box intersects this one

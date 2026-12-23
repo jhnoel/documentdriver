@@ -174,7 +174,7 @@ export interface ReadOptions extends CallOptions {
   page?: string;
   /** show this master's objects (read only) */
   master?: string;
-  /** add connection sites, or origins and stored cells */
+  /** add connection sites ({n, at, side}; glue is s12:n), or origins and stored cells */
   detail?: "sites" | "full";
   /** only these objects and their descendants (page0/s12,page0/s13) */
   ids?: string | readonly string[];
