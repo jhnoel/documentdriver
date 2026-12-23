@@ -346,7 +346,8 @@ for a value that is itself compound (`line`, `borders`, `text_block`).
   height]` and a point `[x, y]`, from the top left corner, y down.
 - **Line ends.** `line.begin` is the end at `from`, `line.end` the end
   at `to`; each is `"none"` or `{"arrow","size"}`, and a bare arrow name
-  is taken for `{"arrow": name}`.
+  is taken for `{"arrow": name}`. `read` leaves out an end that has no
+  arrowhead.
 - **Enumerated values** are snake_case. One that is an OOXML token is
   that token converted as keys are (below), and the token as OOXML
   spells it is taken too: `round_rect` is shown, `roundRect` accepted.
@@ -458,8 +459,9 @@ with the format's scope flag, gives `{"base","matches":[…],"notes"}`.
 - A match is `{"at","text"}`: where, and the whole plain text there,
   which is the text `select` matches. `text.replace` at `at` takes the
   query as `select`.
-- A match `text.replace` would refuse has `not_replaceable`, saying why
-  (the format's values are in `help find`).
+- A match `text.replace` would refuse has `not_replaceable`, saying why.
+  The values are one list for all formats, each format using those it
+  can have (`help find`); the same cause has the same value everywhere.
 - The empty query matches every text that is not empty.
   `--ignore-case` is simple Unicode case folding, one character to one.
 - More matches than `--limit` (default 10,000) gives
@@ -1070,7 +1072,7 @@ rename one by its index with `page.set`.
 
 - The summary: `{"base","pages":[{"id","name","size","orientation",
   "print_orientation","background","background_page","objects"}],
-  "masters":[{"id","name","name_u","objects"}],"properties","hazards",
+  "masters":[{"id","name","name_u","hidden","objects"}],"properties","hazards",
   "notes"}`.
 - A page: its objects in paint order, with pptx's keys where pptx has
   them (9.4) and `master`, `props`, `hyperlinks`, `layers`, `shadow`,
