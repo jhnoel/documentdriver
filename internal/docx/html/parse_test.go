@@ -135,7 +135,7 @@ func TestFragmentErrors(t *testing.T) {
 		{`<p><mark data-highlight="nope">x</mark></p>`, `unknown highlight palette value "nope"`},
 		{`<p style="bogus:1">x</p>`, "unsupported paragraph CSS property bogus"},
 		{`<p onclick="x">a</p>`, "unsupported HTML attribute onclick"},
-		{`<table style="x"><tr><td>a</td></tr></table>`, "unsupported table formatting attribute style on <table>; set table formatting with format_table, format_row or format_cell"},
+		{`<table style="x"><tr><td>a</td></tr></table>`, "unsupported table formatting attribute style on <table>; set table formatting with table.format, row.format or cell.format"},
 		{"<section><p>x</p></section>", "sections require document HTML"},
 		{"<ul><li>a<div>b</div></li></ul>", "<div> is block content; use a paragraph operation"},
 		{"<p>&amp</p>", `invalid HTML: ParseDiagnostic { severity: Error, message: "missing-semicolon-after-character-reference", location: SourceLocation { line: 1, column: 8, byte_offset: 7 } }`},

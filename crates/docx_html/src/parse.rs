@@ -1083,7 +1083,7 @@ mod tests {
             ),
             (
                 r#"<table style="x"><tr><td>a</td></tr></table>"#,
-                "unsupported table formatting attribute style on <table>; set table formatting with format_table, format_row or format_cell",
+                "unsupported table formatting attribute style on <table>; set table formatting with table.format, row.format or cell.format",
             ),
             (
                 "<section><p>x</p></section>",

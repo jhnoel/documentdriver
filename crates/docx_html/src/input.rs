@@ -283,7 +283,7 @@ pub(crate) fn check_attrs(n: &htmlx::Node, document: bool) -> gostd::Result<()> 
         for a in &names {
             if one_of(a, TABLE_FORMATTING_ATTRS) && (a != "style" || !table_style) {
                 gostd::bail!(
-                    "unsupported table formatting attribute {a} on <{name}>; set table formatting with format_table, format_row or format_cell"
+                    "unsupported table formatting attribute {a} on <{name}>; set table formatting with table.format, row.format or cell.format"
                 );
             }
         }

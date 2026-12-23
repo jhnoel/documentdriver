@@ -203,7 +203,7 @@ func checkAttrs(n *htmlx.Node, document bool) error {
 	if oneOf(name, "table", "tr", "td", "th", "tbody", "thead", "tfoot") {
 		for _, a := range n.Attrs {
 			if oneOf(a.Name, tableFormattingAttrs...) && (a.Name != "style" || !tableStyle) {
-				return errorf("unsupported table formatting attribute %s on <%s>; set table formatting with format_table, format_row or format_cell", a.Name, name)
+				return errorf("unsupported table formatting attribute %s on <%s>; set table formatting with table.format, row.format or cell.format", a.Name, name)
 			}
 		}
 	}
