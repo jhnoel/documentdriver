@@ -124,7 +124,7 @@ Fields of object.add and object.set, as {} shows them:
   the text's frame {} shows (valign, wrap, insets,
   autofit, vert, num_col, ...). Insets that leave no room for text
   (left+right >= width or top+bottom >= height) apply but report the
-  inset_overflow hazard.
+  text_overflow hazard.
   Four-sided values (insets, crop, fill_rect) are one number for all four
   sides or {{"left", "top", "right", "bottom"}}; sides left out keep their
   value.

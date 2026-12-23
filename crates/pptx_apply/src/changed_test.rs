@@ -125,7 +125,7 @@ fn deleted_table_lines() {
     let column = r#"{"op":"column.delete","at":"slide1/s3/column:2"}"#;
     assert_eq!(
         run(&[second, column]),
-        ["slide1/s3/column:2", "slide1/s3/row:2"]
+        ["slide1/s3/row:2", "slide1/s3/column:2"]
     );
     assert!(run(&[insert, first]).is_empty());
     assert_eq!(run(&[insert, second]), ["slide1/s3/row:1"]);

@@ -535,6 +535,7 @@
 </svg>
 {
  "base": "sha256:00",
+ "units": "pt",
  "slides": [
   {"id":"slide1","index":1,"part":"/ppt/slides/slide1.xml","title":"T","objects":3,"speaker_notes":"<p>n</p>"},
   {"id":"slide2","index":2,"part":""},
@@ -552,6 +553,7 @@
  ]
 }
 {
+ "units": "pt",
  "slides": [],
  "layouts": [],
  "properties": {},

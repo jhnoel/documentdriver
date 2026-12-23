@@ -27,7 +27,7 @@ pub fn op_notes(op: &str) -> Notes {
                 "invalid_operation (from_glue, to_glue): a glued end without a point on an object whose sites are not known, such as a placeholder without a geometry; give the end's point",
                 "invalid_operation (image): a path that names both a part of the deck and a file",
                 "image and svg are paths, absolute or from the working directory (not from the plan file), of files up to 256 MiB, read when the operation runs",
-                "a hazard, not refused: inset_overflow, insets that leave no room for text",
+                "a hazard, not refused: text_overflow, insets that leave no room for text",
             ],
         ),
         "object.set" => (

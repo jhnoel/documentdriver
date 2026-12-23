@@ -1,6 +1,7 @@
 {
   "format": "pptx",
   "base": "sha256:9707ed9c9e86218f69bc8c953f1b9cf1235fe6f1e3f7f79802f96c4c517200f3",
+  "units": "pt",
   "slides": [
     {
       "id": "slide1",

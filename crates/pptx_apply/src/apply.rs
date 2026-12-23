@@ -338,9 +338,6 @@ pub(crate) fn result(
     }
     let mut hz_pre = Vec::new();
     let mut hz_post = Vec::new();
-    // cell_eqs are the equations of the table cells row and column
-    // deletes removed.
-    let mut cell_eqs = Vec::new();
     let held = tx.deleted_held();
     // objects are the changed entries of the objects of each slide.
     let mut objects: BTreeMap<String, Vec<RawMessage>> = BTreeMap::new();
@@ -413,16 +410,15 @@ pub(crate) fn result(
         for o in is {
             hz_post.extend(inset_hazards(&post.name, &o));
         }
-        let had = res.deleted.len() + cell_eqs.len();
+        let had = res.deleted.len();
         for o in &pre_objects {
             if after.contains(&o.id) {
                 res.deleted.extend(deleted_table_lines(tx, &pre, o));
-                cell_eqs.extend(deleted_cell_equations(tx, &pre, o)?);
             } else {
                 res.deleted.push(format!("{}/{}", pre.name, o.id));
             }
         }
-        if !held.is_empty() || had < res.deleted.len() + cell_eqs.len() {
+        if !held.is_empty() || had < res.deleted.len() {
             let address = |o: &Rc<Object>| lower(&format!("{}/{}", pre.name, o.id));
             places.extend(pre_objects.iter().map(address).zip(0..));
         }
@@ -454,11 +450,7 @@ pub(crate) fn result(
             .filter(|s| !made.contains(&lower(s)))
             .cloned(),
     );
-    // An equation or field of a slide that went is not listed: the slide is.
-    let slide_of = |at: &str| lower(at.split('/').next().unwrap_or_default());
-    res.deleted
-        .extend(held.into_iter().filter(|e| !gone.contains(&slide_of(e))));
-    res.deleted.extend(cell_eqs);
+    res.deleted.extend(held);
     if !res.deleted.is_empty() {
         res.deleted = deleted_in_order(&indexed(in_)?.2, &places, res.deleted);
     }
@@ -497,9 +489,10 @@ fn changed_in_order(
 }
 
 /// deleted_in_order returns the deleted addresses in the input's document
-/// order, each once and a container before what it holds: slides gives the
-/// index of each slide, places the paint position of each object. An address
-/// the input lacks is left out: the plan made what it names.
+/// order, each once: slides gives the index of each slide, places the paint
+/// position of each object. An address the input lacks is left out, for the
+/// plan made what it names, and one in something deleted whole, which stands
+/// for what it held.
 fn deleted_in_order(
     slides: &BTreeMap<String, usize>,
     places: &BTreeMap<String, i64>,
@@ -514,7 +507,7 @@ fn deleted_in_order(
                 // An object, which no other object's address begins with.
                 None => (6, *places.get(&format!("{slide}/{}", lower(part)))?),
                 Some((kind, n)) => {
-                    let kinds = ["column", "equation", "field", "row", "cell"];
+                    let kinds = ["equation", "field", "row", "cell", "column"];
                     let rank = (1..).zip(kinds).find(|(_, k)| *k == kind)?.0;
                     (rank, n.parse().ok()?)
                 }
@@ -526,7 +519,18 @@ fn deleted_in_order(
         .into_iter()
         .filter_map(|at| Some((place(&at)?, at)))
         .collect();
-    placed.into_values().collect()
+    let gone: BTreeSet<String> = placed.values().map(|at| lower(at)).collect();
+    let within = |at: &str| {
+        let at = lower(at);
+        let column = at.split_once("/row:").and_then(|(table, cell)| {
+            let n = cell.split_once("/cell:")?.1.split('/').next()?;
+            Some(format!("{table}/column:{n}"))
+        });
+        at.match_indices('/').any(|(i, _)| gone.contains(&at[..i]))
+            || column.is_some_and(|c| gone.contains(&c))
+    };
+    let kept = placed.into_values().filter(|at| !within(at));
+    kept.collect()
 }
 
 /// changes adds to changed the entry of each object of post that is not in
@@ -750,7 +754,7 @@ pub(crate) fn lis(seq: &[i64]) -> Vec<bool> {
     out
 }
 
-/// insetHazards returns the inset_overflow hazard of an object whose text
+/// insetHazards returns the text_overflow hazard of an object whose text
 /// insets leave no room for text: left + right at least the box width, or
 /// top + bottom at least its height (both in slide space). It is checked
 /// only on objects a plan changed, so it is reported at apply time, never
@@ -783,7 +787,8 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
         return None;
     }
     Some(Hazard {
-        kind: "inset_overflow".into(),
+        kind: "text_overflow".into(),
+        reason: "insets".into(),
         at: format!("{slide}/{}", o.id),
         detail: format!("{}: no room for text", why.join("; ")),
         ..Hazard::default()
@@ -982,8 +987,8 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            (h.kind.as_str(), h.at.as_str(), h.new),
-            ("inset_overflow", "slide1/s4", false)
+            (h.kind.as_str(), h.reason.as_str(), h.at.as_str(), h.new),
+            ("text_overflow", "insets", "slide1/s4", false)
         );
         assert_eq!(
             h.detail,

@@ -113,12 +113,34 @@ fn field_plans() {
         &Options::default(),
     )
     .unwrap();
-    assert_eq!(
-        done.result.deleted,
-        [two, "slide1/s5/row:1", "slide1/s5/row:1/cell:2/field:1"]
-    );
+    assert_eq!(done.result.deleted, [two, "slide1/s5/row:1"]);
     let left = format!(r#"<p lang="en-US">Page {}</p>"#, placeholder(one, "1"));
     assert_eq!(html_of(&out, "slide1/s3"), left);
+    // What a deleted row or column held is not listed beside it, not even
+    // what the plan took out first.
+    let cut = op(
+        "text.set",
+        "slide1/s5/row:1/cell:2",
+        &[
+            ("html", "<p>x</p>".into()),
+            (
+                "delete",
+                Value::from(vec!["slide1/s5/row:1/cell:2/field:1"]),
+            ),
+        ],
+    );
+    let column = op("column.delete", "slide1/s5/column:2", &[]);
+    let row = op("row.delete", "slide1/s5/row:1", &[]);
+    let gone = |ops: &[String]| {
+        run_ops(&src, &out, ops, &Options::default())
+            .unwrap()
+            .result
+            .deleted
+    };
+    let cell = "slide1/s5/row:1/cell:2/field:1";
+    assert_eq!(gone(std::slice::from_ref(&cut)), [cell]);
+    assert_eq!(gone(&[cut.clone(), column]), ["slide1/s5/column:2"]);
+    assert_eq!(gone(&[cut, row]), ["slide1/s5/row:1"]);
     // A field removed from a copy the plan made was never the input's.
     let copy = op("slide.duplicate", "slide1", &[("as", "c".into())]);
     let on_copy = |s: &str| s.replace("slide1/s3", "$c/s3");

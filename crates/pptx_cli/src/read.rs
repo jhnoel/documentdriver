@@ -67,7 +67,7 @@ paint order (first is bottom). Every result starts with base, the deck's
 hash, and has notes: what the tool left out or could not read (a list,
 beside the slides). Read never writes.
 
-The list: base, slides (id, index, part, title, objects, speaker_notes),
+The list: base, units, slides (id, index, part, title, objects, speaker_notes),
 layouts (id, part, name, type, master, placeholders), properties (the core
 properties the deck stores: title, subject, creator, keywords, description,
 category, content_status, last_modified_by, revision, created, modified),

@@ -21,13 +21,13 @@ export class Document extends Base {
    * hash, and has notes: what the tool left out or could not read (a list, beside
    * the slides). Read never writes.
    *
-   * The list: base, slides (id, index, part, title, objects, speaker_notes),
-   * layouts (id, part, name, type, master, placeholders), properties (the core
-   * properties the deck stores: title, subject, creator, keywords, description,
-   * category, content_status, last_modified_by, revision, created, modified),
-   * hazards (always empty here: a slide's come with `slide`) and notes. A slide or
-   * layout that cannot be read is left out, with a note, and the others keep their
-   * index.
+   * The list: base, units, slides (id, index, part, title, objects,
+   * speaker_notes), layouts (id, part, name, type, master, placeholders),
+   * properties (the core properties the deck stores: title, subject, creator,
+   * keywords, description, category, content_status, last_modified_by, revision,
+   * created, modified), hazards (always empty here: a slide's come with `slide`)
+   * and notes. A slide or layout that cannot be read is left out, with a note, and
+   * the others keep their index.
    *
    * A slide: base, slide, units, size, colors, fonts, objects, hazards, notes. An
    * object has id, kind (shape, connector, picture, group, other), name and what
@@ -108,8 +108,8 @@ export class Document extends Base {
    *                                      have
    *   dangling_glue    (read) a connector is glued to an object that is not there
    *   group_frame      (read) an object extends outside the frame of its group
-   *   inset_overflow   the text insets of an object the plan changed leave no room
-   *                    for its text
+   *   text_overflow    an object the plan changed cannot hold its text
+   *                    insets  the text insets leave no room for it
    *   stale_picture    the picture that programs without equation support show
    *                    instead of the text still shows the old text
    *
@@ -164,11 +164,11 @@ export function help(...topics: string[]): Promise<string>;
  *
  * Makes a new deck and applies the plan to it when one is given. The deck starts
  * with no slides: each slide.add of the plan makes one, in order. Without a plan
- * it has one empty title slide. Returns new_base and dry_run, and with a plan
- * its units, aliases, changed, deleted, hazards and parts. The plan must not
- * have base. Accent colours not given keep their defaults; accent1 also colours
- * the bullets. Fonts are neither checked nor embedded. The deck has one slide
- * master and a notes master, so slide.set_speaker_notes works on every slide.
+ * it has one empty title slide. Returns units, new_base, dry_run, aliases,
+ * changed, deleted, hazards and parts. The plan must not have base. Accent
+ * colours not given keep their defaults; accent1 also colours the bullets. Fonts
+ * are neither checked nor embedded. The deck has one slide master and a notes
+ * master, so slide.set_speaker_notes works on every slide.
  *
  * Layouts, as slide.add takes them, with the placeholders of the new slide:
  *   slideLayout1  Title Slide           s2 title, s3 subtitle

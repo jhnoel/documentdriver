@@ -820,7 +820,7 @@ pub(crate) fn path_units(p: &str, o: &Options) -> String {
 }
 
 /// SlideList renders the deck summary as JSON: the deck's base hash
-/// (when given), the slides in presentation order, the slide layouts
+/// (when given), the units, the slides in presentation order, the slide layouts
 /// (model.Deck.Layouts), the core properties (model.Deck.Properties: an
 /// object of the keys present, in sorted order, {} when none) and, as
 /// notes, each slide whose notes slide's text cannot be shown and what
@@ -838,6 +838,7 @@ pub fn slide_list(
     if !base.is_empty() {
         root.set("base", base);
     }
+    root.set("units", Options::default().unit_name());
     let note = |at: &str, reason: &str| Obj::default().with("at", at).with("reason", reason);
     let mut out = Vec::new();
     let mut notes = Vec::new();

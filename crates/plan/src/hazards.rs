@@ -102,11 +102,11 @@ pub const HAZARD_KINDS: &[HazardKind] = &[
         reasons: &[],
     },
     HazardKind {
-        kind: "inset_overflow",
+        kind: "text_overflow",
         formats: &["pptx"],
         on_read: false,
-        doc: "the text insets of an object the plan changed leave no room for its text",
-        reasons: &[],
+        doc: "an object the plan changed cannot hold its text",
+        reasons: &[("insets", "the text insets leave no room for it")],
     },
     HazardKind {
         kind: "stale_picture",
