@@ -35,20 +35,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "difffuzz"
-version = "0.0.0"
-dependencies = [
- "gostd",
- "htmlx",
- "ooxml_tree",
- "ooxml_xmlscan",
- "opc",
- "parity",
- "xlsx_model",
- "xlsx_read",
-]
-
-[[package]]
 name = "docs"
 version = "0.0.0"
 dependencies = [
@@ -320,6 +306,20 @@ dependencies = [
  "ooxml_edit",
  "ooxml_tree",
  "opc",
+]
+
+[[package]]
+name = "fuzz"
+version = "0.0.0"
+dependencies = [
+ "gostd",
+ "htmlx",
+ "ooxml_tree",
+ "ooxml_xmlscan",
+ "opc",
+ "parity",
+ "xlsx_model",
+ "xlsx_read",
 ]
 
 [[package]]
