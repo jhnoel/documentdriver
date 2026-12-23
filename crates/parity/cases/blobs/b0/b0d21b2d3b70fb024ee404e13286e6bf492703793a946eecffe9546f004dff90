@@ -1,0 +1,1 @@
+{"format":"vsdx","errors":[{"code":"invalid_operation","path":"ops[0].to_glue","message":"to_glue must be s12:3, s12:top, s12, $name:3 or none","span":{"line":1,"column":54,"end_line":1,"end_column":68}}]}
