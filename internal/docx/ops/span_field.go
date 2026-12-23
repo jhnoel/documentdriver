@@ -68,66 +68,95 @@ func showsNothing(n *tree.Node) bool {
 }
 
 // fieldGap is what encloses a point between two elements of a paragraph:
-// the begin marks of the fields open there, innermost last; how many
-// fields begun in an earlier paragraph end after it; and whether it lies
-// in the instruction of one of them.
+// the begin mark of the innermost field open there, which stands for the
+// ones around it too; how many fields begun in an earlier paragraph end
+// after it; and whether it lies in the instruction of one of them.
 type fieldGap struct {
-	open        []*tree.Node
+	open        *tree.Node
 	late        int
 	instruction bool
 }
 
-// equal reports whether a and b lie in the same fields.
-func (a fieldGap) equal(b fieldGap) bool {
-	return a.late == b.late && slices.Equal(a.open, b.open)
+// sameFields returns g without what tells no two points in the same
+// fields apart.
+func (g fieldGap) sameFields() fieldGap {
+	g.instruction = false
+	return g
 }
 
-// gapBeside returns what encloses the point of paragraph p just after
-// (after) or just before n.
-func gapBeside(p, n *tree.Node, after bool) fieldGap {
+// gapsBeside returns what encloses the points of paragraph p just after
+// (after) or just before each of nodes, in one walk of p.
+func gapsBeside(p *tree.Node, nodes []*tree.Node, after bool) map[*tree.Node]fieldGap {
 	type field struct {
 		begin  *tree.Node
 		result bool
 	}
-	var gap fieldGap
+	type mark struct {
+		gap             fieldGap
+		ends, separates int
+	}
+	points := make(map[*tree.Node]*mark, len(nodes))
+	for _, n := range nodes {
+		points[n] = nil
+	}
 	var stack []field
-	outer := -1 // the fields of the gap still open, once the point is passed
-	point := func() {
-		for _, f := range stack {
-			gap.open = append(gap.open, f.begin)
-			gap.instruction = gap.instruction || !f.result
+	instructions := 0 // the open fields whose result has not begun
+	// The marks so far of fields begun in an earlier paragraph.
+	ends, separates := 0, 0
+	point := func(c *tree.Node) {
+		if _, ok := points[c]; !ok {
+			return
 		}
-		outer = len(stack)
+		m := &mark{ends: ends, separates: separates}
+		if len(stack) > 0 {
+			m.gap.open = stack[len(stack)-1].begin
+		}
+		m.gap.instruction = instructions > 0
+		points[c] = m
 	}
 	fieldWalk(p, func(c *tree.Node) {
-		if c == n && !after {
-			point()
+		if !after {
+			point(c)
 		}
 		if !model.IsW(c, "fldChar") {
 			return
 		}
+		top := len(stack) - 1
 		switch model.AttrOr(c, "fldCharType") {
 		case "begin":
 			stack = append(stack, field{begin: c})
+			instructions++
 		case "separate":
-			if len(stack) > 0 {
-				stack[len(stack)-1].result = true
-			} else if outer >= 0 {
-				gap.instruction = true
+			if top < 0 {
+				separates++
+			} else if !stack[top].result {
+				stack[top].result = true
+				instructions--
 			}
 		case "end":
-			if len(stack) > 0 {
-				stack = stack[:len(stack)-1]
-			} else if outer >= 0 {
-				gap.late++
+			if top < 0 {
+				ends++
+				return
 			}
+			if !stack[top].result {
+				instructions--
+			}
+			stack = stack[:top]
 		}
 	}, func(c *tree.Node) {
-		if c == n && after {
-			point()
+		if after {
+			point(c)
 		}
 	})
-	return gap
+	gaps := make(map[*tree.Node]fieldGap, len(nodes))
+	for n, m := range points {
+		if m != nil {
+			m.gap.late = ends - m.ends
+			m.gap.instruction = m.gap.instruction || separates > m.separates
+			gaps[n] = m.gap
+		}
+	}
+	return gaps
 }
 
 // outOfFields returns the siblings of n in paragraph p that end (after) or
@@ -155,11 +184,15 @@ func outOfFields(p, n *tree.Node, after bool) []*tree.Node {
 		if stopped {
 			break
 		}
-		if wanted && !gapBeside(p, s, after).instruction {
+		if wanted {
 			out = append(out, s)
 		}
 	}
-	return out
+	if len(out) == 0 {
+		return nil
+	}
+	gaps := gapsBeside(p, out, after)
+	return slices.DeleteFunc(out, func(s *tree.Node) bool { return gaps[s].instruction })
 }
 
 // besideField returns the element to place new content beside instead of
@@ -181,12 +214,15 @@ func rangeEdges(p, first, last *tree.Node) (start, end *tree.Node) {
 	if len(starts)+len(ends) == 2 {
 		return first, last
 	}
+	outermost := map[fieldGap]*tree.Node{}
+	gaps := gapsBeside(p, ends, true)
+	for _, e := range ends {
+		outermost[gaps[e].sameFields()] = e
+	}
+	gaps = gapsBeside(p, starts, false)
 	for _, s := range slices.Backward(starts) {
-		in := gapBeside(p, s, false)
-		for _, e := range slices.Backward(ends) {
-			if in.equal(gapBeside(p, e, true)) {
-				return s, e
-			}
+		if e := outermost[gaps[s].sameFields()]; e != nil {
+			return s, e
 		}
 	}
 	return first, last
