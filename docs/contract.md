@@ -2774,7 +2774,8 @@ a number past the last), or names one twice, is `not_found` at
 `mc:AlternateContent`, an a14 choice with the equation and a fallback
 whose picture shows the whole text, takes a `text.set` that keeps every
 equation, in its order, and a `text.replace`: the choice is written and the fallback, picture
-and all, stays as it was, reported as the hazard `stale-picture` (a
+and all, stays as it was, reported as the hazard `stale-picture`, on copies the plan makes of it
+afterwards too (a
 fallback that holds text and no picture is written too, without the
 equations). Deleting or reordering an equation is refused
 (`operation_failed` at `ops[n].delete`, or `ops[n].html` for a
@@ -2791,8 +2792,10 @@ a field has formatting, which stands around it (`<b><opaque …></b>`) and
 may be changed, and one in an `mc:AlternateContent` object may be moved or
 deleted. `text.replace` matches the text a field shows, and refuses
 (`operation_failed`) a match that touches one. A field inside a
-paragraph's own `mc:AlternateContent` shows as plain text. Writing a new
-field is not supported.
+paragraph's own `mc:AlternateContent` shows as plain text, and is as safe:
+an `html` that changes, moves or leaves out such a paragraph is refused, as
+is a `text.replace` that touches the field. Writing a new field is not
+supported.
 
 **vsdx** text uses the pptx text grammar's subset that Visio stores
 (`help html`): `<p>`, `<ul><li>` (`data-char`), `<b> <i> <u> <s>`,

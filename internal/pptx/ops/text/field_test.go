@@ -125,3 +125,27 @@ func TestFieldBranches(t *testing.T) {
 		t.Errorf("version without a field: %s", got)
 	}
 }
+
+// TestFieldInAlternateContent: a field in a paragraph's own
+// mc:AlternateContent shows as plain text, and no edit makes it plain text
+// or drops it: what touches its paragraph is refused, what does not keeps it.
+func TestFieldInAlternateContent(t *testing.T) {
+	const ac = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">` + fldXML + `</mc:Choice><mc:Fallback>` + fldXML + `</mc:Fallback></mc:AlternateContent>`
+	src := fieldBody(`<a:r><a:rPr lang="en-US"/><a:t>Page </a:t></a:r>` + ac + `</a:p><a:p><a:r><a:t>Second</a:t></a:r>`)
+	const first = `<p lang="en-US">Page 3</p>`
+	f := newFake(t, src)
+	for _, h := range []string{`<p lang="en-US">Slide 3</p><p>Second</p>`, "<p>Second</p>", "<p>Second</p>" + first, `<p lang="en-US"><b>Page 3</b></p>`, ""} {
+		if err := SetAt(f, h, nil, "slide1/s3", nil); !errors.Is(err, ErrUnsupported) {
+			t.Errorf("%q: %v", h, err)
+		}
+	}
+	if _, err := ReplaceText(f, "3", "4", false, 0); !errors.Is(err, ErrCrossing) {
+		t.Errorf("replace: %v", err)
+	}
+	if f.replaces != 0 {
+		t.Error("a refusal wrote")
+	}
+	if err := SetAt(f, first+"<p>Third</p>", nil, "slide1/s3", nil); err != nil || f.xml(0) != strings.Replace(src, "Second", "Third", 1) {
+		t.Errorf("beside it: %v\n%s", err, f.xml(0))
+	}
+}

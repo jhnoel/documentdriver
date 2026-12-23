@@ -1,0 +1,1 @@
+{"ops":[{"op":"text.replace","at":"slide1/s13","select":"today","with":"now"},{"op":"object.duplicate","at":"slide1/s13","as":"a"},{"op":"slide.duplicate","at":"slide1"}]}

@@ -903,6 +903,17 @@ func (o *Duplicate) apply(t *Tx) error {
 	release := t.ws.HoldObjects(cp.Part())
 	t.markMade(cp, true)
 	release()
+	if len(t.stalePictures) > 0 {
+		pairs, err := t.ws.CopiedObjects(ref, cp)
+		if err != nil {
+			return err
+		}
+		copies := make(map[string]string, len(pairs))
+		for from, to := range pairs {
+			copies[from.String()] = to.String()
+		}
+		t.copyStalePictures(copies)
+	}
 	if err := t.bind(o.Spec.Alias, cp); err != nil {
 		return err
 	}

@@ -258,3 +258,49 @@ fn equation_placeholders() {
     })
     .unwrap();
 }
+
+/// A copy made of a text whose picture is stale (the object's, a group's, a
+/// slide's, a copy's) is reported too; one made before the edit is not.
+#[test]
+fn stale_picture_copies() {
+    // The fixture leaves the fallback's picture fill out; here it counts.
+    let slide = equations();
+    let (choice, fallback) = slide.rsplit_once("<a:noFill/></p:spPr>").unwrap();
+    let fill = "<a:blipFill><a:blip/><a:stretch><a:fillRect/></a:stretch></a:blipFill></p:spPr>";
+    let src = decks::deck(&format!("{choice}{fill}{fallback}"));
+    let out = format!("{}/out.pptx", decks::temp_dir());
+    let shown = html_of(&src, "slide1/s5");
+    let edit = || text_set("slide1/s5", &shown.replacen("<p>", "<p>Mass is ", 1));
+    let dup = |at: &str, name: &str| op("object.duplicate", at, &[("as", name.into())]);
+    let group = || {
+        r#"{"op":"group.create","name":"G","at":["slide1/s2","slide1/s5"],"as":"g"}"#.to_string()
+    };
+    let edit_copy = text_set(
+        "$a",
+        r#"<p>x <opaque data-ref="$a/equation:1"></opaque></p>"#,
+    );
+    for (ops, want) in [
+        (
+            vec![edit(), dup("slide1/s5", "a"), dup("$a", "b")],
+            "slide1/s5 slide1/s6 slide1/s7",
+        ),
+        (vec![dup("slide1/s5", "a"), edit()], "slide1/s5"),
+        (
+            vec![dup("slide1/s5", "a"), edit_copy, dup("$a", "b")],
+            "slide1/s6 slide1/s7",
+        ),
+        (vec![edit(), group(), dup("$g", "h")], "slide1/s5 slide1/s9"),
+        (
+            vec![edit(), op("slide.duplicate", "slide1", &[])],
+            "slide1/s5 slide2/s5",
+        ),
+    ] {
+        let done = run_ops(&src, &out, &ops, &Options::default()).unwrap();
+        let stale = done.result.hazards.iter();
+        let ids: Vec<&str> = stale
+            .filter(|h| h.kind == "stale-picture")
+            .map(|h| &*h.id)
+            .collect();
+        assert_eq!(ids.join(" "), want, "{ops:?}");
+    }
+}

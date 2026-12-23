@@ -170,6 +170,7 @@ func (o *SlideDuplicate) apply(t *Tx) error {
 	}
 	t.ws.SlidesChanged()
 	t.createdSlides = append(t.createdSlides, edit.SlideName(copied))
+	t.copyStalePictures(map[string]string{edit.SlideName(part): edit.SlideName(copied)})
 	t.bindSlide(o.Alias, copied)
 	return nil
 }

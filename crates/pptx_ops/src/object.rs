@@ -1242,6 +1242,14 @@ impl Op for Duplicate {
         let held = t.ws.hold_objects(&cp.part());
         t.mark_made(&cp, true);
         drop(held);
+        if !t.stale_pictures.borrow().is_empty() {
+            let pairs = t.ws.copied_objects(&r, &cp)?;
+            let copies = pairs
+                .iter()
+                .map(|(from, to)| (from.string(), to.string()))
+                .collect();
+            t.copy_stale_pictures(&copies);
+        }
         t.bind(&self.spec.alias, &cp)?;
         let (dx, dy) = (self.spec.dx, self.spec.dy);
         if dx.set || dy.set {

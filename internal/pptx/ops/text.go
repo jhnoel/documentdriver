@@ -110,6 +110,21 @@ func (t *Tx) noteStalePicture(h *edit.Handle, at string, write func() error) err
 	return nil
 }
 
+// copyStalePictures records that each object of copies, addressed by its
+// source (slide3/s17), holds the picture its source does now, stale if the
+// source's is. A copy of a whole slide passes the slides (slide3).
+func (t *Tx) copyStalePictures(copies map[string]string) {
+	for _, at := range t.stalePictures {
+		parts := strings.SplitN(at, "/", 3)
+		for n := 1; n <= min(2, len(parts)); n++ {
+			from := strings.Join(parts[:n], "/")
+			if to, ok := copies[from]; ok {
+				t.stalePictures = append(t.stalePictures, to+strings.TrimPrefix(at, from))
+			}
+		}
+	}
+}
+
 // StalePictures returns the addresses of the objects a text the plan wrote
 // is in (slide3/s17) whose picture fallback still shows the text as it was,
 // each once, in the order first written.
