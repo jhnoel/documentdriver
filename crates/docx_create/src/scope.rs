@@ -18,8 +18,11 @@ breaks, tabs, equations, page-number and page-count fields), lists
 data-level-text as read shows them: the lists of one data-list are one
 numbering, its number the data-list, continuing from list to list,
 data-level its level and data-level-text its level's number text; a
-list without data-list takes the lowest number no data-list names, and
-one without data-level-text the template's; a level of a numbering no
+list without data-list in an item of another is the next level of that
+list's numbering, or a numbering of its own where that level has
+another format or would not continue with its start; any other list
+without data-list takes the lowest number no data-list names, and one
+without data-level-text has the template's; a level of a numbering no
 list of its data-list is at takes the kind of the data-list's first
 list (a bullet, or its number format), that kind's template text and
 start 1; in a level text, % and one digit n stands for level

@@ -248,11 +248,11 @@ fn lists() {
         html,
         &[
             r#"<ol data-list="1" data-level="1" start="3" type="1" data-level-text="%1."><li data-marker="3."><p id=""#,
-            r#"<ol data-list="2" data-level="2" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id=""#,
+            r#"<ol data-list="1" data-level="2" start="1" type="a" data-level-text="%2."><li data-marker="a."><p id=""#,
             r#"<li data-marker="b."><h2 id=""#,
             r#"<li data-marker="4.">"#,
-            r#"<ul data-list="3" data-level="1" data-level-text="•"><li data-marker="•">"#,
-            r#"<ul data-list="4" data-level="2" data-level-text="•">"#,
+            r#"<ul data-list="2" data-level="1" data-level-text="•"><li data-marker="•">"#,
+            r#"<ul data-list="2" data-level="2" data-level-text="•">"#,
             r#"type="I" data-level-text="%3."><li data-marker="I.">"#,
             r#"start="2" type="A" data-level-text="%1."><li data-marker="B.">"#,
             r#"type="i" data-level-text="%1."><li data-marker="i.">"#,
@@ -347,4 +347,65 @@ fn images() {
         1,
         "{names:?}"
     );
+}
+
+/// A list in an item of another is the next level of that list's numbering,
+/// unless it has a data-list or that level cannot count as it says: then it
+/// is a numbering of its own. Every item shows the number its html gives it.
+#[test]
+fn nested_lists() {
+    for (html, want) in [
+        // Each nested list starts again; two of one level share it.
+        (
+            "<ol><li>a<ol><li>b</li></ol></li><li>c<ol><li>d</li><li>e</li></ol></li></ol>",
+            "1/1:1. 1/2:1. 1/1:2. 1/2:1. 1/2:2.",
+        ),
+        ("<ul><li>a<ol><li>b</li></ol></li></ul>", "1/1:• 1/2:1."),
+        (
+            r#"<ol><li>a<ol data-list="7"><li>b</li></ol></li></ol>"#,
+            "1/1:1. 7/2:1.",
+        ),
+        (
+            r#"<ol data-list="7"><li>a<ol><li>b</li></ol></li></ol>"#,
+            "7/1:1. 7/2:1.",
+        ),
+        // Another format, or another start than the next number.
+        (
+            r#"<ol><li>a<ol><li>b</li></ol></li><li>c<ol type="a"><li>d</li></ol></li></ol>"#,
+            "1/1:1. 1/2:1. 1/1:2. 2/2:a.",
+        ),
+        (
+            r#"<ol><li>a<ol start="3"><li>b</li></ol></li><li>c<ol><li>d</li></ol></li></ol>"#,
+            "1/1:1. 1/2:3. 1/1:2. 2/2:1.",
+        ),
+        (
+            "<ol><li>a<ol><li>b</li></ol><ol><li>d</li></ol></li></ol>",
+            "1/1:1. 1/2:1. 2/2:1.",
+        ),
+        // A level a list with a data-list is at stays that list's.
+        (
+            r#"<ol data-list="7"><li>a<ol><li>b</li></ol></li></ol><ol data-list="7" data-level="2" type="i"><li>c</li></ol>"#,
+            "7/1:1. 1/2:1. 7/2:i.",
+        ),
+    ] {
+        let page = round_trip(html, &[]);
+        let attr = |tag: &str, name: &str| {
+            let at = tag.find(&format!("{name}=\""))? + name.len() + 2;
+            tag[at..].split('"').next().map(str::to_string)
+        };
+        let mut lists: Vec<String> = Vec::new();
+        let mut got = Vec::new();
+        for tag in page.split('<') {
+            if tag.starts_with("ol ") || tag.starts_with("ul ") {
+                let (id, level) = (attr(tag, "data-list"), attr(tag, "data-level"));
+                lists.push(format!("{}/{}", id.unwrap(), level.unwrap()));
+            } else if tag.starts_with("/ol") || tag.starts_with("/ul") {
+                lists.pop();
+            } else if tag.starts_with("li ") {
+                let marker = attr(tag, "data-marker").unwrap();
+                got.push(format!("{}:{marker}", lists.last().unwrap()));
+            }
+        }
+        assert_eq!(got.join(" "), want, "{html}\n{page}");
+    }
 }

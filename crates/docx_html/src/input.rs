@@ -192,13 +192,15 @@ pub(crate) fn lower_html(
 #[derive(Clone, Debug, Default)]
 pub(crate) struct List {
     pub(crate) id: i64,
+    /// parent is the id of the list whose item holds this one, 0 for none.
+    pub(crate) parent: i64,
     pub(crate) level: i64,
     pub(crate) format: String,
     pub(crate) start: u32,
     /// startSet: the start attribute was given (a list continuing an
     /// earlier one of its data-list checks it).
     pub(crate) start_set: bool,
-    /// key is the data-list value, absent for a list of its own.
+    /// key is the data-list value, absent when not given.
     pub(crate) key: Opt<String>,
     /// levelText is the data-level-text value, absent when not given.
     pub(crate) level_text: Opt<String>,
@@ -671,6 +673,7 @@ pub(crate) fn lower_head(n: &htmlx::Node) -> gostd::Result<()> {
 pub(crate) fn list_attrs(li: &List) -> Vec<TagAttr> {
     let mut a = vec![
         valued("list-id", li.id.to_string()),
+        valued("list-parent", li.parent.to_string()),
         valued("list-level", li.level.to_string()),
         valued("list-format", li.format.as_str()),
         valued("list-start", li.start.to_string()),
@@ -847,7 +850,7 @@ impl Lower<'_> {
             out.extend(list_paragraph(pending));
         }
         // Each additional paragraph of this list explicitly belongs to this
-        // item; nested lists have their own ids and are left untouched.
+        // item; nested lists have ids of their own and are left untouched.
         let mut seen = false;
         for e in out.iter_mut().filter(|e| e.kind == EvKind::Open) {
             if let Some(j) = e

@@ -240,6 +240,8 @@ pub struct ListAttrs {
     pub continuation: bool,
     /// ID is the paragraph's <ol> or <ul>, one per list element.
     pub id: u32,
+    /// Parent is the ID of the list whose item holds this one, 0 for none.
+    pub parent: u32,
     /// Level is the w:ilvl, from 0: one less than data-level, or one below its enclosing list's
     /// level (0 at the top).
     pub level: u32,
@@ -250,7 +252,8 @@ pub struct ListAttrs {
     /// StartSet: the list's start attribute was given.
     pub start_set: bool,
     /// Key is the list's data-list: lists of one key are one numbering
-    /// definition. Absent, the list is a definition of its own.
+    /// definition. Absent, the list is the next level of its parent's
+    /// definition where that can be, else a definition of its own.
     pub key: Opt<String>,
     /// LevelText is the list's data-level-text: its level's number text
     /// (w:lvlText), %n standing for level n's number. Absent, the level

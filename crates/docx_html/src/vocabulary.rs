@@ -113,7 +113,7 @@ pub static ATTRIBUTES: &[Attribute] = &[
     attribute("data-highlight", &["mark"], "the highlight colour, by Word's name (yellow, darkBlue)"),
     attribute("data-break", &["br"], "page or column; left out, a line break"),
     attribute("display", &["equation"], "inline or block, required"),
-    attribute("data-list", &["ul", "ol"], "a number from 1: lists of one number are one numbering"),
+    attribute("data-list", &["ul", "ol"], "a number from 1: lists of one number are one numbering; left out, a nested list is the next level of the one around it"),
     attribute("data-level", &["ul", "ol"], "the list's level, 1 to 9; left out, its depth"),
     attribute("start", &["ol", "ul"], "the first item's number, from 1; left out, 1"),
     attribute("type", &["ol"], "1, a, A, i or I; left out, 1"),

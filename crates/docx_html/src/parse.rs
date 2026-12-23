@@ -325,6 +325,7 @@ impl DialectState {
                 } else {
                     "decimal".to_string()
                 },
+                parent: number("list-parent").unwrap_or_default(),
                 start: number("list-start").unwrap_or(1),
                 start_set: t.is("list-start-set", "true"),
                 key: t.value("list-key"),
