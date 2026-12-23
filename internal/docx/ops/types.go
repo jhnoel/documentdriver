@@ -120,6 +120,16 @@ const (
 	ModeDirect ChangeMode = "direct"
 )
 
+// Redline is how a tracked replacement is marked (docs/contract.md,
+// section 3).
+type Redline string
+
+// The redlines: the words that differ, or the old text and the new whole.
+const (
+	RedlineAuto  Redline = "auto"
+	RedlineExact Redline = "exact"
+)
+
 // InsertPosition is before or after an anchor.
 type InsertPosition string
 
@@ -133,6 +143,7 @@ type ChromeKind string
 // reference lists them.
 var unitEnums = map[string][]string{
 	"ChangeMode":     {"track", "direct"},
+	"Redline":        {"auto", "exact"},
 	"InsertPosition": {"before", "after"},
 	"CommentStatus":  {"open", "resolved"},
 	"ChromeKind":     {"default", "first", "even"},

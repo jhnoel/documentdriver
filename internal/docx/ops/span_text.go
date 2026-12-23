@@ -232,7 +232,8 @@ func (env *Env) checkSelection(t *textTarget, para *span.Para, comments [][2]int
 // that would leave the text as it is are dropped first, so a plan that
 // changes nothing writes nothing; every other one's selection is checked
 // (checkSelection) before any is applied, right to left so the offsets
-// of those to the left stay valid.
+// of those to the left stay valid. An exact redline is then made of all
+// of them together (exactRedline).
 func (env *Env) editText(t *textTarget, edits []textEdit) error {
 	para := span.Read(t.p)
 	current := []rune(para.Text(model.Current))
@@ -261,7 +262,29 @@ func (env *Env) editText(t *textTarget, edits []textEdit) error {
 		}
 		para = span.Read(t.p)
 	}
-	return nil
+	if !env.exact() {
+		return nil
+	}
+	return env.exactRedline(t.h, t.part, t.p, writtenRanges(para, live), nil)
+}
+
+// writtenRanges returns the all-view ranges, first to last, of the new
+// text of edits, which are applied and in order from the last to the
+// first: a selection replaced by nothing has none, nor has an insertion.
+// para is the reading of the paragraph as it stands.
+func writtenRanges(para *span.Para, edits []textEdit) [][2]int {
+	to := para.Offsets(model.Current)
+	var out [][2]int
+	moved := 0
+	for _, e := range slices.Backward(edits) {
+		n := utf8.RuneCountInString(e.with)
+		at := e.cs + moved
+		moved += n - (e.ce - e.cs)
+		if n > 0 && e.cs < e.ce {
+			out = append(out, [2]int{to[at], to[at+n-1] + 1})
+		}
+	}
+	return out
 }
 
 // replaceRange applies one edit: the word diff between the selected text

@@ -130,7 +130,7 @@ func (env *Env) keepStory(h *core.Handle, part string, root *tree.Node, paras []
 		if !ru.same {
 			t := replaceTarget{part: part, p: p, h: h, link: link, reads: reads,
 				note: refuseNote("a note can be written only in a paragraph of the document's body")}
-			if err := (&ReplaceParagraph{}).replaceContent(env, h, t, ru.atoms, sent[i], pieces, true, eqTemplate, ru); err != nil {
+			if err := (&ReplaceParagraph{}).replaceWhole(env, h, t, ru.atoms, sent[i], pieces, true, eqTemplate, ru); err != nil {
 				return true, err
 			}
 		}
