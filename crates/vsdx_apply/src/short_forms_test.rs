@@ -74,6 +74,10 @@ const FORMS: &[[&str; 2]] = &[
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='color:#abc'>x</span></p>"}"#,
         r#"{"op":"text.set","at":"page0/s1","html":"<p><span style='color:AABBCC'>x</span></p>"}"#,
     ],
+    [
+        r#"{"op":"object.set","at":"page0/s5","line":{"width":2,"begin":"dot","end":{"arrow":"triangle","size":3}}}"#,
+        r#"{"op":"object.set","at":"page0/s5","line":{"width":2,"begin":{"arrow":"dot"},"end":{"arrow":"4","size":3}}}"#,
+    ],
 ];
 
 /// Operations on a fixture that give a value in a form that is not taken,
@@ -173,6 +177,11 @@ const REFUSALS: &[[&str; 3]] = &[
         "v5-glue",
         r#"{"op":"text.set","at":"page0/s1","html":"<p style='font-family:Calibri'>x</p>"}"#,
         "paragraph style property font-family is not in the text grammar: put it on a <span> in the paragraph",
+    ],
+    [
+        "v5-glue",
+        r#"{"op":"object.set","at":"page0/s5","line":{"w":2}}"#,
+        "unknown field \"w\"",
     ],
 ];
 

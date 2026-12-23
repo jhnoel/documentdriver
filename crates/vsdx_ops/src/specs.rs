@@ -183,7 +183,7 @@ pub struct ObjectAddSpec {
     #[tag(
         json = "line,omitempty",
         plan = "optional",
-        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is \"#RRGGBB\"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
+        doc = "\"none\" or {width, color, dash, begin, end}, as read shows line; color is \"#RRGGBB\"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
     )]
     pub line: Option<LineSpec>,
     #[tag(
@@ -313,7 +313,7 @@ pub struct ObjectSetSpec {
     #[tag(
         json = "line,omitempty",
         plan = "optional",
-        doc = "\"none\" or {w, color, dash, begin, end}, as read shows line; color is \"#RRGGBB\"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
+        doc = "\"none\" or {width, color, dash, begin, end}, as read shows line; color is \"#RRGGBB\"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: \"none\", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index \"1\" to \"45\" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6."
     )]
     pub line: Option<LineSpec>,
     #[tag(
@@ -485,7 +485,7 @@ impl LineSpec {
         cli::ObjectHelp {
             name: "Line",
             fields: vec![
-                cli::field_doc("w", "number", "The width in points, or the plan's units."),
+                cli::field_doc("width", "number", "The width, 0 or more, in points or the plan's units."),
                 color_doc("color", ""),
                 cli::field_doc("dash", "string or integer", "The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot."),
                 cli::field_doc("begin", "string or object", "The arrowhead at from: \"none\", triangle, stealth, dot, or an arrow's number as a string, \"1\" to \"45\".").holding("LineEnd", vec![cli::field_doc("arrow", "!string", "triangle, stealth, dot, none, or the number."), cli::field_doc("size", "integer", "0 to 6.")]),
@@ -501,13 +501,13 @@ impl LineSpec {
     }
 }
 
-/// LineSpec is a line: "none" or {w, color, dash}.
+/// LineSpec is a line: "none" or {width, color, dash, begin, end}.
 #[derive(Clone, Default, godrive::Plan)]
 pub struct LineSpec {
     #[tag(go = "None")]
     pub none: bool,
-    #[tag(go = "W")]
-    pub w: Option<f64>,
+    #[tag(go = "Width")]
+    pub width: Option<f64>,
     #[tag(go = "Color")]
     pub color: String,
     #[tag(go = "Dash")]

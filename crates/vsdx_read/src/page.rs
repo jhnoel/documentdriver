@@ -150,8 +150,8 @@ pub(crate) struct FillJSON {
 /// lineJSON is a line as read shows it.
 #[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
 pub(crate) struct LineJSON {
-    #[tag(json = "w,omitempty")]
-    pub w: Number,
+    #[tag(json = "width,omitempty")]
+    pub width: Number,
     #[tag(json = "color,omitempty")]
     pub color: String,
     #[tag(json = "dash,omitempty")]
@@ -441,7 +441,7 @@ pub(crate) fn line_json_of(l: Option<&vsdx_model::Line>, in_: bool) -> Option<Sh
     }
     let (begin, end) = (l.begin.borrow().clone(), l.end.borrow().clone());
     let j = LineJSON {
-        w: if l.has_w {
+        width: if l.has_w {
             length_num(l.w, in_)
         } else {
             Number::default()
@@ -825,7 +825,7 @@ mod tests {
         };
         assert_eq!(
             json(&line_json_of(Some(&line), true)),
-            r#"{"w":0,"begin":{"arrow":"dot"}}"#
+            r#"{"width":0,"begin":{"arrow":"dot"}}"#
         );
     }
 

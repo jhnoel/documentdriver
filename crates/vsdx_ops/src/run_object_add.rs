@@ -1078,7 +1078,7 @@ impl ObjectAddSpec {
                 && !line.none
             {
                 shape.line_hex = line.color.clone();
-                if let Some(w) = line.w {
+                if let Some(w) = line.width {
                     shape.line_weight = w * scale / vsdx_vsd::POINTS_PER_INCH as f64;
                 }
             }
@@ -1952,7 +1952,7 @@ pub(crate) fn add_paint(
             if !line.color.is_empty() && !emitted {
                 cells.push(cell(vsdx_vsd::CELL_LINE_COLOR, &line.color));
             }
-            if let Some(w) = line.w
+            if let Some(w) = line.width
                 && !emitted
             {
                 cells.push(cell(

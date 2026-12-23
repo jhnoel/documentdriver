@@ -246,57 +246,51 @@ pub(crate) fn decode_fill_pattern(v: &cli::Value, path: &str, d: &mut cli::Decod
 }
 
 impl LineSpec {
-    /// DecodePlan implements cli.PlanDecoder: "none" or an object with w, a
-    /// colour and dash (a string or a number, as stored), with an
-    /// invalid_operation fault for a dash that is not a number.
+    /// Decodes a line in the form every format takes: dash is a string or a
+    /// number, as stored, and a size a whole number. Whether an arrow is
+    /// written is decided against the document when the op runs.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        if v.kind == cli::Kind::String {
-            if v.str != "none" {
-                refuse(
-                    v,
-                    path,
-                    d,
-                    format!("line {}: want \"none\" or an object", q(&v.str)),
-                );
+        *self = LineSpec::default();
+        let p = match d.line(v, path, &[]) {
+            Some(cli::PlanLine::Parts(p)) => p,
+            Some(cli::PlanLine::None) => {
+                self.none = true;
                 return;
             }
-            self.none = true;
-            self.w = None;
-            self.color.clear();
-            self.dash.clear();
-            return;
+            None => return,
+        };
+        let at = |name| cli::join(path, name);
+        self.width = p.width;
+        if let Some(v) = p.color {
+            self.color = d.color(v, &at("color")).unwrap_or_default();
         }
-        if v.kind != cli::Kind::Object {
-            d.fail(
-                cli::CODE_INVALID_PLAN,
-                path,
-                v,
-                format!("expected \"none\" or an object, found {}", v.kind),
-            );
-            return;
+        if let Some(v) = p.dash {
+            self.dash = decode_dash(v, &at("dash"), d);
         }
-        self.none = false;
-        for m in &v.members {
-            let mp = cli::join(path, &m.key);
-            match m.key.as_str() {
-                "w" => {
-                    let Some(w) = decoded::<f64>(&m.value, &mp, d) else {
-                        continue;
-                    };
-                    if w < 0.0 {
-                        refuse(&m.value, &mp, d, format!("w {} is negative", V(w)));
-                        continue;
-                    }
-                    self.w = Some(w);
-                }
-                "color" => self.color = d.color(&m.value, &mp).unwrap_or_default(),
-                "dash" => self.dash = decode_dash(&m.value, &mp, d),
-                "begin" => self.begin = decode_line_end(&m.value, &mp, d),
-                "end" => self.end = decode_line_end(&m.value, &mp, d),
-                _ => unknown_field(m, &mp, &["w", "color", "dash", "begin", "end"], d),
-            }
+        self.begin = p.begin.map(|e| line_end(e, &at("begin"), d));
+        self.end = p.end.map(|e| line_end(e, &at("end"), d));
+    }
+}
+
+/// One arrowhead of a line, whose size is a whole number from 0 to 6.
+fn line_end(e: cli::LineEndParts, path: &str, d: &mut cli::Decoder) -> Rc<LineEndSpec> {
+    let mut end = LineEndSpec {
+        arrow: e.arrow.str.clone(),
+        size: None,
+    };
+    let at = cli::join(path, "size");
+    if let Some(v) = e.size
+        && let Some(size) = decoded::<f64>(v, &at, d)
+    {
+        let max = vsdx_vsd::ARROW_SIZE_MAX;
+        if (0.0..=max as f64).contains(&size) && size == size.trunc() {
+            end.size = Some(size);
+        } else {
+            let msg = format!("size {}: want a whole number from 0 to {max}", V(size));
+            refuse(v, &at, d, msg);
         }
     }
+    Rc::new(end)
 }
 
 /// decodeDash decodes the LinePattern number at path, a number or the
@@ -320,69 +314,6 @@ fn decode_dash(v: &cli::Value, path: &str, d: &mut cli::Decoder) -> String {
         return String::new();
     }
     dash.clone()
-}
-
-/// decodeLineEnd decodes one arrowhead: a string (a name, "none", or
-/// an index string) or {arrow, size}; size must be a number from 0 to
-/// 6 (invalid_operation otherwise). Whether the arrow is written is
-/// decided against the document when the op runs.
-pub(crate) fn decode_line_end(
-    v: &cli::Value,
-    path: &str,
-    d: &mut cli::Decoder,
-) -> Option<Rc<LineEndSpec>> {
-    if v.kind == cli::Kind::String {
-        return Some(Rc::new(LineEndSpec {
-            arrow: v.str.clone(),
-            size: None,
-        }));
-    }
-    if v.kind != cli::Kind::Object {
-        d.fail(
-            cli::CODE_INVALID_PLAN,
-            path,
-            v,
-            format!(
-                "expected \"none\", an arrow name or an object, found {}",
-                v.kind
-            ),
-        );
-        return None;
-    }
-    let mut e = LineEndSpec::default();
-    let mut seen = false;
-    for m in &v.members {
-        let mp = cli::join(path, &m.key);
-        match m.key.as_str() {
-            "arrow" => {
-                if let Some(arrow) = decoded::<String>(&m.value, &mp, d) {
-                    e.arrow = arrow;
-                    seen = true;
-                }
-            }
-            "size" => {
-                let Some(sz) = decoded::<f64>(&m.value, &mp, d) else {
-                    continue;
-                };
-                let max = vsdx_vsd::ARROW_SIZE_MAX;
-                if !(0.0..=max as f64).contains(&sz) || sz != sz.trunc() {
-                    refuse(
-                        &m.value,
-                        &mp,
-                        d,
-                        format!("size {}: want a whole number from 0 to {max}", V(sz)),
-                    );
-                    continue;
-                }
-                e.size = Some(sz);
-            }
-            _ => unknown_field(m, &mp, &["arrow", "size"], d),
-        }
-    }
-    if !seen {
-        missing_field(v, path, "arrow", d);
-    }
-    Some(Rc::new(e))
 }
 
 impl ShadowSpec {

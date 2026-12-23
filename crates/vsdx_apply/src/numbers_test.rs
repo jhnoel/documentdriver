@@ -49,12 +49,12 @@ pub(crate) fn read_page(data: &[u8]) -> String {
 #[test]
 fn connector_line_in_the_units_of_the_plan() {
     for plan in [
-        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[3,3],"line":{"w":0.1}}]}"#,
-        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","geom":"rect","box":[1,1,2,2],"line":{"w":0.1}}]}"#,
-        r#"{"ops":[{"op":"object.add","at":"page0","kind":"connector","from":[72,72],"to":[216,216],"line":{"w":7.2}}]}"#,
+        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","kind":"connector","from":[1,1],"to":[3,3],"line":{"width":0.1}}]}"#,
+        r#"{"units":"in","ops":[{"op":"object.add","at":"page0","geom":"rect","box":[1,1,2,2],"line":{"width":0.1}}]}"#,
+        r#"{"ops":[{"op":"object.add","at":"page0","kind":"connector","from":[72,72],"to":[216,216],"line":{"width":7.2}}]}"#,
     ] {
         let page = applied("v1-minimal", plan);
-        assert!(page.contains(r#""line":{"w":7.2,"#), "{plan}: {page}");
+        assert!(page.contains(r#""line":{"width":7.2,"#), "{plan}: {page}");
     }
 }
 

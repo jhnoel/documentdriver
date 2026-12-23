@@ -8,7 +8,7 @@ use crate::*;
 const PLANS: [&str; 17] = [
     r#"{"op":"object.move","at":"page0/s1","dx":36}"#,
     r##"{"op":"object.set","at":"page0/s1","fill":{"hex":"#FF0000"}}"##,
-    r##"{"op":"object.set","at":"page0/s1","line":{"w":2,"color":"#00FF00","dash":2}}"##,
+    r##"{"op":"object.set","at":"page0/s1","line":{"width":2,"color":"#00FF00","dash":2}}"##,
     r#"{"op":"object.set","at":"page0/s3","from_glue":"none"}"#,
     r#"{"op":"object.set","at":"page0/s5","to_glue":"s2:1"}"#,
     r#"{"op":"object.set","at":"page0/s1","hyperlinks":[{"address":"https://a.example/"}]}"#,

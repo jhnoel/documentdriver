@@ -284,8 +284,8 @@ export type Op =
  *     fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its FillPattern number, 2 to 24.
  *     fill.bg          string or object, optional. What is behind the pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
  *       fill.bg.hex    string, required. The colour, #RRGGBB.
- *   line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
- *     line.w           number, optional. The width in points, or the plan's units.
+ *   line               object|"none", optional. "none" or {width, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
+ *     line.width       number, optional. The width, 0 or more, in points or the plan's units.
  *     line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
  *       line.color.hex string, required. The colour, #RRGGBB.
  *     line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
@@ -397,7 +397,7 @@ export interface ObjectAdd {
   html?: string;
   /** "none", a colour as "#RRGGBB" for a solid fill, or a pattern fill {pattern, hex, bg}, as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background, a colour or "none" (default "none": clear). */
   fill?: string | Fill;
-  /** "none" or {w, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6. */
+  /** "none" or {width, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6. */
   line?: "none" | Line;
   /** [x, y] begin end in view points, as read shows from; for a connector or 1-D master. */
   from?: readonly number[];
@@ -460,8 +460,8 @@ export interface FillPattern {
 
 /** Line of object.add and others. */
 export interface Line {
-  /** The width in points, or the plan's units. */
-  w?: number;
+  /** The width, 0 or more, in points or the plan's units. */
+  width?: number;
   /** #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too. */
   color?: string | Color;
   /** The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot. */
@@ -564,8 +564,8 @@ export interface Hyperlink {
  *     fill.pattern     hatch_up|hatch_down|grid|cross_hatch|horizontal|vertical|dots|hatch_up_fine|hatch_down_fine|grid_fine|cross_hatch_fine|horizontal_fine|vertical_fine or integer, optional. A pattern by its name, or by its FillPattern number, 2 to 24.
  *     fill.bg          string or object, optional. What is behind the pattern: "none", the default, or #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
  *       fill.bg.hex    string, required. The colour, #RRGGBB.
- *   line               object|"none", optional. "none" or {w, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
- *     line.w           number, optional. The width in points, or the plan's units.
+ *   line               object|"none", optional. "none" or {width, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6.
+ *     line.width       number, optional. The width, 0 or more, in points or the plan's units.
  *     line.color       string or object, optional. #RRGGBB, as read shows it; RRGGBB, #RGB and {"hex": ...} are taken too.
  *       line.color.hex string, required. The colour, #RRGGBB.
  *     line.dash        string or integer, optional. The line pattern's number: 1 is solid, 2 dashed, 3 dotted, 4 dash and dot.
@@ -634,7 +634,7 @@ export interface ObjectSet {
   name?: string;
   /** "none", a colour as "#RRGGBB" for a solid fill, or a pattern fill {pattern, hex, bg}, as read shows fill: pattern a name (hatch_up, hatch_down, grid, cross_hatch, horizontal, vertical, dots, hatch_up_fine, hatch_down_fine, grid_fine, cross_hatch_fine, horizontal_fine, vertical_fine) or a FillPattern number 2 to 24, hex the pattern colour (default #000000), bg the background, a colour or "none" (default "none": clear). */
   fill?: string | Fill;
-  /** "none" or {w, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6. */
+  /** "none" or {width, color, dash, begin, end}, as read shows line; color is "#RRGGBB"; dash is the LinePattern number as a number or string; begin and end (connectors, open polylines and open curves) are the arrowheads at from and to: "none", a name (triangle, stealth, dot: a filled circle centred on the end), a built-in arrow index "1" to "45" (read shows the index for arrows other than 4, 5 and 10), or {arrow, size}, size 0 to 6. */
   line?: "none" | Line;
   /** [x, y] begin end in view points, as read shows from; for a connector. */
   from?: readonly number[];
