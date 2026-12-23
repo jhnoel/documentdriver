@@ -9,7 +9,7 @@ use std::sync::LazyLock;
 pub struct SetSectionLayout {
     #[tag(
         json = "at",
-        doc = "The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.",
+        doc = "The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.",
         default_ = "null"
     )]
     pub at: Option<SectionAddress>,

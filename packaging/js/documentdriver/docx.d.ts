@@ -424,6 +424,9 @@ export interface PlanStyles {
  *   select must be non-empty
  *   occurrence must be positive
  *   occurrence and all exclude each other
+ *   select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
+ *   refused when change_mode is direct: a selection overlapping a tracked change or a comment range
  */
 export interface TextReplace {
   op: "text.replace";
@@ -472,6 +475,9 @@ export interface TextReplace {
  *   occurrence picks a within match; it requires within
  *   edits must list at least one replacement
  *   each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence
+ *   select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
+ *   refused when change_mode is direct: a selection overlapping a tracked change or a comment range
  */
 export interface TextRevise {
   op: "text.revise";
@@ -529,6 +535,9 @@ export interface TextReviseEdits {
  *   select must be non-empty; omit it to insert at the start or end of the paragraph
  *   occurrence must be positive
  *   occurrence requires select
+ *   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
+ *   a <footnote> or <endnote> goes only into a paragraph of the body outside text boxes; elsewhere invalid_operation
  */
 export interface TextInsert {
   op: "text.insert";
@@ -549,7 +558,7 @@ export interface TextInsert {
 /**
  * text.format
  *
- * Tracked: w:rPrChange. Direct: applied, no revision.
+ * Change the formatting of the selected text; what is left out stays. Tracked: a formatting change (w:rPrChange).
  *
  * example:
  *   {"op": "text.format", "at": "0A1B2C3D", "select": "30 days", "bold": true, "color": "#C00000"}
@@ -558,7 +567,7 @@ export interface TextInsert {
  *   at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
  *   select             string, required. The exact text, as read shows it.
  *   occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
- *   style              string, optional. Declared character style id.
+ *   style              string, optional. The id of a character style of the document.
  *   bold               boolean, optional. true sets it, false turns it off, also where the style has it.
  *   italic             boolean, optional. true sets it, false turns it off, also where the style has it.
  *   underline          boolean, optional. true sets it, false turns it off, also where the style has it.
@@ -577,6 +586,9 @@ export interface TextInsert {
  *   superscript and subscript cannot both be enabled
  *   text.format requires a property
  *   text.format clear contains an unknown property
+ *   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
+ *   a style the document does not have is not_found
  */
 export interface TextFormat {
   op: "text.format";
@@ -586,7 +598,7 @@ export interface TextFormat {
   select: string;
   /** Which match of select, counting from 1; needed when select is there more than once. */
   occurrence?: number;
-  /** Declared character style id. */
+  /** The id of a character style of the document. */
   style?: string;
   /** true sets it, false turns it off, also where the style has it. */
   bold?: boolean;
@@ -631,6 +643,8 @@ export interface TextFormat {
  * rules:
  *   as must be a name of ASCII letters, digits, _ and -
  *   an html list must not be empty
+ *   a style the document does not have is not_found
+ *   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
  */
 export interface ParagraphInsert {
   op: "paragraph.insert";
@@ -665,6 +679,12 @@ export interface ParagraphInsert {
  *
  * rules:
  *   delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
+ *   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+ *   an equation or placeholder of the paragraph that is neither in html nor in delete is operation_failed
+ *   a data-ref in html that names nothing in the paragraph is not_found
+ *   refused when change_mode is track: moving an equation or placeholder to another place in the paragraph
+ *   refused when change_mode is track: deleting a content control, ruby, alternate content or unknown element
+ *   refused when change_mode is direct: a selection overlapping a tracked change or a comment range
  *   refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
  *   refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
  *   refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
@@ -697,6 +717,7 @@ export interface ParagraphReplace {
  *
  * rules:
  *   at must not be empty
+ *   takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
  */
 export interface ParagraphDelete {
   op: "paragraph.delete";
@@ -707,7 +728,7 @@ export interface ParagraphDelete {
 /**
  * paragraph.format
  *
- * Tracked: w:pPrChange. Direct: applied, no revision.
+ * Change the style, alignment, spacing and indents of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).
  *
  * example:
  *   {"op": "paragraph.format", "at": "0A1B2C3D", "alignment": "center", "space_after": 12}
@@ -718,7 +739,7 @@ export interface ParagraphDelete {
  *   alignment          left|center|right|justify, optional. Where the lines stand.
  *   indent_left        points, optional. From the left margin, -1584 to 1584.
  *   indent_right       points, optional. From the right margin, -1584 to 1584.
- *   first_line_indent  points, optional. Signed first-line offset: negative means hanging; zero explicitly disables it.
+ *   first_line_indent  points, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
  *   space_before       points, optional. 0 to 1584.
  *   space_after        points, optional. 0 to 1584.
  *   line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
@@ -735,6 +756,10 @@ export interface ParagraphDelete {
  *   alignment must be justify, not both
  *   invalid alignment
  *   paragraph.format requires a property
+ *   a style the document does not have is not_found
+ *   a length is a multiple of 0.05
+ *   a value out of range that the document already has there is kept when it is sent back
+ *   takes paragraphs of the body, headers, footers, footnotes and endnotes; operation_failed for one of a comment
  */
 export interface ParagraphFormat {
   op: "paragraph.format";
@@ -748,7 +773,7 @@ export interface ParagraphFormat {
   indent_left?: number;
   /** From the right margin, -1584 to 1584. */
   indent_right?: number;
-  /** Signed first-line offset: negative means hanging; zero explicitly disables it. */
+  /** The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584. */
   first_line_indent?: number;
   /** 0 to 1584. */
   space_before?: number;
@@ -783,8 +808,8 @@ export interface LineSpacing {
  *   levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
  *     levels[].format  bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
  *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
- *     levels[].start   integer, optional. The level's first number.
- *     levels[].restart_after integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
+ *     levels[].start   integer, optional. The level's first number, 0 to 2147483647.
+ *     levels[].restart_after integer, optional. Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.
  *     levels[].indent_left points, optional. From the left margin, -1584 to 1584.
  *     levels[].indent_right points, optional. From the right margin, -1584 to 1584.
  *     levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -805,6 +830,8 @@ export interface LineSpacing {
  *   list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
  *   list.set remove cannot be combined with list settings
  *   format cannot restyle an existing list; create a new list
+ *   a length is a multiple of 0.05
+ *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  */
 export interface ListSet {
   op: "list.set";
@@ -836,9 +863,9 @@ export interface ListSetLevels {
   format: "bullet" | "decimal" | "lower_letter" | "upper_letter" | "lower_roman" | "upper_roman";
   /** The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character. */
   label: string;
-  /** The level's first number. */
+  /** The level's first number, 0 to 2147483647. */
   start?: number;
-  /** Restart after this zero-based ancestor level; omitted uses Word's default. */
+  /** Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above. */
   restart_after?: number;
   /** From the left margin, -1584 to 1584. */
   indent_left?: number;
@@ -872,6 +899,7 @@ export interface ListSetLevels {
  * rules:
  *   latex is LaTeX the equation converter reads (display math unless display is false)
  *   equation must be positive (1-based)
+ *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  */
 export interface EquationReplace {
   op: "equation.replace";
@@ -896,6 +924,7 @@ export interface EquationReplace {
  *
  * rules:
  *   equation must be positive (1-based)
+ *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  */
 export interface EquationDelete {
   op: "equation.delete";
@@ -924,6 +953,9 @@ export interface EquationDelete {
  *   as must be a name of ASCII letters, digits, _ and -
  *   cells has at most rows rows
  *   each row of cells has at most columns cells
+ *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
+ *   a new <footnote> or <endnote> in it is invalid_operation
+ *   refused when change_mode is track: inserting after the last block of a table cell
  */
 export interface TableInsert {
   op: "table.insert";
@@ -954,6 +986,7 @@ export interface TableInsert {
  *
  * rules:
  *   at is a table:N address (N from 1), or $name with an alias an earlier as defined
+ *   operation_failed for a table in a text box
  */
 export interface TableDelete {
   op: "table.delete";
@@ -964,7 +997,7 @@ export interface TableDelete {
 /**
  * table.format
  *
- * Tracked: w:tblPrChange. Direct: applied, no revision.
+ * Change the table's width, columns, borders, padding, alignment and style; what is left out stays. Tracked: a formatting change (w:tblPrChange).
  *
  * example:
  *   {"op": "table.format", "at": "table:1", "alignment": "center", "borders": {"top": {"style": "single", "color": "#1F4E79", "width": 1}}}
@@ -1004,6 +1037,10 @@ export interface TableDelete {
  *   table alignment must be left, center or right
  *   column_widths must contain positive point widths
  *   table.format requires a property
+ *   a style the document does not have is not_found
+ *   a length is a multiple of 0.05
+ *   a value out of range that the document already has there is kept when it is sent back
+ *   operation_failed for a table in a text box
  */
 export interface TableFormat {
   op: "table.format";
@@ -1140,6 +1177,9 @@ export interface Padding {
  *   as must be a name of ASCII letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
+ *   operation_failed for a table in a text box
+ *   more cells than the row at has is operation_failed
+ *   a new <footnote> or <endnote> in it is invalid_operation
  */
 export interface RowInsert {
   op: "row.insert";
@@ -1173,6 +1213,7 @@ export interface RowInsert {
  * rules:
  *   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
  *   count must be 1..100
+ *   operation_failed for a table in a text box
  */
 export interface RowDelete {
   op: "row.delete";
@@ -1188,7 +1229,7 @@ export interface RowDelete {
 /**
  * row.format
  *
- * Tracked: w:trPrChange. Direct: applied, no revision.
+ * Change the row's height, repetition as a header and page breaks; what is left out stays. Tracked: a formatting change (w:trPrChange).
  *
  * example:
  *   {"op": "row.format", "at": "table:1/row:1", "repeating_header": true}
@@ -1206,6 +1247,9 @@ export interface RowDelete {
  *   table, row and cell lengths must be between 0 and 1584 points
  *   clear lists only height, height_rule, repeating_header, allow_split
  *   row.format requires a property
+ *   a length is a multiple of 0.05
+ *   a value out of range that the document already has there is kept when it is sent back
+ *   operation_failed for a table in a text box
  */
 export interface RowFormat {
   op: "row.format";
@@ -1229,7 +1273,7 @@ export interface RowFormat {
 /**
  * column.insert
  *
- * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Refused in track mode: Word does not track it. Direct only.
+ * Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Direct only.
  *
  * example:
  *   {"op": "column.insert", "at": "table:1/column:2", "position": "after", "count": 1}
@@ -1246,6 +1290,10 @@ export interface RowFormat {
  *   as must be a name of ASCII letters, digits, _ and -
  *   count must be 1..100
  *   cells needs count 1
+ *   operation_failed for a table in a text box
+ *   more cells than the column at has is operation_failed
+ *   a new <footnote> or <endnote> in it is invalid_operation
+ *   refused_in_mode when change_mode is track: Word records no revision for it
  */
 export interface ColumnInsert {
   op: "column.insert";
@@ -1267,7 +1315,7 @@ export interface ColumnInsert {
 /**
  * column.delete
  *
- * Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.
+ * Delete `count` columns from the column `at`. Direct only.
  *
  * example:
  *   {"op": "column.delete", "at": "table:1/column:2", "count": 1}
@@ -1279,6 +1327,8 @@ export interface ColumnInsert {
  * rules:
  *   at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
  *   count must be 1..100
+ *   operation_failed for a table in a text box
+ *   refused_in_mode when change_mode is track: Word records no revision for it
  */
 export interface ColumnDelete {
   op: "column.delete";
@@ -1294,7 +1344,7 @@ export interface ColumnDelete {
 /**
  * cell.merge
  *
- * Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Refused in track mode: Word does not track it. Direct only.
+ * Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Direct only.
  *
  * example:
  *   {"op": "cell.merge", "at": "table:1/row:1/cell:1", "row_span": 1, "column_span": 2}
@@ -1307,6 +1357,8 @@ export interface ColumnDelete {
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
  *   row_span and column_span must be positive and cover more than one cell
+ *   operation_failed for a table in a text box
+ *   refused_in_mode when change_mode is track: Word records no revision for it
  */
 export interface CellMerge {
   op: "cell.merge";
@@ -1321,7 +1373,7 @@ export interface CellMerge {
 /**
  * cell.split
  *
- * Split the merged cell `at`. Refused in track mode: Word does not track it. Direct only.
+ * Split the merged cell `at`. Direct only.
  *
  * example:
  *   {"op": "cell.split", "at": "table:1/row:1/cell:1"}
@@ -1331,6 +1383,8 @@ export interface CellMerge {
  *
  * rules:
  *   at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
+ *   operation_failed for a table in a text box
+ *   refused_in_mode when change_mode is track: Word records no revision for it
  */
 export interface CellSplit {
   op: "cell.split";
@@ -1341,7 +1395,7 @@ export interface CellSplit {
 /**
  * cell.format
  *
- * Tracked: w:tcPrChange. Direct: applied, no revision.
+ * Change the cell's width, borders, fill, padding and alignment; what is left out stays. Tracked: a formatting change (w:tcPrChange).
  *
  * example:
  *   {"op": "cell.format", "at": "table:1/row:1/cell:1", "fill": "#DDEBF7", "vertical_alignment": "center"}
@@ -1376,6 +1430,9 @@ export interface CellSplit {
  *   clear lists only width, borders, fill, padding, vertical_alignment
  *   vertical_alignment must be top, center or bottom
  *   cell.format requires a property
+ *   a length is a multiple of 0.05
+ *   a value out of range that the document already has there is kept when it is sent back
+ *   operation_failed for a table in a text box
  */
 export interface CellFormat {
   op: "cell.format";
@@ -1477,13 +1534,13 @@ export interface CellFormatBordersInsideVertical {
 /**
  * section.set_margins
  *
- * Tracked: w:sectPrChange. Direct: applied, no revision.
+ * Change the section's margins; what is left out stays. Tracked: a formatting change (w:sectPrChange).
  *
  * example:
  *   {"op": "section.set_margins", "at": "section:1", "top": 72, "bottom": 72}
  *
  * fields:
- *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+ *   at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
  *   top                points, optional. From the page's edge to the text.
  *   right              points, optional. From the page's edge to the text.
  *   bottom             points, optional. From the page's edge to the text.
@@ -1496,10 +1553,13 @@ export interface CellFormatBordersInsideVertical {
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
  *   page margins must be between 0 and 1584 points
  *   section.set_margins requires a margin
+ *   a length is a multiple of 0.05
+ *   margins that leave no room for text, left and right together or top and bottom, are invalid_operation
+ *   refused when change_mode is track: a pending section property change by another author
  */
 export interface SectionSetMargins {
   op: "section.set_margins";
-  /** The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted. */
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1. */
   at?: string;
   /** From the page's edge to the text. */
   top?: number;
@@ -1520,13 +1580,13 @@ export interface SectionSetMargins {
 /**
  * section.set_layout
  *
- * Tracked: w:sectPrChange. Direct: applied, no revision.
+ * Change the section's page size, columns, start and page numbers; what is left out stays. Tracked: a formatting change (w:sectPrChange).
  *
  * example:
  *   {"op": "section.set_layout", "at": "section:1", "page_size": "a4", "orientation": "landscape"}
  *
  * fields:
- *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+ *   at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
  *   page_size          letter|legal|a4|a3|a5, optional. In place of width and height.
  *   width              points, optional. The page's width; with height.
  *   height             points, optional. The page's height; with width.
@@ -1555,10 +1615,13 @@ export interface SectionSetMargins {
  *   page_number_start must be between 1 and 2147483647
  *   page_number_start conflicts with page_number_continue
  *   section.set_layout requires a property
+ *   a length is a multiple of 0.05
+ *   refused when change_mode is track: a pending section property change by another author
+ *   refused when change_mode is direct: a pending section property change
  */
 export interface SectionSetLayout {
   op: "section.set_layout";
-  /** The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted. */
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1. */
   at?: string;
   /** In place of width and height. */
   page_size?: "letter" | "legal" | "a4" | "a3" | "a5";
@@ -1589,7 +1652,7 @@ export interface SectionSetLayout {
 /**
  * section.set_boundary
  *
- * Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.
+ * Make a paragraph end a section, or stop it ending one. A new section starts as a copy of the one it was split from, its headers and footers included; a section taken away joins the one after it, which keeps its own properties. Direct only.
  *
  * example:
  *   {"op": "section.set_boundary", "at": "0A1B2C3D", "break_type": "next_page"}
@@ -1597,10 +1660,12 @@ export interface SectionSetLayout {
  * fields:
  *   at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
  *   remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
- *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the next page or column of text starts.
+ *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section that ends here starts.
  *
  * rules:
  *   removing a boundary cannot set break_type
+ *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
+ *   refused_in_mode when change_mode is track: Word records no revision for it
  */
 export interface SectionSetBoundary {
   op: "section.set_boundary";
@@ -1611,43 +1676,48 @@ export interface SectionSetBoundary {
    * Default: false.
    */
   remove?: boolean;
-  /** Where the next page or column of text starts. */
+  /** Where the section that ends here starts. */
   break_type?: "next_page" | "continuous" | "odd_page" | "even_page" | "next_column";
 }
 
 /**
  * section.set_first_page
  *
- * Tracked: w:sectPrChange. Direct: applied, no revision.
+ * Give the section's first page its own header and footer, or not. Tracked: a formatting change (w:sectPrChange).
  *
  * example:
  *   {"op": "section.set_first_page", "at": "section:1", "enabled": true}
  *
  * fields:
- *   at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+ *   at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
  *   enabled            boolean, required. Whether the section's first page has its own header and footer (w:titlePg).
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+ *   refused when change_mode is track: a pending section property change by another author
+ *   refused when change_mode is direct: a pending section property change
  */
 export interface SectionSetFirstPage {
   op: "section.set_first_page";
   /** Whether the section's first page has its own header and footer (w:titlePg). */
   enabled: boolean;
-  /** The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted. */
+  /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1. */
   at?: string;
 }
 
 /**
  * document.set_even_odd_headers
  *
- * Refused in track mode: a document setting (settings.xml) Word records no revision for. Direct only.
+ * Give even pages headers and footers of their own, or not, in the whole document. Direct only.
  *
  * example:
  *   {"op": "document.set_even_odd_headers", "even_and_odd": true}
  *
  * fields:
  *   even_and_odd       boolean, required. Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings).
+ *
+ * rules:
+ *   refused_in_mode when change_mode is track: Word records no revision for it
  */
 export interface DocumentSetEvenOddHeaders {
   op: "document.set_even_odd_headers";
@@ -1658,7 +1728,7 @@ export interface DocumentSetEvenOddHeaders {
 /**
  * document.set_properties
  *
- * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+ * Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
  *
  * example:
  *   {"op": "document.set_properties", "title": "Supply agreement", "creator": "Legal"}
@@ -1674,6 +1744,7 @@ export interface DocumentSetEvenOddHeaders {
  *
  * rules:
  *   a property value XML can store; at least one property
+ *   unreadable_target when the document's properties part, or the property given, cannot be read
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";
@@ -1711,6 +1782,10 @@ export interface DocumentSetProperties {
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
  *   delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
+ *   a new <footnote> or <endnote> in it is invalid_operation
+ *   refused_in_mode when change_mode is track: kind even while even and odd headers are off
+ *   refused when change_mode is track: a story holding a table or content control
+ *   refused when change_mode is track: keeping a placeholder in a story it cannot edit paragraph by paragraph
  */
 export interface HeaderSet {
   op: "header.set";
@@ -1743,6 +1818,8 @@ export interface HeaderSet {
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+ *   refused_in_mode when change_mode is track: a section after the first
+ *   refused when change_mode is track: a story holding a table or content control
  */
 export interface HeaderDelete {
   op: "header.delete";
@@ -1770,6 +1847,10 @@ export interface HeaderDelete {
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
  *   delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
+ *   a new <footnote> or <endnote> in it is invalid_operation
+ *   refused_in_mode when change_mode is track: kind even while even and odd headers are off
+ *   refused when change_mode is track: a story holding a table or content control
+ *   refused when change_mode is track: keeping a placeholder in a story it cannot edit paragraph by paragraph
  */
 export interface FooterSet {
   op: "footer.set";
@@ -1802,6 +1883,8 @@ export interface FooterSet {
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+ *   refused_in_mode when change_mode is track: a section after the first
+ *   refused when change_mode is track: a story holding a table or content control
  */
 export interface FooterDelete {
   op: "footer.delete";
@@ -1814,7 +1897,7 @@ export interface FooterDelete {
 /**
  * comment.add
  *
- * Applied directly in both change modes: Word does not track comments.
+ * Comment on the paragraph or the selected text. Applied directly in both change modes: Word does not track comments.
  *
  * example:
  *   {"op": "comment.add", "at": "0A1B2C3D", "select": "30 days", "text": "Check with finance."}
@@ -1829,6 +1912,9 @@ export interface FooterDelete {
  *   comment text must be non-empty
  *   occurrence must be positive
  *   occurrence requires select
+ *   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
+ *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  */
 export interface CommentAdd {
   op: "comment.add";
@@ -1845,7 +1931,7 @@ export interface CommentAdd {
 /**
  * comment.reply
  *
- * Applied directly in both change modes: Word does not track comments.
+ * Answer a comment, in its thread. Applied directly in both change modes: Word does not track comments.
  *
  * example:
  *   {"op": "comment.reply", "at": "comment:3", "text": "Done."}
@@ -1869,7 +1955,7 @@ export interface CommentReply {
 /**
  * comment.set_status
  *
- * Applied directly in both change modes: Word does not track comments.
+ * Mark a comment thread open or resolved. Applied directly in both change modes: Word does not track comments.
  *
  * example:
  *   {"op": "comment.set_status", "at": "comment:3", "status": "resolved"}
@@ -1892,7 +1978,7 @@ export interface CommentSetStatus {
 /**
  * comment.delete
  *
- * Applied directly in both change modes: Word does not track comments.
+ * Delete a comment and its replies. Applied directly in both change modes: Word does not track comments.
  *
  * example:
  *   {"op": "comment.delete", "at": "comment:3"}
@@ -1912,7 +1998,7 @@ export interface CommentDelete {
 /**
  * bookmark.add
  *
- * Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). Body paragraphs only.
+ * Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). A paragraph of a header, footer or note is taken too.
  *
  * example:
  *   {"op": "bookmark.add", "at": "0A1B2C3D", "name": "Payment", "select": "30 days"}
@@ -1928,6 +2014,8 @@ export interface CommentDelete {
  *   select must be non-empty; omit it to bookmark the whole paragraph
  *   occurrence must be positive
  *   occurrence requires select
+ *   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
  */
 export interface BookmarkAdd {
   op: "bookmark.add";
@@ -1944,7 +2032,7 @@ export interface BookmarkAdd {
 /**
  * bookmark.rename
  *
- * Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).
+ * Rename a bookmark. Applied directly in both change modes (Word does not track bookmarks).
  *
  * example:
  *   {"op": "bookmark.rename", "at": "bookmark:Payment", "name": "Terms"}
@@ -1968,7 +2056,7 @@ export interface BookmarkRename {
 /**
  * bookmark.move
  *
- * Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).
+ * Move a bookmark to other text; its name and links to it stay. Applied directly in both change modes (Word does not track bookmarks).
  *
  * example:
  *   {"op": "bookmark.move", "at": "bookmark:Payment", "to": "0A1B2C3E"}
@@ -1984,6 +2072,8 @@ export interface BookmarkRename {
  *   select must be non-empty; omit it to bookmark the whole paragraph
  *   occurrence must be positive
  *   occurrence requires select
+ *   select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+ *   operation_failed for text of a ruby, which read shows as one placeholder
  */
 export interface BookmarkMove {
   op: "bookmark.move";
@@ -2000,7 +2090,7 @@ export interface BookmarkMove {
 /**
  * bookmark.delete
  *
- * Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).
+ * Remove a bookmark; the text stays. Applied directly in both change modes (Word does not track bookmarks).
  *
  * example:
  *   {"op": "bookmark.delete", "at": "bookmark:Payment"}
@@ -2027,7 +2117,7 @@ export interface BookmarkDelete {
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
- *   all                boolean, default false. Every revision of the document.
+ *   all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
  *   author             string, optional. Only this author's revisions (with all or paragraphs).
  *
  * rules:
@@ -2041,7 +2131,7 @@ export interface RevisionAccept {
   /** One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`. */
   at?: string | readonly string[];
   /**
-   * Every revision of the document.
+   * Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
    * Default: false.
    */
   all?: boolean;
@@ -2059,7 +2149,7 @@ export interface RevisionAccept {
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
- *   all                boolean, default false. Every revision of the document.
+ *   all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
  *   author             string, optional. Only this author's revisions (with all or paragraphs).
  *
  * rules:
@@ -2073,7 +2163,7 @@ export interface RevisionReject {
   /** One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`. */
   at?: string | readonly string[];
   /**
-   * Every revision of the document.
+   * Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
    * Default: false.
    */
   all?: boolean;
@@ -2091,7 +2181,7 @@ export interface RevisionReject {
  *
  * fields:
  *   at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.
- *   all                boolean, default false. Every revision of the document.
+ *   all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
  *   author             string, optional. Only this author's revisions (with all or paragraphs).
  *
  * rules:
@@ -2105,7 +2195,7 @@ export interface RevisionConvertToFormatting {
   /** One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`. */
   at?: string | readonly string[];
   /**
-   * Every revision of the document.
+   * Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
    * Default: false.
    */
   all?: boolean;

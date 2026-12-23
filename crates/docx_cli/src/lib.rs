@@ -13,6 +13,7 @@ mod diff;
 mod guide;
 mod instead;
 mod read;
+mod refusals;
 mod settings;
 mod validate;
 mod xml;

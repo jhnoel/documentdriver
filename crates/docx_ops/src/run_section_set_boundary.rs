@@ -22,7 +22,7 @@ pub struct SetSectionBoundary {
         default_ = "null",
         enum_ = "next_page=nextPage,continuous,odd_page=oddPage,even_page=evenPage,next_column=nextColumn",
         schema = "w:ST_SectionMark",
-        doc = "Where the next page or column of text starts."
+        doc = "Where the section that ends here starts."
     )]
     pub break_type: Option<SectionBreak>,
 }

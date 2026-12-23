@@ -79,8 +79,8 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
     fields:
       format             bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
       label              string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
-      start              integer, optional. The level's first number.
-      restart_after      integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
+      start              integer, optional. The level's first number, 0 to 2147483647.
+      restart_after      integer, optional. Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.
       indent_left        points, optional. From the left margin, -1584 to 1584.
       indent_right       points, optional. From the right margin, -1584 to 1584.
       first_line_indent  points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -456,6 +456,9 @@ class Plan(_Plan):
           select must be non-empty
           occurrence must be positive
           occurrence and all exclude each other
+          select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          refused when change_mode is direct: a selection overlapping a tracked change or a comment range
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("occurrence", occurrence), ("all", all), ("redline", redline))
@@ -491,6 +494,9 @@ class Plan(_Plan):
           occurrence picks a within match; it requires within
           edits must list at least one replacement
           each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence
+          select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          refused when change_mode is direct: a selection overlapping a tracked change or a comment range
         """
         return self._op("text.revise", ("at", at), ("all", all), ("within", within),
                         ("occurrence", occurrence), ("edits", edits), ("redline", redline))
@@ -519,6 +525,9 @@ class Plan(_Plan):
           select must be non-empty; omit it to insert at the start or end of the paragraph
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          a <footnote> or <endnote> goes only into a paragraph of the body outside text boxes; elsewhere invalid_operation
         """
         return self._op("text.insert", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("position", position), ("with", with_), ("html", html))
@@ -533,7 +542,7 @@ class Plan(_Plan):
                     clear: Optional[Sequence[Literal["bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"]]] = None) -> "Plan":
         r"""text.format
 
-        Tracked: w:rPrChange. Direct: applied, no revision.
+        Change the formatting of the selected text; what is left out stays. Tracked: a formatting change (w:rPrChange).
 
         example:
           plan.text_format(at="0A1B2C3D", select="30 days", bold=True, color="#C00000")
@@ -542,7 +551,7 @@ class Plan(_Plan):
           at                 address, required. The paragraph: its id as read shows it (0A1B2C3D), a cell that holds one paragraph (table:1/row:2/cell:1), or $name.
           select             string, required. The exact text, as read shows it.
           occurrence         integer, optional. Which match of select, counting from 1; needed when select is there more than once.
-          style              string, optional. Declared character style id.
+          style              string, optional. The id of a character style of the document.
           bold               boolean, optional. true sets it, false turns it off, also where the style has it.
           italic             boolean, optional. true sets it, false turns it off, also where the style has it.
           underline          boolean, optional. true sets it, false turns it off, also where the style has it.
@@ -561,6 +570,9 @@ class Plan(_Plan):
           superscript and subscript cannot both be enabled
           text.format requires a property
           text.format clear contains an unknown property
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          a style the document does not have is not_found
         """
         return self._op("text.format", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("style", style), ("bold", bold), ("italic", italic),
@@ -588,6 +600,8 @@ class Plan(_Plan):
         rules:
           as must be a name of ASCII letters, digits, _ and -
           an html list must not be empty
+          a style the document does not have is not_found
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
         """
         return self._op("paragraph.insert", ("at", at), ("position", position), ("html", html),
                         ("style", style), ("as", as_))
@@ -610,6 +624,12 @@ class Plan(_Plan):
 
         rules:
           delete lists addresses of equations and placeholders (0A1B2C3D/equation:N or 0A1B2C3D/opaque:N), each once
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
+          an equation or placeholder of the paragraph that is neither in html nor in delete is operation_failed
+          a data-ref in html that names nothing in the paragraph is not_found
+          refused when change_mode is track: moving an equation or placeholder to another place in the paragraph
+          refused when change_mode is track: deleting a content control, ruby, alternate content or unknown element
+          refused when change_mode is direct: a selection overlapping a tracked change or a comment range
           refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
           refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
           refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
@@ -630,6 +650,7 @@ class Plan(_Plan):
 
         rules:
           at must not be empty
+          takes paragraphs of the body, headers and footers; operation_failed for one of a footnote, endnote or comment
         """
         return self._op("paragraph.delete", ("at", at))
 
@@ -642,7 +663,7 @@ class Plan(_Plan):
                          clear: Optional[Sequence[Literal["style", "alignment", "indent_left", "indent_right", "first_line_indent", "space_before", "space_after", "line_spacing"]]] = None) -> "Plan":
         r"""paragraph.format
 
-        Tracked: w:pPrChange. Direct: applied, no revision.
+        Change the style, alignment, spacing and indents of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).
 
         example:
           plan.paragraph_format(at="0A1B2C3D", alignment="center", space_after=12)
@@ -653,7 +674,7 @@ class Plan(_Plan):
           alignment          left|center|right|justify, optional. Where the lines stand.
           indent_left        points, optional. From the left margin, -1584 to 1584.
           indent_right       points, optional. From the right margin, -1584 to 1584.
-          first_line_indent  points, optional. Signed first-line offset: negative means hanging; zero explicitly disables it.
+          first_line_indent  points, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
           space_before       points, optional. 0 to 1584.
           space_after        points, optional. 0 to 1584.
           line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
@@ -670,6 +691,10 @@ class Plan(_Plan):
           alignment must be justify, not both
           invalid alignment
           paragraph.format requires a property
+          a style the document does not have is not_found
+          a length is a multiple of 0.05
+          a value out of range that the document already has there is kept when it is sent back
+          takes paragraphs of the body, headers, footers, footnotes and endnotes; operation_failed for one of a comment
         """
         return self._op("paragraph.format", ("at", at), ("style", style), ("alignment", alignment),
                         ("indent_left", indent_left), ("indent_right", indent_right),
@@ -693,8 +718,8 @@ class Plan(_Plan):
           levels             list of object, optional. A new list with a format of its own for each level, the first item for level 0; in place of format.
             levels[].format  bullet|decimal|lower_letter|upper_letter|lower_roman|upper_roman, required. Bullets, or numbers of this kind.
             levels[].label   string, required. The marker's text: "%1." is the level's own number at level 0, "%1.%2" with the one above at level 1; for a bullet the character.
-            levels[].start   integer, optional. The level's first number.
-            levels[].restart_after integer, optional. Restart after this zero-based ancestor level; omitted uses Word's default.
+            levels[].start   integer, optional. The level's first number, 0 to 2147483647.
+            levels[].restart_after integer, optional. Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.
             levels[].indent_left points, optional. From the left margin, -1584 to 1584.
             levels[].indent_right points, optional. From the right margin, -1584 to 1584.
             levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
@@ -715,6 +740,8 @@ class Plan(_Plan):
           list.set requires paragraphs, level 0..8, start 0..2147483647 and num_id 1..2147483647
           list.set remove cannot be combined with list settings
           format cannot restyle an existing list; create a new list
+          a length is a multiple of 0.05
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("list.set", ("levels", levels), ("at", at), ("num_id", num_id),
                         ("format", format), ("level", level), ("start", start), ("remove", remove))
@@ -735,6 +762,7 @@ class Plan(_Plan):
         rules:
           latex is LaTeX the equation converter reads (display math unless display is false)
           equation must be positive (1-based)
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("equation.replace", ("at", at), ("latex", latex), ("display", display))
 
@@ -751,6 +779,7 @@ class Plan(_Plan):
 
         rules:
           equation must be positive (1-based)
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("equation.delete", ("at", at))
 
@@ -778,6 +807,9 @@ class Plan(_Plan):
           as must be a name of ASCII letters, digits, _ and -
           cells has at most rows rows
           each row of cells has at most columns cells
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused when change_mode is track: inserting after the last block of a table cell
         """
         return self._op("table.insert", ("at", at), ("position", position), ("rows", rows),
                         ("columns", columns), ("cells", cells), ("as", as_))
@@ -795,6 +827,7 @@ class Plan(_Plan):
 
         rules:
           at is a table:N address (N from 1), or $name with an alias an earlier as defined
+          operation_failed for a table in a text box
         """
         return self._op("table.delete", ("at", at))
 
@@ -808,7 +841,7 @@ class Plan(_Plan):
                      clear: Optional[Sequence[Literal["width", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]] = None) -> "Plan":
         r"""table.format
 
-        Tracked: w:tblPrChange. Direct: applied, no revision.
+        Change the table's width, columns, borders, padding, alignment and style; what is left out stays. Tracked: a formatting change (w:tblPrChange).
 
         example:
           plan.table_format(at="table:1", alignment="center", borders={"top": {"style": "single", "color": "#1F4E79", "width": 1}})
@@ -848,6 +881,10 @@ class Plan(_Plan):
           table alignment must be left, center or right
           column_widths must contain positive point widths
           table.format requires a property
+          a style the document does not have is not_found
+          a length is a multiple of 0.05
+          a value out of range that the document already has there is kept when it is sent back
+          operation_failed for a table in a text box
         """
         return self._op("table.format", ("at", at), ("width", width),
                         ("column_widths", column_widths), ("layout", layout),
@@ -878,6 +915,9 @@ class Plan(_Plan):
           as must be a name of ASCII letters, digits, _ and -
           count must be 1..100
           cells needs count 1
+          operation_failed for a table in a text box
+          more cells than the row at has is operation_failed
+          a new <footnote> or <endnote> in it is invalid_operation
         """
         return self._op("row.insert", ("at", at), ("position", position), ("count", count),
                         ("cells", cells), ("as", as_))
@@ -897,6 +937,7 @@ class Plan(_Plan):
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           count must be 1..100
+          operation_failed for a table in a text box
         """
         return self._op("row.delete", ("at", at), ("count", count))
 
@@ -906,7 +947,7 @@ class Plan(_Plan):
                    clear: Optional[Sequence[Literal["height", "height_rule", "repeating_header", "allow_split"]]] = None) -> "Plan":
         r"""row.format
 
-        Tracked: w:trPrChange. Direct: applied, no revision.
+        Change the row's height, repetition as a header and page breaks; what is left out stays. Tracked: a formatting change (w:trPrChange).
 
         example:
           plan.row_format(at="table:1/row:1", repeating_header=True)
@@ -924,6 +965,9 @@ class Plan(_Plan):
           table, row and cell lengths must be between 0 and 1584 points
           clear lists only height, height_rule, repeating_header, allow_split
           row.format requires a property
+          a length is a multiple of 0.05
+          a value out of range that the document already has there is kept when it is sent back
+          operation_failed for a table in a text box
         """
         return self._op("row.format", ("at", at), ("height", height), ("height_rule", height_rule),
                         ("repeating_header", repeating_header), ("allow_split", allow_split),
@@ -935,7 +979,7 @@ class Plan(_Plan):
                       as_: Optional[str] = None) -> "Plan":
         r"""column.insert
 
-        Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Refused in track mode: Word does not track it. Direct only.
+        Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Direct only.
 
         example:
           plan.column_insert(at="table:1/column:2", position="after", count=1)
@@ -952,6 +996,10 @@ class Plan(_Plan):
           as must be a name of ASCII letters, digits, _ and -
           count must be 1..100
           cells needs count 1
+          operation_failed for a table in a text box
+          more cells than the column at has is operation_failed
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("column.insert", ("at", at), ("position", position), ("count", count),
                         ("cells", cells), ("as", as_))
@@ -959,7 +1007,7 @@ class Plan(_Plan):
     def column_delete(self, *, at: str, count: Optional[int] = None) -> "Plan":
         r"""column.delete
 
-        Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.
+        Delete `count` columns from the column `at`. Direct only.
 
         example:
           plan.column_delete(at="table:1/column:2", count=1)
@@ -971,13 +1019,15 @@ class Plan(_Plan):
         rules:
           at is a table:N/column:N address (N from 1), or $name/column:N with an alias an earlier as defined
           count must be 1..100
+          operation_failed for a table in a text box
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("column.delete", ("at", at), ("count", count))
 
     def cell_merge(self, *, at: str, row_span: int, column_span: int) -> "Plan":
         r"""cell.merge
 
-        Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Refused in track mode: Word does not track it. Direct only.
+        Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Direct only.
 
         example:
           plan.cell_merge(at="table:1/row:1/cell:1", row_span=1, column_span=2)
@@ -990,6 +1040,8 @@ class Plan(_Plan):
         rules:
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
           row_span and column_span must be positive and cover more than one cell
+          operation_failed for a table in a text box
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("cell.merge", ("at", at), ("row_span", row_span),
                         ("column_span", column_span))
@@ -997,7 +1049,7 @@ class Plan(_Plan):
     def cell_split(self, *, at: str) -> "Plan":
         r"""cell.split
 
-        Split the merged cell `at`. Refused in track mode: Word does not track it. Direct only.
+        Split the merged cell `at`. Direct only.
 
         example:
           plan.cell_split(at="table:1/row:1/cell:1")
@@ -1007,6 +1059,8 @@ class Plan(_Plan):
 
         rules:
           at is a table:N/row:N/cell:N address (N from 1), or $name/row:N/cell:N with an alias an earlier as defined
+          operation_failed for a table in a text box
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("cell.split", ("at", at))
 
@@ -1017,7 +1071,7 @@ class Plan(_Plan):
                     clear: Optional[Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]] = None) -> "Plan":
         r"""cell.format
 
-        Tracked: w:tcPrChange. Direct: applied, no revision.
+        Change the cell's width, borders, fill, padding and alignment; what is left out stays. Tracked: a formatting change (w:tcPrChange).
 
         example:
           plan.cell_format(at="table:1/row:1/cell:1", fill="#DDEBF7", vertical_alignment="center")
@@ -1052,6 +1106,9 @@ class Plan(_Plan):
           clear lists only width, borders, fill, padding, vertical_alignment
           vertical_alignment must be top, center or bottom
           cell.format requires a property
+          a length is a multiple of 0.05
+          a value out of range that the document already has there is kept when it is sent back
+          operation_failed for a table in a text box
         """
         return self._op("cell.format", ("at", at), ("width", width), ("borders", borders),
                         ("fill", fill), ("padding", padding),
@@ -1064,13 +1121,13 @@ class Plan(_Plan):
                             gutter: Optional[float] = None) -> "Plan":
         r"""section.set_margins
 
-        Tracked: w:sectPrChange. Direct: applied, no revision.
+        Change the section's margins; what is left out stays. Tracked: a formatting change (w:sectPrChange).
 
         example:
           plan.section_set_margins(at="section:1", top=72, bottom=72)
 
         fields:
-          at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+          at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
           top                points, optional. From the page's edge to the text.
           right              points, optional. From the page's edge to the text.
           bottom             points, optional. From the page's edge to the text.
@@ -1083,6 +1140,9 @@ class Plan(_Plan):
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           page margins must be between 0 and 1584 points
           section.set_margins requires a margin
+          a length is a multiple of 0.05
+          margins that leave no room for text, left and right together or top and bottom, are invalid_operation
+          refused when change_mode is track: a pending section property change by another author
         """
         return self._op("section.set_margins", ("at", at), ("top", top), ("right", right),
                         ("bottom", bottom), ("left", left), ("header", header), ("footer", footer),
@@ -1101,13 +1161,13 @@ class Plan(_Plan):
                            page_number_continue: Optional[bool] = None) -> "Plan":
         r"""section.set_layout
 
-        Tracked: w:sectPrChange. Direct: applied, no revision.
+        Change the section's page size, columns, start and page numbers; what is left out stays. Tracked: a formatting change (w:sectPrChange).
 
         example:
           plan.section_set_layout(at="section:1", page_size="a4", orientation="landscape")
 
         fields:
-          at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+          at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
           page_size          letter|legal|a4|a3|a5, optional. In place of width and height.
           width              points, optional. The page's width; with height.
           height             points, optional. The page's height; with width.
@@ -1136,6 +1196,9 @@ class Plan(_Plan):
           page_number_start must be between 1 and 2147483647
           page_number_start conflicts with page_number_continue
           section.set_layout requires a property
+          a length is a multiple of 0.05
+          refused when change_mode is track: a pending section property change by another author
+          refused when change_mode is direct: a pending section property change
         """
         return self._op("section.set_layout", ("at", at), ("page_size", page_size),
                         ("width", width), ("height", height), ("orientation", orientation),
@@ -1149,7 +1212,7 @@ class Plan(_Plan):
                              break_type: Optional[Literal["next_page", "continuous", "odd_page", "even_page", "next_column"]] = None) -> "Plan":
         r"""section.set_boundary
 
-        Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.
+        Make a paragraph end a section, or stop it ending one. A new section starts as a copy of the one it was split from, its headers and footers included; a section taken away joins the one after it, which keeps its own properties. Direct only.
 
         example:
           plan.section_set_boundary(at="0A1B2C3D", break_type="next_page")
@@ -1157,10 +1220,12 @@ class Plan(_Plan):
         fields:
           at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
           remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
-          break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the next page or column of text starts.
+          break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section that ends here starts.
 
         rules:
           removing a boundary cannot set break_type
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("section.set_boundary", ("at", at), ("remove", remove),
                         ("break_type", break_type))
@@ -1168,30 +1233,35 @@ class Plan(_Plan):
     def section_set_first_page(self, *, enabled: bool, at: Optional[str] = None) -> "Plan":
         r"""section.set_first_page
 
-        Tracked: w:sectPrChange. Direct: applied, no revision.
+        Give the section's first page its own header and footer, or not. Tracked: a formatting change (w:sectPrChange).
 
         example:
           plan.section_set_first_page(at="section:1", enabled=True)
 
         fields:
-          at                 address, optional. The section: section:<paraId> as read shows it, section:final, section:N (positional) or section:$name; section 1 when omitted.
+          at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
           enabled            boolean, required. Whether the section's first page has its own header and footer (w:titlePg).
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+          refused when change_mode is track: a pending section property change by another author
+          refused when change_mode is direct: a pending section property change
         """
         return self._op("section.set_first_page", ("at", at), ("enabled", enabled))
 
     def document_set_even_odd_headers(self, *, even_and_odd: bool) -> "Plan":
         r"""document.set_even_odd_headers
 
-        Refused in track mode: a document setting (settings.xml) Word records no revision for. Direct only.
+        Give even pages headers and footers of their own, or not, in the whole document. Direct only.
 
         example:
           plan.document_set_even_odd_headers(even_and_odd=True)
 
         fields:
           even_and_odd       boolean, required. Whether even and odd pages have their own headers and footers (w:evenAndOddHeaders in the document settings).
+
+        rules:
+          refused_in_mode when change_mode is track: Word records no revision for it
         """
         return self._op("document.set_even_odd_headers", ("even_and_odd", even_and_odd))
 
@@ -1201,7 +1271,7 @@ class Plan(_Plan):
                                 content_status: Optional[str] = None) -> "Plan":
         r"""document.set_properties
 
-        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.
+        Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set ("" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.
 
         example:
           plan.document_set_properties(title="Supply agreement", creator="Legal")
@@ -1217,6 +1287,7 @@ class Plan(_Plan):
 
         rules:
           a property value XML can store; at least one property
+          unreadable_target when the document's properties part, or the property given, cannot be read
         """
         return self._op("document.set_properties", ("title", title), ("subject", subject),
                         ("creator", creator), ("keywords", keywords), ("description", description),
@@ -1243,6 +1314,10 @@ class Plan(_Plan):
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused_in_mode when change_mode is track: kind even while even and odd headers are off
+          refused when change_mode is track: a story holding a table or content control
+          refused when change_mode is track: keeping a placeholder in a story it cannot edit paragraph by paragraph
         """
         return self._op("header.set", ("at", at), ("kind", kind), ("html", html),
                         ("delete", delete), ("redline", redline))
@@ -1262,6 +1337,8 @@ class Plan(_Plan):
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+          refused_in_mode when change_mode is track: a section after the first
+          refused when change_mode is track: a story holding a table or content control
         """
         return self._op("header.delete", ("at", at), ("kind", kind))
 
@@ -1286,6 +1363,10 @@ class Plan(_Plan):
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           delete lists addresses of equations and placeholders (as read shows them: 0A1B2C3D/equation:N or 0A1B2C3D/opaque:N, or equation:N or opaque:N where read counts across the story), each once
+          a new <footnote> or <endnote> in it is invalid_operation
+          refused_in_mode when change_mode is track: kind even while even and odd headers are off
+          refused when change_mode is track: a story holding a table or content control
+          refused when change_mode is track: keeping a placeholder in a story it cannot edit paragraph by paragraph
         """
         return self._op("footer.set", ("at", at), ("kind", kind), ("html", html),
                         ("delete", delete), ("redline", redline))
@@ -1305,6 +1386,8 @@ class Plan(_Plan):
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
+          refused_in_mode when change_mode is track: a section after the first
+          refused when change_mode is track: a story holding a table or content control
         """
         return self._op("footer.delete", ("at", at), ("kind", kind))
 
@@ -1312,7 +1395,7 @@ class Plan(_Plan):
                     occurrence: Optional[int] = None) -> "Plan":
         r"""comment.add
 
-        Applied directly in both change modes: Word does not track comments.
+        Comment on the paragraph or the selected text. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_add(at="0A1B2C3D", select="30 days", text="Check with finance.")
@@ -1327,6 +1410,9 @@ class Plan(_Plan):
           comment text must be non-empty
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
+          operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("comment.add", ("at", at), ("select", select), ("occurrence", occurrence),
                         ("text", text))
@@ -1334,7 +1420,7 @@ class Plan(_Plan):
     def comment_reply(self, *, at: str, text: str) -> "Plan":
         r"""comment.reply
 
-        Applied directly in both change modes: Word does not track comments.
+        Answer a comment, in its thread. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_reply(at="comment:3", text="Done.")
@@ -1352,7 +1438,7 @@ class Plan(_Plan):
     def comment_set_status(self, *, at: str, status: Literal["open", "resolved"]) -> "Plan":
         r"""comment.set_status
 
-        Applied directly in both change modes: Word does not track comments.
+        Mark a comment thread open or resolved. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_set_status(at="comment:3", status="resolved")
@@ -1369,7 +1455,7 @@ class Plan(_Plan):
     def comment_delete(self, *, at: str) -> "Plan":
         r"""comment.delete
 
-        Applied directly in both change modes: Word does not track comments.
+        Delete a comment and its replies. Applied directly in both change modes: Word does not track comments.
 
         example:
           plan.comment_delete(at="comment:3")
@@ -1386,7 +1472,7 @@ class Plan(_Plan):
                      occurrence: Optional[int] = None) -> "Plan":
         r"""bookmark.add
 
-        Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). Body paragraphs only.
+        Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). A paragraph of a header, footer or note is taken too.
 
         example:
           plan.bookmark_add(at="0A1B2C3D", name="Payment", select="30 days")
@@ -1402,6 +1488,8 @@ class Plan(_Plan):
           select must be non-empty; omit it to bookmark the whole paragraph
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
         """
         return self._op("bookmark.add", ("at", at), ("name", name), ("select", select),
                         ("occurrence", occurrence))
@@ -1409,7 +1497,7 @@ class Plan(_Plan):
     def bookmark_rename(self, *, at: str, name: str) -> "Plan":
         r"""bookmark.rename
 
-        Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).
+        Rename a bookmark. Applied directly in both change modes (Word does not track bookmarks).
 
         example:
           plan.bookmark_rename(at="bookmark:Payment", name="Terms")
@@ -1428,7 +1516,7 @@ class Plan(_Plan):
                       occurrence: Optional[int] = None) -> "Plan":
         r"""bookmark.move
 
-        Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).
+        Move a bookmark to other text; its name and links to it stay. Applied directly in both change modes (Word does not track bookmarks).
 
         example:
           plan.bookmark_move(at="bookmark:Payment", to="0A1B2C3E")
@@ -1444,6 +1532,8 @@ class Plan(_Plan):
           select must be non-empty; omit it to bookmark the whole paragraph
           occurrence must be positive
           occurrence requires select
+          select is matched exactly, upper and lower case told apart; several matches with no occurrence is ambiguous, no match or an occurrence past the last not_found
+          operation_failed for text of a ruby, which read shows as one placeholder
         """
         return self._op("bookmark.move", ("at", at), ("to", to), ("select", select),
                         ("occurrence", occurrence))
@@ -1451,7 +1541,7 @@ class Plan(_Plan):
     def bookmark_delete(self, *, at: str) -> "Plan":
         r"""bookmark.delete
 
-        Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).
+        Remove a bookmark; the text stays. Applied directly in both change modes (Word does not track bookmarks).
 
         example:
           plan.bookmark_delete(at="bookmark:Payment")
@@ -1475,7 +1565,7 @@ class Plan(_Plan):
 
         fields:
           at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
-          all                boolean, default false. Every revision of the document.
+          all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
         rules:
@@ -1497,7 +1587,7 @@ class Plan(_Plan):
 
         fields:
           at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
-          all                boolean, default false. Every revision of the document.
+          all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
         rules:
@@ -1520,7 +1610,7 @@ class Plan(_Plan):
 
         fields:
           at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.
-          all                boolean, default false. Every revision of the document.
+          all                boolean, default false. Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.
           author             string, optional. Only this author's revisions (with all or paragraphs).
 
         rules:

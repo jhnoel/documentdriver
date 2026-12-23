@@ -1,6 +1,6 @@
 comment.reply
 
-Applied directly in both change modes: Word does not track comments.
+Answer a comment, in its thread. Applied directly in both change modes: Word does not track comments.
 
 example:
   {"op": "comment.reply", "at": "comment:3", "text": "Done."}

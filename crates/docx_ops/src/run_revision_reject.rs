@@ -13,7 +13,7 @@ pub struct RejectRevisions {
     pub at: Option<RevisionScope>,
     #[tag(
         json = "all,omitzero",
-        doc = "Every revision of the document.",
+        doc = "Every revision: those of the body, of the headers and footers the sections use, and of footnotes and endnotes.",
         default_ = "false"
     )]
     pub all: bool,

@@ -7,63 +7,60 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
         std::collections::BTreeMap::from([
             (
                 "bookmark.add",
-                "Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). Body paragraphs only.",
+                "Bookmark the paragraph `at`: its whole content, or the `select` span. Applied directly in both change modes (Word does not track bookmarks). A paragraph of a header, footer or note is taken too.",
             ),
             (
                 "bookmark.delete",
-                "Remove a body bookmark's start and end markers; the text stays. Applied directly in both change modes (Word does not track bookmarks).",
+                "Remove a bookmark; the text stays. Applied directly in both change modes (Word does not track bookmarks).",
             ),
             (
                 "bookmark.move",
-                "Re-anchor a body bookmark, keeping its name and `w:id`. Applied directly in both change modes (Word does not track bookmarks).",
+                "Move a bookmark to other text; its name and links to it stay. Applied directly in both change modes (Word does not track bookmarks).",
             ),
             (
                 "bookmark.rename",
-                "Rename a body bookmark; `name` (the new name) follows the add rules. Applied directly in both change modes (Word does not track bookmarks).",
+                "Rename a bookmark. Applied directly in both change modes (Word does not track bookmarks).",
             ),
             (
                 "cell.format",
-                "Tracked: w:tcPrChange. Direct: applied, no revision.",
+                "Change the cell's width, borders, fill, padding and alignment; what is left out stays. Tracked: a formatting change (w:tcPrChange).",
             ),
             (
                 "cell.merge",
-                "Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Refused in track mode: Word does not track it. Direct only.",
+                "Merge a `row_span` × `column_span` block, counted in grid rows and columns, whose top left cell is `at` (the cell's position in its row, as read shows it). Direct only.",
             ),
-            (
-                "cell.split",
-                "Split the merged cell `at`. Refused in track mode: Word does not track it. Direct only.",
-            ),
+            ("cell.split", "Split the merged cell `at`. Direct only."),
             (
                 "column.delete",
-                "Delete `count` columns from the column `at`. Refused in track mode: Word does not track it. Direct only.",
+                "Delete `count` columns from the column `at`. Direct only.",
             ),
             (
                 "column.insert",
-                "Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Refused in track mode: Word does not track it. Direct only.",
+                "Insert `count` columns before or after the column `at` (`table:1/column:2`). `cells` fills the new column from the top, for `count` 1, as `row.insert`'s fills a row. With `as`, new cell M of row N is `$<as>/row:N/cell:M`. Direct only.",
             ),
             (
                 "comment.add",
-                "Applied directly in both change modes: Word does not track comments.",
+                "Comment on the paragraph or the selected text. Applied directly in both change modes: Word does not track comments.",
             ),
             (
                 "comment.delete",
-                "Applied directly in both change modes: Word does not track comments.",
+                "Delete a comment and its replies. Applied directly in both change modes: Word does not track comments.",
             ),
             (
                 "comment.reply",
-                "Applied directly in both change modes: Word does not track comments.",
+                "Answer a comment, in its thread. Applied directly in both change modes: Word does not track comments.",
             ),
             (
                 "comment.set_status",
-                "Applied directly in both change modes: Word does not track comments.",
+                "Mark a comment thread open or resolved. Applied directly in both change modes: Word does not track comments.",
             ),
             (
                 "document.set_even_odd_headers",
-                "Refused in track mode: a document setting (settings.xml) Word records no revision for. Direct only.",
+                "Give even pages headers and footers of their own, or not, in the whole document. Direct only.",
             ),
             (
                 "document.set_properties",
-                "Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set (\"\" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property. Contract-only: docxdriver has no counterpart.",
+                "Set the document's core properties (/docProps/core.xml): title, subject, creator, keywords, description, category, content_status, as read's `properties` show them. Each field given is set (\"\" writes an empty value); a field left out keeps its value; a value the document already has writes nothing. last_modified_by, revision, created and modified are never changed. A document with no core properties part gets one. Applied directly in both change modes: Word records no revision for a document property.",
             ),
             (
                 "equation.delete",
@@ -93,7 +90,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "paragraph.format",
-                "Tracked: w:pPrChange. Direct: applied, no revision.",
+                "Change the style, alignment, spacing and indents of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).",
             ),
             (
                 "paragraph.insert",
@@ -121,7 +118,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "row.format",
-                "Tracked: w:trPrChange. Direct: applied, no revision.",
+                "Change the row's height, repetition as a header and page breaks; what is left out stays. Tracked: a formatting change (w:trPrChange).",
             ),
             (
                 "row.insert",
@@ -129,19 +126,19 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "section.set_boundary",
-                "Selective section-property edits. Dimensions are points; omitted fields preserve source. Refused in track mode: Word records no revision for adding or removing a section break. Direct only.",
+                "Make a paragraph end a section, or stop it ending one. A new section starts as a copy of the one it was split from, its headers and footers included; a section taken away joins the one after it, which keeps its own properties. Direct only.",
             ),
             (
                 "section.set_first_page",
-                "Tracked: w:sectPrChange. Direct: applied, no revision.",
+                "Give the section's first page its own header and footer, or not. Tracked: a formatting change (w:sectPrChange).",
             ),
             (
                 "section.set_layout",
-                "Tracked: w:sectPrChange. Direct: applied, no revision.",
+                "Change the section's page size, columns, start and page numbers; what is left out stays. Tracked: a formatting change (w:sectPrChange).",
             ),
             (
                 "section.set_margins",
-                "Tracked: w:sectPrChange. Direct: applied, no revision.",
+                "Change the section's margins; what is left out stays. Tracked: a formatting change (w:sectPrChange).",
             ),
             (
                 "table.delete",
@@ -149,7 +146,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "table.format",
-                "Tracked: w:tblPrChange. Direct: applied, no revision.",
+                "Change the table's width, columns, borders, padding, alignment and style; what is left out stays. Tracked: a formatting change (w:tblPrChange).",
             ),
             (
                 "table.insert",
@@ -157,7 +154,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "text.format",
-                "Tracked: w:rPrChange. Direct: applied, no revision.",
+                "Change the formatting of the selected text; what is left out stays. Tracked: a formatting change (w:rPrChange).",
             ),
             (
                 "text.insert",

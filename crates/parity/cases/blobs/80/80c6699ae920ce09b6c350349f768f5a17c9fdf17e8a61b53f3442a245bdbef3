@@ -12,3 +12,4 @@ fields:
 rules:
   at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
   count must be 1..100
+  operation_failed for a table in a text box

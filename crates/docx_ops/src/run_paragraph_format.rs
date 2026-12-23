@@ -39,7 +39,7 @@ pub struct FormatParagraph {
     pub indent_right: Option<SignedPoints>,
     #[tag(
         json = "first_line_indent",
-        doc = "Signed first-line offset: negative means hanging; zero explicitly disables it."
+        doc = "The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584."
     )]
     pub first_line_indent: Option<SignedPoints>,
     #[tag(json = "space_before", default_ = "null", doc = "0 to 1584.")]

@@ -20,7 +20,7 @@ pub struct FormatText {
     pub occurrence: Option<Whole>,
     #[tag(
         json = "style",
-        doc = "Declared character style id.",
+        doc = "The id of a character style of the document.",
         default_ = "null"
     )]
     pub style: Option<String>,

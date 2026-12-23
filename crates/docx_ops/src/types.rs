@@ -336,11 +336,15 @@ pub struct ListLevel {
         doc = "The marker's text: \"%1.\" is the level's own number at level 0, \"%1.%2\" with the one above at level 1; for a bullet the character."
     )]
     pub label: String,
-    #[tag(json = "start", default_ = "null", doc = "The level's first number.")]
+    #[tag(
+        json = "start",
+        default_ = "null",
+        doc = "The level's first number, 0 to 2147483647."
+    )]
     pub start: Option<Whole>,
     #[tag(
         json = "restart_after",
-        doc = "Restart after this zero-based ancestor level; omitted uses Word's default.",
+        doc = "Start again after an item of this level, counting from 0, which is above the level's own. Left out: after any level above.",
         default_ = "null"
     )]
     pub restart_after: Option<Whole>,
