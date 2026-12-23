@@ -127,7 +127,7 @@ mod tests {
             let image = crate::Image {
                 frame: geom::scale(4.0, 4.0),
                 type_: "image/jpeg".into(),
-                data: scans_jpeg(1024, scans),
+                data: scans_jpeg(1024, scans).into(),
                 ..Default::default()
             };
             let item = crate::Item {

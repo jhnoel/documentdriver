@@ -789,7 +789,7 @@ mod tests {
                     ..Default::default()
                 },
                 type_: "image/png".into(),
-                data,
+                data: data.into(),
                 ..Default::default()
             });
             assert_eq!(c.image(Some(&im)), note);
