@@ -41,6 +41,8 @@ mod bookmark_copies_test;
 #[cfg(test)]
 mod boxcopies_test;
 #[cfg(test)]
+mod cell_paragraphs_test;
+#[cfg(test)]
 mod chrome_share_test;
 #[cfg(test)]
 mod comment_run_test;
