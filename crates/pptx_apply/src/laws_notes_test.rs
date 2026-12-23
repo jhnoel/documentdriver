@@ -74,7 +74,9 @@ fn notes_suite(budget: usize) -> Suite<'static, String, String> {
 ///     slide's notes as before, and every slide reads;
 ///   - untargeted: only the content types and the slide's relationships
 ///     change, and the only new parts are a notes slide and its
-///     relationships;
+///     relationships; in a deck without a notes master also the
+///     presentation and its relationships, and a notes master with its
+///     relationships and theme;
 ///   - the notes slide relates to the slide and the notes master, and the
 ///     slide to it, and no relationship dangles that did not.
 fn create_laws(a: &Pkg, b: &Pkg, before: &[SlideInfo], i: usize) -> Vec<String> {
@@ -96,19 +98,26 @@ fn create_laws(a: &Pkg, b: &Pkg, before: &[SlideInfo], i: usize) -> Vec<String> 
         errs.push(format!("unreadable: {:?}", b.unread()));
     }
     let (slide, notes) = (&before[i].part, &made.part);
-    errs.extend(untargeted(
-        a,
-        b,
-        &[opc::CONTENT_TYPES_NAME, &opc::rels_name(slide)].map(opc::part_key),
-    ));
+    let mut may = vec![opc::CONTENT_TYPES_NAME.into(), opc::rels_name(slide)];
+    let mut new = vec![opc::rels_name(notes), notes.clone()];
+    if !a.keys().any(|k| k.contains("/notesmasters/")) {
+        let pres = &a.deck.pres_part;
+        may.extend([pres.clone(), opc::rels_name(pres)]);
+        let master = b.keys().find(|k| k.starts_with("/ppt/notesmasters/n"));
+        let Some(master) = master else {
+            return vec!["no notes master".into()];
+        };
+        new.extend([master.clone(), opc::rels_name(master)]);
+        new.extend(b.rels_from(master).into_values());
+        errs.extend(one_more(a, b));
+    }
+    let may: Vec<String> = may.iter().map(|k| opc::part_key(k)).collect();
+    errs.extend(untargeted(a, b, &may));
     errs.extend(new_dangling(a, b));
     let added: Vec<&String> = b.keys().filter(|k| !a.has(k)).collect();
-    if added
-        != [
-            &opc::part_key(&opc::rels_name(notes)),
-            &opc::part_key(notes),
-        ]
-    {
+    let mut new: Vec<String> = new.iter().map(|k| opc::part_key(k)).collect();
+    new.sort();
+    if added != new.iter().collect::<Vec<_>>() {
         errs.push(format!("new parts {added:?} for {notes}"));
     }
     let mine: Vec<String> = b.rels_from(notes).into_values().collect();
@@ -217,6 +226,8 @@ fn notes_laws() {
         .iter()
         .chain([&notes()])
         .for_each(|path| c.merge(deck(path, 1000)));
+    let bare = Pkg::open(&crate::deck_test::minimal()).unwrap();
+    assert!(!bare.keys().any(|k| k.contains("notesmaster")));
     c.want(&[
         "slide notes identity_plans",
         "slide notes inverse_ok",

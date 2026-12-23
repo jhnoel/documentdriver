@@ -9,7 +9,7 @@ use std::rc::Rc;
 /// Options control a create.
 #[derive(Clone, Default)]
 pub struct Options {
-    /// out is the file to write.
+    /// out is the file to write; it may be empty in a dry run.
     pub out: String,
     /// dry_run checks and applies the plan and writes nothing.
     pub dry_run: bool,

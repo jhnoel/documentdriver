@@ -11,10 +11,6 @@ use std::rc::Rc;
 /// table.insert.
 const MAX_SIDE: i64 = 100;
 
-/// How far, in EMU, the sum of column_widths may be from the box's width:
-/// half a point, what rounding the widths may leave.
-const WIDTHS_SLACK: f64 = 6350.0;
-
 /// The graphic frame of a new table, trimmed from a PowerPoint-authored
 /// deck: ShapeCrawler's ShapeCrawler.Tests/Assets/autoshapes/001.pptx (MIT;
 /// written by Microsoft Office PowerPoint 16.0000, sha256 19cfe04f7ddd...),
@@ -73,7 +69,7 @@ pub struct TableAddSpec {
     pub columns: Opt<i64>,
     #[tag(
         json = "column_widths",
-        doc = "The width of each column, in the plan's units; together the width of box. Left out, the columns are equally wide."
+        doc = "The width of each column. Widths that do not add up to the width of box are scaled to it, so they may be plain proportions; changed shows the widths stored. Left out, the columns are equally wide."
     )]
     pub column_widths: Opt<Vec<f64>>,
     #[tag(
@@ -171,15 +167,6 @@ impl TableAddSpec {
             if u.to_emu(*v) < 1.0 {
                 bail!("{at}: a column's width must be more than 0");
             }
-        }
-        let sum: f64 = widths.iter().sum();
-        if (u.to_emu(sum) - u.to_emu(self.box_.v[2])).abs() > WIDTHS_SLACK {
-            let num = pptx_derive::format_num;
-            bail!(
-                "column_widths: they add up to {}, and box is {} wide",
-                num(sum),
-                num(self.box_.v[2])
-            );
         }
         Ok(())
     }
@@ -305,8 +292,9 @@ impl Tx {
             .is_ok_and(|h| pptx_derive::table_elem(h.elem(0)).is_some())
     }
 
-    /// placed resolves an object that an operation will move, size or
-    /// delete: one writable takes, or a table, whose frame these change.
+    /// placed resolves an object that an operation will move, size,
+    /// copy, reorder or delete: one writable takes, or a table, which these
+    /// treat as one object.
     pub(crate) fn placed(&self, slide: &str, id: &str) -> Result<edit::Ref> {
         let r = self.resolve(slide, id)?;
         if self.is_table(&r) {

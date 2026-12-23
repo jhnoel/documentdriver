@@ -1226,8 +1226,15 @@ the input had it. read lists those marked (read) too, without new.
                                      have
   dangling_glue    (read) a connector is glued to an object that is not there
   group_frame      (read) an object extends outside the frame of its group
+  off_page         (read) an object lies outside its slide or page
+                   outside       no part of it is on the slide or page
+                   crosses_edge  part of it is; only for an object the plan
+                                 changed, so not in read
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
   stale_picture    the picture that programs without equation support show
                    instead of the text still shows the old text
 
@@ -1636,11 +1643,15 @@ had it. read lists those marked (read) too, without new.
                    site_not_derived       the shape moved, and where on it the
                                           end is glued cannot be derived
   dangling_glue    (read) a connector is glued to an object that is not there
-  off_page         (read) an object lies wholly outside its page
+  off_page         (read) an object lies outside its slide or page
+                   outside       no part of it is on the slide or page
+                   crosses_edge  part of it is; only for an object the plan
+                                 changed, so not in read
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
-                   box     inside its insets its text box is lower than its
-                           smallest font size or narrower than a quarter of it
+                   box     inside its insets the box is lower than its
+                           smallest font size or, where text wraps, narrower
+                           than a quarter of that size
   dead_reference   a formula, a link or a form control still names a shape,
                    page or sheet the plan deleted; at is the object or cell
                    that names it, or the sheet of a drawing or form control

@@ -1,0 +1,21 @@
+{"format":"pptx",
+ "base": "sha256:1d846c9364f9fd2e5d238e019205a98d5249cc0ff8e3cc073fb3eebe86a6276b",
+ "units": "pt",
+ "new_base": "sha256:9718cb69265c69ef7ab065cddba417090d270095e0394a22ed55a9b2ed40cc77",
+ "dry_run": false,
+ "saved": "out.pptx",
+ "aliases": {"copy":"slide1/s5","t":"slide1/s4"},
+ "changed": [
+  {"id":"slide1/s4","kind":"other","type":"table","name":"Table 3","box":[60,60,1200,60],"cols":[75,150,75,75,75,75,75,75,75,75,75,75,75,75,75],"rows":[60],"cells":[[{"html":"<p>a</p>"},{"html":"<p>b</p>"},{"html":"<p>c</p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"}]]},
+  {"id":"slide1/s5","kind":"other","type":"table","name":"Table 3","box":[60,2060,1200,60],"cols":[75,150,75,75,75,75,75,75,75,75,75,75,75,75,75],"rows":[60],"cells":[[{"html":"<p>a</p>"},{"html":"<p>b</p>"},{"html":"<p>c</p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"},{"html":"<p></p>"}]]},
+  {"id":"slide1/s6","kind":"shape","name":"Rectangle 5","geom":"rect","box":[60,200,100,15],"html":"<p>Too low</p>","text":"Too low"}
+ ],
+ "deleted": [],
+ "hazards": [
+  {"kind":"off_page","at":"slide1/s4","new":true,"reason":"crosses_edge","detail":"box [60,60,1200,60] pt extends past the edge of the slide [0,0,960,540]"},
+  {"kind":"text_overflow","at":"slide1/s6","new":true,"reason":"box","detail":"7.8 pt high inside its insets: lower than a line of 18 pt text"},
+  {"kind":"off_page","at":"slide1/s5","new":true,"reason":"outside","detail":"box [60,2060,1200,60] pt lies outside the slide [0,0,960,540]"}
+ ],
+ "parts": ["/ppt/slides/slide1.xml"],
+ "unchanged": {"parts":11}
+}

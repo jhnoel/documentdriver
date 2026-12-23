@@ -1238,7 +1238,7 @@ impl Op for Reorder {
 
     /// apply moves the target object to the requested position in its container.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.spec.target)?;
+        let r = t.placed(&self.slide, &self.spec.target)?;
         let at = match self.spec.to.as_str() {
             "front" => edit::front(),
             "back" => edit::back(),
@@ -1278,7 +1278,7 @@ impl Op for Duplicate {
 
     /// apply duplicates the target object in front of it, then offsets the copy when requested.
     fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
-        let r = t.writable(&self.slide, &self.spec.target)?;
+        let r = t.placed(&self.slide, &self.spec.target)?;
         let ids = t.ids();
         let cp =
             t.ws.duplicate_object(&r, &mut || ids.guid())

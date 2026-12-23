@@ -213,6 +213,32 @@ pub(crate) fn first_or(s: &[String], d: &str) -> String {
 }
 
 impl Deck {
+    /// content_box returns the box of the first content placeholder (one that
+    /// takes a table) of the layout of the slide with the given part name, its
+    /// own or its master's; None without one, or when it cannot be read.
+    pub fn content_box(&self, slide: &str) -> Option<geom::GeomBox> {
+        let tree = |doc| pptx_derive::path(root_of(doc), PML, &["cSld", "spTree"]);
+        let (name, layout) = self.related(slide, ooxml_ctypes::REL_SLIDE_LAYOUT).ok()?;
+        let (_, master) = self.related(&name, ooxml_ctypes::REL_SLIDE_MASTER).ok()?;
+        let master = pptx_derive::Placeholders::of(tree(master));
+        pptx_derive::new_slide_placeholders(root_of(layout))
+            .into_iter()
+            .find_map(|sp| {
+                let ph = pptx_derive::read_ph(sp).filter(|ph| ph.eff_type() == "obj")?;
+                [Some(sp), master.find(&ph)]
+                    .into_iter()
+                    .flatten()
+                    .find_map(|sp| pptx_derive::read_xfrm(pptx_derive::xfrm_elem(sp)).ok())
+            })
+            .map(|x| geom::GeomBox {
+                x: x.x.0 as f64,
+                y: x.y.0 as f64,
+                w: x.w.0 as f64,
+                h: x.h.0 as f64,
+                ..Default::default()
+            })
+    }
+
     /// partTree loads a part related to src by a relationship of type want (a
     /// ctypes.Rel constant, either vocabulary).
     pub(crate) fn related(

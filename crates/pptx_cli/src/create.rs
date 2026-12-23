@@ -202,7 +202,10 @@ mod tests {
             let args = [&["create", &plan, "-o", &deck][..], more].concat();
             let (code, out, err) = run(&args);
             assert_eq!(code, 0, "{err}");
-            assert!(out.contains("\"hazards\": []"), "{out}");
+            // The example's boxes are for 16:9: a narrower slide cuts them.
+            let whole = !more.contains(&"4:3");
+            assert_eq!(out.contains("\"hazards\": []"), whole, "{out}");
+            assert_eq!(!out.contains("\"reason\":\"crosses_edge\""), whole, "{out}");
             assert!(!out.contains("\"base\""), "{out}");
             assert!(out.contains("\"id\":\"slide4\""), "{out}");
             assert!(!out.contains("\"id\":\"slide5\""), "{out}");
@@ -258,6 +261,10 @@ mod tests {
         }
         let (code, out, _) = run(&["create", "--dry-run", "-o", &deck]);
         assert_eq!(code, 0);
+        assert_eq!(
+            run(&["create", "--dry-run"]),
+            (0, out.clone(), String::new())
+        );
         for key in [
             r#""units": "pt""#,
             r#""dry_run": true"#,

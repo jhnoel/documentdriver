@@ -516,7 +516,15 @@
     }
   ],
   "deleted": [],
-  "hazards": [],
+  "hazards": [
+    {
+      "kind": "off_page",
+      "at": "slide9/s5",
+      "new": true,
+      "reason": "crosses_edge",
+      "detail": "box [376,0,584,540] pt extends past the edge of the slide [0,0,720,540]"
+    }
+  ],
   "parts": [
     "/[Content_Types].xml",
     "/docProps/core.xml",

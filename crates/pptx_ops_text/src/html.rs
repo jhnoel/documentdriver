@@ -67,8 +67,9 @@ pub(crate) fn gerr(off: i64, msg: impl Into<String>) -> gostd::Error {
 ///     data-bullet="none|picture" on <p>, data-char on <li> in <ul>,
 ///     data-type on <li> in <ol>.
 ///   - inline: text, <br/>, <b>, <i>, <u> (data-u for underline types other
-///     than sng), <span> with style (font-weight:normal, font-style:normal,
-///     text-decoration:none, font-size:Npt, color:var(--scheme) | #RRGGBB
+///     than sng), <span> with style (font-weight:normal|bold,
+///     font-style:normal|italic, text-decoration:none|underline|line-through,
+///     font-size:Npt, color:var(--scheme) | a cli::COLOR_FORMS form
 ///     | transparent, font-family:var(--theme-font) | 'name'), data-color
 ///     (a colour with modifiers, as the view writes it) and data-fill.
 ///
@@ -769,24 +770,45 @@ impl Parser {
                     } else {
                         ("b", &mut f.b)
                     };
-                    if val != "normal" {
-                        bad!(off, "{prop}:{val}: only normal (use <{tag}> for the other)");
-                    }
-                    if cur == "on" {
+                    let set = if tag == "i" { "italic" } else { "bold" };
+                    let v = match val.as_str() {
+                        "normal" => "off",
+                        v if v == set => "on",
+                        _ => bad!(off, "{prop}:{val}: want {set} or normal"),
+                    };
+                    if v == "off" && cur == "on" {
                         bad!(off, "{prop}:normal inside <{tag}>");
                     }
-                    *cur = "off".to_string();
+                    if v == "on" && cur == "off" {
+                        bad!(off, "{prop}:{set} inside a span that sets it normal");
+                    }
+                    *cur = v.to_string();
                 }
                 "text-decoration" => {
-                    if val != "none" {
-                        bad!(
-                            off,
-                            "text-decoration:{val}: only none (use <u> for underlines)"
-                        );
+                    if val == "none" {
+                        join(off, &mut f.u, "none".to_string(), |_| {
+                            "text-decoration:none inside <u>".to_string()
+                        })?;
+                        continue;
                     }
-                    join(off, &mut f.u, "none".to_string(), |_| {
-                        "text-decoration:none inside <u>".to_string()
-                    })?;
+                    for line in val.split_ascii_whitespace() {
+                        // The <u> and <s> these stand for; one of another
+                        // kind around the span keeps its kind.
+                        let (cur, off_value, v) = match line {
+                            "underline" => (&mut f.u, "none", "sng"),
+                            "line-through" => (&mut f.strike, "noStrike", "sngStrike"),
+                            _ => bad!(
+                                off,
+                                "text-decoration:{val}: want underline, line-through or none"
+                            ),
+                        };
+                        if cur == off_value {
+                            bad!(off, "text-decoration:{line} inside a span that clears it");
+                        }
+                        if cur.is_empty() {
+                            *cur = v.to_string();
+                        }
+                    }
                 }
                 "font-size" => {
                     let (s, err) = font_size(val);
@@ -894,10 +916,10 @@ impl Parser {
         if let Some(data) = data {
             let (c, mut disp, err) = parse_data_color(data);
             self.fault(n.off, wrap(&format!("{attr}={}: ", q(data)), err))?;
-            match css {
+            match css.map(|css| (css, cli::hex_color(css))) {
                 None => {}
-                Some(css) if re_hex(css) => {
-                    let got = css[1..].to_ascii_uppercase();
+                Some((css, Some(got))) => {
+                    let got = got[1..].to_string();
                     if disp == "?" {
                         bad!(
                             n.off,
@@ -914,7 +936,7 @@ impl Parser {
                     }
                     disp = got;
                 }
-                Some(css) => bad!(
+                Some((css, None)) => bad!(
                     n.off,
                     "{prop}:{css} with {attr}: {attr} goes with a #RRGGBB colour only"
                 ),
@@ -933,8 +955,8 @@ impl Parser {
                 ..Default::default()
             });
         }
-        if re_hex(css) {
-            let v = css[1..].to_ascii_uppercase();
+        if let Some(hex) = cli::hex_color(css) {
+            let v = hex[1..].to_string();
             return Ok(solid(written("srgb", &v), v));
         }
         let Some(name) = re_var(css) else {
