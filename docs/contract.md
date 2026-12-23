@@ -120,7 +120,7 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
   listed in `help read`.
 - `render` rasterises one page with one of two renderers:
   `libreoffice`, headless LibreOffice, with pptx render's flags, and
-  `svg`, the `read --format svg` drawing rasterised in Go with no
+  `svg`, the `read --format svg` drawing rasterised by the program with no
   other program (text drawn with embedded open fonts metric-compatible
   with Calibri, Arial and Times New Roman, DejaVu Sans for characters
   they lack). `--renderer auto`, the default, is `libreoffice` when it
@@ -1304,7 +1304,7 @@ Layers.
     not a group, a master instance, a group with text or shape data
     (which would be deleted) and a group a Connect row names.
     `changed`: the children; `deleted`: the group.
-  - LibreOffice draws created, resized and ungrouped groups as the Go
+  - LibreOffice draws created, resized and ungrouped groups as our
     renderer does (the group page of the render comparison matches to
     0.00%). That Visio reads the written groups as its own, and that
     double-clicking a member edits its text (the default
@@ -1531,7 +1531,7 @@ Layers.
     `read` shows `paths` (each `{"points"}`, with `closed: true` when
     closed) on a shape of two or more sections in this form, and no
     `points` or `closed`; a single path is shown as `points`, as
-    before. LibreOffice and the Go renderer draw every path (the
+    before. LibreOffice and our renderer draw every path (the
     hatch page of the render comparison: 0.13% unmatched).
   - `read` shows, on a master-less shape whose own geometry is exactly
     this form, `geom` (`polyline` or `curve`), `closed: true` for a

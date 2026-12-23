@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Checks what a push would publish: every commit of HEAD that BASE lacks.
-# Usage: tools/hygiene.sh [BASE]   (default origin/main)
+# Checks what a push would publish: every commit of TIP that BASE lacks.
+# Usage: tools/hygiene.sh [BASE [TIP]]   (default origin/main HEAD)
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
-base="$(git merge-base "${1:-origin/main}" HEAD)"
+tip="${2:-HEAD}"
+base="$(git merge-base "${1:-origin/main}" "$tip")"
 bad=0
 fail() { echo "hygiene: $*" >&2; bad=1; }
 
@@ -12,7 +13,7 @@ paths='/''home/|/''Users/|/''private/var/|/''tmp/claude|scratch''pad/'
 secrets='BEGIN [A-Z ]*PRIVATE'' KEY|gh[pousr]_''[A-Za-z0-9]{30}|github_''pat_|AKIA''[0-9A-Z]{16}|sk-''ant-|xox[abp]''-'
 
 # Every commit is checked, not only the end state: history is public too.
-for c in $(git rev-list "$base..HEAD"); do
+for c in $(git rev-list "$base..$tip"); do
   s="$(git rev-parse --short "$c")"
   added="$(git diff-tree -p -r --root --no-color "$c" -- . ':!testdata' ':!**/testdata/**' | grep -aE '^\+' || true)"
   grep -aqE "$paths" <<<"$added" && fail "$s adds a local path"
