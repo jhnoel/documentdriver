@@ -23,3 +23,5 @@ export function version(options?: CallOptions & { engine?: Engine }): Promise<{ 
 export function help(options?: CallOptions & { engine?: Engine }): Promise<string>;
 export function help(format: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 export function help(format?: string, topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
+export function help(format: string, ...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
+export function help(format: string, ...topics: string[]): Promise<string>;

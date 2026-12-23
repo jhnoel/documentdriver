@@ -196,6 +196,11 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.equal(await help("docx", "find", { engine }), await docx.help("find", { engine }));
       await assert.rejects(help("odt", { engine }), refusal("usage"));
       await assert.rejects(docx.help("nope", { engine }), refusal("usage"));
+      const both = `${await docx.help("find", { engine })}\n${await docx.help("row.insert", { engine })}`;
+      assert.equal(await docx.help("find", "row.insert", { engine }), both);
+      assert.equal(await help("docx", "find", "row.insert", { engine }), both);
+      assert.match(await docx.help("rows.insert", "row.delete", { engine }), /^no help for "rows\.insert": did you mean row\.insert[^]*\n\nrow\.delete\n/);
+      await assert.rejects(docx.help("nope", "neither", { engine }), (/** @type {any} */ e) => e.errors.length === 2);
     });
 
     it("says nothing in help() that only a command line takes", async () => {

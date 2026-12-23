@@ -184,7 +184,7 @@ class Engine:                      # immutable settings
                  scratch=None, binary=None)
     def replace(self, **changes) -> Engine
     def version(self) -> Dict[str, Any]
-    def help(self, format=None, topic=None) -> str
+    def help(self, format=None, topic=None, *more) -> str
     def recognise(self, source: Source) -> str
 
 # _results.py                      # properties return the key's value, or None when the key is absent
@@ -210,7 +210,7 @@ class Document:                    # generated subclasses add one method per com
     format: ClassVar[str]
     open(source, *, engine=None) -> Self            # classmethod
     base, engine; with_engine(engine) -> Self; to_bytes(); save(path); close(); with-statement
-    help(topic=None, *, engine=None) -> str         # classmethod
+    help(topic=None, *more, engine=None) -> str     # classmethod
     _json, _text, _bytes, _file, _apply, _dry_run, _create, _create_dry_run   # what generated code calls
 class Other                        # marks a second document among flags or arguments
 Flag, Arg
@@ -247,7 +247,7 @@ from . import errors
 def open(source: Source, *, engine: Optional[Engine] = None) -> Document   # the recognised format's class
 def recognise(source: Source, *, engine: Optional[Engine] = None) -> str
 def version(*, engine: Optional[Engine] = None) -> Dict[str, Any]
-def help(format: Optional[str] = None, topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str
+def help(format: Optional[str] = None, topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str
 ```
 
 `open` and `help` are not in `__all__` (they would shadow builtins under
@@ -262,7 +262,7 @@ class Document(_Document): ...      # one method per command
 def open(source, *, engine=None) -> Document
 def create(...) -> Created[Document]        # formats with create
 def create_dry_run(...) -> EditResult
-def help(topic=None, *, engine=None) -> str
+def help(topic=None, *more, engine=None) -> str
 from .plan import Plan as Plan
 
 # documentdriver/docx/plan.py

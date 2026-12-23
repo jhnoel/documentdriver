@@ -324,13 +324,13 @@ an edit returns a new one.",
         body.function(m)?;
     }
     body.code(
-        "\n\ndef help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:\n",
+        "\n\ndef help(topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:\n",
     );
     body.text += &doc(
         "    ",
         "Return how to work with the format, or what a method, a topic (\"ops\" lists the operations) or an operation does.",
     );
-    body.code("    return Document.help(topic, engine=engine)\n");
+    body.code("    return Document.help(topic, *more, engine=engine)\n");
     Ok(MARKER.to_string()
         + &doc("", f.app.summary.trim())
         + "\n"

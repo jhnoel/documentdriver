@@ -194,10 +194,12 @@ class Engine {
     checkOptions(options, ["signal"], "version");
     return parse((await this._run({ args: ["--version"], signal: options.signal })).stdout);
   }
-  async help(format, topic, options = {}) {
+  async help(...given) {
+    const options = isOptions(given.at(-1)) ? given.pop() : {};
     checkOptions(options, ["signal"], "help");
-    if (topic !== undefined && format === undefined) throw new TypeError("a help topic needs a format");
-    const args = ["help", format, topic].filter((a) => a !== undefined);
+    const [format, ...topics] = given;
+    if (format === undefined && topics.some((t) => t !== undefined)) throw new TypeError("a help topic needs a format");
+    const args = ["help", ...given.filter((a) => a !== undefined)];
     return text((await this._run({ args: (args), signal: options.signal })).stdout);
   }
   async recognise(source, options = {}) {
@@ -268,19 +270,39 @@ function defineFormat(format, methods, overview, words) {
         return new Document(key, options.engine ?? defaultEngine(), bytes, await baseOf(bytes));
       });
     },
-    async help(topic, options = {}) {
-      const { engine = defaultEngine(), ...rest } = options;
-      if (topic === undefined) return overview;
-      const method = methods.find(({ name, command }) => topic === name || topic === command);
-      if (method) return method.help;
-      const text = await engine.help(format, topic, rest);
-      return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
-    },
+    help,
   };
+  async function help(...given) {
+    const options = isOptions(given.at(-1)) ? given.pop() : {};
+    const { engine = defaultEngine(), ...rest } = options;
+    const topics = given.filter((t) => t !== undefined);
+    if (topics.length > 1) return pages(topics, (topic) => help(topic, options));
+    const [topic] = topics;
+    if (topic === undefined) return overview;
+    const method = methods.find(({ name, command }) => topic === name || topic === command);
+    if (method) return method.help;
+    const text = await engine.help(format, topic, rest);
+    return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
+  }
+}
+async function pages(topics, help) {
+  const refused = ([]);
+  const texts = [];
+  for (const topic of topics) {
+    try {
+      texts.push(await help(topic));
+    } catch (e) {
+      if (!(e instanceof EngineError)) throw e;
+      refused.push(e);
+      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
+    }
+  }
+  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  return texts.join("\n");
 }
 function helpOf(formats) {
   const ofProgram = shortcut("help");
-  return async (...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...(isOptions(given[1]) ? [undefined, given[1]] : given.slice(1))) : ofProgram(...given));
+  return async (...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...given.slice(1)) : ofProgram(...given));
 }
 async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");
@@ -297,7 +319,7 @@ function shortcut(name) {
   return async (...given) => {
     const options = given.length > (name === "recognise" ? 1 : 0) && isOptions(given.at(-1)) ? given.pop() : {};
     const { engine = defaultEngine(), ...rest } = options;
-    while (given.length < { version: 0, help: 2, recognise: 1 }[name]) given.push(undefined);
+    while (given.length < { version: 0, help: 0, recognise: 1 }[name]) given.push(undefined);
     return (engine)[name](...given, rest);
   };
 }

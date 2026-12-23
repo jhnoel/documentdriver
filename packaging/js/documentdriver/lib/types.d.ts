@@ -61,6 +61,8 @@ export class Engine {
   version(options?: CallOptions): Promise<{ tool: string; version: string; contract: number; formats: string[] }>;
   /** The program's help: of itself, of a format, or of a command, a topic or an operation of one. */
   help(format?: string, topic?: string, options?: CallOptions): Promise<string>;
+  help(format: string, ...topics: [...string[], CallOptions]): Promise<string>;
+  help(format: string, ...topics: string[]): Promise<string>;
   /** The format a document states: "docx", "pptx", "vsdx" or "xlsx". */
   recognise(source: Source, options?: CallOptions): Promise<string>;
   /**

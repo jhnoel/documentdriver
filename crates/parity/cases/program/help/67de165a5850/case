@@ -1,0 +1,7 @@
+arg help
+arg xlsx
+arg cell.set
+arg row.insert
+exit 0
+stdout 31bc033a9b87e0a2f5b754a219770bfbeb61c8bc9d373af7cd5e4dd9086cb0de
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

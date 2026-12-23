@@ -101,6 +101,9 @@ export function open(source: Source, options?: CallOptions & { engine?: Engine }
 
 /** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
+/** Several topics in one call. One there is no help on is then a line that names the nearest. */
+export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
+export function help(...topics: string[]): Promise<string>;
 
 /**
  * Make a new workbook, optionally with a plan applied.

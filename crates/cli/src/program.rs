@@ -164,9 +164,9 @@ impl Program {
         }
     }
 
-    /// Answers `help [<format> [<topic>]]`. A topic with no format is a
-    /// usage error that names the formats having it: there is no merged
-    /// help.
+    /// Answers `help [<format> [<topic>...]]`. Topics with no format are a
+    /// usage error that names the formats having them all: there is no
+    /// merged help.
     fn help(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
         let Some(topic) = args.first() else {
             return write_text(stdout, stderr, "", &self.overview());
@@ -177,14 +177,25 @@ impl Program {
                 .collect();
             return a.run(&args, stdout, stderr);
         }
-        let formats = self.having(|a| a.help(topic).is_ok());
+        let having = |topics: &[String]| self.having(|a| a.help_on(topics).1.is_empty());
+        let formats = having(args);
+        let topic = args.join(" ");
         let e = match formats.first() {
-            None => err!(CODE_USAGE, "", "no help for {}", q(topic))
-                .with_hint(run_hint(&spell("", "help"))),
+            None => {
+                let nowhere = args
+                    .iter()
+                    .find(|t| having(std::slice::from_ref(t)).is_empty());
+                let message = match nowhere {
+                    Some(t) => format!("no help for {}", q(t)),
+                    None => format!("no format has help on all of {topic}"),
+                };
+                Error::new(CODE_USAGE, "", message).with_hint(run_hint(&spell("", "help")))
+            }
             Some(f) => err!(
                 CODE_USAGE,
                 "",
-                "help {topic} needs a format; formats that have it: {}",
+                "help {topic} needs a format; formats that have {}: {}",
+                if args.len() == 1 { "it" } else { "them" },
                 formats.join(", ")
             )
             .with_hint(run_hint(&spell(f, &format!("help {topic}")))),
@@ -235,15 +246,15 @@ named is never overridden. Every result and errors object says in format
 which one was used. create has no document to look at, so it always names the
 format ({}).{from_existing}
 
-{} prints a format's help, or one command's, topic's or
-operation's. {} prints the version and the formats.
+{} prints a format's help, or that of the commands,
+topics and operations named. {} prints the version and the formats.
 The contract is docs/contract.md: one JSON result on stdout; on failure one
 errors object on stderr and exit 1 (2 for a wrong command line).
 ",
             spell("docx", "read in.docx"),
             spell("", "read in.docx"),
             creators.join(", "),
-            spell("", "help <format> [<command>|<topic>|<op>]"),
+            spell("", "help <format> [<command>|<topic>|<op>]..."),
             spell("", "--version")
         );
         b

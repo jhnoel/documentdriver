@@ -58,7 +58,7 @@ impl App {
         }
         let topics: Vec<&str> = self.topics.keys().map(String::as_str).collect();
         b += &format!(
-            "  {:<8} help [<command>{}]\n",
+            "  {:<8} help [<command>{}]...\n",
             "help",
             prefixed_bar(&topics)
         );
@@ -93,12 +93,36 @@ impl App {
         Err(err!(CODE_USAGE, "", "no help for {}", q(topic)).with_hint(hint))
     }
 
+    /// Answers `help` with topics: the pages of those there are, in order
+    /// with an empty line between two, and an error for each other one.
+    pub(crate) fn help_on(&self, topics: &[String]) -> (String, Vec<Error>) {
+        let (mut pages, mut missing) = (Vec::new(), Vec::new());
+        for topic in topics {
+            match self.help(topic) {
+                Ok(page) => pages.push(page),
+                Err(e) => missing.push(e),
+            }
+        }
+        (pages.join("\n"), missing)
+    }
+
     /// Runs a format's command line: it parses it, runs the command and
-    /// returns the exit code. On failure stdout is empty and stderr holds
-    /// one errors object, which names the format.
+    /// returns the exit code. On failure stderr holds one errors object,
+    /// which names the format, and stdout is empty, but for the pages help
+    /// found.
     pub fn run(&self, args: &[String], stdout: &mut dyn Write, stderr: &mut dyn Write) -> i64 {
         match self.answer(args) {
             Ok(Answer::Text(s)) => write_text(stdout, stderr, &self.tool, &s),
+            Ok(Answer::Pages(s, missing)) => {
+                let code = match s.as_str() {
+                    "" => EXIT_OK,
+                    _ => write_text(stdout, stderr, &self.tool, &s),
+                };
+                if code != EXIT_OK || missing.is_empty() {
+                    return code;
+                }
+                write_errors(stderr, &self.tool, &Errors(missing).into())
+            }
             Ok(Answer::Result(b)) => match stdout.write_all(&b) {
                 Ok(()) => EXIT_OK,
                 Err(e) => {
@@ -125,11 +149,11 @@ impl App {
         match first.as_str() {
             "-h" | "--help" => return Ok(Answer::Text(self.help("")?)),
             "help" => {
-                return match args.len() {
-                    1 => Ok(Answer::Text(self.help("")?)),
-                    2 => Ok(Answer::Text(self.help(&args[1])?)),
-                    _ => Err(err!(CODE_USAGE, "", "help takes one topic").into()),
-                };
+                if args.len() == 1 {
+                    return Ok(Answer::Text(self.help("")?));
+                }
+                let (pages, missing) = self.help_on(&args[1..]);
+                return Ok(Answer::Pages(pages, missing));
             }
             "debug" => {
                 if let Some(f) = &self.debug {
@@ -181,6 +205,8 @@ impl App {
 /// What a format's command line gives.
 enum Answer {
     Text(String),
+    /// Help on several topics, and what is wrong with the others.
+    Pages(String, Vec<Error>),
     Result(Vec<u8>),
     Debug(DebugCommand),
 }

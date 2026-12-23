@@ -368,6 +368,11 @@ fn dispatches() {
         ("help aa ops", "the aa ops", ""),
         ("aa help read", "usage: documentdriver aa read <file>", ""),
         (
+            "help aa ops read",
+            "the aa ops\n\nusage: documentdriver aa read <file>",
+            "",
+        ),
+        (
             "read aa.x --help",
             "usage: documentdriver aa read <file>",
             "aa.x",
@@ -453,6 +458,30 @@ fn dispatches() {
             "help ops needs a format; formats that have it: aa",
             "run `documentdriver aa help ops`",
         ),
+        (
+            "help ops read",
+            2,
+            "",
+            CODE_USAGE,
+            "help ops read needs a format; formats that have them: aa",
+            "run `documentdriver aa help ops read`",
+        ),
+        (
+            "help ops draw",
+            2,
+            "",
+            CODE_USAGE,
+            "no format has help on all of ops draw",
+            HELP,
+        ),
+        (
+            "help ops frob",
+            2,
+            "",
+            CODE_USAGE,
+            "no help for \"frob\"",
+            HELP,
+        ),
         ("help frob", 2, "", CODE_USAGE, "no help for \"frob\"", HELP),
         (
             "help aa frob",
@@ -473,6 +502,23 @@ fn dispatches() {
         assert!(stderr.starts_with(&start), "{args}: {stderr}");
         let got = ["code", "message", "hint"].map(|k| entry(&stderr, k));
         assert_eq!(got, [code, message, hint], "{args}");
+    }
+}
+
+/// Help on several topics prints the pages there are, each as it is alone,
+/// and reports every other topic with exit code 2.
+#[test]
+fn help_on_several_topics() {
+    let help = |args: &str| run(|o, e| test_program(&Rc::default()).run(&strs(args), o, e));
+    let pages = format!("{}\n{}", help("aa help ops").1, help("aa help read").1);
+    for args in [
+        "aa help nope ops neither read",
+        "help aa nope ops neither read",
+    ] {
+        let (code, stdout, stderr) = help(args);
+        assert_eq!((code, &stdout), (2, &pages), "{args}");
+        assert_eq!(stderr.matches(r#""code":"usage""#).count(), 2, "{stderr}");
+        assert!(stderr.contains("nope") && stderr.contains("neither"));
     }
 }
 

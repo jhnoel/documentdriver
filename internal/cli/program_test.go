@@ -95,6 +95,10 @@ func TestProgramDispatch(t *testing.T) {
 		{args: "read aa.x --help", out: "usage: documentdriver aa read <file>", asked: "aa.x"},
 		{args: "help read", code: 2, errCode: CodeUsage, errMessage: "help read needs a format; formats that have it: bb, aa", errHint: "run `documentdriver bb help read`"},
 		{args: "help ops", code: 2, errCode: CodeUsage, errMessage: "help ops needs a format; formats that have it: aa", errHint: "run `documentdriver aa help ops`"},
+		{args: "help aa ops read", out: "the aa ops\n\nusage: documentdriver aa read <file>"},
+		{args: "help ops read", code: 2, errCode: CodeUsage, errMessage: "help ops read needs a format; formats that have them: aa", errHint: "run `documentdriver aa help ops read`"},
+		{args: "help ops draw", code: 2, errCode: CodeUsage, errMessage: "no format has help on all of ops draw", errHint: helpHint},
+		{args: "help ops frob", code: 2, errCode: CodeUsage, errMessage: `no help for "frob"`, errHint: helpHint},
 		{args: "help frob", code: 2, errCode: CodeUsage, errMessage: `no help for "frob"`, errHint: helpHint},
 		{args: "help aa frob", code: 2, errFormat: "aa", errCode: CodeUsage, errMessage: `no help for "frob"`, errHint: "run `documentdriver aa help`"},
 	} {
@@ -131,6 +135,27 @@ func TestProgramDispatch(t *testing.T) {
 				t.Errorf("errors %s\nwant format %q %s %q hint %q", stderr.String(), c.errFormat, c.errCode, c.errMessage, c.errHint)
 			}
 		})
+	}
+}
+
+// TestHelpTopics: help on several topics prints the pages there are, each
+// as it is alone, and reports every other topic with exit code 2.
+func TestHelpTopics(t *testing.T) {
+	run := func(args string) (int, string, string) {
+		var stdout, stderr strings.Builder
+		code := testProgram(new([]string)).Run(strings.Fields(args), &stdout, &stderr)
+		return code, stdout.String(), stderr.String()
+	}
+	_, ops, _ := run("aa help ops")
+	_, read, _ := run("aa help read")
+	for _, args := range []string{"aa help nope ops neither read", "help aa nope ops neither read"} {
+		code, stdout, stderr := run(args)
+		if code != ExitUsage || stdout != ops+"\n"+read {
+			t.Errorf("%s: exit %d, %q", args, code, stdout)
+		}
+		if strings.Count(stderr, `"code":"usage"`) != 2 || !strings.Contains(stderr, "nope") || !strings.Contains(stderr, "neither") {
+			t.Errorf("%s: stderr %s", args, stderr)
+		}
 	}
 }
 

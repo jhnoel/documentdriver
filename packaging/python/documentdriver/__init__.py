@@ -191,10 +191,11 @@ def version(*, engine: Optional[Engine] = None) -> Dict[str, Any]:
     return (engine or Engine()).version()
 
 
-def help(format: Optional[str] = None, topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
+def help(format: Optional[str] = None, topic: Optional[str] = None, *more: str,
+         engine: Optional[Engine] = None) -> str:
     """Return the help of a format's Document class (see docx.Document.help), or without a format the program's own."""
     from ._formats import DOCUMENTS  # late: it imports every format's module
 
     if format in DOCUMENTS:
-        return DOCUMENTS[format].help(topic, engine=engine)
-    return (engine or Engine()).help(format, topic)
+        return DOCUMENTS[format].help(topic, *more, engine=engine)
+    return (engine or Engine()).help(format, topic, *more)

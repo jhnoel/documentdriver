@@ -168,6 +168,9 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             "What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic (\"ops\" lists the operations) or an operation what a plan holds.",
         )
         + "export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n"
+        + "/** Several topics in one call. One there is no help on is then a line that names the nearest. */\n"
+        + "export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;\n"
+        + "export function help(...topics: string[]): Promise<string>;\n"
         + &format!(
             "{surface}\n{}\n{plan}\n",
             t.decls[..option_types].join("\n")

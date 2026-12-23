@@ -36,8 +36,8 @@ documentdriver <format> create <doc.html|-> [--dry-run] -o <out>     docx: a new
 documentdriver <format> create [<plan.json|->] [--dry-run] -o <out>  xlsx, vsdx: a new workbook or drawing, optionally with a plan applied
 documentdriver [<format>] xml   <file> <address>            pptx, vsdx: source bytes of one object; docx: also of a part, or the list of parts
 documentdriver [<format>] render <file> ... -o <out.png>    pptx, vsdx: picture of a slide or page
-documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]   same text as --help
-documentdriver help [<format> [<topic>]]   the formats and their commands; the same text as `<format> help`
+documentdriver <format> help [<command>|ops|<op>|html|schema|values|fonts]...   same text as --help
+documentdriver help [<format> [<topic>...]]   the formats and their commands; the same text as `<format> help`
 documentdriver --version
 ```
 
@@ -53,6 +53,11 @@ Every further document a command takes (`diff`'s second file,
 `validate --against`) is opened as the first one's format. Help and
 hints always show the form that names the format. `help <topic>` without
 a format is `usage`, naming the formats that have the topic.
+`help` takes several topics and prints them in order, each as it is
+alone, with an empty line between two. A topic there is none of does not
+keep the others from being printed: stdout has the pages found, stderr
+one errors object with a `usage` error for each topic that was not, and
+the exit code is 2.
 
 **xlsx** has `read`, `find`, `apply`, `create`, `help` and `--version`;
 there is no `xml` or `render`. Its help topics are `ops`, `<op>` and
@@ -162,7 +167,7 @@ documentdriver vsdx render <file> (pageN | --page pageN) -o <out.png> [--overlay
 | --- | --- | --- | --- |
 | 0 | done | the result | empty |
 | 1 | refused or failed; nothing was written | empty | one errors object |
-| 2 | the command line is wrong | empty | one errors object, code `usage` |
+| 2 | the command line is wrong | empty, but for `help` with several topics (§1) | one errors object, code `usage` |
 
 - stdout holds exactly one JSON document, UTF-8, ending in a newline.
   Default layout is compact; `--pretty` indents. Whitespace is not part

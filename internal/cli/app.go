@@ -57,7 +57,7 @@ func (a *App) Usage() string {
 		topics = append(topics, name)
 	}
 	sortStrings(topics)
-	fmt.Fprintf(&b, "  %-8s help [<command>%s]\n", "help", prefixedBar(topics))
+	fmt.Fprintf(&b, "  %-8s help [<command>%s]...\n", "help", prefixedBar(topics))
 	fmt.Fprintf(&b, "\n%s prints the tool, release and contract version.\nThe contract is docs/contract.md: one JSON result on stdout; on failure\none errors object on stderr and exit 1 (2 for a wrong command line).\n", Spell(a.Tool, "--version"))
 	return b.String()
 }
@@ -104,6 +104,22 @@ func (a *App) help(topic string) (string, *Error) {
 	return "", e
 }
 
+// helpOn answers `help` with topics: the pages of those there are, in
+// order with an empty line between two, and an error for each other one.
+func (a *App) helpOn(topics []string) (string, Errors) {
+	var pages []string
+	var missing Errors
+	for _, topic := range topics {
+		page, err := a.help(topic)
+		if err != nil {
+			missing = append(missing, err)
+			continue
+		}
+		pages = append(pages, page)
+	}
+	return strings.Join(pages, "\n"), missing
+}
+
 // Run runs a format's command line: it parses it, runs the command and
 // returns the exit code. On failure stdout is empty and stderr holds one
 // errors object, which names the format.
@@ -113,24 +129,26 @@ func (a *App) Run(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return fail(Errorf(CodeUsage, "", "no command").WithHint(hint))
 	}
-	help := func(topic string) int {
-		s, err := a.help(topic)
-		if err != nil {
-			return fail(err)
+	help := func(topics ...string) int {
+		s, missing := a.helpOn(topics)
+		if s != "" {
+			if code := writeText(stdout, stderr, a.Tool, s); code != ExitOK {
+				return code
+			}
 		}
-		return writeText(stdout, stderr, a.Tool, s)
+		if len(missing) != 0 {
+			return fail(missing)
+		}
+		return ExitOK
 	}
 	switch args[0] {
 	case "-h", "--help":
 		return help("")
 	case "help":
-		switch len(args) {
-		case 1:
+		if len(args) == 1 {
 			return help("")
-		case 2:
-			return help(args[1])
 		}
-		return fail(Errorf(CodeUsage, "", "help takes one topic"))
+		return help(args[1:]...)
 	case "debug":
 		if a.Debug != nil {
 			return a.Debug(args[1:], stdout, stderr)

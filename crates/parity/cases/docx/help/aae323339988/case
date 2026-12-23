@@ -1,0 +1,8 @@
+arg docx
+arg help
+arg comment.resolve
+arg xml
+arg frob
+exit 2
+stdout 8083d7586f8b377695f7c56f2e7aefdf91274d802fa4f1c33bb02eb433496907
+stderr 884240aa14558e1cebb00cff9de9e911c1d45205a91f935136d200421052d9e9

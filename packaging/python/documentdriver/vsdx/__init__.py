@@ -354,6 +354,6 @@ def create_dry_run(plan: Optional[PlanInput] = None, *, files: Optional[Files] =
     return Document.create_dry_run(plan, files=files, engine=engine)
 
 
-def help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
+def help(topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:
     r"""Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
-    return Document.help(topic, engine=engine)
+    return Document.help(topic, *more, engine=engine)

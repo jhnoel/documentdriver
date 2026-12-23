@@ -136,8 +136,9 @@ func (d *Program) version(stdout, stderr io.Writer) int {
 	return writeText(stdout, stderr, "", string(b)+"\n")
 }
 
-// help answers `help [<format> [<topic>]]`. A topic with no format is a
-// usage error that names the formats having it: there is no merged help.
+// help answers `help [<format> [<topic>...]]`. Topics with no format are a
+// usage error that names the formats having them all: there is no merged
+// help.
 func (d *Program) help(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		return writeText(stdout, stderr, "", d.overview())
@@ -145,15 +146,25 @@ func (d *Program) help(args []string, stdout, stderr io.Writer) int {
 	if a := d.app(args[0]); a != nil {
 		return a.Run(append([]string{"help"}, args[1:]...), stdout, stderr)
 	}
-	topic := args[0]
-	formats := d.having(func(a *App) bool {
-		_, err := a.help(topic)
-		return err == nil
-	})
-	if len(formats) == 0 {
-		return WriteErrors(stderr, "", Errorf(CodeUsage, "", "no help for %q", topic).WithHint("run `"+Spell("", "help")+"`"))
+	having := func(topics ...string) []string {
+		return d.having(func(a *App) bool {
+			_, missing := a.helpOn(topics)
+			return len(missing) == 0
+		})
 	}
-	return WriteErrors(stderr, "", Errorf(CodeUsage, "", "help %s needs a format; formats that have it: %s", topic, strings.Join(formats, ", ")).
+	topic := strings.Join(args, " ")
+	formats := having(args...)
+	if len(formats) == 0 {
+		message := "no format has help on all of " + topic
+		for _, t := range args {
+			if len(having(t)) == 0 {
+				message = fmt.Sprintf("no help for %q", t)
+				break
+			}
+		}
+		return WriteErrors(stderr, "", Errorf(CodeUsage, "", "%s", message).WithHint("run `"+Spell("", "help")+"`"))
+	}
+	return WriteErrors(stderr, "", Errorf(CodeUsage, "", "help %s needs a format; formats that have %s: %s", topic, map[bool]string{true: "it", false: "them"}[len(args) == 1], strings.Join(formats, ", ")).
 		WithHint("run `"+Spell(formats[0], "help "+topic)+"`"))
 }
 
@@ -188,11 +199,11 @@ named is never overridden. Every result and errors object says in format
 which one was used. create has no document to look at, so it always names the
 format (%s).
 
-%s prints a format's help, or one command's, topic's or
-operation's. %s prints the version and the formats.
+%s prints a format's help, or that of the commands,
+topics and operations named. %s prints the version and the formats.
 The contract is docs/contract.md: one JSON result on stdout; on failure one
 errors object on stderr and exit 1 (2 for a wrong command line).
 `, Spell("docx", "read in.docx"), Spell("", "read in.docx"), strings.Join(creators, ", "),
-		Spell("", "help <format> [<command>|<topic>|<op>]"), Spell("", "--version"))
+		Spell("", "help <format> [<command>|<topic>|<op>]..."), Spell("", "--version"))
 	return b.String()
 }
