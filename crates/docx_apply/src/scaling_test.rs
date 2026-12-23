@@ -416,6 +416,13 @@ fn revisions_of_one_paragraph() {
         ("one run", TRACK, "<w:r><w:t>", "old ", "end</w:t></w:r>"),
         ("many runs", DIRECT, "", run, ""),
         (
+            "one run of texts and tabs",
+            DIRECT,
+            "<w:r>",
+            "<w:t>old</w:t><w:tab/>",
+            "</w:r>",
+        ),
+        (
             "a hyperlink",
             TRACK,
             "<w:hyperlink w:anchor=\"a\">",

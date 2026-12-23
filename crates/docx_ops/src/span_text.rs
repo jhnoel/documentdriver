@@ -309,7 +309,7 @@ impl Env {
     /// paragraph as it stands). Edits
     /// that would leave the text as it is are dropped first, so a plan that
     /// changes nothing writes nothing; every other one's selection is checked
-    /// (checkSelection) before any is applied, right to left so the offsets
+    /// (checkSelection) before any is applied, both right to left so the offsets
     /// of those to the left stay valid. An exact redline is then made of all
     /// of them together (exactRedline).
     pub(crate) fn edit_text(
@@ -336,12 +336,14 @@ impl Env {
             Vec::new()
         };
         let mut reading = docx_span::Reading::new(para);
+        // From the end: a run is split at each selection, and what follows the
+        // selection moves to a run of its own, which is then short.
+        gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in &live {
             let para = reading.window(docx_model::View::Current, e.cs, e.ce);
             let s = selection_of(&para, e);
             reading.put(self.check_selection(t, para, &comments, s, &e.sel)?);
         }
-        gostd::sort::slice(&mut live, |a, b| a.cs > b.cs);
         for e in &live {
             self.replace_range(t, &mut reading, e)?;
         }
