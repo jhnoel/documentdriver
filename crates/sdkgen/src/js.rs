@@ -2,6 +2,7 @@
 use crate::py_methods::{has_flag, operands, views};
 use crate::pytext::title;
 use crate::tables::Format;
+use crate::words::Lang;
 use crate::*;
 use gostd::fmt::q;
 
@@ -39,6 +40,7 @@ pub struct Method {
     pub fixed: Vec<String>,
     pub summary: String,
     pub see: String,
+    /// What the command does, in the SDK's words.
     pub help: String,
 }
 
@@ -57,20 +59,22 @@ const RESERVED: [&str; 9] = [
 
 /// Returns the generated files, by repository-relative path.
 pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
+    let own = words::translate(Lang::Js, formats)?;
     let mut files = Vec::new();
     let mut all = Vec::new();
-    for f in formats {
+    for (f, program) in own.iter().zip(formats) {
         let named = |e| format!("{}: {e}", f.name);
         let ms = methods(f).map_err(named)?;
+        let made = definition(f.name, &ms, &words::pairs(Lang::Js, program)?).map_err(named)?;
         files.push((
             format!("{DIR}{}.js", f.name),
-            MARKER.to_string() + &module(f.name, &ms).map_err(named)?,
+            MARKER.to_string() + &module(&ms, &made),
         ));
         files.push((
             format!("{DIR}{}.d.ts", f.name),
             MARKER.to_string() + &js_types::declarations(f, &ms).map_err(named)?,
         ));
-        all.push((f.name, ms));
+        all.push((f.name, made));
     }
     files.push((
         format!("{DIR}embed.js"),
@@ -85,7 +89,7 @@ pub fn outputs(formats: &[Format]) -> Result<Vec<(String, String)>> {
 }
 
 /// Returns a wire name in JavaScript's form: ignore-case is ignoreCase.
-fn camel(name: &str) -> Result<String> {
+pub fn camel(name: &str) -> Result<String> {
     let words: Vec<&str> = name
         .split(['-', '.', '_', '|'])
         .filter(|w| !w.is_empty())
@@ -133,7 +137,7 @@ fn command_methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         name: name.clone(),
         command: c.name.clone(),
         summary: title(&c.summary.split_whitespace().collect::<Vec<_>>().join(" ")),
-        help: c.without_place().help_text(format),
+        help: c.help.clone(),
         args: operands(format, c)?
             .into_iter()
             .map(|(a, o)| argument(format, a, o))
@@ -203,7 +207,7 @@ impl Method {
     }
 
     /// Returns the method under its name and suffix, with another result;
-    /// its doc refers to this one for the help.
+    /// its doc refers to this one for what the command does.
     fn variant(&self, suffix: &str, result: &'static str, summary: String) -> Method {
         let name = format!("{}{suffix}", self.name);
         Method {
@@ -295,21 +299,20 @@ pub fn union<S: AsRef<str>>(values: &[S]) -> String {
 }
 
 /// Returns the module of a format: what lib/core.js makes of its table.
-fn module(format: &str, ms: &[Method]) -> Result<String> {
+fn module(ms: &[Method], definition: &str) -> String {
     let functions: String = ms
         .iter()
         .filter(|m| m.function())
         .map(|m| format!(", {}", m.name))
         .collect();
-    Ok(format!(
-        "\nimport {{ defineFormat }} from \"./lib/core.js\";\n\nexport const {{ Document, open, help{functions} }} = /** @type {{any}} */ ({});\n",
-        definition(format, ms)?
-    ))
+    format!(
+        "\nimport {{ defineFormat }} from \"./lib/core.js\";\n\nexport const {{ Document, open, help{functions} }} = /** @type {{any}} */ ({definition});\n"
+    )
 }
 
-/// Returns the call of lib/core.js that makes a format from its table and its
-/// overview.
-pub fn definition(format: &str, ms: &[Method]) -> Result<String> {
+/// Returns the call of lib/core.js that makes a format from its table, its
+/// overview and the words for what the program's help says.
+fn definition(format: &str, ms: &[Method], pairs: &[(String, String)]) -> Result<String> {
     let mut b = format!("defineFormat({}, [\n", q(format));
     for m in ms {
         let args: Vec<String> = m
@@ -335,14 +338,19 @@ pub fn definition(format: &str, ms: &[Method]) -> Result<String> {
             format!(", fixed: [{}]", q(&m.fixed.join("\", \"")))
         };
         b += &format!(
-            "  {{ name: {}, command: {}, shape: {}, args: [{}], flags: [{}]{fixed} }},\n",
+            "  {{ name: {}, command: {}, shape: {}, args: [{}], flags: [{}]{fixed},\n    help: {} }},\n",
             q(&m.name),
             q(&m.command),
             q(m.shape),
             args.join(", "),
-            flags.join(", ")
+            flags.join(", "),
+            js_overview::template(&js_overview::method_help(format, m))
         );
     }
     let text = js_overview::overview(format, ms)?;
-    Ok(b + "], " + &js_overview::template(&text) + ")")
+    let pairs: String = pairs
+        .iter()
+        .map(|(from, to)| format!("  [{}, {}],\n", q(from), q(to)))
+        .collect();
+    Ok(b + "], " + &js_overview::template(&text) + ", [\n" + &pairs + "])")
 }

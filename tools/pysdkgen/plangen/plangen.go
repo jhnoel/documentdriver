@@ -12,6 +12,8 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/tools/internal/sdkwords"
+	"github.com/jhnoel/documentdriver/tools/pysdkgen/docgen"
 	"github.com/jhnoel/documentdriver/tools/pysdkgen/pytext"
 	"github.com/jhnoel/documentdriver/tools/pysdkgen/tables"
 )
@@ -27,7 +29,11 @@ var reservedMethods = []string{"add", "ops", "base", "format", "to_dict", "to_js
 // Outputs returns the generated files, by repository-relative path.
 func Outputs() (map[string][]byte, error) {
 	files := map[string][]byte{}
-	for _, f := range tables.Formats() {
+	formats, err := sdkwords.Translate(docgen.Words, tables.Formats())
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range formats {
 		text, err := module(f)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", f.Name, err)

@@ -22,8 +22,8 @@ type method struct {
 	// call is the base-class method the body calls, passed its arguments.
 	call   string
 	passed []string
-	// summary is the docstring's first line, and help the program's help
-	// text of the command.
+	// summary is the docstring's first line, and help what the command
+	// does, in the SDK's words.
 	summary, help string
 	// see names the method whose docstring has the help, when this one
 	// leaves it out.
@@ -49,7 +49,7 @@ func methods(format string, c *cli.Command) ([]method, error) {
 	if err != nil {
 		return nil, err
 	}
-	base := method{name: name, args: args, keywords: flags, summary: sentence(c.Summary), help: c.WithoutPlace().HelpText(format)}
+	base := method{name: name, args: args, keywords: flags, summary: sentence(c.Summary), help: c.Help}
 	if base.summary == "" {
 		return nil, errors.New("the command has no summary")
 	}

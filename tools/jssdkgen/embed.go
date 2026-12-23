@@ -22,7 +22,7 @@ var blockComment = regexp.MustCompile(`/\*\*? .*?\*/ ?`)
 // embed renders embed.js: the package as one script for an engine that
 // has the language and nothing else. Its value is a function of the
 // host, so that it needs no module loader and no global.
-func embed() (string, error) {
+func embed(formats []tables.Format, definitions []string) (string, error) {
 	root, err := repo.Root()
 	if err != nil {
 		return "", err
@@ -41,24 +41,16 @@ func embed() (string, error) {
 			return "", fmt.Errorf("lib/%s.js: %w", name, err)
 		}
 	}
-	names := make([]string, 0, len(tables.Formats()))
-	classes := make([]string, 0, len(tables.Formats()))
-	for _, f := range tables.Formats() {
-		ms, err := methods(f)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", f.Name, err)
-		}
-		made, err := definition(f.Name, ms)
-		if err != nil {
-			return "", fmt.Errorf("%s: %w", f.Name, err)
-		}
-		b.WriteString("const " + f.Name + " = Object.freeze(" + made + ");\n")
+	names := make([]string, 0, len(formats))
+	classes := make([]string, 0, len(formats))
+	for i, f := range formats {
+		b.WriteString("const " + f.Name + " = Object.freeze(" + definitions[i] + ");\n")
 		names = append(names, f.Name)
 		classes = append(classes, f.Name+": "+f.Name+".Document")
 	}
 	b.WriteString("return Object.freeze({ " + strings.Join(names, ", ") + ",\n" +
 		"open: (source, options) => openAny({ " + strings.Join(classes, ", ") + " }, source, options),\n" +
-		"recognise: shortcut(\"recognise\"), version: shortcut(\"version\"), help: shortcut(\"help\"),\n" +
+		"recognise: shortcut(\"recognise\"), version: shortcut(\"version\"), help: helpOf({ " + strings.Join(names, ", ") + " }),\n" +
 		"toBytes, save, release, Engine, EngineError, EngineFailure, EngineTimeout });\n}\n")
 	return b.String(), nil
 }

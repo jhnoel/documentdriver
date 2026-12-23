@@ -3,13 +3,102 @@
 import { defineFormat } from "./lib/core.js";
 
 export const { Document, open, help } = /** @type {any} */ (defineFormat("pptx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]] },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"] },
-  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]] },
-  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"] },
-  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [] },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [] },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]] },
+  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read({ slide?, detail?, ids?, region?, units? })
+
+List the slides, or show one slide's objects.
+
+Without \`slide\`, lists the slides in presentation order with part names,
+titles and object counts, each slide's speaker notes (the text of its notes
+slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when
+it has a notes slide (slide.set_speaker_notes takes that value), and the slide
+layouts slide.add makes slides from. With \`slide\`, returns the slide's objects
+in paint order (first is bottom). Every result starts with base, the deck's
+hash, and has notes: what the tool left out or could not read (a list, beside
+the slides). Read never writes.
+
+options:
+  slide: string - show this slide's objects (a part name such as slide3)
+  detail: "sites" | "full" - add connection sites, or every modelled
+      property with its origin
+  ids: string | readonly string[] - only these objects and their
+      descendants (slide3/s12,slide3/s13)
+  region: readonly [x: number, y: number, w: number, h: number] - only
+      objects whose box intersects this one
+  units: "pt" | "emu" - units of lengths (default pt)
+` },
+  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg({ slide?, detail?, ids?, region?, units? })
+
+The same as read, as SVG text. See help("read").
+` },
+  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
+    help: `doc.apply(plan, { changed? })
+
+Apply a plan of operations, all or nothing.
+
+The result's document is a new one; this one never changes.
+
+Applies a plan to the deck and returns the edit result: base and new_base (the
+deck's hash before and after), the addresses given to aliases, every changed
+object as \`read()\` shows it, deleted addresses, the hazards on the slides
+after the plan (new marks those the plan introduced) and the parts touched.
+\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
+nothing.
+
+plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
+optional plan fields: base (the hash \`read()\` shows: the plan is refused if
+the deck has changed), units (pt, the default, or emu).
+
+\`pptx.help("ops")\` lists the operations; \`pptx.help(op)\` gives one.
+
+options:
+  changed: "ids" | "full" - show changed objects as addresses only, or in
+      full (default)
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"],
+    help: `doc.applyDryRun(plan, { changed? })
+
+Checks what apply would do and makes no document. See help("apply").
+` },
+  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [],
+    help: `doc.xml(address)
+
+Get the source XML of one object.
+
+Returns the exact source bytes of one object, addressed as \`read()\` shows it
+(slide3/s17, or slide3/s17~2 for the second object with id 17). An object
+inside mc:AlternateContent returns the whole AlternateContent element. The
+output is XML, not JSON.
+` },
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [],
+    help: `doc.xmlBytes(address)
+
+The same as xml, as undecoded bytes. See help("xml").
+` },
+  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
+    help: `doc.render({ slide?, overlay?, ids?, scale? })
+
+Rasterise a slide to a PNG, with optional overlays.
+
+The result's content is the file made.
+
+Rasterises one slide through headless LibreOffice to a PNG, the result's
+content. Overlays are drawn in slide coordinates: ids tags each object (dense
+slides get numbers, listed in the result's key), sites dots each connection
+site with its index, glue rings each glued connector end. Marks come from the
+read model, so site labels equal the indices \`read({ detail: "sites" })\`
+reports. The result also has px, size (points), scale, hidden, key.
+
+options:
+  slide: string - the slide (required)
+  overlay: string | readonly string[] - marks to draw
+  ids: string | readonly string[] - limit the marks to these objects and
+      their descendants
+  scale: number - pixels per point (default 1.5)
+` },
 ], `pptx reads and edits PowerPoint decks. What an edit does not target stays as it was.
 
 Work in this order: open, read to get addresses, apply one plan with every edit,
@@ -32,7 +121,7 @@ Methods, each giving a promise:
   doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
-  doc.xml(address) - Print the source XML of one object
+  doc.xml(address) - Get the source XML of one object
   doc.render({ slide?, overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
 
 Common operations:
@@ -45,6 +134,12 @@ Common operations:
 
 pptx.help("ops") lists every operation of a plan and pptx.help("object.set") explains one:
 look up the fields of an operation before you use it. pptx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.
-`));
+`, [
+  ["documentdriver pptx read --detail full", "`read({ detail: \"full\" })`"],
+  ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
+  ["`documentdriver pptx read`", "`read()`"],
+  ["documentdriver pptx read", "`read()`"],
+  ["--detail\n  full", "`detail: \"full\"`"],
+]));

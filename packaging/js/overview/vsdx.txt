@@ -27,5 +27,5 @@ Common operations:
 
 vsdx.help("ops") lists every operation of a plan and vsdx.help("object.add") explains one:
 look up the fields of an operation before you use it. vsdx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.

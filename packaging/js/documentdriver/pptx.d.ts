@@ -12,27 +12,14 @@ export class Document extends Base {
   /**
    * List the slides, or show one slide's objects.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver pptx read <deck.pptx> [--slide <slideN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|emu] [--pretty]
-   *
-   * Without --slide, lists the slides in presentation order with part names,
+   * Without `slide`, lists the slides in presentation order with part names,
    * titles and object counts, each slide's speaker notes (the text of its notes
-   * slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when it has a
-   * notes slide (slide.set_speaker_notes takes that value), and the slide layouts
-   * slide.add makes slides from. With --slide, prints the slide's objects in
-   * paint order (first is bottom). Every result starts with base, the deck's
-   * hash, and has notes: what the tool left out or could not read (a list,
-   * beside the slides). Read never writes.
-   *
-   * flags:
-   *   --slide <slideN>             show this slide's objects (a part name such as slide3)
-   *   --format json|svg            the view: JSON (default) or SVG
-   *   --detail sites|full          add connection sites, or every modelled property with its origin
-   *   --ids <ids>                  only these objects and their descendants (slide3/s12,slide3/s13)
-   *   --region <x,y,w,h>           only objects whose box intersects this one
-   *   --units pt|emu               units of lengths (default pt)
-   *   --pretty                     indent the JSON
+   * slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when
+   * it has a notes slide (slide.set_speaker_notes takes that value), and the slide
+   * layouts slide.add makes slides from. With `slide`, returns the slide's objects
+   * in paint order (first is bottom). Every result starts with base, the deck's
+   * hash, and has notes: what the tool left out or could not read (a list, beside
+   * the slides). Read never writes.
    */
   read(options?: ReadOptions): Promise<Result>;
 
@@ -42,29 +29,20 @@ export class Document extends Base {
   /**
    * Apply a plan of operations, all or nothing.
    *
-   * The result's document is a new one; this one never changes. The program's help follows; its flags are this method's options.
+   * The result's document is a new one; this one never changes.
    *
-   * usage: documentdriver pptx apply <deck.pptx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
-   *
-   * Applies a plan (a JSON file, or - for stdin) to the deck and prints the
-   * edit result: base and new_base (the deck's hash before and after), the
-   * addresses given to aliases, every changed object as documentdriver pptx read shows it,
-   * deleted addresses, the hazards on the slides after the plan (new marks
-   * those the plan introduced) and the parts touched. Without -o the deck is
-   * replaced in place, atomically; --dry-run prints the result and writes
-   * nothing. A plan that fails changes no file.
+   * Applies a plan to the deck and returns the edit result: base and new_base (the
+   * deck's hash before and after), the addresses given to aliases, every changed
+   * object as `read()` shows it, deleted addresses, the hazards on the slides
+   * after the plan (new marks those the plan introduced) and the parts touched.
+   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
+   * nothing.
    *
    * plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
-   * optional plan fields: base (the hash documentdriver pptx read shows: the plan is refused
-   * if the deck has changed), units (pt, the default, or emu).
+   * optional plan fields: base (the hash `read()` shows: the plan is refused if
+   * the deck has changed), units (pt, the default, or emu).
    *
-   * `documentdriver pptx help ops` lists the operations; `documentdriver pptx help <op>` gives one.
-   *
-   * flags:
-   *   --dry-run                    do everything except write
-   *   -o <file>                    write to this file (-o)
-   *   --changed ids|full           show changed objects as addresses only, or in full (default)
-   *   --pretty                     indent the JSON
+   * `pptx.help("ops")` lists the operations; `pptx.help(op)` gives one.
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -72,16 +50,12 @@ export class Document extends Base {
   applyDryRun(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<EditResult>;
 
   /**
-   * Print the source XML of one object.
+   * Get the source XML of one object.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver pptx xml <deck.pptx> <address>
-   *
-   * Prints the exact source bytes of one object, addressed as documentdriver pptx read shows
-   * it (slide3/s17, or slide3/s17~2 for the second object with id 17). An
-   * object inside mc:AlternateContent prints the whole AlternateContent
-   * element. The output is XML, not JSON.
+   * Returns the exact source bytes of one object, addressed as `read()` shows it
+   * (slide3/s17, or slide3/s17~2 for the second object with id 17). An object
+   * inside mc:AlternateContent returns the whole AlternateContent element. The
+   * output is XML, not JSON.
    */
   xml(address: string, options?: CallOptions): Promise<string>;
 
@@ -91,25 +65,14 @@ export class Document extends Base {
   /**
    * Rasterise a slide to a PNG, with optional overlays.
    *
-   * The result's content is the file made. The program's help follows; its flags are this method's options.
+   * The result's content is the file made.
    *
-   * usage: documentdriver pptx render <deck.pptx> [--slide <slideN>] [-o <file>] [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--pretty]
-   *
-   * Rasterises one slide through headless LibreOffice to the PNG named by -o
-   * (required). Overlays are drawn in slide coordinates: ids tags each object
-   * (dense slides get numbers, listed in the result's key), sites dots each
-   * connection site with its index, glue rings each glued connector end. Marks
-   * come from the read model, so site labels equal the indices documentdriver pptx read
-   * --detail sites reports. The result says what was written: saved, px, size
-   * (points), scale, hidden, key.
-   *
-   * flags:
-   *   --slide <slideN>             the slide (required)
-   *   -o <file>                    write to this file (-o)
-   *   --overlay <ids,sites,glue>   marks to draw
-   *   --ids <ids>                  limit the marks to these objects and their descendants
-   *   --scale <n>                  pixels per point (default 1.5)
-   *   --pretty                     indent the JSON
+   * Rasterises one slide through headless LibreOffice to a PNG, the result's
+   * content. Overlays are drawn in slide coordinates: ids tags each object (dense
+   * slides get numbers, listed in the result's key), sites dots each connection
+   * site with its index, glue rings each glued connector end. Marks come from the
+   * read model, so site labels equal the indices `read({ detail: "sites" })`
+   * reports. The result also has px, size (points), scale, hidden, key.
    */
   render(options?: RenderOptions): Promise<Output>;
 }
@@ -117,7 +80,7 @@ export class Document extends Base {
 /** Opens a document: reads the whole source, once. */
 export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;
 
-/** What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic ("ops" lists the operations) or an operation it is the program's help. */
+/** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 
 export interface ReadOptions extends CallOptions {
@@ -267,7 +230,7 @@ export interface ObjectAdd {
 /**
  * object.set
  *
- * Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `documentdriver pptx read` shows.
+ * Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `read()` shows.
  *
  * fields:
  *   at                 string, required

@@ -241,7 +241,7 @@ class BaseDocument {
     return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
   }
 }
-function defineFormat(format, methods, overview) {
+function defineFormat(format, methods, overview, words) {
   class Document extends BaseDocument {
     static format = format;
     save(path) { return super.save(path); }
@@ -270,9 +270,17 @@ function defineFormat(format, methods, overview) {
     },
     async help(topic, options = {}) {
       const { engine = defaultEngine(), ...rest } = options;
-      return topic === undefined ? overview : engine.help(format, topic, rest);
+      if (topic === undefined) return overview;
+      const method = methods.find(({ name, command }) => topic === name || topic === command);
+      if (method) return method.help;
+      const text = await engine.help(format, topic, rest);
+      return text.startsWith("{") ? text : words.reduce((t, [said, ours]) => t.split(said).join(ours), text);
     },
   };
+}
+function helpOf(formats) {
+  const ofProgram = shortcut("help");
+  return async (...given) => (Object.hasOwn(formats, given[0]) ? formats[given[0]].help(...(isOptions(given[1]) ? [undefined, given[1]] : given.slice(1))) : ofProgram(...given));
 }
 async function openAny(classes, source, options = {}) {
   checkOptions(options, ["engine", "signal"], "open");
@@ -511,16 +519,260 @@ async function release(v) {
   }
 }
 const docx = Object.freeze(defineFormat("docx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]] },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]] },
-  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]] },
-  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"] },
-  { name: "diff", command: "diff", shape: "json", args: [["other", "document"]], flags: [["changed", "changed", "string"]] },
-  { name: "validate", command: "validate", shape: "json", args: [], flags: [["against", "against", "document"]] },
-  { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [] },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [] },
-  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [] },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"] },
+  { name: "read", command: "read", shape: "json", args: [], flags: [["kind", "kind", "string"], ["view", "view", "string"]],
+    help: `doc.read({ kind?, view? })
+
+Show the document, or one kind of thing in it.
+
+Returns the document as JSON: markup (HTML, with each paragraph's address in
+its id), and the tables, sections, styles, equations and comments the markup
+refers to. \`kind\` lists one kind of thing instead: comments, revisions,
+bookmarks, styles or assets. Every result starts with base, the file's hash,
+and has notes: the parts that could not be read. Read never writes.
+
+selections.paragraphs lists [at, selectable_text] pairs: the body's in
+document order, then those of headers, footers, footnotes and endnotes, in
+find's order. sections carries page layout. A story with explicit=false is
+inherited. same_as_row points to an earlier row layout in this table
+(1-based). Each row retains its own text and addresses in markup. A cell's
+properties are inline or a zero-based index into cell_properties. HTML retains
+direct formatting and names paragraph and character styles with data-style.
+\`kind: "styles"\` lists their resolved CSS.
+
+read is a projection of the package's XML. Each paragraph's id is its address
+in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
+lists the parts.
+
+options:
+  kind: "document" | "comments" | "revisions" | "bookmarks" | "styles" |
+      "assets" - what to list (default document)
+  view: "markup" | "final" | "original" - the text with tracked changes
+      shown (markup, the default), accepted (final) or rejected (original)
+` },
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]],
+    help: `doc.find(query, { ignoreCase?, view? })
+
+List the paragraphs whose text contains the query.
+
+Returns {"base", "matches", "notes"}: one entry per paragraph whose text
+contains the query, with its address (id), its text in the view and, only when
+different, selectable_text. Use selectable_text when present (even if empty),
+otherwise text, for select. The empty query matches every paragraph. Body
+matches come first, then those of headers and footers, then footnotes and
+endnotes; those have "story" (header, footer, footnote, endnote) and no index.
+
+options:
+  ignoreCase: boolean - match letters of either case
+  view: "markup" | "final" | "original" - the text to search (default
+      markup)
+` },
+  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
+    help: `doc.apply(plan, { changed? })
+
+Apply a plan of operations, all or nothing.
+
+The result's document is a new one; this one never changes.
+
+Applies a plan to the document and returns the edit result: base and new_base
+(the file's hash before and after), the addresses given to aliases, every
+changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
+section, a comment thread), deleted addresses, hazards (the findings of the
+integrity check on the parts the plan touched) and the parts changed.
+\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
+nothing.
+
+plan: {"author": "Ada", "change_mode": "track",
+       "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
+change_mode is track (record revisions) or direct. author is required when the
+plan tracks changes or adds a comment. base is optional: the hash read shows;
+the plan is refused if the document has changed.
+
+A direct plan can add persistent styles before its operations:
+"styles":[{"id":"Callout","css":"font-weight:bold;margin-bottom:6pt;"}]
+Use a new name. Reuse it with paragraph.format style or <p
+data-style="Callout">. paragraph.format at accepts one address or a nonempty
+list. Use based_on to inherit from an existing or earlier style of the same
+type. For inline styles use type "character" with text.format style or <span
+data-style="Key">. Existing direct formatting takes precedence.
+
+\`docx.help("ops")\` lists the operations; \`docx.help(op)\` gives one;
+\`docx.help("schema")\` returns the plan's JSON Schema.
+
+options:
+  changed: "ids" | "full" - show changed units as addresses only, or as
+      read shows them (default)
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"],
+    help: `doc.applyDryRun(plan, { changed? })
+
+Checks what apply would do and makes no document. See help("apply").
+` },
+  { name: "diff", command: "diff", shape: "json", args: [["other", "document"]], flags: [["changed", "changed", "string"]],
+    help: `doc.diff(other, { changed? })
+
+Show what turns one document into the other.
+
+Compares two documents and returns what turns the first into the second, in
+the edit result's fields: base and other (the two files' hashes), every unit
+new or changed in other as \`read()\` shows it there, the paragraphs and comment
+threads of the first that other lacks (deleted), the parts that differ
+(parts), and how many paragraphs, tables, sections, comment threads and parts
+are the same (unchanged). Paragraphs are matched by address: the copy apply
+writes keeps them, and so does Word, so diff of a document and its edited copy
+lists exactly what changed. A paragraph that only gained its address counts as
+unchanged. diff never writes.
+
+options:
+  changed: "ids" | "full" - show changed units as addresses only, or as
+      read shows them (default)
+` },
+  { name: "validate", command: "validate", shape: "json", args: [], flags: [["against", "against", "document"]],
+    help: `doc.validate({ against? })
+
+List every fault in the document.
+
+Runs on the whole file the check apply runs on its output and lists every
+fault it finds, whoever made it: XML that does not parse, markup the schema
+does not allow (a w:ins without w:author, w:t inside a deletion), broken
+references between parts, duplicate ids, and faults of the package. Each
+finding is one kind of fault in one part, with how often it occurs and up to
+five places: the element's name and the byte offset in the part where its
+start tag begins (for XML that does not parse, where parsing stopped). valid
+is true when there are none.
+
+With \`against\`, each finding also says whether it is new: whether the file has
+more of it than the original. That is the rule apply refuses an edit by;
+validate reports old faults too, so that a document edited by other means,
+such as its XML by hand, can be repaired there.
+
+A file that is not valid is no error: the result says so.
+
+options:
+  against: Document | Source - mark the faults the file has more of than
+      this one as new
+` },
+  { name: "xml", command: "xml", shape: "text", args: [["partOrAddress", "string", true]], flags: [],
+    help: `doc.xml(partOrAddress?)
+
+List the parts, or get the XML of a part or a paragraph.
+
+Without an argument, lists the package's parts as JSON text: name, content
+type and size in bytes. With a part's name (word/document.xml), returns the
+part's bytes exactly as the file holds them. With a paragraph's address, the
+id \`read()\` shows in the main document, a header, a footer or a note
+(02ADD37D), returns that paragraph's <w:p> element as the part writes it. A
+paragraph whose address the file does not hold yet is shown without
+w14:paraId; the tool writes it on the first save.
+
+\`read()\` is a projection of this XML: each id in its markup is a paragraph
+here, so a fact read leaves out can be looked up in the XML without unzipping
+the file. The output is the XML itself, not JSON.
+` },
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["partOrAddress", "string", true]], flags: [],
+    help: `doc.xmlBytes(partOrAddress?)
+
+The same as xml, as undecoded bytes. See help("xml").
+` },
+  { name: "create", command: "create", shape: "create", args: [["html", "text"]], flags: [],
+    help: `docx.create(html)
+
+Make a new document from HTML.
+
+The result's document is the new one.
+
+Makes a new Word document whose body is the HTML. The HTML is the dialect
+\`read()\` shows (\`docx.help("html")\`). The result holds the document and its
+hash, new_base; use it as the base of a plan on the new document.
+
+Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
+document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
+(text-align, margins, text-indent, line-height) and data-indent-chars (indents
+in characters), inline content (formatted runs, links, line breaks, tabs,
+equations, page-number and page-count fields), lists (<ol start type>, <ul>,
+nested; data-list, data-level, data-format and data-level-text as read shows
+them: the lists of one data-list are one numbering, its number the data-list,
+continuing from list to list, data-level its level and data-level-text its
+level's number text; a list without data-list takes the lowest number no
+data-list names, and one without data-level-text the template's; a level of a
+numbering no list of its data-list is at takes the kind of the data-list's
+first list (a bullet, or its number format), that kind's template text and
+start 1; in a level text, % and one digit n stands for level n's number, so
+%10 is level 1's number and a 0; data-marker is derived from the level text
+and ignored), sections (<section/>, <section first-page/>) with their headers
+and footers (<header>, <header first>, <header even>, likewise <footer>), and
+tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
+read writes on a table, row or cell: width, table-layout, margin-left/right as
+alignment, background-color, vertical-align, height, break-inside,
+border-spacing, padding-*, border-*), and images (<img
+src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
+with neither size the image's own, with one its aspect), and footnotes and
+endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
+content, inline content without an image, is the note's text: a reference
+where it stands and a note in the "footnote text" or "endnote text" style). A
+top-level <equation display="block"> is a paragraph of its own.
+
+read's markup of a whole document is accepted unchanged: its <section>
+wrappers and derived attributes (ids, data-section, the page attributes,
+data-ref on an equation or a page field, and data-marker) are ignored. An
+image read shows is an asset address (src="assets/i1.png"): put the asset's
+data_url from \`read({ kind: "assets" })\` in src.
+
+Refused, with no document made (invalid_operation; path names what is
+refused):
+  html<img>                an image whose src is not a data: URL of a
+                           PNG, JPEG or GIF (read's asset address
+                           among them), or whose bytes are not that image
+  html<footnote>           a footnote in a header or footer, or inside
+                           a footnote's or an endnote's content
+  html<endnote>            likewise an endnote
+  html<comment-start>      comment markers
+  html@data-style          a span's data-style that names no character
+                           style of the new document
+  html@class               a class that names no style of the new document
+  html@data-style          likewise a data-style (read's form of class)
+  html@style               a table, row or cell style read does not write;
+                           run CSS on a paragraph with no content
+  html@data-indent-chars  a value that is not left, right and
+                           first-line in characters, or an indent CSS
+                           also gives
+  html@data-level          a level that is not 0 to 8
+  html@data-list           a value that is not a decimal from 1 to
+                           2147483647, or lists of one data-list with
+                           different formats at one level
+  html@data-level-text     a % other than %1 up to the list's own level
+                           (%0, a deeper level, a % before no digit or
+                           at the end), a character a document cannot
+                           store, or lists of one data-list with
+                           different level texts at one level
+  html@data-format         a value that is not a number format, bullet on
+                           an <ol>, a number format on a <ul>, or one
+                           type contradicts
+  html@start               a list continuing its data-list whose start is
+                           not the number it continues with
+  html                     a placeholder read wrote (data-ref) for
+                           content HTML cannot express; and the rest:
+                           revision markup (<ins>, <del>,
+                           data-break-ins, data-break-del, <format pending>),
+                           list markers (data-num), a class on <h1>..<h6>,
+                           a list item of several paragraphs, text or an
+                           inline equation outside a paragraph, a field
+                           other than page-number and page-count, a link
+                           in a link, table structure out of place or
+                           wider than 63 grid columns, HTML that does not
+                           parse (strict HTML5: \`docx.help("html")\`), and no
+                           paragraph at all.
+
+options:
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["html", "text"]], flags: [], fixed: ["--dry-run"],
+    help: `docx.createDryRun(html)
+
+Checks what create would do and makes no document. See help("create").
+` },
 ], `docx reads, edits and creates Word documents. What an edit does not target stays as it was.
 
 Work in this order: open, read or find to get addresses, apply one plan with every
@@ -546,7 +798,7 @@ Methods, each giving a promise:
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other
   doc.validate({ against? }) - List every fault in the document
-  doc.xml(partOrAddress?) - List the parts, or print the XML of a part or a paragraph
+  doc.xml(partOrAddress?) - List the parts, or get the XML of a part or a paragraph
   docx.create(html) - Make a new document from HTML
   docx.createDryRun(html) - Checks what create would do and makes no document
 
@@ -560,17 +812,111 @@ Common operations:
 
 docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
 look up the fields of an operation before you use it. docx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.
-`));
+`, [
+  ["`documentdriver docx help <op>`", "`docx.help(op)`"],
+  ["documentdriver docx read", "`read()`"],
+  ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
+  ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
+]));
 const pptx = Object.freeze(defineFormat("pptx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]] },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"] },
-  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]] },
-  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"] },
-  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [] },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [] },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]] },
+  { name: "read", command: "read", shape: "json", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read({ slide?, detail?, ids?, region?, units? })
+
+List the slides, or show one slide's objects.
+
+Without \`slide\`, lists the slides in presentation order with part names,
+titles and object counts, each slide's speaker notes (the text of its notes
+slide's body placeholder) as speaker_notes, HTML in text.set's grammar, when
+it has a notes slide (slide.set_speaker_notes takes that value), and the slide
+layouts slide.add makes slides from. With \`slide\`, returns the slide's objects
+in paint order (first is bottom). Every result starts with base, the deck's
+hash, and has notes: what the tool left out or could not read (a list, beside
+the slides). Read never writes.
+
+options:
+  slide: string - show this slide's objects (a part name such as slide3)
+  detail: "sites" | "full" - add connection sites, or every modelled
+      property with its origin
+  ids: string | readonly string[] - only these objects and their
+      descendants (slide3/s12,slide3/s13)
+  region: readonly [x: number, y: number, w: number, h: number] - only
+      objects whose box intersects this one
+  units: "pt" | "emu" - units of lengths (default pt)
+` },
+  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg({ slide?, detail?, ids?, region?, units? })
+
+The same as read, as SVG text. See help("read").
+` },
+  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
+    help: `doc.apply(plan, { changed? })
+
+Apply a plan of operations, all or nothing.
+
+The result's document is a new one; this one never changes.
+
+Applies a plan to the deck and returns the edit result: base and new_base (the
+deck's hash before and after), the addresses given to aliases, every changed
+object as \`read()\` shows it, deleted addresses, the hazards on the slides
+after the plan (new marks those the plan introduced) and the parts touched.
+\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
+nothing.
+
+plan: {"ops": [{"op": "object.move", "at": "slide3/s17", "dx": 10, "dy": 0}]}
+optional plan fields: base (the hash \`read()\` shows: the plan is refused if
+the deck has changed), units (pt, the default, or emu).
+
+\`pptx.help("ops")\` lists the operations; \`pptx.help(op)\` gives one.
+
+options:
+  changed: "ids" | "full" - show changed objects as addresses only, or in
+      full (default)
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"],
+    help: `doc.applyDryRun(plan, { changed? })
+
+Checks what apply would do and makes no document. See help("apply").
+` },
+  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [],
+    help: `doc.xml(address)
+
+Get the source XML of one object.
+
+Returns the exact source bytes of one object, addressed as \`read()\` shows it
+(slide3/s17, or slide3/s17~2 for the second object with id 17). An object
+inside mc:AlternateContent returns the whole AlternateContent element. The
+output is XML, not JSON.
+` },
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [],
+    help: `doc.xmlBytes(address)
+
+The same as xml, as undecoded bytes. See help("xml").
+` },
+  { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]],
+    help: `doc.render({ slide?, overlay?, ids?, scale? })
+
+Rasterise a slide to a PNG, with optional overlays.
+
+The result's content is the file made.
+
+Rasterises one slide through headless LibreOffice to a PNG, the result's
+content. Overlays are drawn in slide coordinates: ids tags each object (dense
+slides get numbers, listed in the result's key), sites dots each connection
+site with its index, glue rings each glued connector end. Marks come from the
+read model, so site labels equal the indices \`read({ detail: "sites" })\`
+reports. The result also has px, size (points), scale, hidden, key.
+
+options:
+  slide: string - the slide (required)
+  overlay: string | readonly string[] - marks to draw
+  ids: string | readonly string[] - limit the marks to these objects and
+      their descendants
+  scale: number - pixels per point (default 1.5)
+` },
 ], `pptx reads and edits PowerPoint decks. What an edit does not target stays as it was.
 
 Work in this order: open, read to get addresses, apply one plan with every edit,
@@ -593,7 +939,7 @@ Methods, each giving a promise:
   doc.readSvg({ slide?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
-  doc.xml(address) - Print the source XML of one object
+  doc.xml(address) - Get the source XML of one object
   doc.render({ slide?, overlay?, ids?, scale? }) - Rasterise a slide to a PNG, with optional overlays
 
 Common operations:
@@ -606,21 +952,211 @@ Common operations:
 
 pptx.help("ops") lists every operation of a plan and pptx.help("object.set") explains one:
 look up the fields of an operation before you use it. pptx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.
-`));
+`, [
+  ["documentdriver pptx read --detail full", "`read({ detail: \"full\" })`"],
+  ["`documentdriver pptx help <op>`", "`pptx.help(op)`"],
+  ["`documentdriver pptx read`", "`read()`"],
+  ["documentdriver pptx read", "`read()`"],
+  ["--detail\n  full", "`detail: \"full\"`"],
+]));
 const vsdx = Object.freeze(defineFormat("vsdx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]] },
-  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"] },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["page", "page", "string"], ["limit", "limit", "number"]] },
-  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [] },
-  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [] },
-  { name: "media", command: "media", shape: "file", args: [["address", "string"]], flags: [] },
-  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]] },
-  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"] },
-  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [] },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [], fixed: ["--dry-run"] },
-  { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]] },
+  { name: "read", command: "read", shape: "json", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]],
+    help: `doc.read({ page?, master?, detail?, ids?, region?, units? })
+
+List the pages and masters, or show one page's objects.
+
+Without \`page\` or \`master\`, lists the pages in stored order (ID, name,
+background, size, orientation, object count) and the masters. With \`page\`,
+returns the page's objects in paint order (first is bottom) with their
+effective values after master and style inheritance, the glue between them
+(connections), its layers and hazards. Lengths are points on a page whose
+origin is the top-left corner, y down, unless \`units: "in"\`. Every result
+starts with base, the file's hash, and has notes.
+
+With \`readSvg()\` (and \`page\` or \`master\`) it writes the page as a
+self-contained SVG in points instead (the drawing view, the one render
+rasterises without LibreOffice): each object a <g id="page0/s5"> with
+data-kind, drawn from the same effective values (master, style and theme
+inheritance; the values Visio last cached) over the page's background pages.
+Everything is plain paths, solid strokes, text and embedded data-URI images:
+dashes are short segments, arrowheads filled paths and pattern fills explicit
+hatch lines or dots clipped to the shape, because rasterisers such as MuPDF
+(PyMuPDF) ignore dash arrays, markers, clipping and SVG patterns. The root's
+data-notes lists what was left out or approximated, as read's notes do. Text
+is wrapped with estimated widths (Carlito, Liberation Sans and Liberation
+Serif metrics, matching Calibri, Arial and Times New Roman), so a line may
+break a word early or late in another viewer. \`ids\` and \`region\` keep objects
+as they do for JSON; \`detail\` and \`units\` do not apply.
+
+The drawing's limits:
+  - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
+  - dashes follow LibreOffice's LinePattern table, multiples of the line weight
+  - arrowheads are drawn at LibreOffice's size for the line weight; BeginArrowSize and EndArrowSize are not applied; only triangle (4), stealth (5) and dot (10) have their own shape; the other built-in arrows (1 to 3, 6 to 9 and 11 to 45) are drawn as triangles, with a note
+  - patterns 9 to 18, which the contract does not name, are drawn as dots
+  - PolylineTo, NURBSTo and spline rows are drawn as straight lines to their end points
+  - a gradient fill (FillPattern 25 to 40) is drawn solid in its foreground colour; fill and line transparency, rounded corners, line caps and joins are not applied
+  - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
+  - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
+  - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
+
+options:
+  page: string - show this page's objects (page0: the page's stored ID)
+  master: string - show this master's objects (read only)
+  detail: "sites" | "full" - add connection sites, or origins and stored
+      cells
+  ids: string | readonly string[] - only these objects and their
+      descendants (page0/s12,page0/s13)
+  region: readonly [x: number, y: number, w: number, h: number] - only
+      objects whose box intersects this one
+  units: "pt" | "in" - units of lengths (default pt)
+` },
+  { name: "readSvg", command: "read", shape: "text", args: [], flags: [["page", "page", "string"], ["master", "master", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"],
+    help: `doc.readSvg({ page?, master?, detail?, ids?, region?, units? })
+
+The same as read, as SVG text. See help("read").
+` },
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["page", "page", "string"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, page?, limit? })
+
+List the shapes and shape data whose text contains the query.
+
+Returns {"base", "matches", "notes"}: one entry per shape whose text, or shape
+data row whose value, contains the query, as {"at", "text"}. A shape that
+shows its master's text matches on it. A cut search has truncated.after, the
+last match returned.
+
+options:
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  page: string - search one page (default every page, in stored order)
+  limit: number - at most n matches (default 10000; 0 is no limit)
+` },
+  { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [],
+    help: `doc.xml(address)
+
+Get the source XML of one shape.
+
+Returns the exact source bytes of one shape, addressed as \`read()\` shows it
+(page0/s17, master2/s5), its nested shapes included. The output is XML, not
+JSON.
+` },
+  { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [],
+    help: `doc.xmlBytes(address)
+
+The same as xml, as undecoded bytes. See help("xml").
+` },
+  { name: "media", command: "media", shape: "file", args: [["address", "string"]], flags: [],
+    help: `doc.media(address)
+
+Get the bytes of one image.
+
+The result's content is the file made.
+
+Gives the bytes of one image as the result's content, beside {"base", "image",
+"type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
+part as read shows it in image (/visio/media/image1.png); anything else is
+not_found. It is the only way vsdx gives out image bytes: read never inlines
+them.
+` },
+  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
+    help: `doc.apply(plan, { changed? })
+
+Apply a plan of operations, all or nothing.
+
+The result's document is a new one; this one never changes.
+
+Applies a plan to the drawing and returns the edit result: base and new_base
+(the drawing's hash before and after), the addresses given to aliases, every
+changed object as \`read()\` shows it, deleted addresses, the hazards on the
+drawing after the plan (new marks those the plan introduced) and the parts
+touched. \`applyDryRun()\` checks a plan and makes no document. A plan that
+fails changes nothing.
+
+plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
+optional plan fields: base (the hash \`read()\` shows: the plan is refused if
+the drawing has changed), units (pt, the default, or in).
+
+\`vsdx.help("ops")\` lists the operations; \`vsdx.help(op)\` gives one.
+
+options:
+  changed: "ids" | "full" - show changed units as addresses only, or as
+      read shows them (default)
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"],
+    help: `doc.applyDryRun(plan, { changed? })
+
+Checks what apply would do and makes no document. See help("apply").
+` },
+  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [],
+    help: `vsdx.create(plan?)
+
+Make a new drawing, optionally with a plan applied.
+
+The result's document is the new one.
+
+Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
+masters, and applies the plan to it when one is given. Returns dry_run and
+new_base, and with a plan its aliases, changed, deleted, hazards and parts,
+and units when the plan sets it. The plan must not have base.
+
+options:
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [], fixed: ["--dry-run"],
+    help: `vsdx.createDryRun(plan?)
+
+Checks what create would do and makes no document. See help("create").
+` },
+  { name: "render", command: "render", shape: "file", args: [], flags: [["page", "page", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"], ["renderer", "renderer", "string"]],
+    help: `doc.render({ page?, overlay?, ids?, scale?, renderer? })
+
+Rasterise a page to a PNG, with optional overlays.
+
+The result's content is the file made.
+
+Rasterises one page to a PNG, the result's content. Two renderers draw it, and
+the result's renderer says which one did:
+
+  libreoffice  headless LibreOffice; soffice
+               comes from DD_SOFFICE or PATH, with pdftoppm, mutool or gs.
+               LibreOffice draws the values the file caches. Measured on
+               LibreOffice 26.2: it draws a shape's whole text in the
+               formatting of its last run (Visio-written text too), so a
+               label with mixed sizes or bold words shows one style; it
+               honours text_block box, angle, valign and margins, but
+               draws a background only behind the letters (no margins)
+               and opaque (no transparency).
+  svg          the drawing \`readSvg()\` writes, rasterised in Go with
+               no other program: the same paths, hatches, dashes, arrowheads
+               and pictures, and text drawn with embedded open fonts
+               (Carlito, Liberation Sans and Serif: the metrics of Calibri,
+               Arial and Times New Roman; DejaVu Sans for characters they
+               lack), each run in its face, size, bold and italic. Its
+               notes list what it left out or approximated. The fonts and
+               their licences: \`vsdx.help("fonts")\`.
+
+\`renderer: "auto"\` (the default) uses libreoffice when it is installed
+(DD_SOFFICE names a file that exists, or soffice is on PATH or in its usual
+place, and a PDF rasteriser is on PATH) and svg otherwise; libreoffice without
+LibreOffice is operation_failed. Either picture is for checking, not proof of
+what Visio draws. Overlays come from the read model, in the page's
+coordinates.
+
+options:
+  page: string - the page (required)
+  overlay: string | readonly string[] - marks to draw
+  ids: string | readonly string[] - limit the marks to these objects and
+      their descendants
+  scale: number - pixels per point (default 1.5)
+  renderer: "auto" | "libreoffice" | "svg" - who draws the page: auto
+      (default; LibreOffice when installed, else svg), libreoffice, or svg
+      (the \`readSvg()\` drawing, rasterised in Go)
+` },
 ], `vsdx reads, edits and creates Visio drawings. What an edit does not target stays as it was.
 
 Work in this order: open, read or find to get addresses, apply one plan with every
@@ -641,11 +1177,11 @@ Methods, each giving a promise:
   doc.read({ page?, master?, detail?, ids?, region?, units? }) - List the pages and masters, or show one page's objects
   doc.readSvg({ page?, master?, detail?, ids?, region?, units? }) - The same as read, as SVG text
   doc.find(query, { ignoreCase?, page?, limit? }) - List the shapes and shape data whose text contains the query
-  doc.xml(address) - Print the source XML of one shape
-  doc.media(address) - Write the bytes of one image to a file
+  doc.xml(address) - Get the source XML of one shape
+  doc.media(address) - Get the bytes of one image
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
-  vsdx.create(plan?) - Write a new drawing, optionally with a plan applied
+  vsdx.create(plan?) - Make a new drawing, optionally with a plan applied
   vsdx.createDryRun(plan?) - Checks what create would do and makes no document
   doc.render({ page?, overlay?, ids?, scale?, renderer? }) - Rasterise a page to a PNG, with optional overlays
 
@@ -659,16 +1195,156 @@ Common operations:
 
 vsdx.help("ops") lists every operation of a plan and vsdx.help("object.add") explains one:
 look up the fields of an operation before you use it. vsdx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.
-`));
+`, [
+  ["`documentdriver vsdx help <op>`", "`vsdx.help(op)`"],
+  ["documentdriver vsdx read", "`read()`"],
+  ["render --renderer svg", "`render({ renderer: \"svg\" })`"],
+]));
 const xlsx = Object.freeze(defineFormat("xlsx", [
-  { name: "read", command: "read", shape: "json", args: [], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]] },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]] },
-  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]] },
-  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]], fixed: ["--dry-run"] },
-  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]] },
-  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]], fixed: ["--dry-run"] },
+  { name: "read", command: "read", shape: "json", args: [], flags: [["sheet", "sheet", "string"], ["range", "range", "string"], ["view", "view", "string"], ["group", "group", "boolean"], ["limit", "limit", "number"], ["kind", "kind", "string"], ["detail", "detail", "string"]],
+    help: `doc.read({ sheet?, range?, view?, group?, limit?, kind?, detail? })
+
+Show the workbook, or the cells of a sheet or range.
+
+Returns JSON. With neither \`sheet\` nor \`range\`: the workbook summary, sheets
+(id, name, state, stored dimension, tables), defined names, tables and notes.
+With \`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by
+address ("B2": 1200), with the range read, the sheet's used range, merges, and
+hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is
+not hidden; only rows and columns marked hidden are listed.
+
+\`view: "cells"\` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
+v is the value the file stored, left out when it stored none. \`view: "values"\`
+shows the stored values only, \`view: "formulas"\` the formulas only. With
+\`view: "formulas"\`, \`group\` lists each shared formula that fills a rectangle
+once, in groups ({"at":"Budget!D2:D100","f":"=B2+C2"}, f written for the
+top-left cell), and leaves its cells out; the other shared-formula cells then
+come after the rest, so under \`group\` cells are not in row-major order.
+Formulas are shown as Excel shows them (A1#, @, Table[@Col], no _xlfn.); a
+cell that shares a formula shows its own formula written out. A cell filled by
+a dynamic-array formula is {"v":3,"spill":"Budget!A1"}, naming the formula's
+cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
+own cell included, also have "array":"cse", and those of a data table
+"array":"data_table".
+
+At most \`limit\` cells (default 10000; 0 is no limit), cut at a whole row: a
+cut read has truncated.next, the range to read next. values_stale says the
+workbook asks Excel to recalculate when it opens, so stored values may be out
+of date; read never calculates. \`detail: "styles"\` adds styles: rectangles of
+stored cells that share a format, each
+{"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
+sending one back as range.format changes nothing. Default fields are left out;
+a format these fields cannot show (a theme colour, a pattern fill, edges that
+differ, a row's or column's own format) is left out with a note.
+\`xlsx.help("values")\` lists the value forms. Every result starts with base,
+the file's hash, and has notes: what could not be read or shown. Read never
+writes.
+
+options:
+  sheet: string - read a sheet's used range (Budget or sheet:Budget)
+  range: string - read a range: Budget!A1:D10, Budget!5:7, Budget!C:E,
+      name:X, table:T, table:T/column:C
+  view: "cells" | "values" | "formulas" - cells (default): values and
+      formulas; values: stored values only; formulas: formulas only
+  group: boolean - with \`view: "formulas"\`: list each shared formula
+      filling a rectangle once, in groups (cells are then not in row order)
+  limit: number - at most n cells, cut at a whole row (default 10000; 0 is
+      no limit)
+  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
+      list (default workbook; comments: every cell comment, with \`sheet\` one
+      sheet's; names, tables and styles are not yet supported)
+  detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
+      cells' formats in range.format's fields
+` },
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, sheet?, view?, limit? })
+
+List the cells whose value or formula contains the query.
+
+Returns {"base", "matches", "notes"}: one entry per cell whose value
+(\`view: "values"\`, the default) or formula (\`view: "formulas"\`) contains the
+query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
+formula as "=..."). Values match as read returns them: numbers in their
+shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
+booleans as true and false, errors as #N/A. The empty query matches every cell
+with a value (or formula). At most \`limit\` matches (default 10000; 0 is no
+limit); a cut search has truncated.after, the last cell matched.
+
+options:
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  sheet: string - search one sheet, Budget or sheet:Budget (default every
+      worksheet, in tab order)
+  view: "values" | "formulas" - search the values (default) or the
+      formulas
+  limit: number - at most n matches (default 10000; 0 is no limit)
+` },
+  { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]],
+    help: `doc.apply(plan, { changed?, recalc? })
+
+Apply a plan of operations, all or nothing.
+
+The result's document is a new one; this one never changes.
+
+Applies a plan to the workbook and returns the edit result: base and new_base
+(the file's hash before and after), dry_run, aliases, changed, deleted,
+hazards and parts.
+
+plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
+The plan envelope has ops, and optionally base (the hash read shows) and
+contract. A plan that fails changes nothing.
+
+\`applyDryRun()\` checks a plan and makes no document (with \`recalc\` LibreOffice
+still runs). \`changed: "ids"\` returns each changed unit's id only; full (the
+default) returns each unit as read shows it. \`recalc\` computes formula values
+with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
+a call with \`recalc\` is refused (operation_failed), and fullCalcOnLoad and the
+stale-values hazard still apply.
+
+Hazards are stale-values (the save asks Excel to recalculate), ref-error (a
+delete turned a reference into #REF!), and the findings of the integrity check
+on the parts the plan touched. Parts are package part names, as docx and pptx
+list them (/xl/worksheets/sheet1.xml).
+
+\`xlsx.help("ops")\` lists the operations; \`xlsx.help("values")\` lists the cell
+value forms.
+
+options:
+  changed: "ids" | "full" - show changed units as addresses only, or as
+      read shows them (default)
+  recalc: boolean - compute formula values with LibreOffice (soffice from
+      DD_SOFFICE or PATH) and store them
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"], ["recalc", "recalc", "boolean"]], fixed: ["--dry-run"],
+    help: `doc.applyDryRun(plan, { changed?, recalc? })
+
+Checks what apply would do and makes no document. See help("apply").
+` },
+  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]],
+    help: `xlsx.create(plan?, { recalc? })
+
+Make a new workbook, optionally with a plan applied.
+
+The result's document is the new one.
+
+Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
+when one is given.
+
+options:
+  recalc: boolean - compute formula values with LibreOffice, as
+      \`apply({ recalc: true })\`
+  files: { [name]: source } - The files the input names, by plain file
+      name.
+` },
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["recalc", "recalc", "boolean"]], fixed: ["--dry-run"],
+    help: `xlsx.createDryRun(plan?, { recalc? })
+
+Checks what create would do and makes no document. See help("create").
+` },
 ], `xlsx reads, edits and creates Excel workbooks. What an edit does not target stays as it was.
 
 Work in this order: open, read or find to get addresses, apply one plan with every
@@ -690,7 +1366,7 @@ Methods, each giving a promise:
   doc.find(query, { ignoreCase?, sheet?, view?, limit? }) - List the cells whose value or formula contains the query
   doc.apply(plan, { changed?, recalc? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed?, recalc? }) - Checks what apply would do and makes no document
-  xlsx.create(plan?, { recalc? }) - Write a new workbook, optionally with a plan applied
+  xlsx.create(plan?, { recalc? }) - Make a new workbook, optionally with a plan applied
   xlsx.createDryRun(plan?, { recalc? }) - Checks what create would do and makes no document
 
 Common operations:
@@ -703,11 +1379,14 @@ Common operations:
 
 xlsx.help("ops") lists every operation of a plan and xlsx.help("range.format") explains one:
 look up the fields of an operation before you use it. xlsx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "values" lists the forms of a cell value.
-`));
+`, [
+  ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["read --kind comments", "`read({ kind: \"comments\" })`"],
+]));
 return Object.freeze({ docx, pptx, vsdx, xlsx,
 open: (source, options) => openAny({ docx: docx.Document, pptx: pptx.Document, vsdx: vsdx.Document, xlsx: xlsx.Document }, source, options),
-recognise: shortcut("recognise"), version: shortcut("version"), help: shortcut("help"),
+recognise: shortcut("recognise"), version: shortcut("version"), help: helpOf({ docx, pptx, vsdx, xlsx }),
 toBytes, save, release, Engine, EngineError, EngineFailure, EngineTimeout });
 }

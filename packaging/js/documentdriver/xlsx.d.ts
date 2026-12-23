@@ -12,108 +12,83 @@ export class Document extends Base {
   /**
    * Show the workbook, or the cells of a sheet or range.
    *
-   * The program's help follows; its flags are this method's options.
+   * Returns JSON. With neither `sheet` nor `range`: the workbook summary, sheets
+   * (id, name, state, stored dimension, tables), defined names, tables and notes.
+   * With `sheet: "Budget"` (its used range) or `range`: the cells, keyed by
+   * address ("B2": 1200), with the range read, the sheet's used range, merges, and
+   * hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is
+   * not hidden; only rows and columns marked hidden are listed.
    *
-   * usage: documentdriver xlsx read <file.xlsx> [--sheet <sheet:Name>] [--range <address>] [--view cells|values|formulas] [--group] [--limit <n>] [--kind workbook|names|tables|styles|comments] [--detail styles] [--pretty]
+   * `view: "cells"` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
+   * v is the value the file stored, left out when it stored none. `view: "values"`
+   * shows the stored values only, `view: "formulas"` the formulas only. With
+   * `view: "formulas"`, `group` lists each shared formula that fills a rectangle
+   * once, in groups ({"at":"Budget!D2:D100","f":"=B2+C2"}, f written for the
+   * top-left cell), and leaves its cells out; the other shared-formula cells then
+   * come after the rest, so under `group` cells are not in row-major order.
+   * Formulas are shown as Excel shows them (A1#, @, Table[@Col], no _xlfn.); a
+   * cell that shares a formula shows its own formula written out. A cell filled by
+   * a dynamic-array formula is {"v":3,"spill":"Budget!A1"}, naming the formula's
+   * cell; the cells of a legacy array formula (entered with Ctrl+Shift+Enter), its
+   * own cell included, also have "array":"cse", and those of a data table
+   * "array":"data_table".
    *
-   * Prints JSON. With neither --sheet nor --range: the workbook summary,
-   * sheets (id, name, state, stored dimension, tables), defined names, tables
-   * and notes. With --sheet Budget (its used range) or --range: the
-   * cells, keyed by address ("B2": 1200), with the range read, the sheet's
-   * used range, merges, and hidden rows and columns ("Budget!5:7",
-   * "Budget!C:C"). A row of height zero is not hidden; only rows and columns
-   * marked hidden are listed.
-   *
-   * --view cells (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
-   * v is the value the file stored, left out when it stored none. --view
-   * values shows the stored values only, --view formulas the formulas only.
-   * With --view formulas, --group lists each shared formula that fills a
-   * rectangle once, in groups ({"at":"Budget!D2:D100","f":"=B2+C2"}, f
-   * written for the top-left cell), and leaves its cells out; the other
-   * shared-formula cells then come after the rest, so under --group cells
-   * are not in row-major order.
-   * Formulas are shown as Excel shows them (A1#, @, Table[@Col], no _xlfn.);
-   * a cell that shares a formula shows its own formula written out. A cell
-   * filled by a dynamic-array formula is {"v":3,"spill":"Budget!A1"}, naming
-   * the formula's cell; the cells of a legacy array formula (entered with
-   * Ctrl+Shift+Enter), its own cell included, also have "array":"cse", and
-   * those of a data table "array":"data_table".
-   *
-   * At most --limit cells (default 10000; 0 is no limit), cut at a whole
-   * row: a cut read has truncated.next, the range to read next. values_stale
-   * says the workbook asks Excel to recalculate when it opens, so stored
-   * values may be out of date; read never calculates. --detail styles adds
-   * styles: rectangles of stored cells that share a format, each
-   * {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's
-   * fields, so sending one back as range.format changes nothing. Default
-   * fields are left out; a format these fields cannot show (a theme colour,
-   * a pattern fill, edges that differ, a row's or column's own format) is
-   * left out with a note. `documentdriver xlsx help values` lists
-   * the value forms. Every result starts with base, the file's hash, and has
-   * notes: what could not be read or shown. Read never writes.
-   *
-   * flags:
-   *   --sheet <sheet:Name>         read a sheet's used range (Budget or sheet:Budget)
-   *   --range <address>            read a range: Budget!A1:D10, Budget!5:7, Budget!C:E, name:X, table:T, table:T/column:C
-   *   --view cells|values|formulas cells (default): values and formulas; values: stored values only; formulas: formulas only
-   *   --group                      with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)
-   *   --limit <n>                  at most n cells, cut at a whole row (default 10000; 0 is no limit)
-   *   --kind workbook|names|tables|styles|comments what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)
-   *   --detail styles              with --sheet or --range: add styles, the stored cells' formats in range.format's fields
-   *   --pretty                     indent the JSON
+   * At most `limit` cells (default 10000; 0 is no limit), cut at a whole row: a
+   * cut read has truncated.next, the range to read next. values_stale says the
+   * workbook asks Excel to recalculate when it opens, so stored values may be out
+   * of date; read never calculates. `detail: "styles"` adds styles: rectangles of
+   * stored cells that share a format, each
+   * {"at":"Budget!A1:D1","bold":true,"fill":"DDEBF7"} in range.format's fields, so
+   * sending one back as range.format changes nothing. Default fields are left out;
+   * a format these fields cannot show (a theme colour, a pattern fill, edges that
+   * differ, a row's or column's own format) is left out with a note.
+   * `xlsx.help("values")` lists the value forms. Every result starts with base,
+   * the file's hash, and has notes: what could not be read or shown. Read never
+   * writes.
    */
   read(options?: ReadOptions): Promise<Result>;
 
   /**
    * List the cells whose value or formula contains the query.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver xlsx find <file.xlsx> <query> [--ignore-case] [--sheet <sheet:Name>] [--view values|formulas] [--limit <n>] [--pretty]
-   *
-   * Prints {"base", "matches", "notes"}: one entry per cell whose value
-   * (--view values, the default) or formula (--view formulas) contains the
-   * query, as {"cell":"Budget!B2","value":...}, the value as read shows it
-   * (a formula as "=..."). Values match as read prints them: numbers in their
-   * shortest form (1200, 0.5), dates and times as their ISO text
-   * (2024-03-01), booleans as true and false, errors as #N/A. The empty
-   * query matches every cell with a value (or formula). At most --limit
-   * matches (default 10000; 0 is no limit); a cut search has
-   * truncated.after, the last cell matched.
-   *
-   * flags:
-   *   --ignore-case                match letters of either case (simple Unicode case folding)
-   *   --sheet <sheet:Name>         search one sheet, Budget or sheet:Budget (default every worksheet, in tab order)
-   *   --view values|formulas       search the values (default) or the formulas
-   *   --limit <n>                  at most n matches (default 10000; 0 is no limit)
-   *   --pretty                     indent the JSON
+   * Returns {"base", "matches", "notes"}: one entry per cell whose value
+   * (`view: "values"`, the default) or formula (`view: "formulas"`) contains the
+   * query, as {"cell":"Budget!B2","value":...}, the value as read shows it (a
+   * formula as "=..."). Values match as read returns them: numbers in their
+   * shortest form (1200, 0.5), dates and times as their ISO text (2024-03-01),
+   * booleans as true and false, errors as #N/A. The empty query matches every cell
+   * with a value (or formula). At most `limit` matches (default 10000; 0 is no
+   * limit); a cut search has truncated.after, the last cell matched.
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
   /**
    * Apply a plan of operations, all or nothing.
    *
-   * The result's document is a new one; this one never changes. The program's help follows; its flags are this method's options.
+   * The result's document is a new one; this one never changes.
    *
-   * usage: documentdriver xlsx apply <file.xlsx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--recalc] [--pretty]
-   *
-   * Applies a plan (a JSON file, or - for stdin) to the workbook and prints the edit result: base and new_base (the file's hash before and after), dry_run, saved, aliases, changed, deleted, hazards and parts.
+   * Applies a plan to the workbook and returns the edit result: base and new_base
+   * (the file's hash before and after), dry_run, aliases, changed, deleted,
+   * hazards and parts.
    *
    * plan: {"ops": [{"op": "cell.set", "at": "Budget!B1", "value": "=A1*2"}]}
-   * The plan envelope has ops, and optionally base (the hash read shows) and contract. A plan that fails changes no file.
+   * The plan envelope has ops, and optionally base (the hash read shows) and
+   * contract. A plan that fails changes nothing.
    *
-   * Without -o the workbook is replaced in place, atomically; --dry-run does everything except write (with --recalc LibreOffice still runs). --changed ids prints each changed unit's id only; full (the default) prints each unit as read shows it. --recalc computes formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it --recalc is operation_failed at --recalc and nothing is written, and fullCalcOnLoad and the stale-values hazard still apply.
+   * `applyDryRun()` checks a plan and makes no document (with `recalc` LibreOffice
+   * still runs). `changed: "ids"` returns each changed unit's id only; full (the
+   * default) returns each unit as read shows it. `recalc` computes formula values
+   * with LibreOffice (soffice from DD_SOFFICE or PATH) and stores them; without it
+   * a call with `recalc` is refused (operation_failed), and fullCalcOnLoad and the
+   * stale-values hazard still apply.
    *
-   * Hazards are stale-values (the save asks Excel to recalculate), ref-error (a delete turned a reference into #REF!), and the findings of the integrity check on the parts the plan touched. Parts are package part names, as docx and pptx list them (/xl/worksheets/sheet1.xml).
+   * Hazards are stale-values (the save asks Excel to recalculate), ref-error (a
+   * delete turned a reference into #REF!), and the findings of the integrity check
+   * on the parts the plan touched. Parts are package part names, as docx and pptx
+   * list them (/xl/worksheets/sheet1.xml).
    *
-   * `documentdriver xlsx help ops` lists the operations; `documentdriver xlsx help values` lists the cell value forms.
-   *
-   * flags:
-   *   --dry-run                    do everything except write
-   *   -o <file>                    write to this file (-o)
-   *   --changed ids|full           show changed units as addresses only, or as read shows them (default)
-   *   --recalc                     compute formula values with LibreOffice (soffice from DD_SOFFICE or PATH) and store them
-   *   --pretty                     indent the JSON
+   * `xlsx.help("ops")` lists the operations; `xlsx.help("values")` lists the cell
+   * value forms.
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -124,23 +99,16 @@ export class Document extends Base {
 /** Opens a document: reads the whole source, once. */
 export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;
 
-/** What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic ("ops" lists the operations) or an operation it is the program's help. */
+/** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 
 /**
- * Write a new workbook, optionally with a plan applied.
+ * Make a new workbook, optionally with a plan applied.
  *
- * The result's document is the new one. The program's help follows; its flags are this method's options.
+ * The result's document is the new one.
  *
- * usage: documentdriver xlsx create [<plan.json|->] [--dry-run] [-o <file>] [--recalc] [--pretty]
- *
- * Writes a new workbook with one empty sheet, Sheet1, and applies the plan to it when one is given.
- *
- * flags:
- *   --dry-run                    check and write nothing
- *   -o <file>                    write to this file (-o)
- *   --recalc                     compute formula values with LibreOffice, as apply --recalc
- *   --pretty                     indent the JSON
+ * Makes a new workbook with one empty sheet, Sheet1, and applies the plan to it
+ * when one is given.
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -154,13 +122,13 @@ export interface ReadOptions extends CallOptions {
   range?: string;
   /** cells (default): values and formulas; values: stored values only; formulas: formulas only */
   view?: "cells" | "values" | "formulas";
-  /** with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order) */
+  /** with `view: "formulas"`: list each shared formula filling a rectangle once, in groups (cells are then not in row order) */
   group?: boolean;
   /** at most n cells, cut at a whole row (default 10000; 0 is no limit) */
   limit?: number;
-  /** what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported) */
+  /** what to list (default workbook; comments: every cell comment, with `sheet` one sheet's; names, tables and styles are not yet supported) */
   kind?: "workbook" | "names" | "tables" | "styles" | "comments";
-  /** with --sheet or --range: add styles, the stored cells' formats in range.format's fields */
+  /** with `sheet` or `range`: add styles, the stored cells' formats in range.format's fields */
   detail?: "styles";
 }
 
@@ -185,7 +153,7 @@ export interface ApplyOptions extends CallOptions {
 }
 
 export interface CreateOptions extends CallOptions {
-  /** compute formula values with LibreOffice, as apply --recalc */
+  /** compute formula values with LibreOffice, as `apply({ recalc: true })` */
   recalc?: boolean;
   /** The files the input names, by plain file name. */
   files?: Files;
@@ -1078,8 +1046,8 @@ export interface NameDelete {
  *
  * fields:
  *   at                 address, required. The cell the comment is on: Budget!B2.
- *   text               string, required. The comment's text, as read --kind comments shows it; new lines are kept.
- *   author             string, required. The name the comment is by, as read --kind comments shows it.
+ *   text               string, required. The comment's text, as `read({ kind: "comments" })` shows it; new lines are kept.
+ *   author             string, required. The name the comment is by, as `read({ kind: "comments" })` shows it.
  *
  * rules:
  *   author must be a non-empty text without control characters
@@ -1088,26 +1056,26 @@ export interface CommentAdd {
   op: "comment.add";
   /** The cell the comment is on: Budget!B2. */
   at: string;
-  /** The comment's text, as read --kind comments shows it; new lines are kept. */
+  /** The comment's text, as `read({ kind: "comments" })` shows it; new lines are kept. */
   text: string;
-  /** The name the comment is by, as read --kind comments shows it. */
+  /** The name the comment is by, as `read({ kind: "comments" })` shows it. */
   author: string;
 }
 
 /**
  * comment.set
  *
- * Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text read --kind comments shows writes nothing.
+ * Replaces the text of a cell's comment (a note). The author, the note's shape and the cell are not changed; the new text is plain (runs of bold or other formatting go). Sending back the text `read({ kind: "comments" })` shows writes nothing.
  *
  * fields:
  *   at                 address, required. The cell whose comment changes: Budget!B2.
- *   text               string, required. The comment's new text, as read --kind comments shows it.
+ *   text               string, required. The comment's new text, as `read({ kind: "comments" })` shows it.
  */
 export interface CommentSet {
   op: "comment.set";
   /** The cell whose comment changes: Budget!B2. */
   at: string;
-  /** The comment's new text, as read --kind comments shows it. */
+  /** The comment's new text, as `read({ kind: "comments" })` shows it. */
   text: string;
 }
 

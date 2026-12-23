@@ -34,10 +34,7 @@ func declarations(f tables.Format, ms []method) (string, error) {
 			params = append(params, a.name+map[bool]string{true: "?"}[a.optional]+": "+a.typ)
 		}
 		params = append(params, "options?: "+opts)
-		doc := m.summary + ".\n\n" + shapeDocs[m.shape] + helpIntro + "\n\n" + m.help
-		if m.see != "" {
-			doc = m.summary + ". See {@link " + m.see + "}."
-		}
+		doc := m.doc(true)
 		sig := m.name + "(" + strings.Join(params, ", ") + "): Promise<" + m.result + ">;\n"
 		if m.function() {
 			surface.WriteString("\n" + comment("", doc) + "export function " + sig)
@@ -84,23 +81,41 @@ func declarations(f tables.Format, ms []method) (string, error) {
 		"export class Document extends Base {\n  private constructor();\n  static readonly format: \"" + f.Name + "\";\n  readonly format: \"" + f.Name + "\";\n" + body.String() + "}\n\n" +
 		comment("", "Opens a document: reads the whole source, once.") +
 		"export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;\n\n" +
-		comment("", "What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic (\"ops\" lists the operations) or an operation it is the program's help.") +
+		comment("", "What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic (\"ops\" lists the operations) or an operation what a plan holds.") +
 		"export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n" +
 		surface.String() + "\n" + strings.Join(t.decls[:optionTypes], "\n") + "\n" + plan + "\n" +
 		comment("", "One operation of a plan, by its op.") + "export type Op =\n  | " + strings.Join(ops, "\n  | ") + ";\n\n" +
 		strings.Join(t.decls[optionTypes:], "\n"), nil
 }
 
-// shapeDocs says what a method of a shape makes, where the program's
-// help speaks of files.
+// shapeDocs says what a method of a shape makes.
 var shapeDocs = map[string]string{
-	"apply":  "The result's document is a new one; this one never changes. ",
-	"create": "The result's document is the new one. ",
-	"file":   "The result's content is the file made. ",
+	"apply":  "The result's document is a new one; this one never changes.",
+	"create": "The result's document is the new one.",
+	"file":   "The result's content is the file made.",
 }
 
-// helpIntro stands before the program's help.
-const helpIntro = "The program's help follows; its flags are this method's options."
+// filesDoc is what the files option of a method is.
+const filesDoc = "The files the input names, by plain file name."
+
+// doc returns what a method does: its summary, what it makes and the
+// command's help, or for a variant where that is, as a link in a doc
+// comment.
+func (m method) doc(link bool) string {
+	text := m.summary + "."
+	switch {
+	case m.see != "" && link:
+		return text + " See {@link " + m.see + "}."
+	case m.see != "":
+		return text + fmt.Sprintf(" See help(%q).", m.see)
+	}
+	for _, s := range []string{shapeDocs[m.shape], m.help} {
+		if s != "" {
+			text += "\n\n" + s
+		}
+	}
+	return text
+}
 
 // optionsType defines the options of a method and returns their type. A
 // variant that takes the same ones shares them.
@@ -126,7 +141,7 @@ func (t *typer) optionsType(m method) (string, error) {
 		b += comment("  ", f.doc) + "  " + f.name + "?: " + f.typ + ";\n"
 	}
 	if files {
-		b += comment("  ", "The files the input names, by plain file name.") + "  files?: Files;\n"
+		b += comment("  ", filesDoc) + "  files?: Files;\n"
 	}
 	if m.function() {
 		b += comment("  ", "The settings to run with, which the document made keeps.") + "  engine?: Engine;\n"

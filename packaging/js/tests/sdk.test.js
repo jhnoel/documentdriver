@@ -182,6 +182,22 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.match(await help("docx", "text.replace", { engine }), /^text\.replace/);
       assert.match(await docx.help("ops", { engine }), /text\.replace/);
       assert.match(await help({ engine }), /usage: documentdriver/);
+      assert.equal(await help("docx", { engine }), await docx.help());
+      assert.equal(await help("docx", "find", { engine }), await docx.help("find", { engine }));
+      await assert.rejects(help("odt", { engine }), refusal("usage"));
+      await assert.rejects(docx.help("nope", { engine }), refusal("usage"));
+    });
+
+    it("says nothing in help() that only a command line takes", async () => {
+      for (const [format, sdk] of /** @type {[string, any][]} */ (Object.entries({ docx, pptx, vsdx, xlsx }))) {
+        const methods = (await sdk.help()).match(/^ {2}(?:doc|\w+)\.\w+(?=\()/gm).map((/** @type {string} */ m) => m.split(".")[1]);
+        const ops = (await sdk.help("ops", { engine })).match(/^\w+\.\w+/gm);
+        assert(methods.length > 4 && ops.length > 4, format);
+        for (const topic of [undefined, "ops", ...methods, ...ops]) {
+          const text = await sdk.help(topic, { engine });
+          assert.doesNotMatch(text, /(?<![\w-])--[a-z]|\s-o\b|\bdocumentdriver \w|\bstdin\b/, `${format} ${topic}`);
+        }
+      }
     });
 
     it("says in help() how to work, with an example that runs and operations that exist", async () => {

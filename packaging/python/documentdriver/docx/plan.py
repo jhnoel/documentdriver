@@ -1433,7 +1433,7 @@ class Plan(_Plan):
           name               string, required. The new name.
 
         rules:
-          at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
+          at must name an existing bookmark as bookmark:Name; `read(kind="bookmarks")` lists them
           name: a bookmark name starts with a letter, continues with letters, digits or underscores, and has at most 40 characters (for example "Clause_4_2")
         """
         return self._op("bookmark.rename", ("at", at), ("name", name))
@@ -1451,7 +1451,7 @@ class Plan(_Plan):
           occurrence         integer, optional
 
         rules:
-          at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
+          at must name an existing bookmark as bookmark:Name; `read(kind="bookmarks")` lists them
           select must be non-empty; omit it to bookmark the whole paragraph
           occurrence must be positive
           occurrence requires select
@@ -1468,7 +1468,7 @@ class Plan(_Plan):
           at                 address, required
 
         rules:
-          at must name an existing bookmark as bookmark:Name; read --kind bookmarks lists them
+          at must name an existing bookmark as bookmark:Name; `read(kind="bookmarks")` lists them
         """
         return self._op("bookmark.delete", ("at", at))
 
@@ -1476,7 +1476,7 @@ class Plan(_Plan):
                         all: Optional[bool] = None, author: Optional[str] = None) -> "Plan":
         r"""revision.accept
 
-        Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
+        Accept revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Accepting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read(kind="revisions")` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
 
         fields:
           at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
@@ -1495,7 +1495,7 @@ class Plan(_Plan):
                         all: Optional[bool] = None, author: Optional[str] = None) -> "Plan":
         r"""revision.reject
 
-        Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
+        Reject revisions: one (`at: "revision:7"`), all of them (`all`), or those of the listed body paragraphs (`at` a paragraph list: their content, paragraph mark and property changes, their text boxes' included; not row, cell or table changes); `author` narrows `all` or the paragraphs to that author's revisions. Rejecting a paragraph mark's revision can join the paragraph with the next one. When the file holds an id on more than one revision, `read(kind="revisions")` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions in both change modes; it writes none.
 
         fields:
           at                 address or list of addresses, optional. One revision (`revision:7`), or the body paragraphs whose revisions are settled. Not with `all`.
@@ -1515,7 +1515,7 @@ class Plan(_Plan):
                                        author: Optional[str] = None) -> "Plan":
         r"""revision.convert_to_formatting
 
-        Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. When the file holds an id on more than one revision, `read --kind revisions` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions, so it writes none of its own in either change mode.
+        Turn tracked changes into amendment formatting (37 CFR 1.121): an insertion's text stays, underlined; a deletion's text comes back, struck through; no revision is left. A deleted paragraph mark stays (the paragraph's struck text keeps its own line); an inserted paragraph stays with its text underlined; inserted and deleted table rows stay, their text underlined or struck. Formatting, table and section property changes have no amendment form and are accepted. Moves convert as deletion (source) and insertion (destination). Where struck and underlined text meet with a word character on both sides (a replaced word, whose redline shares one surrounding space), one plain space goes between them: "~~attached~~ <u>secured</u>", as in MPEP 714 examples; none is added next to whitespace or untouched punctuation, or for a pure insertion or deletion. Existing underline and strike are kept. `all` converts every revision, `at` one revision (`revision:7`) or those in the listed body paragraphs, `author` those of one author. When the file holds an id on more than one revision, `read(kind="revisions")` lists the first as `revision:N`, the next as `revision:N~2`, and so on; the `~k` is counted when the op runs. Settles revisions, so it writes none of its own in either change mode.
 
         fields:
           at                 address or list of addresses, optional. One revision (`revision:7`), or the paragraphs whose revisions are converted. Not with `all`.

@@ -18,6 +18,8 @@ type param struct {
 	flag string
 	// value is the expression the method's body passes on.
 	value string
+	// doc is what the flag does, in the SDK's words.
+	doc string
 }
 
 // decl returns the parameter as the signature declares it.
@@ -153,6 +155,7 @@ func flagParams(format string, c *cli.Command) (params []param, views []string, 
 		if err != nil {
 			return nil, nil, 0, err
 		}
+		p.doc = f.Help
 		params = append(params, p)
 	}
 	return params, views, at, nil

@@ -61,10 +61,9 @@ func (s *source) code(text string) {
 // doc writes a docstring.
 func (s *source) doc(indent, text string) { s.text.WriteString(pytext.Doc(indent, text)) }
 
-// documentModule returns <format>/__init__.py: the Document class with
-// the methods of every command that is not hidden, and the module-level
-// functions.
-func documentModule(f tables.Format) (string, error) {
+// formatMethods returns the methods of every command of a format that is
+// not hidden.
+func formatMethods(f tables.Format) ([]method, error) {
 	var ms []method
 	for _, c := range f.App.Commands {
 		if c.Hidden {
@@ -72,9 +71,20 @@ func documentModule(f tables.Format) (string, error) {
 		}
 		of, err := methods(f.Name, c)
 		if err != nil {
-			return "", fmt.Errorf("command %s: %w", c.Name, err)
+			return nil, fmt.Errorf("command %s: %w", c.Name, err)
 		}
 		ms = append(ms, of...)
+	}
+	return ms, nil
+}
+
+// documentModule returns <format>/__init__.py: the Document class with
+// the methods of every command that is not hidden, and the module-level
+// functions.
+func documentModule(f tables.Format) (string, error) {
+	ms, err := formatMethods(f)
+	if err != nil {
+		return "", err
 	}
 	if err := checkNames(ms); err != nil {
 		return "", err
@@ -208,7 +218,7 @@ The same as Document.open.`)
 // helpFunction writes the module-level help.
 func (s *source) helpFunction() {
 	s.code("\n\ndef help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:\n")
-	s.doc("    ", "Return the format's help text: its overview, or a command's, a topic's or an operation's.")
+	s.doc("    ", "Return how to work with the format, or what a method, a topic (\"ops\" lists the operations) or an operation does.")
 	s.code("    return Document.help(topic, engine=engine)\n")
 }
 

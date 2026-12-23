@@ -104,7 +104,7 @@ class Plan(_Plan):
                    hidden: Optional[bool] = None, tx_box: Optional[bool] = None) -> "Plan":
         r"""object.set
 
-        Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `documentdriver pptx read` shows.
+        Set properties of the object `at`. Every field given is set; every field left out keeps its value. Values take the form `read()` shows.
 
         fields:
           at                 string, required

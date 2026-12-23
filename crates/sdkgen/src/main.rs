@@ -13,6 +13,7 @@ mod js;
 mod js_embed;
 mod js_overview;
 mod js_types;
+mod py_help;
 mod py_methods;
 mod py_module;
 mod py_plan;
@@ -22,6 +23,7 @@ mod tables;
 #[cfg(test)]
 mod tables_test;
 mod tree;
+mod words;
 
 /// What a generator gives: a file, or the fact it cannot write faithfully.
 type Result<T> = std::result::Result<T, String>;

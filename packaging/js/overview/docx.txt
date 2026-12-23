@@ -29,5 +29,5 @@ Common operations:
 
 docx.help("ops") lists every operation of a plan and docx.help("text.replace") explains one:
 look up the fields of an operation before you use it. docx.help("read") explains a
-command; its flags are the method's options, --ignore-case being ignoreCase.
+method and its options.
 "html" is the HTML that read shows and plans take.

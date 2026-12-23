@@ -12,33 +12,28 @@ export class Document extends Base {
   /**
    * List the pages and masters, or show one page's objects.
    *
-   * The program's help follows; its flags are this method's options.
+   * Without `page` or `master`, lists the pages in stored order (ID, name,
+   * background, size, orientation, object count) and the masters. With `page`,
+   * returns the page's objects in paint order (first is bottom) with their
+   * effective values after master and style inheritance, the glue between them
+   * (connections), its layers and hazards. Lengths are points on a page whose
+   * origin is the top-left corner, y down, unless `units: "in"`. Every result
+   * starts with base, the file's hash, and has notes.
    *
-   * usage: documentdriver vsdx read <drawing.vsdx> [--page <pageN>] [--master <masterN>] [--format json|svg] [--detail sites|full] [--ids <ids>] [--region <x,y,w,h>] [--units pt|in] [--pretty]
-   *
-   * Without --page or --master, lists the pages in stored order (ID, name,
-   * background, size, orientation, object count) and the masters. With
-   * --page, prints the page's objects in paint order (first is bottom) with
-   * their effective values after master and style inheritance, the glue
-   * between them (connections), its layers and hazards. Lengths are points
-   * on a page whose origin is the top-left corner, y down, unless --units
-   * in. Every result starts with base, the file's hash, and has notes.
-   *
-   * With --format svg (and --page or --master) it writes the page as a
+   * With `readSvg()` (and `page` or `master`) it writes the page as a
    * self-contained SVG in points instead (the drawing view, the one render
    * rasterises without LibreOffice): each object a <g id="page0/s5"> with
-   * data-kind, drawn from the same effective values (master, style and
-   * theme inheritance; the values Visio last cached) over the page's
-   * background pages. Everything is plain paths, solid strokes, text and
-   * embedded data-URI images: dashes are short segments, arrowheads filled
-   * paths and pattern fills explicit hatch lines or dots clipped to the
-   * shape, because rasterisers such as MuPDF (PyMuPDF) ignore dash arrays,
-   * markers, clipping and SVG patterns. The root's data-notes lists what
-   * was left out or approximated, as read's notes do. Text is wrapped with
-   * estimated widths (Carlito, Liberation Sans and Liberation Serif
-   * metrics, matching Calibri, Arial and Times New Roman), so a line may
-   * break a word early or late in another viewer. --ids and --region keep
-   * objects as they do for JSON; --detail and --units do not apply.
+   * data-kind, drawn from the same effective values (master, style and theme
+   * inheritance; the values Visio last cached) over the page's background pages.
+   * Everything is plain paths, solid strokes, text and embedded data-URI images:
+   * dashes are short segments, arrowheads filled paths and pattern fills explicit
+   * hatch lines or dots clipped to the shape, because rasterisers such as MuPDF
+   * (PyMuPDF) ignore dash arrays, markers, clipping and SVG patterns. The root's
+   * data-notes lists what was left out or approximated, as read's notes do. Text
+   * is wrapped with estimated widths (Carlito, Liberation Sans and Liberation
+   * Serif metrics, matching Calibri, Arial and Times New Roman), so a line may
+   * break a word early or late in another viewer. `ids` and `region` keep objects
+   * as they do for JSON; `detail` and `units` do not apply.
    *
    * The drawing's limits:
    *   - text is wrapped and drawn with the embedded Carlito, Liberation Sans and Liberation Serif (metric-compatible with Calibri, Arial and Times New Roman); other faces are drawn as Arial, so a line may break a word early or late; a character those lack comes from DejaVu Sans, and one no embedded font has is left out with a note; glyphs are unhinted and not kerned
@@ -50,16 +45,6 @@ export class Document extends Base {
    *   - a fill, line or text value read cannot derive (a Themed cell whose theme value is not derived) is not drawn, with a note; text of no derived size is 12 pt, black
    *   - text: tabs, indents, paragraph spacing, superscripts and the text block's own flips are not applied; a field shows its cached text
    *   - pictures other than PNG, JPEG and GIF are embedded in the SVG but not drawn in the PNG
-   *
-   * flags:
-   *   --page <pageN>               show this page's objects (page0: the page's stored ID)
-   *   --master <masterN>           show this master's objects (read only)
-   *   --format json|svg            the view: JSON (default) or a drawing of the page as SVG
-   *   --detail sites|full          add connection sites, or origins and stored cells
-   *   --ids <ids>                  only these objects and their descendants (page0/s12,page0/s13)
-   *   --region <x,y,w,h>           only objects whose box intersects this one
-   *   --units pt|in                units of lengths (default pt)
-   *   --pretty                     indent the JSON
    */
   read(options?: ReadOptions): Promise<Result>;
 
@@ -69,33 +54,19 @@ export class Document extends Base {
   /**
    * List the shapes and shape data whose text contains the query.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver vsdx find <drawing.vsdx> <query> [--ignore-case] [--page <pageN>] [--limit <n>] [--pretty]
-   *
-   * Prints {"base", "matches", "notes"}: one entry per shape whose text, or
-   * shape data row whose value, contains the query, as {"at", "text"}. A
-   * shape that shows its master's text matches on it. A cut search has
-   * truncated.after, the last match returned.
-   *
-   * flags:
-   *   --ignore-case                match letters of either case (simple Unicode case folding)
-   *   --page <pageN>               search one page (default every page, in stored order)
-   *   --limit <n>                  at most n matches (default 10000; 0 is no limit)
-   *   --pretty                     indent the JSON
+   * Returns {"base", "matches", "notes"}: one entry per shape whose text, or shape
+   * data row whose value, contains the query, as {"at", "text"}. A shape that
+   * shows its master's text matches on it. A cut search has truncated.after, the
+   * last match returned.
    */
   find(query: string, options?: FindOptions): Promise<Result>;
 
   /**
-   * Print the source XML of one shape.
+   * Get the source XML of one shape.
    *
-   * The program's help follows; its flags are this method's options.
-   *
-   * usage: documentdriver vsdx xml <drawing.vsdx> <address>
-   *
-   * Prints the exact source bytes of one shape, addressed as documentdriver vsdx read shows
-   * it (page0/s17, master2/s5), its nested shapes included. The output is
-   * XML, not JSON.
+   * Returns the exact source bytes of one shape, addressed as `read()` shows it
+   * (page0/s17, master2/s5), its nested shapes included. The output is XML, not
+   * JSON.
    */
   xml(address: string, options?: CallOptions): Promise<string>;
 
@@ -103,52 +74,35 @@ export class Document extends Base {
   xmlBytes(address: string, options?: CallOptions): Promise<Uint8Array>;
 
   /**
-   * Write the bytes of one image to a file.
+   * Get the bytes of one image.
    *
-   * The result's content is the file made. The program's help follows; its flags are this method's options.
+   * The result's content is the file made.
    *
-   * usage: documentdriver vsdx media <drawing.vsdx> <address> -o <file> [--pretty]
-   *
-   * Writes the bytes of one image to the file named by -o (required) and
-   * prints {"base", "saved", "image", "type", "bytes", "sha256", "px"}.
-   * address is a picture (page0/s5) or a media part as read shows it in
-   * image (/visio/media/image1.png); anything else is not_found. It is the
-   * only way vsdx gives out image bytes: read never inlines them. It
-   * writes only -o (docs/contract.md, sections 1 and 5).
-   *
-   * flags:
-   *   -o <file>                    write to this file (-o)
-   *   --pretty                     indent the JSON
+   * Gives the bytes of one image as the result's content, beside {"base", "image",
+   * "type", "bytes", "sha256", "px"}. address is a picture (page0/s5) or a media
+   * part as read shows it in image (/visio/media/image1.png); anything else is
+   * not_found. It is the only way vsdx gives out image bytes: read never inlines
+   * them.
    */
   media(address: string, options?: CallOptions): Promise<Output>;
 
   /**
    * Apply a plan of operations, all or nothing.
    *
-   * The result's document is a new one; this one never changes. The program's help follows; its flags are this method's options.
+   * The result's document is a new one; this one never changes.
    *
-   * usage: documentdriver vsdx apply <drawing.vsdx> <plan.json|-> [--dry-run] [-o <file>] [--changed ids|full] [--pretty]
-   *
-   * Applies a plan (a JSON file, or - for stdin) to the drawing and prints
-   * the edit result: base and new_base (the drawing's hash before and after),
-   * the addresses given to aliases, every changed object as documentdriver vsdx read shows
-   * it, deleted addresses, the hazards on the drawing after the plan (new
-   * marks those the plan introduced) and the parts touched. Without -o the
-   * drawing is replaced in place, atomically; --dry-run prints the result
-   * and writes nothing. A plan that fails changes no file.
+   * Applies a plan to the drawing and returns the edit result: base and new_base
+   * (the drawing's hash before and after), the addresses given to aliases, every
+   * changed object as `read()` shows it, deleted addresses, the hazards on the
+   * drawing after the plan (new marks those the plan introduced) and the parts
+   * touched. `applyDryRun()` checks a plan and makes no document. A plan that
+   * fails changes nothing.
    *
    * plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
-   * optional plan fields: base (the hash documentdriver vsdx read shows: the plan is refused
-   * if the drawing has changed), units (pt, the default, or in).
+   * optional plan fields: base (the hash `read()` shows: the plan is refused if
+   * the drawing has changed), units (pt, the default, or in).
    *
-   * `documentdriver vsdx help ops` lists the operations; `documentdriver vsdx help <op>` gives one.
-   * See the contract: docs/contract.md, sections 3 and 4.
-   *
-   * flags:
-   *   --dry-run                    do everything except write
-   *   -o <file>                    write to this file (-o)
-   *   --changed ids|full           show changed units as addresses only, or as read shows them (default)
-   *   --pretty                     indent the JSON
+   * `vsdx.help("ops")` lists the operations; `vsdx.help(op)` gives one.
    */
   apply(plan: Plan | string | Uint8Array, options?: ApplyOptions): Promise<Applied<Document>>;
 
@@ -158,14 +112,12 @@ export class Document extends Base {
   /**
    * Rasterise a page to a PNG, with optional overlays.
    *
-   * The result's content is the file made. The program's help follows; its flags are this method's options.
+   * The result's content is the file made.
    *
-   * usage: documentdriver vsdx render <drawing.vsdx> --page <pageN> -o <file> [--overlay <ids,sites,glue>] [--ids <ids>] [--scale <n>] [--renderer auto|libreoffice|svg] [--pretty]
+   * Rasterises one page to a PNG, the result's content. Two renderers draw it, and
+   * the result's renderer says which one did:
    *
-   * Rasterises one page to the PNG named by -o (required). Two renderers
-   * draw it, and the result's renderer says which one did:
-   *
-   *   libreoffice  headless LibreOffice, as documentdriver pptx render draws a slide; soffice
+   *   libreoffice  headless LibreOffice; soffice
    *                comes from DD_SOFFICE or PATH, with pdftoppm, mutool or gs.
    *                LibreOffice draws the values the file caches. Measured on
    *                LibreOffice 26.2: it draws a shape's whole text in the
@@ -174,29 +126,21 @@ export class Document extends Base {
    *                honours text_block box, angle, valign and margins, but
    *                draws a background only behind the letters (no margins)
    *                and opaque (no transparency).
-   *   svg          the drawing read --format svg writes, rasterised in Go with
+   *   svg          the drawing `readSvg()` writes, rasterised in Go with
    *                no other program: the same paths, hatches, dashes, arrowheads
    *                and pictures, and text drawn with embedded open fonts
    *                (Carlito, Liberation Sans and Serif: the metrics of Calibri,
    *                Arial and Times New Roman; DejaVu Sans for characters they
    *                lack), each run in its face, size, bold and italic. Its
    *                notes list what it left out or approximated. The fonts and
-   *                their licences: documentdriver vsdx help fonts.
+   *                their licences: `vsdx.help("fonts")`.
    *
-   * --renderer auto (the default) uses libreoffice when it is installed (DD_SOFFICE
-   * names a file that exists, or soffice is on PATH or in its usual place, and a
-   * PDF rasteriser is on PATH) and svg otherwise; libreoffice without LibreOffice is operation_failed and writes
-   * nothing. Either picture is for checking, not proof of what Visio draws.
-   * Overlays come from the read model, in the page's coordinates.
-   *
-   * flags:
-   *   --page <pageN>               the page (required)
-   *   -o <file>                    write to this file (-o)
-   *   --overlay <ids,sites,glue>   marks to draw
-   *   --ids <ids>                  limit the marks to these objects and their descendants
-   *   --scale <n>                  pixels per point (default 1.5)
-   *   --renderer auto|libreoffice|svg who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go)
-   *   --pretty                     indent the JSON
+   * `renderer: "auto"` (the default) uses libreoffice when it is installed
+   * (DD_SOFFICE names a file that exists, or soffice is on PATH or in its usual
+   * place, and a PDF rasteriser is on PATH) and svg otherwise; libreoffice without
+   * LibreOffice is operation_failed. Either picture is for checking, not proof of
+   * what Visio draws. Overlays come from the read model, in the page's
+   * coordinates.
    */
   render(options?: RenderOptions): Promise<Output>;
 }
@@ -204,26 +148,18 @@ export class Document extends Base {
 /** Opens a document: reads the whole source, once. */
 export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;
 
-/** What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic ("ops" lists the operations) or an operation it is the program's help. */
+/** What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic ("ops" lists the operations) or an operation what a plan holds. */
 export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;
 
 /**
- * Write a new drawing, optionally with a plan applied.
+ * Make a new drawing, optionally with a plan applied.
  *
- * The result's document is the new one. The program's help follows; its flags are this method's options.
+ * The result's document is the new one.
  *
- * usage: documentdriver vsdx create [<plan.json|->] [--dry-run] -o <file> [--pretty]
- *
- * Writes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait),
- * no masters, and applies the plan to it when one is given. Prints
- * dry_run, saved and new_base, and with a plan its aliases, changed,
- * deleted, hazards and parts, and units when the plan sets it. The plan
- * must not have base.
- *
- * flags:
- *   --dry-run                    check and write nothing
- *   -o <file>                    write to this file (-o)
- *   --pretty                     indent the JSON
+ * Makes a new drawing with one empty page, Page-1 (8.5 x 11 in, portrait), no
+ * masters, and applies the plan to it when one is given. Returns dry_run and
+ * new_base, and with a plan its aliases, changed, deleted, hazards and parts,
+ * and units when the plan sets it. The plan must not have base.
  */
 export function create(plan?: Plan | string | Uint8Array, options?: CreateOptions): Promise<Created<Document>>;
 
@@ -277,7 +213,7 @@ export interface RenderOptions extends CallOptions {
   ids?: string | readonly string[];
   /** pixels per point (default 1.5) */
   scale?: number;
-  /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go) */
+  /** who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the `readSvg()` drawing, rasterised in Go) */
   renderer?: "auto" | "libreoffice" | "svg";
 }
 

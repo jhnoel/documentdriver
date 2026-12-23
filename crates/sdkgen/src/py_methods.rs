@@ -14,6 +14,8 @@ pub struct Param {
     pub flag: String,
     /// The expression the method's body passes on.
     pub value: String,
+    /// What the flag does, in the SDK's words.
+    pub doc: String,
 }
 
 impl Param {
@@ -36,6 +38,7 @@ impl Param {
             def: "None",
             flag: flag.into(),
             value: name.into(),
+            doc: String::new(),
         }
     }
 }
@@ -54,7 +57,7 @@ pub struct Method {
     /// The base-class method the body calls, and what it is passed.
     pub call: &'static str,
     pub passed: Vec<String>,
-    /// The docstring's first line, and the program's help of the command.
+    /// The docstring's first line, and what the command does.
     pub summary: String,
     pub help: String,
     /// The method whose docstring has the help, when this one leaves it out.
@@ -127,6 +130,7 @@ fn flag_param(format: &str, f: &cli::Flag) -> Result<Param> {
             def: "False",
             flag: flag.into(),
             value: name.into(),
+            doc: String::new(),
         });
     }
     if !f.enum_.is_empty() {
@@ -211,7 +215,10 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         if f.name == "format" {
             (other_views, at) = (views(c, f)?, flags.len());
         } else {
-            flags.push(flag_param(format, f)?);
+            flags.push(Param {
+                doc: f.help.clone(),
+                ..flag_param(format, f)?
+            });
         }
     }
     let name = ident(&c.name)?;
@@ -219,7 +226,7 @@ pub fn methods(format: &str, c: &cli::Command) -> Result<Vec<Method>> {
         name: name.clone(),
         args,
         summary: sentence(&c.summary)?,
-        help: c.without_place().help_text(format),
+        help: c.help.clone(),
         ..Default::default()
     };
     let pairs = flag_pairs(&flags);

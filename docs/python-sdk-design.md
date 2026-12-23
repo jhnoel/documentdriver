@@ -311,11 +311,12 @@ operations and fields in table order, no map iteration.
 | JSON or text result | `Command.JSON` |
 | Needs a document | `Command.NoDocument` |
 | Help topics | keys of `App.Topics` |
-| Docstring of a command method | `Command.HelpText(format)`: the text of `help <command>` |
+| Docstring of a command method | `Command.Help` and the flags' `Help`, in the SDK's words (`tools/internal/sdkwords`, `packaging/sdk-phrases.txt`) |
+| `help()` without a topic | `packaging/python/overview/<format>.txt`, with the methods generated |
 | Operations, their order | `OpDocs()` of `internal/<format>/cli` (exported for this; it is what `help ops` lists, so pptx and vsdx operations not implemented yet are absent) |
 | Field: name, required, default, allowed values, doc, nested fields | `cli.FieldDoc` `Name`, `Required`, `Default`, `Enum`, `Doc`, `Fields` |
 | Field type | `cli.FieldDoc.Type`, the type word `help <op>` prints, through the table below |
-| Docstring of an operation method | `cli.OpHelp(doc)`: the text of `help <op>` (xlsx `adjusts` and `refuses`, which its cli appends after it, are not in `OpDoc` and are left to `help`) |
+| Docstring of an operation method | `cli.OpHelp(doc)`: the text of `help <op>`, its command lines in the SDK's words (xlsx `adjusts` and `refuses`, which its cli appends after it, are not in `OpDoc` and are left to `help`) |
 | Error codes | the `Code…` string constants of `internal/cli/errors.go`, read with `go/parser`, in source order |
 | Contract version | `cli.Contract` |
 | Plan settings (`change_mode`, `author`, `styles`, `units`) | **not in any table**: each `ParsePlan` names them in code. `tables` lists them (`FieldDoc`s; docx `styles` fields from `cli.FieldDocs` of `StyleDefinition`), and `TestSettings` checks names (the decoder's own "plan fields: …" hint), required-ness and allowed values against all four decoders |
@@ -393,7 +394,7 @@ Per format, in this order: header, imports, `__all__`, the TypedDicts,
     def text_replace(self, *, at: str, select: str, with_: str,
                      occurrence: Optional[int] = None, all: Optional[bool] = None) -> "Plan":
         r"""text.replace
-        ...the text of documentdriver docx help text.replace...
+        ...the text of docx.help("text.replace")...
         """
         return self._op("text.replace", ("at", at), ("select", select), ("with", with_),
                         ("occurrence", occurrence), ("all", all))
@@ -450,7 +451,7 @@ changes whitespace only, and help is `help()`.
 ```python
     def find(self, query: str, *, ignore_case: bool = False,
              view: Optional[Literal["markup", "final", "original"]] = None) -> Result:
-        r"""...the text of documentdriver docx help find..."""
+        r"""...what docx.help("find") says..."""
         return self._json("find", (("--ignore-case", ignore_case), ("--view", view)), (query,))
 
     def validate(self, *, against: Optional[Union["Document", Source]] = None) -> Result:
@@ -468,7 +469,9 @@ changes whitespace only, and help is `help()`.
 
 A command method's docstring opens with the command's summary from the
 table, then a paragraph for its shape saying what the SDK returns, then
-the program's help text, which names flags. Dry runs and the module-level
+what the command does and its keyword arguments, in the SDK's words: no
+docstring names a flag or a command line (`test_help_speaks_python`).
+`Engine.help` is the program's own text. Dry runs and the module-level
 functions refer to the method instead of repeating the help. Reserved method names:
 those of `_document.Document`.
 

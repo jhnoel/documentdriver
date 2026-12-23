@@ -13,7 +13,7 @@ const MODULES: [&str; 7] = [
 ];
 
 /// Renders embed.js: one script whose value is a function of the host.
-pub fn embed(formats: &[(&str, Vec<js::Method>)]) -> Result<String> {
+pub fn embed(formats: &[(&str, String)]) -> Result<String> {
     let mut b = String::from(
         "// The package as one script, whose value is a function of its host: see embed.d.ts.\n(given) => {\n\"use strict\";\n",
     );
@@ -26,23 +26,21 @@ pub fn embed(formats: &[(&str, Vec<js::Method>)]) -> Result<String> {
         }
         inline(&mut b, &src).map_err(|e| named(&e))?;
     }
-    for (name, ms) in formats {
-        b += &format!(
-            "const {name} = Object.freeze({});\n",
-            js::definition(name, ms)?
-        );
+    for (name, made) in formats {
+        b += &format!("const {name} = Object.freeze({made});\n");
     }
     let names: Vec<&str> = formats.iter().map(|f| f.0).collect();
     let classes: Vec<String> = names.iter().map(|n| format!("{n}: {n}.Document")).collect();
     Ok(b + &format!(
         "return Object.freeze({{ {},
 open: (source, options) => openAny({{ {} }}, source, options),
-recognise: shortcut(\"recognise\"), version: shortcut(\"version\"), help: shortcut(\"help\"),
+recognise: shortcut(\"recognise\"), version: shortcut(\"version\"), help: helpOf({{ {} }}),
 toBytes, save, release, Engine, EngineError, EngineFailure, EngineTimeout }});
 }}
 ",
         names.join(", "),
-        classes.join(", ")
+        classes.join(", "),
+        names.join(", ")
     ))
 }
 

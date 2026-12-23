@@ -19,6 +19,28 @@ pub fn overview(format: &str, ms: &[Method]) -> Result<String> {
     Ok(format!("{before}{lines}{after}"))
 }
 
+/// Returns what help() says of a method: its call, what it does and its
+/// options, or for a variant where they are.
+pub fn method_help(format: &str, m: &Method) -> String {
+    let mut b = format!(
+        "{}\n\n{}\n",
+        call(format, m),
+        js_types::method_doc(m, false)
+    );
+    if !m.see.is_empty() {
+        return b;
+    }
+    let files = m.function() || m.shape.starts_with("apply");
+    let options = (m.flags.iter())
+        .map(|f| (f.name.as_str(), f.typ.clone(), f.doc.as_str()))
+        .chain(files.then(|| ("files", "{ [name]: source }".into(), js_types::FILES_DOC)));
+    let options = words::options(options);
+    if !options.is_empty() {
+        b += &format!("\noptions:\n{options}");
+    }
+    b
+}
+
 /// Returns how a method is called, with ? after what may be left out:
 /// doc.find(query, { ignoreCase?, view? }).
 fn call(format: &str, m: &Method) -> String {

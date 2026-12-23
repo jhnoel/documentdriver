@@ -14,14 +14,35 @@ struct Typer {
     decls: Vec<String>,
 }
 
-/// What a method of a shape makes, where the program's help speaks of files.
+/// What the files option of a method is.
+pub const FILES_DOC: &str = "The files the input names, by plain file name.";
+
+/// What a method of a shape makes.
 fn shape_doc(shape: &str) -> &'static str {
     match shape {
-        "apply" => "The result's document is a new one; this one never changes. ",
-        "create" => "The result's document is the new one. ",
-        "file" => "The result's content is the file made. ",
+        "apply" => "The result's document is a new one; this one never changes.",
+        "create" => "The result's document is the new one.",
+        "file" => "The result's content is the file made.",
         _ => "",
     }
+}
+
+/// Returns what a method does: its summary, what it makes and the command's
+/// help, or for a variant where that is, as a link in a doc comment.
+pub fn method_doc(m: &Method, link: bool) -> String {
+    let summary = format!("{}.", m.summary);
+    if !m.see.is_empty() {
+        return if link {
+            format!("{summary} See {{@link {}}}.", m.see)
+        } else {
+            format!("{summary} See help({:?}).", m.see)
+        };
+    }
+    [&summary, shape_doc(m.shape), &m.help]
+        .into_iter()
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// Reports whether text has name as a whole word.
@@ -59,17 +80,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
             .map(|a| format!("{}{}: {}", a.name, if a.optional { "?" } else { "" }, a.typ))
             .collect();
         params.push(format!("options?: {options}"));
-        let doc = if m.see.is_empty() {
-            let intro = "The program's help follows; its flags are this method's options.";
-            format!(
-                "{}.\n\n{}{intro}\n\n{}",
-                m.summary,
-                shape_doc(m.shape),
-                m.help
-            )
-        } else {
-            format!("{}. See {{@link {}}}.", m.summary, m.see)
-        };
+        let doc = method_doc(m, true);
         let sig = format!(
             "{}({}): Promise<{}>;\n",
             m.name,
@@ -148,7 +159,7 @@ pub fn declarations(f: &Format, ms: &[Method]) -> Result<String> {
         + "export function open(source: Source, options?: CallOptions & { engine?: Engine }): Promise<Document>;\n\n"
         + &comment(
             "",
-            "What it says without a topic is how to work with this format in JavaScript: start there. With a command, a topic (\"ops\" lists the operations) or an operation it is the program's help.",
+            "What it says without a topic is how to work with this format in JavaScript: start there. With a method it is what that does, and with a topic (\"ops\" lists the operations) or an operation what a plan holds.",
         )
         + "export function help(topic?: string, options?: CallOptions & { engine?: Engine }): Promise<string>;\n"
         + &format!(
@@ -184,8 +195,7 @@ impl Typer {
             b += &format!("{}  {}?: {};\n", comment("  ", &f.doc), f.name, f.typ);
         }
         if files {
-            b += &(comment("  ", "The files the input names, by plain file name.")
-                + "  files?: Files;\n");
+            b += &(comment("  ", FILES_DOC) + "  files?: Files;\n");
         }
         if m.function() {
             b += &(comment(

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/tools/internal/sdkwords"
 	"github.com/jhnoel/documentdriver/tools/pysdkgen/tables"
 )
 
@@ -33,7 +34,8 @@ type method struct {
 	args, flags  []param
 	fixed        []string
 	summary, see string
-	help         string
+	// help is what the command does, in the SDK's words.
+	help string
 }
 
 // function reports whether m is a function of the module, not a method.
@@ -99,7 +101,7 @@ func commandMethods(format string, c *cli.Command) ([]method, error) {
 	if c.Summary == "" {
 		return nil, errors.New("the command has no summary")
 	}
-	m := method{name: name, command: c.Name, summary: title(strings.Join(strings.Fields(c.Summary), " ")), help: c.WithoutPlace().HelpText(format)}
+	m := method{name: name, command: c.Name, summary: title(strings.Join(strings.Fields(c.Summary), " ")), help: c.Help}
 	if m.args, err = arguments(format, c); err != nil {
 		return nil, err
 	}
@@ -142,7 +144,7 @@ func commandMethods(format string, c *cli.Command) ([]method, error) {
 }
 
 // variant returns m under its name and suffix, with another result; its
-// doc refers to m for the help.
+// doc refers to m for what the command does.
 func (m method) variant(suffix, result, summary string) method {
 	m.see = m.name
 	m.name += suffix
@@ -235,11 +237,7 @@ func union(values []string) string {
 
 // module returns the module of a format: what lib/core.js makes of its
 // table, under the names it exports.
-func module(format string, ms []method) (string, error) {
-	made, err := definition(format, ms)
-	if err != nil {
-		return "", err
-	}
+func module(ms []method, definition string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "\nimport { defineFormat } from \"./lib/core.js\";\n\nexport const { Document, open, help")
 	for _, m := range ms {
@@ -247,13 +245,13 @@ func module(format string, ms []method) (string, error) {
 			b.WriteString(", " + m.name)
 		}
 	}
-	b.WriteString(" } = /** @type {any} */ (" + made + ");\n")
-	return b.String(), nil
+	b.WriteString(" } = /** @type {any} */ (" + definition + ");\n")
+	return b.String()
 }
 
 // definition returns the call of lib/core.js that makes a format from
-// its table and its overview.
-func definition(format string, ms []method) (string, error) {
+// its table, its overview and the words for what the program's help says.
+func definition(format string, ms []method, pairs []sdkwords.Pair) (string, error) {
 	text, err := overview(format, ms)
 	if err != nil {
 		return "", err
@@ -273,9 +271,13 @@ func definition(format string, ms []method) (string, error) {
 		if len(m.fixed) > 0 {
 			fmt.Fprintf(&b, ", fixed: [%q]", strings.Join(m.fixed, `", "`))
 		}
-		b.WriteString(" },\n")
+		b.WriteString(",\n    help: " + template(m.helpText(format)) + " },\n")
 	}
-	b.WriteString("], " + template(text) + ")")
+	b.WriteString("], " + template(text) + ", [\n")
+	for _, p := range pairs {
+		fmt.Fprintf(&b, "  [%q, %q],\n", p.Said, p.Words)
+	}
+	b.WriteString("])")
 	return b.String(), nil
 }
 

@@ -3,6 +3,8 @@ package docgen
 import (
 	"fmt"
 	"strings"
+
+	"github.com/jhnoel/documentdriver/tools/internal/sdkwords"
 )
 
 // docWidth is the width docgen fills its own docstring text to.
@@ -37,12 +39,21 @@ var paramDocs = map[string]string{
 	engineParam.name: "engine is the settings to run with, which a document made keeps; None is Engine().",
 }
 
-// helpIntro stands before the program's help text in a docstring.
-const helpIntro = "The program's help for the command follows. The flags that choose what is done or shown are this method's " +
-	"keyword arguments; where the command writes a file, or replaces one in place, the method returns the result instead:"
+// shown returns the type of a keyword argument as its docstring lists it.
+func (p param) shown() string {
+	typ := p.typ
+	if t, ok := strings.CutPrefix(typ, "Optional["); ok {
+		typ = strings.TrimSuffix(t, "]")
+	}
+	if values, ok := strings.CutPrefix(typ, "Literal["); ok {
+		return strings.ReplaceAll(strings.TrimSuffix(values, "]"), ", ", " | ")
+	}
+	return strings.ReplaceAll(typ, `"Document"`, "Document")
+}
 
 // docstring returns the docstring of m: its summary line, the paragraph
-// of its shape and parameters, and the program's help, or, when see is
+// of its shape and parameters, what the command does and its keyword
+// arguments, or, when see is
 // not empty, a reference to the method that has it.
 func (m method) docstring(see string) (string, error) {
 	_, shape, _ := strings.Cut(m.call, ".")
@@ -55,7 +66,16 @@ func (m method) docstring(see string) (string, error) {
 			about += " " + text
 		}
 	}
-	end := fill(helpIntro) + "\n\n" + m.help
+	var options []sdkwords.Option
+	for _, p := range m.keywords {
+		if p.flag != "" {
+			options = append(options, sdkwords.Option{Name: p.name, Type: p.shown(), Doc: p.doc})
+		}
+	}
+	end := m.help
+	if len(options) > 0 {
+		end += "\n\nKeyword arguments:\n" + sdkwords.List(options)
+	}
 	if see != "" {
 		end = "See " + see + "."
 	}

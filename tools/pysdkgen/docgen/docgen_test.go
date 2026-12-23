@@ -13,6 +13,7 @@ import (
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/repo"
+	"github.com/jhnoel/documentdriver/tools/internal/sdkwords"
 	"github.com/jhnoel/documentdriver/tools/pysdkgen/tables"
 )
 
@@ -294,12 +295,16 @@ func TestRefusedCommands(t *testing.T) {
 }
 
 // TestDocstrings holds every docstring to reading as a library's: a
-// sentence first, then the paragraph of its shape, and the program's
-// help once per command, referred to by the dry runs and the
+// sentence first, then the paragraph of its shape, and what the command
+// does once per command, referred to by the dry runs and the
 // module-level functions.
 func TestDocstrings(t *testing.T) {
 	shapes := map[string]bool{}
-	for _, f := range tables.Formats() {
+	formats, err := sdkwords.Translate(Words, tables.Formats())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range formats {
 		var ms []method
 		for _, c := range f.App.Commands {
 			of, err := methods(f.Name, c)
@@ -314,8 +319,8 @@ func TestDocstrings(t *testing.T) {
 			if first, _, _ := strings.Cut(own, "\n"); !strings.EqualFold(first, c.Summary+".") {
 				t.Errorf("%s %s starts with %q, not its summary %q", f.Name, c.Name, first, c.Summary)
 			}
-			if !strings.HasSuffix(own, "\n\n"+c.WithoutPlace().HelpText(f.Name)) {
-				t.Errorf("%s %s does not end in the program's help", f.Name, c.Name)
+			if !strings.Contains(own+"\n\n", "\n\n"+c.Help+"\n\n") {
+				t.Errorf("%s %s does not say what the command does", f.Name, c.Name)
 			}
 		}
 		text := generated(t, f.Name+"/__init__.py")
@@ -340,7 +345,7 @@ func TestDocstrings(t *testing.T) {
 				}
 			}
 			dry := strings.HasSuffix(m.name, "_dry_run")
-			if dry == strings.Contains(doc, "usage:") || dry != strings.HasSuffix(doc, "\n\nSee "+strings.TrimSuffix(m.name, "_dry_run")+".") {
+			if dry != strings.HasSuffix(doc, "\n\nSee "+strings.TrimSuffix(m.name, "_dry_run")+".") {
 				t.Errorf("%s %s: the help is repeated or missing", f.Name, m.name)
 			}
 			if !strings.Contains(text, `r"""`+first+"\n") {
