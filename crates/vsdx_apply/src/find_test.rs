@@ -99,7 +99,7 @@ fn replaceable() {
     ] {
         seen.extend(law(&fixture(name)));
     }
-    let want = ["", "field", "paragraph_break", "shape_data"];
+    let want = ["", "field", "line_break", "paragraph_break", "shape_data"];
     assert_eq!(seen, want.map(String::from).into());
 }
 
