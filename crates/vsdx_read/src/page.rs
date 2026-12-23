@@ -585,7 +585,7 @@ pub(crate) fn object_json_of(obj: &vsdx_model::Object, in_: bool, full: bool) ->
         ..ObjectJSON::default()
     };
     if obj.kind == vsdx_model::OTHER {
-        j.type_ = obj.type_.clone();
+        j.type_ = cli::snake(&obj.type_);
     }
     if obj.name_u != obj.name {
         j.name_u = obj.name_u.clone();
@@ -864,6 +864,16 @@ mod tests {
                 r#"{"id":"page0/s1/prop:A","label":"","type":"","value":""},"#,
                 r#"{"id":"page0/s1/prop:A","label":"","type":"","value":0.5}]}"#
             )
+        );
+        let guide = vsdx_model::Object {
+            kind: vsdx_model::OTHER.into(),
+            type_: "Guide".into(),
+            ..Default::default()
+        };
+        let guide = json(&object_json_of(&guide, false, false));
+        assert!(
+            guide.contains(r#""kind":"other","type":"guide""#),
+            "{guide}"
         );
         let full = json(&object_json_of(&obj, true, true));
         assert!(full.ends_with(r#","z":0}"#), "{full}");
