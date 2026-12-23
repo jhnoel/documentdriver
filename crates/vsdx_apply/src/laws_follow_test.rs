@@ -74,7 +74,7 @@ fn asks_nothing(path: &str, addr: &str) -> bool {
             ..Default::default()
         },
     )
-    .is_ok_and(|r| r.hazards.iter().all(|h| h.kind != "stale-values"))
+    .is_ok_and(|r| r.hazards.iter().all(|h| h.kind != "stale_values"))
 }
 
 /// follow_targets are the shapes and groups of lp with point-glued ends on

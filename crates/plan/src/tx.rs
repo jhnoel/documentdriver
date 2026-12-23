@@ -301,6 +301,7 @@ impl Tx {
         self.snapshot(&snap)?;
         let mut res = build(&snap)?;
         let unchanged = changed.is_empty();
+        res.unchanged = Some(crate::Unchanged::of(&*self.pkg()?, &changed));
         res.parts = changed;
         res.dry_run = opt.dry_run;
         if opt.dry_run {

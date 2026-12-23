@@ -92,22 +92,22 @@ impl ContentTypesError {
     pub fn detail(&self) -> String {
         let Some(err) = &self.err else {
             return format!(
-                "the content types stream [Content_Types].xml has the root {}, not Types",
+                "the content types stream /[Content_Types].xml has the root {}, not Types",
                 self.root
             );
         };
         let syntax = err.with_as(|se: &SyntaxError| {
             format!(
-                "the content types stream [Content_Types].xml is not well-formed XML (line {}: {})",
+                "the content types stream /[Content_Types].xml is not well-formed XML (line {}: {})",
                 se.line, se.msg
             )
         });
         match syntax {
             Some(why) => why,
             None if err.is(&err_no_part()) => {
-                "the package has no content types stream [Content_Types].xml".to_string()
+                "the package has no content types stream /[Content_Types].xml".to_string()
             }
-            None => "the content types stream [Content_Types].xml cannot be read".to_string(),
+            None => "the content types stream /[Content_Types].xml cannot be read".to_string(),
         }
     }
 }

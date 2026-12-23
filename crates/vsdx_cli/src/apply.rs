@@ -11,10 +11,11 @@ the addresses given to aliases, every changed object as ",
         &cli::spell("vsdx", "read"),
         r#" shows
 it, deleted addresses, the hazards on the drawing after the plan (new
-marks those the plan introduced) and the parts touched. Without -o the
-drawing is replaced in place, atomically; --dry-run prints the result
-and writes nothing. A plan that fails changes no file. .vsdx, .vsdm,
-.vstx and .vstm are edited; stencils (.vssx, .vssm) are read only.
+marks those the plan introduced), the parts touched and unchanged
+({"parts": n}, the parts that are as they were). Without -o the drawing
+is replaced in place, atomically; --dry-run prints the result and writes
+nothing. A plan that fails changes no file. .vsdx, .vsdm, .vstx and
+.vstm are edited; stencils (.vssx, .vssm) are read only.
 
 plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
 optional plan fields: base (the hash "#,
@@ -35,11 +36,9 @@ For every operation:
 
 In the result a changed page is its entry in read's summary, and a shape
 data row its entry in props. units is there when the plan sets it.
-Hazards: a connector whose end did not follow the shape it is glued to,
-glue to a shape or site that is not there, an object off its page,
-values Visio computes again when it opens the drawing, and a formula or
-hyperlink that names something the plan deleted (apply only).
-
+",
+        &vsdx_apply::hazards_help("vsdx"),
+        "
 `",
         &cli::spell("vsdx", "help ops"),
         "` lists the operations; `",

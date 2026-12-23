@@ -422,9 +422,10 @@ fn off_page_objects() {
         assert_eq!(
             got,
             [Hazard {
-                kind: "off-page".into(),
-                id: "page0/s1".into(),
-                detail
+                kind: "off_page".into(),
+                at: "page0/s1".into(),
+                detail,
+                ..Hazard::default()
             }],
             "{name}"
         );

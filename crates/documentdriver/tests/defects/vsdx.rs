@@ -21,7 +21,7 @@ fn defective_page_lists() {
             PAGES,
             Some(""),
             "/visio/pages/pages.xml",
-            "visio/pages/_rels/pages.xml.rels is not well-formed XML",
+            "/visio/pages/_rels/pages.xml.rels is not well-formed XML",
         ),
     ] {
         let text = ok(

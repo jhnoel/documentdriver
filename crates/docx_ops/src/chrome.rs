@@ -113,12 +113,8 @@ impl Env {
     /// storyRoot returns part's working tree root.
     pub(crate) fn story_root(&self, part: &str) -> gostd::Result<Node> {
         let doc = self.work().tree(part)?;
-        doc.root().ok_or_else(|| {
-            gostd::errorf!(
-                "{} has no root element",
-                part.strip_prefix('/').unwrap_or(part)
-            )
-        })
+        doc.root()
+            .ok_or_else(|| gostd::errorf!("{part} has no root element"))
     }
 
     /// newStory adds an empty story of c for sect's kind: a new part, its

@@ -17,10 +17,6 @@ impl gostd::ErrorValue for UnreadablePartError {
     }
     /// Explain names the part as read shows parts and says what is wrong.
     fn explain(&self) -> Option<String> {
-        Some(format!(
-            "{} {}",
-            self.part.strip_prefix('/').unwrap_or(&self.part),
-            self.why
-        ))
+        Some(format!("{} {}", self.part, self.why))
     }
 }

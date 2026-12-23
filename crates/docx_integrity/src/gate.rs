@@ -259,8 +259,8 @@ mod tests {
             .map(|i| finding("/p", &format!("xml: {i}")))
             .collect();
         assert!(
-            g.faults().starts_with("p: 0 (xml); p: 1 (xml)")
-                && g.faults().ends_with("; p: 11 (xml)")
+            g.faults().starts_with("/p: 0 (xml); /p: 1 (xml)")
+                && g.faults().ends_with("; /p: 11 (xml)")
         );
         g.introduced.push(finding("", "plain"));
         assert!(g.summary().starts_with(GATE_MESSAGE) && g.faults().ends_with("; and 1 more"));

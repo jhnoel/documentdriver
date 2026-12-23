@@ -135,10 +135,11 @@ export class Document extends Base {
    * Applies a plan to the drawing and returns the edit result: base and new_base
    * (the drawing's hash before and after), the addresses given to aliases, every
    * changed object as `read()` shows it, deleted addresses, the hazards on the
-   * drawing after the plan (new marks those the plan introduced) and the parts
-   * touched. `applyDryRun()` checks a plan and makes no document. A plan that
-   * fails changes nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils
-   * (.vssx, .vssm) are read only.
+   * drawing after the plan (new marks those the plan introduced), the parts
+   * touched and unchanged ({"parts": n}, the parts that are as they were).
+   * `applyDryRun()` checks a plan and makes no document. A plan that fails changes
+   * nothing. .vsdx, .vsdm, .vstx and .vstm are edited; stencils (.vssx, .vssm) are
+   * read only.
    *
    * plan: {"ops":[{"op":"object.move","at":"page0/s5","dx":10,"dy":0}]}
    * optional plan fields: base (the hash `read()` shows: the plan is refused if
@@ -156,11 +157,31 @@ export class Document extends Base {
    *     F=User.DefaultWidth.
    *
    * In the result a changed page is its entry in read's summary, and a shape data
-   * row its entry in props. units is there when the plan sets it. Hazards: a
-   * connector whose end did not follow the shape it is glued to, glue to a shape
-   * or site that is not there, an object off its page, values Visio computes again
-   * when it opens the drawing, and a formula or hyperlink that names something the
-   * plan deleted (apply only).
+   * row its entry in props. units is there when the plan sets it. A hazard is
+   * {"kind", "at", "new"}, with a "reason" where the kind has several causes and a
+   * "detail" to read, whose wording may change. at is an address, a part name or
+   * "document"; new is true when the plan made the hazard, false when the input
+   * had it. read lists those marked (read) too, without new.
+   *   stale_values     at "document": stored results of formulas may be out of
+   *                    date until Office opens the file and recalculates
+   *   stale_connector  (read) a connector's end is glued to a shape but is not at
+   *                    the place it is glued to
+   *                    off_site          the end is away from its connection point
+   *                    whole_shape_glue  it is glued to the whole shape and lies
+   *                                      outside it
+   *   dangling_glue    (read) a connector is glued to an object that is not there
+   *   off_page         (read) an object lies wholly outside its page
+   *   dead_reference   a formula or hyperlink still names a shape or page the plan
+   *                    deleted
+   *   defect           a fault the input already had in a part the plan touched; a
+   *                    plan that would add one is refused (invalid_output)
+   *                    schema     an element or value the format's schema does not
+   *                               allow there
+   *                    xml        a part that is not well-formed XML
+   *                    integrity  an id, name, count or reference that does not
+   *                               agree with the rest
+   *                    package    a part, content type or relationship that is
+   *                               missing or wrong
    *
    * `vsdx.help("ops")` lists the operations; `vsdx.help(op)` gives one.
    */
@@ -1230,7 +1251,7 @@ export interface PageReorder {
  *   {"op": "document.set_properties", "title": "Order process", "creator": "Operations"}
  *
  * fields:
- *   title              string, optional. The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one.
+ *   title              string, optional. The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one.
  *   subject            string, optional. The subject (dc:subject).
  *   creator            string, optional. The author (dc:creator).
  *   keywords           string, optional. The keywords (cp:keywords), one string as read shows it.
@@ -1250,7 +1271,7 @@ export interface PageReorder {
  */
 export interface DocumentSetProperties {
   op: "document.set_properties";
-  /** The title (dc:title in docProps/core.xml), as read's properties show it; "" writes an empty one. */
+  /** The title (dc:title in /docProps/core.xml), as read's properties show it; "" writes an empty one. */
   title?: string;
   /** The subject (dc:subject). */
   subject?: string;

@@ -139,7 +139,7 @@ fn custom_part_name() {
     assert!(!parts.contains_key("/docProps/custom.xml"));
     let (shown, _, _) = apply_to(&with("<Properties"), PLANS[0]);
     assert!(
-        shown.contains("RecalcDocument not set: docProps/own.xml cannot be read"),
+        shown.contains("RecalcDocument not set: /docProps/own.xml cannot be read"),
         "{shown}"
     );
 }

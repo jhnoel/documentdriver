@@ -27,19 +27,19 @@ fn malformed_core_props() {
             "not well formed",
             Some(entity.as_str()),
             PART,
-            "docProps/core.xml is not well-formed XML (line 3: invalid or undefined reference)",
+            "/docProps/core.xml is not well-formed XML (line 3: invalid or undefined reference)",
         ),
         (
             "another root",
             Some(r#"<Properties xmlns="x"/>"#),
             PART,
-            "docProps/core.xml has no cp:coreProperties root (its root is <Properties>)",
+            "/docProps/core.xml has no cp:coreProperties root (its root is <Properties>)",
         ),
         (
             "missing",
             None,
             "_rels/.rels",
-            "the package relationship to the core properties names docProps/core.xml, which is not in the package",
+            "the package relationship to the core properties names /docProps/core.xml, which is not in the package",
         ),
         ("bad date", Some(date.as_str()), "", ""),
     ];
@@ -55,9 +55,7 @@ fn malformed_core_props() {
                 f.shows
             );
             let mut got = notes(&read);
-            got.iter_mut()
-                .for_each(|n| n.0 = n.0.trim_start_matches('/').into());
-            got.retain(|n| n.0 == PART || n.0 == "_rels/.rels");
+            got.retain(|n| n.0.ends_with(PART) || n.0.ends_with("_rels/.rels"));
             let out = f.out();
             let args = [f.name, "apply", &file, &title, "-o", &out];
             if detail.is_empty() {
@@ -75,7 +73,7 @@ fn malformed_core_props() {
                 );
             } else {
                 let want = (
-                    at.to_string(),
+                    format!("/{at}"),
                     format!("the document's properties cannot be read and are left out: {detail}"),
                 );
                 assert_eq!(got, [want], "{what}");

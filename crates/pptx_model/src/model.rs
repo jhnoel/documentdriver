@@ -80,11 +80,14 @@ pub struct Slide {
 /// Hazard is a place where the file contradicts itself.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Hazard {
-    /// stale-connector, dangling-glue, group-frame (inset-overflow and stale-picture are
-    /// apply's)
+    /// stale_connector, dangling_glue, group_frame (inset_overflow and
+    /// stale_picture are apply's)
     pub kind: String,
     /// the object it concerns
-    pub id: String,
+    pub at: String,
+    /// the cause, for a kind with several: off_site or site_not_derived of
+    /// a stale_connector
+    pub reason: String,
     pub detail: String,
 }
 

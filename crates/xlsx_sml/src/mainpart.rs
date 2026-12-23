@@ -114,7 +114,7 @@ mod tests {
                 "target missing",
                 Some(rel("rId1", office, "xl/gone.xml", "")),
                 "",
-                "the package has no workbook part: its relationship names xl/gone.xml, which is not in the package",
+                "the package has no workbook part: its relationship names /xl/gone.xml, which is not in the package",
                 "/xl/gone.xml",
             ),
             ("no relationship", Some(String::new()), "", none, ""),
@@ -179,7 +179,7 @@ mod tests {
             .explain()
             .unwrap();
         assert!(
-            pe.starts_with("_rels/.rels is not well-formed XML (line "),
+            pe.starts_with("/_rels/.rels is not well-formed XML (line "),
             "{pe}"
         );
     }

@@ -30,10 +30,10 @@ fn moved(end: &GlueEnd, stored: (f64, f64)) -> bool {
 /// every cell whose formula is CC1-evaluable gets its new V with
 /// F kept (Inh materialised with F="Inh"), and Geometry1 is
 /// rewritten as the straight two-point line. A dynamic free-end
-/// write reports stale-values "<address> route". Changed is the
+/// write reports stale_values "<address> route". Changed is the
 /// shape's address, or nothing for an identity write. Stale names
 /// a dependent the write did not rewrite ("" when there is none),
-/// for apply's stale-values report.
+/// for apply's stale_values report.
 pub(crate) fn set_ends(
     ws: &vsdx_edit::Workspace,
     s: &ObjectSetSpec,
@@ -356,7 +356,7 @@ pub(crate) fn set_ends(
         (&end_req, end_site, end_view, "end"),
     ] {
         if req.point_given && req.glued && end_off_site(req, site, view, &located, pg.height) {
-            stale_parts.push(format!("{shape_addr} {end} left stale (stale-connector)"));
+            stale_parts.push(format!("{shape_addr} {end} left stale (stale_connector)"));
         }
     }
     stale_parts.retain(|p| !p.is_empty());
@@ -827,7 +827,7 @@ pub(crate) fn check_end_formulas(
 /// endsStale names the connector's cells (other than the ends, the
 /// transform cells and the Geometry X/Y cells this write rewrites)
 /// whose formula reads a moved end or transform cell, for the
-/// stale-values report, or "" when there are none.
+/// stale_values report, or "" when there are none.
 pub(crate) fn ends_stale(node: Node, shape_addr: &str) -> String {
     use vsdx_vsd::*;
     let mut out: Vec<String> = Vec::new();

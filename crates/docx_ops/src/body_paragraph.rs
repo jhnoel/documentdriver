@@ -20,12 +20,11 @@ impl Env {
         if let Ok((part, _, id)) = self.text_paragraph(at)
             && part != self.work().document_part()
         {
-            let story = part.strip_prefix('/').unwrap_or(&part);
             return Err(reject(
                 "operation_failed",
                 "at",
                 format!(
-                    "paragraph {id} is in {story}; {op} takes paragraphs of the main document only"
+                    "paragraph {id} is in {part}; {op} takes paragraphs of the main document only"
                 ),
             ));
         }

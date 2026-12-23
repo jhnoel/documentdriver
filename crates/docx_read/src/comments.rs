@@ -52,7 +52,7 @@ pub(crate) fn parse_comment_part(
             .strip_prefix("document.xml parse failed: ")
             .unwrap_or(&text);
         pkg.note(name, &format!("the part is not well formed: {detail}"));
-        format!("{name}: XML parse failed: {detail}")
+        format!("/{name}: XML parse failed: {detail}")
     })
 }
 
@@ -299,7 +299,7 @@ mod tests {
         assert!(
             detail
                 .1
-                .starts_with("word/c.xml: XML parse failed: parse error at"),
+                .starts_with("/word/c.xml: XML parse failed: parse error at"),
             "{}",
             detail.1
         );

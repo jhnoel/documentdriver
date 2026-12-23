@@ -84,6 +84,7 @@ fn run_from(
     };
     let mut res = vsdx_apply::run(temp, Some(p), &options)?;
     res.base.clear();
+    res.unchanged = None;
     if opt.dry_run || !res.saved.is_empty() {
         return Ok(res);
     }
