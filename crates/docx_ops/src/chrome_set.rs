@@ -239,7 +239,30 @@ impl Env {
             &shown,
             &tables,
         )?;
+        self.story_ids(&part, root)?;
         self.deleted.borrow_mut().extend(del);
+        Ok(())
+    }
+
+    /// story_ids gives the paragraphs the plan made in story root of part the
+    /// ids they lack, by which find lists them and later operations name them.
+    fn story_ids(&self, part: &str, root: Node) -> gostd::Result<()> {
+        let ws = self.work();
+        let made: Vec<Node> = model::descendants(root, &mut |n| model::is_w(n, "p"))
+            .into_iter()
+            .filter(|&p| ws.core().created(p) && model::attr(p, "paraId").is_none())
+            .collect();
+        if made.is_empty() {
+            return Ok(());
+        }
+        let w14 = docx_edit::w14();
+        ws.core()
+            .ensure_root_namespace(part, w14.prefix, w14.uris[0], true)?;
+        let ids = ws.para_ids(part, self.index, 1, made.len() as i64)?;
+        for (&p, id) in made.iter().zip(&ids) {
+            ws.core()
+                .set_created_attr(p, &format!("{}:paraId", w14.prefix), id)?;
+        }
         Ok(())
     }
 

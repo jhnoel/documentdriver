@@ -75,9 +75,17 @@ pub fn find(
     Ok(res)
 }
 
-/// searched are the paragraphs find looks in, in its order, each with the
-/// name of its part, those without an address of their own included.
-pub fn searched(st: &docx_model::Document) -> Vec<(Rc<str>, Node)> {
+/// Searched is one paragraph find looks in: its part and its address, None
+/// where it has none and find lists no match in it.
+pub struct Searched {
+    pub part: Rc<str>,
+    pub paragraph: Node,
+    pub address: Option<String>,
+}
+
+/// searched are the paragraphs find looks in, in its order.
+pub fn searched(st: &Rc<docx_model::Document>) -> Vec<Searched> {
+    let mut ids = addresses(st);
     let shown = docx_view::new_visibility(docx_view::View::Markup);
     let main: Rc<str> = st.pkg.document_part_name().into();
     let body = st.xml.paragraphs().into_iter();
@@ -88,6 +96,11 @@ pub fn searched(st: &docx_model::Document) -> Vec<(Rc<str>, Node)> {
                 .map(|p| (p.part, p.node)),
         )
         .filter(|(_, p)| shown.shown(*p))
+        .map(|(part, paragraph)| Searched {
+            part,
+            paragraph,
+            address: ids.remove(&paragraph),
+        })
         .collect()
 }
 

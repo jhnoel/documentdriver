@@ -1,5 +1,6 @@
 //! text.replace at "document": the text of every paragraph read shows.
 use crate::boxcopies_test::two_copies;
+use crate::damaged_packages_test::{open, with};
 use crate::laws_test::{main_xml, read_file, refusal, run_plan, write_docx};
 use laws::{DIRECT, TRACK};
 
@@ -129,13 +130,17 @@ fn occurrences_are_finds_matches() {
       {"op":"text.insert","at":"0000000B","position":"after","html":"<footnote>old first</footnote>"},
       {"op":"header.set","at":"section:1","html":"<p>old head</p>"}]"#;
     run_plan(&src, &src, DIRECT, setup).unwrap();
-    // A new header's paragraphs have no id, so find searches them and lists
-    // no match there: the list compared is of all it searches.
     let found = |path: &str| -> Vec<String> {
-        let doc = docx_model::open_document(&read_file(path)).unwrap();
-        let texts = docx_read::searched(&doc).into_iter();
-        let texts = texts.map(|(_, p)| docx_span::read(p).text(docx_model::View::Current));
-        texts.filter(|t| t.contains("old")).collect()
+        let req = docx_read::FindRequest {
+            query: "old".into(),
+            ..Default::default()
+        };
+        let res = docx_read::find(&read_file(path), &req, &Default::default()).unwrap();
+        let text = docx_read::encode_result(res, false).unwrap();
+        let texts = text.split(r#""text":""#).skip(1);
+        texts
+            .map(|t| t.split('"').next().unwrap().to_string())
+            .collect()
     };
     let all = found(&src);
     let order = [
@@ -169,3 +174,31 @@ const BODY_REST: &str = concat!(
     r#"<w:p w14:paraId="0000000B"><w:r><w:t>old b</w:t></w:r></w:p>"#,
     r#"<w:p w14:paraId="0000000C"><w:r><w:t>last</w:t></w:r></w:p>"#,
 );
+
+/// A paragraph stored without an id, which find lists no match in, is not
+/// counted, changed or found.
+#[test]
+fn paragraphs_without_an_id() {
+    let (dir, src) = write_docx(r#"<w:p w14:paraId="0000000A"><w:r><w:t>old a</w:t></w:r></w:p>"#);
+    let out = dir.file("out.docx");
+    let head = r#"[{"op":"header.set","at":"section:1","html":"<p>old head, own</p>"}]"#;
+    run_plan(&src, &src, DIRECT, head).unwrap();
+    let pkg = open(&src);
+    let name = pkg.names().into_iter().find(|n| n.contains("header"));
+    let name = name.unwrap();
+    let xml = String::from_utf8(pkg.part(&name).unwrap().bytes().unwrap()).unwrap();
+    let (before, rest) = xml.split_once(r#" w14:paraId=""#).unwrap();
+    let xml = format!("{before}{}", &rest[9..]);
+    let (_dir, src) = with(&src, &name[1..], xml.as_bytes());
+    let op = |select: &str| {
+        format!(r#"[{{"op":"text.replace","at":"document","select":"{select}","with":"new"}}]"#)
+    };
+    run_plan(&src, &out, DIRECT, &op("old")).unwrap();
+    assert!(main_xml(&out).contains("<w:t>new"));
+    let err = run_plan(&src, &out, DIRECT, &op("own")).unwrap_err();
+    let err = err.to_string();
+    assert!(
+        err.contains("not_found") && err.contains("header.set"),
+        "{err}"
+    );
+}

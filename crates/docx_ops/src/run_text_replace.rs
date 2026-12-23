@@ -69,13 +69,17 @@ impl ReplaceText {
     /// counted in the order of its parts: the body, the headers, the footers
     /// and the notes.
     fn everywhere(&self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
-        let mut found = Vec::new();
-        for (part, p) in env.document_paragraphs()? {
-            found.extend(
-                span_find(p, &self.select)
-                    .into_iter()
-                    .map(|m| (part.clone(), p, m)),
-            );
+        let (mut found, mut unnamed) = (Vec::new(), "");
+        let paragraphs = env.document_paragraphs()?;
+        for s in &paragraphs {
+            let matches = span_find(s.paragraph, &self.select);
+            let Some(id) = &s.address else {
+                if !matches.is_empty() {
+                    unnamed = ": it is in a paragraph without a w14:paraId, which no operation can name; in a header or footer, header.set and footer.set replace the whole";
+                }
+                continue;
+            };
+            found.extend(matches.into_iter().map(|m| (s, id, m)));
         }
         let n = found.len();
         match self.occurrence {
@@ -83,7 +87,10 @@ impl ReplaceText {
                 return Err(reject(
                     "not_found",
                     "select",
-                    "select is nowhere in the document's current text; it must lie within one paragraph and match exactly, capitals included",
+                    match unnamed {
+                        "" => "select is nowhere in the document's current text; it must lie within one paragraph and match exactly, capitals included".into(),
+                        why => format!("select is nowhere in the document that find lists{why}"),
+                    },
                 ));
             }
             Some(k) if k.0 > n as u64 => {
@@ -112,9 +119,9 @@ impl ReplaceText {
             None => {}
         }
         for same in found.chunk_by(|a, b| a.1 == b.1) {
-            let (part, p, _) = &same[0];
-            outside_body(*p, &env.paragraph_label(part, *p)?)?;
-            let t = env.text_target(part.to_string(), *p, env.paragraph_label(part, *p)?)?;
+            let (s, id, _) = &same[0];
+            outside_body(s.paragraph, id)?;
+            let t = env.text_target(s.part.to_string(), s.paragraph, id.to_string())?;
             let edits: Vec<_> = same
                 .iter()
                 .map(|(_, _, m)| self.edit(m.start, m.end))

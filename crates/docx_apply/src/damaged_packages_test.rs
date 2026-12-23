@@ -9,7 +9,7 @@ const INSERT: &str = r#"[{"op":"text.replace","at":"0000000A","select":"two","wi
 const HEADER: &str = r#"[{"op":"header.set","at":"section:1","html":"<p>Top</p>"}]"#;
 
 /// open is the package at path.
-fn open(path: &str) -> std::rc::Rc<opc::Package> {
+pub(crate) fn open(path: &str) -> std::rc::Rc<opc::Package> {
     opc::open_bytes(&read_file(path), opc::default_limits()).unwrap()
 }
 
