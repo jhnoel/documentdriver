@@ -208,8 +208,8 @@ had it. read lists those marked (read) too, without new.
   off_page         (read) an object lies wholly outside its page
   text_overflow    an object the plan changed cannot hold its text
                    insets  the insets of its text box leave no room for text
-                   box     its text box is lower than one line or narrower
-                           than one character, taken as half its font size
+                   box     inside its insets its text box is lower than its
+                           smallest font size or narrower than a quarter of it
   dead_reference   a formula, a link or a form control still names a shape,
                    page or sheet the plan deleted; at is the object or cell
                    that names it, or the sheet of a drawing or form control

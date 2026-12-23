@@ -21,6 +21,8 @@ pub struct TextBlock {
     pub h: f64,
     pub margin: [f64; 4],
     pub v_align: String,
+    /// Whether the text is written top to bottom (TextDirection 1).
+    pub vertical: bool,
     pub paras: Vec<TextPara>,
 }
 
@@ -88,6 +90,7 @@ pub(crate) fn text_block_of(
         h,
         frame,
         v_align: "middle".into(),
+        vertical: shape_number(r, s, vsdx_vsd::CELL_TEXT_DIRECTION) == Some(1.0),
         ..TextBlock::default()
     };
     for (margin, name) in tb.margin.iter_mut().zip(TEXT_BLOCK_MARGINS) {
