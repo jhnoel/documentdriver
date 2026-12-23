@@ -102,12 +102,13 @@ func Set(o Object, html string) error { return SetWith(o, html, nil) }
 func SetWith(o Object, html string, rels Rels) error { return SetAt(o, html, rels, "", nil) }
 
 // SetAt is SetWith for the text of the address at (as RenderAt shows
-// it), with the equations the html leaves out listed in del. Each
-// equation of the projected branch must be sent back, as the placeholder
-// read shows (data-ref at/equation:n), exactly once, or listed in del,
-// which deletes it; anything else is a *RefError or a *MissingError, and
-// writes nothing. A placeholder keeps its equation's bytes wherever the
-// html places it.
+// it), with the equations and fields the html leaves out listed in del.
+// Each one of the projected branch must be sent back, as the placeholder
+// read shows (data-ref at/equation:n or at/field:n), exactly once, or
+// listed in del, which deletes it; anything else is a *RefError or a
+// *MissingError, and writes nothing. A placeholder keeps its equation's
+// bytes, or its field with the formatting around it, wherever the html
+// places it.
 //
 // Another branch holding the same equations follows every edit. A picture
 // of the text (PictureFallback, as PowerPoint writes it) is left as it is:
@@ -127,8 +128,8 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		return err
 	}
 	body0 := o.TextBody(0)
-	eqs0 := eqList(body0)
-	gone, err := resolve(&want, append([]string{at}, also...), len(eqs0), del)
+	held := heldIn(body0)
+	gone, err := resolve(&want, append([]string{at}, also...), held.counts(), del)
 	if err != nil {
 		return err
 	}
@@ -142,17 +143,16 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		}
 	}
 	// What each branch is made to show.
-	wants := make([]Body, o.Branches())
+	wants, goes := make([]Body, o.Branches()), make([]map[Mark]bool, o.Branches())
 	pictures := pictureBranches(o)
 	for i := range wants {
-		wants[i] = want
-		if i == 0 || sameEquations(eqs0, eqList(o.TextBody(i))) {
+		wants[i], goes[i] = want, gone
+		if i == 0 {
 			continue
 		}
-		if len(gone) > 0 || !inOrder(want, len(eqs0)) {
-			return fmt.Errorf("%w: the object's other mc:AlternateContent version does not hold the text's equations (PowerPoint keeps a picture of them there), so it cannot follow an equation's deletion or reordering", ErrUnsupported)
+		if wants[i], goes[i], err = held.follow(heldIn(o.TextBody(i)), want, gone); err != nil {
+			return err
 		}
-		wants[i] = withoutEquations(want)
 	}
 	need := false
 	for i := range o.Branches() {
@@ -181,11 +181,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		}
 		body := o.TextBody(i)
 		before = append(before, linkIDs(body)...)
-		g := gone
-		if !sameEquations(eqs0, eqList(body)) {
-			g = nil
-		}
-		frag, changed, err := build(body, wants[i], carryAll, rels, g)
+		frag, changed, err := build(body, wants[i], carryAll, rels, goes[i])
 		if err != nil {
 			return inVersion(i, err)
 		}
@@ -193,7 +189,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 			continue
 		}
 		// Sent back to what the input held: the input's own bytes.
-		orig, err := originalParas(o, i, body, wants[i], rels, g)
+		orig, err := originalParas(o, i, body, wants[i], rels, goes[i])
 		if err != nil {
 			return inVersion(i, err)
 		}
@@ -216,7 +212,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		if body == nil {
 			return inVersion(i, fmt.Errorf("%w: the text body is missing after writing", ErrInexpressible))
 		}
-		// Equations are numbered where they now stand.
+		// Equations and fields are numbered where they now stand.
 		if got, k := key(ReadBodyWith(body, ctx)), key(renumbered(wants[i])); got != k {
 			return inVersion(i, fmt.Errorf("%w: the text reads back as %s, want %s", ErrInexpressible, got, k))
 		}

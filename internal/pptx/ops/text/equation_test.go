@@ -165,7 +165,7 @@ func TestEquationRefs(t *testing.T) {
 func TestEquationParse(t *testing.T) {
 	for _, h := range []string{
 		`<p><opaque data-kind="equation"></opaque></p>`,
-		`<p><opaque data-ref="slide1/s3/field:1"></opaque></p>`,
+		`<p><opaque data-ref="slide1/s3/field:0"></opaque></p>`,
 		`<p><opaque data-ref="slide1/s3/equation:0"></opaque></p>`,
 		`<p><opaque data-ref="slide1/s3/equation:01"></opaque></p>`,
 		`<p><opaque data-ref="slide1/s3/equation:1" data-x="1"></opaque></p>`,

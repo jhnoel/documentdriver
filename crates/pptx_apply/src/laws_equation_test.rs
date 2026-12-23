@@ -60,32 +60,33 @@ fn equations() -> String {
     ])
 }
 
-/// renumbered is html with its equation placeholders numbered where they
+/// renumbered is html with its placeholders, each kind numbered where they
 /// stand, as read after a write numbers them.
 fn renumbered(html: &str) -> String {
     let mut pieces = html.split("data-ref=\"");
-    let (mut out, mut k) = (pieces.next().unwrap_or_default().to_string(), 0);
+    let mut out = pieces.next().unwrap_or_default().to_string();
+    let mut next = [("equation", 0), ("field", 0)];
     for piece in pieces {
         let (addr, rest) = piece.split_once('"').unwrap_or((piece, ""));
-        let equation = addr
-            .rsplit_once("equation:")
-            .is_some_and(|(_, n)| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
-        k += usize::from(equation);
-        let addr = if equation {
-            format!("equation:{k}")
-        } else {
-            addr.to_string()
+        let last = addr.rsplit('/').next().unwrap_or(addr);
+        let kind = last.split_once(':').map_or("", |(kind, _)| kind);
+        let addr = match next.iter_mut().find(|(k, _)| *k == kind) {
+            Some((_, n)) => {
+                *n += 1;
+                format!("{kind}:{n}")
+            }
+            None => addr.to_string(),
         };
         out += &format!("data-ref=\"{addr}\"{rest}");
     }
     out
 }
 
-/// equation_texts are the shape texts that hold an equation; the others are
-/// the shape text suite's.
+/// equation_texts are the shape texts that hold an equation or a field; the
+/// others are the shape text suite's.
 fn equation_texts(path: &str) -> Result<Texts> {
     let mut texts = shape_texts(path)?;
-    texts.retain(|(_, html)| html.contains(r#"data-kind="equation""#));
+    texts.retain(|(_, html)| html.contains("<opaque"));
     Ok(texts)
 }
 
@@ -96,7 +97,9 @@ fn equation_suite(budget: usize) -> Suite<'static, String, String> {
         read: Box::new(equation_texts),
         show: Box::new(|v| renumbered(v)),
         vary: Box::new(|rng, _, cur| {
-            cur.replacen("<opaque", &format!("law {} <opaque", rng.int_n(10000)), 1)
+            let html = cur.replacen("<opaque", &format!("law {} <opaque", rng.int_n(10000)), 1);
+            // As read writes it: text and a field of one format in two spans.
+            pptx_ops_text::render(&pptx_ops_text::parse(&html).expect("read's html"))
         }),
         ..shape_suite("equation text", budget)
     }
@@ -135,7 +138,7 @@ fn equation_text() {
 }
 
 /// html_of is the HTML read shows for the object at an address.
-fn html_of(path: &str, at: &str) -> String {
+pub(crate) fn html_of(path: &str, at: &str) -> String {
     let found = shape_texts(path)
         .unwrap()
         .into_iter()

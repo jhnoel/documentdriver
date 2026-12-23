@@ -29,8 +29,8 @@ type TextSet struct {
 	Slide, Target string
 	Cell          CellAt
 	HTML          string
-	// Delete lists the equations HTML leaves out, by address
-	// (slide3/s17/equation:1).
+	// Delete lists the equations and fields HTML leaves out, by address
+	// (slide3/s17/equation:1, slide3/s17/field:1).
 	Delete []string
 }
 
@@ -64,16 +64,16 @@ func (o *TextSet) apply(t *Tx) error {
 		return refuseAt(field, at, placeholderError(err))
 	}
 	if t.isMade(h.Ref()) {
-		return nil // the plan made the object: its equations are not the input's
+		return nil // the plan made the object: its equations and fields are not the input's
 	}
-	n := len(t.deletedEquations)
-	if err := t.followEquations(at, o.HTML, append([]string{at}, also...), o.Delete); err != nil {
+	n := len(t.deletedHeld)
+	if err := t.followHeld(at, o.HTML, append([]string{at}, also...), o.Delete); err != nil {
 		return err
 	}
 	if !o.Cell.IsZero() {
 		// Listed as the input addressed the cell, before the plan's row
 		// and column edits moved it.
-		copy(t.deletedEquations[n:], inputAddresses(t.deletedEquations[n:], at, t.inputCell(h.Ref(), o.Cell.Row, o.Cell.Col)))
+		copy(t.deletedHeld[n:], inputAddresses(t.deletedHeld[n:], at, t.inputCell(h.Ref(), o.Cell.Row, o.Cell.Col)))
 	}
 	return nil
 }
@@ -124,41 +124,41 @@ func (t *Tx) StalePictures() []string {
 	return out
 }
 
-// followEquations records what an html SetAt accepted did to the
-// equations of the text at the address at (named ats in the html):
-// the input's number of each equation it keeps, in their new order,
-// and each one del deleted under the number the input gave it
+// followHeld records what an html SetAt accepted did to the equations
+// and fields of the text at the address at (named ats in the html): the
+// input's number of each one it keeps, in their new order, and each one del deleted under the number the input gave it
 // (contract section 4: deleted lists addresses as the input addressed
 // them), however earlier operations of the plan renumbered them.
-func (t *Tx) followEquations(at, html string, ats, del []string) error {
+func (t *Tx) followHeld(at, html string, ats, del []string) error {
 	kept, gone, err := text.Kept(html, ats, del)
 	if err != nil {
 		return err
 	}
-	prev, renumbered := t.eqOrigin[at]
-	origin := func(k int) int {
-		if renumbered && k >= 1 && k <= len(prev) {
-			return prev[k-1]
+	prev := t.heldOrigin[at]
+	origin := func(m text.Mark) text.Mark {
+		if of := prev[m.Field]; m.N >= 1 && m.N <= len(of) {
+			m.N = of[m.N-1]
 		}
-		return k
+		return m
 	}
-	for _, k := range gone {
-		t.deletedEquations = append(t.deletedEquations, at+"/equation:"+strconv.Itoa(origin(k)))
+	for _, m := range gone {
+		t.deletedHeld = append(t.deletedHeld, origin(m).Address(at))
 	}
-	next := make([]int, len(kept))
+	next := map[bool][]int{}
 	same := true
-	for i, k := range kept {
-		next[i] = origin(k)
-		same = same && next[i] == i+1
+	for _, m := range kept {
+		n := origin(m).N
+		next[m.Field] = append(next[m.Field], n)
+		same = same && n == len(next[m.Field])
 	}
 	if same {
-		delete(t.eqOrigin, at) // numbered as the input numbered them again
+		delete(t.heldOrigin, at) // numbered as the input numbered them again
 		return nil
 	}
-	if t.eqOrigin == nil {
-		t.eqOrigin = map[string][]int{}
+	if t.heldOrigin == nil {
+		t.heldOrigin = map[string]map[bool][]int{}
 	}
-	t.eqOrigin[at] = next
+	t.heldOrigin[at] = next
 	return nil
 }
 
@@ -192,15 +192,15 @@ func (t *Tx) isMade(ref edit.Ref) bool {
 	return slices.ContainsFunc(t.createdSlides, func(s string) bool { return ascii.EqualFold(s, slide) })
 }
 
-// DeletedEquations returns the addresses of the equations the plan's
-// text.set operations deleted (slide3/s17/equation:2, as read showed
-// them before the operation), in order.
-func (t *Tx) DeletedEquations() []string { return slices.Clone(t.deletedEquations) }
+// DeletedHeld returns the addresses of the equations and fields the plan's
+// text.set operations deleted (slide3/s17/equation:2, as read showed them
+// before the operation), in order.
+func (t *Tx) DeletedHeld() []string { return slices.Clone(t.deletedHeld) }
 
 // placeholderError classifies text.set's refusals of placeholders under
 // the contract (section 7): a data-ref or delete entry that names no
-// equation is not_found at the html or at the entry, and an html that
-// leaves equations out without listing them in delete is
+// equation or field is not_found at the html or at the entry, and an html
+// that leaves one out without listing it in delete is
 // operation_failed at the html, detail listing them. Other errors are
 // returned as they are.
 func placeholderError(err error) error {

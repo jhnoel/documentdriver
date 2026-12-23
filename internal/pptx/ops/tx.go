@@ -49,20 +49,20 @@ type Tx struct {
 	// notedSlides are the addresses of the slides slide.set_speaker_notes
 	// wrote, in order.
 	notedSlides []string
-	// deletedEquations are the addresses of the equations text.set's
+	// deletedHeld are the addresses of the equations and fields text.set's
 	// delete lists removed (slide3/s17/equation:2), in order.
-	deletedEquations []string
-	// eqOrigin maps a text the plan renumbered the equations of (its
-	// address, slide3/s17 or slide3/s17/row:2/cell:1) to the input's
-	// number of each equation it now holds, in order; a text it lacks
-	// still numbers its equations as the input did.
-	eqOrigin map[string][]int
+	deletedHeld []string
+	// heldOrigin maps a text the plan renumbered the equations or fields of
+	// (its address, slide3/s17 or slide3/s17/row:2/cell:1) to the input's
+	// number of each equation (false) and field (true) it now holds, in
+	// order; a text it lacks still numbers them as the input did.
+	heldOrigin map[string]map[bool][]int
 	// stalePictures are the texts (textAddr) whose picture fallback shows
 	// them as they were before the plan, in the order first written.
 	stalePictures []string
 	// made are the objects the plan created (object.add, the copy of
 	// object.duplicate with its descendants, group.create), by
-	// edit.Ref.Key: their equations are not the input's, so deleting
+	// edit.Ref.Key: their equations and fields are not the input's, so deleting
 	// them lists nothing in deleted.
 	made map[string]bool
 	// retired are the names of the parts this plan deleted, by PartKey:

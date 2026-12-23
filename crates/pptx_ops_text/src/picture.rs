@@ -17,7 +17,7 @@ pub fn picture_fallback(o: &dyn Object) -> bool {
 /// the branch is a picture, or filled with one, and shows no text itself.
 pub(crate) fn picture_branches(o: &dyn Object) -> Vec<bool> {
     let n = o.branches();
-    let held = n > 1 && !eq_list(o.text_body(0)).is_empty() && !pictured(o, 0);
+    let held = n > 1 && !held_in(o.text_body(0)).eqs.is_empty() && !pictured(o, 0);
     (0..n)
         .map(|i| held && i > 0 && pictured(o, i) && blank(o.text_body(i)))
         .collect()
@@ -41,6 +41,6 @@ fn blank(body: Option<Node>) -> bool {
             .paras
             .iter()
             .flat_map(|p| &p.runs)
-            .all(|r| !r.eq() && r.text.trim().is_empty())
+            .all(|r| !r.held() && r.text.trim().is_empty())
     })
 }

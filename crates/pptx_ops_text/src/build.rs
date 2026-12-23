@@ -49,9 +49,10 @@ pub fn build(
 /// which hyperlinks are read, reused or added (nil: links show as
 /// unresolved and none can be created).
 ///
-/// want's equations are numbered as the body's (Run.Eq; see SetAt for
-/// placeholders as sent): each is written with its own bytes where want
-/// places it, and every equation of the body must be in want.
+/// want's equations and fields are numbered as the body's (Run.Eq, Run.Fld;
+/// see SetAt for placeholders as sent): each is written with its own bytes
+/// where want places it (a field with the formatting want gives it), and
+/// every one of the body must be in want.
 pub fn build_with(
     body: impl Into<Option<Node>>,
     want: &Body,
@@ -60,13 +61,13 @@ pub fn build_with(
     build_(body, want, rels, &BTreeMap::new())
 }
 
-/// build is Build with rels; the equations gone lists (by number)
+/// build is Build with rels; the equations and fields gone lists
 /// are left out of the result, and must not be in want.
 pub(crate) fn build_(
     body: impl Into<Option<Node>>,
     want: &Body,
     rels: Option<Rc<dyn Rels>>,
-    gone: &BTreeMap<i64, bool>,
+    gone: &BTreeMap<Mark, bool>,
 ) -> std::result::Result<(Vec<u8>, bool), gostd::Error> {
     let Some(body) = body.into() else {
         let e = err_inexpressible();
@@ -77,15 +78,15 @@ pub(crate) fn build_(
     for p in &mut paras {
         p.runs = canonical(&p.runs);
     }
-    let mut paras = numbered(&paras, equations(body).len() as i64);
+    let b = new_builder(body, rels);
+    let mut paras = numbered(&paras, b.held.counts());
     if paras.is_empty() {
         paras.push(Para {
             lvl: 1,
             ..Para::default()
         }); // the schema needs one a:p
     }
-    let b = new_builder(body, rels);
-    b.check_equations(&paras, gone)?;
+    b.check_placeholders(&paras, gone)?;
     let old_shown: Vec<Para> = olds
         .iter()
         .map(|&o| read_para(o, b.ctx.as_deref(), &b.eqs))
@@ -174,13 +175,13 @@ pub(crate) fn hidden_content(p: Node) -> Option<Node> {
 }
 
 /// plainText is a paragraph's text, line breaks as newlines, equations
-/// as U+FFFC.
+/// and fields as U+FFFC.
 pub(crate) fn plain_text(p: &Para) -> String {
     let mut b = String::new();
     for r in &p.runs {
         if r.br {
             b.push('\n');
-        } else if r.eq() {
+        } else if r.held() {
             b.push(OBJ_CHAR);
         } else {
             b.push_str(&r.text);
@@ -288,7 +289,7 @@ pub(crate) fn run_key(r: &Run) -> String {
         return format!("\0{}", eq_ref("", r)); // never a run's HTML
     }
     let mut w = String::new();
-    render_run(&mut w, r, false, "");
+    render_run(&mut w, r, false, "", "");
     w
 }
 
@@ -351,14 +352,14 @@ pub(crate) struct Builder {
     pub(crate) rels: Option<Rc<dyn Rels>>,
     pub(crate) ctx: Option<Rc<dyn Ctx>>,
     pub(crate) body: Node,
-    /// eqs numbers the body's equations; eqNodes lists them by number
-    /// (eqNodes[k-1] is equation k).
+    /// eqs numbers the body's equations and fields; held lists them.
     pub(crate) eqs: HashMap<Node, i64>,
-    pub(crate) eq_nodes: Vec<Node>,
+    pub(crate) held: HeldList,
 }
 
 /// newBuilder returns a builder for writing elements under a body.
 pub(crate) fn new_builder(body: Node, rels: Option<Rc<dyn Rels>>) -> Builder {
+    let eqs = placeholders(body);
     let mut b = Builder {
         prefix: String::new(),
         uri: "",
@@ -367,8 +368,8 @@ pub(crate) fn new_builder(body: Node, rels: Option<Rc<dyn Rels>>) -> Builder {
         ctx: rels.clone().map(|r| r as Rc<dyn Ctx>),
         rels,
         body,
-        eqs: equations(body),
-        eq_nodes: by_number(body),
+        held: held_by(&eqs),
+        eqs,
     };
     for &u in DML {
         if let Some(p) = body.lookup_namespace(u) {
@@ -386,50 +387,49 @@ pub(crate) fn new_builder(body: Node, rels: Option<Rc<dyn Rels>>) -> Builder {
 
 /// numbered returns paras with each placeholder Parse read and SetAt
 /// has not resolved (Run.Ref, a data-ref as Render writes it,
-/// equation:n) numbered as the equation it names among the body's n;
-/// one that names none is left unresolved, for checkEquations to
+/// equation:n or field:n) numbered as the one it names among the body's n;
+/// one that names none is left unresolved, for checkPlaceholders to
 /// refuse. paras itself is not changed.
-pub(crate) fn numbered(paras: &[Para], n: i64) -> Vec<Para> {
+pub(crate) fn numbered(paras: &[Para], n: Counts) -> Vec<Para> {
     let mut out = paras.to_vec();
     for r in out.iter_mut().flat_map(|p| &mut p.runs) {
-        if r.eq != 0 || r.ref_.is_empty() {
-            continue;
-        }
-        if let Some(k) = eq_number(&r.ref_, "", n) {
-            r.eq = k;
-            r.ref_.clear();
+        if let Some(m) = mark_in(&r.ref_, "", n) {
+            r.resolve(m);
         }
     }
     out
 }
 
 impl Builder {
-    /// checkEquations checks that paras (want's paragraphs) place each
-    /// equation of the body once and every one that gone does not list: an
-    /// equation left out would be lost silently, and one placed twice would
+    /// checkPlaceholders checks that paras (want's paragraphs) place each
+    /// equation and field of the body once and every one that gone does not
+    /// list: one left out would be lost silently, and one placed twice would
     /// be duplicated.
-    pub(crate) fn check_equations(
+    pub(crate) fn check_placeholders(
         &self,
         paras: &[Para],
-        gone: &BTreeMap<i64, bool>,
+        gone: &BTreeMap<Mark, bool>,
     ) -> std::result::Result<(), gostd::Error> {
-        let n = self.eq_nodes.len() as i64;
+        let n = self.held.counts();
         let mut placed = HashSet::new();
-        for r in paras.iter().flat_map(|p| &p.runs).filter(|r| Run::eq(r)) {
+        for r in paras.iter().flat_map(|p| &p.runs).filter(|r| r.held()) {
             let e = err_unsupported();
-            if r.eq == 0 {
-                gostd::bail!(wrap e; "{e}: data-ref {} names no equation of the text", q(&r.ref_));
+            let m = r.mark();
+            let kind = m.kind();
+            if m.n == 0 {
+                gostd::bail!(wrap e; "{e}: data-ref {} names no {kind} of the text", q(&r.ref_));
             }
-            if r.eq < 1 || r.eq > n {
-                gostd::bail!(wrap e; "{e}: equation {} is not one of the text's {n}", eq_ref("", r));
+            if m.n < 1 || m.n > n.of(m) {
+                gostd::bail!(wrap e; "{e}: {kind} {} is not one of the text's {}", eq_ref("", r), n.of(m));
             }
-            if gone.contains_key(&r.eq) || !placed.insert(r.eq) {
-                gostd::bail!(wrap e; "{e}: equation {} placed twice, or placed and deleted", r.eq);
+            if gone.contains_key(&m) || !placed.insert(m) {
+                gostd::bail!(wrap e; "{e}: {kind} {} placed twice, or placed and deleted", m.n);
             }
         }
-        let refs: Vec<String> = (1..=n)
-            .filter(|k| !placed.contains(k) && !gone.contains_key(k))
-            .map(|k| eq_address("", k))
+        let refs: Vec<String> = n
+            .all()
+            .filter(|m| !placed.contains(m) && !gone.contains_key(m))
+            .map(|m| m.address(""))
             .collect();
         if !refs.is_empty() {
             return Err(gostd::Error::of(MissingError { refs }));
@@ -510,7 +510,7 @@ impl Builder {
                 out.extend(its[k].el.bytes());
                 continue;
             }
-            let src = if r.br || r.eq() {
+            let src = if r.br || r.held() {
                 None
             } else {
                 cover(i).map(|k| its[k].el)
@@ -533,7 +533,7 @@ pub(crate) fn coverer<'a>(its: &'a [Item], want: &[Run]) -> impl Fn(usize) -> Op
             starts.push(text.len());
             if r.br {
                 text.push('\0'); // never in shown text
-            } else if r.eq() {
+            } else if r.held() {
                 text.push(OBJ_CHAR);
             } else {
                 text.extend(r.text.chars());
@@ -573,20 +573,28 @@ pub(crate) fn coverer<'a>(its: &'a [Item], want: &[Run]) -> impl Fn(usize) -> Op
 }
 
 impl Builder {
-    /// run writes one run, line break or equation; src is the old a:r or
-    /// a:fld whose a:rPr it takes, or nil. An equation is the body's own
-    /// a14:m, byte for byte (checkEquations has checked its number).
+    /// run writes one run, line break, equation or field; src is the old a:r
+    /// or a:fld whose a:rPr it takes, or nil. An equation is the body's own
+    /// a14:m, byte for byte, and a field its own a:fld, with the formatting r
+    /// gives it (checkPlaceholders has checked their numbers).
     pub(crate) fn run(
         &self,
         src: Option<Node>,
         r: &Run,
     ) -> std::result::Result<Vec<u8>, gostd::Error> {
         if r.eq() {
-            if r.eq < 1 || r.eq > self.eq_nodes.len() as i64 {
+            if r.eq < 1 || r.eq > self.held.eqs.len() as i64 {
                 let e = err_unsupported();
                 gostd::bail!(wrap e; "{e}: equation {} is not one of the text's", eq_ref("", r));
             }
-            return Ok(self.eq_nodes[r.eq as usize - 1].bytes());
+            return Ok(self.held.eqs[r.eq as usize - 1].bytes());
+        }
+        if r.fld() {
+            if r.fld < 1 || r.fld > self.held.flds.len() as i64 {
+                let e = err_unsupported();
+                gostd::bail!(wrap e; "{e}: field {} is not one of the text's", eq_ref("", r));
+            }
+            return self.field(self.held.flds[r.fld as usize - 1], &r.fmt);
         }
         let mut out = Vec::new();
         if r.br {
@@ -599,6 +607,22 @@ impl Builder {
         body.extend(ooxml_tree::escape_text(&r.text));
         body.extend(format!("</{t}>").into_bytes());
         write_elem(&mut out, &self.name("r"), &[], &body);
+        Ok(out)
+    }
+
+    /// field writes the body's a:fld n with the formatting f: its own bytes
+    /// when it already shows f, else with its a:rPr changed as run's is.
+    fn field(&self, n: Node, f: &Fmt) -> std::result::Result<Vec<u8>, gostd::Error> {
+        let rpr = child(n, DML, "rPr");
+        if fmt_key(&rpr_shown(rpr, self.ctx.as_deref())) == fmt_key(f) {
+            return Ok(n.bytes());
+        }
+        let mut body = self.r_pr(rpr, f)?; // the schema puts a:rPr first
+        for c in n.children().into_iter().filter(|&c| Some(c) != rpr) {
+            body.extend_from_slice(&c.raw());
+        }
+        let mut out = Vec::new();
+        write_elem(&mut out, n.name(), &attrs_of(n), &body);
         Ok(out)
     }
 

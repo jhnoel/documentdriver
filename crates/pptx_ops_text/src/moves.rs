@@ -5,14 +5,21 @@ use std::collections::HashMap;
 /// ParaKeys returns a key for each paragraph of body, equal for two
 /// paragraphs that show the same HTML; none for a nil body. The key of a
 /// paragraph with an equation is "": its HTML names the equation by its
-/// number in the body, which an edit changes.
+/// number in the body, which an edit changes. A field, which shows its text
+/// too, is keyed by that text.
 pub fn para_keys(body: Option<Node>, ctx: Option<&dyn Ctx>) -> Vec<String> {
     let paras = body.map(|b| read_body_with(b, ctx).paras);
-    let key = |p: &Para| match p.runs.iter().any(Run::eq) {
-        true => String::new(),
-        false => para_key(p),
+    let key = |mut p: Para| {
+        if p.runs.iter().any(Run::eq) {
+            return String::new();
+        }
+        for r in p.runs.iter_mut().filter(|r| r.fld()) {
+            r.fld = 0;
+            r.text.insert(0, OBJ_CHAR);
+        }
+        para_key(&p)
     };
-    paras.unwrap_or_default().iter().map(key).collect()
+    paras.unwrap_or_default().into_iter().map(key).collect()
 }
 
 /// Moves returns, for each paragraph of olds (ParaKeys before an edit),

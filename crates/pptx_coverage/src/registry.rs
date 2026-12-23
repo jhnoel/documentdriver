@@ -278,7 +278,7 @@ pub static CLAIMS: LazyLock<Vec<Claim>> = LazyLock::new(|| {
                 PARA_PROPS + "/a:tabLst/a:tab",
                 PARA_PROPS + "/a:tabLst/a:tab/@pos",
                 RUN_PROPS + "/@{strike,baseline,cap,spc}",
-                "p:sp/p:txBody/a:p/a:r/a:rPr/@lang",
+                RUN_PROPS + "/@lang",
                 RUN_PROPS + "/a:highlight",
                 RUN_PROPS + "/a:highlight/" + COLORS,
                 RUN_PROPS + "/a:hlinkClick",

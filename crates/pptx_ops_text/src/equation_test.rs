@@ -258,18 +258,30 @@ fn replace_does_not_cross_an_equation() {
 }
 
 #[test]
-fn eq_number_reads_only_the_given_address() {
-    assert_eq!(eq_number("s1/equation:2", "s1", 2), Some(2));
-    assert_eq!(eq_number("equation:2", "", 2), Some(2));
-    for r in [
-        "s1/equation:3",
-        "s1/equation:0",
-        "s1/equation:01",
-        "s1/equation:",
-        "s2/equation:1",
-        "equation:1",
-        "s1equation:1",
+fn mark_in_reads_only_the_given_address() {
+    let two = held_by_counts();
+    let eq = |n| Some(Mark { field: false, n });
+    let fld = |n| Some(Mark { field: true, n });
+    for (r, at, want) in [
+        ("s1/equation:2", "s1", eq(2)),
+        ("equation:2", "", eq(2)),
+        ("s1/field:1", "s1", fld(1)),
+        ("s1/field:2", "s1", None),
+        ("s1/equation:3", "s1", None),
+        ("s1/equation:0", "s1", None),
+        ("s1/equation:01", "s1", None),
+        ("s1/equation:", "s1", None),
+        ("s2/equation:1", "s1", None),
+        ("equation:1", "s1", None),
+        ("s1equation:1", "s1", None),
     ] {
-        assert_eq!(eq_number(r, "s1", 2), None, "{r}");
+        assert_eq!(mark_in(r, at, two), want, "{r}");
     }
+}
+
+/// held_by_counts are the counts of a text with two equations and a field.
+fn held_by_counts() -> Counts {
+    let p = format!("<p:txBody><a:p>{EQ_INLINE}{EQ_DISPLAY}<a:fld/></a:p></p:txBody>");
+    let f = Fake::new(&[&sp(&p)]);
+    held_in(f.body(0)).counts()
 }

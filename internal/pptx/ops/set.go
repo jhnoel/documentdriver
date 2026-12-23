@@ -58,9 +58,9 @@ func (o *Set) apply(t *Tx) error {
 			return refuseAt("html", who, err)
 		}
 		if !t.isMade(h.Ref()) {
-			// html may send the equations back in another order
-			// (data-ref equation:n): later deletions follow them.
-			if err := t.followEquations(who, s.HTML.V, []string{""}, nil); err != nil {
+			// html may send the equations and fields back in another
+			// order (data-ref equation:n): later deletions follow them.
+			if err := t.followHeld(who, s.HTML.V, []string{""}, nil); err != nil {
 				return refuseAt("html", who, err)
 			}
 		}

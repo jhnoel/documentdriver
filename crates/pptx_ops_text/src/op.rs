@@ -4,7 +4,6 @@ use ooxml_edit::Path;
 use ooxml_tree::Node;
 use pptx_derive::{DML, REL, attr_ns, is};
 use pptx_ops_edit::{a, p};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Object is what the text operations need from an edit.Handle, which
@@ -144,12 +143,13 @@ pub fn set_with(
 }
 
 /// SetAt is SetWith for the text of the address at (as RenderAt shows
-/// it), with the equations the html leaves out listed in del. Each
-/// equation of the projected branch must be sent back, as the placeholder
-/// read shows (data-ref at/equation:n), exactly once, or listed in del,
-/// which deletes it; anything else is a *RefError or a *MissingError, and
-/// writes nothing. A placeholder keeps its equation's bytes wherever the
-/// html places it.
+/// it), with the equations and fields the html leaves out listed in del.
+/// Each one of the projected branch must be sent back, as the placeholder
+/// read shows (data-ref at/equation:n or at/field:n), exactly once, or
+/// listed in del, which deletes it; anything else is a *RefError or a
+/// *MissingError, and writes nothing. A placeholder keeps its equation's
+/// bytes, or its field with the formatting around it, wherever the html
+/// places it.
 ///
 /// Another branch holding the same equations follows every edit. A picture
 /// of the text (PictureFallback, as PowerPoint writes it) is left as it is:
@@ -173,13 +173,12 @@ pub fn set_at(
 ) -> std::result::Result<(), gostd::Error> {
     let mut want = parse_edit(html)?;
     let body0 = o.text_body(0);
-    let eqs0 = eq_list(body0);
-    let n0 = eqs0.len() as i64;
+    let held = held_in(body0);
     let ats: Vec<String> = std::iter::once(&at)
         .chain(also)
         .map(|s| s.to_string())
         .collect();
-    let gone = resolve(&mut want, &ats, n0, del)?;
+    let gone = resolve(&mut want, &ats, held.counts(), del)?;
     let want = spaced(body0, want);
     // Read shows the projected branch: html it already shows touches no
     // branch, even one that shows something else (an equation's picture
@@ -192,15 +191,10 @@ pub fn set_at(
     let mut wants = Vec::new();
     let pictures = picture_branches(o);
     for i in 0..branches {
-        if i == 0 || same_equations(&eqs0, &eq_list(o.text_body(i))) {
-            wants.push(want.clone());
-            continue;
-        }
-        if !gone.is_empty() || !in_order(&want, n0) {
-            let e = err_unsupported();
-            bail!(wrap e; "{e}: the object's other mc:AlternateContent version does not hold the text's equations (PowerPoint keeps a picture of them there), so it cannot follow an equation's deletion or reordering");
-        }
-        wants.push(without_equations(&want));
+        wants.push(match i {
+            0 => (want.clone(), gone.clone()),
+            _ => held.follow(&held_in(o.text_body(i)), &want, &gone)?,
+        });
     }
     if (0..)
         .zip(&pictures)
@@ -211,19 +205,13 @@ pub fn set_at(
     }
     let mut frags: Vec<Option<Vec<u8>>> = Vec::new();
     let mut before = Vec::new();
-    let none = BTreeMap::new();
-    for ((i, want), &picture) in (0..).zip(&wants).zip(&pictures) {
+    for ((i, (want, g)), &picture) in (0..).zip(&wants).zip(&pictures) {
         if picture {
             frags.push(None);
             continue;
         }
         let body = o.text_body(i);
         before.extend(link_ids(body));
-        let g = if same_equations(&eqs0, &eq_list(body)) {
-            &gone
-        } else {
-            &none
-        };
         let (frag, changed) =
             build_(body, want, rels.clone(), g).map_err(|err| in_version(i, &err))?;
         if !changed {
@@ -243,7 +231,7 @@ pub fn set_at(
         Some(r) => Some(&**r),
         None => None,
     };
-    for ((i, want), &picture) in (0..).zip(&wants).zip(&pictures) {
+    for ((i, (want, _)), &picture) in (0..).zip(&wants).zip(&pictures) {
         if picture {
             continue;
         }
@@ -254,7 +242,7 @@ pub fn set_at(
                 &errorf!(wrap e; "{e}: the text body is missing after writing"),
             ));
         };
-        // Equations are numbered where they now stand.
+        // Equations and fields are numbered where they now stand.
         let (got, k) = (key(&read_body_with(body, ctx)), key(&renumbered(want)));
         if got != k {
             return Err(in_version(

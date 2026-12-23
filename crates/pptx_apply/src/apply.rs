@@ -410,7 +410,7 @@ pub(crate) fn result(
     // Each equation address is listed once.
     let mut listed = BTreeSet::new();
     res.deleted.extend(
-        tx.deleted_equations()
+        tx.deleted_held()
             .into_iter()
             .chain(cell_eqs)
             .filter(|e| listed.insert(e.clone())),

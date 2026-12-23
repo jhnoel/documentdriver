@@ -88,7 +88,7 @@ pub fn replace(
     let mut s = String::new();
     let mut segs: Vec<Seg> = Vec::new();
     let mut its: Vec<Vec<Item>> = Vec::with_capacity(paras.len());
-    let eqs = equations(body);
+    let eqs = placeholders(body);
     for (pi, &p) in paras.iter().enumerate() {
         let para = pi as i64;
         if pi > 0 {
@@ -269,7 +269,7 @@ pub(crate) fn locate(
         }
         if is(it.el, DML, "fld") {
             let typ = it.el.attr("type").unwrap_or_default();
-            bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates", q(&typ));
+            bail!(wrap e; "{e}: it touches a field (a:fld type {}), whose text PowerPoint regenerates; select only text beside it", q(&typ));
         }
         if m.para < 0 {
             (m.para, m.ks, m.os) = (sg.para, sg.item, a - sg.start);

@@ -366,7 +366,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			res.Deleted = append(res.Deleted, s)
 		}
 	}
-	for _, e := range append(tx.DeletedEquations(), cellEqs...) {
+	for _, e := range append(tx.DeletedHeld(), cellEqs...) {
 		if !listed[e] {
 			listed[e] = true
 			res.Deleted = append(res.Deleted, e)

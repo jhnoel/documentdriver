@@ -27,7 +27,7 @@ func PictureFallback(o Object) bool {
 // the branch is a picture, or filled with one, and shows no text itself.
 func pictureBranches(o Object) []bool {
 	out := make([]bool, o.Branches())
-	if len(out) == 1 || len(eqList(o.TextBody(0))) == 0 || pictured(o, 0) {
+	if len(out) == 1 || len(heldIn(o.TextBody(0)).eqs) == 0 || pictured(o, 0) {
 		return out
 	}
 	for i := 1; i < len(out); i++ {
@@ -61,7 +61,7 @@ func blank(body *tree.Node) bool {
 	}
 	for _, p := range ReadBody(body).Paras {
 		for _, r := range p.Runs {
-			if r.eq() || strings.TrimSpace(r.Text) != "" {
+			if r.held() || strings.TrimSpace(r.Text) != "" {
 				return false
 			}
 		}

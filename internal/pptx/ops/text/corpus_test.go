@@ -107,7 +107,11 @@ func perturb(b Body) Body {
 		if len(text) == 0 {
 			q.Runs = append(q.Runs, Run{Text: "x"})
 		} else {
-			q.Runs[text[len(text)-1]].Text += " x"
+			if last := &q.Runs[text[len(text)-1]]; last.Fld == 0 {
+				last.Text += " x"
+			} else {
+				q.Runs = append(q.Runs, Run{Text: " x"}) // a field's text is derived
+			}
 			f := &q.Runs[text[0]].Fmt
 			if f.B == "on" {
 				f.B = ""

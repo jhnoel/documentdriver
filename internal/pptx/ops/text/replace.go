@@ -78,7 +78,7 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 	var sb strings.Builder
 	var segs []seg
 	its := make([][]item, len(paras))
-	eqs := equations(body)
+	eqs := placeholders(body)
 	for pi, p := range paras {
 		if pi > 0 {
 			segs = append(segs, seg{kind: segPara, start: sb.Len(), para: pi, n: 1})
@@ -219,7 +219,7 @@ func locate(segs []seg, its [][]item, a, z int) (match, error) {
 		}
 		if derive.Is(it.el, derive.DML, "fld") {
 			typ, _ := it.el.Attr("type")
-			return m, fmt.Errorf("%w: it touches a field (a:fld type %q), whose text PowerPoint regenerates", ErrCrossing, typ)
+			return m, fmt.Errorf("%w: it touches a field (a:fld type %q), whose text PowerPoint regenerates; select only text beside it", ErrCrossing, typ)
 		}
 		if m.para < 0 {
 			m.para, m.ks, m.os = sg.para, sg.item, a-sg.start

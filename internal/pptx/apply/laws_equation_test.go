@@ -62,21 +62,22 @@ func eqSlide() []byte {
 	)
 }
 
-// reEqRefs finds an equation placeholder's data-ref.
-var reEqRefs = regexp.MustCompile(`data-ref="[^"]*equation:[0-9]+"`)
+// reHeldRefs finds a placeholder's data-ref.
+var reHeldRefs = regexp.MustCompile(`data-ref="[^"]*(equation|field):[0-9]+"`)
 
-// eqTextSuite is the shape text suite on equations: its value is the
-// html, shown with the equations numbered where they stand (read after
-// a write numbers them so), varied by text written just before the
-// first equation, which keeps each equation, in its order.
+// eqTextSuite is the shape text suite on equations and fields: its value
+// is the html, shown with each kind numbered where it stands (read after
+// a write numbers them so), varied by text written just before the first
+// placeholder, which keeps each one, in its order.
 func eqTextSuite() *laws.Suite[string] {
 	s := shapeTextSuite()
 	s.Name = "equation text"
 	s.Show = func(v string) string {
-		k := 0
-		return reEqRefs.ReplaceAllStringFunc(v, func(string) string {
-			k++
-			return `data-ref="equation:` + strconv.Itoa(k) + `"`
+		n := map[string]int{}
+		return reHeldRefs.ReplaceAllStringFunc(v, func(ref string) string {
+			kind := reHeldRefs.FindStringSubmatch(ref)[1]
+			n[kind]++
+			return `data-ref="` + kind + `:` + strconv.Itoa(n[kind]) + `"`
 		})
 	}
 	s.Vary = func(rng *rand.Rand, _ laws.Target, cur string) string {

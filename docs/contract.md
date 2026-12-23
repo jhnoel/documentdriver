@@ -340,7 +340,7 @@ tables, below),
 | `slide.reorder` | `at` (a slide), `to` (another slide), `position` (`before`, `after`; required) |
 | `slide.duplicate` | `at` (a slide); `as`; `to` (a slide) and `position` (`before`, `after`), together or not at all |
 | `slide.set_speaker_notes` | `at` (a slide), `html` (the speaker notes, in `text.set`'s grammar; `""` is one empty paragraph) |
-| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation addresses, §7) |
+| `text.set` (pptx) | `at` (an object or a table cell), `html`, `delete` (equation and field addresses, §7) |
 | `document.set_properties` | `title`, `subject`, `creator`, `keywords`, `description`, `category`, `content_status` (at least one; no `at`; Core properties, below) |
 | `row.insert`, `column.insert` | `at` (a table row `slide3/s17/row:2` or grid column `slide3/s17/column:2`), `position` (`before`, `after`; required), `count` (1 to 1000, default 1) |
 | `row.delete`, `column.delete` | `at` (the first row or column deleted), `count` (1 to 1000, default 1) |
@@ -2510,6 +2510,7 @@ An address is a string that names one thing in one document.
 | table cell | `slide3/s17/row:2/cell:1` (1-based, no leading zero: `row:01` is `invalid_operation`) in the table `slide3/s17`; a row holds one cell per grid column, so `cell:c` is also the grid column. `$name/row:2/cell:1` with an alias | pptx | positional |
 | table row, column | `slide3/s17/row:2`, `slide3/s17/column:3` (1-based, no leading zero; `column:c` is the grid column `cell:c` lies in), taken by `row.insert`, `row.delete`, `column.insert`, `column.delete`; `$name/row:2` with an alias | pptx | positional |
 | equation | `slide3/s17/equation:1` (1-based, in document order in the text of the object, of the table cell `slide3/s17/row:2/cell:1/equation:1`, or of the slide's notes `slide3/equation:1`): a placeholder (§7), taken by `text.set`'s `delete`. `$name/equation:1` (`$name/row:2/cell:1/equation:1`) with an alias, in `delete` and in a placeholder's `data-ref` | pptx | positional |
+| field | `slide3/s17/field:1`, in the same places and forms as an equation, numbered apart from them: a placeholder (§7) | pptx | positional |
 | paragraph | `0A1B2C3D` (eight upper-case hex digits); `0A1B2C3D~2` for the second paragraph sharing that id | docx | yes (`~n` is positional) |
 | equation | `0A1B2C3D/equation:2` (1-based, in the paragraph) | docx | positional |
 | opaque content | `0A1B2C3D/opaque:2` (1-based, in the paragraph): a placeholder (§7) | docx | positional |
@@ -2735,6 +2736,17 @@ reorder). An `a14:m` inside a paragraph's own
 `mc:AlternateContent` is not shown; such a paragraph is rewritten
 only when the `html` leaves it unchanged. Writing a new equation is
 not supported.
+
+**pptx** fields (`a:fld`: a slide number, a date) are placeholders too,
+`<opaque data-ref="slide3/s17/field:1" data-kind="field"
+data-text="3"></opaque>` (`data-text`, the text the file last stored, is
+derived), and follow the same rules as equations, with two differences:
+a field has formatting, which stands around it (`<b><opaque …></b>`) and
+may be changed, and one in an `mc:AlternateContent` object may be moved or
+deleted. `text.replace` matches the text a field shows, and refuses
+(`operation_failed`) a match that touches one. A field inside a
+paragraph's own `mc:AlternateContent` shows as plain text. Writing a new
+field is not supported.
 
 **vsdx** text uses the pptx text grammar's subset that Visio stores
 (`help html`): `<p>`, `<ul><li>` (`data-char`), `<b> <i> <u> <s>`,

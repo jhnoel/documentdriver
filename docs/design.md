@@ -1632,8 +1632,14 @@ PowerPoint; each says what it rests on.
   unformatted runs and the boundary between adjacent unformatted runs
   (the merged run takes the first run's `a:rPr`), whitespace and comments
   between runs, and whitespace between paragraphs of a changed body. A
-  new line break is a bare `a:br`. Editing a field's text makes it a
-  plain run, as typing over a field does.
+  new line break is a bare `a:br`.
+- A field (`a:fld`) is a placeholder, `field:n`, as in vsdx: its text is
+  PowerPoint's to write, and text that looks the same (`Page 3`) would
+  make it plain without a word. `Run.Fld` numbers it beside `Run.Eq`;
+  unlike an equation it has formatting, so it stands inside `<b>` or a
+  span and only its `a:rPr` is written when that changes. `data-text` is
+  left out of every comparison. In another branch with as many fields
+  each keeps its own; one with none shows the text.
 - New elements reuse the DrawingML prefix (transitional or strict) in
   scope at the `p:txBody`; with none, each new `a:p` declares `a`.
   Children go in schema order (the CT_TextParagraphProperties and

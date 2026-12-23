@@ -47,6 +47,8 @@ mod equation_test;
 #[cfg(test)]
 mod fake_test;
 #[cfg(test)]
+mod field_test;
+#[cfg(test)]
 mod op_test;
 
 pub use body::*;

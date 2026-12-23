@@ -23,6 +23,8 @@ mod corpus_test;
 #[cfg(test)]
 mod deck_test;
 #[cfg(test)]
+mod field_test;
+#[cfg(test)]
 mod laws_cross_test;
 #[cfg(test)]
 mod laws_equation_test;

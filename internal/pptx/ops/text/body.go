@@ -63,8 +63,9 @@ type PFmt struct {
 	BuClr Fill
 }
 
-// Run is one text run (a:r or a:fld), or, when Br is set, a line break
-// (a:br), or, when Eq is not 0, an equation (a14:m). Runs are kept
+// Run is one text run (a:r), or, when Br is set, a line break
+// (a:br), or, when Eq is not 0, an equation (a14:m), or, when Fld is not
+// 0, a field (a:fld). Runs are kept
 // canonical: adjacent runs that differ in nothing HTML shows but their
 // language are merged when their language agrees, and empty ones that
 // show nothing are dropped, because HTML cannot show their boundaries.
@@ -78,14 +79,44 @@ type Run struct {
 	// <opaque data-ref="<at>/equation:<Eq>" data-kind="equation">; its
 	// Text and Fmt are empty.
 	Eq int
+	// Fld is, for a field (a slide number, a date), its 1-based number
+	// among the fields of the text body, as Eq is for an equation. A field
+	// shows as a placeholder, <opaque data-ref="<at>/field:<Fld>"
+	// data-kind="field" data-text="<Text>">, inside its formatting: Text is
+	// what the file stores for it, derived, and Fmt its own.
+	Fld int
 	// Ref is the placeholder's data-ref as Parse read it, for an
-	// equation sent back; SetAt resolves it to Eq against the body
-	// written. "" otherwise.
+	// equation or a field sent back; SetAt resolves it to Eq or Fld
+	// against the body written. "" otherwise.
 	Ref string
 }
 
 // eq reports whether the run is an equation placeholder.
-func (r Run) eq() bool { return r.Eq != 0 || r.Ref != "" }
+func (r Run) eq() bool { return r.Eq != 0 || r.Ref != "" && !isFieldRef(r.Ref) }
+
+// fld reports whether the run is a field placeholder.
+func (r Run) fld() bool { return r.Fld != 0 || r.Ref != "" && isFieldRef(r.Ref) }
+
+// held reports whether the run is a placeholder, of either kind.
+func (r Run) held() bool { return r.Eq != 0 || r.Fld != 0 || r.Ref != "" }
+
+// mark returns which placeholder the run is; its N is 0 for one Parse read
+// and SetAt has not resolved.
+func (r Run) mark() Mark {
+	if r.fld() {
+		return Mark{Field: true, N: r.Fld}
+	}
+	return Mark{N: r.Eq}
+}
+
+// resolved returns the placeholder run r as the one m names.
+func (r Run) resolved(m Mark) Run {
+	r.Eq, r.Fld, r.Ref = m.N, 0, ""
+	if m.Field {
+		r.Eq, r.Fld = 0, m.N
+	}
+	return r
+}
 
 // Fmt is a run's own formatting. The zero Fmt sets nothing.
 type Fmt struct {
@@ -358,7 +389,7 @@ func renderPara(w *strings.Builder, p Para, tag string, hex bool, at string) {
 			w.WriteString(`<opaque data-ref="` + attrEsc(eqRef(at, r)) + `" data-kind="equation"></opaque>`)
 			continue
 		}
-		renderRun(w, r, hex, lang)
+		renderRun(w, r, hex, lang, at)
 	}
 	w.WriteString("</" + tag + ">")
 }
@@ -379,8 +410,9 @@ func colorCSS(prop, data string, c Color, hex bool, styles, attrs *[]string) {
 }
 
 // renderRun writes a run; plang is the language its paragraph's tag
-// shows, which the run does not repeat.
-func renderRun(w *strings.Builder, r Run, hex bool, plang string) {
+// shows, which the run does not repeat. A field's data-ref is under the
+// address at; its data-text, a displayed value, is written with hex.
+func renderRun(w *strings.Builder, r Run, hex bool, plang, at string) {
 	if r.Br {
 		w.WriteString("<br/>")
 		return
@@ -474,6 +506,13 @@ func renderRun(w *strings.Builder, r Run, hex bool, plang string) {
 		attrs = append(attrs, `lang="`+attrEsc(f.Lang)+`"`)
 	}
 	txt := xmlText(r.Text)
+	if r.fld() {
+		txt = `<opaque data-ref="` + attrEsc(eqRef(at, r)) + `" data-kind="field"`
+		if hex {
+			txt += ` data-text="` + attrEsc(r.Text) + `"`
+		}
+		txt += `></opaque>`
+	}
 	if len(styles) > 0 || len(attrs) > 0 {
 		w.WriteString("<span")
 		if len(styles) > 0 {
@@ -491,18 +530,14 @@ func renderRun(w *strings.Builder, r Run, hex bool, plang string) {
 	}
 }
 
-// eqRef is the data-ref of equation run r under the address at:
-// at/equation:n, or equation:n when at is "". A run Parse read and SetAt
-// has not resolved keeps the data-ref it was given.
+// eqRef is the data-ref of placeholder run r under the address at:
+// at/equation:n or at/field:n, without at/ when at is "". A run Parse read
+// and SetAt has not resolved keeps the data-ref it was given.
 func eqRef(at string, r Run) string {
-	if r.Eq == 0 {
+	if r.mark().N == 0 {
 		return r.Ref
 	}
-	ref := "equation:" + strconv.Itoa(r.Eq)
-	if at != "" {
-		ref = at + "/" + ref
-	}
-	return ref
+	return r.mark().Address(at)
 }
 
 // fontCSS writes a typeface as a CSS font-family value: var(--mj-lt) for
@@ -523,11 +558,11 @@ func fontCSS(tf string) string {
 func canonical(runs []Run) []Run {
 	var out []Run
 	for _, r := range runs {
-		if !r.Br && !r.eq() && r.Fmt.bare() {
+		if !r.Br && !r.held() && r.Fmt.bare() {
 			if r.Text == "" {
 				continue
 			}
-			if n := len(out); n > 0 && !out[n-1].Br && !out[n-1].eq() && out[n-1].Fmt.bare() && out[n-1].Fmt.Lang == r.Fmt.Lang {
+			if n := len(out); n > 0 && !out[n-1].Br && !out[n-1].held() && out[n-1].Fmt.bare() && out[n-1].Fmt.Lang == r.Fmt.Lang {
 				out[n-1].Text += r.Text
 				continue
 			}
