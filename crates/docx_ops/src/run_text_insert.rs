@@ -64,12 +64,14 @@ impl InsertText {
     /// it; breaks passed over, typingRPr), recorded as a tracked insertion; inside or beside the author's own
     /// pending insertion it joins that insertion. It is text.replace of an
     /// empty range: the text around the point is never rewritten, so the
-    /// direct-mode guard of a replacement does not apply. With html, the text
+    /// direct-mode guard of a replacement does not apply. Beside text in a
+    /// direction wrapper the new text goes into it (anchorDirection). With html, the text
     /// and the references of new footnotes and endnotes (insertPieces) go in
     /// at the point as one insertion, the notes into their notes parts.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         let mut t = env.text_target_of(&self.at)?;
         t.beside = true;
+        t.anchor_after = self.position.0 == "after";
         if let Some(with) = &self.with {
             check_with("with", with)?;
         }

@@ -61,6 +61,7 @@ name = "documentdriver"
 version = "0.0.0"
 dependencies = [
  "cli",
+ "docs",
  "docx_cli",
  "godrive",
  "gostd",
@@ -230,6 +231,7 @@ dependencies = [
  "ooxml_edit",
  "ooxml_schema",
  "ooxml_tree",
+ "ooxml_xmlscan",
  "opc",
 ]
 
@@ -265,6 +267,7 @@ dependencies = [
  "casefold",
  "cli",
  "docx_model",
+ "docx_revise",
  "docx_view",
  "godrive",
  "gostd",
@@ -314,6 +317,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_edit",
  "ooxml_tree",
+ "opc",
 ]
 
 [[package]]
@@ -463,6 +467,7 @@ dependencies = [
  "ooxml_ctypes",
  "ooxml_splice",
  "ooxml_tree",
+ "ooxml_xmlscan",
 ]
 
 [[package]]
@@ -511,7 +516,9 @@ dependencies = [
 name = "pptx_cli"
 version = "0.0.0"
 dependencies = [
+ "ascii",
  "cli",
+ "docs",
  "geom",
  "godrive",
  "gostd",
@@ -573,6 +580,7 @@ dependencies = [
 name = "pptx_model"
 version = "0.0.0"
 dependencies = [
+ "casefold",
  "cli",
  "geom",
  "godrive",
@@ -772,6 +780,7 @@ version = "0.0.0"
 dependencies = [
  "ascii",
  "cli",
+ "docs",
  "geom",
  "godrive",
  "gostd",
@@ -1092,6 +1101,7 @@ name = "xlsx_cli"
 version = "0.0.0"
 dependencies = [
  "cli",
+ "docs",
  "godrive",
  "gostd",
  "plan",

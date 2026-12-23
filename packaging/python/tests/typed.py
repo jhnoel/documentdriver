@@ -40,4 +40,6 @@ def closed(deck: pptx.Document) -> None:
     vsdx.Plan().object_add(at="page0", kind="connector")
     vsdx.Plan().object_add(at="page0", kind="shape")  # type: ignore[arg-type]
     deck.render(slide="slide1")
+    deck.render("slide1")
+    deck.read("slide1", units="pt")
     deck.render()  # type: ignore[call-arg]

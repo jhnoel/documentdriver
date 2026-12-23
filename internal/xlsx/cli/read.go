@@ -95,7 +95,7 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 		return runReadComments(p, stdout)
 	}
 	if p.Has("kind") && p.Get("kind") != "workbook" {
-		return cli.Errorf(cli.CodeInvalidOperation, "--kind", "not yet supported: --kind %s (workbook and comments are)", p.Get("kind"))
+		return cli.Errorf(cli.CodeInvalidOperation, "--kind", "not yet supported: --kind %s (workbook and comments are)", p.Get("kind")).WithHint("without --kind, read lists the workbook's sheets, names and tables")
 	}
 	if p.Has("kind") && (p.Has("sheet") || p.Has("range")) {
 		return cli.Errorf(cli.CodeUsage, "--kind", "--kind workbook goes with neither --sheet nor --range")

@@ -1,5 +1,5 @@
 use crate::*;
-use docx_html::{Atom, AtomKind, BrKind, Fmt, Opt, RunSeed};
+use docx_html::{AtomKind, BrKind, Fmt, Opt, RunSeed};
 use docx_model::LeafKind;
 use gostd::{strings, unicode};
 use ooxml_tree::Node;
@@ -61,9 +61,12 @@ pub(crate) struct Reuse {
     /// there (span.Isolate) lets the next comparison keep the ends whole.
     pub(crate) cuts: Vec<i64>,
     /// in, when in.c is set, is the wrapper that holds the content to
-    /// write (a change inside a link, smart tag or custom XML, in either
-    /// mode): it goes into in.c before before, or at its end.
+    /// write (a change inside a link, smart tag, custom XML or direction
+    /// wrapper, in either mode): it goes into in.c before before, or at its end.
     pub(crate) in_: Inner,
+    /// no_direction: the content to write would lose the direction
+    /// (w:bdo, w:dir) of text it replaces; the replacement is refused.
+    pub(crate) no_direction: bool,
 }
 
 /// Seeds are the seeds reuse_content gives new content.
@@ -160,7 +163,7 @@ impl Seeds<'_> {
 }
 
 /// same_seed reports whether a and b are one seed.
-fn same_seed(a: &Option<Rc<RunSeed>>, b: &Option<Rc<RunSeed>>) -> bool {
+pub(crate) fn same_seed(a: &Option<Rc<RunSeed>>, b: &Option<Rc<RunSeed>>) -> bool {
     match (a, b) {
         (Some(a), Some(b)) => Rc::ptr_eq(a, b),
         (None, None) => true,
@@ -183,7 +186,8 @@ fn same_seed(a: &Option<Rc<RunSeed>>, b: &Option<Rc<RunSeed>>) -> bool {
 /// (complex-script fonts and sizes, language, proofing) and inherited
 /// ones stay as they were. Content the comparison cannot follow (a
 /// revision, an element read does not show as one of these) keeps none
-/// and seeds none: the paragraph is rewritten from the HTML alone. rd
+/// and seeds none but where the run at its place sets a direction
+/// (seedDirection): the paragraph is rewritten from the HTML alone. rd
 /// holds the reads of p's part (styles, link targets) the operation
 /// shares across its paragraphs.
 pub(crate) fn reuse_content(
@@ -194,9 +198,21 @@ pub(crate) fn reuse_content(
     trim: bool,
     words: bool,
 ) -> Reuse {
+    let mut seeds = Seeds {
+        rd,
+        seeds: HashMap::new(),
+        changed: HashMap::new(),
+    };
     let Some(old) = old_units(rd, p, pieces) else {
+        let old = current_units(p);
+        let c = shared_direction(p, &old, atoms);
         return Reuse {
-            atoms: atoms.to_vec(),
+            atoms: seed_direction(&old, atoms, |run| seeds.changed_of(run)),
+            in_: Inner {
+                c,
+                ..Default::default()
+            },
+            no_direction: !atoms.is_empty() && loses_direction(&old, c),
             ..Default::default()
         };
     };
@@ -207,11 +223,6 @@ pub(crate) fn reuse_content(
     // (build.SameOnParagraph), so only there, and only that part, takes
     // part in the comparison.
     let breaks_shown = old.iter().all(|u| u.kind == Some(AtomKind::AtomBr));
-    let mut seeds = Seeds {
-        rd,
-        seeds: HashMap::new(),
-        changed: HashMap::new(),
-    };
     let (n_o, n_n) = (old.len(), news.len());
 
     let mut pre = 0;
@@ -258,13 +269,30 @@ pub(crate) fn reuse_content(
                 out.before = old[n_o - keep_suf as usize].ctx.top;
             }
         }
+        let (from, to) = (wpre as usize, wsuf as usize);
+        out.no_direction = from < n_n - to && loses_direction(&old[from..n_o - to], out.in_.c);
+    } else {
+        out.no_direction = n_n > 0 && loses_direction(&old, None);
     }
     // seed_at is the seed of new unit j: the run at its place, the same
     // unit's in the common start and end, else (changed content, seeded
     // as changed) the old content between at the same offset (the last
-    // of it beyond), else the run before or after; None for none.
-    let mut seed_at = |j: usize| {
-        let i = aligned_unit(j as i64, pre as i64, suf as i64, n_o as i64, n_n as i64);
+    // of it beyond), else the run before or after; None for none. Beside
+    // a run that sets a direction, text the same but for its formatting
+    // keeps its place too, so the direction stays with its text.
+    let (seed_pre, seed_suf) = if any_directed(&old) {
+        text_ends(&old, &news, pre, suf)
+    } else {
+        (pre, suf)
+    };
+    let seed_at = |j: usize| {
+        let i = aligned_unit(
+            j as i64,
+            seed_pre as i64,
+            seed_suf as i64,
+            n_o as i64,
+            n_n as i64,
+        );
         let run = old.get(usize::try_from(i).ok()?)?.ctx.run;
         if (j < pre || j >= n_n - suf)
             && let Some(seed) = seeds.of(run)
@@ -276,48 +304,7 @@ pub(crate) fn reuse_content(
         // run does: unchanged and changed text beside it stay one run.
         seeds.changed_of(run)
     };
-    let stop = n_n - keep_suf as usize;
-    let mut j = keep_pre as usize;
-    while j < stop {
-        let u = &news[j];
-        j += 1;
-        let Some(a) = u.ctx.atom.as_deref() else {
-            continue;
-        };
-        let mut seed = a.seed.clone();
-        let mut text = a.text.as_str();
-        if matches!(
-            a.kind,
-            AtomKind::AtomChar | AtomKind::AtomTab | AtomKind::AtomBr
-        ) {
-            seed = seed_at(j - 1);
-        }
-        if a.kind == AtomKind::AtomChar {
-            // The characters of one atom with one seed stay one atom.
-            while j < stop && Rc::ptr_eq(&news[j].ctx, &u.ctx) && same_seed(&seed_at(j), &seed) {
-                j += 1;
-            }
-            let end = news
-                .get(j)
-                .filter(|n| Rc::ptr_eq(&n.ctx, &u.ctx))
-                .map_or(text.len(), |n| n.off as usize);
-            text = text.get(u.off as usize..end).unwrap_or_default();
-        }
-        // Every field but the text, which an atom of several seeds shares.
-        out.atoms.push(Atom {
-            kind: a.kind,
-            fmt: a.fmt.clone(),
-            fmt_pending: a.fmt_pending.clone(),
-            br: a.br,
-            ins: a.ins.clone(),
-            del: a.del.clone(),
-            link: a.link.clone(),
-            field: a.field.clone(),
-            text: text.into(),
-            seed,
-            atom_object: a.atom_object.clone(),
-        });
-    }
+    out.atoms = seeded_atoms(&news, keep_pre as usize, n_n - keep_suf as usize, seed_at);
     out
 }
 
@@ -586,7 +573,10 @@ impl UnitWalk {
                     v: docx_model::attr_or(n, "instr").into_owned(),
                     ok: true,
                 };
-            } else if !docx_model::is_w(n, "smartTag") && !docx_model::is_w(n, "customXml") {
+            } else if !docx_model::is_w(n, "smartTag")
+                && !docx_model::is_w(n, "customXml")
+                && !sets_direction(n)
+            {
                 return false;
             }
             if !self.walk(n, &ctx, depth + 1) {
@@ -602,8 +592,8 @@ impl UnitWalk {
 /// w:t too), line breaks and
 /// non-breaking hyphens of runs, its placeholders and equations by
 /// address (pieces), inside hyperlinks (with their href as read shows
-/// it), simple fields (with their instruction), smart tags and custom
-/// XML. Run content read does not show (a last rendered page break) is
+/// it), simple fields (with their instruction), smart tags, custom
+/// XML and direction wrappers. Run content read does not show (a last rendered page break) is
 /// no unit; a soft hyphen is the character U+00AD. False when p holds
 /// content the comparison does not follow: a revision, deleted text, or
 /// an element read shows some other way. rd gives the hyperlink
@@ -844,6 +834,7 @@ pub(crate) fn resolved_fmt(r: &docx_view::RunFormat) -> docx_html::Fmt {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use docx_html::Atom;
 
     /// units are the units of plain text s.
     fn units(s: &str) -> Vec<Unit> {

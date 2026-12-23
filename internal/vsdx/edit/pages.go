@@ -61,6 +61,11 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 		if !seenAny || pid > largest {
 			largest, seenAny = pid, true
 		}
+		for _, attr := range [...]string{"BackPage", "AssociatedPage"} {
+			if other, ok := connectID(p, attr); ok && other != noID {
+				largest = max(largest, other)
+			}
+		}
 		if hasAfter && pid == afterAddr.Container {
 			afterSeen++
 			if afterSeen == afterAddr.PageDup {
@@ -78,6 +83,11 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 		}
 		nextID = largest + 1
 	}
+	// Nor does a new page take an ID something still names: a comment
+	// or a window left of a page that is gone.
+	if named, ok := w.highestPageNamed(); ok && named >= nextID {
+		nextID = named + 1
+	}
 	rels, err := w.pkg.Rels(w.pagesPart)
 	if err != nil {
 		// The new page's relationship cannot be added to a
@@ -90,7 +100,7 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: page entry: %w", err)
 	}
-	nodes, err := w.core.Parse(root, frag, nil)
+	nodes, err := w.Parse(root, frag)
 	if err != nil {
 		return "", fmt.Errorf("vsdx edit: page entry: %w", err)
 	}
@@ -134,60 +144,70 @@ func (w *Workspace) AddPage(entry func(relID string) ([]byte, error), after stri
 	return vsd.PageID(nextID, 1), nil
 }
 
-// RenamePage sets a page's Name and NameU; a name another page has
-// (ignoring case) is refused. Chunk E2.
-func (w *Workspace) RenamePage(page, name string) error {
+// RenamePage sets a page's Name and NameU, and rewrites what names the
+// page by its name (renameRefs); a name another page has (ignoring case)
+// is refused. It returns the addresses of the shapes and pages that were
+// rewritten. Chunk E2.
+func (w *Workspace) RenamePage(page, name string) ([]string, error) {
 	if name == "" {
-		return errors.New("vsdx edit: a page name cannot be empty")
+		return nil, errors.New("vsdx edit: a page name cannot be empty")
 	}
 	a, err := vsd.Parse(page)
 	if err != nil {
-		return fmt.Errorf("vsdx edit: %w", err)
+		return nil, fmt.Errorf("vsdx edit: %w", err)
 	}
 	if a.Kind != vsd.KindPage || a.InMaster {
-		return fmt.Errorf("vsdx edit: %s: want a page address (page0)", page)
+		return nil, fmt.Errorf("vsdx edit: %s: want a page address (page0)", page)
 	}
 	if w.pagesPart == "" {
-		return fmt.Errorf("%w: %s", ErrNotFound, page)
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, page)
 	}
 	root, err := w.pagesRoot(page)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	target := findPageElem(root, a.Container, a.PageDup)
 	if target == nil {
-		return fmt.Errorf("%w: %s", ErrNotFound, page)
+		return nil, fmt.Errorf("%w: %s", ErrNotFound, page)
 	}
 	for p := range root.ElementsSeq() {
 		if !isElem(p, vsd.ElemPage) || p == target {
 			continue
 		}
 		if n, _ := p.Attr("Name"); ascii.EqualFold(n, name) {
-			return fmt.Errorf("vsdx edit: page name %q is already used", name)
+			return nil, fmt.Errorf("vsdx edit: page name %q is already used", name)
 		}
 		if n, _ := p.Attr("NameU"); ascii.EqualFold(n, name) {
-			return fmt.Errorf("vsdx edit: page name %q is already used", name)
+			return nil, fmt.Errorf("vsdx edit: page name %q is already used", name)
 		}
 	}
-	h := w.core.Target(w.pagesPart, page, []*tree.Node{target})
-	if err := h.SetAttr(core.Path{}, "NameU", name); err != nil {
-		return err
-	}
-	if err := h.SetAttr(core.Path{}, "Name", name); err != nil {
-		return err
-	}
-	seen := 0
+	at, seen := -1, 0
 	for i := range w.doc.Pages {
 		if w.doc.Pages[i].ID != a.Container {
 			continue
 		}
-		seen++
-		if seen == a.PageDup {
-			w.doc.Pages[i].Name, w.doc.Pages[i].NameU = name, name
+		if seen++; seen == a.PageDup {
+			at = i
 			break
 		}
 	}
-	return nil
+	var changed []string
+	if at >= 0 {
+		if changed, err = w.renameRefs(at, name); err != nil {
+			return nil, err
+		}
+	}
+	h := w.core.Target(w.pagesPart, page, []*tree.Node{target})
+	if err := h.SetAttr(core.Path{}, "NameU", name); err != nil {
+		return nil, err
+	}
+	if err := h.SetAttr(core.Path{}, "Name", name); err != nil {
+		return nil, err
+	}
+	if at >= 0 {
+		w.doc.Pages[at].Name, w.doc.Pages[at].NameU = name, name
+	}
+	return changed, nil
 }
 
 // findPageElem returns the dup-th Page with stored ID id in root (the

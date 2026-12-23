@@ -1,6 +1,8 @@
 package apply
 
 import (
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -40,6 +42,9 @@ func TestTableStructureOps(t *testing.T) {
 			[]string{"w:ins", "w:del"}},
 		{"column insert", "direct", `[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1}]`,
 			[]string{`<w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:gridCol w:w="3000"/>`, `A1</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p w14:paraId=`},
+			nil},
+		{"column insert with cells", "direct", `[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["<b>new</b>"],"as":"c"},{"op":"text.insert","at":"$c_r2c1","position":"after","with":"filled"}]`,
+			[]string{`<w:rPr><w:b/></w:rPr><w:t>new</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000012"><w:r><w:t>B1`, `<w:r><w:t>filled</w:t></w:r></w:p></w:tc><w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2`},
 			nil},
 		{"column delete", "direct", `[{"op":"column.delete","at":"table:1/column:1","count":1}]`,
 			[]string{`<w:tblGrid><w:gridCol w:w="3000"/></w:tblGrid>`, "B1", "B2"},
@@ -87,6 +92,7 @@ func TestTableStructureRefusals(t *testing.T) {
 	merged := strings.Replace(gridBody, `<w:tc><w:p w14:paraId="00000021">`, `<w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p w14:paraId="00000021">`, 1)
 	merged = strings.Replace(merged, `<w:tc><w:p w14:paraId="00000022"><w:r><w:t>B2</w:t></w:r></w:p></w:tc>`, "", 1)
 	foreign := strings.Replace(gridBody, `<w:r><w:t>B2</w:t></w:r>`, `<w:ins w:id="9" w:author="Bob" w:date="2020-01-01T00:00:00Z"><w:r><w:t>B2</w:t></w:r></w:ins>`, 1)
+	loose := strings.Replace(gridBody, `<w:gridCol w:w="3000"/>`, `<w:gridCol w:w="3000"/><w:gridCol w:w="960"/>`, 1)
 	wide := strings.Replace(merged, `<w:gridSpan w:val="2"/>`, `<w:gridSpan w:val="1001"/>`, 1)
 	tall := `<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr>` +
 		strings.Repeat(`<w:tr><w:tc><w:tcPr><w:gridSpan w:val="1000"/><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr>`, 100) + `</w:tbl><w:p/>`
@@ -99,6 +105,14 @@ func TestTableStructureRefusals(t *testing.T) {
 		{"merge tracked", gridBody, `[{"op":"cell.merge","at":"table:1/row:1/cell:1","row_span":1,"column_span":2}]`, []string{"track"}, "refused_in_mode", "ops[0]"},
 		{"split tracked", merged, `[{"op":"cell.split","at":"table:1/row:2/cell:1"}]`, []string{"track"}, "refused_in_mode", "ops[0]"},
 		{"row insert in a merged table", merged, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
+		{"more cells than the row has", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a","b","c"]}]`, []string{"track", "direct"}, "operation_failed", "ops[0].cells"},
+		{"more cells than the column has", gridBody, `[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["a","b","c"]}]`, []string{"direct"}, "operation_failed", "ops[0].cells"},
+		{"a column cell's html", gridBody, `[{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"cells":["a","<foo>b</foo>"]}]`, []string{"direct"}, "invalid_operation", "ops[0].cells[1]"},
+		{"a column cell alias taken", gridBody, `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<p>x</p>","as":"c_r2c1"},{"op":"column.insert","at":"table:1/column:1","position":"after","count":1,"as":"c"}]`, []string{"direct"}, "invalid_operation", "ops[1].as"},
+		{"a cell's html", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a","<foo>b</foo>"]}]`, []string{"track", "direct"}, "invalid_operation", "ops[0].cells[1]"},
+		{"a note in a cell", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a<footnote>n</footnote>"]}]`, []string{"track", "direct"}, "invalid_operation", "ops[0].cells[0]<footnote>"},
+		{"a cell alias taken", gridBody, `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<p>x</p>","as":"r_r1c2"},{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"as":"r"}]`, []string{"track", "direct"}, "invalid_operation", "ops[1].as"},
+		{"row insert in a table narrower than its grid", loose, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
 		{"foreign revision", foreign, `[{"op":"row.delete","at":"table:1/row:1","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
 		{"every row", gridBody, `[{"op":"row.delete","at":"table:1/row:1","count":2}]`, []string{"track", "direct"}, "operation_failed", "ops[0].count"},
 		{"every column", gridBody, `[{"op":"column.delete","at":"table:1/column:1","count":2}]`, []string{"direct"}, "operation_failed", "ops[0].count"},
@@ -124,10 +138,8 @@ func TestTableStructureRefusals(t *testing.T) {
 }
 
 // TestDeleteTableInTextBox: a table that is a text box's only block is
-// inside content read shows as a placeholder, so read does not show it
-// and table.delete refuses it by name in both modes, writing nothing
-// (hunt6 #3; it used to delete it, leaving the text box a closing
-// paragraph); and a table without rows is refused as unreadable in both
+// one the markup shows without an address, and table.delete refuses it by
+// name in both modes, writing nothing; and a table without rows is refused as unreadable in both
 // modes.
 func TestDeleteTableInTextBox(t *testing.T) {
 	box := `<w:p w14:paraId="0000000A"><w:r><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml"><v:textbox><w:txbxContent>` +
@@ -140,8 +152,8 @@ func TestDeleteTableInTextBox(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "placeholder") {
-			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the placeholder", mode, r.Outcome, r.Diagnostic)
+		if r.Outcome != Rejected || r.Diagnostic.Code != "operation_failed" || r.Diagnostic.Path != "ops[0].at" || !strings.Contains(r.Diagnostic.Message, "text box") {
+			t.Errorf("%s: %s %+v, want operation_failed at ops[0].at naming the text box", mode, r.Outcome, r.Diagnostic)
 		}
 	}
 	rowless := `<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid></w:tbl><w:p w14:paraId="0000000A"/>`
@@ -223,6 +235,52 @@ func TestInsertTableBeforeMarkers(t *testing.T) {
 		i := strings.LastIndex(got, "</w:tbl>"+end+"<w:p")
 		if i < 0 || !strings.HasSuffix(got, "</w:p></w:tc></w:tr></w:tbl>") && !strings.HasSuffix(got, "/></w:tc></w:tr></w:tbl>") {
 			t.Errorf("before %q the cell does not end in a paragraph:\n%s", end, got)
+		}
+	}
+}
+
+// TestInsertRowCells: row.insert fills its new row from cells, the cells
+// left out empty, and a later operation of the plan writes to a cell's
+// paragraph by its alias, whose address the result gives. read shows the
+// row as written; tracked, rejecting it gives the input back.
+func TestInsertRowCells(t *testing.T) {
+	path := writeDocx(t, gridBody)
+	input := mainXML(t, path)
+	for _, mode := range []string{"direct", "track"} {
+		out := filepath.Join(t.TempDir(), "out.docx")
+		ops := `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["<b>new</b> &amp; \"text\""],"as":"r"},` +
+			`{"op":"text.insert","at":"$r_r1c2","position":"after","with":"filled"}]`
+		if err := runPlan(path, out, mode, ops); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if mode == "track" {
+			back := filepath.Join(t.TempDir(), "back.docx")
+			if err := settleFile(out, back, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := mainXML(t, back); got != input {
+				t.Errorf("rejected:\n%s\nwant\n%s", got, input)
+			}
+			if got := tableXML(t, out); !strings.Contains(got, `<w:trPr><w:cantSplit/><w:ins `) || strings.Count(got, "<w:ins ") < 3 {
+				t.Errorf("the row and its text are not recorded as inserted:\n%s", got)
+			}
+			out = settled(t, out)
+		}
+		row := regexp.MustCompile(` w14:paraId="[0-9A-F]{8}"| xml:space="preserve"`).ReplaceAllString(strings.Split(tableXML(t, out), "<w:tr>")[2], "")
+		if want := `<w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>new</w:t></w:r><w:r><w:t> &amp; "text"</w:t></w:r></w:p></w:tc>` +
+			`<w:tc><w:p><w:r><w:t>filled</w:t></w:r></w:p></w:tc></w:tr>`; row != want {
+			t.Errorf("%s: the new row is\n%s\nwant\n%s", mode, row, want)
+		}
+		r, err := runText(path, opsText(t, path, mode, ops), Options{View: viewOpt})
+		if err != nil || r.Outcome != Previewed {
+			t.Fatalf("%s: %+v, %v", mode, r, err)
+		}
+		id := r.Aliases["r_r1c2"]
+		if r.Aliases["r/row:1"] != "table:1/row:2" || !strings.Contains(string(zipEntries(t, r.Snapshot)["word/document.xml"]), `w14:paraId="`+id+`"`) {
+			t.Errorf("%s: aliases %v", mode, r.Aliases)
+		}
+		if doc, err := project(out); err != nil || !strings.Contains(doc, "<b>new</b> &amp; ") || !strings.Contains(doc, "filled") {
+			t.Errorf("%s: read does not show the row: %v", mode, err)
 		}
 	}
 }

@@ -4,7 +4,6 @@ use ooxml_edit::Path;
 use ooxml_tree::Node;
 use pptx_derive::{DML, REL, attr_ns, is};
 use pptx_ops_edit::{a, p};
-use std::collections::BTreeMap;
 use std::rc::Rc;
 
 /// Object is what the text operations need from an edit.Handle, which
@@ -144,19 +143,23 @@ pub fn set_with(
 }
 
 /// SetAt is SetWith for the text of the address at (as RenderAt shows
-/// it), with the equations the html leaves out listed in del. Each
-/// equation of the projected branch must be sent back, as the placeholder
-/// read shows (data-ref at/equation:n), exactly once, or listed in del,
-/// which deletes it; anything else is a *RefError or a *MissingError, and
-/// writes nothing. A placeholder keeps its equation's bytes wherever the
-/// html places it.
+/// it), with the equations and fields the html leaves out listed in del.
+/// Each one of the projected branch must be sent back, as the placeholder
+/// read shows (data-ref at/equation:n or at/field:n), exactly once, or
+/// listed in del, which deletes it; anything else is a *RefError or a
+/// *MissingError, and writes nothing. A placeholder keeps its equation's
+/// bytes, or its field with the formatting around it, wherever the html
+/// places it.
 ///
-/// Another branch holding the same equations follows every edit. One
-/// that does not (PowerPoint's picture fallback, whose picture shows the
-/// equations) is written with the html's text alone, provided every
-/// equation stays, in its order; a delete or a reorder, which would leave
-/// the picture showing what the choice no longer holds, fails with
-/// ErrUnsupported.
+/// Another branch holding the same equations follows every edit. A picture
+/// of the text (PictureFallback, as PowerPoint writes it) is left as it is:
+/// text written there would show on top of the picture. One without the
+/// equations and no picture is written with the html's text alone. In both
+/// every equation must stay, in its order: a delete or a reorder, which
+/// would leave the branch showing what the choice no longer holds, fails
+/// with ErrUnsupported.
+///
+/// A line feed in the html's text is written as a space (spaced).
 ///
 /// also are other names of the text (an alias, $d, of an object the plan
 /// made), which data-refs and del entries may use in place of at.
@@ -170,14 +173,13 @@ pub fn set_at(
 ) -> std::result::Result<(), gostd::Error> {
     let mut want = parse_edit(html)?;
     let body0 = o.text_body(0);
-    let eqs0 = eq_list(body0);
-    let n0 = eqs0.len() as i64;
+    let held = held_in(body0);
     let ats: Vec<String> = std::iter::once(&at)
         .chain(also)
         .map(|s| s.to_string())
         .collect();
-    let gone = resolve(&mut want, &ats, n0, del)?;
-    let want = want;
+    let gone = resolve(&mut want, &ats, held.counts(), del)?;
+    let want = spaced(body0, want);
     // Read shows the projected branch: html it already shows touches no
     // branch, even one that shows something else (an equation's picture
     // fallback, a choice with text of its own).
@@ -187,32 +189,29 @@ pub fn set_at(
     let branches = o.branches();
     // What each branch is made to show.
     let mut wants = Vec::new();
+    let pictures = picture_branches(o);
     for i in 0..branches {
-        if i == 0 || same_equations(&eqs0, &eq_list(o.text_body(i))) {
-            wants.push(want.clone());
-            continue;
-        }
-        if !gone.is_empty() || !in_order(&want, n0) {
-            let e = err_unsupported();
-            bail!(wrap e; "{e}: the object's other mc:AlternateContent version does not hold the text's equations (PowerPoint keeps a picture of them there), so it cannot follow an equation's deletion or reordering");
-        }
-        wants.push(without_equations(&want));
+        wants.push(match i {
+            0 => (want.clone(), gone.clone()),
+            _ => held.follow(&held_in(o.text_body(i)), &want, &gone)?,
+        });
     }
-    if (0..branches).any(|i| o.text_body(i).is_none()) {
+    if (0..)
+        .zip(&pictures)
+        .any(|(i, picture)| !picture && o.text_body(i).is_none())
+    {
         o.ensure(&Path::default(), &p("txBody"))?;
         o.ensure(&Path(vec![p("txBody")]), &a("bodyPr"))?;
     }
     let mut frags: Vec<Option<Vec<u8>>> = Vec::new();
     let mut before = Vec::new();
-    let none = BTreeMap::new();
-    for (i, want) in (0..).zip(&wants) {
+    for ((i, (want, g)), &picture) in (0..).zip(&wants).zip(&pictures) {
+        if picture {
+            frags.push(None);
+            continue;
+        }
         let body = o.text_body(i);
         before.extend(link_ids(body));
-        let g = if same_equations(&eqs0, &eq_list(body)) {
-            &gone
-        } else {
-            &none
-        };
         let (frag, changed) =
             build_(body, want, rels.clone(), g).map_err(|err| in_version(i, &err))?;
         if !changed {
@@ -232,7 +231,10 @@ pub fn set_at(
         Some(r) => Some(&**r),
         None => None,
     };
-    for (i, want) in (0..).zip(&wants) {
+    for ((i, (want, _)), &picture) in (0..).zip(&wants).zip(&pictures) {
+        if picture {
+            continue;
+        }
         let e = err_inexpressible();
         let Some(body) = o.text_body(i) else {
             return Err(in_version(
@@ -240,7 +242,7 @@ pub fn set_at(
                 &errorf!(wrap e; "{e}: the text body is missing after writing"),
             ));
         };
-        // Equations are numbered where they now stand.
+        // Equations and fields are numbered where they now stand.
         let (got, k) = (key(&read_body_with(body, ctx)), key(&renumbered(want)));
         if got != k {
             return Err(in_version(
@@ -258,7 +260,8 @@ pub fn set_at(
 }
 
 /// ReplaceText is text.replace on an object: Replace in every branch,
-/// which must hold the same number of matches. It returns the number of
+/// which must hold the same number of matches, except a picture of the text
+/// (PictureFallback), which is left as it is. It returns the number of
 /// matches found (per branch). occurrence picks one match, counting from 1
 /// (0: the only one). Replacing a text with itself checks the
 /// matches and touches nothing.
@@ -271,7 +274,11 @@ pub fn replace_text(
 ) -> std::result::Result<i64, gostd::Error> {
     let mut frags = Vec::new();
     let mut n = -1;
-    for i in 0..o.branches() {
+    for (i, picture) in (0..).zip(picture_branches(o)) {
+        if picture {
+            frags.push(None);
+            continue;
+        }
         let Some(body) = o.text_body(i) else {
             return Err(in_version(i, &err_no_body()));
         };

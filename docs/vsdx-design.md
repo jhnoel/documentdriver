@@ -630,7 +630,12 @@ grounded in the 53 Visio-authored corpus files (docProps/app.xml
   No Style, 1 Text Only, 2 None, 3 Normal, 4 Guide, 6 Theme (the IDs
   and names of 53 of 53, Theme in 52) with explicit values and no
   `Themed` cells (there is no theme part), DocumentSheet; no Colors
-  element (one Visio file has none);
+  element (one Visio file has none). No Style stores `TextBkgnd` 0 and
+  `TextBkgndTrans` 0, as 47 of the 48 corpus files read for
+  this that store them do (the other stores a colour), so text without a background stores no cell of its own:
+  LibreOffice 24.2 (libvisio 0.1.7) draws a black bar behind the text of
+  a shape that stores `TextBkgnd` 0; the source of the libvisio the
+  corpus pins reads 0 as no background;
 - one page, `page0` "Page-1", US Letter 8.5 x 11 in (the corpus is
   mostly A4, 43 of 56 pages; the owner may prefer A4; `page.set` changes
   it), PrintPageOrientation inherited from StyleSheet 0 (1, portrait),
@@ -922,6 +927,7 @@ writes them that way (that is the corpus's and VE's job).
 | V16 | group nesting 600 deep (generated in the test) | the tokenizer cap: `--page` of it is unreadable_target, the summary still lists the page with a note (as pptx TestDeepGroups); no stack growth |
 | V17 | **committed** (`v17-orientation`): page 0 8.5 x 11 with local PrintPageOrientation 1; page 1 11 x 8.5 with local 2; page 2 11 x 8.5 with none stored locally (StyleSheet 0 has 1); page 3 8 x 8 (square); a shape on page 0 with PinY V 5.5 F `ThePage!PageHeight*0.5` | read: page0 orientation portrait, print_orientation portrait (local); page1 landscape, landscape (local); page2 landscape, print_orientation portrait (style: the two disagree); page3 no orientation, print_orientation portrait (style). P2 and create: `page.set orientation landscape` on page0 gives size `[792,612]` and local PrintPageOrientation 2, PinY stored unchanged, the `ThePage!` dependent left stale with `stale-values`; on page2 `orientation landscape` (read's own) writes nothing (hunt3 finding 8; it wrote local PrintPageOrientation 2 before), `orientation portrait` swaps the size and writes no print cell (StyleSheet 0's 1 agrees); on page3 it changes nothing but writes 2 |
 | V19 | **committed** (`v19-theme`, hand-written, PROVENANCE.md): a theme part cut down from blue-box's Office theme; page sheet theme cells 33; s1 and s2 with every index 65534, quick style 100 (s2 line matrix 1) and Themed fill, line and text cells | read: s1 fill #5B9BD5, line 0.25 pt #C8C8C8 dash 1, origins theme; s2 line colour omitted (`colour modifier tint not derived`), w 0.75; view text #FEFFFF Calibri (section 25) |
+| V20 | **committed** (`v20-refs`, hand-written, PROVENANCE.md): every way a drawing names a shape or a page: formulas, hyperlinks, comments, data links, validation issues, a window, published pages, a RefBy; a picture and an embedded object on page1 | `apply/refs_test.go` |
 
 ### Schema cross-check (designer, 2026-11-17)
 
@@ -1065,6 +1071,12 @@ ci`; the maintainer approves every run.
    duplicated instance keeps its markers byte for byte; new IDs count
    from the largest live ID and step past a marker's; integrity does not
    count markers as duplicate IDs (hunt3 finding 1).
+   Another part may still name a shape or page that is gone, so new
+   shape IDs are also above every ID a comment, a data link, a
+   validation issue, a window, a page sheet or another page's formula or
+   hyperlink names on that page, and new page IDs above every page ID so
+   named (`edit/idrefs.go`, `edit/refscan.go`). The drawing is read as a
+   stream for it, once a plan, when a shape is first made.
 6. **y-down view** shifts shown y with page height; agents might expect
    Visio's y-up. Mitigation: `cells` shows stored values; help says so.
 7. **Grammar drift from pptx**: X1 catches it.
@@ -1246,6 +1258,34 @@ each write stores, and its grounding:
   (fixture V18, derived from `overzichtfoto's.vsdx`, CC BY 4.0:
   `CompressionType='JPEG'`, `imageN.jpeg`, `image/jpeg`); PNG takes the
   same form with `CompressionType='PNG'`, `imageN.png`, `image/png`.
+- **Released parts**: a deleted shape's or page's relationships go, and
+  `opc.OnlyFrom` finds what only they reached: the parts reached from
+  their targets, less every part that the package's relationships or any
+  part outside that set reaches. One walk of the relationships, whatever
+  the number of parts; with a relationships part it cannot read, nothing
+  is released.
+- **What names a page or a shape** (`v20-refs`; attributes and elements
+  from visio.xsd):
+
+  | Reference | `page.rename` | the page or shape deleted |
+  |---|---|---|
+  | `Sheet.N!` and a stored shape name before `!` | n/a | kept, `dead-reference`; the glue of connectors is removed |
+  | `Pages[Name]!` in a formula | rewritten | kept, `dead-reference` |
+  | `GOTOPAGE("Name")`, `HYPERLINK("","Name/Shape")` | rewritten | kept, `dead-reference` |
+  | hyperlink `SubAddress` with an empty `Address` | rewritten | kept, `dead-reference` |
+  | `CommentEntry`, `RowMap`, `RefreshConflict`, `IssueTarget`, `RefBy`, `PublishedPage` (by ID) | n/a | removed |
+  | `Window` `Page`, `Sheet` | n/a | shows the first page; `Sheet` removed |
+  | `BackPage`, `AssociatedPage` | n/a | the delete is refused |
+  | layer membership | n/a | goes with the shape |
+  | containers, lists, callouts and their members | n/a | the delete is refused |
+
+  A name in a function argument counts only as one string literal, and a
+  name put together by a formula is not found. `Pages[...]` gets single
+  quotes, a quote in the name doubled, when the name has a bracket, a
+  quote or `!`; that Visio reads that form there, and that it leaves the
+  formulas of a deleted shape's dependents as they are, is **Visio
+  unconfirmed**. `TopPage` and the titles in docProps/app.xml are left
+  as they are.
 - **No fill, no line, no style reference**: an added picture stores
   `LinePattern` 0 and `FillPattern` 0 (visio.xsd `LinePattern_Type`
   line 621, `FillPattern_Type` line 698, cells of `ShapeSheet_Type`
@@ -2384,3 +2424,216 @@ which caches no value. They stay not derived, with the modifier named;
 the quick style colours 200 to 206 (color-boxes.vsdx s68 to s74 and
 tdf154379 s317 cache values for them) are the nearest checkable
 extension, but their meaning is not in our sources.
+
+## 26. Connectors on simple shapes: three proposals (2026-12-23, owner decision pending, not built)
+
+Three things an agent expects of a new connector and does not get today.
+Each has the rule to build, the cases that test it, and what Visio's own
+files show. Nothing here is in either program, in `help` or in the
+contract yet; the contract sentence of each proposal goes in first.
+
+**Evidence.** The 50 distinct corpus files with the extension vsdx, vsdm,
+vssx or vssm that open, from five of the six pinned sources (`vsdx-js` and
+the one vstx file were not read). Files Lucidchart wrote (github260,
+test5_master) are named as such. Visio was not available: what it draws
+for the files we would write is unconfirmed.
+
+### 26.1 Whole-shape glue on a connector without a master
+
+Today `"to_glue": "s2"` on such a connector is refused, with a hint to
+name a side.
+
+**Rule.** The program picks the side, then glues to the connection point
+that side's name means (`s2:left`), and stores and shows that point.
+
+1. The reference point is the centre of the other end's shape when that
+   end is whole-shape glue too, otherwise the other end's point.
+2. Take `dx`, `dy` from the target's centre to the reference point, in the
+   target's own frame (rotation and flips undone), and compare
+   `|dx| / width` with `|dy| / height`. The larger one names the edge; on a
+   tie, the left or right edge.
+3. That edge's side name, as the box stands on the page, is resolved as if
+   the plan had named it. No point on that side: `not_found` at the glue
+   field, the message a named side gives.
+4. `dx` and `dy` both 0: `operation_failed` at the glue field, with the
+   hint to name a side.
+
+Each end is picked by itself, from the drawing as it stands at that
+operation. The pick is stored as point glue, so it does not change when a
+shape moves later; `object.set` with the whole shape again picks again, and
+writes nothing when the pick is the same. A connector from a master with
+Visio's dynamic glue is written as today.
+
+**Contract sentence.** "On a connector without such a master, a whole shape
+means the connection point on the side facing the other end; `read` shows
+the point."
+
+**What Visio's files show.**
+
+- No connector without a master is glued to a whole shape: the 5 that are
+  glued (60973) are glued to connection points. The stored form of the rule
+  is theirs.
+- 22 ends are glued to a whole shape, all on Dynamic connectors. The rule
+  names the side Visio's stored end is on for 21. The exception is the
+  begin of media's curved connector, which leaves by the bottom where the
+  rule says right. Four of the 22 are a copy of test4_connectors' first
+  page on its second.
+- Comparing `|dx|` with `|dy|` without the size agrees for 19: it is also
+  wrong for both ends in test7_with_connector.
+- Visio does not stop at the middle of the side: the stored ends are up to
+  57 pt along it. Ours is always the connection point.
+
+**Cases** (rectangles by `geom`, boxes in points; `a` is s1, `b` is s2).
+
+| case | glue | expect |
+|---|---|---|
+| a [100,300,100,50], b [300,100,100,50], from b to a | both whole | `s2:3` at [350,150], `s1:1` at [150,300] |
+| a [100,300,100,50], b [300,300,100,50], from a to b | both whole | `s1:2` at [200,325], `s2:4` at [300,325] |
+| a [100,100,150,100], b [280,250,150,100], from a to b (size decides) | both whole | `s1:3` at [175,200], `s2:1` at [355,250] |
+| a [100,100,100,100], b [300,300,100,100], from a to b (tie) | both whole | `s1:2` at [200,150], `s2:4` at [300,350] |
+| a [100,300,100,50], `from` [50,325] | to a whole | `s1:4` at [100,325] |
+| first case, from `b:left` | to a whole | `s2:4` at [300,125], `s1:1` at [150,300] |
+| a [100,300,100,50] turned 90 degrees, `from` [400,325] | to a whole | the glue and point `a:right` gives |
+| a shape without connection points | whole | `not_found` at the glue field |
+| both ends the same shape, or two shapes with one centre | whole | `operation_failed` at the glue field |
+| `object.set` `to_glue: "s1"` when `s1:1` is the pick | whole | no byte changes |
+| first case, then `object.move` of b to the left of a | | `s2:3` and `s1:1` stay, the ends follow |
+| a connector from the Dynamic connector master | whole | bytes as today |
+
+The laws run on the first case, in a group and on a flipped target too.
+Every expected value is equal to that of the same plan with the sides named.
+
+**Separate finding.** For whole-shape glue on a Dynamic connector the
+programs store an end picked by direction alone (`wholeEdgeView`), the
+comparison that is wrong for test7_with_connector. If this rule is accepted
+that end should use it too; it changes bytes written today, so it is the
+owner's choice.
+
+### 26.2 Connection points on a new closed polyline
+
+Today only `rect` and `ellipse` get points, so a diamond drawn as a closed
+`polyline` cannot be glued to.
+
+**Rule.** `object.add` with `geom: "polyline"`, `closed: true` and one path
+(`points`) stores four connection points, numbered as a rectangle's: 1 top,
+2 right, 3 bottom, 4 left. Points 1 and 3 are where the vertical line
+through the middle of the box first and last crosses the outline; 4 and 2
+where the horizontal one does. An edge lying on the line counts with both
+its ends. The cells are `Width*f` and `Height*g`, so the points follow a
+resize. Open polylines, curves and `paths` get none, as today.
+
+Every closed outline crosses both lines, so there are always four. On a
+concave outline a point can be on another side than its number says (an L
+has no point on its top and right); side names keep their one rule, so
+`s3:top` is then refused and `s3:1` still works.
+
+`object.set` with new `points` places the four again when all four are
+where this rule put them for the old outline, and leaves the section alone
+when any is not. Shapes already in a drawing never get points.
+
+**Contract sentence.** "A new closed `polyline` has four connection points,
+numbered as a rectangle's, where the middle lines of its box cross its
+outline."
+
+**What Visio's files show.**
+
+- No 2-D shape without a master has connection points: none of 5 closed
+  polygons, 114 rectangles and 3 ellipses. Our rectangle already differs.
+- Flowchart masters have four points on the middle lines: Decision (a
+  diamond), Off-page reference and Custom 4 (a hexagon) at the box's
+  middles, which are on their outlines. Document's bottom point is on its
+  curved outline (`Scratch.X1`), not on the box: the outline, not the box,
+  decides.
+- Basic shapes have points on their corners instead (Triangle, Right
+  Triangle, Pentagon, Octagon, Decagon, 5-Point Star), some with one in the
+  middle. Corners would give a polyline as many points as it has corners,
+  and no left or right on a triangle; the four are proposed because they are
+  the ones side names need.
+- The order differs between Visio's masters, so no number can be Visio's.
+
+**Cases** (points 1 to 4, in page points).
+
+| outline | expect |
+|---|---|
+| diamond [[100,130],[150,100],[200,130],[150,160]] | [150,100], [200,130], [150,160], [100,130] |
+| triangle [[100,160],[150,100],[200,160]] | [150,100], [175,130], [150,160], [125,130] |
+| L [[100,100],[130,100],[130,170],[200,170],[200,200],[100,200]] | [150,170], [130,150], [150,200], [100,150]; `:bottom` is 3, `:left` is 4, `:top` and `:right` are `not_found` |
+| right triangle [[100,100],[100,200],[200,200]] | [150,150], [150,150], [150,200], [100,150] |
+| the diamond, then `box` [100,100,200,60], a connector on `:right` | point 2 and the end at [300,130] |
+| the diamond, then the triangle's `points` | the triangle's four |
+| the diamond with point 2 moved in the file, then new `points` | the section unchanged |
+| the diamond duplicated, grouped, turned 90 degrees | the points go with it |
+| open polyline, curve, `paths` | no section |
+
+### 26.3 Level labels on a new connector
+
+Today the label of a connector without a master runs along the line. A
+connector drawn right to left has it upside down: from [300,125] to
+[150,300], "No" is turned by 131 degrees, in both renderers.
+
+**Rule.** `object.add` of a connector without a master, with `html` that is
+not empty and no `text_block.box` or `text_block.angle`, stores the seven
+text transform cells so that the label is level and centred on the line:
+
+| cell | formula |
+|---|---|
+| `TxtPinX`, `TxtPinY` | `Width*0.5`, `Height*0.5` |
+| `TxtWidth`, `TxtHeight` | `Width*1`, `Height*1` |
+| `TxtLocPinX`, `TxtLocPinY` | `TxtWidth*0.5`, `TxtHeight*0.5` |
+| `TxtAngle` | `IF(BITXOR(FlipX,FlipY),1,-1)*Angle` |
+
+The label wraps at the length of the line, as it does today. Whatever
+moves an end (`from`, `to`, glue, `object.move` of a glued shape) writes
+the values of these cells again. For that, this one spelling of the
+`TxtAngle` formula joins the formulas the programs evaluate; any other
+stays stale and reported. `read` shows no `text_block.box` for a block that
+is in this place, because its height is 0 and a plan cannot send it back.
+
+With `text_block.box` or `text_block.angle` in the plan the plan decides, as
+today. Connectors already in a drawing, connectors from a master, and
+`text.set` are unchanged: a label given later by `text.set` runs along the
+line.
+
+**Contract sentence.** "The label of a new connector without a master is
+level and centred on the line, unless `text_block` places it."
+
+**What Visio's files show.** They support both, so this is a choice.
+
+- A Dynamic connector's label is level: its `Angle` is `GUARD(0DA)` and its
+  `TxtAngle` 0, in every such master and all 6 labelled instances.
+- A line drawn without a master keeps its label along the line: 4 labelled
+  lines (test2, test9_rect_and_line, media), 3 of them slanted by 13 to 29
+  degrees, and none has `TxtAngle`.
+- The `TxtAngle` formula is Visio's: 13 master shapes in 9 files store it,
+  one of them 1-D (60973, Cable tray/spacer).
+- Both kinds put the page's background colour behind the label
+  (`TextBkgnd`), so the line does not cross the text. Ours crosses it, today
+  and under this rule. A white background is a separate choice; a plan can
+  ask for it with `text_block.background`.
+
+**Measured on a file made by hand** with these cells: `render` draws the
+label level at the middle of the line with both renderers. With `TxtAngle`
+alone LibreOffice draws it at the line's start, one letter to a line, so all
+seven are needed. Moving the glued shape with today's programs leaves the
+cells stale and the label turned, which is why the rule includes the
+values.
+
+**Cases.**
+
+| case | expect |
+|---|---|
+| from [300,125] to [150,300], "No" | `TxtAngle` 2.27942 (`Angle` is -2.27942), `TxtPinX` 1.60062 in; both renderers draw it level |
+| the same, begin glued, its shape moved 150 pt to the left | `Angle` -1.5708, `TxtAngle` 1.5708, `TxtWidth` 2.43056 in, no `stale-values` |
+| a level line from left to right | `TxtAngle` 0 |
+| `text_block` with a `box` and `angle` 0 | bytes as today |
+| no `html`, or empty `html` | no text transform cell |
+| from the Dynamic connector master | bytes as today |
+| `read`, then the shown object sent back | no byte changes |
+| `text.set` on the labelled connector | the text changes, the seven cells do not |
+| `text.set` on a connector added without `html` | along the line, as today |
+| the `TxtAngle` formula spelt another way, an end moved | the value kept, `stale-values` reported |
+
+**Separate finding.** `text_block: {"angle": 0}` without a box is refused
+on a connector (`operation_failed` at `text_block.box`, a member the plan
+did not send), so today a level label needs a box. With this rule the angle
+alone should place the block at the middle of the line.

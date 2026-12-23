@@ -31,7 +31,7 @@ func renderCommand() *cli.Command {
 			{Name: "overlay", Value: "ids,sites,glue", Help: "marks to draw"},
 			{Name: "ids", Value: "ids", Help: "limit the marks to these objects and their descendants"},
 			{Name: "scale", Value: "n", Help: "pixels per point (default 1.5)"},
-			{Name: "renderer", Value: "auto|libreoffice|svg", Enum: []string{"auto", "libreoffice", "svg"}, Help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, rasterised in Go)"},
+			{Name: "renderer", Value: "auto|libreoffice|svg", Enum: []string{"auto", "libreoffice", "svg"}, Help: "who draws the page: auto (default; LibreOffice when installed, else svg), libreoffice, or svg (the read --format svg drawing, which needs no other program)"},
 		},
 		Help: `Rasterises one page to the PNG named by -o (required). Two renderers
 draw it, and the result's renderer says which one did:
@@ -45,7 +45,7 @@ draw it, and the result's renderer says which one did:
                honours text_block box, angle, valign and margins, but
                draws a background only behind the letters (no margins)
                and opaque (no transparency).
-  svg          the drawing read --format svg writes, rasterised in Go with
+  svg          the drawing read --format svg writes, rasterised with
                no other program: the same paths, hatches, dashes, arrowheads
                and pictures, and text drawn with embedded open fonts
                (Carlito, Liberation Sans and Serif: the metrics of Calibri,
@@ -71,7 +71,7 @@ func runRender(p *cli.Parsed, stdout io.Writer) error {
 	if page == "" {
 		return cli.Errorf(cli.CodeUsage, "--page", "render needs --page")
 	}
-	if err := checkPageValue(page, "--page", vsd.KindPage); err != nil {
+	if err := checkPageValue(p.Args[0], page, "--page", vsd.KindPage); err != nil {
 		return err
 	}
 	if out == "" {

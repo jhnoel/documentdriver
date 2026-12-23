@@ -46,7 +46,7 @@ var defRE = regexp.MustCompile(`(?ms)^( *)def (\w+)\((.*?)\) -> [^\n]*:$`)
 func TestMethods(t *testing.T) {
 	want := map[string]string{
 		"docx": "read find apply apply_dry_run diff validate xml xml_bytes create create_dry_run",
-		"pptx": "read read_svg apply apply_dry_run xml xml_bytes render",
+		"pptx": "read read_svg find apply apply_dry_run xml xml_bytes render",
 		"vsdx": "read read_svg find xml xml_bytes media apply apply_dry_run create create_dry_run render",
 		"xlsx": "read find apply apply_dry_run create create_dry_run",
 	}
@@ -212,6 +212,7 @@ func TestBaseNames(t *testing.T) {
 	if !ok {
 		t.Fatal("_document.py has no class Document")
 	}
+	class, _, _ = strings.Cut(class, "\ndef ")
 	names := map[string]bool{}
 	for _, m := range regexp.MustCompile(`(?m)^    (?:def )?([a-z]\w*)[:(]`).FindAllStringSubmatch(class, -1) {
 		names[m[1]] = true

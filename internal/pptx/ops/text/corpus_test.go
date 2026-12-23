@@ -107,7 +107,11 @@ func perturb(b Body) Body {
 		if len(text) == 0 {
 			q.Runs = append(q.Runs, Run{Text: "x"})
 		} else {
-			q.Runs[text[len(text)-1]].Text += " x"
+			if last := &q.Runs[text[len(text)-1]]; last.Fld == 0 {
+				last.Text += " x"
+			} else {
+				q.Runs = append(q.Runs, Run{Text: " x"}) // a field's text is derived
+			}
 			f := &q.Runs[text[0]].Fmt
 			if f.B == "on" {
 				f.B = ""
@@ -353,7 +357,8 @@ func checkReplace(t *testing.T, path string, src []byte, body *tree.Node, c tall
 }
 
 func replaceCase(t *testing.T, path string, src []byte, body *tree.Node, c tally, find string, pi int, kind string) {
-	with := "«" + find + "»"
+	// A line feed in with would add a line break and split the run.
+	with := "«" + strings.ReplaceAll(find, "\n", " ") + "»"
 	frag, n, err := Replace(body, find, with, false, 0)
 	if err != nil || n != 1 {
 		c["replace ("+kind+") failed"]++

@@ -180,6 +180,7 @@ impl ReplaceParagraph {
             mode: ChangeMode(MODE_DIRECT.into()),
             rev: Some(rev.clone()),
             deleted: Default::default(),
+            hazards: Default::default(),
             created: Default::default(),
             ..env.clone()
         });
@@ -443,6 +444,9 @@ impl ReplaceParagraph {
         // Tracked, the unchanged words of a run that changes are split off
         // it and kept, so the revision records only the words that change.
         let mut ru = reuse_content(&reads, p, &atoms, &pieces, ordered, track);
+        if ru.no_direction {
+            return Err(refuse_direction("html", &id));
+        }
 
         let h = match &t.h {
             Some(h) => h.clone(),

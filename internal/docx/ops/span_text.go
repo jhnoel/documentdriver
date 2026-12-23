@@ -55,6 +55,9 @@ type textTarget struct {
 	// beside: what is added next to a complex field's result goes beside
 	// the field, not into the result (text.insert).
 	beside bool
+	// anchorAfter: text.insert's text goes after the text it is placed
+	// beside, not before it (anchorDirection).
+	anchorAfter bool
 }
 
 // textTargetOf resolves at and opens a region over the paragraph.
@@ -287,7 +290,7 @@ func (env *Env) replaceRange(t *textTarget, para *span.Para, e textEdit) error {
 		if i < len(changes)-1 { // the change before this one wrote
 			para = span.Read(t.p)
 		}
-		if err := env.change(t, para, e.cs+c.A, e.cs+c.B, string(repl[c.C:c.D]), e.sel); err != nil {
+		if err := env.change(t, para, e, e.cs+c.A, e.cs+c.B, string(repl[c.C:c.D])); err != nil {
 			return err
 		}
 	}
@@ -300,9 +303,13 @@ func (env *Env) replaceRange(t *textTarget, para *span.Para, e textEdit) error {
 // or follows (typed.rs typing_rpr: "<b>bold text</b>", text -> words,
 // gives "<b>words</b>"). Replacing, the text goes where the first
 // replaced character was: after the replaced characters that share its
-// hyperlink, inside that hyperlink when it has one (firstCharacterRange,
-// rulings B8). para is the reading of t's paragraph as it stands.
-func (env *Env) change(t *textTarget, para *span.Para, a, b int, text, field string) error {
+// hyperlink or direction wrapper, inside it when it has one
+// (firstCharacterRange, rulings B8); text a replacement only adds goes
+// into the direction wrapper of the replaced text beside it
+// (besideDirection). [a, b) is a part of edit e. para is the reading of
+// t's paragraph as it stands.
+func (env *Env) change(t *textTarget, para *span.Para, e textEdit, a, b int, text string) error {
+	field := e.sel
 	like := typingRPr(para, a, a < b)
 	var point int
 	var link *tree.Node
@@ -319,6 +326,9 @@ func (env *Env) change(t *textTarget, para *span.Para, a, b int, text, field str
 		if u := iso.Unknown(); len(u) > 0 && textUnder(cut, u) {
 			return reject("operation_failed", field, "blocked in paragraph %s: the replaced text is inside content the engine does not know (%s); it is left as it is", t.id, u[0].Name())
 		}
+		if text != "" && crossesDirection(cut, s) {
+			return refuseDirection(field, t.id)
+		}
 		end, in := firstCharacterRange(cut, s)
 		own, ownBefore := ownChars(env, cut, s), ownChars(env, cut, span.Span{Para: s.Para, Start: s.Start, End: end})
 		if err := env.Rev.DeleteUnits(t.h, iso.Units); err != nil {
@@ -330,6 +340,17 @@ func (env *Env) change(t *textTarget, para *span.Para, a, b int, text, field str
 		var err error
 		if point, err = para.Point(model.Current, a); err != nil {
 			return err
+		}
+		link = besideDirection(para, a, e.cs, e.ce)
+		if e.cs == e.ce {
+			link = env.anchorDirection(t, para, a)
+		}
+		if a == e.cs && a < e.ce {
+			// Added before the replaced text, text has the direction of
+			// that text, not of the text before it.
+			if own := typingRPr(para, a, true); setsRTL(own) != setsRTL(like) {
+				like = own
+			}
 		}
 	}
 	if text == "" {
@@ -493,9 +514,9 @@ func isAlternate(n *tree.Node) bool {
 // placement returns where new runs go for all-view point off of t's
 // paragraph (isolated there): beside the text just before it (after), or
 // else just after it, climbing out of every wrapper the point is at the
-// edge of, but never out of stay (a hyperlink the text must go into; nil
-// for none). The author's own pending insertion is entered (its text is
-// edited in place); another author's revision wrapper the point falls
+// edge of, but never out of stay (a hyperlink or direction wrapper the
+// text must go into; nil for none). The author's own pending insertion is
+// entered (its text is edited in place); another author's revision wrapper the point falls
 // inside is split there, the second half taking a fresh id, so the new
 // insertion never nests in it; mc:AlternateContent and unknown elements
 // are kept whole. For t.beside the point at the edge of a complex
@@ -517,6 +538,14 @@ func (env *Env) placement(t *textTarget, para *span.Para, off int, stay *tree.No
 	}
 	seg, after := left, true
 	if seg == nil {
+		seg, after = right, false
+	}
+	if stay != nil && setsDirection(stay) && (seg == nil || !within(seg.Leaf, stay)) {
+		// The text before the point is not the wrapper's: beside its
+		// text after the point, or alone in the wrapper emptied.
+		if right == nil || !within(right.Leaf, stay) {
+			return stay, nil, nil
+		}
 		seg, after = right, false
 	}
 	if seg == nil {
@@ -598,7 +627,7 @@ func (env *Env) splitRevision(t *textTarget, w, n *tree.Node, after bool) error 
 // new run (tabs and breaks as w:tab and w:br) with a copy of like (run
 // properties, nil for none; a pending format change is not copied), and
 // records it (Reviser.InsertPlaced; join lets it extend the author's own
-// insertion beside it). stay is placement's: a hyperlink the run goes
+// insertion beside it). stay is placement's: a wrapper the run goes
 // into, or nil.
 func (env *Env) insertText(t *textTarget, off int, stay *tree.Node, text string, like *tree.Node, join bool, field string) error {
 	return env.insertRuns(t, off, stay, []runPiece{{text: text}}, like, join, field)

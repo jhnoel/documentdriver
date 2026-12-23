@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/docs"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/apply"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -34,7 +35,8 @@ the edit result: base and new_base (the file's hash before and after), the
 addresses given to aliases, every changed unit as ` + cli.Spell("docx", "read") + ` shows it (a
 paragraph as its id and html, a table, a section, a comment thread),
 deleted addresses, hazards (the findings of the integrity check on the
-parts the plan touched) and the parts changed. Without -o the document is
+parts the plan touched, and text direction a header or footer written
+anew lost) and the parts changed. Without -o the document is
 replaced in place, atomically; --dry-run prints the result and writes
 nothing. A plan that fails changes no file.
 
@@ -73,7 +75,7 @@ func opDocs() []cli.OpDoc {
 	out := make([]cli.OpDoc, 0, len(ops.Ops))
 	for i := range ops.Ops {
 		d := &ops.Ops[i]
-		doc := cli.OpDoc{Name: d.Name, Summary: d.Description(),
+		doc := cli.OpDoc{Name: d.Name, Summary: d.Description(), Example: cli.Example(docs.DocxExamples, d.Name),
 			Fields: cli.FieldDocs(reflect.TypeOf(d.New()).Elem(), typeName)}
 		for _, r := range d.Rules {
 			// A rule several fields share (one per field) is listed once.

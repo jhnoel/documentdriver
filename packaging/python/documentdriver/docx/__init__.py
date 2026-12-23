@@ -39,14 +39,18 @@ class Document(_Document):
         bookmarks, styles or assets. Every result starts with base, the file's hash,
         and has notes: the parts that could not be read. Read never writes.
 
+        A text box's paragraphs are in an <aside data-box> after the section (or the
+        header, footer or note) that holds it, each with its id. data-box is the
+        placeholder of the drawing.
+
         selections.paragraphs lists [at, selectable_text] pairs: the body's in
-        document order, then those of headers, footers, footnotes and endnotes, in
-        find's order. sections carries page layout. A story with explicit=false is
-        inherited. same_as_row points to an earlier row layout in this table
-        (1-based). Each row retains its own text and addresses in markup. A cell's
-        properties are inline or a zero-based index into cell_properties. HTML retains
-        direct formatting and names paragraph and character styles with data-style.
-        `kind="styles"` lists their resolved CSS.
+        document order, then those of text boxes, headers, footers, footnotes and
+        endnotes, in find's order. sections carries page layout. A story with
+        explicit=false is inherited. same_as_row points to an earlier row layout in
+        this table (1-based). Each row retains its own text and addresses in markup. A
+        cell's properties are inline or a zero-based index into cell_properties. HTML
+        retains direct formatting and names paragraph and character styles with
+        data-style. `kind="styles"` lists their resolved CSS.
 
         read is a projection of the package's XML. Each paragraph's id is its address
         in the XML: `xml(id)` returns that <w:p> as the file holds it, and `xml()`
@@ -71,8 +75,9 @@ class Document(_Document):
         contains the query, with its address (id), its text in the view and, only when
         different, selectable_text. Use selectable_text when present (even if empty),
         otherwise text, for select. The empty query matches every paragraph. Body
-        matches come first, then those of headers and footers, then footnotes and
-        endnotes; those have "story" (header, footer, footnote, endnote) and no index.
+        matches come first, then those of its text boxes, then headers and footers,
+        then footnotes and endnotes; those have "story" (text_box, header, footer,
+        footnote, endnote) and no index.
 
         Keyword arguments:
           ignore_case: bool - match letters of either case
@@ -95,9 +100,9 @@ class Document(_Document):
         (the file's hash before and after), the addresses given to aliases, every
         changed unit as `read()` shows it (a paragraph as its id and html, a table, a
         section, a comment thread), deleted addresses, hazards (the findings of the
-        integrity check on the parts the plan touched) and the parts changed.
-        `apply_dry_run()` checks a plan and makes no document. A plan that fails
-        changes nothing.
+        integrity check on the parts the plan touched, and text direction a header or
+        footer written anew lost) and the parts changed. `apply_dry_run()` checks a
+        plan and makes no document. A plan that fails changes nothing.
 
         plan: {"author": "Ada", "change_mode": "track",
                "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -238,7 +243,8 @@ class Document(_Document):
 
         Makes a new Word document whose body is the HTML. The HTML is the dialect
         `read()` shows (`docx.help("html")`). The result holds the document and its
-        hash, new_base; use it as the base of a plan on the new document.
+        hash, new_base, the base of a plan on the new document, and counts its body:
+        {"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
         Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
         document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -259,7 +265,7 @@ class Document(_Document):
         tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
         read writes on a table, row or cell: width, table-layout, margin-left/right as
         alignment, background-color, vertical-align, height, break-inside,
-        border-spacing, padding-*, border-*), and images (<img
+        border-spacing, padding, border), and images (<img
         src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
         with neither size the image's own, with one its aspect), and footnotes and
         endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
@@ -286,7 +292,7 @@ class Document(_Document):
                                    style of the new document
           html@class               a class that names no style of the new document
           html@data-style          likewise a data-style (read's form of class)
-          html@style               a table, row or cell style read does not write;
+          html@style               a table, row or cell style Word does not store;
                                    run CSS on a paragraph with no content
           html@data-indent-chars  a value that is not left, right and
                                    first-line in characters, or an indent CSS
@@ -370,6 +376,6 @@ def create_dry_run(html: Text, *, files: Optional[Files] = None, engine: Optiona
     return Document.create_dry_run(html, files=files, engine=engine)
 
 
-def help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
+def help(topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:
     r"""Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
-    return Document.help(topic, engine=engine)
+    return Document.help(topic, *more, engine=engine)

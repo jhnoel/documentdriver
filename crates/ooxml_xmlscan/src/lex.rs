@@ -8,6 +8,10 @@ gostd::sentinel! {
     pub fn err_syntax = "xmlscan: not a token boundary"
 }
 
+/// BOM is the UTF-8 byte order mark. A part may start with one, which is no
+/// part of its content: next gives it in the Text token at offset 0.
+pub const BOM: &str = "\u{feff}";
+
 /// Kind is the kind of a Token.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord)]
 #[repr(u8)]

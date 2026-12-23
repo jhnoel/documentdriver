@@ -1,0 +1,8 @@
+arg pptx
+arg apply
+arg in.pptx
+arg plan.json
+arg -
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 0e13ad4e73d9f08c85299161633315438bcfc74b2cb272255be13521f8f71f87

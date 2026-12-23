@@ -68,3 +68,44 @@ func TestOpHelpListsNestedFields(t *testing.T) {
 		t.Errorf("OpsHelp lists nested fields:\n%s", ops)
 	}
 }
+
+// sameBoxes is a test operation with two objects of the same fields.
+type sameBoxes struct {
+	Top struct {
+		Style string `json:"style" doc:"The style of the top."`
+		Width int    `json:"width"`
+	} `json:"top"`
+	Low struct {
+		Style string `json:"style" doc:"The style of the top."`
+		Width int    `json:"width"`
+	} `json:"low" doc:"The low edge."`
+	Mid struct {
+		Style string `json:"style" doc:"The style of the mid."`
+		Width int    `json:"width"`
+	} `json:"mid"`
+}
+
+// TestOpHelpPrintsABlockOnce checks that an object with the fields of one
+// before it refers to that one, that one with other texts does not, and
+// that the example stands before the fields.
+func TestOpHelpPrintsABlockOnce(t *testing.T) {
+	op := OpDoc{Name: "t.op", Fields: FieldDocs(reflect.TypeFor[sameBoxes](), nil),
+		Example: Example("{\"op\": \"t.opt\"}\n{\"op\": \"t.op\", \"low\": 1}\n", "t.op")}
+	want := `t.op
+
+example:
+  {"op": "t.op", "low": 1}
+
+fields:
+  top                object, required
+    top.style        string, required. The style of the top.
+    top.width        integer, required
+  low                object, required. The low edge. Its fields are those of top.
+  mid                object, required
+    mid.style        string, required. The style of the mid.
+    mid.width        integer, required
+`
+	if got := OpHelp(op); got != want {
+		t.Errorf("OpHelp = %s\nwant %s", got, want)
+	}
+}

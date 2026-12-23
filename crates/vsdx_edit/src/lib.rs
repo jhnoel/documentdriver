@@ -7,6 +7,7 @@
 //! corpus-derived table (chunk S3), never a hand-written list.
 #![forbid(unsafe_code)]
 
+mod deadrefs;
 mod delete;
 mod duplicate;
 mod edit;
@@ -15,6 +16,7 @@ mod glue;
 mod group;
 mod groupanchor;
 mod hyperlinks;
+mod idrefs;
 mod layers;
 mod made;
 mod move_;
@@ -27,12 +29,15 @@ mod props;
 mod propshape;
 mod recalc;
 mod recompute;
+mod refscan;
+mod renamerefs;
 mod reorder;
 mod rowcells;
 mod settle;
 mod shapeids;
 mod text;
 
+pub use deadrefs::*;
 pub(crate) use delete::*;
 pub use duplicate::*;
 pub use edit::*;
@@ -40,14 +45,18 @@ pub use glue::*;
 pub use group::*;
 pub(crate) use groupanchor::*;
 pub use hyperlinks::*;
+pub(crate) use idrefs::*;
 pub use layers::*;
 pub use move_::*;
 pub(crate) use pagereorder::*;
 pub(crate) use pages::*;
+pub(crate) use parts::*;
 pub use props::*;
 pub(crate) use propshape::*;
 pub use recalc::*;
 pub use recompute::*;
+pub(crate) use refscan::*;
+pub(crate) use renamerefs::*;
 pub use reorder::*;
 pub use settle::*;
 pub use shapeids::*;

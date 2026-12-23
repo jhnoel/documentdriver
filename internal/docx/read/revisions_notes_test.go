@@ -262,3 +262,44 @@ func TestRepeatedRevisionIDsListed(t *testing.T) {
 		t.Errorf("revisions %q, want %q", got, want)
 	}
 }
+
+// TestStructureRevisionsListed: the listing holds every change of a
+// table, row, cell and section, both of a row inserted and deleted, each
+// with its author and the address of what it changed; a row in a
+// content control has none.
+func TestStructureRevisionsListed(t *testing.T) {
+	b := buildDocx(t, part{"word/document.xml", docHead +
+		`<w:p w14:paraId="0A000001"><w:r><w:t>one</w:t></w:r></w:p><w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/><w:jc w:val="center"/><w:tblPrChange w:id="1" w:author="Ann"><w:tblPr><w:tblW w:w="0" w:type="auto"/></w:tblPr></w:tblPrChange></w:tblPr>` +
+		`<w:tblGrid><w:gridCol w:w="2000"/><w:gridCol w:w="2000"/><w:tblGridChange w:id="2"><w:tblGrid><w:gridCol w:w="1500"/><w:gridCol w:w="1500"/></w:tblGrid></w:tblGridChange></w:tblGrid>` +
+		`<w:tr><w:trPr><w:tblHeader/><w:trPrChange w:id="3" w:author="Ann"><w:trPr/></w:trPrChange></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:shd w:val="clear" w:color="auto" w:fill="FF0000"/><w:tcPrChange w:id="4" w:author="Ann"><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr></w:tcPrChange></w:tcPr><w:p><w:r><w:t>a1</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellIns w:id="5" w:author="Bob"/></w:tcPr><w:p><w:r><w:t>b1</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:trPr><w:ins w:id="6" w:author="Ann"/><w:del w:id="7" w:author="Bob"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>a2</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>b2</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellMerge w:id="8" w:author="Ann" w:vMerge="rest"/></w:tcPr><w:p><w:r><w:t>a3</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellDel w:id="9" w:author="Ann"/></w:tcPr><w:p><w:r><w:t>b3</w:t></w:r></w:p></w:tc></w:tr>` +
+		`<w:tr><w:tblPrEx><w:jc w:val="right"/><w:tblPrExChange w:id="10" w:author="Ann"><w:tblPrEx/></w:tblPrExChange></w:tblPrEx><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/><w:cellMerge w:id="11" w:author="Ann" w:vMerge="cont"/></w:tcPr><w:p><w:r><w:t>a4</w:t></w:r></w:p></w:tc><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:t>b4</w:t></w:r></w:p></w:tc></w:tr><w:sdt><w:sdtContent>` +
+		`<w:tr><w:trPr><w:ins w:id="14" w:author="Cy"/></w:trPr><w:tc><w:p/></w:tc></w:tr></w:sdtContent></w:sdt></w:tbl>` +
+		`<w:p w14:paraId="0A000002"><w:pPr><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="700" w:header="720" w:footer="720" w:gutter="0"/><w:sectPrChange w:id="12" w:author="Ann"><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:sectPrChange></w:sectPr></w:pPr><w:r><w:t>two</w:t></w:r></w:p>` +
+		`<w:p w14:paraId="0A000003"><w:r><w:t>three</w:t></w:r></w:p><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="800" w:header="720" w:footer="720" w:gutter="0"/><w:sectPrChange w:id="13" w:author="Ann"><w:sectPr><w:pgSz w:w="12240" w:h="15840"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:sectPrChange></w:sectPr>` + docTail})
+	var got []string
+	for _, e := range listedRevisions(t, b) {
+		f := func(key string) string { s, _ := e[key].(string); return s }
+		got = append(got, strings.Join([]string{f("id"), f("kind"), f("author"), f("locator"), f("at")}, " "))
+	}
+	want := []string{
+		"revision:12 sectPrChange Ann p11:0-0 section:0A000002",
+		"revision:6 ins Ann row table:1/row:2",
+		"revision:7 del Bob row table:1/row:2",
+		"revision:14 ins Cy row ",
+		"revision:1 tblPrChange Ann table table:1",
+		"revision:2 tblGridChange  table table:1",
+		"revision:3 trPrChange Ann row table:1/row:1",
+		"revision:4 tcPrChange Ann cell table:1/row:1/cell:1",
+		"revision:5 cellIns Bob cell table:1/row:1/cell:2",
+		"revision:8 cellMerge Ann cell table:1/row:3/cell:1",
+		"revision:9 cellDel Ann cell table:1/row:3/cell:2",
+		"revision:10 tblPrExChange Ann row table:1/row:4",
+		"revision:11 cellMerge Ann cell table:1/row:4/cell:1",
+		"revision:13 sectPrChange Ann section section:final",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("revisions\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

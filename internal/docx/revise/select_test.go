@@ -106,3 +106,35 @@ func TestAuthorTakesTheGrid(t *testing.T) {
 		t.Errorf("left %s, want 3,4", got)
 	}
 }
+
+// TestSettleRowWithTwoAuthors: a row one author inserted and another
+// deleted has two revisions, each settled as its own author's.
+func TestSettleRowWithTwoAuthors(t *testing.T) {
+	body := `<w:tbl><w:tr><w:trPr><w:ins w:id="1" w:author="Ann"/><w:del w:id="2" w:author="Bob"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>`
+	for _, c := range []struct {
+		accept       bool
+		author, left string
+		rows         int
+	}{
+		{true, "Ann", "2", 2},
+		{true, "Bob", "", 1},
+		{false, "Ann", "", 1},
+		{false, "Bob", "1", 2},
+	} {
+		x, err := model.ParseXML([]byte(head + body + `</w:body></w:document>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Settle(private(x), Scope(x), Options{Accept: c.accept, Select: Selection(nil, &c.author)}); err != nil {
+			t.Fatal(err)
+		}
+		var left []string
+		for _, n := range Revisions(Scope(x)) {
+			left = append(left, model.AttrOr(n, "id"))
+		}
+		rows := len(model.Descendants(x.Root(), func(n *tree.Node) bool { return model.IsW(n, "tr") }))
+		if got := strings.Join(left, ","); got != c.left || rows != c.rows {
+			t.Errorf("accept %v by %s: left %q and %d rows, want %q and %d", c.accept, c.author, got, rows, c.left, c.rows)
+		}
+	}
+}

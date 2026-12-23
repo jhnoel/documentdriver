@@ -15,6 +15,15 @@ fn view_flag(help: &str) -> cli::Flag {
     }
 }
 
+/// plain_flag is --plain, with its help.
+fn plain_flag(help: &str) -> cli::Flag {
+    cli::Flag {
+        name: "plain".into(),
+        help: help.into(),
+        ..Default::default()
+    }
+}
+
 /// readCommand is the grammar and help of docx read.
 pub(crate) fn read_command() -> cli::Command {
     cli::Command {
@@ -33,6 +42,7 @@ pub(crate) fn read_command() -> cli::Command {
             view_flag(
                 "the text with tracked changes shown (markup, the default), accepted (final) or rejected (original)",
             ),
+            plain_flag("print the markup alone, not JSON"),
         ],
         help: [
             "Prints the document as JSON: markup (HTML, with each paragraph's address
@@ -42,8 +52,12 @@ revisions, bookmarks, styles or assets. Every result starts with base,
 the file's hash, and has notes: the parts that could not be read. Read
 never writes.
 
+A text box's paragraphs are in an <aside data-box> after the section (or
+the header, footer or note) that holds it, each with its id. data-box is
+the placeholder of the drawing.
+
 selections.paragraphs lists [at, selectable_text] pairs: the body's in document order,
-then those of headers, footers, footnotes and endnotes, in find's order.
+then those of text boxes, headers, footers, footnotes and endnotes, in find's order.
 sections carries page layout. A story with explicit=false is inherited.
 same_as_row points to an earlier row layout in this table (1-based).
 Each row retains its own text and addresses in markup.
@@ -78,14 +92,17 @@ pub(crate) fn find_command() -> cli::Command {
                 ..Default::default()
             },
             view_flag("the text to search (default markup)"),
+            plain_flag(
+                r"print a line per match instead of JSON: id, tab, text (\\, \t, \n and \r escaped)",
+            ),
         ],
         help: r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
 contains the query, with its address (id), its text in the view and, only when different,
 selectable_text. Use selectable_text when present (even if empty), otherwise
 text, for select. The empty query matches
-every paragraph. Body matches come first, then those of headers and
-footers, then footnotes and endnotes; those have "story" (header, footer,
-footnote, endnote) and no index."#
+every paragraph. Body matches come first, then those of its text boxes,
+then headers and footers, then footnotes and endnotes; those have "story"
+(text_box, header, footer, footnote, endnote) and no index."#
             .into(),
         ..Default::default()
     }
@@ -108,18 +125,47 @@ pub(crate) fn write_result(
     cli::write_json(&mut p.result(stdout), out.as_bytes(), false)
 }
 
+/// checkPlain refuses --plain with a flag that shapes the JSON it replaces.
+fn check_plain(p: &cli::Parsed) -> gostd::Result<()> {
+    if p.has("plain") && p.has("pretty") {
+        return Err(cli::err!(
+            cli::CODE_USAGE,
+            "--plain",
+            "--plain does not go with --pretty: its output is not JSON"
+        )
+        .into());
+    }
+    Ok(())
+}
+
+/// writePlain writes the text --plain prints.
+fn write_plain(stdout: &mut dyn Write, text: &str) -> gostd::Result<()> {
+    stdout
+        .write_all(text.as_bytes())
+        .map_err(|err| cli::err!(cli::CODE_IO, "", "write the result: {err}").into())
+}
+
 /// runRead reads the named document and writes its JSON result.
 pub(crate) fn run_read(
     p: &cli::Parsed,
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
+    check_plain(p)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let kind = if p.has("kind") {
         p.get("kind")
     } else {
         "document"
     };
+    if p.has("plain") && kind != "document" {
+        return Err(cli::err!(
+            cli::CODE_USAGE,
+            "--plain",
+            "--plain goes with --kind document"
+        )
+        .into());
+    }
     if p.has("view") && kind != "document" {
         return Err(cli::err!(
             cli::CODE_USAGE,
@@ -128,28 +174,62 @@ pub(crate) fn run_read(
         )
         .into());
     }
-    write_result(
-        p,
-        stdout,
-        docx_read::read(&input, kind, p.get("view"), opt)?,
-    )
+    let res = docx_read::read(&input, kind, p.get("view"), opt)?;
+    if p.has("plain")
+        && let Some(markup) = res.value.get("markup").and_then(|m| m.as_str())
+    {
+        write_plain(stdout, markup)?;
+        return write_plain(stdout, "\n");
+    }
+    write_result(p, stdout, res)
 }
 
-/// runFind searches the named document for paragraphs containing the query and writes JSON.
+/// text_of is the string member of entry, "" when it has none.
+fn text_of<'a>(entry: &'a gostd::json::Value, member: &str) -> &'a str {
+    let value = entry.as_object().and_then(|o| o.get(member));
+    value.and_then(|v| v.as_str()).unwrap_or_default()
+}
+
+/// plainMatches are find's matches as --plain prints them: a line each, its
+/// id (empty when the paragraph has none), a tab and its text, whose
+/// backslashes, tabs and line ends are written as in a JSON string.
+fn plain_matches(res: &docx_read::ReadResult) -> String {
+    let mut b = String::new();
+    let matches = res.value.get("matches").and_then(|m| m.as_array());
+    for entry in matches.into_iter().flatten() {
+        b.push_str(text_of(entry, "id"));
+        b.push('\t');
+        for c in text_of(entry, "text").chars() {
+            match c {
+                '\\' => b.push_str(r"\\"),
+                '\t' => b.push_str(r"\t"),
+                '\n' => b.push_str(r"\n"),
+                '\r' => b.push_str(r"\r"),
+                c => b.push(c),
+            }
+        }
+        b.push('\n');
+    }
+    b
+}
+
+/// runFind searches the named document for paragraphs containing the query
+/// and writes them as JSON, or as lines with --plain.
 pub(crate) fn run_find(
     p: &cli::Parsed,
     stdout: &mut dyn Write,
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
+    check_plain(p)?;
     let input = Rc::new(read_file(&p.args[0])?);
     let view = if p.has("view") {
         p.get("view")
     } else {
         "markup"
     };
-    write_result(
-        p,
-        stdout,
-        docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?,
-    )
+    let res = docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?;
+    if p.has("plain") {
+        return write_plain(stdout, &plain_matches(&res));
+    }
+    write_result(p, stdout, res)
 }

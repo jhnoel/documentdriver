@@ -58,6 +58,8 @@ mod stored_test;
 #[cfg(test)]
 mod testdeck_test;
 #[cfg(test)]
+mod utf16_test;
+#[cfg(test)]
 mod util_test;
 #[cfg(test)]
 mod zip_test;

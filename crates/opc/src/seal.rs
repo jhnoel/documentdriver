@@ -111,6 +111,7 @@ impl Package {
     pub fn drop_contents(&self) {
         for m in self.members.borrow().iter() {
             m.orig.take();
+            m.decoded.take();
             m.doc.set(None);
             m.data.take();
             m.patch.take();

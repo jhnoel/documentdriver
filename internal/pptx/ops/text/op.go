@@ -102,19 +102,23 @@ func Set(o Object, html string) error { return SetWith(o, html, nil) }
 func SetWith(o Object, html string, rels Rels) error { return SetAt(o, html, rels, "", nil) }
 
 // SetAt is SetWith for the text of the address at (as RenderAt shows
-// it), with the equations the html leaves out listed in del. Each
-// equation of the projected branch must be sent back, as the placeholder
-// read shows (data-ref at/equation:n), exactly once, or listed in del,
-// which deletes it; anything else is a *RefError or a *MissingError, and
-// writes nothing. A placeholder keeps its equation's bytes wherever the
-// html places it.
+// it), with the equations and fields the html leaves out listed in del.
+// Each one of the projected branch must be sent back, as the placeholder
+// read shows (data-ref at/equation:n or at/field:n), exactly once, or
+// listed in del, which deletes it; anything else is a *RefError or a
+// *MissingError, and writes nothing. A placeholder keeps its equation's
+// bytes, or its field with the formatting around it, wherever the html
+// places it.
 //
-// Another branch holding the same equations follows every edit. One
-// that does not (PowerPoint's picture fallback, whose picture shows the
-// equations) is written with the html's text alone, provided every
-// equation stays, in its order; a delete or a reorder, which would leave
-// the picture showing what the choice no longer holds, fails with
-// ErrUnsupported.
+// Another branch holding the same equations follows every edit. A picture
+// of the text (PictureFallback, as PowerPoint writes it) is left as it is:
+// text written there would show on top of the picture. One without the
+// equations and no picture is written with the html's text alone. In both
+// every equation must stay, in its order: a delete or a reorder, which
+// would leave the branch showing what the choice no longer holds, fails
+// with ErrUnsupported.
+//
+// A line feed in the html's text is written as a space (spaced).
 //
 // also are other names of the text (an alias, $d, of an object the plan
 // made), which data-refs and del entries may use in place of at.
@@ -124,11 +128,12 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		return err
 	}
 	body0 := o.TextBody(0)
-	eqs0 := eqList(body0)
-	gone, err := resolve(&want, append([]string{at}, also...), len(eqs0), del)
+	held := heldIn(body0)
+	gone, err := resolve(&want, append([]string{at}, also...), held.counts(), del)
 	if err != nil {
 		return err
 	}
+	want = spaced(body0, want)
 	// Read shows the projected branch: html it already shows touches no
 	// branch, even one that shows something else (an equation's picture
 	// fallback, a choice with text of its own).
@@ -138,20 +143,20 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		}
 	}
 	// What each branch is made to show.
-	wants := make([]Body, o.Branches())
+	wants, goes := make([]Body, o.Branches()), make([]map[Mark]bool, o.Branches())
+	pictures := pictureBranches(o)
 	for i := range wants {
-		wants[i] = want
-		if i == 0 || sameEquations(eqs0, eqList(o.TextBody(i))) {
+		wants[i], goes[i] = want, gone
+		if i == 0 {
 			continue
 		}
-		if len(gone) > 0 || !inOrder(want, len(eqs0)) {
-			return fmt.Errorf("%w: the object's other mc:AlternateContent version does not hold the text's equations (PowerPoint keeps a picture of them there), so it cannot follow an equation's deletion or reordering", ErrUnsupported)
+		if wants[i], goes[i], err = held.follow(heldIn(o.TextBody(i)), want, gone); err != nil {
+			return err
 		}
-		wants[i] = withoutEquations(want)
 	}
 	need := false
 	for i := range o.Branches() {
-		if o.TextBody(i) == nil {
+		if o.TextBody(i) == nil && !pictures[i] {
 			need = true
 		}
 	}
@@ -171,13 +176,12 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 	dirty := false
 	var before []string
 	for i := range frags {
+		if pictures[i] {
+			continue
+		}
 		body := o.TextBody(i)
 		before = append(before, linkIDs(body)...)
-		g := gone
-		if !sameEquations(eqs0, eqList(body)) {
-			g = nil
-		}
-		frag, changed, err := build(body, wants[i], carryAll, rels, g)
+		frag, changed, err := build(body, wants[i], carryAll, rels, goes[i])
 		if err != nil {
 			return inVersion(i, err)
 		}
@@ -185,7 +189,7 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 			continue
 		}
 		// Sent back to what the input held: the input's own bytes.
-		orig, err := originalParas(o, i, body, wants[i], rels, g)
+		orig, err := originalParas(o, i, body, wants[i], rels, goes[i])
 		if err != nil {
 			return inVersion(i, err)
 		}
@@ -201,11 +205,14 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 		return err
 	}
 	for i := range o.Branches() {
+		if pictures[i] {
+			continue
+		}
 		body := o.TextBody(i)
 		if body == nil {
 			return inVersion(i, fmt.Errorf("%w: the text body is missing after writing", ErrInexpressible))
 		}
-		// Equations are numbered where they now stand.
+		// Equations and fields are numbered where they now stand.
 		if got, k := key(ReadBodyWith(body, ctx)), key(renumbered(wants[i])); got != k {
 			return inVersion(i, fmt.Errorf("%w: the text reads back as %s, want %s", ErrInexpressible, got, k))
 		}
@@ -219,14 +226,19 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 }
 
 // ReplaceText is text.replace on an object: Replace in every branch,
-// which must hold the same number of matches. It returns the number of
+// which must hold the same number of matches, except a picture of the text
+// (PictureFallback), which is left as it is. It returns the number of
 // matches found (per branch). occurrence picks one match, counting from 1
 // (0: the only one). Replacing a text with itself checks the
 // matches and touches nothing.
 func ReplaceText(o Object, find, with string, all bool, occurrence int) (int, error) {
 	frags := make([][]byte, o.Branches())
 	n := -1
+	pictures := pictureBranches(o)
 	for i := range frags {
+		if pictures[i] {
+			continue
+		}
 		body := o.TextBody(i)
 		if body == nil {
 			return 0, inVersion(i, ErrNoBody)

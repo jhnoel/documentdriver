@@ -1,6 +1,7 @@
 use crate::*;
 use gostd::strings::{self, same};
 use ooxml_tree::{Kind, Node};
+use ooxml_xmlscan::{declare_utf8, decode_utf16, is_utf16};
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -268,21 +269,8 @@ pub(crate) fn decode_xml(b: &[u8]) -> std::result::Result<Cow<'_, str>, String> 
     let utf8 = |b| std::str::from_utf8(b).map_err(|_| "invalid UTF-8".to_string());
     let (text, detected) = match b {
         [0xEF, 0xBB, 0xBF, rest @ ..] => (Cow::Borrowed(utf8(rest)?), "utf-8"),
-        [0xFF, 0xFE, body @ ..] | [0xFE, 0xFF, body @ ..] => {
-            let little = b[0] == 0xFF;
-            if body.len() % 2 != 0 {
-                return Err("invalid UTF-16".to_string());
-            }
-            let units = body.chunks_exact(2).map(|p| {
-                if little {
-                    u16::from_le_bytes([p[0], p[1]])
-                } else {
-                    u16::from_be_bytes([p[0], p[1]])
-                }
-            });
-            let Some(s) = decode_utf16(units) else {
-                return Err("invalid UTF-16".to_string());
-            };
+        _ if is_utf16(b) => {
+            let s = decode_utf16(b).ok_or("invalid UTF-16")?;
             (Cow::Owned(s), "utf-16")
         }
         [0, _, ..] | [_, 0, ..] => return Err("UTF-16 without a byte order mark".to_string()),
@@ -300,13 +288,6 @@ pub(crate) fn decode_xml(b: &[u8]) -> std::result::Result<Cow<'_, str>, String> 
         }
     }
     Ok(text)
-}
-
-/// decodeUTF16 decodes UTF-16 code units, failing on unpaired surrogates.
-pub(crate) fn decode_utf16(units: impl Iterator<Item = u16>) -> Option<String> {
-    char::decode_utf16(units)
-        .collect::<std::result::Result<String, _>>()
-        .ok()
 }
 
 /// declaredEncoding returns the encoding an XML declaration at the very
@@ -443,44 +424,6 @@ pub(crate) fn parse_tree(b: &[u8], src: &'static str) -> (Option<Rc<Document>>, 
         Ok(_) => (None, "not well-formed: syntax error".to_string()),
         Err(msg) => (None, msg),
     }
-}
-
-/// declareUTF8 rewrites the encoding an XML declaration at the start
-/// names to UTF-8: decodeXML has checked it against the bytes and turned
-/// UTF-16 into UTF-8, and the tokenizer reads UTF-8 only. Text that needs
-/// no change is returned as it is.
-pub(crate) fn declare_utf8(src: &str) -> Cow<'_, str> {
-    let Some((start, end)) = encoding_span(src) else {
-        return Cow::Borrowed(src);
-    };
-    if &src[start..end] == "UTF-8" {
-        return Cow::Borrowed(src);
-    }
-    Cow::Owned([&src[..start], "UTF-8", &src[end..]].concat())
-}
-
-/// encoding_span returns the span of the encoding name in the XML
-/// declaration src starts with.
-fn encoding_span(src: &str) -> Option<(usize, usize)> {
-    if !src.starts_with("<?xml") {
-        return None;
-    }
-    let end = src.find("?>")?;
-    let b = &src.as_bytes()[..end];
-    let skip = |mut j: usize| {
-        while b.get(j).is_some_and(|&c| is_space_byte(c)) {
-            j += 1;
-        }
-        j
-    };
-    let j = skip(src[..end].find("encoding")? + "encoding".len());
-    if b.get(j) != Some(&b'=') {
-        return None;
-    }
-    let j = skip(j + 1);
-    let q = *b.get(j).filter(|&&q| q == b'"' || q == b'\'')?;
-    let k = b[j + 1..].iter().position(|&c| c == q)?;
-    Some((j + 1, j + 1 + k))
 }
 
 /// build resolves a parsed part. It applies the one check docxdriver's

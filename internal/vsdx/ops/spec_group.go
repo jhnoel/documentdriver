@@ -97,7 +97,7 @@ var groupUngroupRules = []string{
 // groupUngroupRefuses are group.ungroup's document-dependent refusals.
 var groupUngroupRefuses = []string{
 	"a shape that is not a group, or a master instance (its sub-shapes come from the master)",
-	"a group that holds text or shape data, which ungrouping would delete",
+	"a group that holds text, shape data or a comment, which ungrouping would delete",
 	"a group a Connect row names (glued to or from): the glue would point at nothing",
 	"masters and stencils, containers/lists/callouts, a scaled page, as group.create",
 }

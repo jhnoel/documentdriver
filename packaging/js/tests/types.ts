@@ -109,6 +109,10 @@ export async function embedded(embed: Embed, embedWithHandles: EmbedWithHandles,
   const any = await dd.open(handle);
   if (any.format === "vsdx") {
     const { content } = await any.render({ page: "page0" });
+    await any.read("page0", { units: "in" });
+    await any.render("page0", { renderer: "svg" });
+    // @ts-expect-error: a page is needed
+    await any.render({ renderer: "svg" });
     await dd.save("a.svg", content);
     void [await dd.toBytes(content), dd.release(content), dd.release(any)];
     // @ts-expect-error: only a Word document can be compared

@@ -80,7 +80,7 @@ func decodeHyperlinks(v *cli.Value, path string, d *cli.Decoder, isNew bool) *[]
 				d.Value(m.Value, fp, &h.Invisible)
 			default:
 				e := cli.Errorf(cli.CodeInvalidPlan, fp, "unknown field %q", m.Key)
-				e.Hint = "fields: " + strings.Join(hyperlinkFields, ", ")
+				e.Hint = d.FieldsHint(m.Key, hyperlinkFields...)
 				d.Add(e, m.Value)
 			}
 		}

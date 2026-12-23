@@ -12,7 +12,7 @@ impl GroupUngroupSpec {
     /// BeginY, EndX and EndY from its end points; a formula on the group
     /// (Sheet.<group>!...) is dropped, a constant one replaced, and any
     /// other kept (an inherited one as F="Inh"). A shape that is not a
-    /// group, a master instance, a group with text or shape data (which
+    /// group, a master instance, a group with text, shape data or a comment (which
     /// would be deleted) and a group a Connect row names are refused with
     /// operation_failed at at. Changed: the children; deleted: the group.
     pub fn run(
@@ -102,6 +102,11 @@ impl GroupUngroupSpec {
             Err(e) if e.is(&vsdx_edit::err_glued()) => {
                 return Err(failed(format!(
                     "{addr} is named by a Connect row (glued to or from); ungrouping would leave that glue pointing at nothing"
+                )));
+            }
+            Err(e) if e.is(&vsdx_edit::err_commented()) => {
+                return Err(failed(format!(
+                    "{addr} has a comment, which ungrouping would delete"
                 )));
             }
             Err(e) if e.is(&vsdx_edit::err_not_found()) => {

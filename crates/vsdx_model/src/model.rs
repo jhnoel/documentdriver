@@ -75,6 +75,10 @@ pub struct Object {
     pub to: RefCell<Option<Rc<geom::Pt>>>,
     pub from_glue: RefCell<String>,
     pub to_glue: RefCell<String>,
+    /// FromSide and ToSide are the sides of the target's box the points
+    /// are on that FromGlue and ToGlue name (side_of), "" for none.
+    pub from_side: Cell<&'static str>,
+    pub to_side: Cell<&'static str>,
     pub fill: RefCell<Option<Rc<Paint>>>,
     /// Geom is the shape's geometry form when it is a path vsdx writes
     /// (path.Parse on a master-less shape): polyline or curve; ""

@@ -66,7 +66,7 @@ func ParseHighlightColor(value string) (HighlightColor, error) {
 // compared ASCII case-insensitively, as reads write it.
 func HighlightFromCSS(value string) (HighlightColor, error) {
 	for i, c := range highlightCSS {
-		if ascii.EqualFold(c, value) {
+		if ascii.EqualFold(c, value) || ascii.EqualFold(c, "#"+value) {
 			return HighlightColor(i), nil
 		}
 	}

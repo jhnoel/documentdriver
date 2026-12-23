@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","path":"--ignore-case","message":"pptx find: --ignore-case takes no value","hint":"run `documentdriver pptx help find`"}]}

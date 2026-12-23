@@ -74,7 +74,7 @@ func (w *Workspace) DuplicateShape(shape string, guid func() string) ([]string, 
 	}
 	pageAddr := vsd.PageID(a.Container, a.PageDup)
 	orig := shapesOf(node)
-	next, err := idx.next(pageAddr, len(orig))
+	next, err := w.nextShapeID(idx, a, len(orig))
 	if err != nil {
 		return nil, err
 	}

@@ -16,6 +16,7 @@ import (
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/geom"
+	"github.com/jhnoel/documentdriver/internal/ooxml/ctypes"
 	"github.com/jhnoel/documentdriver/internal/opc"
 	"github.com/jhnoel/documentdriver/internal/repo"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
@@ -59,6 +60,16 @@ func Patched(t testing.TB, name string, edits map[string][2]string) string {
 		members[member] = strings.Replace(body, e[0], e[1], 1)
 	}
 	return writePackage(t, name+"-patched.vsdx", members)
+}
+
+// Rewritten builds the fixture testdata/vsdx/<name> after change has
+// edited its members (by zip name) and returns its path: for the forms
+// Patched cannot express, such as a part under another name.
+func Rewritten(t testing.TB, name string, change func(members map[string]string)) string {
+	t.Helper()
+	members := fixtureMembers(t, name)
+	change(members)
+	return writePackage(t, name+"-rewritten.vsdx", members)
 }
 
 // Blank builds the blank drawing from its golden members,
@@ -108,6 +119,35 @@ func Generated(t testing.TB, n int) string {
 	members := fixtureMembers(t, "v2-master")
 	members["visio/pages/page1.xml"] = generatedPage(n)
 	return writePackage(t, fmt.Sprintf("generated-%d.vsdx", n), members)
+}
+
+// GeneratedPages builds a drawing of pages pages, each a copy of the page
+// of Generated(shapes), and returns its path.
+func GeneratedPages(t testing.TB, pages, shapes int) string {
+	t.Helper()
+	members := fixtureMembers(t, "v2-master")
+	page, list := generatedPage(shapes), members["visio/pages/pages.xml"]
+	start, end := strings.Index(list, "<PageSheet"), strings.Index(list, "</PageSheet>")
+	if pages < 1 || start < 0 || end < 0 {
+		t.Fatalf("vsdxtest.GeneratedPages(%d): at least one page, and a page sheet to copy", pages)
+	}
+	sheet := list[start : end+len("</PageSheet>")]
+	var pagesXML, rels, overrides strings.Builder
+	fmt.Fprintf(&pagesXML, "<Pages xmlns='%s' xmlns:r='%s' xml:space='preserve'>", vsd.NSMain2012, vsd.NSRel)
+	rels.WriteString(`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`)
+	for i := range pages {
+		fmt.Fprintf(&pagesXML, "<Page ID='%d' NameU='Page-%d' Name='Page-%d'>%s<Rel r:id='rId%d'/></Page>", i, i+1, i+1, sheet, i+1)
+		fmt.Fprintf(&rels, `<Relationship Id="rId%d" Type="%s" Target="page%d.xml"/>`, i+1, ctypes.RelPage, i+1)
+		if i > 0 {
+			fmt.Fprintf(&overrides, `<Override PartName="/visio/pages/page%d.xml" ContentType="%s"/>`, i+1, ctypes.CTMsVisioPage)
+		}
+		members[fmt.Sprintf("visio/pages/page%d.xml", i+1)] = page
+	}
+	members["visio/pages/pages.xml"] = pagesXML.String() + "</Pages>"
+	members["visio/pages/_rels/pages.xml.rels"] = rels.String() + "</Relationships>"
+	const types = "[Content_Types].xml"
+	members[types] = strings.Replace(members[types], "</Types>", overrides.String()+"</Types>", 1)
+	return writePackage(t, fmt.Sprintf("pages-%d.vsdx", pages), members)
 }
 
 // GeneratedShared is Generated(n) without the connectors and with every

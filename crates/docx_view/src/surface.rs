@@ -26,7 +26,9 @@ pub(crate) static SECTION_META: &[(&str, &str, &str)] = &[
 impl Renderer {
     /// renderParts renders the package-wide surface (docxdriver's surface.rs
     /// render_parts): per section its marker, explicit headers and footers and
-    /// body blocks, then the footnote and endnote bodies the surface links to.
+    /// body blocks, then the text boxes of the body, then the footnote and
+    /// endnote bodies the surface links to; a header's, footer's or note's
+    /// text boxes follow it.
     /// ids are the main document's paragraph addresses. A filter, when not
     /// nil, limits what is emitted (renderFilter).
     pub(crate) fn render_parts(
@@ -62,6 +64,7 @@ impl Renderer {
         let chrome = chrome_map(&self.pkg, x);
         let (mut html, mut body_html) = (String::new(), String::new());
         let mut table_n = 1;
+        let mut shown = Vec::new(); // the body's rendered paragraphs
         for (si, blocks) in partition_sections(b).iter().enumerate() {
             let n = si as i64 + 1;
             let cs = chrome.get(si);
@@ -130,6 +133,9 @@ impl Renderer {
                 if !body_html.is_empty() {
                     body_html.push('\n');
                 }
+                if !ctx.boxes.is_empty() {
+                    shown.extend(&blk.paragraphs);
+                }
                 let start = body_html.len() as i64;
                 body_html.push_str(text);
                 out.blocks.push(Block {
@@ -140,6 +146,11 @@ impl Renderer {
             }
             html.push_str("\n</section>");
         }
+        let boxes = ctx.box_asides(&shown);
+        let at = html.len() as i64;
+        out.regions
+            .extend(box_regions(&boxes.blocks, at, &main_part, 0));
+        html.push_str(&boxes.html);
         // A filtered render emits no notes.
         if f.is_none() {
             ctx.note_asides(
@@ -257,6 +268,10 @@ impl PartCtx {
                 start,
                 end: html.len() as i64,
             });
+            let at = html.len() as i64;
+            out.regions
+                .extend(box_regions(&b.boxes.blocks, at, part, 0));
+            html.push_str(&b.boxes.html);
         }
         html.push_str("</aside>");
     }
@@ -298,8 +313,20 @@ pub(crate) fn partition_sections(b: Node) -> Vec<Vec<Node>> {
     sections
 }
 
+/// shownStory is a header or footer part the markup shows already: the
+/// number of its element (SameStory), and whether the part is blank.
+#[derive(Clone, Copy)]
+pub(crate) struct ShownStory {
+    pub(crate) number: usize,
+    pub(crate) blank: bool,
+}
+
 impl Renderer {
-    /// emitChromeSlot writes slot's header or footer element and its region into out.
+    /// emitChromeSlot writes slot's header or footer element and its region
+    /// into out. Under Options.StoriesOnce, a part the markup shows already is
+    /// not rendered again: its element is empty, names the first one unless
+    /// the part is blank, its region lists no paragraphs, and no text boxes
+    /// follow it.
     pub(crate) fn emit_chrome_slot(
         self: &Rc<Self>,
         slot: &ChromeSlot,
@@ -312,12 +339,28 @@ impl Renderer {
         } else {
             ("footer", RegionKind::RegionFooter)
         };
-        let (inner, paragraphs, blank, s) = self.render_chrome_inner(&slot.part);
-        if !blank
-            && self.agent
-            && let (Some(doc), Some(s)) = (&*self.doc_sink.borrow(), &s)
-        {
-            doc.add(s);
+        let first = self.stories.borrow().get(&slot.part).copied();
+        let (inner, paragraphs, blank, ctx) = match first {
+            Some(first) => (String::new(), Vec::new(), first.blank, None),
+            None => self.render_chrome_inner(&slot.part),
+        };
+        let mut boxes = BoxAsides::default();
+        if let Some(ctx) = ctx.filter(|_| !blank) {
+            boxes = ctx.box_asides(&paragraphs);
+            if self.agent
+                && let Some(doc) = &*self.doc_sink.borrow()
+            {
+                doc.add(&ctx.sink);
+            }
+        }
+        if first.is_none() || blank {
+            self.story_count.set(self.story_count.get() + 1);
+        }
+        if self.opt.stories_once && first.is_none() {
+            let number = self.story_count.get();
+            self.stories
+                .borrow_mut()
+                .insert(slot.part.clone(), ShownStory { number, blank });
         }
         if !html.is_empty() {
             html.push('\n');
@@ -327,8 +370,14 @@ impl Renderer {
         if slot.kind == "first" || slot.kind == "even" {
             put(html, &[" data-kind=\"", &slot.kind, "\""]);
         }
+        if let Some(first) = first.filter(|_| !blank) {
+            put(
+                html,
+                &[" ", SAME_STORY, "=\"", &itoa(first.number as i64), "\""],
+            );
+        }
         html.push('>');
-        if !blank {
+        if !blank && first.is_none() {
             put(html, &["\n", &inner, "\n"]);
         }
         put(html, &["</", tag, ">"]);
@@ -340,14 +389,18 @@ impl Renderer {
             section: n,
             paragraphs,
         });
+        let at = html.len() as i64;
+        out.regions
+            .extend(box_regions(&boxes.blocks, at, &slot.part, n));
+        html.push_str(&boxes.html);
     }
 
     /// renderChromeInner renders a header or footer part, reporting whether
-    /// it is blank and what its markup holds (sink).
+    /// it is blank and the context it rendered in.
     pub(crate) fn render_chrome_inner(
         self: &Rc<Self>,
         part: &str,
-    ) -> (String, Vec<Node>, bool, Option<Rc<Sink>>) {
+    ) -> (String, Vec<Node>, bool, Option<PartCtx>) {
         let x = self.part(part);
         let Some((x, root)) = x.as_ref().and_then(|x| Some((x, x.root()?))) else {
             return (String::new(), Vec::new(), true, None);
@@ -365,7 +418,7 @@ impl Renderer {
         let blank =
             matches!(rust_trim(&rendered.html), "" | "<p></p>" | "<p/>") && !ctx.sink.omitted.get();
         let html = if blank { String::new() } else { rendered.html };
-        (html, paras, blank, Some(ctx.sink))
+        (html, paras, blank, Some(ctx))
     }
 }
 
@@ -378,6 +431,8 @@ pub(crate) struct NoteBody {
     /// blocks are the body's blocks (a paragraph, a list, a table), their
     /// spans relative to html.
     pub(crate) blocks: Vec<Block>,
+    /// boxes are the asides of the text boxes the body holds.
+    pub(crate) boxes: BoxAsides,
     /// sink is what the body's agent markup holds (agent mode).
     pub(crate) sink: Option<Rc<Sink>>,
 }
@@ -444,6 +499,8 @@ impl Renderer {
                 ctx.sink = new_sink();
                 let rendered = ctx.render_blocks(note);
                 (b.html, b.blocks) = (rendered.html, rendered.blocks);
+                let paras: Vec<Node> = b.blocks.iter().flat_map(|b| b.paragraphs.clone()).collect();
+                b.boxes = ctx.box_asides(&paras);
                 b.sink = Some(ctx.sink.clone());
             }
             out.insert(id, b);
@@ -484,5 +541,101 @@ impl Renderer {
             }
             true
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Under Options.StoriesOnce a header or footer part is in the markup
+    /// once and named by the other sections; without it every section shows
+    /// it.
+    #[test]
+    fn stories_once() {
+        const REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        const W: &str = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+        let rels = |items: &str| {
+            format!(
+                r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{items}</Relationships>"#
+            )
+        };
+        let rel = |id: &str, kind: &str, target: &str| {
+            format!(r#"<Relationship Id="{id}" Type="{REL}/{kind}" Target="{target}"/>"#)
+        };
+        let story = |tag: &str, text: &str| {
+            format!("<w:{tag} {W}><w:p><w:r><w:t>{text}</w:t></w:r></w:p></w:{tag}>")
+        };
+        let sect = |refs: &[(&str, &str, &str)]| {
+            let refs: String = refs
+                .iter()
+                .map(|(tag, kind, id)| {
+                    format!(r#"<w:{tag}Reference w:type="{kind}" r:id="{id}"/>"#)
+                })
+                .collect();
+            format!("<w:sectPr>{refs}</w:sectPr>")
+        };
+        let one = sect(&[("header", "default", "rB"), ("header", "first", "rA")]);
+        let two = sect(&[
+            ("header", "default", "rB"),
+            ("header", "even", "rA"),
+            ("footer", "default", "rF"),
+        ]);
+        let last = sect(&[("footer", "default", "rF")]);
+        let members = [
+            ("[Content_Types].xml", r#"<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>"#.to_string()),
+            ("_rels/.rels", rels(&rel("rId1", "officeDocument", "word/document.xml"))),
+            (
+                "word/_rels/document.xml.rels",
+                rels(&[rel("rA", "header", "header1.xml"), rel("rB", "header", "header2.xml"), rel("rF", "footer", "footer1.xml")].concat()),
+            ),
+            (
+                "word/document.xml",
+                format!(r#"<w:document {W} xmlns:r="{REL}"><w:body><w:p><w:pPr>{one}</w:pPr></w:p><w:p><w:pPr>{two}</w:pPr></w:p>{last}</w:body></w:document>"#),
+            ),
+            ("word/header1.xml", story("hdr", "Head")),
+            ("word/header2.xml", format!("<w:hdr {W}><w:p/></w:hdr>")),
+            ("word/footer1.xml", story("ftr", "Foot")),
+        ]
+        .map(|(name, body)| opc::ZipMember { name: name.into(), body });
+        let d = docx_model::open_document(&opc::build_zip(&members).unwrap()).unwrap();
+        for (stories_once, even, foot) in [
+            (
+                false,
+                r#"<header data-kind="even">Head</header>"#,
+                "<footer>Foot</footer>",
+            ),
+            (
+                true,
+                r#"<header data-kind="even" data-same-story="2"></header>"#,
+                r#"<footer data-same-story="4"></footer>"#,
+            ),
+        ] {
+            let opt = Options {
+                stories_once,
+                ..Default::default()
+            };
+            let r = render_agent(&d, View::Markup, &opt).unwrap();
+            let got: Vec<String> = r
+                .regions
+                .iter()
+                .filter(|g| matches!(g.kind, RegionKind::RegionHeader | RegionKind::RegionFooter))
+                .map(|g| {
+                    r.html[g.start as usize..g.end as usize]
+                        .replace('\n', "")
+                        .replace("<p>", "")
+                        .replace("</p>", "")
+                })
+                .collect();
+            let want = [
+                "<header></header>",
+                r#"<header data-kind="first">Head</header>"#,
+                "<header></header>",
+                even,
+                "<footer>Foot</footer>",
+                foot,
+            ];
+            assert_eq!(got, want, "stories_once {stories_once}");
+        }
     }
 }

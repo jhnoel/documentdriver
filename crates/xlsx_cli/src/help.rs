@@ -29,6 +29,7 @@ pub(crate) fn operation_doc(d: &xlsx_ops::OpDef) -> cli::OpDoc {
         summary: d.summary.clone(),
         fields: cli::field_docs(&*d.zero(), Some(&xlsx_type_name)),
         rules: d.rules.iter().map(|r| r.msg.clone()).collect(),
+        example: cli::example(docs::XLSX_EXAMPLES, &d.name),
     }
 }
 

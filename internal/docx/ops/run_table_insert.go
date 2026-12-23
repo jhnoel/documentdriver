@@ -1,13 +1,10 @@
 package ops
 
 import (
-	"errors"
 	"slices"
 	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/docx/build"
-	docxedit "github.com/jhnoel/documentdriver/internal/docx/edit"
-	"github.com/jhnoel/documentdriver/internal/docx/html"
 	"github.com/jhnoel/documentdriver/internal/docx/model"
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
 )
@@ -71,24 +68,10 @@ func (o *InsertTable) Run(env *Env) error {
 	if o.Cells != nil {
 		for r, row := range *o.Cells {
 			for k, s := range row {
-				if s == "" {
-					continue
+				var err error
+				if contents[r*cols+k], err = cellHTML(s, cellField(r, k)); err != nil {
+					return err
 				}
-				h, err := parseParagraphHTML(s)
-				if err != nil {
-					if at, ok := errors.AsType[*html.AttrError](err); ok {
-						return reject("invalid_operation", cellField(r, k)+"@"+at.Attr, "%s", err.Error())
-					}
-					return reject("invalid_operation", cellField(r, k), "%s", err.Error())
-				}
-				for i, a := range h.Atoms {
-					if a.Kind == html.AtomEquation && a.AtomObject != nil && a.Ref != "" {
-						obj := *a.AtomObject
-						obj.Ref = ""
-						h.Atoms[i].AtomObject = &obj
-					}
-				}
-				contents[r*cols+k] = h
 			}
 		}
 	}
@@ -103,12 +86,8 @@ func (o *InsertTable) Run(env *Env) error {
 		return reject("refused_in_mode", "", "table.insert cannot be tracked as the last block of a table cell: the cell needs a new paragraph after it, which rejecting cannot take away; insert before the paragraph or use a change_mode direct plan")
 	}
 	if o.Alias != nil {
-		for r := range rows {
-			for k := range cols {
-				if name := *o.Alias + "_r" + strconv.Itoa(r+1) + "c" + strconv.Itoa(k+1); reg.Taken(name) {
-					return reject("invalid_operation", "as", "cell alias %q of table alias %q is already defined", name, *o.Alias)
-				}
-			}
+		if err := env.cellAliasesFree("table", *o.Alias, rows, cols); err != nil {
+			return err
 		}
 	}
 	anchor, err := env.WS.Core().Range(part, "table.insert at "+id, p, p)
@@ -134,34 +113,18 @@ func (o *InsertTable) Run(env *Env) error {
 			return err
 		}
 	}
-	if err := env.WS.Core().EnsureRootNamespace(part, docxedit.W14.Prefix, docxedit.W14.URIs[0], true); err != nil {
-		return err
-	}
-	ids, err := env.WS.ParaIDs(part, env.Index, 1, len(paras))
+	ids, err := env.cellIDs(h, part, paras)
 	if err != nil {
 		return err
 	}
-	opt := build.Options{CharacterStyle: env.characterStyle, Link: env.hyperlink, LinkAnchor: build.LinkSplitter(env.WS, env.WS.DocumentPart())}
+	opt := env.cellOptions()
 	var groups [][]*tree.Node
 	for i, cp := range paras {
-		if err := h.SetNodeAttr(cp, docxedit.W14.Prefix+":paraId", ids[i]); err != nil {
+		g, err := fillCell(h, cp, contents[i], opt, cellField(i/cols, i%cols))
+		if err != nil {
 			return err
 		}
-		reg.BindParagraph(ids[i], cp)
-		ct := contents[i]
-		if ct.Attrs != nil {
-			if err := build.Properties(h, cp, *ct.Attrs); err != nil {
-				return buildRejection(err, cellField(i/cols, i%cols))
-			}
-		}
-		if len(ct.Atoms) == 0 && ct.Attrs == nil {
-			continue
-		}
-		content, err := build.Inline(h, cp, nil, ct.Atoms, opt)
-		if err != nil {
-			return buildRejection(err, cellField(i/cols, i%cols))
-		}
-		groups = append(groups, content.Groups...)
+		groups = append(groups, g...)
 	}
 	if env.Mode == ModeTrack {
 		for _, tr := range tableRows(tbl) {
@@ -182,12 +145,7 @@ func (o *InsertTable) Run(env *Env) error {
 		if err := reg.BindTable(*o.Alias, tbl); err != nil {
 			return reject("invalid_operation", "as", "%s", err.Error())
 		}
-		for i, cid := range ids {
-			name := *o.Alias + "_r" + strconv.Itoa(i/cols+1) + "c" + strconv.Itoa(i%cols+1)
-			if err := reg.DefineAlias(name, cid); err != nil {
-				return reject("invalid_operation", "as", "%s", err.Error())
-			}
-		}
+		return env.nameCells(*o.Alias, ids, cols)
 	}
 	return nil
 }

@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","message":"docx read: unexpected argument \"-\": \"in.docx\" is the input already, leave the \"-\" out","hint":"run `documentdriver docx help read`"}]}

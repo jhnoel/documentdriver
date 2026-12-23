@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"invalid_plan","path":"ops[0].format.width.unit","message":"missing field \"unit\" (auto, points or percent)","span":{"line":1,"column":186,"end_line":1,"end_column":198}},{"code":"invalid_plan","path":"ops[1].format.width.unit","message":"\"px\" is not one of auto, points, percent","span":{"line":1,"column":275,"end_line":1,"end_column":279}}]}

@@ -1,0 +1,1 @@
+{"change_mode":"direct","op":[],"ops":[{"op":"format_table"},{"op":"table.insert_row"},{"op":"row.insert","cells":[],"position":"after","at_":"x","count":1},{"op":"frob"}]}

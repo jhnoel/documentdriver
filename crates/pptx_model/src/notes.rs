@@ -25,13 +25,30 @@ impl Deck {
     /// slide is not an error: the notes are left out with a Reason. The error
     /// is for a slide whose own relationships cannot be read.
     pub fn notes(&self, slide: &str) -> gostd::Result<Notes> {
+        let (mut n, body) = self.notes_body(slide)?;
+        if let Some((body, ctx)) = body {
+            n.html = pptx_ops_text::render_at(
+                &pptx_ops_text::read_body_with(body, Some(&ctx)),
+                &short_name(slide),
+            );
+        }
+        Ok(n)
+    }
+
+    /// notesBody is Notes with the notes' text body and its context in place
+    /// of HTML; the body is None when the notes are not shown or have none.
+    pub(crate) fn notes_body(
+        &self,
+        slide: &str,
+    ) -> gostd::Result<(Notes, Option<(Node, NotesCtx)>)> {
         let rels = self.pkg.rels(slide)?;
         let left = |part: String, reason: String| {
-            Ok(Notes {
+            let n = Notes {
                 part,
                 reason,
                 ..Default::default()
-            })
+            };
+            Ok((n, None))
         };
         let unreadable = |err: &gostd::Error| format!("unreadable: {}", cli::explain(err));
         let mut targets = Vec::new();
@@ -51,7 +68,7 @@ impl Deck {
         }
         let several = targets.len();
         let Some(part) = targets.into_iter().next() else {
-            return Ok(Notes::default());
+            return Ok((Notes::default(), None));
         };
         if several > 1 {
             return left(
@@ -92,19 +109,12 @@ impl Deck {
             Ok(ctx) => ctx,
             Err(err) => return left(part, unreadable(&err)),
         };
-        let html = match child(shape, PML, "txBody") {
-            Some(body) => pptx_ops_text::render_at(
-                &pptx_ops_text::read_body_with(body, Some(&ctx)),
-                &short_name(slide),
-            ),
-            None => String::new(),
-        };
-        Ok(Notes {
+        let n = Notes {
             part,
-            html,
             shown: true,
-            reason: String::new(),
-        })
+            ..Default::default()
+        };
+        Ok((n, child(shape, PML, "txBody").map(|body| (body, ctx))))
     }
 
     /// notesCtx is the text context of a notes slide: colours through its

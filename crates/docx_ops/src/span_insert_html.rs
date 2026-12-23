@@ -123,6 +123,7 @@ impl Env {
             },
             field,
         )?;
+        let stay = self.anchor_direction(t, &para, point);
         let write = self.note_writer(&t.part, t.p, &t.id);
         let mut runs = Vec::with_capacity(pieces.len());
         for p in pieces {
@@ -140,6 +141,6 @@ impl Env {
             });
         }
         let mut reading = docx_span::Reading::new(docx_span::read(t.p));
-        self.insert_runs(t, &mut reading, off, None, &runs, like, true, field)
+        self.insert_runs(t, &mut reading, off, stay, &runs, like, true, field)
     }
 }

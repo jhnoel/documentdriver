@@ -584,7 +584,7 @@ fn test_recognition() {
 fn test_format_without_the_command() {
     let dir = mkdir_temp("main-").unwrap();
     fixtures(&dir);
-    for (f, command) in [("xlsx", "render"), ("pptx", "find"), ("vsdx", "diff")] {
+    for (f, command) in [("xlsx", "render"), ("pptx", "media"), ("vsdx", "diff")] {
         let doc = fixture(&dir, f);
         for args in [&[command, &doc][..], &[f, command, &doc]] {
             let (code, stdout, stderr) = exec(args);

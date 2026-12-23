@@ -9,7 +9,8 @@ import (
 // ParaKeys returns a key for each paragraph of body, equal for two
 // paragraphs that show the same HTML; none for a nil body. The key of a
 // paragraph with an equation is "": its HTML names the equation by its
-// number in the body, which an edit changes.
+// number in the body, which an edit changes. A field, which shows its text
+// too, is keyed by that text.
 func ParaKeys(body *tree.Node, ctx Ctx) []string {
 	if body == nil {
 		return nil
@@ -18,6 +19,11 @@ func ParaKeys(body *tree.Node, ctx Ctx) []string {
 	for _, p := range ReadBodyWith(body, ctx).Paras {
 		key := ""
 		if !slices.ContainsFunc(p.Runs, Run.eq) {
+			for i, r := range p.Runs {
+				if r.fld() {
+					p.Runs[i] = Run{Text: "\uFFFC" + r.Text, Fmt: r.Fmt}
+				}
+			}
 			key = paraKey(p)
 		}
 		out = append(out, key)

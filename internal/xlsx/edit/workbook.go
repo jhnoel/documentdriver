@@ -432,8 +432,7 @@ func (w *Workspace) PartText(part string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	b, err := pt.Bytes()
-	return string(b), err
+	return pt.Text()
 }
 
 // SetPartText replaces a small part that no tree edit of this plan has

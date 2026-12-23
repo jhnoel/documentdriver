@@ -26,7 +26,7 @@ class Document(_Document):
 
     format = "pptx"
 
-    def read(self, *, slide: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
+    def read(self, slide: Optional[str] = None, *, detail: Optional[Literal["sites", "full"]] = None,
              ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
              units: Optional[Literal["pt", "emu"]] = None) -> Result:
         r"""List the slides, or show one slide's objects.
@@ -43,7 +43,7 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
-        Keyword arguments:
+        Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
               property with its origin
@@ -55,7 +55,7 @@ class Document(_Document):
         return self._json("read", (("--slide", slide), ("--detail", detail), ("--ids", ids), ("--region", region),
                           ("--units", units)))
 
-    def read_svg(self, *, slide: Optional[str] = None, detail: Optional[Literal["sites", "full"]] = None,
+    def read_svg(self, slide: Optional[str] = None, *, detail: Optional[Literal["sites", "full"]] = None,
                  ids: Optional[Union[str, Sequence[str]]] = None, region: Optional[Sequence[float]] = None,
                  units: Optional[Literal["pt", "emu"]] = None) -> str:
         r"""The same as read, as SVG text.
@@ -72,7 +72,7 @@ class Document(_Document):
         hash, and has notes: what the tool left out or could not read (a list, beside
         the slides). Read never writes.
 
-        Keyword arguments:
+        Arguments:
           slide: str - show this slide's objects (a part name such as slide3)
           detail: "sites" | "full" - add connection sites, or every modelled
               property with its origin
@@ -83,6 +83,31 @@ class Document(_Document):
         """
         return self._text("read", (("--slide", slide), ("--format", "svg"), ("--detail", detail), ("--ids", ids),
                           ("--region", region), ("--units", units)))
+
+    def find(self, query: str, *, ignore_case: bool = False, slide: Optional[str] = None,
+             limit: Optional[int] = None) -> Result:
+        r"""List the shapes, table cells and speaker notes whose text contains the query.
+
+        Returns a Result, a read-only mapping of the program's JSON object. This
+        document never changes. A refused call raises EngineError.
+
+        Returns {"base", "matches", "notes"}: one entry per text that contains the
+        query, as {"at", "text"}. text.replace at that address takes the query,
+        spelled as text shows it, as select. After "Q3 plan" is found at slide3/s17:
+          {"ops": [{"op": "text.replace", "at": "slide3/s17", "select": "Q3 plan", "with": "Q4 plan"}]}
+        A match with not_replaceable is one text.replace refuses, and why: it touches
+        a field, an equation, a line_break, a paragraph_break or alternate_content, or
+        is in speaker_notes, at the slide (slide.set_speaker_notes writes those). A
+        cut search has truncated.after, the last match returned.
+
+        Keyword arguments:
+          ignore_case: bool - match letters of either case (simple Unicode case
+              folding)
+          slide: str - search one slide (default every slide, in presentation
+              order)
+          limit: int - at most n matches (default 10000; 0 is no limit)
+        """
+        return self._json("find", (("--ignore-case", ignore_case), ("--slide", slide), ("--limit", limit)), (query,))
 
     def apply(self, plan: PlanInput, *, changed: Optional[Literal["ids", "full"]] = None,
               files: Optional[Files] = None) -> "Applied[Document]":
@@ -264,7 +289,7 @@ class Document(_Document):
         """
         return self._bytes("xml", (), (address,))
 
-    def render(self, *, slide: str, overlay: Optional[Union[str, Sequence[str]]] = None,
+    def render(self, slide: str, *, overlay: Optional[Union[str, Sequence[str]]] = None,
                ids: Optional[Union[str, Sequence[str]]] = None, scale: Optional[float] = None) -> Output:
         r"""Rasterise a slide to a PNG, with optional overlays.
 
@@ -279,7 +304,7 @@ class Document(_Document):
         read model, so site labels equal the indices `read(detail="sites")` reports.
         The result also has px, size (points), scale, hidden, key.
 
-        Keyword arguments:
+        Arguments:
           slide: str - the slide (required)
           overlay: Union[str, Sequence[str]] - marks to draw
           ids: Union[str, Sequence[str]] - limit the marks to these objects and
@@ -329,6 +354,6 @@ def create_dry_run(plan: Optional[PlanInput] = None, *, size: Optional[Literal["
     return Document.create_dry_run(plan, size=size, accents=accents, fonts=fonts, files=files, engine=engine)
 
 
-def help(topic: Optional[str] = None, *, engine: Optional[Engine] = None) -> str:
+def help(topic: Optional[str] = None, *more: str, engine: Optional[Engine] = None) -> str:
     r"""Return how to work with the format, or what a method, a topic ("ops" lists the operations) or an operation does."""
-    return Document.help(topic, engine=engine)
+    return Document.help(topic, *more, engine=engine)

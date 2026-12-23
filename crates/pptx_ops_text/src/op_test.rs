@@ -207,6 +207,95 @@ fn replaces() {
     assert!(f.html(0).contains("buLLet"), "{}", f.html(0));
 }
 
+/// A line feed in html is a space, in a text of any origin but one that
+/// holds line feeds itself: that one keeps those sent back, and an edit of
+/// one line does not join the others.
+#[test]
+fn set_writes_line_feeds_as_spaces() {
+    let body = |s: &str| {
+        sp(&format!(
+            "<p:txBody><a:bodyPr/><a:p><a:r><a:t>{s}</a:t></a:r></a:p></p:txBody>"
+        ))
+    };
+    for (old, html, want) in [
+        (
+            body("x"),
+            "<p>a\nb<br/>c</p>\n<p><b>\r\nd</b></p>",
+            "<p>a b<br/>c</p><p><b> d</b></p>",
+        ),
+        (body("a b"), "<p>a\nb</p>", "<p>a b</p>"),
+        (sp(""), "<p>a\nb</p>", "<p>a b</p>"),
+        (
+            body("one\ntwo\nthree"),
+            "<p>one\n2\nthree</p>",
+            "<p>one\n2\nthree</p>",
+        ),
+    ] {
+        let f = Fake::new(&[&old]);
+        set(&f, html).unwrap();
+        assert_eq!(f.html(0), want, "{html:?}");
+    }
+    let f = Fake::new(&[&body("one\ntwo")]);
+    set(&f, &f.html(0)).unwrap();
+    assert_eq!(f.replaces.get(), 0);
+}
+
+/// A line feed in the replacement is an a:br with the run's formatting; no
+/// empty run is left beside one, and a line feed the text already held
+/// keeps its bytes.
+#[test]
+fn replace_writes_line_breaks() {
+    let run = |s: &str| format!(r#"<a:r><a:rPr i="1"/><a:t>{s}</a:t></a:r>"#);
+    let br = r#"<a:br><a:rPr i="1"/></a:br>"#;
+    let para = |inner: &str| {
+        sp(&format!(
+            "<p:txBody><a:bodyPr/><a:p>{inner}</a:p></p:txBody>"
+        ))
+    };
+    let (one, two) = (run("one"), run("one two three"));
+    let cases = [
+        (&two, "two", "a\nb", run("one a") + br + &run("b three")),
+        (
+            &two,
+            "two",
+            "a\r\nb\n\nc",
+            run("one a") + br + &run("b") + br + br + &run("c three"),
+        ),
+        (&one, "one", "\n", br.into()),
+        (&one, "one", "", r#"<a:r><a:rPr i="1"/><a:t/></a:r>"#.into()),
+        (
+            &run("x-x"),
+            "x",
+            "\ny",
+            br.to_string() + &run("y-") + br + &run("y"),
+        ),
+        (&run("a\nb c"), "c", "d\ne", run("a\nb d") + br + &run("e")),
+        (
+            &(run("ab") + &run("cd")),
+            "bc",
+            "\n",
+            run("a") + br + &run("d"),
+        ),
+        (
+            &"<a:r><a:t>x</a:t></a:r>".into(),
+            "x",
+            "1\n2",
+            "<a:r><a:t>1</a:t></a:r><a:br/><a:r><a:t>2</a:t></a:r>".into(),
+        ),
+        (
+            &r#"<a:r xmlns:q="u:q"><a:rPr q:v="1"/><a:t>x</a:t></a:r>"#.into(),
+            "x",
+            "\n",
+            r#"<a:br xmlns:q="u:q"><a:rPr q:v="1"/></a:br>"#.into(),
+        ),
+    ];
+    for (old, find, with, want) in cases {
+        let f = Fake::new(&[&para(old)]);
+        replace_text(&f, find, with, true, 0).unwrap();
+        assert_eq!(f.xml(0), para(&want), "{find:?} by {with:?}");
+    }
+}
+
 #[test]
 fn replace_keeps_fields() {
     let f = Fake::new(&[&sp(

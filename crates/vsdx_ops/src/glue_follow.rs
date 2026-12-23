@@ -146,6 +146,7 @@ pub(crate) fn follow_glue(
             id: to_id,
             point,
             has_point: true,
+            ..Default::default()
         });
     }
     let located = add_locate(ws, &pg, page_addr, &wanted, &r);

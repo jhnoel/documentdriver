@@ -14,6 +14,7 @@
 
 mod aliases;
 mod apply;
+mod boxcopies;
 mod changed;
 mod deleted;
 mod narrow;
@@ -22,6 +23,7 @@ mod units;
 
 pub(crate) use aliases::*;
 pub use apply::*;
+pub(crate) use boxcopies::*;
 pub use changed::*;
 pub(crate) use deleted::*;
 pub(crate) use narrow::*;
@@ -33,11 +35,17 @@ mod affected_law_test;
 #[cfg(test)]
 mod bookmark_copies_test;
 #[cfg(test)]
+mod boxcopies_test;
+#[cfg(test)]
 mod chrome_share_test;
 #[cfg(test)]
 mod comment_run_test;
 #[cfg(test)]
+mod custom_xml_test;
+#[cfg(test)]
 mod delete_last_effects_test;
+#[cfg(test)]
+mod direction_test;
 #[cfg(test)]
 mod edits_test;
 #[cfg(test)]
@@ -78,6 +86,10 @@ mod laws_test;
 mod laws_text_test;
 #[cfg(test)]
 mod made_content_test;
+#[cfg(test)]
+mod numbering_revision_test;
+#[cfg(test)]
+mod other_forms_test;
 #[cfg(test)]
 mod scaling_test;
 #[cfg(test)]

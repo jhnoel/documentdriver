@@ -7,8 +7,9 @@ impl Sheet {
     /// r1..r2, with the base's own root and sheetData tags, so that a scan of
     /// a few rows reads their bytes and not the whole part. It is None when
     /// the rows are more than a quarter of the base (a scan of the base then
-    /// copies nothing) or the first of them has no r (its number depends on
-    /// the row before it). A band without rows is "".
+    /// copies nothing), the first of them has no r (its number depends on the
+    /// row before it) or they are not in the sheetData of the layout, the
+    /// first of a sheet that has several. A band without rows is "".
     pub(crate) fn band_part(&self, r1: i64, r2: i64) -> Option<String> {
         let (ix, lay, base) = (self.base_index(), self.layout(), self.base_text());
         let (i, j) = (find_row(&ix, r1).0, find_row(&ix, r2 + 1).0);
@@ -21,6 +22,9 @@ impl Sheet {
         } else {
             lay.sd_inner_end
         };
+        if from < lay.sd_inner || to < from || to > lay.sd_inner_end {
+            return None;
+        }
         let rows = slice(&base, from, to);
         if rows.len() > base.len() / 4 || !has_r(rows) {
             return None;
@@ -99,5 +103,24 @@ mod tests {
             }
         }
         assert!(alone >= 100, "only {alone} bands were read alone");
+    }
+
+    /// The rows of a sheet whose first sheetData is empty are read from the
+    /// second, whichever are asked for.
+    #[test]
+    fn each_band_after_an_empty_sheet_data() {
+        for first in ["<sheetData/>", "<sheetData></sheetData>"] {
+            let content = format!("{first}<sheetData>{}</sheetData>", band_rows());
+            let s = open_book("", &content, "", "").sheet("S").unwrap();
+            for r in (1..=60).filter(|r| *r != 40) {
+                let mut n = 0;
+                s.each(r, 1, r, 20, &mut |_| {
+                    n += 1;
+                    Ok(())
+                })
+                .unwrap();
+                assert_eq!(n, 3, "{first}: row {r}");
+            }
+        }
     }
 }

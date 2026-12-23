@@ -28,7 +28,8 @@ var opTextInsert = OpDef{
 // it; breaks passed over, typingRPr), recorded as a tracked insertion; inside or beside the author's own
 // pending insertion it joins that insertion. It is text.replace of an
 // empty range: the text around the point is never rewritten, so the
-// direct-mode guard of a replacement does not apply. With html, the text
+// direct-mode guard of a replacement does not apply. Beside text in a
+// direction wrapper the new text goes into it (anchorDirection). With html, the text
 // and the references of new footnotes and endnotes (insertPieces) go in
 // at the point as one insertion, the notes into their notes parts.
 func (o *InsertText) Run(env *Env) error {
@@ -61,6 +62,7 @@ func (o *InsertText) Run(env *Env) error {
 	} else if o.Position == "after" {
 		point = len([]rune(span.Read(t.p).Text(model.Current)))
 	}
+	t.anchorAfter = o.Position == "after"
 	if o.HTML != nil {
 		return env.insertPieces(t, point, pieces, anchorField(o.Select))
 	}

@@ -105,7 +105,11 @@ func agentEdit(b text.Body) text.Body {
 		if len(runs) == 0 {
 			q.Runs = append(q.Runs, text.Run{Text: "x"})
 		} else {
-			q.Runs[runs[len(runs)-1]].Text += " x"
+			if last := &q.Runs[runs[len(runs)-1]]; last.Fld == 0 {
+				last.Text += " x"
+			} else {
+				q.Runs = append(q.Runs, text.Run{Text: " x"}) // a field's text is derived
+			}
 			f := &q.Runs[runs[0]].Fmt
 			if f.B == "on" {
 				f.B = ""

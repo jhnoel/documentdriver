@@ -274,15 +274,20 @@ impl Workspace {
     }
 
     /// parseText parses text, in the scope of shapeNode, as the one Text
-    /// element it must be; empty text (after whitespace) is nil.
+    /// element it must be, new (parse) or with the names of a stored one;
+    /// empty text (after whitespace) is nil.
     pub(crate) fn parse_text(&self, shape_node: Node, text: &[u8]) -> Result<Option<Node>> {
         if gostd::strings::trim_space(&String::from_utf8_lossy(text)).is_empty() {
             return Ok(None);
         }
-        let parsed = self
-            .core
-            .parse(shape_node, text, &BTreeMap::new())
-            .map_err(|err| errorf!(wrap err; "vsdx edit: text: {err}"))?;
+        let mut parsed = self.core.parse(shape_node, text, &BTreeMap::new());
+        if parsed
+            .as_ref()
+            .is_ok_and(|p| p.len() == 1 && single_elem(p, vsd::ELEM_TEXT).is_none())
+        {
+            parsed = self.parse(shape_node, text); // a new element, not stored bytes
+        }
+        let parsed = parsed.map_err(|err| errorf!(wrap err; "vsdx edit: text: {err}"))?;
         match single_elem(&parsed, vsd::ELEM_TEXT) {
             Some(n) => Ok(Some(n)),
             None => Err(errorf!(

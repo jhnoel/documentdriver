@@ -31,6 +31,7 @@ const SUITES: &[(&str, Deck, usize)] = &[
     ("slide add", laws_slide_add_test::deck, 3),
     ("slide duplicate", laws_slide_duplicate_test::deck, 3),
     ("notes", laws_notes_test::deck, 3),
+    ("find", laws_find_test::deck, 3),
 ];
 
 /// DECK names the deck a child process runs a suite on.

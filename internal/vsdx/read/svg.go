@@ -51,7 +51,7 @@ func PageScene(input []byte, base, address string, o Options) (*render.Scene, []
 	if a.Kind == vsd.KindMaster {
 		m, ok := d.Master(a.Container)
 		if !ok {
-			return nil, nil, cli.Errorf(cli.CodeNotFound, "--master", "no master %s: not found", address)
+			return nil, nil, cli.Errorf(cli.CodeNotFound, "--master", "no master %s: not found", address).WithHint(exist(d, a.Kind))
 		}
 		if p, err = model.BuildMaster(d, r, m, mo); err != nil {
 			return nil, nil, &cli.Error{Code: cli.CodeUnreadableTarget, Path: "--master", Message: "the master cannot be read", Detail: err.Error(), Cause: err}
@@ -59,7 +59,7 @@ func PageScene(input []byte, base, address string, o Options) (*render.Scene, []
 	} else {
 		e, ok := pageEntry(d, a.Container, a.PageDup)
 		if !ok {
-			return nil, nil, cli.Errorf(cli.CodeNotFound, "--page", "no page %s: not found", address)
+			return nil, nil, cli.Errorf(cli.CodeNotFound, "--page", "no page %s: not found", address).WithHint(exist(d, a.Kind))
 		}
 		if p, err = model.BuildPage(d, r, e, mo); err != nil {
 			return nil, nil, &cli.Error{Code: cli.CodeUnreadableTarget, Path: "--page", Message: "the page cannot be read", Detail: err.Error(), Cause: err}

@@ -76,11 +76,5 @@ func (p *Package) currentText(name string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if modified, err := pt.Modified(); err == nil && !modified {
-		if s, ok, err := pt.OriginalString(); ok && err == nil {
-			return s, nil
-		}
-	}
-	b, err := pt.Bytes()
-	return string(b), err
+	return pt.Text()
 }

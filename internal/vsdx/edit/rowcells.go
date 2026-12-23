@@ -63,7 +63,7 @@ func (w *Workspace) SetRowCells(shape, section, row string, cells []Cell) error 
 		b.WriteString("/>")
 	}
 	b.WriteString("</Row>")
-	nodes, err := w.core.Parse(sec, []byte(b.String()), nil)
+	nodes, err := w.Parse(sec, []byte(b.String()))
 	if err != nil {
 		return fmt.Errorf("vsdx edit: row %s: %w", row, err)
 	}
@@ -98,7 +98,7 @@ func (w *Workspace) setRowCell(part string, h *core.Handle, row *tree.Node, c Ce
 			frag += " " + a[0] + "='" + xmlscan.EscapeAttr(a[1], '\'') + "'"
 		}
 	}
-	nodes, err := w.core.Parse(row, []byte(frag+"/>"), nil)
+	nodes, err := w.Parse(row, []byte(frag+"/>"))
 	if err != nil || len(nodes) != 1 || !isElem(nodes[0], vsd.ElemCell) {
 		return fmt.Errorf("vsdx edit: cell %s: not a single Cell element (%v)", c.N, err)
 	}

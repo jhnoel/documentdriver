@@ -51,5 +51,5 @@ pub(crate) static PAGE_DELETE_RULES: &[&str] = &["at must be a page address or $
 /// one per line. Chunk CC7.
 pub(crate) static PAGE_DELETE_REFUSES: &[&str] = &[
     "deleting the last foreground page",
-    "deleting a page another page uses as its background",
+    "deleting a page another page uses as its background or its associated page",
 ];

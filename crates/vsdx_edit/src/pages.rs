@@ -37,7 +37,10 @@ impl Workspace {
                 continue;
             }
             let Some(pid) = shape_id(p) else { continue };
-            largest = largest.max(Some(pid));
+            largest = largest
+                .max(Some(pid))
+                .max(connect_id(p, "BackPage").filter(|&back| back != NO_ID))
+                .max(connect_id(p, "AssociatedPage").filter(|&other| other != NO_ID));
             if let Some(a) = after_addr.as_ref().filter(|a| a.container == pid) {
                 after_seen += 1;
                 if after_seen == a.page_dup {
@@ -53,6 +56,12 @@ impl Workspace {
             Some(u32::MAX) => return Err(gostd::errorf!("vsdx edit: page ID space exhausted")),
             Some(n) => n + 1,
         };
+        // Nor does a new page take an ID something still names: a comment
+        // or a window left of a page that is gone.
+        let next_id = match self.highest_page_named() {
+            Some(named) if named >= next_id => named + 1,
+            _ => next_id,
+        };
         // The new page's relationship cannot be added to a
         // relationships part that cannot be read (§10).
         let rels = self
@@ -64,8 +73,7 @@ impl Workspace {
         let frag =
             entry(&rel_id).map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let nodes = self
-            .core
-            .parse(root, &frag, &std::collections::BTreeMap::new())
+            .parse(root, &frag)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: page entry: {e}"))?;
         let page_node = match nodes[..] {
             [n] if is_elem(n, vsdx_vsd::ELEM_PAGE) => n,
@@ -134,9 +142,11 @@ impl Workspace {
         Ok(vsdx_vsd::page_id(next_id, 1))
     }
 
-    /// RenamePage sets a page's Name and NameU; a name another page has
-    /// (ignoring case) is refused. Chunk E2.
-    pub fn rename_page(&self, page: &str, name: &str) -> std::result::Result<(), gostd::Error> {
+    /// RenamePage sets a page's Name and NameU, and rewrites what names the
+    /// page by its name (renameRefs); a name another page has (ignoring case)
+    /// is refused. It returns the addresses of the shapes and pages that were
+    /// rewritten. Chunk E2.
+    pub fn rename_page(&self, page: &str, name: &str) -> gostd::Result<Vec<String>> {
         if name.is_empty() {
             return Err(gostd::errorf!("vsdx edit: a page name cannot be empty"));
         }
@@ -162,15 +172,20 @@ impl Workspace {
                 ));
             }
         }
+        let at = page_entry_index(&self.doc.pages.borrow(), &a);
+        let changed = match at {
+            Some(i) => self.rename_refs(i, name)?,
+            None => Vec::new(),
+        };
         let h = self.core.target(&self.pages_part, page, &[target]);
         h.set_attr(&ooxml_edit::Path::default(), "NameU", name)?;
         h.set_attr(&ooxml_edit::Path::default(), "Name", name)?;
-        let mut pages = self.doc.pages.borrow_mut();
-        if let Some(i) = page_entry_index(&pages, &a) {
+        if let Some(i) = at {
+            let mut pages = self.doc.pages.borrow_mut();
             pages[i].name = name.to_string();
             pages[i].name_u = name.to_string();
         }
-        Ok(())
+        Ok(changed)
     }
 }
 

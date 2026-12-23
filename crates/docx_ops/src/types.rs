@@ -283,11 +283,7 @@ pub struct TableBorder {
         doc = "nil and none draw no line."
     )]
     pub style: String,
-    #[tag(
-        json = "color",
-        default_ = "null",
-        doc = "#RRGGBB, with A to F in upper case."
-    )]
+    #[tag(json = "color", default_ = "null", doc = "#RRGGBB.")]
     pub color: Option<String>,
     #[tag(
         json = "width",
@@ -414,11 +410,7 @@ pub struct CellFormat {
         doc = "The sides given are set, the others stay."
     )]
     pub borders: Option<TableBorders>,
-    #[tag(
-        json = "fill",
-        default_ = "null",
-        doc = "#RRGGBB, with A to F in upper case."
-    )]
+    #[tag(json = "fill", default_ = "null", doc = "#RRGGBB.")]
     pub fill: Option<String>,
     #[tag(
         json = "padding",

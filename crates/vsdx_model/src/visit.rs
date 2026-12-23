@@ -1,5 +1,5 @@
 use crate::*;
-use ooxml_xmlscan::{Kind, Token};
+use ooxml_xmlscan::{BOM, Kind, Token};
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -166,7 +166,10 @@ impl Walker<'_> {
                     }
                 }
                 Kind::Text => {
-                    let text = &src[t.start as usize..t.end as usize];
+                    let mut text = &src[t.start as usize..t.end as usize];
+                    if t.start == 0 {
+                        text = text.strip_prefix(BOM).unwrap_or(text);
+                    }
                     if stack.is_empty() && !gostd::strings::trim_space(text).is_empty() {
                         return Err(syntax());
                     }

@@ -32,9 +32,20 @@ type Notes struct {
 // slide is not an error: the notes are left out with a Reason. The error
 // is for a slide whose own relationships cannot be read.
 func (d *Deck) Notes(slide string) (Notes, error) {
+	n, body, ctx, err := d.notesBody(slide)
+	if err == nil && body != nil {
+		n.HTML = text.RenderAt(text.ReadBodyWith(body, ctx), ShortName(slide))
+	}
+	return n, err
+}
+
+// notesBody is Notes with the notes' text body and its context in place of
+// HTML; the body is nil when the notes are not shown or have none.
+func (d *Deck) notesBody(slide string) (Notes, *tree.Node, notesCtx, error) {
+	var none notesCtx
 	rels, err := d.pkg.Rels(slide)
 	if err != nil {
-		return Notes{}, err
+		return Notes{}, nil, none, err
 	}
 	var targets []string
 	for _, r := range rels.All() {
@@ -43,51 +54,48 @@ func (d *Deck) Notes(slide string) (Notes, error) {
 		}
 		tp, err := rels.TargetPart(r)
 		if err != nil {
-			return Notes{Part: r.Target, Reason: "the notes slide relationship's target is not a part name: " + err.Error()}, nil
+			return Notes{Part: r.Target, Reason: "the notes slide relationship's target is not a part name: " + err.Error()}, nil, none, nil
 		}
 		targets = append(targets, tp)
 	}
 	switch {
 	case len(targets) == 0:
-		return Notes{}, nil
+		return Notes{}, nil, none, nil
 	case len(targets) > 1:
-		return Notes{Part: targets[0], Reason: fmt.Sprintf("the slide has %d notes slide relationships", len(targets))}, nil
+		return Notes{Part: targets[0], Reason: fmt.Sprintf("the slide has %d notes slide relationships", len(targets))}, nil, none, nil
 	}
 	n := Notes{Part: targets[0]}
 	if !d.pkg.Has(n.Part) {
 		n.Reason = "the notes slide " + n.Part + " is missing"
-		return n, nil
+		return n, nil, none, nil
 	}
 	pt, err := d.pkg.Part(n.Part)
 	if err != nil {
 		n.Reason = "unreadable: " + cli.Explain(err)
-		return n, nil
+		return n, nil, none, nil
 	}
 	doc, err := pt.Tree()
 	if err != nil {
 		n.Reason = "unreadable: " + cli.Explain(err)
-		return n, nil
+		return n, nil, none, nil
 	}
 	bodies := derive.PlaceholdersOf(derive.Path(doc.Root(), derive.PML, "cSld", "spTree"), "body")
 	switch len(bodies) {
 	case 0:
 		n.Reason = `the notes slide has no body placeholder (p:ph type="body") to hold its text`
-		return n, nil
+		return n, nil, none, nil
 	case 1:
 	default:
 		n.Reason = fmt.Sprintf(`the notes slide has %d body placeholders (p:ph type="body"), not one`, len(bodies))
-		return n, nil
+		return n, nil, none, nil
 	}
 	ctx, err := d.notesCtx(n.Part, doc.Root())
 	if err != nil {
 		n.Reason = "unreadable: " + cli.Explain(err)
-		return n, nil
-	}
-	if body := derive.Child(bodies[0], derive.PML, "txBody"); body != nil {
-		n.HTML = text.RenderAt(text.ReadBodyWith(body, ctx), ShortName(slide))
+		return n, nil, none, nil
 	}
 	n.Shown = true
-	return n, nil
+	return n, derive.Child(bodies[0], derive.PML, "txBody"), ctx, nil
 }
 
 // notesCtx is the text context of a notes slide: colours through its

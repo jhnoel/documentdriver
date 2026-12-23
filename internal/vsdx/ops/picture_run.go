@@ -104,7 +104,7 @@ func makePicture(ws *edit.Workspace, addr string, in *imageInput, crop []float64
 	// The Img cells and the ForeignData are written as one fragment
 	// in the page's single-quote style.
 	frag := append(cellsXML(cells), foreignDataXML(in.compression, relID)...)
-	nodes, err := ws.Core().Parse(st.node, frag, nil)
+	nodes, err := ws.Parse(st.node, frag)
 	if err != nil {
 		return err
 	}
@@ -223,7 +223,7 @@ func setPicture(ws *edit.Workspace, s *ObjectSetSpec, aliases map[string]string)
 			if err := hd.SetNodeAttr(pn.foreign, "CompressionType", in.compression); err != nil {
 				return nil, "", err
 			}
-			if _, err := releaseMedia(ws, pn.part, pn.root, []string{oldID}); err != nil {
+			if err := ws.ReleaseRels(pn.part, pn.root, []string{oldID}); err != nil {
 				return nil, "", err
 			}
 			wrote = true
@@ -292,27 +292,6 @@ func attrOf(n *tree.Node, name string) string {
 }
 
 type idSource = ids.Source
-
-// picturePage returns the page part and working root of a's page.
-func picturePage(ws *edit.Workspace, a vsd.Address) (*pictureNode, error) {
-	// ws.Doc has the pages earlier operations added (hunt7 #1).
-	d := ws.Doc()
-	seen := 0
-	for i := range d.Pages {
-		if d.Pages[i].ID != a.Container {
-			continue
-		}
-		seen++
-		if seen == a.PageDup && d.Pages[i].Part != "" {
-			t, err := ws.Core().Tree(d.Pages[i].Part)
-			if err != nil {
-				return nil, err
-			}
-			return &pictureNode{part: d.Pages[i].Part, root: t.Root()}, nil
-		}
-	}
-	return nil, cli.Errorf(cli.CodeNotFound, "at", "no page")
-}
 
 // cellsXML writes cells as Cell elements with single-quoted attributes.
 func cellsXML(cells []edit.Cell) []byte {

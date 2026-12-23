@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 mod deck;
+mod find;
 mod layouts;
 mod model;
 mod notes;
@@ -16,6 +17,7 @@ mod table;
 mod text;
 
 pub use deck::*;
+pub use find::*;
 pub use layouts::*;
 pub use model::*;
 pub use notes::*;

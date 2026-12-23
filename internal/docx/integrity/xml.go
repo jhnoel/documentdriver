@@ -6,7 +6,6 @@ import (
 	"iter"
 	"strings"
 	"unicode"
-	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/jhnoel/documentdriver/internal/ooxml/tree"
@@ -212,21 +211,8 @@ func decodeXML(b string) (string, string) {
 			return "", "invalid UTF-8"
 		}
 		text, detected = b[3:], "utf-8"
-	case len(b) >= 2 && (b[0] == 0xFF && b[1] == 0xFE || b[0] == 0xFE && b[1] == 0xFF):
-		little := b[0] == 0xFF
-		body := b[2:]
-		if len(body)%2 != 0 {
-			return "", "invalid UTF-16"
-		}
-		units := make([]uint16, len(body)/2)
-		for i := range units {
-			if little {
-				units[i] = uint16(body[2*i]) | uint16(body[2*i+1])<<8
-			} else {
-				units[i] = uint16(body[2*i])<<8 | uint16(body[2*i+1])
-			}
-		}
-		s, ok := decodeUTF16(units)
+	case xmlscan.IsUTF16(b):
+		s, ok := xmlscan.DecodeUTF16(b)
 		if !ok {
 			return "", "invalid UTF-16"
 		}
@@ -255,29 +241,6 @@ func decodeXML(b string) (string, string) {
 		}
 	}
 	return text, ""
-}
-
-// decodeUTF16 decodes UTF-16 code units, failing on unpaired surrogates.
-func decodeUTF16(units []uint16) (string, bool) {
-	var b strings.Builder
-	for i := 0; i < len(units); i++ {
-		u := units[i]
-		switch {
-		case utf16.IsSurrogate(rune(u)):
-			if u >= 0xDC00 || i+1 >= len(units) {
-				return "", false
-			}
-			r := utf16.DecodeRune(rune(u), rune(units[i+1]))
-			if r == unicode.ReplacementChar {
-				return "", false
-			}
-			b.WriteRune(r)
-			i++
-		default:
-			b.WriteRune(rune(u))
-		}
-	}
-	return b.String(), true
 }
 
 // declaredEncoding returns the encoding an XML declaration at the very
@@ -367,7 +330,7 @@ func partText(b string) (string, string) {
 		}
 		i += size
 	}
-	return declareUTF8(strings.TrimPrefix(text, "\uFEFF")), ""
+	return xmlscan.DeclareUTF8(strings.TrimPrefix(text, "\uFEFF")), ""
 }
 
 // parseTree parses src, a part's text (b its bytes), through its tree,
@@ -389,42 +352,6 @@ func parseTree(b, src string) (*document, string) {
 		src = string(fixed)
 	}
 	return nil, "not well-formed: syntax error"
-}
-
-// declareUTF8 rewrites the encoding an XML declaration at the start
-// names to UTF-8: decodeXML has checked it against the bytes and turned
-// UTF-16 into UTF-8, and the tokenizer reads UTF-8 only.
-func declareUTF8(src string) string {
-	if !strings.HasPrefix(src, "<?xml") {
-		return src
-	}
-	end := strings.Index(src, "?>")
-	if end < 0 {
-		return src
-	}
-	i := strings.Index(src[:end], "encoding")
-	if i < 0 {
-		return src
-	}
-	j := i + len("encoding")
-	for j < end && isSpaceByte(src[j]) {
-		j++
-	}
-	if j >= end || src[j] != '=' {
-		return src
-	}
-	j++
-	for j < end && isSpaceByte(src[j]) {
-		j++
-	}
-	if j >= end || src[j] != '"' && src[j] != '\'' {
-		return src
-	}
-	k := strings.IndexByte(src[j+1:end], src[j])
-	if k < 0 {
-		return src
-	}
-	return src[:j+1] + "UTF-8" + src[j+1+k:]
 }
 
 // build resolves a parsed part. It applies the one check docxdriver's

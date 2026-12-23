@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/jhnoel/documentdriver/docs"
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 )
@@ -25,7 +26,7 @@ func opsHelp() string {
 
 // operationDoc converts a table entry to the shared help representation.
 func operationDoc(d *ops.OpDef) cli.OpDoc {
-	doc := cli.OpDoc{Name: d.Name, Summary: d.Summary,
+	doc := cli.OpDoc{Name: d.Name, Summary: d.Summary, Example: cli.Example(docs.XlsxExamples, d.Name),
 		Fields: cli.FieldDocs(reflect.TypeOf(d.New()).Elem(), xlsxTypeName)}
 	for _, r := range d.Rules {
 		doc.Rules = append(doc.Rules, r.Msg)

@@ -4,8 +4,9 @@ use gostd::{Result, errorf};
 use ooxml_ctypes as ctypes;
 use ooxml_xmlscan as xmlscan;
 
-/// customPart is the custom properties part that carries RecalcDocument
-/// (docs/vsdx-design.md, decision c).
+/// customPart is the custom properties part a drawing without one gets for
+/// RecalcDocument (docs/vsdx-design.md, decision c); custom_part is the
+/// one a drawing has.
 pub(crate) const CUSTOM_PART: &str = "/docProps/custom.xml";
 
 /// customTarget is customPart relative to the package relationships.
@@ -25,10 +26,10 @@ pub(crate) const CUSTOM_FMTID: &str = "{D5CDD505-2E9C-101B-9397-08002B2CF9AE}";
 
 gostd::sentinel! {
     /// ErrCustomUnreadable is returned by SetRecalcDocument when
-    /// docProps/custom.xml exists but cannot be read as a Properties part:
+    /// CustomPart exists but cannot be read as a Properties part:
     /// the part is left as it is (a defect the input had never blocks the
     /// save) and the caller reports that RecalcDocument was not set.
-    pub fn err_custom_unreadable = "vsdx edit: docProps/custom.xml cannot be read; RecalcDocument not set"
+    pub fn err_custom_unreadable = "vsdx edit: the custom properties cannot be read; RecalcDocument not set"
 }
 
 impl Workspace {
@@ -49,57 +50,71 @@ impl Workspace {
     /// Edits are byte edits of the small part (xmlscan.Apply), declared as a
     /// whole part. It reports whether anything changed.
     pub fn set_recalc_document(&self) -> Result<bool> {
-        if !self.pkg.has(CUSTOM_PART) {
+        let part = self.custom_part();
+        if !self.pkg.has(&part) {
             let body = format!(
                 "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Properties xmlns=\"{CUSTOM_NS}\" xmlns:vt=\"{CUSTOM_VTNS}\">{}</Properties>",
-                recalc_property(2, "", false)
+                recalc_property("", 2, "", false)
             );
             self.add_part(CUSTOM_PART, body.as_bytes(), ctypes::CT_CUSTOM_PROPERTIES)?;
             // A package relationship that already names the missing part
             // (a corpus drawing has one) is reused: a second would be a
             // duplicate relationship.
-            if !self.has_custom_rel()? {
+            if !self.has_custom_rel(&part)? {
                 self.add_rel("/", ctypes::REL_CUSTOM_PROPERTIES, CUSTOM_TARGET)?;
             }
             return Ok(true);
         }
-        let pt = self
-            .pkg
-            .part(CUSTOM_PART)
-            .map_err(|_| err_custom_unreadable())?;
-        let cur = pt.bytes().map_err(|_| err_custom_unreadable())?;
+        let pt = self.pkg.part(&part).map_err(|_| err_custom_unreadable())?;
+        let cur = pt.text().map_err(|_| err_custom_unreadable())?;
         let (next, changed) = recalc_edit_bytes(&cur).map_err(|_| err_custom_unreadable())?;
         if changed {
-            self.core.declare_part(CUSTOM_PART);
+            self.core.declare_part(&part);
             pt.set_bytes(&next);
         }
-        let fixed = self.ensure_custom_links()?;
+        let fixed = self.ensure_custom_links(&part)?;
         Ok(changed || fixed)
     }
 
+    /// CustomPart returns the name of the custom properties part: the target
+    /// of the first custom-properties relationship of the package, whatever it
+    /// is called, or docProps/custom.xml when no relationship names a part the
+    /// package has.
+    pub fn custom_part(&self) -> String {
+        let Ok(rels) = self.pkg.rels("/") else {
+            return CUSTOM_PART.to_string();
+        };
+        rels.all()
+            .iter()
+            .filter(|rel| !rel.external() && ctypes::is(&rel.type_, ctypes::REL_CUSTOM_PROPERTIES))
+            .filter_map(|rel| rels.target_part(rel).ok())
+            .find(|target| self.pkg.has(target))
+            .unwrap_or_else(|| CUSTOM_PART.to_string())
+    }
+
     /// ensureCustomLinks adds the package relationship and the Override of
-    /// an existing custom.xml when either is missing, reporting whether it
-    /// added one.
-    pub(crate) fn ensure_custom_links(&self) -> Result<bool> {
+    /// the existing custom properties part when either is missing, reporting
+    /// whether it added one.
+    pub(crate) fn ensure_custom_links(&self, part: &str) -> Result<bool> {
         let mut added = false;
-        if !self.has_custom_rel()? {
+        if !self.has_custom_rel(part)? {
             self.add_rel("/", ctypes::REL_CUSTOM_PROPERTIES, CUSTOM_TARGET)?;
             added = true;
         }
         let ct = self.pkg.content_types()?;
-        if ct.override_(CUSTOM_PART).is_none() {
+        if ct.override_(part).is_none() {
             self.core.declare_part(opc::CONTENT_TYPES_NAME);
-            ct.set_override(CUSTOM_PART, ctypes::CT_CUSTOM_PROPERTIES)?;
+            ct.set_override(part, ctypes::CT_CUSTOM_PROPERTIES)?;
             added = true;
         }
         Ok(added)
     }
 
     /// hasCustomRel reports whether the package has a custom-properties
-    /// relationship whose target is docProps/custom.xml.
-    pub(crate) fn has_custom_rel(&self) -> Result<bool> {
+    /// relationship whose target is part.
+    pub(crate) fn has_custom_rel(&self, part: &str) -> Result<bool> {
         let rels = self.pkg.rels("/")?;
-        let want = opc::part_key(CUSTOM_PART);
+        let want = opc::part_key(part);
         Ok(rels
             .all()
             .iter()
@@ -111,11 +126,12 @@ impl Workspace {
     }
 }
 
-/// recalcProperty returns a RecalcDocument property element with pid
-/// and the value element trueValue(vt, declare) gives.
-pub(crate) fn recalc_property(pid: i64, vt: &str, declare: bool) -> String {
+/// recalcProperty returns a RecalcDocument property element, its name
+/// under the qualifier ns ("" or a prefix and its colon), with pid and
+/// the value element trueValue(vt, declare) gives.
+pub(crate) fn recalc_property(ns: &str, pid: i64, vt: &str, declare: bool) -> String {
     format!(
-        "<property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</property>",
+        "<{ns}property fmtid=\"{CUSTOM_FMTID}\" pid=\"{}\" name=\"RecalcDocument\">{}</{ns}property>",
         itoa(pid),
         true_value(vt, declare)
     )
@@ -161,6 +177,7 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
     let mut saw_root = false;
     let (mut val_start, mut val_end) = (-1, -1);
     let mut val_text = String::new();
+    let mut ns = "";
     let (mut in_value, mut found_prop) = (false, false);
     let mut i = 0;
     while i < src.len() as i64 {
@@ -173,6 +190,8 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
                         return Err(errorf!("not a Properties part"));
                     }
                     saw_root = true;
+                    let name = t.name(src);
+                    ns = &name[..name.len() - local.len()];
                 }
                 if depth == 1 && local == "property" {
                     if let Some(a) = xmlscan::find_attr(src, t, "pid")
@@ -238,7 +257,7 @@ pub(crate) fn recalc_edit(src: &str) -> Result<(String, bool)> {
     let edit = xmlscan::Edit {
         start: root_end,
         end: root_end,
-        text: recalc_property(max_pid.wrapping_add(1), &prefix, !bound),
+        text: recalc_property(ns, max_pid.wrapping_add(1), &prefix, !bound),
     };
     Ok((xmlscan::apply(src, &mut [edit])?, true))
 }

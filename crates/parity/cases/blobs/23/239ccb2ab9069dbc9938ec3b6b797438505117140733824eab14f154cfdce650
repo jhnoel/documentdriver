@@ -1,1 +1,0 @@
-{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].at","message":"table:1/column:1 is a table read does not show: it is inside a text box, which read shows as a placeholder, or inside other content read leaves out; the table operations do not edit it"}]}

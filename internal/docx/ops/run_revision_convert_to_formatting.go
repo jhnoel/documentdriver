@@ -50,7 +50,7 @@ func (o *ConvertRevisionsToFormatting) Run(env *Env) error {
 	var opt revise.ConvertOptions
 	if o.Author != nil {
 		author := string(*o.Author)
-		opt.Select = func(n *tree.Node) bool { return model.AttrOr(n, "author") == author }
+		opt.Select = revise.Selection(nil, &author)
 	}
 	if o.At != nil && o.At.Paragraphs != nil {
 		opt.Paragraphs = map[*tree.Node]bool{}

@@ -116,8 +116,8 @@ pub(crate) fn parts_of(
 }
 
 /// idsRepeat reports whether two revision-like elements of xs (an
-/// insertion, deletion or move wrapper, or an element whose local name
-/// ends in "Change") carry the same w:id: a cheap test, over a superset
+/// insertion, deletion or move wrapper, a cell mark, or an element whose
+/// local name ends in "Change") carry the same w:id: a cheap test, over a superset
 /// of the listed revisions, that numbering can find no repeat when it is
 /// false. One walk of each tree; no list of paragraphs is built.
 pub(crate) fn ids_repeat(xs: &[Rc<docx_model::XML>]) -> bool {
@@ -128,7 +128,8 @@ pub(crate) fn ids_repeat(xs: &[Rc<docx_model::XML>]) -> bool {
             let revision = docx_model::is_element(n)
                 && (docx_model::is_rev_ins(n)
                     || docx_model::is_rev_del(n)
-                    || n.local().ends_with("Change"));
+                    || n.local().ends_with("Change")
+                    || n.local().starts_with("cell"));
             if revision && let Some(id) = docx_model::attr(n, "id") {
                 repeat = repeat || !seen.insert(id);
             }
@@ -162,11 +163,15 @@ impl Renderer {
         if notes.is_empty() || !ids_repeat_in(&revs, &notes) {
             return number_revisions(&revs);
         }
+        let opt = Options {
+            stories_once: true, // as in NotesShownOf
+            ..self.opt.clone()
+        };
         let pre = new_renderer(
             &self.doc,
             &self.main,
             self.view,
-            &self.opt,
+            &opt,
             self.overlay.clone(),
             self.agent,
         );

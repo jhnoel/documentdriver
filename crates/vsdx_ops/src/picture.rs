@@ -3,7 +3,6 @@ use gostd::errors::path_error;
 use gostd::{Error, Result, hash, path, strconv, strings};
 use ooxml_ctypes::{CT_IMAGE_JPEG, CT_IMAGE_PNG, REL_IMAGE};
 use ooxml_tree::Node;
-use std::collections::BTreeSet;
 use std::rc::Rc;
 use vsdx_edit::EditCell;
 
@@ -350,75 +349,6 @@ pub(crate) fn rel_target(source: &str, media: &str) -> String {
         .take_while(|(a, b)| a == b)
         .count();
     "../".repeat(from.len() - shared) + &to[shared..].join("/")
-}
-
-/// releaseMedia removes the page's image relationships among ids that
-/// no shape of the page uses any more, and each released target part
-/// that no relationship of the package targets; it returns the parts
-/// it removed.
-pub(crate) fn release_media(
-    ws: &vsdx_edit::Workspace,
-    page_part: &str,
-    root: Node,
-    ids: &[String],
-) -> Result<Vec<String>> {
-    if ids.is_empty() {
-        return Ok(Vec::new());
-    }
-    let used: BTreeSet<String> = picture_rel_ids(root).into_iter().collect();
-    let pkg = ws.package();
-    let rels = pkg.rels(page_part)?;
-    let mut targets = Vec::new();
-    for id in ids.iter().filter(|id| !used.contains(*id)) {
-        let Some(rel) = rels.get(id).filter(|rel| rel.type_ == REL_IMAGE) else {
-            continue;
-        };
-        targets.extend(rels.target_part(&rel));
-        ws.remove_rel(page_part, id)?;
-    }
-    let mut removed = Vec::new();
-    for t in targets {
-        if targeted_anywhere(&pkg, &t) || !pkg.has(&t) {
-            continue;
-        }
-        ws.delete_part(&t)?;
-        removed.push(t);
-    }
-    Ok(removed)
-}
-
-/// targetedAnywhere reports whether any relationship of pkg targets
-/// part.
-pub(crate) fn targeted_anywhere(pkg: &Rc<opc::Package>, part: &str) -> bool {
-    let key = opc::part_key(part);
-    pkg.names()
-        .iter()
-        .filter(|n| n.ends_with(".rels"))
-        .any(|name| {
-            pkg.rels(&rels_source(name)).is_ok_and(|rels| {
-                rels.all().iter().any(|rel| {
-                    rels.target_part(rel)
-                        .is_ok_and(|t| opc::part_key(&t) == key)
-                })
-            })
-        })
-}
-
-/// pictureRelIDs returns the image relationship ids the ForeignData
-/// elements under n use.
-pub(crate) fn picture_rel_ids(n: Node) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut seen = BTreeSet::new();
-    n.walk(&mut |c| {
-        if c.local() == vsdx_vsd::ELEM_FOREIGN_DATA {
-            let id = foreign_rel_id(c);
-            if !id.is_empty() && seen.insert(id.clone()) {
-                out.push(id);
-            }
-        }
-        true
-    });
-    out
 }
 
 /// cropCells returns the Img cells of crop c on a picture of width w

@@ -111,6 +111,7 @@ fn run_in(
         let Some(runner) = spec.runner() else {
             return Err(cli::err!(cli::CODE_INTERNAL, at, "{name} does not run").into());
         };
+        ws.only_renames(name == "page.rename");
         let (mut as_addr, mut ch, mut del, mut stale) = Default::default();
         tx.run(name, &mut || {
             (as_addr, ch, del, stale) = runner.run(ws, &res.aliases, &p.units, tx.ids())?;
@@ -164,7 +165,9 @@ fn run_in(
             if !err.is(&vsdx_edit::err_custom_unreadable()) {
                 return Err(op_refusal(stale_op, &err));
             }
-            stale_detail = "RecalcDocument not set: docProps/custom.xml cannot be read".to_string();
+            let part = ws.custom_part();
+            let part = part.strip_prefix('/').unwrap_or(&part);
+            stale_detail = format!("RecalcDocument not set: {part} cannot be read");
         }
         note_parts(&ws.package(), &mut seen_part, &mut first_op, stale_op)?;
     }
@@ -189,6 +192,7 @@ fn run_in(
     let made =
         created_shapes(ws, &parts).map_err(|err| cli::err!(cli::CODE_INTERNAL, "", "{err}"))?;
 
+    let dead_refs = ws.dead_references();
     let mut sealed_hash = String::new();
     let mut gate_err: Option<Error> = None;
     let mut unchanged = false;
@@ -234,6 +238,12 @@ fn run_in(
             &origins,
         )?;
         res.hazards.extend(carried_hazards(&carried));
+        res.hazards.extend(dead_refs.iter().map(|d| plan::Hazard {
+            kind: "dead-reference".to_string(),
+            id: d.at.clone(),
+            detail: d.detail(),
+            new: true,
+        }));
         Ok(std::mem::take(&mut res))
     });
     if unchanged {
@@ -656,22 +666,22 @@ pub(crate) fn finish_units(
     let mut in_parts = BTreeMap::new();
     let mut unread_pages = BTreeSet::new();
     let (mut out_hazards, mut in_hazards) = (Vec::new(), Vec::new());
-    for page_addr in pages {
-        match read_page_parts(sealed, base, &page_addr, units) {
-            Ok(out) => {
-                out_hazards.extend_from_slice(&out.hazards);
-                out_parts.insert(page_addr.clone(), out);
-            }
-            Err(err) if !is_not_found(&err) => {
-                unread_pages.insert(page_addr.clone());
-            }
-            Err(_) => {}
+    each_page(sealed, base, units, &pages, |page_addr, out| match out {
+        Ok(out) => {
+            out_hazards.extend_from_slice(&out.hazards);
+            out_parts.insert(page_addr.clone(), out);
         }
-        if let Ok(in_) = read_page_parts(input, base, &page_addr, units) {
+        Err(err) if !is_not_found(&err) => {
+            unread_pages.insert(page_addr.clone());
+        }
+        Err(_) => {}
+    })?;
+    each_page(input, base, units, &pages, |page_addr, in_| {
+        if let Ok(in_) = in_ {
             in_hazards.extend_from_slice(&in_.hazards);
-            in_parts.insert(page_addr, in_);
+            in_parts.insert(page_addr.clone(), in_);
         }
-    }
+    })?;
     res.hazards = plan::mark_new(&in_hazards, &out_hazards, made);
     mark_copies(&mut res.hazards, &in_hazards, origins);
     for a in with_descendants(changed, &out_parts, &in_parts) {
@@ -773,16 +783,31 @@ pub(crate) struct PageParts {
     pub(crate) noted: BTreeSet<String>,
 }
 
-/// readPageParts reads one page of data and returns its objects, props
+/// eachPage calls visit with each page of addrs read from the drawing data
+/// (readPageParts), which it opens once.
+fn each_page(
+    data: Input,
+    base: &str,
+    units: &str,
+    addrs: &BTreeSet<String>,
+    mut visit: impl FnMut(&String, Result<PageParts>),
+) -> Result<()> {
+    let mut pages = vsdx_read::open_pages(data)?;
+    for address in addrs {
+        visit(address, read_page_parts(&mut pages, base, address, units));
+    }
+    Ok(())
+}
+
+/// readPageParts reads one page of a drawing and returns its objects, props
 /// and hazards, keeping each object's raw bytes.
 pub(crate) fn read_page_parts(
-    data: Input,
+    pages: &mut vsdx_read::Pages,
     base: &str,
     address: &str,
     units: &str,
 ) -> Result<PageParts> {
-    let b = vsdx_read::page(
-        data,
+    let b = pages.page(
         base,
         address,
         &vsdx_read::Options {

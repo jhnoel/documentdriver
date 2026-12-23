@@ -1,0 +1,6 @@
+arg vsdx
+arg help
+arg page.delete
+exit 0
+stdout 5da547e2fe610acb249335fec6ac82ee22191444f6c2199e5dc4faa05307011d
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

@@ -228,6 +228,19 @@ pub struct Workspace {
     /// highest named over the transaction (pageIDs), across the writes
     /// that drop a page's shape index.
     pub(crate) page_ids: RefCell<std::collections::BTreeMap<String, Rc<PageIDs>>>,
+    /// outside is, by page ID, the highest shape ID something outside the
+    /// page's part names (namedOutside), None until it is needed.
+    pub(crate) outside: RefCell<Option<std::collections::HashMap<u32, u32>>>,
+    /// byID is what is named by ID outside the page parts (namedByID).
+    pub(crate) by_id: RefCell<Option<IdRefs>>,
+    /// pageRefs are the cells that name a page, by the parts the plan has
+    /// not changed (scanPageNames).
+    pub(crate) page_refs: RefCell<std::collections::HashMap<String, Vec<CellRef>>>,
+    /// renames is kept while renaming is set (OnlyRenames).
+    pub(crate) renames: RefCell<Option<RenameIndex>>,
+    pub(crate) renaming: Cell<bool>,
+    /// gone is what the plan deleted, by name (DeadReferences).
+    pub(crate) gone: RefCell<GoneRefs>,
     /// sheets are the shape and page sheet elements whose cells the
     /// plan wrote, in first-write order, with their parts: what
     /// SettleCells walks (settle.go).
@@ -322,6 +335,12 @@ pub(crate) fn open_workspace(
         pages_part: pages,
         shapes: RefCell::default(),
         page_ids: RefCell::default(),
+        outside: RefCell::default(),
+        gone: RefCell::default(),
+        page_refs: RefCell::default(),
+        renames: RefCell::default(),
+        renaming: Cell::default(),
+        by_id: RefCell::default(),
         sheets: RefCell::default(),
         sheet_seen: RefCell::default(),
         texts: RefCell::default(),
@@ -352,6 +371,13 @@ pub(crate) fn pages_part_name(
 }
 
 impl Workspace {
+    /// PagesPart returns the name of the pages part: the target of the
+    /// document part's pages relationship, whatever it is called, or ""
+    /// when there is none.
+    pub fn pages_part(&self) -> &str {
+        &self.pages_part
+    }
+
     /// Tx returns the plan transaction the workspace belongs to: it writes
     /// the working copy through plan.Tx (Commit, CommitTo, Finish*).
     pub fn tx(&self) -> Option<Rc<plan::Tx>> {
@@ -377,6 +403,15 @@ impl Workspace {
     /// declared write set behind the shape writes.
     pub fn core(&self) -> Rc<ooxml_edit::Workspace> {
         self.core.clone()
+    }
+
+    /// Parse parses frag, new elements in the Visio vocabulary written with
+    /// no prefix, to insert at or under element at. They are in at's Visio
+    /// namespace whatever the default namespace is there, and Insert gives
+    /// them the prefix the part uses for it.
+    pub fn parse(&self, at: Node, frag: &[u8]) -> std::result::Result<Vec<Node>, gostd::Error> {
+        let ns = [(String::new(), vsdx_vsd::NS_MAIN2012.to_string())];
+        self.core.parse(at, frag, &ns.into())
     }
 
     /// Verify checks the working copy against the declared write set (the
@@ -800,8 +835,7 @@ impl Workspace {
     pub fn next_shape_ids(&self, page: &str, need: i64) -> std::result::Result<u32, gostd::Error> {
         let a = want_page(page)?;
         let (part, root) = self.page_root(&a)?;
-        self.shape_index_for(&part, root)
-            .next(&vsdx_vsd::page_id(a.container, a.page_dup), need)
+        self.next_ids(&self.shape_index_for(&part, root), &a, need)
     }
 
     /// InsertShape inserts a Shape element (emit's bytes) as the last child
@@ -841,8 +875,7 @@ impl Workspace {
             label = parent;
         }
         let nodes = self
-            .core
-            .parse(container, frag, &std::collections::BTreeMap::new())
+            .parse(container, frag)
             .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment: {e}"))?;
         let u = match nodes[..] {
             [u] if is_elem(u, vsdx_vsd::ELEM_SHAPE) => u,
@@ -852,7 +885,7 @@ impl Workspace {
                 ));
             }
         };
-        let id = idx.next(&page_addr, shapes_of(u).len() as i64)?;
+        let id = self.next_ids(&idx, &a, shapes_of(u).len() as i64)?;
         let shapes = self.ensure_child(&part, label, container, vsdx_vsd::ELEM_SHAPES)?;
         let pos = self.shapes_pos(&idx, shapes)?;
         self.core
@@ -916,8 +949,7 @@ impl Workspace {
         let mut nodes = Vec::with_capacity(frags.len());
         for (i, f) in frags.iter().enumerate() {
             let parsed = self
-                .core
-                .parse(root, f, &std::collections::BTreeMap::new())
+                .parse(root, f)
                 .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: fragment {i}: {e}"))?;
             match parsed[..] {
                 [n] if is_elem(n, vsdx_vsd::ELEM_CONNECT) => nodes.push(n),
@@ -974,8 +1006,7 @@ impl Workspace {
         let mut section_nodes: Vec<Node> = Vec::new();
         if !gostd::strings::trim_space(&String::from_utf8_lossy(sections)).is_empty() {
             let parsed = self
-                .core
-                .parse(shape_node, sections, &std::collections::BTreeMap::new())
+                .parse(shape_node, sections)
                 .map_err(|e| gostd::errorf!(wrap e; "vsdx edit: sections: {e}"))?;
             for n in parsed {
                 if !is_elem(n, vsdx_vsd::ELEM_SECTION) {

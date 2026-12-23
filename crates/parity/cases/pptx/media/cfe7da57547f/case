@@ -3,4 +3,4 @@ arg media
 arg --help
 exit 2
 stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-stderr 55be38f6c7700c4605cff32f795d53f2ae652d8f7d8b1e805beb16ad6d4d788a
+stderr ce5d4512a6dfed207cbafd914bc68edf69b7bb9e9155b1f1690bbb6efd6ff078

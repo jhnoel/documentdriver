@@ -229,6 +229,8 @@ impl Limits {
 pub(crate) struct Budget {
     pub(crate) limits: Limits,
     pub(crate) used: Cell<i64>,
+    /// turn counts the calls of Package::reset_reads.
+    pub(crate) turn: Cell<u64>,
     pub(crate) fr: RefCell<Option<Decoder>>,
 }
 
@@ -318,6 +320,24 @@ impl Budget {
             Some(c) => n.min(lim.ratio_min_size.max(c)),
             None => n,
         }
+    }
+
+    /// countText counts the n bytes of a part's text decoded from UTF-16,
+    /// which is held beside the stored bytes, within the limits of a part and
+    /// of all parts read.
+    pub(crate) fn count_text(&self, n: usize) -> Result<()> {
+        let (part, total) = (self.limits.max_part_size, self.limits.max_total_size);
+        let n = i64::try_from(n).unwrap_or(i64::MAX);
+        if n > part {
+            return Err(limit(format!(
+                "part decompresses to more than {part} bytes"
+            )));
+        }
+        if n > total - self.used.get() {
+            return Err(over_total(total));
+        }
+        self.used.set(self.used.get() + n);
+        Ok(())
     }
 
     /// reread counts n bytes read before, and dropped since (Part::forget),

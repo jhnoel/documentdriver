@@ -21,7 +21,8 @@ var storyRels = []string{ctypes.RelHeader, ctypes.RelFooter, ctypes.RelFootnotes
 // upper case, "~n" for the n-th paragraph of those stories sharing it
 // (counted across the parts in storyRels order, each in document order).
 // A paragraph whose address a body paragraph holds has none here: the
-// body paragraph wins. A paragraph without a stored id has no address.
+// body paragraph wins. One in a stored copy of a text box
+// (model.TextBoxes) is counted and has none. A paragraph without a stored id has no address.
 // Ord is -1: the markup gives such a paragraph no data-ord.
 func (r *renderer) storyParaIDs(body map[*tree.Node]model.ParaID) map[*tree.Node]model.ParaID {
 	out := map[*tree.Node]model.ParaID{}
@@ -77,7 +78,12 @@ func (r *renderer) storyParagraphs(body map[*tree.Node]model.ParaID) []StoryPara
 		if !ok || x.Root() == nil {
 			continue
 		}
+		boxes := model.FindTextBoxes(x.Root())
+		copied := map[*tree.Node]bool{} // what the stored copies hold
 		x.Root().Walk(func(n *tree.Node) bool {
+			if boxes.IsCopy(n) || copied[n.Parent()] {
+				copied[n] = true
+			}
 			if !model.IsW(n, "p") {
 				return true
 			}
@@ -91,7 +97,7 @@ func (r *renderer) storyParagraphs(body map[*tree.Node]model.ParaID) []StoryPara
 			if k := seen[base]; k > 1 {
 				addr = base + "~" + strconv.Itoa(k)
 			}
-			if !taken[addr] {
+			if !taken[addr] && !copied[n] {
 				out = append(out, StoryParagraph{Node: n, ID: addr, Part: name, Comment: comments[name]})
 			}
 			return true

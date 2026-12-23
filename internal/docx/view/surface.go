@@ -26,7 +26,9 @@ var sectionMeta = []struct{ child, attr, key string }{
 
 // renderParts renders the package-wide surface (docxdriver's surface.rs
 // render_parts): per section its marker, explicit headers and footers and
-// body blocks, then the footnote and endnote bodies the surface links to.
+// body blocks, then the text boxes of the body, then the footnote and
+// endnote bodies the surface links to; a header's, footer's or note's
+// text boxes follow it.
 // ids are the main document's paragraph addresses. A filter, when not
 // nil, limits what is emitted (renderFilter).
 func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter) *Rendered {
@@ -45,6 +47,8 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 	ctx.paraIDs = ids
 	r.docSink = ctx.sink
 	out := &Rendered{numbers: r.numbers}
+	boxed := map[*tree.Node]bool{}
+	var shown []*tree.Node // the body's rendered paragraphs
 	if r.agent {
 		out.StyleIDs, out.Sources = ctx.sink.classes, ctx.sink.sources
 	}
@@ -137,11 +141,18 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 			if bodyHTML.Len() > 0 {
 				bodyHTML.WriteByte('\n')
 			}
+			if len(ctx.boxes) > 0 {
+				shown = append(shown, blk.Paragraphs...)
+			}
 			bs := bodyHTML.Len()
 			bodyHTML.WriteString(text)
 			out.Blocks = append(out.Blocks, Block{Start: bs, End: bodyHTML.Len(), Paragraphs: blk.Paragraphs, Inner: blk.Inner})
 		}
 		html.WriteString("\n</section>")
+	}
+	if text, blocks := ctx.boxAsides(shown, boxed); text != "" {
+		out.Regions = append(out.Regions, boxRegions(blocks, html.Len(), mainPart, 0)...)
+		html.WriteString(text)
 	}
 	for _, k := range []struct {
 		kind, part string
@@ -200,6 +211,8 @@ func (r *renderer) renderParts(ids map[*tree.Node]model.ParaID, f *renderFilter)
 			}
 			html.WriteString("</div>")
 			out.Notes = append(out.Notes, NoteSpan{Kind: k.kind, ID: id, Start: start, End: html.Len()})
+			out.Regions = append(out.Regions, boxRegions(b.boxBlocks, html.Len(), k.part, 0)...)
+			html.WriteString(b.boxes)
 		}
 		html.WriteString("</aside>")
 	}
@@ -252,7 +265,17 @@ func partitionSections(b *tree.Node) [][]*tree.Node {
 	return sections
 }
 
-// emitChromeSlot writes slot's header or footer element and its region into out.
+// shownStory is a header or footer part the markup shows already: the
+// number of its element (SameStory), and whether the part is blank.
+type shownStory struct {
+	number int
+	blank  bool
+}
+
+// emitChromeSlot writes slot's header or footer element and its region into
+// out. Under Options.StoriesOnce, a part the markup shows already is not
+// rendered again: its element is empty, names the first one unless the part
+// is blank, its region lists no paragraphs, and no text boxes follow it.
 func (r *renderer) emitChromeSlot(slot ChromeSlot, n int, html *strings.Builder, out *Rendered) {
 	tag, kind := "header", RegionHeader
 	if slot.Scope != "hdr" {
@@ -262,25 +285,47 @@ func (r *renderer) emitChromeSlot(slot ChromeSlot, n int, html *strings.Builder,
 	if slot.Kind == "first" || slot.Kind == "even" {
 		kindAttr = ` data-kind="` + slot.Kind + `"`
 	}
-	inner, paras, blank, s := r.renderChromeInner(slot.Part)
-	if !blank && r.agent {
-		r.docSink.add(s)
+	var inner, boxes string
+	var paras []*tree.Node
+	var blocks []Block
+	first, again := r.stories[slot.Part]
+	blank := first.blank
+	if !again {
+		var ctx *partCtx
+		inner, paras, blank, ctx = r.renderChromeInner(slot.Part)
+		if !blank {
+			boxes, blocks = ctx.boxAsides(paras, map[*tree.Node]bool{})
+			if r.agent {
+				r.docSink.add(ctx.sink)
+			}
+		}
+	}
+	if !again || blank {
+		r.storyCount++
+	}
+	if r.opt.StoriesOnce && !again {
+		r.stories[slot.Part] = shownStory{r.storyCount, blank}
 	}
 	if html.Len() > 0 {
 		html.WriteByte('\n')
 	}
 	start := html.Len()
-	if blank {
+	switch {
+	case blank:
 		html.WriteString("<" + tag + kindAttr + "></" + tag + ">")
-	} else {
+	case again:
+		html.WriteString("<" + tag + kindAttr + " " + SameStory + `="` + itoa(first.number) + `"></` + tag + ">")
+	default:
 		html.WriteString("<" + tag + kindAttr + ">\n" + inner + "\n</" + tag + ">")
 	}
 	out.Regions = append(out.Regions, Region{Kind: kind, Start: start, End: html.Len(), Part: slot.Part, Section: n, Paragraphs: paras})
+	out.Regions = append(out.Regions, boxRegions(blocks, html.Len(), slot.Part, n)...)
+	html.WriteString(boxes)
 }
 
 // renderChromeInner renders a header or footer part, reporting whether
-// it is blank and what its markup holds (sink).
-func (r *renderer) renderChromeInner(part string) (string, []*tree.Node, bool, *sink) {
+// it is blank and the context it rendered in.
+func (r *renderer) renderChromeInner(part string) (string, []*tree.Node, bool, *partCtx) {
 	x, ok := r.part(part)
 	if !ok || x.Root() == nil {
 		return "", nil, true, nil
@@ -296,9 +341,9 @@ func (r *renderer) renderChromeInner(part string) (string, []*tree.Node, bool, *
 	// Agent markup that left something out is not the full markup's
 	// blank part, whatever it reads.
 	if (t == "" || t == "<p></p>" || t == "<p/>") && !ctx.sink.omitted {
-		return "", paras, true, ctx.sink
+		return "", paras, true, ctx
 	}
-	return rendered.html, paras, false, ctx.sink
+	return rendered.html, paras, false, ctx
 }
 
 // noteBody is a footnote or endnote body and the label its references
@@ -308,6 +353,10 @@ type noteBody struct {
 	// blocks are the body's blocks (a paragraph, a list, a table), their
 	// spans relative to html.
 	blocks []Block
+	// boxes are the asides of the text boxes the body holds, and
+	// boxBlocks their blocks (boxAsides).
+	boxes     string
+	boxBlocks []Block
 	// sink is what the body's agent markup holds (agent mode).
 	sink *sink
 }
@@ -364,6 +413,11 @@ func (r *renderer) loadNotePart(part, tag string, bodies bool) map[string]*noteB
 			ctx.sink = newSink()
 			rendered := ctx.renderBlocks(note)
 			b.html, b.blocks = rendered.html, rendered.blocks
+			var paras []*tree.Node
+			for _, blk := range b.blocks {
+				paras = append(paras, blk.Paragraphs...)
+			}
+			b.boxes, b.boxBlocks = ctx.boxAsides(paras, map[*tree.Node]bool{})
 			b.sink = ctx.sink
 		}
 		out[id] = b

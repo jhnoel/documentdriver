@@ -12,11 +12,13 @@ import (
 func xmlCommand() *cli.Command {
 	return &cli.Command{
 		Name:    "xml",
+		XML:     true,
 		Args:    []string{"drawing.vsdx", "address"},
 		Summary: "print the source XML of one shape",
 		Help: `Prints the exact source bytes of one shape, addressed as ` + cli.Spell("vsdx", "read") + ` shows
 it (page0/s17, master2/s5), its nested shapes included. The output is
-XML, not JSON.`,
+XML, not JSON; --pretty sets each element that holds no text on a line
+of its own.`,
 	}
 }
 
@@ -37,7 +39,7 @@ func runXML(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return cli.Wrap(cli.CodeInvalidDocument, "", err)
 	}
-	if _, err := stdout.Write(append(out, '\n')); err != nil {
+	if _, err := stdout.Write(append(p.XML(out), '\n')); err != nil {
 		return cli.Errorf(cli.CodeIO, "", "write the result: %v", err)
 	}
 	return nil

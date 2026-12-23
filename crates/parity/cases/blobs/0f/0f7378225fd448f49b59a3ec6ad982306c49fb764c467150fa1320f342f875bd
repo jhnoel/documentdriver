@@ -1,1 +1,0 @@
-{"format":"vsdx","errors":[{"code":"usage","path":"--pretty","message":"vsdx xml: unknown flag --pretty","hint":"run `documentdriver vsdx help xml`"}]}

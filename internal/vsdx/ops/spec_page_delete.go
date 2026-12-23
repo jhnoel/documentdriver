@@ -35,7 +35,7 @@ var pageDeleteRules = []string{
 // one per line. Chunk CC7.
 var pageDeleteRefuses = []string{
 	"deleting the last foreground page",
-	"deleting a page another page uses as its background",
+	"deleting a page another page uses as its background or its associated page",
 }
 
 // init registers the help data of page.delete (chunk CC7).

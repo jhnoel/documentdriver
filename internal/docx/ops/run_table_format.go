@@ -18,7 +18,7 @@ type FormatTable struct {
 // opTableFormat is table.format's entry in the operation table.
 var opTableFormat = OpDef{
 	Name: "table.format", New: func() Spec { return &FormatTable{} },
-	Rules: formatTableRules,
+	Rules: formatTableRules, Normalize: normalizeFormatTable,
 }
 
 // tableStyleExists reports whether the styles part beside the main

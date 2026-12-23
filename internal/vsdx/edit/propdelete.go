@@ -56,7 +56,7 @@ func (w *Workspace) DeleteProp(shape, row string) error {
 	}
 	if local != nil {
 		frag := []byte(propDelFragment(row))
-		nodes, err := w.core.Parse(section, frag, nil)
+		nodes, err := w.Parse(section, frag)
 		if err != nil {
 			return fmt.Errorf("vsdx edit: Del row %s: %w", row, err)
 		}
@@ -73,7 +73,7 @@ func (w *Workspace) DeleteProp(shape, row string) error {
 		return err
 	}
 	frag := []byte(propDelFragment(row))
-	nodes, err := w.core.Parse(section, frag, nil)
+	nodes, err := w.Parse(section, frag)
 	if err != nil {
 		return fmt.Errorf("vsdx edit: Del row %s: %w", row, err)
 	}

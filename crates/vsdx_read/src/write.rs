@@ -22,96 +22,176 @@ pub fn write_page<'a>(
     address: &str,
     o: &Options,
 ) -> Result<()> {
-    let in_ = o.units == "in";
-    let full = o.detail == "full";
-    // The nodes are released: nothing here needs them once the page is
-    // built.
-    let mo = vsdx_model::Options {
-        sites: o.detail == "sites" || full,
-        full,
-        release_nodes: true,
-        checkpoint: o.checkpoint.clone(),
-        ..Default::default()
-    };
+    let a = container_addr(address)?;
+    open_pages(input)?.write(w, &a, base, address, o)
+}
+
+/// The error of an address that names no page, at path.
+fn no_page(address: &str, path: &str) -> cli::Error {
+    cli::err!(
+        cli::CODE_NOT_FOUND,
+        path,
+        "no page {} in the drawing's page list",
+        q(address)
+    )
+}
+
+/// containerAddr parses address, which must name a page or a master.
+fn container_addr(address: &str) -> Result<vsdx_vsd::Address> {
     let a = vsdx_vsd::parse(address)
         .map_err(|err| cli::Error::new(cli::CODE_NOT_FOUND, "", err.to_string()))?;
-    let no_page = |path: &str| {
-        cli::err!(
-            cli::CODE_NOT_FOUND,
-            path,
-            "no page {} in the drawing's page list",
-            q(address)
-        )
-    };
     if a.kind != vsdx_vsd::KIND_PAGE && a.kind != vsdx_vsd::KIND_MASTER {
-        return Err(no_page("").into());
+        return Err(no_page(address, "").into());
     }
-    let (_, d, r) = open_doc(input)?;
-    let p = build_container(&d, &r, &a, &mo, address, || no_page("--page"))?;
-    let mut head = PageHeadJSON {
-        base: base.into(),
-        page: p.id.borrow().clone(),
-        name: p.name.borrow().clone(),
-        units: if in_ { "in" } else { "pt" }.into(),
-        orientation: p.orientation.borrow().clone(),
-        print_orientation: p.print_orientation.borrow().clone(),
-        background: p.background.get(),
-        background_page: p.back_page.borrow().clone(),
-        ..PageHeadJSON::default()
-    };
-    if p.has_size.get() {
-        head.size = [p.w.get(), p.h.get()]
-            .map(|v| vsdx_vsd::show_inches(v, in_).into())
-            .into();
+    Ok(a)
+}
+
+/// How many bytes Pages reads before it opens the drawing again to let go of
+/// what it holds.
+const KEEP_READ: i64 = 64 << 20;
+
+/// Pages reads pages of a drawing opened once. The masters and styles a
+/// page uses are kept for the pages after it. The drawing is opened again
+/// after each keep bytes read, so that many pages do not hold more than the
+/// read limits let one page hold, and keep.
+pub struct Pages<'a> {
+    input: Input<'a>,
+    pub keep: i64,
+    /// The bytes read since the drawing was opened.
+    pub read: i64,
+    drawing: Opened,
+}
+
+/// A drawing open for reading.
+struct Opened {
+    pkg: Rc<opc::Package>,
+    d: Rc<vsdx_doc::Document>,
+    r: Rc<vsdx_inherit::Resolver>,
+    /// The bytes read when the drawing was opened: each page has the read
+    /// limits of a drawing just opened.
+    mark: opc::Reads,
+}
+
+/// open opens the drawing input.
+fn open(input: Input) -> Result<Opened> {
+    let (pkg, d, r) = open_doc(input)?;
+    let mark = pkg.mark_reads();
+    Ok(Opened { pkg, d, r, mark })
+}
+
+/// OpenPages opens the drawing input, as Page does.
+pub fn open_pages<'a>(input: impl Into<Input<'a>>) -> Result<Pages<'a>> {
+    let input = input.into();
+    Ok(Pages {
+        input,
+        keep: KEEP_READ,
+        read: 0,
+        drawing: open(input)?,
+    })
+}
+
+impl Pages<'_> {
+    /// Page reads one page (or master) as Page does. A note on a master or
+    /// a style is in every result from the first page that uses it on.
+    pub fn page(&mut self, base: &str, address: &str, o: &Options) -> Result<Vec<u8>> {
+        let a = container_addr(address)?;
+        let mut buf = Vec::new();
+        self.write(&mut buf, &a, base, address, o)?;
+        Ok(buf)
     }
-    let layers = p.layers.borrow().clone();
-    for l in layers {
-        let color = (!l.color.is_empty()).then(|| {
-            let mut c = LayerColorJSON {
-                hex: l.color.clone(),
-                ..LayerColorJSON::default()
-            };
-            if l.has_transparency && l.transparency != 0.0 {
-                c.transparency = geom::format_num(l.transparency).into();
-            }
-            c
-        });
-        head.layers.push(LayerJSON {
-            id: l.id,
-            name: l.name,
-            index: l.index,
-            visible: l.visible,
-            print: l.print,
-            lock: l.lock,
-            color,
-        });
+
+    /// write streams the page or master a, parsed from address, to w.
+    fn write(
+        &mut self,
+        w: &mut dyn Write,
+        a: &vsdx_vsd::Address,
+        base: &str,
+        address: &str,
+        o: &Options,
+    ) -> Result<()> {
+        self.read += self.drawing.pkg.reset_reads(self.drawing.mark);
+        if self.read > self.keep {
+            self.drawing = open(self.input)?;
+            self.read = 0;
+        }
+        let (d, r) = (&self.drawing.d, &self.drawing.r);
+        let in_ = o.units == "in";
+        let full = o.detail == "full";
+        // The nodes are released: nothing here needs them once the page is
+        // built.
+        let mo = vsdx_model::Options {
+            sites: o.detail == "sites" || full,
+            full,
+            release_nodes: true,
+            checkpoint: o.checkpoint.clone(),
+            ..Default::default()
+        };
+        let p = build_container(d, r, a, &mo, address, || no_page(address, "--page"))?;
+        let mut head = PageHeadJSON {
+            base: base.into(),
+            page: p.id.borrow().clone(),
+            name: p.name.borrow().clone(),
+            units: if in_ { "in" } else { "pt" }.into(),
+            orientation: p.orientation.borrow().clone(),
+            print_orientation: p.print_orientation.borrow().clone(),
+            background: p.background.get(),
+            background_page: p.back_page.borrow().clone(),
+            ..PageHeadJSON::default()
+        };
+        if p.has_size.get() {
+            head.size = [p.w.get(), p.h.get()]
+                .map(|v| vsdx_vsd::show_inches(v, in_).into())
+                .into();
+        }
+        let layers = p.layers.borrow().clone();
+        for l in layers {
+            let color = (!l.color.is_empty()).then(|| {
+                let mut c = LayerColorJSON {
+                    hex: l.color.clone(),
+                    ..LayerColorJSON::default()
+                };
+                if l.has_transparency && l.transparency != 0.0 {
+                    c.transparency = geom::format_num(l.transparency).into();
+                }
+                c
+            });
+            head.layers.push(LayerJSON {
+                id: l.id,
+                name: l.name,
+                index: l.index,
+                visible: l.visible,
+                print: l.print,
+                lock: l.lock,
+                color,
+            });
+        }
+        let mut tail = PageTailJSON::default();
+        for c in p.connections.take() {
+            tail.connections.push(ConnectionJSON {
+                connector: c.connector,
+                from: c.from,
+                to: c.to,
+                from_glue: c.from_glue,
+                to_glue: c.to_glue,
+            });
+        }
+        for h in p.hazards.take() {
+            tail.hazards.push(HazardJSON {
+                kind: h.kind,
+                id: h.id,
+                detail: h.detail,
+            });
+        }
+        let doc_notes = d.notes.borrow().clone();
+        tail.notes.extend(
+            doc_notes
+                .into_iter()
+                .chain(p.notes.take())
+                .chain(r.notes())
+                .map(Note::from),
+        );
+        write_page_json(w, &head, &tail, &select_objects(&p, o), in_, full)
     }
-    let mut tail = PageTailJSON::default();
-    for c in p.connections.take() {
-        tail.connections.push(ConnectionJSON {
-            connector: c.connector,
-            from: c.from,
-            to: c.to,
-            from_glue: c.from_glue,
-            to_glue: c.to_glue,
-        });
-    }
-    for h in p.hazards.take() {
-        tail.hazards.push(HazardJSON {
-            kind: h.kind,
-            id: h.id,
-            detail: h.detail,
-        });
-    }
-    let doc_notes = d.notes.borrow().clone();
-    tail.notes.extend(
-        doc_notes
-            .into_iter()
-            .chain(p.notes.take())
-            .chain(r.notes())
-            .map(Note::from),
-    );
-    write_page_json(w, &head, &tail, &select_objects(&p, o), in_, full)
 }
 
 /// writePageJSON streams a built page result to w: the marshalled head

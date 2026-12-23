@@ -75,7 +75,7 @@ pub(crate) struct PageIDs {
     pub(crate) scanned: Cell<bool>,
     /// named is the highest shape ID a reference of the page names
     /// (a Connect row, a Sheet.N! formula reference, a RefBy of a
-    /// shape), namedAny whether any does, and namer the shape the
+    /// shape) or anything outside it (Workspace::named_outside), namedAny whether any does, and namer the shape the
     /// reference belongs to.
     pub(crate) named: Cell<u32>,
     pub(crate) named_any: Cell<bool>,
@@ -120,6 +120,22 @@ impl PageIDs {
             self.named_any.set(true);
             self.namer.set(namer());
         }
+    }
+}
+
+impl Workspace {
+    /// next_ids is idx.next for the page of address a, whose index idx is,
+    /// with the IDs the rest of the drawing names on it (namedOutside).
+    pub(crate) fn next_ids(&self, idx: &ShapeIndex, a: &vsd::Address, need: i64) -> Result<u32> {
+        if let Some(ids) = &idx.ids
+            && !ids.scanned.get()
+        {
+            idx.scan_names();
+            if let Some(id) = self.named_outside(a.container) {
+                ids.name(id, &mut ShapeRef::default);
+            }
+        }
+        idx.next(&vsd::page_id(a.container, a.page_dup), need)
     }
 }
 

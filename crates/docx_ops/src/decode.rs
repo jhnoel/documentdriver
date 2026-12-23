@@ -329,11 +329,25 @@ impl TableWidth {
         }
         let at = cli::join(path, "unit");
         let Some(u) = v.get("unit") else {
-            bad(d, v, &at, "missing field \"unit\"");
+            bad(
+                d,
+                v,
+                &at,
+                "missing field \"unit\" (auto, points or percent)",
+            );
             return;
         };
-        let mut unit = String::new();
-        if !cli::decode_enum(d, u, &at, &["auto", "points", "percent"], &mut unit) {
+        // The other spellings that can only mean one unit are taken as it,
+        // and shown nowhere.
+        let mut unit = match u.str.as_str() {
+            _ if u.kind != cli::Kind::String => String::new(),
+            "pt" => "points".into(),
+            "percentage" => "percent".into(),
+            _ => String::new(),
+        };
+        if unit.is_empty()
+            && !cli::decode_enum(d, u, &at, &["auto", "points", "percent"], &mut unit)
+        {
             return;
         }
         *self = TableWidth {

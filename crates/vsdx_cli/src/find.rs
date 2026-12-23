@@ -68,7 +68,7 @@ pub(crate) fn parse_limit(p: &cli::Parsed) -> Result<i64> {
 pub(crate) fn run_find(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let limit = parse_limit(p)?;
     if p.has("page") {
-        check_page_value(p.get("page"), "--page", vsdx_vsd::KIND_PAGE)?;
+        check_page_value(&p.args[0], p.get("page"), "--page", vsdx_vsd::KIND_PAGE)?;
     }
     let input = read_input(&p.args[0])?;
     let req = vsdx_read::FindRequest {

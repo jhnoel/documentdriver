@@ -33,7 +33,7 @@ func ReadBody(body *tree.Node) Body { return ReadBodyWith(body, nil) }
 // operations read text the same way.
 func ReadBodyWith(body *tree.Node, ctx Ctx) Body {
 	var b Body
-	eqs := equations(body)
+	eqs := placeholders(body)
 	for _, p := range body.Elements() {
 		if derive.Is(p, derive.DML, "p") {
 			b.Paras = append(b.Paras, readPara(p, ctx, eqs))
@@ -42,32 +42,44 @@ func ReadBodyWith(body *tree.Node, ctx Ctx) Body {
 	return b
 }
 
-// equations numbers the equations of a text body (or any element
-// holding a:p children) in document order, from 1: each a14:m that is a
-// child of one of its a:p. It is nil when there are none.
-func equations(body *tree.Node) map[*tree.Node]int {
-	var eqs map[*tree.Node]int
+// placeholders numbers the equations of a text body (or any element
+// holding a:p children) in document order, from 1, and its fields, from 1
+// too: each a14:m and a:fld that is a child of one of its a:p. It is nil
+// when there are none.
+func placeholders(body *tree.Node) map[*tree.Node]int {
+	var out map[*tree.Node]int
+	eqs, flds := 0, 0
 	for p := range body.ElementsSeq() {
 		if !derive.Is(p, derive.DML, "p") {
 			continue
 		}
 		for c := range p.ElementsSeq() {
-			if isEquation(c) {
-				if eqs == nil {
-					eqs = map[*tree.Node]int{}
-				}
-				eqs[c] = len(eqs) + 1
+			n := &eqs
+			switch {
+			case isEquation(c):
+			case isField(c):
+				n = &flds
+			default:
+				continue
 			}
+			if out == nil {
+				out = map[*tree.Node]int{}
+			}
+			*n++
+			out[c] = *n
 		}
 	}
-	return eqs
+	return out
 }
+
+// isField reports whether n is a field, a:fld.
+func isField(n *tree.Node) bool { return derive.Is(n, derive.DML, "fld") }
 
 // isEquation reports whether n is an equation, a14:m.
 func isEquation(n *tree.Node) bool { return derive.Is(n, derive.A14, "m") }
 
 // readPara projects one a:p element as a paragraph, numbering its
-// equations by eqs (equations of its body).
+// equations and fields by eqs (placeholders of its body).
 func readPara(p *tree.Node, ctx Ctx, eqs map[*tree.Node]int) Para {
 	out := Para{Lvl: 1}
 	if ppr := derive.Child(p, derive.DML, "pPr"); ppr != nil {
@@ -259,8 +271,8 @@ func bulletOf(ppr *tree.Node) string {
 	return ""
 }
 
-// item is one child of an a:p that the HTML shows: a run (a:r, a:fld),
-// a line break (a:br) or an equation (a14:m, a child of the a:p), with
+// item is one child of an a:p that the HTML shows: a run (a:r), a field
+// (a:fld), a line break (a:br) or an equation (a14:m, a child of the a:p), with
 // the element and, for runs inside mc:AlternateContent, the enclosing
 // mc:AlternateContent child of the paragraph.
 type item struct {
@@ -271,8 +283,9 @@ type item struct {
 }
 
 // items lists what the read model shows of paragraph p, in order,
-// numbering equations by eqs (-1 for one eqs does not hold). An a14:m
-// inside a paragraph's mc:AlternateContent is not shown.
+// numbering equations and fields by eqs (-1 for one eqs does not hold).
+// Inside a paragraph's mc:AlternateContent an a14:m is not shown, and an
+// a:fld shows as plain text: the paragraph is only ever kept whole.
 func items(p *tree.Node, ctx Ctx, eqs map[*tree.Node]int) []item {
 	var out []item
 	var walk func(n, mc *tree.Node)
@@ -288,26 +301,34 @@ func items(p *tree.Node, ctx Ctx, eqs map[*tree.Node]int) []item {
 					}
 					walk(br.Node, m)
 				}
-			case derive.Is(c, derive.DML, "r"), derive.Is(c, derive.DML, "fld"):
+			case derive.Is(c, derive.DML, "r"), isField(c):
 				t := derive.Child(c, derive.DML, "t")
 				txt := ""
 				if t != nil {
 					txt = shownText(t.Text())
 				}
-				out = append(out, item{run: Run{Text: txt, Fmt: rprShown(derive.Child(c, derive.DML, "rPr"), ctx)}, el: c, mc: mc, text: t})
+				run := Run{Text: txt, Fmt: rprShown(derive.Child(c, derive.DML, "rPr"), ctx)}
+				if mc == nil && isField(c) {
+					run.Fld = numberOf(c, eqs)
+				}
+				out = append(out, item{run: run, el: c, mc: mc, text: t})
 			case derive.Is(c, derive.DML, "br"):
 				out = append(out, item{run: Run{Br: true}, el: c, mc: mc})
 			case mc == nil && isEquation(c):
-				k, ok := eqs[c]
-				if !ok {
-					k = -1
-				}
-				out = append(out, item{run: Run{Eq: k}, el: c})
+				out = append(out, item{run: Run{Eq: numberOf(c, eqs)}, el: c})
 			}
 		}
 	}
 	walk(p, nil)
 	return out
+}
+
+// numberOf returns the number eqs gives placeholder n, -1 for none.
+func numberOf(n *tree.Node, eqs map[*tree.Node]int) int {
+	if k, ok := eqs[n]; ok {
+		return k
+	}
+	return -1
 }
 
 // rprShown reads the run formatting the HTML shows from an a:rPr (nil

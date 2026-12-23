@@ -43,11 +43,13 @@ impl Op for Set {
         if s.html.set {
             holds_text(&h).map_err(|e| refuse_at("html", "", e))?;
             let write = || text::set_with(&*h, &s.html.v, Some(Rc::new(h.rels())));
-            text_timing::follow_animations(&h, write).map_err(|e| refuse_at("html", &who, e))?;
+            let follow = || text_timing::follow_animations(&h, write);
+            t.note_stale_picture(&h, &who, follow)
+                .map_err(|e| refuse_at("html", &who, e))?;
             if !t.is_made(&h.ref_()) {
-                // html may send the equations back in another order
-                // (data-ref equation:n): later deletions follow them.
-                t.follow_equations(&who, &s.html.v, &[String::new()], &[])
+                // html may send the equations and fields back in another
+                // order (data-ref equation:n): later deletions follow them.
+                t.follow_held(&who, &s.html.v, &[String::new()], &[])
                     .map_err(|e| refuse_at("html", &who, e))?;
             }
         }

@@ -71,7 +71,7 @@ fn set_layout_axes() {
 /// header_doc writes a document whose one section refers to a header of
 /// the given kind holding body, with a settings part when settings is not
 /// empty.
-fn header_doc(kind: &str, body: &str, settings: &str) -> (TempDir, String) {
+pub(crate) fn header_doc(kind: &str, body: &str, settings: &str) -> (TempDir, String) {
     let (dir, path) = write_docx(r#"<w:p w14:paraId="0000000A"/>"#);
     let types = "application/vnd.openxmlformats-officedocument.wordprocessingml.";
     let rels = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";

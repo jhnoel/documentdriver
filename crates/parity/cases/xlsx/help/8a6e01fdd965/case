@@ -1,0 +1,7 @@
+arg xlsx
+arg help
+arg frob
+arg brof
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 37b191e2df672ee54bbedd2b0127495c472242aa463a9b8c75aef94ebc976ed4

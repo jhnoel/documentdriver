@@ -1,6 +1,7 @@
 //! The scaling gate of docx: read, find and each operation cost at most
 //! linearly more on a document of four times the paragraphs, in memory and,
 //! with LAWS_TIME_VERDICT=1, in time.
+use crate::boxcopies_test::{para, two_copies};
 use crate::laws_test::view_opt;
 use crate::*;
 use gostd::Result;
@@ -315,6 +316,42 @@ fn revisions() {
     );
 }
 
+/// Read, and an edit of every text box, cost in proportion to the number
+/// of boxes.
+#[test]
+fn text_boxes() {
+    let boxes = |n: usize| {
+        let mut b = String::new();
+        for i in 0..n {
+            let p = para(&format!("{:08X}", 2 * i + 2), "at it", "");
+            b += &para(
+                &format!("{:08X}", 2 * i + 1),
+                "host",
+                &two_copies(i + 1, &p, &p),
+            );
+        }
+        docx(&format!("{W}{W14}{IGNORABLE}"), &b)
+    };
+    check("text_boxes", "docx read, text boxes", &|n| {
+        let b = std::fs::read(boxes(n).1).unwrap();
+        let opt = docx_read::Options {
+            equation: view_opt().equation,
+            ..Default::default()
+        };
+        Ok(Box::new(move || {
+            docx_read::read(&b, "document", "", &opt).map(drop)
+        }))
+    });
+    check("text_boxes", "docx apply text.revise, text boxes", &|n| {
+        applying(
+            boxes(n),
+            DIRECT,
+            r#"{"op":"text.revise","all":true,"edits":[{"select":"t","with":"T","all":true}]}"#,
+            "",
+        )
+    });
+}
+
 /// Edits of one paragraph cost in proportion to their number: neither making
 /// one nor settling it reads the paragraph again, be its text one run or
 /// many, in a hyperlink or not.
@@ -588,6 +625,53 @@ fn story_keep() {
             )
         },
     );
+}
+
+/// header.set of one section where a section for every forty of n shares a
+/// header of n paragraphs: the header is rendered for the result once, not
+/// for each section, marking its paragraphs deleted costs the same for each,
+/// and so does finding their markup, which is the header's.
+#[test]
+fn shared_story() {
+    let docx = |n: usize| {
+        let sect = r#"<w:sectPr><w:headerReference w:type="default" r:id="rId1"/></w:sectPr>"#;
+        let r = r#" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships""#;
+        let main = rel("rId1", ctypes::REL_OFFICE_DOCUMENT, "word/document.xml", "");
+        let sections = format!("<w:p><w:pPr>{sect}</w:pPr></w:p>").repeat(n / 40 - 1);
+        let paragraphs: String = (1..=n)
+            .map(|i| format!(r#"<w:p w14:paraId="{i:08X}"/>"#))
+            .collect();
+        package(&[
+            (
+                "[Content_Types].xml",
+                types(&[("header1", ctypes::CT_WORDPROCESSINGML_HEADER)]),
+            ),
+            ("_rels/.rels", rels(&main)),
+            (
+                "word/_rels/document.xml.rels",
+                rels(&rel("rId1", ctypes::REL_HEADER, "header1.xml", "")),
+            ),
+            (
+                "word/document.xml",
+                format!("<w:document{W}{r}><w:body>{sections}<w:p/>{sect}</w:body></w:document>"),
+            ),
+            (
+                "word/header1.xml",
+                format!("<w:hdr{W}{W14}{IGNORABLE}>{paragraphs}</w:hdr>"),
+            ),
+        ])
+    };
+    for mode in [DIRECT, TRACK] {
+        let name = format!("docx apply header.set (shared header), {mode}");
+        check("shared_story", &name, &|n| {
+            applying(
+                docx(n),
+                mode,
+                r#"{"op":"header.set","at":"section:1","html":"<p>Own</p>"}"#,
+                "",
+            )
+        });
+    }
 }
 
 /// header.set with the text of every linked paragraph of the header

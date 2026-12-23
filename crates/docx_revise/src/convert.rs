@@ -63,7 +63,15 @@ pub fn convert(
     let Some(scope) = scope.into() else {
         return Ok(done);
     };
-    let picked = |n: Node| o.select.as_ref().is_none_or(|sel| sel(n));
+    let mut s = Settler::new(
+        h,
+        scope,
+        &Options {
+            accept: true,
+            select: o.select.clone(),
+            ..Options::default()
+        },
+    );
     let in_scope = |e: &ConvEntry| {
         let Some(paragraphs) = &o.paragraphs else {
             return true;
@@ -72,25 +80,28 @@ pub fn convert(
         if e.row {
             first_descendant(e.para, &mut |n| chosen(n)).is_some()
         } else {
-            chosen(e.para)
+            // A text box's paragraph is also of the paragraphs holding the box.
+            std::iter::successors(Some(e.para), |a| a.parent()).any(chosen)
         }
     };
     let mut entries: Vec<ConvEntry> = Vec::new();
     let mut add = |e: ConvEntry| {
-        if picked(e.node) && in_scope(&e) {
+        if s.picked(e.node) && in_scope(&e) {
             entries.push(e);
         }
     };
-    for p in docx_model::paragraphs_in(scope) {
+    // Stored copies are converted too, but for the unedited.
+    let boxes = docx_model::TextBoxes::default();
+    for p in every_paragraph(scope) {
         let entry = |node| ConvEntry {
             node,
-            para: p.node,
+            para: p,
             mark: false,
             row: false,
             content: false,
             ins: false,
         };
-        for w in content_wrappers(p.node) {
+        for w in content_wrappers(p, &boxes) {
             add(ConvEntry {
                 content: true,
                 ins: docx_model::is_rev_ins(w),
@@ -98,8 +109,8 @@ pub fn convert(
             });
         }
         for m in [
-            docx_model::paragraph_mark_ins(p.node),
-            docx_model::paragraph_mark_del(p.node),
+            docx_model::paragraph_mark_ins(p),
+            docx_model::paragraph_mark_del(p),
         ]
         .into_iter()
         .flatten()
@@ -109,12 +120,15 @@ pub fn convert(
                 ..entry(m)
             });
         }
-        for r in docx_model::descendants(p.node, &mut is_record) {
+        for r in own(p, &boxes, &mut is_record) {
             add(entry(r));
+        }
+        if let Some(m) = numbering_mark(p) {
+            add(entry(m));
         }
     }
     for row in docx_model::descendants(scope, &mut |n| docx_model::is_w(n, "tr")) {
-        if let Some(m) = docx_model::row_revision(row) {
+        for m in docx_model::row_revisions(row) {
             add(ConvEntry {
                 node: m,
                 para: row,
@@ -136,13 +150,6 @@ pub fn convert(
         })
         .collect();
     let gaps = replacement_gaps(&entries, &doubly_new);
-    let mut s = Settler::new(
-        h,
-        &Options {
-            accept: true,
-            ..Options::default()
-        },
-    );
     let note =
         |n: Node, done: &mut Converted| done.ids.extend(docx_model::attr(n, "id").map(Into::into));
     let note_move = |n: Node, s: &mut Settler| {
@@ -200,17 +207,20 @@ pub fn convert(
         // One scan: accepting a record removes it with its snapshot,
         // which never brings another into view.
         let records = docx_model::descendants(scope, &mut |n| {
-            let cell = is_any_w(n, &["cellIns", "cellDel", "cellMerge"])
-                && docx_model::is_w(n.parent(), "tcPr");
-            (is_record(n) || cell) && picked(n)
+            (settled_snapshot(n).is_some() || is_cell_mark(n)) && s.picked(n)
         });
         for r in records {
             if root_of(r).is_none() {
                 continue; // inside a record removed before it
             }
             note(r, &mut done);
-            // A cell insertion or deletion keeps its cell, like a row.
-            s.remove(r)?;
+            // A cell insertion or deletion keeps its cell, like a row; a
+            // tracked merge or split is accepted.
+            if docx_model::is_w(r, "cellMerge") {
+                s.resolve_merge(r)?;
+            } else {
+                s.remove(r)?;
+            }
             done.formatting += 1;
         }
     }
@@ -224,16 +234,23 @@ pub fn convert(
     Ok(done)
 }
 
-/// wrapperText is the text of n's live and deleted text leaves.
-pub(crate) fn wrapper_text(n: Node) -> Vec<char> {
-    let mut out = Vec::new();
+/// wrapperText is the text of n's live and deleted text leaves, and its
+/// runs, without what is in the elements removed.
+pub(crate) fn wrapper_text(n: Node, removed: &HashSet<Node>) -> (Vec<char>, Vec<Node>) {
+    let (mut text, mut runs) = (Vec::new(), Vec::new());
     n.walk(&mut |d| {
+        if removed.contains(&d) {
+            return false;
+        }
         if docx_model::is_w(d, "t") || docx_model::is_w(d, "delText") {
-            out.extend(d.text().chars());
+            text.extend(d.text().chars());
+        }
+        if docx_model::is_w(d, "r") {
+            runs.push(d);
         }
         true
     });
-    out
+    (text, runs)
 }
 
 /// replacementGaps are the places where a converted deletion and a
@@ -241,7 +258,8 @@ pub(crate) fn wrapper_text(n: Node) -> Vec<char> {
 /// (revisions.rs replacement_gaps): the redline of a replaced word shares
 /// one surrounding space between them, so converted they would run
 /// together. Each is the last run of the first and the first run of the
-/// second; a plain space goes between them.
+/// second; a plain space goes between them. What is in the elements
+/// removed is not converted but goes, so it counts for neither.
 pub(crate) fn replacement_gaps(entries: &[ConvEntry], removed: &HashSet<Node>) -> Vec<[Node; 2]> {
     let order: Vec<Node> = entries
         .iter()
@@ -260,11 +278,12 @@ pub(crate) fn replacement_gaps(entries: &[ConvEntry], removed: &HashSet<Node>) -
         if docx_model::is_rev_ins(left) == docx_model::is_rev_ins(right) {
             continue;
         }
-        if !word(wrapper_text(left).last()) || !word(wrapper_text(right).first()) {
+        let (left_text, left_runs) = wrapper_text(left, removed);
+        let (right_text, right_runs) = wrapper_text(right, removed);
+        if !word(left_text.last()) || !word(right_text.first()) {
             continue;
         }
-        let runs = |n: Node| docx_model::descendants(n, &mut |n| docx_model::is_w(n, "r"));
-        if let (Some(&l), Some(&r)) = (runs(left).last(), runs(right).first()) {
+        if let (Some(&l), Some(&r)) = (left_runs.last(), right_runs.first()) {
             gaps.push([l, r]);
         }
     }
@@ -358,5 +377,27 @@ mod tests {
             body_of(&x),
             r#"<w:p><w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>i</w:t></w:r></w:p>"#
         );
+    }
+
+    // A deletion beside an insertion whose text at that side was deleted
+    // again takes a space only for the text that stays.
+    #[test]
+    fn no_gap_beside_removed_text() {
+        let old = r#"<w:del w:id="1"><w:r><w:delText>old</w:delText></w:r></w:del>"#;
+        let gone = r#"<w:del w:id="3"><w:r><w:delText>gone</w:delText></w:r></w:del>"#;
+        let struck = "<w:r><w:rPr><w:strike/></w:rPr><w:t>old</w:t></w:r>";
+        let space = r#"<w:r><w:t xml:space="preserve"> </w:t></w:r>"#;
+        let added = r#"<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>new</w:t></w:r>"#;
+        for (ins, want) in [
+            (gone.to_string(), struck.to_string()),
+            (
+                format!("{gone}<w:r><w:t>new</w:t></w:r>"),
+                format!("{struck}{space}{added}"),
+            ),
+        ] {
+            let x = parse(&format!(r#"<w:p>{old}<w:ins w:id="2">{ins}</w:ins></w:p>"#));
+            convert(&private(&x), scope(&x), &ConvertOptions::default()).unwrap();
+            assert_eq!(body_of(&x), format!("<w:p>{want}</w:p>"));
+        }
     }
 }

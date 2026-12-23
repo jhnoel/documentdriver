@@ -33,6 +33,7 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 	}
 	noteMeasureFaults(st)
 	noteOutsideRuns(st)
+	noteBoxCopies(st)
 	ids := st.ParaIDs()
 	value := inspectionHeader(ids.Repairs)
 	value["kind"] = "document"
@@ -60,7 +61,7 @@ func readDocument(st *model.Document, viewName string, opt Options) (Object, err
 	}
 	value["tables"] = view.AgentTableInventory(st.XML)
 	for _, at := range view.HiddenTables(st.XML) {
-		st.Pkg.Note(at, "the table is inside a text box, which read shows as a placeholder, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it")
+		st.Pkg.Note(at, "the table is inside a text box, which the markup shows without table addresses, or inside other content read leaves out (a run); it is not listed and the table operations do not edit it")
 	}
 	if err := shareCellProperties(value); err != nil {
 		return nil, err
@@ -129,20 +130,22 @@ func selectionSpace() Object {
 	return Object{"view": "final", "offset_unit": "unicode_scalar"}
 }
 
-// equationDescriptors lists every body paragraph's current equations by
-// address and editability (commands/equations.rs descriptors).
+// equationDescriptors lists the current equations of every paragraph of
+// the body and then of its text boxes by address and editability
+// (commands/equations.rs descriptors).
 func equationDescriptors(st *model.Document) []any {
 	ids := st.ParaIDs()
 	var out []any
-	for _, p := range st.XML.Paragraphs() {
+	body := nodesOf(st.XML.Paragraphs())
+	for _, p := range append(body, boxParagraphs(st.XML.Body(), body, model.All)...) {
 		var at any
-		if id, ok := ids.IDs[p.Node]; ok {
+		if id, ok := ids.IDs[p]; ok {
 			at = id.ID
 		}
-		for i, eq := range model.CurrentEquations(p.Node) {
+		for i, eq := range model.CurrentEquations(p) {
 			e := Object{
 				"display":  model.IsLocal(eq, "oMathPara"),
-				"editable": eq.Parent() == p.Node,
+				"editable": eq.Parent() == p,
 				"at":       at,
 			}
 			if id, ok := at.(string); ok {
@@ -174,8 +177,8 @@ var complexLocals = []string{
 // paragraph read shows with an address whose HTML text is ambiguous: one
 // with revisions, generated objects or boundaries (commands/reading.rs
 // selections). The body's come first, in document order, then those of
-// the headers, footers, footnotes and endnotes in find's order
-// (shownStoryParagraphs in view v); docxdriver lists the body's alone.
+// the text boxes, headers, footers, footnotes and endnotes in find's
+// order (shownStoryParagraphs in view v); docxdriver lists the body's alone.
 func selections(st *model.Document, v model.View) []any {
 	ids := st.ParaIDs()
 	var out []any
@@ -196,6 +199,9 @@ func selections(st *model.Document, v model.View) []any {
 	addr := map[*tree.Node]string{}
 	for _, p := range view.StoryParagraphs(st) {
 		addr[p.Node] = p.ID
+	}
+	for p, id := range ids.IDs {
+		addr[p] = id.ID
 	}
 	for _, p := range stories {
 		id, ok := addr[p.node]

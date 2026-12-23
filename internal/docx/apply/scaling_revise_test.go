@@ -14,7 +14,13 @@ import (
 // everywhere in a document with this body.
 func reviseAll(t *testing.T, body string) (func() error, error) {
 	t.Helper()
-	path := writeDocx(t, body)
+	return reviseAllNS(t, nsDecl, body)
+}
+
+// reviseAllNS is reviseAll with the namespace declarations ns.
+func reviseAllNS(t *testing.T, ns, body string) (func() error, error) {
+	t.Helper()
+	path := writeDocxNS(t, ns, body)
 	p, d := ops.ParsePlan(planOf(t, path, "direct", &ops.ReviseText{All: true, Edits: []ops.TextEdit{{Select: "t", With: "T", All: true}}}))
 	if d != nil {
 		return nil, fmt.Errorf("%s", d)

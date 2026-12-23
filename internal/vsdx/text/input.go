@@ -1,10 +1,12 @@
 package text
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"unicode/utf8"
 
+	"github.com/jhnoel/documentdriver/internal/ascii"
 	"github.com/jhnoel/documentdriver/internal/htmlx"
 	"github.com/jhnoel/documentdriver/internal/ooxml/xmlscan"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsd"
@@ -188,6 +190,9 @@ func paraDecl(f *ParaFormat, d htmlx.StyleDecl) error {
 		}
 		f.Indent = d.Value
 	default:
+		if charDecls[d.Name] {
+			return fmt.Errorf("text: paragraph style property %s is not in the text grammar: put it on a <span> in the paragraph", d.Name)
+		}
 		return fmt.Errorf("text: paragraph style property %s is not in the text grammar", d.Name)
 	}
 	return nil
@@ -300,6 +305,38 @@ func inlineFormat(n *htmlx.Node, ctx CharFormat) (CharFormat, error) {
 	return f, fmt.Errorf("text: element <%s> is not in the text grammar", n.Tag)
 }
 
+// charDecls names the style properties charDecl takes.
+var charDecls = map[string]bool{
+	"font-weight": true, "font-style": true, "text-decoration": true, "font-size": true, "color": true, "font-family": true,
+}
+
+// cssFontWords are the unquoted font-family values that name no font: the
+// generic families and the keywords every property takes.
+var cssFontWords = map[string]bool{
+	"serif": true, "sans-serif": true, "monospace": true, "cursive": true, "fantasy": true, "math": true, "emoji": true,
+	"system-ui": true, "ui-serif": true, "ui-sans-serif": true, "ui-monospace": true, "ui-rounded": true,
+	"inherit": true, "initial": true, "unset": true, "revert": true, "revert-layer": true, "default": true,
+}
+
+// fontName reads a font-family value: one name, quoted as read shows it or,
+// when it is a letter and then letters, digits, spaces, hyphens and
+// underscores, without quotes. A list of names and a word that names no
+// font (serif, inherit) are refused.
+func fontName(v string) (string, error) {
+	if v != "" && (v[0] == '\'' || v[0] == '"') {
+		return htmlx.QuotedName(v)
+	}
+	plain := v != "" && !cssFontWords[ascii.Lower(v)]
+	for i, r := range v {
+		letter := ascii.IsAlpha(r) || r >= utf8.RuneSelf
+		plain = plain && (letter || i > 0 && (ascii.IsDigit(r) || strings.ContainsRune(" -_", r)))
+	}
+	if !plain {
+		return "", errors.New("want the name of one font, such as 'Calibri'")
+	}
+	return v, nil
+}
+
 // charDecl applies one span style declaration to f.
 func charDecl(f *CharFormat, d htmlx.StyleDecl) error {
 	switch d.Name {
@@ -350,7 +387,7 @@ func charDecl(f *CharFormat, d htmlx.StyleDecl) error {
 		}
 		f.Color = hex
 	case "font-family":
-		font, err := htmlx.QuotedName(d.Value)
+		font, err := fontName(d.Value)
 		if err != nil {
 			return fmt.Errorf("text: font-family:%s: %w", d.Value, err)
 		}

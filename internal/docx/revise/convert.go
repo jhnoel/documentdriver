@@ -51,7 +51,8 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 	if scope == nil {
 		return done, nil
 	}
-	picked := func(n *tree.Node) bool { return o.Select == nil || o.Select(n) }
+	s := &settler{h: h, unedited: unedited{scope: scope}, accept: true, sel: o.Select, moves: map[string]bool{}}
+	picked := s.picked
 	inScope := func(e convEntry) bool {
 		switch {
 		case o.Paragraphs == nil:
@@ -59,7 +60,13 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		case e.row:
 			return model.Descendants(e.para, func(n *tree.Node) bool { return o.Paragraphs[n] }) != nil
 		}
-		return o.Paragraphs[e.para]
+		// A text box's paragraph is also of the paragraphs holding the box.
+		for a := e.para; a != nil; a = a.Parent() {
+			if o.Paragraphs[a] {
+				return true
+			}
+		}
+		return false
 	}
 	var entries []convEntry
 	add := func(e convEntry) {
@@ -67,23 +74,27 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 			entries = append(entries, e)
 		}
 	}
-	for _, p := range model.ParagraphsIn(scope) {
-		for _, w := range model.Descendants(p.Node, func(n *tree.Node) bool {
-			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p.Node)
+	boxes := &model.TextBoxes{} // stored copies are converted too, but for the unedited
+	for _, p := range everyParagraph(scope) {
+		for _, w := range Own(p, boxes, func(n *tree.Node) bool {
+			return (model.IsRevIns(n) || model.IsRevDel(n)) && !model.InsidePPr(n, p)
 		}) {
-			add(convEntry{node: w, para: p.Node, content: true, ins: model.IsRevIns(w)})
+			add(convEntry{node: w, para: p, content: true, ins: model.IsRevIns(w)})
 		}
-		for _, m := range []*tree.Node{model.ParagraphMarkIns(p.Node), model.ParagraphMarkDel(p.Node)} {
+		for _, m := range []*tree.Node{model.ParagraphMarkIns(p), model.ParagraphMarkDel(p)} {
 			if m != nil {
-				add(convEntry{node: m, para: p.Node, mark: true})
+				add(convEntry{node: m, para: p, mark: true})
 			}
 		}
-		for _, r := range model.Descendants(p.Node, isRecord) {
-			add(convEntry{node: r, para: p.Node})
+		for _, r := range Own(p, boxes, isRecord) {
+			add(convEntry{node: r, para: p})
+		}
+		if m := NumberingMark(p); m != nil {
+			add(convEntry{node: m, para: p})
 		}
 	}
 	for _, row := range model.Descendants(scope, func(n *tree.Node) bool { return model.IsW(n, "tr") }) {
-		if m := model.RowRevision(row); m != nil {
+		for _, m := range model.RowRevisions(row) {
 			add(convEntry{node: m, para: row, row: true})
 		}
 	}
@@ -116,7 +127,6 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 			moves[model.AttrOr(n, "id")] = true
 		}
 	}
-	s := &settler{h: h, accept: true, moves: map[string]bool{}}
 	for _, e := range entries {
 		if !e.content || !e.ins {
 			continue
@@ -204,17 +214,21 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 		// One scan: accepting a record removes it with its snapshot,
 		// which never brings another into view.
 		records := model.Descendants(scope, func(n *tree.Node) bool {
-			cell := (model.IsW(n, "cellIns") || model.IsW(n, "cellDel") || model.IsW(n, "cellMerge")) &&
-				n.Parent() != nil && model.IsW(n.Parent(), "tcPr")
-			return (isRecord(n) || cell) && picked(n)
+			_, record := settledSnapshot(n)
+			return (record || isCellMark(n)) && picked(n)
 		})
 		for _, r := range records {
 			if rootOf(r) == nil {
 				continue // inside a record removed before it
 			}
 			note(r)
-			// A cell insertion or deletion keeps its cell, like a row.
-			if err := s.remove(r); err != nil {
+			// A cell insertion or deletion keeps its cell, like a row; a
+			// tracked merge or split is accepted.
+			settle := s.remove
+			if model.IsW(r, "cellMerge") {
+				settle = s.resolveMerge
+			}
+			if err := settle(r); err != nil {
 				return done, err
 			}
 			done.Formatting++
@@ -235,16 +249,22 @@ func Convert(h *edit.Handle, scope *tree.Node, o ConvertOptions) (Converted, err
 	return done, nil
 }
 
-// wrapperText is the text of n's live and deleted text leaves.
-func wrapperText(n *tree.Node) []rune {
-	var out []rune
+// wrapperText is the text of n's live and deleted text leaves, and its
+// runs, without what is in the elements removed.
+func wrapperText(n *tree.Node, removed map[*tree.Node]bool) (text []rune, runs []*tree.Node) {
 	n.Walk(func(d *tree.Node) bool {
+		if removed[d] {
+			return false
+		}
 		if model.IsW(d, "t") || model.IsW(d, "delText") {
-			out = append(out, []rune(d.Text())...)
+			text = append(text, []rune(d.Text())...)
+		}
+		if model.IsW(d, "r") {
+			runs = append(runs, d)
 		}
 		return true
 	})
-	return out
+	return text, runs
 }
 
 // replacementGaps are the places where a converted deletion and a
@@ -252,7 +272,8 @@ func wrapperText(n *tree.Node) []rune {
 // (revisions.rs replacement_gaps): the redline of a replaced word shares
 // one surrounding space between them, so converted they would run
 // together. Each is the last run of the first and the first run of the
-// second; a plain space goes between them.
+// second; a plain space goes between them. What is in the elements removed
+// is not converted but goes, so it counts for neither.
 func replacementGaps(entries []convEntry, removed map[*tree.Node]bool) [][2]*tree.Node {
 	content := map[*tree.Node]bool{}
 	var order []*tree.Node
@@ -278,11 +299,11 @@ func replacementGaps(entries []convEntry, removed map[*tree.Node]bool) [][2]*tre
 		if right == nil || !content[right] || model.IsRevIns(left) == model.IsRevIns(right) {
 			continue
 		}
-		if !word(wrapperText(left), true) || !word(wrapperText(right), false) {
+		lt, lr := wrapperText(left, removed)
+		rt, rr := wrapperText(right, removed)
+		if !word(lt, true) || !word(rt, false) {
 			continue
 		}
-		isRun := func(n *tree.Node) bool { return model.IsW(n, "r") }
-		lr, rr := model.Descendants(left, isRun), model.Descendants(right, isRun)
 		if len(lr) > 0 && len(rr) > 0 {
 			gaps = append(gaps, [2]*tree.Node{lr[len(lr)-1], rr[0]})
 		}

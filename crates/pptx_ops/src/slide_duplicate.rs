@@ -150,6 +150,7 @@ impl Op for SlideDuplicate {
         }
         t.ws.slides_changed();
         t.created_slides.borrow_mut().push(slide_name(&copied));
+        t.copy_stale_pictures(&[(slide_name(&part), slide_name(&copied))].into());
         t.bind_slide(&self.alias, &copied);
         Ok(())
     }
@@ -328,7 +329,7 @@ impl Tx {
             if !self.legacy_comments(&name) {
                 continue;
             }
-            let Ok(data) = self.pkg.part(&name).and_then(|pt| pt.bytes()) else {
+            let Ok(data) = self.pkg.part(&name).and_then(|pt| pt.text()) else {
                 continue;
             };
             let mut used = Vec::new();
@@ -585,10 +586,11 @@ impl SlideCopyInner {
     pub(crate) fn copy_part(&mut self, src: &str) -> gostd::Result<()> {
         let t = self.t.clone();
         let pt = t.pkg.part(src)?;
-        let mut data = pt.bytes()?;
+        let xml = t.pkg.is_xml(src);
+        let mut data = if xml { pt.text()? } else { pt.bytes()? };
         let ct = pt.content_type()?;
         let mut used = BTreeSet::new();
-        if t.pkg.is_xml(src) {
+        if xml {
             match self.rewrite(src, &data, &mut used) {
                 Ok(out) => data = out.into_bytes(),
                 Err(err)
@@ -664,7 +666,7 @@ impl SlideCopyInner {
             retarget.insert(r.id, v);
         }
         let rpt = t.pkg.part(&rels.name())?;
-        let data = rpt.bytes()?;
+        let data = rpt.text()?;
         let ct = rpt.content_type()?;
         let out = rewrite_attrs(&data, None, &mut |_, n| {
             if n.local() != "Relationship" {

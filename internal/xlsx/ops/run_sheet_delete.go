@@ -486,7 +486,7 @@ func DanglingLinks(ws *edit.Workspace, gone []string) []DanglingLink {
 // mayHoldLinks reports whether worksheet sr may hold cell hyperlinks,
 // so that cellLinks opens it: true when the plan touched its part
 // (touched is ws.Touched) or its part cannot be read here, and
-// otherwise when its text has "hyperlink" in it. The test is a
+// otherwise when its text has "hyperlink" in it or is UTF-16. The test is a
 // prefilter on the text, not a parse: it spares a full scan of every
 // large untouched sheet with no hyperlinks (a sheet.delete of a small
 // sheet beside a 200,000-row one took twice the time and 30 MB more
@@ -668,15 +668,21 @@ var errFound = errors.New("found")
 
 // containsWriter is an io.Writer that looks for needle in the bytes
 // streamed through it, across write boundaries, and fails with
-// errFound once it has seen it.
+// errFound once it has seen it, or at once when the stream starts as
+// UTF-16, in which it cannot see it.
 type containsWriter struct {
 	needle []byte
 	tail   []byte // the last len(needle)-1 bytes written
+	begun  bool   // something was written
 }
 
 // Write looks for the needle in p and where it straddles the previous
 // write; it reports errFound on a match.
 func (c *containsWriter) Write(p []byte) (int, error) {
+	if !c.begun && len(p) > 0 && (p[0] == 0xFF || p[0] == 0xFE) {
+		return 0, errFound
+	}
+	c.begun = true
 	k := len(c.needle) - 1
 	edge := append(c.tail, p[:min(k, len(p))]...)
 	if bytes.Contains(edge, c.needle) || bytes.Contains(p, c.needle) {

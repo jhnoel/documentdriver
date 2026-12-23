@@ -4,7 +4,7 @@ import unittest
 
 import documentdriver
 from documentdriver import vsdx
-from documentdriver.errors import NotFoundError
+from documentdriver.errors import EngineError, NotFoundError
 
 
 def flow_plan():
@@ -51,6 +51,12 @@ class VsdxTest(unittest.TestCase):
 
     def test_render(self):
         """render with the program's own renderer needs no LibreOffice."""
+        self.assertEqual(self.drawing.read("page0"), self.drawing.read(page="page0"))
+        self.assertEqual(self.drawing.read_svg("page0"), self.drawing.read_svg(page="page0"))
+        with self.assertRaisesRegex(EngineError, "given twice"):
+            self.drawing.read("page0", page="page0")
+        self.assertEqual(self.drawing.render("page0", renderer="svg").content,
+                         self.drawing.render(page="page0", renderer="svg").content)
         out = self.drawing.render(page="page0", renderer="svg")
         self.assertEqual((out["px"], out["renderer"]), ([918, 1188], "svg"))
         self.assertEqual(out.content[:8], b"\x89PNG\r\n\x1a\n")

@@ -3,7 +3,7 @@ use gostd::fmt::q;
 use gostd::strings::bytes::index_byte;
 use gostd::{Error, Result};
 use ooxml_xmlscan::{
-    any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name,
+    BOM, any_byte, decode_attr, invalid_char_at, invalid_char_at_bytes, is_space, valid_name,
     valid_q_name,
 };
 use std::borrow::Cow;
@@ -29,8 +29,6 @@ impl gostd::ErrorValue for SyntaxError {
         )
     }
 }
-
-pub(crate) const BOM: &str = "\u{feff}";
 
 /// MaxDepth is the deepest element nesting Parse and ParseFragment accept;
 /// the document element is at depth 1. Deeper input is a SyntaxError. The

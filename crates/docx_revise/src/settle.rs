@@ -1,6 +1,7 @@
 use crate::*;
 use ooxml_tree::Kind;
 use ooxml_tree::Node;
+use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::rc::Rc;
 
@@ -76,6 +77,11 @@ pub(crate) fn wrap<T>(
 #[derive(Clone)]
 pub(crate) struct Settler {
     pub(crate) h: Rc<ooxml_edit::Handle>,
+    pub(crate) scope: Node,
+    /// unedited are the branches of mc:AlternateContent settled in scope
+    /// that no operation changes (docx_model::unedited_branches), found when
+    /// first asked for: before the first change.
+    unedited: OnceCell<HashSet<Node>>,
     pub(crate) accept: bool,
     pub(crate) sel: Option<Rc<dyn Fn(Node) -> bool>>,
     /// among is Options.among.
@@ -108,10 +114,12 @@ pub(crate) struct Settler {
 }
 
 impl Settler {
-    /// new returns a settler of o's revisions through h.
-    pub(crate) fn new(h: &Rc<ooxml_edit::Handle>, o: &Options) -> Settler {
+    /// new returns a settler of o's revisions under scope through h.
+    pub(crate) fn new(h: &Rc<ooxml_edit::Handle>, scope: Node, o: &Options) -> Settler {
         Settler {
             h: h.clone(),
+            scope,
+            unedited: OnceCell::new(),
             accept: o.accept,
             sel: o.select.clone(),
             among: o.among.clone(),
@@ -131,7 +139,18 @@ impl Settler {
 
     /// picked reports whether this settler selects node n.
     pub(crate) fn picked(&self, n: Node) -> bool {
-        self.sel.as_ref().is_none_or(|sel| sel(n))
+        self.sel.as_ref().is_none_or(|sel| sel(n)) && !self.left(n)
+    }
+
+    /// left reports whether n lies in a branch no operation changes.
+    fn left(&self, n: Node) -> bool {
+        let branches = self
+            .unedited
+            .get_or_init(|| docx_model::unedited_branches(&self.regions(self.scope)));
+        !branches.is_empty()
+            && std::iter::successors(Some(n), |a| a.parent())
+                .take_while(|&a| a != self.scope)
+                .any(|a| branches.contains(&a))
     }
 
     /// regions are the subtrees of scope a pass visits, in document order:
@@ -207,7 +226,7 @@ pub fn settle(
     let Some(scope) = scope.into() else {
         return Ok(0);
     };
-    let mut s = Settler::new(h, o);
+    let mut s = Settler::new(h, scope, o);
     s.rows(scope)?;
     s.content(scope)?;
     s.emptied_math()?;
@@ -215,6 +234,7 @@ pub fn settle(
     s.marks(scope)?;
     s.cells(scope)?;
     s.properties(scope)?;
+    s.merges(scope)?;
     s.numbering(scope)?;
     s.emptied_mark_props()?;
     s.pad()?;
@@ -287,13 +307,16 @@ impl Settler {
     /// row), otherwise only the marker does; a row can hold both markers.
     pub(crate) fn rows(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
         let marked = |s: &Self, n: Node| {
-            docx_model::is_w(n, "tr") && docx_model::row_revision(n).is_some_and(|m| s.picked(m))
+            docx_model::is_w(n, "tr") && docx_model::row_revisions(n).any(|m| s.picked(m))
         };
         for region in self.regions(scope) {
             self.each(region, scope, &marked, &mut |s, row| {
-                while row.parent().is_some() && marked(s, row) {
-                    s.count += 1;
-                    s.resolve_row(row)?;
+                let markers: Vec<Node> = docx_model::row_revisions(row).collect();
+                for m in markers {
+                    if row.parent().is_some() && s.picked(m) {
+                        s.count += 1;
+                        s.resolve_row(row, m)?;
+                    }
                 }
                 Ok(())
             })?;
@@ -301,10 +324,13 @@ impl Settler {
         Ok(())
     }
 
-    /// resolveRow settles one row revision, removing the row or its marker.
-    pub(crate) fn resolve_row(&self, row: Node) -> std::result::Result<(), gostd::Error> {
-        let marker = docx_model::row_revision(row);
-        if docx_model::row_goes(row, self.accept) {
+    /// resolveRow settles marker, a revision of row, removing the row or the marker.
+    pub(crate) fn resolve_row(
+        &self,
+        row: Node,
+        marker: Node,
+    ) -> std::result::Result<(), gostd::Error> {
+        if docx_model::is_w(marker, "del") == self.accept {
             let table = ancestor(row, "tbl");
             self.remove(row)?;
             return match table.filter(|&t| !has_row(t)) {
@@ -312,9 +338,6 @@ impl Settler {
                 None => Ok(()),
             };
         }
-        let Some(marker) = marker else {
-            return Ok(());
-        };
         let trpr = marker.parent();
         self.remove(marker)?;
         match trpr.filter(|t| !t.has_elements() && !t.has_attrs()) {
@@ -362,12 +385,17 @@ impl Settler {
         wrap(self.h.unwrap(w))
     }
 
-    /// marks settles the selected paragraph-mark revisions, the last
+    /// marks settles the selected paragraph-mark revisions, a text box's
+    /// included, the last
     /// paragraph's first: a joined mark moves the paragraph's content to the
     /// front of the next paragraph, whose mark and identity win; a rejected
     /// inserted paragraph with nothing to join goes.
     pub(crate) fn marks(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        for p in self.paragraphs(scope).into_iter().rev() {
+        let mut paras = self.paragraphs(scope);
+        for region in self.regions(scope) {
+            paras.extend(box_paragraphs(region));
+        }
+        for p in paras.into_iter().rev() {
             while p.parent().is_some() {
                 let mark = docx_model::paragraph_mark_del(p)
                     .filter(|&m| self.picked(m))
@@ -382,6 +410,27 @@ impl Settler {
         }
         Ok(())
     }
+}
+
+/// box_paragraphs returns the paragraphs of every text box under n, stored
+/// copies included.
+pub(crate) fn box_paragraphs(n: Node) -> Vec<Node> {
+    docx_model::descendants(n, &mut |c| docx_model::is_w(c, "txbxContent"))
+        .into_iter()
+        .flat_map(docx_model::paragraphs_in)
+        .map(|p| p.node)
+        .collect()
+}
+
+/// every_paragraph returns the story paragraphs under scope, then those of
+/// every text box there, stored copies included.
+pub(crate) fn every_paragraph(scope: Node) -> Vec<Node> {
+    let mut out: Vec<Node> = docx_model::paragraphs_in(scope)
+        .iter()
+        .map(|p| p.node)
+        .collect();
+    out.extend(box_paragraphs(scope));
+    out
 }
 
 /// onlyProperties reports whether paragraph p holds only paragraph properties.
@@ -465,11 +514,8 @@ impl Settler {
     /// marker sits in the cell's w:tcPr, and the cell goes on a rejected
     /// insertion or an accepted deletion.
     pub(crate) fn cells(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
-        let marker = |s: &Self, n: Node| {
-            (docx_model::is_w(n, "cellIns") || docx_model::is_w(n, "cellDel"))
-                && docx_model::is_w(n.parent(), "tcPr")
-                && s.picked(n)
-        };
+        let marker =
+            |s: &Self, n: Node| is_cell_mark(n) && !docx_model::is_w(n, "cellMerge") && s.picked(n);
         for region in self.regions(scope) {
             self.each(region, scope, &marker, &mut |s, m| {
                 s.count += 1;
@@ -478,6 +524,57 @@ impl Settler {
                     _ => s.remove(m),
                 }
             })?;
+        }
+        Ok(())
+    }
+
+    /// merges settles the selected tracked vertical merges and splits: a
+    /// w:cellMerge in a cell's w:tcPr gives the cell's state after the change
+    /// (w:vMerge) and before it (w:vMergeOrig), none when the attribute is
+    /// absent; accept writes the first as the cell's own w:vMerge, reject the
+    /// second. A record that gives neither only goes. It runs after the
+    /// property records, whose snapshots replace the cell's properties.
+    fn merges(&mut self, scope: Node) -> std::result::Result<(), gostd::Error> {
+        let marker =
+            |s: &Self, n: Node| docx_model::is_w(n, "cellMerge") && is_cell_mark(n) && s.picked(n);
+        for region in self.regions(scope) {
+            self.each(region, scope, &marker, &mut |s, m| {
+                s.count += 1;
+                s.resolve_merge(m)
+            })?;
+        }
+        Ok(())
+    }
+
+    /// resolveMerge settles one w:cellMerge, dropping cell properties it
+    /// leaves empty.
+    pub(crate) fn resolve_merge(&self, m: Node) -> std::result::Result<(), gostd::Error> {
+        let Some(tcpr) = m.parent() else {
+            return Ok(());
+        };
+        let mut state = docx_model::attr_or(m, "vMerge").into_owned();
+        let mut other = docx_model::attr_or(m, "vMergeOrig").into_owned();
+        if !self.accept {
+            std::mem::swap(&mut state, &mut other);
+        }
+        self.remove(m)?;
+        let value = match &*state {
+            "rest" => Some("restart"),
+            "cont" => Some("continue"),
+            _ => None,
+        };
+        if let Some(value) = value {
+            let own = wrap(self.h.ensure_in(tcpr, &docx_edit::w("vMerge")))?;
+            return wrap(self.h.set_node_attr(own, &w_name(own, "val"), value));
+        }
+        if state.is_empty()
+            && !other.is_empty()
+            && let Some(own) = docx_model::child_w(tcpr, "vMerge")
+        {
+            self.remove(own)?;
+        }
+        if tcpr.elements().is_empty() && tcpr.attrs().is_empty() {
+            self.remove(tcpr)?;
         }
         Ok(())
     }
@@ -649,6 +746,7 @@ impl Settler {
                 && (self.sel.is_none()
                     || docx_model::attr(n, "id")
                         .is_some_and(|id| self.moves.contains::<str>(id.as_ref())))
+                && !self.left(n)
         });
         markers.into_iter().try_for_each(|m| self.remove(m))
     }
@@ -913,6 +1011,60 @@ mod tests {
                 r#"<w:p><w:pPr><w:jc w:val="left"/><w:pPrChange w:id="2"><w:pPr><w:numPr><w:numId w:val="1"/><w:ins w:id="1" w:author="A"/></w:numPr></w:pPr></w:pPrChange></w:pPr></w:p>"#,
                 false,
                 "<w:p></w:p>",
+            ),
+            (
+                "accepted cell merge",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="1" w:vMerge="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="2" w:vMerge="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                true,
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:vMerge w:val="continue"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "rejected cell merge",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="1" w:vMerge="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="2" w:vMerge="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                false,
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "accepted cell split",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:cellMerge w:id="1" w:vMergeOrig="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:cellMerge w:id="2" w:vMergeOrig="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                true,
+                r#"<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "rejected cell split",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:cellMerge w:id="1" w:vMergeOrig="rest"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:cellMerge w:id="2" w:vMergeOrig="cont"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                false,
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr><w:vMerge w:val="continue"/></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "accepted cell merge with a property change",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:cellMerge w:id="1" w:vMerge="rest"/><w:tcPrChange w:id="3"><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="4" w:vMerge="cont"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                true,
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "rejected cell merge with a property change",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:cellMerge w:id="1" w:vMerge="rest"/><w:tcPrChange w:id="3"><w:tcPr><w:tcW w:w="5" w:type="dxa"/><w:cellMerge w:id="4" w:vMerge="cont"/></w:tcPr></w:tcPrChange></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                false,
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:tcW w:w="5" w:type="dxa"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "cell merge giving no state",
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/><w:cellMerge w:id="1"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                true,
+                r#"<w:tbl><w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p/></w:tc></w:tr><w:tr><w:tc><w:tcPr></w:tcPr><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "accepted row both inserted and deleted",
+                r#"<w:tbl><w:tr><w:trPr><w:ins w:id="1"/><w:del w:id="2"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                true,
+                r#"<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+            ),
+            (
+                "rejected row both inserted and deleted",
+                r#"<w:tbl><w:tr><w:trPr><w:ins w:id="1"/><w:del w:id="2"/></w:trPr><w:tc><w:p/></w:tc></w:tr><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
+                false,
+                r#"<w:tbl><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl><w:p/>"#,
             ),
         ] {
             assert_eq!(settled(body, accept, false), want, "{name}");

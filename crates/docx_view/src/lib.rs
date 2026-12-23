@@ -16,6 +16,7 @@
 mod affected;
 mod affected_notes;
 mod agent;
+mod boxes;
 mod chosen;
 mod chrome;
 mod compact;
@@ -43,6 +44,7 @@ mod view;
 pub use affected::*;
 pub(crate) use affected_notes::*;
 pub use agent::*;
+pub use boxes::*;
 pub use chosen::*;
 pub use chrome::*;
 pub use compact::*;

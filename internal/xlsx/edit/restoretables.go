@@ -366,16 +366,16 @@ func (w *Workspace) settleSpace(part string) error {
 	if err != nil {
 		return err
 	}
-	orig, err := pt.Original()
+	orig, _, err := pt.OriginalString()
 	if err != nil {
 		return err
 	}
-	cur, err := pt.Bytes()
-	if err != nil || bytes.Equal(orig, cur) || !sameButSpace(string(orig), string(cur)) {
+	cur, err := pt.Text()
+	if err != nil || orig == cur || !sameButSpace(orig, cur) {
 		return err
 	}
 	w.core.DeclarePart(part)
-	pt.SetBytes(orig)
+	pt.SetBytes([]byte(orig))
 	return nil
 }
 

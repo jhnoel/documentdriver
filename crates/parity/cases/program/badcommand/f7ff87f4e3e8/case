@@ -1,0 +1,5 @@
+arg powerpoint
+arg frob
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 02bd2adb9f7572c2baa5a95d1f111cf091222a00b1cb4d14faed7136ac1ac99e

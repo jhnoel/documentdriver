@@ -121,6 +121,25 @@ fn reach() {
     );
 }
 
+/// A part goes with the parts it refers to that nothing else refers to, a
+/// cycle with it; a part another part refers to stays, one the package does
+/// not reach included; and an unreadable relationships part keeps
+/// everything.
+#[test]
+fn only_from() {
+    let only = |p: &Package, start: &str| p.only_from(&[start.to_string()]).join(" ");
+    let p = graph(false);
+    assert_eq!(only(&p, "/x/b.xml"), "");
+    assert_eq!(only(&p, "/x/d.xml"), "/x/d.xml");
+    assert_eq!(only(&p, "/x/none.xml"), "");
+    p.rels("/").unwrap().remove("r1");
+    assert_eq!(only(&p, "/x/a.xml"), "/x/a.xml /x/b.xml /x/c.xml");
+    let d = p.rels("/x/d.xml").unwrap();
+    d.add("urn:t", "c.xml", false).unwrap();
+    assert_eq!(only(&p, "/x/a.xml"), "/x/a.xml /x/b.xml");
+    assert_eq!(only(&graph(true), "/x/d.xml"), "");
+}
+
 /// Get answers from its id index only while the index is true.
 #[test]
 fn get_index() {

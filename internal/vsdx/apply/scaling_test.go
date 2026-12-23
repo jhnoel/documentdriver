@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/jhnoel/documentdriver/internal/laws"
@@ -71,4 +72,48 @@ func TestScalingWithDescendants(t *testing.T) {
 	}
 	laws.Scales(t, "vsdx changed descendants", setup)
 	laws.TimeScales(t, "vsdx changed descendants", setup)
+}
+
+// TestScalingPageRename checks that a plan of many renames costs time and
+// memory linear in the renames and the drawing, when each rewrites a
+// reference on a page of many shapes.
+func TestScalingPageRename(t *testing.T) {
+	setup := func(n int) (func() error, error) {
+		var shapes strings.Builder
+		for i := range n {
+			fmt.Fprintf(&shapes, "<Shape ID='%d' Type='Shape'><Cell N='PinX' V='2'/><Cell N='PinY' V='3' F='Sheet.1!PinY'/></Shape>", i+10)
+		}
+		path := vsdxtest.Patched(t, "v20-refs", map[string][2]string{
+			"visio/pages/page3.xml": {"</Shapes>", shapes.String() + "</Shapes>"},
+		})
+		plan := &ops.Plan{}
+		for i := range n {
+			plan.Ops = append(plan.Ops, &ops.PageRenameSpec{At: "page1", Name: fmt.Sprintf("Name %d", i)})
+		}
+		return func() error {
+			_, err := Run(path, plan, Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+			return err
+		}, nil
+	}
+	laws.Scales(t, "vsdx page.rename", setup)
+	laws.TimeScales(t, "vsdx page.rename", setup)
+}
+
+// TestScalingManyPages checks that a plan that changes a shape on each of
+// many pages costs time and memory linear in the pages.
+func TestScalingManyPages(t *testing.T) {
+	setup := func(n int) (func() error, error) {
+		pages := n / 4
+		path := vsdxtest.GeneratedPages(t, pages, 4)
+		plan := &ops.Plan{}
+		for i := range pages {
+			plan.Ops = append(plan.Ops, &ops.TextSetSpec{At: vsd.ShapeID(vsd.PageID(uint32(i), 1), 1, 1), HTML: "new"})
+		}
+		return func() error {
+			_, err := Run(path, plan, Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+			return err
+		}, nil
+	}
+	laws.Scales(t, "vsdx many pages", setup)
+	laws.TimeScales(t, "vsdx many pages", setup)
 }

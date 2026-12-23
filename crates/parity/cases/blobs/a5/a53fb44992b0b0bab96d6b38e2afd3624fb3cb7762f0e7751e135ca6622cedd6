@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"operation_failed","path":"ops[0].edits[0].select","message":"blocked in paragraph 0A000002: the selection cannot be isolated","detail":"an end falls inside alternative content (mc:AlternateContent)"}]}

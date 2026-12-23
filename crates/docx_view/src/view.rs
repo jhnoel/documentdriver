@@ -50,7 +50,19 @@ pub struct Options {
     /// LaTeX, the projection's one equation format. Rendering a document with
     /// equations without it fails with ErrNoEquation.
     pub equation: Option<EquationFunc>,
+    /// StoriesOnce renders each header and footer part in full where a
+    /// section first shows it, and as an empty element naming that place
+    /// (SameStory) in every other section, so the markup does not grow with
+    /// the sections that share a part. It is for a caller that reads the
+    /// markup itself: read shows every section's stories.
+    pub stories_once: bool,
 }
+
+/// SameStory is the attribute of a header or footer element that stands for
+/// one already in the markup (Options.StoriesOnce). Its value is the number
+/// of that element among the header and footer elements without the
+/// attribute, from 1 in markup order.
+pub const SAME_STORY: &str = "data-same-story";
 
 /// EquationFunc converts an Office Math element (m:oMath or m:oMathPara) to
 /// LaTeX without delimiters, says whether it is display math, and lists
@@ -94,12 +106,16 @@ pub enum RegionKind {
     /// RegionNote is one block of a footnote's or endnote's content, or
     /// one of a table's cells there (Block.Inner).
     RegionNote = 4,
+    /// RegionBox is one block of a text box's content, or one of a
+    /// table's cells there.
+    RegionBox = 5,
 }
 
 /// Region is a span of the rendered HTML (byte offsets) and the paragraphs
 /// it renders: main-document paragraphs of the source for a body block,
 /// paragraphs of the header or footer part for chrome, paragraphs of the
-/// notes part for a block of a note.
+/// notes part for a block of a note, paragraphs of the part holding it for
+/// a block of a text box.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Region {
     pub kind: RegionKind,
@@ -227,6 +243,11 @@ pub(crate) struct Renderer {
     /// known, or for the render revisionNumbers makes to learn them.
     pub(crate) numbers: RefCell<Rc<RevisionNumbers>>,
     pub(crate) numbers_decided: Cell<bool>,
+    /// stories are the header and footer parts the markup shows already, and
+    /// story_count the header and footer elements it holds in full
+    /// (Options.StoriesOnce).
+    pub(crate) stories: RefCell<HashMap<String, ShownStory>>,
+    pub(crate) story_count: Cell<usize>,
     /// shown, when set (ReadStory), collects the address the markup gives
     /// each equation and placeholder it shows, by its story-wide one
     /// (partCtx.storyRef).
@@ -260,6 +281,8 @@ pub(crate) fn new_renderer(
         doc_sink: RefCell::default(),
         numbers: RefCell::default(),
         numbers_decided: Cell::new(false),
+        stories: RefCell::default(),
+        story_count: Cell::new(0),
         shown: RefCell::default(),
     })
 }

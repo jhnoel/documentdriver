@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 
 	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/docx/create"
@@ -25,11 +26,20 @@ func createCommand() *cli.Command {
 		Help: `Makes a new Word document whose body is the HTML (a file, or - for
 stdin) and writes it to the file named by -o, which is required unless
 --dry-run. The HTML is the dialect ` + cli.Spell("docx", "read") + ` shows (` + cli.Spell("docx", "help html") + `). The
-result names the file and its hash: {"dry_run", "saved", "new_base"};
-use new_base as the base of a plan on the new document.
+result names the file and its hash, the base of a plan on the new
+document, and counts its body: {"dry_run", "saved", "new_base",
+"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
 ` + create.Scope(),
 	}
+}
+
+// createContents is what create says of the new document's body: how many
+// paragraphs and pictures it has, and its tables by address.
+type createContents struct {
+	Paragraphs int      `json:"paragraphs"`
+	Tables     []string `json:"tables"`
+	Figures    int      `json:"figures"`
 }
 
 // runCreate builds a new document from HTML and writes the JSON result.
@@ -48,10 +58,17 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 	if err != nil {
 		return cli.Errorf(cli.CodeIO, "", "read the HTML: %v", err)
 	}
-	doc, err := create.Build(string(html))
+	doc, written, err := create.BuildCounted(string(html))
 	if err != nil {
 		if refused, ok := errors.AsType[*create.Error](err); ok {
 			return &cli.Error{Code: refused.Code, Path: refused.Path, Message: refused.Msg, Cause: err}
+		}
+		if several, ok := errors.AsType[create.Errors](err); ok {
+			var out cli.Errors
+			for _, e := range several {
+				out = append(out, &cli.Error{Code: e.Code, Path: e.Path, Message: e.Msg, Cause: e})
+			}
+			return out
 		}
 		if errors.Is(err, opc.ErrLimit) {
 			return cli.Wrap(cli.CodeInvalidDocument, "", err)
@@ -59,10 +76,14 @@ func runCreate(p *cli.Parsed, stdout io.Writer) error {
 		return err
 	}
 	result := struct {
-		DryRun  bool   `json:"dry_run"`
-		Saved   string `json:"saved,omitempty"`
-		NewBase string `json:"new_base,omitempty"`
-	}{DryRun: dry}
+		DryRun   bool           `json:"dry_run"`
+		Saved    string         `json:"saved,omitempty"`
+		NewBase  string         `json:"new_base,omitempty"`
+		Contents createContents `json:"contents"`
+	}{DryRun: dry, Contents: createContents{Paragraphs: written.Paragraphs, Tables: []string{}, Figures: written.Figures}}
+	for i := range written.Tables {
+		result.Contents.Tables = append(result.Contents.Tables, "table:"+strconv.Itoa(i+1))
+	}
 	if !dry {
 		if err := opc.WriteFile(out, doc, 0o644); err != nil {
 			return cli.Wrap(cli.CodeIO, "--out", err)

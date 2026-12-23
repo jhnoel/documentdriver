@@ -54,7 +54,9 @@ type match struct {
 // match (all unset), and the number of matches. The text replacing a
 // match goes in the run where the match starts, keeping that run's
 // formatting; runs a match spans into are merged into it, keeping what
-// follows the match in the last one. Everything else keeps its bytes.
+// follows the match in the last one. A line feed in with (or a carriage
+// return and line feed) is a line break, a:br, which splits that run.
+// Everything else keeps its bytes.
 //
 // It fails when find is empty, is not found, is found more than once
 // without all or occurrence (which picks one match, counting from 1), or a match crosses a paragraph break, a line break, an
@@ -73,38 +75,12 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 			paras = append(paras, c)
 		}
 	}
-	var sb strings.Builder
-	var segs []seg
 	its := make([][]item, len(paras))
-	eqs := equations(body)
+	eqs := placeholders(body)
 	for pi, p := range paras {
-		if pi > 0 {
-			segs = append(segs, seg{kind: segPara, start: sb.Len(), para: pi, n: 1})
-			sb.WriteByte('\n')
-		}
 		its[pi] = items(p, nil, eqs)
-		for k, it := range its[pi] {
-			if it.run.Br {
-				segs = append(segs, seg{kind: segBreak, start: sb.Len(), para: pi, item: k, n: 1})
-				sb.WriteByte('\v')
-				continue
-			}
-			if it.run.eq() {
-				// U+FFFC, as in docx's selectable text: text either side
-				// of an equation is not adjacent.
-				segs = append(segs, seg{kind: segEq, start: sb.Len(), para: pi, item: k, n: len(string(objChar))})
-				sb.WriteRune(objChar)
-				continue
-			}
-			t := ""
-			if it.text != nil {
-				t = it.text.Text()
-			}
-			segs = append(segs, seg{kind: segRun, start: sb.Len(), para: pi, item: k, n: len(t)})
-			sb.WriteString(t)
-		}
 	}
-	s := sb.String()
+	s, segs := searched(its, func(t string) string { return t })
 	var ms []match
 	for from := 0; from <= len(s); {
 		i := strings.Index(s[from:], find)
@@ -161,6 +137,41 @@ func Replace(body *tree.Node, find, with string, all bool, occurrence int) ([]by
 	return out.Bytes(), found, nil
 }
 
+// searched returns the text text.replace searches in paragraphs its, each
+// run's text through fold, and the source of its bytes: a line feed
+// between paragraphs, a vertical tab for a line break.
+func searched(its [][]item, fold func(string) string) (string, []seg) {
+	var sb strings.Builder
+	var segs []seg
+	for pi := range its {
+		if pi > 0 {
+			segs = append(segs, seg{kind: segPara, start: sb.Len(), para: pi, n: 1})
+			sb.WriteByte('\n')
+		}
+		for k, it := range its[pi] {
+			if it.run.Br {
+				segs = append(segs, seg{kind: segBreak, start: sb.Len(), para: pi, item: k, n: 1})
+				sb.WriteByte('\v')
+				continue
+			}
+			if it.run.eq() {
+				// U+FFFC, as in docx's selectable text: text either side
+				// of an equation is not adjacent.
+				segs = append(segs, seg{kind: segEq, start: sb.Len(), para: pi, item: k, n: len(string(objChar))})
+				sb.WriteRune(objChar)
+				continue
+			}
+			t := ""
+			if it.text != nil {
+				t = fold(it.text.Text())
+			}
+			segs = append(segs, seg{kind: segRun, start: sb.Len(), para: pi, item: k, n: len(t)})
+			sb.WriteString(t)
+		}
+	}
+	return sb.String(), segs
+}
+
 // ManyError is ErrManyMatches with the number of matches.
 type ManyError struct {
 	Find    string
@@ -203,21 +214,18 @@ func locate(segs []seg, its [][]item, a, z int) (match, error) {
 		if sg.n == 0 {
 			continue // an empty run inside the match: merged away
 		}
-		switch sg.kind {
-		case segPara:
+		switch sg.refused(its) {
+		case RefusedParagraphBreak:
 			return m, fmt.Errorf("%w: it crosses a paragraph break", ErrCrossing)
-		case segBreak:
+		case RefusedLineBreak:
 			return m, fmt.Errorf("%w: it crosses a line break", ErrCrossing)
-		case segEq:
+		case RefusedEquation:
 			return m, fmt.Errorf("%w: it crosses an equation", ErrCrossing)
-		}
-		it := its[sg.para][sg.item]
-		if it.mc != nil {
+		case RefusedAlternateContent:
 			return m, fmt.Errorf("%w: it touches content in mc:AlternateContent", ErrCrossing)
-		}
-		if derive.Is(it.el, derive.DML, "fld") {
-			typ, _ := it.el.Attr("type")
-			return m, fmt.Errorf("%w: it touches a field (a:fld type %q), whose text PowerPoint regenerates", ErrCrossing, typ)
+		case RefusedField:
+			typ, _ := its[sg.para][sg.item].el.Attr("type")
+			return m, fmt.Errorf("%w: it touches a field (a:fld type %q), whose text PowerPoint regenerates; select only text beside it", ErrCrossing, typ)
 		}
 		if m.para < 0 {
 			m.para, m.ks, m.os = sg.para, sg.item, a-sg.start
@@ -236,17 +244,25 @@ func replacePara(out *bytes.Buffer, p *tree.Node, its []item, ms []match, with s
 			texts[i] = it.text.Text()
 		}
 	}
-	changed := map[int]bool{}
+	withLines := strings.Split(strings.ReplaceAll(with, "\r\n", "\n"), "\n")
+	changed := map[int][]string{} // the lines of a run rewritten
 	removed := map[int]bool{}
 	for j := 0; j < len(ms); {
 		// The run the match starts in takes the text up to the next match
 		// that starts in another run than this one ends in.
 		run := ms[j].ks
+		var lines []string
 		var b strings.Builder
 		b.WriteString(texts[run][:ms[j].os])
 		for {
 			m := ms[j]
-			b.WriteString(with)
+			for i, s := range withLines {
+				if i > 0 {
+					lines = append(lines, b.String())
+					b.Reset()
+				}
+				b.WriteString(s)
+			}
 			for k := m.ks + 1; k <= m.ke; k++ {
 				removed[k] = true
 			}
@@ -257,7 +273,7 @@ func replacePara(out *bytes.Buffer, p *tree.Node, its []item, ms []match, with s
 			}
 			b.WriteString(texts[m.ke][m.oe:ms[j].os])
 		}
-		texts[run], changed[run] = b.String(), true
+		changed[run] = append(lines, b.String())
 	}
 	idx := map[*tree.Node]int{}
 	for i, it := range its {
@@ -270,13 +286,43 @@ func replacePara(out *bytes.Buffer, p *tree.Node, its []item, ms []match, with s
 		case !isItem:
 			out.Write(c.Raw())
 		case removed[i]:
-		case changed[i]:
-			writeRunText(out, c, its[i].text, texts[i])
+		case changed[i] != nil:
+			writeRunLines(out, c, its[i].text, changed[i])
 		default:
 			out.Write(c.Bytes())
 		}
 	}
 	out.Write(p.EndTag())
+}
+
+// writeRunLines writes run r, whose a:t is t, once for each of lines, with
+// that line as its text, and a line break with the run's a:rPr (a:br)
+// between two lines. An empty line of several needs no run.
+func writeRunLines(out *bytes.Buffer, r, t *tree.Node, lines []string) {
+	for i, s := range lines {
+		if i > 0 {
+			writeBreak(out, r)
+		}
+		if s != "" || len(lines) == 1 {
+			writeRunText(out, r, t, s)
+		}
+	}
+}
+
+// writeBreak writes a line break with the formatting of run r: its a:rPr,
+// and the namespaces r declares, which that may use.
+func writeBreak(out *bytes.Buffer, r *tree.Node) {
+	var ns []tree.Attribute
+	for _, a := range r.Attrs() {
+		if a.Name == "xmlns" || strings.HasPrefix(a.Name, "xmlns:") {
+			ns = append(ns, a)
+		}
+	}
+	var rpr []byte
+	if n := derive.Child(r, derive.DML, "rPr"); n != nil {
+		rpr = n.Raw()
+	}
+	writeElem(out, strings.TrimSuffix(r.Name(), "r")+"br", ns, rpr)
 }
 
 // writeRunText writes run r with the text of its a:t t replaced.

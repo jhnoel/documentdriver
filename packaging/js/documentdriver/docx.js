@@ -14,14 +14,18 @@ refers to. \`kind\` lists one kind of thing instead: comments, revisions,
 bookmarks, styles or assets. Every result starts with base, the file's hash,
 and has notes: the parts that could not be read. Read never writes.
 
+A text box's paragraphs are in an <aside data-box> after the section (or the
+header, footer or note) that holds it, each with its id. data-box is the
+placeholder of the drawing.
+
 selections.paragraphs lists [at, selectable_text] pairs: the body's in
-document order, then those of headers, footers, footnotes and endnotes, in
-find's order. sections carries page layout. A story with explicit=false is
-inherited. same_as_row points to an earlier row layout in this table
-(1-based). Each row retains its own text and addresses in markup. A cell's
-properties are inline or a zero-based index into cell_properties. HTML retains
-direct formatting and names paragraph and character styles with data-style.
-\`kind: "styles"\` lists their resolved CSS.
+document order, then those of text boxes, headers, footers, footnotes and
+endnotes, in find's order. sections carries page layout. A story with
+explicit=false is inherited. same_as_row points to an earlier row layout in
+this table (1-based). Each row retains its own text and addresses in markup. A
+cell's properties are inline or a zero-based index into cell_properties. HTML
+retains direct formatting and names paragraph and character styles with
+data-style. \`kind: "styles"\` lists their resolved CSS.
 
 read is a projection of the package's XML. Each paragraph's id is its address
 in the XML: \`xml(id)\` returns that <w:p> as the file holds it, and \`xml()\`
@@ -42,8 +46,9 @@ Returns {"base", "matches", "notes"}: one entry per paragraph whose text
 contains the query, with its address (id), its text in the view and, only when
 different, selectable_text. Use selectable_text when present (even if empty),
 otherwise text, for select. The empty query matches every paragraph. Body
-matches come first, then those of headers and footers, then footnotes and
-endnotes; those have "story" (header, footer, footnote, endnote) and no index.
+matches come first, then those of its text boxes, then headers and footers,
+then footnotes and endnotes; those have "story" (text_box, header, footer,
+footnote, endnote) and no index.
 
 options:
   ignoreCase: boolean - match letters of either case
@@ -61,9 +66,9 @@ Applies a plan to the document and returns the edit result: base and new_base
 (the file's hash before and after), the addresses given to aliases, every
 changed unit as \`read()\` shows it (a paragraph as its id and html, a table, a
 section, a comment thread), deleted addresses, hazards (the findings of the
-integrity check on the parts the plan touched) and the parts changed.
-\`applyDryRun()\` checks a plan and makes no document. A plan that fails changes
-nothing.
+integrity check on the parts the plan touched, and text direction a header or
+footer written anew lost) and the parts changed. \`applyDryRun()\` checks a plan
+and makes no document. A plan that fails changes nothing.
 
 plan: {"author": "Ada", "change_mode": "track",
        "ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "teh", "with": "the"}]}
@@ -168,7 +173,8 @@ The result's document is the new one.
 
 Makes a new Word document whose body is the HTML. The HTML is the dialect
 \`read()\` shows (\`docx.help("html")\`). The result holds the document and its
-hash, new_base; use it as the base of a plan on the new document.
+hash, new_base, the base of a plan on the new document, and counts its body:
+{"contents": {"paragraphs", "tables", "figures"}}, tables by address.
 
 Builds: paragraphs, headings (h1 to h6, or <p class> naming a style of the new
 document: Normal, Title, Quote, Heading1 to Heading6), paragraph CSS
@@ -189,7 +195,7 @@ and footers (<header>, <header first>, <header even>, likewise <footer>), and
 tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
 read writes on a table, row or cell: width, table-layout, margin-left/right as
 alignment, background-color, vertical-align, height, break-inside,
-border-spacing, padding-*, border-*), and images (<img
+border-spacing, padding, border), and images (<img
 src="data:image/png|jpeg|gif;base64,..." width height alt>, in CSS pixels;
 with neither size the image's own, with one its aspect), and footnotes and
 endnotes (<footnote>, <endnote>, inline in a body paragraph or table cell; its
@@ -216,7 +222,7 @@ refused):
                            style of the new document
   html@class               a class that names no style of the new document
   html@data-style          likewise a data-style (read's form of class)
-  html@style               a table, row or cell style read does not write;
+  html@style               a table, row or cell style Word does not store;
                            run CSS on a paragraph with no content
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
@@ -303,4 +309,7 @@ method and its options.
   ["documentdriver docx read", "`read()`"],
   ["`read --kind revisions`", "`read({ kind: \"revisions\" })`"],
   ["read --kind bookmarks", "`read({ kind: \"bookmarks\" })`"],
-]));
+], {
+  media: "`read({ kind: \"assets\" })` lists the images and their parts in the file, which is a zip",
+  render: "LibreOffice can convert the file to PDF, which shows it drawn",
+}));

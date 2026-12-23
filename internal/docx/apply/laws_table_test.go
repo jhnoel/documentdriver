@@ -589,11 +589,17 @@ func TestTableStructureModeLaws(t *testing.T) {
 		tb := tables[0].at
 		suites := []*laws.ModeSuite{
 			tableModeSuite("row.insert", laws.AcceptAuthored, `{"op":"row.insert","at":"`+tb+`/row:1","position":"after","count":2,"as":"r"}`),
+			tableModeSuite("row.insert with cells", laws.AcceptAuthored,
+				`{"op":"row.insert","at":"`+tb+`/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"}`,
+				`{"op":"text.replace","at":"$r_r1c1","select":"text","with":"word"}`),
 			tableModeSuite("row.delete", laws.AcceptAuthored, `{"op":"row.delete","at":"`+tb+`/row:1","count":1}`),
 			tableModeSuite("row.insert then row.delete", laws.AcceptAuthored,
 				`{"op":"row.insert","at":"`+tb+`/row:1","position":"before","count":1}`, `{"op":"row.delete","at":"`+tb+`/row:1","count":1}`),
 			tableModeSuite("table.delete", laws.AcceptAuthored, `{"op":"table.delete","at":"`+tb+`"}`),
 			tableModeSuite("column.insert", laws.OnlyDirect, `{"op":"column.insert","at":"`+tb+`/column:1","position":"after","count":1,"as":"c"}`),
+			tableModeSuite("column.insert with cells", laws.OnlyDirect,
+				`{"op":"column.insert","at":"`+tb+`/column:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"c"}`,
+				`{"op":"text.replace","at":"$c_r1c1","select":"text","with":"word"}`),
 			tableModeSuite("column.delete", laws.OnlyDirect, `{"op":"column.delete","at":"`+tb+`/column:1","count":1}`),
 			tableModeSuite("cell.merge", laws.OnlyDirect, `{"op":"cell.merge","at":"`+tb+`/row:1/cell:1","row_span":2,"column_span":2}`),
 		}

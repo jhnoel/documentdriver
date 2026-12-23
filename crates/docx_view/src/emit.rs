@@ -511,20 +511,7 @@ impl Emitter<'_> {
     /// (model.Placeholders): <paragraph>/opaque:N, or opaque:N counted across
     /// the part where paragraphs have no address.
     pub(crate) fn placeholder_ref(&mut self, n: Node) -> Option<String> {
-        let c = self.c;
-        let para = self.para?;
-        let Some(id) = c.para_ids.get(&para) else {
-            return c.story_ref(n).map(|r| r.to_string());
-        };
-        let index = self.ph_index.get_or_insert_with(|| {
-            docx_model::placeholders(para)
-                .0
-                .iter()
-                .zip(1..)
-                .filter_map(|(x, i)| Some((x.key?, i)))
-                .collect()
-        });
-        Some(format!("{}/opaque:{}", id.id, index.get(&n)?))
+        self.c.placeholder_ref(self.para?, &mut self.ph_index, n)
     }
 
     /// refAttr is the data-ref attribute of the placeholder whose key is n,

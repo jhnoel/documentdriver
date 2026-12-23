@@ -203,6 +203,7 @@ pub(crate) fn find_page<'a>(d: &'a Document, page: &str) -> Result<Ref<'a, DocPa
         "no page {} in the drawing's page list",
         q(page)
     )
+    .with_hint(exist_in(d, vsdx_vsd::KIND_PAGE))
     .into())
 }
 

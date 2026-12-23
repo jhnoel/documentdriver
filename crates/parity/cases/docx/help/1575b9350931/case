@@ -2,5 +2,5 @@ arg docx
 arg help
 arg row.delete
 exit 0
-stdout ad26cca8c50515f44e8bd8d28cfffa444f0908394f8f546d37ffab8959c1efa8
+stdout f1b4ea59d249d97bb4a8e359bd8136e890d46ad5041306c134001b9d1cdace62
 stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855

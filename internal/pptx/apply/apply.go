@@ -6,7 +6,8 @@
 // the read model, which internal/pptx/ops never sees. The transaction,
 // dry run and result envelope are internal/plan's; this package adds the
 // slide, the units and the read-model hazards (stale-connector,
-// dangling-glue, group-frame) and inset-overflow on the objects it changed.
+// dangling-glue, group-frame), and inset-overflow and stale-picture on the
+// objects it changed.
 package apply
 
 import (
@@ -355,6 +356,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 	if err != nil {
 		return nil, err
 	}
+	hzPost = append(hzPost, stalePictures(tx, present)...)
 	res.Hazards = plan.MarkNew(hzPre, hzPost, copies.created())
 	if err := nameSources(in, copies, res.Hazards); err != nil {
 		return nil, err
@@ -364,7 +366,7 @@ func result(in, out string, p *ops.Plan, tx *ops.Tx, opt Options) (*Result, erro
 			res.Deleted = append(res.Deleted, s)
 		}
 	}
-	for _, e := range append(tx.DeletedEquations(), cellEqs...) {
+	for _, e := range append(tx.DeletedHeld(), cellEqs...) {
 		if !listed[e] {
 			listed[e] = true
 			res.Deleted = append(res.Deleted, e)
@@ -595,6 +597,22 @@ func insetHazards(slide string, o *model.Object) []Hazard {
 		return nil
 	}
 	return []Hazard{{Kind: "inset-overflow", ID: slide + "/" + o.ID, Detail: strings.Join(why, "; ") + ": no room for text (insets are [left, top, right, bottom], not CSS order)"}}
+}
+
+// stalePictures returns the stale-picture hazards of a plan: the objects,
+// among those present (ids by lower-case slide), whose text the plan
+// changed while the picture that stands for it in programs that cannot show
+// its equations stays as it was. Only the plan knows, so read never reports
+// one.
+func stalePictures(tx *ops.Tx, present map[string]map[string]bool) []Hazard {
+	var out []Hazard
+	for _, at := range tx.StalePictures() {
+		slide, id, _ := strings.Cut(at, "/")
+		if present[ascii.Lower(slide)][id] {
+			out = append(out, Hazard{Kind: "stale-picture", ID: at, Detail: "the picture that programs without equation support show instead of the text still shows the text as it was"})
+		}
+	}
+	return out
 }
 
 // hazards returns the read model's hazards on a slide.

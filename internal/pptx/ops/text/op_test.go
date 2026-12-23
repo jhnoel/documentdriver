@@ -249,6 +249,61 @@ func TestReplace(t *testing.T) {
 	}
 }
 
+// TestSetLineFeeds: a line feed in html is a space, in a text of any
+// origin but one that holds line feeds itself: that one keeps those sent
+// back, and an edit of one line does not join the others.
+func TestSetLineFeeds(t *testing.T) {
+	body := func(s string) string {
+		return sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:t>` + s + `</a:t></a:r></a:p></p:txBody>`)
+	}
+	for _, c := range []struct{ old, html, want string }{
+		{body("x"), "<p>a\nb<br/>c</p>\n<p><b>\r\nd</b></p>", "<p>a b<br/>c</p><p><b> d</b></p>"},
+		{body("a b"), "<p>a\nb</p>", "<p>a b</p>"},
+		{sp(""), "<p>a\nb</p>", "<p>a b</p>"},
+		{body("one\ntwo\nthree"), "<p>one\n2\nthree</p>", "<p>one\n2\nthree</p>"},
+	} {
+		f := newFake(t, c.old)
+		if err := Set(f, c.html); err != nil || f.html(0) != c.want {
+			t.Errorf("%q: %v, %q, want %q", c.html, err, f.html(0), c.want)
+		}
+	}
+	f := newFake(t, body("one\ntwo"))
+	if err := Set(f, f.html(0)); err != nil || f.replaces != 0 {
+		t.Errorf("identity: %v, wrote %v", err, f.replaces != 0)
+	}
+}
+
+// TestReplaceLineBreaks: a line feed in the replacement is an a:br with the
+// run's formatting; no empty run is left beside one, and a line feed the
+// text already held keeps its bytes.
+func TestReplaceLineBreaks(t *testing.T) {
+	run := func(s string) string { return `<a:r><a:rPr i="1"/><a:t>` + s + `</a:t></a:r>` }
+	const br = `<a:br><a:rPr i="1"/></a:br>`
+	para := func(inner string) string { return sp(`<p:txBody><a:bodyPr/><a:p>` + inner + `</a:p></p:txBody>`) }
+	for _, c := range []struct {
+		old, find, with, want string
+		all                   bool
+	}{
+		{run("one two three"), "two", "a\nb", run("one a") + br + run("b three"), false},
+		{run("one two three"), "two", "a\r\nb\n\nc", run("one a") + br + run("b") + br + br + run("c three"), false},
+		{run("one"), "one", "\n", br, false},
+		{run("one"), "one", "", `<a:r><a:rPr i="1"/><a:t/></a:r>`, false},
+		{run("x-x"), "x", "\ny", br + run("y-") + br + run("y"), true},
+		{run("a\nb c"), "c", "d\ne", run("a\nb d") + br + run("e"), false},
+		{run("ab") + run("cd"), "bc", "\n", run("a") + br + run("d"), false},
+		{`<a:r><a:t>x</a:t></a:r>`, "x", "1\n2", `<a:r><a:t>1</a:t></a:r><a:br/><a:r><a:t>2</a:t></a:r>`, false},
+		{`<a:r xmlns:q="u:q"><a:rPr q:v="1"/><a:t>x</a:t></a:r>`, "x", "\n", `<a:br xmlns:q="u:q"><a:rPr q:v="1"/></a:br>`, false},
+	} {
+		f := newFake(t, para(c.old))
+		if _, err := ReplaceText(f, c.find, c.with, c.all, 0); err != nil {
+			t.Errorf("%q by %q: %v", c.find, c.with, err)
+		}
+		if want := para(c.want); f.xml(0) != want {
+			t.Errorf("%q by %q:\n got %s\nwant %s", c.find, c.with, f.xml(0), want)
+		}
+	}
+}
+
 func TestReplaceField(t *testing.T) {
 	f := newFake(t, sp(`<p:txBody><a:bodyPr/><a:p><a:r><a:t>Slide </a:t></a:r><a:fld id="{1}" type="slidenum"><a:t>3</a:t></a:fld><a:r><a:t> of 9</a:t></a:r></a:p></p:txBody>`))
 	if _, err := ReplaceText(f, "e 3", "x", false, 0); !errors.Is(err, ErrCrossing) {

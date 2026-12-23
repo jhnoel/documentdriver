@@ -30,6 +30,7 @@ mod runvalues;
 mod segments;
 mod strict;
 mod styles;
+mod textbox;
 mod xml;
 
 pub use assets::*;
@@ -51,4 +52,5 @@ pub use runvalues::*;
 pub use segments::*;
 pub use strict::*;
 pub use styles::*;
+pub use textbox::*;
 pub use xml::*;

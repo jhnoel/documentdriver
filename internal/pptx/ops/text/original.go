@@ -14,14 +14,15 @@ import (
 // written as the input stored it, so the pair writes nothing (R2(b) for
 // a text body), not as a rewrite that merges runs and drops proofing
 // state and a:endParaRPr. body is the branch's text body now; its
-// equations must be the input's, since want numbers them. It returns
+// equations and fields must be the input's, since want numbers them. It returns
 // nil when the input had no such text body or it shows something else.
-func originalParas(o Object, i int, body *tree.Node, want Body, rels Rels, gone map[int]bool) ([]byte, error) {
+func originalParas(o Object, i int, body *tree.Node, want Body, rels Rels, gone map[Mark]bool) ([]byte, error) {
 	ob, err := o.OriginalTextBody(i)
 	if err != nil || ob == nil {
 		return nil, err
 	}
-	if !sameEquations(eqList(body), eqList(ob)) {
+	is, was := heldIn(body), heldIn(ob)
+	if !sameEquations(is.eqs, was.eqs) || !sameEquations(is.flds, was.flds) {
 		return nil, nil
 	}
 	if _, changed, err := build(ob, want, carryAll, rels, gone); err != nil || changed {

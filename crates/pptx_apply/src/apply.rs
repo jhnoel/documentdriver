@@ -398,6 +398,7 @@ pub(crate) fn result(
             .filter(|s| !made.contains(&lower(s)) && !gone.contains(&lower(s))),
     );
     let copies = copies_of(in_, tx, &kept)?;
+    hz_post.extend(stale_pictures(tx, &present));
     res.hazards = plan::mark_new(&hz_pre, &hz_post, &copies.created());
     name_sources(in_, &copies, &mut res.hazards)?;
     res.deleted.extend(
@@ -409,7 +410,7 @@ pub(crate) fn result(
     // Each equation address is listed once.
     let mut listed = BTreeSet::new();
     res.deleted.extend(
-        tx.deleted_equations()
+        tx.deleted_held()
             .into_iter()
             .chain(cell_eqs)
             .filter(|e| listed.insert(e.clone())),
@@ -634,6 +635,30 @@ pub(crate) fn inset_hazards(slide: &str, o: &Object) -> Option<Hazard> {
         ),
         new: false,
     })
+}
+
+/// stalePictures returns the stale-picture hazards of a plan: the objects,
+/// among those present (ids by lower-case slide), whose text the plan
+/// changed while the picture that stands for it in programs that cannot show
+/// its equations stays as it was. Only the plan knows, so read never reports
+/// one.
+fn stale_pictures(tx: &pptx_ops::Tx, present: &BTreeMap<String, BTreeSet<String>>) -> Vec<Hazard> {
+    let mut out = Vec::new();
+    for at in tx.stale_pictures() {
+        let (slide, id) = at.split_once('/').unwrap_or((&at, ""));
+        if present
+            .get(&lower(slide))
+            .is_some_and(|ids| ids.contains(id))
+        {
+            out.push(Hazard {
+                kind: "stale-picture".into(),
+                detail: "the picture that programs without equation support show instead of the text still shows the text as it was".into(),
+                id: at,
+                new: false,
+            });
+        }
+    }
+    out
 }
 
 /// hazards returns the read model's hazards on a slide.

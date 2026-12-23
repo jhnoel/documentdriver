@@ -66,7 +66,19 @@ type Options struct {
 	// LaTeX, the projection's one equation format. Rendering a document with
 	// equations without it fails with ErrNoEquation.
 	Equation EquationFunc
+	// StoriesOnce renders each header and footer part in full where a
+	// section first shows it, and as an empty element naming that place
+	// (SameStory) in every other section, so the markup does not grow with
+	// the sections that share a part. It is for a caller that reads the
+	// markup itself: read shows every section's stories.
+	StoriesOnce bool
 }
+
+// SameStory is the attribute of a header or footer element that stands for
+// one already in the markup (Options.StoriesOnce). Its value is the number
+// of that element among the header and footer elements without the
+// attribute, from 1 in markup order.
+const SameStory = "data-same-story"
 
 // EquationFunc converts an Office Math element (m:oMath or m:oMathPara) to
 // LaTeX without delimiters, says whether it is display math, and lists
@@ -108,12 +120,16 @@ const (
 	// RegionNote is one block of a footnote's or endnote's content, or
 	// one of a table's cells there (Block.Inner).
 	RegionNote
+	// RegionBox is one block of a text box's content, or one of a
+	// table's cells there.
+	RegionBox
 )
 
 // Region is a span of the rendered HTML (byte offsets) and the paragraphs
 // it renders: main-document paragraphs of the source for a body block,
 // paragraphs of the header or footer part for chrome, paragraphs of the
-// notes part for a block of a note.
+// notes part for a block of a note, paragraphs of the part holding it for
+// a block of a text box.
 type Region struct {
 	Kind       RegionKind
 	Start, End int
@@ -219,6 +235,11 @@ type renderer struct {
 	// known, or for the render revisionNumbers makes to learn them.
 	numbers        RevisionNumbers
 	numbersDecided bool
+	// stories are the header and footer parts the markup shows already, and
+	// storyCount the header and footer elements it holds in full
+	// (Options.StoriesOnce).
+	stories    map[string]shownStory
+	storyCount int
 	// shown, when set (ReadStory), collects the address the markup gives
 	// each equation and placeholder it shows, by its story-wide one
 	// (partCtx.storyRef).
@@ -241,6 +262,7 @@ func newRenderer(d *model.Document, main *model.XML, v View, opt Options, overla
 		agent:     agent,
 
 		decodedAttrs: map[string]decodedAttr{},
+		stories:      map[string]shownStory{},
 	}
 }
 

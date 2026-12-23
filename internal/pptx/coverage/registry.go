@@ -135,7 +135,7 @@ var Claims = []*Claim{
 		textParaPaths, paraProps + "/{a:lnSpc,a:spcBef,a:spcAft}/{a:spcPct,a:spcPts}", paraProps + "/{a:lnSpc,a:spcBef,a:spcAft}/{a:spcPct,a:spcPts}/@val",
 		paraProps + "/a:buClr/" + colors, paraProps + "/{a:buSzPct,a:buSzPts}/@val", paraProps + "/a:buFont/@typeface",
 		paraProps + "/a:buAutoNum/@startAt", paraProps + "/a:tabLst/a:tab", paraProps + "/a:tabLst/a:tab/@pos",
-		runProps + "/@{strike,baseline,cap,spc}", "p:sp/p:txBody/a:p/a:r/a:rPr/@lang", runProps + "/a:highlight", runProps + "/a:highlight/" + colors,
+		runProps + "/@{strike,baseline,cap,spc}", runProps + "/@lang", runProps + "/a:highlight", runProps + "/a:highlight/" + colors,
 		runProps + "/a:hlinkClick", runProps + "/a:hlinkClick/@{r:id,action,tooltip}",
 	}, Note: "a tab stop shows only with its position; links show their external target (href), else their action or internal target as data-link"},
 	{By: "model.text (body properties)", Dim: Read, Status: ReadModelled, Paths: []string{
