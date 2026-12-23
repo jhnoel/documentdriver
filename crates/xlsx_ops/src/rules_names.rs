@@ -14,7 +14,7 @@ pub(crate) fn name_add_rules() -> Vec<Rule> {
             "refers_to must be a formula: = and a valid formula",
             "refers_to",
             |o: &NameAdd| !valid_refers_to(&o.refers_to),
-            r#"{"op":"name.add","name":"Tax","refers_to":"0.2"}"#,
+            r#"{"op":"name.add","name":"Tax","refers_to":"=(1"}"#,
         ),
     ]
 }
@@ -45,6 +45,13 @@ pub(crate) fn valid_defined_name(s: &str) -> bool {
             gostd::strings::to_upper(s).as_str(),
             "R" | "C" | "TRUE" | "FALSE"
         )
+}
+
+/// respell_formula gives what a name refers to the = a formula starts with.
+pub(crate) fn respell_formula(refers_to: &mut String) {
+    if !refers_to.is_empty() && !refers_to.starts_with('=') {
+        refers_to.insert(0, '=');
+    }
 }
 
 /// validRefersTo reports whether s is "=" and a formula whose stored form

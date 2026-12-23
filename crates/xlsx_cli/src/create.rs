@@ -40,14 +40,14 @@ struct CreatedWithPlan<'a> {
     hazards: &'a [plan::Hazard],
 }
 
-/// runCreate is the create handler (chunk G19b): -o is required (usage,
-/// path -o, without it); the optional plan through ops.ParsePlan; a plan
+/// runCreate is the create handler (chunk G19b): -o is required but for a
+/// dry run (usage, path -o, without it); the optional plan through ops.ParsePlan; a plan
 /// with base is invalid_plan (path base); create.Run; the result
 /// {"dry_run","saved","new_base"} plus the plan's aliases, changed,
 /// deleted and hazards when there is a plan.
 pub(crate) fn run_create(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let out = p.get("out");
-    if out.is_empty() {
+    if out.is_empty() && !p.has("dry-run") {
         return Err(cli::err!(
             cli::CODE_USAGE,
             "-o",

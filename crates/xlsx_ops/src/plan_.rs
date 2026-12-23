@@ -73,6 +73,7 @@ pub fn parse_plan(text: &[u8]) -> (Option<Plan>, cli::Errors) {
         if d.errs().len() > n {
             continue;
         }
+        spec.respell();
         if let Some(r) = def.check(&*spec) {
             let (at, val) = if r.path.is_empty() {
                 (path, Some(&**v))
