@@ -1,6 +1,7 @@
 package edit
 
 import (
+	"errors"
 	"path"
 
 	"github.com/jhnoel/documentdriver/internal/docx/model"
@@ -20,6 +21,16 @@ type StoryCopy struct {
 	bookmarks map[string]bool
 }
 
+// StoryCopyLimit bounds the bytes of story parts one plan copies
+// (CopyStory). Each copy is a parsed part of its own until the plan is
+// done, and the sections that share a part can be many: without a bound a
+// small document and a short plan need any amount of memory.
+const StoryCopyLimit = 64 << 20
+
+// ErrStoryCopyLimit is CopyStory's error for a copy past StoryCopyLimit;
+// nothing is copied.
+var ErrStoryCopyLimit = errors.New("edit: the plan's copies of shared headers and footers pass the limit")
+
 // CopyStory gives reference ref (a w:headerReference or
 // w:footerReference, changed through h) a part of its own: a copy of
 // story part part, beside it, named after stem (header, footer), of
@@ -27,13 +38,18 @@ type StoryCopy struct {
 // now and the same relationships under the same ids. The parts those
 // name (a picture) stay shared. The copy keeps the paragraph ids,
 // revision ids and bookmarks of part, so that what read shows of part
-// can still be edited in it; Renew parts them.
+// can still be edited in it; Renew parts them. A copy that would take
+// the plan's copies past StoryCopyLimit is ErrStoryCopyLimit.
 func (w *Workspace) CopyStory(h *core.Handle, ref *tree.Node, part, stem, rel, ct string) (*StoryCopy, error) {
 	doc, err := w.Tree(part)
 	if err != nil {
 		return nil, err
 	}
 	data := doc.Bytes()
+	if len(data) > StoryCopyLimit-w.copied {
+		return nil, ErrStoryCopyLimit
+	}
+	w.copied += len(data)
 	var related []byte
 	if name := opc.RelsName(part); w.pkg.Has(name) {
 		pt, err := w.pkg.Part(name)
