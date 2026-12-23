@@ -45,7 +45,8 @@ here as its exception.
   plan applies wholly or not at all; a plan that changes nothing writes
   nothing, `-o` included. A file that already needed repair is not made
   worse, and is not repaired.
-  Exceptions to "unchanged": a part stored in UTF-16 that a save changes
+  Exceptions to "unchanged": a save that changes the document sets the
+  core property `modified` (5.7); a part stored in UTF-16 that a save changes
   is written in UTF-8, with the same characters; a docx save stores a
   paragraph id on every paragraph that lacks one (8.3); an xlsx or vsdx
   save that leaves cached values stale sets the application's
@@ -601,6 +602,14 @@ The tool reports hazards and never fixes them.
   result apart from `dry_run: true` and no `saved` or `new_base`. A plan
   that passes a dry run and is applied to the same bytes succeeds with
   the same `changed`, `deleted`, `aliases` and `hazards`.
+- **`modified`.** A save that changes the document sets the core
+  property `modified` to the time of the save, in every format, when
+  the core properties part exists and can be read. A no-op writes
+  nothing, so changes nothing. A plan that sets `modified` itself wins.
+  A missing part is not created; one that cannot be read is left alone,
+  with a note. `last_modified_by` is not touched: the tool does not know
+  who. `parts` lists the part; `changed` has an entry for it only when
+  the plan set a property.
 - `base` is `sha256:` and the hex SHA-256 of the file's bytes. A plan
   with a `base` that is not the file's is `stale_base`. It is a guard
   only: left out, the plan is for the file as it is now.
@@ -952,6 +961,7 @@ listing the sites it has. An object whose stored id is empty or holds
 | `object` | `object.add` (`at` a slide or group; `kind` `shape`, `connector`, `picture`), `object.set`, `object.move` (`dx`, `dy`), `object.delete`, `object.duplicate`, `object.reorder` (`to` `front`, `back`, or an object with `position`), `object.group` (`at` a list), `object.ungroup`, `object.fit` (a group's frame to its members) |
 | `text` | `text.set` (`at` an object or a table cell; `html`, `delete`), `text.replace` |
 | `slide` | `slide.add` (`layout`; `to` + `position`), `slide.duplicate`, `slide.reorder`, `slide.delete`, `slide.set_speaker_notes` |
+| `table` | `table.add` (`at` a slide; `box`, `cells`, `column_widths`, `header`) |
 | `row`, `column` | `row.insert`, `row.delete`, `column.insert`, `column.delete` (of a table) |
 | `document` | `document.set_properties` |
 
@@ -971,8 +981,12 @@ listing the sites it has. An object whose stored id is empty or holds
   comes back. `slide.delete` removes the slide and every part only it
   holds, and is refused for the only slide and for a slide another slide
   links to.
-- A table's frame is read-only; its cells' text and its rows and columns
-  are written.
+- `table.add` and docx `table.insert` share their fields: `cells`, rows
+  of html, from which the counts come; `rows` and `columns` only for an
+  empty table, and they must agree with `cells`; `column_widths`;
+  `header`. A table is moved and sized with `object.move` and
+  `object.set` `box`; its cells' text and its rows and columns are
+  written.
 - Equations (shown as placeholders; their content is not read) and
   fields follow 6.2. Writing a new equation or field is not supported.
 - A line feed in the text of `html` is white space; in `text.replace`'s
@@ -988,7 +1002,7 @@ listing the sites it has. An object whose stored id is empty or holds
 - Exceptions: the default object name (P2).
 - Confirmed in PowerPoint: what `docs/design.md` records of the
   PowerPoint oracle runs.
-- Not supported: resizing a table or its rows and columns, merging and
+- Not supported: sizing a table's own rows and columns, merging and
   formatting cells; new equations and fields; charts and SmartArt
   (kind `other`, read with their `xml`).
 
@@ -1086,6 +1100,11 @@ renumbers what follows it for later operations.
   (`operation_failed`, `detail` the construct) a shift that would cut a
   construct the tool cannot adjust. Anything on neither list is never
   touched.
+- **Comments move with their cells.** A row or column insert or delete
+  moves each comment, its box (by its cell's shift, size kept) and its
+  thread with the cell; a comment in a deleted row or column is removed
+  and shown by the result. Still refused: a form control in the same
+  drawing, and a comments part two sheets share.
 - A set over a range replaces what lies wholly inside it and refuses
   what crosses its edge; the tool does not cut a hyperlink, validation
   or block of rules.
@@ -1264,7 +1283,8 @@ classed against it.
   a shared layout or master name is `ambiguous`; `help` with an unknown
   topic prints nothing; `--version` has no `contract` and a plan's
   `contract` is ignored.
-- *Additive:* lengths with a unit; `was` in `changed`; `suggestions`; the shared help topics; `--limit` for docx;
+- *Additive:* pptx `table.add`; `modified` set on save; xlsx comments
+  move with their cells; lengths with a unit; `was` in `changed`; `suggestions`; the shared help topics; `--limit` for docx;
   `not_replaceable` and `text` in every `find`; `unchanged` in every
   format; `hazards` on every `read`; `reason` on hazards; `from_side`,
   `to_side` and `sites` objects in pptx; `text` on pptx objects; `to`
