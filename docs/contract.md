@@ -155,8 +155,8 @@ example, then fields, types, defaults, rules and refusals; `help
 <command>` a command's flags and result. Topics shared by all formats,
 the same text in each: `plans`, `addresses`, `values`, `results`,
 `errors`, `contract` (the principles, the version and this list).
-Format topics: `html` (docx, pptx, vsdx), `schema` (docx: the plan's
-JSON Schema), `fonts` (vsdx: the embedded fonts and their licences).
+`schema` prints the format's plan as a JSON Schema, generated from the
+same tables. Format topics: `html` (docx, pptx, vsdx), `fonts` (vsdx: the embedded fonts and their licences).
 
 `help` takes several topics and prints their pages in order, or, when
 any is unknown, nothing: one `usage` error for each unknown topic. A
@@ -216,7 +216,7 @@ operation that does not apply is the only error.
 | `io` | a file the caller named (document, plan, image, output) cannot be read or written | 1 |
 | `invalid_json` | the plan is not JSON, has a duplicate key, or nests deeper than 128 | 1 |
 | `invalid_plan` | the plan's shape is wrong: an unknown or missing field, a wrong type, an unknown operation, `null`, empty `ops`, an unsupported `contract` | 1 |
-| `invalid_operation` | a value of the right type breaks a rule (`path` names the field), including an address that is malformed and HTML the format cannot store | 1 |
+| `invalid_operation` | a value of the right type breaks a rule (`path` names the field), including an enumerated value outside its list, an address that is malformed and HTML the format cannot store | 1 |
 | `invalid_document` | the container is unreadable or a safety limit trips (chapter 7) | 1 |
 | `stale_base` | the plan's `base` is not this document's hash | 1 |
 | `not_found` | an address of the right form, an alias or a `select` text names nothing in the document | 1 |
@@ -335,8 +335,8 @@ for a value that is itself compound (`line`, `borders`, `text_block`).
   widths are Excel's character widths, as `read` shows them.
 - **Colours.** A colour is the string `"#RRGGBB"`, shown in upper case
   in every format, in JSON and in HTML attributes. Six hex digits in
-  either case with or without `#`, `#RGB`, and `{"hex": …}` are taken
-  as that. Where a format can say more than RGB the value is an object:
+  either case with or without `#`, `#RGB` (three digits only with
+  the `#`), and `{"hex": …}` are taken as that. Where a format can say more than RGB the value is an object:
   pptx `{"scheme":"accent1"}`, `{"hex":"#FF0000","mods":[…]}`; vsdx
   `{"hex":"#FF0000","transparency":40}`.
 - **Four-sided values** (`insets`, `crop`, `padding`, `margins`) are
@@ -1057,7 +1057,10 @@ documentdriver vsdx render <file> (<page> | --page pageN) -o <out.png> [--overla
 
 Sides and full addresses as in 9.3. Whole-shape glue needs a connector
 from a master that has Visio's dynamic glue; on another connector it is
-`operation_failed`, the hint naming a side.
+`operation_failed`, the hint naming a side. Two layers of one name have
+one address: a `layers` list equal to what `read` shows is no change,
+and any other use of that address is `ambiguous`, the hint saying to
+rename one by its index with `page.set`.
 
 ### 11.4 What read shows
 
@@ -1087,7 +1090,8 @@ from a master that has Visio's dynamic glue; on another connector it is
 - A write to a cell bound to a formula the tool does not evaluate is
   refused (`operation_failed`, `detail` the cells); containers, lists
   and callouts, masters and stencils are not written.
-- A `master` named by a name two masters share is `ambiguous`.
+- A `master` named by a name two masters share is `ambiguous`, with
+  `matches` and a hint naming their addresses.
 - Moving a shape moves the point-glued ends of straight connectors with
   it; ends it cannot move are left and reported (`stale_connector`).
 - Deleting a shape or page removes what belongs to it (glue to it, its
