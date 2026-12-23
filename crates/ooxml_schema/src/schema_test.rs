@@ -341,3 +341,32 @@ fn check_attrs() {
     );
     assert_eq!(simple_type("x:ST_Sqref").unwrap().list, "x:ST_Ref");
 }
+
+/// The form results show an enumerated value in (cli::snake) names one
+/// stored value: in every enumeration of the tables no two values have the
+/// same, and none is how another value is stored.
+#[test]
+fn tokens_are_one_to_one() {
+    let mut twice = Vec::new();
+    let mut checked = 0;
+    for table in [
+        PML_SIMPLE,
+        DML_SIMPLE,
+        WML_SIMPLE,
+        SML_SIMPLE,
+        SHARED_SIMPLE,
+    ] {
+        for (name, simple) in table {
+            checked += usize::from(!simple.enum_.is_empty());
+            for v in simple.enum_ {
+                let shown = cli::snake(v);
+                let named = |s: &str| cli::token(s, simple.enum_) == Some(*v);
+                if !named(&shown) || !named(v) {
+                    twice.push(format!("{name}: {v}"));
+                }
+            }
+        }
+    }
+    assert!(checked > 100, "{checked}");
+    assert!(twice.is_empty(), "{twice:?}");
+}

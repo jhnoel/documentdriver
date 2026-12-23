@@ -424,6 +424,7 @@ dependencies = [
 name = "ooxml_schema"
 version = "0.0.0"
 dependencies = [
+ "cli",
  "godrive",
  "gostd",
 ]
