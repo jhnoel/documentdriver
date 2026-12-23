@@ -1,0 +1,1 @@
+{"ops": [{"op": "row.delete", "at": "Budget!A4"}, {"op": "column.format", "at": "Budget!B1:C2", "width": 9}]}

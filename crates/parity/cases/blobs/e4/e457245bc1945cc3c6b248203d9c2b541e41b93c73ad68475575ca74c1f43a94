@@ -1,0 +1,1 @@
+{"format":"docx","errors":[{"code":"usage","path":"--format","message":"docx read: --format needs a value (json|text)","hint":"run `documentdriver docx help read`"}]}

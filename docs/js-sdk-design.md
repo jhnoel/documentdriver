@@ -107,6 +107,11 @@ printed and the file made.
   names and kinds, file names, and that no argument holds a NUL. Those are `TypeError`s, as is an empty
   list for a filter, which the program would read as no filter. The
   program checks everything else.
+- **Forms taken.** An address may stand among the options, under its
+  argument's name or as `at`. The refusal of an option a method has not says
+  what to write or do, when that is known, and an `EngineError`'s hint and
+  `suggestions` name calls and options where the program's name command lines
+  and flags. Its message has a line for each suggestion.
 - `saved`, the path of a private file, is left out of results; `written`
   says whether a new document was made.
 

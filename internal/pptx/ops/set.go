@@ -174,6 +174,16 @@ type fields struct {
 	kept map[string]error
 }
 
+// ownGlue is the glue of a connector on slide without the name of the
+// slide: slide1/s4:2 is s4:2 on slide1. Another slide's name stays, and is
+// refused.
+func ownGlue(slide string, glue Opt[string]) Opt[string] {
+	if own, ok := strings.CutPrefix(glue.V, slide+"/"); ok && glue.Set {
+		glue.V = own
+	}
+	return glue
+}
+
 // fields returns the properties object.set writes, each only when set.
 func (s *SetSpec) fields() fields {
 	return fields{Name: s.Name, Transform: s.Transform, Geom: s.Geom, Adj: s.Adj, Fill: s.Fill, Line: s.Line,

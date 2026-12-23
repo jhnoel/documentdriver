@@ -1,0 +1,7 @@
+arg pptx
+arg xml
+arg in.pptx
+in dee20974753c5e7e3bd739a80904ca9ef868761ce5f6853c6d7935de2ff00ac1 in.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 9a5eb59ab40c2b7c189c2ec43d988bec5ad8ddaf30cecbec770b6ae231b82fc1

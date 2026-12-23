@@ -1,0 +1,1 @@
+{"format":"pptx","errors":[{"code":"usage","message":"pptx find: missing argument <query>","hint":"the query is the text to look for: `documentdriver pptx find <file> <text>`"}]}

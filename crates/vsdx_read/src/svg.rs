@@ -53,6 +53,7 @@ pub fn page_scene(
             "no page {address}: not found"
         )
     })?;
+    check_ids(&p, address, &o.ids)?;
     if !p.has_size.get() {
         return Err(cli::err!(
             cli::CODE_UNREADABLE_TARGET,

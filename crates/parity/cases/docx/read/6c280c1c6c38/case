@@ -1,10 +1,11 @@
 arg docx
 arg read
 arg in.docx
-arg --plain
+arg --format
+arg text
 arg --kind
 arg styles
 in 2d1355589d7485e769a373d3e1df9164837dde9f9afb616786f54fd7c64e29b6 in.docx
 exit 2
 stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-stderr 678d6080456f329cc4de67ab76302a334c7fd6ae2bc9c385c5eacf255228bb1f
+stderr 479fc8590a904363b93f2f8fcdf5945764e8dd4a19cb0552ace0bdd5badd0410

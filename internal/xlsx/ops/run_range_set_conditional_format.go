@@ -319,7 +319,7 @@ func upper(p *string) *string {
 	if p == nil {
 		return nil
 	}
-	u := strings.ToUpper(*p)
+	u := strings.ToUpper(strings.TrimPrefix(*p, "#"))
 	return &u
 }
 

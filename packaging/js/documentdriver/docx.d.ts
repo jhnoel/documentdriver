@@ -170,6 +170,8 @@ export function help(topic?: string, options?: CallOptions & { engine?: Engine }
 /** Several topics in one call. One there is no help on is then a line that names the nearest. */
 export function help(...topics: [...string[], CallOptions & { engine?: Engine }]): Promise<string>;
 export function help(...topics: string[]): Promise<string>;
+/** This module, as the package's index has it. */
+export * as docx from "./docx.js";
 
 /**
  * Make a new document from HTML.

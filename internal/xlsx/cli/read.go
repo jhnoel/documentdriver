@@ -9,9 +9,8 @@ import (
 	"github.com/jhnoel/documentdriver/internal/xlsx/read"
 )
 
-// kinds are the --kind values of the draft contract; A1 implements only
-// workbook and refuses the others as not yet supported (A2).
-var kinds = []string{"workbook", "names", "tables", "styles", "comments"}
+// kinds are the --kind values.
+var kinds = []string{"workbook", "comments"}
 
 // readCommand is the grammar and help of xlsx read.
 func readCommand() *cli.Command {
@@ -27,7 +26,7 @@ func readCommand() *cli.Command {
 			{Name: "view", Value: "view", Enum: model.Views, Help: "cells (default): values and formulas; values: stored values only; formulas: formulas only"},
 			{Name: "group", Help: "with --view formulas: list each shared formula filling a rectangle once, in groups (cells are then not in row order)"},
 			{Name: "limit", Value: "n", Help: "at most n cells, cut at a whole row (default 10000; 0 is no limit)"},
-			{Name: "kind", Value: "kind", Enum: kinds, Help: "what to list (default workbook; comments: every cell comment, with --sheet one sheet's; names, tables and styles are not yet supported)"},
+			{Name: "kind", Value: "kind", Enum: kinds, Hint: "without --kind, read lists the workbook's sheets, names and tables; --detail styles shows the formats of cells", Help: "what to list (default workbook, with its names and tables; comments: every cell comment, with --sheet one sheet's)"},
 			{Name: "detail", Value: "detail", Enum: []string{"styles"}, Help: "with --sheet or --range: add styles, the stored cells' formats in range.format's fields"},
 		},
 		Help: `Prints JSON. With neither --sheet nor --range: the workbook summary,
@@ -74,10 +73,7 @@ notes: what could not be read or shown. Read never writes.`,
 //     passed to internal/xlsx/read.
 //   - --limit: absent is read.DefaultLimit; a decimal integer >= 0
 //     (0 is no limit); anything else is usage, path --limit.
-//   - --kind is checked first. Other than workbook: invalid_operation
-//     "not yet supported" (path --kind), listing the kinds A1 has
-//     (workbook), whatever else is given. --kind workbook with --sheet or
-//     --range: usage, path --kind.
+//   - --kind workbook with --sheet or --range: usage, path --kind.
 //   - --detail styles without --sheet or --range: usage, path --detail.
 //   - --group without --view formulas: usage, path --group. --view or
 //     --limit without --sheet or --range: usage, path --view or --limit
@@ -89,13 +85,8 @@ notes: what could not be read or shown. Read never writes.`,
 //   - The result is encoded with cli.Marshal and printed with
 //     cli.WriteJSON (honouring --pretty); a write error is cli.CodeIO.
 func runRead(p *cli.Parsed, stdout io.Writer) error {
-	// --kind is checked first: a kind other than workbook is
-	// invalid_operation whatever else is given.
 	if p.Has("kind") && p.Get("kind") == "comments" {
 		return runReadComments(p, stdout)
-	}
-	if p.Has("kind") && p.Get("kind") != "workbook" {
-		return cli.Errorf(cli.CodeInvalidOperation, "--kind", "not yet supported: --kind %s (workbook and comments are)", p.Get("kind")).WithHint("without --kind, read lists the workbook's sheets, names and tables")
 	}
 	if p.Has("kind") && (p.Has("sheet") || p.Has("range")) {
 		return cli.Errorf(cli.CodeUsage, "--kind", "--kind workbook goes with neither --sheet nor --range")
@@ -105,13 +96,13 @@ func runRead(p *cli.Parsed, stdout io.Writer) error {
 	}
 	if !p.Has("sheet") && !p.Has("range") {
 		if p.Has("view") {
-			return cli.Errorf(cli.CodeUsage, "--view", "--view goes with --sheet or --range")
+			return sheetsHint(p, cli.Errorf(cli.CodeUsage, "--view", "--view goes with --sheet or --range"))
 		}
 		if p.Has("limit") {
-			return cli.Errorf(cli.CodeUsage, "--limit", "--limit goes with --sheet or --range")
+			return sheetsHint(p, cli.Errorf(cli.CodeUsage, "--limit", "--limit goes with --sheet or --range"))
 		}
 		if p.Has("detail") {
-			return cli.Errorf(cli.CodeUsage, "--detail", "--detail goes with --sheet or --range")
+			return sheetsHint(p, cli.Errorf(cli.CodeUsage, "--detail", "--detail goes with --sheet or --range"))
 		}
 	}
 	limit, err := parseLimit(p)

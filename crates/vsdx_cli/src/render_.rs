@@ -73,7 +73,8 @@ empty for libreoffice).",
 pub(crate) fn run_render(p: &cli::Parsed, stdout: &mut dyn Write) -> Result<()> {
     let (page, out) = (p.get("page"), p.get("out"));
     if page.is_empty() {
-        return Err(cli::err!(cli::CODE_USAGE, "--page", "render needs --page").into());
+        let err = cli::err!(cli::CODE_USAGE, "--page", "render needs --page");
+        return Err(pages_hint(&p.args[0], err));
     }
     check_page_value(&p.args[0], page, "--page", vsdx_vsd::KIND_PAGE)?;
     if out.is_empty() {

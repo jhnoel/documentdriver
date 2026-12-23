@@ -127,6 +127,7 @@ impl Pages<'_> {
             ..Default::default()
         };
         let p = build_container(d, r, a, &mo, address, || no_page(address, "--page"))?;
+        check_ids(&p, address, &o.ids)?;
         let mut head = PageHeadJSON {
             base: base.into(),
             page: p.id.borrow().clone(),

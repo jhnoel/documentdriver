@@ -1,11 +1,13 @@
+use crate::read_input;
 use gostd::Result;
+use std::rc::Rc;
 use xlsx_model::{AddressError, Ref};
 
 /// addressFlag parses the value of flag (--sheet or --range) with
 /// model.ParseRef, the grammar of read's addresses, and keeps it when ok
 /// accepts its kind. Any other value is a bad flag value: usage at the
 /// flag, exit 2 (contract section 2), with message msg and the grammar's
-/// reason as detail. A well-formed address the workbook lacks is left to
+/// reason as detail and the sheets of the file as hint. A well-formed address the workbook lacks is left to
 /// the reader, which reports not_found.
 pub(crate) fn address_flag(
     p: &cli::Parsed,
@@ -23,7 +25,37 @@ pub(crate) fn address_flag(
             }
         }
     }
-    Err(e.into())
+    Err(sheets_hint(p, e))
+}
+
+/// Gives err, the error of a command line that names no sheet or names one
+/// wrongly, a hint that lists those of the file, when it can be read.
+pub(crate) fn sheets_hint(p: &cli::Parsed, err: cli::Error) -> gostd::Error {
+    let input = read_input(p).ok().map(Rc::new);
+    match input.and_then(|input| xlsx_read::exist(&input)) {
+        Some(have) => err.with_hint(have).into(),
+        None => err.into(),
+    }
+}
+
+/// Gives err, the error of a command on the workbook p names, a hint that
+/// says what there is in place of what is not found. value returns what
+/// the command line or the plan has at a path.
+pub(crate) fn with_there(
+    p: &cli::Parsed,
+    err: gostd::Error,
+    value: impl Fn(&str) -> Option<String>,
+) -> gostd::Error {
+    cli::with_existing(err, value, |_, address| {
+        let input = read_input(p).ok().map(Rc::new)?;
+        xlsx_read::there(&input, address)
+    })
+}
+
+/// with_there for an error at a flag.
+pub(crate) fn with_there_at_flag(p: &cli::Parsed, err: gostd::Error) -> gostd::Error {
+    let value = |path: &str| path.strip_prefix("--").map(|flag| p.get(flag).to_string());
+    with_there(p, err, value)
 }
 
 /// sheetFlag checks --sheet for read, find and read --kind comments: the

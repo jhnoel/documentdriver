@@ -120,6 +120,8 @@ pub fn app(version: &str) -> Rc<cli::App> {
             .collect(),
         topic: Some(Rc::new(op_help)),
         ops: Some(xlsx_ops::op_names),
+        op_docs: Some(crate::op_docs),
+        settings: None,
         debug: None,
     })
 }
@@ -202,8 +204,8 @@ mod tests {
         }
         refused(
             &["read", "b.xlsx", "--kind", "names", "--limit", "x"],
-            cli::EXIT_FAILED,
-            cli::CODE_INVALID_OPERATION,
+            cli::EXIT_USAGE,
+            cli::CODE_USAGE,
             "--kind",
         );
     }

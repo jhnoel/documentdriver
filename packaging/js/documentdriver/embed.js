@@ -2,16 +2,20 @@
 // The package as one script, whose value is a function of its host: see embed.d.ts.
 (given) => {
 "use strict";
+function suggested({ suggestions = [] }) {
+  return suggestions.map((s) => `\n  ${[s.name, s.usage, s.caption].filter(Boolean).join(": ")}`).join("");
+}
 class EngineError extends Error {
   constructor(format, errors) {
     const first = errors[0];
-    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}`).join("; "));
+    super(errors.map((e) => `${e.code}${e.path ? ` at ${e.path}` : ""}: ${e.message}${e.hint ? ` (${e.hint})` : ""}${suggested(e)}`).join("; "));
     this.name = "EngineError";
     this.format = format;
     this.errors = errors;
     this.code = first.code;
     this.path = first.path;
     this.hint = first.hint;
+    this.suggestions = first.suggestions;
     this.detail = first.detail;
     this.matches = first.matches;
     this.span = first.span;
@@ -177,7 +181,7 @@ class Engine {
       refusal = JSON.parse(text(stderr));
     } catch { }
     if (!refusal?.errors?.length) throw new EngineFailure(`the program broke (exit code ${code}): ${text(stderr).slice(0, 4096)}`);
-    throw new EngineError(refusal.format, refusal.errors);
+    throw new EngineError(refusal.format, refusal.errors.map(spoken));
   }
   async run({ args, stdin = "", files = [], out = false, binary = false, max = Infinity, timeout = Infinity }, options = {}) {
     checkOptions(options, ["signal"], "run");
@@ -239,15 +243,20 @@ class BaseDocument {
   }
   toJSON() { return { format: this.format, base: this.base, methods: "await document.save(path), document.toBytes()" }; }
   [Symbol.for("nodejs.util.inspect.custom")]() {
-    const methods = Object.getOwnPropertyNames(this.constructor.prototype).filter((name) => name !== "constructor");
+    const { methods } = ((this.constructor));
     return `${this.format} document ${this.base.slice(0, 15)}, with the methods ${methods.map((name) => `${name}()`).join(", ")}`;
   }
 }
 function defineFormat(format, methods, overview, words, instead = {}) {
   class Document extends BaseDocument {
     static format = format;
+    static methods = ["save", "toBytes", "help", ...methods.filter(({ shape }) => !shape.startsWith("create")).map(({ name }) => name)];
     save(path) { return super.save(path); }
     toBytes() { return super.toBytes(); }
+    help(...given) {
+      const options = isOptions(given.at(-1)) ? given.pop() : {};
+      return help(...given, { engine: this.engine, ...options });
+    }
   }
   const made = {};
   for (const spec of methods) {
@@ -299,10 +308,9 @@ async function pages(topics, help) {
     } catch (e) {
       if (!(e instanceof EngineError)) throw e;
       refused.push(e);
-      texts.push(e.errors.map(({ message, hint }) => `${message}${hint ? `: ${hint}` : ""}\n`).join(""));
     }
   }
-  if (refused.length === topics.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
+  if (refused.length) throw new EngineError(refused[0].format, refused.flatMap((e) => e.errors));
   return texts.join("\n");
 }
 function helpOf(formats) {
@@ -336,11 +344,12 @@ async function baseOf(bytes) {
 }
 async function call(Document, spec, doc, given, { read, keep }) {
   const format = Document.format;
+  given = byName(spec, given);
   const last = spec.args.length - 1;
   if (spec.args[last]?.[1] === "place" && isOptions(given[last])) given = [...given.slice(0, last), undefined, ...given.slice(last)];
   const options = given[spec.args.length] ?? {};
   const takesFiles = /^(apply|create)/.test(spec.shape);
-  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name);
+  checkOptions(options, [...spec.flags.map(([name]) => name), "signal", ...(takesFiles ? ["files"] : []), ...(doc ? [] : ["engine"])], spec.name, (name) => instead(spec, name));
   if (given.length > spec.args.length + 1) throw new TypeError(`${spec.name} takes ${spec.args.length + 1} arguments at most`);
   const engine = doc?.engine ?? options.engine ?? defaultEngine();
   const other = async (value) => {
@@ -389,9 +398,59 @@ async function call(Document, spec, doc, given, { read, keep }) {
   const next = written ? new Document(key, engine, out, result.new_base) : new Document(key, engine, BaseDocument._bytes((doc)), doc?.base);
   return { document: next, ...result, written };
 }
+function byName(spec, given) {
+  const [name, kind, optional] = spec.args[0] ?? [];
+  if (!name || (kind !== "string" && kind !== "place") || !isOptions(given[0])) return given;
+  const [options, ...more] = given;
+  const key = [name, ...(name === "query" ? [] : ["at"])].find((k) => Object.hasOwn(options, k) && !spec.flags.some(([flag]) => flag === k));
+  if (key !== undefined) {
+    const { [key]: value, ...rest } = options;
+    return [value, rest, ...more];
+  }
+  if (kind === "place") return given;
+  if (optional) return [undefined, ...given];
+  throw new TypeError(`${spec.name} takes ${name} before the options: ${spec.name}(${name}, { ... })`);
+}
+function instead(spec, name) {
+  const plain = name.replace(/[-_]/g, "").toLowerCase();
+  const same = spec.flags.find(([flag]) => flag.toLowerCase() === plain);
+  if (same) return `write ${same[0]}`;
+  const edits = spec.shape === "apply" || spec.shape === "create";
+  if (edits && /^(o|out|output)$/.test(plain)) return "the result's document has save(path)";
+  if (edits && plain === "dryrun") return `${spec.name}DryRun() makes no document`;
+  if (plain === "pretty") return "a result is an object: JSON.stringify(result, null, 1) prints it";
+  if (plain === "regex") return "it looks for the text as it is, not for a pattern";
+}
 function checkFileName(name) {
   if (typeof name !== "string" || !/^[^/\\\0]+$/.test(name) || name === "." || name === "..") throw new TypeError(`${JSON.stringify(name)} is not a plain file name`);
   if (encodeURIComponent(name.replace(/[\ud800-\udfff]/gu, "?")).replace(/%../g, "x").length > 255) throw new TypeError(`a file name is 255 bytes at most: ${JSON.stringify(name)}`);
+}
+function spoken(error) {
+  const said = { ...error };
+  if (typeof error.hint === "string") said.hint = inWords(error.hint);
+  if (Array.isArray(error.suggestions)) {
+    said.suggestions = error.suggestions.map((s) => Object.fromEntries(Object.entries(s).map(([k, v]) => [k, inWords(v)])));
+  }
+  return said;
+}
+function inWords(text) {
+  const line = /`?\bdocumentdriver(?: (docx|pptx|vsdx|xlsx))? ([a-z]+)((?: (?:<\w+>|--[a-z][a-z-]*(?: \w+(?=`| --))?))*)((?:(?<=help)(?: [a-z][\w.]*(?=[ `]))+)?)`?/g;
+  const said = text.replace(line, (...[, format, command, rest, topics]) => {
+    const words = rest.split(" ").slice(1);
+    const args = [...topics.split(" ").slice(1).map((topic) => `"${topic}"`), ...words.filter((w) => w.startsWith("<") && w !== "<file>").map((w) => w.slice(1, -1))];
+    const options = words.flatMap((w, i) => {
+      if (!w.startsWith("--")) return [];
+      const value = words[i + 1];
+      return `${optionName(w)}: ${value && !/^[<-]/.test(value) ? `"${value}"` : "true"}`;
+    });
+    if (options.length) args.push(`{ ${options.join(", ")} }`);
+    const on = command === "help" || command === "create" ? format : "doc";
+    return `\`${on ? `${on}.` : ""}${command}(${args.join(", ")})\``;
+  });
+  return said.replace(/(?<![\w-])--[a-z][a-z-]*/g, optionName);
+}
+function optionName(flag) {
+  return flag.slice(2).replace(/-([a-z])/g, (_, letter) => letter.toUpperCase());
 }
 function parse(bytes) {
   try {
@@ -405,7 +464,7 @@ function bare(name, flag, value) {
   return `--${flag}`;
 }
 function string(name, value) {
-  if (typeof value !== "string") throw new TypeError(`${name} is a string`);
+  if (typeof value !== "string") throw new TypeError(`${name} is a string${typeof value === "number" && name !== "query" ? `, not ${value}: read() shows the addresses` : ""}`);
   if (value.includes("\0")) throw new TypeError(`${name} has a NUL character`);
   return value;
 }
@@ -521,10 +580,10 @@ function isOptions(v) {
 function defined(o) {
   return (Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)));
 }
-function checkOptions(options, names, what) {
+function checkOptions(options, names, what, advice) {
   if (options === null || typeof options !== "object") throw new TypeError(`the options of ${what} are an object`);
   for (const name of Object.keys(options)) {
-    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}; it has ${names.join(", ")}`);
+    if (!names.includes(name)) throw new TypeError(`${what} has no option ${JSON.stringify(name)}: ${advice?.(name) ?? `it has ${names.join(", ")}`}`);
   }
 }
 const released = new WeakSet();
@@ -1558,9 +1617,9 @@ options:
       filling a rectangle once, in groups (cells are then not in row order)
   limit: number - at most n cells, cut at a whole row (default 10000; 0 is
       no limit)
-  kind: "workbook" | "names" | "tables" | "styles" | "comments" - what to
-      list (default workbook; comments: every cell comment, with \`sheet\` one
-      sheet's; names, tables and styles are not yet supported)
+  kind: "workbook" | "comments" - what to list (default workbook, with its
+      names and tables; comments: every cell comment, with \`sheet\` one
+      sheet's)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
       cells' formats in range.format's fields
 ` },

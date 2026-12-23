@@ -117,6 +117,7 @@ pub fn page_model(input: &[u8], address: &str, o: &Options) -> Result<Rc<vsdx_mo
             "no page {address}: not found"
         )
     })?;
+    check_ids(&p, address, &o.ids)?;
     let kept = select_objects(&p, o);
     p.objects.replace(kept);
     Ok(p)

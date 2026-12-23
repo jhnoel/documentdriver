@@ -223,6 +223,7 @@ pub struct ColorSpec {
     pub mods: Opt<Vec<gostd::json::RawMessage>>,
     #[tag(
         json = "hex",
+        short = "#",
         doc = "#RRGGBB. Beside another colour it is the colour shown, as read derives it: sent back it must match."
     )]
     pub hex: Opt<String>,
@@ -285,12 +286,12 @@ impl FillSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                d.fail(
-                    cli::CODE_INVALID_PLAN,
-                    path,
-                    v,
-                    format!("fill {}: want \"none\" or a colour", q(&v.str)),
-                );
+                let message = format!("fill {}: want \"none\" or a colour", q(&v.str));
+                let mut err = cli::Error::new(cli::CODE_INVALID_PLAN, path, message);
+                if is_hex_color(&v.str) {
+                    err = err.with_hint(format!(r#"write {{"hex":"{}"}}"#, v.str));
+                }
+                d.add(err, v);
                 return;
             }
             self.none = true;
@@ -298,6 +299,12 @@ impl FillSpec {
         }
         d.struct_(v, path, self.color.insert(ColorSpec::default()), &[]);
     }
+}
+
+/// Reports whether s is a colour as #RRGGBB.
+fn is_hex_color(s: &str) -> bool {
+    s.strip_prefix('#')
+        .is_some_and(|hex| valid_hex(&hex.to_ascii_uppercase()))
 }
 
 /// LineSpec is an outline in the views' form: "none", or the properties to
@@ -377,12 +384,12 @@ impl LineSpec {
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         if v.kind == cli::Kind::String {
             if v.str != "none" {
-                d.fail(
-                    cli::CODE_INVALID_PLAN,
-                    path,
-                    v,
-                    format!("line {}: want \"none\" or an object", q(&v.str)),
-                );
+                let message = format!("line {}: want \"none\" or an object", q(&v.str));
+                let mut err = cli::Error::new(cli::CODE_INVALID_PLAN, path, message);
+                if is_hex_color(&v.str) {
+                    err = err.with_hint(format!(r#"write {{"color":{{"hex":"{}"}}}}"#, v.str));
+                }
+                d.add(err, v);
                 return;
             }
             self.none = true;
