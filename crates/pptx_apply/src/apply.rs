@@ -57,6 +57,8 @@ impl Drop for Opened {
 pub(crate) struct DeckFile<'a> {
     path: &'a str,
     open: OnceCell<Opened>,
+    /// read is the deck read_slide reads slides of.
+    read: OnceCell<(Rc<Deck>, Opened)>,
 }
 
 impl DeckFile<'_> {
@@ -65,6 +67,7 @@ impl DeckFile<'_> {
         DeckFile {
             path,
             open: OnceCell::new(),
+            read: OnceCell::new(),
         }
     }
 
@@ -82,10 +85,19 @@ impl DeckFile<'_> {
         Ok((p, d))
     }
 
-    /// read_slide reads one slide through the read model.
+    /// read_slide reads one slide through the read model. The slides share one
+    /// reading of the deck; one that fails there, as when the slides before it
+    /// used up a limit, is read again from a reading of its own.
     pub(crate) fn read_slide(&self, slide: &str) -> Result<Rc<Slide>> {
-        let (_open, d) = self.open_read()?;
-        d.read_slide(&d.resolve_slide(slide)?)
+        let shared = match self.read.get() {
+            Some((d, _)) => d,
+            None => {
+                let (p, d) = self.open_read()?;
+                &self.read.get_or_init(|| (d, p)).0
+            }
+        };
+        let read = |d: &Deck| d.read_slide(&d.resolve_slide(slide)?);
+        read(shared).or_else(|_| read(&self.open_read()?.1))
     }
 }
 

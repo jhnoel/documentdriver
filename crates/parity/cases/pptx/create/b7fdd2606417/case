@@ -1,0 +1,13 @@
+arg pptx
+arg create
+arg plan.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg -o
+arg out.pptx
+in 71a17a77e417be4429efb038918c8edcf609a83becab04edc9d4ab2d5b397db0 plan.json
+exit 0
+stdout 63d0e952aaaaebf3620dc7f1063c23cfa2b1b20147b9f260c698e9a7ca2e2e19
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out e6df5dbc49d7e951eddb1f1eadde65668d4664a69c1a1a657ab0cf5229883139 out.pptx
+ops document.set_properties object.add slide.add slide.set_speaker_notes text.set

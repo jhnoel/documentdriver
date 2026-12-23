@@ -363,35 +363,29 @@ impl Tx {
     /// point at a new part) or by a part the plan deleted, and no slide's
     /// file name in any folder (slideFiles).
     pub(crate) fn new_names(&self, parts: &[String]) -> gostd::Result<BTreeMap<String, String>> {
-        let targets = self.rel_targets()?;
-        let mut taken = BTreeSet::new();
-        let mut highest: BTreeMap<String, i64> = BTreeMap::new();
-        let mut note = |name: &str| {
-            taken.insert(opc::part_key(name));
-            let (k, n) = numbered(name);
-            let top = highest.entry(k).or_default();
-            *top = n.max(*top);
+        let mut index = self.names_in_use.borrow_mut();
+        let gone = self.pkg.names_gone();
+        // While no name went out of use, the index lacks only the parts
+        // added since: every new relationship targets a part of the package.
+        let used = match &mut *index {
+            Some(used) if used.gone == gone => used,
+            index => {
+                let mut used = NamesInUse {
+                    gone,
+                    ..Default::default()
+                };
+                self.rel_targets()?.iter().for_each(|n| used.note(n));
+                self.retired.borrow().values().for_each(|n| used.note(n));
+                index.insert(used)
+            }
         };
-        self.pkg.names().iter().for_each(|n| note(n));
-        targets.iter().for_each(|n| note(n));
-        self.retired.borrow().values().for_each(|n| note(n));
+        let (added, members) = self.pkg.names_from(used.members);
+        added.iter().for_each(|n| used.note(n));
+        used.members = members;
         let slides = self.slide_files();
         let mut out = BTreeMap::new();
         for p in parts {
-            let (dir, stem, ext) = split_numbered(p);
-            // A name made here is itself noted: its key is taken, and its
-            // number is the highest already.
-            let n = highest.entry(numbered(p).0).or_default();
-            loop {
-                *n += 1;
-                let name = format!("{dir}{stem}{n}{ext}");
-                if !slides.contains(&ascii::lower(path::base(&name)))
-                    && taken.insert(opc::part_key(&name))
-                {
-                    out.insert(opc::part_key(p), name);
-                    break;
-                }
-            }
+            out.insert(opc::part_key(p), used.next(p, &slides));
         }
         Ok(out)
     }
@@ -405,6 +399,48 @@ impl Tx {
         (slides.iter().chain(retired.values()))
             .map(|n| ascii::lower(path::base(n)))
             .collect()
+    }
+}
+
+/// NamesInUse indexes the part names a new part may not take, so that a plan
+/// that adds many slides does not read every name again for each.
+#[derive(Debug, Default)]
+pub(crate) struct NamesInUse {
+    /// gone is the package's names_gone the index was made at.
+    gone: u64,
+    /// members is how many of the package's members it has noted.
+    members: usize,
+    /// taken are the names, by PartKey.
+    taken: BTreeSet<String>,
+    /// highest is the largest number in use by folder, stem and extension
+    /// (the key numbered gives).
+    highest: BTreeMap<String, i64>,
+}
+
+impl NamesInUse {
+    /// note takes name.
+    fn note(&mut self, name: &str) {
+        self.taken.insert(opc::part_key(name));
+        let (k, n) = numbered(name);
+        let top = self.highest.entry(k).or_default();
+        *top = n.max(*top);
+    }
+
+    /// next takes and returns the name with the next free number for a part
+    /// named like name. It is itself noted: its key is taken, and its number
+    /// is the highest already. It is no file name of slides (slide_files).
+    fn next(&mut self, name: &str, slides: &BTreeSet<String>) -> String {
+        let (dir, stem, ext) = split_numbered(name);
+        let n = self.highest.entry(numbered(name).0).or_default();
+        loop {
+            *n += 1;
+            let name = format!("{dir}{stem}{n}{ext}");
+            if !slides.contains(&ascii::lower(path::base(&name)))
+                && self.taken.insert(opc::part_key(&name))
+            {
+                return name;
+            }
+        }
     }
 }
 

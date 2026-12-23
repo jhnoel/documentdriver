@@ -89,7 +89,8 @@ fn guides_work() {
         }
 
         let examples = examples(&help);
-        assert_eq!(examples.len(), 2, "{format}");
+        let want = if format == "pptx" { 3 } else { 2 };
+        assert_eq!(examples.len(), want, "{format}");
         input(format, &dir, &examples[0].1);
         let mut plans: Vec<String> = examples.iter().map(|e| e.1.clone()).collect();
         if format == "docx" {

@@ -21,8 +21,8 @@ const { document } = await doc.apply({
 await document.save("report-edited.docx"); // or document.toBytes(); doc never changes
 ```
 
-`docx`, `pptx`, `vsdx` and `xlsx` each have `open`, `help` and, but for
-pptx, `create`. A document has one method per command. A plan is the
+`docx`, `pptx`, `vsdx` and `xlsx` each have `open`, `help` and
+`create`. A document has one method per command. A plan is the
 program's own JSON, and TypeScript knows every operation and field of it.
 Results are the program's JSON. A refusal throws an `EngineError` with
 `code`, `path`, `message` and `hint`:

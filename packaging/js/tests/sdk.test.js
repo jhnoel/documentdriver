@@ -103,6 +103,16 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.equal((await xlsx.createDryRun(undefined, { engine })).dry_run, true);
     });
 
+    it("creates a deck", async () => {
+      const plan = { ops: [{ op: "slide.add", layout: "slideLayout2", as: "s" }, { op: "text.set", at: "$s/s2", html: "Agenda" }] };
+      const { document: deck, aliases } = await pptx.create(/** @type {any} */ (plan), { size: "4:3", accents: "#C0392B", fonts: ["Georgia", "Arial"], engine });
+      assert.deepEqual(aliases, { s: "slide1" });
+      const slide = await deck.read({ slide: "slide1" });
+      assert.deepEqual([slide.size, slide.fonts], [[720, 540], { "+mj-lt": "Georgia", "+mn-lt": "Arial" }]);
+      assert.equal((await pptx.createDryRun(undefined, { engine })).dry_run, true);
+      await assert.rejects(pptx.create(undefined, { accents: "red", engine }), { path: "--accents" });
+    });
+
     it("draws, and renders to bytes", async () => {
       const { document: drawing } = await vsdx.create({ ops: [
         { op: "object.add", at: "page0", geom: "rect", box: [72, 72, 144, 72], name: "A", html: "<p>Start</p>", as: "a" },

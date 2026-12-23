@@ -2406,6 +2406,59 @@ are the precise rules.
   table brings its sheet) plus the package, workbook, styles and shared
   strings count.
 
+### pptx create (proposed, to be accepted by the owner)
+
+```
+documentdriver pptx create [<plan.json|->] [--dry-run] -o <out> [--size 16:9|4:3] [--accents <colours>] [--fonts <names>]
+```
+
+- **What it makes.** A new deck with one slide master, nine layouts and a
+  notes master, and no slides. Given a plan, it applies the plan to that
+  deck, so its `slide.add` operations make exactly the deck's slides, in
+  order: the first is `slide1`. A plan that adds none leaves a deck with
+  no slides. Without a plan the deck has one empty slide of
+  `slideLayout1`. Every pptx operation works in a created deck as in any
+  other; `slide.set_speaker_notes` has the notes master it needs.
+- **Result.** `{"new_base", "dry_run", "saved"}`; with a plan also its
+  `units`, `aliases`, `changed`, `deleted`, `hazards` and `parts`, as
+  `apply` prints them. There is no `base`, and the plan must not have one
+  (`invalid_plan`, path `base`). With `--dry-run` the plan is checked and
+  applied and nothing is written. An existing `<out>` is replaced (§5).
+- **Layouts.** Their addresses are fixed, so a plan can name them before
+  the deck exists. The placeholders of a new slide are `s2`, `s3`, ...:
+
+| `layout` | Name | Placeholders |
+| --- | --- | --- |
+| `slideLayout1` | Title Slide | title, subtitle |
+| `slideLayout2` | Title and Content | title, content |
+| `slideLayout3` | Section Header | title, text |
+| `slideLayout4` | Two Content | title, left content, right content |
+| `slideLayout5` | Comparison | title, left heading, left content, right heading, right content |
+| `slideLayout6` | Title Only | title |
+| `slideLayout7` | Blank | none |
+| `slideLayout8` | Content with Caption | title, content, caption |
+| `slideLayout9` | Picture with Caption | title, picture, caption |
+
+  In content, each `<p>` is a bullet of the layout; `data-level="2"` to
+  `"5"` are the levels below it. Every layout also has date, footer and
+  slide number placeholders, which `slide.add` does not copy (§3).
+- **`--size`** is the slide size, 960 x 540 pt (`16:9`, the default) or
+  720 x 540 pt (`4:3`).
+- **`--accents`** is one to six colours `#RRGGBB`, separated by commas:
+  the theme's `accent1` and those after it, in order; the others keep
+  their defaults. `accent1` is also the colour of bullets and of the bars
+  the layouts draw. No text of the layouts has an accent colour or stands
+  on one.
+- **`--fonts`** is the theme's font for all text, or the font of titles
+  and that of the other text, separated by a comma. The default is
+  Calibri. The tool does not check that a font exists, and does not embed
+  it.
+- A value of these flags in another form is `usage` at the flag, exit 2,
+  and nothing is written.
+- The layouts' boxes, colours, spacing and text sizes are for `read` and
+  `help create` to say: they may change with a release (§11). The
+  addresses, names and placeholders in the table do not.
+
 ## 5. Dry run, staleness, files
 
 - `--dry-run` does everything except write: same validation, same result

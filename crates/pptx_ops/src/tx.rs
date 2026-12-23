@@ -72,6 +72,8 @@ pub struct Tx {
     /// commentIdx is the highest index each comment author uses in the
     /// deck's comments, by p:cm@authorId, once read (commentIndexes).
     pub(crate) comment_idx: RefCell<Option<BTreeMap<String, i64>>>,
+    /// names_in_use is new_names' index of the part names in use.
+    pub(crate) names_in_use: RefCell<Option<NamesInUse>>,
     /// lineSalt is the GUID new table row and column ids derive from
     /// (lineID), drawn at the first one.
     pub(crate) line_salt: RefCell<String>,
@@ -122,6 +124,7 @@ pub fn begin(path: &str, opts: &[plan::PlanOption]) -> Result<Rc<Tx>> {
         made: RefCell::default(),
         retired: RefCell::default(),
         comment_idx: RefCell::default(),
+        names_in_use: RefCell::default(),
         line_salt: RefCell::default(),
         lines: RefCell::default(),
     }))

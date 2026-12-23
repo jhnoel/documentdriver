@@ -1,18 +1,18 @@
 ---
 name: pptx
-description: "Read and edit PowerPoint decks (.pptx): text, shapes, connectors, pictures, tables, speaker notes, and adding, copying, ordering or removing slides. Use it whenever a PowerPoint file is to be read or changed. Uses the documentdriver program."
+description: "Read, edit and create PowerPoint decks (.pptx): text, shapes, connectors, pictures, tables, speaker notes, and adding, copying, ordering or removing slides. Use it whenever a PowerPoint file is to be read or changed. Uses the documentdriver program."
 ---
 
 pptx reads and edits the objects on PowerPoint slides: shapes, connectors,
-groups, pictures and their text. It leaves everything it did not target untouched.
-It makes no new deck: start from an existing one, and write the result to
-another file with -o.
+groups, pictures and their text, and creates new decks. It leaves everything it
+did not target untouched.
 
 usage: documentdriver pptx <command> [arguments]
 
 commands:
   read     list the slides, or show one slide's objects
   apply    apply a plan of operations, all or nothing
+  create   write a new deck, optionally with a plan applied
   xml      print the source XML of one object
   render   rasterise a slide to a PNG, with optional overlays
   help     help [<command>|html|ops|<op>]
@@ -50,6 +50,7 @@ What was asked, and what does it:
   add, copy, move, remove a slide   slide.add, slide.duplicate, slide.reorder, slide.delete
   speaker notes                     slide.set_speaker_notes
   look at the slide                 render
+  a new deck                        create
 
 Example: change a shape's text and colours, and move another
   documentdriver pptx read in.pptx --slide slide1
@@ -76,6 +77,18 @@ with this plan.json:
     {"op": "object.add", "at": "slide1", "kind": "connector", "name": "Order to Ship",
      "geom": "straightConnector1", "from": [210, 444], "to": [300, 444],
      "from_glue": "$a:3", "to_glue": "$b:1", "line": {"w": 1.5, "tail": "triangle"}}
+  ]}
+
+Example: a new deck: a title slide, and a slide with bullets
+  documentdriver pptx create plan.json -o out.pptx
+  documentdriver pptx render out.pptx --slide slide2 -o slide2.png
+with this plan.json:
+  {"ops": [
+    {"op": "slide.add", "layout": "slideLayout1", "as": "t"},
+    {"op": "text.set", "at": "$t/s2", "html": "<p>Quarterly report</p>"},
+    {"op": "slide.add", "layout": "slideLayout2", "as": "b"},
+    {"op": "text.set", "at": "$b/s2", "html": "<p>Results</p>"},
+    {"op": "text.set", "at": "$b/s3", "html": "<p>Sales rose</p><p>Costs fell</p>"}
   ]}
 
 Easily got wrong:

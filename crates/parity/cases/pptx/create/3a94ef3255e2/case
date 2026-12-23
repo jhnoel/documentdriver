@@ -1,0 +1,23 @@
+arg pptx
+arg create
+arg layouts.json
+arg --clock
+arg 2020-01-02T03:04:05Z
+arg --seed
+arg 7
+arg --size
+arg 4:3
+arg --accents
+arg #1F4E79,#C55A11
+arg --fonts
+arg Georgia,Calibri
+arg --pretty
+arg -o
+arg out.pptx
+in 292cf8a26bc4179e94d7ac942e3036db222b23ff5c2a80870b1b418da0dc9313 layouts.json
+in 1c0524aeb5c6941e8928ddb72921292f96425ccbb02780c98c5f55a09e44bd9b dot.png
+exit 0
+stdout 0aeff7f8e0c9d3d27b9948bd6a0fa095fb0e899f0f069570b011acf28d8e5ecb
+stderr e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+out d2e9c40496ea46e7364820bcc2d2c6b99911b2aa651f587b3309105b40b36e97 out.pptx
+ops document.set_properties object.add object.delete slide.add slide.set_speaker_notes text.set

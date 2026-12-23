@@ -27,6 +27,14 @@ impl Workspace {
         self.slides.replace(Vec::new());
     }
 
+    /// slide_appended is slides_changed for an operation that only put the
+    /// slide part at the end of the list: a list read so far stays, with it.
+    pub fn slide_appended(&self, part: &str) {
+        if self.listed.get() {
+            self.slides.borrow_mut().push(part.to_string());
+        }
+    }
+
     /// PartRegion opens a region over the whole of part (the edit core's
     /// Workspace.Part) for a slide operation that changes a part with no
     /// shape tree beside the presentation: the comment authors' lastIdx

@@ -1,0 +1,23 @@
+[package]
+name = "pptx_create"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cli = { path = "../cli" }
+gostd = { path = "../gostd" }
+ids = { path = "../ids" }
+ooxml_ctypes = { path = "../ooxml_ctypes" }
+opc = { path = "../opc" }
+ooxml_xmlscan = { path = "../ooxml_xmlscan" }
+pptx_apply = { path = "../pptx_apply" }
+pptx_derive = { path = "../pptx_derive" }
+pptx_ops = { path = "../pptx_ops" }
+
+[dev-dependencies]
+laws = { path = "../laws" }
+ooxml_tree = { path = "../ooxml_tree" }
+pptx_model = { path = "../pptx_model" }
+
+[lints]
+workspace = true

@@ -1,0 +1,9 @@
+arg pptx
+arg create
+arg --accents
+arg red
+arg -o
+arg out.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 1f274aa94240b18455564a1f3f774c4d5e52bdf6fea663f0df8a584c9ac59168

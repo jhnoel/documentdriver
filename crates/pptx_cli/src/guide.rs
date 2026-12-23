@@ -4,7 +4,7 @@ use cli::{Example, Guide};
 
 /// The guide of pptx.
 pub(crate) const GUIDE: Guide = Guide {
-    when: "Read and edit PowerPoint decks (.pptx): text, shapes, connectors, pictures, tables, speaker notes, and adding, copying, ordering or removing slides. Use it whenever a PowerPoint file is to be read or changed.",
+    when: "Read, edit and create PowerPoint decks (.pptx): text, shapes, connectors, pictures, tables, speaker notes, and adding, copying, ordering or removing slides. Use it whenever a PowerPoint file is to be read or changed.",
     addresses: "Addresses are the ids read shows: slide3 (a slide), slide3/s17 (an object on
 it), slide3/s17/row:2/cell:1 (a table's cell). read alone lists the slides;
 read --slide slide3 shows the objects of one. slide3 is a slide's name, not
@@ -34,6 +34,7 @@ its place: it stays when slides are moved.",
         ),
         ("speaker notes", &["slide.set_speaker_notes"]),
         ("look at the slide", &["render"]),
+        ("a new deck", &["create"]),
     ],
     examples: &[
         Example {
@@ -67,6 +68,21 @@ its place: it stays when slides are moved.",
   {"op": "object.add", "at": "slide1", "kind": "connector", "name": "Order to Ship",
    "geom": "straightConnector1", "from": [210, 444], "to": [300, 444],
    "from_glue": "$a:3", "to_glue": "$b:1", "line": {"w": 1.5, "tail": "triangle"}}
+]}"#,
+        },
+        Example {
+            title: "a new deck: a title slide, and a slide with bullets",
+            commands: &[
+                "create plan.json -o out.pptx",
+                "render out.pptx --slide slide2 -o slide2.png",
+            ],
+            plan: r#"
+{"ops": [
+  {"op": "slide.add", "layout": "slideLayout1", "as": "t"},
+  {"op": "text.set", "at": "$t/s2", "html": "<p>Quarterly report</p>"},
+  {"op": "slide.add", "layout": "slideLayout2", "as": "b"},
+  {"op": "text.set", "at": "$b/s2", "html": "<p>Results</p>"},
+  {"op": "text.set", "at": "$b/s3", "html": "<p>Sales rose</p><p>Costs fell</p>"}
 ]}"#,
         },
     ],

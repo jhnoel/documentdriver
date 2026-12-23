@@ -1,0 +1,9 @@
+arg pptx
+arg create
+arg --fonts
+arg A,B,C
+arg -o
+arg out.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 8b116535733b73bb059c9b3c4df3d5950a7fb6ed3163fed2383c77ad3d0e2b2e

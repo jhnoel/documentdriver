@@ -1,0 +1,9 @@
+arg pptx
+arg create
+arg --size
+arg 16:10
+arg -o
+arg out.pptx
+exit 2
+stdout e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+stderr 0c37f2eb9bb3fedc2bd047b6553818737244b468a323283b3926b0aff6578462

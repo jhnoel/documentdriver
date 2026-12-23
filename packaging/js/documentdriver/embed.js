@@ -521,6 +521,8 @@ const pptx = Object.freeze(defineFormat("pptx", [
   { name: "readSvg", command: "read", shape: "text", args: [], flags: [["slide", "slide", "string"], ["detail", "detail", "string"], ["ids", "ids", "strings"], ["region", "region", "numbers"], ["units", "units", "string"]], fixed: ["--format=svg"] },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]] },
   { name: "applyDryRun", command: "apply", shape: "applyDryRun", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]], fixed: ["--dry-run"] },
+  { name: "create", command: "create", shape: "create", args: [["plan", "plan", true]], flags: [["size", "size", "string"], ["accents", "accents", "strings"], ["fonts", "fonts", "strings"]] },
+  { name: "createDryRun", command: "create", shape: "createDryRun", args: [["plan", "plan", true]], flags: [["size", "size", "string"], ["accents", "accents", "strings"], ["fonts", "fonts", "strings"]], fixed: ["--dry-run"] },
   { name: "xml", command: "xml", shape: "text", args: [["address", "string"]], flags: [] },
   { name: "xmlBytes", command: "xml", shape: "bytes", args: [["address", "string"]], flags: [] },
   { name: "render", command: "render", shape: "file", args: [], flags: [["slide", "slide", "string"], ["overlay", "overlay", "strings"], ["ids", "ids", "strings"], ["scale", "scale", "number"]] },

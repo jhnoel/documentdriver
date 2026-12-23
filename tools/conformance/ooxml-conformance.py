@@ -50,6 +50,10 @@ Inputs, all optional but at least one plan source is needed:
                         internal/testdeck); each is checked, and every
                         --fixture-plans plan is applied to it
   --fixture-plans DIR   plans for the fixture decks (default: tools/conformance/plans)
+  --pptx-create [PLAN]  `pptx create` without a plan, on tools/conformance/pptx
+                        and the help example, and on the plans given, each in
+                        two looks; a created deck may have no error at all.
+                        Only the Rust program has the command
   --repo-plans DIR      plans (eval/plans) applied to the corpus deck their task
                         names (--tasks DIR, task.json deck.path under --corpus)
 
@@ -500,6 +504,36 @@ def check_docx_create(job):
         shutil.rmtree(work, ignore_errors=True)
 
 
+# The looks `pptx create` makes each deck in: the defaults, and every option.
+PPTX_LOOKS = [[], ['--size', '4:3', '--accents', '#C0392B,#1F4E79', '--fonts', 'Georgia,Arial']]
+
+
+def check_pptx_create(job):
+    """pptx create on one plan (None: no plan) in one look: the output may have no
+    error at all."""
+    global _process_validator
+    label, plan, look, binary, cwd, keep = job
+    if _process_validator is None:
+        _process_validator = Validator()
+    work = Path(tempfile.mkdtemp(prefix='conformance-create-'))
+    result = {'label': label, 'input': collections.Counter(), 'applied': [], 'rejected': [], 'failures': []}
+    try:
+        out = work / 'created.pptx'
+        run = subprocess.run([binary, 'pptx', 'create', *([str(plan)] if plan else []), '-o', str(out), *look, *SEED_ARGS],
+                             capture_output=True, text=True, cwd=cwd)
+        if run.returncode != 0:
+            result['failures'].append(f'{label}: create refused: {run.stderr.strip()[:300]}')
+            return result
+        result['applied'].append('create')
+        if keep:
+            shutil.copyfile(out, Path(keep) / f'{label.replace(" ", "-")}.pptx')
+        for (part, message), count in sorted(_process_validator.errors(out.read_bytes()).items()):
+            result['failures'].append(f'{label}: created deck has {part}: {message[:240]} (x{count})')
+        return result
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def load_docx_jobs(args):
     """(label, source, [(plan id, ops)]) for the plans of docx-plans.jsonl: `source` is
     a file of this repository, `corpus` one of --docx-corpus, without which its
@@ -624,6 +658,8 @@ def main():
                         help='do not apply docx-strict-plans.json to the Strict documents of --docx-corpus')
     parser.add_argument('--docx-create', nargs='*', default=sorted(str(p) for p in (HERE / 'docx').glob('*.html')),
                         help='HTML files for docx create (default: tools/conformance/docx/*.html)')
+    parser.add_argument('--pptx-create', nargs='*', metavar='PLAN',
+                        help='check pptx create too, of the Rust program (--cli): without a plan, on tools/conformance/pptx/*.json and on the plans given')
     args = parser.parse_args()
     if args.jobs < 1:
         parser.error('--jobs must be positive')
@@ -664,6 +700,16 @@ def main():
         else:
             with ProcessPoolExecutor(max_workers=args.jobs) as pool:
                 results += list(pool.map(check_docx_source, docx_jobs)) + list(pool.map(check_docx_create, create_jobs))
+    if args.pptx_create is not None:
+        own = [None, *sorted((HERE / 'pptx').glob('*.json')), HERE.parents[1] / 'crates' / 'pptx_cli' / 'src' / 'create_example.json']
+        plans = own + [Path(p).resolve() for p in args.pptx_create]
+        create_jobs = [(f'pptx create {plan.stem if plan else "no plan"}{" styled" if look else ""}', plan, look, binary,
+                        str(HERE / 'pptx'), keep) for plan in plans for look in PPTX_LOOKS]
+        if args.jobs == 1:
+            results += list(map(check_pptx_create, create_jobs))
+        else:
+            with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+                results += list(pool.map(check_pptx_create, create_jobs))
 
     failures, applied = [], 0
     for r in results:

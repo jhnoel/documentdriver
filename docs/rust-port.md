@@ -104,6 +104,10 @@ from the system becomes a string through `gostd::os::text`.
 - When the reader of its output goes away, the program ends with exit code
   141, which is what a shell reports for a program ended by SIGPIPE.
 
+## What only the Rust program has
+
+- `pptx create` (`crates/pptx_create`, `crates/pptx_cli/src/create.rs`; `docs/design.md`, "pptx create"). Its golden parts are in `testdata/pptx/create`, its recorded cases are this program's own (`crates/parity/README.md`).
+
 ## Public repository
 
 Everything pushed is public and permanent. `tools/hygiene.sh` runs before

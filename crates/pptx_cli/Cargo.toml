@@ -10,6 +10,7 @@ godrive = { path = "../godrive" }
 gostd = { path = "../gostd" }
 opc = { path = "../opc" }
 pptx_apply = { path = "../pptx_apply" }
+pptx_create = { path = "../pptx_create" }
 pptx_derive = { path = "../pptx_derive" }
 pptx_model = { path = "../pptx_model" }
 pptx_ops = { path = "../pptx_ops" }

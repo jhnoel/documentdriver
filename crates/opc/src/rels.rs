@@ -326,6 +326,7 @@ impl Rels {
     /// existed.
     pub fn remove(&self, id: &str) -> bool {
         *self.links.borrow_mut() = LinkIndex::default();
+        self.pkg.name_gone();
         let gone = self.lookup(id).is_some_and(|e| e.remove().is_ok());
         if gone {
             self.removed.borrow_mut().insert(id.to_string());
@@ -348,6 +349,7 @@ impl Rels {
     /// part in its write set.
     pub fn set_target(&self, id: &str, target: &str) -> Result<()> {
         *self.links.borrow_mut() = LinkIndex::default();
+        self.pkg.name_gone();
         match self.lookup(id) {
             Some(e) => e.set_attr("Target", target),
             None => Err(

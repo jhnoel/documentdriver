@@ -5,7 +5,8 @@ without breaking them, built on one lossless OOXML engine in Rust,
 with no `unsafe` code and one small dependency. A command is `documentdriver <format> <command>`, for four formats:
 
 - `pptx` reads and edits the objects on PowerPoint slides (shapes,
-  connectors, groups, pictures and their text) as native DrawingML.
+  connectors, groups, pictures and their text) as native DrawingML,
+  and creates new decks.
 - `docx` reads Word documents (text, tables, sections, comments, tracked
   changes, equations as LaTeX), edits them, with changes tracked or direct,
   and creates new ones from HTML.
@@ -135,6 +136,7 @@ documentdriver pptx read deck.pptx --slide slide3        # the slide's objects
 documentdriver pptx help ops                             # the operations of a plan
 documentdriver pptx apply deck.pptx plan.json --dry-run  # check a plan; writes nothing
 documentdriver pptx apply deck.pptx plan.json -o out.pptx
+documentdriver pptx create plan.json -o new.pptx         # a new deck with the plan applied
 
 documentdriver docx read report.docx                     # markup, tables, sections, comments
 documentdriver docx find report.docx "indemnif"          # paragraphs containing the text

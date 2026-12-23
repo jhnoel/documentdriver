@@ -1,6 +1,6 @@
 // Checked, not run: what the published types take and refuse.
 
-import { docx, open, xlsx, type EngineError } from "../documentdriver/index.js";
+import { docx, open, pptx, xlsx, type EngineError } from "../documentdriver/index.js";
 import type { Embed, Embedded, EmbedWithHandles, Handle, Host, RunRequest } from "../documentdriver/embed.js";
 import type { Color, Line, Op } from "../documentdriver/pptx.js";
 import type { Op as DrawingOp } from "../documentdriver/vsdx.js";
@@ -28,6 +28,9 @@ export async function types(e: EngineError): Promise<void> {
   await doc.apply({ change_mode: "direct", ops: [{ op: "text.swap", at: "x" }] });
   // @ts-expect-error: a misspelt field
   await xlsx.create({ ops: [{ op: "cell.set", at: "A!A1", valeu: 1, value: 2 }] });
+  await pptx.create({ ops: [{ op: "slide.add", layout: "slideLayout1" }] }, { size: "4:3" });
+  // @ts-expect-error: a size the program does not have
+  await pptx.create(undefined, { size: "16:10" });
   // @ts-expect-error: a value outside the list
   await doc.read({ view: "finl" });
   // @ts-expect-error: a render names its slide

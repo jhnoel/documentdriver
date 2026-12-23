@@ -1,1 +1,0 @@
-{"errors":[{"code":"usage","message":"create needs a format: `documentdriver docx|xlsx|vsdx create`","hint":"run `documentdriver docx help create`"}]}
