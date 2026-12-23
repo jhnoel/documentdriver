@@ -59,11 +59,11 @@ func TestAliasesAfterDelete(t *testing.T) {
 			want: map[string]string{}},
 		{name: "row insert",
 			ops:  `{"op":"table.insert","at":"00000001","position":"after","rows":2,"columns":1,"as":"t"},{"op":"row.insert","at":"$t/row:1","position":"after","count":2,"as":"r"}`,
-			want: map[string]string{"t": "table:1", "t_r1c1": "*", "t_r2c1": "*", "r/row:1": "table:1/row:2", "r/row:2": "table:1/row:3"}},
+			want: map[string]string{"t": "table:1", "t_r1c1": "*", "t_r2c1": "*", "r/row:1": "table:1/row:2", "r/row:2": "table:1/row:3", "r_r1c1": "*", "r_r2c1": "*"}},
 		{name: "row insert, one deleted",
 			ops: `{"op":"table.insert","at":"00000001","position":"after","rows":1,"columns":1,"as":"t"},{"op":"row.insert","at":"$t/row:1","position":"before","count":2,"as":"r"},` +
 				`{"op":"row.delete","at":"$r/row:1","count":1}`,
-			want: map[string]string{"t": "table:1", "t_r1c1": "*", "r/row:2": "table:1/row:1"}},
+			want: map[string]string{"t": "table:1", "t_r1c1": "*", "r/row:2": "table:1/row:1", "r_r2c1": "*"}},
 		{name: "column insert",
 			ops:  `{"op":"table.insert","at":"00000001","position":"after","rows":2,"columns":1,"as":"t"},{"op":"column.insert","at":"$t/column:1","position":"after","count":1,"as":"c"}`,
 			want: map[string]string{"t": "table:1", "t_r1c1": "*", "t_r2c1": "*", "c/row:1/cell:1": "table:1/row:1/cell:2", "c/row:2/cell:1": "table:1/row:2/cell:2"}},

@@ -315,6 +315,9 @@ var insertRowsRules = []Rule{
 	rule(countMsg, "count",
 		func(r *InsertRows) bool { return badCount(r.Count) },
 		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":0}`),
+	rule("cells needs count 1", "count",
+		func(r *InsertRows) bool { return r.Cells != nil && r.Count != 1 },
+		`{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}`),
 }
 
 var deleteRowsRules = []Rule{

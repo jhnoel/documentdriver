@@ -365,6 +365,14 @@ mod tests {
                 "invalid_operation ops[0].count",
             ),
             (
+                r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a",""]}"#,
+                "",
+            ),
+            (
+                r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}"#,
+                "invalid_operation ops[0].count",
+            ),
+            (
                 r#"{"op":"paragraph.format","at":"0000000A","alignment":"JUSTIFY"}"#,
                 "invalid_operation ops[0].alignment",
             ),

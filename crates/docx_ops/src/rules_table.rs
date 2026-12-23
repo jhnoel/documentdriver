@@ -502,6 +502,12 @@ pub(crate) fn insert_rows_rules() -> Vec<Rule> {
             |r: &InsertRows| bad_count(r.count),
             r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":0}"#,
         ),
+        rule(
+            "cells needs count 1",
+            "count",
+            |r: &InsertRows| r.cells.is_some() && r.count.0 != 1,
+            r#"{"op":"row.insert","at":"table:1/row:1","position":"after","count":2,"cells":["a"]}"#,
+        ),
     ]
 }
 

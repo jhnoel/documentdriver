@@ -1,6 +1,8 @@
 //! The structural table operations on rows and cells that hold text
 //! boxes, namespace declarations and markers.
-use crate::laws_test::{LAW_AUTHOR, read_file, refusal, run_plan, write_docx};
+use crate::laws_test::{
+    LAW_AUTHOR, main_xml, project, read_file, refusal, run_plan, settle_file, write_docx,
+};
 use laws::{DIRECT, TRACK};
 
 /// GRID_BODY is a plain 2x2 table between two paragraphs.
@@ -117,5 +119,54 @@ fn insert_table_before_markers() {
             paragraph.ends_with("/>") || paragraph.ends_with("</w:p>"),
             "before {end:?} the cell does not end in a paragraph:\n{got}"
         );
+    }
+}
+
+/// row.insert fills its new row from cells, the cells left out empty, and
+/// a later operation of the plan writes to a cell's paragraph by its
+/// alias. read shows the row as written; tracked, rejecting it gives the
+/// input back.
+#[test]
+fn insert_row_cells() {
+    let (dir, path) = write_docx(GRID_BODY);
+    let ops = r#"[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"},{"op":"text.insert","at":"$r_r1c2","position":"after","with":"filled"}]"#;
+    for mode in [DIRECT, TRACK] {
+        let mut out = dir.file("out.docx");
+        run_plan(&path, &out, mode, ops).unwrap_or_else(|e| panic!("{mode}: {e}"));
+        if mode == TRACK {
+            let settled = dir.file("settled.docx");
+            settle_file(&out, &settled, false).unwrap();
+            assert_eq!(main_xml(&settled), main_xml(&path), "rejected");
+            assert!(main_xml(&out).matches("<w:ins ").count() >= 3, "recorded");
+            settle_file(&out, &settled, true).unwrap();
+            out = settled;
+        }
+        let xml = main_xml(&out);
+        let row = xml.split("<w:tr>").nth(2).unwrap();
+        let (first, second) = row.split_once("</w:tc><w:tc>").unwrap();
+        assert!(
+            first.starts_with("<w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW")
+                && first.contains("<w:rPr><w:b/></w:rPr><w:t>new</w:t>")
+                && first.contains("> text</w:t>")
+                && second.contains("<w:r><w:t>filled</w:t></w:r></w:p></w:tc></w:tr>"),
+            "{mode}: {row}"
+        );
+        let shown = project(&out).unwrap();
+        assert!(shown.contains("<b>new</b> text"), "{mode}: {shown}");
+    }
+    let refused = |cells: &str| {
+        let op = format!(
+            r#"{{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":{cells}}}"#
+        );
+        after(GRID_BODY, TRACK, &op).unwrap_err()
+    };
+    for (cells, want) in [
+        (r#"["a","b","c"]"#, "operation_failed ops[0].cells"),
+        (
+            r#"["a","<foo>b</foo>"]"#,
+            "invalid_operation ops[0].cells[1]",
+        ),
+    ] {
+        assert_eq!(refused(cells), want);
     }
 }

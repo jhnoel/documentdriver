@@ -82,6 +82,7 @@ mod tests {
                     at: "table:1/row:2".into(),
                     position: InsertPosition("after".into()),
                     count: Whole(1),
+                    cells: None,
                     alias: ptr("r".into()),
                 }),
                 accept_all(),

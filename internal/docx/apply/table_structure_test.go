@@ -1,6 +1,8 @@
 package apply
 
 import (
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -99,6 +101,10 @@ func TestTableStructureRefusals(t *testing.T) {
 		{"merge tracked", gridBody, `[{"op":"cell.merge","at":"table:1/row:1/cell:1","row_span":1,"column_span":2}]`, []string{"track"}, "refused_in_mode", "ops[0]"},
 		{"split tracked", merged, `[{"op":"cell.split","at":"table:1/row:2/cell:1"}]`, []string{"track"}, "refused_in_mode", "ops[0]"},
 		{"row insert in a merged table", merged, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
+		{"more cells than the row has", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a","b","c"]}]`, []string{"track", "direct"}, "operation_failed", "ops[0].cells"},
+		{"a cell's html", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a","<foo>b</foo>"]}]`, []string{"track", "direct"}, "invalid_operation", "ops[0].cells[1]"},
+		{"a note in a cell", gridBody, `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["a<footnote>n</footnote>"]}]`, []string{"track", "direct"}, "invalid_operation", "ops[0].cells[0]<footnote>"},
+		{"a cell alias taken", gridBody, `[{"op":"paragraph.insert","at":"0000000A","position":"after","html":"<p>x</p>","as":"r_r1c2"},{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"as":"r"}]`, []string{"track", "direct"}, "invalid_operation", "ops[1].as"},
 		{"foreign revision", foreign, `[{"op":"row.delete","at":"table:1/row:1","count":1}]`, []string{"track", "direct"}, "operation_failed", "ops[0].at"},
 		{"every row", gridBody, `[{"op":"row.delete","at":"table:1/row:1","count":2}]`, []string{"track", "direct"}, "operation_failed", "ops[0].count"},
 		{"every column", gridBody, `[{"op":"column.delete","at":"table:1/column:1","count":2}]`, []string{"direct"}, "operation_failed", "ops[0].count"},
@@ -221,6 +227,52 @@ func TestInsertTableBeforeMarkers(t *testing.T) {
 		i := strings.LastIndex(got, "</w:tbl>"+end+"<w:p")
 		if i < 0 || !strings.HasSuffix(got, "</w:p></w:tc></w:tr></w:tbl>") && !strings.HasSuffix(got, "/></w:tc></w:tr></w:tbl>") {
 			t.Errorf("before %q the cell does not end in a paragraph:\n%s", end, got)
+		}
+	}
+}
+
+// TestInsertRowCells: row.insert fills its new row from cells, the cells
+// left out empty, and a later operation of the plan writes to a cell's
+// paragraph by its alias, whose address the result gives. read shows the
+// row as written; tracked, rejecting it gives the input back.
+func TestInsertRowCells(t *testing.T) {
+	path := writeDocx(t, gridBody)
+	input := mainXML(t, path)
+	for _, mode := range []string{"direct", "track"} {
+		out := filepath.Join(t.TempDir(), "out.docx")
+		ops := `[{"op":"row.insert","at":"table:1/row:1","position":"after","count":1,"cells":["<b>new</b> &amp; \"text\""],"as":"r"},` +
+			`{"op":"text.insert","at":"$r_r1c2","position":"after","with":"filled"}]`
+		if err := runPlan(path, out, mode, ops); err != nil {
+			t.Fatalf("%s: %v", mode, err)
+		}
+		if mode == "track" {
+			back := filepath.Join(t.TempDir(), "back.docx")
+			if err := settleFile(out, back, false); err != nil {
+				t.Fatal(err)
+			}
+			if got := mainXML(t, back); got != input {
+				t.Errorf("rejected:\n%s\nwant\n%s", got, input)
+			}
+			if got := tableXML(t, out); !strings.Contains(got, `<w:trPr><w:cantSplit/><w:ins `) || strings.Count(got, "<w:ins ") < 3 {
+				t.Errorf("the row and its text are not recorded as inserted:\n%s", got)
+			}
+			out = settled(t, out)
+		}
+		row := regexp.MustCompile(` w14:paraId="[0-9A-F]{8}"| xml:space="preserve"`).ReplaceAllString(strings.Split(tableXML(t, out), "<w:tr>")[2], "")
+		if want := `<w:trPr><w:cantSplit/></w:trPr><w:tc><w:tcPr><w:tcW w:w="2000" w:type="dxa"/></w:tcPr><w:p><w:r><w:rPr><w:b/></w:rPr><w:t>new</w:t></w:r><w:r><w:t> &amp; "text"</w:t></w:r></w:p></w:tc>` +
+			`<w:tc><w:p><w:r><w:t>filled</w:t></w:r></w:p></w:tc></w:tr>`; row != want {
+			t.Errorf("%s: the new row is\n%s\nwant\n%s", mode, row, want)
+		}
+		r, err := runText(path, opsText(t, path, mode, ops), Options{View: viewOpt})
+		if err != nil || r.Outcome != Previewed {
+			t.Fatalf("%s: %+v, %v", mode, r, err)
+		}
+		id := r.Aliases["r_r1c2"]
+		if r.Aliases["r/row:1"] != "table:1/row:2" || !strings.Contains(string(zipEntries(t, r.Snapshot)["word/document.xml"]), `w14:paraId="`+id+`"`) {
+			t.Errorf("%s: aliases %v", mode, r.Aliases)
+		}
+		if doc, err := project(out); err != nil || !strings.Contains(doc, "<b>new</b> &amp; ") || !strings.Contains(doc, "filled") {
+			t.Errorf("%s: read does not show the row: %v", mode, err)
 		}
 	}
 }

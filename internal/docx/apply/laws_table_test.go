@@ -589,6 +589,9 @@ func TestTableStructureModeLaws(t *testing.T) {
 		tb := tables[0].at
 		suites := []*laws.ModeSuite{
 			tableModeSuite("row.insert", laws.AcceptAuthored, `{"op":"row.insert","at":"`+tb+`/row:1","position":"after","count":2,"as":"r"}`),
+			tableModeSuite("row.insert with cells", laws.AcceptAuthored,
+				`{"op":"row.insert","at":"`+tb+`/row:1","position":"after","count":1,"cells":["<b>new</b> text"],"as":"r"}`,
+				`{"op":"text.replace","at":"$r_r1c1","select":"text","with":"word"}`),
 			tableModeSuite("row.delete", laws.AcceptAuthored, `{"op":"row.delete","at":"`+tb+`/row:1","count":1}`),
 			tableModeSuite("row.insert then row.delete", laws.AcceptAuthored,
 				`{"op":"row.insert","at":"`+tb+`/row:1","position":"before","count":1}`, `{"op":"row.delete","at":"`+tb+`/row:1","count":1}`),

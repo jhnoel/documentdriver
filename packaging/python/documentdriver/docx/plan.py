@@ -1015,24 +1015,27 @@ class Plan(_Plan):
         return self._op("table.format", ("at", at), ("format", format))
 
     def row_insert(self, *, at: str, position: Literal["before", "after"], count: int,
+                   cells: Optional[Union[List[str], Tuple[str, ...]]] = None,
                    as_: Optional[str] = None) -> "Plan":
         r"""row.insert
 
-        Insert `count` rows before or after the row `at`. With `as`, the rows are the group `$<as>`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
+        Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, the rows are the group `$<as>`, and cell M of new row N is the paragraph alias `$<as>_rNcM`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision.
 
         fields:
           at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
           position           before|after, required. Before or after at.
           count              integer, required. 1 to 100.
-          as                 string, optional. A name for what is new; later operations write $name for it.
+          cells              list of string, optional. The new row's content, inline HTML for each cell from the left; with count 1.
+          as                 string, optional. A name for what is new; later operations write $name/row:1 for the row and $name_r1c1, $name_r1c2, ... for its cells' paragraphs.
 
         rules:
           at is a table:N/row:N address (N from 1), or $name/row:N with an alias an earlier as defined
           as must match [A-Za-z_][A-Za-z0-9_]*
           count must be 1..100
+          cells needs count 1
         """
         return self._op("row.insert", ("at", at), ("position", position), ("count", count),
-                        ("as", as_))
+                        ("cells", cells), ("as", as_))
 
     def row_delete(self, *, at: str, count: int) -> "Plan":
         r"""row.delete

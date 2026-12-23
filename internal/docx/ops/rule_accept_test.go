@@ -58,6 +58,7 @@ var ruleFixes = map[string][]ruleFix{
 	"equation must be positive (1-based)":                                                    {{`equation:0`, `equation:1`}},
 
 	// Tables.
+	"cells needs count 1":                         {{`"count":2`, `"count":1`}},
 	"table.insert dimensions must be 1..100":      {{`"rows":0,"columns":2`, `"rows":100,"columns":100`}},
 	"cells has at most rows rows":                 {{`"rows":1`, `"rows":3`}},
 	"each row of cells has at most columns cells": {{`"columns":1`, `"columns":2`}},
