@@ -42,7 +42,11 @@ fn check(command: &str, v: &Value, rows: &[Keys]) {
         .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
         .collect();
     let mut found = BTreeSet::new();
-    keys(v, &["properties", "cell_properties", "styles"], &mut found);
+    keys(
+        v,
+        &["properties", "shared_cell_properties", "styles"],
+        &mut found,
+    );
     // Every result of the program has it.
     found.remove("format");
     for k in found {

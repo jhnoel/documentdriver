@@ -659,9 +659,10 @@ result (a key with nothing to say is left out):
                             snake_case, with their attributes as stored (sz in
                             eighths of a point), enumerated values in
                             snake_case and colours as #RRGGBB:
-                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}};
-                            of a cell also an index from 0 into cell_properties
-  cell_properties[]         properties several cells share
+                            {"tbl_borders":{"top":{"val":"single","sz":"4","color":"#FF0000"}}}
+  shared_cell_properties[]  properties several cells have, once; such a cell
+                            has shared_properties, the index here from 0, in
+                            place of properties
   sections[]                id; index, from 1; final; implicit, when the file
                             stores no properties for it; boundary_after, the
                             paragraph that ends it; paragraph_start,
