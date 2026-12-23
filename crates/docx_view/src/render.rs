@@ -448,7 +448,7 @@ impl PartCtx {
                 " data-list=\"",
                 &escape_attr(&first.id),
                 "\" data-level=\"",
-                &level.to_string(),
+                &level.saturating_add(1).to_string(),
                 "\"",
             ],
         );

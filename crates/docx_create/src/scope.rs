@@ -64,7 +64,7 @@ refused):
   html@{INDENT_CHARS_ATTR}  a value that is not left, right and
                            first-line in characters, or an indent CSS
                            also gives
-  html@data-level          a level that is not 0 to 8
+  html@data-level          a level that is not 1 to 9
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level

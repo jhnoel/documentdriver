@@ -2,7 +2,7 @@
 //! linearly more on a document of four times the paragraphs, in memory and,
 //! with LAWS_TIME_VERDICT=1, in time.
 use crate::boxcopies_test::{para, two_copies};
-use crate::laws_test::view_opt;
+use crate::laws_test::{view_opt, write_docx};
 use crate::*;
 use gostd::Result;
 use laws::{DIRECT, Setup, TRACK, TempDir};
@@ -188,9 +188,49 @@ fn reads() {
     check("reads", "docx find", &|n| {
         let b = input(n);
         Ok(Box::new(move || {
-            docx_read::find(&b, "ordinary text", false, "", &opt()).map(drop)
+            docx_read::find(
+                &b,
+                &docx_read::FindRequest {
+                    query: "ordinary text".into(),
+                    ..Default::default()
+                },
+                &opt(),
+            )
+            .map(drop)
         }))
     });
+}
+
+/// find with every match in one paragraph beside a field, in one text
+/// element, one run or a run each.
+#[test]
+fn find_many_matches() {
+    let shapes: [(&str, fn(usize) -> String); 3] = [
+        ("one text", |n| {
+            format!("<w:r><w:t>{}</w:t></w:r>", "ab cd ".repeat(n))
+        }),
+        ("one run", |n| {
+            format!("<w:r>{}</w:r>", "<w:t>ab cd</w:t><w:tab/>".repeat(n))
+        }),
+        ("many runs", |n| "<w:r><w:t>ab cd</w:t></w:r>".repeat(n)),
+    ];
+    for (name, content) in shapes {
+        check("find_many_matches", &format!("docx find, {name}"), &|n| {
+            let field = r#"<w:fldSimple w:instr="PAGE"><w:r><w:t>9</w:t></w:r></w:fldSimple>"#;
+            let doc = write_docx(&format!(
+                r#"<w:p w14:paraId="0000000A">{}{field}</w:p>"#,
+                content(n * 20)
+            ));
+            let b = std::fs::read(&doc.1).unwrap();
+            Ok(Box::new(move || {
+                let req = docx_read::FindRequest {
+                    query: "cd".into(),
+                    ..Default::default()
+                };
+                docx_read::find(&b, &req, &Default::default()).map(drop)
+            }))
+        });
+    }
 }
 
 /// The operations on the large document. MID is the paragraph in its

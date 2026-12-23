@@ -393,9 +393,13 @@ mod tests {
                 r#"{"op":"paragraph.format","at":"0000000A","line_spacing":["multiple",2]}"#,
                 "invalid_plan ops[0].line_spacing",
             ),
-            (r#"{"op":"list.set","at":["0000000A"],"level":8}"#, ""),
+            (r#"{"op":"list.set","at":["0000000A"],"level":9}"#, ""),
             (
-                r#"{"op":"list.set","at":["0000000A"],"level":9}"#,
+                r#"{"op":"list.set","at":["0000000A"],"level":10}"#,
+                "invalid_operation ops[0].level",
+            ),
+            (
+                r#"{"op":"list.set","at":["0000000A"],"level":0}"#,
                 "invalid_operation ops[0].level",
             ),
             (r#"{"op":"list.set","at":["0000000A"],"start":0}"#, ""),
@@ -410,6 +414,14 @@ mod tests {
             (
                 r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","restart_after":256}]}"#,
                 "invalid_operation ops[0].levels[0].restart_after",
+            ),
+            (
+                r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1."},{"format":"decimal","label":"%2.","restart_after":0}]}"#,
+                "invalid_operation ops[0].levels[1].restart_after",
+            ),
+            (
+                r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1."},{"format":"decimal","label":"%2.","restart_after":1}]}"#,
+                "",
             ),
             (
                 r#"{"op":"list.set","at":["0000000A"],"levels":[{"format":"decimal","label":"%1.","start":2147483647}]}"#,

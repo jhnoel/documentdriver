@@ -41,8 +41,8 @@ for (const [name, engine] of Object.entries(engines)) {
       const { matches } = await doc.find("draft");
       assert.equal(matches.length, 2);
       /** @type {docx.Op[]} */
-      const ops = matches.map((/** @type {any} */ m) => ({ op: "text.replace", at: m.id, select: "draft", with: "final", all: true }));
-      ops.push({ op: "paragraph.insert", at: matches[1].id, position: "after", html: "<p>Reviewed.</p>", as: "note" });
+      const ops = matches.map((/** @type {any} */ m) => ({ op: "text.replace", at: m.at, select: "draft", with: "final", all: true }));
+      ops.push({ op: "paragraph.insert", at: matches[1].at, position: "after", html: "<p>Reviewed.</p>", as: "note" });
       ops.push({ op: "comment.add", at: "$note", text: "Check the date" });
       const plan = /** @type {docx.Plan} */ ({ change_mode: "track", author: "Ada", base: doc.base, ops });
 
@@ -57,7 +57,7 @@ for (const [name, engine] of Object.entries(engines)) {
       assert.equal(edited.base, result.new_base);
       assert(result.aliases?.note);
       assert.deepEqual(doc.toBytes(), before);
-      assert.equal((await edited.find("draft", { view: "final" })).matches.length, 0);
+      assert.equal((await edited.find("draft", { limit: 1 })).matches.length, 0);
       assert.equal((await edited.read({ kind: "comments" })).comments[0].root.text, "Check the date");
       assert.equal((await edited.validate({ against: doc })).valid, true);
       assert.deepEqual((await doc.diff(edited, { changed: "ids" })).changed, result.changed);

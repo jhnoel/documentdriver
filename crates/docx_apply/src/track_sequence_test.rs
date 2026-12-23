@@ -226,7 +226,7 @@ fn track_list_set_after_a_tail_deletion() {
     let body = para("0000000A", "", &run("a"))
         + &para("0000000B", "", &run("b"))
         + &para("0000000C", "", &run("c"));
-    let list = r#"{"op":"list.set","at":["0000000B"],"level":0,"levels":[{"format":"decimal","label":"%1."}]}"#;
+    let list = r#"{"op":"list.set","at":["0000000B"],"level":1,"levels":[{"format":"decimal","label":"%1."}]}"#;
     sequence(
         "delete the last paragraph, then list the one before",
         &body,

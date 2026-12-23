@@ -585,23 +585,32 @@ options:
   view: "markup" | "final" | "original" - the text with tracked changes
       shown (markup, the default), accepted (final) or rejected (original)
 ` },
-  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["view", "view", "string"]],
-    help: `doc.find(query, { ignoreCase?, view? })
+  { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["limit", "limit", "number"]],
+    help: `doc.find(query, { ignoreCase?, limit? })
 
 List the paragraphs whose text contains the query.
 
 Returns {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when
-different, selectable_text. Use selectable_text when present (even if empty),
-otherwise text, for select. The empty query matches every paragraph. Body
-matches come first, then those of its text boxes, then headers and footers,
-then footnotes and endnotes; those have "story" (text_box, header, footer,
-footnote, endnote) and no index.
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at
+0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches
+a ruby, a field, a drawing, a note, a content_control or alternate_content
+(stored in several forms), crosses the edge of a comment or of a text
+direction, or is unreadable, in content no operation edits. With
+"change_mode": "direct" text in a tracked change or a comment is refused too.
+Matches in the body come first and have index, the paragraph's place in it;
+then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote). The
+empty query matches every paragraph with text. A cut search has
+truncated.after, the last match returned.
 
 options:
-  ignoreCase: boolean - match letters of either case
-  view: "markup" | "final" | "original" - the text to search (default
-      markup)
+  ignoreCase: boolean - match letters of either case (simple Unicode case
+      folding)
+  limit: number - at most n matches (default 10000; 0 is no limit)
 ` },
   { name: "apply", command: "apply", shape: "apply", args: [["plan", "plan"]], flags: [["changed", "changed", "string"]],
     help: `doc.apply(plan, { changed? })
@@ -795,7 +804,7 @@ refused):
   html@data-indent-chars  a value that is not left, right and
                            first-line in characters, or an indent CSS
                            also gives
-  html@data-level          a level that is not 0 to 8
+  html@data-level          a level that is not 1 to 9
   html@data-list           a value that is not a decimal from 1 to
                            2147483647, or lists of one data-list with
                            different formats at one level
@@ -837,10 +846,10 @@ Work in this order: open, read or find to get addresses, apply one plan with eve
 edit, look at hazards, save.
 
 const doc = await docx.open("report.docx");
-const { matches } = await doc.find("teh");            // [{ id: "0A1B2C3D", text: "..." }]
+const { matches } = await doc.find("teh");            // [{ at: "0A1B2C3D", text: "..." }]
 const r = await doc.apply({
   change_mode: "track", author: "Ada",                // or change_mode: "direct"
-  ops: matches.map((m) => ({ op: "text.replace", at: m.id, select: "teh", with: "the", all: true })),
+  ops: matches.map((m) => ({ op: "text.replace", at: m.at, select: "teh", with: "the", all: true })),
 });
 await r.document.save("out.docx");                    // r.hazards lists what the edit left wrong
 
@@ -851,7 +860,7 @@ throws an EngineError with code, path and message.
 
 Methods, each giving a promise:
   doc.read({ kind?, view? }) - Show the document, or one kind of thing in it
-  doc.find(query, { ignoreCase?, view? }) - List the paragraphs whose text contains the query
+  doc.find(query, { ignoreCase?, limit? }) - List the paragraphs whose text contains the query
   doc.apply(plan, { changed? }) - Apply a plan of operations, all or nothing
   doc.applyDryRun(plan, { changed? }) - Checks what apply would do and makes no document
   doc.diff(other, { changed? }) - Show what turns one document into the other

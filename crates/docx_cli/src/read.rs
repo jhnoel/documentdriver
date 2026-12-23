@@ -88,24 +88,60 @@ pub(crate) fn find_command() -> cli::Command {
         flags: vec![
             cli::Flag {
                 name: "ignore-case".into(),
-                help: "match letters of either case".into(),
+                help: "match letters of either case (simple Unicode case folding)".into(),
                 ..Default::default()
             },
-            view_flag("the text to search (default markup)"),
+            cli::Flag {
+                name: "limit".into(),
+                value: "n".into(),
+                help: "at most n matches (default 10000; 0 is no limit)".into(),
+                ..Default::default()
+            },
             plain_flag(
-                r"print a line per match instead of JSON: id, tab, text (\\, \t, \n and \r escaped)",
+                r"print a line per match instead of JSON: at, tab, text (\\, \t, \n and \r escaped)",
             ),
         ],
         help: r#"Prints {"base", "matches", "notes"}: one entry per paragraph whose text
-contains the query, with its address (id), its text in the view and, only when different,
-selectable_text. Use selectable_text when present (even if empty), otherwise
-text, for select. The empty query matches
-every paragraph. Body matches come first, then those of its text boxes,
-then headers and footers, then footnotes and endnotes; those have "story"
-(text_box, header, footer, footnote, endnote) and no index."#
+contains the query, as {"at", "text"}: its address and its whole text as it
+stands, tracked changes accepted. text.replace at that address takes the
+query, spelled as text shows it, as select. After "30 days" is found at 0A1B2C3D:
+  {"ops": [{"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "60 days"}]}
+A match with not_replaceable is one text.replace refuses, and why: it touches a
+ruby, a field, a drawing, a note, a content_control or alternate_content
+(stored in several forms), crosses the edge of a comment or of a text
+direction, or is unreadable, in content no operation edits. With "change_mode": "direct" text in a tracked
+change or a comment is refused too.
+Matches in the body come first and have index, the paragraph's place in it;
+then those of its text boxes, then headers and footers, then footnotes and
+endnotes, which have story (text_box, header, footer, footnote, endnote).
+The empty query matches every paragraph with text. A cut search has
+truncated.after, the last match returned."#
             .into(),
         ..Default::default()
     }
+}
+
+/// find_limit reads --limit: docx_read::DEFAULT_LIMIT when absent, 0 for
+/// none; a usage error unless it is a decimal integer from 0 to 1<<31-1
+/// without sign or spaces, as in the other formats.
+fn find_limit(p: &cli::Parsed) -> gostd::Result<i64> {
+    if !p.has("limit") {
+        return Ok(docx_read::DEFAULT_LIMIT);
+    }
+    const MOST: i64 = (1 << 31) - 1;
+    let s = p.get("limit");
+    if ascii::digits(s)
+        && let Ok(n) = s.parse::<i64>()
+        && n <= MOST
+    {
+        return Ok(n);
+    }
+    Err(cli::err!(
+        cli::CODE_USAGE,
+        "--limit",
+        "--limit must be a decimal integer from 0 to {MOST}"
+    )
+    .into())
 }
 
 /// readFile reads the document at the path the caller gave.
@@ -191,13 +227,13 @@ fn text_of<'a>(entry: &'a gostd::json::Value, member: &str) -> &'a str {
 }
 
 /// plainMatches are find's matches as --plain prints them: a line each, its
-/// id (empty when the paragraph has none), a tab and its text, whose
+/// address, a tab and its text, whose
 /// backslashes, tabs and line ends are written as in a JSON string.
 fn plain_matches(res: &docx_read::ReadResult) -> String {
     let mut b = String::new();
     let matches = res.value.get("matches").and_then(|m| m.as_array());
     for entry in matches.into_iter().flatten() {
-        b.push_str(text_of(entry, "id"));
+        b.push_str(text_of(entry, "at"));
         b.push('\t');
         for c in text_of(entry, "text").chars() {
             match c {
@@ -221,13 +257,14 @@ pub(crate) fn run_find(
     opt: &docx_read::Options,
 ) -> gostd::Result<()> {
     check_plain(p)?;
+    let limit = find_limit(p)?;
     let input = Rc::new(read_file(&p.args[0])?);
-    let view = if p.has("view") {
-        p.get("view")
-    } else {
-        "markup"
+    let req = docx_read::FindRequest {
+        query: p.args[1].clone(),
+        ignore_case: p.has("ignore-case"),
+        limit,
     };
-    let res = docx_read::find(&input, &p.args[1], p.has("ignore-case"), view, opt)?;
+    let res = docx_read::find(&input, &req, opt)?;
     if p.has("plain") {
         return write_plain(stdout, &plain_matches(&res));
     }
