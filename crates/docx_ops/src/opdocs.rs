@@ -92,11 +92,11 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "paragraph.delete",
-                "Delete the paragraphs `at`. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.",
+                "Delete the paragraphs `at`, of the body, a header, a footer or a table cell, which keeps at least one. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header, a footer or a cell, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.",
             ),
             (
                 "paragraph.format",
-                "Change the style, alignment, spacing and indents of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).",
+                "Change the style, alignment, spacing, indents and page break before of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).",
             ),
             (
                 "paragraph.insert",
@@ -128,7 +128,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "row.insert",
-                "Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision. A new row takes the row properties of the row `at` (its height, repeating as a header) and its cells' widths, shading, borders and vertical alignment.",
+                "Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision. A new row takes the row properties of the row `at` (its height, repeating as a header) and its cells' widths, columns spanned, shading, borders and vertical alignment. Refused where cells merged down cross the place, and beside a row that leaves out cells at its start or end.",
             ),
             (
                 "section.set_boundary",
@@ -168,7 +168,7 @@ pub(crate) static OP_DOCS: LazyLock<std::collections::BTreeMap<&'static str, &'s
             ),
             (
                 "text.replace",
-                "Replace the selected text with `with`, which takes its place in the comments and bookmarks around it. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).",
+                "Replace the selected text with `with`, which takes its place in the comments and bookmarks around it. A selection that crosses one end of a comment is refused; one that holds a whole comment is taken in direct mode, and the comment stays on the new text. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).",
             ),
             (
                 "text.revise",

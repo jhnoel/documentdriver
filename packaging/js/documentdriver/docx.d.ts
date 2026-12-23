@@ -369,23 +369,26 @@ export * as docx from "./docx.js";
  * nested; data-list, data-level, data-format and data-level-text as read shows
  * them: the lists of one data-list are one numbering, its number the data-list,
  * continuing from list to list, data-level its level and data-level-text its
- * level's number text; a list without data-list takes the lowest number no
- * data-list names, and one without data-level-text the template's; a level of a
- * numbering no list of its data-list is at takes the kind of the data-list's
- * first list (a bullet, or its number format), that kind's template text and
- * start 1; in a level text, % and one digit n stands for level n's number, so
- * %10 is level 1's number and a 0; data-marker is derived from the level text
- * and ignored), sections (<section/>, <section first-page/>) with their headers
- * and footers (<header>, <header first>, <header even>, likewise <footer>), and
- * tables (<table> <tr> <td> <th>, colspan, rowspan, nested tables, and the style
- * of a table, row or cell: `docx.help("html")` lists its properties and which
- * element takes each), and images (<img src="data:image/png|jpeg|gif;base64,..."
- * width height alt>, in CSS pixels; with neither size the image's own, with one
- * its aspect), and footnotes and endnotes (<footnote>, <endnote>, inline in a
- * body paragraph or table cell; its content, inline content without an image, is
- * the note's text: a reference where it stands and a note in the "footnote text"
- * or "endnote text" style). A top-level <equation display="block"> is a
- * paragraph of its own.
+ * level's number text; a list without data-list in an item of another is the
+ * next level of that list's numbering, or a numbering of its own where that
+ * level has another format or would not continue with its start; any other list
+ * without data-list takes the lowest number no data-list names, and one without
+ * data-level-text has the template's; a level of a numbering no list of its
+ * data-list is at takes the kind of the data-list's first list (a bullet, or its
+ * number format), that kind's template text and start 1; in a level text, % and
+ * one digit n stands for level n's number, so %10 is level 1's number and a 0;
+ * data-marker is derived from the level text and ignored), sections (<section/>,
+ * <section first-page/>) with their headers and footers (<header>, <header
+ * first>, <header even>, likewise <footer>), and tables (<table> <tr> <td> <th>,
+ * colspan, rowspan, nested tables, and the style of a table, row or cell:
+ * `docx.help("html")` lists its properties and which element takes each), and
+ * images (<img src="data:image/png|jpeg|gif;base64,..." width height alt>, in
+ * CSS pixels; with neither size the image's own, with one its aspect), and
+ * footnotes and endnotes (<footnote>, <endnote>, inline in a body paragraph or
+ * table cell; its content, inline content without an image, is the note's text:
+ * a reference where it stands and a note in the "footnote text" or "endnote
+ * text" style). A top-level <equation display="block"> is a paragraph of its
+ * own.
  *
  * read's markup of a whole document is accepted unchanged: its <section>
  * wrappers and derived attributes (ids, data-section, the page attributes,
@@ -570,7 +573,7 @@ export interface PlanStyles {
 /**
  * text.replace
  *
- * Replace the selected text with `with`, which takes its place in the comments and bookmarks around it. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
+ * Replace the selected text with `with`, which takes its place in the comments and bookmarks around it. A selection that crosses one end of a comment is refused; one that holds a whole comment is taken in direct mode, and the comment stays on the new text. Tracked: w:del / w:ins (the author's own pending insertion is edited in place). Direct: replaced, no revision. The new text takes the formatting of the first selected character and, when that character is in a link, goes into the link; a link left without content is removed, in both modes (its relationship stays).
  *
  * example:
  *   {"op": "text.replace", "at": "0A1B2C3D", "select": "30 days", "with": "45 days"}
@@ -589,7 +592,7 @@ export interface PlanStyles {
  *   occurrence and all exclude each other
  *   select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
  *   operation_failed for text of a ruby, which read shows as one placeholder
- *   refused when change_mode is direct: a selection overlapping a tracked change or a comment range
+ *   refused when change_mode is direct: a selection overlapping a tracked change
  */
 export interface TextReplace {
   op: "text.replace";
@@ -640,7 +643,7 @@ export interface TextReplace {
  *   each edits[N] has a non-empty select, an occurrence of at least 1 when given, and not both all and occurrence
  *   select is matched exactly, upper and lower case told apart; several matches with neither occurrence nor all is ambiguous, no match or an occurrence past the last not_found
  *   operation_failed for text of a ruby, which read shows as one placeholder
- *   refused when change_mode is direct: a selection overlapping a tracked change or a comment range
+ *   refused when change_mode is direct: a selection overlapping a tracked change
  */
 export interface TextRevise {
   op: "text.revise";
@@ -847,7 +850,7 @@ export interface ParagraphInsert {
  *   a data-ref in html that names nothing in the paragraph is not_found
  *   refused when change_mode is track: moving an equation or placeholder to another place in the paragraph
  *   refused when change_mode is track: deleting a content control, ruby, alternate content or unknown element
- *   refused when change_mode is direct: a selection overlapping a tracked change or a comment range
+ *   refused when change_mode is direct: a selection overlapping a tracked change
  *   refused (operation_failed at at) when the target contains a field that is not one placeholder: a complex field that begins or ends outside the paragraph's content, or shares a run with other content at its ends
  *   refused (operation_failed at at) when the target contains a tracked change that cannot be safely preserved: another author's insertion, deletion or run formatting change in its content (a paragraph mark's revision stays); accept or reject it first
  *   refused (operation_failed at at) when the target contains a comment that cannot be safely preserved: a comment's range or reference in its content, resolved or not; delete the comment first (comment.delete)
@@ -870,7 +873,7 @@ export interface ParagraphReplace {
 /**
  * paragraph.delete
  *
- * Delete the paragraphs `at`. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header or a footer, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
+ * Delete the paragraphs `at`, of the body, a header, a footer or a table cell, which keeps at least one. Tracked: content and paragraph mark deleted; accept-all joins the emptied paragraph into the following one, which keeps its properties and its id (at a join the id follows the content, and the deleted paragraph keeps none). A paragraph whose mark cannot join forward (the last of the body, a header, a footer or a cell, one before a table, one ending a section) takes the previous paragraph's mark instead, as Word does: it gets that paragraph's properties, its mark's run properties included (its own in a pPrChange and an rPrChange), and keeps its section properties. Deleting a story's last paragraph removes the previous paragraph's mark, since a story ends with a paragraph: what remains has the previous paragraph's content and properties. Its id is the previous paragraph's when that paragraph has content; when it is empty, the last paragraph's id remains and the previous one's is listed in `deleted`. Where no previous paragraph can join (a table or another author's mark revision before it) it is left empty. Direct: the same edit accepted, no revision. A footnote or endnote whose last reference the paragraph held goes with it in direct mode (and when a tracked deletion of it is accepted); tracked, the deleted reference keeps it.
  *
  * example:
  *   {"op": "paragraph.delete", "at": "0A1B2C3D"}
@@ -890,7 +893,7 @@ export interface ParagraphDelete {
 /**
  * paragraph.format
  *
- * Change the style, alignment, spacing and indents of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).
+ * Change the style, alignment, spacing, indents and page break before of one or more paragraphs; what is left out stays. Tracked: a formatting change (w:pPrChange).
  *
  * example:
  *   {"op": "paragraph.format", "at": "0A1B2C3D", "alignment": "center", "space_after": 12}
@@ -907,7 +910,8 @@ export interface ParagraphDelete {
  *   line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
  *     line_spacing.mode multiple|exact|at_least, required. What value counts.
  *     line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
- *   clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing, default []. Properties to remove from the paragraph, so that it has its style's.
+ *   page_break_before  boolean, optional. Whether the paragraph starts a new page; false also where its style says so.
+ *   clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing|page_break_before, default []. Properties to remove from the paragraph, so that it has its style's.
  *
  * rules:
  *   space_before and space_after must be between 0 and 1584 points
@@ -942,11 +946,13 @@ export interface ParagraphFormat {
   space_after?: number;
   /** {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points. */
   line_spacing?: LineSpacing;
+  /** Whether the paragraph starts a new page; false also where its style says so. */
+  page_break_before?: boolean;
   /**
    * Properties to remove from the paragraph, so that it has its style's.
    * Default: [].
    */
-  clear?: readonly ("style" | "alignment" | "indent_left" | "indent_right" | "first_line_indent" | "space_before" | "space_after" | "line_spacing")[];
+  clear?: readonly ("style" | "alignment" | "indent_left" | "indent_right" | "first_line_indent" | "space_before" | "space_after" | "line_spacing" | "page_break_before")[];
 }
 
 /** LineSpacing of paragraph.format and others. */
@@ -1328,7 +1334,7 @@ export interface Padding {
 /**
  * row.insert
  *
- * Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision. A new row takes the row properties of the row `at` (its height, repeating as a header) and its cells' widths, shading, borders and vertical alignment.
+ * Insert `count` rows before or after the row `at`. `cells` fills the new row from the left with the html a `table.insert` cell takes, for `count` 1. With `as`, new row N is `$<as>/row:N` and its cell M `$<as>/row:N/cell:M`. Tracked: a row insertion or deletion (w:trPr/w:ins|w:del, deleted cell content; the author's own inserted rows go outright). Direct: applied, no revision. A new row takes the row properties of the row `at` (its height, repeating as a header) and its cells' widths, columns spanned, shading, borders and vertical alignment. Refused where cells merged down cross the place, and beside a row that leaves out cells at its start or end.
  *
  * example:
  *   {"op": "row.insert", "at": "table:1/row:2", "position": "after", "count": 1}
@@ -1828,7 +1834,7 @@ export interface SectionSetLayout {
  * fields:
  *   at                 address, required. A body paragraph, by the id read shows, or $name: the section ends with it.
  *   remove             boolean, default false. The paragraph stops ending a section, which joins the one after it.
- *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section that ends with this paragraph starts, on a new page or not; not where the one after it does. That is section.set_layout's break_type, with at the section after (section:final for the last).
+ *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. How the section after the boundary starts: on a new page, on the same page (continuous), and so on. Left out, as the section it was split from does. The section before the boundary starts as it did.
  *
  * rules:
  *   removing a boundary cannot set break_type
@@ -1844,7 +1850,7 @@ export interface SectionSetBoundary {
    * Default: false.
    */
   remove?: boolean;
-  /** Where the section that ends with this paragraph starts, on a new page or not; not where the one after it does. That is section.set_layout's break_type, with at the section after (section:final for the last). */
+  /** How the section after the boundary starts: on a new page, on the same page (continuous), and so on. Left out, as the section it was split from does. The section before the boundary starts as it did. */
   break_type?: "next_page" | "continuous" | "odd_page" | "even_page" | "next_column";
 }
 
