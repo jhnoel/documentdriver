@@ -624,10 +624,7 @@ mod tests {
     /// OMML to LaTeX to OMML keeps every golden equation, and the LaTeX is canonical.
     #[test]
     fn round_trip_goldens() {
-        let dir = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../internal/docx/math/testdata/omml"
-        );
+        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/omml");
         let mut total = 0;
         for f in std::fs::read_dir(dir).unwrap() {
             let doc = ooxml_tree::parse(&std::fs::read(f.unwrap().path()).unwrap()).unwrap();

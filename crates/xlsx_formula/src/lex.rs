@@ -542,10 +542,7 @@ mod tests {
     // Every fuzz seed lexes into tokens that join back, and none panics.
     #[test]
     fn survives_fuzz_seeds() {
-        let root = concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../internal/xlsx/formula/testdata/fuzz"
-        );
+        let root = concat!(env!("CARGO_MANIFEST_DIR"), "/testdata/fuzz");
         let mut seen = 0;
         for target in ["FuzzLex", "FuzzShift", "FuzzDisplay", "FuzzDropSheet"] {
             for f in std::fs::read_dir(format!("{root}/{target}")).unwrap() {
