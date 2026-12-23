@@ -237,7 +237,7 @@ impl LineSpacing {
                 mode,
                 cli::field_doc(
                     "value",
-                    "!number",
+                    "!number or points",
                     "Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.",
                 ),
             ],

@@ -117,8 +117,9 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
                 rules.push(r.msg.clone());
             }
         }
-        let fields = cli::field_docs(&*d.new_spec(), Some(&type_name));
+        let mut fields = docx_ops::field_docs(&*d.new_spec(), Some(&type_name));
         rules.extend(crate::refusals::refusals(d, &fields));
+        name_lengths(&mut fields);
         rules.extend(d.refuses.iter().map(|r| r.help()));
         cli::OpDoc {
             name: d.name.clone(),
@@ -131,6 +132,15 @@ pub fn op_docs() -> Vec<cli::OpDoc> {
     docx_ops::ops().iter().map(doc).collect()
 }
 
+/// name_lengths names the type of a length, which an operation's decoder
+/// takes with its unit too.
+fn name_lengths(fields: &mut [cli::FieldDoc]) {
+    for f in fields {
+        f.type_ = f.type_.replace("points", "length");
+        name_lengths(&mut f.fields);
+    }
+}
+
 /// typeName names a field's type for the reference: the plan's own types
 /// by what they hold.
 pub(crate) fn type_name(t: &cli::Type) -> String {
@@ -141,10 +151,6 @@ pub(crate) fn type_name(t: &cli::Type) -> String {
         | "BookmarkAddress" | "EquationAddress" | "TextPlace" => "address".into(),
         "RevisionScope" | "ParagraphTargets" => "address or list of addresses".into(),
         "ParagraphContent" => "html, or a list of html".into(),
-        "InsertPosition" => "before|after".into(),
-        "Redline" => "diff|exact".into(),
-        "ChromeKind" => "default|first|even".into(),
-        "CommentStatus" => "open|resolved".into(),
         "HighlightColor" | "RevisionAuthor" => "string".into(),
         _ => match t.elem() {
             Some(elem) if t.kind == cli::TypeKind::Slice => format!("list of {}", type_name(&elem)),
@@ -412,10 +418,8 @@ mod tests {
             .take(3)
             .map(|f| f.type_.as_str())
             .collect();
-        assert_eq!(
-            types,
-            ["address", "before|after", "html, or a list of html"]
-        );
+        assert_eq!(types, ["address", "string", "html, or a list of html"]);
+        assert_eq!(insert.fields[1].enum_, ["before", "after"]);
         assert!(op_help("paragraph.insert").is_some() && op_help("paragraph.nope").is_none());
         let format = op_help("paragraph.format").unwrap();
         assert!(format.contains(" list of style|alignment|"), "{format}");

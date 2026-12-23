@@ -61,7 +61,7 @@ class TextReviseEdits(_TextReviseEditsRequired, total=False):
 # LineSpacing.
 LineSpacing = TypedDict("LineSpacing", {
     "mode": Literal["multiple", "exact", "at_least"],
-    "value": float,
+    "value": Union[float, Union[float, str]],
 })
 
 
@@ -81,9 +81,9 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
       label              string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
       start              integer, optional. The level's first number, 0 to 2147483647.
       restart_after      integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
-      indent_left        points, optional. From the left margin, -1584 to 1584.
-      indent_right       points, optional. From the right margin, -1584 to 1584.
-      first_line_indent  points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
+      indent_left        length, optional. From the left margin, -1584 to 1584.
+      indent_right       length, optional. From the right margin, -1584 to 1584.
+      first_line_indent  length, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
       marker_bold        boolean, optional. The marker is bold.
       marker_italic      boolean, optional. The marker is italic.
       marker_font        string, optional. The marker's font.
@@ -92,9 +92,9 @@ class ListSetLevels(_ListSetLevelsRequired, total=False):
 
     start: int
     restart_after: int
-    indent_left: float
-    indent_right: float
-    first_line_indent: float
+    indent_left: Union[float, str]
+    indent_right: Union[float, str]
+    first_line_indent: Union[float, str]
     marker_bold: bool
     marker_italic: bool
     marker_font: str
@@ -114,11 +114,11 @@ class TableFormatBordersTop(_TableFormatBordersTopRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _TableFormatBordersLeftRequired = TypedDict("_TableFormatBordersLeftRequired", {
@@ -134,11 +134,11 @@ class TableFormatBordersLeft(_TableFormatBordersLeftRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _TableFormatBordersBottomRequired = TypedDict("_TableFormatBordersBottomRequired", {
@@ -154,11 +154,11 @@ class TableFormatBordersBottom(_TableFormatBordersBottomRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _TableFormatBordersRightRequired = TypedDict("_TableFormatBordersRightRequired", {
@@ -174,11 +174,11 @@ class TableFormatBordersRight(_TableFormatBordersRightRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _TableFormatBordersInsideHorizontalRequired = TypedDict("_TableFormatBordersInsideHorizontalRequired", {
@@ -194,11 +194,11 @@ class TableFormatBordersInsideHorizontal(_TableFormatBordersInsideHorizontalRequ
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _TableFormatBordersInsideVerticalRequired = TypedDict("_TableFormatBordersInsideVerticalRequired", {
@@ -214,11 +214,11 @@ class TableFormatBordersInsideVertical(_TableFormatBordersInsideVerticalRequired
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 class TableFormatBorders(TypedDict, total=False):
@@ -230,7 +230,7 @@ class TableFormatBorders(TypedDict, total=False):
       top                object, optional. The top edge.
         top.style        nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
         top.color        string, optional. #RRGGBB, RRGGBB or #RGB.
-        top.width        points, optional. 0.25 to 12, in steps of 0.25.
+        top.width        length, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge. Its fields are those of top.
       bottom             object, optional. The bottom edge. Its fields are those of top.
       right              object, optional. The right edge. Its fields are those of top.
@@ -250,16 +250,16 @@ class Padding(TypedDict, total=False):
     r"""Padding
 
     fields:
-      left               points, optional. 0 to 1584.
-      top                points, optional. 0 to 1584.
-      right              points, optional. 0 to 1584.
-      bottom             points, optional. 0 to 1584.
+      left               length, optional. 0 to 1584.
+      top                length, optional. 0 to 1584.
+      right              length, optional. 0 to 1584.
+      bottom             length, optional. 0 to 1584.
     """
 
-    left: float
-    top: float
-    right: float
-    bottom: float
+    left: Union[float, str]
+    top: Union[float, str]
+    right: Union[float, str]
+    bottom: Union[float, str]
 
 
 _CellFormatBordersTopRequired = TypedDict("_CellFormatBordersTopRequired", {
@@ -275,11 +275,11 @@ class CellFormatBordersTop(_CellFormatBordersTopRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _CellFormatBordersLeftRequired = TypedDict("_CellFormatBordersLeftRequired", {
@@ -295,11 +295,11 @@ class CellFormatBordersLeft(_CellFormatBordersLeftRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _CellFormatBordersBottomRequired = TypedDict("_CellFormatBordersBottomRequired", {
@@ -315,11 +315,11 @@ class CellFormatBordersBottom(_CellFormatBordersBottomRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _CellFormatBordersRightRequired = TypedDict("_CellFormatBordersRightRequired", {
@@ -335,11 +335,11 @@ class CellFormatBordersRight(_CellFormatBordersRightRequired, total=False):
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _CellFormatBordersInsideHorizontalRequired = TypedDict("_CellFormatBordersInsideHorizontalRequired", {
@@ -355,11 +355,11 @@ class CellFormatBordersInsideHorizontal(_CellFormatBordersInsideHorizontalRequir
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 _CellFormatBordersInsideVerticalRequired = TypedDict("_CellFormatBordersInsideVerticalRequired", {
@@ -375,11 +375,11 @@ class CellFormatBordersInsideVertical(_CellFormatBordersInsideVerticalRequired, 
     fields:
       style              nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
       color              string, optional. #RRGGBB, RRGGBB or #RGB.
-      width              points, optional. 0.25 to 12, in steps of 0.25.
+      width              length, optional. 0.25 to 12, in steps of 0.25.
     """
 
     color: str
-    width: float
+    width: Union[float, str]
 
 
 class CellFormatBorders(TypedDict, total=False):
@@ -391,7 +391,7 @@ class CellFormatBorders(TypedDict, total=False):
       top                object, optional. The top edge.
         top.style        nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
         top.color        string, optional. #RRGGBB, RRGGBB or #RGB.
-        top.width        points, optional. 0.25 to 12, in steps of 0.25.
+        top.width        length, optional. 0.25 to 12, in steps of 0.25.
       left               object, optional. The left edge. Its fields are those of top.
       bottom             object, optional. The bottom edge. Its fields are those of top.
       right              object, optional. The right edge. Its fields are those of top.
@@ -536,7 +536,7 @@ class Plan(_Plan):
                     strike: Optional[bool] = None, superscript: Optional[bool] = None,
                     subscript: Optional[bool] = None, color: Optional[str] = None,
                     highlight: Optional[Literal["black", "blue", "cyan", "green", "magenta", "red", "yellow", "white", "dark_blue", "dark_cyan", "dark_green", "dark_magenta", "dark_red", "dark_yellow", "dark_gray", "light_gray", "none"]] = None,
-                    font_size: Optional[float] = None,
+                    font_size: Optional[Union[float, str]] = None,
                     clear: Optional[Sequence[Literal["bold", "italic", "underline", "strike", "superscript", "subscript", "highlight", "color", "font_size", "style"]]] = None) -> "Plan":
         r"""text.format
 
@@ -558,7 +558,7 @@ class Plan(_Plan):
           subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
           color              string, optional. #RRGGBB, RRGGBB or #RGB.
           highlight          black|blue|cyan|green|magenta|red|yellow|white|dark_blue|dark_cyan|dark_green|dark_magenta|dark_red|dark_yellow|dark_gray|light_gray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
-          font_size          points, optional. 1 to 1638, in steps of 0.5.
+          font_size          length, optional. 1 to 1638, in steps of 0.5.
           clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
 
         rules:
@@ -653,9 +653,11 @@ class Plan(_Plan):
 
     def paragraph_format(self, *, at: Union[str, Sequence[str]], style: Optional[str] = None,
                          alignment: Optional[Literal["left", "center", "right", "justify"]] = None,
-                         indent_left: Optional[float] = None, indent_right: Optional[float] = None,
-                         first_line_indent: Optional[float] = None,
-                         space_before: Optional[float] = None, space_after: Optional[float] = None,
+                         indent_left: Optional[Union[float, str]] = None,
+                         indent_right: Optional[Union[float, str]] = None,
+                         first_line_indent: Optional[Union[float, str]] = None,
+                         space_before: Optional[Union[float, str]] = None,
+                         space_after: Optional[Union[float, str]] = None,
                          line_spacing: Optional[LineSpacing] = None,
                          page_break_before: Optional[bool] = None,
                          clear: Optional[Sequence[Literal["style", "alignment", "indent_left", "indent_right", "first_line_indent", "space_before", "space_after", "line_spacing", "page_break_before"]]] = None) -> "Plan":
@@ -670,14 +672,14 @@ class Plan(_Plan):
           at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
           style              string, optional. The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it.
           alignment          left|center|right|justify, optional. Where the lines stand.
-          indent_left        points, optional. From the left margin, -1584 to 1584.
-          indent_right       points, optional. From the right margin, -1584 to 1584.
-          first_line_indent  points, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
-          space_before       points, optional. 0 to 1584.
-          space_after        points, optional. 0 to 1584.
+          indent_left        length, optional. From the left margin, -1584 to 1584.
+          indent_right       length, optional. From the right margin, -1584 to 1584.
+          first_line_indent  length, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
+          space_before       length, optional. 0 to 1584.
+          space_after        length, optional. 0 to 1584.
           line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
             line_spacing.mode multiple|exact|at_least, required. What value counts.
-            line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
+            line_spacing.value number or length, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
           page_break_before  boolean, optional. Whether the paragraph starts a new page; false also where its style says so.
           clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing|page_break_before, default []. Properties to remove from the paragraph, so that it has its style's.
 
@@ -690,7 +692,7 @@ class Plan(_Plan):
           alignment is left, center, right or justify
           paragraph.format requires a property
           a style the document does not have is not_found
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           a value out of range that the document already has there is kept when it is sent back
           takes paragraphs of the body, headers, footers, footnotes and endnotes; operation_failed for one of a comment
         """
@@ -718,9 +720,9 @@ class Plan(_Plan):
             levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
             levels[].start   integer, optional. The level's first number, 0 to 2147483647.
             levels[].restart_after integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
-            levels[].indent_left points, optional. From the left margin, -1584 to 1584.
-            levels[].indent_right points, optional. From the right margin, -1584 to 1584.
-            levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
+            levels[].indent_left length, optional. From the left margin, -1584 to 1584.
+            levels[].indent_right length, optional. From the right margin, -1584 to 1584.
+            levels[].first_line_indent length, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
             levels[].marker_bold boolean, optional. The marker is bold.
             levels[].marker_italic boolean, optional. The marker is italic.
             levels[].marker_font string, optional. The marker's font.
@@ -738,7 +740,7 @@ class Plan(_Plan):
           level is from 1 to 9, start from 0 to 2147483647 and num_id from 1 to 2147483647
           remove stands with at alone: without num_id, format, levels, start and level
           format makes a new list and num_id joins an existing one: give one of them
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           operation_failed for a paragraph of a header, footer, footnote, endnote or comment
         """
         return self._op("list.set", ("levels", levels), ("at", at), ("num_id", num_id),
@@ -784,8 +786,8 @@ class Plan(_Plan):
     def table_insert(self, *, at: str, position: Literal["before", "after"],
                      cells: Optional[Sequence[Union[List[str], Tuple[str, ...]]]] = None,
                      rows: Optional[int] = None, columns: Optional[int] = None,
-                     column_widths: Optional[Sequence[float]] = None, header: Optional[bool] = None,
-                     as_: Optional[str] = None) -> "Plan":
+                     column_widths: Optional[Sequence[Union[float, str]]] = None,
+                     header: Optional[bool] = None, as_: Optional[str] = None) -> "Plan":
         r"""table.insert
 
         Insert a table. `cells` gives its rows, each a list of cells with the inline content `paragraph.insert`'s `html` accepts, and the table has as many rows and columns as they need. For an empty table give `rows` and `columns` instead. With `as`, the table is `$<as>` and cell M of row N `$<as>/row:N/cell:M` for later operations. Tracked: an inserted table (every row w:trPr/w:ins, cell content w:ins); refused as the last block of a table cell. Direct: inserted, no revision. Without `column_widths` each column is 120 points wide and Word fits it to its content. The table has no borders: table.format `borders` gives it some.
@@ -799,7 +801,7 @@ class Plan(_Plan):
           cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
           rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
           columns            integer, optional. The number of columns of an empty table, 1 to 100. Leave it out with cells.
-          column_widths      list of points, optional. One width for each column, above 0, at most 1584.
+          column_widths      list of length, optional. One width for each column, above 0, at most 1584.
           header             boolean, optional. Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header).
           as                 string, optional. A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph.
 
@@ -808,7 +810,7 @@ class Plan(_Plan):
           as must be a name of ASCII letters, digits, _ and -
           rows and columns, when given with cells, are the numbers of rows and columns cells has
           column_widths has one width, above 0 and at most 1584 points, for each column
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           operation_failed for a paragraph of a header, footer, footnote, endnote or comment
           a new <footnote> or <endnote> in it is invalid_operation
           refused when change_mode is track: inserting after the last block of a table cell
@@ -834,13 +836,14 @@ class Plan(_Plan):
         """
         return self._op("table.delete", ("at", at))
 
-    def table_format(self, *, at: str, width: Optional[Union[float, str]] = None,
-                     column_widths: Optional[Sequence[float]] = None,
+    def table_format(self, *, at: str, width: Optional[Union[Union[float, str], str]] = None,
+                     column_widths: Optional[Sequence[Union[float, str]]] = None,
                      layout: Optional[Literal["autofit", "fixed"]] = None,
                      alignment: Optional[Literal["left", "center", "right"]] = None,
                      borders: Optional[TableFormatBorders] = None,
-                     cell_spacing: Optional[float] = None,
-                     padding: Optional[Union[float, Padding]] = None, style: Optional[str] = None,
+                     cell_spacing: Optional[Union[float, str]] = None,
+                     padding: Optional[Union[Union[float, str], Padding]] = None,
+                     style: Optional[str] = None,
                      clear: Optional[Sequence[Literal["width", "layout", "alignment", "borders", "cell_spacing", "padding", "style"]]] = None) -> "Plan":
         r"""table.format
 
@@ -851,26 +854,26 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. The table, table:1 as read shows it, or $name.
-          width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
-          column_widths      list of points, optional. One width for each column of the grid, above 0, at most 1584.
+          width              length or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+          column_widths      list of length, optional. One width for each column of the grid, above 0, at most 1584.
           layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
           alignment          left|center|right, optional. Where the table stands between the margins.
           borders            object, optional. The sides given are set, the others stay.
             borders.top      object, optional. The top edge.
               borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
               borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
-              borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+              borders.top.width length, optional. 0.25 to 12, in steps of 0.25.
             borders.left     object, optional. The left edge. Its fields are those of borders.top.
             borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
             borders.right    object, optional. The right edge. Its fields are those of borders.top.
             borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
             borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
-          cell_spacing       points, optional. The space between cells, 0 to 1584.
-          padding            points or object, optional. The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
-            padding.left     points, optional. 0 to 1584.
-            padding.top      points, optional. 0 to 1584.
-            padding.right    points, optional. 0 to 1584.
-            padding.bottom   points, optional. 0 to 1584.
+          cell_spacing       length, optional. The space between cells, 0 to 1584.
+          padding            length or object, optional. The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+            padding.left     length, optional. 0 to 1584.
+            padding.top      length, optional. 0 to 1584.
+            padding.right    length, optional. 0 to 1584.
+            padding.bottom   length, optional. 0 to 1584.
           style              string, optional. The id of a table style of the document.
           clear              list of width|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's; the column widths cannot be removed.
 
@@ -885,7 +888,7 @@ class Plan(_Plan):
           column_widths must contain positive point widths
           table.format requires a property
           a style the document does not have is not_found
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           a value out of range that the document already has there is kept when it is sent back
           operation_failed for a table in a text box
         """
@@ -944,7 +947,7 @@ class Plan(_Plan):
         """
         return self._op("row.delete", ("at", at), ("count", count))
 
-    def row_format(self, *, at: str, height: Optional[float] = None,
+    def row_format(self, *, at: str, height: Optional[Union[float, str]] = None,
                    height_rule: Optional[Literal["auto", "at_least", "exact"]] = None,
                    repeating_header: Optional[bool] = None, allow_split: Optional[bool] = None,
                    clear: Optional[Sequence[Literal["height", "height_rule", "repeating_header", "allow_split"]]] = None) -> "Plan":
@@ -957,7 +960,7 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
-          height             points, optional. The height height_rule speaks of, 0 to 1584.
+          height             length, optional. The height height_rule speaks of, 0 to 1584.
           height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
           repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
           allow_split        boolean, optional. The row may break across pages.
@@ -968,7 +971,7 @@ class Plan(_Plan):
           table, row and cell lengths must be between 0 and 1584 points
           clear lists only height, height_rule, repeating_header, allow_split
           row.format requires a property
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           a value out of range that the document already has there is kept when it is sent back
           operation_failed for a table in a text box
         """
@@ -1067,9 +1070,9 @@ class Plan(_Plan):
         """
         return self._op("cell.split", ("at", at))
 
-    def cell_format(self, *, at: str, width: Optional[Union[float, str]] = None,
+    def cell_format(self, *, at: str, width: Optional[Union[Union[float, str], str]] = None,
                     borders: Optional[CellFormatBorders] = None, fill: Optional[str] = None,
-                    padding: Optional[Union[float, Padding]] = None,
+                    padding: Optional[Union[Union[float, str], Padding]] = None,
                     vertical_alignment: Optional[Literal["top", "center", "bottom"]] = None,
                     clear: Optional[Sequence[Literal["width", "borders", "fill", "padding", "vertical_alignment"]]] = None) -> "Plan":
         r"""cell.format
@@ -1081,23 +1084,23 @@ class Plan(_Plan):
 
         fields:
           at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
-          width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+          width              length or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
           borders            object, optional. The sides given are set, the others stay.
             borders.top      object, optional. The top edge.
               borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
               borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
-              borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+              borders.top.width length, optional. 0.25 to 12, in steps of 0.25.
             borders.left     object, optional. The left edge. Its fields are those of borders.top.
             borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
             borders.right    object, optional. The right edge. Its fields are those of borders.top.
             borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
             borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
           fill               string, optional. #RRGGBB, RRGGBB or #RGB.
-          padding            points or object, optional. The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
-            padding.left     points, optional. 0 to 1584.
-            padding.top      points, optional. 0 to 1584.
-            padding.right    points, optional. 0 to 1584.
-            padding.bottom   points, optional. 0 to 1584.
+          padding            length or object, optional. The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+            padding.left     length, optional. 0 to 1584.
+            padding.top      length, optional. 0 to 1584.
+            padding.right    length, optional. 0 to 1584.
+            padding.bottom   length, optional. 0 to 1584.
           vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
           clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
 
@@ -1109,7 +1112,7 @@ class Plan(_Plan):
           clear lists only width, borders, fill, padding, vertical_alignment
           vertical_alignment must be top, center or bottom
           cell.format requires a property
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           a value out of range that the document already has there is kept when it is sent back
           operation_failed for a table in a text box
         """
@@ -1117,11 +1120,14 @@ class Plan(_Plan):
                         ("fill", fill), ("padding", padding),
                         ("vertical_alignment", vertical_alignment), ("clear", clear))
 
-    def section_set_margins(self, *, at: Optional[str] = None, top: Optional[float] = None,
-                            right: Optional[float] = None, bottom: Optional[float] = None,
-                            left: Optional[float] = None, header: Optional[float] = None,
-                            footer: Optional[float] = None,
-                            gutter: Optional[float] = None) -> "Plan":
+    def section_set_margins(self, *, at: Optional[str] = None,
+                            top: Optional[Union[float, str]] = None,
+                            right: Optional[Union[float, str]] = None,
+                            bottom: Optional[Union[float, str]] = None,
+                            left: Optional[Union[float, str]] = None,
+                            header: Optional[Union[float, str]] = None,
+                            footer: Optional[Union[float, str]] = None,
+                            gutter: Optional[Union[float, str]] = None) -> "Plan":
         r"""section.set_margins
 
         Change the section's margins; what is left out stays. Tracked: a formatting change (w:sectPrChange).
@@ -1131,19 +1137,19 @@ class Plan(_Plan):
 
         fields:
           at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
-          top                points, optional. From the page's edge to the text.
-          right              points, optional. From the page's edge to the text.
-          bottom             points, optional. From the page's edge to the text.
-          left               points, optional. From the page's edge to the text.
-          header             points, optional. From the page's top edge to the header.
-          footer             points, optional. From the page's bottom edge to the footer.
-          gutter             points, optional. Extra space for the binding.
+          top                length, optional. From the page's edge to the text.
+          right              length, optional. From the page's edge to the text.
+          bottom             length, optional. From the page's edge to the text.
+          left               length, optional. From the page's edge to the text.
+          header             length, optional. From the page's top edge to the header.
+          footer             length, optional. From the page's bottom edge to the footer.
+          gutter             length, optional. Extra space for the binding.
 
         rules:
           at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
           page margins must be between 0 and 1584 points
           section.set_margins requires a margin
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           margins that leave no room for text, left and right together or top and bottom, are invalid_operation
           refused when change_mode is track: a pending section property change by another author
         """
@@ -1153,10 +1159,12 @@ class Plan(_Plan):
 
     def section_set_layout(self, *, at: Optional[str] = None,
                            page_size: Optional[Literal["letter", "legal", "a4", "a3", "a5"]] = None,
-                           width: Optional[float] = None, height: Optional[float] = None,
+                           width: Optional[Union[float, str]] = None,
+                           height: Optional[Union[float, str]] = None,
                            orientation: Optional[Literal["portrait", "landscape"]] = None,
-                           columns: Optional[int] = None, column_spacing: Optional[float] = None,
-                           column_widths: Optional[Sequence[float]] = None,
+                           columns: Optional[int] = None,
+                           column_spacing: Optional[Union[float, str]] = None,
+                           column_widths: Optional[Sequence[Union[float, str]]] = None,
                            column_separator: Optional[bool] = None,
                            break_type: Optional[Literal["next_page", "continuous", "odd_page", "even_page", "next_column"]] = None,
                            page_number_format: Optional[Literal["decimal", "upper_roman", "lower_roman", "upper_letter", "lower_letter"]] = None,
@@ -1172,12 +1180,12 @@ class Plan(_Plan):
         fields:
           at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
           page_size          letter|legal|a4|a3|a5, optional. In place of width and height.
-          width              points, optional. The page's width; with height.
-          height             points, optional. The page's height; with width.
+          width              length, optional. The page's width; with height.
+          height             length, optional. The page's height; with width.
           orientation        portrait|landscape, optional. landscape is wider than high: the page's sides change places when they must.
           columns            integer, optional. The number of text columns, 1 to 45.
-          column_spacing     points, optional. The space between columns.
-          column_widths      list of points, optional. A width for each column, when they differ.
+          column_spacing     length, optional. The space between columns.
+          column_widths      list of length, optional. A width for each column, when they differ.
           column_separator   boolean, optional. A line between the columns.
           break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section starts.
           page_number_format decimal|upper_roman|lower_roman|upper_letter|lower_letter, optional. How page numbers are written.
@@ -1199,7 +1207,7 @@ class Plan(_Plan):
           page_number_start must be between 1 and 2147483647
           page_number_start conflicts with page_number_continue
           section.set_layout requires a property
-          a length is a multiple of 0.05
+          a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
           refused when change_mode is track: a pending section property change by another author
           refused when change_mode is direct: a pending section property change
         """

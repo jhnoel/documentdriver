@@ -1,1 +1,0 @@
-{"format":"docx","errors":[{"code":"invalid_plan","path":"ops[0].width","message":"expected a width, found an object: points as a number, a percentage as \"50%\", or \"auto\"","span":{"line":1,"column":176,"end_line":1,"end_column":188}}]}

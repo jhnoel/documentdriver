@@ -226,6 +226,10 @@ fn typed(word: &str, f: &FieldDoc, defs: &mut Defs) -> Json {
         "boolean" | "booleans" => of("boolean"),
         "integer" | "integers" => of("integer"),
         "number" | "numbers" | "points" | "point" => of("number"),
+        "length" | "lengths" => {
+            let forms = ["number", "string"].map(text).to_vec();
+            members([("type", Json::Array(forms))])
+        }
         "object" | "objects" => held(f, defs),
         r#""none""# => names(vec![text("none")]),
         _ if word.contains('|') => names(word.split('|').map(text).collect()),

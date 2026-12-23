@@ -34,12 +34,12 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
         &cli::Grammar {
             settings: &[
                 ("author", &[]),
-                ("change_mode", &["track", "direct"]),
-                ("redline", &["diff", "exact"]),
+                ("change_mode", unit_enum("ChangeMode")),
+                ("redline", unit_enum("Redline")),
                 ("styles", &[]),
             ],
             aliases: ALIASES,
-            fields: &|op| lookup(op).map(|d| cli::field_docs(&*d.new_spec(), None)),
+            fields: &|op| lookup(op).map(|d| field_docs(&*d.new_spec(), None)),
         },
     );
     let Some(env) = env else {
@@ -148,6 +148,33 @@ fn parse(text: &[u8], create: bool) -> (Option<Plan>, cli::Errors) {
     (Some(p), cli::Errors::default())
 }
 
+/// field_docs are cli::field_docs of an operation, a field of one of the
+/// plan's own enumerated types with its values. Lengths are points here:
+/// their decoders read a unit themselves and round to what a document
+/// stores.
+pub fn field_docs(
+    spec: &dyn cli::PlanStruct,
+    names: Option<&dyn Fn(&cli::Type) -> String>,
+) -> Vec<cli::FieldDoc> {
+    let named = |t: &cli::Type| {
+        let own = t.deref().name();
+        match names {
+            _ if !unit_enum(own).is_empty() => own.into(),
+            Some(names) => names(t),
+            None => cli::type_name(t),
+        }
+    };
+    let mut fields = cli::field_docs(spec, Some(&named));
+    for f in &mut fields {
+        let values = unit_enum(&f.type_);
+        if !values.is_empty() {
+            f.enum_ = values.iter().map(|v| v.to_string()).collect();
+            f.type_ = "string".into();
+        }
+    }
+    fields
+}
+
 /// tracked_only refuses v, the redline at path, in a direct plan.
 fn tracked_only(d: &mut cli::Decoder, mode: &ChangeMode, v: &cli::Value, path: &str) {
     if mode.0 == MODE_DIRECT {
@@ -194,7 +221,7 @@ mod tests {
         for (value, code) in [
             (r#""diff""#, ""),
             (r#""exact""#, ""),
-            (r#""auto""#, "invalid_operation"),
+            (r#""auto""#, ""),
             (r#""exactly""#, "invalid_operation"),
             ("true", "invalid_plan"),
             ("null", "invalid_plan"),
@@ -397,9 +424,22 @@ mod tests {
                 r#"{"op":"table.format","at":"table:1","width":"33.3%"}"#,
                 "",
             ),
+            (r#"{"op":"table.format","at":"table:1","width":"12pt"}"#, ""),
             (
-                r#"{"op":"table.format","at":"table:1","width":"12pt"}"#,
+                r#"{"op":"table.format","at":"table:1","width":"12px"}"#,
                 "invalid_plan ops[0].width",
+            ),
+            (
+                r#"{"op":"table.format","at":"table:1","padding":"2mm","column_widths":[72,"2cm"]}"#,
+                "",
+            ),
+            (
+                r#"{"op":"row.format","at":"table:1/row:1","height":"-1cm"}"#,
+                "invalid_operation ops[0].height",
+            ),
+            (
+                r#"{"op":"paragraph.format","at":"0000000A","space_before":"12"}"#,
+                "invalid_operation ops[0].space_before",
             ),
             (r#"{"op":"table.format","at":"table:1","width":"auto"}"#, ""),
             (
@@ -424,7 +464,7 @@ mod tests {
             ),
             (
                 r#"{"op":"paragraph.format","at":"0000000A","space_after":"5pt"}"#,
-                "invalid_plan ops[0].space_after",
+                "",
             ),
             (
                 r#"{"op":"paragraph.format","at":"0000000A","line_spacing":{"mode":"exact","value":-1}}"#,

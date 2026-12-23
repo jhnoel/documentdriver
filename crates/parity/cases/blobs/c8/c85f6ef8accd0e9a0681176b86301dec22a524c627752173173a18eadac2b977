@@ -3,7 +3,7 @@
   "base": "sha256:c05ebd434eb8bdecc1b92e51cf665e6c9a933e033d1dfde7c91011d0581b3f88",
   "author": "Law Author",
   "change_mode": "direct",
-  "new_base": "sha256:08f1d085c5afe8876944bd2525719d67570c0c6f2c12c75aebe60c0cd28abaac",
+  "new_base": "sha256:23cdda2d73afc8192efd4d23e9c275ee121d218871bb592669c9b6600f76feeb",
   "dry_run": false,
   "saved": "out.docx",
   "aliases": {},
@@ -23,6 +23,14 @@
           "scope": "hdr"
         }
       ]
+    },
+    {
+      "html": "<p id=\"13C2903D\">First line</p>",
+      "id": "13C2903D"
+    },
+    {
+      "html": "<p id=\"6D5A62EB\">The rate is 4.5 today.</p>",
+      "id": "6D5A62EB"
     }
   ],
   "deleted": [],

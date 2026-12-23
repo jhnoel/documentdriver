@@ -740,7 +740,7 @@ export interface TextInsert {
  *   subscript          boolean, optional. true sets it, false turns it off, also where the style has it.
  *   color              string, optional. #RRGGBB, RRGGBB or #RGB.
  *   highlight          black|blue|cyan|green|magenta|red|yellow|white|dark_blue|dark_cyan|dark_green|dark_magenta|dark_red|dark_yellow|dark_gray|light_gray|none, optional. Word's highlight colours; none turns it off, also where the style has one.
- *   font_size          points, optional. 1 to 1638, in steps of 0.5.
+ *   font_size          length, optional. 1 to 1638, in steps of 0.5.
  *   clear              list of bold|italic|underline|strike|superscript|subscript|highlight|color|font_size|style, default []. Properties to remove from the text, so that it has its style's.
  *
  * rules:
@@ -781,7 +781,7 @@ export interface TextFormat {
   /** Word's highlight colours; none turns it off, also where the style has one. */
   highlight?: "black" | "blue" | "cyan" | "green" | "magenta" | "red" | "yellow" | "white" | "dark_blue" | "dark_cyan" | "dark_green" | "dark_magenta" | "dark_red" | "dark_yellow" | "dark_gray" | "light_gray" | "none";
   /** 1 to 1638, in steps of 0.5. */
-  font_size?: number;
+  font_size?: number | string;
   /**
    * Properties to remove from the text, so that it has its style's.
    * Default: [].
@@ -900,14 +900,14 @@ export interface ParagraphDelete {
  *   at                 address or list of addresses, required. One address or a nonempty list. In a list, $name of a list html stands for all its paragraphs.
  *   style              string, optional. The id of a paragraph style of the document, or of one of Word (Heading1 to Heading9, Title, Subtitle, Quote, IntenseQuote, ListParagraph), which is added when the document lacks it.
  *   alignment          left|center|right|justify, optional. Where the lines stand.
- *   indent_left        points, optional. From the left margin, -1584 to 1584.
- *   indent_right       points, optional. From the right margin, -1584 to 1584.
- *   first_line_indent  points, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
- *   space_before       points, optional. 0 to 1584.
- *   space_after        points, optional. 0 to 1584.
+ *   indent_left        length, optional. From the left margin, -1584 to 1584.
+ *   indent_right       length, optional. From the right margin, -1584 to 1584.
+ *   first_line_indent  length, optional. The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584.
+ *   space_before       length, optional. 0 to 1584.
+ *   space_after        length, optional. 0 to 1584.
  *   line_spacing       object, optional. {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points.
  *     line_spacing.mode multiple|exact|at_least, required. What value counts.
- *     line_spacing.value number, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
+ *     line_spacing.value number or length, required. Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least.
  *   page_break_before  boolean, optional. Whether the paragraph starts a new page; false also where its style says so.
  *   clear              list of style|alignment|indent_left|indent_right|first_line_indent|space_before|space_after|line_spacing|page_break_before, default []. Properties to remove from the paragraph, so that it has its style's.
  *
@@ -920,7 +920,7 @@ export interface ParagraphDelete {
  *   alignment is left, center, right or justify
  *   paragraph.format requires a property
  *   a style the document does not have is not_found
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   a value out of range that the document already has there is kept when it is sent back
  *   takes paragraphs of the body, headers, footers, footnotes and endnotes; operation_failed for one of a comment
  */
@@ -933,15 +933,15 @@ export interface ParagraphFormat {
   /** Where the lines stand. */
   alignment?: "left" | "center" | "right" | "justify";
   /** From the left margin, -1584 to 1584. */
-  indent_left?: number;
+  indent_left?: number | string;
   /** From the right margin, -1584 to 1584. */
-  indent_right?: number;
+  indent_right?: number | string;
   /** The first line's, from indent_left; negative is hanging, 0 is none. -1584 to 1584. */
-  first_line_indent?: number;
+  first_line_indent?: number | string;
   /** 0 to 1584. */
-  space_before?: number;
+  space_before?: number | string;
   /** 0 to 1584. */
-  space_after?: number;
+  space_after?: number | string;
   /** {"mode": "multiple", "value": 1.5} is one and a half lines; {"mode": "exact", "value": 14} is 14 points. */
   line_spacing?: LineSpacing;
   /** Whether the paragraph starts a new page; false also where its style says so. */
@@ -958,7 +958,7 @@ export interface LineSpacing {
   /** What value counts. */
   mode: "multiple" | "exact" | "at_least";
   /** Lines, at most 132, for multiple; points, 0 to 1584, for exact and at_least. */
-  value: number;
+  value: number | number | string;
 }
 
 /**
@@ -975,9 +975,9 @@ export interface LineSpacing {
  *     levels[].label   string, required. The marker's text: "%1." is the level's own number at level 1, "%1.%2" with the one above at level 2; for a bullet the character.
  *     levels[].start   integer, optional. The level's first number, 0 to 2147483647.
  *     levels[].restart_after integer, optional. Start again after an item of this level, one above its own. Left out: after any level above.
- *     levels[].indent_left points, optional. From the left margin, -1584 to 1584.
- *     levels[].indent_right points, optional. From the right margin, -1584 to 1584.
- *     levels[].first_line_indent points, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
+ *     levels[].indent_left length, optional. From the left margin, -1584 to 1584.
+ *     levels[].indent_right length, optional. From the right margin, -1584 to 1584.
+ *     levels[].first_line_indent length, optional. The first line's, from indent_left; negative is hanging. -1584 to 1584.
  *     levels[].marker_bold boolean, optional. The marker is bold.
  *     levels[].marker_italic boolean, optional. The marker is italic.
  *     levels[].marker_font string, optional. The marker's font.
@@ -995,7 +995,7 @@ export interface LineSpacing {
  *   level is from 1 to 9, start from 0 to 2147483647 and num_id from 1 to 2147483647
  *   remove stands with at alone: without num_id, format, levels, start and level
  *   format makes a new list and num_id joins an existing one: give one of them
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  */
 export interface ListSet {
@@ -1033,11 +1033,11 @@ export interface ListSetLevels {
   /** Start again after an item of this level, one above its own. Left out: after any level above. */
   restart_after?: number;
   /** From the left margin, -1584 to 1584. */
-  indent_left?: number;
+  indent_left?: number | string;
   /** From the right margin, -1584 to 1584. */
-  indent_right?: number;
+  indent_right?: number | string;
   /** The first line's, from indent_left; negative is hanging. -1584 to 1584. */
-  first_line_indent?: number;
+  first_line_indent?: number | string;
   /** The marker is bold. */
   marker_bold?: boolean;
   /** The marker is italic. */
@@ -1111,7 +1111,7 @@ export interface EquationDelete {
  *   cells              list of list of string, optional. The rows of the table, each a list of its cells' content: inline HTML. The table has as many rows as the list and as many columns as its longest row; the cells a shorter row leaves out are empty.
  *   rows               integer, optional. The number of rows of an empty table, 1 to 100. Leave it out with cells.
  *   columns            integer, optional. The number of columns of an empty table, 1 to 100. Leave it out with cells.
- *   column_widths      list of points, optional. One width for each column, above 0, at most 1584.
+ *   column_widths      list of length, optional. One width for each column, above 0, at most 1584.
  *   header             boolean, optional. Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header).
  *   as                 string, optional. A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph.
  *
@@ -1120,7 +1120,7 @@ export interface EquationDelete {
  *   as must be a name of ASCII letters, digits, _ and -
  *   rows and columns, when given with cells, are the numbers of rows and columns cells has
  *   column_widths has one width, above 0 and at most 1584 points, for each column
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   operation_failed for a paragraph of a header, footer, footnote, endnote or comment
  *   a new <footnote> or <endnote> in it is invalid_operation
  *   refused when change_mode is track: inserting after the last block of a table cell
@@ -1138,7 +1138,7 @@ export interface TableInsert {
   /** The number of columns of an empty table, 1 to 100. Leave it out with cells. */
   columns?: number;
   /** One width for each column, above 0, at most 1584. */
-  column_widths?: readonly number[];
+  column_widths?: readonly (number | string)[];
   /** Whether the first row is a header row, which repeats at the top of each page the table runs on to (row.format repeating_header). */
   header?: boolean;
   /** A name for what is new; later operations write $name for the table and $name/row:1/cell:1 for a cell or its paragraph. */
@@ -1176,26 +1176,26 @@ export interface TableDelete {
  *
  * fields:
  *   at                 string, required. The table, table:1 as read shows it, or $name.
- *   width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
- *   column_widths      list of points, optional. One width for each column of the grid, above 0, at most 1584.
+ *   width              length or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+ *   column_widths      list of length, optional. One width for each column of the grid, above 0, at most 1584.
  *   layout             autofit|fixed, optional. fixed keeps the column widths; autofit lets Word fit them to the content.
  *   alignment          left|center|right, optional. Where the table stands between the margins.
  *   borders            object, optional. The sides given are set, the others stay.
  *     borders.top      object, optional. The top edge.
  *       borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
  *       borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
- *       borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       borders.top.width length, optional. 0.25 to 12, in steps of 0.25.
  *     borders.left     object, optional. The left edge. Its fields are those of borders.top.
  *     borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
  *     borders.right    object, optional. The right edge. Its fields are those of borders.top.
  *     borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
  *     borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
- *   cell_spacing       points, optional. The space between cells, 0 to 1584.
- *   padding            points or object, optional. The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
- *     padding.left     points, optional. 0 to 1584.
- *     padding.top      points, optional. 0 to 1584.
- *     padding.right    points, optional. 0 to 1584.
- *     padding.bottom   points, optional. 0 to 1584.
+ *   cell_spacing       length, optional. The space between cells, 0 to 1584.
+ *   padding            length or object, optional. The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+ *     padding.left     length, optional. 0 to 1584.
+ *     padding.top      length, optional. 0 to 1584.
+ *     padding.right    length, optional. 0 to 1584.
+ *     padding.bottom   length, optional. 0 to 1584.
  *   style              string, optional. The id of a table style of the document.
  *   clear              list of width|layout|alignment|borders|cell_spacing|padding|style, default []. Properties to remove, so that the table has its style's; the column widths cannot be removed.
  *
@@ -1210,7 +1210,7 @@ export interface TableDelete {
  *   column_widths must contain positive point widths
  *   table.format requires a property
  *   a style the document does not have is not_found
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   a value out of range that the document already has there is kept when it is sent back
  *   operation_failed for a table in a text box
  */
@@ -1219,9 +1219,9 @@ export interface TableFormat {
   /** The table, table:1 as read shows it, or $name. */
   at: string;
   /** Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose. */
-  width?: number | string;
+  width?: number | string | string;
   /** One width for each column of the grid, above 0, at most 1584. */
-  column_widths?: readonly number[];
+  column_widths?: readonly (number | string)[];
   /** fixed keeps the column widths; autofit lets Word fit them to the content. */
   layout?: "autofit" | "fixed";
   /** Where the table stands between the margins. */
@@ -1229,9 +1229,9 @@ export interface TableFormat {
   /** The sides given are set, the others stay. */
   borders?: TableFormatBorders;
   /** The space between cells, 0 to 1584. */
-  cell_spacing?: number;
+  cell_spacing?: number | string;
   /** The space inside every cell, 0 to 1584: one number for all four sides, or an object of the sides to set. */
-  padding?: number | Padding;
+  padding?: number | string | Padding;
   /** The id of a table style of the document. */
   style?: string;
   /**
@@ -1264,7 +1264,7 @@ export interface TableFormatBordersTop {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.left of table.format. */
@@ -1274,7 +1274,7 @@ export interface TableFormatBordersLeft {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.bottom of table.format. */
@@ -1284,7 +1284,7 @@ export interface TableFormatBordersBottom {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.right of table.format. */
@@ -1294,7 +1294,7 @@ export interface TableFormatBordersRight {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.inside_horizontal of table.format. */
@@ -1304,7 +1304,7 @@ export interface TableFormatBordersInsideHorizontal {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.inside_vertical of table.format. */
@@ -1314,19 +1314,19 @@ export interface TableFormatBordersInsideVertical {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** Padding of table.format and others. */
 export interface Padding {
   /** 0 to 1584. */
-  left?: number;
+  left?: number | string;
   /** 0 to 1584. */
-  top?: number;
+  top?: number | string;
   /** 0 to 1584. */
-  right?: number;
+  right?: number | string;
   /** 0 to 1584. */
-  bottom?: number;
+  bottom?: number | string;
 }
 
 /**
@@ -1408,7 +1408,7 @@ export interface RowDelete {
  *
  * fields:
  *   at                 string, required. The row, table:1/row:2 (counting from 1), or $name/row:2.
- *   height             points, optional. The height height_rule speaks of, 0 to 1584.
+ *   height             length, optional. The height height_rule speaks of, 0 to 1584.
  *   height_rule        auto|at_least|exact, optional. auto: as high as the content; at_least: height or more; exact: height, whatever the content.
  *   repeating_header   boolean, optional. The row is repeated at the top of each page (with the rows above it).
  *   allow_split        boolean, optional. The row may break across pages.
@@ -1419,7 +1419,7 @@ export interface RowDelete {
  *   table, row and cell lengths must be between 0 and 1584 points
  *   clear lists only height, height_rule, repeating_header, allow_split
  *   row.format requires a property
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   a value out of range that the document already has there is kept when it is sent back
  *   operation_failed for a table in a text box
  */
@@ -1428,7 +1428,7 @@ export interface RowFormat {
   /** The row, table:1/row:2 (counting from 1), or $name/row:2. */
   at: string;
   /** The height height_rule speaks of, 0 to 1584. */
-  height?: number;
+  height?: number | string;
   /** auto: as high as the content; at_least: height or more; exact: height, whatever the content. */
   height_rule?: "auto" | "at_least" | "exact";
   /** The row is repeated at the top of each page (with the rows above it). */
@@ -1574,23 +1574,23 @@ export interface CellSplit {
  *
  * fields:
  *   at                 string, required. The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1.
- *   width              points or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
+ *   width              length or string, optional. Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose.
  *   borders            object, optional. The sides given are set, the others stay.
  *     borders.top      object, optional. The top edge.
  *       borders.top.style nil|none|single|double|dotted|dashed|dot_dash|dot_dot_dash|triple|wave|double_wave, required. nil and none draw no line.
  *       borders.top.color string, optional. #RRGGBB, RRGGBB or #RGB.
- *       borders.top.width points, optional. 0.25 to 12, in steps of 0.25.
+ *       borders.top.width length, optional. 0.25 to 12, in steps of 0.25.
  *     borders.left     object, optional. The left edge. Its fields are those of borders.top.
  *     borders.bottom   object, optional. The bottom edge. Its fields are those of borders.top.
  *     borders.right    object, optional. The right edge. Its fields are those of borders.top.
  *     borders.inside_horizontal object, optional. The lines between rows. Its fields are those of borders.top.
  *     borders.inside_vertical object, optional. The lines between columns. Its fields are those of borders.top.
  *   fill               string, optional. #RRGGBB, RRGGBB or #RGB.
- *   padding            points or object, optional. The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
- *     padding.left     points, optional. 0 to 1584.
- *     padding.top      points, optional. 0 to 1584.
- *     padding.right    points, optional. 0 to 1584.
- *     padding.bottom   points, optional. 0 to 1584.
+ *   padding            length or object, optional. The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set.
+ *     padding.left     length, optional. 0 to 1584.
+ *     padding.top      length, optional. 0 to 1584.
+ *     padding.right    length, optional. 0 to 1584.
+ *     padding.bottom   length, optional. 0 to 1584.
  *   vertical_alignment top|center|bottom, optional. Where the content stands in the cell.
  *   clear              list of width|borders|fill|padding|vertical_alignment, default []. Properties to remove, so that the cell has its table's.
  *
@@ -1602,7 +1602,7 @@ export interface CellSplit {
  *   clear lists only width, borders, fill, padding, vertical_alignment
  *   vertical_alignment must be top, center or bottom
  *   cell.format requires a property
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   a value out of range that the document already has there is kept when it is sent back
  *   operation_failed for a table in a text box
  */
@@ -1611,13 +1611,13 @@ export interface CellFormat {
   /** The cell, table:1/row:2/cell:1 as read shows it, or $name/row:2/cell:1. */
   at: string;
   /** Points, 0 to 1584; a percentage above 0, at most 100, as "50%"; or "auto", which lets Word choose. */
-  width?: number | string;
+  width?: number | string | string;
   /** The sides given are set, the others stay. */
   borders?: CellFormatBorders;
   /** #RRGGBB, RRGGBB or #RGB. */
   fill?: string;
   /** The space inside the cell, 0 to 1584: one number for all four sides, or an object of the sides to set. */
-  padding?: number | Padding;
+  padding?: number | string | Padding;
   /** Where the content stands in the cell. */
   vertical_alignment?: "top" | "center" | "bottom";
   /**
@@ -1650,7 +1650,7 @@ export interface CellFormatBordersTop {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.left of cell.format. */
@@ -1660,7 +1660,7 @@ export interface CellFormatBordersLeft {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.bottom of cell.format. */
@@ -1670,7 +1670,7 @@ export interface CellFormatBordersBottom {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.right of cell.format. */
@@ -1680,7 +1680,7 @@ export interface CellFormatBordersRight {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.inside_horizontal of cell.format. */
@@ -1690,7 +1690,7 @@ export interface CellFormatBordersInsideHorizontal {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /** borders.inside_vertical of cell.format. */
@@ -1700,7 +1700,7 @@ export interface CellFormatBordersInsideVertical {
   /** #RRGGBB, RRGGBB or #RGB. */
   color?: string;
   /** 0.25 to 12, in steps of 0.25. */
-  width?: number;
+  width?: number | string;
 }
 
 /**
@@ -1713,19 +1713,19 @@ export interface CellFormatBordersInsideVertical {
  *
  * fields:
  *   at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
- *   top                points, optional. From the page's edge to the text.
- *   right              points, optional. From the page's edge to the text.
- *   bottom             points, optional. From the page's edge to the text.
- *   left               points, optional. From the page's edge to the text.
- *   header             points, optional. From the page's top edge to the header.
- *   footer             points, optional. From the page's bottom edge to the footer.
- *   gutter             points, optional. Extra space for the binding.
+ *   top                length, optional. From the page's edge to the text.
+ *   right              length, optional. From the page's edge to the text.
+ *   bottom             length, optional. From the page's edge to the text.
+ *   left               length, optional. From the page's edge to the text.
+ *   header             length, optional. From the page's top edge to the header.
+ *   footer             length, optional. From the page's bottom edge to the footer.
+ *   gutter             length, optional. Extra space for the binding.
  *
  * rules:
  *   at must be a section address: section:<paraId> (as read shows it), section:final, section:N (N from 1) or section:$name
  *   page margins must be between 0 and 1584 points
  *   section.set_margins requires a margin
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   margins that leave no room for text, left and right together or top and bottom, are invalid_operation
  *   refused when change_mode is track: a pending section property change by another author
  */
@@ -1734,19 +1734,19 @@ export interface SectionSetMargins {
   /** The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1. */
   at?: string;
   /** From the page's edge to the text. */
-  top?: number;
+  top?: number | string;
   /** From the page's edge to the text. */
-  right?: number;
+  right?: number | string;
   /** From the page's edge to the text. */
-  bottom?: number;
+  bottom?: number | string;
   /** From the page's edge to the text. */
-  left?: number;
+  left?: number | string;
   /** From the page's top edge to the header. */
-  header?: number;
+  header?: number | string;
   /** From the page's bottom edge to the footer. */
-  footer?: number;
+  footer?: number | string;
   /** Extra space for the binding. */
-  gutter?: number;
+  gutter?: number | string;
 }
 
 /**
@@ -1760,12 +1760,12 @@ export interface SectionSetMargins {
  * fields:
  *   at                 address, optional. The section: section:0A1B2C3D as read shows it, section:final (the last), section:2 (counting from 1) or section:$name. Left out: section 1.
  *   page_size          letter|legal|a4|a3|a5, optional. In place of width and height.
- *   width              points, optional. The page's width; with height.
- *   height             points, optional. The page's height; with width.
+ *   width              length, optional. The page's width; with height.
+ *   height             length, optional. The page's height; with width.
  *   orientation        portrait|landscape, optional. landscape is wider than high: the page's sides change places when they must.
  *   columns            integer, optional. The number of text columns, 1 to 45.
- *   column_spacing     points, optional. The space between columns.
- *   column_widths      list of points, optional. A width for each column, when they differ.
+ *   column_spacing     length, optional. The space between columns.
+ *   column_widths      list of length, optional. A width for each column, when they differ.
  *   column_separator   boolean, optional. A line between the columns.
  *   break_type         next_page|continuous|odd_page|even_page|next_column, optional. Where the section starts.
  *   page_number_format decimal|upper_roman|lower_roman|upper_letter|lower_letter, optional. How page numbers are written.
@@ -1787,7 +1787,7 @@ export interface SectionSetMargins {
  *   page_number_start must be between 1 and 2147483647
  *   page_number_start conflicts with page_number_continue
  *   section.set_layout requires a property
- *   a length is a multiple of 0.05
+ *   a length is a number of points, a multiple of 0.05, or text with its unit ("2cm", "0.5in"), rounded to one
  *   refused when change_mode is track: a pending section property change by another author
  *   refused when change_mode is direct: a pending section property change
  */
@@ -1798,17 +1798,17 @@ export interface SectionSetLayout {
   /** In place of width and height. */
   page_size?: "letter" | "legal" | "a4" | "a3" | "a5";
   /** The page's width; with height. */
-  width?: number;
+  width?: number | string;
   /** The page's height; with width. */
-  height?: number;
+  height?: number | string;
   /** landscape is wider than high: the page's sides change places when they must. */
   orientation?: "portrait" | "landscape";
   /** The number of text columns, 1 to 45. */
   columns?: number;
   /** The space between columns. */
-  column_spacing?: number;
+  column_spacing?: number | string;
   /** A width for each column, when they differ. */
-  column_widths?: readonly number[];
+  column_widths?: readonly (number | string)[];
   /** A line between the columns. */
   column_separator?: boolean;
   /** Where the section starts. */

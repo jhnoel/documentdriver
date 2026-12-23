@@ -91,10 +91,19 @@ pub(crate) fn decode_spec(
     d.errs().len() == n
 }
 
+/// plan_length is the length v in points: a number of them, or text with a
+/// unit, which is rounded to the twentieth of a point a document stores.
+fn plan_length(d: &mut cli::Decoder, v: &cli::Value, path: &str) -> Option<f64> {
+    if v.kind == cli::Kind::String {
+        return d.length(v, path).map(|f| (f * 20.0).round() / 20.0);
+    }
+    plan_number(d, v, path)
+}
+
 impl Points {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        let Some(f) = plan_number(d, v, path) else {
+        let Some(f) = plan_length(d, v, path) else {
             return;
         };
         if f < 0.0 {
@@ -102,7 +111,7 @@ impl Points {
                 d,
                 v,
                 path,
-                format!("expected a length from 0 points, found {}", v.num),
+                format!("expected a length from 0 points, found {}{}", v.num, v.str),
             );
             return;
         }
@@ -116,7 +125,7 @@ impl Points {
 impl SignedPoints {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
-        let Some(f) = plan_number(d, v, path) else {
+        let Some(f) = plan_length(d, v, path) else {
             return;
         };
         match points_from(f) {
@@ -303,7 +312,7 @@ impl CellPadding {
     /// Reads one number for all four sides, or an object of the sides.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
         match v.kind {
-            cli::Kind::Number => {
+            cli::Kind::Number | cli::Kind::String => {
                 let mut points = Points::default();
                 points.decode_plan(v, path, d);
                 let side = Some(points);
@@ -333,6 +342,11 @@ impl TableWidth {
                 TableWidth::Points(points)
             }
             (cli::Kind::String, "auto") => TableWidth::Auto,
+            (cli::Kind::String, s) if cli::length(s).is_some() => {
+                let mut points = Points::default();
+                points.decode_plan(v, path, d);
+                TableWidth::Points(points)
+            }
             (cli::Kind::String, s) => match docx_model::percent(s) {
                 Some(percent) => TableWidth::Percent(percent),
                 None => {
@@ -386,7 +400,8 @@ fn width_of_object(v: &cli::Value) -> Option<String> {
 }
 
 /// The forms of a table or cell width, as a refusal lists them.
-const WIDTH_FORMS: &str = "points as a number, a percentage as \"50%\", or \"auto\"";
+const WIDTH_FORMS: &str =
+    "points as a number, a length with its unit as \"2cm\", a percentage as \"50%\", or \"auto\"";
 
 impl LineSpacing {
     /// DecodePlan implements cli.PlanDecoder: an object with a mode and a

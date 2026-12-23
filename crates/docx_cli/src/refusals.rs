@@ -27,7 +27,7 @@ pub(crate) fn refusals(d: &OpDef, fields: &[FieldDoc]) -> Vec<String> {
         out.push("a style the document does not have is not_found".into());
     }
     if has_length(fields) {
-        out.push("a length is a multiple of 0.05".into());
+        out.push("a length is a number of points, a multiple of 0.05, or text with its unit (\"2cm\", \"0.5in\"), rounded to one".into());
     }
     if d.rules.iter().any(|r| r.stored) {
         out.push(
