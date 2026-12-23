@@ -100,6 +100,7 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
                     if shifted.is_empty() {
                         return Err(Refused {
                             construct: "autoFilter reference".into(),
+                            ..Refused::default()
                         }
                         .into());
                     }
@@ -140,6 +141,7 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
                 if col < new_c0 || col > new_c2 {
                     return Err(Refused {
                         construct: "autoFilter column".into(),
+                        ..Refused::default()
                     }
                     .into());
                 }
@@ -152,6 +154,7 @@ pub(crate) fn shift_filter_xml(src: &str, root: &str, e: &xlsx_formula::Edit) ->
         } else if in_filter && name == "extLst" && cols && old_c0 > 0 && e.at <= old_c2 {
             return Err(Refused {
                 construct: "autoFilter extension list".into(),
+                ..Refused::default()
             }
             .into());
         } else if name == "sortState" || name == "sortCondition" {

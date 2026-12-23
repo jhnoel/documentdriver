@@ -36,14 +36,16 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
         if rel == ooxml_ctypes::REL_PIVOT_TABLE {
             return Err(Refused {
                 construct: format!("a pivot table on {sheet}"),
+                ..Refused::default()
             }
             .into());
         }
     }
-    let groups: [(&str, &[&'a str]); 5] = [
+    let groups: [(&str, &[&'a str]); 6] = [
         ("drawing", &[p.drawing]),
         ("VML drawing", &[p.vml]),
-        ("comments", &[p.comments, p.threaded_comments]),
+        ("threaded comment", &[p.threaded_comments]),
+        ("comment", &[p.comments]),
         ("pivot cache", &p.pivot_caches),
         ("external link", &p.external_links),
     ];
@@ -60,19 +62,56 @@ pub fn guard<'a>(p: &Parts<'a>, sheet: &str, e: &xlsx_formula::Edit) -> Result<(
                 stack: Vec::new(),
                 text: String::new(),
                 hit: false,
+                comments: Default::default(),
+                note: None,
+                boxes_only: true,
             };
             if let Err(err) = ooxml_tree::scan_borrowed(src, &mut v) {
                 return Err(errorf!(wrap err; "checking {kind}: {err}"));
             }
             if v.hit {
+                let cells: Vec<String> = v
+                    .comments
+                    .iter()
+                    .map(|&(row, col)| xlsx_model::cell(sheet, row, col))
+                    .collect();
+                let boxes = kind == "VML drawing" && v.boxes_only && !cells.is_empty();
+                let construct = match cells.len() {
+                    1 if boxes => format!("the box of the comment at {}", cells[0]),
+                    _ if boxes => format!("the boxes of the comments at {}", listed(&cells)),
+                    _ if kind == "VML drawing" => format!("a {kind} on {sheet}"),
+                    0 if kind == "external link" => format!("an {kind} on {sheet}"),
+                    0 => format!("a {kind} on {sheet}"),
+                    1 => format!("the {kind} at {}", cells[0]),
+                    _ => format!("the {kind}s at {}", listed(&cells)),
+                };
                 return Err(Refused {
-                    construct: format!("a {kind} on {sheet}"),
+                    construct,
+                    notes: kind == "comment" || boxes,
                 }
                 .into());
             }
         }
     }
     Ok(())
+}
+
+/// Note is what an x:ClientData of a comment's box has said so far.
+#[derive(Default)]
+struct Note {
+    row: Option<i64>,
+    col: Option<i64>,
+    hit: bool,
+}
+
+/// listed is the first ten of cells, and how many more there are.
+fn listed(cells: &[String]) -> String {
+    let shown = cells.len().min(10);
+    let more = match cells.len() - shown {
+        0 => String::new(),
+        n => format!(" and {n} more"),
+    };
+    cells[..shown].join(", ") + &more
 }
 
 pub(crate) struct GuardVisitor<'g, 'a> {
@@ -83,6 +122,13 @@ pub(crate) struct GuardVisitor<'g, 'a> {
     pub(crate) stack: Vec<&'a str>,
     pub(crate) text: String,
     pub(crate) hit: bool,
+    /// The comments that reach the edit point, by row and column.
+    pub(crate) comments: std::collections::BTreeSet<(i64, i64)>,
+    /// The comment whose box the open x:ClientData describes: its cell as far
+    /// as read, and whether the box or the cell reaches the point.
+    note: Option<Note>,
+    /// Whether only the boxes of comments reach the point.
+    boxes_only: bool,
 }
 
 impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
@@ -104,10 +150,19 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
             "external link" if name == "sheetName" && self.parent() == "sheetNames" => {
                 self.hit |= strings::equal_fold(&n.attr("val").unwrap_or_default(), self.sheet);
             }
-            "comments" if name == "comment" || name == "threadedComment" => {
-                if let Some(ref_) = n.attr("ref") {
-                    self.hit |= self.range_hit(&ref_)?;
+            "comment" | "threaded comment" if matches!(name, "comment" | "threadedComment") => {
+                if let Some(ref_) = n.attr("ref")
+                    && self.range_hit(&ref_)?
+                {
+                    self.hit = true;
+                    if let Some(r) = xlsx_formula::parse_range(&ref_) {
+                        let (row, col, ..) = r.bounds();
+                        self.comments.insert((row, col));
+                    }
                 }
+            }
+            "VML drawing" if name == "ClientData" => {
+                self.note = (n.attr("ObjectType").as_deref() == Some("Note")).then(Note::default);
             }
             _ => {}
         }
@@ -136,6 +191,25 @@ impl<'a> ooxml_tree::ScanVisitor<'a> for GuardVisitor<'_, 'a> {
                 }
                 for i in if self.rows() { [2, 6] } else { [0, 4] } {
                     self.coordinate(strings::trim_space(fields[i]))?;
+                }
+            }
+            if let Some(note) = &mut self.note {
+                let cell = gostd::strconv::atoi(text).ok().map(|n| n + 1);
+                match name {
+                    "Row" => note.row = cell,
+                    "Column" => note.col = cell,
+                    _ => {}
+                }
+            }
+            if name == "ClientData"
+                && let Some(note) = self.note.take()
+                && note.hit
+            {
+                match (note.row, note.col) {
+                    (Some(row), Some(col)) => {
+                        self.comments.insert((row, col));
+                    }
+                    _ => self.boxes_only = false,
                 }
             }
         }
@@ -182,6 +256,10 @@ impl<'a> GuardVisitor<'_, 'a> {
             Ok(n) if n >= 0 => {
                 if n >= self.edit.at - 1 {
                     self.hit = true;
+                    match &mut self.note {
+                        Some(note) => note.hit = true,
+                        None => self.boxes_only = false,
+                    }
                 }
                 Ok(())
             }

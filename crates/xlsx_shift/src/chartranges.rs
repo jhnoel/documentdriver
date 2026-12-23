@@ -30,6 +30,7 @@ pub(crate) fn guard_charts(ws: &xlsx_edit::Workspace, e: &xlsx_formula::Edit) ->
         if let Ok(Some(moved)) = chart_range(&text, ws.order(), e) {
             return Err(Refused {
                 construct: format!("the chart range {moved} ({part})"),
+                ..Refused::default()
             }
             .into());
         }

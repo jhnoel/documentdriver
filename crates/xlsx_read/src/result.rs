@@ -65,6 +65,10 @@ pub struct SheetEntry {
     /// the top-level tables list has the details).
     #[tag(json = "tables")]
     pub tables: Vec<String>,
+    /// Comments is how many comments the sheet has (read --kind comments
+    /// lists them); left out when it has none.
+    #[tag(json = "comments,omitempty")]
+    pub comments: i64,
 }
 
 /// NameEntry is one defined name (approved shape {name, scope,
@@ -158,6 +162,10 @@ pub struct CellsResult {
     /// range.set_auto_filter takes it back as it is.
     #[tag(json = "auto_filter,omitempty")]
     pub auto_filter: Option<AutoFilterEntry>,
+    /// Comments are the comments on cells in Range (every comment of the
+    /// sheet for --sheet), as read --kind comments lists them.
+    #[tag(json = "comments")]
+    pub comments: Vec<CommentEntry>,
     /// Hidden are the hidden row runs ("Budget!5:7") then hidden column
     /// runs ("Budget!C:C") that intersect Range, clipped to it (decision 5;
     /// clipping approved); with --sheet, every run of the sheet, inside
@@ -169,6 +177,13 @@ pub struct CellsResult {
     /// the order of their top-left cells; left out without --detail.
     #[tag(json = "styles,omitempty")]
     pub styles: Option<Vec<StyleRegion>>,
+    /// Columns and Rows are --detail styles' runs of columns and rows whose
+    /// width or height is set by hand (customWidth, customHeight), clipped to
+    /// Range as Hidden is.
+    #[tag(json = "columns,omitempty")]
+    pub columns: Option<Vec<ColumnEntry>>,
+    #[tag(json = "rows,omitempty")]
+    pub rows: Option<Vec<RowEntry>>,
     /// Truncated is set when --limit cut the read (decision 6).
     #[tag(json = "truncated,omitempty")]
     pub truncated: Option<Truncated>,
@@ -177,6 +192,28 @@ pub struct CellsResult {
     pub hazards: Vec<Hazard>,
     #[tag(json = "notes")]
     pub notes: Vec<xlsx_model::Note>,
+}
+
+/// ColumnEntry is a run of columns ("Budget!C:E") of one width set by hand,
+/// in characters. With "op":"column.format" added it is the operation that
+/// writes it as it is (a no-op).
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
+pub struct ColumnEntry {
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "width")]
+    pub width: f64,
+}
+
+/// RowEntry is a run of rows ("Budget!5:7") of one height set by hand, in
+/// points. With "op":"row.format" added it is the operation that writes it
+/// as it is (a no-op).
+#[derive(Clone, Debug, Default, PartialEq, godrive::ToJson)]
+pub struct RowEntry {
+    #[tag(json = "at")]
+    pub at: String,
+    #[tag(json = "height")]
+    pub height: f64,
 }
 
 /// HyperlinkEntry is one cell hyperlink as read shows it: At, its range

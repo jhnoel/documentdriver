@@ -47,7 +47,8 @@ What was asked, and what does it:
   colour cells by their value        range.set_conditional_format
   filter, a table with a header      range.set_auto_filter, table.add
   a name for a range                 name.add
-  a link, a comment                  range.set_hyperlink, comment.add
+  a link                             range.set_hyperlink
+  add, change, remove a comment      comment.add, comment.set, comment.delete
   a new workbook                     create
 
 Example: a new workbook with values, formulas and formats
@@ -60,7 +61,7 @@ with this plan.json:
       ["Item", "Price", "Quantity", "Total"],
       ["Paper", 12, 3, "=B2*C2"],
       ["Ink", 30, 2, "=B3*C3"]]},
-    {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "DDEBF7"},
+    {"op": "range.format", "at": "Orders!A1:D1", "bold": true, "fill": "#DDEBF7"},
     {"op": "range.format", "at": "Orders!B2:B3", "number_format": "#,##0.00"}
   ]}
 
@@ -81,7 +82,7 @@ Easily got wrong:
     {"date": "2024-03-01"}; text that starts with = is a formula.
   - values has a list for every row of the range, each as long as it is wide;
     null empties a cell.
-  - Colours are RRGGBB without #.
+  - Colours are #RRGGBB.
   - Formulas have no value until Excel opens the file (the hazard
     stale_values says so); --recalc computes them when LibreOffice is there.
     A name or a sheet that does not exist in a formula is not reported.

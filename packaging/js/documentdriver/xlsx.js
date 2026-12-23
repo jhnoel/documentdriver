@@ -12,14 +12,16 @@ Returns JSON. With neither \`sheet\` nor \`range\`: the workbook summary, sheets
 (id, name, state, stored dimension, freeze, tables), names (name, scope,
 refers_to, hidden), tables (name, sheet, ref, columns), properties, hazards
 and notes. freeze is the first cell that scrolls, left out when nothing is
-frozen. With \`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed
-by address ("B2": 1200), with the range read, the sheet's used range, merges,
-and hidden rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero
-is not hidden; only rows and columns marked hidden are listed. hyperlinks,
+frozen; comments is how many a sheet has, left out when none. With
+\`sheet: "Budget"\` (its used range) or \`range\`: the cells, keyed by address
+("B2": 1200), with the range read, the sheet's used range, merges, and hidden
+rows and columns ("Budget!5:7", "Budget!C:C"). A row of height zero is not
+hidden; only rows and columns marked hidden are listed. hyperlinks,
 validations and conditional_formats are those that meet the range, whole, each
 with at and the fields of the operation that sets it; auto_filter is the
-sheet's filter when it meets the range. A chartsheet, dialog or macro sheet
-has no cells, and a note.
+sheet's filter when it meets the range; comments are those on its cells, as
+\`kind: "comments"\` shows them. A chartsheet, dialog or macro sheet has no
+cells, and a note.
 
 \`view: "cells"\` (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
 v is the value the file stored, left out when it stored none. \`view: "values"\`
@@ -49,9 +51,13 @@ format, each {"at":"Budget!A1:D1","bold":true,"fill":"#DDEBF7"} in
 range.format's fields, so sending one back as range.format changes nothing.
 Default fields are left out; a format these fields cannot show (a theme
 colour, a pattern fill, edges that differ, a row's or column's own format) is
-left out with a note. \`xlsx.help("values")\` lists the value forms. Every
-result starts with base, the file's hash, and has notes ({"at","reason"}, at
-most 1,000): what could not be read or shown. Read never writes.
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in characters)
+and rows ({"at":"Budget!5:7","height":30}, in points) are the widths and
+heights set by hand, in column.format's and row.format's fields; one Excel
+sizes by itself is not listed. \`xlsx.help("values")\` lists the value forms.
+Every result starts with base, the file's hash, and has notes
+({"at","reason"}, at most 1,000): what could not be read or shown. Read never
+writes.
 
 options:
   sheet: string - read a sheet's used range (Budget or sheet:Budget)
@@ -67,7 +73,8 @@ options:
       list (default workbook; comments: every cell comment, with \`sheet\` one
       sheet's; names, tables and styles are not yet supported)
   detail: "styles" - with \`sheet\` or \`range\`: add styles, the stored
-      cells' formats in range.format's fields
+      cells' formats in range.format's fields, and columns and rows, the
+      widths and heights set by hand
 ` },
   { name: "find", command: "find", shape: "json", args: [["query", "string"]], flags: [["ignoreCase", "ignore-case", "boolean"], ["sheet", "sheet", "string"], ["view", "view", "string"], ["limit", "limit", "number"]],
     help: `doc.find(query, { ignoreCase?, sheet?, view?, limit? })
@@ -127,11 +134,22 @@ stale_values hazard still apply.
 
 changed has one unit for each thing the plan changed, at its address in the
 saved file: a cell or range {"id","cells"} (at most 10,000 cells, then
-truncated), a sheet {"id","formulas_adjusted"}, a name and a table as read
-lists them, with an id. What a later operation deleted is left out, and a plan
-that changes nothing has "changed": []. aliases gives the address of each
-sheet a plan named with as (sheet.add, sheet.duplicate); $name follows its
-sheet through renames. A VBA project is copied as it is.
+truncated) with the lists of read the plan changed in it (merges, hyperlinks,
+validations, conditional_formats, auto_filter, comments, styles; an empty
+list, or an empty auto_filter, says there is none now); rows and columns that
+got a size or were hidden or shown, {"id","rows" or "columns","hidden"}; a
+sheet, a name and a table as read lists them, with an id, a sheet also with
+formulas_adjusted; the workbook's properties, {"id":"document","properties"}.
+A sheet that was renamed, and a name that belongs to it, has also was, its old
+address; deleted does not list it. Comments, hyperlinks, validations, merges,
+conditional formats and filters have no address of their own: one that was
+removed is missing from the entry of its cells, and deleted lists only sheets,
+names, tables, rows and columns. A range inside another one listed is part of
+that entry, and everything is shown as the plan leaves it. What a later
+operation deleted is left out, and a plan that changes nothing has "changed":
+[]. aliases gives the address of each sheet a plan named with as (sheet.add,
+sheet.duplicate); $name follows its sheet through renames. A VBA project is
+copied as it is.
 
 An address of an operation names its sheet (Budget!B2; 'Q1 Budget'!B2, a quote
 in the name doubled), has no $, and is not name: or a table's range.
@@ -237,6 +255,7 @@ method and its options.
 "values" lists the forms of a cell value.
 `, [
   ["`documentdriver xlsx help <op>`", "`xlsx.help(op)`"],
+  ["read --detail styles", "`read({ detail: \"styles\" })`"],
   ["read --kind comments", "`read({ kind: \"comments\" })`"],
 ], {
   diff: "compare what `read()` shows of each document",

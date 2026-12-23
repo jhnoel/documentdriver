@@ -61,7 +61,7 @@ pub(crate) fn read_command() -> cli::Command {
                 "detail",
                 "detail",
                 &["styles"],
-                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields",
+                "with --sheet or --range: add styles, the stored cells' formats in range.format's fields, and columns and rows, the widths and heights set by hand",
             ),
         ],
         help: [
@@ -69,14 +69,16 @@ pub(crate) fn read_command() -> cli::Command {
 sheets (id, name, state, stored dimension, freeze, tables), names (name,
 scope, refers_to, hidden), tables (name, sheet, ref, columns), properties,
 hazards and notes. freeze is the first cell that scrolls, left out when
-nothing is frozen. With --sheet Budget (its used range) or --range: the
+nothing is frozen; comments is how many a sheet has, left out when none.
+With --sheet Budget (its used range) or --range: the
 cells, keyed by address ("B2": 1200), with the range read, the sheet's
 used range, merges, and hidden rows and columns ("Budget!5:7",
 "Budget!C:C"). A row of height zero is not hidden; only rows and columns
 marked hidden are listed. hyperlinks, validations and
 conditional_formats are those that meet the range, whole, each with at and
 the fields of the operation that sets it; auto_filter is the sheet's
-filter when it meets the range. A chartsheet, dialog or macro sheet has no
+filter when it meets the range; comments are those on its cells, as
+--kind comments shows them. A chartsheet, dialog or macro sheet has no
 cells, and a note.
 
 --view cells (the default) shows a formula cell as {"f":"=B2+C2","v":2400}:
@@ -109,7 +111,10 @@ styles: rectangles of stored cells that share a format, each
 fields, so sending one back as range.format changes nothing. Default
 fields are left out; a format these fields cannot show (a theme colour,
 a pattern fill, edges that differ, a row's or column's own format) is
-left out with a note. "##,
+left out with a note. columns ({"at":"Budget!C:E","width":20}, in
+characters) and rows ({"at":"Budget!5:7","height":30}, in points) are the
+widths and heights set by hand, in column.format's and row.format's
+fields; one Excel sizes by itself is not listed. "##,
             "`",
             &cli::spell("xlsx", "help values"),
             "`",

@@ -65,7 +65,7 @@ pub(crate) static STRUCTURAL_REFUSES: &[Refusal] = &[
     no("protected ranges, and worksheet elements the tool does not know, at or after the shift").detail("what was found"),
     no("a reference to the sheet from another workbook (external link)").detail("what was found"),
     no("drawing anchors and chart ranges at or after the shift (charts, images, shapes)").detail("what was found"),
-    no("comments and threaded comments at or after the shift").detail("what was found"),
+    no("comments and threaded comments at or after the shift").detail("such as the comments at Budget!B2, Budget!C9"),
     no("a shift of a cell holding a value or a formula, or of a reference, past row 1,048,576 or column XFD (formatting alone pushed past the edge, a column run, a row's attributes or a cell with only a style, is dropped; a range that ends at the edge keeps its end there)").detail("such as a cell past column XFD"),
     no("a formula the shift must rewrite that does not lex cleanly, or whose rewritten text would lex into other tokens").unreadable().detail("the cell and the formula"),
 ];

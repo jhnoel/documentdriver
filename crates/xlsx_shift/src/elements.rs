@@ -63,6 +63,7 @@ pub fn element(
     let Some(&rule) = ELEMENT_RULES.get(local) else {
         return Err(Refused {
             construct: format!("unknown worksheet element {local}"),
+            ..Refused::default()
         }
         .into());
     };
@@ -284,6 +285,7 @@ pub(crate) fn element_simple(
                 if n > lim {
                     return Err(Refused {
                         construct: "page break outside grid".into(),
+                        ..Refused::default()
                     }
                     .into());
                 }
@@ -363,6 +365,7 @@ pub(crate) fn element_guard(value: &str, e: &xlsx_formula::Edit) -> Result<()> {
         if hit {
             return Err(Refused {
                 construct: "protected or extension reference".into(),
+                ..Refused::default()
             }
             .into());
         }

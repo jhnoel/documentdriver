@@ -248,7 +248,7 @@ fn scaling_changed_names() {
                 units: units.clone(),
                 ..Default::default()
             };
-            finish_units(&mut res, &data)?;
+            finish_units(&mut res, &data, &Origins::default())?;
             assert_eq!(res.changed_ids.len(), n, "names reported");
             Ok(())
         }))

@@ -40,6 +40,7 @@ pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
         properties: properties(b),
         ..WorkbookResult::default()
     };
+    let mut persons = None;
     for sh in &b.sheets {
         let id = xlsx_model::sheet_id(&sh.name);
         let note = |reason: &str| b.notes.add(xlsx_model::NOTE_SHEET, &id, reason);
@@ -94,6 +95,9 @@ pub(crate) fn summary(b: &Book) -> Result<WorkbookResult> {
                 ref_: xlsx_model::qualified(&t.sheet, t.ref_),
                 columns: t.columns,
             });
+        }
+        if sh.kind == SheetKind::Worksheet {
+            se.comments = b.sheet_comments(sh, &mut persons, false).len() as i64;
         }
         res.sheets.push(se);
     }

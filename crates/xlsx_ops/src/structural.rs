@@ -1,6 +1,9 @@
 use crate::*;
 use gostd::ErrorValue;
 
+/// COMMENT_HINT is what a plan can do about comments a shift would move.
+const COMMENT_HINT: &str = "take the comments away with comment.delete, make the edit, then put them back at their new cells with comment.add (by the plan's author, in a new box)";
+
 impl Env {
     /// structural is the glue of the four structural ops (designer-owned):
     /// shift.Apply on the sheet (its real name), its Refused mapped to
@@ -28,6 +31,11 @@ impl Env {
                 field: "at".into(),
                 msg: format!("the edit cannot be made: {}", r.message()),
                 detail: r.construct.clone(),
+                hint: if r.notes {
+                    COMMENT_HINT.into()
+                } else {
+                    String::new()
+                },
                 matches: 0,
             });
             refused.map_or_else(|| from_edit(e, "at"), Rejection::into)

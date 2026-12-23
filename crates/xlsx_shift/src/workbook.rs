@@ -254,6 +254,7 @@ pub fn ext_lst(xml: &str, sh: &xlsx_formula::Sheets, e: &xlsx_formula::Edit) -> 
         if xlsx_formula::shift(text, sh, e)? != text {
             return Err(Refused {
                 construct: format!("an x14 extension reference on {}", sh.own),
+                ..Refused::default()
             }
             .into());
         }

@@ -3,6 +3,7 @@
 use crate::fixtures_test::{Fx, FxSheet, XMLNS};
 use crate::*;
 use xlsx_formula::column_name;
+use xlsx_model::Shows;
 
 const ROWS: usize = 40;
 
@@ -98,6 +99,11 @@ fn book() -> Vec<u8> {
     .zip()
 }
 
+/// asked is a request of shows of each of ids.
+fn asked<'a>(ids: &[&'a str], shows: Shows) -> Vec<RangeRequest<'a>> {
+    ids.iter().map(|&at| RangeRequest { at, shows }).collect()
+}
+
 /// check compares a read of ids together with a read of each on its own, in
 /// both forms, and returns how many were cut and how many failed.
 fn check(data: &[u8], ids: &[String], limit: i64, max_output: i64) -> [usize; 2] {
@@ -108,9 +114,13 @@ fn check(data: &[u8], ids: &[String], limit: i64, max_output: i64) -> [usize; 2]
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
     let mut seen = [0, 0];
     for hyperlinks in [false, true] {
+        let shows = match hyperlinks {
+            true => Shows::CELLS.or(Shows::HYPERLINKS),
+            false => Shows::CELLS,
+        };
         let mut got = vec![None; ids.len()];
         CellsReader::new(data, &opt)
-            .ranges(&ids, RangesRequest { limit, hyperlinks }, |i, read| {
+            .ranges(&asked(&ids, shows), limit, |i, read| {
                 let shown = read
                     .map(|c| (c.cells.marshal_json().unwrap(), c.truncated, c.hyperlinks))
                     .map_err(|err| err.to_string());
@@ -138,6 +148,111 @@ fn check(data: &[u8], ids: &[String], limit: i64, max_output: i64) -> [usize; 2]
         }
     }
     seen
+}
+
+/// Every fact of ranges read together is that of a read of each on its own.
+#[test]
+fn every_list() {
+    let data = book();
+    let shows = [
+        Shows::CELLS,
+        Shows::MERGES,
+        Shows::HYPERLINKS,
+        Shows::VALIDATIONS,
+        Shows::CONDITIONAL_FORMATS,
+        Shows::AUTO_FILTER,
+        Shows::STYLES,
+    ]
+    .into_iter()
+    .fold(Shows::default(), Shows::or);
+    let ids = ranges_of(40, &["Busy"], 3);
+    let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+    let opt = Options::default();
+    let mut seen = 0;
+    CellsReader::new(&data, &opt)
+        .ranges(&asked(&ids, shows), 0, |i, read| {
+            let req = CellsRequest {
+                range: ids[i].into(),
+                styles: true,
+                ..CellsRequest::default()
+            };
+            let (read, alone) = (read?, cells(&data, &req, &opt)?);
+            let text = |v: &dyn gostd::json::ToJson| String::from_utf8(cli::marshal(v).unwrap());
+            assert_eq!(read.merges, alone.merges, "{}", ids[i]);
+            assert_eq!(read.hyperlinks, alone.hyperlinks, "{}", ids[i]);
+            assert_eq!(text(&read.validations), text(&alone.validations));
+            assert_eq!(
+                text(&read.conditional_formats),
+                text(&alone.conditional_formats)
+            );
+            assert_eq!(read.auto_filter, alone.auto_filter);
+            assert_eq!(Some(read.styles), alone.styles, "{}", ids[i]);
+            seen += read.merges.len() + read.hyperlinks.len();
+            Ok(())
+        })
+        .unwrap();
+    assert!(seen > 0);
+}
+
+/// Sizes set by hand and hidden lines, of a run of columns or rows and of a
+/// sheet with --detail styles.
+#[test]
+fn line_sizes_of_runs() {
+    let raw = format!(
+        "<worksheet {XMLNS}><cols>{}</cols><sheetData>{}</sheetData></worksheet>",
+        concat!(
+            r#"<col min="1" max="1" width="9.5"/>"#,
+            r#"<col min="2" max="3" width="20" customWidth="1"/>"#,
+            r#"<col min="4" max="4" width="20" customWidth="1" hidden="1"/>"#
+        ),
+        concat!(
+            r#"<row r="1" ht="12"><c r="A1"><v>1</v></c></row>"#,
+            r#"<row r="2" ht="30" customHeight="1"/><row r="3" ht="30" customHeight="1"/>"#,
+            r#"<row r="5" ht="30" customHeight="1" hidden="1"/>"#
+        ),
+    );
+    let data = Fx {
+        sheets: vec![FxSheet {
+            name: "Z",
+            raw,
+            ..FxSheet::default()
+        }],
+        ..Fx::default()
+    }
+    .zip();
+    let opt = Options::default();
+    let ids = ["Z!C:E", "Z!3:5"];
+    let mut got = [String::new(), String::new()];
+    let show = |columns: &[ColumnEntry], rows: &[RowEntry], hidden: &[String]| {
+        let columns = columns.iter().map(|c| format!("{} {}", c.at, c.width));
+        let rows = rows.iter().map(|r| format!("{} {}", r.at, r.height));
+        let hidden = hidden.iter().map(|at| format!("{at} hidden"));
+        columns
+            .chain(rows)
+            .chain(hidden)
+            .collect::<Vec<_>>()
+            .join(", ")
+    };
+    CellsReader::new(&data, &opt)
+        .ranges(&asked(&ids, Shows::SIZES), 0, |i, read| {
+            let read = read?;
+            got[i] = show(&read.columns, &read.rows, &read.hidden);
+            assert!(read.cells.len() == 0 && read.truncated.is_none());
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(got[0], "Z!C:D 20, Z!D:D hidden");
+    assert_eq!(got[1], "Z!3:3 30, Z!5:5 30, Z!5:5 hidden");
+    let req = CellsRequest {
+        sheet: "sheet:Z".into(),
+        styles: true,
+        ..CellsRequest::default()
+    };
+    let read = cells(&data, &req, &opt).unwrap();
+    assert_eq!(
+        show(&read.columns.unwrap(), &read.rows.unwrap(), &read.hidden),
+        "Z!B:D 20, Z!2:3 30, Z!5:5 30, Z!5:5 hidden, Z!D:D hidden"
+    );
 }
 
 /// ranges_of is n ranges on the sheets, of every kind and size, from a
@@ -247,22 +362,15 @@ fn many_ranges_on_one_row() {
     let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
     let mut n = 0;
     CellsReader::new(&data, &Options::default())
-        .ranges(
-            &ids,
-            RangesRequest {
-                limit: DEFAULT_LIMIT,
-                hyperlinks: false,
-            },
-            |i, read| {
-                let c = 1600 - 2 * i;
-                assert_eq!(
-                    read?.cells.marshal_json()?,
-                    format!(r#"{{"{}2":{c}}}"#, column_name(c as i64)).into_bytes()
-                );
-                n += 1;
-                Ok(())
-            },
-        )
+        .ranges(&asked(&ids, Shows::CELLS), DEFAULT_LIMIT, |i, read| {
+            let c = 1600 - 2 * i;
+            assert_eq!(
+                read?.cells.marshal_json()?,
+                format!(r#"{{"{}2":{c}}}"#, column_name(c as i64)).into_bytes()
+            );
+            n += 1;
+            Ok(())
+        })
         .unwrap();
     assert_eq!(n, 800);
 }

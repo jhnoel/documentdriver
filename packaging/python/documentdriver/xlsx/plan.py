@@ -306,7 +306,7 @@ class Plan(_Plan):
                    hidden: Optional[bool] = None) -> "Plan":
         r"""row.format
 
-        Sets the height of rows (points) or hides or shows them. The rows are not listed in changed.
+        Sets the height of rows (points, as `read(detail="styles")` shows them) or hides or shows them.
 
         example:
           plan.row_format(at="Budget!1:1", height=24)
@@ -326,7 +326,7 @@ class Plan(_Plan):
                       hidden: Optional[bool] = None) -> "Plan":
         r"""column.format
 
-        Sets the width of columns (Excel character widths, as read shows them) or hides or shows them. The columns are not listed in changed.
+        Sets the width of columns (Excel character widths, as `read(detail="styles")` shows them) or hides or shows them.
 
         example:
           plan.column_format(at="Budget!B:C", width=14)
@@ -802,7 +802,7 @@ class Plan(_Plan):
     def comment_add(self, *, at: str, text: str) -> "Plan":
         r"""comment.add
 
-        Adds a comment (a note, Excel's legacy comment) by the plan's author to a cell that has none. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
+        Adds a comment (a note, Excel's legacy comment) to a cell that has none. Its author is the plan's, which the plan must name beside ops: {"author": "Ann", "ops": [...]}. The note is hidden until the pointer rests on the cell, as Excel adds one; the cell's value and format are not changed.
 
         example:
           plan.comment_add(at="Budget!C5", text="Check the total")

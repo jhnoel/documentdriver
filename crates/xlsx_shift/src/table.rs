@@ -91,6 +91,7 @@ pub fn table(xml: &str, e: &xlsx_formula::Edit) -> Result<String> {
     let refused = |rows: &str| {
         Refused {
             construct: format!("{rows}a table on {}", e.sheet),
+            ..Refused::default()
         }
         .into()
     };
