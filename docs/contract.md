@@ -55,7 +55,7 @@ here as its exception.
   not repair, normalise or tidy what no operation touched.
   Exceptions: what `create` puts in a new document, listed in `help
   create`; a default the file format defines; the name of a pptx object
-  added without one (9.5).
+  added without one, and the colour of a pptx line given none (9.5).
 - **P3 Defects never block unrelated work.** A defect the input already
   had stops only an operation whose own target is unreadable, at that
   operation (`unreadable_target`). Checks stop the tool from adding a
@@ -332,6 +332,10 @@ for a value that is itself compound (`line`, `borders`, `text_block`).
 ### 3.5 Value forms
 
 - **Lengths** are JSON numbers in points, in plans and in results. A
+  plan may also write a length as a string with its unit: `"2cm"`,
+  `"20mm"`, `"0.5in"`, `"12pt"`. A length that the format cannot store
+  exactly is stored at the nearest value it can, and `changed` shows
+  what was stored. A
   plan's `units` and `read --units` choose another unit for the whole
   plan or result where the format has an exact one of its own: pptx
   `emu`, vsdx `in`; the default is `pt`. A value that is not a length
@@ -513,11 +517,34 @@ with the format's scope flag, gives `{"base","matches":[…],"notes"}`.
 | `dry_run` | true when nothing was written |
 | `saved` | the file written; absent on a dry run or a no-op |
 | `aliases` | each `as` name and the address it got (4.3) |
-| `changed` | every new or changed unit, read back from the document as the plan leaves it, each under its `id` exactly as `read` shows it; with `--changed ids`, its address only |
-| `deleted` | addresses the input had that no longer exist, each once, as the input addressed them. Something the plan made and deleted again is not listed |
+| `changed` | everything the plan made or changed, read back from the document as the plan leaves it (below); with `--changed ids`, addresses only |
+| `deleted` | the address of each thing the plan removed, once, as the input addressed it (below) |
 | `hazards` | 5.6 |
 | `parts` | the parts whose bytes differ from the input's, added and removed ones included. A plan whose operations leave every part as it was is a no-op: `parts` is `[]`, there is no `saved`, and nothing is written |
 | `unchanged` | `{"parts": n}`, the parts of the output whose bytes are the input's, and the format's counts of unchanged units where it has them (docx) |
+
+**What `changed` and `deleted` hold.** An agent can confirm every
+effect of its plan from the result alone:
+
+- Every thing with an address whose `read` entry differs after the plan,
+  or that is new, is one entry of `changed`: once, however many
+  operations touched it, under its final `id`, in its final state, as
+  `read` shows it. That covers units and what else has an address: a
+  comment, a bookmark, a name, a table, a layer, a sheet's own settings.
+- An effect on something without an address of its own (a hyperlink, a
+  validation, a merge, a column width, a conditional format) is shown by
+  the entry of the smallest addressed thing that holds it (the range,
+  the sheet), with the keys of `read` that show the effect, also when
+  the effect is a removal.
+- A document-level setting is the entry `{"id":"document", …}` with the
+  keys changed (`properties`).
+- A renamed thing is one entry under its new `id`, with `was`, its old
+  address. A rename is not a deletion.
+- A new slide, page or sheet is one entry; an object on it is an entry
+  of its own when an operation of the plan made or changed that object,
+  not when it only came with the slide, page or sheet.
+- `deleted` holds removals of things with an address, of any kind.
+  Something the plan made and removed again is in neither list.
 
 Before printing, the tool compares the output with the input and refuses
 with `internal` a plan whose output differs in a part `parts` does not
@@ -788,6 +815,15 @@ paragraph without an address is left out with a note at its part.
   every change rejected, is the same under either. The plan sets it, an
   operation that replaces content may override it, and with
   `change_mode: direct` it is `invalid_plan`.
+- **Insertion points and ranges.** Text inserted after a selection goes
+  after the comment and bookmark ranges that end there, and text
+  inserted before one goes before those that start there; the end of a
+  paragraph is after every marker.
+- **Direct edits and pending revisions.** A direct operation that
+  replaces the whole of some content (a header, a paragraph) removes it
+  with the revisions it held and leaves no empty mark; one that would
+  change part of a tracked change is `operation_failed`, the hint naming
+  `revision.accept` and `revision.reject`.
 - **Styles.** A direct plan may define new styles before its operations
   (`styles: [{id, css, type, based_on}]`); a paragraph or run names one
   with `style` or `data-style`.
@@ -906,6 +942,9 @@ listing the sites it has. An object whose stored id is empty or holds
 
 - An object added without a `name` gets the name PowerPoint would give
   it ("Rectangle 5"); this is the tool's choice (P2's exception).
+- A line given a width, a dash or an end but no colour, and a new
+  connector given no line, is drawn in the theme's text colour, as
+  PowerPoint draws one; `"line":"none"` leaves it undrawn.
 - A glued end needs no point of its own (`from`, `to`). A glued
   end given a point off its site is written there and reported
   (`stale_connector`).
@@ -1210,7 +1249,7 @@ classed against it.
   a shared layout or master name is `ambiguous`; `help` with an unknown
   topic prints nothing; `--version` has no `contract` and a plan's
   `contract` is ignored.
-- *Additive:* `suggestions`; the shared help topics; `--limit` for docx;
+- *Additive:* lengths with a unit; `was` in `changed`; `suggestions`; the shared help topics; `--limit` for docx;
   `not_replaceable` and `text` in every `find`; `unchanged` in every
   format; `hazards` on every `read`; `reason` on hazards; `from_side`,
   `to_side` and `sites` objects in pptx; `text` on pptx objects; `to`
