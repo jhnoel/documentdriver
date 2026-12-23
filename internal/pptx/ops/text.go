@@ -247,7 +247,11 @@ func (o *TextReplace) apply(t *Tx) error {
 	if err != nil {
 		return err
 	}
-	if _, err := text.ReplaceText(h, o.Find, o.With, o.All, o.Occurrence); err != nil {
+	write := func() error {
+		_, err := text.ReplaceText(h, o.Find, o.With, o.All, o.Occurrence)
+		return err
+	}
+	if err := t.noteStalePicture(h, textAddr(h, o.Cell), write); err != nil {
 		return replaceErr(textAddr(h, o.Cell), err)
 	}
 	return nil

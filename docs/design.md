@@ -1683,7 +1683,8 @@ PowerPoint; each says what it rests on.
   what follows the match in the last kept). Every other run, paragraph
   and byte keeps its bytes. Replacing a text with itself checks the
   matches and touches nothing. Every branch must hold the same number of
-  matches.
+  matches, but a picture fallback, which holds no text to match, is left
+  alone and reported (`stale-picture`), as `text.set` does.
 
 ### Wiring
 

@@ -189,8 +189,9 @@ func TestEquationParse(t *testing.T) {
 }
 
 // TestPictureFallback: a version PowerPoint filled with a picture of the
-// text is never written: not by an edit, and an edit it cannot follow is
-// refused. One with a picture fill and visible text is no picture of it.
+// text is never written: not by text.set or text.replace, and an edit it
+// cannot follow is refused. One with a picture fill and visible text is
+// no picture of it.
 func TestPictureFallback(t *testing.T) {
 	choice := sp(`<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:t>Area is </a:t></a:r>` + eqDisplay + `</a:p></p:txBody>`)
 	fill := func(text string) string {
@@ -210,6 +211,16 @@ func TestPictureFallback(t *testing.T) {
 	}
 	if f.xml(1) != picture {
 		t.Errorf("the picture version was written: %s", f.xml(1))
+	}
+	if n, err := ReplaceText(f, "Volume", "Mass", false, 0); err != nil || n != 1 {
+		t.Errorf("replace: %d, %v", n, err)
+	}
+	if got := RenderAt(ReadBody(f.body(0)), "slide1/s3"); got != "<p>Mass is "+eqPH("1")+" now</p>" || f.xml(1) != picture {
+		t.Errorf("after replace: %s\n%s", got, f.xml(1))
+	}
+	// A version that shows other text still has to hold the match.
+	if _, err := ReplaceText(newFake(t, choice, fill("x")), "Area", "Mass", false, 0); !errors.Is(err, ErrNoMatch) {
+		t.Errorf("replace, other text: %v", err)
 	}
 	if err := SetAt(f, "<p>none</p>", nil, "slide1/s3", []string{"slide1/s3/equation:1"}); !errors.Is(err, ErrUnsupported) {
 		t.Errorf("delete: %v", err)

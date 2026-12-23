@@ -165,8 +165,8 @@ fn addresses_that_name_nothing_are_refused() {
 }
 
 /// A version PowerPoint filled with a picture of the text is never written:
-/// not by an edit, and an edit it cannot follow is refused. One with a
-/// picture fill and visible text is no picture of it.
+/// not by text.set or text.replace, and an edit it cannot follow is
+/// refused. One with a picture fill and visible text is no picture of it.
 #[test]
 fn a_picture_fallback_is_left_alone() {
     let choice = sp(&format!(
@@ -189,7 +189,14 @@ fn a_picture_fallback_is_left_alone() {
     assert!(!picture_fallback(&Fake::new(&[&plain, &picture])));
     let edited = format!("<p>Volume is {} now</p>", eq_ph(1));
     set_eq(&f, &edited, &[]).unwrap();
+    assert_eq!((shown(&f, 0), f.xml(1)), (edited, picture.clone()));
+    assert_eq!(replace_text(&f, "Volume", "Mass", false, 0).unwrap(), 1);
+    let edited = format!("<p>Mass is {} now</p>", eq_ph(1));
     assert_eq!((shown(&f, 0), f.xml(1)), (edited, picture));
+    // A version that shows other text still has to hold the match.
+    let other = Fake::new(&[&choice, &fill("x")]);
+    let err = replace_text(&other, "Area", "Mass", false, 0).unwrap_err();
+    assert!(err.is(&err_no_match()), "{err}");
     let err = set_eq(&f, "<p>none</p>", &["slide1/s3/equation:1"]).unwrap_err();
     assert!(err.is(&err_unsupported()), "{err}");
 }

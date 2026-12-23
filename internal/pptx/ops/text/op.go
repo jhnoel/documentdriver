@@ -227,14 +227,19 @@ func SetAt(o Object, html string, rels Rels, at string, del []string, also ...st
 }
 
 // ReplaceText is text.replace on an object: Replace in every branch,
-// which must hold the same number of matches. It returns the number of
+// which must hold the same number of matches, except a picture of the text
+// (PictureFallback), which is left as it is. It returns the number of
 // matches found (per branch). occurrence picks one match, counting from 1
 // (0: the only one). Replacing a text with itself checks the
 // matches and touches nothing.
 func ReplaceText(o Object, find, with string, all bool, occurrence int) (int, error) {
 	frags := make([][]byte, o.Branches())
 	n := -1
+	pictures := pictureBranches(o)
 	for i := range frags {
+		if pictures[i] {
+			continue
+		}
 		body := o.TextBody(i)
 		if body == nil {
 			return 0, inVersion(i, ErrNoBody)

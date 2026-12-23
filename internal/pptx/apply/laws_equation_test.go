@@ -258,6 +258,7 @@ func TestStalePicture(t *testing.T) {
 	}{
 		{"text.set", []any{set(edited)}, true},
 		{"object.set", []any{map[string]any{"op": "object.set", "at": "slide1/s5", "html": strings.ReplaceAll(edited, "slide1/s5/", "")}}, true},
+		{"text.replace", []any{set(strings.Replace(edited, "Mass", "Weight", 1)), map[string]any{"op": "text.replace", "at": "slide1/s5", "select": "Weight", "with": "Mass"}}, true},
 		{"taken back", []any{set(edited), set(shown)}, false},
 		{"unchanged", []any{set(shown)}, false},
 		{"another shape", []any{map[string]any{"op": "text.set", "at": "slide1/s2", "html": "<p>x</p>"}}, false},

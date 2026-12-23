@@ -271,9 +271,13 @@ impl TextReplace {
     /// apply replaces the selected text in the target object's text body.
     pub(crate) fn apply(&mut self, t: &Rc<Tx>) -> Result<()> {
         let h = t.text_target(&self.slide, &self.target, self.cell)?;
-        pptx_ops_text::replace_text(&*h, &self.find, &self.with, self.all, self.occurrence)
-            .map_err(|err| replace_err(&text_addr(&h, self.cell), err))?;
-        Ok(())
+        let at = text_addr(&h, self.cell);
+        let write = || {
+            pptx_ops_text::replace_text(&*h, &self.find, &self.with, self.all, self.occurrence)
+                .map(|_| ())
+        };
+        t.note_stale_picture(&h, &at, write)
+            .map_err(|err| replace_err(&at, err))
     }
 }
 

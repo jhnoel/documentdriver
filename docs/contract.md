@@ -2720,8 +2720,8 @@ that names no equation of the text being replaced (another object's,
 a number past the last), or names one twice, is `not_found` at
 `ops[n].html` or `ops[n].delete[i]`. An object PowerPoint writes in
 `mc:AlternateContent`, an a14 choice with the equation and a fallback
-whose picture shows the whole text, takes an edit that keeps every
-equation, in its order: the choice is written and the fallback, picture
+whose picture shows the whole text, takes a `text.set` that keeps every
+equation, in its order, and a `text.replace`: the choice is written and the fallback, picture
 and all, stays as it was, reported as the hazard `stale-picture` (a
 fallback that holds text and no picture is written too, without the
 equations). Deleting or reordering an equation is refused

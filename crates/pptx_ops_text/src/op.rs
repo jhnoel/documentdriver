@@ -270,7 +270,8 @@ pub fn set_at(
 }
 
 /// ReplaceText is text.replace on an object: Replace in every branch,
-/// which must hold the same number of matches. It returns the number of
+/// which must hold the same number of matches, except a picture of the text
+/// (PictureFallback), which is left as it is. It returns the number of
 /// matches found (per branch). occurrence picks one match, counting from 1
 /// (0: the only one). Replacing a text with itself checks the
 /// matches and touches nothing.
@@ -283,7 +284,11 @@ pub fn replace_text(
 ) -> std::result::Result<i64, gostd::Error> {
     let mut frags = Vec::new();
     let mut n = -1;
-    for i in 0..o.branches() {
+    for (i, picture) in (0..).zip(picture_branches(o)) {
+        if picture {
+            frags.push(None);
+            continue;
+        }
         let Some(body) = o.text_body(i) else {
             return Err(in_version(i, &err_no_body()));
         };
