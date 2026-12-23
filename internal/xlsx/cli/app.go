@@ -7,6 +7,7 @@ package xlsxcli
 
 import (
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/xlsx/ops"
 )
 
 // applyCommand is the grammar and help of xlsx apply.
@@ -54,6 +55,7 @@ func App(version string) *cli.App {
 		Commands: []*cli.Command{readCommand(), findCommand(), applyCommand(), createCommand()},
 		Topics:   map[string]func() string{"values": valuesHelp, "ops": opsHelp, "hazards": hazardsHelp},
 		Topic:    opHelp,
+		Ops:      ops.OpNames,
 		Handlers: map[string]cli.Handler{
 			"read": runRead, "find": runFind, "apply": runApply, "create": runCreate,
 		},

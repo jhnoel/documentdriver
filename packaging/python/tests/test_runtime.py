@@ -580,6 +580,11 @@ class SeamTest(ScratchTest):
         self.assertEqual(applied.document.to_bytes(), b"written")
         self.assertEqual((words(dry), dry.stdin, dry.output), (["--dry-run", "--", (path,), "-"], b'{"ops": 1}', None))
         self.assertEqual((words(render), out.content), (["--scale=2", "--", (path,)], b"written"))
+        # Where the program saved is a private file, gone by now.
+        self.assertTrue(applied.written)
+        for result in (applied, out):
+            self.assertNotIn("saved", result)
+            self.assertNotIn("saved", result.raw)
 
     def test_create_requests(self) -> None:
         """create has no document, and its dry run names an output too."""
@@ -721,7 +726,7 @@ class EngineTest(ScratchTest):
         """Past the limit the program is killed and EngineTimeout raised."""
         doc = self.report()
         with self.assertRaises(EngineTimeout):
-            doc.with_engine(self.engine.replace(timeout=0.001)).find("draft")
+            doc.with_engine(self.engine.replace(binary=self.program("exec sleep 60\n"), timeout=0.001)).find("draft")
         pid_file = os.path.join(self.home, "pid")
         slow = self.engine.replace(binary=self.program("echo $$ > '%s'\nexec sleep 60\n" % pid_file), timeout=1)
         began = time.monotonic()
@@ -822,7 +827,8 @@ class LowLevelTest(ScratchTest):
 
     def test_run_failures(self) -> None:
         """run() raises its RuntimeErrors as the SDK's classes, and its EngineErrors by code."""
-        with self.assertRaisesRegex(EngineTimeout, "docx: ran past its 0.001 s limit"):
+        slow = mock.patch.dict(os.environ, DOCUMENTDRIVER_BINARY=self.program("exec sleep 60\n"))
+        with slow, self.assertRaisesRegex(EngineTimeout, "docx: ran past its 0.001 s limit"):
             documentdriver.run("docx", ["help"], parse=False, timeout=0.001)
         with self.assertRaisesRegex(RuntimeError, "stdout is larger than its 5-byte limit"):
             documentdriver.run("docx", ["help"], parse=False, stdout_cap=5)

@@ -30,6 +30,9 @@ pub struct App {
     /// When set, answers names topics does not have (one operation's
     /// reference).
     pub topic: Option<Rc<dyn Fn(&str) -> Option<String>>>,
+    /// When set, returns the names of the operations, for the hint when a
+    /// topic is none of them.
+    pub ops: Option<fn() -> Vec<&'static str>>,
     /// When set, runs the hidden debug command, whose output is outside the
     /// contract.
     pub debug: Option<DebugCommand>,
@@ -78,8 +81,13 @@ impl App {
         if let Some(text) = self.topic.as_ref().and_then(|f| f(topic)) {
             return Ok(text);
         }
-        Err(err!(CODE_USAGE, "", "no help for {}", q(topic))
-            .with_hint(format!("run `{}`", spell(&self.tool, "help"))))
+        let names = self.ops.map_or_else(Vec::new, |f| f());
+        let hint = if near(topic, &names).is_empty() {
+            format!("run `{}`", spell(&self.tool, "help"))
+        } else {
+            ops_hint(&self.tool, topic, &names)
+        };
+        Err(err!(CODE_USAGE, "", "no help for {}", q(topic)).with_hint(hint))
     }
 
     /// Runs a format's command line: it parses it, runs the command and

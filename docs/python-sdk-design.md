@@ -194,6 +194,8 @@ class Applied(EditResult, Generic[D]):  document
 class Created(EditResult, Generic[D]):  document
 class Output(Result):              content: bytes; save(path)
 
+# No result has `saved`, the path of a private file; written says whether there is a document.
+
 # _plan.py
 class Plan:                        # generated subclasses add __init__ settings and one method per operation
     format: ClassVar[str]

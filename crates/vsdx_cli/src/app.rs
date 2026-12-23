@@ -39,6 +39,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         ],
         topics: topics.map(|(name, f)| (name.to_string(), Rc::new(f) as Rc<dyn Fn() -> String>)).into(),
         topic: Some(Rc::new(op_help)),
+        ops: Some(vsdx_ops::op_names),
         handlers: handlers.map(|(name, f)| (name.to_string(), Rc::new(f) as cli::Handler)).into(),
         ..Default::default()
     })

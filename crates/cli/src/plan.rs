@@ -178,8 +178,9 @@ fn valid_base(s: &str) -> bool {
 }
 
 impl Decoder {
-    /// Records the error for an operation name the format does not have.
-    pub fn unknown_op(&mut self, i: i64, op: &Value, tool: &str) {
+    /// Records the error for an operation name the format does not have;
+    /// names are those it has.
+    pub fn unknown_op(&mut self, i: i64, op: &Value, tool: &str, names: &[&str]) {
         let v = op.get("op");
         let name = v.map_or("", |v| v.str.as_str());
         let e = err!(
@@ -188,7 +189,7 @@ impl Decoder {
             "unknown operation {}",
             q(name)
         )
-        .with_hint(format!("run `{tool} help ops` for the list"));
+        .with_hint(ops_hint(tool, name, names));
         self.add(e, v.map(|v| &**v));
     }
 }

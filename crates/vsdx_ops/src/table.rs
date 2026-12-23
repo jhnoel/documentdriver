@@ -151,6 +151,11 @@ pub fn lookup(name: &str) -> Option<&'static OpDef> {
     INDEX.lookup(name)
 }
 
+/// The names of the operations, in the table's order.
+pub fn op_names() -> Vec<&'static str> {
+    OPS.iter().map(|d| d.name).collect()
+}
+
 /// Implements Spec for an op's spec type, a Runner; `check` marks one whose
 /// rules are its own (a Checker).
 macro_rules! spec {

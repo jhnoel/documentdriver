@@ -25,6 +25,9 @@ type App struct {
 	// operation's reference).
 	Topics map[string]func() string
 	Topic  func(name string) (string, bool)
+	// Ops, when set, returns the names of the operations, for the hint when
+	// a topic is none of them.
+	Ops func() []string
 	// Debug, when set, runs the hidden debug command, whose output is
 	// outside the contract.
 	Debug func(args []string, stdout, stderr io.Writer) int
@@ -92,7 +95,13 @@ func (a *App) help(topic string) (string, *Error) {
 			return text, nil
 		}
 	}
-	return "", Errorf(CodeUsage, "", "no help for %q", topic).WithHint("run `" + Spell(a.Tool, "help") + "`")
+	e := Errorf(CodeUsage, "", "no help for %q", topic).WithHint("run `" + Spell(a.Tool, "help") + "`")
+	if a.Ops != nil {
+		if names := a.Ops(); len(Near(topic, names)) != 0 {
+			e.Hint = opsHint(a.Tool, topic, names)
+		}
+	}
+	return "", e
 }
 
 // Run runs a format's command line: it parses it, runs the command and

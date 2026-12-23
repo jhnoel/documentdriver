@@ -21,6 +21,7 @@ pub fn app(version: &str) -> Rc<cli::App> {
         handlers: BTreeMap::from(handlers.map(|(name, h)| (name.to_string(), h))),
         topics: BTreeMap::from([topic("ops", ops_help), topic("html", html_help)]),
         topic: Some(Rc::new(op_help)),
+        ops: Some(pptx_ops::op_names),
         debug: Some(Rc::new(run_debug)),
     })
 }

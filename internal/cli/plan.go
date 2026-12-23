@@ -146,11 +146,11 @@ func validBase(s string) bool {
 }
 
 // UnknownOp records the error for an operation name the format does not
-// have.
-func (d *Decoder) UnknownOp(i int, op *Value, tool string) {
+// have; names are those it has.
+func (d *Decoder) UnknownOp(i int, op *Value, tool string, names []string) {
 	v := op.Get("op")
 	e := Errorf(CodeInvalidPlan, Join(Index("ops", i), "op"), "unknown operation %q", v.Str)
-	e.Hint = "run `" + tool + " help ops` for the list"
+	e.Hint = opsHint(tool, v.Str, names)
 	d.Add(e, v)
 }
 

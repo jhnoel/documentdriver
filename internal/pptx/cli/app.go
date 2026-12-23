@@ -7,6 +7,7 @@ package pptxcli
 
 import (
 	"github.com/jhnoel/documentdriver/internal/cli"
+	"github.com/jhnoel/documentdriver/internal/pptx/ops"
 )
 
 // App returns the pptx application, released as version.
@@ -23,6 +24,7 @@ func App(version string) *cli.App {
 		},
 		Topics: map[string]func() string{"ops": opsHelp, "html": htmlHelp},
 		Topic:  opHelp,
+		Ops:    ops.OpNames,
 		Debug:  runDebug,
 	}
 }

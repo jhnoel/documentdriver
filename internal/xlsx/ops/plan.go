@@ -50,7 +50,7 @@ func ParsePlan(text []byte) (*Plan, cli.Errors) {
 		path := cli.Index("ops", i)
 		def, ok := Lookup(name)
 		if !ok {
-			d.UnknownOp(i, v, "xlsx")
+			d.UnknownOp(i, v, "xlsx", OpNames())
 			continue
 		}
 		spec := def.New()

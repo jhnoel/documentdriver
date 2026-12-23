@@ -71,3 +71,6 @@ var index = sync.OnceValue(func() *cli.OpIndex[OpDef] {
 
 // Lookup returns the op named name.
 func Lookup(name string) (*OpDef, bool) { return index().Lookup(name) }
+
+// OpNames returns the names of the operations, in the table's order.
+func OpNames() []string { return cli.OpNames(Ops, func(d *OpDef) string { return d.Name }) }
