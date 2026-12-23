@@ -2,11 +2,13 @@ package apply
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/jhnoel/documentdriver/internal/cli"
 	"github.com/jhnoel/documentdriver/internal/vsdx/ops"
 	"github.com/jhnoel/documentdriver/internal/vsdx/vsdxtest"
 )
@@ -97,6 +99,33 @@ func TestGlueRefusals(t *testing.T) {
 	for _, tc := range glueRefusals {
 		if _, err := glueFormRun(t, tc[0], tc[1]); err == nil || !strings.Contains(err.Error(), tc[2]) {
 			t.Errorf("%s: %v, want %q", tc[1], err, tc[2])
+		}
+	}
+}
+
+// TestWholeGlueHint checks that the hint of a refused whole-shape glue
+// names the Dynamic connector master only when the drawing has it.
+func TestWholeGlueHint(t *testing.T) {
+	const named, trigger = "NameU='Pair' IsCustomNameU='1' Name='Pair'", "<Cell N='PinX' V='1'/>"
+	for _, tc := range []struct {
+		cell, want string
+	}{
+		{"", `glue to a connection point or side, as "s1:right"`},
+		{"<Cell N='BegTrigger' V='1' F='_XFTRIGGER(EventXFMod)'/>",
+			`glue to a connection point or side, as "s1:right", or add the connector with object.add master "Dynamic connector"`},
+	} {
+		path := vsdxtest.Patched(t, "v2-master", map[string][2]string{
+			"visio/masters/masters.xml": {named, strings.ReplaceAll(named, "Pair", "Dynamic connector")},
+			"visio/masters/master2.xml": {trigger, trigger + tc.cell},
+		})
+		p, errs := ops.ParsePlan([]byte(`{"ops":[{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1","to":[300,300]}]}`))
+		if len(errs) != 0 {
+			t.Fatal(errs)
+		}
+		_, err := Run(path, p, Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
+		e, ok := errors.AsType[*cli.Error](err)
+		if !ok || e.Hint != tc.want || !strings.HasPrefix(e.Message, "the connector is not from a master") {
+			t.Errorf("%v, hint %q; want %q", err, e.Hint, tc.want)
 		}
 	}
 }

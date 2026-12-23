@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"fmt"
 	"math"
 	"strconv"
 	"strings"
@@ -54,12 +55,22 @@ func triggerFormula(target uint32) string {
 	return "_XFTRIGGER(Sheet." + strconv.FormatUint(uint64(target), 10) + "!EventXFMod)"
 }
 
-// wholeGlueRefusal refuses whole-shape glue on a connector whose
-// master lacks Visio's dynamic glue cells. The message and hint
-// are CC2's; the hint names the two ways out.
-func wholeGlueRefusal(shapeAddr, field string) error {
-	e := cli.Errorf(cli.CodeOperationFailed, field, "%s is not from a master with Visio's dynamic glue cells: whole-shape glue needs one", shapeAddr)
-	e.Hint = "add the connector with object.add master \"Dynamic connector\", or glue to a connection point"
+// dynamicMasterName is the name of Visio's master with dynamic glue.
+const dynamicMasterName = "Dynamic connector"
+
+// wholeGlueRefusal refuses whole-shape glue, raw in the plan, on a
+// connector whose master lacks Visio's dynamic glue cells. The hint names
+// the ways out the drawing d has: a side of the same shape, and the
+// Dynamic connector master when d holds it.
+func wholeGlueRefusal(d *doc.Document, r *inherit.Resolver, connector, field, raw string) error {
+	e := cli.Errorf(cli.CodeOperationFailed, field, "%s is not from a master with Visio's dynamic glue cells: whole-shape glue needs one", connector)
+	e.Hint = fmt.Sprintf("glue to a connection point or side, as %q", raw+":right")
+	for _, m := range d.Masters {
+		if (m.Name == dynamicMasterName || m.NameU == dynamicMasterName) && m.Part != "" && hasDynamicMaster(r, &inherit.Shape{Master: m.ID, HasMaster: true}) {
+			e.Hint += fmt.Sprintf(", or add the connector with object.add master %q", dynamicMasterName)
+			break
+		}
+	}
 	return e
 }
 

@@ -285,8 +285,8 @@ func TestConnectorRow6(t *testing.T) {
 	if !strings.Contains(ce.Message, "whole-shape") || !strings.Contains(ce.Message, "dynamic glue") {
 		t.Errorf("message %q does not hold the CC2 wording", ce.Message)
 	}
-	if !strings.Contains(ce.Hint, "Dynamic connector") || !strings.Contains(ce.Hint, "connection point") {
-		t.Errorf("hint %q does not hold the CC2 wording", ce.Hint)
+	if want := `glue to a connection point or side, as "$a:right"`; ce.Hint != want {
+		t.Errorf("hint %q, want %q", ce.Hint, want)
 	}
 	path := vsdxtest.Fixture(t, "v5-glue")
 	_, err = apply.Run(path, parsePlan(t, `{"ops":[{"op":"object.set","at":"page0/s4","to_glue":"s2"}]}`), apply.Options{Out: filepath.Join(t.TempDir(), "out.vsdx")})
@@ -300,8 +300,8 @@ func TestConnectorRow6(t *testing.T) {
 	if !strings.Contains(ce2.Message, "page0/s4 is not from a master") {
 		t.Errorf("message %q does not name the connector address", ce2.Message)
 	}
-	if !strings.Contains(ce2.Hint, "Dynamic connector") {
-		t.Errorf("hint %q does not name the Dynamic connector master", ce2.Hint)
+	if want := `glue to a connection point or side, as "s2:right"`; ce2.Hint != want {
+		t.Errorf("hint %q, want %q", ce2.Hint, want)
 	}
 }
 

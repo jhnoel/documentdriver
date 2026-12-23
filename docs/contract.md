@@ -1190,8 +1190,8 @@ Layers.
   on every connector. Whole-shape glue works on a connector
   from a master that stores Visio's dynamic glue cells (Dynamic
   connector); on a master-less connector it is refused
-  (`operation_failed` at the glue field, hint: add the connector from
-  the Dynamic connector master), because no Visio-authored file
+  (`operation_failed` at the glue field; the hint gives a side instead,
+  and the Dynamic connector master when the drawing has it), because no Visio-authored file
   shows those cells on a master-less shape. Whole-shape glue is
   written in the form Visio stores; that Visio re-walks it when a
   glued shape moves, and reroutes a dynamic connector whose ends

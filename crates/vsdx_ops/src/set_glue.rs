@@ -220,7 +220,12 @@ pub(crate) fn set_ends(
                 return Ok(view);
             }
             if !has_dynamic_master(&r, h) {
-                return Err(whole_glue_refusal(&shape_addr, field));
+                let raw = match field {
+                    "from_glue" => &s.from_glue,
+                    _ => &s.to_glue,
+                };
+                let raw = raw.as_deref().unwrap_or_default();
+                return Err(whole_glue_refusal(&d, &r, &shape_addr, field, raw));
             }
             if req.point_given {
                 validate_glue_target(&req.glue, &located, field)?;

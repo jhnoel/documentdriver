@@ -1,6 +1,6 @@
 //! Glue named in other forms than a point's number, and the refusals of glue
 //! that names no connection point.
-use crate::testdrawing::fixture;
+use crate::testdrawing::{fixture, patched};
 use crate::*;
 
 /// Operations on v5-glue that name a glue in another form, with the ones
@@ -146,5 +146,43 @@ fn glue_refusals() {
     for [name, plan, want] in REFUSALS {
         let err = form_run(name, plan).unwrap_err();
         assert!(err.contains(want), "{plan}: {err}");
+    }
+}
+
+/// The hint of a refused whole-shape glue names the Dynamic connector
+/// master only when the drawing has it.
+#[test]
+fn whole_glue_hint() {
+    let named = "NameU='Pair' IsCustomNameU='1' Name='Pair'";
+    let pin = "<Cell N='PinX' V='1'/>";
+    let plain = r#"glue to a connection point or side, as "s1:right""#;
+    let both =
+        format!(r#"{plain}, or add the connector with object.add master "Dynamic connector""#);
+    let trigger = "<Cell N='BegTrigger' V='1' F='_XFTRIGGER(EventXFMod)'/>";
+    for (cell, want) in [("", plain), (trigger, &both)] {
+        let d = patched(
+            "v2-master",
+            &[
+                (
+                    "visio/masters/masters.xml",
+                    named,
+                    &named.replace("Pair", "Dynamic connector"),
+                ),
+                ("visio/masters/master2.xml", pin, &format!("{pin}{cell}")),
+            ],
+        );
+        let plan = br#"{"ops":[{"op":"object.add","at":"page0","kind":"connector","from_glue":"s1","to":[300,300]}]}"#;
+        let (plan, _) = vsdx_ops::parse_plan(plan);
+        let opt = Options {
+            out: d.dir.file("out.vsdx"),
+            ..Default::default()
+        };
+        let err = run(&d.path, plan.as_ref(), &opt).unwrap_err();
+        let err = err.downcast_ref::<cli::Error>().unwrap();
+        assert_eq!(err.hint, *want);
+        assert!(
+            err.message
+                .starts_with("the connector is not from a master")
+        );
     }
 }

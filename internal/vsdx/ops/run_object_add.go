@@ -191,7 +191,7 @@ func (s *ObjectAddSpec) runAdd(ws *edit.Workspace, aliases map[string]string, un
 		return "", nil, nil, "", err
 	}
 	if s.Kind == "connector" {
-		return s.addConnector(ws, aliases, r, pg, pageAddr, parent, a.Container, a.PageDup, scale)
+		return s.addConnector(ws, aliases, r, d, pg, pageAddr, parent, a.Container, a.PageDup, scale)
 	}
 	if master1D {
 		return s.addMasterConnector(ws, aliases, r, d, pg, pageAddr, parent, a.Container, a.PageDup, scale, masterID, masterEntry)
@@ -951,7 +951,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 			return "", nil, nil, "", err
 		}
 		if !fromGlue.hasPoint && !hasDynamicMaster(r, masterH) {
-			return "", nil, nil, "", wholeGlueRefusal(newAddr, "from_glue")
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "from_glue", s.FromGlue)
 		}
 		wanted[fromGlue.target] = true
 	}
@@ -961,7 +961,7 @@ func (s *ObjectAddSpec) addMasterConnector(ws *edit.Workspace, aliases map[strin
 			return "", nil, nil, "", err
 		}
 		if !toGlue.hasPoint && !hasDynamicMaster(r, masterH) {
-			return "", nil, nil, "", wholeGlueRefusal(newAddr, "to_glue")
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "to_glue", s.ToGlue)
 		}
 		wanted[toGlue.target] = true
 	}
@@ -1214,7 +1214,7 @@ func addMasterConnectorFrag(topShape *tree.Node, newID, masterID uint32, name st
 }
 
 // addConnector adds a master-less straight connector.
-func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]string, r *inherit.Resolver, pg *addPage, pageAddr, parent string, container uint32, dup int, scale float64) (string, []string, []string, string, error) {
+func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]string, r *inherit.Resolver, d *doc.Document, pg *addPage, pageAddr, parent string, container uint32, dup int, scale float64) (string, []string, []string, string, error) {
 	located := map[string]addLocated{}
 	wanted := map[string]bool{}
 	if parent != "" {
@@ -1228,7 +1228,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 			return "", nil, nil, "", err
 		}
 		if !fromGlue.hasPoint {
-			return "", nil, nil, "", addWholeGlue("from_glue", s.FromGlue)
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "from_glue", s.FromGlue)
 		}
 		wanted[fromGlue.target] = true
 	}
@@ -1238,7 +1238,7 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 			return "", nil, nil, "", err
 		}
 		if !toGlue.hasPoint {
-			return "", nil, nil, "", addWholeGlue("to_glue", s.ToGlue)
+			return "", nil, nil, "", wholeGlueRefusal(d, r, "the connector", "to_glue", s.ToGlue)
 		}
 		wanted[toGlue.target] = true
 	}
@@ -1324,11 +1324,6 @@ func (s *ObjectAddSpec) addConnector(ws *edit.Workspace, aliases map[string]stri
 		staleParts = append(staleParts, addr+" end left stale (stale-connector)")
 	}
 	return addr, []string{addr}, nil, strings.Join(staleParts, "; "), nil
-}
-
-// addWholeGlue refuses whole-shape glue on a master-less connector.
-func addWholeGlue(field, raw string) error {
-	return wholeGlueRefusal(raw, field)
 }
 
 // addEndView returns one connector end as a view point in points.

@@ -210,6 +210,7 @@ impl ObjectAddSpec {
                 ws,
                 aliases,
                 &r,
+                &d,
                 &pg,
                 &page_addr,
                 &parent,
@@ -321,7 +322,7 @@ fn master_top(
 }
 
 /// instance_of is a shape that stores nothing but its master.
-fn instance_of(master_id: u32) -> vsdx_inherit::Shape {
+pub(crate) fn instance_of(master_id: u32) -> vsdx_inherit::Shape {
     let h = vsdx_inherit::Shape::default();
     h.master.set(master_id);
     h.has_master.set(true);
@@ -1453,7 +1454,7 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point && !has_dynamic_master(r, master_h) {
-                return Err(whole_glue_refusal(&new_addr, field));
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
@@ -1693,6 +1694,7 @@ impl ObjectAddSpec {
         ws: &vsdx_edit::Workspace,
         aliases: &Aliases,
         r: &vsdx_inherit::Resolver,
+        d: &vsdx_doc::Document,
         pg: &AddPage,
         page_addr: &str,
         parent: &str,
@@ -1712,7 +1714,7 @@ impl ObjectAddSpec {
             }
             let g = add_parse_glue(raw, aliases, page_addr, container, dup, field)?;
             if !g.has_point {
-                return Err(add_whole_glue(field, raw));
+                return Err(whole_glue_refusal(d, r, "the connector", field, raw));
             }
             wanted.insert(g.target.clone(), true);
             Ok(g)
@@ -1780,11 +1782,6 @@ impl ObjectAddSpec {
         let stale = stale_ends(&addr, false, begin_stale, end_stale);
         Ok((addr.clone(), vec![addr], Vec::new(), stale))
     }
-}
-
-/// addWholeGlue refuses whole-shape glue on a master-less connector.
-pub(crate) fn add_whole_glue(field: &str, raw: &str) -> Error {
-    whole_glue_refusal(raw, field)
 }
 
 /// addEndView returns one connector end as a view point in points.
