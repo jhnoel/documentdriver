@@ -113,6 +113,7 @@ impl ReplaceText {
         }
         for same in found.chunk_by(|a, b| a.1 == b.1) {
             let (part, p, _) = &same[0];
+            outside_body(*p, &env.paragraph_label(part, *p)?)?;
             let t = env.text_target(part.to_string(), *p, env.paragraph_label(part, *p)?)?;
             let edits: Vec<_> = same
                 .iter()
@@ -132,7 +133,8 @@ impl ReplaceText {
     /// character is in a link, the link (rulings B8; a link the replacement
     /// leaves without content is removed, Reviser.Finish). A selection crossing a
     /// comment, field, drawing, note or content control is refused; in direct
-    /// mode so is one overlapping a tracked change or a comment range.
+    /// mode so is one overlapping a tracked change, and one that holds a
+    /// comment's whole range is not: the comment stays on the new text.
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         env.use_redline(self.redline.as_ref());
         check_with("with", &self.with)?;
@@ -140,6 +142,7 @@ impl ReplaceText {
             return self.everywhere(env);
         }
         let t = env.text_target_of(&ParagraphAddress(self.at.0.clone()))?;
+        outside_body(t.p, &t.id)?;
         let edits: Vec<TextEditInner> = if self.all {
             let ms = span_find(t.p, &self.select);
             if ms.is_empty() {

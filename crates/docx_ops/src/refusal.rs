@@ -49,6 +49,23 @@ pub(crate) fn misplaced(err: gostd::Error, at: &str, c: ooxml_tree::Node) -> gos
     )
 }
 
+/// outside_body refuses a replacement in paragraph p (address id) that stands
+/// beside the body, where the format has no paragraph and its changes could
+/// not be settled.
+pub(crate) fn outside_body(p: ooxml_tree::Node, id: &str) -> std::result::Result<(), gostd::Error> {
+    let Some(c) = p.parent().filter(|c| docx_model::is_w(*c, "document")) else {
+        return Ok(());
+    };
+    Err(unreadable(
+        "at",
+        format!("paragraph {id} cannot be edited where it stands"),
+        format!(
+            "it stands in {}, where the format has no such content",
+            c.name()
+        ),
+    ))
+}
+
 /// anchorField is the field a refusal about where a selection or
 /// insertion point falls is at: select when the operation has one (it
 /// places the point), else at (the whole paragraph, or its start or end).

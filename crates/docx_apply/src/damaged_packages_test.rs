@@ -232,3 +232,30 @@ fn paragraph_outside_the_body() {
         assert!(why.contains("w:document"), "{why}");
     }
 }
+
+/// A replacement in a paragraph beside the body is refused at that paragraph
+/// before anything is written; one of the whole document passes it by, as
+/// find does.
+#[test]
+fn paragraph_beside_the_body() {
+    let (_dir, src) = write_docx(BODY);
+    let stray = r#"</w:body><w:p w14:paraId="0000000F"><w:r><w:t>two</w:t></w:r></w:p>"#;
+    let xml = main_xml(&src).replace("</w:body>", stray);
+    let (_dir, src) = with(&src, "word/document.xml", xml.as_bytes());
+    for mode in [DIRECT, TRACK] {
+        for ops in [
+            r#"[{"op":"text.replace","at":"0000000F","select":"two","with":"three"}]"#,
+            r#"[{"op":"paragraph.replace","at":"0000000F","html":"<p>three</p>"}]"#,
+        ] {
+            let [code, path, why] = outcome(&src, mode, ops);
+            assert_eq!(
+                (&*code, &*path),
+                ("unreadable_target", "ops[0].at"),
+                "{why}"
+            );
+            assert!(why.contains("it stands in w:document"), "{why}");
+        }
+        let all = r#"[{"op":"text.replace","at":"document","select":"two","with":"three"}]"#;
+        assert_eq!(outcome(&src, mode, all)[0], "");
+    }
+}

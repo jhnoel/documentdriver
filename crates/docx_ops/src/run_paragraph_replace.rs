@@ -124,6 +124,7 @@ impl ReplaceParagraph {
     pub fn run(&mut self, env: &Rc<Env>) -> std::result::Result<(), gostd::Error> {
         env.use_redline(self.redline.as_ref());
         let (part, p, id) = env.story_paragraph(&self.at, STORY_CHROME, "paragraph.replace")?;
+        outside_body(p, &id)?;
         if env.mode.0 == MODE_TRACK && self.unchanged(env, &part, p, &id) {
             return Ok(());
         }
