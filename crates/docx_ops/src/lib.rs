@@ -47,6 +47,7 @@ mod paragraph_html;
 mod part_reads;
 mod plan_;
 mod plan_notes;
+mod redline;
 mod refusal;
 mod replace_direction;
 mod replace_inherited;

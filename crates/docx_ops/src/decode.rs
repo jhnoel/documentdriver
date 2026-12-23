@@ -272,6 +272,13 @@ impl CommentStatus {
     }
 }
 
+impl Redline {
+    /// DecodePlan implements cli.PlanDecoder.
+    pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {
+        cli::decode_enum(d, v, path, unit_enum("Redline"), self);
+    }
+}
+
 impl ChromeKind {
     /// DecodePlan implements cli.PlanDecoder.
     pub fn decode_plan(&mut self, v: &cli::Value, path: &str, d: &mut cli::Decoder) {

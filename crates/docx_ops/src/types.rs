@@ -122,6 +122,16 @@ pub const MODE_TRACK: &str = "track";
 
 pub const MODE_DIRECT: &str = "direct";
 
+/// Redline is how a tracked replacement is marked (docs/contract.md,
+/// section 3).
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
+pub struct Redline(pub String);
+
+/// The redlines: the words that differ, or the old text and the new whole.
+pub const REDLINE_AUTO: &str = "auto";
+
+pub const REDLINE_EXACT: &str = "exact";
+
 /// InsertPosition is before or after an anchor.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, godrive::Plan)]
 pub struct InsertPosition(pub String);
@@ -141,6 +151,7 @@ pub(crate) static UNIT_ENUMS: LazyLock<
 > = LazyLock::new(|| {
     std::collections::BTreeMap::from([
         ("ChangeMode", &["track", "direct"][..]),
+        ("Redline", &["auto", "exact"][..]),
         ("ChromeKind", &["default", "first", "even"][..]),
         ("CommentStatus", &["open", "resolved"][..]),
         (

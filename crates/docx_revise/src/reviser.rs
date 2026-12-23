@@ -45,6 +45,8 @@ pub struct Reviser {
     pub(crate) date: String,
     pub(crate) mode: Mode,
     pub(crate) ledger: RefCell<Vec<Authored>>,
+    /// mine holds the ledger's elements (Authored).
+    pub(crate) mine: RefCell<HashSet<Node>>,
     /// join is called before a join the reviser makes moves content
     /// (SetJoin).
     pub(crate) join: RefCell<Option<JoinFn>>,
@@ -206,6 +208,12 @@ impl Reviser {
     /// note records an authored revision element in the ledger.
     pub(crate) fn note(&self, h: &Rc<ooxml_edit::Handle>, n: Node) {
         self.ledger.borrow_mut().push(Authored { h: h.clone(), n });
+        self.mine.borrow_mut().insert(n);
+    }
+
+    /// Authored reports whether n is a revision element the operation authored.
+    pub fn authored(&self, n: Node) -> bool {
+        self.mine.borrow().contains(&n)
     }
 
     /// mark places revision element w:kind under container c where the schema
@@ -288,30 +296,17 @@ pub(crate) fn contiguous(nodes: &[Node]) -> std::result::Result<(), gostd::Error
         let e = err_revise();
         Err(errorf!(wrap e; "{e}: {what}"))
     };
-    let Some((&head, rest)) = nodes.split_first() else {
+    let Some(head) = nodes.first() else {
         return fail("nothing to wrap");
     };
-    let Some(p) = head.parent() else {
+    if head.parent().is_none() {
         return fail("content is not placed");
-    };
-    if rest.is_empty() {
-        return Ok(());
     }
-    let kids = p.children();
-    let mut i = kids.iter().position(|&k| k == head);
-    for &n in rest {
-        let j = kids.iter().position(|&k| k == n);
-        if j <= i {
-            return fail("content is not contiguous");
-        }
-        let from = i.map_or(0, |i| i + 1);
-        if kids[from..j.unwrap_or(from)]
-            .iter()
-            .any(|&between| docx_model::is_element(between))
-        {
-            return fail("content is not contiguous");
-        }
-        i = j;
+    if nodes
+        .windows(2)
+        .any(|w| docx_model::next_element(w[0]) != Some(w[1]))
+    {
+        return fail("content is not contiguous");
     }
     Ok(())
 }

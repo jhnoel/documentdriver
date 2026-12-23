@@ -14,6 +14,9 @@ pub struct Env {
     pub author: String,
     /// Mode is the plan's change mode.
     pub mode: ChangeMode,
+    /// Redline is how the operation marks a replacement in track mode: its
+    /// own redline field's, or the plan's (use_redline).
+    pub redline: RefCell<Redline>,
     /// Index is the operation's position in the plan.
     pub index: i64,
     /// Now is the time revisions are stamped with.

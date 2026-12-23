@@ -474,7 +474,7 @@ fn fold_operations(
             None => Err(errorf!(wrap err; "define paragraph styles: {err}")),
         };
     }
-    let plan_seed = sha256(p.canonical_json().as_bytes());
+    let plan_seed = sha256(p.seed_json().as_bytes());
     let mode = if p.change_mode.0 == "direct" {
         docx_revise::Mode::Direct
     } else {
@@ -498,6 +498,7 @@ fn fold_operations(
         let mut env = Env::default();
         (env.author, env.mode, env.index, env.now) =
             (p.author.clone(), p.change_mode.clone(), i, now);
+        env.redline = p.redline.clone().into();
         (env.source, env.plan_seed) = (input.known.sum, plan_seed);
         (env.ws, env.rev) = (Some(ws.clone()), Some(rev));
         let env = Rc::new(env);
