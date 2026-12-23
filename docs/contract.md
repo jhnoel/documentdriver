@@ -592,7 +592,7 @@ The tool reports hazards and never fixes them.
 | `stale_connector` | pptx, vsdx | yes | a connector end is glued but not on its site. `reason`: `off_site`, `whole_shape_glue`, `route_geometry`, `formula_not_evaluated`, `target_moved`, `site_not_derived` |
 | `dangling_glue` | pptx, vsdx | yes | glue to a missing object |
 | `group_frame` | pptx | yes | a child outside its group's frame |
-| `off_page` | pptx, vsdx | yes | an object outside its slide or page. `reason`: `outside` (wholly), `crosses_edge` (partly; only for an object the plan changed, never on `read`) |
+| `off_page` | pptx, vsdx | yes | an object outside its slide or page. `reason`: `outside` (wholly), `crosses_edge` (partly; only where the plan changed the object or the size of its slide or page, never on `read`) |
 | `text_overflow` | pptx, vsdx | no | a changed shape cannot hold its text. `reason`: `insets` (they leave no room), `box` (inside its insets, lower than its smallest font size, or, where text wraps, narrower than a quarter of it). Not reported for text that shrinks to fit or is turned, or for connectors |
 | `stale_picture` | pptx | no | a text was changed whose stored picture, for programs that cannot show its equations, still shows the old text |
 | `dead_reference` | xlsx, vsdx | no | a formula or link still names a shape, page or sheet the plan deleted |
